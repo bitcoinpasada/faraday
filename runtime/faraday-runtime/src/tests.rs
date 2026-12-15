@@ -2822,6 +2822,36 @@ fn the_caret_blinks_from_the_last_key_and_asks_a_frame_only_as_it_turns() {
     }
 }
 
+/// A frame that changes by itself every half second, as an animated code does.
+fn draw_turning(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    let next = (ui.now_ms() / 500 + 1) * 500;
+    ui.turns_at(next + 5_000);
+    ui.turns_at(next);
+}
+
+/// Invariant: What says when it changes next (an animated code) is drawn again at the first tick at or after that moment, inside one wall second too, and no tick before asks a frame for it.
+/// Regression: Nothing asked the frame, so an animated code turned only with the wall second: at two codes a second every other one was never shown, and the set could not be read.
+/// Owner: runtime
+#[test]
+fn what_turns_by_itself_is_drawn_as_it_turns() {
+    let mut runtime = drawing(draw_turning);
+    at(&mut runtime, 1_000);
+    let _ = runtime.frame();
+    let mut drawn = Vec::new();
+    for now_ms in (1_050..=2_600).step_by(50) {
+        // The wall second stays the first one, so only the turn can ask the frame.
+        runtime.event(Event::Time(Time {
+            now_ms,
+            unix_secs: 1,
+        }));
+        if runtime.frame().is_some() {
+            drawn.push(now_ms);
+        }
+    }
+    assert_eq!(drawn, [1_500, 2_000, 2_500]);
+}
+
 /// A routed field drawn focused, of one line or of several (`lines`).
 fn draw_routed(ui: &mut Ui<'_, Press>, lines: bool) {
     ui.set_page(PAGE);

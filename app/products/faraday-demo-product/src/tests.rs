@@ -39,6 +39,7 @@ mod home_pi_menu;
 mod home_scan;
 mod host;
 mod hover;
+mod idle_locked;
 mod idle_warning;
 mod invoice_paste;
 mod medium_words;
@@ -55,8 +56,11 @@ mod samples_picks;
 mod scan_button;
 mod scan_camera;
 mod scan_stick;
+// Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod secure_boot_keys;
+#[cfg(test)]
+mod spend_codes;
 mod stick_secrets;
 #[cfg(test)]
 mod vault_aids;

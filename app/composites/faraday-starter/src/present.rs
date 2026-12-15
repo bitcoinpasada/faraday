@@ -126,7 +126,10 @@ pub fn over<'s>(
     if sheets.contains(&FrameSheet::Guide)
         && let Some(sheet) = faraday_starter_guide::sheet(&state.guide, view)
     {
-        over.push((faraday_starter_guide::ANCHORS[1], Over::Guide(Box::new(sheet))));
+        over.push((
+            faraday_starter_guide::ANCHORS[1],
+            Over::Guide(Box::new(sheet)),
+        ));
     }
     over
 }

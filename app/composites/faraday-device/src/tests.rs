@@ -812,6 +812,49 @@ fn the_stick_visits_outs_show_the_page_and_ask_the_lock() {
     ));
 }
 
+/// Invariant: Spend from a backup's Lock locks at once with nothing to lose and asks first where something is, its Power off asks on the Power sheet, and its Copy files in opens a stick's visit.
+/// Regression: The three asks had no arm, so the last card of Spend from a backup drew a Lock and a Power off that did nothing.
+/// Owner: app
+#[test]
+fn spend_from_a_backups_lock_power_off_and_stick_reach_their_owners() {
+    use crate::update::wallets_out;
+    use faraday_kernel::{Holds, Route, Top};
+    use faraday_wallets_area::Out as W;
+    let to = |out| match wallets_out(out) {
+        Route::To(msg) => msg,
+        _ => panic!("the out is a message of the device's"),
+    };
+    assert!(matches!(wallets_out(W::Visit), Route::Up(Out::Visit)));
+
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let _ = settle(&mut state, to(W::PowerOff), &cx);
+    assert!(matches!(
+        state.power().sheet(),
+        Some(faraday_power::Which::Power)
+    ));
+
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let outs = settle(&mut state, to(W::LockAsk), &cx);
+    assert!(outs.iter().any(|o| matches!(o, Out::Top(Top::Lock(_)))));
+
+    let holding = TestView::device().with_holds(Holds {
+        asks_first: faraday_kernel::Losses::one(faraday_kernel::Loss::new("test.loss", |s| {
+            s.flow_loss_key_nowhere
+        })),
+        ..Holds::NONE
+    });
+    let cx = holding.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let outs = settle(&mut state, to(W::LockAsk), &cx);
+    assert!(!outs.iter().any(|o| matches!(o, Out::Top(Top::Lock(_)))));
+    assert!(matches!(
+        state.power().sheet(),
+        Some(faraday_power::Which::LockAsk)
+    ));
+}
+
 /// What the caution draws that a person can press: the foot's buttons and the hold.
 fn caution_offers(view: &TestView) -> Vec<crate::PublishedPress> {
     use faraday_organisms::Offered;
@@ -1618,7 +1661,7 @@ fn a_camera_fact_reaches_the_holder_alone_and_a_scan_takes_the_camera() {
     assert_eq!(camera(&settle(&mut state, randomness, &cx)), vec![true]);
     let ask = Msg::AreaAsked(
         crate::Area::Tools,
-        crate::Ask::Scan(faraday_kernel::ScanFor::Any),
+        crate::Ask::Scan(faraday_kernel::ScanFor::Text),
     );
     assert_eq!(camera(&settle(&mut state, ask, &cx)), Vec::<bool>::new());
     assert!(state.scan.open(), "the scan is open");

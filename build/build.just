@@ -52,8 +52,12 @@ stick_panel := "efi-framebuffer"
 # refused: Faraday Demo's dev build carries the handwriting feature (F326),
 # which roots/faraday-demo does not have yet. Parameters are positional:
 # the output folder, the cargo target cache, the package and its binary.
+# The Starter is faraday-starter-shell and faraday-starter;
+# FARADAY_STARTER_IMAGES=out/release/VERSION/IMAGES builds that image list
+# in (docs/STARTER.md §1.3); without it the Starter finds no image.
 #
 #   just faraday-linux-bin
+#   FARADAY_STARTER_IMAGES=out/release/0.2.0/IMAGES just faraday-linux-bin out/linux out/build/run faraday-starter-shell faraday-starter
 [group('build')]
 faraday-linux-bin out="out/linux" cache="out/build/run" package="faraday-demo" bin="faraday-demo":
     #!/usr/bin/env bash
@@ -66,9 +70,15 @@ faraday-linux-bin out="out/linux" cache="out/build/run" package="faraday-demo" b
     FARADAY_BUILD="$(FARADAY_RELEASE={{release}} FARADAY_DEV=0 FARADAY_VERSION={{version}} build/image/build-id.sh)"
     export FARADAY_BUILD
     {{docker}} build -t faraday-build-linux -f build/linux/Containerfile build/linux
+    images=()
+    if [ -n "${FARADAY_STARTER_IMAGES:-}" ]; then
+        [ -f "$FARADAY_STARTER_IMAGES" ] || { echo "$FARADAY_STARTER_IMAGES: not there" >&2; exit 1; }
+        images=(-v "$(realpath "$FARADAY_STARTER_IMAGES")":/images/IMAGES:ro -e FARADAY_STARTER_IMAGES=/images/IMAGES)
+    fi
     {{docker}} run --rm \
         -e SOURCE_DATE_EPOCH="{{source_date_epoch}}" \
         -e FARADAY_BUILD="$FARADAY_BUILD" \
+        ${images[@]+"${images[@]}"} \
         -v "$root":/src:ro \
         -v "$root/{{out}}":/out \
         -v "$root/{{cache}}/linux":/build \
@@ -90,14 +100,16 @@ faraday-linux-bin out="out/linux" cache="out/build/run" package="faraday-demo" b
 # its strings. The recipe then searches it for the work kept out of the
 # app (tools/binary-crate.py, F325). Parameters are positional, in this
 # order, as faraday-linux-bin's are; the last two default to Faraday Demo,
-# whose test build and developer's build this is: the Starter, which
-# carries the Demo compiled in (F126), takes them once its root is built.
+# whose test build and developer's build this is; the Starter, which
+# carries the Demo compiled in (F126), is faraday-starter-shell and
+# faraday-starter, with FARADAY_STARTER_IMAGES as for faraday-linux-bin.
 # There is no dev build for Windows (the dev build is faraday-linux-bin's,
 # F326). what `clippy` runs clippy for the Windows target on that package
 # instead.
 #
 #   just faraday-windows-bin
 #   just faraday-windows-bin clippy
+#   FARADAY_STARTER_IMAGES=out/release/0.2.0/IMAGES just faraday-windows-bin build out/windows out/build/run faraday-starter-shell faraday-starter
 [group('build')]
 faraday-windows-bin what="build" out="out/windows" cache="out/build/run" package="faraday-demo" bin="faraday-demo":
     #!/usr/bin/env bash
@@ -110,9 +122,15 @@ faraday-windows-bin what="build" out="out/windows" cache="out/build/run" package
     FARADAY_BUILD="$(FARADAY_RELEASE={{release}} FARADAY_DEV=0 FARADAY_VERSION={{version}} build/image/build-id.sh)"
     export FARADAY_BUILD
     {{docker}} build -t faraday-build-windows -f build/windows/Containerfile build/windows
+    images=()
+    if [ -n "${FARADAY_STARTER_IMAGES:-}" ]; then
+        [ -f "$FARADAY_STARTER_IMAGES" ] || { echo "$FARADAY_STARTER_IMAGES: not there" >&2; exit 1; }
+        images=(-v "$(realpath "$FARADAY_STARTER_IMAGES")":/images/IMAGES:ro -e FARADAY_STARTER_IMAGES=/images/IMAGES)
+    fi
     {{docker}} run --rm \
         -e SOURCE_DATE_EPOCH="{{source_date_epoch}}" \
         -e FARADAY_BUILD="$FARADAY_BUILD" \
+        ${images[@]+"${images[@]}"} \
         -v "$root":/src:ro \
         -v "$root/{{out}}":/out \
         -v "$root/{{cache}}/windows":/build \

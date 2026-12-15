@@ -67,6 +67,11 @@ impl Waiting {
         self.scan == Some(Area::Home)
     }
 
+    /// Whether the scan in flight is the wallets area's.
+    pub(crate) fn wallets_scan(&self) -> bool {
+        self.scan == Some(Area::Wallets)
+    }
+
     /// The area whose reveal waits no more, once.
     pub(crate) fn dropped(&mut self) -> Option<Area> {
         self.reveal.take()

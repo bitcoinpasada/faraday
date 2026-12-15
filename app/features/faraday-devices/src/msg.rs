@@ -179,6 +179,8 @@ pub enum Press {
     CloseNotice,
     /// The × of the list of what was plugged in at start, or Back or Escape over it.
     CloseBootList,
+    /// The bar's mark of a wireless receiver: the reminder is told again.
+    ReceiverMark,
     /// The target drawn for held device `id`, number `step` of `of`. Pressed by a trusted device,
     /// it lets the device in at once (F202); a held device's press on it is the root's `Msg::Hit`.
     Target {
@@ -220,6 +222,8 @@ pub enum Said {
     },
     /// Check again found them still attached.
     Still,
+    /// A wireless receiver is attached: what it can pick up, told again by the bar's mark.
+    Receiver,
     /// The keyboards held, named by a notice that stays until a key is typed on a keyboard or its
     /// × is pressed (F202): it is shown by the frame, never as a toast.
     KeyboardsHeld(Vec<Text>),

@@ -1,0 +1,418 @@
+//! A wallet opened from what came in: a description, split sheets and seeds alone, with the
+//! session's part played by `Desk`, which answers each change the flow asks for.
+
+use std::collections::VecDeque;
+
+use faraday_app_test::{Seen, TestView, seen};
+use faraday_bip::keys::{Fingerprint, Network};
+use faraday_kernel::session::{
+    self, AddRefusal, Arrival, Arrived, Change, Confirm, Done, FileKind, WalletSource, WalletView,
+};
+use faraday_kernel::shared::{self, AnyChange};
+use faraday_kernel::{Carried, Feature, FileId, FlowMsg, ScanFor, StepFlow, WalletId, route};
+use faraday_port::bytes::Bytes;
+use faraday_present::ShowFlow;
+use faraday_strings::EN;
+use faraday_testkit::savings;
+use faraday_text::Text;
+
+use super::{Held, drawn_in, held_session, loaded_seeds_on, marked, press_in};
+use crate::{Came, Kind, Msg, Out, Own, SpendBackup, State, Step};
+
+/// The session's side of the tests: what it holds, the bytes of its files, and what it removed.
+struct Desk {
+    tv: TestView,
+    held: Held,
+    files: Vec<Vec<u8>>,
+    minted: u32,
+}
+
+impl Desk {
+    fn new() -> Desk {
+        let (mut held, _) = held_session();
+        held.wallets.clear();
+        Desk {
+            tv: TestView::device().with_selftest_passed(),
+            held,
+            files: Vec::new(),
+            minted: 10,
+        }
+    }
+
+    /// A file in the Inbox, its bytes kept.
+    fn file(&mut self, name: &str, kind: FileKind, bytes: &[u8]) -> FileId {
+        let id = FileId::minted(u32::try_from(self.files.len()).unwrap_or(0));
+        self.files.push(bytes.to_vec());
+        self.held.inbox.push(session::FileView {
+            id,
+            name: Text::of(name),
+            kind,
+            secret: false,
+        });
+        id
+    }
+
+    fn add(&mut self, shown: Confirm) -> WalletId {
+        self.minted += 1;
+        let id = WalletId::minted(self.minted);
+        self.held.wallets.push(WalletView {
+            id,
+            name: shown.name.unwrap_or_default(),
+            policy: shown.policy,
+            source: shown.source,
+            checked: false,
+            network: self.held.keys.network(),
+            ticks: Vec::new(),
+        });
+        id
+    }
+
+    /// What the session answers: a wallet of several keys waits for its sheet (F254).
+    fn answer(&mut self, change: AnyChange) -> Done {
+        let AnyChange::Session(change) = change else {
+            panic!("the flow asks the session alone");
+        };
+        match change {
+            Change::PutInbox(put) => {
+                let bytes = put.bytes.expose().to_vec();
+                let kind = if bytes.starts_with(b"psbt") {
+                    FileKind::Psbt
+                } else if bytes.starts_with(b"# Partial") {
+                    FileKind::Share
+                } else {
+                    FileKind::Wallet
+                };
+                let file = self.file(put.name.as_str(), kind, &bytes);
+                Done::PutInbox(Ok(Arrived {
+                    file,
+                    name: put.name,
+                    how: Arrival::Listed,
+                }))
+            }
+            Change::ReadFile(read) => {
+                let at = self.held.inbox.iter().position(|f| f.id == read.0);
+                let at = at.unwrap_or_else(|| panic!("the file asked for is in Files"));
+                Done::ReadFile(Ok(Bytes::new(self.files[at].clone())))
+            }
+            Change::AddWallet(add) => {
+                let shown = Confirm {
+                    policy: add.policy,
+                    name: add.name,
+                    source: add.source,
+                };
+                Done::AddWallet(if shown.policy.keys().len() > 1 {
+                    Err(AddRefusal::Unconfirmed(shown))
+                } else {
+                    Ok(self.add(shown))
+                })
+            }
+            Change::ConfirmWallet(confirm) => Done::ConfirmWallet(Ok(self.add(confirm.0))),
+            Change::RemoveWallet(gone) => {
+                self.held.wallets.retain(|w| w.id != gone.0);
+                Done::RemoveWallet(Ok(()))
+            }
+            _ => panic!("the flow asks the session for nothing else here"),
+        }
+    }
+
+    /// Everything the effects lead to, answered until nothing is left: what went up.
+    fn settle(&mut self, flow: &mut State, first: Seen<Msg, Out>) -> Vec<Out> {
+        let mut outs = Vec::new();
+        let mut left = VecDeque::from([first]);
+        while let Some(fx) = left.pop_front() {
+            outs.extend(fx.outs);
+            let mut next: Vec<Msg> = fx.thens;
+            for change in fx.changes {
+                let (request, reply) = faraday_app_test::changed(change);
+                next.push(reply(shared::Done::Session(self.answer(request))).0);
+            }
+            for msg in next {
+                let mut cx = self.tv.ctx();
+                cx.view.session = &self.held;
+                left.push_back(seen(route::<SpendBackup>(flow, msg, &cx)));
+            }
+        }
+        outs
+    }
+
+    fn send(&mut self, flow: &mut State, own: Own) -> Vec<Out> {
+        let mut cx = self.tv.ctx();
+        cx.view.session = &self.held;
+        let fx = seen(route::<SpendBackup>(flow, FlowMsg::Own(own), &cx));
+        self.settle(flow, fx)
+    }
+
+    /// Presses the button the card draws with this label.
+    fn press(&mut self, flow: &mut State, label: &str) -> Vec<Out> {
+        let mut cx = self.tv.ctx();
+        cx.view.session = &self.held;
+        let fx = press_in(flow, &cx, label);
+        self.settle(flow, fx)
+    }
+
+    fn draws(&self, flow: &State, label: &str) -> bool {
+        let mut cx = self.tv.ctx();
+        cx.view.session = &self.held;
+        drawn_in(flow.inner(), &cx)
+            .iter()
+            .any(|(l, _, offered)| l == label && *offered)
+    }
+
+    /// The wallet confirmation sheet's two presses, where it is up.
+    fn sheet(&self, flow: &State) -> Option<(crate::Press, crate::Press)> {
+        let mut cx = self.tv.ctx();
+        cx.view.session = &self.held;
+        faraday_app_test::with_show(|show| {
+            flow.inner()
+                .confirm_line(&cx.view, show)
+                .map(|line| (line.hold, line.cancel))
+        })
+    }
+
+    /// The flow on What do you have?.
+    fn holding(&mut self) -> State {
+        let mut flow = {
+            let mut cx = self.tv.ctx();
+            cx.view.session = &self.held;
+            <SpendBackup as Feature>::start(&mut Carried::empty(), &cx).0
+        };
+        let _ = self.press(&mut flow, EN.spend_backup_start);
+        assert_eq!(flow.inner().at(), Step::Holding);
+        flow
+    }
+
+    fn scanned(&mut self, flow: &mut State, text: &str) -> Vec<Out> {
+        let code = Bytes::new(text.as_bytes().to_vec());
+        self.send(flow, Own::Scanned { psbt: false, code })
+    }
+}
+
+/// The savings wallet's split sheet holding these of its keys.
+fn sheet_of(which: &[usize], name: &str) -> String {
+    let c = faraday_app_test::test_compute();
+    let policy = faraday_bip::policy::WalletPolicy::parse_any(c, &savings())
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    let mut out = format!("# Partial\nName: {name}\nPolicy: 2 of 3\nFormat: P2WSH\n");
+    for &i in which {
+        let key = &policy.keys()[i];
+        let fp = key
+            .fingerprint()
+            .unwrap_or_else(|| panic!("a key with its origin"));
+        out.push_str(&format!(
+            "\nDerivation: m/48'/1'/0'/2'\n{fp}: {}\n",
+            key.xpub()
+        ));
+    }
+    out
+}
+
+/// Invariant: A scanned description of several keys is kept in Files and held on the sheet that shows its keys: the hold adds it, under the name the scan gave it, and opens Check the money; Cancel adds nothing and leaves the person on What do you have?.
+/// Regression: The scan was read and nothing opened, or a wallet of several keys came in with no sheet, or its Cancel added it.
+/// Owner: app
+#[test]
+fn a_scanned_description_waits_on_its_sheet_and_the_hold_opens_the_wallet() {
+    let mut desk = Desk::new();
+    let mut flow = desk.holding();
+    let _ = desk.scanned(&mut flow, &savings());
+    assert_eq!(desk.held.inbox.len(), 1, "the description is kept in Files");
+    let (_, cancel) = desk
+        .sheet(&flow)
+        .expect("the sheet shows the wallet's keys");
+    let _ = desk.send(&mut flow, cancel.into());
+    assert!(desk.sheet(&flow).is_none());
+    assert!(desk.held.wallets.is_empty());
+    assert_eq!(flow.inner().at(), Step::Holding);
+
+    let _ = desk.scanned(&mut flow, &savings());
+    let (hold, _) = desk
+        .sheet(&flow)
+        .expect("the sheet shows the wallet's keys");
+    let _ = desk.send(&mut flow, hold.into());
+    let [wallet] = desk.held.wallets.as_slice() else {
+        panic!("the hold adds the one wallet");
+    };
+    assert_eq!(flow.inner().wallet(), Some(wallet.id));
+    assert_eq!(flow.inner().at(), Step::Check);
+}
+
+/// Invariant: A text that describes no wallet is refused in words on the card and adds nothing, and the next thing read takes the words away.
+/// Regression: A file that did not read did nothing at all, or its refusal stayed under the wallet opened after it.
+/// Owner: app
+#[test]
+fn a_file_that_is_no_wallet_is_refused_in_words() {
+    let mut desk = Desk::new();
+    let mut flow = desk.holding();
+    let words = |desk: &Desk, flow: &State| {
+        let mut cx = desk.tv.ctx();
+        cx.view.session = &desk.held;
+        faraday_app_test::with_show(|show| flow.inner().failure(&cx.view, show).is_some())
+    };
+    let _ = desk.scanned(&mut flow, "wsh(not a wallet)");
+    assert!(words(&desk, &flow));
+    assert!(desk.held.wallets.is_empty());
+    let _ = desk.scanned(&mut flow, &savings());
+    assert!(!words(&desk, &flow));
+}
+
+/// Invariant: The split sheets that come in are put together by themselves: with a key still missing nothing opens and Rebuild is not drawn; with the last one the wallet stands on its sheet under the name the sheets carry.
+/// Regression: Rebuild was drawn for sheets that do not make the wallet, or the rebuilt wallet lost its name.
+/// Owner: app
+#[test]
+fn split_sheets_open_the_wallet_once_they_are_whole() {
+    let mut desk = Desk::new();
+    let mut flow = desk.holding();
+    let _ = desk.scanned(&mut flow, &sheet_of(&[0, 1], "Ours"));
+    assert!(desk.sheet(&flow).is_none());
+    assert!(!desk.draws(&flow, EN.spend_backup_rebuild_wallet));
+    let _ = desk.scanned(&mut flow, &sheet_of(&[1, 2], "Ours"));
+    let (hold, _) = desk.sheet(&flow).expect("the whole wallet is on its sheet");
+    let _ = desk.send(&mut flow, hold.into());
+    assert_eq!(desk.held.wallets.len(), 1);
+    assert_eq!(desk.held.wallets[0].name.as_str(), "Ours");
+    assert_eq!(flow.inner().at(), Step::Check);
+}
+
+/// Invariant: Sheets of two wallets open nothing; with the one of another wallet removed from Files, the rest are read again and can be rebuilt.
+/// Regression: Sheets of two wallets were put together as one, or a sheet removed kept spoiling the others.
+/// Owner: app
+#[test]
+fn sheets_of_two_wallets_open_nothing_until_the_other_ones_go() {
+    let mut desk = Desk::new();
+    let mut flow = desk.holding();
+    let _ = desk.scanned(&mut flow, &sheet_of(&[0, 1], "Ours"));
+    let _ = desk.scanned(&mut flow, &sheet_of(&[2], "Theirs"));
+    let _ = desk.scanned(&mut flow, &sheet_of(&[1, 2], "Ours"));
+    assert!(desk.sheet(&flow).is_none());
+    assert!(!desk.draws(&flow, EN.spend_backup_rebuild_wallet));
+
+    let gone = desk.held.inbox.remove(1).id;
+    desk.files.remove(1);
+    let fx = {
+        let mut cx = desk.tv.ctx();
+        cx.view.session = &desk.held;
+        let gone = shared::Changed::Session(session::Changed::FileGone(gone));
+        let notice = faraday_kernel::Notice::Shared(&gone);
+        seen(<SpendBackup as Feature>::notice(&mut flow, &notice, &cx))
+    };
+    let _ = desk.settle(&mut flow, fx);
+    assert!(desk.draws(&flow, EN.spend_backup_rebuild_wallet));
+    let _ = desk.press(&mut flow, EN.spend_backup_rebuild_wallet);
+    assert!(desk.sheet(&flow).is_some());
+}
+
+/// The first test seed loaded on the test network, where its published words stand behind no
+/// caution.
+fn one_seed() -> (Desk, Fingerprint) {
+    let mut desk = Desk::new();
+    desk.held.keys = loaded_seeds_on(Network::Testnet, 1);
+    (desk, held_session().1[0])
+}
+
+/// Invariant: That's everything opens the one seed as a native segwit wallet with no sheet, and each "no money" opens the next kind in the place of the one before: the session never holds two wallets of one guess.
+/// Regression: The ways of the guess made no wallet, or each way tried left its wallet in the session.
+/// Owner: app
+#[test]
+fn each_way_of_the_guess_takes_the_place_of_the_wallet_before() {
+    let (mut desk, seed) = one_seed();
+    let mut flow = desk.holding();
+    let _ = desk.send(
+        &mut flow,
+        Own::Came {
+            seed,
+            scanned: false,
+        },
+    );
+    let _ = desk.press(&mut flow, EN.spend_backup_that_s_everything);
+    assert_eq!(flow.inner().at(), Step::Check);
+    let first = desk.held.wallets[0].policy.clone();
+    assert!(matches!(
+        desk.held.wallets[0].source,
+        WalletSource::TypedWords
+    ));
+
+    let _ = desk.press(&mut flow, EN.spend_backup_no_money_shows);
+    let _ = desk.press(&mut flow, EN.spend_backup_no_button);
+    let [second] = desk.held.wallets.as_slice() else {
+        panic!("the wallet before is gone");
+    };
+    assert_ne!(second.policy.same_text(), first.same_text());
+    assert_eq!(flow.inner().wallet(), Some(second.id));
+    assert_eq!(
+        flow.inner().guess_way().map(|w| w.kind),
+        Some(Kind::Taproot)
+    );
+}
+
+/// Invariant: A scanned seed brings the camera back while the wallet or its keys are missing and not once the wallet has all it needs; a typed one never does.
+/// Regression: The camera closed after the first seed of several, or came back over a wallet that was ready.
+/// Owner: app
+#[test]
+fn the_camera_comes_back_only_while_more_is_needed() {
+    let (mut desk, seed) = one_seed();
+    let mut flow = desk.holding();
+    let outs = desk.send(
+        &mut flow,
+        Own::Came {
+            seed,
+            scanned: false,
+        },
+    );
+    assert!(outs.is_empty(), "a typed seed opens no camera");
+    let outs = desk.send(
+        &mut flow,
+        Own::Came {
+            seed,
+            scanned: true,
+        },
+    );
+    assert!(matches!(outs.as_slice(), [Out::Scan(ScanFor::Any)]));
+    let _ = desk.press(&mut flow, EN.spend_backup_that_s_everything);
+    let outs = desk.send(
+        &mut flow,
+        Own::Came {
+            seed,
+            scanned: true,
+        },
+    );
+    assert!(outs.is_empty());
+    assert_eq!(flow.inner().came(), [Came::Seed(seed)]);
+}
+
+/// Invariant: A PSBT used from Bring is the tab's spend: while it is unfinished the tab stays on Bring, and once every signature is in, Put everything away is open. A spend begun elsewhere moves nothing.
+/// Regression: The finished spend left the person on Bring, or another page's spend moved the walk.
+/// Owner: app
+#[test]
+fn the_finished_spend_opens_put_everything_away() {
+    let mut desk = Desk::new();
+    let policy = held_session().0.wallets.remove(0);
+    let id = policy.id;
+    desk.held.wallets.push(policy);
+    let psbt = desk.file("pay.psbt", FileKind::Psbt, b"psbt");
+    let mut flow = desk.holding();
+    let _ = desk.send(&mut flow, Own::Choose(id));
+    {
+        let mut cx = desk.tv.ctx();
+        cx.view.session = &desk.held;
+        assert_eq!(
+            marked(press_in(&mut flow, &cx, EN.spend_backup_yes_my_money)),
+            id
+        );
+        let _ = seen(route::<SpendBackup>(
+            &mut flow,
+            FlowMsg::Open(Step::Bring),
+            &cx,
+        ));
+    }
+    let spending = |finished| Own::Spending {
+        wallet: Some(id),
+        finished,
+    };
+    let _ = desk.send(&mut flow, spending(true));
+    assert_eq!(flow.inner().at(), Step::Bring, "another page's spend");
+    let outs = desk.send(&mut flow, Own::UsePsbt(psbt));
+    assert!(matches!(outs.as_slice(), [Out::UsePsbt(f)] if *f == psbt));
+    let _ = desk.send(&mut flow, spending(false));
+    assert_eq!(flow.inner().at(), Step::Bring);
+    let _ = desk.send(&mut flow, spending(true));
+    assert_eq!(flow.inner().at(), Step::Away);
+}

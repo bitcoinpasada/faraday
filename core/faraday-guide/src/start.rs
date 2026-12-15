@@ -16,10 +16,7 @@ const OWN: [(&str, &str); 18] = [
         "windows",
         include_str!("../../../docs/guide/start/windows.md"),
     ),
-    (
-        "linux",
-        include_str!("../../../docs/guide/start/linux.md"),
-    ),
+    ("linux", include_str!("../../../docs/guide/start/linux.md")),
     (
         "replace-faraday",
         include_str!("../../../docs/guide/start/replace-faraday.md"),
@@ -125,7 +122,10 @@ mod tests {
     fn every_listed_guide_has_a_page() {
         for id in BOOT.iter().copied().chain(OWN.iter().map(|(i, _)| *i)) {
             let p = page(id);
-            assert!(p.is_some_and(|p| !p.title.is_empty() && !p.sections.is_empty()), "{id}");
+            assert!(
+                p.is_some_and(|p| !p.title.is_empty() && !p.sections.is_empty()),
+                "{id}"
+            );
         }
     }
 }

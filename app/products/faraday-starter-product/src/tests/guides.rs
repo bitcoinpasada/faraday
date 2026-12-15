@@ -4,9 +4,7 @@
 
 use faraday_port::Text;
 use faraday_port::event::{Key, SystemFact};
-use faraday_port::system::{
-    Bus, Camera, Computer, Concern, ConcernKind, Disk, FaradayStick, Os,
-};
+use faraday_port::system::{Bus, Camera, Computer, Concern, ConcernKind, Disk, FaradayStick, Os};
 use faraday_starter::Page;
 
 use super::Run;

@@ -55,6 +55,7 @@ impl Worded for Said {
             Said::Ignoring { alone: true } => Line::Fixed(EN.inputs_new_devices_ignored),
             Said::Ignoring { alone: false } => Line::Fixed(EN.inputs_new_keyboards_ignored),
             Said::Still => Line::Fixed(EN.devices_still),
+            Said::Receiver => Line::Fixed(EN.devices_receiver_notice),
             Said::KeyboardsHeld(names) => Line::Filled(listed(EN.inputs_keyboard_attached, names)),
         }
     }

@@ -108,6 +108,8 @@ pub enum Out {
     Code(faraday_kernel::CodeOf, faraday_text::Text),
     /// Make a new wallet, begun from this one.
     NewFrom(WalletId),
+    /// Spend from this wallet.
+    SpendFrom(WalletId),
     /// Set the time, shown again on this page once it is left: the card's I moved every coin
     /// keeps a date only from a checked clock.
     SetTime,

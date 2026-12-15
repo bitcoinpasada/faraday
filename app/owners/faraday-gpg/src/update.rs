@@ -1379,7 +1379,7 @@ fn begin(state: &mut State, file: &[u8], names: Vec<(VaultId, faraday_port::Text
     state.kept = None;
     state.names = names;
     match Live::new(file) {
-        Ok(live) => *state.restore = Some(live),
+        Ok(live) => state.restore = Some(live),
         Err(fault) => state.begin_fault = Some(fault),
     }
 }
@@ -1388,7 +1388,7 @@ fn end_restore(state: &mut State) {
     if let Some(live) = state.restore.as_mut() {
         live.wipe();
     }
-    *state.restore = None;
+    state.restore = None;
     state.begin_fault = None;
     // A save asked and not answered is no longer this restore's: its answer is dropped.
     state.keeps.forget();

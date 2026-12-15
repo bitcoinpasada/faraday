@@ -929,17 +929,19 @@ pub trait FilesOwner: Feature {
   given `Carried`, which holds no file.
 - **Rule R21a.** A file enters the Outbox only as its put says (`Admit`): `Held`, with a `Consent`
   for those very bytes (it holds their SHA-256), or `Public`, a `PublicFile` that says what the
-  file is (a PSBT, a transaction, a signed message, a wallet's public file, a wallet's sheet, a
+  file is (a PSBT, a transaction, a signed message, a wallet's public file, a wallet's account key, a wallet's sheet, a
   PGP public block, Secure Boot's enrolment files, an EFI image, a sealed file, a public code's
   picture). A public file is let in only when a parse of the whole file says it is what it says,
   never its header alone, and it does not read as a secret: a PSBT, a transaction, a signed
   message, a sealed file, a PGP key or signature, and a wallet's file (a wallet or a wallet's share,
-  nothing else the reader names) as the scan part's reader reads them; an EFI image signed over all
+  nothing else the reader names) as the scan part's reader reads them, as is a wallet's account key
+  or its signed key record (`PublicFile::AccountKey`: a public key, nothing else the reader names); an EFI image signed over all
   its bytes by a certificate it carries (`faraday_sb::pe::signer`); an enrolment file read whole as
   a certificate, signature lists of certificates or a signed update of them
   (`faraday_sb::efi::is_enrolment_file`); a picture whose every code, decoded, is a public one
-  (`public_code`: a wallet, an account key, an address, a payment request, a node id, a Krux
-  code). A wallet's sheet is put as its text (`PublicFile::Sheet`): the session reads the text for
+  (`public_code`: a wallet, a split sheet of one, an account key, an address, a payment request, a node id, a Krux
+  code). The pictures of one text's parts (`PutOutboxParts`) are read together: the text they join
+  to is a public code's, and all go in or none. A wallet's sheet is put as its text (`PublicFile::Sheet`): the session reads the text for
   a secret (`sheet_holds_secret`) and puts the PDF it makes from it, so a sheet's PDF holds only
   text found clean. Anything else is refused (`Refusal::SecretNotHeld`), so a secret of a format
   no reader names needs the hold. "Reads as a secret" reads the bytes in every common text form
@@ -1003,7 +1005,8 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 | write waiting | the stick visit | a "Lock and write": names and hashes, no bytes (`features/files-inbox.md`) | the stick visit |
 | input counts, `any_mode` | the devices feature | kept out, beside presses, wrong letters (`features/devices-inputs.md`) | the devices feature |
 | sticks visited, `device.sticks-seen`, `any_mode` | the device composite | the id of each stick listed that Files was shown for (one id to a line, at most 64), so a stick still in after a lock does not wear the Files badge's dot again; one pulled is forgotten at the next look (a process's first listing of sticks is that look; before it the carried ids stand) | the device composite |
-| what was locked, `power.locked` | the lock feature | whether the idle timer locked and the milliseconds without input it came after (asked: none); the Locked sheet and the idle power-off count on from it until input. The Locked sheet's other lines are read from the Outbox, which the session carries. Only an idle lock writes the entry for the next build to open on the Locked sheet; a lock the person asked for, a mode change's lock and an entry that cannot be read start on no sheet (`main`: `idle_kept`, `idle_locked`) | the lock feature |
+| the boot stick looked at, `boot_import.looked`, not `any_mode` (`main` kept nothing at a mode change) | the boot import | that a clean process looked at the boot stick, so its files are not listed again by the process after a lock (F328 point 6); a stick that came in while the process was not clean was not looked at, and the next process lists it | the boot import |
+| what was locked, `power.locked` | the lock feature | whether the idle timer locked and the milliseconds without input it came after (asked: none); the Locked sheet and the idle power-off count on from it until input. The idle warning and the idle lock count from this build's own start, so what it comes to hold with no one there (a stick's files listed) does not lock it again at once. The Locked sheet's other lines are read from the Outbox, which the session carries. Only an idle lock writes the entry for the next build to open on the Locked sheet; a lock the person asked for, a mode change's lock and an entry that cannot be read start on no sheet (`main`: `idle_kept`, `idle_locked`) | the lock feature |
 | the wallet offered, `restore.wallet`, `any_mode` | Restore, for a whole description of another network, scanned or from Files' Load the wallet (03 §7.4, A36); the other features that take in a wallet send no `Follow` (03 §7.4's Open line) | after `Followed::Moves` only: the wallet's descriptor with its checksum (public keys and their origins) and the name it carried, as lines of tab-separated fields; an entry that does not read whole is none. The step is not kept: a whole description always opens Seeds | Restore, which shows its page and reads the description again on Seeds |
 | the cosigner offered, `create.cosigner`, `any_mode` | Make a new wallet | after `Followed::Moves` only: the draft's kind, quorum, account and path, its slots (none, later or a cosigner's account key, public), the slot that asked with the key it was offered, and its step; an entry that does not read whole is none | Make a new wallet, which opens at that step and offers the key again |
 | the vault waited for, `create.vault_wait`, not `any_mode` | Make a new wallet and Restore | only from "Lock and start again" at their Vault question (F351): which of the two flows asked, and nothing else (no key, no draft, no answer; the entry is `Public`, R21); a plain lock, a move or an entry that does not read carries none | Make a new wallet or Restore, which opens at Kind with "Vault: <name>" once Files has the stick's vault unlocked, and never before; until then Files shows "Waiting for {stick}" (`docs/FLOWS.md`, the stick in Files). It is a flow that resumes by itself after a lock, and why: a stick's vault opens only with nothing loaded, so the lock is the only way to the question the flow asked |

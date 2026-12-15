@@ -64,8 +64,10 @@ pub(crate) enum Reading {
 /// The guide an id names: a start guide, else a page of the Starter's own guide; none for an id
 /// that is neither.
 pub(crate) fn reading(id: &str) -> Option<Reading> {
-    faraday_guide::start::page(id).map(Reading::Start).or_else(|| {
-        let place = id.split('.').next().unwrap_or(id);
-        faraday_guide::guide_page(place).map(Reading::Place)
-    })
+    faraday_guide::start::page(id)
+        .map(Reading::Start)
+        .or_else(|| {
+            let place = id.split('.').next().unwrap_or(id);
+            faraday_guide::guide_page(place).map(Reading::Place)
+        })
 }

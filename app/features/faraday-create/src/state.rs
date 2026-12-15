@@ -135,6 +135,9 @@ pub struct MakeWallet {
     /// Add a passphrase to the single key in its slot, opened from Back up's passphrase line: its
     /// two fields, and whether the session's answer is awaited. Wiped at a lock.
     pub(crate) slot_pass: Option<crate::slot_pass::SlotPass>,
+    /// Another slot pressed open over a making that holds rolls or words: what Discard opens,
+    /// while the question asks.
+    pub(crate) asked: Option<crate::cards::Opening>,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -157,6 +160,7 @@ impl MakeWallet {
             confirm: None,
             moved: None,
             slot_pass: None,
+            asked: None,
         }
     }
 

@@ -114,9 +114,15 @@ fn put_one_off(run: &mut Run) {
     run.rest();
 }
 
-/// The ⋮ menu's Lock; the Lock sheet's Lock where it asks first.
-fn lock_now(run: &mut Run) {
-    run.touch(&Press::App(AppPress::More));
+/// The Lock of the ⋮ menu, or of the power button's on a wide window; the Lock sheet's Lock where
+/// it asks first.
+pub(super) fn lock_now(run: &mut Run) {
+    let more = Press::App(AppPress::More);
+    run.touch(&if has(run, &more) {
+        more
+    } else {
+        Press::App(AppPress::PowerMenu)
+    });
     run.rest();
     // Over a flow the menu holds Power, whose sheet holds Lock; elsewhere it holds Lock.
     let lock = Press::App(AppPress::Lock);
@@ -141,6 +147,11 @@ fn lock_now(run: &mut Run) {
 
 /// The next process, started from what the last one's lock kept, the ink record on.
 pub(super) fn after_the_lock(run: &Run) -> Run {
+    started_from(kept_by(run))
+}
+
+/// What the last process's lock kept.
+pub(super) fn kept_by(run: &Run) -> Carry {
     let kept = run.fixtures.kept().expect("the lock kept the carry");
     let again = |files: &Files| -> Files {
         files
@@ -153,11 +164,11 @@ pub(super) fn after_the_lock(run: &Run) -> Run {
             })
             .collect()
     };
-    started_from(Carry {
+    Carry {
         inbox: again(&kept.inbox),
         outbox: again(&kept.outbox),
         kept: again(&kept.kept),
-    })
+    }
 }
 
 /// A process on the small panel started from `carry`, the ink record on.
@@ -261,14 +272,12 @@ fn closing_leaves_the_stick_waiting(size: (u16, u16, u16)) {
         run.touch_where(is_own(|b| matches!(b, B::AskLater(_))));
         run.rest();
         assert!(drawn(&run, EN.backup_flow_later_cancel), "the dialog asks");
-        assert!(
-            drawn(&run, checks),
-            "the dialog says what the stick must pass"
-        );
-        // The dialog's body scrolls where it is taller than the window.
+        // The dialog's body scrolls where it is taller than the window (the strip of stick pills
+        // takes the panel's top).
         let (w, h) = (i32::from(size.0), i32::from(size.1));
+        let mut said = drawn(&run, checks);
         for _ in 0..8 {
-            if run.texts().join(" ").contains("33.2 KB") {
+            if said && run.texts().join(" ").contains("33.2 KB") {
                 break;
             }
             run.input(Input::Wheel {
@@ -277,7 +286,9 @@ fn closing_leaves_the_stick_waiting(size: (u16, u16, u16)) {
                 dy: 40,
             });
             run.rest();
+            said |= drawn(&run, checks);
         }
+        assert!(said, "the dialog says what the stick must pass");
         assert!(
             run.texts().join(" ").contains("33.2 KB"),
             "and the room its new vault takes: {:?}",
@@ -317,7 +328,7 @@ fn change_the_plan_opens_where_and_keeps_the_sticks() {
         "Change the plan opens Where"
     );
     forward(&mut run);
-    assert!(drawn(&run, EN.medium_bring_in_sticks));
+    assert!(has(&run, &own(B::ChangePlan)), "Bring in the sticks is up");
     assert_eq!(count(&run, EN.backup_flow_figure_later), 1, "still put off");
     put_one_off(&mut run);
     forward(&mut run);

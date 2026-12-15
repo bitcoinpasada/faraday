@@ -2,12 +2,14 @@
 //! `faraday/image/stick-boot.sh` allows: what a person sees is what is
 //! on the stick afterwards, and nothing when a check refuses.
 
+use std::collections::VecDeque;
 use std::fs::{File, OpenOptions};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use crate::gpt;
 use crate::image::Image;
-use crate::writer::{self, Device, Identity, Job};
+use crate::writer::{self, Device, Identity, Job, ReadBack};
 use faraday_port::Text;
 use faraday_port::system::{Mode, Reason, Source as Confirmed, StickFault, WriteOrder, WriteStage};
 
@@ -65,6 +67,31 @@ pub(crate) struct FileDisk {
     /// that mounts a new table's volumes as soon as it finds them and
     /// writes to them, as Windows may.
     pub(crate) mounts_at: Option<u64>,
+    /// The system error each read back ends with in turn, part way through the disk; none once
+    /// they are used up.
+    back_fails: VecDeque<i32>,
+}
+
+/// A disk whose reads fail with `error` from `at` on.
+struct Failing {
+    file: File,
+    at: u64,
+    error: i32,
+}
+
+impl Read for Failing {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.file.stream_position()? >= self.at {
+            return Err(std::io::Error::from_raw_os_error(self.error));
+        }
+        self.file.read(buf)
+    }
+}
+
+impl Seek for Failing {
+    fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+        self.file.seek(to)
+    }
 }
 
 impl FileDisk {
@@ -85,6 +112,7 @@ impl FileDisk {
             table_last: false,
             at_second_open: None,
             mounts_at: None,
+            back_fails: VecDeque::new(),
         }
     }
 
@@ -168,6 +196,17 @@ impl Device for FileDisk {
             .custom_flags(O_DIRECT)
             .open(&self.path)
             .map_err(|e| Reason::OpenRead(Text::of(&e.to_string())))
+    }
+    fn open_back(&mut self) -> Result<Box<dyn ReadBack>, Reason> {
+        let file = self.open_read()?;
+        Ok(match self.back_fails.pop_front() {
+            None => Box::new(file),
+            Some(error) => Box::new(Failing {
+                file,
+                at: BOOT_FIRST * SECTOR,
+                error,
+            }),
+        })
     }
     fn rescan(&mut self) -> Result<(), Reason> {
         self.calls.push("rescan");
@@ -988,6 +1027,38 @@ fn keep_data_from_a_whole_image_writes_only_its_boot_partition() {
     assert!(read(&path, from, (to - from) as usize) == boot.to_vec());
     // The vaults and settings on the data partition keep their bytes.
     untouched_outside(&before, &path, from, to);
+}
+
+/// Invariant: A first write to a blank stick ends well when Windows brings the disk back while it is read; a read that fails again, or for another reason, stops the write.
+/// Regression: the read back of a first whole write to a blank stick failed with "the media may have changed" (main d5c3c19fc).
+/// Owner: adapter
+#[test]
+fn a_read_back_stopped_by_the_media_changing_is_made_once_more() {
+    const MEDIA_CHANGED: i32 = 1110;
+    const DEVICE_GONE: i32 = 1167;
+    let image = stick_image();
+    // The errors each read back ends with in turn, then none; how the write ends and how often the
+    // disk was opened to read it back.
+    let ends = |errors: &[i32]| {
+        let (job, source) = release_image(&image);
+        let (path, _) = blank("media-changed");
+        let mut disk = FileDisk::new(&path);
+        disk.back_fails = errors.iter().copied().collect();
+        let order = disk.order(source, Mode::Whole);
+        let (end, _) = run(&order, &job, &mut disk);
+        if end.is_ok() {
+            made_from(&path, &image, STICK);
+        }
+        let opened = disk.calls.iter().filter(|c| **c == "open_read").count();
+        (end, opened)
+    };
+    let failed = |end: &Result<(), Reason>| matches!(end, Err(Reason::BackFailed { .. }));
+    assert_eq!(ends(&[]), (Ok(()), 1));
+    assert_eq!(ends(&[MEDIA_CHANGED]), (Ok(()), 2));
+    let (end, opened) = ends(&[MEDIA_CHANGED, MEDIA_CHANGED]);
+    assert!(failed(&end) && opened == 2, "{end:?}, {opened}");
+    let (end, opened) = ends(&[DEVICE_GONE]);
+    assert!(failed(&end) && opened == 1, "{end:?}, {opened}");
 }
 
 /// Invariant: Keep data counts only the bytes that reach the stick as written, and its total is the boot partition's length.

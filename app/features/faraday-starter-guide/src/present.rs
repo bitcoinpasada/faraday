@@ -17,7 +17,9 @@ use faraday_strings::EN;
 use faraday_templates::menu_page::{Body, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
-use crate::{Model, Msg, PLACES, Press, READING, Reading, SCROLL, SheetModel, StarterGuide, State, reading};
+use crate::{
+    Model, Msg, PLACES, Press, READING, Reading, SCROLL, SheetModel, StarterGuide, State, reading,
+};
 
 /// The offered press: the one gate decides (04 V11).
 fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
@@ -74,7 +76,12 @@ fn maker_page(view: &View<'_>) -> Option<&'static str> {
         Os::Windows => "windows",
         Os::Linux => "linux",
     };
-    let id = faraday_guide::guide_id(c.maker.as_str(), c.family.as_str(), c.model.as_str(), general);
+    let id = faraday_guide::guide_id(
+        c.maker.as_str(),
+        c.family.as_str(),
+        c.model.as_str(),
+        general,
+    );
     (id != general && faraday_guide::start::page(id).is_some()).then_some(id)
 }
 
@@ -157,23 +164,25 @@ fn start_sections(page: &'static StartPage, look: &guide::GuideLook) -> Vec<Guid
         target: false,
     };
     std::iter::once(lead)
-        .chain(page.sections.iter().map(|section| GuideSection {
-            heading: Shown::plain(section.heading),
-            paragraphs: section
-                .paragraphs
-                .iter()
-                .map(|para| match faraday_guide::step(para) {
-                    Some((n, text)) => paragraph(
-                        vec![
-                            (Shown::made(Text::of(&format!("{n}. "))), true),
-                            (Shown::plain(text), false),
-                        ],
-                        look,
-                    ),
-                    None => paragraph(vec![(Shown::plain(*para), false)], look),
-                })
-                .collect(),
-            target: false,
+        .chain(page.sections.iter().map(|section| {
+            GuideSection {
+                heading: Shown::plain(section.heading),
+                paragraphs: section
+                    .paragraphs
+                    .iter()
+                    .map(|para| match faraday_guide::step(para) {
+                        Some((n, text)) => paragraph(
+                            vec![
+                                (Shown::made(Text::of(&format!("{n}. "))), true),
+                                (Shown::plain(text), false),
+                            ],
+                            look,
+                        ),
+                        None => paragraph(vec![(Shown::plain(*para), false)], look),
+                    })
+                    .collect(),
+                target: false,
+            }
         }))
         .collect()
 }

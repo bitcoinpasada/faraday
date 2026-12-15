@@ -134,8 +134,8 @@ pub enum Out {
     LoadWallet,
     /// Open this wallet (Check a signed message found its address in it).
     Wallet(WalletId),
-    /// A take-away's Write: this file of the Outbox goes to the stick.
-    Write(faraday_text::Text),
+    /// A take-away's Write: these files of the Outbox go to the stick.
+    Write(Vec<faraday_text::Text>),
     /// Show this text as a code on the public code sheet.
     Code(CodeOf, faraday_text::Text),
     /// Practice's sample, asked for by a page of the area (Check a signed message's Use a

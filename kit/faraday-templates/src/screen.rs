@@ -7,6 +7,7 @@
 mod pills;
 mod selftest;
 
+pub use faraday_molecules::stick_pill::StickState;
 pub use pills::{PillsModel, PillsPlace, StripPill};
 pub use selftest::{SelftestFailed, draw_selftest_failed};
 
@@ -26,9 +27,9 @@ use faraday_organisms::nav::{
 use faraday_organisms::snackbar::{self, OnShow, SnackbarModel, Tone};
 use faraday_organisms::tooltip::{self, TipModel};
 use faraday_tokens::dims::{
-    APP_BAR_H, GAP_SMALL, GUIDE_STRIP_H, KEYBOARD_BUTTON, KEYBOARD_BUTTON_GLYPH,
+    APP_BAR_H, GAP, GAP_SMALL, GUIDE_STRIP_H, KEYBOARD_BUTTON, KEYBOARD_BUTTON_GLYPH,
     KEYBOARD_BUTTON_TIP, KEYBOARD_BUTTON_Y, MARGIN_COMPACT, MENU_GAP, NAV_BAR_H, RAIL_W,
-    REFUSED_BAND_PAD, SEARCH_BAR_H, SEARCH_FIELD_MAX,
+    REFUSED_BAND_PAD, SEARCH_BAR_H, SEARCH_FIELD_MAX, TOUCH,
 };
 use faraday_tokens::palette::{Role, on_selected, selected_or};
 use faraday_tokens::type_roles::TITLE_L;
@@ -267,6 +268,9 @@ pub struct FrameModel<'s, R> {
     /// each mode in `last`, the one in use chosen, Not now at its foot; `open` while the frame's
     /// stack holds it.
     pub mode: Option<More<'s, R>>,
+    /// The menu Home's Start button opens (06 §4.5): New wallet, Restore, Spend from a backup in
+    /// `last`, a popup under the button; `open` while the frame's stack holds it.
+    pub start: Option<More<'s, R>>,
     /// A held app's frame (the holder draws the top app bar and the way in): no sidebar, rail,
     /// navigation bar or top app bar of its own, the page the whole window; the press is the
     /// holder's way back, the one Back and Escape take.
@@ -309,6 +313,7 @@ impl<'s, R> FrameModel<'s, R> {
             keyboard_button: None,
             head: None,
             mode: None,
+            start: None,
             held: None,
         }
     }
@@ -682,7 +687,7 @@ pub fn draw<'s, R: Pressed, O>(
     // they stand there.
     ui.ox = ox + side_w;
     let taken = frame.pills.as_ref().map_or(0.0, |p| pills::bar_room(p, ui));
-    if let (false, Some(head)) = (held, &frame.head) {
+    let actions = if let (false, Some(head)) = (held, &frame.head) {
         nav::fill_behind(bar, ui, (0.0, area_w, APP_BAR_H));
         // Where the bar's actions share the bar with the head, the name ends before them.
         let head_w = if head.bar {
@@ -691,14 +696,19 @@ pub fn draw<'s, R: Pressed, O>(
             area_w
         };
         nav::draw_head(head, ui, (nav::HEAD_Y, head_w));
+        None
     } else if !held {
-        nav::draw_top_less(bar, ui, area_w, taken);
-    }
-    if let (false, false, Some(search)) = (held, ui.compact, &frame.search) {
+        Some(nav::draw_top_less(bar, ui, area_w, taken).1)
+    } else {
+        None
+    };
+    if let (false, false, Some(search), Some(ends)) = (held, ui.compact, &frame.search, actions) {
         let back = if bar.back.is_some() { 48.0 } else { 0.0 };
         let name = ui.measure_as(TITLE_L, bar.title.as_str());
-        let from = MARGIN_COMPACT + back + name + nav::pill_room(bar, ui) + MENU_GAP;
-        let to = bar.right - taken - GAP_SMALL;
+        // The group stands between the name and the mode pill, which ends the title's line before
+        // the actions.
+        let from = MARGIN_COMPACT + back + name + MENU_GAP;
+        let to = ends - nav::pill_room(bar, ui) - taken - GAP_SMALL;
         // Where the pair stands the first actions are the menu pane's (F350 point 10) and the bar
         // holds the search alone; on one column they stand beside it.
         let pair = crate::panes::fixed(area_w, ui.session_pane_xl(), false).is_some();
@@ -729,7 +739,12 @@ pub fn draw<'s, R: Pressed, O>(
     }
 
     let first = ui.layer;
-    bar_menus(ui, (w, h), (ox, oy), (bar, frame.mode.as_ref()));
+    bar_menus(
+        ui,
+        (w, h),
+        (ox, oy),
+        (bar, [frame.mode.as_ref(), frame.start.as_ref()]),
+    );
     // On the small panel the keyboard takes the foot under the sheets too: a dialog with a field
     // of its own stands above it, its actions within reach (04 §12.6.7).
     if osk.is_some() && ui.compact && !over.is_empty() {
@@ -751,15 +766,14 @@ pub fn draw<'s, R: Pressed, O>(
         ui.oy = oy + strip;
         nav::draw_close(bar, ui, area_w, true);
     }
-    // A sheet with a field of its own: the keyboard button stays within reach, over it.
-    if let Some(b) = &frame.keyboard_button {
-        ui.ox = ox;
-        keyboard_button(b, ui);
-    }
-    // The keyboard over everything the page and its sheets drew, at the foot of the page's area:
-    // the keys of the field of the top layer typing goes to, the one the focus ring is on before
-    // the one drawn focused, so none over a sheet with no field of its own (04 §12.6.7).
+    // The field of the top layer typing goes to, the one the focus ring is on before the one
+    // drawn focused: none over a sheet with no field of its own.
     let route = ui.typing_field();
+    // A sheet with a field of its own: the keyboard button stays within reach, over it.
+    let wanted = !held && ui.layer > first && route.is_some();
+    keyboard_over_sheets(frame, (bar, wanted), ui, (ox, oy + strip), (side_w, area_w));
+    // The keyboard over everything the page and its sheets drew, at the foot of the page's area:
+    // the keys of that field, so none over a sheet with no field of its own (04 §12.6.7).
     if let (Some(k), Some(kind)) = (osk, kb_kind)
         && (k.always || route.is_some())
     {
@@ -814,7 +828,7 @@ fn bar_menus<R: Pressed>(
     ui: &mut Ui<'_, R>,
     (w, h): (f32, f32),
     (ox, oy): (f32, f32),
-    (bar, mode): (&TopBarModel<'_, R>, Option<&More<'_, R>>),
+    (bar, [mode, start]): (&TopBarModel<'_, R>, [Option<&More<'_, R>>; 2]),
 ) {
     ui.ox = ox;
     ui.oy = oy;
@@ -842,6 +856,14 @@ fn bar_menus<R: Pressed>(
         let lines = power.first.iter().chain(&power.last).cloned().collect();
         let place = ui.anchored(nav::POWER_BUTTON);
         bar_menu(ui, (w, h), (power, lines, Icon::Power), Some(place));
+    }
+    if let Some(start) = start.filter(|m| m.open) {
+        let lines = start.first.iter().chain(&start.last).cloned().collect();
+        let place = ui.anchored(nav::START_BUTTON);
+        // A popup under the button at every window size, the compact ones too (HOME §6).
+        let compact = std::mem::replace(&mut ui.compact, false);
+        bar_menu(ui, (w, h), (start, lines, Icon::Wallet), Some(place));
+        ui.compact = compact;
     }
     if let Some(mode) = mode.filter(|m| m.open) {
         let lines = mode.first.iter().chain(&mode.last).cloned().collect();
@@ -889,6 +911,42 @@ fn bar_menu<R: Pressed>(
     } else {
         menu::draw_sheet(&model, ui, (w, h));
     }
+}
+
+/// The keyboard button over a sheet with a field of its own, which the scrim covers the bar under:
+/// the product's own where it places one; else, where `wanted` (a sheet over the page whose field
+/// typing goes to), the wide bar's button drawn again in the top row,
+/// left of the window's close (`main`'s `wide_keyboard_button`), so a window with no physical
+/// keyboard can bring the keys up for the dialog's field (K20).
+fn keyboard_over_sheets<R: Pressed>(
+    frame: &FrameModel<'_, R>,
+    (bar, wanted): (&TopBarModel<'_, R>, bool),
+    ui: &mut Ui<'_, R>,
+    (ox, oy): (f32, f32),
+    (side_w, area_w): (f32, f32),
+) {
+    if let Some(b) = &frame.keyboard_button {
+        ui.ox = ox;
+        keyboard_button(b, ui);
+        return;
+    }
+    let Some(tool) = keyboard_tool(frame.keyboard.as_ref(), 0, ui).filter(|_| wanted) else {
+        return;
+    };
+    ui.ox = ox + side_w;
+    ui.oy = oy;
+    let end = if bar.close.is_some() {
+        area_w - TOUCH - GAP
+    } else {
+        area_w
+    };
+    let b = KeyboardButton {
+        shown: tool.lit,
+        press: tool.press,
+        tip: tool.tip,
+        right: end - GAP_SMALL,
+    };
+    keyboard_button(&b, ui);
 }
 
 /// The wide window's keyboard button: a circle in the top row, its right edge at the model's
@@ -1002,6 +1060,7 @@ mod tests {
             keyboard_button: None,
             head: None,
             mode: None,
+            start: None,
             held: None,
         }
     }

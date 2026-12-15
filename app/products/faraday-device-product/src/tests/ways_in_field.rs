@@ -165,3 +165,51 @@ fn escape_in_the_typed_line_leaves_the_field_then_the_page() {
         drawn(&run)
     );
 }
+
+/// Invariant: A stick put in while a key is typed on Add a key's line empties the line: with the stick out again nothing of it is drawn, and what is typed then goes into an empty line.
+/// Regression: The line kept the private key typed in it through the stick's visit, held and drawn again beside the stick (main ba111ecdb).
+/// Owner: app
+#[test]
+fn a_stick_arriving_empties_the_typed_line() {
+    let kit = Kit::with_an_empty_stick();
+    let mut run = Run::start_kit(&kit.0, 480, 640, 286);
+    let stick = |run: &mut Run, put_in: bool| {
+        let id = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
+        run.fixtures
+            .input(&[faraday_fixture_adapters::Scripted::Stick(id, put_in)]);
+        run.settle();
+        run.rest();
+    };
+    stick(&mut run, false);
+    on_form(&mut run, Form::Xprv);
+    run.typed("xprv9s21");
+    run.rest();
+    assert!(drawn(&run).contains("xprv9s21"), "typed: {}", drawn(&run));
+    stick(&mut run, true);
+    let away = Press::App(AppPress::Device(faraday_device::Press::Power(
+        faraday_power::Press::Away,
+    )));
+    if run.draws_where(|p| *p == away) {
+        run.touch(&away);
+        run.rest();
+    }
+    assert!(
+        !drawn(&run).contains("xprv9s21"),
+        "the stick in: {}",
+        drawn(&run)
+    );
+    stick(&mut run, false);
+    press(
+        &mut run,
+        &ways(faraday_ways_in::Press::Field(
+            faraday_text_field::Press::Field,
+        )),
+    );
+    run.typed("tprv8");
+    run.rest();
+    let text = drawn(&run);
+    assert!(
+        text.contains("tprv8") && !text.contains("xprv9s21"),
+        "the stick out: {text}"
+    );
+}

@@ -71,6 +71,19 @@ pub enum Msg {
     /// The scan feature read this text: the child that asked for a scan is told, and no other.
     #[withheld]
     Scanned(SecretText),
+    /// Spend from a backup's intake scanner read a seed.
+    #[withheld]
+    SpendSeed(faraday_port::bytes::Bytes),
+    /// Spend from a backup's scanner read a code that is kept in Files: a PSBT (`true`), or a
+    /// wallet's description or split sheet.
+    #[withheld]
+    SpendCode(bool, faraday_port::bytes::Bytes),
+    /// Add a key, opened for Spend from a backup, has its seed: its page opens again.
+    SpendCame(faraday_restore::Fingerprint),
+    /// Spend from a backup asks Add a key or the seeds sheet for a seed or its passphrase.
+    SpendAsks(faraday_spend_backup::Ask),
+    /// The scan sheet's Type the words: the child that asked for the scan goes on to it.
+    TypeWords,
     /// The scan feature read a whole code that is no UTF-8 (a binary PSBT), as its bytes: the
     /// child that asked for a scan is told, and no other.
     #[withheld]
@@ -88,6 +101,9 @@ pub enum Msg {
     /// Make a new wallet begins from this wallet, and its page opens (Restore's Another wallet
     /// from these seeds).
     CreateFrom(faraday_kernel::WalletId),
+    /// Spend from a backup begins on this wallet, and its page opens (the wallet card's Spend from
+    /// this wallet, Make a new wallet's Move the money).
+    SpendFrom(faraday_kernel::WalletId),
     /// Add a key, opened for Restore's open slot, has its seed: Restore takes it and its page
     /// opens again.
     SlotTook(faraday_restore::Fingerprint),
@@ -97,6 +113,11 @@ pub enum Msg {
     /// Add a key, opened on its codex32 form for Make a new wallet's single key's shares made by
     /// hand, loaded the key: Make a new wallet takes it into the slot and its page opens again.
     SlotTyped(faraday_restore::Fingerprint),
+    /// The SLIP-39 shares of this key made here are typed back in Add a key: the session releases
+    /// it, unless a wallet's backup here keeps it until its last stick is written.
+    Checked(faraday_kernel::KeyId),
+    /// The session released a key whose shares were typed back.
+    Released,
     /// Back up's quick paper backup, begun from Make a new wallet, is complete at its match
     /// (`docs/BACKUP-FLOW.md` §19.7): the creation ends, so the idle lock comes back, while Back
     /// up's end card stays on the screen.
@@ -112,19 +133,6 @@ impl Msg {
             Msg::Create(m) => faraday_create::begins_a_making(m),
             Msg::Press(Press::Create(p)) => {
                 faraday_create::begins_a_making(&faraday_create::Msg::from(p.clone()))
-            }
-            _ => false,
-        }
-    }
-
-    /// Whether this is a scan of Back up's that waits under the Pull sheet while a stick is in
-    /// (`faraday_backup::waits_for_the_stick`).
-    #[must_use]
-    pub fn waits_for_the_stick(&self) -> bool {
-        match self {
-            Msg::Backup(m) => faraday_backup::waits_for_the_stick(m),
-            Msg::Press(Press::Backup(p)) => {
-                faraday_backup::waits_for_the_stick(&faraday_backup::Msg::from(p.clone()))
             }
             _ => false,
         }
@@ -189,6 +197,15 @@ impl Msg {
     pub fn check_address_file(id: faraday_kernel::FileId) -> Msg {
         Msg::Check(faraday_kernel::FlowMsg::Own(
             faraday_addresses::CheckPress::File(id).into(),
+        ))
+    }
+
+    /// The spend open on Spend's page changed: the wallet it spends from and whether it is
+    /// finished. Spend from a backup follows the one it began.
+    #[must_use]
+    pub fn spending(wallet: Option<faraday_kernel::WalletId>, finished: bool) -> Msg {
+        Msg::SpendBackup(faraday_kernel::FlowMsg::Own(
+            faraday_spend_backup::Own::Spending { wallet, finished },
         ))
     }
 
@@ -301,6 +318,8 @@ impl From<Press> for Msg {
 pub enum Out {
     /// Show one of its pages.
     Open(Page),
+    /// Sign the PSBT in this file of Files: Spend, which the signing area holds, opens on it.
+    SignPsbt(faraday_kernel::FileId),
     /// The composite was left with this ending.
     Leave(Ending),
     /// The key Home's Scan read is in the session (the seed sheet added it, or it was held): the
@@ -321,6 +340,9 @@ pub enum Out {
     Code(faraday_kernel::CodeOf, faraday_text::Text),
     /// Restore's open slot asks Add a key, which the keys area holds, for its seed.
     Slot(faraday_restore::Slot),
+    /// Spend from a backup's Type the words: the parent opens Add a key, which the keys area
+    /// holds, and carries the seed back as `Msg::SpendCame`.
+    TypeSeed,
     /// Make a new wallet's single key backed up as codex32 shares asks for its key: the parent
     /// opens the worksheet, which the keys area holds, for the slot.
     Codex32,
@@ -329,6 +351,14 @@ pub enum Out {
     /// Lock now, with no Lock sheet: the backup flow's **Lock and write**, whose card is the
     /// sheet's lists, resumes on the other side of the lock (BACKUP-FLOW §4.5).
     Lock,
+    /// Lock, asked first where something would be lost, as the bar's Lock is: Spend from a
+    /// backup's, at its end and before a stick goes in.
+    LockAsk,
+    /// Power off: the Power sheet (Spend from a backup's, before the words come out).
+    PowerOff,
+    /// A stick's visit, begun from the page shown, which is kept to come back to (Spend from a
+    /// backup's Copy files in from a stick).
+    Visit,
     /// A take-away's Write: the files of a flow that wait in the Outbox, by name, for the stick's
     /// visit to write (Silent payments' record).
     Write(Vec<faraday_text::Text>),

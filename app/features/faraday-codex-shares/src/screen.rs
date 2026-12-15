@@ -4,7 +4,7 @@
 
 use faraday_organisms::content::Block;
 use faraday_organisms::{
-    BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Offered, Shown,
+    BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Icon, Offered, Shown,
     StepperModel, Style,
 };
 use faraday_strings::EN;
@@ -379,6 +379,21 @@ pub(crate) fn blocks<'s>(
     taken: Option<Shown<'s>>,
 ) -> Vec<Block<'s, Press>> {
     let mut out = Vec::new();
+    // The eye, first on the worksheet (`docs/CODEX32.md` §6.4.6): `main` stood it on the screen's
+    // top app bar, which the worksheet does not have here. The icon shows what a press does.
+    if m.eye_offered() {
+        let masked = m.masked();
+        let (label, icon) = if masked {
+            (EN.tip_show, Icon::Eye)
+        } else {
+            (EN.tip_hide, Icon::EyeOff)
+        };
+        out.push(Block::Buttons(vec![
+            ButtonModel::new(Shown::plain(label), Style::Tonal, Offered::Yes(Press::Eye))
+                .icon(icon)
+                .chosen(!masked),
+        ]));
+    }
     let mut note = note;
     let mut taken = taken;
     for card in cards(m) {

@@ -39,6 +39,7 @@ impl Drop for Scratch {
 /// The folder the tests that keep files between steps work in: one per
 /// test (the test's thread name), so tests running side by side in one
 /// process never write the same file.
+#[cfg(unix)]
 pub fn root() -> PathBuf {
     let thread = std::thread::current();
     let who: String = thread

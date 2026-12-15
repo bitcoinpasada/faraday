@@ -20,6 +20,7 @@ impl faraday_kernel::Worded for Refusal {
         let s = show.strings();
         match self {
             Refusal::NotASeed => Line::Fixed(s.spend_backup_not_a_seedqr),
+            Refusal::NotAdded(why) => Line::Filled(faraday_present::refused::refusal_words(s, why)),
             Refusal::KeyNotTaken => Line::Fixed(s.seeds_not_taken),
             Refusal::NoStick(medium) => Line::Filled(Text::fill(
                 s.spend_backup_plug_medium,
@@ -93,7 +94,7 @@ fn say<'s>(text: &'static str) -> Block<'s, Pressed> {
     Block::Heading(Shown::plain(text))
 }
 
-fn kind_name(s: &Strings, kind: Kind) -> &'static str {
+pub(crate) fn kind_name(s: &Strings, kind: Kind) -> &'static str {
     match kind {
         Kind::NativeSegwit => s.spend_backup_native_segwit_kind,
         Kind::Taproot => s.spend_backup_taproot,
@@ -108,6 +109,27 @@ fn kind_name(s: &Strings, kind: Kind) -> &'static str {
 
 impl ShowFlow for SpendBackup {
     type Press = Press;
+
+    /// What the last read or make came to, where it was refused.
+    fn failure(&self, _view: &View<'_>, show: &Show<'_>) -> Option<Line> {
+        self.error()
+            .map(|why| faraday_kernel::Worded::words(why, show))
+    }
+
+    /// The wallet confirmation sheet over What do you have? while the session holds the wallet for
+    /// it (F254): the template places it; its hold adds the wallet and Cancel leaves it unadded.
+    fn confirm_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<faraday_present::ConfirmLine<'_, Press>> {
+        self.confirm.as_ref().map(|s| faraday_present::ConfirmLine {
+            sheet: &s.0,
+            hold: Press::Confirm,
+            cancel: Press::Decline,
+            ticks: None,
+        })
+    }
 
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
@@ -476,7 +498,7 @@ impl SpendBackup {
                 empty: nothing_in_yet(s),
             });
         }
-        if !a.ready && session.inbox().iter().any(|f| f.kind == FileKind::Share) {
+        if !a.ready && self.rebuilds() {
             blocks.push(Block::Buttons(vec![button(
                 self,
                 view,

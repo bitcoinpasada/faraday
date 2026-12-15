@@ -1741,7 +1741,9 @@ A key goes, in order:
   its own; under a dialog with a field of its own (on the small panel too, where it takes the foot)
   the dialog stands in the room above it (`Ui::above_keyboard`), its actions within reach. Show and Hide press nothing on a field's keyboard; Shift and the symbol layer are the
   product's. Built for the device product's wide layout: the screen template adds the bar's keyboard button
-  to the tools on the wide layout while typing goes somewhere, and a lock puts the keyboard away too, and the field typing goes to is kept above it as on the small panel; not built: Faraday Demo's
+  to the tools on the wide layout while typing goes somewhere, and draws it again in the top row over a
+  sheet with a field of its own, left of the window's close, where the scrim covers the bar (Change
+  passphrase's dialog); a lock puts the keyboard away too, and the field typing goes to is kept above it as on the small panel; not built: Faraday Demo's
   keyboard. Held by `lint-layers` (the keyboard organism drawn outside the screen template) and product tests that
   type on the Pi's panel by drawn keys, after Tab as well, and see the field typed into above
   the keyboard.

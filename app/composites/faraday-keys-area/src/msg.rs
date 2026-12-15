@@ -103,6 +103,17 @@ pub enum Msg {
 }
 
 impl Msg {
+    /// Add a key on its words, begun for Spend from a backup: its key goes back as
+    /// `Out::SpendTook`.
+    #[must_use]
+    pub fn words_for_spend() -> Msg {
+        let begun = faraday_add_key::Begin {
+            back: faraday_add_key::Back::SpendBackup,
+            ..faraday_add_key::Begin::add_a_key()
+        };
+        Msg::ForSlot(begun, Some(faraday_forms::Form::Words.code()))
+    }
+
     /// The vault page under the Secure Boot keys sheet was left: the sheet goes off the screen.
     #[must_use]
     pub fn secure_boot_left() -> Msg {
@@ -208,11 +219,16 @@ pub enum Out {
     MakeWallet([u8; 4]),
     /// Explore the loaded key at this place.
     Explore(u8),
+    /// The SLIP-39 shares of this key made here are typed back: it waits no more, unless a
+    /// wallet's backup keeps it.
+    Checked(faraday_kernel::KeyId),
     /// Add a key, begun for Restore's open slot, has the slot's seed: its fingerprint.
     Took(faraday_add_key::Added),
     /// Add a key, begun for Make a new wallet's single key, has the key of the codex32 shares
     /// typed there: its fingerprint, for the slot.
     SlotTyped(faraday_add_key::Added),
+    /// Add a key, begun for Spend from a backup, has its seed.
+    SpendTook(faraday_add_key::Added),
     /// The worksheet begun for Make a new wallet loaded the key its set makes: the set's plain
     /// facts, for the wallet's slot.
     Codex32Made(faraday_codex_shares::Locked),
@@ -223,6 +239,8 @@ pub enum Out {
     /// fields. Withheld: it may be a passphrase.
     #[withheld]
     Carry(SecretText),
+    /// A Krux code that held something public was opened: a note carried is forgotten.
+    Forget,
     /// A take-away's Write: the files of a Krux code that wait in the Outbox, by name, for the
     /// stick's visit to write.
     Write(Vec<faraday_text::Text>),

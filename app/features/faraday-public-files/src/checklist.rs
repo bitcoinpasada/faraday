@@ -2,12 +2,14 @@
 //! checklist's **Make it** and **Make them**): the wallet's sheet or its split sheets for the
 //! Sheets item, and for the Public files item the files the software the plan names reads.
 
-use faraday_kernel::WalletId;
-use faraday_kernel::session::WalletView;
+use faraday_kernel::session::{WaitingItem, WalletView};
+use faraday_kernel::shared::silent::{RecordCheck, record_check};
+use faraday_kernel::{Ctx, WalletId};
 use faraday_plan::Item;
 use faraday_plan::software as sw;
 
-use crate::{Inputs, PublicFile};
+use crate::pictures::wallet_label;
+use crate::{Inputs, Part, PublicFile, Shown, code_head};
 
 /// What the checklist asks to be made for a wallet, as the backup's answers stand.
 #[derive(faraday_kernel::Public)]
@@ -20,6 +22,8 @@ pub struct Order {
     pub split: bool,
     /// The watch-only software, by `faraday_plan::software` row.
     pub software: [bool; 5],
+    /// The public files' form, by `faraday_plan::form` row: the QR picture, the text file.
+    pub form: [bool; 2],
     /// How many keys the split sheets leave off each sheet.
     pub omit: usize,
 }
@@ -116,11 +120,59 @@ fn quorum_keys(policy: &faraday_bip::policy::WalletPolicy) -> (usize, usize) {
     }
 }
 
-/// What the files of wallet `w` are made from, owned: its name, policy and network, each key's
-/// fingerprint, its shape in words, its quorum, and how many keys a split sheet leaves off.
+/// What the order makes for the wallet of `inp`, kind by kind, in the form the plan chose: a
+/// public file as its labelled picture, its text or both, and one with no picture as its text
+/// (`main`'s `checklist_parts`). A lookup.
 #[must_use]
-pub fn inputs_of(w: &WalletView, omit: Option<usize>) -> Inputs {
+pub fn parts(inp: &Inputs, order: &Order) -> Vec<Part> {
+    let [qr, text] = order.form;
+    kinds(inp.policy(), order)
+        .into_iter()
+        .map(|what| {
+            if order.item != Item::PublicFiles {
+                return Part::Kind(what);
+            }
+            let picture = match what {
+                _ if !qr => None,
+                PublicFile::Descriptor => Some(Shown::Descriptor),
+                PublicFile::MultisigConfig | PublicFile::Bsms => {
+                    let (title, name, lines) = code_head(inp.name(), &wallet_label(inp), what);
+                    Some(Shown::Code {
+                        what,
+                        title,
+                        name,
+                        lines,
+                    })
+                }
+                _ => None,
+            };
+            Part::Public {
+                what,
+                picture,
+                text,
+            }
+        })
+        .collect()
+}
+
+/// Costs two key derivations per loaded key for a silent payments wallet, nothing for another.
+/// What the files of wallet `w` are made from, owned: its name, policy and network, each key's
+/// fingerprint, its shape in words, its quorum, how many keys a split sheet leaves off, whether a
+/// loaded key contradicts its silent payments record (it has no files then), and whether that
+/// record's key waits for its backup (its address has no code then).
+#[must_use]
+pub fn inputs_of(w: &WalletView, omit: Option<usize>, cx: &Ctx<'_>) -> Inputs {
     let keys = w.policy.keys();
+    let session = cx.view.session;
+    let silent = w.policy.silent();
+    let blank =
+        silent.is_some_and(|r| record_check(cx.compute, session.keys(), r) == RecordCheck::Differs);
+    let held = silent.is_some_and(|r| {
+        session.waiting().iter().any(|i| {
+            matches!(i, WaitingItem::Held(id)
+                if session.key(*id).is_some_and(|k| k.held && k.fingerprint == r.fingerprint))
+        })
+    });
     Inputs::new(
         w.name.as_str(),
         w.policy.clone(),
@@ -129,7 +181,7 @@ pub fn inputs_of(w: &WalletView, omit: Option<usize>) -> Inputs {
         faraday_kernel::session::kind_line(&w.policy, &faraday_strings::EN).as_str(),
         quorum_keys(&w.policy),
         omit,
-        false,
-        false,
+        blank,
+        held,
     )
 }

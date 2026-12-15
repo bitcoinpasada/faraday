@@ -772,6 +772,7 @@ pub(crate) fn add_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
     match out {
         A::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::AddKey, scan))),
         A::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::AddKey, gate))),
+        A::Checked(key) => Route::Up(Out::Checked(key)),
         // A key added, or taken as given where it was loaded already, ends Add a key as `main`
         // left it for Wallets (the parent says where the key stands).
         A::Added(_) => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),
@@ -785,6 +786,8 @@ fn add_key_outs(state: &State) -> fn(faraday_add_key::Out) -> Route<Msg, Out> {
         slot_key_out
     } else if state.add_key.for_create() {
         create_key_out
+    } else if state.add_key.for_spend_backup() {
+        spend_key_out
     } else {
         add_key_out
     }
@@ -795,6 +798,15 @@ fn add_key_outs(state: &State) -> fn(faraday_add_key::Out) -> Route<Msg, Out> {
 pub(crate) fn slot_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
     match out {
         faraday_add_key::Out::Added(added) => Route::Up(Out::Took(added)),
+        other => add_key_out(other),
+    }
+}
+
+/// What Add a key, begun for Spend from a backup, asks of the composite: its scan and reveal as
+/// for itself, and the key added goes back to the tab.
+fn spend_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_add_key::Out::Added(added) => Route::Up(Out::SpendTook(added)),
         other => add_key_out(other),
     }
 }
@@ -861,6 +873,7 @@ fn krux_out(out: faraday_krux::Out) -> Route<Msg, Out> {
         K::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Krux, gate))),
         K::Seed(seed) => Route::Up(Out::Seed(Box::new(seed_opening(seed)))),
         K::Carry(note) => Route::Up(Out::Carry(note)),
+        K::Forget => Route::Up(Out::Forget),
         K::Write(names) => Route::Up(Out::Write(names)),
     }
 }

@@ -800,12 +800,14 @@ version = "0.0.0"
 dependencies = [
  "faraday-atoms",
  "faraday-bip",
+ "faraday-codec",
  "faraday-crypto",
  "faraday-draw",
  "faraday-kernel",
  "faraday-keys",
  "faraday-port",
  "faraday-psbt",
+ "faraday-qr",
  "faraday-session",
  "faraday-settings",
  "faraday-strings",
@@ -1283,6 +1285,7 @@ dependencies = [
  "faraday-session",
  "faraday-settings",
  "faraday-signing-area",
+ "faraday-spend",
  "faraday-strings",
  "faraday-strip",
  "faraday-templates",
@@ -2064,6 +2067,7 @@ dependencies = [
  "rustbus",
  "sha2",
  "windows-sys 0.52.0",
+ "zeroize",
 ]
 
 [[package]]
@@ -2254,6 +2258,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-intake",
  "faraday-kernel",
+ "faraday-keys",
  "faraday-organisms",
  "faraday-paper",
  "faraday-plan",
@@ -2262,6 +2267,7 @@ dependencies = [
  "faraday-qr",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text",
 ]
 
 [[package]]
@@ -2548,10 +2554,12 @@ dependencies = [
  "faraday-port",
  "faraday-present",
  "faraday-psbt",
+ "faraday-qr",
  "faraday-sb",
  "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
  "faraday-vault",
 ]
@@ -2661,7 +2669,9 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
+ "faraday-codec",
  "faraday-crypto",
+ "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
