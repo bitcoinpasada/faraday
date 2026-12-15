@@ -26,6 +26,8 @@ pub enum SheetModel<'s> {
     Gpg(DialogModel<'s, faraday_gpg::Press>),
     /// **Open this copy?**, over Unlock: an older copy held unread.
     Unlock(DialogModel<'s, faraday_vault_unlock::Press>),
+    /// **Add a key file**, over Make a new vault.
+    List(DialogModel<'s, faraday_vault_list::Press>),
 }
 
 impl<'s> Model<'s> {

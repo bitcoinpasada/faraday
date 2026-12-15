@@ -802,6 +802,8 @@ impl BackUp {
         self.wants.set(wants);
         self.rows.set(rows);
         self.mapped.set(Some(mapped));
+        // The files the plan now asks for, read against the Outbox as it stands.
+        self.files_reread(cx);
         self.keep_open();
         self.board_refresh(cx);
     }
@@ -850,10 +852,22 @@ impl BackUp {
         true
     }
 
-    /// Replaces the plan's answers and works the checklist out again.
+    /// Replaces the plan's answers and works the checklist out again. A Krux code checked while
+    /// it was off Paper and put on Paper now, with a camera listed, is to check again: its drawn
+    /// copy is yet to be scanned (with no camera it stays checked).
     pub(crate) fn set_answers(&mut self, answers: Answers, cx: &Ctx<'_>) {
+        let seeds = self.shape.seeds.len();
+        let before: Vec<bool> = (0..seeds).map(|i| self.kef_on_paper(i)).collect();
         self.answers.set(answers);
         self.rebuild(cx);
+        let camera = !cx.view.facts.cameras.is_empty();
+        let unscanned: Vec<usize> = (0..seeds)
+            .filter(|&i| camera && !before[i] && self.kef_on_paper(i) && !self.kef().scanned(i))
+            .collect();
+        if self.marks().kef.iter().any(|i| unscanned.contains(i)) {
+            self.marks_mut().kef.retain(|i| !unscanned.contains(i));
+            self.remark();
+        }
     }
 
     /// Recomputes the rows' done marks from what was done, without working the map out again.

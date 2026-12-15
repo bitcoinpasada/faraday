@@ -25,6 +25,7 @@ mod present;
 mod quick;
 mod quick_card;
 mod release;
+mod seed_files;
 mod shape;
 mod state;
 mod sticks_item;
@@ -53,7 +54,7 @@ pub use codex32::rules::{
 };
 pub use lock::{Handover, Returned};
 pub use model::Model;
-pub use msg::{From, KefMsg, Msg, Out, Own, Press, QuickPress};
+pub use msg::{From, KefMsg, Msg, Out, Own, Press, QuickPress, waits_for_the_stick};
 pub use old::Old;
 pub use plan::recorded_plan;
 pub use state::{BackUp, State};

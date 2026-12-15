@@ -13,6 +13,13 @@ use crate::{Mark, Page, Step};
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
 
+/// Whether `msg` is the Krux code item's **Scan my copy**, which waits under the Pull sheet while
+/// a stick is in, as `main`'s every camera scan did (`docs/KEF.md` §15.1).
+#[must_use]
+pub fn waits_for_the_stick(msg: &Msg) -> bool {
+    matches!(msg, FlowMsg::Own(Own::Kef(KefMsg::Scan)))
+}
+
 /// The flow's own messages (presses on a step's card, answers).
 #[derive(Message)]
 pub enum Own {
@@ -359,6 +366,9 @@ pub enum Out {
         /// How many keys a split sheet leaves off.
         omit: usize,
     },
+    /// The seeds' files' **Make**: a seed's words file (and its SeedQR picture, where the plan
+    /// copies it as one) for the Secret out sheet, which asks where it goes.
+    Secret(Box<faraday_kernel::SecretOut>),
     /// Write to sticks' **Lock and write**: the checklist, for the wallet's backup flow, which
     /// asks the lock (boxed: the shape and the answers are large).
     LockAndWrite(Box<crate::Handover>),

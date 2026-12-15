@@ -11,6 +11,7 @@ mod cost;
 mod dice;
 mod flow;
 mod form;
+mod key_sheet;
 mod marks;
 mod model;
 mod msg;
@@ -31,6 +32,7 @@ use faraday_port::values::Anchor;
 pub use cost::{CUSTOM, LIGHT_MIB, PRESETS, SIZES, need_mib};
 pub use flow::{Answer, CreateRefusal};
 pub use form::{Card, CreateForm, Focus, KeyChoice, Step};
+pub use key_sheet::{KEY_SHEET, sheet};
 pub use marks::{Marks, VaultMark};
 pub use model::Model;
 pub use msg::{CreatePress, Made, Msg, Out, Own, Press};
@@ -69,4 +71,10 @@ pub const CREATE_HOLD: Anchor = Anchor {
     n: 2,
 };
 /// The anchors the feature declares: the create hold; the page's scroll is keyed beside the page.
-pub const ANCHORS: &[Anchor] = &[CREATE_HOLD, SCROLL, TILE_SCROLL];
+pub const ANCHORS: &[Anchor] = &[
+    CREATE_HOLD,
+    SCROLL,
+    TILE_SCROLL,
+    KEY_SHEET,
+    key_sheet::SCROLL,
+];

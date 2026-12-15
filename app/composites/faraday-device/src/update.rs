@@ -253,9 +253,15 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             ),
             Page::Home | Page::Checks(_) => Effects::none(),
         },
-        // BIP-85's Load as a key with a stick in waits under the Pull sheet.
-        Msg::Keys(m) if cx.view.facts.stick_in() && m.waits_for_the_stick() => {
-            crate::after_pull::pull(state, crate::after_pull::AfterPull::Keys(m))
+        // BIP-85's Load as a key, a making begun on Make a new wallet's Keys card and a seed taken
+        // on the Check page, with a stick in, wait under the Pull sheet.
+        msg @ (Msg::Keys(_) | Msg::Wallets(_) | Msg::Checks(_))
+            if crate::after_pull::waits(state, &msg, cx) =>
+        {
+            match crate::after_pull::held(msg) {
+                Some(held) => crate::after_pull::pull(state, held),
+                None => Effects::none(),
+            }
         }
         Msg::Keys(m) => {
             if matches!(
@@ -265,11 +271,6 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 state.waiting.left();
             }
             route::<Keys>(&mut state.keys, m, cx).lift(Msg::Keys, keys_out)
-        }
-        // A making begun on Make a new wallet's Keys card with a stick in waits under the
-        // Pull sheet.
-        Msg::Wallets(m) if cx.view.facts.stick_in() && m.begins_a_making() => {
-            crate::after_pull::pull(state, crate::after_pull::AfterPull::Wallets(m))
         }
         Msg::Wallets(m) => {
             if matches!(m, faraday_wallets_area::Msg::Left) {
@@ -344,14 +345,27 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         // Home's Scan routes what it read by its kind; any other ask's area takes it as before.
         Msg::Read(kind, text) if state.waiting.home_scans() => {
             let _ = state.waiting.scanned();
-            crate::home_scan::read(state, kind, text.as_str().as_bytes(), cx)
+            let fx = forget_carried(state, kind, cx);
+            fx.and(crate::home_scan::read(
+                state,
+                kind,
+                text.as_str().as_bytes(),
+                cx,
+            ))
         }
-        Msg::Read(_, text) => <Device as Feature>::update(state, Msg::Scanned(text), cx),
+        Msg::Read(kind, text) => forget_carried(state, kind, cx).and(<Device as Feature>::update(
+            state,
+            Msg::Scanned(text),
+            cx,
+        )),
         Msg::ReadCode(kind, code) if state.waiting.home_scans() => {
             let _ = state.waiting.scanned();
-            crate::home_scan::read(state, kind, code.expose(), cx)
+            let fx = forget_carried(state, kind, cx);
+            fx.and(crate::home_scan::read(state, kind, code.expose(), cx))
         }
-        Msg::ReadCode(_, code) => <Device as Feature>::update(state, Msg::ScannedCode(code), cx),
+        Msg::ReadCode(kind, code) => forget_carried(state, kind, cx).and(
+            <Device as Feature>::update(state, Msg::ScannedCode(code), cx),
+        ),
         Msg::Scanned(text) => match state.waiting.scanned() {
             Some(Area::Keys) => <Device as Feature>::update(
                 state,
@@ -981,6 +995,22 @@ pub(crate) fn checks_out(out: faraday_checks_area::Out) -> Route<Msg, Out> {
         C::Scan(scan) => Route::To(Msg::AreaAsked(Area::Checks, Ask::Scan(scan))),
         C::Go(tool) => go(tool),
         C::OpenWallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
+        C::Code(of, text) => code(of, text),
+        C::Sample(sample) => Route::Up(Out::Sample(sample)),
+        C::TickKey { wallet, key } => Route::To(Msg::Wallets(faraday_wallets_area::Msg::TickKey {
+            wallet,
+            key,
+        })),
+        // Check a multisig setup's Result: the keys ticked there are the added wallet's key checks.
+        C::Ticked {
+            wallet,
+            from,
+            ticks,
+        } => Route::To(Msg::Wallets(faraday_wallets_area::Msg::Registered {
+            wallet,
+            from,
+            ticks,
+        })),
     }
 }
 
@@ -1315,6 +1345,21 @@ fn scan_closed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 /// What the scan feature asks of the composite: the camera goes up, and what it read goes to the
 /// area that asked.
+/// A passphrase a Krux code's note carried waits for the next seed read: a scan that reads
+/// something else (a codex32 string, a public code) forgets it, and a seed or another Krux code
+/// leaves it for the seed's sheet (`main` e867840c5).
+fn forget_carried(state: &mut State, kind: faraday_scan::Kind, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    use faraday_scan::Kind as K;
+    if matches!(kind, K::SeedWords | K::SeedQr | K::CompactSeedQr | K::Kef) {
+        return Effects::none();
+    }
+    <Device as Feature>::update(
+        state,
+        Msg::Wallets(faraday_wallets_area::Msg::forget_carried()),
+        cx,
+    )
+}
+
 pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
     match out {
         faraday_scan::Out::Camera(on) => Route::To(Msg::Camera(crate::CameraChild::Scan, on)),

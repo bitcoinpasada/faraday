@@ -18,10 +18,7 @@ pub const CUSTOM_START_MIB: u32 = 512;
 
 /// Light's memory, MiB: the cost that opens anywhere, and the most a computer that does not say
 /// what it has free makes.
-pub const LIGHT_MIB: u32 = PRESETS[0].0;
-
-/// What the app itself takes beside a vault's unlock memory and file, MiB.
-const APP_MIB: u32 = 100;
+pub const LIGHT_MIB: u32 = faraday_present::vault_machines::LIGHT_MIB;
 
 /// The sizes Create offers, in order of memory: the preset each takes and the machines it is for
 /// besides this one, in `MACHINES` order. The label is the screen's, by place.
@@ -35,9 +32,7 @@ pub const SIZES: [(usize, [bool; 5]); 4] = [
 /// The size a new vault starts on: Light, which opens on every machine.
 pub const DEFAULT_SIZE: usize = 0;
 
-/// The machines a vault may be opened on, besides this one, with the memory each has, MiB:
-/// other PCs, Pi 5, Pi 4, Pi 3, Pi Zero 2 W.
-pub const MACHINE_MIB: [u32; 5] = [4096, 4096, 2048, 1024, 512];
+pub(crate) use faraday_present::vault_machines::{MACHINE_MIB, Weakest, here_limit};
 
 /// Estimated seconds to unlock 64 MiB at 3 passes on each machine, in `MACHINE_MIB`'s order. The
 /// recent PC (first) is also this computer's figure.
@@ -56,26 +51,7 @@ pub fn new_file_len() -> usize {
 /// The memory a computer needs free to unlock a file of `len` bytes at `memory_mib`, MiB: the
 /// unlock memory, twice the file to the nearest MiB, and the app.
 pub fn need_mib(memory_mib: u32, len: usize) -> u32 {
-    const MIB: u64 = 1024 * 1024;
-    let twice = (2 * len as u64 + MIB / 2) / MIB;
-    memory_mib
-        .saturating_add(u32::try_from(twice).unwrap_or(u32::MAX))
-        .saturating_add(APP_MIB)
-}
-
-/// The most unlock memory a computer with `free` MiB free gives a file of `len` bytes: the largest
-/// custom memory that fits; Light's when it does not say, and when none fits (a floor, not a
-/// refusal).
-pub fn here_limit(free: Option<u32>, len: usize) -> u32 {
-    let Some(free) = free else {
-        return LIGHT_MIB;
-    };
-    CUSTOM_MEMORY
-        .iter()
-        .copied()
-        .filter(|m| need_mib(*m, len) <= free)
-        .max()
-        .unwrap_or(CUSTOM_MEMORY[0])
+    faraday_present::vault_machines::unlock_need_mib(memory_mib, len)
 }
 
 /// The place of the largest preset whose memory is at most `limit` MiB.
@@ -86,25 +62,14 @@ pub fn strongest_within(limit: u32) -> usize {
         .unwrap_or(0)
 }
 
-/// Which machine limits a vault: this computer, or machine `k`.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Weakest {
-    ThisComputer,
-    Machine(usize),
-}
-
 /// The machine that gives a vault the least unlock memory among those chosen, and its MiB: this
 /// computer what it has free (`here`), any other half of its memory. `not_here` drops this
 /// computer; with none chosen it is this computer.
 pub fn weakest_of(here: u32, not_here: bool, on: &[bool; 5]) -> (Weakest, u32) {
-    let mut w: Option<(Weakest, u32)> = (!not_here).then_some((Weakest::ThisComputer, here));
-    for (k, mib) in MACHINE_MIB.iter().enumerate() {
-        let gives = mib / 2;
-        if on[k] && w.is_none_or(|w| gives < w.1) {
-            w = Some((Weakest::Machine(k), gives));
-        }
-    }
-    w.unwrap_or((Weakest::ThisComputer, here))
+    faraday_present::vault_machines::weakest_of(
+        here,
+        faraday_present::vault_machines::Ticks { not_here, on: *on },
+    )
 }
 
 /// The bits an unlock cost adds to every passphrase (`docs/VAULT.md` §3.1): one guess is memory

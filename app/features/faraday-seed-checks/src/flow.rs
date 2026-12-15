@@ -118,6 +118,9 @@ pub(crate) struct Setup {
     pub(crate) source: Text,
     /// The checksum the setup's text gave, which held: the confirmation sheet shows it.
     pub(crate) given: Option<Text>,
+    /// The person's tick of each key, one per key of the policy, as compared with its own device
+    /// (F286): the Result's own, merged into the wallet by key when it is added.
+    pub(crate) ticks: Vec<bool>,
 }
 
 /// One open flow.
@@ -323,6 +326,29 @@ impl Flow {
             w.policy == *policy
                 || (w.policy.template() == policy.template() && keys(&w.policy) == ours)
         })
+    }
+
+    /// The ticks the Result draws: the loaded wallet's own where the setup is a loaded wallet, each
+    /// of the setup's keys by the wallet's key that is it; else the setup's own.
+    pub(crate) fn shown_ticks(&self, view: &faraday_kernel::View<'_>) -> Vec<bool> {
+        let Some(setup) = self.setup.as_ref() else {
+            return Vec::new();
+        };
+        let Some(w) = self.loaded(view) else {
+            return setup.ticks.clone();
+        };
+        setup
+            .policy
+            .keys()
+            .iter()
+            .map(|k| {
+                w.policy
+                    .keys()
+                    .iter()
+                    .position(|mine| mine == k)
+                    .is_some_and(|j| w.ticked(j))
+            })
+            .collect()
     }
 
     /// The language the typed words are in.

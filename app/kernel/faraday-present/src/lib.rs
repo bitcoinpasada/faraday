@@ -31,6 +31,7 @@ pub mod stages;
 pub mod take_away;
 pub mod vault_first;
 pub mod vault_keys;
+pub mod vault_machines;
 pub mod vault_put;
 pub mod vault_words;
 mod words;
@@ -44,8 +45,8 @@ pub use faraday_templates::flow::{
     Take, TakeCode, TakeFile, TakeNext, TakeState, TakeWrite, WriteState,
 };
 pub use flow::{
-    AccountLine, AddressLine, ChipLine, ChoiceLine, ConfirmLine, FlowPress, FlowSheet, KeyLine,
-    LeadLine, NoticeLine, PressOf, Question, RegisterLine, ShowFlow, fill,
+    AccountLine, AddressLine, ChipLine, ChoiceLine, ConfirmLine, ConfirmTicks, FlowPress,
+    FlowSheet, KeyLine, LeadLine, NoticeLine, PressOf, Question, RegisterLine, ShowFlow, fill,
 };
 /// The container's own Continue, for a test to read. Only a dev-dependency turns it on.
 #[cfg(feature = "test-support")]

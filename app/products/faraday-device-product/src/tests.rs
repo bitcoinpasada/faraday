@@ -35,8 +35,10 @@ mod backup_copy;
 mod backup_copy_scan;
 mod backup_files_make;
 mod backup_item_bodies;
+mod backup_kef_paper;
 mod backup_list_beside;
 mod backup_lock_write;
+mod backup_seed_files;
 mod backup_vault_save;
 mod backups_pair;
 mod bar_menus;
@@ -132,6 +134,8 @@ mod multisig_pick;
 #[cfg(test)]
 mod multisig_result;
 mod multisig_setup;
+#[cfg(test)]
+mod multisig_ticks;
 mod nav_badges;
 mod nav_flat;
 mod nav_flows;
@@ -141,6 +145,7 @@ mod slides;
 #[cfg(test)]
 mod new_key_result;
 mod new_vault;
+mod new_vault_key_file;
 mod no_randomness;
 mod nonce_page;
 mod one_text;
@@ -197,6 +202,7 @@ mod sweep_left;
 mod take_away;
 mod vault_add_answer;
 mod vault_file_offers;
+mod vault_memory;
 mod vault_older;
 mod vault_rekey;
 mod vault_seedqr;
@@ -3076,8 +3082,13 @@ fn at_back_ups_plan() -> Run {
 
 /// A new wallet made by presses to Back up's plan, on a window of `size` (width, height, dpi).
 fn back_ups_plan_at(size: (u16, u16, u16)) -> Run {
+    back_ups_plan_on(Run::start_at(size.0, size.1, size.2))
+}
+
+/// A new wallet made by presses on `run`, as the product was started, to Back up's plan.
+fn back_ups_plan_on(run: Run) -> Run {
     use faraday_present::FlowPress;
-    let mut run = making_a_wallet_on(with_typed_at(size, ORDINARY));
+    let mut run = making_a_wallet_on(key_typed_on(run, ORDINARY));
     let forward = create_flow(FlowPress::continue_hit());
     // Keys' Make the wallet, Check's It matches, then its Back up now.
     for _ in 0..3 {
