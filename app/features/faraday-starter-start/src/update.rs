@@ -71,7 +71,7 @@ impl Feature for StarterStart {
                     }
                     RestartTo::Firmware => {
                         state.restarting = true;
-                        gone.ask(RestartIntoFirmware, to, |to, r| Msg::Restarted(to, r))
+                        gone.ask(RestartIntoFirmware, to, Msg::Restarted)
                     }
                 }
             }

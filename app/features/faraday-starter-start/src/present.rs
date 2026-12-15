@@ -165,20 +165,16 @@ pub fn sheet<'s>(state: &State, view: &View<'s>) -> Option<SheetModel<'s>> {
             mono: false,
         });
     }
-    let go = ButtonModel {
-        label: Shown::plain(EN.starter_restart_now),
-        style: Style::Filled,
-        offered: gate(state, view, Press::RestartNow),
-        chosen: false,
-        icon: None,
-    };
-    let cancel = ButtonModel {
-        label: Shown::plain(EN.starter_cancel),
-        style: Style::Tonal,
-        offered: Offered::Yes(Press::CancelRestart),
-        chosen: false,
-        icon: None,
-    };
+    let go = ButtonModel::new(
+        Shown::plain(EN.starter_restart_now),
+        Style::Filled,
+        gate(state, view, Press::RestartNow),
+    );
+    let cancel = ButtonModel::new(
+        Shown::plain(EN.starter_cancel),
+        Style::Tonal,
+        Offered::Yes(Press::CancelRestart),
+    );
     Some(SheetModel {
         dialog: DialogModel {
             sheet: Sheet {

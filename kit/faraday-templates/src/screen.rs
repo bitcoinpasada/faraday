@@ -314,6 +314,55 @@ impl<'s, R> FrameModel<'s, R> {
     }
 }
 
+/// One destination a product declares for its rail or bar: what it shows, where a press goes and
+/// whether its page is the one shown.
+pub struct Destination<'s, R> {
+    /// The destination's icon.
+    pub icon: Icon,
+    /// Its name.
+    pub label: Shown<'s>,
+    /// What a press sends.
+    pub press: R,
+    /// Its page is the one shown now.
+    pub current: bool,
+}
+
+impl<'s, R> FrameModel<'s, R> {
+    /// The destinations of a product that has only the rail or the bar (no sidebar, no Pi menu):
+    /// the rail down the window's left, or, on a compact window, the bar at its foot. The
+    /// template places and fills them, so no product builds a navigation model of its own (K8).
+    pub fn destinations(
+        &mut self,
+        compact: bool,
+        many: Shown<'s>,
+        places: Vec<Destination<'s, R>>,
+    ) {
+        let dests: Vec<nav::Dest<'s, R>> = places
+            .into_iter()
+            .map(|d| nav::Dest {
+                icon: d.icon.into(),
+                label: d.label,
+                offered: Offered::Yes(d.press),
+                current: d.current,
+                badge: nav::Badge::None,
+                flows: 0,
+                bar: true,
+            })
+            .collect();
+        if compact {
+            self.nav.dests = dests;
+        } else {
+            self.side = Side::Rail(RailModel {
+                nav: NavModel { dests, many },
+                under: Vec::new(),
+                foot: Vec::new(),
+                button: None,
+                mark: false,
+            });
+        }
+    }
+}
+
 /// The wide window's keyboard button as a bar tool (04 K20): only on the wide layout, and only
 /// while typing goes somewhere (or the keyboard is a keypad's, `always`), lit while the keyboard
 /// is up. It must stay on the bar: folded into the ⋮, its row would go a frame after the menu

@@ -6,11 +6,11 @@
 
 use faraday_kernel::{Show, View};
 use faraday_organisms::menu::MenuLine;
-use faraday_organisms::nav::{Badge, BarTool, Dest, HeadModel, More, NavModel, RailModel};
+use faraday_organisms::nav::{BarTool, HeadModel, More};
 use faraday_organisms::{Icon, NameSuffix, Offered, Pressed, Shown};
 use faraday_port::system::Os;
 use faraday_strings::Strings;
-use faraday_templates::screen::{FrameModel, Side};
+use faraday_templates::screen::{Destination, FrameModel};
 
 use crate::state::built;
 use crate::{Page, Press};
@@ -150,33 +150,20 @@ pub fn frame<'s, R: Pressed>(
         menu,
     } = fill;
     let mut frame = FrameModel::alone(Shown::plain(s.nav_badge_many));
-    let dests: Vec<Dest<'s, R>> = destinations()
-        .map(|page| Dest {
-            icon: icon(page).into(),
-            label: Shown::plain(name(page, s)),
-            offered: Offered::Yes(lift(Press::Open(page))),
-            current: page == shown,
-            badge: Badge::None,
-            flows: 0,
-            bar: true,
-        })
-        .collect();
     // The rail on a medium or expanded window, the bar on a compact one (§3.1d): no sidebar and
     // no Pi menu here.
-    if faraday_present::compact_window(view) {
-        frame.nav.dests = dests;
-    } else {
-        frame.side = Side::Rail(RailModel {
-            nav: NavModel {
-                dests,
-                many: Shown::plain(s.nav_badge_many),
-            },
-            under: Vec::new(),
-            foot: Vec::new(),
-            button: None,
-            mark: false,
-        });
-    }
+    frame.destinations(
+        faraday_present::compact_window(view),
+        Shown::plain(s.nav_badge_many),
+        destinations()
+            .map(|page| Destination {
+                icon: icon(page),
+                label: Shown::plain(name(page, s)),
+                press: lift(Press::Open(page)),
+                current: page == shown,
+            })
+            .collect(),
+    );
     let bar = &mut frame.top;
     bar.title = Shown::plain(name(shown, s));
     if is_destination(shown) {
