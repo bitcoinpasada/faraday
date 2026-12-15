@@ -1402,6 +1402,7 @@ dependencies = [
  "faraday-restore",
  "faraday-runtime",
  "faraday-scan",
+ "faraday-secrets",
  "faraday-seed-checks",
  "faraday-seeds",
  "faraday-session",

@@ -13,11 +13,17 @@ use super::backup_flow_way_in::press_the_tile;
 /// Owner: app
 #[test]
 fn the_flow_on_screen_draws_a_pill_for_each_stick_it_uses() {
-    for size in [(480u16, 640u16, 286u16), (1024, 600, 170), (1920, 1080, 160)] {
+    for size in [
+        (480u16, 640u16, 286u16),
+        (1024, 600, 170),
+        (1920, 1080, 160),
+    ] {
         let mut run = Run::start_at(size.0, size.1, size.2);
         run.watch_text();
         assert!(
-            !run.texts().iter().any(|t| t.starts_with(EN.stick_pill_boot)),
+            !run.texts()
+                .iter()
+                .any(|t| t.starts_with(EN.stick_pill_boot)),
             "{size:?}: none on Home"
         );
         press_the_tile(&mut run);

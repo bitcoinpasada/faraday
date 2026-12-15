@@ -37,14 +37,15 @@ mod backup_files_make;
 mod backup_item_bodies;
 mod backup_list_beside;
 mod backup_lock_write;
+mod backup_seed_files;
 mod backup_vault_save;
 mod backups_pair;
 mod bar_marks;
-mod stick_pills;
 mod bar_menus;
 mod boot_landing;
 mod codes;
 mod coins_moved;
+mod stick_pills;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod convert_codex32;
@@ -143,6 +144,7 @@ mod slides;
 #[cfg(test)]
 mod new_key_result;
 mod new_vault;
+mod new_vault_key_file;
 mod no_randomness;
 mod nonce_page;
 mod one_text;
@@ -198,6 +200,7 @@ mod sweep_left;
 mod take_away;
 mod vault_add_answer;
 mod vault_file_offers;
+mod vault_memory;
 mod vault_older;
 mod vault_rekey;
 mod vault_seedqr;

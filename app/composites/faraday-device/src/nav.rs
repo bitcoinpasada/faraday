@@ -13,7 +13,7 @@ use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Pressed, Shown, 
 use faraday_present::SearchPress;
 use faraday_templates::menu_page::FindModel;
 use faraday_templates::screen::{
-    FrameModel, Keyboard, Nav, Notice, PillsModel, PillsPlace, SIDEBAR_W, Side, StickState, Stays,
+    FrameModel, Keyboard, Nav, Notice, PillsModel, PillsPlace, SIDEBAR_W, Side, Stays, StickState,
     nav_of,
 };
 use faraday_text::Text;
@@ -323,7 +323,10 @@ where
     // The one search is in the bar of every menu page, Home's first actions beside it.
     let search = find.map(|find| {
         let lift = d.lift;
-        find.bar_search(move |p| lift(DevicePress::Find(p)), Some(ways(&d, shown.device(), s)))
+        find.bar_search(
+            move |p| lift(DevicePress::Find(p)),
+            Some(ways(&d, shown.device(), s)),
+        )
     });
     // A job no step flow starts says so along the window's foot (04 §12.6.3).
     #[allow(
@@ -617,7 +620,10 @@ fn stick_pills<'s, R: Pressed>(
     use faraday_stick_visit::{PillsFor, Wanted};
     use faraday_templates::screen::StripPill;
     if !view.facts.abilities.names_sticks
-        || !matches!(shown, Some(DevicePage::Wallets(faraday_wallets_area::Page::BackupFlow)))
+        || !matches!(
+            shown,
+            Some(DevicePage::Wallets(faraday_wallets_area::Page::BackupFlow))
+        )
     {
         return None;
     }
@@ -683,8 +689,8 @@ fn stick_pills<'s, R: Pressed>(
 /// Whether the flow of a way is the one on screen: its row is off in the menu, so New wallet never
 /// begins a second one inside the first (`main`'s `way_is_here`).
 fn way_is_here(shown: Option<DevicePage>, way: &faraday_home::Press) -> bool {
-    use faraday_wallets_area::Page as W;
     use faraday_home::Press as H;
+    use faraday_wallets_area::Page as W;
     matches!(
         (shown, way),
         (Some(DevicePage::Wallets(W::Create)), H::Make)

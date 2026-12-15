@@ -660,11 +660,21 @@ fn the_flow_tells_the_pills_which_sticks_it_waits_for_and_which_are_in() {
             now: Some(2)
         })
     );
-    assert!(f.sticks_in(&[listed("ONE", Some(7))]).is_empty(), "nothing brought in");
+    assert!(
+        f.sticks_in(&[listed("ONE", Some(7))]).is_empty(),
+        "nothing brought in"
+    );
     f.slots[0].bound = Some(bound("ONE"));
     assert_eq!(f.sticks_in(&[listed("ONE", Some(7))]), vec![2]);
-    assert!(f.sticks_in(&[listed("ONE", Some(8))]).is_empty(), "another stick of that name");
-    assert_eq!(f.sticks_wanted().and_then(|w| w.now), Some(3), "the next waits");
+    assert!(
+        f.sticks_in(&[listed("ONE", Some(8))]).is_empty(),
+        "another stick of that name"
+    );
+    assert_eq!(
+        f.sticks_wanted().and_then(|w| w.now),
+        Some(3),
+        "the next waits"
+    );
     f.step = Step::Done;
     assert_eq!(f.sticks_wanted(), None);
 }

@@ -69,7 +69,7 @@ fn past_the_vault() -> Run {
 }
 
 /// The names the lock kept in the Outbox.
-fn kept_names(run: &Run) -> Vec<String> {
+pub(super) fn kept_names(run: &Run) -> Vec<String> {
     run.fixtures
         .kept()
         .map(|k| {

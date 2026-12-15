@@ -136,7 +136,10 @@ fn the_bar_draws_start_where_the_pills_do_not_fit_beside_the_search() {
     for size in [(620, 800, 160), (700, 800, 160)] {
         let mut run = Run::start_at(size.0, size.1, size.2);
         assert!(has(&run, &start), "Start is drawn at {size:?}");
-        assert!(!has(&run, &home_way(H::Make)), "no pill beside it at {size:?}");
+        assert!(
+            !has(&run, &home_way(H::Make)),
+            "no pill beside it at {size:?}"
+        );
         let page = run.page();
         run.touch(&start);
         assert_eq!(run.sheets(), 1, "its menu stands at {size:?}");

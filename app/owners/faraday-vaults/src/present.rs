@@ -39,6 +39,7 @@ impl<'s> Hands<'s, Press> for SheetModel<'s> {
             SheetModel::Contents(dialog) => Aids::of_no_page(dialog),
             SheetModel::Gpg(dialog) => Aids::of_no_page(dialog),
             SheetModel::Unlock(dialog) => Aids::of_no_page(dialog),
+            SheetModel::List(dialog) => Aids::of_no_page(dialog),
         }
     }
 }
@@ -163,8 +164,8 @@ pub fn way_back<'s>(
 
 /// The vault area's sheets on show, each with its anchor, the lowest first (06 §4.2): the
 /// contents' Load sheet and sheet of seeds kept with no passphrase, and over them the GPG page's
-/// **Restore a GPG key**, opened from the contents, and Unlock's **Open this copy?**. Lock's and the
-/// memory dialog come with theirs.
+/// **Restore a GPG key**, opened from the contents, Unlock's **Open this copy?** and Make a new vault's
+/// **Add a key file**. Lock's comes with its own.
 pub fn sheets<'s>(
     state: &'s State,
     view: &View<'s>,
@@ -180,5 +181,12 @@ pub fn sheets<'s>(
         .map(|(anchor, dialog)| (anchor, SheetModel::Gpg(dialog)));
     let older = faraday_vault_unlock::sheet(&state.unlock, view, show)
         .map(|(anchor, dialog)| (anchor, SheetModel::Unlock(dialog)));
-    contents.into_iter().chain(gpg).chain(older).collect()
+    let key = faraday_vault_list::sheet(&state.list, view, show)
+        .map(|(anchor, dialog)| (anchor, SheetModel::List(dialog)));
+    contents
+        .into_iter()
+        .chain(gpg)
+        .chain(older)
+        .chain(key)
+        .collect()
 }
