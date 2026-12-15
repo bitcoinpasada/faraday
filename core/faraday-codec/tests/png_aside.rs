@@ -4,7 +4,7 @@ use faraday_codec::png::{beside_the_drawing, grey_png};
 
 /// Invariant: A picture as Faraday writes it holds nothing beside its drawing; a remark's data and bytes after the end chunk are each given, and a chunk cut short is given as it stands.
 /// Regression: A text in a picture's file was read by no check, as the picture does not show it.
-/// Owner: codec
+/// Owner: domain
 #[test]
 fn a_remark_and_bytes_after_the_end_are_beside_the_drawing() {
     let plain = grey_png(3, 2, &[0; 6]);
