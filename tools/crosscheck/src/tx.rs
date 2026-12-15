@@ -38,11 +38,17 @@ pub fn handle(name: &str, req: &Value) -> Answer {
     }
 }
 
-/// The Decode view of a raw transaction: not carried yet. It is `faraday-psbt`'s `transaction`
-/// view (txid, wtxid and each output's address on a network, section 10 9.1), which the crate does
-/// not have; the request answers an error until it does.
-fn decode(_req: &Value) -> Answer {
-    Err("decode: faraday-psbt's transaction view is not written yet (section 10 9.1)".to_string())
+/// The Decode view of a raw transaction typed into Decode's field, on a regtest session with no
+/// wallet loaded: its txid, wtxid and each output's address, null where Decode shows the script's
+/// hex.
+fn decode(req: &Value) -> Answer {
+    use faraday_decode::crosscheck::{NotViewed, view};
+    let c = faraday_crypto::work::Compute::unchecked();
+    let shown = view(&c, text(req, "raw"), faraday_bip::keys::Network::Regtest).map_err(|e| match e {
+        NotViewed::NotATransaction => "not a transaction".to_string(),
+        NotViewed::Refused(r) => format!("refused: {r:?}"),
+    })?;
+    Ok(json!({"txid": shown.txid, "wtxid": shown.wtxid, "addresses": shown.addresses}))
 }
 
 /// A signature hash of the kind `mode` names.

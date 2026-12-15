@@ -1162,6 +1162,7 @@ dependencies = [
  "faraday-codec",
  "faraday-core-wallet",
  "faraday-crypto",
+ "faraday-decode",
  "faraday-draw",
  "faraday-entropy",
  "faraday-intake",

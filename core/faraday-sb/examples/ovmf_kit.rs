@@ -1,4 +1,4 @@
-//! The files `faraday/tools/sb-ovmf-check.py` boots: test Secure Boot
+//! The files `tools/sb-ovmf-check.py` boots: test Secure Boot
 //! keys made by this crate, their enrolment files where systemd-boot
 //! enrols them from (`loader/keys/auto/{PK,KEK,db}.auth`), and an EFI
 //! image three ways: signed with the db key, unsigned, and signed then

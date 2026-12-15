@@ -503,10 +503,34 @@ fn row_ids_out_of_order_are_refused() {
     assert_eq!(rows(&b), Err(Error::RowOrder));
 }
 
-/// A file whose page 1 starts a chain of `levels` pages, each an interior
-/// page with no cells whose right-most child is the next, the last a leaf.
+/// Invariant: A page below a tree's root that holds no cell, or a root interior page other than page 1 that holds none, is refused, as SQLite refuses it, so the rows its cells held are never dropped from what a wallet file reads as.
+/// Regression: A wallet file with one changed byte, the cell count of a leaf under the root, read as that leaf empty, its rows missing, where SQLite calls the file malformed (cross-check sqlite, seed rec-d, case mutation:3715)
+/// Owner: domain
+#[test]
+fn a_page_under_the_root_with_no_cells_is_refused() {
+    let base = fixture("ps512.db");
+    let root = Database::open(&base).unwrap().tables()[0].root_page as usize;
+    assert_eq!(base[at(root)], 0x05, "main's root is an interior page");
+    let leaf = leaf_of(&base, 512, false);
+    let mut b = base.clone();
+    b[at(leaf) + 3..at(leaf) + 5].copy_from_slice(&0u16.to_be_bytes());
+    assert_eq!(rows(&b), Err(Error::BadPage(leaf as u32)));
+    let mut b = base.clone();
+    b[at(root) + 3..at(root) + 5].copy_from_slice(&0u16.to_be_bytes());
+    assert_eq!(rows(&b), Err(Error::BadPage(root as u32)));
+    // An empty table is a root leaf of no cells, and reads.
+    assert_eq!(rows(&fixture("empty.db")), Ok(Vec::new()));
+}
+
+/// A file whose `sqlite_schema` tree is `levels` pages deep: page 1 and
+/// the interior pages under it each hold one cell, whose left child is a
+/// leaf holding one view's row and whose right-most child is the next
+/// level, the last a leaf of the last view's row. Every page holds a cell,
+/// as SQLite requires of a page below a root, so only the depth is wrong
+/// at 21.
 fn chain(levels: usize) -> Vec<u8> {
-    let mut b = vec![0u8; 512 * levels];
+    let pages = 2 * levels - 1;
+    let mut b = vec![0u8; 512 * pages];
     b[..16].copy_from_slice(b"SQLite format 3\0");
     b[16..18].copy_from_slice(&512u16.to_be_bytes());
     b[18] = 1;
@@ -514,22 +538,55 @@ fn chain(levels: usize) -> Vec<u8> {
     b[21] = 64;
     b[22] = 32;
     b[23] = 32;
-    b[28..32].copy_from_slice(&(levels as u32).to_be_bytes());
+    b[28..32].copy_from_slice(&(pages as u32).to_be_bytes());
     b[44..48].copy_from_slice(&4u32.to_be_bytes());
     b[56..60].copy_from_slice(&1u32.to_be_bytes());
+    // Interior pages 1 to levels - 1; view k's row on page levels + k - 1.
+    let leaf = |k: usize| levels + k - 1;
     for n in 1..levels {
         let h = if n == 1 { 100 } else { 0 };
         let p = (n - 1) * 512;
+        let right = if n + 1 < levels { n + 1 } else { leaf(levels) };
+        let mut cell = (leaf(n) as u32).to_be_bytes().to_vec();
+        cell.push(n as u8);
+        let off = 512 - cell.len();
         b[p + h] = 0x05;
-        b[p + h + 5..p + h + 7].copy_from_slice(&512u16.to_be_bytes());
-        b[p + h + 8..p + h + 12].copy_from_slice(&(n as u32 + 1).to_be_bytes());
+        b[p + h + 3..p + h + 5].copy_from_slice(&1u16.to_be_bytes());
+        b[p + h + 5..p + h + 7].copy_from_slice(&(off as u16).to_be_bytes());
+        b[p + h + 8..p + h + 12].copy_from_slice(&(right as u32).to_be_bytes());
+        b[p + h + 12..p + h + 14].copy_from_slice(&(off as u16).to_be_bytes());
+        b[p + off..p + 512].copy_from_slice(&cell);
     }
-    let p = (levels - 1) * 512;
-    b[p] = 0x0d;
-    b[p + 5..p + 7].copy_from_slice(&512u16.to_be_bytes());
+    for k in 1..=levels {
+        let name = format!("v{k}");
+        let sql = format!("CREATE VIEW v{k} AS SELECT {k}");
+        let texts = [&b"view"[..], name.as_bytes(), name.as_bytes(), sql.as_bytes()];
+        // type, name, tbl_name, root page 0 (serial type 8), sql.
+        let mut record = vec![6u8];
+        for t in &texts[..3] {
+            record.push((13 + 2 * t.len()) as u8);
+        }
+        record.push(8);
+        record.push((13 + 2 * texts[3].len()) as u8);
+        for t in texts {
+            record.extend_from_slice(t);
+        }
+        let mut cell = vec![record.len() as u8, k as u8];
+        cell.extend(record);
+        let p = (leaf(k) - 1) * 512;
+        let off = 512 - cell.len();
+        b[p] = 0x0d;
+        b[p + 3..p + 5].copy_from_slice(&1u16.to_be_bytes());
+        b[p + 5..p + 7].copy_from_slice(&(off as u16).to_be_bytes());
+        b[p + 8..p + 10].copy_from_slice(&(off as u16).to_be_bytes());
+        b[p + off..p + 512].copy_from_slice(&cell);
+    }
     b
 }
 
+/// Invariant: A b-tree of twenty levels reads and one of twenty-one is refused, as SQLite reads them.
+/// Regression: The deep tree this was checked on had pages of no cells, which SQLite refuses whatever the depth
+/// Owner: domain
 #[test]
 fn a_tree_of_more_than_twenty_levels_is_refused() {
     // SQLite reads twenty levels and calls twenty-one corrupt.

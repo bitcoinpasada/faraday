@@ -6547,6 +6547,7 @@ functions = [
   "core/faraday-psbt/src/transaction.rs::prevout_of",
   "core/faraday-psbt/src/transaction.rs::money_total",
   "app/features/faraday-decode/src/tx.rs::decode",
+  "app/features/faraday-decode/src/crosscheck.rs::view",
   "app/features/faraday-decode/src/tx.rs::amounts_in",
   "app/features/faraday-decode/src/tx.rs::prevouts_of",
   "app/features/faraday-decode/src/tx.rs::same_unsigned",
