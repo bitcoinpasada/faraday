@@ -121,6 +121,8 @@ mod messages_ways;
 mod motion_cost;
 mod motion_setting;
 #[cfg(test)]
+mod multisig_pick;
+#[cfg(test)]
 mod multisig_result;
 mod multisig_setup;
 mod nav_badges;

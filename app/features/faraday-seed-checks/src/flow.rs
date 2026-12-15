@@ -113,6 +113,11 @@ pub(crate) struct Setup {
     pub(crate) policy: faraday_bip::policy::WalletPolicy,
     /// What the Result shows of it.
     pub(crate) worked: crate::multisig_check::Worked,
+    /// Where it came from, as the Setup row and the wallet added from it name it: "Scanned", the
+    /// file's name or the loaded wallet's.
+    pub(crate) source: Text,
+    /// The checksum the setup's text gave, which held: the confirmation sheet shows it.
+    pub(crate) given: Option<Text>,
 }
 
 /// One open flow.
@@ -173,6 +178,11 @@ pub struct Flow {
     pub(crate) adding_wallet: Waiting,
     /// Check a multisig setup: the wallet the session held back for its confirmation sheet.
     pub(crate) sheet: Option<faraday_present::confirm::WalletConfirm>,
+    /// Check a multisig setup: the file the Setup card's pick asked for, whose answer is waited
+    /// for.
+    pub(crate) setup_taking: Waiting,
+    /// The name of that file, which names the setup it gives.
+    pub(crate) setup_name: Option<Text>,
 }
 
 impl Flow {
@@ -206,6 +216,8 @@ impl Flow {
             compare: None,
             comparing: Waiting::default(),
             taking: Waiting::default(),
+            setup_taking: Waiting::default(),
+            setup_name: None,
             checking: false,
             seed_answer: None,
             adding_wallet: Waiting::default(),

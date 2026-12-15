@@ -482,3 +482,13 @@ held = "gone: a fingerprint is a four-byte type everywhere next takes one (Creat
 [[fix]]
 commit = "97d73414f"
 held = "gone: the Krux half: Krux's Contents seals typed text or a held key's seed and its pick lists keys and files, never a wallet, so it has no wallet whose silent record it could emit; the vault item's half is held by the test naming this commit in faraday-vault-contents"
+
+# A Check a multisig setup Result said "Open the wallet" / "loaded" for a wallet taken out since, pointing at whatever sat at that place.
+[[fix]]
+commit = "92cf271c2"
+held = "gone: Check a multisig setup on next keeps no place of a loaded wallet; Flow::loaded (app/features/faraday-seed-checks/src/flow.rs) looks the wallet up among the session's wallets by its policy, or its keys in the same template, each time the Result is drawn or Open the wallet pressed, and Open the wallet sends that wallet's WalletId, so a wallet taken out is not found and Add this wallet is offered"
+
+# Check a multisig setup: Add this wallet dropped the Result's ticks when a loaded wallet had its keys in another order; a tick after a removal could act on the wrong wallet.
+[[fix]]
+commit = "f1129cc72"
+held = "gone: the Result on next keeps no ticks (F286's key ticks are not built there, section 09's Open line) and no place of a loaded wallet: Flow::loaded matches a loaded wallet by its policy or its keys in the same template each time, and the wallet is added only through the session's AddWallet and the sheet's hold"
