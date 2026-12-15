@@ -786,6 +786,8 @@ fn add_key_outs(state: &State) -> fn(faraday_add_key::Out) -> Route<Msg, Out> {
         slot_key_out
     } else if state.add_key.for_create() {
         create_key_out
+    } else if state.add_key.for_spend_backup() {
+        spend_key_out
     } else {
         add_key_out
     }
@@ -796,6 +798,15 @@ fn add_key_outs(state: &State) -> fn(faraday_add_key::Out) -> Route<Msg, Out> {
 pub(crate) fn slot_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
     match out {
         faraday_add_key::Out::Added(added) => Route::Up(Out::Took(added)),
+        other => add_key_out(other),
+    }
+}
+
+/// What Add a key, begun for Spend from a backup, asks of the composite: its scan and reveal as
+/// for itself, and the key added goes back to the tab.
+fn spend_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_add_key::Out::Added(added) => Route::Up(Out::SpendTook(added)),
         other => add_key_out(other),
     }
 }

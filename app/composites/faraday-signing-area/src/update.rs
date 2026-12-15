@@ -26,7 +26,8 @@ fn spend_out(out: faraday_spend::Out) -> Route<Msg, Out> {
         S::Open => Route::Up(Out::Open(Page::Spend)),
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
         S::Scan(scan) => Route::To(Msg::SpendAsked(scan)),
-        S::Write(name) => Route::Up(Out::Write(name)),
+        S::Write(names) => Route::Up(Out::Write(names)),
+        S::Code(of, text) => Route::Up(Out::Code(of, text)),
         S::Decode(id) => Route::To(Msg::DecodeOpen(id)),
         S::Compare(id, bytes, name) => Route::To(Msg::SignerPair(id, bytes, name)),
         S::Ticked {
@@ -67,7 +68,7 @@ fn messages_out(out: faraday_messages::Out) -> Route<Msg, Out> {
         M::Scan(scan) => Route::To(Msg::Asked(scan)),
         M::Leave(ending) => Route::Up(Out::Leave(ending)),
         M::Wallet(id) => Route::Up(Out::Wallet(id)),
-        M::Write(name) => Route::Up(Out::Write(name)),
+        M::Write(name) => Route::Up(Out::Write(vec![name])),
         M::Code(of, text) => Route::Up(Out::Code(of, text)),
         // Check a signed message's Open Files: the Files page, where a signed message comes in.
         M::Files => Route::Up(Out::Files),

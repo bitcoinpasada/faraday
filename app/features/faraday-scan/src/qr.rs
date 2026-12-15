@@ -54,18 +54,31 @@ impl QrShow {
     /// A public value a page offers as a code (`docs/QR.md` §7.1): one plain code of the text as
     /// the page prints it, with no choice of format, and an address shown whole under it in groups
     /// of four, to read against the code. A wallet's descriptor is shown whole under its code and
-    /// offers the formats a wallet reads it in (§1, Sending).
+    /// offers the formats a wallet reads it in (§1, Sending). A PSBT comes as its base64 and is
+    /// shown as the PSBT: `ur:crypto-psbt` or BBQr, one code or several in turn.
     #[must_use]
     pub fn public(of: CodeOf, text: Text) -> QrShow {
+        if let CodeOf::SignedPsbt | CodeOf::NextPsbt = of
+            && let Some(source) = Source::psbt_of(text.as_str())
+        {
+            return QrShow {
+                title: Title::Of(of),
+                source,
+                secret: false,
+                caution: None,
+                whole: None,
+                one_code: false,
+            };
+        }
         let (whole, one_code) = match of {
             CodeOf::Address => (Some(faraday_organisms::grouped(text.as_str())), true),
             CodeOf::Descriptor(_) => (Some(text.clone()), false),
-            CodeOf::Transaction => (None, false),
+            CodeOf::Transaction | CodeOf::FinishedTransaction => (None, false),
             CodeOf::SilentAddress(_) => (Some(faraday_organisms::grouped(text.as_str())), true),
             CodeOf::SilentRecord(_) => (Some(text.clone()), false),
             CodeOf::SilentDns(_) => (Some(text.clone()), true),
             CodeOf::PublicKey | CodeOf::ExtendedKey | CodeOf::NodeId(_) => (None, true),
-            CodeOf::Message => (None, false),
+            CodeOf::Message | CodeOf::SignedPsbt | CodeOf::NextPsbt => (None, false),
         };
         QrShow {
             title: Title::Of(of),
@@ -221,6 +234,16 @@ impl QrView {
         usize::try_from((now_ms.saturating_sub(self.since_ms) / each) % n).unwrap_or(0)
     }
 
+    /// When the next frame goes up, after the one on show at `now_ms`; none for a single code.
+    pub fn next_at(&self, now_ms: u64) -> Option<u64> {
+        if self.frames.len() < 2 {
+            return None;
+        }
+        let each = SPEEDS.get(self.speed).copied().unwrap_or(SPEEDS[0]).max(1);
+        let shown = now_ms.saturating_sub(self.since_ms) / each;
+        Some(self.since_ms + (shown + 1) * each)
+    }
+
     /// The code at this place, if there is one.
     pub fn code(&self, i: usize) -> Option<&faraday_codec::qr::QrMatrix> {
         self.frames.get(i)
@@ -273,6 +296,9 @@ impl QrView {
                 | CodeOf::SilentRecord(_)
                 | CodeOf::SilentDns(_)
                 | CodeOf::Transaction
+                | CodeOf::FinishedTransaction
+                | CodeOf::SignedPsbt
+                | CodeOf::NextPsbt
                 | CodeOf::Message,
             )
             | Title::Made(_) => None,

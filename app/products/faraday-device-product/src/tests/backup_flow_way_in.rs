@@ -272,14 +272,12 @@ fn closing_leaves_the_stick_waiting(size: (u16, u16, u16)) {
         run.touch_where(is_own(|b| matches!(b, B::AskLater(_))));
         run.rest();
         assert!(drawn(&run, EN.backup_flow_later_cancel), "the dialog asks");
-        assert!(
-            drawn(&run, checks),
-            "the dialog says what the stick must pass"
-        );
-        // The dialog's body scrolls where it is taller than the window.
+        // The dialog's body scrolls where it is taller than the window (the strip of stick pills
+        // takes the panel's top).
         let (w, h) = (i32::from(size.0), i32::from(size.1));
+        let mut said = drawn(&run, checks);
         for _ in 0..8 {
-            if run.texts().join(" ").contains("33.2 KB") {
+            if said && run.texts().join(" ").contains("33.2 KB") {
                 break;
             }
             run.input(Input::Wheel {
@@ -288,7 +286,9 @@ fn closing_leaves_the_stick_waiting(size: (u16, u16, u16)) {
                 dy: 40,
             });
             run.rest();
+            said |= drawn(&run, checks);
         }
+        assert!(said, "the dialog says what the stick must pass");
         assert!(
             run.texts().join(" ").contains("33.2 KB"),
             "and the room its new vault takes: {:?}",
@@ -328,7 +328,7 @@ fn change_the_plan_opens_where_and_keeps_the_sticks() {
         "Change the plan opens Where"
     );
     forward(&mut run);
-    assert!(drawn(&run, EN.medium_bring_in_sticks));
+    assert!(has(&run, &own(B::ChangePlan)), "Bring in the sticks is up");
     assert_eq!(count(&run, EN.backup_flow_figure_later), 1, "still put off");
     put_one_off(&mut run);
     forward(&mut run);

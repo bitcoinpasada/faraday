@@ -4,7 +4,9 @@
 
 use faraday_atoms::button::{ButtonModel, Look};
 use faraday_atoms::{Pressed, Shown, Ui};
-use faraday_tokens::dims::{BUTTON_H, BUTTON_PAD, BUTTON_PAD_V, DIALOG_ACTION_GAP, GAP, LABEL_L};
+use faraday_tokens::dims::{
+    BUTTON_H, BUTTON_PAD, BUTTON_PAD_V, DIALOG_ACTION_GAP, GAP, LABEL_L, TOUCH,
+};
 
 /// A row of buttons (04 §12.3): the sheet, the dialog and the compact menu all draw theirs
 /// through it.
@@ -114,6 +116,33 @@ pub fn draw_items<A: Pressed>(
         by += tall + GAP;
     }
     by - y - GAP
+}
+
+/// Buttons each as wide as its label, laid left to right and wrapping onto a new row where the
+/// next does not fit, as a narrow column needs (`main`'s `wrap_buttons`): a page's head of
+/// several actions on the small panel. Each row is a touch target apart, so two rows' presses do
+/// not share an edge. Returns the height taken.
+pub fn draw_wrapped<A: Pressed>(
+    items: &[ButtonModel<'_, A>],
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+) -> f32 {
+    if items.is_empty() {
+        return 0.0;
+    }
+    let h = ui.button_height(BUTTON_H);
+    let pitch = (h + GAP).max(TOUCH);
+    let (mut bx, mut by) = (x, y);
+    for (b, bw) in items.iter().zip(end_widths(items, ui)) {
+        let bw = bw.min(w);
+        if bx > x && bx + bw > x + w {
+            bx = x;
+            by += pitch;
+        }
+        faraday_atoms::button::draw(b, ui, (bx, by, Some(bw), h));
+        bx += bw + GAP;
+    }
+    by - y + h
 }
 
 /// The height [`draw`] takes for the row `w` wide, by the same rule that decides whether it

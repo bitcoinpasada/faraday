@@ -64,9 +64,13 @@ pub fn holds(
     out
 }
 
-/// Whether Continue anyway is offered: some hold and none of them a virtual machine.
+/// Whether Continue anyway is offered: a wireless display or a remote session holds and no
+/// virtual machine does. A TV or a KVM switch is let through on its own sheet.
 pub fn can_continue(holds: &[Hold]) -> bool {
-    !holds.is_empty() && !holds.iter().any(|h| matches!(h, Hold::VirtualMachine(_)))
+    holds
+        .iter()
+        .any(|h| matches!(h, Hold::WirelessDisplay | Hold::RemoteSession))
+        && !holds.iter().any(|h| matches!(h, Hold::VirtualMachine(_)))
 }
 
 impl Hold {

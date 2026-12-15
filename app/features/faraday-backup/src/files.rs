@@ -68,6 +68,7 @@ impl BackUp {
             item,
             split: a.split && self.shape().splits,
             software: a.software,
+            form: a.form_in(self.shape()),
             omit: a.omit,
         }))
     }

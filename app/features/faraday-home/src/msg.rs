@@ -24,6 +24,8 @@ impl From<Press> for Msg {
 /// What the feature tells its parent.
 #[derive(Message)]
 pub enum Out {
+    /// The Start button's menu comes up (06 §4.5).
+    Start,
     /// Begin Make a new wallet (06 §4.3).
     CreateWallet,
     /// Begin Restore an existing wallet.
@@ -55,6 +57,8 @@ pub enum Press {
     /// A row of the session pane, which the frame filled in: the session answers none, and so
     /// does the page.
     Session(faraday_present::SessionPress),
+    /// The Start button: its menu of the first actions comes up.
+    Start,
     /// The Make action.
     Make,
     /// The Restore action.

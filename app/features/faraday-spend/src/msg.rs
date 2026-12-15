@@ -113,8 +113,10 @@ pub enum Out {
     Leave(Ending),
     /// Ask for a scan: Collect's Scan a copy, whose answer comes back as `Own::Scanned`.
     Scan(ScanFor),
-    /// The take-away's Write: this file of the Outbox goes to the stick.
-    Write(Text),
+    /// The take-away's Write: these files of the Outbox go to the stick.
+    Write(Vec<Text>),
+    /// Show as QR: this result of the spend as a code, its text beside it (a PSBT in base64).
+    Code(faraday_kernel::CodeOf, Text),
     /// Finish's Decode it: Decode opens on this file of the Outbox, the finished transaction.
     Decode(FileId),
     /// The review's **Compare** on a fee bump result: Check a signer opens on this file of Files,
@@ -188,9 +190,14 @@ pub enum Press {
     RemoveSigned,
     /// Finish's Remove of the finished transaction: it is taken back out of the Outbox.
     RemoveTx,
-    /// The take-away's Write: the next of the spend's files waiting in the Outbox goes to the
-    /// stick.
+    /// The take-away's Write: the spend's files waiting in the Outbox go to the stick.
     Write,
+    /// Show as QR on Collect and Round 1: the PSBT the next signer takes, as a code.
+    QrPart,
+    /// Show as QR of the signed PSBT.
+    QrSigned,
+    /// Show as QR of the finished transaction.
+    QrTx,
     /// Finish's Decode it: the finished transaction taken apart on Decode.
     DecodeFinished,
     /// The Path step's choice of way `k`, in the wallet's order of its ways.

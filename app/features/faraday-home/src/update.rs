@@ -17,6 +17,7 @@ impl Feature for Home {
         match msg {
             // The session answers a press on its pane's rows with nothing (04 §12.4).
             Msg::Press(Press::Session(_)) => Effects::none(),
+            Msg::Press(Press::Start) => Effects::none().out(Out::Start),
             Msg::Press(Press::Make) => Effects::none().out(Out::CreateWallet),
             Msg::Press(Press::Restore) => Effects::none().out(Out::RestoreWallet),
             Msg::Press(Press::SpendBackup) => Effects::none().out(Out::SpendBackup),

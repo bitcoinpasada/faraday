@@ -103,6 +103,17 @@ pub enum Msg {
 }
 
 impl Msg {
+    /// Add a key on its words, begun for Spend from a backup: its key goes back as
+    /// `Out::SpendTook`.
+    #[must_use]
+    pub fn words_for_spend() -> Msg {
+        let begun = faraday_add_key::Begin {
+            back: faraday_add_key::Back::SpendBackup,
+            ..faraday_add_key::Begin::add_a_key()
+        };
+        Msg::ForSlot(begun, Some(faraday_forms::Form::Words.code()))
+    }
+
     /// The vault page under the Secure Boot keys sheet was left: the sheet goes off the screen.
     #[must_use]
     pub fn secure_boot_left() -> Msg {
@@ -216,6 +227,8 @@ pub enum Out {
     /// Add a key, begun for Make a new wallet's single key, has the key of the codex32 shares
     /// typed there: its fingerprint, for the slot.
     SlotTyped(faraday_add_key::Added),
+    /// Add a key, begun for Spend from a backup, has its seed.
+    SpendTook(faraday_add_key::Added),
     /// The worksheet begun for Make a new wallet loaded the key its set makes: the set's plain
     /// facts, for the wallet's slot.
     Codex32Made(faraday_codex_shares::Locked),

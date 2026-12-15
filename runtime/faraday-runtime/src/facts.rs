@@ -331,7 +331,7 @@ impl<R: Root> Runtime<R> {
 
     /// `Event::Time`: the clock set; `Notice::Facts` with `time` once each wall second; a frame
     /// is wanted when a note is due, when the caret the last frame drew changes its half of the
-    /// blink, when the last frame said `Pace::Moving`, and at a new wall second when the last
+    /// blink, when what it drew changes by itself (`Ui::turns_at`), when the last frame said `Pace::Moving`, and at a new wall second when the last
     /// frame read the clock or showed a running job (§2.2, §2.5).
     pub(crate) fn timed(&mut self, time: port::event::Time) {
         self.clock.now_ms = time.now_ms;
@@ -344,7 +344,10 @@ impl<R: Root> Runtime<R> {
             }
         }
         self.advance_motion(time.now_ms);
-        if self.notes.tick(time.now_ms) || self.frame.caret_turned(time.now_ms) {
+        if self.notes.tick(time.now_ms)
+            || self.frame.caret_turned(time.now_ms)
+            || self.frame.turned(time.now_ms)
+        {
             self.frame.want();
         } else if self.frame.pace() == Pace::Moving && !self.frame.wanted {
             // Motion the store advanced asked for the frame already, and as its own.

@@ -122,7 +122,7 @@ fn ways<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> WaysModel<'s, Pre
         start: ButtonModel::new(
             Shown::plain(s.home_ways_start),
             Style::Filled,
-            gate(state, view, Press::Make),
+            gate(state, view, Press::Start),
         ),
         pills_ok: true,
         raise: Some(Raise::Level),

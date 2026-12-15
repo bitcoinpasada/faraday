@@ -13,14 +13,14 @@ use faraday_molecules::buttons::{self, ButtonsModel};
 use faraday_molecules::status;
 use faraday_tokens::dims::{
     BODY_M, BODY_S, BUTTON_H, DIALOG_MAX, DIALOG_MIN, DIALOG_PAD, GAP, GAP_SMALL, ICON, ICON_GAP,
-    ICON_GLYPH_SMALL, LABEL_L, PAD, SHAPE_XL, SIDE_SHEET_PAD, TOUCH, VIEWFINDER_RATIO,
-    VIEWFINDER_WIDE,
+    ICON_GLYPH_SMALL, LABEL_L, PAD, SCAN_CODE_LEAST, SCAN_CODE_LEAST_COMPACT, SCAN_CODE_MOST,
+    SHAPE_XL, SIDE_SHEET_PAD, TOUCH, VIEWFINDER_RATIO, VIEWFINDER_WIDE,
 };
 use faraday_tokens::elevation::ELEVATION_SHEET;
 use faraday_tokens::palette::{Paint, Role};
 use faraday_tokens::type_roles::{HEADLINE_S, sheet_head};
 
-use crate::content::{self, Content};
+use crate::content::{self, Block, Content, Organism};
 
 /// The tone of a sheet's head, as `HoldTone` is a hold's: a feature names what it means and never
 /// a palette role.
@@ -221,6 +221,88 @@ pub fn dialog_picture<A: Pressed>(
         ui,
         (x0 + (w - dw) / 2.0, dw),
         (h, PAD, DIALOG_PAD),
+        (true, Role::SurfaceContainerHigh, Tall::Held),
+    );
+}
+
+/// What a sheet that shows a code to scan holds: what stands over the code, the code, and what
+/// stands under it.
+pub struct CodeDialogModel<'s, A: Pressed> {
+    /// What is drawn over the code.
+    pub above: Vec<Block<'s, A>>,
+    /// The code on show.
+    pub code: Option<&'s faraday_codec::qr::QrMatrix>,
+    /// When the next code of several goes up, on the frame's clock: a frame is drawn then.
+    pub next_at: Option<u64>,
+    /// What is drawn under the code.
+    pub below: Vec<Block<'s, A>>,
+    /// The actions, what a press beside it does, its × and its scroll, as any dialog's.
+    pub foot: ButtonsModel<'s, A>,
+    /// What a press beside the dialog does.
+    pub beside: Option<A>,
+    /// What Escape and Back do.
+    pub close: Close<A>,
+    /// The dialog's scroll.
+    pub scroll: Anchor,
+}
+
+/// [`dialog`] for one that shows a code another device scans: the code is as large as the window
+/// holds (`main`'s `qr_sheet`), from [`SCAN_CODE_LEAST`] to [`SCAN_CODE_MOST`] wide, so that its
+/// modules are wide enough for a camera. On the wide layout everything the dialog holds is in
+/// view with it; on a small panel the code is in view with what stands over it and the actions,
+/// and what stands under it is scrolled to.
+pub fn dialog_code<A: Pressed>(
+    m: CodeDialogModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (x0, w, h): (f32, f32, f32),
+) {
+    if let Some(at) = m.next_at {
+        ui.turns_at(at);
+    }
+    let (edge, pad, least) = if ui.compact {
+        (GAP, PAD, SCAN_CODE_LEAST_COMPACT)
+    } else {
+        (PAD, DIALOG_PAD, SCAN_CODE_LEAST)
+    };
+    let most = (w - 2.0 * edge - 2.0 * pad).min(SCAN_CODE_MOST);
+    let above = Content(m.above);
+    let below = Content(m.below);
+    let end = !ui.compact;
+    let over = ui.measured(|ui| {
+        let mut held = content::draw(&above, ui, (0.0, 0.0, most)) + 2.0 * GAP;
+        if end {
+            held += content::draw(&below, ui, (0.0, 0.0, most));
+        }
+        held
+    });
+    let actions = buttons::height_as(&m.foot, end, ui, most) + 2.0 * pad;
+    let side = (h - 2.0 * edge - pad - over - actions)
+        .min(most)
+        .max(least.min(most));
+    let mut blocks = above.0;
+    if let Some(code) = m.code {
+        blocks.push(Block::Part(Organism::ScanCode(code, side)));
+    }
+    blocks.extend(below.0);
+    let dialog = DialogModel {
+        sheet: SheetModel {
+            head: None,
+            body: Content(blocks),
+            foot: m.foot,
+            beside: m.beside,
+            close: m.close,
+            scroll: m.scroll,
+        },
+        want: side + 2.0 * pad,
+    };
+    if ui.compact || dialog.want <= DIALOG_MAX {
+        return self::dialog(&dialog, ui, (x0, w, h));
+    }
+    framed(
+        &dialog.sheet,
+        ui,
+        (x0 + (w - dialog.want) / 2.0, dialog.want),
+        (h, edge, pad),
         (true, Role::SurfaceContainerHigh, Tall::Held),
     );
 }
