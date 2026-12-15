@@ -159,19 +159,30 @@ pub(crate) fn codex32_share_vault() -> Result<Vec<u8>, Text> {
 /// two keys a cosigner's) and a backup plan kept for it that holds no answers or notes yet, so the
 /// chart's notes are kept in it.
 pub(crate) fn savings_vault() -> Result<Vec<u8>, Text> {
-    plan_vault("savings", "Savings vault")
+    plan_vault("savings", "Savings vault", None)
 }
 
 /// A vault under the test passphrase holding test key 1, the Inheritance wallet (test key 1 any
 /// time, test key 2 alone 52 560 blocks after each coin arrives) and a backup plan kept for it
 /// that holds no notes yet.
 pub(crate) fn inheritance_vault() -> Result<Vec<u8>, Text> {
-    plan_vault("inheritance", "Inheritance vault")
+    plan_vault("inheritance", "Inheritance vault", None)
+}
+
+/// The plan [`files_plan_vault`] keeps: one place with nothing on paper, and the seed's words
+/// file and the wallet's description for the first watch-only software on the stick of files, as
+/// a plan saved before the places kept files has it.
+const FILES_PLAN: &str = "seeds 1000\nplaces 1\nsplit 0\nwallet 1000\nsoftware 10000\nform 10\nomit 0\nvault 0 1\nsticks 0 0\nspot files file0 wallet\n";
+
+/// A vault under the test passphrase holding test key 1, the Spending wallet and a backup plan
+/// kept for it whose seed's words file and the wallet's public files go on the stick of files.
+pub(crate) fn files_plan_vault() -> Result<Vec<u8>, Text> {
+    plan_vault("spending", "Files vault", Some(FILES_PLAN))
 }
 
 /// A vault under the test passphrase holding test key 1, the test wallet `id` and a backup plan
-/// kept for it with no answers or notes.
-fn plan_vault(id: &str, label: &str) -> Result<Vec<u8>, Text> {
+/// kept for it with no notes, and the plan's `answers` where given.
+fn plan_vault(id: &str, label: &str, answers: Option<&str>) -> Result<Vec<u8>, Text> {
     let c = compute();
     let seed = test_seeds()[0];
     let m = Mnemonic::parse(&c, Language::English, &Text::of(seed.words))
@@ -187,7 +198,12 @@ fn plan_vault(id: &str, label: &str) -> Result<Vec<u8>, Text> {
         Record::new(kind::WALLET)
             .with(field::WALLET, savings.descriptor.as_bytes())
             .with(field::WALLET_NAME, savings.name.as_bytes()),
-        Record::new(kind::PLAN).with(field::PLAN_WALLET, savings.descriptor.as_bytes()),
+        match answers {
+            Some(a) => Record::new(kind::PLAN)
+                .with(field::PLAN_WALLET, savings.descriptor.as_bytes())
+                .with(field::PLAN_ANSWERS, a.as_bytes()),
+            None => Record::new(kind::PLAN).with(field::PLAN_WALLET, savings.descriptor.as_bytes()),
+        },
     ];
     kdbx_vault(label, VAULT_PASSPHRASE, 0x7b, records)
 }
