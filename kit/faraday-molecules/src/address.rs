@@ -11,6 +11,9 @@ pub struct AddressModel<'s> {
     pub label: Shown<'s>,
     /// The address, whole and raw: the molecule groups it in fours.
     pub address: Shown<'s>,
+    /// The part of the address that is marked, as a byte range of the raw address: the part a
+    /// search matched, drawn in the accent. `None` for an address with nothing marked.
+    pub mark: Option<(usize, usize)>,
 }
 
 /// Where an address starts beside its label.
@@ -113,6 +116,44 @@ fn laid<'a, A: Pressed>(
     ui.wrapped_as(BODY_M.mono(), address, w)
 }
 
+/// The bytes of the grouped address `grouped` that hold the raw address's bytes `(from, to)`: a
+/// space stands after every four, so a byte of the raw address is further on by one for each four
+/// before it. None for an empty or past-the-end range.
+fn grouped_mark(grouped: &str, (from, to): (usize, usize)) -> Option<(usize, usize)> {
+    let raw = grouped.bytes().filter(|b| *b != b' ').count();
+    (from < to && to <= raw).then(|| (from + from / 4, to + (to - 1) / 4))
+}
+
+/// The laid lines drawn with the bytes `(from, to)` of the grouped address in the accent and the
+/// rest in the plain ink.
+fn draw_marked<A: Pressed>(
+    ui: &mut Ui<'_, A>,
+    (x, y): (f32, f32),
+    laid: &faraday_atoms::line::Wrapped<'_>,
+    (from, to): (usize, usize),
+) {
+    let role = BODY_M.mono();
+    let line_h = ui.line_as(role);
+    for i in 0..laid.line_count() {
+        let (start, line) = laid.line_from(i);
+        let end = start + line.len();
+        // The cuts of this line: where the mark starts and ends inside it.
+        let a = from.clamp(start, end) - start;
+        let b = to.clamp(start, end) - start;
+        let top = y + i as f32 * line_h;
+        for (at, part, ink) in [
+            (0, &line[..a], Role::OnSurface),
+            (a, &line[a..b], Role::Primary),
+            (b, &line[b..], Role::OnSurface),
+        ] {
+            if !part.is_empty() {
+                let px = x + ui.measure_as(role, &line[..at]);
+                ui.text_as(px, top, role, ink, part);
+            }
+        }
+    }
+}
+
 /// How wide `s` is in the address's type.
 #[cfg(test)]
 fn width_of<A: Pressed>(ui: &Ui<'_, A>, s: &str) -> f32 {
@@ -158,7 +199,10 @@ fn lines<A: Pressed>(
     if !label.is_empty() {
         ui.text_as(x, y + pad + 2.0, BODY_S, Role::OnSurfaceVariant, label);
     }
-    ui.draw_wrapped((x + ax, y + pad + ay), Role::OnSurface, &laid);
+    match m.mark.and_then(|mark| grouped_mark(address, mark)) {
+        None => ui.draw_wrapped((x + ax, y + pad + ay), Role::OnSurface, &laid),
+        Some(mark) => draw_marked(ui, (x + ax, y + pad + ay), &laid, mark),
+    }
     band
 }
 
@@ -184,6 +228,7 @@ mod tests {
             let m = AddressModel {
                 label: Shown::plain("Receive 0"),
                 address: Shown::plain(ADDRESS),
+                mark: None,
             };
             let h = draw(&m, &mut ui, (16.0, 16.0, 320.0), &offered);
             (h, ui.touch, ui.finish().hits)
@@ -268,6 +313,41 @@ mod tests {
         assert!(middle_differs, "the middle groups are in the same ink");
     }
 
+    /// Invariant: An address with a marked part draws that part apart from the rest, wherever it lies, across a line break too; no mark draws as before.
+    /// Regression: A found address's matching part was not marked, so the person could not see where in the address the search text lay (main 254930c64).
+    /// Owner: kit
+    #[test]
+    fn a_marked_part_of_an_address_is_drawn_apart() {
+        let drawn = |mark: Option<(usize, usize)>| {
+            let mut c = canvas(160);
+            let mut store = MotionStore::new();
+            let pointer = at_rest(None);
+            {
+                let mut ui: Ui<'_, P> =
+                    Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
+                let m = AddressModel {
+                    label: Shown::plain(""),
+                    address: Shown::plain(ADDRESS),
+                    mark,
+                };
+                let _ = draw(&m, &mut ui, (0.0, 0.0, 160.0), &Offered::No);
+            }
+            c.pixels().rgba.to_vec()
+        };
+        let plain = drawn(None);
+        let early = drawn(Some((2, 9)));
+        let late = drawn(Some((30, 41)));
+        // Across the break between two lines: the whole address marked.
+        let whole = drawn(Some((0, ADDRESS.len())));
+        assert_ne!(plain, early);
+        assert_ne!(plain, late);
+        assert_ne!(early, late);
+        assert_ne!(plain, whole);
+        // A range that is empty or past the address marks nothing.
+        assert_eq!(plain, drawn(Some((5, 5))));
+        assert_eq!(plain, drawn(Some((0, ADDRESS.len() + 1))));
+    }
+
     /// Invariant: An address is grouped in fours by the molecule whether it comes raw or grouped, and a line breaks only between groups, every full line holding the same number of groups.
     /// Regression: A caller passes an ungrouped address and it wraps at arbitrary characters, or groups differ between callers.
     /// Owner: kit
@@ -299,6 +379,7 @@ mod tests {
         let m = AddressModel {
             label: Shown::plain(""),
             address: Shown::plain(RAW),
+            mark: None,
         };
         let h = draw(&m, &mut ui, (0.0, 0.0, w), &Offered::No);
         assert_eq!(h, laid.h);

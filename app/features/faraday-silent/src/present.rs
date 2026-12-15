@@ -138,6 +138,7 @@ impl Silent {
                 AddressModel {
                     label: Said::plain(s.silent_address),
                     address: Said::made(address.clone()),
+                    mark: None,
                 },
                 self.offered(view, Press::Code),
             )),

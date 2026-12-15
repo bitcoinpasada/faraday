@@ -208,7 +208,7 @@ fn the_codex32_cards_make_the_wallets_key_from_rolls_on_the_pad() {
 }
 
 /// Invariant: Back on the codex32 cards opened from Make a new wallet goes a card back, and from the first card to New key's Start, answered Make codex32 shares and offering no other way of making the key, whose press opens the cards again and whose Back lands on the Keys card with New key offered again; Cancel part way lands there too, and New key then opens the cards fresh on their first card. At a wide window and on the Pi's panel.
-/// Regression: Cancel leaves the person on a bare New key page, or Back from the first card leaves the worksheet up over the wallet's page, so the slot cannot be filled; or Back from the first card skips New key's Start, which `main` showed answered by the Backup card.
+/// Regression: Cancel leaves the person on a bare New key page, or Back from the first card leaves the worksheet up over the wallet's page, so the slot cannot be filled; or Back from the first card skips New key's Start, which `main` showed answered by the Backup card (main c3587d436).
 /// Owner: app
 #[test]
 fn back_and_cancel_on_the_codex32_cards_return_to_the_keys_card() {

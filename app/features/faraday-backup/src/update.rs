@@ -931,7 +931,19 @@ impl BackUp {
         if let Some(line) = faraday_plan::kept_nowhere_on(self.shape(), mapped, &seeds) {
             return Some(Refusal::KeptNowhere(line));
         }
-        self.answers().empty_vault().map(|_| Refusal::EmptyVault)
+        if self.answers().empty_vault().is_some() {
+            return Some(Refusal::EmptyVault);
+        }
+        // A wallet of several keys whose description is kept nowhere cannot be put back together.
+        if self.shape().multi()
+            && !faraday_plan::description_kept_on(self.shape(), self.answers(), mapped)
+        {
+            return Some(Refusal::KeptNowhere(crate::board::lines::description_line(
+                self.shape(),
+                mapped,
+            )));
+        }
+        None
     }
 
     fn make_checklist(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<BackUp>, Refusal> {
