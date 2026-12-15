@@ -1273,13 +1273,20 @@ fn kept(
         // An older copy is held unread: Unlock asks **Open this copy?** (VAULT §11).
         Ok(_) if let Some(held) = &state.open.held => {
             let (mine, seen) = held_counts(state, held);
-            Vaults::update(
+            let fx = Vaults::update(
                 state,
                 Msg::Unlock(faraday_vault_unlock::Msg::Older(
                     faraday_vault_unlock::Older { mine, seen },
                 )),
                 cx,
-            )
+            );
+            // A backup flow's unlock ends on the flow's card, where the question is not drawn:
+            // the copy stays locked, as Keep locked leaves it, and the flow is told.
+            if crate::flow_unlock::asks(state, from) {
+                fx.and(older_at_lock(state, cx))
+            } else {
+                fx
+            }
         }
         Ok(key_file) => opened_vault(state, from, key_file, cx),
     }

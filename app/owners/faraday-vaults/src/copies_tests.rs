@@ -156,6 +156,62 @@ fn the_hashes_seen_of_a_vault_are_still_known_after_a_lock() {
     assert!(later.vault_copies(&digest).contains(&OPENED_FROM));
 }
 
+/// Invariant: a backup flow's unlock that finds an older copy of a vault (its seal older than the one a lock carried) keeps the copy locked, as Keep locked does, and answers the flow's ask as ended: no vault is open from the file and no copy is held at a question the flow's card does not draw.
+/// Regression: the flow's ask of an older copy was never answered, so its Vaults card waited for good with every row dimmed.
+/// Owner: app
+#[test]
+fn a_backup_flows_unlock_of_an_older_copy_keeps_it_locked_and_answers() {
+    use faraday_kernel::feature::UnlockAnswer;
+    use faraday_kernel::vaults::{self, Change, FlowUnlock};
+    use faraday_kernel::{AnyChange, ChangeId, Done};
+    let view = TestView::device().with_selftest_passed().with_seeded();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = open_from(&mut state, &cx, 7, Some(OPENED_FROM));
+    let _ = sealed(&mut state, &cx, id);
+    let mut carried = Carried::empty();
+    Vaults::carry(&mut state, &mut carried);
+    state.at_lock();
+    let mut later = State::start(&mut carried, &cx);
+    let ask = ChangeId {
+        generation: 0,
+        n: 1,
+    };
+    let _ = seen(Vaults::update(
+        &mut later,
+        Msg::Given(
+            ask,
+            AnyChange::Vaults(Change::FlowUnlock(FlowUnlock {
+                file: FileId::minted(1),
+                name: Text::of("a.kdbx"),
+                passphrase: SecretText::of("abc"),
+            })),
+        ),
+        &cx,
+    ));
+    let mut opened = opened_of("a.kdbx", 7, 1);
+    opened.sha = Some([3; 32]);
+    let fx = seen(Vaults::update(
+        &mut later,
+        Msg::Opened(Box::new(opened)),
+        &cx,
+    ));
+    let answers: Vec<_> = fx
+        .dones
+        .into_iter()
+        .filter_map(|(at, done)| match done {
+            Done::Vaults(vaults::Done::FlowUnlock(answer)) => Some((at, answer)),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        matches!(answers.as_slice(), [(at, Err(UnlockAnswer::Ended))] if *at == ask),
+        "the flow is told: {answers:?}"
+    );
+    assert!(later.open.held.is_none(), "no copy waits at the question");
+    assert!(later.open.each().is_empty(), "the copy stays locked");
+}
+
 /// Invariant: two vaults of one file name, one from the Outbox and one from the Inbox, sealed in one lock each get the digest of their own seal: a write of one vault never names the other's file as a copy of it.
 /// Regression: a seal's digest was paired with an open vault by file name, so the second vault's record took the first's digest and a later write put one vault over the other's file on a stick.
 /// Owner: app
