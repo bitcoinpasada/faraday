@@ -275,7 +275,7 @@ fn card_opened(run: &mut Run) {
 }
 
 /// Invariant: On Make a new wallet's Keys card, opened with a stick in and nothing held, the frame's one notice "Remove the stick to keep working" stands until the stick is pulled, the count chosen with a stick in opens the Pull sheet and nothing of the making; once the stick is pulled the count is taken and the making goes on; and a stick put in under the card's hex pad takes no further digit until it is out, at a wide display and on the Pi's panel.
-/// Regression: Make a new wallet's Keys card took dice rolls and showed Words so far with the stick in.
+/// Regression: Make a new wallet's Keys card took dice rolls and showed Words so far with the stick in (main 86ac6fd76).
 /// Owner: app
 #[test]
 fn make_a_new_wallets_making_waits_for_the_stick() {

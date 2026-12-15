@@ -274,7 +274,7 @@ fn state_with(view: &TestView, id: WalletId) -> State {
 }
 
 /// Invariant: A tick is for a wallet by its id: a press for a wallet that left changes no wallet, and one drawn before the wallet was taken out is refused.
-/// Regression: A tick drawn on a wallet's place before it was removed toggles a key of the wallet that took its place (main c239c5105, 68a0eff42).
+/// Regression: A tick drawn on a wallet's place before it was removed toggles a key of the wallet that took its place (main c239c5105, 68a0eff42, 6ccc7839b).
 /// Owner: app
 #[test]
 fn a_tick_for_a_wallet_that_left_changes_no_wallet() {
@@ -1007,8 +1007,8 @@ fn the_small_panel_lists_keys_with_no_wallet_and_each_makes_one() {
     ));
 }
 
-/// Invariant: Wallets start offers the five ways in, Add a key and Make a new key among them, and its pair's tile is headed Wallets and lists the wallets held alone, with the four neutral ways in (no Make a new key) at its foot.
-/// Regression: The keys' ways in left off Wallets start, or the tile's ways listed among the wallets where they scroll away with them.
+/// Invariant: Wallets start offers the five ways in, Add a key and Make a new key among them, and its pair's tile lists the wallets held alone under no heading of its own (the top bar names the page), with the four neutral ways in (no Make a new key) at its foot.
+/// Regression: The keys' ways in left off Wallets start, or the tile's ways listed among the wallets where they scroll away with them, or the tile headed its wallets "Wallets" under the top bar that names the page (main ffdcf6e1c).
 /// Owner: app
 #[test]
 fn wallets_start_offers_five_ways_and_its_tile_keeps_four_at_its_foot() {
@@ -1052,13 +1052,8 @@ fn wallets_start_offers_five_ways_and_its_tile_keeps_four_at_its_foot() {
         );
         let tile = model.page.tile().expect("the pair's tile");
         assert_eq!(tile.sections.len(), 1);
-        assert_eq!(
-            tile.sections[0]
-                .label
-                .as_ref()
-                .map(|l| l.as_str().to_owned()),
-            Some(show.strings().start_wallets.to_owned())
-        );
+        // The top bar names the page Wallets: the tile's list does not name it again.
+        assert!(tile.sections[0].label.is_none());
         assert!(presses(&tile.sections[0].body) == vec![Press::Open(id)]);
         let foot = tile.foot.as_ref().expect("the ways at the tile's foot");
         assert!(
@@ -1411,7 +1406,7 @@ fn one_seed_at_two_keys_is_one_of_the_seeds_needed() {
 }
 
 /// Invariant: A press but a chart's own or a tick closes the open chart field and wipes what was typed in it, so the keys that follow are the rename's.
-/// Regression: An open chart field kept taking keys after the person pressed Rename, so the new name went into a hidden field.
+/// Regression: An open chart field kept taking keys after the person pressed Rename, so the new name went into a hidden field (main 278d951d8).
 /// Owner: app
 #[test]
 fn another_press_closes_the_chart_field_and_the_keys_go_to_the_rename() {
@@ -1437,6 +1432,35 @@ fn another_press_closes_the_chart_field_and_the_keys_go_to_the_rename() {
     let fx = rename_key(&held, &mut state, Key::Enter);
     assert!(fx.outs.is_empty());
     assert_eq!(renamed_to(fx).len(), 1);
+}
+
+/// Invariant: Pressing the chart sheet's own field, or a key of its keyboard, keeps the sheet open and the name typed in it; only another press closes it.
+/// Regression: Putting the keyboard away, or pressing the chart holder's field, closed the Chart sheet (main f36ccb21d).
+/// Owner: app
+#[test]
+fn a_press_in_the_chart_sheets_own_field_keeps_the_sheet_open() {
+    use faraday_port::event::{KeyBy, Typed};
+    let (held, mut state, id, _) = pass_check();
+    open(&held, &mut state, id, Field::Holder([1, 2, 3, 4]));
+    keys(&held, &mut state, "Al");
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    let _ = Wallets::update(&mut state, Msg::Press(Press::ChartField), &cx);
+    assert!(
+        state.chart().is_some(),
+        "the field's own press keeps the sheet"
+    );
+    let typed = Typed {
+        key: Key::Char('i'),
+        by: KeyBy::Screen,
+    };
+    let _ = Wallets::update(&mut state, Msg::Press(Press::ChartKey(typed)), &cx);
+    assert!(
+        state.chart().is_some(),
+        "a key of the sheet's keyboard keeps it"
+    );
+    assert_eq!(state.chart_name(), Some("Ali"));
 }
 
 /// Invariant: A key typed while the chart's passphrase field is open is withheld from the log and a replay: the message never reads as public.
@@ -1505,7 +1529,7 @@ fn the_passphrase_check_is_asked_of_the_session_and_the_field_waits_for_it() {
 }
 
 /// Invariant: Escape while the check waits closes the field, and the answer that comes after is dropped: no line is marked.
-/// Regression: Escape left the check taking effect, marking a line Checked after the person closed the field.
+/// Regression: Escape left the check taking effect, marking a line Checked after the person closed the field (main f1a755273).
 /// Owner: app
 #[test]
 fn escape_while_the_check_waits_drops_its_answer() {

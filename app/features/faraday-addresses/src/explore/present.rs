@@ -65,6 +65,14 @@ pub enum Item<'s> {
         error: Option<Text>,
         press: ExplorePress,
     },
+    /// An address a search found, drawn whole by the address block with the part that matched
+    /// marked, its row opening nothing.
+    Found {
+        label: Text,
+        address: Text,
+        /// The bytes of `address` that are the search text.
+        mark: (usize, usize),
+    },
     /// A public value drawn whole by the address block, its row opening its code.
     Address {
         label: &'static str,
@@ -641,17 +649,20 @@ fn find_page<'s>(
     }
     for m in &search.found {
         let label = num(u64::from(m.index));
-        items.push(Item::Fact {
-            label: if m.change {
-                s.explore_change
-            } else {
-                s.explore_receive
-            },
-            value: Text::fill(
-                "{}  {}",
-                &[label.as_str(), grouped(m.address.as_str()).as_str()],
+        items.push(Item::Found {
+            label: Text::fill(
+                "{} {}",
+                &[
+                    if m.change {
+                        s.explore_change
+                    } else {
+                        s.explore_receive
+                    },
+                    label.as_str(),
+                ],
             ),
-            mono: true,
+            address: m.address.clone(),
+            mark: m.mark,
         });
     }
     let more = (search.matched as usize).saturating_sub(search.found.len());

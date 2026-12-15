@@ -2262,7 +2262,7 @@ fn a_rename_of_a_wallet_not_held_is_refused() {
 }
 
 /// Invariant: A wallet name that holds seed words (numbered or not), a key of the short shapes `main` refused or an extended private key anywhere in it, or is too long for the field, is never kept as the wallet's public name; it gets the default name, as it is added and as it is renamed.
-/// Regression: The secret check runs after the name is cut to 64 bytes, so 12 words cut to 8 stay as the name, and a key inside other text is kept; seed words in a file's name line became the wallet's name (main 8121c90cd).
+/// Regression: The secret check runs after the name is cut to 64 bytes, so 12 words cut to 8 stay as the name, and a key inside other text is kept; seed words in a file's name line became the wallet's name (main 8121c90cd, e6a94955a).
 /// Owner: app
 #[test]
 fn a_wallet_name_that_reads_as_a_secret_is_not_kept() {

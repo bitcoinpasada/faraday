@@ -341,6 +341,28 @@ fn a_file_is_read_for_its_addresses() {
     )));
 }
 
+/// Invariant: Each address of a file's list is drawn whole, on a page too narrow to hold it on one line: every character of it is on the page, in order.
+/// Regression: Each address in a file's list was cut short (main 2798ed131).
+/// Owner: app
+#[test]
+fn each_address_of_a_files_list_is_drawn_whole() {
+    let (view, a, _) = with_files(view());
+    let one = address(&view, false, 1);
+    let two = address(&view, true, 2);
+    let mut state = new(&view);
+    taking(&mut state, &view, a, format!("{one}\n{two}\n").into_bytes());
+    assert_eq!(state.inner().list().map(|l| l.rows.len()), Some(2));
+    let drawn = view.showing(|v, s| {
+        let model = <Check as faraday_present::Present>::present(&state, v, s);
+        faraday_app_test::texts_of((260, 4000), |ui| {
+            <Check as faraday_present::Page>::draw(&model, ui)
+        })
+    });
+    let page: String = drawn.concat().replace(' ', "");
+    assert!(page.contains(&one), "{drawn:?}");
+    assert!(page.contains(&two), "{drawn:?}");
+}
+
 /// Invariant: A file's answer that belongs to an earlier press is dropped: only the file last asked for is read.
 /// Regression: A slow answer for the first file was read after the person had chosen another.
 /// Owner: app

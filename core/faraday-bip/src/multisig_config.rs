@@ -360,7 +360,7 @@ Derivation: m/48'/1'/0'/2'
     }
 
     /// Invariant: A multisig config of more cosigners than a multisig script takes is refused, however long the file.
-    /// Regression: The cosigner count is not bounded, so a long file is read key by key at a cost that stalls the device.
+    /// Regression: The cosigner count is not bounded, so a long file is read key by key at a cost that stalls the device (main 42e7ced21).
     /// Owner: domain
     /// A config of the most cosigners a multisig takes is read; one more
     /// is refused at that key, and so is a file of thousands.

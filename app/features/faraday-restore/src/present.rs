@@ -3,7 +3,9 @@ use faraday_forms::Form;
 use faraday_kernel::session::KeyView;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content, Organism};
-use faraday_organisms::{ButtonModel, Look, Offered, RowModel, Shown, StepperModel, Style};
+use faraday_organisms::{
+    ButtonModel, CautionModel, CautionSize, Look, Offered, RowModel, Shown, StepperModel, Style,
+};
 use faraday_present::vault_first;
 use faraday_present::{ChoiceLine, FlowPress, KeyLine, PickDecl, PickTake, ShowFlow};
 use faraday_strings::Strings;
@@ -491,13 +493,28 @@ impl Restore {
                 gate(self, view, Press::Descriptor),
             ));
         }
-        if !made.addresses.is_empty() {
+        let held = view.session.wallet(made.wallet).is_some_and(|w| {
+            faraday_kernel::session::wallet_need(
+                w,
+                view.session.waiting(),
+                &faraday_kernel::session::held_fingerprints(view.session),
+            ) == Some(faraday_kernel::session::Need::NotBackedUp)
+        });
+        if !made.addresses.is_empty() && held {
+            // A key made here whose backup is not written: no address stands for it.
+            blocks.push(Block::Heading(Shown::plain(s.restore_first_addresses)));
+            blocks.push(Block::Caution(CautionModel {
+                text: Shown::plain(s.glance_back_up_before),
+                size: CautionSize::Body,
+            }));
+        } else if !made.addresses.is_empty() {
             blocks.push(Block::Heading(Shown::plain(s.restore_first_addresses)));
             for a in &made.addresses {
                 blocks.push(Block::Address(
                     faraday_organisms::AddressModel {
                         label: Shown::plain(""),
                         address: Shown::made(a.clone()),
+                        mark: None,
                     },
                     Offered::No,
                 ));
