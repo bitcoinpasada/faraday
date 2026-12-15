@@ -176,7 +176,10 @@ fn a_note_of_sixteen_bytes_may_be_read_as_a_seed() {
 fn a_note_of_thirty_two_bytes_may_be_read_as_a_seed() {
     let (mut run, _kit) = at_krux(
         "note32",
-        &[("a-thirty-two.kef", code(b"0123456789abcdef0123456789abcdef", "an id"))],
+        &[(
+            "a-thirty-two.kef",
+            code(b"0123456789abcdef0123456789abcdef", "an id"),
+        )],
     );
     open(&mut run, 0);
     assert!(run.draws_where(krux(|k| *k == KruxPress::UsePassphrase)));
