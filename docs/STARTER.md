@@ -1,7 +1,7 @@
 # The Starter
 
 **Kind:** Spec
-**Open:** the owner's look at Home and navigation on Linux and Windows (§3.1d); keeping Secure Boot on (§7.7, D9, not built yet); the boot-partition check of a Pi card (§10.4); panel profiles (§9.3); the Name field on Confirm and the flows, Make, Tools and Guide as panes (§3.1d); paused by the owner, with nothing built for them: the Pi 4 and Pi 5 (§9.4). On next also: the Starter's, Make a stick's and the print templates' crates still hold `todo!()` on next and the three products are not built; the text is main's, not yet checked against next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the owner's look at Home and navigation on Linux and Windows (§3.1d); keeping Secure Boot on (§7.7, D9, not built yet); the boot-partition check of a Pi card (§10.4); panel profiles (§9.3); the flows, Make, Tools and Guide as panes (§3.1d); paused by the owner, with nothing built for them: the Pi 4 and Pi 5 (§9.4). On next also: the Starter's shell still holds `todo!()` (Make a stick's flow is built as a feature but the Starter's composite does not yet host it, so Home's Make a stick row opens nothing, and nothing routes the write's progress to it or takes its Start; its disk calls are the adapter's `WriteStick`, which answers "not carried" until the adapter has a stick writer), so the Starter is not yet built as a program (its product renders through the tour root); its navigation rail and bar, its top app bar's ⋮ and close button, and its Demo held under its bar are not built; the text is main's, not yet checked against next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Decided by the owner (`docs/DECISIONS.md` F11; F33 removed the
 BitLocker step, F49 offers BitLocker's suspension, Resume and the key
@@ -606,8 +606,9 @@ tile of rows, as Faraday's Tools is, and a row starts its flow; a flow's left
 pane is This computer narrowed to what the flow uses (the chosen stick, the
 checks that matter), its step card at the right, a pair ending level at the
 height its taller pane needs; the Guide is the third pane, a sheet where there
-is no room, and its own page goes; What to write's Name field moves to the
-Confirm step, so that Back and Continue show without scrolling at 1366 x 768.
+is no room, and its own page goes. What to write's Name field moves to the
+Confirm step, so that Back and Continue show without scrolling at 1366 x 768:
+that part is built (§3.2 Confirm).
 
 Every class change re-lays the page out at that width; nothing is
 scaled to fit. A page's content is at most 1040 dp wide, centred in the
@@ -908,15 +909,6 @@ Downloads.
      *The release's (unsigned)*, ticked at first, or *One I signed*,
      which lists the `.efi` files in Downloads to take one from and
      waits for one to be taken before Continue goes on.
-   - **Name**, for a whole stick or card (`docs/STICK-IDENTITY.md` §6):
-     the Starter's one text field (Material 3, Text fields;
-     `docs/TEXT-CURSOR.md`), empty at first, which writes no name. What
-     is typed is written as FAT keeps a label, in capitals, and the
-     line under the field says so ("Written as MY STICK"); a name longer
-     than 11 characters, with a character FAT cannot hold, or a boot
-     partition's (`EFI`, `bootfs`, `FARADAYBOOT`) is refused there and
-     Continue waits. Keep data does not touch the data partition and
-     offers no Name.
    - **Clear the whole stick first**, for a new stick only (Material 3,
      Checkbox; `docs/STICK-IDENTITY.md` §4.2): unticked at first, not
      offered with keep data or for a Pi card. Under it, "Adds about N
@@ -929,12 +921,24 @@ Downloads.
    what is on it (its Faraday version, when it is a Faraday stick),
    what is written (the build ID and the `.img` SHA-256), the boot
    file (the release's, or one signed with its certificate's name and
-   SHA-256, §4.5), the name where one is written, "Before
+   SHA-256, §4.5), the **Name** for a whole stick or card, "Before
    writing: Clears the whole stick, about N min" where Clear the whole
    stick first is ticked, the warning
    from step 2 if there is one, and the action button: *Write
    Faraday* or *Write*. Then the system's own prompt where there is one
    (§2).
+   - **Name** (`docs/STICK-IDENTITY.md` §6): the Starter's one text
+     field (Material 3, Text fields; `docs/TEXT-CURSOR.md`), empty at
+     first, which writes no name. What is typed is written as FAT keeps
+     a label, in capitals, and the line under the field says so
+     ("Written as MY STICK"); a name longer than 11 characters, with a
+     character FAT cannot hold, or a boot partition's (`EFI`, `bootfs`,
+     `FARADAYBOOT`) is refused there and the action button waits. Keep
+     data does not touch the data partition and offers no Name. It was
+     on What to write? in main's Make a stick; it is on Confirm since
+     the owner's decision of 2026-11-24, a change of behaviour from
+     main, so that Back and Continue show without scrolling at 1366 x
+     768 and the name is typed beside what it is written over.
 4. **Writing** (Progress): where Clear the whole stick first is ticked,
    *Clearing* first (cleared of the stick's size, and "About N min
    left"); then written of total, then *Reading back*.
@@ -2143,8 +2147,8 @@ Downloads folder. On Linux the camera is `faraday-v4l2`, as the
 desktop app's. On Windows it is `faraday-mediafoundation`
 (`adapters/faraday-mediafoundation`), one small C file, `src/camera.c`, behind a two-function C ABI, that
 lists Media Foundation's video capture devices and reads the first, or
-the one chosen on the scan sheet, as NV12 near 640 x 480 on a thread of
-its own; the calls declared in the crate, every `unsafe` block with its
+the one chosen on the scan sheet, as NV12 at the device's own size
+nearest 1280 x 720 (as on main) on a thread of its own; the calls declared in the crate, every `unsafe` block with its
 `SAFETY` comment, `docs/deps/cc.md` for the build. Media Foundation's
 DLLs are loaded when the camera is used, not imported, so the Starter
 still starts on Windows' N editions, which lack them; there, and when

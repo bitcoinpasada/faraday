@@ -13,8 +13,10 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+use faraday_storage::sync::lock;
 
 /// How often the figures are read while the app runs.
 const SAMPLE_EVERY: Duration = Duration::from_secs(1);
@@ -49,7 +51,7 @@ impl Sampler {
                 loop {
                     system.sample(epoch.elapsed());
                     {
-                        let mut at = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                        let mut at = lock(&shared);
                         // The first frame is noted on the shared copy.
                         let first = at.first_frame_ms;
                         *at = system.clone();
@@ -68,18 +70,12 @@ impl Sampler {
 
     /// Notes the app's first frame, as `System::first_frame` does.
     pub fn first_frame(&self) {
-        self.latest
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .first_frame();
+        lock(&self.latest).first_frame();
     }
 
     /// What has been read so far. Costs a copy of the figures.
     pub fn snapshot(&self) -> System {
-        self.latest
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        lock(&self.latest).clone()
     }
 }
 

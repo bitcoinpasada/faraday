@@ -35,10 +35,14 @@ pub struct State {
     pub(crate) tools: faraday_tools_area::State,
     #[lock(kept)]
     pub(crate) files: faraday_files_area::State,
-    /// The Secret out sheet: the secret waiting on it, held only while it is open; a lock
-    /// wipes it.
+    /// The Secret out sheet: the secret waiting on it, held until it is done, discarded or a
+    /// lock wipes it.
     #[lock(typed)]
     pub(crate) secrets: faraday_secrets::State,
+    /// The page that offered the secret was left: the sheet is not drawn and takes no press, and
+    /// what it holds is kept until the page is shown again or a lock (A13). Nothing secret.
+    #[lock(public)]
+    pub(crate) secrets_away: bool,
     /// The set the secret on the sheet is part of, recorded once its files are written.
     #[lock(typed)]
     pub(crate) recording: crate::recording::Recording,
@@ -108,6 +112,7 @@ impl State {
             tools: <faraday_tools_area::Tools as Feature>::start(carried, cx).0,
             files: <faraday_files_area::Files as Feature>::start(carried, cx).0,
             secrets: faraday_secrets::State::new(),
+            secrets_away: false,
             recording: crate::recording::Recording::Nothing,
             waiting: crate::asked::Waiting::default(),
             find: crate::find::Find::new(),
@@ -204,7 +209,14 @@ impl State {
     /// Whether the Secret out sheet is up (a secret waiting or the ask for the hold).
     #[must_use]
     pub fn secrets_open(&self) -> bool {
-        self.secrets.out().is_some() || self.secrets.plain().is_some()
+        crate::update::secrets_open(self)
+    }
+
+    /// Whether the Secret out sheet is kept off the screen: the page that offered its secret was
+    /// left, and the secret waits for it to be shown again or a lock (A13).
+    #[must_use]
+    pub fn secrets_away(&self) -> bool {
+        crate::update::secrets_held(self) && self.secrets_away
     }
 
     /// Whether the wallets area's Sweep sheet is up: a carded key's Sweep way opens it over any
@@ -212,6 +224,12 @@ impl State {
     #[must_use]
     pub fn sweep_open(&self) -> bool {
         self.wallets.sweep_open()
+    }
+
+    /// Whether the Sweep sheet is kept off the screen: the page it was up over was left (A13).
+    #[must_use]
+    pub fn sweep_away(&self) -> bool {
+        self.wallets.sweep_away()
     }
 
     /// The power feature's state.

@@ -23,6 +23,10 @@ pub(super) fn press_lock(run: &mut Run) {
     let vaults = Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Vaults),
     )));
+    // Home's rows are one column: Vaults may stand below the fold, where a person scrolls to it.
+    if run.page().0 == "home.Home" {
+        run.scroll_to(&vaults);
+    }
     if has(run, &vaults) {
         run.touch(&vaults);
     }

@@ -194,6 +194,7 @@ mod tests {
             layer: 0,
             beside: false,
             cut: false,
+            key: false,
         };
         let hits = [hit(first), hit(again), hit(plain)];
         let pick = |reach: &[usize], ring: Option<P>| {

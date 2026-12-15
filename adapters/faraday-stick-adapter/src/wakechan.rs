@@ -132,7 +132,7 @@ struct Shared {
 
 impl Shared {
     fn lock(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(|e| e.into_inner())
+        faraday_storage::sync::lock(&self.state)
     }
 
     fn wake_root(&self) {
@@ -208,7 +208,7 @@ impl WakeTx {
                 self.0.wake_root();
                 return Ok(());
             }
-            st = self.0.writable.wait(st).unwrap_or_else(|e| e.into_inner());
+            st = faraday_storage::sync::wait(&self.0.writable, st);
         }
     }
 
@@ -246,12 +246,7 @@ impl WakeRx {
             if left.is_zero() {
                 return Err(RecvTimeoutError::Timeout);
             }
-            st = self
-                .0
-                .readable
-                .wait_timeout(st, left)
-                .unwrap_or_else(|e| e.into_inner())
-                .0;
+            st = faraday_storage::sync::wait_timeout(&self.0.readable, st, left);
         }
     }
 

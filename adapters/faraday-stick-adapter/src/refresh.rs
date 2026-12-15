@@ -163,9 +163,7 @@ impl Beat {
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        faraday_storage::sync::lock(&self.0)
     }
 
     /// Whether the writer still waits.

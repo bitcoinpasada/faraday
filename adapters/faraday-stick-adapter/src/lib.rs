@@ -72,25 +72,43 @@ use crate::panel::{Panel, lock};
 pub use crate::stick::{RESTART_CODE, RESTART_COMPUTER_CODE, Stick};
 pub use crate::touch::Calibration;
 
+/// How a case turns the panel from its native orientation (`--mount`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mount {
+    /// A quarter clockwise.
+    R90,
+    /// Three quarters clockwise.
+    R270,
+}
+
+impl From<Mount> for crate::orient::Turn {
+    fn from(mount: Mount) -> Self {
+        match mount {
+            Mount::R90 => Self::R90,
+            Mount::R270 => Self::R270,
+        }
+    }
+}
+
 /// The stick shell's command line, as the adapter takes it (06 §5.1).
 ///
-/// An option that can be left unsaid is an `Option`; where one cannot (`depth` 0, `dpi` 0,
-/// `pointer_speed` 0 for the default of 10, `mount` empty) it is the unsaid value.
+/// An option that can be left unsaid is an `Option`, as in the desktop's `WindowOptions`: no value
+/// of one stands for "unsaid".
 pub struct StickOptions {
     /// The framebuffer device.
     pub fb: Text,
     /// The display size, if given.
     pub size: Option<(u16, u16)>,
-    /// The colour depth.
-    pub depth: u8,
-    /// The display's dots per inch.
-    pub dpi: u16,
+    /// The colour depth in bits (16, 24 or 32), as `--depth` says; `None` is the framebuffer's own.
+    pub depth: Option<u8>,
+    /// The display's dots per inch, as `--dpi` says; `None` is worked out from the screen.
+    pub dpi: Option<u16>,
     /// The panel's native orientation, as `--native` says; `None` detects it.
     pub native: Option<Orientation>,
-    /// The place the stick is mounted.
-    pub mount: Text,
-    /// Tenths of a device pixel per unit of pointer motion; 0 is 10.
-    pub pointer_speed: u8,
+    /// The turn a case gives the panel, as `--mount` says; `None` is the default.
+    pub mount: Option<Mount>,
+    /// Tenths of a device pixel per unit of pointer motion, as `--pointer-speed` says; `None` is 10.
+    pub pointer_speed: Option<u8>,
     /// The grid the touch controller reports in, as `--touch-grid` says; `None` is the default.
     pub touch_grid: Option<(u16, u16)>,
     /// The touch controller's name to look for, as `--touch-name` says; `None` is the default.

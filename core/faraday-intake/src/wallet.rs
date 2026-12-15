@@ -52,6 +52,15 @@ pub fn network_of_key(key: &faraday_bip::policy::PolicyKey, current: Network) ->
     network_of_kind(key.xpub().network, current)
 }
 
+/// Costs a parse of the key expression. The network the key expression
+/// `text` is on, as a session on `current` takes it ([`network_of_kind`]);
+/// `None` for text that is no key expression.
+pub fn key_network(text: &str, current: Network) -> Option<Network> {
+    faraday_bip::policy::PolicyKey::parse(text)
+        .ok()
+        .map(|k| network_of_key(&k, current))
+}
+
 /// The network a wallet's keys are on, when it says.
 pub fn policy_network(policy: &WalletPolicy, current: Network) -> Option<Network> {
     if let Some(s) = policy.silent() {

@@ -13,6 +13,7 @@
 //! under them, the search row's scroll with the page on a short window, the scroll, and a page of
 //! cards as a list with one card opened alone on a compact window.
 
+use faraday_atoms::fab::FabModel;
 use faraday_atoms::hits::Shape;
 use faraday_atoms::region::Region;
 use faraday_atoms::{Anchor, Glyph, HeightsKey, Offered, Pressed, Shown, Ui};
@@ -25,10 +26,11 @@ use faraday_organisms::row_details::RowDetailsModel;
 use faraday_organisms::session_pane::{self, SessionPaneModel};
 use faraday_tokens::dims::{
     BODY_L, BODY_M, CATALOG_TILE_MAX, CATALOG_TILE_MIN, CHEVRON, DISABLED_CONTAINER,
-    DISABLED_CONTENT, GAP, GRID, HOME_RESULTS_ROWS, HOME_TILE_GLYPH, LABEL_S, LEAD_MAX, LIST_1,
-    LIST_2, LIST_PAD, LIST_PAD_V, MARGIN_COMPACT, MARGIN_WIDE, MENU_GAP, MENU_ROW_DIVIDERS,
-    MENU_ROW_ICON, MENU_TAG_GAP, MENU_TAG_H, MENU_TAG_PAD, PAD, PAGE_INSET, PANE_TOP_BAR,
-    PLAIN_PAGE_W, SEARCH_BAR_H, SHAPE_M, SUPPORT_PANE, TAB_H, TILE_H, TITLE_S, shape_full,
+    DISABLED_CONTENT, FAB_H_COMPACT, GAP, GRID, HOME_RESULTS_ROWS, HOME_TILE_GLYPH, LABEL_S,
+    LEAD_MAX, LIST_1, LIST_2, LIST_PAD, LIST_PAD_V, MARGIN_COMPACT, MARGIN_WIDE, MENU_GAP,
+    MENU_ROW_DIVIDERS, MENU_ROW_ICON, MENU_TAG_GAP, MENU_TAG_H, MENU_TAG_PAD, PAD, PAGE_INSET,
+    PANE_TOP_BAR, PLAIN_PAGE_W, SEARCH_BAR_H, SHAPE_M, SUPPORT_PANE, TAB_H, TILE_H, TITLE_S,
+    shape_full,
 };
 use faraday_tokens::palette::Role;
 
@@ -171,9 +173,6 @@ pub struct MenuPageModel<'s, A: Pressed> {
     row: Option<BarSearch<'s, A>>,
     /// The most columns the page takes.
     most_columns: usize,
-    /// Columns of tiles the page holds in each card, whatever the minimum says, the cards
-    /// themselves standing in one column (the Pi's panel Home: places two to a line).
-    fixed_columns: Option<usize>,
     /// The search row stands still while the sections scroll under it.
     bar_still: bool,
     /// The page's panes, declared with it: drawn on the wide layout; the small panel draws the
@@ -199,6 +198,9 @@ pub struct MenuPageModel<'s, A: Pressed> {
     line: Option<Shown<'s>>,
     /// What the pair's tile lists in place of the sections, with its foot.
     tile: Option<PairTile<'s, A>>,
+    /// The button that floats at the page's foot on the one-column layouts (Home's Scan on the
+    /// Pi's panel and the phone-size window).
+    floating: Option<FabModel<'s, A>>,
     /// A page of cards' list and open card on a compact window.
     card_list: Option<CardList<'s, A>>,
     /// The page's first actions (Home's), which stand as a row of pills at the top of the menu
@@ -223,7 +225,6 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
             scroll,
             row: None,
             most_columns,
-            fixed_columns: None,
             bar_still: false,
             panes,
             session: None,
@@ -235,6 +236,7 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
             files: None,
             line: None,
             tile: None,
+            floating: None,
             card_list: None,
             first: None,
             found: None,
@@ -254,12 +256,6 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
     /// The search row the small panel's page draws (none: the page has no search).
     pub fn with_row(mut self, row: Option<BarSearch<'s, A>>) -> Self {
         self.row = row;
-        self
-    }
-
-    /// The columns of tiles each card holds to a line, the cards standing in one column.
-    pub fn with_fixed_columns(mut self, columns: usize) -> Self {
-        self.fixed_columns = Some(columns);
         self
     }
 
@@ -329,6 +325,14 @@ impl<'s, A: Pressed> MenuPageModel<'s, A> {
     /// What the pair's tile lists on the wide layout in place of the sections, and its foot.
     pub fn with_tile(mut self, tile: PairTile<'s, A>) -> Self {
         self.tile = Some(tile);
+        self
+    }
+
+    /// The button that floats over the page at its foot, at the right, on a compact window
+    /// (`docs/LAYOUT.md` §15): the page declares it and the template stands it, the page's scroll
+    /// keeping room under its last row for it. Where the pair stands the page has none.
+    pub fn with_floating(mut self, button: FabModel<'s, A>) -> Self {
+        self.floating = Some(button);
         self
     }
 
@@ -608,33 +612,25 @@ fn faces<'a, 's, A>(s: &'a Section<'s, A>) -> &'a [Face<'s, A>] {
     }
 }
 
-/// The height of a line of tiles, `cols` to a line in a card `w` wide: the tallest of them.
-fn line_height<A: Pressed>(ui: &Ui<'_, A>, line: &[Face<'_, A>], w: f32, cols: usize) -> f32 {
-    let cell = w / cols as f32;
-    line.iter()
-        .map(|f| row_height(ui, f, cell))
-        .fold(0.0, f32::max)
-}
-
-/// The height of the card of `s` `w` wide, its tiles `cols` to a line.
-fn card_height<A: Pressed>(ui: &Ui<'_, A>, s: &Section<'_, A>, w: f32, cols: usize) -> f32 {
+/// The height of the card of `s` `w` wide: its heading, then one row for each tile, each as tall
+/// as its own name and line.
+fn card_height<A: Pressed>(ui: &Ui<'_, A>, s: &Section<'_, A>, w: f32) -> f32 {
     card_head(ui, s.label.as_ref())
         + faces(s)
-            .chunks(cols)
-            .map(|line| line_height(ui, line, w, cols))
+            .iter()
+            .map(|face| row_height(ui, face, w))
             .sum::<f32>()
         + SHAPE_M
 }
 
-/// The card of `s` at `(x, y)`, `w` wide, `h` tall: the heading, then rows with an icon where
-/// the face has one, the name, the line under it and a chevron, a state layer across each row,
-/// and a 1 dp outline-variant line at the edge. A card's tiles stand `cols` to a line (the Pi's
-/// Home holds two), each in its share of the card's width.
+/// The card of `s` at `(x, y)`, `w` wide, `h` tall: the heading, then a row for each tile with an
+/// icon where the face has one, the name, the line under it and a chevron, a state layer across
+/// each row, and a 1 dp outline-variant line at the edge. A tile is always a full-width row, never
+/// a cell of a grid (`docs/LAYOUT.md` §4).
 fn draw_card<A: Pressed>(
     ui: &mut Ui<'_, A>,
     (x, y, w, h): (f32, f32, f32, f32),
     s: &Section<'_, A>,
-    cols: usize,
 ) {
     if !ui.shows(y, h) {
         return;
@@ -644,9 +640,8 @@ fn draw_card<A: Pressed>(
         section_label(ui, x + LIST_PAD, y + LIST_PAD, label);
     }
     let mut ry = y + card_head(ui, s.label.as_ref());
-    let cell = w / cols as f32;
-    for (n, line) in faces(s).chunks(cols).enumerate() {
-        let rh = line_height(ui, line, w, cols);
+    for (n, face) in faces(s).iter().enumerate() {
+        let rh = row_height(ui, face, w);
         if n > 0 && MENU_ROW_DIVIDERS {
             ui.fill(
                 x + LIST_PAD,
@@ -657,9 +652,7 @@ fn draw_card<A: Pressed>(
                 Role::OutlineVariant,
             );
         }
-        for (c, face) in line.iter().enumerate() {
-            draw_row(ui, (x + c as f32 * cell, ry, cell, rh), face);
-        }
+        draw_row(ui, (x, ry, w, rh), face);
         ry += rh;
     }
     // The outline is drawn last, so a row's state layer that reaches the card's edge does not
@@ -787,14 +780,10 @@ fn column_starts(heights: &[f32], columns: usize) -> Vec<usize> {
 }
 
 /// One tile's width in a grid of `columns` in `width`: the equal share, and at most
-/// `CATALOG_TILE_MAX` where `capped`.
-fn tile_share(width: f32, columns: usize, capped: bool) -> f32 {
+/// `CATALOG_TILE_MAX`.
+fn tile_share(width: f32, columns: usize) -> f32 {
     let share = (width - (columns as f32 - 1.0) * MENU_GAP) / columns as f32;
-    if capped {
-        share.min(CATALOG_TILE_MAX)
-    } else {
-        share
-    }
+    share.min(CATALOG_TILE_MAX)
 }
 
 /// The run of sections of tiles from `at`, `width` wide, as flat section cards: as many to a row as
@@ -808,28 +797,17 @@ fn section_cards<A: Pressed>(
     (x, y, width): (f32, f32, f32),
     run: &[Section<'_, A>],
 ) -> f32 {
-    let fit = m
-        .fixed_columns
-        .unwrap_or_else(|| grid(width, m.most_columns).columns());
-    let columns = if m.fixed_columns.is_some() {
-        1
-    } else {
-        fit.max(1).min(run.len())
-    };
-    let col_w = tile_share(width, columns, m.fixed_columns.is_none());
+    let columns = grid(width, m.most_columns).columns().max(1).min(run.len());
+    let col_w = tile_share(width, columns);
     let x = x + (width - (columns as f32 * col_w + (columns as f32 - 1.0) * MENU_GAP)) / 2.0;
-    let cols = m.fixed_columns.unwrap_or(1).max(1);
-    let heights: Vec<f32> = run
-        .iter()
-        .map(|s| card_height(ui, s, col_w, cols))
-        .collect();
+    let heights: Vec<f32> = run.iter().map(|s| card_height(ui, s, col_w)).collect();
     let starts = column_starts(&heights, columns);
     let mut used = vec![0.0_f32; columns];
     for (i, s) in run.iter().enumerate() {
         let c = starts.iter().filter(|&&k| i >= k).count();
         let gap = if used[c] > 0.0 { MENU_GAP } else { 0.0 };
         let cx = x + c as f32 * (col_w + MENU_GAP);
-        draw_card(ui, (cx, y + used[c] + gap, col_w, heights[i]), s, cols);
+        draw_card(ui, (cx, y + used[c] + gap, col_w, heights[i]), s);
         used[c] += gap + heights[i];
     }
     used.into_iter().fold(0.0, f32::max)
@@ -876,7 +854,7 @@ fn draw_cards<A: Pressed>(
     (columns, id): (usize, Anchor),
     found: Option<(usize, u32)>,
 ) -> f32 {
-    let col_w = tile_share(width, columns, true);
+    let col_w = tile_share(width, columns);
     let x = x + (width - (columns as f32 * col_w + (columns as f32 - 1.0) * MENU_GAP)) / 2.0;
     let inner = col_w - 2.0 * LIST_PAD;
     let key = cards_key(ui, width, columns, cards.len());
@@ -1322,9 +1300,16 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
             None => sections(m, all, ui, (x, y), width),
         },
     };
+    // A floating button leaves the page's last row room above it (`docs/LAYOUT.md` §15).
+    let floating = m.floating.as_ref().filter(|_| compact && opened.is_none());
     if let Some(open) = open {
-        let content = y - top + MARGIN_WIDE;
+        let foot = floating.map_or(MARGIN_WIDE, |_| 2.0 * MARGIN_WIDE + FAB_H_COMPACT);
+        let content = y - top + foot;
         ui.region_close(open, content - (h - top));
+    }
+    // It is drawn last of the page, over what scrolled under it: its whole target is its own.
+    if let Some(button) = floating {
+        faraday_atoms::fab::draw(button, ui, (cw - MARGIN_WIDE, h - MARGIN_WIDE));
     }
 }
 

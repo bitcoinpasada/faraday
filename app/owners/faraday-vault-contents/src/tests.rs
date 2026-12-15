@@ -1267,28 +1267,23 @@ fn prompted(h: &Held) -> State {
     state
 }
 
-/// Invariant: a passphrase typed for a key's load is dropped, with what was typed, when the person leaves that key's page by any way (another tab, kind or item, Back from the item, the vault closed, the page left, a hide or a lock); nothing typed afterwards reaches it, and Enter loads nothing.
-/// Regression: the passphrase stays in the app's state after its screen is gone, still takes the keys typed in the search box, and loads the key on Enter.
+/// Invariant: a passphrase typed for a key's load is kept, with what was typed, when the person leaves that key's page by any way that is no discard (another tab, kind or item, Back from the item, the page left, a hide): nothing typed away from the key's page reaches it and Enter there loads nothing; back on the key's page it takes the keys again. It goes when its vault is closed and at a lock.
+/// Regression: the passphrase was wiped when its key's page was left, so the person coming back typed it again (A13); or, kept, it took the keys typed in the search box and loaded the key on Enter.
 /// Owner: app
 #[test]
-fn a_load_passphrase_is_dropped_wherever_the_person_leaves_its_key() {
+fn a_load_passphrase_is_kept_off_its_key_until_a_lock() {
     let h = loadable_with(&[], true, false);
     let cx = h.view.ctx();
+    let loose = at(&h, kind::KEY, 3);
     let other = at(&h, kind::KEY, 0);
     type Leave<'a> = Box<dyn Fn(&mut State) + 'a>;
-    let leaves: [(&str, Leave<'_>); 8] = [
+    let leaves: [(&str, Leave<'_>); 6] = [
         ("tab", Box::new(|s| press(&h, s, Press::Tab(0)))),
         ("kind", Box::new(|s| press(&h, s, Press::Kind(1)))),
         ("item", Box::new(|s| press(&h, s, Press::Item(other)))),
         (
             "back from the item",
             Box::new(|s| press(&h, s, Press::ItemBack)),
-        ),
-        (
-            "closed",
-            Box::new(|s| {
-                let _ = seen(VaultContents::update(s, Msg::Closed(h.id), &cx));
-            }),
         ),
         ("back", Box::new(|s| press(&h, s, Press::Back))),
         (
@@ -1297,35 +1292,52 @@ fn a_load_passphrase_is_dropped_wherever_the_person_leaves_its_key() {
                 let _ = seen(VaultContents::notice(s, &Notice::Hide, &cx));
             }),
         ),
-        ("lock", Box::new(AtLock::at_lock)),
     ];
+    let typed = |s: &State| {
+        s.loads.prompt.as_ref().map(|p| {
+            p.pass
+                .read(faraday_pass_field::Which::First, true, &cx.view)
+                .count()
+        })
+    };
     for (how, leave) in leaves {
         let mut state = prompted(&h);
         leave(&mut state);
-        assert!(!state.holds_a_secret(), "{how}");
-        // Typed on, in the search box or at Enter: nothing is loaded.
-        press(&h, &mut state, Press::Search);
-        for key in [Key::Char('a'), Key::Enter] {
-            let fx = seen(VaultContents::update(&mut state, Msg::Key(key), &cx));
-            assert!(fx.jobs.is_empty() && fx.changes.is_empty(), "{how}");
+        assert!(state.holds_a_secret(), "{how}: kept");
+        if how != "hide" {
+            // Typed on, in the search box or at Enter: nothing reaches it, nothing is loaded.
+            press(&h, &mut state, Press::Search);
+            for key in [Key::Char('a'), Key::Enter] {
+                let fx = seen(VaultContents::update(&mut state, Msg::Key(key), &cx));
+                assert!(fx.jobs.is_empty() && fx.changes.is_empty(), "{how}");
+            }
+            assert!(state.loads.run.is_none(), "{how}");
+            assert_eq!(typed(&state), Some("hunter2".len()), "{how}");
+            // Back on the key's page, the keys go to it again.
+            if how == "back" {
+                let _ = seen(VaultContents::update(&mut state, Msg::Show(h.id), &cx));
+            }
+            press(&h, &mut state, Press::SearchClear);
+            press(&h, &mut state, Press::Kind(0));
+            press(&h, &mut state, Press::Item(loose));
         }
-        assert!(
-            state.loads.run.is_none() && !state.holds_a_secret(),
-            "{how}"
+        let _ = seen(VaultContents::update(
+            &mut state,
+            Msg::Key(Key::Char('x')),
+            &cx,
+        ));
+        assert_eq!(
+            typed(&state),
+            Some("hunter2x".len()),
+            "{how}: back on its key"
         );
+        AtLock::at_lock(&mut state);
+        assert!(!state.holds_a_secret(), "{how}: a lock wipes it");
     }
-    // The failing input: the kind changes, then the search is typed in; the passphrase is gone and
-    // the text is the search's.
+    // The vault closed: its key's passphrase goes with it.
     let mut state = prompted(&h);
-    press(&h, &mut state, Press::Kind(2));
-    press(&h, &mut state, Press::Search);
-    let _ = seen(VaultContents::update(
-        &mut state,
-        Msg::Key(Key::Char('a')),
-        &cx,
-    ));
-    assert!(state.loads.prompt.is_none());
-    assert_eq!(state.place.query_text(), "a");
+    let _ = seen(VaultContents::update(&mut state, Msg::Closed(h.id), &cx));
+    assert!(!state.holds_a_secret());
 }
 
 /// Invariant: a stick arriving empties the passphrase typed for a load, and the field is drawn as taking no typing while a stick is in.
@@ -3448,11 +3460,11 @@ mod export_tests {
         assert!(state.export.prompt.is_none() && !state.export.holds_file());
     }
 
-    /// Invariant: the file written and the passphrase typed are wiped at Skip, at Cancel, when the page is left and at a lock: none is held afterwards.
-    /// Regression: the written bytes or the typed passphrase stayed in the page's state after the check was skipped, the prompt cancelled, the page left or a lock.
+    /// Invariant: the file written and the passphrase typed are wiped at Skip, at Cancel and at a lock: none is held afterwards. The page left keeps them until the lock.
+    /// Regression: the written bytes or the typed passphrase stayed in the page's state after the check was skipped, the prompt cancelled or a lock.
     /// Owner: app
     #[test]
-    fn the_written_file_and_the_passphrase_are_wiped_at_skip_cancel_leaving_and_lock() {
+    fn the_written_file_and_the_passphrase_are_wiped_at_skip_cancel_and_lock() {
         let h = held();
         let held_nothing = |state: &State| {
             !state.export.holds_file()
@@ -3470,10 +3482,12 @@ mod export_tests {
         assert!(state.export.holds_file());
         press(&h, &mut state, Press::ExportCancel);
         assert!(held_nothing(&state));
-        // The page left at the check.
+        // The page left at the check keeps the file and the prompt (A13); the lock wipes them.
         let mut state = prompt_with(&h, 0, (PASS, PASS));
         let _ = seal(&h, &mut state);
         press(&h, &mut state, Press::Back);
+        assert!(state.export.holds_file() && state.export.prompt.is_some());
+        state.at_lock();
         assert!(held_nothing(&state));
         // A lock at the check, with a passphrase half typed.
         let mut state = prompt_with(&h, 0, (PASS, PASS));
@@ -3532,7 +3546,7 @@ mod export_tests {
         );
     }
 
-    /// Invariant: an answer that finds the page left, the session without randomness or a lock makes no job and puts nothing in the Outbox, and no passphrase or file is left held.
+    /// Invariant: an answer that finds the page left, the session without randomness or a lock makes no job and puts nothing in the Outbox; after a lock no passphrase or file is left held, and after Back the prompt is kept, waiting for nothing.
     /// Regression: a draw answered after Back or a lock sealed a file nobody asked for, or put one in the Outbox.
     /// Owner: app
     #[test]
@@ -3598,7 +3612,92 @@ mod export_tests {
         press(&h, &mut state, Press::Back);
         let fx = sent(&h, &mut state, made);
         assert!(fx.changes.is_empty() && fx.jobs.is_empty() && fx.notes.is_empty());
-        assert!(state.export.prompt.is_none() && !state.export.busy());
+        assert!(state.export.prompt.is_some() && !state.export.busy());
+    }
+
+    /// Invariant: the export's passphrase is kept, with what was typed, when the person leaves its entry's page by any way that is no discard (another kind or item, Back from the item, the page left): nothing typed or pressed away from the entry's page reaches it, another entry's secrets are not held back by it, and back on the entry's page it takes the keys again. Export for KeePass on another entry replaces it; it goes when its vault is closed and at a lock.
+    /// Regression: the passphrase was wiped when its entry's page was left, so the person coming back typed it twice again (A13); or, kept, it took the keys typed in the search box.
+    /// Owner: app
+    #[test]
+    fn the_export_passphrase_is_kept_off_its_entry_until_a_lock() {
+        let h = held();
+        let cx = h.view.ctx();
+        let entry = at(&h, kind::ENTRY, 0);
+        let other = at(&h, kind::ENTRY, 1);
+        type Leave<'a> = Box<dyn Fn(&mut State) + 'a>;
+        let leaves: [(&str, Leave<'_>); 4] = [
+            ("kind", Box::new(|s| press(&h, s, Press::Kind(0)))),
+            ("item", Box::new(|s| press(&h, s, Press::Item(other)))),
+            (
+                "back from the item",
+                Box::new(|s| press(&h, s, Press::ItemBack)),
+            ),
+            ("back", Box::new(|s| press(&h, s, Press::Back))),
+        ];
+        // What the two boxes hold together.
+        let typed = |s: &State| {
+            s.export.prompt.as_ref().map(|p| {
+                [
+                    faraday_pass_field::Which::First,
+                    faraday_pass_field::Which::Again,
+                ]
+                .into_iter()
+                .map(|w| p.pass.read(w, true, &cx.view).count())
+                .sum::<usize>()
+            })
+        };
+        for (how, leave) in leaves {
+            let mut state = prompt_with(&h, 0, (PASS, PASS));
+            leave(&mut state);
+            assert!(state.export.prompt.is_some(), "{how}: kept");
+            if how == "item" {
+                // The other entry's page holds its secrets as any page does.
+                assert!(state.secrets_allowed(other), "{how}");
+            }
+            // Typed on, in the search box, and the prompt's own presses: nothing reaches it.
+            press(&h, &mut state, Press::Search);
+            for key in [Key::Char('a'), Key::Enter] {
+                let fx = sent(&h, &mut state, Msg::Key(key));
+                assert!(fx.jobs.is_empty() && fx.changes.is_empty(), "{how}");
+            }
+            for p in [Press::ExportGo, Press::ExportCancel] {
+                let fx = sent(&h, &mut state, Msg::Press(p));
+                assert!(fx.changes.is_empty(), "{how}");
+            }
+            assert_eq!(typed(&state), Some(2 * PASS.len()), "{how}");
+            // Back on the entry's page, the keys go to it again.
+            if how == "back" {
+                let _ = seen(VaultContents::update(&mut state, Msg::Show(h.id), &cx));
+            }
+            press(&h, &mut state, Press::SearchClear);
+            press(&h, &mut state, Press::Kind(2));
+            press(&h, &mut state, Press::Item(entry));
+            let _ = sent(&h, &mut state, Msg::Key(Key::Char('x')));
+            assert_eq!(
+                typed(&state),
+                Some(2 * PASS.len() + 1),
+                "{how}: back on its entry"
+            );
+            state.at_lock();
+            assert!(state.export.prompt.is_none(), "{how}: a lock wipes it");
+            assert!(!AtLock::holds(&state.export).typed, "{how}");
+        }
+        // Export for KeePass on another entry replaces it.
+        let mut state = prompt_with(&h, 0, (PASS, PASS));
+        press(&h, &mut state, Press::Item(other));
+        press(&h, &mut state, Press::ExportKdbx);
+        assert!(
+            state
+                .export
+                .prompt
+                .as_ref()
+                .is_some_and(|p| p.record == other)
+        );
+        assert_eq!(typed(&state), Some(0));
+        // The vault closed: its entry's passphrase goes with it.
+        let mut state = prompt_with(&h, 0, (PASS, PASS));
+        let _ = seen(VaultContents::update(&mut state, Msg::Closed(h.id), &cx));
+        assert!(state.export.prompt.is_none() && !AtLock::holds(&state.export).typed);
     }
 }
 

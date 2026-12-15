@@ -173,9 +173,6 @@ pub struct State {
     /// A press on the grid has put the caret there, so the grid is drawn focused though empty.
     #[lock(session)]
     pub(crate) grid_pressed: bool,
-    /// What is typed in a form other than words: a share's words, a string, a key, a seed.
-    #[lock(typed)]
-    pub(crate) line: SecretText,
     /// What the line on the xprv form says of itself, read as it is typed (`docs/KEY-FORMS.md`
     /// §6.1): public, and gone with the line.
     #[lock(session)]
@@ -226,7 +223,6 @@ impl State {
             pass: pass.waiting_for_eye(),
             on_passphrase: false,
             grid_pressed: false,
-            line: SecretText::new(),
             xprv: None,
             parts: Parts::held(),
             clash: None,
@@ -285,6 +281,13 @@ impl State {
         self.ways.form()
     }
 
+    /// The line of a form typed as text has the keys: a key the root hands the page with no field
+    /// to take it (the field was left by Escape, 04 §12.6.7) is not the line's to take.
+    #[must_use]
+    pub fn line_has_the_keys(&self) -> bool {
+        self.ways.types_in_field() && !self.on_passphrase
+    }
+
     /// The words grid has the keys: something is typed in it or a press put the caret there.
     #[must_use]
     pub fn grid_has_caret(&self) -> bool {
@@ -296,8 +299,14 @@ impl State {
     pub fn typed(&self) -> bool {
         match self.form() {
             Form::Words | Form::Electrum => !self.ways.grid().is_empty(),
-            _ => !self.line.is_empty(),
+            _ => !self.line().is_empty(),
         }
+    }
+
+    /// What is typed in a form other than words: a share's words, a string, a key, a seed. The
+    /// ways-in part's text field holds it.
+    pub(crate) fn line(&self) -> &SecretText {
+        self.ways.field().secret()
     }
 
     /// Whether any secret is held: a word, a part, a passphrase, a typed line.
@@ -305,7 +314,7 @@ impl State {
     pub fn holds_any(&self) -> bool {
         self.ways.grid().holds_any()
             || self.pass.holds_any()
-            || !self.line.is_empty()
+            || !self.ways.field().is_empty()
             || self.parts.holds_any()
             || self.clash.is_some()
     }

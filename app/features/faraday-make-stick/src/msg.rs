@@ -1,6 +1,11 @@
 use faraday_kernel::{Ending, FlowMsg, Message};
+use faraday_port::Text;
+use faraday_port::event::Typed;
+use faraday_port::system::{BootFile, BootSigner, ImageFinding, Reason, WriteStage};
 use faraday_present::Pressed;
 
+use crate::pick::Making;
+use crate::state::{Boot, Write};
 use crate::{Page, Step};
 
 /// What a flow's `update` takes: the runner's messages and the flow's own.
@@ -8,7 +13,27 @@ pub type Msg = FlowMsg<Step, Own>;
 
 /// The flow's own messages (presses on a step's card, answers).
 #[derive(Message)]
-pub enum Own {}
+pub enum Own {
+    /// Begin afresh, making a stick or a Pi card: Home's Make a Faraday stick and Make a Pi card.
+    Begin(Making),
+    /// A press of the flow's own.
+    Press(Press),
+    /// The finder's answer: each image file found, with its verdict. Withheld: it names paths.
+    #[withheld]
+    Images(Vec<ImageFinding>),
+    /// The `.efi` files in the folder looked in. Withheld: it names paths.
+    #[withheld]
+    BootFiles(Text, Vec<Text>),
+    /// The check of the boot file at this path: the file and who signed it, or why not.
+    #[withheld]
+    BootChecked(Text, Result<(BootFile, BootSigner), Reason>),
+    /// How far the write has gone: its stage, bytes done and in all (`SystemFact::WriteProgress`,
+    /// which the root routes here while the write's ask is out).
+    Progress(WriteStage, u64, u64),
+    /// The write's answer: written, or why not.
+    #[withheld]
+    Written(Result<(), Reason>),
+}
 
 /// What the flow tells its parent.
 #[derive(Message)]
@@ -17,20 +42,47 @@ pub enum Out {
     Open(Page),
     /// The flow ended.
     Leave(Ending),
+    /// Start this computer from the stick just written (STARTER §3.2 Done, §3.4).
+    Start,
 }
 
 impl core::convert::From<Ending> for Out {
-    fn from(_ending: Ending) -> Out {
-        todo!()
+    fn from(ending: Ending) -> Out {
+        Out::Leave(ending)
     }
 }
 
 /// What a press on one of the flow's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
-pub enum Press {}
+pub enum Press {
+    /// An image of the Image list, by its `.img` SHA-256.
+    Image(Text),
+    /// A disk's row, by the adapter's identifier: it is chosen and the flow goes on.
+    Disk(Text),
+    /// What to write.
+    Write(Write),
+    /// Which boot file.
+    Boot(Boot),
+    /// An `.efi` file of One I signed, by its path: it is checked against the release.
+    BootFile(Text),
+    /// Clear the whole stick first, on or off.
+    Clear,
+    /// The Name field's box: typing goes to it.
+    NameField,
+    /// A press on the Name's text: the caret goes where it landed (the text-field part's own).
+    NameAt(faraday_text_field::Press),
+    /// A key typed in the Name.
+    NameKey(Typed),
+    /// Choose again: back to the disks when the disk is no longer the one confirmed.
+    ChooseAgain,
+    /// Start this computer from the stick, from Done.
+    Start,
+    /// Try again, after a write that failed: back to the disks.
+    TryAgain,
+}
 
 impl core::convert::From<Press> for Own {
-    fn from(_press: Press) -> Own {
-        todo!()
+    fn from(press: Press) -> Own {
+        Own::Press(press)
     }
 }
