@@ -44,6 +44,15 @@ impl Worded for Refusal {
 
 impl Refused for Refusal {}
 
+impl Worded for crate::NotAdded {
+    fn words(&self, show: &Show<'_>) -> Line {
+        Line::Filled(faraday_present::refused::refusal_words(
+            show.strings(),
+            &self.0,
+        ))
+    }
+}
+
 impl Worded for NotRead {
     fn words(&self, show: &Show<'_>) -> Line {
         not_read_line(self, show.strings())
@@ -721,6 +730,20 @@ impl ShowFlow for Restore {
             (s.restore_another_wallet, Press::Then(Then::Another)),
             (s.restore_wallets, Press::Then(Then::Wallets)),
         ]
+    }
+
+    /// The Coldcard export of two accounts Files' Load the wallet read: the template places the
+    /// account sheet over the card; a choice loads that account, Cancel neither.
+    fn account_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<faraday_present::AccountLine<'_, Press>> {
+        Some(faraday_present::AccountLine {
+            ask: self.account_ask.as_ref()?,
+            choose: Press::Which,
+            cancel: Press::WhichNot,
+        })
     }
 
     /// What the step could not do: a slot's refusal, a custom path that is not one (it says why in

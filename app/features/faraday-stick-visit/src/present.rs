@@ -139,6 +139,22 @@ pub(crate) fn faraday(
 ) -> Content<'static, Press> {
     let m = view.facts.medium;
     let mut blocks = Vec::new();
+    // The settings file, which is no Outbox file: its row stands, with its tick, while a choice
+    // differs from the boot stick's file (`main`'s `settings_changed`).
+    let settings = usable && view.settings.differs_from_stick;
+    if settings {
+        blocks.push(Block::MoreRows(vec![MoreRow {
+            row: row(
+                state,
+                view,
+                (&Text::of(crate::SETTINGS_FILE), Text::of(s.visit_settings)),
+                Some((s.visit_public, Role::OnSurfaceVariant.paint())),
+                state.settings,
+                Some(Press::Settings),
+            ),
+            more: None,
+        }]));
+    }
     let outbox = view.session.outbox();
     let mark = |name: &Text, out: bool| {
         stick
@@ -245,7 +261,8 @@ pub(crate) fn faraday(
             + inbox
                 .iter()
                 .filter(|f| state.from_inbox.contains(&f.name))
-                .count();
+                .count()
+            + usize::from(settings && state.settings);
         let word = if n == 1 { s.visit_file } else { s.visit_files };
         let label = Text::fill(s.visit_write, &[&Text::num(n as u64), word]);
         let every = outbox
@@ -256,7 +273,8 @@ pub(crate) fn faraday(
             && inbox
                 .iter()
                 .filter(|f| !f.secret && !held.contains(&f.name))
-                .all(|f| state.from_inbox.contains(&f.name));
+                .all(|f| state.from_inbox.contains(&f.name))
+            && (!settings || state.settings);
         let all = if every {
             s.visit_unselect_all
         } else {
@@ -461,11 +479,16 @@ fn stick_column(
         n > 0,
     ));
     // Import and load: the ticked files come in, and the keys and wallets among them load once
-    // the stick is pulled. (Import and sign, for one PSBT, waits for the signing area's Spend.)
+    // the stick is pulled; with one PSBT alone ticked it reads Import and sign, and its review
+    // opens once it is in (`main` drew it in Import and load's place).
+    let load = match crate::ticks::sign_one(&state.inn) {
+        Some(psbt) => Shown::made(Text::fill(s.visit_import_and_sign, &[psbt.as_str()])),
+        None => Shown::plain(s.visit_import_and_load),
+    };
     buttons.push(control(
         state,
         view,
-        Shown::plain(s.visit_import_and_load),
+        load,
         Style::Filled,
         Press::CopyLoad,
         n > 0,

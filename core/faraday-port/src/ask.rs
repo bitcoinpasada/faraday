@@ -40,28 +40,8 @@ pub trait Request: Into<Ask> {
 }
 
 /// Gives a request type its `Into<Ask>` and `Request`. `into` builds the port's `Ask`, `take` names
-/// the one `Answer` variant that answers it, and `fault` is the answer for any other (P9). The
-/// one-argument form is for an ask no product's path carries yet: its bodies are `todo!()`.
+/// the one `Answer` variant that answers it, and `fault` is the answer for any other (P9).
 macro_rules! request {
-    ($ask:ty => $answer:ty) => {
-        impl From<$ask> for $crate::ask::Ask {
-            fn from(_ask: $ask) -> $crate::ask::Ask {
-                todo!()
-            }
-        }
-
-        impl $crate::ask::Request for $ask {
-            type Answer = $answer;
-
-            fn take(_answer: $crate::ask::Answer) -> Result<Self::Answer, $crate::ask::Answer> {
-                todo!()
-            }
-
-            fn fault() -> Self::Answer {
-                todo!()
-            }
-        }
-    };
     (
         $ask:ty => $answer:ty;
         into $a:ident => $into:expr;

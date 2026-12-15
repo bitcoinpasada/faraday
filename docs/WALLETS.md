@@ -149,7 +149,10 @@ Through `faraday-codec` and `faraday-bip`: descriptors, BIP-388 policies, the
 Coldcard/Sparrow/Nunchuk/Specter multisig config (whole or partial), BSMS
 records, key lines in every form a keyholder may have (`73C5DA0A: xpub…`,
 `[73c5da0a/48h/0h/0h/2h]xpub…/<0;1>/*`, a bare xpub, refused because it
-has no origin to match a key or a PSBT), Coldcard's JSON account export, SLIP-132
+has no origin to match a key or a PSBT), Coldcard's JSON account export (a
+multisig cosigner's key where a piece states the format, else the wallet it
+holds; one holding a single-sig and a silent payments account asks which,
+`docs/INTEROP.md` §5), SLIP-132
 keys, `ur:crypto-account`, `ur:crypto-hdkey` and `ur:crypto-output`
 (`docs/QR.md`). Sparrow's wallet `.json` is read here. A
 descriptor is kept exactly as it arrived, never re-emitted from its keys,

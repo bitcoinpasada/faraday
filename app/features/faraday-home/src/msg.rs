@@ -44,6 +44,9 @@ pub enum Out {
     Lock,
     /// Power off, from the Pi's foot: the Power sheet opens.
     PowerOff,
+    /// Scan, the button that floats on the Pi's Home and the phone-size window: the camera reads
+    /// what it is shown and the read goes where `docs/SCANNING.md` §4.2 sends it.
+    Scan,
 }
 
 /// What a press on this feature's page sends.
@@ -72,6 +75,8 @@ pub enum Press {
     Lock,
     /// The Power off button at the Pi's foot.
     PowerOff,
+    /// The floating Scan button.
+    Scan,
 }
 
 /// The places the Pi's Home lists, in the panel's order.

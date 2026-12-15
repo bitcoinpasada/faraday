@@ -151,6 +151,12 @@ pub trait Root: Sized + 'static {
     ) -> Option<Addr<Self>> {
         None
     }
+    /// The Files area's stick visit asks for the settings file's text (`Top::SettingsText`): the
+    /// message that gives the app the settings owner's text, read from `tops`. Default `None`:
+    /// nothing is written.
+    fn settings_text(&self, _tops: &Tops<'_, Self>) -> Option<Addr<Self>> {
+        None
+    }
     /// A vault file's line in Files asks the vault owner for the vault on that file
     /// (`Top::VaultFile`): the messages that show the vault pages and give the vault owner the
     /// ask, in order. Default none: the ask is dropped.

@@ -6,7 +6,7 @@ use core::fmt;
 
 use faraday_text::{Text, secret::SecretText};
 
-use crate::ask::request;
+use crate::ask::{Answer, Ask, Request, request};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 /// The operating system the Starter runs on.
@@ -921,42 +921,69 @@ pub enum SystemAnswer {
 
 /// The write order, as an ask.
 pub struct WriteStick(pub WriteOrder);
-request!(WriteStick => Result<(), Reason>);
+request!(WriteStick => Result<(), Reason>;
+    into a => Ask::System(SystemAsk::WriteStick(a.0));
+    take r @ Answer::System(SystemAnswer::WriteStick(r)),
+    fault Err(Reason::Adapter));
 
 /// The install ask.
 pub struct Install;
-request!(Install => Result<Text, Reason>);
+request!(Install => Result<Text, Reason>;
+    into _a => Ask::System(SystemAsk::Install);
+    take r @ Answer::System(SystemAnswer::Install(r)),
+    fault Err(Reason::Adapter));
 
 /// The uninstall ask.
 pub struct Uninstall;
-request!(Uninstall => Result<Uninstalled, Reason>);
+request!(Uninstall => Result<Uninstalled, Reason>;
+    into _a => Ask::System(SystemAsk::Uninstall);
+    take r @ Answer::System(SystemAnswer::Uninstall(r)),
+    fault Err(Reason::Adapter));
 
 /// The boot-entry removal ask.
 pub struct RemoveBootEntry;
-request!(RemoveBootEntry => Result<(), Reason>);
+request!(RemoveBootEntry => Result<(), Reason>;
+    into _a => Ask::System(SystemAsk::RemoveBootEntry);
+    take r @ Answer::System(SystemAnswer::RemoveBootEntry(r)),
+    fault Err(Reason::Adapter));
 
 /// The restart-into-firmware ask.
 pub struct RestartIntoFirmware;
-request!(RestartIntoFirmware => Result<(), Reason>);
+request!(RestartIntoFirmware => Result<(), Reason>;
+    into _a => Ask::System(SystemAsk::RestartIntoFirmware);
+    take r @ Answer::System(SystemAnswer::RestartIntoFirmware(r)),
+    fault Err(Reason::Adapter));
 
 /// The restart-from-stick ask.
 pub struct RestartFromStick {
     /// The disk's device name.
     pub device: Text,
 }
-request!(RestartFromStick => Result<(), Reason>);
+request!(RestartFromStick => Result<(), Reason>;
+    into a => Ask::System(SystemAsk::RestartFromStick { device: a.device });
+    take r @ Answer::System(SystemAnswer::RestartFromStick(r)),
+    fault Err(Reason::Adapter));
 
 /// The BitLocker read ask.
 pub struct ReadBitLocker;
-request!(ReadBitLocker => Option<BitLocker>);
+request!(ReadBitLocker => Option<BitLocker>;
+    into _a => Ask::System(SystemAsk::ReadBitLocker);
+    take r @ Answer::System(SystemAnswer::ReadBitLocker(r)),
+    fault None);
 
 /// The BitLocker step ask.
 pub struct BitLockerDo(pub BitLockerStep);
-request!(BitLockerDo => Result<(), Reason>);
+request!(BitLockerDo => Result<(), Reason>;
+    into a => Ask::System(SystemAsk::BitLocker(a.0));
+    take r @ Answer::System(SystemAnswer::BitLocker { result: r, .. }),
+    fault Err(Reason::Adapter));
 
 /// The recovery key read ask.
 pub struct ReadRecoveryKey;
-request!(ReadRecoveryKey => Result<Vec<RecoveryKey>, Reason>);
+request!(ReadRecoveryKey => Result<Vec<RecoveryKey>, Reason>;
+    into _a => Ask::System(SystemAsk::ReadRecoveryKey);
+    take r @ Answer::System(SystemAnswer::RecoveryKey(r)),
+    fault Err(Reason::Adapter));
 
 /// The version read ask.
 pub struct ReadVersion {
@@ -969,11 +996,40 @@ pub struct ReadVersion {
     /// Where the image comes from.
     pub source: Option<Source>,
 }
-request!(ReadVersion => Version);
+request!(ReadVersion => Version;
+    into a => Ask::System(SystemAsk::ReadVersion {
+        disk: a.disk,
+        serial: a.serial,
+        size: a.size,
+        source: a.source,
+    });
+    take r @ Answer::System(SystemAnswer::VersionRead { version: r, .. }),
+    fault Version { result: Err(Reason::Adapter), signed: None });
 
 /// The boot file list ask.
 pub struct ListBootFiles;
-request!(ListBootFiles => (Text, Vec<Text>));
+
+impl From<ListBootFiles> for Ask {
+    fn from(_ask: ListBootFiles) -> Ask {
+        Ask::System(SystemAsk::ListBootFiles)
+    }
+}
+
+/// By hand, not by `request!`: the answer is the folder and its files, two fields.
+impl Request for ListBootFiles {
+    type Answer = (Text, Vec<Text>);
+
+    fn take(answer: Answer) -> Result<Self::Answer, Answer> {
+        match answer {
+            Answer::System(SystemAnswer::BootFiles { folder, files }) => Ok((folder, files)),
+            other => Err(other),
+        }
+    }
+
+    fn fault() -> Self::Answer {
+        (Text::new(), Vec::new())
+    }
+}
 
 /// The boot judgement ask.
 pub struct JudgeBoot {
@@ -990,7 +1046,17 @@ pub struct JudgeBoot {
     /// Where the image comes from.
     pub source: Source,
 }
-request!(JudgeBoot => Option<bool>);
+request!(JudgeBoot => Option<bool>;
+    into a => Ask::System(SystemAsk::JudgeBoot {
+        disk: a.disk,
+        serial: a.serial,
+        size: a.size,
+        sha256: a.sha256,
+        want: a.want,
+        source: a.source,
+    });
+    take r @ Answer::System(SystemAnswer::BootJudged { signed: r, .. }),
+    fault None);
 
 /// The boot file check ask.
 pub struct CheckBootFile {
@@ -999,19 +1065,47 @@ pub struct CheckBootFile {
     /// Where the image comes from.
     pub source: Source,
 }
-request!(CheckBootFile => Result<(BootFile, BootSigner), Reason>);
+request!(CheckBootFile => Result<(BootFile, BootSigner), Reason>;
+    into a => Ask::System(SystemAsk::CheckBootFile { path: a.path, source: a.source });
+    take r @ Answer::System(SystemAnswer::BootFileChecked { result: r, .. }),
+    fault Err(Reason::Adapter));
 
 /// The image search ask.
 pub struct FindImages {
     /// The paths dropped on the window.
     pub dropped: Vec<Text>,
 }
-request!(FindImages => Vec<ImageFinding>);
+request!(FindImages => Vec<ImageFinding>;
+    into a => Ask::System(SystemAsk::FindImages { dropped: a.dropped });
+    take r @ Answer::System(SystemAnswer::ImagesFound(r)),
+    fault Vec::new());
 
 /// The check-again ask.
 pub struct CheckAgain;
-request!(CheckAgain => ());
+/// Answered `CheckedAgain` once the facts it made were sent (02 §4.10).
+impl From<CheckAgain> for Ask {
+    fn from(_ask: CheckAgain) -> Ask {
+        Ask::System(SystemAsk::CheckAgain)
+    }
+}
+
+/// By hand, not by `request!`: the answer carries nothing to bind.
+impl Request for CheckAgain {
+    type Answer = ();
+
+    fn take(answer: Answer) -> Result<Self::Answer, Answer> {
+        match answer {
+            Answer::System(SystemAnswer::CheckedAgain) => Ok(()),
+            other => Err(other),
+        }
+    }
+
+    fn fault() -> Self::Answer {}
+}
 
 /// The demo stick preparation ask.
 pub struct PrepareDemoSticks;
-request!(PrepareDemoSticks => Result<(), Reason>);
+request!(PrepareDemoSticks => Result<(), Reason>;
+    into _a => Ask::System(SystemAsk::PrepareDemoSticks);
+    take r @ Answer::System(SystemAnswer::PrepareDemoSticks(r)),
+    fault Err(Reason::Adapter));

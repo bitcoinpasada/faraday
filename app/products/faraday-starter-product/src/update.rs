@@ -1,7 +1,30 @@
-use faraday_kernel::Never;
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Top, View};
+use faraday_kernel::{
+    Carried, Ctx, Effects, End, Feature, Holder, Never, Notice, Route, Top, View, route,
+};
+use faraday_port::system::PrepareDemoSticks;
+use faraday_starter::Page;
 
 use crate::{Msg, Outside, StarterApp};
+
+/// The one child that holds the camera outside the scope: the Starter's composite.
+const STARTER: Holder = Holder(0);
+
+/// What the composite tells the frame: its pages, its sheets, its camera; a top message goes up.
+fn starter_out(out: faraday_starter::Out) -> Route<Msg, Top> {
+    use faraday_starter::Out as S;
+    match out {
+        S::Open(page) => Route::To(Msg::Open(page)),
+        S::Leave(_) => Route::To(Msg::Leave),
+        S::Camera(on) => Route::To(Msg::Camera(on)),
+        S::Front(sheet) => Route::To(Msg::Front(sheet)),
+        S::Top(top) => Route::Up(top),
+    }
+}
+
+/// Whether a page is Faraday Demo's, which closing the lock scope drops from the way back.
+fn is_demo(page: &Page) -> bool {
+    *page == Page::Demo
+}
 
 impl Feature for Outside {
     type State = StarterApp;
@@ -9,19 +32,85 @@ impl Feature for Outside {
     type Out = Top;
     type Refusal = Never;
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (StarterApp, Effects<Msg, Top>) {
-        todo!()
+    /// The composite starts on Home; what its children ask at start (Home's BitLocker read)
+    /// goes out with it.
+    fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (StarterApp, Effects<Msg, Top>) {
+        let (starter, fx) = <faraday_starter::Starter as Feature>::start(carried, cx);
+        (StarterApp::new(starter), fx.lift(Msg::Starter, starter_out))
     }
 
-    fn update(_state: &mut StarterApp, _msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Top> {
-        todo!()
+    fn update(state: &mut StarterApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
+        match msg {
+            Msg::Starter(m) => route::<faraday_starter::Starter>(&mut state.starter, m, cx)
+                .lift(Msg::Starter, starter_out),
+            // The top app bar's back arrow is the frame's, as the Back key is.
+            Msg::Press(faraday_starter::Press::Back) => Self::update(state, Msg::Back, cx),
+            Msg::Press(press) => Self::update(state, Msg::Starter(press.into()), cx),
+            // Faraday Demo opens as the lock scope once its sticks are prepared (06 §2): the
+            // scope is built by the runtime on `Top::Open`.
+            Msg::Open(Page::Demo) if !state.demo => {
+                Effects::none().ask(PrepareDemoSticks, (), |(), r| Msg::Sticks(r))
+            }
+            Msg::Open(page) => {
+                state.frame.nav_mut().open(page);
+                Effects::none()
+            }
+            Msg::Sticks(Ok(())) => {
+                state.demo = true;
+                state.frame.nav_mut().open(Page::Demo);
+                Effects::none().out(Top::Open)
+            }
+            // The sticks could not be prepared: Home stays, and the Demo does not open.
+            Msg::Sticks(Err(_)) => Effects::none(),
+            Msg::Front(sheet) => {
+                state.frame.front(sheet);
+                Effects::none()
+            }
+            Msg::Camera(on) => {
+                state.frame.hold_camera(on.then_some(STARTER));
+                Effects::none()
+            }
+            Msg::Back => {
+                if state.frame.sheets().is_empty() {
+                    state.frame.nav_mut().back();
+                } else {
+                    state.frame.front(None);
+                }
+                Effects::none()
+            }
+            Msg::Forward => {
+                state.frame.nav_mut().forward();
+                Effects::none()
+            }
+            Msg::Leave => {
+                state.frame.nav_mut().leave();
+                Effects::none()
+            }
+            // The window's close ends the Starter from outside the scope, which ends the process
+            // (06 §2).
+            Msg::Close => Effects::none().out(Top::End(End::Quit)),
+        }
     }
 
-    fn notice(_state: &mut StarterApp, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Top> {
-        todo!()
+    /// `Left` is the runtime's word that the lock scope closed (05 §7.9): the Demo's pages leave
+    /// the way back and Home shows. Every other notice goes to the composite.
+    fn notice(state: &mut StarterApp, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Top> {
+        match notice {
+            Notice::Left => {
+                state.demo = false;
+                if state.demo_shown() {
+                    state.frame.nav_mut().open(Page::Home);
+                }
+                state.frame.nav_mut().drop_where(is_demo);
+                Effects::none()
+            }
+            _ => <faraday_starter::Starter as Feature>::notice(&mut state.starter, notice, cx)
+                .lift(Msg::Starter, starter_out),
+        }
     }
 
+    /// The frame refuses nothing itself: the composite's children refuse what they refuse.
     fn refuses(_state: &StarterApp, _msg: &Msg, _view: &View<'_>) -> Option<Never> {
-        todo!()
+        None
     }
 }

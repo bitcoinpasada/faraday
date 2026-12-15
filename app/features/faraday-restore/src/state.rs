@@ -83,6 +83,11 @@ pub struct Restore {
     pub(crate) field_note: Option<crate::NotRead>,
     /// Files' Load the wallet: the file's bytes asked of the session, a late answer dropped.
     pub(crate) reading: faraday_kernel::Waiting,
+    /// The Inbox file Files' Load the wallet asked for, by its name, for the account sheet.
+    pub(crate) file_name: Option<Text>,
+    /// A Coldcard export of a single-sig and a silent payments account waits for the account
+    /// sheet: which loads. Public: the scan key sees payments and spends none.
+    pub(crate) account_ask: Option<faraday_present::account::AccountAsk>,
     /// A whole description of another network waits for the session's `Follow`.
     pub(crate) following: bool,
     /// After `Moves`: the description the next lock carries to the build in the new mode.
@@ -298,6 +303,8 @@ impl Restore {
             ),
             field_note: None,
             reading: faraday_kernel::Waiting::default(),
+            file_name: None,
+            account_ask: None,
             following: false,
             moved: None,
         }

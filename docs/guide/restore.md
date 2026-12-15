@@ -45,7 +45,7 @@ The description names every key and the wallet's rules. Without one, the wallet 
 
 **Key:** restore.seeds
 
-Each key asks its own question, **Where does Key 1 come from?**, then Key 2 and so on, in Your choices under the choices made. The keys already loaded stand under the question: pressing one fills the key. A key that already fills one reads **Here** and the key it fills, and a seed that is not one of the description's keys is dimmed, with why. Each key filled stands as a row under **Keys** in Your choices, with its fingerprint and name, **Its xpub** for a cosigner, or **Not here**; pressing a **Not here** row asks for that key again.
+Each key asks its own question, **Where does Key 1 come from?**, then Key 2 and so on, in Your choices under the choices made. The keys already loaded stand under the question: pressing one fills the key. A key that already fills one reads **Here** and the key it fills, and a seed that is not one of the description's keys is dimmed, with why. Each key filled stands as a row under **Keys** in Your choices: its fingerprint and name, **Its xpub** for a cosigner, or **Not here**; pressing a **Not here** row asks for that key again.
 
 **Type the words** and **Scan a SeedQR** fill the key asked; the passphrase is asked for after the seed. **Its xpub** takes a cosigner's xpub in place of a seed. **Not here** leaves a key of the description for another signer. **Make the wallet** appears once every key is filled.
 

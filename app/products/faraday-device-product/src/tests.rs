@@ -81,6 +81,7 @@ mod files_pane;
 mod files_stick;
 mod frame_rows;
 mod gpg_restore;
+mod gpg_scan;
 mod gpg_sign_time;
 mod guide_beside;
 mod guide_key;
@@ -89,6 +90,7 @@ mod guide_key;
 mod guide_step;
 mod held;
 mod home_actions;
+mod home_pi_menu;
 mod home_scan;
 mod home_session;
 mod home_sign_lead;
@@ -136,6 +138,7 @@ mod public_codes;
 mod public_files;
 mod remove_keys;
 #[cfg(test)]
+mod restore_account;
 mod restore_load_wallet;
 #[cfg(test)]
 mod restore_slot;
@@ -165,11 +168,13 @@ mod spend_review;
 mod step_flow_runner;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 mod stick_file_menu;
+mod stick_held_scan;
 mod stick_name;
 #[cfg(test)]
 mod stick_over_backup;
 mod stick_pull;
 mod stick_return;
+mod stick_visit_routes;
 mod sweep_left;
 mod take_away;
 mod vault_file_offers;
@@ -271,6 +276,11 @@ impl Run {
             run.runtime.hits().iter().any(|h| is(&h.press))
         };
         self.wheel_until(&is, 40);
+        // A page left scrolled to its foot (Home after a place was opened and left) holds the
+        // control above: a person scrolls back up to it.
+        if !drawn(self, &is) {
+            self.wheel_until(&is, -40);
+        }
         let open = |part| Press::Settings(faraday_settings::Press::OpenCard(part));
         let listed = faraday_settings::CARDS
             .iter()
@@ -7095,8 +7105,8 @@ fn the_pis_vaults_tile_counts_a_locked_vault_file() {
     run.watch_text();
     run.rest();
     assert!(
-        run.texts().iter().any(|t| t == "locked"),
-        "Vaults reads how many are locked: {:?}",
+        run.texts().iter().any(|t| t == "1 locked"),
+        "Vaults' row reads how many are locked: {:?}",
         run.texts()
     );
 }

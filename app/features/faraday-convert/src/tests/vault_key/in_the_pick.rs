@@ -3,9 +3,11 @@
 
 use super::*;
 
-/// Each row of the From step's pick: its head, its line and the flow's press with whether it is
-/// live.
-fn picked(c: &Convert, v: &TestView) -> Vec<(String, String, Option<(Press, bool)>)> {
+/// A row of the From step's pick: its head, its line and the flow's press with whether it is live.
+type Row = (String, String, Option<(Press, bool)>);
+
+/// Each row of the From step's pick.
+fn picked(c: &Convert, v: &TestView) -> Vec<Row> {
     let cx = v.ctx();
     faraday_app_test::with_show(|show| {
         faraday_present::pick_of(c, StepFlow::at(c), &cx.view, show)

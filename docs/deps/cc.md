@@ -18,9 +18,10 @@ nothing of ours for a Linux, Android or Pi build.
 
 **Already in the graph.** `secp256k1-sys` builds libsecp256k1 from C
 sources with `cc` on every platform, so every build of this workspace
-already runs it (`Cargo.lock`: `cc` 1.4.5). Naming it in
-`[workspace.dependencies]` adds no crate to the graph; it makes the
-existing one usable by our own build script.
+already runs it (`Cargo.lock`: `cc` 1.4.5). Naming it as the
+crate's build dependency adds no crate to the graph, only the edge from
+`faraday-mediafoundation`; it makes the existing one usable by our own
+build script.
 
 **Why it is needed.** No platform
 gets a camera library: each shell captures through the operating

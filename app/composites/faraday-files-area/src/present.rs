@@ -225,9 +225,12 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
                 }
             }
             // What Faraday holds besides files, in `main`'s order after the Inbox summary: a row
-            // for each open vault, then the settings where a choice differs from the boot stick's.
+            // for each open vault, then the settings where a choice differs from the boot stick's,
+            // with no stick in: with one in, the visit's In Faraday card draws the row, with its tick.
             vault_rows(state, view, &mut faraday);
-            settings_row(view, &mut faraday);
+            if !stick_in {
+                settings_row(view, &mut faraday);
+            }
             // The stick visit's two cards (F328): In Faraday with a stick in or attached, so
             // each file has its tick for the stick beside its ⋮, and On the stick always: its
             // files, or that it cannot be read, or that none is in.
@@ -309,8 +312,9 @@ fn vault_rows<'s>(state: &State, view: &View<'s>, faraday: &mut Vec<Section<'s, 
 }
 
 /// The settings, which are not an Outbox file: a row only once a choice differs from what the
-/// boot stick holds (`main`'s fix that the row showed at the default settings). Its write to a
-/// stick is the visit's, not built, so the row has no press.
+/// boot stick holds (`main`'s fix that the row showed at the default settings). It is drawn here
+/// only with no stick in; the stick visit's In Faraday card draws it, with its tick, while one is
+/// in, and the write to a stick is the visit's, so the row has no press here.
 fn settings_row<'s>(view: &View<'s>, faraday: &mut Vec<Section<'s, Press>>) {
     if !view.settings.differs_from_stick {
         return;
@@ -476,9 +480,9 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
     // A Coldcard export of two accounts the loader holds: the account sheet, its choices and
     // Cancel the loader's, once no wallet waits for its confirmation sheet.
     if let Some(ask) = state.loader.account_sheet() {
-        let single = FilesPress::Account(faraday_silent::account::Account::SingleSig);
+        let single = FilesPress::Account(faraday_present::account::Account::SingleSig);
         let enabled = matches!(gate(state, view, single), Offered::Yes(_));
-        let dialog = faraday_silent::account::dialog(
+        let dialog = faraday_present::account::dialog(
             ask,
             &EN,
             (|a| Press::Files(FilesPress::Account(a)), enabled),

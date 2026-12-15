@@ -362,12 +362,14 @@ fn left_settings(left: Option<Page>, state: &mut OnlineApp) -> Effects<Msg, Out>
         Effects::none()
     };
     let shown = state.frame().nav().shown();
-    // Any page left for another while the Sweep sheet is up: a carded key's Sweep way opens it
-    // over whatever page is shown, so the sheet goes with that page, key and all (03 A13).
+    // A page left for another: the Sweep sheet up over it (a carded key's Sweep way opens it over
+    // whatever page is shown) goes off the screen with it, what it holds kept, and is up again
+    // when that page is shown again (A13).
     let sweep = match left {
-        Some(page) if page != shown && state.device().sweep_open() => {
-            Effects::none().then(Msg::Device(faraday_device::Msg::sweep_close()))
-        }
+        Some(page) if page != shown => match state.sweep_page_changed(page) {
+            Some(msg) => Effects::none().then(Msg::Device(msg)),
+            None => Effects::none(),
+        },
         _ => Effects::none(),
     };
     // A page left for another: the Secret out sheet it offered goes off the screen with it, its
