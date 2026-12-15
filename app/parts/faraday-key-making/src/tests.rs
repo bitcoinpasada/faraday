@@ -421,3 +421,131 @@ fn hide_takes_the_words_off_the_screen() {
     s.hide();
     assert!(!s.shown() && s.made());
 }
+
+/// Invariant: The split of a key made as shares takes its randomness from the fresh bytes asked for: their first two are the set's identifier, the rest the split's own in their order, so the shares are those the published split deals from the same bytes, and other bytes deal other shares.
+/// Regression: The split was dealt from fixed bytes, or from none, so one share and a short search gave the secret away.
+/// Owner: app
+#[test]
+fn the_split_takes_its_randomness_from_the_fresh_bytes() {
+    use crate::shares::Sharing;
+
+    let v = view();
+    let cx = v.ctx();
+    let secret = [0x21_u8; 32];
+    let dealt = |random: &[u8]| {
+        let mut s = Sharing::new();
+        s.step_dealt(2);
+        s.step_needed(1);
+        s.set_secret(&secret);
+        assert!(s.deal(cx.compute, random), "dealt");
+        s.dealt()
+            .iter()
+            .map(|s| (s.identifier(), s.indices().to_vec()))
+            .collect::<Vec<_>>()
+    };
+    let mut asks = Sharing::new();
+    asks.step_dealt(2);
+    asks.step_needed(1);
+    asks.set_secret(&secret);
+    let n = asks.random_len().expect("the entries are in");
+    // No two bytes near each other are the same, so one taken twice or out of turn shows.
+    let fresh: Vec<u8> = (0..n).map(|i| (i * 37 + 11) as u8).collect();
+    let shares = dealt(&fresh);
+
+    let id = u16::from_le_bytes([fresh[0], fresh[1]]) & 0x7fff;
+    let mut rest = &fresh[2..];
+    let mut want: Vec<faraday_bip::slip39::Share> = Vec::new();
+    want.resize_with(5, Default::default);
+    faraday_keys::words::slip39_split(
+        cx.compute,
+        &secret,
+        id,
+        3,
+        5,
+        &mut |out: &mut [u8]| {
+            let (now, after) = rest.split_at(out.len());
+            out.copy_from_slice(now);
+            rest = after;
+        },
+        &mut want,
+    )
+    .expect("a split");
+    assert!(rest.is_empty(), "no byte asked for is left over");
+    assert_eq!(
+        shares,
+        want.iter()
+            .map(|s| (id, s.indices().to_vec()))
+            .collect::<Vec<_>>()
+    );
+    for place in [0, 2, n - 1] {
+        let mut other = fresh.clone();
+        other[place] ^= 1;
+        assert_ne!(dealt(&other), shares, "byte {place} counts");
+    }
+    assert!(!asks.deal(cx.compute, &fresh[1..]), "one byte short");
+    assert!(asks.dealt().is_empty(), "and nothing is dealt");
+}
+
+/// A key made as 3 of 5 shares of 33 words from hex digits, dealt, with the first share's quiz begun.
+fn shares_dealt() -> State {
+    let v = view();
+    let mut s = State::new(false, faraday_pass_field::Where::NewKey);
+    s.set_shares(true);
+    for p in [
+        Press::Words(33),
+        Press::Dealt(1),
+        Press::Dealt(1),
+        Press::Needed(1),
+        Press::Way(Way::Hex.index()),
+    ] {
+        press(&mut s, p);
+    }
+    for c in "0123456789abcdef".repeat(4).chars() {
+        press(&mut s, Press::Hex(c));
+    }
+    assert!(matches!(
+        s.finish_entry(&v.ctx().view),
+        crate::Finished::Deal
+    ));
+    let asked = seen(crate::deal(&mut s)).changes;
+    let change = asked.into_iter().next().expect("the split's bytes");
+    let n = faraday_keys::slip39_random_len(
+        32,
+        1,
+        &[faraday_bip::slip39::GroupSpec {
+            threshold: 3,
+            count: 5,
+        }],
+    );
+    let msg = done(
+        change,
+        Answer::Session(Done::Draw(Ok(Bytes::new(
+            (0..n).map(|i| i as u8).collect(),
+        )))),
+    );
+    let _ = seen(update(&mut s, msg, &v.ctx()));
+    order(&mut s, Ok(Bytes::new(vec![4; 32])));
+    assert_eq!(s.share_at(), Some((0, 5)), "five shares are dealt");
+    s
+}
+
+/// Invariant: A lock, and the flow's end once the key is added, leave nothing of a key made as shares: not its entries, its master secret, a share, or the quiz over one; the length and the split, which are no secret, stay at the end.
+/// Regression: The secret and every share stayed in the app after the key was added, until Done or a lock.
+/// Owner: app
+#[test]
+fn neither_a_lock_nor_the_end_leaves_a_share() {
+    let ends: [fn(&mut State); 2] = [State::at_lock, State::finish];
+    for end in ends {
+        let mut s = shares_dealt();
+        assert!(s.holds().typed && s.quiz(free()).is_some());
+        assert!(s.secret().is_some() && s.share_fingerprint().is_some());
+        end(&mut s);
+        assert!(!s.made() && s.secret().is_none() && s.share_fingerprint().is_none());
+        assert!(s.quiz(free()).is_none() && !s.split_waits());
+        assert_eq!(s.progress().0, 0, "no entry");
+        assert!(!s.holds().any());
+    }
+    let mut s = shares_dealt();
+    s.finish();
+    assert_eq!((s.split(), s.words()), (Some((3, 5)), 33));
+}

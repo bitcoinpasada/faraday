@@ -114,9 +114,15 @@ fn put_one_off(run: &mut Run) {
     run.rest();
 }
 
-/// The ⋮ menu's Lock; the Lock sheet's Lock where it asks first.
-fn lock_now(run: &mut Run) {
-    run.touch(&Press::App(AppPress::More));
+/// The Lock of the ⋮ menu, or of the power button's on a wide window; the Lock sheet's Lock where
+/// it asks first.
+pub(super) fn lock_now(run: &mut Run) {
+    let more = Press::App(AppPress::More);
+    run.touch(&if has(run, &more) {
+        more
+    } else {
+        Press::App(AppPress::PowerMenu)
+    });
     run.rest();
     // Over a flow the menu holds Power, whose sheet holds Lock; elsewhere it holds Lock.
     let lock = Press::App(AppPress::Lock);
@@ -141,6 +147,11 @@ fn lock_now(run: &mut Run) {
 
 /// The next process, started from what the last one's lock kept, the ink record on.
 pub(super) fn after_the_lock(run: &Run) -> Run {
+    started_from(kept_by(run))
+}
+
+/// What the last process's lock kept.
+pub(super) fn kept_by(run: &Run) -> Carry {
     let kept = run.fixtures.kept().expect("the lock kept the carry");
     let again = |files: &Files| -> Files {
         files
@@ -153,11 +164,11 @@ pub(super) fn after_the_lock(run: &Run) -> Run {
             })
             .collect()
     };
-    started_from(Carry {
+    Carry {
         inbox: again(&kept.inbox),
         outbox: again(&kept.outbox),
         kept: again(&kept.kept),
-    })
+    }
 }
 
 /// A process on the small panel started from `carry`, the ink record on.
