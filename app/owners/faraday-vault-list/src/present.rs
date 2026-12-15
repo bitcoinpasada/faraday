@@ -244,6 +244,13 @@ fn said(view: &View<'_>, file: &FileView, s: &Strings) -> Said {
             currency: Some(currency(s, at.on_stick.as_ref(), outbox)),
         };
     }
+    // A locked vault does not unlock with a stick in the way: the card says what to do first.
+    if let Some(noun) = faraday_kernel::medium::stick_in_the_way(view.facts) {
+        return Said {
+            state: fill(s.vault_remove_to_unlock, &[noun]),
+            currency: None,
+        };
+    }
     match vaults.files_kept().iter().find(|k| k.file == file.id) {
         Some(k) if k.outbox && k.on_stick.is_none() => Said {
             state: s.vault_locked_not_written.to_owned(),
@@ -276,16 +283,23 @@ fn files<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> Vec<Content
                 s.vault_unlock
             };
             let said = said(view, file, s);
+            // An open vault's View contents beside its Lock, the card's main action; a locked
+            // one's Unlock, its only one (`main`'s `card`).
+            let open_style = if is_open {
+                Style::Outlined
+            } else {
+                Style::Filled
+            };
             let mut buttons = vec![ButtonModel::new(
                 Shown::plain(button),
-                Style::Tonal,
+                open_style,
                 gate(state, view, Press::Open(file.id)),
             )];
             // An open vault's Lock: the app's Lock, which asks first on its sheet.
             if is_open {
                 buttons.push(ButtonModel::new(
                     Shown::plain(s.vault_lock),
-                    Style::Outlined,
+                    Style::Filled,
                     gate(state, view, Press::Lock(file.id)),
                 ));
             }
@@ -377,7 +391,7 @@ fn size_labels(s: &'static Strings) -> [&'static str; 4] {
 
 impl NewVault {
     /// A press on the card, offered or refused by the flow's own gate.
-    fn offer(&self, view: &View<'_>, press: CreatePress) -> Offered<P> {
+    pub(crate) fn offer(&self, view: &View<'_>, press: CreatePress) -> Offered<P> {
         match self.refuses(&Own::Press(press.clone()), view) {
             None => Offered::Yes(FlowPress::Own(press)),
             Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
@@ -447,6 +461,7 @@ impl NewVault {
                 blocks.push(Block::Pass(pass));
             }
         }
+        blocks.extend(self.key_slot(form, view, s));
         let (_, mem, passes) = form.cost(here_limit(self.free_mib, new_file_len()));
         let line = match crate::strength::weakest(
             form,

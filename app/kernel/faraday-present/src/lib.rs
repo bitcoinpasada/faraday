@@ -31,6 +31,7 @@ pub mod stages;
 pub mod take_away;
 pub mod vault_first;
 pub mod vault_keys;
+pub mod vault_machines;
 pub mod vault_put;
 pub mod vault_words;
 mod words;

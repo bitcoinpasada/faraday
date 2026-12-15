@@ -138,6 +138,7 @@ mod slides;
 #[cfg(test)]
 mod new_key_result;
 mod new_vault;
+mod new_vault_key_file;
 mod no_randomness;
 mod nonce_page;
 mod one_text;
@@ -191,6 +192,7 @@ mod sweep_left;
 mod take_away;
 mod vault_add_answer;
 mod vault_file_offers;
+mod vault_memory;
 mod vault_older;
 mod vault_rekey;
 mod vault_seedqr;

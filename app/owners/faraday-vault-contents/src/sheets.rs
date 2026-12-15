@@ -791,7 +791,8 @@ fn key_sheet<'s>(state: &'s State, view: &View<'s>, s: &'static Strings) -> Dial
 }
 
 /// Change passphrase (the new passphrase and the same again, Save and Cancel) or Memory (the
-/// file's five steps, the next seal's marked, and Cancel) (`main`'s `rekey_screen.rs`).
+/// file's five steps, the next seal's marked, the machines they are weighed for, the weakest one's
+/// limit, and Cancel) (`main`'s `rekey_screen.rs`).
 fn rekey_sheet<'s>(
     state: &'s State,
     view: &View<'s>,
@@ -852,36 +853,57 @@ fn rekey_sheet<'s>(
             );
             dialog(body, vec![cancel, save], Press::RekeyCancel, true)
         }
-        Dialog::Memory(_) => {
+        Dialog::Memory(w) => {
+            use faraday_present::vault_machines::{here_limit, name_of, rows, weakest_of};
             let store = view.vaults.open();
             let next = store.next_cost(*id);
-            let mut rows = Vec::new();
+            let len = store.facts(*id).map_or_else(
+                || faraday_vault::file::file_len(faraday_vault::file::STEP),
+                |f| f.len,
+            );
+            // The same limit Make a new vault states: the weakest machine ticked's.
+            let here = here_limit(w.free, len);
+            let (weakest, limit) = weakest_of(here, w.ticks);
+            let weakest = name_of(weakest, false, s);
+            let warning = faraday_organisms::Role::Warning.paint();
+            let muted = faraday_organisms::Role::OnSurfaceVariant.paint();
+            let mut steps = Vec::new();
             for (k, kib) in faraday_vault::file::STEPS_KIB.iter().copied().enumerate() {
                 let on = next.is_some_and(|c| c.memory_kib == kib);
                 let passes = next.map_or(faraday_vault::file::PASSES, |c| c.passes);
                 let mib = kib / 1024;
                 let bits = (f64::from(mib) * 1024.0 * f64::from(passes)).log2();
-                let mut detail = Text::fill(
+                let detail = Text::fill(
                     s.vault_passes_bits,
                     &[
                         &Text::num(u64::from(passes)),
                         &Text::formatted(format_args!("{bits:.1}")),
                     ],
                 );
-                if on {
-                    detail = Text::formatted(format_args!(
-                        "{} \u{b7} {}",
-                        s.vault_next_seal,
-                        detail.as_str()
-                    ));
-                }
-                rows.push(row(
-                    Shown::made(faraday_present::mib(mib, s)),
-                    detail,
-                    None,
-                    gate(state, view, Press::MemoryStep(k)),
-                    on,
-                ));
+                // The next seal's, one that fits every machine ticked, or the machine it is too
+                // large for: this computer where it could not unlock it, ticked or not.
+                let (note, paint) = if on {
+                    (Text::of(s.vault_next_seal), muted)
+                } else if mib > here {
+                    (
+                        Text::fill(s.vault_too_large, &[&Text::of(s.vaults_this_computer_name)]),
+                        warning,
+                    )
+                } else if mib <= limit {
+                    (Text::of(s.vault_fits), muted)
+                } else {
+                    (Text::fill(s.vault_too_large, &[&weakest]), warning)
+                };
+                steps.push(
+                    row(
+                        Shown::made(faraday_present::mib(mib, s)),
+                        detail,
+                        None,
+                        gate(state, view, Press::MemoryStep(k)),
+                        on,
+                    )
+                    .trailing(Shown::made(note), paint),
+                );
             }
             // Why a step was refused stands above the steps, where it is seen without a scroll.
             let mut body = vec![Block::Headline(Shown::plain(s.vault_memory))];
@@ -891,7 +913,30 @@ fn rekey_sheet<'s>(
                     why, noun, s,
                 ))));
             }
-            body.push(Block::Rows(rows));
+            body.push(Block::Rows(steps));
+            // The machines the steps are weighed for, ticked here alone.
+            body.push(Block::Rows(rows(w.free, here, w.ticks, s, &|k| {
+                gate(
+                    state,
+                    view,
+                    k.map_or(Press::MemoryHere, Press::MemoryMachine),
+                )
+            })));
+            body.push(Block::Heading(Shown::made(Text::fill(
+                s.vault_memory_limit,
+                &[&weakest, &faraday_present::mib(limit, s)],
+            ))));
+            if let Some(c) = next.filter(|c| c.memory_kib / 1024 > limit) {
+                body.push(caution(Shown::made(Text::fill(
+                    s.vault_memory_mismatch,
+                    &[
+                        &Text::of(s.vault_memory),
+                        &faraday_present::mib(c.memory_kib / 1024, s),
+                        &weakest,
+                        &faraday_present::mib(limit, s),
+                    ],
+                ))));
+            }
             dialog(body, vec![cancel], Press::RekeyCancel, true)
         }
     }
