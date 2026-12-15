@@ -156,6 +156,7 @@ mod scan_askers;
 mod scan_button;
 mod secret_sheets;
 mod secret_text_forms;
+mod secure_boot_reminder;
 mod seed_compare;
 mod signer_check;
 mod silent;

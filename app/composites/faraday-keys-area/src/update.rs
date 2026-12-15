@@ -108,10 +108,8 @@ impl Feature for Keys {
             Msg::Vanity(m) => when(built::VANITY, || {
                 route::<Vanity>(&mut state.vanity, m, cx).lift(Msg::Vanity, vanity_out)
             }),
-            Msg::SecureBoot(m) => when(built::SECURE_BOOT, || {
-                route::<SecureBoot>(&mut state.secure_boot, m, cx)
-                    .lift(Msg::SecureBoot, secure_boot_out)
-            }),
+            Msg::SecureBoot(m) => route::<SecureBoot>(&mut state.secure_boot, m, cx)
+                .lift(Msg::SecureBoot, secure_boot_out),
             Msg::OpenCodex32 => when(built::CODEX_SHARES, || {
                 let begin = codex_begin(cx);
                 route::<CodexShares>(
@@ -356,9 +354,7 @@ impl Feature for Keys {
         if built::VANITY {
             <Vanity as Feature>::carry(&mut state.vanity, into);
         }
-        if built::SECURE_BOOT {
-            <SecureBoot as Feature>::carry(&mut state.secure_boot, into);
-        }
+        <SecureBoot as Feature>::carry(&mut state.secure_boot, into);
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
@@ -385,7 +381,7 @@ impl Feature for Keys {
             Msg::Vanity(m) if built::VANITY => {
                 Vanity::refuses(&state.vanity, m, view).map(Refusal::Vanity)
             }
-            Msg::SecureBoot(m) if built::SECURE_BOOT => {
+            Msg::SecureBoot(m) => {
                 SecureBoot::refuses(&state.secure_boot, m, view).map(Refusal::SecureBoot)
             }
             Msg::KeyGen(_)
@@ -396,7 +392,6 @@ impl Feature for Keys {
             | Msg::Bip85(_)
             | Msg::Convert(_)
             | Msg::Vanity(_)
-            | Msg::SecureBoot(_)
             | Msg::Press(_)
             | Msg::Key(..)
             | Msg::Asked(_)
@@ -753,10 +748,10 @@ fn tell(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>, add_key: bool) -> 
     .and(when(built::VANITY, || {
         <Vanity as Feature>::notice(&mut state.vanity, notice, cx).lift(Msg::Vanity, vanity_out)
     }))
-    .and(when(built::SECURE_BOOT, || {
+    .and(
         <SecureBoot as Feature>::notice(&mut state.secure_boot, notice, cx)
-            .lift(Msg::SecureBoot, secure_boot_out)
-    }))
+            .lift(Msg::SecureBoot, secure_boot_out),
+    )
 }
 
 /// What the Krux codes flow asks of the composite: its ending, scan and reveal go up.
@@ -831,13 +826,15 @@ fn vanity_out(out: faraday_vanity::Out) -> Route<Msg, Out> {
     }
 }
 
-/// What the Secure Boot keys feature asks of the composite. It is not yet routed: the composite
-/// does not show the sheet (`built::SECURE_BOOT`), so each ask is dropped until it does.
+/// What the Secure Boot keys feature asks of the composite: Back up first goes up to the backup
+/// flow of Secure Boot keys, and Set the time up to the settings owner's page. The keys the backup
+/// flow's Make asked for have no flow to go to yet: no message of the backup flow takes them, and
+/// it asks for none (its Make is not built), so the answer is dropped.
 fn secure_boot_out(out: faraday_secure_boot::Out) -> Route<Msg, Out> {
     match out {
-        // quiet: no press: the sheet is not shown while the feature is not built.
-        faraday_secure_boot::Out::Made(..)
-        | faraday_secure_boot::Out::BackUp
-        | faraday_secure_boot::Out::SetTime => Route::Drop,
+        faraday_secure_boot::Out::BackUp => Route::Up(Out::BackUpSecureBoot),
+        faraday_secure_boot::Out::SetTime => Route::Up(Out::SetTime),
+        // quiet: no Make is asked: the backup flow's Make is not built, so no answer comes.
+        faraday_secure_boot::Out::Made(..) => Route::Drop,
     }
 }

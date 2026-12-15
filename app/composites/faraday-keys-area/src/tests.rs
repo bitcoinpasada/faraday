@@ -984,3 +984,97 @@ fn add_a_key_for_a_slot_sends_its_key_back_after_a_leave() {
         "after Left the key still goes back to the slot"
     );
 }
+
+/// A shelf holding one open vault, for a view that shows a made Secure Boot record.
+struct Shelf(
+    faraday_keys::vault::OpenVaults,
+    faraday_keys::vault::VaultId,
+);
+
+impl faraday_kernel::vaults::Read for Shelf {
+    fn open(&self) -> &faraday_keys::vault::OpenVaults {
+        &self.0
+    }
+    fn current(&self) -> Option<faraday_keys::vault::VaultId> {
+        Some(self.1)
+    }
+    fn edits(&self) -> faraday_kernel::Edits {
+        faraday_kernel::Edits::NONE
+    }
+}
+
+/// Make Secure Boot keys through the keys area, as the backup flow's Make asks: the draw
+/// answered, the job run, and the keys taken from the message the job ends in.
+fn secure_boot_made(state: &mut State, cx: &Ctx<'_>) -> faraday_secure_boot::Built {
+    use faraday_kernel::session::{self, Change};
+    use faraday_kernel::shared::{AnyChange, Done};
+    let make = Msg::SecureBoot(faraday_secure_boot::Msg::Make {
+        by: 1,
+        owner: faraday_port::Text::of("Test owner"),
+    });
+    let mut fx = seen(Keys::update(state, make, cx));
+    assert!(!fx.changes.is_empty(), "the draw is asked");
+    let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
+    let AnyChange::Session(Change::Draw(_)) = any else {
+        panic!("a draw asked of the session")
+    };
+    let drawn = faraday_port::bytes::Bytes::new(vec![0x5a; 64]);
+    let (msg, _) = reply(Done::Session(session::Done::Draw(Ok(drawn))));
+    let mut fx = seen(Keys::update(state, msg, cx));
+    let job = fx.jobs.pop().expect("the keys are made on the pool");
+    let (_, msg) = faraday_app_test::work(job);
+    let Msg::SecureBoot(faraday_secure_boot::Msg::Made(_, made)) = msg else {
+        panic!("the job ends in the keys")
+    };
+    match *made {
+        Ok(built) => built,
+        Err(e) => panic!("keys made: {e:?}"),
+    }
+}
+
+/// Whether the Secure Boot keys sheet is drawn over the page.
+fn secure_boot_up(state: &State, cx: &Ctx<'_>) -> bool {
+    faraday_app_test::with_show(|show| {
+        matches!(
+            crate::over(state, &cx.view, show).as_slice(),
+            [(_, crate::Over::SecureBoot(_))]
+        )
+    })
+}
+
+/// Invariant: The Secure Boot keys sheet over a vault's record is drawn over the page while it is open; its Back up first goes up to the backup flow, its enrolment hold with no clock set goes up to Set the time, and Back to the vault takes it down.
+/// Regression: The keys area left Secure Boot keys switched off, so the sheet over a record never came up and its Back up first and Set the time were dropped.
+/// Owner: app
+#[test]
+fn the_secure_boot_keys_sheet_comes_up_and_its_presses_go_up() {
+    let made = TestView::device();
+    let mut cx = made.ctx();
+    cx.view.clock.set = true;
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let built = secure_boot_made(&mut state, &cx);
+
+    let (mut store, id) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
+    store.insert(id, &built.record).expect("kept");
+    let owner: [u8; 16] = built.subject.clone().try_into().expect("a GUID");
+    let view = TestView::device().with_vaults(Box::new(Shelf(store, id)));
+    let cx = view.ctx();
+    let subject = faraday_secure_boot::Subject { vault: id, owner };
+    let press = |p| Msg::from(crate::Press::SecureBoot(p));
+    assert!(!secure_boot_up(&state, &cx));
+
+    // The keys wait for their backup: Back up first opens it.
+    let open = |waits| Msg::SecureBoot(faraday_secure_boot::Msg::Open(subject.clone(), waits));
+    let _ = settle(&mut state, open(true), &cx);
+    assert!(secure_boot_up(&state, &cx));
+    let outs = settle(&mut state, press(faraday_secure_boot::Press::BackUp), &cx);
+    assert!(matches!(outs[..], [Out::BackUpSecureBoot]), "{outs:?}");
+
+    // No clock set: the enrolment hold asks for Set the time and writes nothing.
+    let _ = settle(&mut state, press(faraday_secure_boot::Press::Close), &cx);
+    let _ = settle(&mut state, open(false), &cx);
+    let outs = settle(&mut state, press(faraday_secure_boot::Press::Enrol), &cx);
+    assert!(matches!(outs[..], [Out::SetTime]), "{outs:?}");
+
+    let _ = settle(&mut state, press(faraday_secure_boot::Press::Close), &cx);
+    assert!(!secure_boot_up(&state, &cx));
+}

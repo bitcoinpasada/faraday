@@ -2158,6 +2158,8 @@ name = "faraday-power"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-codec",
+ "faraday-guide",
  "faraday-kernel",
  "faraday-organisms",
  "faraday-port",

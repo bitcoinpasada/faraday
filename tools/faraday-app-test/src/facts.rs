@@ -42,7 +42,9 @@ fn facts(medium: Medium, display: Display, abilities: Abilities) -> Facts {
             chassis: None,
             hypervisor: false,
             screen: None,
-            secure_boot: SecureBootAtStart::Unknown,
+            // A stick most often starts with Secure Boot on; a test of the Power sheet's reminder
+            // says otherwise.
+            secure_boot: SecureBootAtStart::On,
             memory_total_mib: None,
             cores: 4,
         },

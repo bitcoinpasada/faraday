@@ -103,6 +103,10 @@ pub struct Fixtures {
     from_card: bool,
     /// The Demo's sticks cannot be prepared, so `SystemAsk::PrepareDemoSticks` is refused.
     sticks_refused: bool,
+    /// Secure Boot as the firmware left it at start: on, unless a test says otherwise.
+    secure_boot: SecureBootAtStart,
+    /// The computer's maker, family and model as the firmware reports them.
+    maker: Option<(Text, Text, Text)>,
 }
 
 impl Fixtures {
@@ -186,6 +190,8 @@ impl Fixtures {
             said: Vec::new(),
             from_card: false,
             sticks_refused: false,
+            secure_boot: SecureBootAtStart::On,
+            maker: None,
         }
     }
 
@@ -193,6 +199,19 @@ impl Fixtures {
     /// product's own. Set before the first `poll`.
     pub fn display_of(&mut self, width: u16, height: u16, dpi: u16) {
         self.size = Some((width, height, dpi));
+    }
+
+    /// The computer started with Secure Boot as `secure_boot` says, and its firmware names its
+    /// maker, family and model. Set before the first `poll`.
+    pub fn started_as(
+        &mut self,
+        secure_boot: SecureBootAtStart,
+        maker: &str,
+        family: &str,
+        model: &str,
+    ) {
+        self.secure_boot = secure_boot;
+        self.maker = Some((Text::of(maker), Text::of(family), Text::of(model)));
     }
 
     /// The device boots from an SD card, as the Pi does, so the removable medium is a card where
@@ -581,13 +600,13 @@ impl Fixtures {
             },
             abilities,
             machine: Machine {
-                maker: None,
-                product: None,
-                family: None,
+                maker: self.maker.as_ref().map(|m| m.0.clone()),
+                product: self.maker.as_ref().map(|m| m.2.clone()),
+                family: self.maker.as_ref().map(|m| m.1.clone()),
                 chassis: None,
                 hypervisor: false,
                 screen: None,
-                secure_boot: SecureBootAtStart::Unknown,
+                secure_boot: self.secure_boot,
                 memory_total_mib: None,
                 cores: 4,
             },

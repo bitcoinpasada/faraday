@@ -887,8 +887,8 @@ off** (**Hold to quit** in the desktop app) and **Hold to restart**, each
 filling while held; with nothing to lose they are plain presses → off. On a PC stick that started with Secure Boot
 off, or with its state not read, the sheet leads, under its title and
 before Kept, with "Turn Secure Boot back on in the BIOS before starting
-Windows." in the warning tone, and the QR code of this computer's guide
-under it (`docs/DECISIONS.md` F33, `docs/STARTER.md` §7.5). It asks for
+Windows." in the warning tone, the computer's usual BIOS key where its
+maker has a guide page, and the QR code of this computer's guide under it (`docs/DECISIONS.md` F33, `docs/STARTER.md` §7.5). It asks for
 no press of its own: Power off is the press. Not on the Pi, not on
 Faraday Demo; a Mac follows the `mac-intel` guide. The sheet also offers
 **Restart** (below, Restart; F42).

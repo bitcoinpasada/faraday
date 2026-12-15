@@ -4,7 +4,8 @@ use faraday_kernel::{SelfTest, Show, View};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, Head, HeadTone, SheetModel};
 use faraday_organisms::{
-    ButtonModel, ButtonsModel, CautionModel, CautionSize, HoldModel, HoldTone, Icon, Shown, Style,
+    ButtonModel, ButtonsModel, CautionModel, CautionSize, HoldModel, HoldTone, Icon, QrModel,
+    Shown, Style,
 };
 use faraday_port::values::Anchor;
 use faraday_present::lock_read::{Wiped, keys, keys_and_wallets};
@@ -16,7 +17,7 @@ use crate::{
     FailedModel, HOLD_LEAVE, HOLD_REMOVE, HOLD_RESTART, Locked, Model, Msg, Power, Press, State,
     Which, idle,
     rules::{lock_loses, lock_short, seal_waits},
-    scroll,
+    scroll, secure_boot,
 };
 
 fn button<'s>(
@@ -518,6 +519,29 @@ impl Present for Power {
                         items.push(on(s.power_restart, Style::Tonal, Press::Restart));
                     }
                     items.push(on(leave, Style::Filled, Press::PowerOff));
+                }
+                // A PC stick started with Secure Boot not on: turn it back on before Windows, with
+                // the usual BIOS key and the guide's code (`main`'s `power_sheet`).
+                if secure_boot::reminder(view) {
+                    blocks.push(Block::Caution(CautionModel {
+                        text: Shown::plain(s.power_secure_boot_off),
+                        size: CautionSize::Body,
+                    }));
+                    if let Some(key) = secure_boot::bios_key(view) {
+                        blocks.push(Block::Fact {
+                            label: Shown::plain(s.power_bios_key),
+                            value: Shown::plain(key),
+                            mono: false,
+                        });
+                    }
+                    if let (Some(code), Some(address)) =
+                        (state.guide_code(), secure_boot::guide(view))
+                    {
+                        blocks.push(Block::Code(QrModel {
+                            code,
+                            caption: Shown::made(Text::of(&address)),
+                        }));
+                    }
                 }
                 // Each open vault no power off loses stays as it is: kept.
                 let kept = kept(s, view, Leaving::Power);

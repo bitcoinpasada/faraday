@@ -201,6 +201,12 @@ pub enum Out {
     /// A take-away's Write: the files of a Krux code that wait in the Outbox, by name, for the
     /// stick's visit to write.
     Write(Vec<faraday_text::Text>),
+    /// The Secure Boot keys sheet's Back up first: the keys wait for their backup, whose flow
+    /// opens, resumed where it stands.
+    BackUpSecureBoot,
+    /// The Secure Boot keys sheet asks for Set the time before it makes enrolment files: the
+    /// settings owner's page opens, and the sheet's page is shown again when it is done.
+    SetTime,
 }
 
 /// What a press on a child's page sends.
