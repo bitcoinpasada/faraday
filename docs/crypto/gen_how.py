@@ -525,6 +525,8 @@ COMMON = {"parse", "hash", "split", "note", "new", "get", "from", "derive", "pus
 def names_type(text, crate, typ):
     """True where the text names `typ` from `crate`: a `use crate::..Type..;` line or a
     `crate::..::Type` path. A bare `Type` may be another crate's type of the same name."""
+    if typ not in text or f"{crate}::" not in text:
+        return False  # a plain search first: most files name neither
     t = re.escape(typ)
     c = re.escape(crate)
     return bool(re.search(rf"\buse\s+{c}::[^;]*\b{t}\b", text)
@@ -568,15 +570,17 @@ def screens_check(root, data, detail=False):
             segs = tail.split("::")
             if len(segs) >= 2:
                 typ = segs[-2]
+                path = f"{typ}::{simple}"
                 path_re = re.compile(rf"\b{re.escape(typ)}::{re.escape(simple)}\b")
                 meth_re = re.compile(rf"\.{re.escape(simple)}\(")
             else:
+                path = f"{module}::{simple}"
                 path_re = re.compile(rf"\b{re.escape(module)}::{re.escape(simple)}\b")
                 meth_re = None
             for rel, text in texts.items():
                 if simple not in text:
                     continue
-                m_ = path_re.search(text)
+                m_ = path_re.search(text) if path in text else None
                 if not m_ and meth_re and names_type(text, crate, typ) and simple not in COMMON \
                         and ("_" in simple or len(simple) >= 8):
                     m_ = meth_re.search(text)

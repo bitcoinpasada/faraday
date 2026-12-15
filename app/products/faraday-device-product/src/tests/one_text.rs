@@ -2,19 +2,16 @@
 //! a rename, and the one search over a tool, the codes and a vault's entries, as a person types.
 
 use std::path::Path;
-use std::sync::Arc;
 
 use faraday_fixture_adapters::Fixtures;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_port::storage::Carry;
 use faraday_present::Pressed as _;
-use faraday_runtime::{Runtime, Workers};
 use faraday_strings::EN;
 use faraday_text::Text;
 
-use super::{AppPress, Contents, NoWake, Press, Run, contents, go_to, key, open_the_vault, shows};
-use crate::Device;
+use super::{AppPress, Contents, Press, Run, contents, go_to, key, open_the_vault, shows};
 
 fn typed(run: &mut Run, text: &str) {
     for c in text.chars() {
@@ -37,13 +34,7 @@ fn on_files(card: bool) -> Run {
         ],
         kept: Vec::new(),
     });
-    let mut run = Run {
-        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
-        fixtures,
-        last: Vec::new(),
-        size: (1400, 900),
-    };
-    run.settle();
+    let mut run = Run::start_with(fixtures, 1400, 900);
     run.watch_text();
     go_to(
         &mut run,

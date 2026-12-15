@@ -76,20 +76,7 @@ fn making(m: M) -> Press {
 
 /// Every text line the page draws, scrolled from its top to its foot.
 fn all_texts(run: &mut Run) -> Vec<String> {
-    run.wheel_until(&|_| false, -40);
-    let mut seen = run.texts();
-    for _ in 0..80 {
-        for x in [240, 900] {
-            run.input(faraday_port::event::Input::Wheel {
-                at: run.over_the_page(x, 320),
-                dx: 0,
-                dy: 8,
-            });
-        }
-        run.rest();
-        seen.extend(run.texts());
-    }
-    seen
+    run.page_lines()
 }
 
 /// The count of entries drawn: the "n of m unit" line's n, read across the lines it wraps on.

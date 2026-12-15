@@ -404,17 +404,7 @@ fn two_open_vaults_give_no_marks() {
         )],
         kept: Vec::new(),
     });
-    let mut run = Run {
-        runtime: faraday_runtime::Runtime::new(
-            crate::Device,
-            std::sync::Arc::new(super::NoWake),
-            faraday_runtime::Workers::Inline,
-        ),
-        fixtures,
-        last: Vec::new(),
-        size: (WIDE.0, WIDE.1),
-    };
-    run.settle();
+    let mut run = Run::start_with(fixtures, WIDE.0, WIDE.1);
     to_vaults(&mut run);
     let mut run = key_typed_on(unlocked(run), ORDINARY);
     to_vaults(&mut run);

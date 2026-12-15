@@ -5,15 +5,13 @@
 #![cfg(test)]
 
 use std::path::Path;
-use std::sync::Arc;
 
 use faraday_fixture_adapters::Fixtures;
 use faraday_pass_field::{Press as PassPress, Which};
 use faraday_port::event::{Input, Key};
-use faraday_runtime::{Runtime, Workers};
 
-use super::{Contents, NoWake, Run, contents};
-use crate::{AppPress, Device, Press};
+use super::{Contents, Run, contents};
+use crate::{AppPress, Press};
 
 fn anchor(n: usize) -> (&'static str, u32) {
     let a = faraday_vaults::ANCHORS[n];
@@ -34,14 +32,7 @@ fn with_a_stick_copy() -> Run {
         outbox: Vec::new(),
         kept: Vec::new(),
     });
-    let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
-    let mut run = Run {
-        runtime,
-        fixtures,
-        last: Vec::new(),
-        size: (1024, 600),
-    };
-    run.settle();
+    let mut run = Run::start_with(fixtures, 1024, 600);
     run.watch_text();
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Vaults),

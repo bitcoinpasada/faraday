@@ -32,21 +32,8 @@ fn has(run: &Run, text: &str) -> bool {
 
 /// The page turned until a line `text` is drawn, from its top.
 fn bring_into_view(run: &mut Run, text: &str) -> bool {
-    run.wheel_until(&|_| false, -40);
-    for _ in 0..200 {
-        run.rest();
-        if has(run, text) {
-            return true;
-        }
-        for x in [240, 900] {
-            run.input(Input::Wheel {
-                at: run.over_the_page(x, 320),
-                dx: 0,
-                dy: 6,
-            });
-        }
-    }
-    false
+    run.down_the_page(6, |run| has(run, text));
+    has(run, text)
 }
 
 /// What the person sees of the making: the entry just made, the word being made and the word,

@@ -3,22 +3,19 @@
 //! drawn presses and keys.
 
 use std::path::Path;
-use std::sync::Arc;
 
 use faraday_files_area::FilesPress;
 use faraday_fixture_adapters::Fixtures;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_port::storage::Carry;
-use faraday_runtime::{Runtime, Workers};
 use faraday_stick_visit::Press as Visit;
 use faraday_text::Text;
 
 use super::{
-    AppPress, Contents, Kit, NoWake, Press, Run, along, at_vaults, contents, files_press,
+    AppPress, Contents, Kit, Press, Run, along, at_vaults, contents, files_press,
     files_press_visit, go_to, key, open_the_vault, press_at, shows,
 };
-use crate::Device;
 
 fn typed(run: &mut Run, text: &str) {
     for c in text.chars() {
@@ -43,13 +40,7 @@ fn on_files_with_outbox(name: &str) -> Run {
         outbox: vec![(Text::of(name), Bytes::new(b"note".to_vec()))],
         kept: Vec::new(),
     });
-    let mut run = Run {
-        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
-        fixtures,
-        last: Vec::new(),
-        size: (1400, 900),
-    };
-    run.settle();
+    let mut run = Run::start_with(fixtures, 1400, 900);
     run.watch_text();
     go_to(
         &mut run,

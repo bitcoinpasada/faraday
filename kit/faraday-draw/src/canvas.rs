@@ -98,6 +98,9 @@ pub struct Canvas {
     /// Whether the painting calls paint, or are appended to the list
     /// ([`Canvas::record_calls`]).
     mode: Mode,
+    /// Whether the calls recorded are dropped rather than painted ([`Canvas::leave_unpainted`]).
+    #[cfg(feature = "test-support")]
+    unpainted: bool,
     /// The calls recorded and not yet painted.
     list: List,
     /// How many bands of rows the list is painted in, and what paints them
@@ -246,6 +249,8 @@ impl Canvas {
             damage: None,
             counter: |_| {},
             mode: Mode::Direct,
+            #[cfg(feature = "test-support")]
+            unpainted: false,
             list: List::default(),
             bands: (1, |_| {}, |_| {}),
             painted_in: 0,

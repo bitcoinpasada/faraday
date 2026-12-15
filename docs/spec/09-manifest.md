@@ -1065,12 +1065,16 @@ impl<R: Root> Runtime<R> {
 pub type OwnerState<F> = <F as Feature>::State;
 ```
 
-### 5.2 The two mint sites
+### 5.2 The mint sites
 
 This answers section 05's question. `costs-lint` lists exactly these, by path and function:
 
 - `runtime/faraday-runtime/src/runtime.rs`, in `Runtime::new`: the root thread's token.
 - `runtime/faraday-runtime/src/pool.rs`, in `fn lane(...)`, the lane thread's entry: one per lane.
+- `adapters/faraday-storage/src/worker.rs`, in `fn mint()`, called once as the sticks thread starts
+  (docs/COMPUTE.md §3, the rule for a thread of an adapter or a helper process that draws nothing).
+- `adapters/faraday-disk/src/main.rs`, in `fn main` and in `fn pictures`: one for each of the disk
+  process's two threads.
 
 ## 6. The adapters
 
@@ -1117,10 +1121,13 @@ nearest 1280 by 720 on a thread of its own, kept at most 1280 pixels across, at 
 frame NV12 cannot hold refused, and the failures (refused, held by another app, none or gone) told
 apart; Faraday Demo on Windows
 lists its cameras at `Start`. What it does with an answer is tested on Linux; the C file and its calls
-were written from Microsoft's headers and have run nowhere yet. Off Windows the crate builds without
+were written from Microsoft's headers and have run nowhere yet. Dropping a `Camera` stops the capture
+and waits for its thread to release the device for 2 s at most: a device that stops sending without ending
+holds the thread in Media Foundation's read, where it cannot see the stop, and the thread is then left to
+end by itself, so closing the scan sheet never waits on it. Off Windows the crate builds without
 the C file and a capture ends at once with `NotFound`.
 
-**Open:** `faraday-os-adapter` answers every `SystemAsk` on its own threads (`work.rs`: the asks one at a
+**Built:** `faraday-os-adapter` answers every `SystemAsk` on its own threads (`work.rs`: the asks one at a
 time, the disks, what is of concern, the start's facts), tells the computer's facts (maker, model, UEFI, ARM,
 Secure Boot, the Camera row) at its start and before each `CheckAgain`'s answer, and restarts into the
 firmware's setup (`systemctl` on Linux, an elevated `shutdown /r /fw` on Windows); the root reads the
@@ -1133,11 +1140,16 @@ dropped files, installs and uninstalls, restarts from the stick and removes the 
 `efibootmgr` and `pkexec`, and tells what is of concern; its writer and finder take no `Compute`. On Windows
 it is main's Starter too: the modules under `windows/` read what Windows answers with no call in them and are
 tested on every system, `sys.rs` makes the Win32 calls, and `win.rs` answers the asks, a write, `ReadVersion`
-and the BitLocker steps through the elevated copy, which `early` answers for (06 §5.3). It is compiled for
-Windows and not yet run there. A stick's version is read by the disk listing on Linux, so `ReadVersion` and
-the BitLocker asks answer `Unsupported` there. The concern rules (the
-`faraday-devices` `rules.rs` against `concern.rs`) and the `--version` rule (`faraday-settings` against
-`version.rs`) are kept twice; moving them to a core crate is not done.
+and the BitLocker steps (including the read of the recovery key, held as `SecretText`) through the
+elevated copy, which `early` answers for (06 §5.3). A stick's version is read by the disk listing on Linux, so
+`ReadVersion` and the BitLocker asks answer `Unsupported` there. The concern rules are kept twice, as `main`
+keeps them: `faraday-devices` `rules.rs` for the device and Faraday Demo (over the USB readings the port
+carries) and `concern.rs` for the Starter (over what its adapter reads); the `--version` rule is kept once,
+in `faraday-paper`'s `build` module, which the Starter's adapter and `faraday-settings` both read.
+
+**Open:** the Windows side is compiled for Windows and checked by clippy for it, and its readings are
+tested from recorded answers, but nothing has run on a Windows computer; the sheet that prints a BitLocker
+recovery key is not built (a Starter app feature), and the `.exe` is not built through `build/windows/build.sh`.
 
 The stick's capture and the scanner are tried against stand-in captures in the tests, and the V4L2 path against a real device
 only by `faraday-v4l2`'s test of the kernel's `vivid` driver, which skips where that driver is not

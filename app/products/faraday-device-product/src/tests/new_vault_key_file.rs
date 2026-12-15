@@ -6,17 +6,15 @@
 #![cfg(test)]
 
 use std::path::Path;
-use std::sync::Arc;
 
 use faraday_fixture_adapters::Fixtures;
 use faraday_port::event::{Input, Key};
 use faraday_present::FlowPress;
-use faraday_runtime::{Runtime, Workers};
 use faraday_strings::{EN, fill};
 use faraday_vault_list::{Card, CreatePress, Press as ListPress};
 
-use super::{NoWake, Run};
-use crate::{AppPress, Device, Press};
+use super::Run;
+use crate::{AppPress, Press};
 
 fn own(press: CreatePress) -> Press {
     Press::Vaults(faraday_vaults::Press::List(ListPress::Flow(
@@ -47,13 +45,7 @@ fn at_new_vault() -> Run {
         )],
         kept: Vec::new(),
     });
-    let mut run = Run {
-        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
-        fixtures,
-        last: Vec::new(),
-        size: (480, 640),
-    };
-    run.settle();
+    let mut run = Run::start_with(fixtures, 480, 640);
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Vaults),
     ))));

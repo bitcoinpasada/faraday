@@ -333,6 +333,12 @@ opt-level = 2
 opt-level = 2
 [profile.dev.package.faraday-handwriting]
 opt-level = 2
+# The disk writer, whose tests write whole sticks, and the lint that reads every
+# source file three times in one `just lint`.
+[profile.dev.package.faraday-os-adapter]
+opt-level = 2
+[profile.dev.package.costs-lint]
+opt-level = 2
 
 # RSA key generation (faraday-sb) runs in some tests: about 0.4 s in a release
 # build, and with the big-integer crates' debug assertions and overflow checks

@@ -52,6 +52,15 @@ class Lint(unittest.TestCase):
         self.assertEqual(clean.returncode, 0, clean.stdout + clean.stderr)
         self.assertIn("lint-keys-tests: ok", clean.stdout)
 
+    def test_a_shipped_binary_with_the_unpainted_switch_is_refused(self):
+        """Invariant: A shipped binary whose normal graph turns on the test-support feature of faraday-draw or of faraday-runtime fails lint-keys-tests.
+        Regression: The switch that leaves a test's frames unpainted reaches a shipped app, whose screen could then show nothing.
+        Owner: tool"""
+        for pkg in ("faraday-draw", "faraday-runtime"):
+            bad = self.run_lint(STUB_FEATURE_PKG=pkg, STUB_FEATURE="test-support")
+            self.assertNotEqual(bad.returncode, 0, bad.stdout + bad.stderr)
+            self.assertIn(f"enables {pkg}'s test-support feature", bad.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
