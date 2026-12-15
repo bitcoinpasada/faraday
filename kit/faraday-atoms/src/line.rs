@@ -50,6 +50,13 @@ impl Wrapped<'_> {
         let (start, end) = self.lines[i];
         &self.s[start..end]
     }
+
+    /// Where line `i` starts in the whole text, and its text: for a caller that draws the line
+    /// in parts.
+    pub fn line_from(&self, i: usize) -> (usize, &str) {
+        let (start, end) = self.lines[i];
+        (start, &self.s[start..end])
+    }
 }
 
 /// The lines of a [`Wrapped`]: broken for it, or kept by the caller.

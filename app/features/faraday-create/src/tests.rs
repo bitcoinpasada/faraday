@@ -2015,6 +2015,50 @@ fn check_lists_the_wallets_first_addresses_as_bip84_publishes_them() {
     ));
 }
 
+/// Invariant: While a key of the wallet made here waits for its backup, Check shows no address of the wallet and hands out no code of one, and says to back up first; once the backup is written the addresses stand.
+/// Regression: Create's Check showed a receive address of a wallet holding a key made here before its backup was done (main f50c4cf01).
+/// Owner: app
+#[test]
+fn check_shows_no_address_while_a_key_made_here_waits_for_its_backup() {
+    let tv = view();
+    let blocks = |f: &MakeWallet, c: &Ctx<'_>| {
+        faraday_app_test::with_show(|show| {
+            let mut addresses = 0;
+            let mut caution = false;
+            for b in f.card(&c.view, show).0 {
+                match b {
+                    Block::Address(..) => addresses += 1,
+                    Block::Caution(m) => {
+                        caution |= m.text.as_str() == faraday_strings::EN.glance_back_up_before
+                    }
+                    _ => {}
+                }
+            }
+            (addresses, caution)
+        })
+    };
+    for held in [false, true] {
+        let mut s = Session::of(&[0]);
+        let wallet = s.wallet(0, NewKind::NativeSegwit, &[0], 1, 0);
+        s = s.with_wallets(vec![wallet]);
+        if held {
+            s = s.kept_until_backup(&[0]);
+        }
+        let c = cx(&tv, &s);
+        let mut f = single_made(&c, s.fp(0));
+        if held {
+            assert_eq!(blocks(&f, &c), (0, true), "no address, and why");
+            assert!(matches!(
+                refused(&f, &c, Press::Address(0)),
+                Some(Refusal::NotOffered)
+            ));
+        } else {
+            assert_eq!(blocks(&f, &c), (3, false), "the addresses stand");
+            assert!(press(&mut f, &c, Press::Address(0)).outs.len() == 1);
+        }
+    }
+}
+
 /// Invariant: A single key made on the Keys card is checked as it is made: Lock in makes the wallet, the session is asked to mark it checked at once, and Check opens with Back up now at its foot; a multisig whose key was made on the card still asks It matches.
 /// Regression: A key the person has just made here asks them to compare its addresses with other software before Back up now, or every wallet with a key made here skips It matches.
 /// Owner: app
@@ -2188,7 +2232,7 @@ mod vault_key {
     }
 
     /// Invariant: Under a slot's keys the Keys card lists each open vault's key that the session does not hold, under the vault's name; a press asks the session to load that record's key, and the key it loads fills the slot.
-    /// Regression: A key kept in an open vault cannot be used for a slot without leaving Make a new wallet to load it, or a press loads another record's key or fills no slot.
+    /// Regression: A key kept in an open vault cannot be used for a slot without leaving Make a new wallet to load it, or a press loads another record's key or fills no slot (main 30e145c10).
     /// Owner: app
     #[test]
     fn an_open_vaults_key_fills_a_slot() {
@@ -2674,6 +2718,53 @@ fn the_held_wallet_is_added_by_the_sheet_that_lists_its_keys() {
         "exactly the wallet the sheet listed"
     );
     assert_eq!(f.inner().at, Step::Check);
+}
+
+/// Invariant: While the wallet waits for the person's hold on its confirmation sheet, no reason of an earlier refusal stands beside the sheet; the hold still adds the wallet.
+/// Regression: Create showed a reason beside the confirmation sheet while its wallet waited for the hold (main e4347e8d4).
+/// Owner: app
+#[test]
+fn no_reason_stands_beside_the_confirmation_sheet() {
+    use run::*;
+    let (tv, s) = (view(), Session::of(&[0, 1, 2]));
+    let c = cx(&tv, &s);
+    let mut f = begun(&c);
+    let _ = card(&mut f, &tv, &s, Press::Kind(NewKind::Multi.index()));
+    let _ = onward(&mut f, &tv, &s);
+    for k in 0..3u8 {
+        let _ = card(&mut f, &tv, &s, Press::SlotHere(k, s.fp(usize::from(k))));
+    }
+    let said = |f: &Run| {
+        faraday_app_test::with_show(|show| ShowFlow::failure(f.inner(), &c.view, show).is_some())
+    };
+    // The session refuses the wallet first: its reason stands.
+    let mut fx = onward(&mut f, &tv, &s);
+    let _ = reply(
+        &mut f,
+        &c,
+        &mut fx,
+        session_done(Done::AddWallet(Err(AddRefusal::Refused(
+            faraday_keys::Refusal::Words(Text::of("x")),
+        )))),
+    );
+    assert!(said(&f), "the refusal is shown");
+    // The wallet is made again and held back for its sheet: the old reason goes.
+    let mut fx = onward(&mut f, &tv, &s);
+    let (change, answer) = changed(fx.changes.remove(0));
+    let session::Change::AddWallet(add) = some_change(&change) else {
+        panic!("the wallet is added");
+    };
+    let held = Confirm {
+        policy: add.policy.clone(),
+        name: None,
+        source: WalletSource::Made,
+    };
+    let (msg, _) = answer(session_done(Done::AddWallet(Err(AddRefusal::Unconfirmed(
+        held,
+    )))));
+    let _ = seen(faraday_kernel::route::<MakeWallet>(&mut f, msg, &c));
+    assert!(dialog(&f, &tv, &s).is_some_and(|d| d.hold.is_some()));
+    assert!(!said(&f), "no reason beside the sheet");
 }
 
 /// Invariant: A slot that changes while the wallet confirmation sheet stands (a key of the wallet leaves the session) takes the sheet down, and nothing is added; Cancel takes it down too and adds nothing.

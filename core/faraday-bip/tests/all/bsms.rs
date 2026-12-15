@@ -310,6 +310,42 @@ fn the_record_this_device_writes_parses_back_and_verifies() {
     assert!(back.holds(&read.key));
 }
 
+/// Invariant: A multisig account at BIP-87's path writes a BIP 129 key record of its own: it names the account's origin at m/87h/0h/account h, parses back, and its signature holds against that key.
+/// Regression: A multisig wallet at BIP-87's path gave no signed BIP 129 key record (main 7299afb3b).
+/// Owner: domain
+#[test]
+fn a_record_is_written_for_an_account_at_bip_87s_path() {
+    let c = Compute::unchecked();
+    let mnemonic = Mnemonic::parse(&c, Language::English, ABANDON).unwrap();
+    let master = MasterKey::from_seed(&c, &mnemonic.to_seed(&c, b"").unwrap(), Network::Mainnet);
+    let written = master
+        .with_multisig_account_secret_at(
+            &c,
+            MultisigScriptType::NativeSegwit,
+            0,
+            true,
+            |secret, view| {
+                bsms::signer_record(
+                    master.secp(),
+                    view,
+                    secret,
+                    bsms::NO_ENCRYPTION,
+                    "Faraday key",
+                )
+            },
+        )
+        .expect("the account")
+        .expect("a record for this account");
+    let text = written.to_text();
+    assert!(
+        text.starts_with("BSMS 1.0\n00\n[73c5da0a/87h/0h/0h]xpub"),
+        "{}",
+        text.as_str()
+    );
+    let read = SignerRecord::parse(&text).expect("what it wrote");
+    read.verify().expect("its own signature");
+}
+
 /// Invariant: A BIP 129 key record with a description over eighty characters, or a token that is neither `00` nor a nonce, is refused when written and when read.
 /// Regression: A limit is checked on reading alone, so this device writes a record other devices refuse.
 /// Owner: domain

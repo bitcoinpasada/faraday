@@ -862,8 +862,6 @@ macro_rules! words_common {
     /// The SeedQR way of Check's backup menu.
     check_menu_seedqr: "SeedQR",
     // ----- start (faraday-core/src/screens/wallets_start.rs) -----
-    /// Title in `start`.
-    start_wallets: "Wallets",
     /// Section label in `start`.
     start_your_wallets: "Your wallets",
     /// Section label in `start`.

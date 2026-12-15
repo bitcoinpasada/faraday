@@ -310,12 +310,12 @@ impl Restore {
         }
     }
 
-    /// The Vault question answered "None" and closed, the flow on Kind: where a flow begun from a
-    /// description stands before it reads it (a file's, Home's scan, a move's), as Make a new
-    /// wallet begun from a held key does. An answer already given is kept.
+    /// The Vault question already answered, closed and the flow on Kind: where a flow begun from a
+    /// description stands when the question was answered before (an answer given is not asked
+    /// again). One not answered stays the first step.
     pub(crate) fn past_vault(&mut self) {
         if self.vault.answer().is_none() {
-            self.vault = VaultFirst::without();
+            return;
         }
         // The question is past: its warning goes with it.
         self.vault.unwarn();
@@ -323,6 +323,20 @@ impl Restore {
         if self.at == Step::Vault {
             self.at = Step::Kind;
         }
+    }
+
+    /// The Vault question answered: the flow goes on to Kind, or, where a description was read
+    /// first and kept, to the step that description leaves (Seeds for a whole one, Description for
+    /// pieces of one).
+    pub(crate) fn after_vault(&mut self) {
+        self.done[Step::Vault.index()] = true;
+        self.at = if self.described.is_some() {
+            Step::Seeds
+        } else if !self.pieces.keys().is_empty() {
+            Step::Description
+        } else {
+            Step::Kind
+        };
     }
 
     /// The steps this kind has, in order.
