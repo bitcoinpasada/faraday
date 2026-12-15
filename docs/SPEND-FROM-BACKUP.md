@@ -456,9 +456,11 @@ writes it. Then switch off, take the stick out, and put it back with the
 papers.
 
 *(The vault changes when Faraday records the amounts it signed (the
-signed-amount memory, `docs/WALLETS.md` §3.3). The page says whether the
-sealed vault in the Outbox differs from the one on the stick, and that
-writing it back is safe and optional.)*
+signed-amount memory, `docs/WALLETS.md` §3.3). The page's More about this
+says that signing with a vault open makes locking seal a changed copy of
+it, and that writing it back is safe and optional. It does not compare
+the sealed copy with the stick's: the page is drawn before the lock seals
+it, and `main` drew no more than that paragraph.)*
 
 ## 6. As built, beyond the proposal
 

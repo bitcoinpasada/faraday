@@ -906,6 +906,14 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
             fingerprint,
             seed,
         })),
+        // Spend's register sheet: the keys ticked there are the wallet's key checks.
+        S::Ticked {
+            wallet,
+            from,
+            ticks,
+        } => Route::To(Msg::Wallets(faraday_wallets_area::Msg::ticked(
+            wallet, from, ticks,
+        ))),
     }
 }
 

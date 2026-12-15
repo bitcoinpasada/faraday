@@ -16,7 +16,7 @@ use faraday_port::event::Key;
 use faraday_psbt::RegisterRefusal;
 
 use crate::held::Held;
-use crate::{Own, Spend};
+use crate::{Out, Own, Spend};
 
 /// The most bytes a wallet's name takes as it is typed (`main`'s `WALLET_NAME_MAX`).
 pub(crate) const NAME_MAX: usize = 40;
@@ -60,6 +60,9 @@ pub struct RegisterAsk {
     /// row and the descriptor's checksum, worked out when the sheet opens and the reading changes
     /// (`main`'s `Rows`); `None` where the descriptor does not read as a wallet.
     pub rows: Option<Rows>,
+    /// The wallet the last hold asked the session to add, kept until it answers: the ticks go
+    /// out against it.
+    pub asked: Option<Box<WalletPolicy>>,
 }
 
 /// What a cosigner's row says of the keys loaded here and of the person (`main`'s `Mark`).
@@ -196,6 +199,7 @@ impl RegisterAsk {
             refused: None,
             reading: 0,
             rows: None,
+            asked: None,
         }
     }
 
@@ -269,8 +273,6 @@ pub enum Said {
         name: Text,
         /// How many of the wallet's keys nothing vouches for.
         unchecked: usize,
-        /// The person's ticks of the wallet's keys, one per key, for the wallets' key checks.
-        ticks: Vec<bool>,
     },
     /// A file asked for does not open as a spend.
     NotOpened(crate::NotOpened),
@@ -407,6 +409,9 @@ impl Spend {
                 return none;
             }
         };
+        if let Some(ask) = o.work.register.as_mut() {
+            ask.asked = Some(Box::new(policy.clone()));
+        }
         none.change(
             AddWallet {
                 policy,
@@ -427,7 +432,7 @@ impl Spend {
         cx: &Ctx<'_>,
     ) -> FlowFx<Spend> {
         match done.map_err(|boxed| *boxed) {
-            Ok(_) => self.registered_in(cx),
+            Ok(id) => self.registered_in(cx, id),
             Err(AddRefusal::Unconfirmed(confirm)) => {
                 FlowFx::<Spend>::none().change(ConfirmWallet(confirm), false, |_, done| {
                     FlowMsg::Own(Own::Confirmed(done))
@@ -447,7 +452,7 @@ impl Spend {
         cx: &Ctx<'_>,
     ) -> FlowFx<Spend> {
         match done {
-            Ok(_) => self.registered_in(cx),
+            Ok(id) => self.registered_in(cx, id),
             Err(why) => {
                 self.register_refused(why);
                 FlowFx::<Spend>::none()
@@ -461,9 +466,10 @@ impl Spend {
         }
     }
 
-    /// The wallet is in the session: the sheet closes, the spend is read again against it, and
-    /// the name it was registered under is said.
-    fn registered_in(&mut self, cx: &Ctx<'_>) -> FlowFx<Spend> {
+    /// The wallet is in the session as `id`: the sheet closes, the spend is read again against
+    /// it, the name it was registered under is said, and the keys the person ticked go to the
+    /// wallets' key checks.
+    fn registered_in(&mut self, cx: &Ctx<'_>, id: WalletId) -> FlowFx<Spend> {
         let Some(o) = self.open.as_mut() else {
             return FlowFx::<Spend>::none();
         };
@@ -478,10 +484,17 @@ impl Spend {
             .map(|r| (r.unchecked(), r.ticks()))
             .unwrap_or_default();
         self.refresh(cx);
-        FlowFx::<Spend>::none().note(Said::Registered {
+        let said = FlowFx::<Spend>::none().note(Said::Registered {
             name: Text::of(&name),
             unchecked,
-            ticks,
-        })
+        });
+        match ask.asked {
+            Some(from) if ticks.contains(&true) => said.out(Out::Ticked {
+                wallet: id,
+                from,
+                ticks,
+            }),
+            _ => said,
+        }
     }
 }

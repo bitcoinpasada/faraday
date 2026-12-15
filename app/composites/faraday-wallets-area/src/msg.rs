@@ -148,6 +148,21 @@ impl Msg {
         ))
     }
 
+    /// The keys a register sheet ticked of the wallet it registered (`from`, one flag per key):
+    /// the wallets' key checks take them (`main`'s `merge_key_ticks`).
+    #[must_use]
+    pub fn ticked(
+        wallet: faraday_kernel::WalletId,
+        from: Box<faraday_bip::policy::WalletPolicy>,
+        ticks: Vec<bool>,
+    ) -> Msg {
+        Msg::Wallets(faraday_wallets::Msg::Ticked {
+            wallet,
+            from,
+            ticks,
+        })
+    }
+
     /// A wallet is opened: its page shows (Check a signed message found its address in it).
     #[must_use]
     pub fn open_wallet(id: faraday_kernel::WalletId) -> Msg {

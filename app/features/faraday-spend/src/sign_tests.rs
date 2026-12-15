@@ -89,7 +89,7 @@ fn of_kind(s: &Spend, tv: &TestView, kind: &str) -> Vec<String> {
 }
 
 /// Invariant: Sign here asks the session for nothing while Review is still owed.
-/// Regression: Sign here is pressed on a spend nobody went through Review for, and the session signs a transaction the person never read.
+/// Regression: Sign here is pressed on a spend nobody went through Review for, and the session signs a transaction the person never read (main 8b62a00c8).
 /// Owner: app
 #[test]
 fn nothing_is_signed_while_review_is_owed() {
@@ -104,7 +104,7 @@ fn nothing_is_signed_while_review_is_owed() {
 }
 
 /// Invariant: A Collect that added only a cosigner's signature after Review does not hold Sign, as `main`: the spend is reviewed again only where Continue says so.
-/// Regression: Sign is refused with "finish step N first" after every Collect, so a MuSig2 spend's second round and a cosigned spend detour through Review for nothing.
+/// Regression: Sign is refused with "finish step N first" after every Collect, so a MuSig2 spend's second round and a cosigned spend detour through Review for nothing (main df92da3a6).
 /// Owner: app
 #[test]
 fn sign_goes_on_after_a_collect_that_added_only_signatures() {
@@ -144,7 +144,7 @@ fn a_spend_with_no_loaded_wallet_is_asked_of_the_session() {
 }
 
 /// Invariant: Sign here asks the session for nothing while a warning stands that stops signing with no way past, and says why.
-/// Regression: A transaction whose wallet is not registered, or that nothing signs, is sent to the session to sign because Review was gone through before the warning came.
+/// Regression: A transaction whose wallet is not registered, or that nothing signs, is sent to the session to sign because Review was gone through before the warning came (main 6dd1e7b1f).
 /// Owner: app
 #[test]
 fn nothing_is_signed_while_a_blocked_warning_stands() {
@@ -728,7 +728,7 @@ fn review_is_reopened_by_a_new_warning_and_not_by_the_same_ones() {
 }
 
 /// Invariant: A re-inspection that shows a key Review never showed (one that can sign an input) undoes Review, and nothing is signed before the person goes through it again.
-/// Regression: A cosigner's key joins the session after Review, and Sign goes on on the Review the person read before it joined.
+/// Regression: A cosigner's key joins the session after Review, and Sign goes on on the Review the person read before it joined (main df92da3a6).
 /// Owner: app
 #[test]
 fn review_is_reopened_by_a_key_that_joins_after_it() {
