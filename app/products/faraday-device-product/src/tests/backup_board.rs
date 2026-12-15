@@ -1,6 +1,6 @@
 //! Back up's board on the small panel, from a wallet made by presses to the list behind Add.
 
-use faraday_backup::board::BoardPress;
+use faraday_backup::board::{BoardPress, Ready};
 use faraday_port::event::{Input, Key};
 use faraday_present::FlowPress;
 
@@ -107,5 +107,17 @@ fn tab_reaches_a_chips_dots_and_enter_opens_its_menu() {
             Some(BoardPress::MenuClose | BoardPress::MenuVerb(_))
         )),
         "Enter on the dots opens the chip's menu"
+    );
+}
+
+/// Invariant: On the small panel Make a backup plan, pressed at the foot of the quick paper backup's card, opens the board at its top: the ready plans are drawn without scrolling, as a new plan opens it.
+/// Regression: The board opened at the quick card's scroll, past its ready plans, showing only its foot.
+/// Owner: app
+#[test]
+fn make_a_backup_plan_opens_the_board_at_its_top() {
+    let run = back_ups_plan_at((480, 640, 286));
+    assert!(
+        has(&run, &board(BoardPress::Plan(Ready::PaperOnly))),
+        "Paper only is drawn without scrolling"
     );
 }

@@ -72,6 +72,18 @@ pub enum Own {
     Board(BoardPress),
     /// The wallet's flow is past its lock, or no longer: paper and files stay as made.
     PastLock(bool),
+    /// The session's answer to the release of a key the plan keeps only on paper: nothing to
+    /// mark.
+    Released,
+    /// The wallet's backup flow is past its lock: what was marked done before its Lock and write,
+    /// as the flow carried it, stays done, and paper and files stay as made
+    /// (`docs/BACKUP-FLOW.md` §10.2, §15.8). Boxed: the marks are many lists.
+    MarksKept {
+        /// The wallet Back up was begun on.
+        wallet: WalletId,
+        /// The marks the flow carried.
+        marks: Box<crate::Returned>,
+    },
     /// Seed `seed` was split again into Seed XOR parts with these master fingerprints, in the
     /// order of the parts: they are the seed's set now, and its old set is kept where the plan
     /// can keep it.
@@ -91,6 +103,10 @@ pub enum Own {
         /// Each string with its share index.
         strings: Vec<(usize, SecretText)>,
     },
+    /// **I destroyed it** on a kept old Seed XOR part or SLIP-39 share: it leaves the plan.
+    OldDestroyed(crate::Old),
+    /// **Still kept** on a kept old Seed XOR part or SLIP-39 share: it stays, marked.
+    OldKept(crate::Old),
     /// Place `place`'s name is to be typed (a press on the name while a vault is open).
     Rename(usize),
     /// A message of the open place name's field: a key, a press on its box.
@@ -98,9 +114,13 @@ pub enum Own {
     NameField(faraday_text_field::Msg),
     /// String `j` of the open codex32 item is to be typed back.
     OpenString(usize),
-    /// A key of the codex32 keyboard on the open string.
+    /// A key of the codex32 keyboard on the open string, a set action's string or the new
+    /// identifier.
     #[withheld]
     StringKey(Key),
+    /// A press on the field the open string, a set action's string or the new identifier is typed
+    /// into, which a hardware key then types into.
+    StringField,
     /// What the camera read off the Codex32QR drawn of the open string.
     #[withheld]
     StringScanned(SecretText),
@@ -140,9 +160,14 @@ pub enum Own {
     SetN(i8),
     /// **Make share E** or **Make the new set**.
     SetMake,
-    /// The draw the new set waited for.
+    /// The draw Make the new set asked for: the new set's randomness, so withheld.
     #[withheld]
-    SetDrawn(faraday_crypto::Secret<Vec<u8>>),
+    SetDrawn {
+        /// The ask's ticket.
+        ticket: Ticket,
+        /// What came.
+        got: Result<Bytes, NoRandomness>,
+    },
     /// **Codex32 string** · **Codex32QR**: the string shown as a code to copy by hand, or back.
     Qr,
     /// A block (or, marked by rows, a row) of the Codex32QR marked.
@@ -192,6 +217,30 @@ pub enum Own {
     CopyKeepWords,
     /// **Which copy was this?** answered: the copy checked is the one at place `p`.
     CopyWhich(usize),
+    /// A press on the quick paper backup's own controls (`docs/BACKUP-FLOW.md` §19.2).
+    Quick(QuickPress),
+}
+
+/// The quick paper backup's own controls (`docs/BACKUP-FLOW.md` §19.2): its screens' buttons
+/// beside the seed, its row and its end card's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuickPress {
+    /// **Make a backup plan**, and the end card's **Change the plan**: the board opens on the
+    /// plan as it stands, and the wallet's backup is the board's from then on.
+    Plan,
+    /// **Krux code**: the seed's paper Krux code joins the plan at its one place, and its card
+    /// follows Check my copy.
+    Kef,
+    /// **Show the SeedQR**: the seed's SeedQR joins the plan beside its words, and shows.
+    SeedQr,
+    /// **Blank template**: its sheet opens.
+    Template,
+    /// The Blank template sheet's **Close**.
+    Close,
+    /// The end card's first receive address: its code.
+    Receive,
+    /// The end card's **Show wallet QR**: the wallet's code.
+    WalletQr,
 }
 
 /// What the open Krux code item takes (`crate::kef`).
@@ -259,6 +308,9 @@ pub enum From {
     Wallet,
     /// A vault's contents: Back goes to the vault.
     Vault,
+    /// Restore's **Back up this wallet**: Back goes to the wallet, and a wallet that takes it
+    /// opens on the quick paper backup (`docs/BACKUP-FLOW.md` §19.8).
+    Restore,
 }
 
 /// What the flow tells its parent.
@@ -270,6 +322,10 @@ pub enum Out {
     Leave(Ending),
     /// The checklist finished, and the backup was begun from here.
     Finished(From),
+    /// The quick paper backup's checklist is complete, at Check my copy's match or its Krux
+    /// code's check (`docs/BACKUP-FLOW.md` §19.7): the backup is done though its end card still
+    /// stands, so a creation it was begun from ends now and the idle lock comes back. Told once.
+    Complete(From),
     /// Ask for a scan.
     Scan(ScanFor),
     /// A press that would show a secret.
@@ -282,6 +338,14 @@ pub enum Out {
     /// Write to sticks' **Lock and write**: the checklist, for the wallet's backup flow, which
     /// asks the lock (boxed: the shape and the answers are large).
     LockAndWrite(Box<crate::Handover>),
+    /// Back up was begun on a wallet: the wallet's backup flow answers with the marks it carried
+    /// where it is past its lock (`Own::MarksKept`).
+    Begun {
+        /// The wallet.
+        wallet: WalletId,
+        /// The wallet's descriptor checksum, which the flow knows the wallet by.
+        checksum: faraday_text::Text,
+    },
 }
 
 impl core::convert::From<Ending> for Out {
@@ -301,6 +365,10 @@ pub enum Press {
     Open(Item),
     /// A press on the board (boxed: the largest press would otherwise size every page's model).
     Board(Box<BoardPress>),
+    /// I destroyed it, on a kept old part or share.
+    OldDestroyed(crate::Old),
+    /// Still kept, on a kept old part or share.
+    OldKept(crate::Old),
     /// Place `p`'s name is to be typed.
     Rename(usize),
     /// A press on the open name's box.
@@ -309,6 +377,11 @@ pub enum Press {
     NameKey(Typed),
     /// String `j` of the codex32 item is to be typed back.
     OpenString(usize),
+    /// A key typed into the open string's field, a set action's string's or the new
+    /// identifier's, from the route the runtime sends keys through (04 §12.6.7).
+    StringKey(Typed),
+    /// A press on that field.
+    StringField,
     /// Continue on the open string.
     StringNext,
     /// Skip the open string.
@@ -399,6 +472,8 @@ pub enum Press {
     CopyWhich(usize),
     /// Show the descriptor's row: the wallet's code.
     ShowDescriptor,
+    /// One of the quick paper backup's own controls.
+    Quick(QuickPress),
 }
 
 impl core::convert::From<Press> for Own {
@@ -408,10 +483,15 @@ impl core::convert::From<Press> for Own {
             Press::AddPassphrase => Own::AddPassphrase,
             Press::Open(n) => Own::Open(n),
             Press::Board(p) => Own::Board(*p),
+            Press::OldDestroyed(o) => Own::OldDestroyed(o),
+            Press::OldKept(o) => Own::OldKept(o),
             Press::Rename(p) => Own::Rename(p),
             Press::NameBox(p) => Own::NameField(faraday_text_field::Msg::from(p)),
             Press::NameKey(t) => Own::NameField(faraday_text_field::Msg::Key(t.key)),
             Press::OpenString(j) => Own::OpenString(j),
+            // A typed key can be a secret: it becomes the withheld message.
+            Press::StringKey(t) => Own::StringKey(t.key),
+            Press::StringField => Own::StringField,
             Press::StringNext => Own::StringNext,
             Press::StringSkip => Own::StringSkip,
             Press::StringList => Own::StringList,
@@ -459,6 +539,7 @@ impl core::convert::From<Press> for Own {
             Press::CopyKeepWords => Own::CopyKeepWords,
             Press::CopyWhich(p) => Own::CopyWhich(p),
             Press::ShowDescriptor => Own::ShowDescriptor,
+            Press::Quick(q) => Own::Quick(q),
         }
     }
 }
