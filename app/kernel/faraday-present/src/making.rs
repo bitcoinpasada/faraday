@@ -4,15 +4,17 @@
 
 use faraday_kernel::View;
 use faraday_key_making::Source;
-use faraday_key_making::{CARD_COUNTS, Note, Press, State, WAYS, Way, WordWork, Working};
+use faraday_key_making::{
+    CARD_COUNTS, Caution, Counts, Note, Press, State, WAYS, Way, WordWork, Working,
+};
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::dice_work::{
     DiceBit, DiceCell, DiceCountModel, DiceRow, DiceRowsModel, DiceStripModel, DiceWord,
 };
 use faraday_organisms::word_list::WordListModel;
 use faraday_organisms::{
-    ButtonModel, ChoiceModel, FieldModel, KeyFn, Offered, OptionRow, SegmentedRowModel, Segments,
-    Shown, Style,
+    ButtonModel, CautionModel, CautionSize, ChoiceModel, FieldModel, KeyFn, Offered, OptionRow,
+    SegmentedRowModel, Segments, Shown, Style,
 };
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -110,8 +112,21 @@ pub fn ways<'s, A>(
     s: &'static Strings,
     to: impl Fn(Press) -> A,
 ) -> Vec<Block<'s, A>> {
+    ways_where(making, s, true, to)
+}
+
+/// [`ways`], taking no press where `taken` is false: the mode makes no key this way (Practice, for
+/// SLIP-39 shares) and the step's Continue says why. A key made as shares lists only the ways it
+/// takes.
+pub fn ways_where<'s, A>(
+    making: &State,
+    s: &'static Strings,
+    taken: bool,
+    to: impl Fn(Press) -> A,
+) -> Vec<Block<'s, A>> {
     let rows = WAYS
         .iter()
+        .filter(|way| way.offered(making.shares()))
         .map(|&way| OptionRow {
             name: Shown::made(way_name(s, way)),
             line: Shown::plain(""),
@@ -123,7 +138,7 @@ pub fn ways<'s, A>(
     let mut blocks = vec![Block::Choose(ChoiceModel {
         rows,
         more: None,
-        enabled: !making.locked(),
+        enabled: taken && !making.locked(),
     })];
     if making.way() == Way::Mix {
         let rows = making
@@ -140,7 +155,7 @@ pub fn ways<'s, A>(
         blocks.push(Block::Choose(ChoiceModel {
             rows,
             more: None,
-            enabled: !making.locked() && !making.mix_begun(),
+            enabled: taken && !making.locked() && !making.mix_begun(),
         }));
         if let Some(note) = making.mix_refusal() {
             blocks.push(Block::Refused(Shown::made(note_line(s, note))));
@@ -162,6 +177,9 @@ pub struct PadAt<'v, A> {
     /// the key: the making lends no working, so neither the strip nor Words so far is drawn. Set
     /// by `on` from the view, so no host can leave it out.
     pub free: Option<faraday_kernel::NoStick<'v>>,
+    /// The randomness check stands on the pad (New key's Entries card): the cautions as the entries
+    /// come in and, for words, the counts once the last is in.
+    pub check: bool,
 }
 
 impl<'v, A> PadAt<'v, A> {
@@ -173,6 +191,16 @@ impl<'v, A> PadAt<'v, A> {
             keys,
             hidden: view.facts.hiding,
             free: view.facts.no_stick(),
+            check: false,
+        }
+    }
+
+    /// The pad with the randomness check on it.
+    #[must_use]
+    pub fn checked(self) -> Self {
+        PadAt {
+            check: true,
+            ..self
         }
     }
 }
@@ -589,14 +617,214 @@ pub fn pad_with<'s, A: 'static>(
             blocks.push(rows(w, s, offered));
         }
     }
+    let mut edits = vec![
+        button(s.keygen_undo, Style::Text, Press::Undo),
+        button(s.keygen_clear, Style::Text, Press::Clear),
+    ];
+    if let Some(free) = at.free.filter(|_| at.check && !at.hidden) {
+        let cautions = making.cautions();
+        if making.checks() {
+            blocks.push(Block::Heading(Shown::plain(s.keygen_randomness_check)));
+            blocks.extend(counts(making, s, free));
+            if cautions.is_empty() {
+                blocks.push(Block::Good(CautionModel {
+                    text: Shown::plain(s.keygen_fair_no_cautions),
+                    size: CautionSize::Body,
+                }));
+            } else {
+                // A caution refuses nothing: starting over stands beside Undo and Clear.
+                edits.push(button(again_label(s, making), Style::Text, Press::Again));
+            }
+        }
+        blocks.extend(caution_lines(s, &cautions));
+    }
     if let Some(note) = making.note() {
         blocks.push(Block::Refused(Shown::made(note_line(s, note))));
     }
-    blocks.push(Block::Buttons(vec![
-        button(s.keygen_undo, Style::Text, Press::Undo),
-        button(s.keygen_clear, Style::Text, Press::Clear),
-    ]));
+    blocks.push(Block::Buttons(edits));
     blocks
+}
+
+/// SLIP-39's Check card: the counts of the entries, their cautions and the source's word for
+/// starting over. With a stick in, and while a hide of real risk stands, the counts are not drawn:
+/// they are the key's own entries, counted.
+pub fn check_card<'s, A>(
+    making: &State,
+    s: &'static Strings,
+    offered: &dyn Fn(Press) -> Offered<A>,
+    view: &View<'_>,
+) -> Vec<Block<'s, A>> {
+    let Some(free) = lent(view) else {
+        return Vec::new();
+    };
+    let mut blocks = counts(making, s, free);
+    blocks.extend(caution_lines(s, &making.cautions()));
+    blocks.push(Block::Buttons(vec![ButtonModel::new(
+        Shown::plain(again_label(s, making)),
+        Style::Text,
+        offered(Press::Again),
+    )]));
+    blocks
+}
+
+/// The proof that the entries may be drawn: no stick is in and no hide of real risk stands.
+fn lent<'v>(view: &View<'v>) -> Option<faraday_kernel::NoStick<'v>> {
+    view.facts.no_stick().filter(|_| !view.facts.hiding)
+}
+
+/// The source's word for starting the entries over.
+fn again_label(s: &'static Strings, making: &State) -> &'static str {
+    match making.source() {
+        Source::Cards => s.create_sanity_again_draw,
+        Source::Camera => s.create_sanity_again_take,
+        Source::Device => s.keygen_start_again,
+        _ => s.create_sanity_again,
+    }
+}
+
+/// Each caution as a line.
+fn caution_lines<'s, A>(s: &'static Strings, cautions: &[Caution]) -> Vec<Block<'s, A>> {
+    cautions
+        .iter()
+        .map(|c| {
+            Block::Caution(CautionModel {
+                text: Shown::plain(match c {
+                    Caution::LongRun => s.keygen_caution_long_run,
+                    Caution::Skewed => s.keygen_far_from_even,
+                    Caution::Sequential => s.keygen_a_long_run_counting,
+                    Caution::InOrder => s.keygen_cards_in_deck_order,
+                }),
+                size: CautionSize::Body,
+            })
+        })
+        .collect()
+}
+
+/// The counts of the entries, a row each (`main`'s `check_rows`).
+fn counts<'s, A>(
+    making: &State,
+    s: &'static Strings,
+    free: faraday_kernel::NoStick<'_>,
+) -> Vec<Block<'s, A>> {
+    let row = |label: &'static str, value: Text| Block::Fact {
+        label: Shown::plain(label),
+        value: Shown::made(value),
+        mono: true,
+    };
+    let num = |n: u64| Text::of(&Text::num(n));
+    match making.counted(free) {
+        Counts::Rolls {
+            rolls,
+            faces,
+            chi_square,
+            run: (longest, face),
+        } => {
+            let each: Vec<Text> = (1u64..)
+                .zip(faces)
+                .map(|(face, n)| Text::joined(&[num(face), num(u64::from(n))], ":"))
+                .collect();
+            let mut rows = vec![
+                row(s.keygen_rolls, num(rolls as u64)),
+                row(s.keygen_faces, Text::joined(&each, "  ")),
+            ];
+            if let Some((chi, high)) = chi_square {
+                let judged = if high {
+                    s.create_stat_high
+                } else {
+                    s.create_stat_normal
+                };
+                let value = Text::joined(
+                    &[
+                        Text::formatted(format_args!("{chi:.1}")),
+                        Text::fill(judged, &[&Text::num(rolls as u64)]),
+                    ],
+                    " \u{00b7} ",
+                );
+                rows.push(if high {
+                    Block::Warned {
+                        label: Shown::plain(s.create_chi_square),
+                        value: Shown::made(value),
+                    }
+                } else {
+                    row(s.create_chi_square, value)
+                });
+            }
+            let named = match face {
+                1 => s.create_face_1,
+                2 => s.create_face_2,
+                3 => s.create_face_3,
+                4 => s.create_face_4,
+                5 => s.create_face_5,
+                _ => s.create_face_6,
+            };
+            rows.push(row(
+                s.create_longest_run,
+                Text::fill(
+                    s.create_run_face,
+                    &[&num(u64::from(longest)), &Text::of(named)],
+                ),
+            ));
+            rows
+        }
+        Counts::Flips {
+            heads,
+            tails,
+            run: (longest, of_heads),
+        } => {
+            let side = if of_heads {
+                s.create_heads
+            } else {
+                s.create_tails
+            };
+            vec![
+                row(s.create_heads, num(u64::from(heads))),
+                row(s.create_tails, num(u64::from(tails))),
+                row(
+                    s.create_longest_run,
+                    Text::fill(
+                        s.create_run_face,
+                        &[&num(u64::from(longest)), &Text::lowercase(side)],
+                    ),
+                ),
+            ]
+        }
+        Counts::Cards { cards, suits } => {
+            let each: Vec<Text> = suits
+                .iter()
+                .map(|(suit, n)| Text::formatted(format_args!("{suit} {n}")))
+                .collect();
+            vec![
+                row(s.create_cards_row, num(cards as u64)),
+                row(s.keygen_suits, Text::joined(&each, "   ")),
+            ]
+        }
+        Counts::Digits(n) => vec![row(s.keygen_digits, num(n as u64))],
+        Counts::Mixed(sources) => (1u64..)
+            .zip(sources)
+            .map(|(n, (source, start))| Block::Fact {
+                label: Shown::made(Text::joined(&[num(n), member_name(s, source)], ". ")),
+                value: Shown::made(Text::fill(
+                    s.keygen_sha_256,
+                    &[&Text::formatted(format_args!(
+                        "{:016x}",
+                        u64::from_be_bytes(start)
+                    ))],
+                )),
+                mono: true,
+            })
+            .collect(),
+        Counts::Device => vec![
+            row(s.create_device_row, Text::of(s.create_device_os)),
+            Block::Warned {
+                label: Shown::plain(s.create_trust_row),
+                value: Shown::plain(s.create_trust_device),
+            },
+            Block::Warned {
+                label: Shown::plain(s.keygen_result),
+                value: Shown::plain(s.create_device_result),
+            },
+        ],
+    }
 }
 
 /// The words of a key made from entries on the screen, with no eye: each word's place over the
@@ -644,10 +872,7 @@ pub fn sheet<'s, A: 'static>(
     offered: &dyn Fn(Press) -> Offered<A>,
     view: &View<'_>,
 ) -> Option<MakingSheet<'s, A>> {
-    let free = view.facts.no_stick()?;
-    if view.facts.hiding {
-        return None;
-    }
+    let free = lent(view)?;
     let small = crate::help::small_panel(view);
     if let Some(body) = word_list(making, free) {
         return Some(MakingSheet {

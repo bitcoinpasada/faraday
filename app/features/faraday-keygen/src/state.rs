@@ -2,7 +2,7 @@ use faraday_kernel::reveal::Reveal;
 use faraday_kernel::{AtLock, Flow, KeyId, Public};
 
 use crate::start::Start;
-use crate::steps::Step;
+use crate::steps::{MADE, SHARES, Step};
 use crate::why::Why;
 
 /// What the person has moved past, besides what the making itself says.
@@ -10,6 +10,7 @@ use crate::why::Why;
 pub(crate) struct Passed {
     pub(crate) length: bool,
     pub(crate) source: bool,
+    pub(crate) check: bool,
     pub(crate) words: bool,
 }
 
@@ -98,8 +99,8 @@ impl KeyGen {
     }
 
     /// The Start card's choices this flow offers: making words and making codex32 shares (its
-    /// cards are `codex-shares`', which the parent opens on `Out::Codex32`); SLIP-39 making is
-    /// open work, and the ways of adding a key already held only where `held_offered`.
+    /// cards are `codex-shares`', which the parent opens on `Out::Codex32`); making SLIP-39
+    /// shares on a flow of its own, never for a wallet's slot; and the ways of adding a key already held only where `held_offered`.
     pub fn starts(&self) -> Vec<Start> {
         use faraday_forms::Form;
         let mut starts = Vec::with_capacity(2 * Form::ALL.len() + 1);
@@ -110,7 +111,7 @@ impl KeyGen {
                 .into_iter()
                 .filter(|f| match f {
                     Form::Codex32 => true,
-                    Form::Words => !self.codex32_slot,
+                    Form::Words | Form::Slip39 => !self.codex32_slot,
                     _ => false,
                 })
                 .map(Start::Make),
@@ -121,6 +122,21 @@ impl KeyGen {
         }
         starts.sort_by_key(|s| s.rank());
         starts
+    }
+
+    /// The cards of the key being made, in order.
+    pub(crate) fn order(&self) -> &'static [Step] {
+        if self.making.shares() { &SHARES } else { &MADE }
+    }
+
+    /// The step that adds the key, past which Back does not go once it is added: Lock in's, or
+    /// the quiz's for SLIP-39 shares.
+    pub(crate) fn adds_at(&self) -> Step {
+        if self.making.shares() {
+            Step::Quiz
+        } else {
+            Step::Key
+        }
     }
 
     /// The key is made for Make a new wallet's single key backed up as codex32 shares.

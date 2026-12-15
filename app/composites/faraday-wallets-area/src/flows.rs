@@ -23,6 +23,17 @@ impl State {
         self.backup_flow.inner().on_tools()
     }
 
+    /// The backup of the key of `kind` known by `subject`, where a backup flow here made it
+    /// (a key's page says how far it is written, `docs/BACKUP-FLOW.md` §8).
+    #[must_use]
+    pub fn key_backup(
+        &self,
+        kind: faraday_backup_flow::Kind,
+        subject: &[u8],
+    ) -> Option<faraday_backup_flow::KeyBackup> {
+        self.backup_flow.inner().key_backup(kind, subject)
+    }
+
     /// The flows in progress here, by tab.
     #[must_use]
     pub fn in_progress(&self) -> InProgress {

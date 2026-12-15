@@ -13,7 +13,7 @@ use crate::make::{self, MakeRefusal};
 use crate::msg::Part;
 use crate::release::{self, judge};
 use crate::said::Said;
-use crate::state::{Collect, Got, Making, Page, Put, Stage, State, Subject, Then};
+use crate::state::{Backup, Collect, Got, Making, Page, Put, Stage, State, Subject, Then};
 use crate::{JOB_MAKE, Msg, Out, Press, SecureBoot};
 
 /// Why a message is refused before `update` sees it.
@@ -41,13 +41,17 @@ impl Feature for SecureBoot {
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Fx {
         match msg {
             Msg::Press(p) => press(state, p, cx),
-            Msg::Open(subject, waits) => open(state, subject, waits, &cx.view),
-            Msg::Waits(waits) => {
-                state.waits = waits;
-                Effects::none()
-            }
+            Msg::Open(subject, backup) => open(state, subject, backup, &cx.view),
             Msg::Close => {
                 state.close();
+                Effects::none()
+            }
+            Msg::Away => {
+                state.away = state.subject.is_some();
+                Effects::none()
+            }
+            Msg::Again => {
+                state.away = false;
                 Effects::none()
             }
             Msg::Make { by, owner } => make_keys(state, by, owner, &cx.view),
@@ -127,8 +131,9 @@ impl Feature for SecureBoot {
             Msg::Make { .. }
             | Msg::Press(_)
             | Msg::Open(..)
-            | Msg::Waits(_)
             | Msg::Close
+            | Msg::Away
+            | Msg::Again
             | Msg::Drew(..)
             | Msg::Taken(..)
             | Msg::Made(..)
@@ -159,7 +164,7 @@ fn refresh(state: &mut State, view: &View<'_>) {
     }
 }
 
-fn open(state: &mut State, subject: Subject, waits: bool, view: &View<'_>) -> Fx {
+fn open(state: &mut State, subject: Subject, backup: Option<Backup>, view: &View<'_>) -> Fx {
     let read = place(view, &subject)
         .and_then(|i| view.vaults.open().records(subject.vault).get(i))
         .and_then(shown);
@@ -169,7 +174,7 @@ fn open(state: &mut State, subject: Subject, waits: bool, view: &View<'_>) -> Fx
     state.close();
     state.subject = Some(subject);
     state.shown = Some(read);
-    state.waits = waits;
+    state.backup = backup;
     Effects::none()
 }
 
@@ -225,17 +230,18 @@ fn press(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
             state.close();
             Effects::none()
         }
-        Press::BackUp => Effects::none().out(Out::BackUp),
+        Press::BackUp => back_up(state),
+        Press::Randomness => Effects::none().out(Out::Randomness),
         Press::Enrol => enrol(state, view),
         Press::Pick(file) => {
-            if state.waits {
-                return Effects::none().out(Out::BackUp);
+            if state.waits() {
+                return back_up(state);
             }
             collect(state, view, file, Then::Pick)
         }
         Press::Sign => {
-            if state.waits {
-                return Effects::none().out(Out::BackUp);
+            if state.waits() {
+                return back_up(state);
             }
             match state.picked.as_ref().map(|(file, _)| *file) {
                 Some(file) => collect(state, view, file, Then::Sign),
@@ -246,11 +252,18 @@ fn press(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
     }
 }
 
+/// The keys wait for their backup: the sheet goes down and the backup flow opens where it stands
+/// (`main`'s `flow_resume_selected`, which leaves the record's page).
+fn back_up(state: &mut State) -> Fx {
+    state.close();
+    Effects::none().out(Out::BackUp)
+}
+
 /// The enrolment files: the backup first when the key waits, Set the time when the time is not
 /// asked, nothing without the record, the clock's words without a clock, then the draw.
 fn enrol(state: &mut State, view: &View<'_>) -> Fx {
-    if state.waits {
-        return Effects::none().out(Out::BackUp);
+    if state.waits() {
+        return back_up(state);
     }
     if view.clock.checked().is_none() {
         return Effects::none().out(Out::SetTime);
@@ -273,7 +286,7 @@ fn draw(ticket: u32, what: &'static str, n: usize) -> Fx {
 }
 
 /// Makes the keys for the backup flow: the time asked first, the clock, then the draw.
-fn make_keys(state: &mut State, by: u32, owner: Text, view: &View<'_>) -> Fx {
+fn make_keys(state: &mut State, by: faraday_kernel::Ticket, owner: Text, view: &View<'_>) -> Fx {
     if view.clock.checked().is_none() {
         return Effects::none()
             .out(Out::SetTime)
@@ -452,8 +465,8 @@ fn sign(
     cx: &Ctx<'_>,
 ) -> Fx {
     let view = &cx.view;
-    if state.waits {
-        return Effects::none().out(Out::BackUp);
+    if state.waits() {
+        return back_up(state);
     }
     let Some(seed) = drew.ok().and_then(|b| make::seed(b.expose(), 0)) else {
         return Effects::none().note(Said::NoRandomness);

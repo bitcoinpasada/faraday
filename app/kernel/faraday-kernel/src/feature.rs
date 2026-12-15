@@ -320,8 +320,22 @@ pub enum Top {
     /// and what is asked. The runtime gives each message of `Root::vault_file` in turn, the app's
     /// page and the vault owner's ask; with none, the ask is dropped.
     VaultFile(crate::FileId, UnlockName, VaultAsk),
+    /// A Secure Boot record of an open vault was chosen and its page opened: the open vault and
+    /// the record's owner GUID. The runtime gives `Root::secure_boot`'s message to the app, whose
+    /// keys area holds the Secure Boot keys sheet; with no such message no sheet opens.
+    SecureBoot(SecureBootRecord),
     /// The Starter only: build the lock scope, after `PrepareDemoSticks` answers `Ok`.
     Open,
+}
+
+/// A Secure Boot record of an open vault, as `Top::SecureBoot` names it: the vault and the
+/// record's owner GUID, which names the record whatever place it is at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecureBootRecord {
+    /// The open vault that holds the record.
+    pub vault: faraday_keys::vault::VaultId,
+    /// The owner GUID.
+    pub owner: [u8; 16],
 }
 
 /// `seal: false` is "lock without saving".

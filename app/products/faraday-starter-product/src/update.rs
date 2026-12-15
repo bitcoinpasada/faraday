@@ -89,6 +89,11 @@ impl Feature for Outside {
                     Effects::none()
                 }
             }
+            // Over the make flow the forward button opens again the step Back left; elsewhere it
+            // is the frame's way forward.
+            Msg::Forward if matches!(state.frame.nav().shown(), Page::Make(_)) => {
+                Self::update(state, Msg::Starter(faraday_starter::Msg::Forward), cx)
+            }
             Msg::Forward => {
                 state.frame.nav_mut().forward();
                 Effects::none()

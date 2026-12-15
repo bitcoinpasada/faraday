@@ -103,8 +103,7 @@ impl Feature for Randomness {
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         match msg {
             Msg::Press(Press::Source(OwnSource::Camera))
-                if state.offers.no_camera
-                    || (view.facts.cameras.is_empty() && !state.page.wants_camera()) =>
+                if view.facts.cameras.is_empty() && !state.page.wants_camera() =>
             {
                 Some(Refusal::NoCamera)
             }

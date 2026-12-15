@@ -3,11 +3,11 @@ use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, KeyId, Loss, Notice, Onward,
     Public, StepFlow, Steps, View,
 };
-use faraday_key_making::{COUNTS, Finished, LockRefusal, Press as Making, QuizState};
+use faraday_key_making::{Finished, LockRefusal, Press as Making, QuizState};
 
 use crate::start::Start;
 use crate::state::Shows;
-use crate::steps::{Answer, MADE, Step};
+use crate::steps::{Answer, Step};
 use crate::why::Why;
 use crate::{KeyGen, Out, Own, Press};
 
@@ -19,7 +19,7 @@ const ENTRIES: Loss = Loss::new("keygen.entries", |s| s.flow_loss_keygen_entries
 pub enum Refusal {
     /// Next on Start before a choice is made.
     NoStart,
-    /// A choice on Start that this flow does not offer (SLIP-39 making is open work).
+    /// A choice on Start that this flow does not offer.
     NotOffered,
     /// Next on Length before a count is chosen.
     NoLength,
@@ -37,13 +37,22 @@ pub enum Refusal {
     /// Next on Randomness with the mix chosen and what it needs missing: two sources or more,
     /// dice or this device among them.
     Mix(faraday_key_making::Note),
-}
-
-fn position(s: Step) -> usize {
-    MADE.iter().position(|m| *m == s).unwrap_or(0)
+    /// Practice deals no SLIP-39 shares: no sample stands in for a set (MODES §7).
+    Practice,
 }
 
 impl KeyGen {
+    /// A step's place among the cards of the key being made.
+    fn position(&self, s: Step) -> usize {
+        self.order().iter().position(|m| *m == s).unwrap_or(0)
+    }
+
+    /// SLIP-39 shares in Practice: their sources and their deal are refused (`main`'s
+    /// `demo_refuses`).
+    pub(crate) fn no_shares(&self, view: &View<'_>) -> bool {
+        self.making.shares() && view.mode.practice
+    }
+
     /// Whether the step's answer stands.
     fn answered(&self, s: Step) -> bool {
         match s {
@@ -51,6 +60,7 @@ impl KeyGen {
             Step::Length => self.passed.length,
             Step::Source => self.passed.source && self.making.mix_refusal().is_none(),
             Step::Enter => self.making.made(),
+            Step::Check => self.passed.check && self.making.made(),
             Step::Key => self.making.locked(),
             Step::Words => self.passed.words,
             Step::Quiz => self.making.backed_up(),
@@ -62,7 +72,12 @@ impl KeyGen {
     /// Moves on from Start with the choice made.
     fn start_next(&mut self, start: Start) -> FlowFx<KeyGen> {
         match start {
-            Start::Make(faraday_forms::Form::Words) => {
+            Start::Make(form @ (faraday_forms::Form::Words | faraday_forms::Form::Slip39)) => {
+                let shares = form == faraday_forms::Form::Slip39;
+                if self.making.shares() != shares {
+                    self.making.set_shares(shares);
+                    self.passed = crate::state::Passed::default();
+                }
                 self.at = Step::Length;
                 FlowFx::<KeyGen>::none()
             }
@@ -109,6 +124,22 @@ impl KeyGen {
         }
     }
 
+    /// The shares read back, or the quiz skipped: adds the key they are of.
+    fn add_shares(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<KeyGen>, Refusal> {
+        if self.adding || self.making.locked() {
+            return Ok(FlowFx::<KeyGen>::none());
+        }
+        if let Some(why) = faraday_key_making::lock_refusal(&self.making, &cx.view) {
+            return Err(Refusal::Lock(why));
+        }
+        let Some(add) = faraday_key_making::add_key(&self.making) else {
+            return Ok(FlowFx::<KeyGen>::none());
+        };
+        self.adding = true;
+        self.failed = None;
+        Ok(FlowFx::<KeyGen>::none().change(add, false, |_, done| FlowMsg::Own(Own::Added(done))))
+    }
+
     /// What the reveal opens on this step: the words made, on Key and Words, where they stand
     /// behind the eye (`words_behind_eye`: the generator's). The working on Entries has no eye,
     /// and nor have the words of a key made from entries on the screen: its rolls are drawn.
@@ -121,12 +152,22 @@ impl KeyGen {
         }
     }
 
+    /// The step the entries lead to: the words, or for shares the check of the entries.
+    fn after_entries(&self) -> Step {
+        if self.making.shares() {
+            Step::Check
+        } else {
+            Step::Key
+        }
+    }
+
     /// A message of the making, on the step that takes it.
     fn making_msg(&mut self, msg: faraday_key_making::Msg, cx: &Ctx<'_>) -> FlowFx<KeyGen> {
         use faraday_key_making::Msg as M;
         let takes = match &msg {
             M::Press(p) => match p {
-                Making::Words(_) => self.at == Step::Length,
+                Making::Words(_) | Making::Needed(_) | Making::Dealt(_) => self.at == Step::Length,
+                Making::Share(_) => self.at == Step::Words,
                 Making::Way(_) | Making::Member(_) => self.at == Step::Source,
                 Making::Roll(_)
                 | Making::Flip(_)
@@ -141,6 +182,8 @@ impl KeyGen {
                 | Making::WordsPage(_)
                 | Making::Guide
                 | Making::Draw => self.at == Step::Enter,
+                // Roll again, beside the cautions.
+                Making::Again => matches!(self.at, Step::Enter | Step::Check),
                 // A word of the key opens in the list at once: the working has no eye.
                 Making::List(Some(_)) => self.at == Step::Enter,
                 Making::List(None) => true,
@@ -154,7 +197,8 @@ impl KeyGen {
             M::Typed(_) => self.at == Step::Enter,
             M::Pass(_) => self.at == Step::Key,
             M::Drawn(_) => self.at == Step::Enter,
-            M::QuizSeed(_) => true,
+            // Back may have left the step that asked.
+            M::Split(_) | M::QuizSeed(_) => true,
         };
         if !takes {
             return FlowFx::<KeyGen>::none();
@@ -180,17 +224,32 @@ impl KeyGen {
             let key = self.guide_part(self.at).unwrap_or("keygen");
             return FlowFx::<KeyGen>::none().out(Out::Guide(key));
         }
+        // Another share opens hidden (F104), and so do the words of a key whose shape changed.
+        if let M::Press(Making::Share(_)) = &msg {
+            self.reveal.hide();
+        }
+        let shape = (self.making.words(), self.making.split());
         let before = self.making.words();
         let words = match &msg {
-            M::Press(Making::Words(n)) if COUNTS.contains(n) => Some(*n),
+            // A share's length is one value among three: Continue takes them (F103).
+            M::Press(Making::Words(n))
+                if !self.making.shares() && self.making.counts().contains(n) =>
+            {
+                Some(*n)
+            }
             _ => None,
         };
         let seeding = matches!(&msg, M::QuizSeed(_));
         let finishing = matches!(&msg, M::Press(Making::Finish));
+        let split = matches!(&msg, M::Split(_));
+        let again = matches!(&msg, M::Press(Making::Again));
         let source =
             matches!(&msg, M::Press(Making::Way(i)) if faraday_key_making::Way::at(*i).is_some());
         let fx = faraday_key_making::update(&mut self.making, msg, cx)
             .lift(|m| FlowMsg::Own(Own::Making(m)), |never| match never {});
+        if self.making.shares() && shape != (self.making.words(), self.making.split()) {
+            self.passed = crate::state::Passed::default();
+        }
         if let Some(n) = words {
             // A press on a count moves on, the one already chosen too (F103); a different count
             // starts the later answers over and keeps Source.
@@ -217,8 +276,12 @@ impl KeyGen {
             self.passed.source = true;
             self.at = Step::Enter;
         }
-        if finishing && self.making.made() {
-            self.at = Step::Key;
+        if again {
+            self.passed.check = false;
+            self.at = Step::Enter;
+        }
+        if (finishing || split) && self.making.made() && self.at == Step::Enter {
+            self.at = self.after_entries();
         }
         fx
     }
@@ -234,7 +297,7 @@ impl StepFlow for KeyGen {
 
     fn steps(&self) -> Steps<Step> {
         Steps {
-            list: MADE.to_vec(),
+            list: self.order().to_vec(),
             known: true,
         }
     }
@@ -259,6 +322,7 @@ impl StepFlow for KeyGen {
                 | Way::Coins => "keygen.dice",
                 _ => "keygen.enter",
             },
+            Step::Check => "keygen.check",
             Step::Key => "keygen.key",
             Step::Words => "keygen.words",
             Step::Quiz | Step::Made => "keygen.quiz",
@@ -271,14 +335,26 @@ impl StepFlow for KeyGen {
         }
         Some(match s {
             Step::Start => Answer::Start(self.start?.index()),
-            Step::Length => Answer::Length(u8::try_from(self.making.words()).unwrap_or(24)),
+            Step::Length => {
+                let words = u8::try_from(self.making.words()).unwrap_or(24);
+                match self.making.split() {
+                    Some((needed, dealt)) => Answer::Split(needed, dealt, words),
+                    None => Answer::Length(words),
+                }
+            }
             Step::Source => Answer::Source(self.making.way().index()),
             Step::Enter => {
                 let (have, need) = self.making.progress();
                 Answer::Entered { have, need }
             }
+            Step::Check => {
+                Answer::Cautions(u8::try_from(self.making.cautions().len()).unwrap_or(u8::MAX))
+            }
             Step::Key => Answer::Key,
-            Step::Words => Answer::Words,
+            Step::Words => match self.making.share_at() {
+                Some((_, n)) => Answer::Shares(u8::try_from(n).unwrap_or(u8::MAX)),
+                None => Answer::Words,
+            },
             Step::Quiz => Answer::Quiz {
                 skipped: self.making.skipped(),
             },
@@ -288,11 +364,11 @@ impl StepFlow for KeyGen {
 
     /// After Lock in Back may open the step after Key and never one before.
     fn back_stop(&self) -> Option<Step> {
-        self.making.locked().then_some(Step::Key)
+        self.making.locked().then_some(self.adds_at())
     }
 
     fn running(&self) -> bool {
-        self.adding || self.making.device_asked()
+        self.adding || self.making.device_asked() || self.making.split_asked()
     }
 
     fn begun(&self) -> bool {
@@ -311,12 +387,22 @@ impl StepFlow for KeyGen {
         (KeyGen::new(false), FlowFx::<KeyGen>::none())
     }
 
-    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
         let making = &self.making;
         match self.at {
+            Step::Source | Step::Enter if self.no_shares(view) => {
+                Onward::Refused(Refusal::Practice)
+            }
+            // The shares' length is three values: Continue takes them (F103).
+            Step::Length if making.shares() => Onward::Ready,
+            Step::Check => Onward::Ready,
             // The foot button appears with the last entry (FLOWS: Make a new key, Enter).
+            // Nothing is pressed while the split's bytes, or a quiz's order's, are awaited.
+            Step::Enter if making.split_asked() => Onward::Hidden,
+            Step::Quiz if making.order_asked() => Onward::Hidden,
             Step::Enter if making.made() || making.ready() => Onward::Ready,
             Step::Enter => Onward::Hidden,
+            // A share's card goes on to the next share, the last one's to the quiz.
             Step::Words => Onward::Ready,
             // The mix has no press of its own that moves on: Next does, once it is enough.
             Step::Source => match making.mix_refusal() {
@@ -327,6 +413,7 @@ impl StepFlow for KeyGen {
             // Done stands once the quiz is skipped or passed; before it the same button answers
             // the word asked, and Ask again stands where the answer was wrong.
             Step::Quiz => match making.quiz_stands() {
+                // Passed, and a share's passed whose next quiz waits for its order's bytes.
                 Some((state, _)) if making.skipped() || state == QuizState::Passed => Onward::Ready,
                 Some((QuizState::Wrong, _)) => Onward::Hidden,
                 Some((_, true)) => Onward::Ready,
@@ -342,6 +429,9 @@ impl StepFlow for KeyGen {
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<KeyGen>, Refusal> {
         // Words so far's page is Entries' own: a move off the step closes it.
         self.making.set_words_page(false);
+        if matches!(self.at, Step::Source | Step::Enter) && self.no_shares(&cx.view) {
+            return Err(Refusal::Practice);
+        }
         match self.at {
             Step::Start => {
                 let start = self.start.ok_or(Refusal::NoStart)?;
@@ -351,7 +441,14 @@ impl StepFlow for KeyGen {
                 Ok(self.start_next(start))
             }
             // Only a press on a count moves on from Length (`main`'s Next did nothing here).
-            Step::Length => Ok(FlowFx::<KeyGen>::none()),
+            // The shares' Continue takes the length and the split.
+            Step::Length => {
+                if self.making.shares() {
+                    self.passed.length = true;
+                    self.at = Step::Source;
+                }
+                Ok(FlowFx::<KeyGen>::none())
+            }
             Step::Source => {
                 if let Some(note) = self.making.mix_refusal() {
                     return Err(Refusal::Mix(note));
@@ -365,12 +462,22 @@ impl StepFlow for KeyGen {
                     // A mix's source is taken and the next is entered here; with a stick in
                     // nothing is made and the step stays.
                     Finished::Next | Finished::Stick => {}
-                    Finished::Made => self.at = Step::Key,
+                    Finished::Made => self.at = self.after_entries(),
+                    // The split's bytes are asked for; the shares dealt with them move on.
+                    Finished::Deal => {
+                        return Ok(faraday_key_making::deal(&mut self.making)
+                            .lift(|m| FlowMsg::Own(Own::Making(m)), |never| match never {}));
+                    }
                     Finished::Short => {
                         let (have, need) = self.making.progress();
                         return Err(Refusal::EntriesShort { have, need });
                     }
                 }
+                Ok(FlowFx::<KeyGen>::none())
+            }
+            Step::Check => {
+                self.passed.check = true;
+                self.at = Step::Words;
                 Ok(FlowFx::<KeyGen>::none())
             }
             Step::Key if self.making.locked() => {
@@ -384,16 +491,28 @@ impl StepFlow for KeyGen {
                 Ok(self.lock_in(cx))
             }
             Step::Words => {
+                if self.making.share_at().is_some_and(|(at, of)| at + 1 < of) {
+                    return Ok(
+                        self.making_msg(faraday_key_making::Msg::Press(Making::Share(1)), cx)
+                    );
+                }
                 self.passed.words = true;
                 self.at = Step::Quiz;
                 // The quiz begins once, with the order the session's randomness gives.
                 if self.making.quiz_stands().is_some() {
                     return Ok(FlowFx::<KeyGen>::none());
                 }
-                Ok(faraday_key_making::quiz_seed()
+                // The words go behind their eye while the quiz asks them.
+                self.reveal.hide();
+                Ok(faraday_key_making::ask_order(&mut self.making)
                     .lift(|m| FlowMsg::Own(Own::Making(m)), |never| match never {}))
             }
             Step::Quiz => {
+                // A share is passed and the next one's order had no bytes: they are asked again.
+                if self.making.next_share_waits() && !self.making.skipped() {
+                    return Ok(faraday_key_making::ask_order(&mut self.making)
+                        .lift(|m| FlowMsg::Own(Own::Making(m)), |never| match never {}));
+                }
                 if !self.making.backed_up() {
                     // Not yet done: Continue answers the word asked.
                     let picked = self.making.quiz_stands().is_some_and(|(_, picked)| picked);
@@ -401,6 +520,9 @@ impl StepFlow for KeyGen {
                         return Err(Refusal::QuizOpen);
                     }
                     return Ok(self.making_msg(faraday_key_making::Msg::Press(Making::Answer), cx));
+                }
+                if self.making.shares() && !self.making.locked() {
+                    return self.add_shares(cx);
                 }
                 // The quiz is done: the result card shows what was made.
                 self.at = Step::Made;
@@ -417,10 +539,14 @@ impl StepFlow for KeyGen {
 
     fn back(&mut self) -> Back {
         self.making.set_words_page(false);
-        match position(self.at) {
-            0 => Back::Leave,
-            n => {
-                self.at = MADE[n - 1];
+        match self
+            .position(self.at)
+            .checked_sub(1)
+            .and_then(|n| self.order().get(n))
+        {
+            None => Back::Leave,
+            Some(s) => {
+                self.at = *s;
                 Back::Stepped
             }
         }
@@ -431,10 +557,11 @@ impl StepFlow for KeyGen {
             return false;
         }
         // Every earlier step is answered, and after Lock in none up to Key opens.
-        let at = position(s);
-        let earlier = MADE[..at].iter().all(|e| self.answered(*e));
-        let behind = self.making.locked() && at <= position(Step::Key);
-        if !earlier || behind {
+        let order = self.order();
+        let at = self.position(s);
+        let earlier = order.iter().take(at).all(|e| self.answered(*e));
+        let behind = self.making.locked() && at <= self.position(self.adds_at());
+        if !order.contains(&s) || !earlier || behind {
             return false;
         }
         self.making.set_words_page(false);
@@ -445,7 +572,10 @@ impl StepFlow for KeyGen {
     /// Another, or New key opened for a codex32 slot, begins New key afresh: the pane starts at
     /// the top.
     fn begins(m: &Own) -> bool {
-        matches!(m, Own::Press(Press::Another) | Own::Codex32Slot(true))
+        matches!(
+            m,
+            Own::Press(Press::Another) | Own::Codex32Slot(true) | Own::Shares
+        )
     }
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<KeyGen> {
@@ -466,6 +596,15 @@ impl StepFlow for KeyGen {
             }
             Own::Press(Press::Others) => {
                 self.others_open = !self.others_open;
+                FlowFx::<KeyGen>::none()
+            }
+            // After a wrong answer: the words, or the share the quiz asks, hidden until shown.
+            Own::Press(Press::Review) => {
+                if self.at == Step::Quiz {
+                    self.reveal.hide();
+                    self.making.turn_to_quizzed();
+                    self.at = Step::Words;
+                }
                 FlowFx::<KeyGen>::none()
             }
             Own::Press(Press::Lock) => {
@@ -504,6 +643,16 @@ impl StepFlow for KeyGen {
                 FlowFx::<KeyGen>::none()
             }
             Own::Held => FlowFx::<KeyGen>::none(),
+            Own::Shares => {
+                let start = Start::Make(faraday_forms::Form::Slip39);
+                if self.adding {
+                    return FlowFx::<KeyGen>::none();
+                }
+                self.discard();
+                self.start = Some(start);
+                self.others_open = true;
+                self.start_next(start)
+            }
             Own::Codex32Slot(on) => {
                 // The flow begins again for the slot (or for itself), as `main`'s New key opened
                 // for a slot ended the flow open first; a key awaited stays.
@@ -575,12 +724,19 @@ impl StepFlow for KeyGen {
                     r => r.map(Refusal::Lock),
                 }
             }
+            Own::Press(Press::Making(p)) | Own::Making(faraday_key_making::Msg::Press(p))
+                if self.no_shares(view)
+                    && matches!(p, Making::Way(_) | Making::Member(_) | Making::Finish) =>
+            {
+                Some(Refusal::Practice)
+            }
             Own::Press(_)
             | Own::Making(_)
             | Own::Key(_)
             | Own::Added(_)
             | Own::Held
             | Own::Codex32Slot(_)
+            | Own::Shares
             | Own::Reveal(_) => None,
         }
     }
@@ -598,7 +754,16 @@ impl KeyGen {
     fn added(&mut self, key: KeyId) -> FlowFx<KeyGen> {
         self.adding = false;
         self.key = Some(key);
+        // Shares were read back by the quiz before the key was added: only a quiz skipped leaves it
+        // waiting, until a quorum of them is typed back in Add a key.
+        let checked = self.making.shares() && self.making.quiz_passed();
         self.making.lock();
+        if self.making.shares() {
+            self.at = Step::Made;
+            if checked {
+                return FlowFx::<KeyGen>::none();
+            }
+        }
         if self.at == Step::Key {
             self.at = Step::Words;
         }

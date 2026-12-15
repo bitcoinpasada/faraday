@@ -8,7 +8,7 @@ use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 
 use crate::{
-    LockRefusal, Msg, Press, QuizState, State, Way, add_key, lock_refusal, quiz_seed, update,
+    LockRefusal, Msg, Press, QuizState, State, Way, add_key, ask_order, lock_refusal, update,
 };
 
 fn view() -> TestView {
@@ -50,6 +50,15 @@ fn zero_key(asks_passphrase: bool) -> State {
     }
     press(&mut s, Press::Finish);
     s
+}
+
+/// The quiz's order asked for, and the session's answer to it.
+fn order(state: &mut State, bytes: Result<Bytes, NoRandomness>) {
+    let view = view();
+    let asked = seen(ask_order(state));
+    let change = asked.changes.into_iter().next().expect("the order's ask");
+    let msg = done(change, Answer::Session(Done::Draw(bytes)));
+    let _ = seen(update(state, msg, &view.ctx()));
 }
 
 fn phrase(s: &State) -> String {
@@ -265,13 +274,8 @@ fn the_generator_is_asked_by_a_press_and_never_otherwise() {
 /// Owner: app
 #[test]
 fn the_quiz_checks_every_word_and_skips_only_twice() {
-    let v = view();
     let mut s = zero_key(false);
-    let _ = seen(update(
-        &mut s,
-        Msg::QuizSeed(Ok(Bytes::new(vec![7; 32]))),
-        &v.ctx(),
-    ));
+    order(&mut s, Ok(Bytes::new(vec![7; 32])));
     let indices: Vec<u16> = s.indices().expect("made").to_vec();
     // A wrong choice waits for Ask again.
     let q = s.quiz(free()).expect("begun");
@@ -300,11 +304,7 @@ fn the_quiz_checks_every_word_and_skips_only_twice() {
     assert!(s.backed_up());
 
     let mut t = zero_key(false);
-    let _ = seen(update(
-        &mut t,
-        Msg::QuizSeed(Ok(Bytes::new(vec![1; 32]))),
-        &v.ctx(),
-    ));
+    order(&mut t, Ok(Bytes::new(vec![1; 32])));
     assert!(!t.backed_up());
     press(&mut t, Press::Skip);
     assert!(t.skip_asked() && !t.skipped() && !t.backed_up());
@@ -313,7 +313,6 @@ fn the_quiz_checks_every_word_and_skips_only_twice() {
     assert!(!t.skipped());
     press(&mut t, Press::Skip);
     assert!(t.skipped() && t.backed_up());
-    let _ = seen(quiz_seed());
 }
 
 /// Invariant: After Lock in the words, the way and the count cannot be changed or cleared by a press, the passphrase typed is wiped and takes no typing, and Show still shows the words.
@@ -343,20 +342,11 @@ fn after_lock_in_the_words_stay_and_the_passphrase_takes_no_typing() {
 /// Owner: app
 #[test]
 fn a_quiz_seed_that_fails_begins_no_quiz() {
-    let v = view();
     let mut s = zero_key(false);
-    let _ = seen(update(
-        &mut s,
-        Msg::QuizSeed(Err(NoRandomness::System)),
-        &v.ctx(),
-    ));
+    order(&mut s, Err(NoRandomness::System));
     assert!(s.quiz(free()).is_none());
     assert_eq!(s.note(), Some(crate::Note::NoRandomness));
-    let _ = seen(update(
-        &mut s,
-        Msg::QuizSeed(Ok(Bytes::new(vec![7; 32]))),
-        &v.ctx(),
-    ));
+    order(&mut s, Ok(Bytes::new(vec![7; 32])));
     assert!(s.quiz(free()).is_some() && s.note().is_none());
 }
 
@@ -408,11 +398,7 @@ fn a_lock_leaves_nothing_held() {
     let _ = seen(update(&mut s, msg, &v.ctx()));
     assert_eq!(s.progress(), (1, 1));
     press(&mut s, Press::Finish);
-    let _ = seen(update(
-        &mut s,
-        Msg::QuizSeed(Ok(Bytes::new(vec![4; 32]))),
-        &v.ctx(),
-    ));
+    order(&mut s, Ok(Bytes::new(vec![4; 32])));
     press(&mut s, Press::Show);
     type_pass(&mut s, "secret");
     assert!(s.made() && s.shown() && s.quiz(free()).is_some() && !s.pass().is_empty());

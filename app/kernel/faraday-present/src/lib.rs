@@ -22,6 +22,7 @@ pub mod nonce_card;
 pub mod ots_words;
 pub mod pick;
 pub mod psbt_words;
+pub mod randomness_row;
 pub mod reason_words;
 pub mod refused;
 pub mod reveal;
@@ -95,6 +96,7 @@ pub use help::{
 pub use ots_words::ots_error_words;
 pub use pick::{PickDecl, PickTake};
 pub use psbt_words::{psbt_error_words, psbt_reason_words, psbt_unchecked_words};
+pub use randomness_row::{own_count, own_nouns, own_status, randomness_row};
 pub use reason_words::system_reason_words;
 pub use screen::{Drawn, GuideDrawn, NoteOn, ScreenModel, draw, note_on, refused_line, way_back};
 pub use session_press::{SearchPress, SessionPress};

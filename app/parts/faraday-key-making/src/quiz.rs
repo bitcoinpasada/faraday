@@ -1,9 +1,56 @@
 //! The backup quiz over the words made: each word asked once, in an order the session's
-//! randomness shuffled, four choices a word (`main`'s `quiz.rs`).
+//! randomness shuffled, four choices a word (`main`'s `quiz.rs`). A SLIP-39 key has one quiz a
+//! share, one after the other.
 
 use faraday_bip::bip39::Language;
-use faraday_bip::slip39::MAX_WORDS;
+use faraday_bip::slip39::{self, MAX_WORDS};
 use faraday_crypto::{Zeroize, ZeroizeOnDrop};
+
+/// The list a quiz's words are of.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WordList {
+    /// A BIP-39 list.
+    Bip39(Language),
+    /// SLIP-39's list, of a share's words.
+    Slip39,
+}
+
+impl WordList {
+    /// The word at `index`.
+    #[must_use]
+    pub fn word(self, index: u16) -> &'static str {
+        match self {
+            WordList::Bip39(lang) => lang.word(index),
+            WordList::Slip39 => slip39::word(index),
+        }
+    }
+
+    fn len(self) -> usize {
+        match self {
+            WordList::Bip39(lang) => lang.words().len(),
+            WordList::Slip39 => slip39::WORDLIST_LEN,
+        }
+    }
+
+    /// How many words but `right` start with `prefix`, and the one at place `k` of them.
+    fn similar(self, prefix: &str, right: u16, k: usize) -> (usize, Option<u16>) {
+        let pick = |of: &mut dyn Iterator<Item = u16>| {
+            let mut n = 0;
+            let mut found = None;
+            for i in of.filter(|&i| i != right) {
+                if n == k {
+                    found = Some(i);
+                }
+                n += 1;
+            }
+            (n, found)
+        };
+        match self {
+            WordList::Bip39(lang) => pick(&mut lang.candidates(prefix)),
+            WordList::Slip39 => pick(&mut slip39::candidates(prefix)),
+        }
+    }
+}
 
 /// How many choices a word is asked with.
 pub const CHOICES: usize = 4;
@@ -31,6 +78,7 @@ pub struct Quiz {
     picked: Option<u8>,
     state: QuizState,
     rng: u64,
+    list: WordList,
 }
 
 impl Zeroize for Quiz {
@@ -67,7 +115,7 @@ impl Quiz {
     }
 
     /// A quiz over `indices`, asked in an order `seed` shuffles.
-    pub fn new(indices: &[u16], lang: Language, seed: u64) -> Self {
+    pub fn new(indices: &[u16], list: WordList, seed: u64) -> Self {
         let len = indices.len().min(MAX_WORDS);
         let mut q = Quiz {
             order: [0; MAX_WORDS],
@@ -84,6 +132,7 @@ impl Quiz {
             } else {
                 seed
             },
+            list,
         };
         for (i, p) in q.order.iter_mut().enumerate().take(len) {
             *p = i as u8;
@@ -92,7 +141,7 @@ impl Quiz {
             let j = q.next_below(i as u32 + 1) as usize;
             q.order.swap(i, j);
         }
-        q.pose(indices, lang);
+        q.pose(indices);
         q
     }
 
@@ -118,6 +167,11 @@ impl Quiz {
     /// The four words offered, as indices into the list.
     pub fn choices(&self) -> &[u16] {
         &self.choices
+    }
+
+    /// The word a choice names.
+    pub fn choice(&self, slot: usize) -> &'static str {
+        self.choices.get(slot).map_or("", |&i| self.list.word(i))
     }
 
     /// Which choice is the right one.
@@ -148,14 +202,14 @@ impl Quiz {
     }
 
     /// Answers with the choice checked: true when it was right. Nothing checked answers nothing.
-    pub fn confirm(&mut self, indices: &[u16], lang: Language) -> bool {
+    pub fn confirm(&mut self, indices: &[u16]) -> bool {
         let Some(slot) = self.picked.map(usize::from) else {
             return false;
         };
-        self.answer(slot, indices, lang)
+        self.answer(slot, indices)
     }
 
-    fn answer(&mut self, slot: usize, indices: &[u16], lang: Language) -> bool {
+    fn answer(&mut self, slot: usize, indices: &[u16]) -> bool {
         if self.state != QuizState::Asking || slot >= CHOICES {
             return false;
         }
@@ -166,7 +220,7 @@ impl Quiz {
                 self.state = QuizState::Passed;
                 self.choices.zeroize();
             } else {
-                self.pose(indices, lang);
+                self.pose(indices);
             }
             true
         } else {
@@ -177,36 +231,34 @@ impl Quiz {
     }
 
     /// Asks the same word again after a wrong answer.
-    pub fn retry(&mut self, indices: &[u16], lang: Language) {
+    pub fn retry(&mut self, indices: &[u16]) {
         if self.state == QuizState::Wrong {
             self.state = QuizState::Asking;
             self.picked = None;
-            self.pose(indices, lang);
+            self.pose(indices);
         }
     }
 
     /// Poses the next word: the right one, a decoy that starts with the same letter where the
     /// list has one, and two others, in a random order.
-    fn pose(&mut self, indices: &[u16], lang: Language) {
+    fn pose(&mut self, indices: &[u16]) {
         let Some(&right) = indices.get(self.position()) else {
             return;
         };
         let mut picks = [right; CHOICES];
         let mut prefix = [0u8; 4];
-        let first = lang.word(right).chars().next().unwrap_or('a');
+        let list = self.list;
+        let first = list.word(right).chars().next().unwrap_or('a');
         let prefix = first.encode_utf8(&mut prefix);
-        let similar = lang.candidates(prefix).filter(|&i| i != right).count();
+        let (similar, _) = list.similar(prefix, right, 0);
         picks[1] = if similar > 0 {
             let k = self.next_below(similar as u32) as usize;
-            lang.candidates(prefix)
-                .filter(|&i| i != right)
-                .nth(k)
-                .unwrap_or(right)
+            list.similar(prefix, right, k).1.unwrap_or(right)
         } else {
-            self.random_word_except(&picks[..1], lang)
+            self.random_word_except(&picks[..1])
         };
-        picks[2] = self.random_word_except(&picks[..2], lang);
-        picks[3] = self.random_word_except(&picks[..3], lang);
+        picks[2] = self.random_word_except(&picks[..2]);
+        picks[3] = self.random_word_except(&picks[..3]);
         let slot = self.next_below(CHOICES as u32) as usize;
         let mut next = 1;
         for (s, c) in self.choices.iter_mut().enumerate() {
@@ -221,9 +273,9 @@ impl Quiz {
         picks.zeroize();
     }
 
-    fn random_word_except(&mut self, taken: &[u16], lang: Language) -> u16 {
+    fn random_word_except(&mut self, taken: &[u16]) -> u16 {
         loop {
-            let w = self.next_below(lang.words().len() as u32) as u16;
+            let w = self.next_below(self.list.len() as u32) as u16;
             if !taken.contains(&w) {
                 return w;
             }
