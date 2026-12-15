@@ -849,7 +849,20 @@ fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
 
 /// What Public files asks of the composite.
 fn public_files_out(out: faraday_public_files::Out) -> Route<Msg, Out> {
-    match out {}
+    match out {
+        // The checklist's files are in the Outbox: Back up reads its item done by them.
+        faraday_public_files::Out::Listed {
+            wallet,
+            item,
+            names,
+        } => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
+            faraday_backup::Own::FilesListed {
+                wallet,
+                item,
+                names,
+            },
+        ))),
+    }
 }
 
 /// What The Core wallet import asks of the composite.
@@ -917,6 +930,22 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
         B::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Backup, scan))),
         B::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Backup, gate))),
         B::Code(of, text) => Route::Up(Out::Code(of, text)),
+        // The checklist's Make it and Make them: Public files makes the item's files.
+        B::MakeFiles {
+            wallet,
+            item,
+            split,
+            software,
+            omit,
+        } => Route::To(Msg::PublicFiles(faraday_public_files::Msg::Checklist(
+            faraday_public_files::Order {
+                wallet,
+                item,
+                split,
+                software,
+                omit,
+            },
+        ))),
         // The passphrase line's Add a passphrase: Create opens on the key's slot.
         B::AddPassphrase(fp) if built::CREATE => Route::To(Msg::Create(
             faraday_kernel::FlowMsg::Own(faraday_create::Own::AddPassphrase(fp)),

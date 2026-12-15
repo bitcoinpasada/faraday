@@ -13,6 +13,7 @@ mod board_tests;
 mod checklist;
 mod codex32;
 mod copy;
+mod files;
 mod kef;
 mod lock;
 mod model;

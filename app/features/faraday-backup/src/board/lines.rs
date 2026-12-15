@@ -210,22 +210,11 @@ pub fn partials(
     let multisig = policy.silent().is_none()
         && (policy.tapscript_quorum().is_some()
             || matches!(policy.template(), Template::Multi { .. }));
-    multisig.then_some(Some(if repeats_a_seed(policy) {
+    multisig.then_some(Some(if faraday_intake::rebuild::repeats_a_seed(policy) {
         EN.board_partials_one_seed
     } else {
         EN.board_partials_not_offered
     }))
-}
-
-/// Whether two of a policy's keys name one fingerprint: one seed at two of its keys, which the
-/// sheets of Restore cannot tell apart from sheets of two wallets.
-fn repeats_a_seed(policy: &WalletPolicy) -> bool {
-    let fps: Vec<_> = policy
-        .keys()
-        .iter()
-        .filter_map(|k| k.fingerprint())
-        .collect();
-    fps.iter().enumerate().any(|(i, f)| fps[..i].contains(f))
 }
 
 /// What the board calls each of its sticks: its pill's number, one numbering across every place,

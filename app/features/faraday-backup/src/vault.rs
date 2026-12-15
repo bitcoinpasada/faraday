@@ -24,6 +24,11 @@ impl BackUp {
 
     /// Why Save into is not offered: no vault is open.
     pub(crate) fn vault_refusal(&self, view: &View<'_>) -> Option<Refusal> {
+        // A vault open keeps the wallet's plan for the other key order: nothing is written into
+        // any vault, whether or not it keeps the plan (`main` 4911dc5c9).
+        if self.other_order() {
+            return Some(Refusal::OtherKeyOrder);
+        }
         Self::vault_target(view)
             .is_none()
             .then_some(Refusal::NoVaultOpen)
@@ -40,6 +45,9 @@ impl BackUp {
     pub(crate) fn vault_save(&mut self, v: usize, cx: &Ctx<'_>) -> Result<FlowFx<BackUp>, Refusal> {
         if self.vault_saving() {
             return Ok(FlowFx::<BackUp>::none());
+        }
+        if let Some(why) = self.vault_refusal(&cx.view) {
+            return Err(why);
         }
         let vault = Self::vault_target(&cx.view).ok_or(Refusal::NoVaultOpen)?;
         let want = self.want(v).cloned().unwrap_or_default();

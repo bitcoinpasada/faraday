@@ -596,3 +596,8 @@ held = "gone: next's Vaults card offers each file as a Use {file} for {vault} bu
 [[fix]]
 commit = "7b6a4c779"
 held = "gone: next's layout step has no New / Existing segmented choice with an Already on ... label: each vault offers one button, A new vault or An existing vault (app/features/faraday-backup-flow/src/present.rs), drawn by the buttons molecule, which breaks a label wider than the row onto more lines"
+
+# A silent payments wallet's backup sheet stopped the app: it has no policy keys.
+[[fix]]
+commit = "16506fb24"
+held = "compiler: faraday-public-files' sheets.rs `Built::sheet` returns a silent payments wallet's sheet (its key, account and address) before any key line, and walks the key lines as `slots.iter().zip(policy.keys())`, so no index past the policy's keys can be written"

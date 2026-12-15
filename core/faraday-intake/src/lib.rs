@@ -19,6 +19,7 @@ pub mod caravan;
 pub mod codex32;
 pub mod electrum;
 mod names;
+pub mod rebuild;
 pub mod single_key;
 pub mod specter_diy;
 pub mod wallet;
