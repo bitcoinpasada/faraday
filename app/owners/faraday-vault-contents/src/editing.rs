@@ -282,6 +282,8 @@ pub(crate) fn edited(
             // Whatever was shown of the record is not shown of what it is now.
             state.hide_secrets();
             state.loads.drop_prompt();
+            // The KeePass export's prompt names its entry by place, which may have moved.
+            state.export.drop_vault(id);
             if state.forms.form.as_ref().is_some_and(|f| f.vault == id) {
                 state.drop_form(Some(cx));
             }

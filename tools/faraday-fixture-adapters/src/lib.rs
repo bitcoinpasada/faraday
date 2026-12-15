@@ -101,6 +101,8 @@ pub struct Fixtures {
     said: Vec<(usize, usize)>,
     /// The device boots from an SD card, as the Pi does (`Medium::SdCard`), not from a stick.
     from_card: bool,
+    /// The Demo's sticks cannot be prepared, so `SystemAsk::PrepareDemoSticks` is refused.
+    sticks_refused: bool,
 }
 
 impl Fixtures {
@@ -183,6 +185,7 @@ impl Fixtures {
             panel: Vec::new(),
             said: Vec::new(),
             from_card: false,
+            sticks_refused: false,
         }
     }
 
@@ -196,6 +199,12 @@ impl Fixtures {
     /// it is a stick otherwise. Set before the first `poll`.
     pub fn boots_from_card(&mut self) {
         self.from_card = true;
+    }
+
+    /// The Demo's sticks cannot be prepared: the Starter's ask for them is answered with a
+    /// refusal, where it is otherwise answered with the sticks made.
+    pub fn sticks_refused(&mut self) {
+        self.sticks_refused = true;
     }
 
     /// Every `Ask::Entropy` is answered with `bytes`, from the operating system's random call;
@@ -746,7 +755,7 @@ impl Fixtures {
                     Answer::Settings(Err(Failure::Unsupported))
                 }
             }
-            Ask::System(ask) => Answer::System(system(ask)),
+            Ask::System(ask) => Answer::System(system(ask, self.sticks_refused)),
         }
     }
 
@@ -877,7 +886,7 @@ fn beside(name: &str) -> String {
 }
 
 /// Every system ask is answered as not carried: the fixtures have no operating system to act on.
-fn system(ask: SystemAsk) -> SystemAnswer {
+fn system(ask: SystemAsk, sticks_refused: bool) -> SystemAnswer {
     let no = || Reason::NotCarried;
     match ask {
         SystemAsk::WriteStick(_) => SystemAnswer::WriteStick(Err(no())),
@@ -928,7 +937,9 @@ fn system(ask: SystemAsk) -> SystemAnswer {
         },
         SystemAsk::FindImages { .. } => SystemAnswer::ImagesFound(Vec::new()),
         SystemAsk::CheckAgain => SystemAnswer::CheckedAgain,
-        SystemAsk::PrepareDemoSticks => SystemAnswer::PrepareDemoSticks(Err(no())),
+        SystemAsk::PrepareDemoSticks => {
+            SystemAnswer::PrepareDemoSticks(if sticks_refused { Err(no()) } else { Ok(()) })
+        }
     }
 }
 

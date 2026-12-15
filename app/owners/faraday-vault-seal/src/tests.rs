@@ -633,7 +633,7 @@ fn an_original_is_let_go_with_the_target_its_item_moved_to() {
 }
 
 /// Invariant: a lock the person asked for stops before it seals anything when a vault's changes are past the ceiling: nothing is drawn, no vault is closed, and the vault is named with its overflow.
-/// Regression: the lock sealed the vaults before the one that did not fit, closed them, and only then lost the one that did not.
+/// Regression: the lock sealed the vaults before the one that did not fit, closed them, and only then lost the one that did not (main 61c38a066).
 /// Owner: app
 #[test]
 fn a_vault_that_will_not_fit_stops_the_lock_before_any_seal() {
@@ -896,4 +896,58 @@ fn a_lock_without_saving_lets_a_named_vault_go_only_where_its_seal_fails() {
     );
     assert!(matches!(next, Next::Stop(..)));
     assert!(store.vault_id(named.id).is_some());
+}
+
+/// The time a sealing lock of a changed vault writes into its file, on a device whose clock reads
+/// 1 800 000 000 and is checked (`checked`) or not.
+fn sealed_time(checked: bool) -> Option<u64> {
+    let view = if checked {
+        TestView::device()
+            .with_seeded()
+            .with_checked_clock(1_800_000_000)
+    } else {
+        TestView::device()
+            .with_seeded()
+            .with_unix_secs(1_800_000_000)
+    };
+    let cx = view.ctx();
+    let mut store = OpenVaults::default();
+    let target = open(&mut store, &made_file(7), true);
+    let mut state = State::new(Outcomes::default());
+    let _ = run::begin_lock(
+        &mut state,
+        &mut store,
+        vec![target.clone()],
+        true,
+        false,
+        close(),
+        &cx,
+    );
+    let Next::Job(work) = run::drawn(&mut state, &mut store, Ok(fresh()), &cx) else {
+        unreachable!("a job");
+    };
+    let done = crate::msg::Done {
+        sealed: work.job.run(test_compute()),
+        id: work.id,
+        name: work.name,
+    };
+    let Next::Put { bytes, .. } = run::sealed(&mut state, &mut store, done, &cx) else {
+        unreachable!("a put");
+    };
+    let reopened =
+        StretchJob::open(bytes.expose().clone(), SecretText::of("new")).run(test_compute());
+    let mut again = OpenVaults::default();
+    let Ok((id, _)) = again.adopt(reopened) else {
+        unreachable!("the sealed file opens")
+    };
+    again.seal_state(id).and_then(|(_, seals)| seals.last)
+}
+
+/// Invariant: a seal records its time only from a clock the person checked this power-on; with the clock not checked the file states no time.
+/// Regression: seals recorded the time of a clock nobody had checked, so a vault's last seal could carry any date (main c3083b919).
+/// Owner: app
+#[test]
+fn a_seal_records_its_time_only_from_a_checked_clock() {
+    assert_eq!(sealed_time(true), Some(1_800_000_000));
+    assert_eq!(sealed_time(false), None);
 }

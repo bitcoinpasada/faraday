@@ -88,6 +88,17 @@ pub struct State {
     /// The press that begins a key's making, held under the Pull sheet while a stick is in.
     #[lock(session)]
     pub(crate) after_pull: Option<crate::after_pull::AfterPull>,
+    /// The row of what Home's Scan brought in, marked Just scanned in the session pane until a
+    /// press on a row, a change of page, the next scan or a lock.
+    #[lock(session)]
+    pub(crate) marked: crate::landed::Mark,
+    /// How many landings there have been since the last lock: the number of the latest, which the
+    /// pane scrolls to once.
+    #[lock(session)]
+    pub(crate) landings: u32,
+    /// Home is the page shown (told by the frame's owner as the page changes).
+    #[lock(public)]
+    pub(crate) home_shown: bool,
 }
 
 impl State {
@@ -130,6 +141,9 @@ impl State {
             left_flows: Vec::new(),
             hiding_sent: false,
             after_pull: None,
+            marked: crate::landed::Mark::default(),
+            landings: 0,
+            home_shown: true,
         };
         let effects = home_fx
             .lift(Msg::Home, crate::update::home_out)
@@ -181,6 +195,21 @@ impl State {
         }
     }
 
+    /// What Home's Scan brought into the session, to be marked Just scanned in the pane drawn on
+    /// Home: none unless Home is shown, and none after a press on a row, a change of page, the
+    /// next scan or a lock. The frame hands it to the session owner's `present`.
+    #[must_use]
+    pub fn landed(&self) -> Option<faraday_kernel::session::Landing> {
+        self.marked.shown()
+    }
+
+    /// What came into the session is landed on: its row is marked, and where Home is not shown
+    /// yet it stands when it is.
+    pub(crate) fn land(&mut self, what: faraday_kernel::session::Landed) {
+        self.landings += 1;
+        self.marked.land(what, self.landings, self.home_shown);
+    }
+
     /// The device check's and the held-back inputs' state.
     #[must_use]
     pub fn devices(&self) -> &faraday_devices::State {
@@ -196,6 +225,8 @@ impl State {
     /// Tell the composite which page is shown, so a stick's visit is not taken over the backup
     /// flow, and which sticks the person has visited (Files shown with them in).
     pub fn set_shown(&mut self, page: &crate::Page, view: &faraday_kernel::View<'_>) {
+        self.home_shown = matches!(page, crate::Page::Home);
+        self.marked.page(self.home_shown);
         self.backup_flow_shown = page.takes_stick();
         self.follow_sticks(matches!(page, crate::Page::Files(_)), view);
     }
@@ -224,6 +255,12 @@ impl State {
     #[must_use]
     pub fn sweep_open(&self) -> bool {
         self.wallets.sweep_open()
+    }
+
+    /// Whether the Sweep sheet is kept off the screen: the page it was up over was left (A13).
+    #[must_use]
+    pub fn sweep_away(&self) -> bool {
+        self.wallets.sweep_away()
     }
 
     /// The power feature's state.

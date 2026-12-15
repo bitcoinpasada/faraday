@@ -6,6 +6,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+pub mod account;
 pub mod aids;
 pub mod confirm;
 pub mod descriptor_row;
@@ -18,7 +19,10 @@ pub mod key_block;
 pub mod lock_read;
 pub mod making;
 pub mod nonce_card;
+pub mod ots_words;
 pub mod pick;
+pub mod psbt_words;
+pub mod reason_words;
 pub mod refused;
 pub mod reveal;
 pub mod screen;
@@ -39,8 +43,8 @@ pub use faraday_templates::flow::{
     Take, TakeCode, TakeFile, TakeNext, TakeState, TakeWrite, WriteState,
 };
 pub use flow::{
-    ChipLine, ChoiceLine, ConfirmLine, FlowPress, FlowSheet, KeyLine, LeadLine, NoticeLine,
-    PressOf, Question, ShowFlow, fill,
+    AccountLine, ChipLine, ChoiceLine, ConfirmLine, FlowPress, FlowSheet, KeyLine, LeadLine,
+    NoticeLine, PressOf, Question, ShowFlow, fill,
 };
 /// The container's own Continue, for a test to read. Only a dev-dependency turns it on.
 #[cfg(feature = "test-support")]
@@ -73,11 +77,14 @@ pub use help::{
     pass_field_model, pass_model, pass_model_keyed, plain_hold, refused, small_panel,
     text_field_model, text_size, ways_model, window_by,
 };
+pub use ots_words::ots_error_words;
 pub use pick::{PickDecl, PickTake};
+pub use psbt_words::{psbt_error_words, psbt_reason_words, psbt_unchecked_words};
+pub use reason_words::system_reason_words;
 pub use screen::{Drawn, GuideDrawn, NoteOn, ScreenModel, draw, note_on, refused_line, way_back};
 pub use session_press::{SearchPress, SessionPress};
 pub use stages::{Page, Present};
-pub use vault_words::{unlock_why, vault_error, vault_stopped};
+pub use vault_words::{unlock_why, vault_error, vault_export_error, vault_stopped};
 pub use words::{Grid, word_grid};
 
 #[cfg(test)]

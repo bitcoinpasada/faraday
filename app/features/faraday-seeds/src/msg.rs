@@ -91,6 +91,11 @@ pub enum Msg {
     Code(Scanned, Bytes),
     /// The Sweep sheet's own scanner closed.
     Back,
+    /// The page the Sweep sheet is up over is left: the sheet goes off the screen, what it holds
+    /// kept until a lock (A13).
+    SweepLeft,
+    /// That page is shown again: the sheet is up as it was.
+    SweepBack,
     /// Typing in the sheet's passphrase fields has paused: the key the two make is worked out.
     Paused,
     /// A job's answer: its ticket, what it worked out and the key it gave.
@@ -193,6 +198,9 @@ pub enum Out {
     /// A wallet of several keys waits for the sheet that shows its keys.
     #[withheld]
     Unconfirmed(Box<Confirm>),
+    /// The sheet added the key Home's Scan read, or found it held: it is in the session, and the
+    /// scan lands on its row (F356).
+    Landed(Fingerprint),
     /// The Sweep sheet closed, its key erased.
     Swept,
 }

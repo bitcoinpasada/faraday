@@ -10,6 +10,9 @@ macro_rules! words_gpg {
     gpg_this_computer_s: "This computer's clock is not known",
     /// Error in `gpg_make`.
     gpg_a_key_needs_a_name: "A key needs a name or an email",
+    /// Toast after Make the key, once the vault owner kept it (F32: the result says where it is
+    /// kept). `{}`: the vault's name.
+    gpg_made_kept: "Key made · kept in {} with its revocation certificate",
     /// Text in `gpg_code`. `{}`: `faraday_pgp::fingerprint_text(&key.fi…`.
     gpg_fingerprint: "Fingerprint {}",
     /// Error in `gpg_code`.
@@ -142,8 +145,6 @@ macro_rules! words_gpg {
     gpg_restore_no_user_id: "The public key has no user ID",
     /// A file that is not one armoured public key block.
     gpg_restore_not_public: "Not a public key Faraday reads",
-    /// The key is in an open vault already.
-    gpg_restore_in_vault: "This key is in {}",
     /// Button in `years_row`.
     vault_3_years: "3 years",
     /// Button and heading on a GPG key's page.

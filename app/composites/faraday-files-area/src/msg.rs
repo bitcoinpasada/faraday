@@ -48,6 +48,16 @@ pub enum Msg {
     /// asked to hold it. Withheld: the file may be a seed.
     #[withheld]
     Arrive(Text, Bytes),
+    /// Home's Scan read a wallet description: it is loaded as a wallet (its confirmation sheet
+    /// first where the session asks for one), and the scan lands on its row.
+    Described(Text),
+    /// Home's Scan read a PSBT: the Inbox is asked to hold it, and the scan lands on its row.
+    /// Withheld: the bytes are the scan's.
+    #[withheld]
+    TakeScanned(Bytes),
+    /// The session answered the PSBT Home's Scan filed: the file, or why not in the words a
+    /// screen shows.
+    ScannedPut(Result<faraday_kernel::shared::session::Arrived, Text>),
     /// The session answered an arrival: the name it came with and the name it was kept under
     /// when the Inbox had a different file under its own, nothing when it came as it was, or why
     /// not, in words, when the session did not take it.
@@ -68,6 +78,10 @@ pub enum Msg {
     /// The visit's last stick went, with the Inbox files its Import and load brought: they load,
     /// and "Stick removed" is said with the keys the pull loaded.
     VisitPulled(Vec<FileId>),
+    /// The visit kept the Inbox files its Import and load brought until the self-test passed, and
+    /// hands them on at a fact once it has and no stick is in: they load as a pull's do, with no
+    /// "Stick removed" (the stick went before).
+    VisitLoad(Vec<FileId>),
     /// The session's answer to a file of the import put in the Inbox: the name asked, its kind.
     Put(
         Text,
@@ -146,8 +160,14 @@ pub enum Out {
     /// A stick came in while the process holds something a lock loses: the parent shows the Lock
     /// sheet, as `main` did, and the visit is not offered.
     LockFirst,
+    /// What Home's Scan brought in is held now: the parent lands on Home with its row marked.
+    Landed(faraday_kernel::shared::session::Landed),
     /// The last stick went.
     Pulled,
+    /// The visit's Write with the settings file's row ticked asks for the file's text: the
+    /// parent asks the settings owner, and the text comes back as
+    /// `Msg::StickVisit(faraday_stick_visit::Msg::Settings(text))`.
+    SettingsText,
     /// The Pull sheet stood when the last stick went: the parent sends again the press it held.
     Resume,
     /// The Pull sheet was cancelled: the parent drops the press it held.
@@ -240,7 +260,7 @@ pub enum FilesPress {
     /// The wallet confirmation sheet's Cancel (or its close): that wallet is not added.
     WalletCancel,
     /// The account sheet's choice: that account of the Coldcard export it asks about is added.
-    Account(faraday_silent::account::Account),
+    Account(faraday_present::account::Account),
     /// The account sheet's Cancel (or its close): neither account is added.
     AccountCancel,
 }

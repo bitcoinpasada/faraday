@@ -88,6 +88,10 @@ pub trait Root: Sized + 'static {
     /// A search found one of Settings' cards (`Top::SettingsFound`), by its place in Settings'
     /// list: the messages that show Settings and give its owner the card, in order. Default none.
     fn settings_found(&self, at: u8) -> Vec<Addr<Self>> { Vec::new() }
+    /// The Files area's stick visit asks for the settings file's text (`Top::SettingsText`): the
+    /// message that gives the app the settings owner's text, read from `tops`. Default `None`:
+    /// nothing is written.
+    fn settings_text(&self, tops: &Tops<'_, Self>) -> Option<Addr<Self>> { None }
     /// The vault owner asks the camera for a code (`Top::ScanAsked`): the message that opens the
     /// app's scan for the ticket's asker. Default `None`: no scan opens and nothing comes back.
     fn scan_asked(&self, ticket: Ticket, scan: ScanFor) -> Option<Addr<Self>> { None }
@@ -246,6 +250,10 @@ pub enum Top {
     /// A search found one of Settings' cards, by its place in Settings' list: the messages of
     /// `Root::settings_found` show Settings and give the settings owner the found card.
     SettingsFound(u8),
+    /// The Files area's stick visit writes the settings file and asks for its text, which the
+    /// settings owner holds: `Root::settings_text`'s message to the app is made from the settings
+    /// owner's state, lent as the other root methods that read the tops are, and gives the text
+    /// back to the visit. With no such message nothing is written.
     /// The vault owner asks the camera for a code (the paperkey's, `ScanFor::Paperkey`):
     /// `Root::scan_asked`'s message to the app, which records the ticket with the asking area;
     /// what the scan reads comes back as `ScanRead`.

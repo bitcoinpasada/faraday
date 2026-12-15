@@ -6,6 +6,7 @@ use faraday_kernel::{
 };
 use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
+use faraday_present::account::Account;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_ways_in::{Opening, Wants};
@@ -53,6 +54,12 @@ pub enum Own {
     Scanned(SecretText),
     /// Files' Load the wallet: the flow begins again on the description the file holds.
     File(FileId),
+    /// The account sheet's choice: that account of the Coldcard export the file holds loads.
+    Which(Account),
+    /// The account sheet's Cancel (or its close): neither account loads.
+    WhichNot,
+    /// The session's answer to the silent payments wallet chosen, added as any wallet file's.
+    SilentAdded(Result<WalletId, Box<AddRefusal>>),
     /// Home's Scan read a wallet description: the flow begins again on it, as on a file's.
     #[withheld]
     Described(SecretText),
@@ -186,6 +193,10 @@ pub enum Press {
     TypeXpub,
     /// The button under Keys' field.
     UseTyped,
+    /// The account sheet's choice.
+    Which(Account),
+    /// The account sheet's Cancel, and closing it.
+    WhichNot,
     /// A key typed while Keys' field is focused, by the route from the root.
     FieldKey(faraday_port::event::Typed),
     /// A press on Keys' field.
@@ -213,11 +224,18 @@ impl core::convert::From<Press> for Own {
             Press::ClearPath => Own::ClearPath,
             Press::TypeXpub => Own::TypeXpub,
             Press::UseTyped => Own::UseTyped,
+            Press::Which(a) => Own::Which(a),
+            Press::WhichNot => Own::WhichNot,
             Press::FieldKey(t) => Own::Field(faraday_text_field::Msg::Key(t.key)),
             Press::FieldAt(p) => Own::Field(faraday_text_field::Msg::Press(p)),
         }
     }
 }
+
+/// Why the silent payments wallet the person chose from a Coldcard export was not added: the
+/// session's own refusal, worded where it is shown.
+#[derive(Public)]
+pub struct NotAdded(pub(crate) Box<faraday_keys::Refusal>);
 
 /// Why a scanned text gives no description: each a sentence the frame's note shows.
 #[derive(Public, PartialEq, Eq)]

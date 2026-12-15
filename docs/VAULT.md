@@ -1257,8 +1257,9 @@ written, one check is offered every time and can be skipped: the passphrase type
 once more, and **Check** opens the file written with it, on the worker as an
 unlock does (the same stretch, `Plan::CheckExport`), and says whether it opened.
 What was read and the typed text are wiped as the answer drops; a wrong
-passphrase says so and may be tried again; **Skip**, a Lock and leaving the
-screen drop the typed text; the file is never changed. Exporting a
+passphrase says so and may be tried again; **Skip** and a Lock drop the
+typed text, and leaving the screen keeps it, hidden, until a lock (A13); the
+file is never changed. Exporting a
 key's words, a master seed, a note or a recovery sheet this way has no export: the entry is the one item with an export. The export has no writer
 of its own: the one that wrote it before is
 gone, and its one vector (`tools/vectors/backup/`) is opened and sealed

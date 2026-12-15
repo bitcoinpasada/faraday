@@ -109,6 +109,10 @@ impl Root for Demo {
             Press::Settings(faraday_settings::Press::RemoveEvery) => Addr::App(Msg::Device(
                 faraday_device::Msg::Power(faraday_power::Msg::RemoveKeys),
             )),
+            // The compact list's Mode row opens the frame's mode sheet.
+            Press::Settings(faraday_settings::Press::ModeSheet) => {
+                Addr::App(Msg::Press(faraday_online::Press::ModeMenu))
+            }
             Press::Settings(faraday_settings::Press::PowerAsk) => Addr::App(Msg::Device(
                 faraday_device::Msg::Power(faraday_power::Msg::Show(faraday_power::Which::Power)),
             )),
@@ -359,6 +363,14 @@ impl Root for Demo {
         ))))
     }
 
+    /// The stick visit's Write with the settings row ticked: the settings owner's text goes to the
+    /// device composite, which hands it to the visit.
+    fn settings_text(&self, tops: &Tops<'_, Self>) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::settings_text(
+            &tops.settings().file_text(),
+        ))))
+    }
+
     /// A vault file's line in Files: the frame shows Vaults, whose owner then opens the vault on
     /// that file as asked.
     fn vault_file(
@@ -435,6 +447,7 @@ impl Root for Demo {
                 view,
                 show,
                 app.device().spend_under_way().as_ref(),
+                app.device().landed(),
             )
             .into_pane();
             screen.body.fill_session(pane);

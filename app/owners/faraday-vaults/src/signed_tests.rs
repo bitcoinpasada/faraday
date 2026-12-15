@@ -356,3 +356,40 @@ fn a_carried_entry_that_cannot_be_read_notes_nothing() {
 }
 
 const WAITING_NAME: &str = "vault-seal.signed-amounts";
+
+/// Invariant: the signed amounts read from one vault are that vault's: a sealing lock with a second vault open writes them into neither, and only what was signed here since waits for a seal.
+/// Regression: an open vault's remembered signed amounts were sealed into another vault, so a vault carried records of transactions it never saw (main 07209d73a).
+/// Owner: app
+#[test]
+fn a_vaults_signed_amounts_are_not_sealed_into_another_vault() {
+    let s = settings(true);
+    let view = TestView::device().with_selftest_passed();
+    let mut cx = view.ctx();
+    cx.view.settings = &s;
+    let mut state = start(&view);
+    let id = open(&mut state, &cx, "a.kdbx", 7, 1);
+    note(&mut state, &cx, 9, &[5000, 700]);
+    sealing_close(&mut state, &cx);
+    assert_eq!(written(&state, id).len(), 1);
+    // A later session opens that vault and an empty one beside it, and signs nothing.
+    let mut later = start(&view);
+    let _ = seen(Vaults::update(
+        &mut later,
+        Msg::Opened(Box::new(reopened(&mut state, id, "a.kdbx", 1))),
+        &cx,
+    ));
+    let a = later
+        .open
+        .each()
+        .last()
+        .map(|o| o.id)
+        .unwrap_or_else(|| unreachable!());
+    let b = open(&mut later, &cx, "b.kdbx", 8, 2);
+    assert_eq!(refused(&later, 9, &[5000, 701]), Some(Before::Vault(a)));
+    sealing_close(&mut later, &cx);
+    assert!(
+        written(&later, b).is_empty(),
+        "vault a's amounts were sealed into b"
+    );
+    assert_eq!(written(&later, a).len(), 1);
+}

@@ -3,7 +3,7 @@
 
 use std::sync::LazyLock;
 
-use faraday_app_test::{Seen, TestView, changed, hits_of, seen, with_show, work};
+use faraday_app_test::{Seen, TestView, changed, hits_of, holds_of, seen, with_show, work};
 use faraday_kernel::session::{self, Change as SessionChange, FileKind, NoRandomness};
 use faraday_kernel::shared::Changed;
 use faraday_kernel::shared::{AnyChange, Done};
@@ -505,6 +505,21 @@ fn the_hold_writes_the_nine_enrolment_files() {
     let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(names.len(), 9);
     assert!(names.contains(&"PK.auth") && names.contains(&"db.cer"));
+}
+
+/// Invariant: The sheet draws Enrol as a hold, which the runtime sends only when it is held to its end, never on a tap, Enter or Space.
+/// Regression: Enrolment files, which can keep a computer whose cards Microsoft's third-party certificate signed from starting, were written on a tap (main 7e51da5a3).
+/// Owner: app
+#[test]
+fn enrolment_files_are_written_only_through_a_hold() {
+    let (view, subject) = device(&[]);
+    let cx = at(&view);
+    let state = opened(&cx, &subject, false);
+    let holds = with_show(|show| {
+        let model = SecureBoot::present(&state, &cx.view, show);
+        holds_of((800, 2000), |ui| SecureBoot::draw(&model, ui))
+    });
+    assert!(holds.contains(&Press::Enrol));
 }
 
 /// Invariant: Own keys only writes the owner's keys alone: its KEK and db lists differ from Windows-compatible's, which add Microsoft's certificates.

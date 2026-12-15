@@ -705,6 +705,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             layer: h.layer,
             beside: h.beside,
             cut: h.cut,
+            key: h.key,
         }));
         self.tab.extend(tab.into_iter().map(|i| base + i));
         self.regions.extend(regions);
@@ -791,6 +792,18 @@ impl<'f, A: Pressed> Ui<'f, A> {
         // The spec's `anchor` takes no rect: the place is the clip drawn in.
         let at = self.seen_clip();
         self.anchors.push((id, at));
+    }
+
+    /// Where the place `id` was drawn this frame, in pixels as `(x, y, w, h)`, if it was: what a popup standing
+    /// under a control looks up (`MenuModel::anchor`), the control recorded with
+    /// [`Ui::anchor_at`] before the popup is drawn.
+    #[must_use]
+    pub fn anchored(&self, id: Anchor) -> Option<(i32, i32, i32, i32)> {
+        self.anchors
+            .iter()
+            .rev()
+            .find(|(a, _)| *a == id)
+            .map(|(_, r)| (r.x, r.y, r.w, r.h))
     }
 
     /// A place a later Reveal names, at `rect` as it stands in the page now: not cut by the

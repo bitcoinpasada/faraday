@@ -9,7 +9,7 @@ use faraday_organisms::content::Block;
 use faraday_organisms::{
     BODY_M, CautionModel, CautionSize, FlowText, Offered, Paint, Role, RowModel, Shown,
 };
-use faraday_psbt::verify::{NonceMode, Unchecked, Verdict};
+use faraday_psbt::verify::{NonceMode, Verdict};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
@@ -117,7 +117,10 @@ pub fn row_verdict(s: &'static Strings, r: &NonceRow) -> (Text, Tone) {
         (Verdict::Invalid, _) => (Text::of(s.nonce_check_invalid), Tone::Error),
         (Verdict::Unchecked(_), _) if r.preimage => (Text::of(s.nonce_check_preimage), Tone::Plain),
         (Verdict::Unchecked(why), _) => (
-            Text::fill(s.nonce_check_not_checked, &[unchecked_text(s, why)]),
+            Text::fill(
+                s.nonce_check_not_checked,
+                &[crate::psbt_words::psbt_unchecked_words(why, s)],
+            ),
             Tone::Warning,
         ),
         (Verdict::Valid, Some(Some(mode))) => (
@@ -419,14 +422,6 @@ fn inputs(list: &[usize]) -> Text {
         .map(|i| Text::of(Text::num(*i as u64).as_str()))
         .collect();
     Text::joined(&names, ", ")
-}
-
-fn unchecked_text(s: &'static Strings, why: Unchecked) -> &'static str {
-    match why {
-        Unchecked::NoPrevout => s.nonce_unchecked_no_prevout,
-        Unchecked::UnsupportedScript => s.nonce_unchecked_script,
-        Unchecked::UnknownKey => s.nonce_unchecked_no_key,
-    }
 }
 
 fn mode_text(s: &'static Strings, m: NonceMode) -> &'static str {

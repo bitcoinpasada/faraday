@@ -652,6 +652,7 @@ dependencies = [
 name = "faraday-gpg"
 version = "0.0.0"
 dependencies = [
+ "faraday-codec",
  "faraday-crypto",
  "faraday-kernel",
  "faraday-keys",
@@ -723,6 +724,7 @@ dependencies = [
  "faraday-forms",
  "faraday-kernel-derive",
  "faraday-keys",
+ "faraday-ots",
  "faraday-plan",
  "faraday-port",
  "faraday-psbt",
@@ -897,11 +899,13 @@ dependencies = [
  "faraday-codec",
  "faraday-crypto",
  "faraday-forms",
+ "faraday-intake",
  "faraday-kernel",
  "faraday-key-making",
  "faraday-keys",
  "faraday-nonce-check",
  "faraday-organisms",
+ "faraday-ots",
  "faraday-paper",
  "faraday-pass-field",
  "faraday-port",
@@ -1053,7 +1057,6 @@ version = "0.0.0"
 dependencies = [
  "faraday-bip",
  "faraday-crypto",
- "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",

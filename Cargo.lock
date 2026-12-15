@@ -1530,7 +1530,6 @@ dependencies = [
  "faraday-present",
  "faraday-public-files",
  "faraday-qr",
- "faraday-silent",
  "faraday-stick-visit",
  "faraday-strings",
  "faraday-templates",
@@ -1577,6 +1576,7 @@ name = "faraday-gpg"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-codec",
  "faraday-crypto",
  "faraday-kernel",
  "faraday-keys",
@@ -1704,6 +1704,7 @@ dependencies = [
  "faraday-forms",
  "faraday-kernel-derive",
  "faraday-keys",
+ "faraday-ots",
  "faraday-plan",
  "faraday-port",
  "faraday-psbt",
@@ -1918,18 +1919,21 @@ dependencies = [
  "faraday-files",
  "faraday-kernel",
  "faraday-organisms",
+ "faraday-paper",
  "faraday-payload",
  "faraday-port",
  "faraday-present",
  "faraday-sb",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text-field",
 ]
 
 [[package]]
 name = "faraday-mediafoundation"
 version = "0.0.0"
 dependencies = [
+ "cc",
  "faraday-camera",
 ]
 
@@ -2043,6 +2047,7 @@ dependencies = [
  "faraday-port",
  "faraday-sb",
  "faraday-text",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2171,11 +2176,13 @@ dependencies = [
  "faraday-codec",
  "faraday-crypto",
  "faraday-forms",
+ "faraday-intake",
  "faraday-kernel",
  "faraday-key-making",
  "faraday-keys",
  "faraday-nonce-check",
  "faraday-organisms",
+ "faraday-ots",
  "faraday-paper",
  "faraday-pass-field",
  "faraday-port",
@@ -2574,7 +2581,6 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-crypto",
- "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
@@ -2727,17 +2733,22 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-device",
+ "faraday-devices",
  "faraday-fixture-adapters",
+ "faraday-guide-sheet",
  "faraday-kernel",
+ "faraday-keys-area",
  "faraday-online",
  "faraday-organisms",
  "faraday-port",
  "faraday-power",
  "faraday-present",
  "faraday-runtime",
+ "faraday-samples",
  "faraday-session",
  "faraday-settings",
  "faraday-starter",
+ "faraday-starter-home",
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
@@ -3146,7 +3157,6 @@ dependencies = [
  "faraday-plan",
  "faraday-port",
  "faraday-present",
- "faraday-silent",
  "faraday-strings",
  "faraday-templates",
  "faraday-testkit",

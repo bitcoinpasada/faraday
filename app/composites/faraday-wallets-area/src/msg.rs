@@ -107,14 +107,6 @@ impl Msg {
         Msg::Seeds(faraday_seeds::Msg::Code(faraday_seeds::Scanned::Home, code))
     }
 
-    /// Home's Scan read a wallet description: Restore begins again on it.
-    #[must_use]
-    pub fn restore_described(text: SecretText) -> Msg {
-        Msg::Restore(faraday_kernel::FlowMsg::Own(
-            faraday_restore::Own::Described(text),
-        ))
-    }
-
     /// A passphrase an opened Krux code held, carried to the next seed's passphrase fields.
     #[must_use]
     pub fn carry(passphrase: SecretText) -> Msg {
@@ -128,11 +120,24 @@ impl Msg {
         Msg::Seeds(faraday_seeds::Msg::Code(faraday_seeds::Scanned::Home, code))
     }
 
-    /// The Sweep sheet closes, its key erased: Back over it, or the page under it left. It is
-    /// the sheet's Done, which closes it at any stage.
+    /// The Sweep sheet closes, its key erased: Back over it. It is the sheet's Done, which
+    /// closes it at any stage.
     #[must_use]
     pub fn sweep_close() -> Msg {
         Msg::Seeds(faraday_seeds::Msg::Press(faraday_seeds::Press::SweepDone))
+    }
+
+    /// The page under the Sweep sheet is left: the sheet goes off the screen, what was typed or
+    /// read kept until a lock (03 A13).
+    #[must_use]
+    pub fn sweep_left() -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::SweepLeft)
+    }
+
+    /// The page the Sweep sheet was up over is shown again: the sheet is up as it was.
+    #[must_use]
+    pub fn sweep_back() -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::SweepBack)
     }
 
     /// A text file of the Inbox is chosen on Check an address, to be read for its addresses.
@@ -242,6 +247,9 @@ pub enum Out {
     Open(Page),
     /// The composite was left with this ending.
     Leave(Ending),
+    /// The key Home's Scan read is in the session (the seed sheet added it, or it was held): the
+    /// parent lands on Home with its row marked.
+    Landed(faraday_restore::Fingerprint),
     /// Ask for a scan for this purpose.
     Scan(ScanFor),
     /// Ask for the device check that gates a reveal.

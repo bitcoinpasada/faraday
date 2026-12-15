@@ -129,7 +129,7 @@ fn demo_on_the_electrum_form() -> Run {
     run
 }
 
-/// Invariant: In Faraday Demo, Add a key's Electrum seed words form takes words on its grid at 12 or 13, reads them as Electrum's (a BIP-39 phrase is refused with Electrum's own line, Electrum's segwit words are not), and the Demo, which loads only its samples, does not load Electrum's key.
+/// Invariant: In Faraday Demo, Add a key's Electrum seed words form takes words on its grid at 12 or 13, reads them as Electrum's (a BIP-39 phrase is refused with Electrum's own line, Electrum's segwit words are not), and the Demo, which loads only its samples, does not load Electrum's key and says the key is no sample (the keys' refusal, worded by the one table, not "Not a valid seed" with nothing after it).
 /// Regression: The Demo's Add a key lacks the Electrum row or reads the words as BIP-39's, or loads a key that is no sample, so the Demo holds a seed typed in it.
 /// Owner: app
 #[test]
@@ -159,14 +159,19 @@ fn electrum_words_typed_in_the_demo_are_read_as_electrums_and_load_no_key() {
             "Electrum's own words are an Electrum seed"
         );
     }
+    let not_a_sample = faraday_strings::EN
+        .wallet_is_not_a_key
+        .trim_start_matches("{}");
     assert!(
-        said(&run, faraday_strings::EN.wallet_not_a_valid),
-        "the Demo answers Add with its own refusal"
+        faraday_app_test::ink_texts(run.runtime.seen().ink)
+            .iter()
+            .any(|t| t.len() > not_a_sample.len() && t.ends_with(not_a_sample)),
+        "the Demo answers Add with its own refusal: the key is no sample, said as the keys' refusal"
     );
     assert!(
         !faraday_app_test::ink_texts(run.runtime.seen().ink)
             .iter()
-            .any(|t| t.contains(SEGWIT_KEY)),
-        "the Demo loads only its samples, so no key is made from the words"
+            .any(|t| t.contains(SEGWIT_KEY) && !t.ends_with(not_a_sample)),
+        "the Demo loads only its samples, so no key is made from the words (its refusal names the fingerprint)"
     );
 }

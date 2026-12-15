@@ -4,11 +4,10 @@
 
 use faraday_bip::spend::Lock;
 use faraday_port::Text;
-use faraday_psbt::verify::Unchecked;
 use faraday_psbt::{Detail, Locktime, LocktimeKind, RelativeLock, ScriptKind, SighashKind};
 use faraday_strings::Strings;
 
-use crate::words::reason_text;
+use faraday_present::{psbt_reason_words, psbt_unchecked_words};
 
 fn n(v: usize) -> Text {
     Text::of(&v.to_string())
@@ -76,28 +75,20 @@ fn script_kind_text(k: ScriptKind, st: &'static Strings) -> Text {
     }
 }
 
-/// Why a signature was not checked.
-fn unchecked_text(u: Unchecked, st: &'static Strings) -> &'static str {
-    match u {
-        Unchecked::NoPrevout => st.nonce_unchecked_no_prevout,
-        Unchecked::UnsupportedScript => st.nonce_unchecked_script,
-        Unchecked::UnknownKey => st.nonce_unchecked_no_key,
-    }
-}
-
 /// What a warning states, in the strings file's words, filled with what it is of.
 #[must_use]
 pub fn warning_words(d: &Detail, st: &'static Strings) -> Text {
     let at = |line: &str, args: &[&str]| Text::fill(line, args);
     match d {
-        Detail::InputFault { input, reason } => {
-            at(st.psbt_error_input, &[&n(*input), reason_text(*reason, st)])
-        }
+        Detail::InputFault { input, reason } => at(
+            st.psbt_error_input,
+            &[&n(*input), psbt_reason_words(*reason, st)],
+        ),
         Detail::AmountUnverified { input } => at(st.psbt_warn_amount_unverified, &[&n(*input)]),
         Detail::MissingUtxo { input } => at(st.psbt_warn_missing_utxo, &[&n(*input)]),
         Detail::CannotSign { input, reason } => at(
             st.psbt_warn_cannot_sign,
-            &[&n(*input), reason_text(*reason, st)],
+            &[&n(*input), psbt_reason_words(*reason, st)],
         ),
         Detail::KeyNotUnderAccount { input, key, path } => at(
             st.psbt_warn_key_not_under_account,
@@ -260,7 +251,7 @@ pub fn warning_words(d: &Detail, st: &'static Strings) -> Text {
             } else {
                 at(
                     st.psbt_warn_signature_unchecked,
-                    &[&shown(input), unchecked_text(*reason, st)],
+                    &[&shown(input), psbt_unchecked_words(*reason, st)],
                 )
             }
         }

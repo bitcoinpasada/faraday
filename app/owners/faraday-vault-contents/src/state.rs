@@ -74,11 +74,12 @@ impl Place {
     }
 }
 
-/// The fingerprint and word count of each key record of one vault at one version of it.
+/// The fingerprint, word count and master id (`faraday_keys::KeyId`, the passphrase applied) of
+/// each key record of one vault at one version of it.
 #[derive(Default)]
 pub(crate) struct Found {
     pub(crate) vault: Option<(VaultId, u64)>,
-    pub(crate) keys: Vec<(usize, Text, Option<usize>)>,
+    pub(crate) keys: Vec<(usize, Text, Option<usize>, [u8; 32])>,
     /// The key records that are seeds of a wallet of the same vault: they load with the wallet and
     /// have no setting of their own (F62).
     pub(crate) with_wallet: Vec<usize>,
@@ -93,7 +94,7 @@ impl Found {
         vault: VaultId,
         version: u64,
         i: usize,
-    ) -> Option<&(usize, Text, Option<usize>)> {
+    ) -> Option<&(usize, Text, Option<usize>, [u8; 32])> {
         if self.vault != Some((vault, version)) {
             return None;
         }
@@ -545,6 +546,15 @@ impl State {
         })
     }
 
+    /// The KeePass export's prompt is on its entry's own page, up: it is drawn and takes keys
+    /// only there (A13).
+    pub(crate) fn export_shown(&self) -> bool {
+        self.is_up()
+            && self.export.prompt.as_ref().is_some_and(|p| {
+                self.current() == Some(p.vault) && self.place.item == Some(p.record)
+            })
+    }
+
     /// Whether a secret of record `i` of the vault shown may be on show now: the page is up on
     /// that record's own page and nothing is put over it.
     pub(crate) fn secrets_allowed(&self, record: usize) -> bool {
@@ -554,6 +564,6 @@ impl State {
             && !self.place.covered
             && !self.sheet_is_up()
             && !self.prompt_shown()
-            && self.export.prompt.is_none()
+            && !self.export_shown()
     }
 }

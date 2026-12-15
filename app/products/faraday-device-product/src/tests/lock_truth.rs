@@ -23,6 +23,10 @@ pub(super) fn press_lock(run: &mut Run) {
     let vaults = Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Vaults),
     )));
+    // Home's rows are one column: Vaults may stand below the fold, where a person scrolls to it.
+    if run.page().0 == "home.Home" {
+        run.scroll_to(&vaults);
+    }
     if has(run, &vaults) {
         run.touch(&vaults);
     }
@@ -40,6 +44,15 @@ pub(super) fn after_the_lock(run: &Run) -> Run {
 
 /// [`after_the_lock`], the next process given `random` as its randomness where it is some.
 pub(super) fn after_the_lock_with(run: &Run, random: Option<[u8; 32]>) -> Run {
+    after_the_lock_at(run, random, (480, 640, 286))
+}
+
+/// [`after_the_lock_with`] on a display of `(width, height, dpi)`.
+pub(super) fn after_the_lock_at(
+    run: &Run,
+    random: Option<[u8; 32]>,
+    (width, height, dpi): (u16, u16, u16),
+) -> Run {
     let kept = run.fixtures.kept().expect("the lock kept the carry");
     let again = |files: &Files| -> Files {
         files
@@ -53,7 +66,7 @@ pub(super) fn after_the_lock_with(run: &Run, random: Option<[u8; 32]>) -> Run {
             .collect()
     };
     let mut fixtures = Fixtures::device(Path::new(""));
-    fixtures.display_of(480, 640, 286);
+    fixtures.display_of(width, height, dpi);
     if let Some(random) = random {
         fixtures.randomness(random);
     }
@@ -66,7 +79,7 @@ pub(super) fn after_the_lock_with(run: &Run, random: Option<[u8; 32]>) -> Run {
         runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
         fixtures,
         last: Vec::new(),
-        size: (480, 640),
+        size: (width, height),
     };
     next.settle();
     next.watch_text();

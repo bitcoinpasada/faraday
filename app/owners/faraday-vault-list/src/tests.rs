@@ -59,7 +59,7 @@ fn typed(form: &mut CreateForm, again: &str, first: &str) {
 }
 
 /// Invariant: a Windows device name is never a vault's file name, the name keeps ASCII letters, digits, `-` and `_` and is cut at the most.
-/// Regression: a vault named com0 or lpt0 was written under a Windows device name.
+/// Regression: a vault named com0 or lpt0 was written under a Windows device name (main ce1266290).
 /// Owner: app
 #[test]
 fn a_vault_stem_is_a_safe_file_name() {

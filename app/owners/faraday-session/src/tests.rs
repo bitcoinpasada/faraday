@@ -1192,8 +1192,8 @@ fn a_key_held_for_its_backup_puts_backups_last_in_wallets() {
     assert!(wallet.is_some_and(|w| at(&w) < at(&crate::Press::Backups)));
 }
 
-/// Invariant: A wallet with a key under a loaded fingerprint that is not what that key gives at its path is refused, and so is one whose key is the key held for its backup under another fingerprint.
-/// Regression: A forged wallet comes in and its receive address or its spend is then trusted as the person's own.
+/// Invariant: A wallet with a key under a loaded fingerprint that is not what that key gives at its path is refused, and so is one whose key is the key held for its backup under another fingerprint: refused as it is added, and taken out when the key begins to be held.
+/// Regression: A forged wallet comes in and its receive address or its spend is then trusted as the person's own; one naming the device's own key not yet backed up under another fingerprint showed its addresses as not held (main 89aa14678, be1213326).
 /// Owner: app
 #[test]
 fn a_wallet_with_a_forged_key_is_refused() {
@@ -1218,9 +1218,12 @@ fn a_wallet_with_a_forged_key_is_refused() {
         "wpkh([deadbeef/84'/0'/0']{}/0/*)",
         xpub(&state, "m/84'/0'/0'")
     ));
-    let _ = give(&mut state, &cx, 3, Change::Hold(session::Hold(key)));
+    assert!(wallet_answer(add_wallet(&mut state, &cx, 3, renamed.clone())).is_ok());
+    assert_eq!(state.wallets().len(), 1);
+    let _ = give(&mut state, &cx, 4, Change::Hold(session::Hold(key)));
+    assert!(state.wallets().is_empty(), "the hold leaves the wallet in");
     assert!(matches!(
-        wallet_answer(add_wallet(&mut state, &cx, 4, renamed)),
+        wallet_answer(add_wallet(&mut state, &cx, 5, renamed)),
         Err(AddRefusal::Refused(Refusal::NotBackedUp(_)))
     ));
     assert!(state.wallets().is_empty());
@@ -1324,7 +1327,7 @@ fn the_named_way_past_the_sheet_keeps_the_other_refusals() {
 }
 
 /// Invariant: A wallet is taken out when a key loaded after it shows its key forged.
-/// Regression: A wallet added before its key stays when the key comes with another xpub at the path, and signs for it.
+/// Regression: A wallet added before its key stays when the key comes with another xpub at the path, and signs for it (main 89aa14678).
 /// Owner: app
 #[test]
 fn a_wallet_added_before_its_key_goes_when_the_key_shows_it_forged() {
@@ -2212,7 +2215,7 @@ fn a_rename_of_a_wallet_not_held_is_refused() {
 }
 
 /// Invariant: A wallet name that holds seed words (numbered or not), a key of the short shapes `main` refused or an extended private key anywhere in it, or is too long for the field, is never kept as the wallet's public name; it gets the default name, as it is added and as it is renamed.
-/// Regression: The secret check runs after the name is cut to 64 bytes, so 12 words cut to 8 stay as the name, and a key inside other text is kept.
+/// Regression: The secret check runs after the name is cut to 64 bytes, so 12 words cut to 8 stay as the name, and a key inside other text is kept; seed words in a file's name line became the wallet's name (main 8121c90cd).
 /// Owner: app
 #[test]
 fn a_wallet_name_that_reads_as_a_secret_is_not_kept() {
@@ -8057,7 +8060,7 @@ fn keep_ends_the_wait_for_a_published_key_and_never_for_a_sample() {
 }
 
 /// Invariant: On Mainnet a key a vault says was written online is the key the caution waits on, and the session's answer to the hold (`KeepPublished`) ends the wait and keeps the key.
-/// Regression: A key marked made online raised no caution, or the hold's answer was taken only for a key published otherwise, so the online-made key waited for ever or was dropped.
+/// Regression: A key marked made online raised no caution, or the hold's answer was taken only for a key published otherwise, so the online-made key waited for ever or was dropped (main 4ee099fea).
 /// Owner: app
 #[test]
 fn the_hold_keeps_a_key_written_online() {
@@ -8880,5 +8883,101 @@ fn a_public_file_is_let_in_by_what_a_parse_of_it_reads_never_by_its_header() {
             ("node.png", FileKind::Other, false),
         ],
         "the sheet waits as its PDF and the picture as it is, neither held"
+    );
+}
+
+/// The headlines of the rows the pane draws marked Just scanned, for a landing of `what`.
+fn scanned_rows(state: &State, view: &TestView, what: Option<session::Landed>) -> Vec<String> {
+    view.showing(|v, show| {
+        let landing = what.map(|what| session::Landing { what, serial: 1 });
+        let pane = crate::present_with(state, v, show, None, landing).into_pane();
+        pane.rows()
+            .filter(|r| r.scanned.is_some())
+            .map(|r| r.head.as_str().to_string())
+            .collect()
+    })
+}
+
+/// Invariant: A landing names one row of the session pane, a key by its fingerprint or a wallet by its handle, and only that row is marked Just scanned, with that text at its end; a landing of a key or wallet the session does not hold, and no landing, mark none.
+/// Regression: The mark was never filled, or marked every row of a kind, or a row by something other than the fingerprint or handle the landing names.
+/// Owner: app
+#[test]
+fn a_landing_marks_the_one_row_it_names() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let policy = own_wallet(&state);
+    let wallet = wallet_answer(add_wallet(&mut state, &cx, 2, policy)).expect("the wallet is held");
+    let fp = state
+        .store
+        .infos()
+        .next()
+        .map(|(_, k)| k.fingerprint)
+        .expect("a key is held");
+    let key_head = faraday_organisms::fp_text(fp.0).as_str().to_string();
+    assert_eq!(
+        scanned_rows(&state, &view, Some(session::Landed::Key(fp))),
+        vec![key_head]
+    );
+    assert_eq!(
+        scanned_rows(&state, &view, Some(session::Landed::Wallet(wallet))).len(),
+        1
+    );
+    let other = faraday_bip::keys::Fingerprint([1, 2, 3, 4]);
+    assert!(scanned_rows(&state, &view, Some(session::Landed::Key(other))).is_empty());
+    assert!(scanned_rows(&state, &view, None).is_empty());
+    view.showing(|v, show| {
+        let landing = session::Landing {
+            what: session::Landed::Key(fp),
+            serial: 1,
+        };
+        let pane = crate::present_with(&state, v, show, None, Some(landing)).into_pane();
+        let row = pane.rows().find(|r| r.scanned.is_some()).expect("a row");
+        assert_eq!(
+            row.trailing.as_str(),
+            faraday_strings::EN.session_mark_just_scanned
+        );
+    });
+}
+
+/// Invariant: On the Pi's panel and a phone, where Home draws the compact box, the row of a key no wallet uses that a landing names is marked Just scanned in the box, and the box marks none for a landing of a key it does not list.
+/// Regression: The compact box's rows were built apart from the pane's and carried no mark, so on those windows a scan landed on a Home that showed nothing new.
+/// Owner: app
+#[test]
+fn the_compact_box_marks_the_row_a_landing_names() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_display(480, 640)
+        .with_dpi(286);
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let fp = state
+        .store
+        .infos()
+        .next()
+        .map(|(_, k)| k.fingerprint)
+        .expect("a key is held");
+    let drawn = |what: session::Landed| {
+        view.showing(|v, show| {
+            let landing = session::Landing { what, serial: 1 };
+            let pane = crate::present_with(&state, v, show, None, Some(landing)).into_pane();
+            faraday_app_test::texts_of((480, 640), |ui| {
+                faraday_organisms::session_pane::draw_compact(&pane, ui, (0.0, 0.0, 400.0), None);
+            })
+        })
+    };
+    let texts = drawn(session::Landed::Key(fp));
+    let at = texts
+        .iter()
+        .position(|t| t == faraday_strings::EN.session_mark_just_scanned)
+        .expect("the key's row is marked");
+    assert_eq!(texts[at + 1], faraday_organisms::fp_text(fp.0).as_str());
+    let other = faraday_bip::keys::Fingerprint([1, 2, 3, 4]);
+    assert!(
+        !drawn(session::Landed::Key(other))
+            .iter()
+            .any(|t| t == faraday_strings::EN.session_mark_just_scanned)
     );
 }

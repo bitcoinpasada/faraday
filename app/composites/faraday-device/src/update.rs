@@ -205,7 +205,16 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.after_pull = None;
             Effects::none()
         }
-        Msg::Session(press) => session_pressed(press),
+        Msg::Session(press) => {
+            // A press on a row: its details or its page open, and the mark has been seen.
+            state.marked.forget();
+            session_pressed(press)
+        }
+        // Home's Scan brought something in: the person is taken to Home, its row marked.
+        Msg::Landed(what) => {
+            state.land(what);
+            Effects::none().out(Out::Open(Page::Home))
+        }
         Msg::Published(press) => crate::published::update(press, &cx.view),
         Msg::PublishedDone | Msg::SetRecorded => Effects::none(),
         // A key goes to the area that owns the shown page: on Files, to the field of its
@@ -288,6 +297,10 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             <Device as Feature>::update(state, Msg::Devices(faraday_devices::Msg::Reveal(gate)), cx)
         }
         Msg::AreaAsked(who, Ask::Scan(scan)) => {
+            // The next scan: what the last brought in is no longer marked.
+            if scan == faraday_kernel::ScanFor::Home {
+                state.marked.forget();
+            }
             state.waiting.ask_scan(who);
             <Device as Feature>::update(state, Msg::Scan(faraday_scan::Msg::Ask(scan)), cx)
         }
@@ -330,12 +343,12 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         // Home's Scan routes what it read by its kind; any other ask's area takes it as before.
         Msg::Read(kind, text) if state.waiting.home_scans() => {
             let _ = state.waiting.scanned();
-            crate::home_scan::read(kind, text.as_str().as_bytes())
+            crate::home_scan::read(state, kind, text.as_str().as_bytes(), cx)
         }
         Msg::Read(_, text) => <Device as Feature>::update(state, Msg::Scanned(text), cx),
         Msg::ReadCode(kind, code) if state.waiting.home_scans() => {
             let _ = state.waiting.scanned();
-            crate::home_scan::read(kind, code.expose())
+            crate::home_scan::read(state, kind, code.expose(), cx)
         }
         Msg::ReadCode(_, code) => <Device as Feature>::update(state, Msg::ScannedCode(code), cx),
         Msg::Scanned(text) => match state.waiting.scanned() {
@@ -489,6 +502,9 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             .then(Msg::wallets_left()),
         Msg::UnlockAnswered(ticket, answer) => Effects::none().then(Msg::Files(
             faraday_files_area::Msg::UnlockAnswered(ticket, answer),
+        )),
+        Msg::SettingsText(text) => Effects::none().then(Msg::Files(
+            faraday_files_area::Msg::StickVisit(faraday_stick_visit::Msg::Settings(text)),
         )),
     }
 }
@@ -692,6 +708,11 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
         H::PowerOff => Route::To(Msg::Power(faraday_power::Msg::Show(
             faraday_power::Which::Power,
         ))),
+        // The floating Scan asks as the sidebar's and the rail's does.
+        H::Scan => Route::To(Msg::AreaAsked(
+            Area::Home,
+            Ask::Scan(faraday_kernel::ScanFor::Home),
+        )),
     }
 }
 
@@ -821,6 +842,8 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Leave(ending) => Route::Up(Out::Leave(ending)),
         W::Scan(scan) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Scan(scan))),
         W::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Reveal(gate))),
+        // The key Home's Scan read is in the session: Home, its row marked.
+        W::Landed(fp) => Route::To(Msg::Landed(faraday_kernel::session::Landed::Key(fp))),
         W::Sample(sample) => Route::Up(Out::Sample(sample)),
         W::Go(tool) => go(tool),
         // Check an address's Sign a message with this address: Sign a message opens begun there.
@@ -1072,6 +1095,8 @@ fn files_out_held(out: faraday_files_area::Out) -> Route<Msg, Out> {
 pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
     use faraday_files_area::Out as F;
     match out {
+        // What Home's Scan filed or loaded: Home, its row marked.
+        F::Landed(what) => Route::To(Msg::Landed(what)),
         F::Scan(scan) => Route::To(Msg::AreaAsked(Area::Files, Ask::Scan(scan))),
         F::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Files, Ask::Reveal(gate))),
         // A file's offer opens the feature that takes the file; an offer of a feature not built
@@ -1089,6 +1114,9 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
             faraday_power::Which::LockAsk,
         ))),
         F::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true })),
+        // The visit's Write with the settings row ticked: the settings owner holds the text, so
+        // the ask goes up to the runtime, whose root answers as `Msg::SettingsText`.
+        F::SettingsText => Route::Up(Out::Top(Top::SettingsText)),
         // The last stick went: the Lock sheet it raised closes, and the parent goes back to the
         // flow the visit began on. `main` also unlocked a vault sealed for the visit; no fact
         // tells which vault file is open (the Open line of the manifest).

@@ -1,7 +1,7 @@
 # Scanning: what each scanner takes, and the way over
 
 **Kind:** Spec
-**Open:** §1's table is next's own, and its last paragraphs name the scanners no feature asks yet (Files' and Tools' Scan a QR code, Restore's seeds card, Add a key's form scans, At a glance's Scan my copy, Restore a GPG key's Scan the public key, Transfer's camera), the three asked wider than this document gives them (Create's Scan its xpub, What do you have?, the codex32 copy check), and Home's Scan, which takes on next only the kinds `Home`'s row lists and names every other on its line with the camera on, where §4.2 and §5.4 give each a destination and a read card; no scan lands on Home with its row marked (F356, §5.4), a scanned wallet description opens Restore rather than loading, and the seed sheet's It is a Seed XOR part closes the sheet and opens nothing (§6); a read card's Add this key with a stick in is dimmed rather than opening the Pull sheet (F357, §5.2). The rest, §6 aside (checked against next), is main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** §1's table is next's own, and its last paragraphs name the scanners no feature asks yet (Files' and Tools' Scan a QR code, Restore's seeds card, Add a key's form scans, At a glance's Scan my copy, Restore a GPG key's Scan the public key, Transfer's camera), the three asked wider than this document gives them (Create's Scan its xpub, What do you have?, the codex32 copy check), and Home's Scan, which takes on next only the kinds `Home`'s row lists (a seed, a wallet description, a PSBT) and names every other on its line with the camera on, where §4.2 and §5.4 give each a destination: a master xprv, a Krux code, a share and the kinds that are files, answers or steps do not yet end on Home (F356, §5.4), and the seed sheet's It is a Seed XOR part closes the sheet and opens nothing (§6); a read card's Add this key with a stick in is dimmed rather than opening the Pull sheet (F357, §5.2). The rest, §6 aside (checked against next), is main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every scanner in Faraday reads every kind of code, and each scanner
 takes only some kinds itself. This document says what each scanner
@@ -29,7 +29,7 @@ binding list: every `ScanFor` and the feature that asks it.
 | `ScanFor` | Asked by (feature: button) | Takes | Title | Ways in under the picture |
 |---|---|---|---|---|
 | `Any` | the Spend tab's **Scan it** and What do you have?'s **Scan the QR codes you have** (`faraday-spend-backup`) | every kind, to §4.2's destination | "Scan a QR code" | Paste (desktop only), Cancel |
-| `Home` | Home's **Scan**, the sidebar's and the rail's (`faraday-device`) | a seed's words, a SeedQR and a CompactSeedQR (its bytes kept as read, as at every scan that loads a seed: `Key`, `AddKey`, `Any`, `Home`), to the seed sheet (§6), whose choice Add a key loads behind its own gates (the self-test passed, no stick in); a wallet description, to Restore begun again on it (F356: loaded, and Home with its row marked); every other kind named on the line, "{kind} · not used here", the camera staying on | "Scan a QR code" | Paste (desktop), Cancel |
+| `Home` | Home's **Scan**, the sidebar's and the rail's (`faraday-device`) | a seed's words, a SeedQR and a CompactSeedQR (its bytes kept as read, as at every scan that loads a seed: `Key`, `AddKey`, `Any`, `Home`), to the seed sheet (§6), whose choice the sheet adds itself behind Add a key's gates (the self-test passed, no stick in), and Home with the key's row marked; a wallet description, loaded as a wallet (its confirmation sheet first where the wallet has several keys; a wallet held already is not loaded twice), and Home with its row marked; a PSBT, filed, or added to the signatures where it is another device's copy of the spend under way, and Home with its Waiting row or the spend's wallet row marked (F356, §5.4); every other kind named on the line, "{kind} · not used here", the camera staying on | "Scan a QR code" | Paste (desktop), Cancel |
 | `File` | nothing asks it | every kind that is no secret | "Scan what you have" | Paste (desktop), Cancel |
 | `Psbt` | Decode a transaction's **Scan** (`faraday-decode`); Spend's **Scan a copy** (`faraday-spend`); the Spend tab's **Scan the PSBT** (`faraday-spend-backup`) | a PSBT | "Scan the PSBT" | Paste (desktop), Cancel |
 | `CheckSent`, `CheckReturned` | Check a signer's **Scan** on the Sent and the Returned card (`faraday-decode`) | a PSBT or a finished transaction | "Scan the PSBT sent", "Scan the PSBT returned" | Paste (desktop), Cancel |
@@ -397,6 +397,19 @@ filed on the way marked. A TOTP setup code and vault entries go into a vault and
 into Sweep, ending where those end. So Home's Scan shows no card with a way over: §4.2's PSBT row
 ("its review opens at once") and the card a press away hold for the other scanners only. A kind
 Home's Scan does not take is named on its line, the camera on.
+
+Built for a seed (words, SeedQR, CompactSeedQR: the seed sheet adds the key and the scan lands on
+it), a wallet description (`faraday-files-area`'s loader reads it with no file behind it, holds
+it back for its confirmation sheet where the session asks for one, and lands on the wallet the
+session answers, a wallet already held included) and a PSBT (the Inbox holds it as `scanned.psbt`
+and the scan lands on its Waiting row; a copy of the spend under way is merged into it as Collect
+merges one and the scan lands on the spend's wallet row, none being marked where the spend has no
+loaded wallet). The landing is the device composite's (`faraday_device::State::landed`, named by a
+fingerprint or a handle, never by what was read) and the frame hands it to the session owner's
+`present`; it stands once Home is shown, and a press on a row, a change of page, the next Home's
+Scan and a lock clear it. Where Home draws the compact box, a landing whose row the box does not
+list (a wallet that needs nothing, a PSBT, a key a wallet uses) is marked in none, and the toast
+that says what came is what the person sees.
 
 ### 5.5 The Spend tab's intake
 

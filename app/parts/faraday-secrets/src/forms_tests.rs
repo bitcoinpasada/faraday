@@ -113,7 +113,7 @@ fn a_compact_seedqr_is_named_by_the_scan() {
 }
 
 /// Invariant: A UR that can hold a secret is refused whole or in parts (a private key, a share, a type nobody here knows), a seed UR is named, and a UR of a PSBT or of a text with nothing secret in it is shown.
-/// Regression: A UR's parts are shown or sent one by one until the message is whole, or an unknown UR type is let through.
+/// Regression: A UR's parts are shown or sent one by one until the message is whole, or an unknown UR type is let through (main 620d45068).
 /// Owner: app
 #[test]
 fn a_ur_that_can_hold_a_secret_is_refused_whole_or_in_parts() {

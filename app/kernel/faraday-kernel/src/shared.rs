@@ -13,6 +13,7 @@ use crate::message::Public;
 pub mod held;
 pub mod session;
 pub mod settings;
+pub mod silent;
 pub mod vaults;
 
 pub use held::HeldFiles;

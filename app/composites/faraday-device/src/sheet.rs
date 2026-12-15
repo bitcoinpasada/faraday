@@ -4,7 +4,6 @@
 
 use faraday_kernel::View;
 use faraday_kernel::medium::Words;
-use faraday_kernel::vaults::PutRefusal;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, HoldModel, HoldTone, Offered, Shown, Style};
@@ -44,14 +43,7 @@ fn button<'s>(label: Shown<'s>, style: Style, p: faraday_secrets::Press) -> Butt
 fn answer<'s>(answer: Option<Answer>) -> Option<Block<'s, Press>> {
     let line = match answer? {
         Answer::NoVaultOpen => Text::of(EN.bip85_no_vault_is_open),
-        Answer::VaultRefused(why) => match why {
-            PutRefusal::Holds => Text::fill(EN.vault_holds_key, &[EN.vaults_vault]),
-            PutRefusal::AsksFirst => Text::fill(EN.vault_holds_share, &[EN.vaults_vault]),
-            PutRefusal::NoRoom => Text::of(EN.vaults_slot_too_small),
-            PutRefusal::Unwritable => Text::of(EN.vaults_cannot_write),
-            PutRefusal::Short(_) => Text::of(EN.vaults_memory_short),
-            PutRefusal::NoVault => Text::of(EN.bip85_no_vault_is_open),
-        },
+        Answer::VaultRefused(why) => faraday_present::vault_put::put_words(&EN, why, None),
         Answer::OutboxRefused => return None,
     };
     Some(Block::Heading(Shown::made(line)))

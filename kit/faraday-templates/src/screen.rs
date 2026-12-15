@@ -20,7 +20,7 @@ use faraday_molecules::status::{self, BusyModel};
 use faraday_organisms::keyboard::{self, KeyboardModel};
 use faraday_organisms::menu::{self, MenuLine, MenuModel};
 use faraday_organisms::nav::{
-    self, BackLink, BarTool, HeadModel, NavModel, RailModel, SearchBarModel, SidebarModel,
+    self, BackLink, BarTool, HeadModel, More, NavModel, RailModel, SearchBarModel, SidebarModel,
     TopBarModel, WaysModel,
 };
 use faraday_organisms::snackbar::{self, OnShow, SnackbarModel, Tone};
@@ -263,6 +263,10 @@ pub struct FrameModel<'s, R> {
     /// The Pi's Home's head, drawn in the top app bar's place: the mark, the name and, off
     /// mainnet, the mode pill.
     pub head: Option<HeadModel<'s, R>>,
+    /// The mode sheet the mode pill opens (`docs/MODES.md` §3): its title in `tip`, a row for
+    /// each mode in `last`, the one in use chosen, Not now at its foot; `open` while the frame's
+    /// stack holds it.
+    pub mode: Option<More<'s, R>>,
     /// A held app's frame (the holder draws the top app bar and the way in): no sidebar, rail,
     /// navigation bar or top app bar of its own, the page the whole window; the press is the
     /// holder's way back, the one Back and Escape take.
@@ -282,7 +286,7 @@ impl<'s, R> FrameModel<'s, R> {
             top: TopBarModel {
                 back: None,
                 title: Shown::plain(""),
-                pill_w: 0.0,
+                pill: None,
                 item_name: false,
                 in_sheet: false,
                 under: None,
@@ -303,6 +307,7 @@ impl<'s, R> FrameModel<'s, R> {
             notices: Vec::new(),
             keyboard_button: None,
             head: None,
+            mode: None,
             held: None,
         }
     }
@@ -620,7 +625,7 @@ pub fn draw<'s, R: Pressed, O>(
     if let (false, false, Some(search)) = (held, ui.compact, &frame.search) {
         let back = if bar.back.is_some() { 48.0 } else { 0.0 };
         let name = ui.measure_as(TITLE_L, bar.title.as_str());
-        let from = MARGIN_COMPACT + back + name + bar.pill_w + MENU_GAP;
+        let from = MARGIN_COMPACT + back + name + nav::pill_room(bar, ui) + MENU_GAP;
         let to = bar.right - taken - GAP_SMALL;
         // Where the pair stands the first actions are the menu pane's (F350 point 10) and the bar
         // holds the search alone; on one column they stand beside it.
@@ -651,52 +656,7 @@ pub fn draw<'s, R: Pressed, O>(
         pills::draw(p, ui, w);
     }
 
-    // The ⋮ menu, the lowest of the sheets: the rows before the tools that went in, those tools'
-    // rows and the rows after them.
-    if let Some(more) = bar.more.as_ref().filter(|m| m.open) {
-        let mut lines = more.first.clone();
-        if let (true, Some((label, press))) = (nav::choices_went(ui), &bar.choices) {
-            lines.push(MenuLine::Item(
-                label.clone(),
-                Offered::Yes(press.clone()),
-                false,
-            ));
-        }
-        for i in nav::went_in(bar, ui) {
-            let tool = &bar.tools[i];
-            lines.push(MenuLine::Item(
-                tool.row.clone(),
-                Offered::Yes(tool.press.clone()),
-                false,
-            ));
-        }
-        lines.extend(more.last.iter().cloned());
-        let model = MenuModel {
-            title: Some(more.tip.clone()),
-            icon: Icon::Ellipsis.into(),
-            lines,
-            at: None,
-            anchor: None,
-            cancel: ButtonsModel::row(vec![ButtonModel {
-                label: more.close_label.clone(),
-                style: Style::Tonal,
-                offered: Offered::Yes(more.close.clone()),
-                chosen: false,
-                icon: None,
-            }]),
-            beside: Some(more.close.clone()),
-            close: faraday_atoms::Close::Press(more.close.clone()),
-            scroll: MENU_SCROLL,
-        };
-        ui.ox = ox;
-        ui.oy = oy;
-        ui.clear_hits();
-        ui.backdrop(MENU);
-        ui.add_sheet(MENU);
-        ui.layer += 1;
-        ui.refusal_shows(ui.layer, MENU);
-        menu::draw_sheet(&model, ui, (w, h));
-    }
+    bar_menus(ui, (w, h), (ox, oy), (bar, frame.mode.as_ref()));
     // The sheets, the lowest first: each frosts what is under it and takes the presses alone.
     for (id, sheet) in over {
         ui.clear_hits();
@@ -749,11 +709,100 @@ pub fn draw<'s, R: Pressed, O>(
         }
     }
     if let Some((bar, on)) = note {
-        let foot = (h - kb_foot - bar_h - busy_h).min(notices_foot);
+        let mut foot = (h - kb_foot - bar_h - busy_h).min(notices_foot);
+        // A toast stands above the floating button, as Material places it, not over it.
+        if let Some((_, top, _, _)) = ui.fab_at {
+            foot = foot.min(top);
+        }
         snackbar::draw_timed(bar, ui, (side_w, area_w, foot), on);
     }
     if let Some(tip) = &frame.tip {
         tooltip::draw(tip, ui);
+    }
+}
+
+/// The bar's menus, the lowest of the sheets, one at a time: the ⋮'s rows before the tools that
+/// went in, those tools' rows and the rows after them; the power button's, a popup under the
+/// button on a wide window (F304); the mode pill's sheet. `origin` is where the window's own
+/// coordinates begin.
+fn bar_menus<R: Pressed>(
+    ui: &mut Ui<'_, R>,
+    (w, h): (f32, f32),
+    (ox, oy): (f32, f32),
+    (bar, mode): (&TopBarModel<'_, R>, Option<&More<'_, R>>),
+) {
+    ui.ox = ox;
+    ui.oy = oy;
+    if let Some(more) = bar.more.as_ref().filter(|m| m.open) {
+        let mut lines = more.first.clone();
+        if let (true, Some((label, press))) = (nav::choices_went(ui), &bar.choices) {
+            lines.push(MenuLine::Item(
+                label.clone(),
+                Offered::Yes(press.clone()),
+                false,
+            ));
+        }
+        for i in nav::went_in(bar, ui) {
+            let tool = &bar.tools[i];
+            lines.push(MenuLine::Item(
+                tool.row.clone(),
+                Offered::Yes(tool.press.clone()),
+                false,
+            ));
+        }
+        lines.extend(more.last.iter().cloned());
+        bar_menu(ui, (w, h), (more, lines, Icon::Ellipsis), None);
+    }
+    if let Some(power) = bar.power.as_ref().filter(|m| m.open) {
+        let lines = power.first.iter().chain(&power.last).cloned().collect();
+        let place = ui.anchored(nav::POWER_BUTTON);
+        bar_menu(ui, (w, h), (power, lines, Icon::Power), Some(place));
+    }
+    if let Some(mode) = mode.filter(|m| m.open) {
+        let lines = mode.first.iter().chain(&mode.last).cloned().collect();
+        bar_menu(ui, (w, h), (mode, lines, Icon::Warning), None);
+    }
+}
+
+/// One of the bar's menus as the lowest sheet (04 K18): a sheet with its way out at its foot, or,
+/// where `popup` names the place of the button it came from (`None` there: no popup, `Some(None)`:
+/// its button was not drawn) and the window is not compact, Material's popup under that button.
+fn bar_menu<R: Pressed>(
+    ui: &mut Ui<'_, R>,
+    (w, h): (f32, f32),
+    (more, lines, icon): (&More<'_, R>, Vec<MenuLine<'_, R>>, Icon),
+    popup: Option<Option<(i32, i32, i32, i32)>>,
+) {
+    let popped = popup.is_some() && !ui.compact;
+    let model = MenuModel {
+        title: (!popped).then(|| more.tip.clone()),
+        icon: icon.into(),
+        lines,
+        at: None,
+        anchor: popup.flatten(),
+        cancel: ButtonsModel::row(vec![ButtonModel {
+            label: more.close_label.clone(),
+            style: Style::Tonal,
+            offered: Offered::Yes(more.close.clone()),
+            chosen: false,
+            icon: None,
+        }]),
+        beside: Some(more.close.clone()),
+        close: faraday_atoms::Close::Press(more.close.clone()),
+        scroll: MENU_SCROLL,
+    };
+    ui.clear_hits();
+    // A popup frosts nothing: the page under it is left as it is, out of reach.
+    if !popped {
+        ui.backdrop(MENU);
+    }
+    ui.add_sheet(MENU);
+    ui.layer += 1;
+    ui.refusal_shows(ui.layer, MENU);
+    if popped {
+        menu::draw(&model, ui, (w, h));
+    } else {
+        menu::draw_sheet(&model, ui, (w, h));
     }
 }
 
@@ -805,7 +854,7 @@ fn keyboard_button<R: Pressed>(b: &KeyboardButton<'_, R>, ui: &mut Ui<'_, R>) {
 mod tests {
     use super::*;
     use faraday_atoms::Shown;
-    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame, ink_text_at};
+    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame, frame_in, ink_text_at};
     use faraday_organisms::nav::Dest;
 
     /// Invariant: The navigation reads the window at its text size and Display scale: a 1280 × 800 window at 160 dpi has the sidebar at Standard and the rail at Larger, a 1920 × 1080 one keeps the sidebar at Larger, Display scale 200 % on 1280 × 800 takes the rail, and a 1279 dp window has the rail where 1280 dp has the sidebar, and the Pi's 480 × 640 panel at 286 dpi is the menu at every text size.
@@ -845,7 +894,7 @@ mod tests {
             top: TopBarModel {
                 back: None,
                 title: Shown::plain(title),
-                pill_w: 0.0,
+                pill: None,
                 item_name: false,
                 in_sheet: false,
                 under: None,
@@ -866,6 +915,7 @@ mod tests {
             notices: Vec::new(),
             keyboard_button: None,
             head: None,
+            mode: None,
             held: None,
         }
     }
@@ -1116,6 +1166,51 @@ mod tests {
         assert!(
             on_another_page.is_none(),
             "a refusal pressed on another page"
+        );
+    }
+
+    /// Invariant: A toast on a page with a floating button stands above the button and not over it.
+    /// Regression: A toast on Home drew over the Scan button rather than above it (main f6ff11b56).
+    /// Owner: kit
+    #[test]
+    fn a_toast_stands_above_the_floating_button() {
+        let mut c = canvas(160);
+        let mut store = faraday_atoms::MotionStore::new();
+        let m = model("Home", 3);
+        let note = SnackbarModel {
+            text: Shown::plain("Copied"),
+        };
+        let mut fab_top = 0.0;
+        // The first frame is the note's first, at the start of its rise; the second is after it.
+        for now in [1000, 1400] {
+            let on = OnShow {
+                id: anchor(7),
+                left_ms: 3000,
+                close: None,
+            };
+            frame_in(&mut c, &at_rest(None), (&mut store, now), |ui| {
+                ui.compact = true;
+                draw(
+                    anchor(1),
+                    &m,
+                    ui,
+                    |ui| {
+                        let (w, h) = page_room(ui);
+                        ui.fab(w - 24.0, h - 24.0, faraday_atoms::Icon::Scan, "Scan", P(9));
+                        fab_top = ui.fab_at.map_or(0.0, |(_, y, _, _)| y);
+                    },
+                    &[] as &[(Anchor, ())],
+                    |_, _| {},
+                    Some((&note, on)),
+                    None,
+                    None,
+                );
+            });
+        }
+        let (_, y, _, h) = ink_text_at(&c, "Copied").expect("the toast is drawn");
+        assert!(
+            (y + h) as f32 <= fab_top,
+            "above the button: {y} {h} {fab_top}"
         );
     }
 

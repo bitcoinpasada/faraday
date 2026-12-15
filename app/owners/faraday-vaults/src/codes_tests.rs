@@ -628,3 +628,41 @@ fn a_setup_code_that_arrives_after_the_ask_was_dropped_opens_nothing() {
     drive(&mut state, Msg::Scanned(ticket, SecretText::of(SETUP)), &cx);
     assert!(state.totp.is_up() && !state.contents.form_is_up());
 }
+
+/// Invariant: A setup code read while a stick is attached opens no form and adds no entry: the codes screen stays up, as Add an entry does with a stick in the way.
+/// Regression: A setup code scanned with a stick attached was added to a vault form, where a key's secret is typed only with every stick out (main 31147119b).
+/// Owner: app
+#[test]
+fn a_setup_code_read_with_a_stick_attached_opens_no_form() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = cx_at(&view);
+    let (mut state, id, _) = opened(&cx);
+    codes(&mut state, &cx);
+    let entries = state.open.store.records(id).of(kind::ENTRY).count();
+    let asks = camera_asks(&mut state, totp(faraday_totp::Press::Scan), &cx);
+    let ticket = asks[0].0;
+    // A stick comes while the camera reads.
+    let stick = TestView::device().with_selftest_passed().with_sticks(vec![
+        faraday_port::storage::StickInfo {
+            id: faraday_port::storage::StickId(Text::of("s")),
+            label: Text::of("s"),
+            boot: false,
+            serial: None,
+            files: Vec::new(),
+            vaults: Vec::new(),
+            make: Default::default(),
+        },
+    ]);
+    let cx = cx_at(&stick);
+    drive(&mut state, Msg::Scanned(ticket, SecretText::of(SETUP)), &cx);
+    assert!(state.totp.is_up() && !state.contents.form_is_up());
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::FormSave),
+        &cx,
+    );
+    assert_eq!(
+        state.open.store.records(id).of(kind::ENTRY).count(),
+        entries
+    );
+}

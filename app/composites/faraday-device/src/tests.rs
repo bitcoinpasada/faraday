@@ -860,7 +860,7 @@ fn the_caution_offers_what_the_key_may_take() {
 }
 
 /// Invariant: A Keep or a Hold that the caution does not offer for the key that waits sends nothing to the session: a sample takes neither, a key written online is kept by the hold alone, and any other published key by Keep alone; Remove and what is offered send one change.
-/// Regression: A press of Keep kept a key written online without the hold, or Keep or the hold kept a sample, or the hold kept a key not written online.
+/// Regression: A press of Keep kept a key written online without the hold, or Keep or the hold kept a sample, or the hold kept a key not written online (main 4ee099fea).
 /// Owner: app
 #[test]
 fn a_keep_or_hold_the_caution_does_not_offer_does_nothing() {

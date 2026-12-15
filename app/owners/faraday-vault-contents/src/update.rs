@@ -315,6 +315,8 @@ fn closed(state: &mut State, id: VaultId) {
         state.loads.prompt = None;
     }
     state.loads.put_aside();
+    // So does the KeePass export's prompt for one of its entries.
+    state.export.drop_vault(id);
     if state.forms.form.as_ref().is_some_and(|f| f.vault == id) {
         state.drop_form(None);
     }
@@ -366,7 +368,7 @@ fn find(state: &mut State, cx: &Ctx<'_>) {
         })
         .collect();
     for (i, r) in store.records(id).of(kind::KEY) {
-        let Some((fp, _)) = key_identity(cx.compute, cx.view.mode.network, r) else {
+        let Some((fp, master)) = key_identity(cx.compute, cx.view.mode.network, r) else {
             continue;
         };
         if wallets.contains(&fp) {
@@ -378,7 +380,7 @@ fn find(state: &mut State, cx: &Ctx<'_>) {
         {
             seedqr.push(i);
         }
-        keys.push((i, Text::formatted(format_args!("{fp}")), words));
+        keys.push((i, Text::formatted(format_args!("{fp}")), words, master));
     }
     state.place.found = Found {
         vault: Some((id, version)),
@@ -463,7 +465,12 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::CopyCancel => copy::close(state),
         Press::SaveAlsoContinue => return copy::save_also(state, true, cx),
         Press::SaveAlsoCancel => return copy::save_also(state, false, cx),
-        Press::SaveToStick => stick::open(state, cx),
+        Press::SaveToStick => {
+            if let Some(said) = stick::withheld(state, cx) {
+                return Effects::none().note(said);
+            }
+            stick::open(state, cx);
+        }
         Press::SaveTick(k) => stick::tick(state, k),
         Press::SaveGo => return stick::go(state, cx),
         Press::SaveHold => {
@@ -481,6 +488,8 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::KeyCancel => key_file::cancel(state),
         Press::KeyPick(file, name) => return key_file::pick(state, file, name, cx),
         Press::ExportKdbx => export::open(state, cx),
+        // The prompt takes a press only on its entry's own page, where it is drawn (A13).
+        Press::ExportGo | Press::ExportCancel if !state.export_shown() => {}
         Press::ExportGo => return export::go(state, cx),
         Press::ExportCancel => export::cancel(state),
         Press::ChangePassphrase => rekey::ask_passphrase(state, cx),
@@ -490,7 +499,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::RekeyCancel => state.rekey.close(),
         Press::MemoryStep(k) => return rekey::step(state, k),
         // The typed passphrase of the export is the prompt's; any other is a load's.
-        Press::Pass(p) if state.export.prompt.is_some() => export::pass(state, p, cx),
+        Press::Pass(p) if state.export_shown() => export::pass(state, p, cx),
         Press::Add
         | Press::AddKind(_)
         | Press::Edit
@@ -696,7 +705,7 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return editing::typed(state, key, cx);
     }
     // The export's passphrase takes the keys, by its own rule; Enter goes on.
-    if state.is_up() && state.export.prompt.is_some() {
+    if state.export_shown() {
         return export::typed(state, key, cx);
     }
     // A passphrase being typed for a load takes the keys, by its own rule; Enter loads.

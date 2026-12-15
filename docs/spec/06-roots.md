@@ -1,7 +1,7 @@
 # The composition roots: the device app, Faraday Demo and the Starter
 
 **Kind:** Spec
-**Open:** the Starter's root and product, and what this section's own **Open:** lines name. The device's and Faraday Demo's roots are built.
+**Open:** the Starter's root (its shell); in its product, the navigation rail and bar, the ⋮ menu and the close button of its top app bar, its Demo held under its bar, and its own sheets (Restart, Uninstall, Let through, How); and what this section's own **Open:** lines name. The device's and Faraday Demo's roots are built; the Starter's product is built for its state, its frame's keys, facts and close, its mode and its Demo opened and closed as its lock scope.
 
 This section fixes the three products and the tour root: for each, the root binary, the product
 crate that holds its model, the features and composites it holds (every inventory feature is
@@ -363,7 +363,7 @@ writing its own, three copies of the same rules.
   a lock.
 - **Reaching another feature.** A feature never opens another's page: it sends what it wants
   (`home::Out::CreateWallet`, a variant without fields; `Out::Go(Tool)`) and the composite that holds both routes it (A6).
-- Built: Home's lead (the first job whose flow is not shown above it; Make a new wallet last on the small panel), the small panel's places (the Pi's Home, chosen by the physical size of `view.facts.display`, with no bottom bar) and the wide Home's first actions beside the search, which are the top bar's alone (`app/features/faraday-home`; the wide Home's page pane is blank: its jobs and wallets are the session pane's); its presses reach Wallets, Check, Files, Tools, the Guide, Vaults and Settings through `Out::Place` and `Out::Guide`. The search is one for the five menu pages (Home, Tools, Check, Wallets start and Settings): its words are held by the device composite (`faraday-device`, `find.rs`), typed in the bar's field by the key route (and by the root's fallback before the field is pressed) and shown in the page's row on the small panel; its results (the tools whose names match, Settings' cards, the glossary words) are the menu page template's `Results`, and a press on one opens it (the tool's page, Settings, the guide at the word). Built: the Pi's head (the mark, the name with its word and, off mainnet, the mode pill, which opens Settings at its Mode card), Lock and Power off at its foot, the places two to a line, the phone's stacked first actions and the lead as one row. Not built: the head with the mode pill's own sheet, the Scan button of the Pi's Home (it has no press in the device app), and the jobs of a spend under way, an import put off, a stick's receipt, a locked vault file and a stick waiting.
+- Built: Home's lead (the first job whose flow is not shown above it; Make a new wallet last on the small panel), the small panel's places (the Pi's Home, chosen by the physical size of `view.facts.display`, with no bottom bar) and the wide Home's first actions beside the search, which are the top bar's alone (`app/features/faraday-home`; the wide Home's page pane is blank: its jobs and wallets are the session pane's); its presses reach Wallets, Check, Files, Tools, the Guide, Vaults and Settings through `Out::Place` and `Out::Guide`. The search is one for the five menu pages (Home, Tools, Check, Wallets start and Settings): its words are held by the device composite (`faraday-device`, `find.rs`), typed in the bar's field by the key route (and by the root's fallback before the field is pressed) and shown in the page's row on the small panel; its results (the tools whose names match, Settings' cards, the glossary words) are the menu page template's `Results`, and a press on one opens it (the tool's page, Settings, the guide at the word). Built: the Pi's head (the mark, the name with its word and, off mainnet, the mode pill, which opens the mode sheet), Lock and Power off at its foot, the places one full-width row each, the floating Scan (a press of Home, `Out::Scan`, which asks the camera as the navigation's Scan does, drawn while the adapter lists a camera; the phone-size window's Home has it too), the phone's stacked first actions and the lead as one row. Not built: the jobs of a spend under way, an import put off, a stick's receipt, a locked vault file and a stick waiting.
 - **An owner's page.** A press that begins an owner's page (Unlock this file, a Settings section)
   is the app's: its `Nav` shows the owner's page and, where the page begins with something given
   (the file to unlock), the app sends the owner a change (03 §7.3). Presses on an owner's page are
@@ -472,14 +472,23 @@ comes up by itself while it is open (the Lock sheet, IdleWarn, NewInput, Devices
   destination of the sidebar. Not on a step that must not be left (a stick being written, a key
   being made), where nothing on the bar leads away (`TopBarModel::more` is `None`).
 - On the small panel the bar has no power button: Lock and Power off are the ⋮'s last rows
-  (`main`'s `power_in_menu`); every other window has the power button and no Lock or Power off row.
+  (`main`'s `power_in_menu`); every other window has the power button and no Lock or Power off row
+  on the ⋮. The power button opens its menu (F304; `AppPress::PowerMenu`, `FrameSheet::PowerMenu`):
+  **Lock** (only while something is held; the Lock sheet, which asks first), **Restart** (where the
+  computer offers it) and **Power off**, each with its icon, the last two the Power sheet
+  (`AppPress::Restart`, `AppPress::Power`); a popup under the button where the window is not
+  compact, the sheet form on a phone. The rail and the sidebar have no foot of Lock and Power off.
+- The mode pill stands at the end of the bar's first line off mainnet (`TopBarModel::pill`); its
+  press brings the mode sheet up (`AppPress::ModeMenu`, `FrameSheet::ModeMenu`): a row for each mode
+  the app offers, the one in use ticked, a press on another the settings owner's `ModeAsk` (which
+  brings the Lock sheet up), Not now at its foot (`docs/MODES.md` §3).
 - Faraday Demo and the Starter's Demo have the same menu (the online app's frame), Power off read
   as Quit; the Starter's own bar has its own ⋮ (Uninstall while installed, Remove the boot entry
   while offered, not drawn when it holds nothing; `docs/STARTER.md` §3.1d on `main`).
 - The Settings row's press is the destination's own, `AppPress::Open`: the tour root and a person
   meet it alone, since only the menu's layer takes presses while it is open (04 §7.1).
 
-Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::Menu` lowest in the stack, a press putting the menu away first, Back only putting it away, a page change putting it away and a menu hidden under another sheet not coming back; the ⋮ with Settings on the navigation bar's windows (`screen::bar_window`: compact and not short) and Lock (while something is held) and Power off on the small panel off Home; no power button on the small panel's bar. A step that must not be left is the flow's own running step (`StepFlow::running`, which the runner already refuses Back, Open and Cancel on): `faraday_device::State::must_stay` answers for the page shown, New key's while its generator is asked or its key is being added; the frame then draws no ⋮ (`TopBarModel::more` is `None`) and refuses every press that opens another page, Back with no sheet to put away, Forward and the ⋮ (`faraday_device::Refusal::Stays`, "Wait until this step is done" at the foot), in the device product and Faraday Demo alike. Not built: the other flows' steps declare nothing yet (a stick being written is the backup flow's Write step, in the wallets area).
+Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::Menu` lowest in the stack, a press putting the menu away first, Back only putting it away, a page change putting it away and a menu hidden under another sheet not coming back; the ⋮ with Settings on the navigation bar's windows (`screen::bar_window`: compact and not short) and Lock (while something is held) and Power off on the small panel off Home; no power button on the small panel's bar. A step that must not be left is the flow's own running step (`StepFlow::running`, which the runner already refuses Back, Open and Cancel on): `faraday_device::State::must_stay` answers for the page shown, New key's while its generator is asked or its key is being added; the frame then draws no ⋮ (`TopBarModel::more` is `None`) and refuses every press that opens another page, Back with no sheet to put away, Forward and the ⋮ (`faraday_device::Refusal::Stays`, "Wait until this step is done" at the foot), in the device product and Faraday Demo alike. Not built: the other flows' steps declare nothing yet (a stick being written is the backup flow's Write step, in the wallets area). The navigation, the top app bar, the power button's menu, the mode pill and the mode sheet are filled once, by the device composite's `nav` module (`faraday_device::nav::frame`), which the device product and Faraday Demo (through the online composite) call, each declaring its pages (`Places`) and how a press of the frame reaches its app (`Declares`): the rail's Scan, Guide and Settings destinations, the sidebar's Scan and its lock tag (`lock_held_pill` while `Holds::holds_idle_off`), the way back and its name, the ⋮'s Settings row and the small panel's Lock and Power off rows.
 
 **Open:** the ⋮'s Cancel, Add randomness and the bar's tools that did not fit, whose features are not built.
 
@@ -676,7 +685,7 @@ Built: the device frame presents the navigation by the window's size (`faraday_t
 
 **Built:** the sidebar's Scan and the rail's Scan button are offered while the adapter lists a camera (`CameraFact::Listed` is not empty, the stick's and Faraday Demo's on Linux sent right after their `Start`) and press `faraday_device::Press::OpenScan`, which opens the scan sheet on anything the camera reads (`ScanFor::Any`) with the camera's stream; with no camera listed, or `--no-camera`, the sidebar draws it dimmed taking no press and the rail draws none.
 
-**Open:** the Pi menu's and the phone-size window's floating Scan; the sidebar's lock tag (what holds the idle lock) and the rail's foot (Lock, Power off) are not presented.
+**Open:** the Pi menu's and the phone-size window's floating Scan.
 
 ## 8. The tour root
 

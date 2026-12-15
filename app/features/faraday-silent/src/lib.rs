@@ -6,8 +6,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
-pub mod account;
-mod check;
+mod label;
 mod model;
 mod msg;
 mod out;
@@ -19,7 +18,6 @@ mod update;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
-pub use check::{RecordCheck, record_check};
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press, Toast};
 pub use payment::{Checked, Paid, Verdict};
@@ -31,13 +29,10 @@ pub const JOBS: &[JobKind] = &[];
 /// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page (06 §4.2).
-pub const ANCHORS: &[Anchor] = &[
-    Anchor {
-        scope: "silent.Silent",
-        n: 0,
-    },
-    account::SCROLL,
-];
+pub const ANCHORS: &[Anchor] = &[Anchor {
+    scope: "silent.Silent",
+    n: 0,
+}];
 
 #[cfg(test)]
 mod tests;

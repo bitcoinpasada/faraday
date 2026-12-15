@@ -105,7 +105,18 @@ fn settings_page<'s>(
             .iter()
             .map(|&p| {
                 let name = Shown::plain(rows::title(p, s));
-                (name, gate(state, view, Press::OpenCard(p)))
+                // The Mode row shows the mode in use and opens the mode sheet, a door to it on
+                // mainnet too (`docs/MODES.md` §3).
+                if p == Part::Mode {
+                    let in_use = mode_name(s, ModeAsked::of_index(view.mode.index()));
+                    (
+                        name,
+                        Some(Shown::plain(in_use)),
+                        gate(state, view, Press::ModeSheet),
+                    )
+                } else {
+                    (name, None, gate(state, view, Press::OpenCard(p)))
+                }
             })
             .collect(),
         open: state

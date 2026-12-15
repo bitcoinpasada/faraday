@@ -207,6 +207,29 @@ pub struct SpendUnder {
     pub of: usize,
 }
 
+/// What came into the session and the person landed on: the row the session pane marks
+/// "Just scanned" (`docs/SESSION-PANE.md` §1). It names the row by a fingerprint or a handle,
+/// never by what was read.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Landed {
+    /// A key, by its fingerprint.
+    Key(Fingerprint),
+    /// A wallet.
+    Wallet(WalletId),
+    /// A file Faraday holds, a PSBT waiting among them.
+    File(FileId),
+}
+
+/// A landing: what came in and the number of the landing, which the pane scrolls to the marked
+/// row once for each.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct Landing {
+    /// The row the landing names.
+    pub what: Landed,
+    /// The landing's number: a later landing has a greater one.
+    pub serial: u32,
+}
+
 /// Whether `w` needs something now, by the one rule: a PSBT waiting for it, one of its keys held
 /// until its backup is written ([`wallet_need`]), or a spend of it under way (`spend`).
 #[must_use]
