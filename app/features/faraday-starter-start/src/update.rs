@@ -1,8 +1,14 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, FrameSheet, Public, View};
-use faraday_port::system::{RestartFromStick, RestartIntoFirmware};
+use faraday_kernel::{
+    Carried, Ctx, Effects, FactsChanged, Feature, FrameSheet, Holds, Notice, Public, View, Wiped,
+};
+use faraday_port::Text;
+use faraday_port::system::{
+    CheckAgain, ConcernKind, ReadBitLocker, RestartFromStick, RestartIntoFirmware,
+};
 
 use crate::hold::Hold;
-use crate::state::stick;
+use crate::phone;
+use crate::state::{Drive, stick};
 use crate::words::reason_text;
 use crate::{Msg, Out, Press, RestartTo, StarterStart, State};
 
@@ -17,6 +23,23 @@ pub enum Refusal {
     VirtualMachine,
     /// A restart was asked and has not answered.
     Busy,
+}
+
+/// The item of concern a Let through sheet can ask about: attached, not a virtual machine and not
+/// let through already (§3.1a).
+fn askable(state: &State, id: &Text, view: &View<'_>) -> bool {
+    !state.let_through.contains(id)
+        && view
+            .facts
+            .system
+            .concerns
+            .iter()
+            .any(|c| &c.id == id && c.kind != ConcernKind::VirtualMachine)
+}
+
+/// BitLocker is read again.
+fn read_bitlocker(fx: Effects<Msg, Out>) -> Effects<Msg, Out> {
+    fx.ask(ReadBitLocker, (), |(), b| Msg::BitLocker(b))
 }
 
 impl Feature for StarterStart {
@@ -35,8 +58,11 @@ impl Feature for StarterStart {
                 restarting: false,
                 failed: None,
                 sheet: None,
+                asking: None,
+                bitlocker: None,
+                phone: Wiped::new(None, |_| Holds::NONE, |q| *q = None),
             },
-            Effects::none(),
+            read_bitlocker(Effects::none()),
         )
     }
 
@@ -46,17 +72,55 @@ impl Feature for StarterStart {
             Msg::Press(Press::Restart) => Self::update(state, Msg::Ask(RestartTo::Stick), cx),
             Msg::Ask(to) => {
                 state.sheet = Some(to);
-                Effects::none().out(Out::Front(Some(FrameSheet::Restart)))
+                if state.phone.is_none() {
+                    *state.phone = phone::code(cx);
+                }
+                let fx = Effects::none().out(Out::Front(Some(FrameSheet::Restart)));
+                // A sheet that opens with BitLocker unread reads it again (§6.2).
+                if state.bitlocker_unread(&cx.view) {
+                    read_bitlocker(fx)
+                } else {
+                    fx
+                }
             }
             Msg::Press(Press::CancelRestart) => {
                 state.sheet = None;
-                Effects::none().out(Out::Front(None))
+                Effects::none().out(Out::TakeOut(FrameSheet::Restart))
             }
+            Msg::Opened => read_bitlocker(Effects::none()),
+            Msg::BitLocker(b) => {
+                state.bitlocker = Drive::of(b.as_ref());
+                let on = state.bitlocker == Some(Drive::On);
+                Effects::none().out(Out::BitLockerOn(on))
+            }
+            Msg::AskLetThrough(id) | Msg::Press(Press::LetThroughAsk(id)) => {
+                if askable(state, &id, &cx.view) {
+                    state.asking = Some(id);
+                    Effects::none().out(Out::Front(Some(FrameSheet::LetThrough)))
+                } else {
+                    Effects::none()
+                }
+            }
+            Msg::Press(Press::LetThrough) => {
+                let fx = Effects::none().out(Out::TakeOut(FrameSheet::LetThrough));
+                match state.asking.take() {
+                    Some(id) if !state.let_through.contains(&id) => {
+                        state.let_through.push(id.clone());
+                        fx.out(Out::LetThrough(id))
+                    }
+                    _ => fx,
+                }
+            }
+            Msg::Press(Press::CancelLetThrough) => {
+                state.asking = None;
+                Effects::none().out(Out::TakeOut(FrameSheet::LetThrough))
+            }
+            Msg::Press(Press::Guide(id)) => Effects::none().out(Out::Guide(id)),
             Msg::Press(Press::RestartNow) => {
                 let Some(to) = state.sheet.take() else {
                     return Effects::none();
                 };
-                let gone = Effects::none().out(Out::Front(None));
+                let gone = Effects::none().out(Out::TakeOut(FrameSheet::Restart));
                 state.failed = None;
                 match to {
                     RestartTo::Stick => {
@@ -75,20 +139,17 @@ impl Feature for StarterStart {
                     }
                 }
             }
+            // The computer is checked again, and what Continue anyway let through holds again.
             Msg::Press(Press::CheckAgain) => {
                 state.anyway = false;
-                Effects::none()
+                Effects::none().ask(CheckAgain, (), |(), ()| Msg::CheckedAgain)
             }
+            Msg::CheckedAgain => Effects::none(),
+            // Only a wireless display and a remote session are let through at once: a TV or a KVM
+            // switch asks on its own sheet, by its id.
             Msg::Press(Press::ContinueAnyway) => {
-                let mut fx = Effects::none();
-                for h in state.held(&cx.view) {
-                    if let Some(id) = h.let_through() {
-                        state.let_through.push(id.clone());
-                        fx = fx.out(Out::LetThrough(id.clone()));
-                    }
-                }
                 state.anyway = true;
-                fx
+                Effects::none()
             }
             Msg::Shared {
                 wireless_display,
@@ -122,6 +183,9 @@ impl Feature for StarterStart {
         }
     }
 
+    /// A TV or a KVM switch's Continue anyway is the Let through sheet's, asked once per item;
+    /// a virtual machine is never let through. With BitLocker on or not read, the Restart sheet
+    /// takes no Restart button but a hold that sends the same press (F136): no refusal here.
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         let Msg::Press(press) = msg else {
             return None;
@@ -137,11 +201,45 @@ impl Feature for StarterStart {
             Press::ContinueAnyway if holds.iter().any(|h| matches!(h, Hold::VirtualMachine(_))) => {
                 Some(Refusal::VirtualMachine)
             }
+            Press::LetThroughAsk(id) if is_vm(id, view) => Some(Refusal::VirtualMachine),
             Press::Restart
             | Press::RestartNow
             | Press::CancelRestart
             | Press::CheckAgain
-            | Press::ContinueAnyway => None,
+            | Press::ContinueAnyway
+            | Press::LetThroughAsk(_)
+            | Press::LetThrough
+            | Press::CancelLetThrough
+            | Press::Guide(_) => None,
         }
     }
+
+    /// The Let through sheet goes when its item is gone, and the Restart sheet when something
+    /// now holds the restart, so neither stands over what it no longer answers (§3.1a).
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        let Notice::Facts(FactsChanged::System) = notice else {
+            return Effects::none();
+        };
+        let mut fx = Effects::none();
+        if let Some(id) = &state.asking
+            && !askable(state, id, &cx.view)
+        {
+            state.asking = None;
+            fx = fx.out(Out::TakeOut(FrameSheet::LetThrough));
+        }
+        if state.sheet.is_some() && !state.held(&cx.view).is_empty() {
+            state.sheet = None;
+            fx = fx.out(Out::TakeOut(FrameSheet::Restart));
+        }
+        fx
+    }
+}
+
+/// Whether the item of concern with this id is a virtual machine.
+fn is_vm(id: &Text, view: &View<'_>) -> bool {
+    view.facts
+        .system
+        .concerns
+        .iter()
+        .any(|c| &c.id == id && c.kind == ConcernKind::VirtualMachine)
 }

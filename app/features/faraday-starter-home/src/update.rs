@@ -1,5 +1,5 @@
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Public, View};
-use faraday_port::system::{Protection, ReadBitLocker};
+use faraday_port::system::CheckAgain;
 
 use crate::checks::Card;
 use crate::{Item, Msg, Out, Press, RestartTo, StarterHome, State};
@@ -19,20 +19,18 @@ impl Feature for StarterHome {
     type Out = Out;
     type Refusal = Refusal;
 
-    /// BitLocker is read once at the start; Linux's adapter answers none.
+    /// BitLocker is read by the Start feature, which tells the composite; Home is given it.
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        (
-            State::new(),
-            Effects::none().ask(ReadBitLocker, (), |(), b| Msg::BitLocker(b)),
-        )
+        (State::new(), Effects::none())
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            Msg::BitLocker(b) => {
-                state.bitlocker_on = b.is_some_and(|b| b.protection == Protection::On);
+            Msg::BitLockerOn(on) => {
+                state.bitlocker_on = on;
                 Effects::none()
             }
+            Msg::CheckedAgain => Effects::none(),
             Msg::LetThrough(id) => {
                 if !state.let_through.contains(&id) {
                     state.let_through.push(id);
@@ -64,6 +62,11 @@ impl Feature for StarterHome {
             Msg::Press(Press::Update) => Effects::none().out(Out::Update),
             Msg::Press(Press::RemoveEntry) => Effects::none().out(Out::RemoveEntry),
             Msg::Press(Press::Demo) => Effects::none().out(Out::Demo),
+            Msg::Press(Press::ContinueAnyway(id)) => Effects::none().out(Out::LetThroughAsk(id)),
+            Msg::Press(Press::CheckAgain) => {
+                Effects::none().ask(CheckAgain, (), |(), ()| Msg::CheckedAgain)
+            }
+            Msg::Press(Press::Guide(id)) => Effects::none().out(Out::Guide(id)),
         }
     }
 

@@ -34,7 +34,7 @@ fn home_out(out: faraday_starter_home::Out) -> Route<Msg, Out> {
         H::Make if built::MAKE => Route::To(Msg::Begin(Making::Stick)),
         // Start this computer from the stick and its restarts are the start feature's: its page
         // and its sheet, once it is built.
-        H::Start | H::SecureBootBack if built::START => Route::Up(Out::Open(Page::Start)),
+        H::Start | H::SecureBootBack if built::START => Route::To(Msg::ShowStart),
         // The restart asks once, on the Restart sheet over Home.
         H::Restart(to) if built::START => {
             Route::To(Msg::Start(faraday_starter_start::Msg::Ask(match to {
@@ -44,7 +44,11 @@ fn home_out(out: faraday_starter_home::Out) -> Route<Msg, Out> {
                 faraday_starter_home::RestartTo::Stick => faraday_starter_start::RestartTo::Stick,
             })))
         }
-        H::Make | H::Start | H::SecureBootBack | H::Restart(_) => Route::Drop,
+        H::LetThroughAsk(id) if built::START => {
+            Route::To(Msg::Start(faraday_starter_start::Msg::AskLetThrough(id)))
+        }
+        H::Guide(id) => Route::To(Msg::ShowGuide(id)),
+        H::Make | H::Start | H::SecureBootBack | H::Restart(_) | H::LetThroughAsk(_) => Route::Drop,
         H::Appearance => Route::To(Msg::Show(Page::Appearance)),
         H::About => Route::To(Msg::Show(Page::About)),
         H::Update => Route::To(Msg::Update),
@@ -61,6 +65,9 @@ fn start_out(out: faraday_starter_start::Out) -> Route<Msg, Out> {
         S::LetThrough(id) => Route::To(Msg::Home(faraday_starter_home::Msg::LetThrough(id))),
         S::RestartFailed => Route::To(Msg::Home(faraday_starter_home::Msg::StickRestartFailed)),
         S::Front(sheet) => Route::Up(Out::Front(sheet)),
+        S::TakeOut(sheet) => Route::Up(Out::TakeOut(sheet)),
+        S::BitLockerOn(on) => Route::To(Msg::Home(faraday_starter_home::Msg::BitLockerOn(on))),
+        S::Guide(id) => Route::To(Msg::ShowGuide(id)),
     }
 }
 
@@ -92,7 +99,7 @@ fn make_out(out: faraday_make_stick::Out) -> Route<Msg, Out> {
     match out {
         M::Open(page) => Route::Up(Out::Open(Page::Make(page))),
         M::Leave(ending) => Route::Up(Out::Leave(ending)),
-        M::Start => Route::Up(Out::Open(Page::Start)),
+        M::Start => Route::To(Msg::ShowStart),
         M::Quit => Route::Up(Out::Top(Top::End(End::Quit))),
     }
 }
@@ -124,6 +131,7 @@ impl Feature for Starter {
                 .home
                 .lift(Msg::Home, home_out)
                 .and(started.install.lift(Msg::Install, install_out))
+                .and(started.start.lift(Msg::Start, start_out))
                 .and(started.make.lift(Msg::Make, make_out)),
         )
     }
@@ -180,6 +188,18 @@ impl Feature for Starter {
             Msg::Closing => Self::update(state, Msg::Make(FlowMsg::Own(Own::CloseAsked)), cx),
             Msg::Press(Press::Begin(making)) => Self::update(state, Msg::Begin(making), cx),
             Msg::Show(page) => show(state, page, cx),
+            // The Start page opens: its BitLocker read is made again (§6.2).
+            Msg::ShowStart => {
+                Self::update(state, Msg::Start(faraday_starter_start::Msg::Opened), cx)
+                    .out(Out::Open(Page::Start))
+            }
+            // A page's link to a guide: the guide page opens at it where the guide carries it.
+            Msg::ShowGuide(place) => Self::update(
+                state,
+                Msg::Guide(faraday_starter_guide::Msg::Show(place)),
+                cx,
+            )
+            .out(Out::Open(Page::Guide)),
             Msg::Update => Self::update(state, Msg::Install(faraday_install::Msg::Install), cx)
                 .out(Out::Open(Page::Install(faraday_install::Page::Install))),
             Msg::Press(Press::Tool(Tool::Templates)) => Effects::none().out(Out::Open(

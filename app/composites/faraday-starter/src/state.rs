@@ -43,6 +43,9 @@ pub(crate) struct Started {
     pub(crate) home: faraday_kernel::Effects<faraday_starter_home::Msg, faraday_starter_home::Out>,
     /// Install's.
     pub(crate) install: faraday_kernel::Effects<faraday_install::Msg, faraday_install::Out>,
+    /// Start's: the BitLocker read asked.
+    pub(crate) start:
+        faraday_kernel::Effects<faraday_starter_start::Msg, faraday_starter_start::Out>,
     /// Make a stick's: the finder asked.
     pub(crate) make: faraday_kernel::Effects<faraday_make_stick::Msg, faraday_make_stick::Out>,
 }
@@ -54,6 +57,8 @@ impl State {
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> Started {
         let (home, home_fx) = <faraday_starter_home::StarterHome as Feature>::start(carried, cx);
         let (install, install_fx) = <faraday_install::Install as Feature>::start(carried, cx);
+        let (start, start_fx) =
+            <faraday_starter_start::StarterStart as Feature>::start(carried, cx);
         let (make, make_fx) = <faraday_make_stick::MakeStick as Feature>::start(carried, cx);
         let state = State {
             home,
@@ -62,7 +67,7 @@ impl State {
                 carried, cx,
             )
             .0,
-            start: <faraday_starter_start::StarterStart as Feature>::start(carried, cx).0,
+            start,
             templates: <faraday_print_templates::PrintTemplates as Feature>::start(carried, cx).0,
             guide: <faraday_starter_guide::StarterGuide as Feature>::start(carried, cx).0,
             scan: <faraday_scan::Scan as Feature>::start(carried, cx).0,
@@ -72,6 +77,7 @@ impl State {
             state,
             home: home_fx,
             install: install_fx,
+            start: start_fx,
             make: make_fx,
         }
     }

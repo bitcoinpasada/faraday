@@ -1,6 +1,5 @@
 use faraday_kernel::{Message, Public};
 use faraday_port::Text;
-use faraday_port::system::BitLocker;
 use faraday_present::Pressed;
 
 #[derive(Message)]
@@ -8,9 +7,11 @@ use faraday_present::Pressed;
 pub enum Msg {
     /// A press on one of the page's controls.
     Press(Press),
-    /// BitLocker on the system drive as Windows reads it (§6.2): the BitLocker row's state.
-    #[withheld]
-    BitLocker(Option<BitLocker>),
+    /// BitLocker is on on the system drive as Windows reads it (§6.2): the BitLocker row's state,
+    /// which the Start feature reads and the composite passes on.
+    BitLockerOn(bool),
+    /// The computer check asked again was answered.
+    CheckedAgain,
     /// An item of concern let through until the app is closed (§3.1a), by id: the composite
     /// passes on Start's let-through, so Home's holds read as Start's do.
     LetThrough(Text),
@@ -54,6 +55,10 @@ pub enum Out {
     RemoveEntry,
     /// Open Faraday Demo in this window (F126).
     Demo,
+    /// Continue anyway on this item of concern: the Let through sheet asks once (§3.1a).
+    LetThroughAsk(Text),
+    /// Open the start guide of this id (`screens-that-record`).
+    Guide(Text),
 }
 
 /// What a press on this feature's page sends.
@@ -75,6 +80,12 @@ pub enum Press {
     RemoveEntry,
     /// Open Faraday Demo, on its card.
     Demo,
+    /// Continue anyway, on the line of a TV or a KVM switch that holds the restart (§3.1a).
+    ContinueAnyway(Text),
+    /// Check again, under what holds the restart: the computer is checked again.
+    CheckAgain,
+    /// The link to the guide of screens and devices that can record.
+    Guide(Text),
 }
 
 /// A checklist item, as its row's press names it.

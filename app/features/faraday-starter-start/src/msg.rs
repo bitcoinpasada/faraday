@@ -1,6 +1,6 @@
 use faraday_kernel::{FrameSheet, Message, Public};
 use faraday_port::Text;
-use faraday_port::system::Reason;
+use faraday_port::system::{BitLocker, Reason};
 use faraday_present::Pressed;
 
 #[derive(Message)]
@@ -17,6 +17,16 @@ pub enum Msg {
     },
     /// Home's restart, or the page's: the Restart sheet asks once where the restart goes.
     Ask(RestartTo),
+    /// Home's Continue anyway on an item of concern, or the page's: the Let through sheet asks
+    /// once, naming the item (§3.1a).
+    AskLetThrough(Text),
+    /// The computer check asked again was answered.
+    CheckedAgain,
+    /// The Start page is shown: BitLocker is read again (§6.2).
+    Opened,
+    /// BitLocker on the system drive as Windows reads it.
+    #[withheld]
+    BitLocker(Option<BitLocker>),
     /// The restart's answer, for the restart it was asked of.
     #[withheld]
     Restarted(RestartTo, Result<(), Reason>),
@@ -46,6 +56,13 @@ pub enum Out {
     RestartFailed,
     /// The Restart sheet comes up, or with `None` is put away (06 §4.4).
     Front(Option<FrameSheet>),
+    /// A sheet goes away whatever is over it: the Let through sheet, when its item is gone, and
+    /// the Restart sheet, when something holds the restart.
+    TakeOut(FrameSheet),
+    /// BitLocker is on, as last read: Home's check row and its holds read it.
+    BitLockerOn(bool),
+    /// Open the start guide of this id (`screens-that-record`, `boot-entry`).
+    Guide(Text),
 }
 
 /// What a press on this feature's page sends.
@@ -59,6 +76,14 @@ pub enum Press {
     CancelRestart,
     /// Read the holds again, dropping Continue anyway.
     CheckAgain,
-    /// Let every hold through but a virtual machine.
+    /// Let a wireless display or a remote session through: the one Continue anyway left.
     ContinueAnyway,
+    /// Continue anyway, on a TV or KVM switch's line: the Let through sheet asks once.
+    LetThroughAsk(Text),
+    /// Hold to continue, on the Let through sheet: the item is let through until the app closes.
+    LetThrough,
+    /// Cancel, on the Let through sheet.
+    CancelLetThrough,
+    /// A link to a start guide, by its id.
+    Guide(Text),
 }
