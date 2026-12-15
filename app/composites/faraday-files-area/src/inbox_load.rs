@@ -15,8 +15,8 @@
 use faraday_boot_import::{Brought, Unlock};
 use faraday_kernel::feature::{UnlockAnswer, UnlockWhy};
 use faraday_kernel::shared::session::{
-    AddKey, AddRefusal, AddWallet, Arrival, Arrived, ConfirmWallet, FileKind, PutInbox, ReadFile,
-    WalletSource,
+    AddKey, AddRefusal, AddWallet, Arrival, Arrived, ConfirmWallet, FileKind, Landed, PutInbox,
+    ReadFile, WalletSource,
 };
 use faraday_kernel::{AtLock, Ctx, Effects, FileId, Public, Ticket, View, Waiting, WalletId};
 use faraday_port::bytes::Bytes;
@@ -71,6 +71,9 @@ pub(crate) struct Loader {
     /// The name of the wallet the hold asked for, said if the session refuses it.
     #[lock(public)]
     confirming_name: Text,
+    /// The wallet the hold asked for is the one Home's Scan read: it is landed on once added.
+    #[lock(session)]
+    confirming_scanned: bool,
     /// Keys, wallets and files that came in, and files not read, for the toast.
     #[lock(session)]
     keys: usize,
@@ -131,6 +134,10 @@ pub(crate) struct Load {
     parts: Vec<Part>,
     #[lock(typed)]
     read: Vec<SecretText>,
+    /// A wallet description Home's Scan read, loaded with no file behind it: its row is what the
+    /// scan lands on (`docs/SCANNING.md` §5.4).
+    #[lock(public)]
+    scanned: bool,
 }
 
 /// What the loader loads of a set of Inbox files.
@@ -144,7 +151,7 @@ enum Plan {
 /// The wallets the session held back for their sheet. Nothing of it is secret; a lock drops them
 /// unadded, as it ends any sheet.
 #[derive(Default)]
-pub(crate) struct HeldBack(Vec<WalletConfirm>);
+pub(crate) struct HeldBack(Vec<(WalletConfirm, bool)>);
 
 faraday_kernel::reset_at_lock!(HeldBack => HeldBack(Vec::new()));
 
@@ -429,6 +436,7 @@ impl Loader {
                     left: files,
                     parts: Vec::new(),
                     read: Vec::new(),
+                    scanned: false,
                 },
                 Plan::Wallet(id, name) => Load {
                     ticket,
@@ -437,6 +445,7 @@ impl Loader {
                     left: Vec::new(),
                     parts: Vec::new(),
                     read: Vec::new(),
+                    scanned: false,
                 },
             };
             let Some(id) = load.wallet.or_else(|| load.left.first().map(|(id, _)| *id)) else {
@@ -556,24 +565,63 @@ impl Loader {
         };
         let load = self.loads.remove(at);
         let fx = match done.map_err(|b| *b) {
+            Ok(id) if load.scanned => scanned_in(id, cx),
             Ok(_) => {
                 self.wallets += 1;
                 Effects::none()
             }
             Err(AddRefusal::Unconfirmed(confirm)) => {
-                self.held_back.0.push(WalletConfirm::of(cx, confirm));
+                self.held_back
+                    .0
+                    .push((WalletConfirm::of(cx, confirm), load.scanned));
                 Effects::none()
             }
             Err(AddRefusal::Refused(why)) => {
-                Effects::none().note(Refusal::NotLoaded(load.name, words_of(&why)))
+                Effects::none().note(Refusal::NotLoaded(scanned_name(&load), words_of(&why)))
             }
         };
         fx.and(self.settle())
     }
 
+    /// Costs a read of a wallet description. Home's Scan read one: it is loaded as a wallet,
+    /// held back for its confirmation sheet where the session asks for it, and landed on once it
+    /// is held (`docs/SCANNING.md` §5.4). One the session holds already is landed on, not loaded
+    /// twice (its answer is the held wallet's).
+    pub(crate) fn described(&mut self, text: &Text, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        match faraday_intake::wallet::read_wallet(cx.compute, text) {
+            Ok(policy) => {
+                let ticket = self.tickets.begin();
+                self.loads.push(Load {
+                    ticket,
+                    name: Text::default(),
+                    wallet: None,
+                    left: Vec::new(),
+                    parts: Vec::new(),
+                    read: Vec::new(),
+                    scanned: true,
+                });
+                Effects::none().change(
+                    AddWallet {
+                        policy,
+                        name: None,
+                        source: WalletSource::Named(Text::of(
+                            faraday_strings::EN.decode_scanned_source,
+                        )),
+                    },
+                    ticket,
+                    |ticket, done| Msg::WalletAdded(ticket, done.map_err(Box::new)),
+                )
+            }
+            Err(why) => Effects::none().note(Refusal::NotLoaded(
+                Text::of(faraday_strings::EN.decode_scanned_source),
+                why.text(),
+            )),
+        }
+    }
+
     /// The wallet whose confirmation sheet is up: the first one held back.
     pub(crate) fn sheet(&self) -> Option<&WalletConfirm> {
-        self.held_back.0.first()
+        self.held_back.0.first().map(|(sheet, _)| sheet)
     }
 
     /// The sheet's hold, held through: the session checks the wallet again and adds it. Nothing
@@ -582,7 +630,9 @@ impl Loader {
         if self.confirming.live() || self.held_back.0.is_empty() {
             return Effects::none();
         }
-        let confirm = self.held_back.0.remove(0).into_confirm();
+        let (sheet, scanned) = self.held_back.0.remove(0);
+        let confirm = sheet.into_confirm();
+        self.confirming_scanned = scanned;
         self.confirming_name = confirm.name.clone().unwrap_or_default();
         let ticket = self.confirming.begin();
         Effects::none().change(ConfirmWallet(confirm), ticket, |ticket, done| {
@@ -625,6 +675,7 @@ impl Loader {
             left: Vec::new(),
             parts: Vec::new(),
             read: Vec::new(),
+            scanned: false,
         });
         add_wallet(ask.chosen(account), name, ticket)
     }
@@ -644,12 +695,15 @@ impl Loader {
         &mut self,
         ticket: Ticket,
         done: Result<WalletId, faraday_keys::Refusal>,
+        cx: &Ctx<'_>,
     ) -> Effects<Msg, Out> {
         if !self.confirming.take(ticket) {
             return Effects::none();
         }
         let name = std::mem::take(&mut self.confirming_name);
+        let scanned = std::mem::take(&mut self.confirming_scanned);
         let fx = match done {
+            Ok(id) if scanned => scanned_in(id, cx),
             Ok(_) if self.said => {
                 self.wallets += 1;
                 Effects::none()
@@ -725,6 +779,28 @@ impl Loader {
             renamed: self.renamed.clone(),
         })
     }
+}
+
+/// What a scanned wallet's load is called in a refusal: the scan, as the wallet has no file.
+fn scanned_name(load: &Load) -> Text {
+    if load.scanned {
+        Text::of(faraday_strings::EN.decode_scanned_source)
+    } else {
+        load.name.clone()
+    }
+}
+
+/// A wallet Home's Scan read is held now: said added, and landed on.
+fn scanned_in(id: WalletId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let name = cx
+        .view
+        .session
+        .wallet(id)
+        .map(|w| w.name.clone())
+        .unwrap_or_default();
+    Effects::none()
+        .note(Refusal::WalletAdded(name))
+        .out(Out::Landed(Landed::Wallet(id)))
 }
 
 /// The read of file `id` for the load of `ticket`.

@@ -5,6 +5,8 @@ macro_rules! words_scan {
         $next! {
             [$($rest)*]
             $($acc)*
+    /// The name a PSBT Home's Scan read is filed under in the Inbox.
+    scan_psbt_file: "scanned.psbt",
     /// The read card's field while the eye is shut: the text is not shown.
     read_text_masked: "••••••••",
     /// The read card's line for an account key: `{}` its master's fingerprint, `{}` the path.

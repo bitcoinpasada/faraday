@@ -88,6 +88,7 @@ mod guide_key;
 mod guide_step;
 mod held;
 mod home_actions;
+mod home_landing;
 mod home_scan;
 mod home_session;
 mod idle_warning;
@@ -5835,6 +5836,11 @@ fn receive_address(run: &mut Run) -> String {
 /// PSBT spending from that wallet waiting in the Inbox as `spend.psbt`. The wallet's account is
 /// the search's find, so a first run reads its address and the PSBT is made for it.
 fn with_a_wallet_and_its_psbt_in_the_inbox() -> Run {
+    with_a_wallet_and_its_psbt_in_the_inbox_seen_by(&[]).0
+}
+
+/// [`with_a_wallet_and_its_psbt_in_the_inbox`] with cameras attached, and the PSBT's bytes.
+fn with_a_wallet_and_its_psbt_in_the_inbox_seen_by(cameras: &[&str]) -> (Run, Vec<u8>) {
     let mut first = vanity_searched('q');
     first.watch_text();
     first.touch(&vanity_press(faraday_vanity::Press::Use));
@@ -5844,7 +5850,14 @@ fn with_a_wallet_and_its_psbt_in_the_inbox() -> Run {
         .expect("the spend is made")
         .expect("an account of the key makes the address");
     let mut fixtures = Fixtures::device(Path::new(""));
-    fixtures.display_of(480, 640, 286);
+    if cameras.is_empty() {
+        fixtures.display_of(480, 640, 286);
+    } else {
+        // A camera is offered by the sidebar's Scan, which the small panel has not.
+        fixtures.display_of(1920, 1080, 160);
+        fixtures.camera(cameras);
+    }
+    let bytes = psbt.clone();
     fixtures.carrying(faraday_port::storage::Carry {
         inbox: vec![(
             faraday_text::Text::of("spend.psbt"),
@@ -5865,7 +5878,7 @@ fn with_a_wallet_and_its_psbt_in_the_inbox() -> Run {
     run.watch_text();
     run.touch(&vanity_press(faraday_vanity::Press::Use));
     run.rest();
-    run
+    (run, bytes)
 }
 
 type SpendPress = faraday_present::FlowPress<faraday_spend::Step, faraday_spend::Press>;

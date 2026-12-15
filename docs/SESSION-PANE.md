@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** No row carries the Just scanned or Just added mark (§1, F356, F357), and a held file has no row for it to mark. The window's compact layout draws no pane but Home's box (§3; Home, Tools and Check show the session in the pane on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2) are not built (the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built); Lightning, Child keys, Convert, Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet and Decode declare their pick (04 §12.6.10); Restore, Spend from a backup, the codex-shares flow and Explore still list the session's keys, wallets or files as their own card's rows, a flow begun from Check keeps the pane's order rather than Check's (06 §4.3, open in 04), and the wallets and files ways in are not yet the pick's (§4).
+**Open:** Just scanned stands only on the row of what Home's Scan brings in (a key, a wallet, a PSBT waiting, §1, F356), and on Home alone: no row carries Just added (F357), no landing but Home's scan names a row, and a held file has no row to mark. On the compact box a landing whose row the box does not list is marked in none. The window's compact layout draws no pane but Home's box (§3; Home, Tools and Check show the session in the pane on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2) are not built (the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built); Lightning, Child keys, Convert, Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet and Decode declare their pick (04 §12.6.10); Restore, Spend from a backup, the codex-shares flow and Explore still list the session's keys, wallets or files as their own card's rows, a flow begun from Check keeps the pane's order rather than Check's (06 §4.3, open in 04), and the wallets and files ways in are not yet the pick's (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -96,6 +96,16 @@ pane scrolls so the first stands whole; it shows in the pane wherever the landin
 at a press on a marked row (whose details then stand open, `selected`), at any change of page, at
 the next landing and at a lock, so the page shows it once. Where no pane is drawn, the landing's
 toast says what came.
+
+Built for Home's Scan (F356): `SessionRow::scanned` carries the number of the landing that named the
+row; the session owner's `present_with` fills it, from the landing the frame hands it
+(`faraday_kernel::session::Landing`, a key's fingerprint, a wallet's or a held file's handle), on
+the Keys, Wallets and Waiting rows and on the compact box's wallet and key rows, with the trailing
+text "Just scanned"; the organism draws it (`list_rows`: tertiary container and its content roles,
+Label Medium for the text) and asks the runtime to bring the row into view of the pane once for
+each landing number (`Ui::bring`, with no press focused). The landing is the device composite's
+(`faraday_device::State::landed`): it stands once Home is shown, goes at any press of a session
+row, a change of page, the next Home's Scan and a lock, and is never what was read.
 
 **Open:** the session owner fills Keys, Wallets with the needs the session holds (a PSBT waiting
 for the wallet, a key of it held for its backup) and the wallet's shape otherwise, Backups last

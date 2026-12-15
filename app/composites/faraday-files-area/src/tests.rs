@@ -571,6 +571,7 @@ fn out_of(fx: Fx) -> Vec<Offer> {
             | Out::Unlock(..)
             | Out::Lock
             | Out::Deleted { .. }
+            | Out::Landed(_)
             | Out::Emptied { .. } => None,
         })
         .collect()

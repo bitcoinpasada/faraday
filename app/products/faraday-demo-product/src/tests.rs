@@ -33,6 +33,7 @@ mod files_in_faraday_rows;
 mod frame_rows;
 mod guide_step;
 mod home_actions;
+mod home_landing;
 mod home_scan;
 mod host;
 mod hover;

@@ -71,7 +71,7 @@ fn on_files_with_wallet(size: (u16, u16, u16)) -> Run {
     on_files_with(size, "savings.txt", DESCRIPTION)
 }
 
-fn restore_page() -> (&'static str, u32) {
+pub(super) fn restore_page() -> (&'static str, u32) {
     let a = faraday_device::anchor(faraday_device::Page::Wallets(
         faraday_wallets_area::Page::Restore,
     ));

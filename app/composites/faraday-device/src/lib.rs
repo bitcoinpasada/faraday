@@ -12,6 +12,7 @@ mod camera;
 mod find;
 pub mod frame;
 mod home_scan;
+mod landed;
 mod model;
 mod msg;
 mod page;
