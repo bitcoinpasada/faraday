@@ -35,6 +35,10 @@ impl Feature for App {
             if let Some(msg) = state.secrets_page_changed(shown) {
                 effects = effects.then(Msg::Device(msg));
             }
+            // So does the Sweep sheet, with what was typed or read.
+            if let Some(msg) = state.sweep_page_changed(shown) {
+                effects = effects.then(Msg::Device(msg));
+            }
             state.put_keyboard_away();
             state.forget_after_visit();
             // Settings left for another page than the one that asked for Set the time: the sign
@@ -389,21 +393,9 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
 /// in step (06 §4.4). The device composite's pages hold nothing a feature's screen needs yet.
 fn left_settings(left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
     // Any page left for another (a device page, or a vault page whose GPG key offered its
-    // revocation) puts the Secret out sheet it offered off the screen: `App::update` does it, as
-    // the page shown changes.
-    let fx = left_page(left, state);
-    sweep_left(fx, left, state)
-}
-
-/// Any page left for another while the Sweep sheet is up: a carded key's Sweep way opens it over
-/// whatever page is shown, so the sheet goes with that page, key and all (03 A13).
-fn sweep_left(fx: Effects<Msg, Top>, left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
-    match left {
-        Some(page) if page != state.frame().nav().shown() && state.device().sweep_open() => {
-            fx.then(Msg::Device(faraday_device::Msg::sweep_close()))
-        }
-        _ => fx,
-    }
+    // revocation) puts the Secret out sheet it offered, and the Sweep sheet up over it, off the
+    // screen: `App::update` does it, as the page shown changes.
+    left_page(left, state)
 }
 
 fn left_page(left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {

@@ -127,6 +127,19 @@ pub enum Msg {
     /// A line zeroing said of a delete or a zeroing, for the log.
     #[withheld]
     Said(Logged),
+    /// The settings file's whole text, the parent's answer to `Out::Settings` (the settings owner
+    /// holds it as a function of the person's choices): written to the stick the last Write asked
+    /// for, once, and only while that Write waits for it.
+    Settings(Text),
+    /// The disk process answered the settings file's write.
+    SettingsWritten {
+        /// The write that asked: its ticket, the stick and the file's name.
+        ask: Ask,
+        /// The SHA-256 of the text sent.
+        sha: Sha256,
+        /// What the write came to.
+        how: Wrote,
+    },
     /// The last stick went and what its pull loaded is counted: "Stick removed", with the keys
     /// that loaded once it was out (`main`'s `sticks_changed_removed`). Sent by the parent, which
     /// holds the loads the pull let go on.
@@ -190,6 +203,16 @@ pub enum Out {
     /// The Pull sheet was cancelled: the press it waited for is given up, and the parent drops
     /// it.
     PullGivenUp,
+    /// Import and sign: the one PSBT it copied is in the Inbox as this file, and the parent opens
+    /// Sign a transaction's review on it (`main`'s `VisitCopyAndSign`).
+    Sign(FileId),
+    /// The Inbox files Import and load brought, kept at the pull because the self-test had not
+    /// passed: keys may load now, and the parent loads them as it loads what a pull hands on,
+    /// with no "Stick removed" (the stick went before).
+    Load(Vec<FileId>),
+    /// Write with the settings file's row ticked: the parent answers with the settings file's
+    /// text (`Msg::Settings`).
+    Settings,
     /// Delete files: the Delete sheet opens on this stick with these files ticked (none from
     /// the card's Delete files, the one file from its menu's Delete from the stick).
     DeleteFiles(StickId, Vec<Text>),
@@ -209,7 +232,9 @@ pub enum Press {
     /// Copy the ticked stick files into the Inbox.
     Copy,
     /// Import and load: copy the ticked stick files into the Inbox, and load the keys and wallets
-    /// among them once the stick is pulled (`main`'s `VisitCopyAndLoad`).
+    /// among them once the stick is pulled (`main`'s `VisitCopyAndLoad`). With one PSBT alone
+    /// ticked it is Import and sign: that file is copied and its review opens once the Inbox
+    /// holds it (`main`'s `VisitCopyAndSign`, drawn in Import and load's place).
     CopyLoad,
     /// Write the ticked files to the stick.
     Write,
@@ -227,6 +252,9 @@ pub enum Press {
     Stick(u8),
     /// Select all of In Faraday, or unselect it when every one is selected.
     OutAll,
+    /// Tick or untick the settings file's row, which stands while a choice differs from the boot
+    /// stick's file: Write then writes the settings file too (`main`'s `VisitSettings`).
+    Settings,
     /// Tick or untick the Inbox's file in this row.
     Inbox(u16),
     /// Unselect every file of the stick.

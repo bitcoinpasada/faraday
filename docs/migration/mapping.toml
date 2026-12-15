@@ -2720,7 +2720,7 @@ feature = ["starter-app"]
 [[module]]
 main = "faraday/faraday-starter/src/api.rs"
 fate = "port"
-next = ["core/faraday-port/src/system.rs", "adapters/faraday-os-adapter/src/lib.rs", "app/composites/faraday-starter/src/msg.rs"]
+next = ["core/faraday-port/src/system.rs", "adapters/faraday-os-adapter/src/lib.rs", "app/composites/faraday-starter/src/msg.rs", "app/features/faraday-starter-start/src/recovery.rs"]
 feature = ["starter-app", "starter-make-stick", "starter-start"]
 
 [[module]]

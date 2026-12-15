@@ -1,7 +1,7 @@
 # Developing Faraday
 
 **Kind:** Spec
-**Open:** the recipes of the Starter, Faraday Demo's dev build and the tours, which are added to `build/build.just` as they are ported; the Pi image has its recipes, and nobody has built them from this tree yet.
+**Open:** the recipes of the Starter's build and Faraday Demo's dev build, which are added to `build/build.just` as they are ported; Faraday Demo's tours; the Pi image has its recipes, and nobody has built them from this tree yet.
 
 How anyone builds, checks and tries Faraday. This file holds the stick and Pi
 images, Faraday Demo for Linux and Windows, staging a release and the check so
@@ -253,6 +253,33 @@ and stops naming one that is missing; its judged tests (faraday-fat, -files,
 -sb, -boot, -vault, the Starter's stick tests) run with `FARADAY_JUDGES_REQUIRED=1`,
 under which one whose program is missing fails, where plain `just` skips it. The
 recipes are in `tools/crosscheck/crosscheck.just`, which the justfile imports.
+
+## The tours
+
+```
+just tour SIZE [TOUR]                  one tour of the device app at one size, into out/tours/device/SIZE/
+just product=starter tour SIZE [TOUR]  the same of the Starter, into out/tours/starter/SIZE/
+just tours                             every tour of every product at each of the four sizes
+```
+
+SIZE is 240x320, 480x640, 1024x600 or 1280x800, each at the dpi the
+touch-target ratchet uses; no TOUR runs the default tour. A tour runs the
+product's model over the fixture adapters, the test kit's sticks of
+`out/testkit` attached at start (`just testkit-sticks` makes them), and writes
+a picture at each step. The Starter is rendered as its shell starts it with no
+option: Home shown, its Demo not built. A computer gives it a medium or
+expanded window, so its sizes are 1024x600 and 1280x800, with 480x640 for its
+compact layout:
+
+```
+just product=starter tour 1280x800
+just product=starter tour 1024x600
+just product=starter tour 480x640
+```
+
+Faraday Demo's model cannot yet be built over the fixtures, so
+`product=demo` ends with the runner's message, which `just tours` names and
+goes past.
 
 ## The test kit's sticks
 

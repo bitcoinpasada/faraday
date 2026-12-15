@@ -407,3 +407,8 @@ held = "gone: the boot import reads its pictures through its own asks of its own
 [[fix]]
 commit = "ecf9098df"
 held = "gone: the backup flow binds no vault ids and closes no vault; every close is the vault owner's, which lets the nonce history go in the same step (faraday-vaults history.rs closed, called at each close in update.rs)"
+
+# Inbox Load loaded wallets the person had unticked; a passphrase whose key was already loaded made the wrong potential wallet.
+[[fix]]
+commit = "c01bac0e2"
+held = "gone: neither shape exists on next: the Inbox has no Load over a set of ticked wallets (the Found panel's row loads its own file, and Import and load loads only the Inbox files the visit brought from the files the person ticked on the stick, `faraday-files-area`'s `inbox_load.rs` planning from those ids alone, so no skip set is read), and a seed row's Make a wallet is not routed (`Offer::routed`), so no potential-wallet sheet takes a passphrase to pause on"

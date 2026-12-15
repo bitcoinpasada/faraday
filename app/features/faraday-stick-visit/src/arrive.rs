@@ -1,7 +1,7 @@
 //! A stick arriving and leaving (`main`'s `stick/events.rs`): the listing and the kernel's view of
 //! attached storage come as one notice; this feature tells them apart by what it saw last.
 
-use faraday_kernel::{Ctx, Effects};
+use faraday_kernel::{Ctx, Effects, FileId, SelfTest};
 use faraday_port::storage::{StickId, StickInfo};
 use faraday_text::{Text, text};
 
@@ -77,7 +77,7 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
         if !facts.attached {
             // Nothing is in the way now: what waited on the stick carries on.
             state.held = false;
-            return fx.and(nothing_in_the_way(state, had));
+            return fx.and(nothing_in_the_way(state, had, cx));
         }
         if !was_attached {
             // Storage the kernel shows, not listed: held back while the camera is on, else any
@@ -103,7 +103,7 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
 }
 
 /// The last thing in the way is gone. `had` is whether something was in the way before.
-fn nothing_in_the_way(state: &mut State, had: bool) -> Fx {
+fn nothing_in_the_way(state: &mut State, had: bool, cx: &Ctx<'_>) -> Fx {
     // The Pull sheet waited for this: the press it was raised for carries on.
     let resume = if state.sheet == Some(Sheet::Pull) {
         state.sheet = None;
@@ -115,11 +115,41 @@ fn nothing_in_the_way(state: &mut State, had: bool) -> Fx {
         // The parent closes the Lock sheet the stick raised, goes back to the flow the visit
         // began on, loads what Import and load brought, and says "Stick removed" with the keys
         // the pull loaded (`Msg::Removed`).
-        let load = std::mem::take(&mut state.load_after);
+        let mut load = std::mem::take(&mut state.load_after);
         state.load_names.clear();
+        // Keys may load only once the self-test has passed: what Import and load brought waits
+        // for it, and loads then (`load_waiting`), rather than staying in the Inbox unloaded.
+        if !matches!(cx.view.facts.selftest, SelfTest::Passed) {
+            for id in load.drain(..) {
+                if !state.load_waits.contains(&id) {
+                    state.load_waits.push(id);
+                }
+            }
+        }
         Effects::none().out(Out::Pulled(load)).and(resume)
     } else {
         resume
+    }
+}
+
+/// What Import and load brought before the self-test passed is handed on once it has passed and
+/// no stick is in, as the visit last saw them: the files the Inbox still holds, once. The loader
+/// that takes them loads only where keys may load.
+pub(crate) fn load_waiting(state: &mut State, cx: &Ctx<'_>) -> Fx {
+    let passed = matches!(cx.view.facts.selftest, SelfTest::Passed);
+    let none_in = state.seen.is_empty() && !state.attached;
+    if state.load_waits.is_empty() || !passed || !none_in {
+        return Effects::none();
+    }
+    let inbox = cx.view.session.inbox();
+    let load: Vec<FileId> = std::mem::take(&mut state.load_waits)
+        .into_iter()
+        .filter(|id| inbox.iter().any(|f| f.id == *id))
+        .collect();
+    if load.is_empty() {
+        Effects::none()
+    } else {
+        Effects::none().out(Out::Load(load))
     }
 }
 

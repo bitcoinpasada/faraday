@@ -1,0 +1,40 @@
+use faraday_port::event::Key;
+use faraday_starter_home::Press as HomePress;
+
+use super::Run;
+use crate::Press;
+
+fn demo_card(p: &Press) -> bool {
+    *p == Press::Outside(faraday_starter::Press::Home(HomePress::Demo))
+}
+
+/// Invariant: Pressing the Demo card on the Starter's Home shows Faraday Demo, and when Back at the Demo's Home ends it the Starter's Home shows again with its Demo card to press.
+/// Regression: The Starter keeps showing a Demo whose scope has closed, so the window draws an empty page and the card cannot be pressed again.
+/// Owner: app
+#[test]
+fn the_demo_card_opens_the_demo_and_home_shows_when_it_closes() {
+    let mut run = Run::start();
+    assert!(run.on_screen_where(demo_card));
+    assert!(!run.demo_shown());
+    run.touch_where(demo_card);
+    assert!(run.demo_shown());
+    assert!(!run.on_screen_where(demo_card));
+    // Back at the Demo's Home has nothing to ask about here, so the Demo ends.
+    run.key(Key::Escape);
+    assert!(!run.demo_shown());
+    assert!(run.on_screen_where(demo_card));
+    // The card opens the Demo again.
+    run.touch_where(demo_card);
+    assert!(run.demo_shown());
+}
+
+/// Invariant: When the Demo's sticks could not be prepared the Starter stays on Home and shows no page of the Demo.
+/// Regression: A failed preparation opens the Demo anyway, so the Demo runs over sticks that are not there.
+/// Owner: app
+#[test]
+fn sticks_that_could_not_be_prepared_leave_the_starter_on_home() {
+    let mut run = Run::start_sticks_refused();
+    run.touch_where(demo_card);
+    assert!(!run.demo_shown());
+    assert!(run.on_screen_where(demo_card));
+}

@@ -174,6 +174,22 @@ fn add_wallet(
     )
 }
 
+/// What the Inbox files of a visit's Import and load (`load`) give to load now: the keys and
+/// wallets among them that the Inbox still holds, where keys may load, none otherwise.
+fn visit_plans(load: &[FileId], view: &View<'_>) -> Vec<Plan> {
+    if !view.facts.may_load_keys() {
+        return Vec::new();
+    }
+    let kept: Vec<(FileId, FileKind, Text)> = view
+        .session
+        .inbox()
+        .iter()
+        .filter(|f| load.contains(&f.id))
+        .map(|f| (f.id, f.kind, f.name.clone()))
+        .collect();
+    plan(view, &kept, true, true)
+}
+
 /// What the files `ids` (each with its kind and name in the Inbox) give to load. With `seeds`:
 /// each seed not loaded that the session lists (`Found`) with one of them among its files, read as
 /// the Found panel's Load reads it, so a words file paired with its passphrase file loads once,
@@ -665,18 +681,7 @@ impl Loader {
     /// self-test passed), and "Stick removed" waits for them with how many keys loaded. With none
     /// to load it is said at once.
     pub(crate) fn visit_pulled(&mut self, load: &[FileId], view: &View<'_>) -> Effects<Msg, Out> {
-        let kept: Vec<(FileId, FileKind, Text)> = view
-            .session
-            .inbox()
-            .iter()
-            .filter(|f| load.contains(&f.id))
-            .map(|f| (f.id, f.kind, f.name.clone()))
-            .collect();
-        let plans = if view.facts.may_load_keys() {
-            plan(view, &kept, true, true)
-        } else {
-            Vec::new()
-        };
+        let plans = visit_plans(load, view);
         if plans.is_empty() {
             return self.pulled();
         }
@@ -684,6 +689,20 @@ impl Loader {
         self.keys = 0;
         self.pull_loads = true;
         self.removed_waits = true;
+        self.start(plans)
+    }
+
+    /// The Inbox files the visit's Import and load brought and kept until the self-test passed,
+    /// handed on now: the keys and wallets among them that the Inbox still holds load, as a pull's
+    /// do, but the stick went before, so "Stick removed" is not said again (`pull_loads` and
+    /// `removed_waits` stay as they are: what loaded is said once, as any import's).
+    pub(crate) fn visit_loaded(&mut self, load: &[FileId], view: &View<'_>) -> Effects<Msg, Out> {
+        let plans = visit_plans(load, view);
+        if plans.is_empty() {
+            return Effects::none();
+        }
+        self.said = false;
+        self.keys = 0;
         self.start(plans)
     }
 

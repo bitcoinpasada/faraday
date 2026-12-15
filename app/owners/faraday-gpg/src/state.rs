@@ -5,6 +5,7 @@ use faraday_keys::vault::VaultId;
 use faraday_port::Text;
 
 use crate::fault::Fault;
+use crate::make::Making;
 use crate::restore::Live;
 use crate::sheet::Sheet;
 use crate::sign::Page;
@@ -60,7 +61,8 @@ fn sign_wipe(p: &mut Option<Page>) {
     *p = None;
 }
 
-/// What GPG keys hold: the key shown, its paperkey while shown, and a restore under way.
+/// What GPG keys hold: the key shown, its paperkey while shown, a restore under way and **Make a
+/// key**'s form.
 #[derive(AtLock)]
 pub struct State {
     /// The paperkey of the key shown, while its eye is open.
@@ -123,6 +125,24 @@ pub struct State {
     /// sheet, without the files' text. Any other press forgets it; a lock builds it again unset.
     #[lock(public)]
     pub(crate) away: bool,
+    /// **Make a key**'s form while it is up: the name and the email typed, and the term.
+    #[lock(typed)]
+    pub(crate) making: Option<Making>,
+    /// The randomness for a key being made, asked of the session and not answered: its answer
+    /// makes the key only while this ask is out, so a lock, Cancel or the page left drops it.
+    #[lock(session)]
+    pub(crate) draws: Waiting,
+    /// The save of a key made, asked of the vault owner and not answered.
+    #[lock(session)]
+    pub(crate) makes: Waiting,
+    /// The key made being saved: the vault it goes into and its fingerprint.
+    #[lock(public)]
+    pub(crate) storing: Option<(VaultId, [u8; 20])>,
+    /// The keys made here since the last lock, by fingerprint: each waits for its backup (F32),
+    /// so it neither signs nor renews nor shows its paperkey. A lock restarts the feature and
+    /// forgets them (`docs/spec/09-manifest.md`, the GPG row's Open).
+    #[lock(public)]
+    pub(crate) unbacked: Vec<[u8; 20]>,
 }
 
 impl State {
@@ -146,6 +166,11 @@ impl State {
             revoking: None,
             begin_fault: None,
             away: false,
+            making: None,
+            draws: Waiting::default(),
+            makes: Waiting::default(),
+            storing: None,
+            unbacked: Vec::new(),
         }
     }
 
@@ -175,14 +200,20 @@ impl State {
         self.restore.is_some()
     }
 
-    /// The page is up: a key shown, a restore under way, why a public key was not taken, or the
-    /// key restored and kept. The sheet of public keys is a sheet over the contents (`sheet`),
+    /// The page is up: a key shown, a restore under way, why a public key was not taken, the
+    /// key restored and kept, or **Make a key**'s form. The sheet of public keys is a sheet over the contents (`sheet`),
     /// never the page.
     pub fn is_up(&self) -> bool {
         self.shown.is_some()
             || self.restore.is_some()
             || self.begin_fault.is_some()
             || self.kept.is_some()
+            || self.making.is_some()
+    }
+
+    /// **Make a key**'s form is up.
+    pub fn is_making(&self) -> bool {
+        self.making.is_some()
     }
 
     /// How many lines of the paperkey the restore under way has checked; none with no restore.
