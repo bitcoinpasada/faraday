@@ -8,13 +8,14 @@ mod journey;
 mod options;
 
 use std::process::ExitCode;
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex};
 
 use faraday_device_product::Device;
 use faraday_port::{Adapters, Effect, Frame, Text, Waker};
 use faraday_runtime::{Phase, Root, Runtime, Workers};
 use faraday_stick_adapter::{DeviceAdapters, Stick};
 use faraday_storage::Storage;
+use faraday_storage::sync::lock;
 
 /// Wakes the loop: the runtime's workers and every adapter thread hold it.
 struct Gate {
@@ -32,9 +33,9 @@ impl Gate {
 
     /// Waits until something woke the loop, then clears the wake.
     fn wait(&self) {
-        let mut woken = self.woken.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut woken = lock(&self.woken);
         while !*woken {
-            woken = self.cv.wait(woken).unwrap_or_else(PoisonError::into_inner);
+            woken = faraday_storage::sync::wait(&self.cv, woken);
         }
         *woken = false;
     }
@@ -42,7 +43,7 @@ impl Gate {
 
 impl Waker for Gate {
     fn wake(&self) {
-        *self.woken.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        *lock(&self.woken) = true;
         self.cv.notify_one();
     }
 }

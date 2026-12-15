@@ -34,6 +34,8 @@ pub enum Refusal {
     Checks(faraday_checks_area::Refusal),
     /// A press on the session pane's.
     Session(faraday_present::session_press::SessionRefusal),
+    /// The step shown must not be left (a key being made): what would lead away is refused.
+    Stays,
 }
 
 impl Feature for Device {
@@ -90,7 +92,7 @@ impl Feature for Device {
             Msg::Files(m) => Files::refuses(&state.files, m, view).map(Refusal::Files),
             Msg::Tools(m) => Tools::refuses(&state.tools, m, view).map(Refusal::Tools),
             // The Secret out sheet refuses nothing: a press it cannot act on is answered on it.
-            Msg::Secrets(_) | Msg::SecretsLeft => None,
+            Msg::Secrets(_) | Msg::SecretsLeft | Msg::SecretsBack => None,
             Msg::Session(p) => p.refuses(view).map(Refusal::Session),
             Msg::Checks(m) if built::CHECKS => {
                 Checks::refuses(&state.checks, m, view).map(Refusal::Checks)
@@ -475,8 +477,11 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Msg::CameraFact(fact) => crate::camera::fact(state, fact, cx),
         Msg::Secrets(m) => secrets(state, m, cx),
         Msg::SecretsLeft => {
-            <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
-            state.recording.take();
+            put_away_secrets(state);
+            Effects::none()
+        }
+        Msg::SecretsBack => {
+            state.secrets_away = false;
             Effects::none()
         }
         Msg::KruxLeft => Effects::none()
@@ -484,6 +489,9 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             .then(Msg::wallets_left()),
         Msg::UnlockAnswered(ticket, answer) => Effects::none().then(Msg::Files(
             faraday_files_area::Msg::UnlockAnswered(ticket, answer),
+        )),
+        Msg::SettingsText(text) => Effects::none().then(Msg::Files(
+            faraday_files_area::Msg::StickVisit(faraday_stick_visit::Msg::Settings(text)),
         )),
     }
 }
@@ -493,10 +501,10 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
     let held = state.backup_flow_shown;
     if matches!(notice, Notice::Left) {
         state.waiting.left();
-        // The sheet belongs to the page that offered the secret: that page left, it closes,
-        // and the facts of the set it would have recorded go with it.
-        <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
-        state.recording.take();
+        // The sheet belongs to the page that offered the secret: that page left, it goes off
+        // the screen, and the secret and the facts of the set it would record are kept until a
+        // lock (A13).
+        put_away_secrets(state);
     }
     <Home as Feature>::notice(&mut state.home, notice, cx)
         .lift(Msg::Home, home_out)
@@ -532,9 +540,23 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
         )
 }
 
-/// Whether the Secret out sheet is up: a secret waits on it, or its ask for the hold does.
-pub(crate) fn secrets_open(state: &State) -> bool {
+/// Whether the Secret out sheet holds something: a secret waits on it, or its ask for the hold
+/// does, shown or kept off the screen.
+pub(crate) fn secrets_held(state: &State) -> bool {
     state.secrets.out().is_some() || state.secrets.plain().is_some()
+}
+
+/// Whether the Secret out sheet is up: it holds something, and the page that offered it is shown.
+pub(crate) fn secrets_open(state: &State) -> bool {
+    secrets_held(state) && !state.secrets_away
+}
+
+/// The page under the Secret out sheet was left: the sheet goes off the screen, what it holds
+/// kept until the page is shown again or a lock (A13). A sheet holding nothing stays as it is.
+fn put_away_secrets(state: &mut State) {
+    if secrets_held(state) {
+        state.secrets_away = true;
+    }
 }
 
 /// A message of the Secret out sheet. A secret offered opens it; a press, an ask or an answer
@@ -564,6 +586,13 @@ fn secrets(state: &mut State, msg: faraday_secrets::Msg, cx: &Ctx<'_>) -> Effect
     // The facts of a whole set ride on the secret offered; they are kept apart from the sheet and
     // recorded only if the sheet says its files were written.
     let mut msg = msg;
+    // A secret offered, or an ask for the hold, is up on the page shown: one kept off the screen
+    // for a page left is replaced by it.
+    if matches!(msg, S::Offer(_) | S::AskPlain(_)) && state.secrets_away {
+        <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
+        state.recording.take();
+        state.secrets_away = false;
+    }
     if let S::Offer(out) = &mut msg {
         state.recording = match out.made.take() {
             Some(made) => crate::recording::Recording::Set(made),
@@ -666,6 +695,11 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
         H::PowerOff => Route::To(Msg::Power(faraday_power::Msg::Show(
             faraday_power::Which::Power,
         ))),
+        // The floating Scan asks as the sidebar's and the rail's does.
+        H::Scan => Route::To(Msg::AreaAsked(
+            Area::Home,
+            Ask::Scan(faraday_kernel::ScanFor::Home),
+        )),
     }
 }
 
@@ -1063,6 +1097,9 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
             faraday_power::Which::LockAsk,
         ))),
         F::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true })),
+        // The visit's Write with the settings row ticked: the settings owner holds the text, so
+        // the ask goes up to the runtime, whose root answers as `Msg::SettingsText`.
+        F::SettingsText => Route::Up(Out::Top(Top::SettingsText)),
         // The last stick went: the Lock sheet it raised closes, and the parent goes back to the
         // flow the visit began on. `main` also unlocked a vault sealed for the visit; no fact
         // tells which vault file is open (the Open line of the manifest).

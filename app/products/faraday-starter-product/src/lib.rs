@@ -2,7 +2,6 @@
 //! scope; the session, the vaults and the online app inside it.
 //! Section 09 §4.8: the product's shape (06 §2, §4, §5.3).
 
-#![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -12,8 +11,12 @@ mod l1;
 mod model;
 mod msg;
 mod page;
+mod practice;
+mod present;
 mod starter;
 mod state;
+#[cfg(test)]
+mod tests;
 mod update;
 
 pub use model::{Body, DemoBody, DemoOver, DemoScreen, Over};

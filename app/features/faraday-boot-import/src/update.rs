@@ -543,7 +543,9 @@ fn codes(state: &mut State, reading: &Reading, answer: Result<Codes, Failure>, c
                 // The picture itself is not kept: what its codes hold is imported.
                 for code in &found.codes {
                     let code = code.expose();
-                    if is_compact_text(code) {
+                    // 16 or 32 bytes of text that read as a CompactSeedQR: loaded only on the
+                    // person's word.
+                    if faraday_intake::is_compact_text(code) {
                         asks.push(Ask {
                             name: reading.name.clone(),
                             code: Bytes::new(code.clone()),
@@ -576,13 +578,6 @@ fn codes(state: &mut State, reading: &Reading, answer: Result<Codes, Failure>, c
         }
     }
     finish(state, cx)
-}
-
-/// 16 or 32 bytes of text that read as a CompactSeedQR: loaded only on the person's word.
-fn is_compact_text(code: &[u8]) -> bool {
-    matches!(code.len(), 16 | 32)
-        && core::str::from_utf8(code).is_ok()
-        && faraday_intake::seedqr_words(code).is_some()
 }
 
 /// The answer to the first code waiting: Load puts its words in as a file, Leave loads nothing.

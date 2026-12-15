@@ -1460,6 +1460,26 @@ pub fn ink_in(
     (texts, icons)
 }
 
+/// The lines of text the ink record drew wholly inside the box (x, y, w, h), each with the colour
+/// it was drawn in, written as the colour's debug form: two lines drawn alike read alike, which
+/// is how a test tells a lit destination's label from the others'.
+pub fn ink_colours_in(
+    ink: Option<&faraday_draw::canvas::Ink>,
+    (x, y, w, h): (i32, i32, i32, i32),
+) -> Vec<(String, String)> {
+    let mut lines = Vec::new();
+    for i in ink.map(|k| k.0.as_slice()).unwrap_or_default() {
+        let r = i.rect;
+        if r.x < x || r.y < y || r.x + r.w > x + w || r.y + r.h > y + h {
+            continue;
+        }
+        if let faraday_draw::canvas::InkKind::Text { text, color, .. } = &i.kind {
+            lines.push((text.as_str().to_string(), format!("{color:?}")));
+        }
+    }
+    lines
+}
+
 /// How many badge dots (no label: the small badge on a destination) the ink record drew inside
 /// the box (x, y, w, h), in whole or in part.
 pub fn dots_in(

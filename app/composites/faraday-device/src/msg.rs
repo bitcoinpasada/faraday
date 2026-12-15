@@ -45,8 +45,12 @@ pub enum Msg {
     Files(faraday_files_area::Msg),
     /// The Secret out sheet's: a secret offered, a press on its sheet, an answer to its save.
     Secrets(faraday_secrets::Msg),
-    /// The page that offered a secret was left: the sheet closes and its state is wiped.
+    /// The page that offered a secret was left: the sheet goes off the screen and what it holds
+    /// is kept until the page is shown again or a lock (A13).
     SecretsLeft,
+    /// The page that offered the secret kept off the screen is shown again: its sheet is up again
+    /// as it was.
+    SecretsBack,
     /// The Krux tool was left: the keys area is told, and the wallets area, whose seed sheet a
     /// Krux code opens over the tool, hides it; a note carried on is kept until a lock (A13).
     KruxLeft,
@@ -56,6 +60,10 @@ pub enum Msg {
         faraday_kernel::Ticket,
         faraday_kernel::feature::UnlockAnswer,
     ),
+    /// The settings owner's file text, the answer to the stick visit's Write with the settings
+    /// row ticked (`Top::SettingsText`): it goes to the visit, which writes it once, only while
+    /// the Write that asked waits for it.
+    SettingsText(Text),
     /// A press on a child's page.
     Press(Press),
     /// A press on a row of the session pane, or on an offer of an open row's details, from any
@@ -159,10 +167,23 @@ impl Msg {
         }
     }
 
-    /// A page of the device was left: the Secret out sheet over it closes.
+    /// A page of the device was left: the Secret out sheet over it goes off the screen, its
+    /// secret kept until a lock (A13).
     #[must_use]
     pub fn secrets_left() -> Msg {
         Msg::SecretsLeft
+    }
+
+    /// The settings file's text, for the stick visit's Write with the settings row ticked.
+    #[must_use]
+    pub fn settings_text(text: &str) -> Msg {
+        Msg::SettingsText(Text::of(text))
+    }
+
+    /// The page that offered the secret kept off the screen is shown again: its sheet is up again.
+    #[must_use]
+    pub fn secrets_back() -> Msg {
+        Msg::SecretsBack
     }
 
     /// A secret offered to the Secret out sheet.
@@ -201,11 +222,23 @@ impl Msg {
         Msg::Wallets(faraday_wallets_area::Msg::Left)
     }
 
-    /// The Sweep sheet closes and its key is erased: Back over it, or the page under it left
-    /// (03 A13, 06 §4.3).
+    /// The Sweep sheet closes and its key is erased: Back over it (06 §4.3).
     #[must_use]
     pub fn sweep_close() -> Msg {
         Msg::Wallets(faraday_wallets_area::Msg::sweep_close())
+    }
+
+    /// The page under the Sweep sheet is left: the sheet goes off the screen, what it holds kept
+    /// until a lock (03 A13).
+    #[must_use]
+    pub fn sweep_left() -> Msg {
+        Msg::Wallets(faraday_wallets_area::Msg::sweep_left())
+    }
+
+    /// The page the Sweep sheet was up over is shown again: the sheet is up as it was.
+    #[must_use]
+    pub fn sweep_back() -> Msg {
+        Msg::Wallets(faraday_wallets_area::Msg::sweep_back())
     }
 
     /// The Devices sheet is put away without an answer: what waited under it is dropped.

@@ -14,7 +14,9 @@
 //! key's among them (`faraday_bip::slip132` reads the key); the JSON those
 //! readers read is `faraday_bip::json`.
 
+pub mod address;
 pub mod caravan;
+pub mod codex32;
 pub mod electrum;
 mod names;
 pub mod single_key;
@@ -60,6 +62,38 @@ pub fn seedqr_words(payload: &[u8]) -> Option<Text> {
         out.push_str(words[usize::from(i)]);
     }
     Some(out)
+}
+
+/// What a CompactSeedQR's bytes are besides a seed's entropy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Compact {
+    /// Bytes that are no UTF-8: entropy, and nothing else.
+    Bytes,
+    /// 16 or 32 bytes of UTF-8 that no text kind takes: a seed to a seed
+    /// scanner, but plain text to one that takes text (`docs/SCANNING.md`
+    /// §4.3), so a seed is loaded from them only on the person's word.
+    Text,
+}
+
+/// Whether a code is a CompactSeedQR (SeedSigner's `docs/seed_qr/README.md`),
+/// and which: 16 or 32 bytes that no text kind, setup code or entry list
+/// takes (`faraday_codec::classify::is_compact_seedqr`, the one rule the
+/// classifier and the seed readers share). `None` for any other code.
+pub fn compact_seedqr(payload: &[u8]) -> Option<Compact> {
+    if !faraday_codec::classify::is_compact_seedqr(payload) {
+        return None;
+    }
+    Some(if core::str::from_utf8(payload).is_ok() {
+        Compact::Text
+    } else {
+        Compact::Bytes
+    })
+}
+
+/// Whether a code is a CompactSeedQR whose bytes are also text
+/// ([`Compact::Text`]).
+pub fn is_compact_text(payload: &[u8]) -> bool {
+    compact_seedqr(payload) == Some(Compact::Text)
 }
 
 /// Costs what `parse` costs. The seed a code holds: a SeedQR, a
@@ -442,6 +476,28 @@ pub fn secret_text(c: &Compute, text: &str) -> Option<TextSecret> {
         return Some(TextSecret::SilentSpendKey);
     }
     is_wif_key(t).then_some(TextSecret::Wif)
+}
+
+/// Costs what [`secret_text`] costs, once for the text and once for each
+/// piece of it the length of a WIF key, what [`wallet::holds_secret`]
+/// costs, and a base58 decode of the whole text. Whether text that should
+/// hold public keys alone (a wallet's setup, a value to compare) holds a
+/// secret anywhere in it: what [`secret_text`] reads the whole text as, a
+/// WIF key among its pieces, an extended private key's version at the head
+/// of a piece longer than 100 characters (a key cut short or with a wrong
+/// checksum too), the whole text an extended private key in any SLIP-132
+/// version, or another wallet's file with a secret beside its public keys
+/// ([`wallet::holds_secret`]).
+pub fn holds_secret(c: &Compute, text: &str) -> bool {
+    let pieces = || text.split(|ch: char| !ch.is_ascii_alphanumeric());
+    pieces().any(|t| t.len() > 100 && starts_with_private_version(t))
+        || secret_text(c, text).is_some()
+        || wallet::holds_secret(text)
+        || pieces()
+            .filter(|t| matches!(t.len(), 51 | 52))
+            .any(|t| secret_text(c, t).is_some())
+        || faraday_bip::slip132::key_facts(text.trim(), faraday_bip::keys::Network::Mainnet)
+            == faraday_bip::slip132::KeyReading::Private
 }
 
 /// A whole transfer as it is kept: a name when it brought one, an

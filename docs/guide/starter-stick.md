@@ -30,8 +30,6 @@ A row gives the maker and model, the size and what is on the disk: **Faraday sti
 
 **New Faraday stick** (**New Faraday card** for a Pi card) writes the whole disk, losing everything on it; on a Faraday stick it is a hold. **Replace Faraday, keep data**, offered only there and listed first, is told under Keep data.
 
-**Name** is the name given to the data partition of a whole stick or card; leave it empty to give none. It is written in capitals, at most 11 characters, and the names of the boot partitions (EFI, bootfs and FARADAYBOOT) are refused.
-
 **Clear the whole stick first** is offered for a new stick only and writes zeros over every sector first; it adds the time shown.
 
 **Boot file** is offered for a stick: **The release's (unsigned)**, or **One I signed**, which lists the .efi files in Downloads so you can choose one. The file must be this release's own, with a signature that holds.
@@ -51,6 +49,8 @@ A stick that already holds this build is refused as **Already this build**. A st
 **Key:** starter-stick.confirm
 
 Lists the **Stick** (**Card** for a Pi card) with its **Size**, **Device** and **Serial**, **On it**, what **Writes**, the **Boot file** for a stick, the **Name** and **Before writing** where chosen, the **Build** and the **SHA-256 of the image**.
+
+**Name**, for a whole stick or card, is the name given to its data partition; leave it empty to give none. It is written in capitals, at most 11 characters, and the names of the boot partitions (EFI, bootfs and FARADAYBOOT) are refused, which holds the write until the name is changed.
 
 **Write Faraday** writes the whole disk; **Write** writes the boot partition under keep data. When the disk is no longer the one confirmed, **Choose again** returns to the disks.
 

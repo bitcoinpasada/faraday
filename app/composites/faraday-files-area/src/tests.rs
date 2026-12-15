@@ -13,6 +13,7 @@ use crate::{Body, Files, FilesPress, Msg, Offer, Out, Over, Page, Press, State, 
 mod add_to_vault;
 mod together_load;
 mod vault_offers;
+mod visit_loads;
 
 type Fx = faraday_app_test::Seen<Msg, Out>;
 
@@ -568,6 +569,7 @@ fn out_of(fx: Fx) -> Vec<Offer> {
             | Out::Pulled
             | Out::Resume
             | Out::PullGivenUp
+            | Out::SettingsText
             | Out::Unlock(..)
             | Out::Lock
             | Out::Deleted { .. }

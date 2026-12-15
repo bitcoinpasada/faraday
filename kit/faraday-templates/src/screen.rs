@@ -749,7 +749,11 @@ pub fn draw<'s, R: Pressed, O>(
         }
     }
     if let Some((bar, on)) = note {
-        let foot = (h - kb_foot - bar_h - busy_h).min(notices_foot);
+        let mut foot = (h - kb_foot - bar_h - busy_h).min(notices_foot);
+        // A toast stands above the floating button, as Material places it, not over it.
+        if let Some((_, top, _, _)) = ui.fab_at {
+            foot = foot.min(top);
+        }
         snackbar::draw_timed(bar, ui, (side_w, area_w, foot), on);
     }
     if let Some(tip) = &frame.tip {
@@ -805,7 +809,7 @@ fn keyboard_button<R: Pressed>(b: &KeyboardButton<'_, R>, ui: &mut Ui<'_, R>) {
 mod tests {
     use super::*;
     use faraday_atoms::Shown;
-    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame, ink_text_at};
+    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame, frame_in, ink_text_at};
     use faraday_organisms::nav::Dest;
 
     /// Invariant: The navigation reads the window at its text size and Display scale: a 1280 × 800 window at 160 dpi has the sidebar at Standard and the rail at Larger, a 1920 × 1080 one keeps the sidebar at Larger, Display scale 200 % on 1280 × 800 takes the rail, and a 1279 dp window has the rail where 1280 dp has the sidebar, and the Pi's 480 × 640 panel at 286 dpi is the menu at every text size.
@@ -1116,6 +1120,51 @@ mod tests {
         assert!(
             on_another_page.is_none(),
             "a refusal pressed on another page"
+        );
+    }
+
+    /// Invariant: A toast on a page with a floating button stands above the button and not over it.
+    /// Regression: A toast on Home drew over the Scan button rather than above it (main f6ff11b56).
+    /// Owner: kit
+    #[test]
+    fn a_toast_stands_above_the_floating_button() {
+        let mut c = canvas(160);
+        let mut store = faraday_atoms::MotionStore::new();
+        let m = model("Home", 3);
+        let note = SnackbarModel {
+            text: Shown::plain("Copied"),
+        };
+        let mut fab_top = 0.0;
+        // The first frame is the note's first, at the start of its rise; the second is after it.
+        for now in [1000, 1400] {
+            let on = OnShow {
+                id: anchor(7),
+                left_ms: 3000,
+                close: None,
+            };
+            frame_in(&mut c, &at_rest(None), (&mut store, now), |ui| {
+                ui.compact = true;
+                draw(
+                    anchor(1),
+                    &m,
+                    ui,
+                    |ui| {
+                        let (w, h) = page_room(ui);
+                        ui.fab(w - 24.0, h - 24.0, faraday_atoms::Icon::Scan, "Scan", P(9));
+                        fab_top = ui.fab_at.map_or(0.0, |(_, y, _, _)| y);
+                    },
+                    &[] as &[(Anchor, ())],
+                    |_, _| {},
+                    Some((&note, on)),
+                    None,
+                    None,
+                );
+            });
+        }
+        let (_, y, _, h) = ink_text_at(&c, "Copied").expect("the toast is drawn");
+        assert!(
+            (y + h) as f32 <= fab_top,
+            "above the button: {y} {h} {fab_top}"
         );
     }
 

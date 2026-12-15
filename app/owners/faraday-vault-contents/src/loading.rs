@@ -95,6 +95,8 @@ pub(crate) fn pressed(state: &mut State, press: crate::Press, cx: &Ctx<'_>) -> E
         P::LoadNotNow => state.loads.sheet = None,
         P::Load => return load_selected(state, cx),
         P::LoadWithPassphrase => prompt_selected(state, cx),
+        // The prompt takes a press only on its key's own page, where it is drawn (A13).
+        P::Pass(_) | P::PassLoad | P::PassCancel if !state.prompt_shown() => {}
         P::Pass(p) => {
             if let Some(prompt) = state.loads.prompt.as_mut() {
                 let _ = faraday_pass_field::update(

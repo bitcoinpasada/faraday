@@ -91,6 +91,11 @@ pub enum Msg {
     Code(Scanned, Bytes),
     /// The Sweep sheet's own scanner closed.
     Back,
+    /// The page the Sweep sheet is up over is left: the sheet goes off the screen, what it holds
+    /// kept until a lock (A13).
+    SweepLeft,
+    /// That page is shown again: the sheet is up as it was.
+    SweepBack,
     /// Typing in the sheet's passphrase fields has paused: the key the two make is worked out.
     Paused,
     /// A job's answer: its ticket, what it worked out and the key it gave.

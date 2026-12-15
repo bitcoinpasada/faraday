@@ -179,17 +179,9 @@ pub fn machine(boot_params: &[u8], drm_edid: &[u8], cores: u16) -> Machine {
             .any(|l| l.starts_with("flags") && l.split_whitespace().any(|w| w == "hypervisor")),
         screen,
         secure_boot: secure_boot(boot_params),
-        memory_total_mib: total_memory_mib(),
+        memory_total_mib: faraday_storage::sysfs::total_mib(),
         cores,
     }
-}
-
-/// This machine's total memory in MiB, from `/proc/meminfo`.
-fn total_memory_mib() -> Option<u32> {
-    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
-    let line = text.lines().find(|l| l.starts_with("MemTotal:"))?;
-    let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
-    u32::try_from(kib / 1024).ok()
 }
 
 /// Whether the root filesystem is mounted read-only, as `/proc/mounts` says.

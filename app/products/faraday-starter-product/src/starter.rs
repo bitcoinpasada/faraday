@@ -1,16 +1,32 @@
 use faraday_bip::keys::Network;
-use faraday_kernel::feature::{UnlockAnswer, UnlockName, UnlockText};
-use faraday_kernel::{Carried, Facts, Mode, Modes, Public, Show, Ticket, View};
+use faraday_kernel::feature::{ScanText, UnlockAnswer, UnlockName, UnlockText};
+use faraday_kernel::{Carried, Facts, Gate, Mode, Modes, Public, ScanFor, Show, Ticket, View};
+use faraday_online::OnlineApp;
 use faraday_organisms::Ui;
-use faraday_port::event::Input;
+use faraday_port::event::{HostFact, Input, Key};
 use faraday_runtime::{Addr, Root, Stream, Tops};
 use faraday_text::Text;
 
-use crate::{Outside, Press};
+use crate::practice::practice_samples;
+use crate::{Msg, Outside, Press};
 
 /// The product value: `impl faraday_runtime::Root`; `App = Online`, `Outside = Outside`.
 pub struct Starter {
     options: StarterOptions,
+}
+
+impl Starter {
+    /// The product value for the options the command line gave.
+    #[must_use]
+    pub fn new(options: StarterOptions) -> Self {
+        Starter { options }
+    }
+
+    /// The options the command line gave: Uninstall asked, the image for make-stick.
+    #[must_use]
+    pub fn options(&self) -> &StarterOptions {
+        &self.options
+    }
 }
 
 /// `--uninstall` (the Installed page with Uninstall asked) and `--image` (an image for
@@ -70,21 +86,103 @@ impl Root for Starter {
     const OUTSIDE: bool = true;
 
     /// The mode a lock carried (`docs/MODES.md` §4); a power-on, or a mode the Starter does not
-    /// offer (Mainnet), is Practice (S9).
+    /// offer (Mainnet), is Practice (S9), which takes the published samples as Faraday Demo's
+    /// does.
     fn mode(&self, carried: &mut Carried, _facts: &Facts) -> Mode {
-        faraday_settings::carried_mode(carried, MODES, MODES[0])
+        let mode = faraday_settings::carried_mode(carried, MODES, MODES[0]);
+        if mode.practice {
+            Mode {
+                samples: Some(practice_samples()),
+                ..mode
+            }
+        } else {
+            mode
+        }
     }
 
-    fn press(_press: Press) -> Addr<Self> {
-        todo!()
+    fn press(press: Press) -> Addr<Self> {
+        match press {
+            // Settings' Lock, Remove every key and Power off buttons are the power feature's.
+            Press::Settings(faraday_settings::Press::Lock) => {
+                Addr::App(faraday_online::Msg::Device(faraday_device::Msg::Power(
+                    faraday_power::Msg::Lock { asks_first: true },
+                )))
+            }
+            Press::Settings(faraday_settings::Press::RemoveEvery) => {
+                Addr::App(faraday_online::Msg::Device(faraday_device::Msg::Power(
+                    faraday_power::Msg::RemoveKeys,
+                )))
+            }
+            Press::Settings(faraday_settings::Press::PowerAsk) => Addr::App(power()),
+            // The one search's field and results, drawn on Settings' page, are the frame's.
+            Press::Settings(faraday_settings::Press::Session(
+                faraday_present::SessionPress::Search(p),
+            )) => Addr::App(faraday_online::Msg::Device(faraday_device::Msg::Find(p))),
+            // The same for Vaults' list: its search is the frame's.
+            Press::Vaults(faraday_vaults::Press::List(faraday_vaults::ListPress::Session(
+                faraday_present::SessionPress::Search(p),
+            ))) => Addr::App(faraday_online::Msg::Device(faraday_device::Msg::Find(p))),
+            Press::Settings(p) => Addr::Settings(p.into()),
+            Press::Session(p) => Addr::Session(p.into()),
+            Press::Vaults(p) => Addr::Vaults(p.into()),
+            Press::App(p) => Addr::App(p.into()),
+            Press::Outside(p) => Addr::Outside(p.into()),
+        }
     }
 
-    fn input(&self, _tops: &Tops<'_, Self>, _input: &Input) -> Option<Addr<Self>> {
-        todo!()
+    /// While the Demo is shown its keys are its own, as in Faraday Demo, and Back at its Home asks
+    /// the Power sheet, whose Quit closes the scope. On the Starter's own pages Back and Escape go
+    /// back and Forward goes forward; Tab and Shift-Tab stay with the focus ring.
+    fn input(&self, tops: &Tops<'_, Self>, input: &Input) -> Option<Addr<Self>> {
+        if tops.outside().demo_shown()
+            && let Some(app) = tops.app()
+        {
+            return demo_input(tops, app, input);
+        }
+        match input {
+            Input::Back | Input::Key(Key::Escape) => Some(Addr::Outside(Msg::Back)),
+            Input::Forward => Some(Addr::Outside(Msg::Forward)),
+            _ => None,
+        }
     }
 
-    fn fact(&self, _tops: &Tops<'_, Self>, _fact: Stream) -> Option<Addr<Self>> {
-        todo!()
+    /// The device facts go to the Demo's device check while the scope is built; the camera's to
+    /// the Demo's holder while it is shown, and a file dragged over the window edges its frame.
+    /// The Starter's own scan and its system facts have no feature yet.
+    fn fact(&self, tops: &Tops<'_, Self>, fact: Stream) -> Option<Addr<Self>> {
+        let demo = tops.outside().demo_shown();
+        match fact {
+            Stream::Camera(fact) => tops
+                .app()
+                .filter(|app| demo && app.frame().camera().is_some())
+                .map(|_| {
+                    Addr::App(faraday_online::Msg::Device(
+                        faraday_device::Msg::CameraFact(fact),
+                    ))
+                }),
+            Stream::Devices(fact) => tops.app().map(|_| {
+                Addr::App(faraday_online::Msg::Device(faraday_device::Msg::Devices(
+                    fact.into(),
+                )))
+            }),
+            Stream::Host(HostFact::Hovered(on)) if demo => tops
+                .app()
+                .map(|_| Addr::App(faraday_online::Msg::file_dragged(on))),
+            Stream::Host(_) | Stream::System(_) => None,
+        }
+    }
+
+    /// An open guide of the Demo's follows the page, the step and the window (06 section 4.4), as
+    /// Faraday Demo's does.
+    fn follows(&self, tops: &Tops<'_, Self>, view: &View<'_>) -> Vec<Addr<Self>> {
+        let Some(app) = tops.app().filter(|_| tops.outside().demo_shown()) else {
+            return Vec::new();
+        };
+        let (key, free) = faraday_online::guide_spot(app, faraday_online::shown(app, view), view);
+        faraday_device::frame::guide_follow(app.device(), app.frame().sheets(), view, key, free)
+            .map(|m| Addr::App(faraday_online::Msg::Device(m)))
+            .into_iter()
+            .collect()
     }
 
     /// A mode change shows the Lock sheet, which asks first (the device composite's, inside the
@@ -108,8 +206,97 @@ impl Root for Starter {
         )))
     }
 
+    /// A vault page's press would show a secret: the Demo's device check is asked.
+    fn reveal_asked(&self, gate: Gate) -> Option<Addr<Self>> {
+        Some(Addr::App(faraday_online::Msg::Device(
+            faraday_device::Msg::Devices(faraday_devices::Msg::Reveal(gate)),
+        )))
+    }
+
+    /// The device check cleared a gate: the vault owner's space of gates is its own.
+    fn cleared(&self, gate: Gate) -> Option<Addr<Self>> {
+        gate.is_vaults()
+            .then_some(Addr::Vaults(faraday_vaults::Msg::Cleared(gate)))
+    }
+
+    /// The codes screen is the vault owner's own page: it is opened with its device check.
+    fn vaults_shown(&self, page: faraday_vaults::Page) -> Option<Addr<Self>> {
+        (page == faraday_vaults::Page::Codes).then_some(Addr::Vaults(faraday_vaults::Msg::Codes))
+    }
+
+    /// The vault owner's camera ask: the Demo's scan opens, and what it reads goes back to the
+    /// owner with this ticket.
+    fn scan_asked(&self, ticket: Ticket, scan: ScanFor) -> Option<Addr<Self>> {
+        Some(Addr::App(faraday_online::Msg::Device(
+            faraday_device::Msg::AreaAsked(
+                faraday_device::Area::Vaults(ticket),
+                faraday_device::Ask::Scan(scan),
+            ),
+        )))
+    }
+
+    /// A secret the vault owner shows as a code: the Demo's code sheet opens with it, marked
+    /// Secret.
+    fn secret_code(
+        &self,
+        title: faraday_kernel::feature::CodeTitle,
+        text: ScanText,
+    ) -> Option<Addr<Self>> {
+        Some(Addr::App(faraday_online::Msg::Device(
+            faraday_device::Msg::SecretCode(title, text),
+        )))
+    }
+
+    /// A secret the vault owner made (a GPG key's revocation certificate): the Demo's Secret out
+    /// sheet takes it.
+    fn secret_offered(&self, secret: Box<faraday_kernel::SecretOut>) -> Option<Addr<Self>> {
+        Some(Addr::App(faraday_online::Msg::Device(
+            faraday_device::Msg::secrets_offer(*secret),
+        )))
+    }
+
+    /// What the camera read for the vault owner's ask.
+    fn scan_read(&self, ticket: Ticket, text: ScanText) -> Option<Addr<Self>> {
+        Some(Addr::Vaults(faraday_vaults::Msg::Scanned(ticket, text)))
+    }
+
+    /// Set the time is the settings owner's page: the Demo shows Settings, which the owner then
+    /// puts on Set the time.
+    fn set_time_asked(&self) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(faraday_online::Msg::Open(faraday_online::Page::Settings(
+                faraday_settings::Page::Settings,
+            ))),
+            Addr::Settings(faraday_settings::Msg::Press(
+                faraday_settings::Press::OpenSetTime,
+            )),
+        ]
+    }
+
+    /// GPG's sign sheet asks for Set the time and its way back (F63): the Demo keeps the page
+    /// shown and shows Settings, which the owner then puts on Set the time.
+    fn set_time_and_back(&self) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(faraday_online::Msg::SetTimeAndBack),
+            Addr::Settings(faraday_settings::Msg::Press(
+                faraday_settings::Press::OpenSetTime,
+            )),
+        ]
+    }
+
+    /// Set the time is done: the Demo shows again the page that asked with its way back, and GPG
+    /// asks again for the files whose read the trip dropped.
+    fn set_time_done(&self) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(faraday_online::Msg::SetTimeDone),
+            Addr::Vaults(faraday_vaults::Msg::set_time_done()),
+        ]
+    }
+
+    /// The window's close is the Starter's own end, from outside the scope (06 §2): the process
+    /// ends.
     fn close_asked(&self) -> Option<Addr<Self>> {
-        todo!()
+        Some(Addr::Outside(Msg::Close))
     }
 
     /// The Files area's import asks the vault owner to unlock a vault it brought in: the owner
@@ -134,6 +321,14 @@ impl Root for Starter {
         )))
     }
 
+    /// The stick visit's Write with the settings row ticked: the settings owner's text goes to the
+    /// device composite, which hands it to the visit.
+    fn settings_text(&self, tops: &Tops<'_, Self>) -> Option<Addr<Self>> {
+        Some(Addr::App(faraday_online::Msg::Device(
+            faraday_device::Msg::settings_text(&tops.settings().file_text()),
+        )))
+    }
+
     /// A vault file's line in Files: the online app shows Vaults, whose owner then opens the
     /// vault on that file as asked.
     fn vault_file(
@@ -150,14 +345,175 @@ impl Root for Starter {
         ]
     }
 
+    /// The Demo's whole screen while it is the page shown and the scope is built, its session
+    /// pane filled from the session owner; else the Starter's own page under its top app bar.
     fn frame(
         &self,
-        _tops: &Tops<'_, Self>,
-        _view: &View<'_>,
-        _show: &Show<'_>,
-        _ui: &mut Ui<'_, Press>,
+        tops: &Tops<'_, Self>,
+        view: &View<'_>,
+        show: &Show<'_>,
+        ui: &mut Ui<'_, Press>,
     ) {
-        todo!()
+        let outside = tops.outside();
+        if outside.demo_shown()
+            && let Some(app) = tops.app()
+        {
+            let Some(mut screen) =
+                crate::present::demo_screen(app, tops.settings(), tops.vaults(), view, show)
+            else {
+                return;
+            };
+            // The page declares its session pane; the frame fills it with the session owner's.
+            if let Some(session) = tops.session() {
+                let pane = <faraday_session::Session as faraday_present::Present>::present(
+                    session, view, show,
+                )
+                .into_pane();
+                screen.body.fill_session(pane);
+            }
+            faraday_present::draw(&screen, ui);
+            return;
+        }
+        faraday_present::draw(&crate::present::screen(outside, view, show), ui);
+    }
+}
+
+/// The Power sheet of the Demo's device composite: in an online mode its Quit closes the scope.
+fn power() -> faraday_online::Msg {
+    faraday_online::Msg::Device(faraday_device::Msg::Power(faraday_power::Msg::Show(
+        faraday_power::Which::Power,
+    )))
+}
+
+/// The Demo's keys while it is shown, as Faraday Demo's root takes them: the idle warning, the
+/// guide and the help key first, then the page's.
+fn demo_input(tops: &Tops<'_, Starter>, app: &OnlineApp, input: &Input) -> Option<Addr<Starter>> {
+    use faraday_online::Page;
+    let sheets = app.frame().sheets();
+    let shown = app.frame().nav().shown();
+    // The idle warning takes the next key and puts itself away, and the key does nothing else.
+    if let Some(msg) = faraday_device::frame::warning_keys(sheets, input) {
+        return Some(Addr::App(faraday_online::Msg::Device(msg)));
+    }
+    // The guide's keys (06 section 4.4): the sheet over the page takes keys first, then the pane
+    // beside it.
+    if let Some(msg) = faraday_device::frame::guide_keys(app.device(), sheets, input) {
+        return Some(Addr::App(faraday_online::Msg::Device(msg)));
+    }
+    // The help key opens the guide where the ? on the bar does: at the open step's section, else
+    // the page's.
+    let help = match shown {
+        Page::Device(page) => Some((Some(page), "")),
+        Page::Transfer => Some((None, "transfer")),
+        Page::Vaults(page) => Some((None, faraday_device::frame::vaults_key(page))),
+        Page::Settings(page) => Some((None, faraday_device::frame::settings_key(page))),
+        Page::SelfTestFailed => None,
+    };
+    if let Some((page, key)) = help
+        && let Some(msg) = faraday_device::frame::help_key(sheets, input, page, key)
+    {
+        return Some(Addr::App(faraday_online::Msg::Device(msg)));
+    }
+    // Back at the Demo's Home, with no sheet up, asks the Power sheet: its Quit closes the
+    // scope and the Starter's Home shows again.
+    if sheets.is_empty()
+        && shown == Page::Device(faraday_device::Page::Home)
+        && matches!(input, Input::Back | Input::Key(Key::Escape))
+    {
+        return Some(Addr::App(power()));
+    }
+    demo_keys(tops, app, input)
+}
+
+/// The Demo's page keys: Set the time's fields, Back and Forward, typing on a vault page, the one
+/// search, and a field of the device app.
+fn demo_keys(tops: &Tops<'_, Starter>, app: &OnlineApp, input: &Input) -> Option<Addr<Starter>> {
+    use faraday_online::Page;
+    let no_sheet = app.frame().sheets().is_empty();
+    let shown = app.frame().nav().shown();
+    let search_shown = no_sheet
+        && match shown {
+            Page::Device(page) => page.has_search(),
+            Page::Settings(_) => tops.settings().page() == faraday_settings::Page::Settings,
+            Page::Vaults(_) => tops.vaults().is_some_and(faraday_vaults::on_list),
+            _ => false,
+        };
+    let vaults_shown = no_sheet && matches!(shown, Page::Vaults(_));
+    let device_page = match shown {
+        Page::Device(page) if no_sheet => Some(page),
+        _ => None,
+    };
+    let search = |key| {
+        Addr::App(faraday_online::Msg::Device(faraday_device::Msg::Find(
+            faraday_present::SearchPress::Key(faraday_port::values::Typed {
+                key,
+                by: faraday_port::event::KeyBy::Hardware,
+            }),
+        )))
+    };
+    // Typing on Set the time goes to its fields, and Back to Settings: while no sheet is up.
+    let set_time = no_sheet
+        && matches!(shown, Page::Settings(_))
+        && tops.settings().page() == faraday_settings::Page::SetTime;
+    match input {
+        // The window gained or lost the keyboard: the focus border follows.
+        Input::Focus(on) => Some(Addr::App(faraday_online::Msg::window_focus(*on))),
+        Input::Key(Key::Char(c)) if set_time => {
+            Some(Addr::Settings(faraday_settings::Msg::Typed(*c)))
+        }
+        Input::Key(Key::Backspace) if set_time => {
+            Some(Addr::Settings(faraday_settings::Msg::Erase))
+        }
+        // Only where Set the time takes it: with the zone list open or no field focused the focus
+        // ring moves instead.
+        Input::Key(Key::Tab) if set_time && tops.settings().takes_tab() => {
+            Some(Addr::Settings(faraday_settings::Msg::Tab))
+        }
+        Input::Key(Key::Enter) if set_time => Some(Addr::Settings(faraday_settings::Msg::Enter)),
+        Input::Key(Key::Escape) if set_time => Some(Addr::Settings(faraday_settings::Msg::Escape)),
+        Input::Back if set_time => Some(Addr::Settings(faraday_settings::Msg::Escape)),
+        Input::Back | Input::Key(Key::Escape) => {
+            Some(Addr::App(faraday_online::Press::Back.into()))
+        }
+        Input::Forward => Some(Addr::App(faraday_online::Press::Forward.into())),
+        // Typing on a vault page goes to the vault owner; Escape stays Back.
+        Input::Key(Key::Char(c)) if vaults_shown && !search_shown => {
+            Some(Addr::Vaults(faraday_vaults::Msg::Key(Key::Char(*c))))
+        }
+        Input::Key(k @ (Key::Backspace | Key::Enter))
+            if vaults_shown && !(search_shown && *k == Key::Backspace) =>
+        {
+            Some(Addr::Vaults(faraday_vaults::Msg::Key(*k)))
+        }
+        // Typing on a menu page goes to the one search before the field was pressed; once it is
+        // focused the field's own route takes the keys.
+        Input::Key(Key::Char(c)) if search_shown => Some(search(Key::Char(*c))),
+        Input::Key(Key::Backspace) if search_shown => Some(search(Key::Backspace)),
+        // Typing on a page of the device app goes to the feature whose field it holds. Tab and
+        // Shift-Tab stay with the focus ring.
+        Input::Key(k) if device_page.is_some_and(|page| device_takes(page, k)) => {
+            device_page.map(|page| {
+                Addr::App(faraday_online::Msg::Device(faraday_device::Msg::Key(
+                    page, *k,
+                )))
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Whether a key typed on this page of the device app goes to its feature rather than the focus
+/// ring, as in Faraday Demo.
+fn device_takes(page: faraday_device::Page, key: &Key) -> bool {
+    use faraday_keys_area::Page as K;
+    match key {
+        Key::Char(_) | Key::Backspace | Key::Delete | Key::SelectAll => true,
+        Key::Enter => matches!(
+            page,
+            faraday_device::Page::Keys(K::Vanity | K::Bip85 | K::KeyGen | K::Entry)
+                | faraday_device::Page::Files(_)
+        ),
+        _ => false,
     }
 }
 

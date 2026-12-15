@@ -148,6 +148,20 @@ fn a_latin_word_field_takes_ascii_letters_and_space_only() {
     assert_eq!(s.edit().caret, Some(1));
 }
 
+/// Invariant: A letters-and-digits field takes ASCII letters (as lower case) and the digits 0 to 9, and refuses the space and every other character with its reason.
+/// Regression: A codex32 string typed with a space or a symbol in it is accepted, so the string the person sees is not the one the key is read from.
+/// Owner: app
+#[test]
+fn a_letters_and_digits_field_takes_no_space() {
+    let mut s = State::new(Rules::secret().alnum());
+    type_in(&mut s, "MS10te5t");
+    assert_eq!(text(&s), "ms10te5t");
+    for c in [' ', '-', 'é', '_'] {
+        assert_eq!(key(&mut s, Key::Char(c)), Last::Refused(Refused::Letters));
+    }
+    assert_eq!(text(&s), "ms10te5t");
+}
+
 /// Invariant: A number field takes the digits 0 to 9, at the end and inside the text, and refuses every other character with its reason; a field started filled shows its text.
 /// Regression: A letter, a sign or a space typed in a number field is accepted, so a count the field shows is not a number.
 /// Owner: app

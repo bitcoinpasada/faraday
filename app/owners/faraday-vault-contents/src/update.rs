@@ -170,7 +170,8 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
                 state.copy.drop_sheets();
                 state.stick.close();
                 state.key.more = None;
-                state.loads.drop_prompt();
+                // A passphrase typed for a load stays, its eye closed (A13).
+                faraday_kernel::AtLock::hide(&mut state.loads);
                 state.export.hide();
                 // Notes is the page up: its first lines wait for the device check again.
                 if state.is_up() && state.place.category == 3 && state.place.item.is_none() {
@@ -236,10 +237,10 @@ fn refused(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
 /// screen, until a lock (A13).
 fn leave(state: &mut State) {
     state.hide_secrets();
-    // What was asked on the record left goes with it, as at any change of record: the Load
-    // sheet, a passphrase typed for a load (typing goes to it while it stands, so it may not
-    // outlive its page) and a load under way.
-    state.loads.drop_all();
+    // What was asked on the record left goes with it: the Load sheet, the sheet of seeds with no
+    // passphrase and a load under way. A passphrase typed for a key's load is kept, off the
+    // screen, until a lock (A13): keys go to it only on that key's own page (`prompt_shown`).
+    state.loads.leave();
     state.forms.trim = None;
     // The record waiting at its dialog (wiped) and the wait for an unlock or a creation go: the
     // person presses the row again. The Hide that follows closes the sheets.
@@ -278,7 +279,7 @@ fn opened(state: &mut State, id: VaultId, name: Text) {
 /// The `at`th vault's page is up, at its first kind, with nothing chosen.
 fn shown(state: &mut State, at: usize) {
     state.hide_secrets();
-    state.loads.drop_prompt();
+    state.loads.put_aside();
     state.drop_form(None);
     state.forms.trim = None;
     state.secrets.notes.hide();
@@ -299,7 +300,14 @@ fn closed(state: &mut State, id: VaultId) {
     }
     state.key.drop_vault(id);
     state.hide_secrets();
-    state.loads.drop_prompt();
+    // A passphrase typed for a key of the vault closed goes with it; one for another vault's key
+    // is kept (A13).
+    if state.loads.prompt.as_ref().is_some_and(|p| p.vault == id) {
+        state.loads.prompt = None;
+    }
+    state.loads.put_aside();
+    // So does the KeePass export's prompt for one of its entries.
+    state.export.drop_vault(id);
     if state.forms.form.as_ref().is_some_and(|f| f.vault == id) {
         state.drop_form(None);
     }
@@ -388,7 +396,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             if k < kinds::KINDS.len() {
                 state.drop_form(Some(cx));
                 state.hide_secrets();
-                state.loads.drop_prompt();
+                state.loads.put_aside();
                 state.place.category = k;
                 state.place.item = None;
                 state.place.typing = false;
@@ -405,7 +413,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::ItemBack => {
             state.drop_form(Some(cx));
             state.hide_secrets();
-            state.loads.drop_prompt();
+            state.loads.put_aside();
             state.place.item = None;
         }
         Press::Eye(which) => return eye(state, which),
@@ -436,7 +444,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.place.forget_query();
             state.place.item = None;
             state.hide_secrets();
-            state.loads.drop_prompt();
+            state.loads.put_aside();
         }
         Press::Back => leave(state),
         Press::CopyTo => copy::open(state, false, cx),
@@ -470,10 +478,12 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::KeyCancel => key_file::cancel(state),
         Press::KeyPick(file, name) => return key_file::pick(state, file, name, cx),
         Press::ExportKdbx => export::open(state, cx),
+        // The prompt takes a press only on its entry's own page, where it is drawn (A13).
+        Press::ExportGo | Press::ExportCancel if !state.export_shown() => {}
         Press::ExportGo => return export::go(state, cx),
         Press::ExportCancel => export::cancel(state),
         // The typed passphrase of the export is the prompt's; any other is a load's.
-        Press::Pass(p) if state.export.prompt.is_some() => export::pass(state, p, cx),
+        Press::Pass(p) if state.export_shown() => export::pass(state, p, cx),
         Press::Add
         | Press::AddKind(_)
         | Press::Edit
@@ -538,7 +548,7 @@ fn choose(state: &mut State, i: usize, cx: &Ctx<'_>) -> Option<(VaultId, usize)>
     }
     // Another record's page: nothing of the last is kept on show.
     state.hide_secrets();
-    state.loads.drop_prompt();
+    state.loads.put_aside();
     state.drop_form(Some(cx));
     state.place.item = Some(i);
     state.place.typing = false;
@@ -675,7 +685,7 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return editing::typed(state, key, cx);
     }
     // The export's passphrase takes the keys, by its own rule; Enter goes on.
-    if state.is_up() && state.export.prompt.is_some() {
+    if state.export_shown() {
         return export::typed(state, key, cx);
     }
     // A passphrase being typed for a load takes the keys, by its own rule; Enter loads.

@@ -24,7 +24,7 @@ const COUNTS: [u8; 5] = [12, 15, 18, 21, 24];
 fn empty(state: &State) -> bool {
     match state.form() {
         Form::Words => state.ways.grid().is_empty(),
-        Form::Slip39 | Form::Codex32 | Form::Xor => state.line.is_empty(),
+        Form::Slip39 | Form::Codex32 | Form::Xor => state.line().is_empty(),
         Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => false,
     }
 }
@@ -54,8 +54,7 @@ pub(crate) fn paste_offered(state: &State, view: &View<'_>) -> bool {
 /// Whether a paste is taken at all: in Practice and on the test networks, never on Mainnet,
 /// where the host has a clipboard (the device has none).
 fn pasting(view: &View<'_>) -> bool {
-    view.facts.abilities.clipboard
-        && (view.mode.practice || view.mode.network != faraday_bip::keys::Network::Mainnet)
+    ways::may_paste(view)
 }
 
 /// The words sample for the key Add a key was begun for, when it is for one key.
@@ -101,7 +100,7 @@ pub(crate) fn put(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         let Some(part) = next_part(state, view) else {
             return Effects::none();
         };
-        state.line.set(part);
+        crate::add::fill_line(state, part, cx);
         state.already = false;
     }
     Effects::none()
@@ -147,9 +146,10 @@ fn next_part(state: &mut State, view: &View<'_>) -> Option<&'static str> {
     text.parts.first().copied()
 }
 
-/// A press of Paste words, or Ctrl+V on the words form: the clipboard is asked for.
+/// A press of Paste words, or Ctrl+V on a form typed: the clipboard is asked for.
 pub(crate) fn paste(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    if !pasting(&cx.view) || state.form() != Form::Words || state.adding {
+    let typed = state.form() == Form::Words || ways::types_in_field(state.form());
+    if !pasting(&cx.view) || !typed || state.adding {
         return Effects::none();
     }
     let ticket = state.paste.begin();
@@ -164,12 +164,18 @@ pub(crate) fn pasted(
     answer: Result<SecretText, Failure>,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
-    if !state.paste.take(ticket) || state.form() != Form::Words {
+    if !state.paste.take(ticket) {
         return Effects::none();
     }
     let Ok(text) = answer else {
         return Effects::none();
     };
+    if ways::types_in_field(state.form()) {
+        return pasted_line(state, &text, cx);
+    }
+    if state.form() != Form::Words {
+        return Effects::none();
+    }
     let words: Vec<&str> = text.as_str().split_whitespace().collect();
     if words.is_empty() {
         return Effects::none();
@@ -202,5 +208,20 @@ pub(crate) fn pasted(
     state.grid_pressed = true;
     // A paste is typing: the sample aid is gone for the visit.
     state.sample.typed = true;
+    Effects::none()
+}
+
+/// The clipboard's answer on a form typed in the text field: the ways-in part puts the text in
+/// the field as typing would, or takes none of it.
+fn pasted_line(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    state.problem = None;
+    if ways::paste(&mut state.ways, text, cx) {
+        state.already = false;
+        // A paste is typing: the sample aid is gone for the visit.
+        state.sample.typed = true;
+        if state.form() == Form::Xprv {
+            crate::add::read_xprv(state, cx);
+        }
+    }
     Effects::none()
 }

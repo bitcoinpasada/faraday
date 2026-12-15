@@ -1,4 +1,4 @@
-//! What the person is told after an edit of a key's record.
+//! What the person is told after an edit of a key's record, a signing or a key made.
 
 use faraday_kernel::vaults::GpgRefusal;
 use faraday_kernel::{Line, Public, Show, Worded};
@@ -19,6 +19,8 @@ pub enum Told {
     Signed(usize, faraday_port::values::Medium),
     /// The vault owner did not write.
     Refused(GpgRefusal),
+    /// A key was made and kept, with its revocation certificate, in the vault of this name.
+    Made(Text),
 }
 
 impl Worded for Told {
@@ -42,6 +44,7 @@ impl Worded for Told {
                 }
             }
             Told::Exists(name) => Line::Filled(Text::fill(s.gpg_exists, &[name])),
+            Told::Made(vault) => Line::Filled(Text::fill(s.gpg_made_kept, &[vault])),
             Told::Refused(why) => match why {
                 GpgRefusal::NoVault | GpgRefusal::NoRecord => Line::Fixed(s.gpg_no_key_selected),
                 GpgRefusal::ReadOnly | GpgRefusal::Sealing | GpgRefusal::Unwritable => {

@@ -8,7 +8,7 @@
 //! opened (KEY-FORMS §6.3). A wallet of several keys the session holds back waits for its
 //! confirmation sheet, one after the other, and is counted once its hold adds it. A Coldcard export
 //! holding a single-sig and a silent payments account waits for the account sheet, and the account
-//! chosen goes on as any wallet file's does (`faraday_silent::account`). The bytes of a
+//! chosen goes on as any wallet file's does (`faraday_present::account`). The bytes of a
 //! file go into `PutInbox` at once and are read back by their handle when a key or wallet loads;
 //! what a seed's files read is held, wiping, only until its one `AddKey`.
 
@@ -20,8 +20,8 @@ use faraday_kernel::shared::session::{
 };
 use faraday_kernel::{AtLock, Ctx, Effects, FileId, Public, Ticket, View, Waiting, WalletId};
 use faraday_port::bytes::Bytes;
+use faraday_present::account::{Account, AccountAsk, Wallet};
 use faraday_present::confirm::WalletConfirm;
-use faraday_silent::account::{Account, AccountAsk};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
@@ -172,6 +172,22 @@ fn add_wallet(
         ticket,
         |ticket, done| Msg::WalletAdded(ticket, done.map_err(Box::new)),
     )
+}
+
+/// What the Inbox files of a visit's Import and load (`load`) give to load now: the keys and
+/// wallets among them that the Inbox still holds, where keys may load, none otherwise.
+fn visit_plans(load: &[FileId], view: &View<'_>) -> Vec<Plan> {
+    if !view.facts.may_load_keys() {
+        return Vec::new();
+    }
+    let kept: Vec<(FileId, FileKind, Text)> = view
+        .session
+        .inbox()
+        .iter()
+        .filter(|f| load.contains(&f.id))
+        .map(|f| (f.id, f.kind, f.name.clone()))
+        .collect();
+    plan(view, &kept, true, true)
 }
 
 /// What the files `ids` (each with its kind and name in the Inbox) give to load. With `seeds`:
@@ -478,24 +494,13 @@ impl Loader {
             let text = Text::from_utf8_lossy(bytes.expose());
             // A Coldcard export of a single-sig and a silent payments account waits for the
             // account sheet; one of them refused refuses the file, with its line.
-            match faraday_intake::wallet::coldcard_accounts(cx.compute, &text) {
-                Some(Err(why)) => {
+            return match faraday_present::account::read(cx.compute, &name, &text) {
+                Ok(Wallet::One(policy)) => add_wallet(*policy, name, ticket),
+                Ok(Wallet::Ask(ask)) => {
                     self.loads.remove(at);
-                    return Effects::none()
-                        .note(Refusal::NotLoaded(name, why.text()))
-                        .and(self.settle());
+                    self.asking.0.push((file, *ask));
+                    self.settle()
                 }
-                Some(Ok(read)) => {
-                    if let Some(ask) = AccountAsk::of(name.clone(), read) {
-                        self.loads.remove(at);
-                        self.asking.0.push((file, ask));
-                        return self.settle();
-                    }
-                }
-                None => {}
-            }
-            return match faraday_intake::wallet::read_wallet(cx.compute, &text) {
-                Ok(policy) => add_wallet(policy, name, ticket),
                 Err(why) => {
                     self.loads.remove(at);
                     Effects::none()
@@ -676,18 +681,7 @@ impl Loader {
     /// self-test passed), and "Stick removed" waits for them with how many keys loaded. With none
     /// to load it is said at once.
     pub(crate) fn visit_pulled(&mut self, load: &[FileId], view: &View<'_>) -> Effects<Msg, Out> {
-        let kept: Vec<(FileId, FileKind, Text)> = view
-            .session
-            .inbox()
-            .iter()
-            .filter(|f| load.contains(&f.id))
-            .map(|f| (f.id, f.kind, f.name.clone()))
-            .collect();
-        let plans = if view.facts.may_load_keys() {
-            plan(view, &kept, true, true)
-        } else {
-            Vec::new()
-        };
+        let plans = visit_plans(load, view);
         if plans.is_empty() {
             return self.pulled();
         }
@@ -695,6 +689,20 @@ impl Loader {
         self.keys = 0;
         self.pull_loads = true;
         self.removed_waits = true;
+        self.start(plans)
+    }
+
+    /// The Inbox files the visit's Import and load brought and kept until the self-test passed,
+    /// handed on now: the keys and wallets among them that the Inbox still holds load, as a pull's
+    /// do, but the stick went before, so "Stick removed" is not said again (`pull_loads` and
+    /// `removed_waits` stay as they are: what loaded is said once, as any import's).
+    pub(crate) fn visit_loaded(&mut self, load: &[FileId], view: &View<'_>) -> Effects<Msg, Out> {
+        let plans = visit_plans(load, view);
+        if plans.is_empty() {
+            return Effects::none();
+        }
+        self.said = false;
+        self.keys = 0;
         self.start(plans)
     }
 
