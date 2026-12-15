@@ -163,6 +163,14 @@ impl Feature for Wallets {
                 )
                 .lift(Msg::Create, create_out)
             }),
+            Msg::BackedUp => when(built::CREATE, || {
+                route::<faraday_create::MakeWallet>(
+                    &mut state.create,
+                    faraday_kernel::FlowMsg::Own(faraday_create::Own::BackedUp),
+                    cx,
+                )
+                .lift(Msg::Create, create_kept)
+            }),
             Msg::SlotTyped(fp) => when(built::CREATE, || {
                 route::<faraday_create::MakeWallet>(
                     &mut state.create,
@@ -420,6 +428,7 @@ impl Feature for Wallets {
             | Msg::SlotTook(_)
             | Msg::Codex32Made(_)
             | Msg::SlotTyped(_)
+            | Msg::BackedUp
             | Msg::Press(_)
             | Msg::Key(..)
             | Msg::Asked(_)
@@ -770,6 +779,17 @@ pub(crate) fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
     }
 }
 
+/// What Create asks of the composite as the quick paper backup completes: the creation ends
+/// (its keys kept, so the idle lock comes back), and its leaving is dropped, as Back up's end
+/// card is still on the screen.
+fn create_kept(out: faraday_create::Out) -> Route<Msg, Out> {
+    match out {
+        // quiet: the creation ended under Back up's end card, whose Open the wallet leaves.
+        faraday_create::Out::Leave(_) => Route::Drop,
+        other => create_out(other),
+    }
+}
+
 /// What Restore asks of the composite.
 fn restore_out(out: faraday_restore::Out) -> Route<Msg, Out> {
     use faraday_restore::Out as R;
@@ -788,7 +808,7 @@ fn restore_out(out: faraday_restore::Out) -> Route<Msg, Out> {
         R::BackUp(wallet) => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
             faraday_backup::Own::Begin {
                 wallet,
-                from: faraday_backup::From::Wallet,
+                from: faraday_backup::From::Restore,
             },
         ))),
         R::Another(wallet) => Route::To(Msg::CreateFrom(wallet)),
@@ -883,6 +903,10 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
             faraday_kernel::FlowMsg::Own(faraday_create::Own::BackedUp),
         )),
         B::Finished(_) => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),
+        // The quick paper backup complete, begun from Make a new wallet: the creation ends now.
+        B::Complete(faraday_backup::From::Create) if built::CREATE => Route::To(Msg::BackedUp),
+        // quiet: begun elsewhere, nothing waits for the checklist but the end card's Open the wallet.
+        B::Complete(_) => Route::Drop,
         B::Leave(ending) => Route::Up(Out::Leave(ending)),
         B::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Backup, scan))),
         B::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Backup, gate))),

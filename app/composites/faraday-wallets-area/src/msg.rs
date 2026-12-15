@@ -89,6 +89,10 @@ pub enum Msg {
     /// Add a key, opened on its codex32 form for Make a new wallet's single key's shares made by
     /// hand, loaded the key: Make a new wallet takes it into the slot and its page opens again.
     SlotTyped(faraday_restore::Fingerprint),
+    /// Back up's quick paper backup, begun from Make a new wallet, is complete at its match
+    /// (`docs/BACKUP-FLOW.md` §19.7): the creation ends, so the idle lock comes back, while Back
+    /// up's end card stays on the screen.
+    BackedUp,
 }
 
 impl Msg {

@@ -75,6 +75,8 @@ impl Worded for Refusal {
             Refusal::KefPassphrasesDiffer => Line::Fixed(EN.pass_pair_differ),
             Refusal::KefPassphrase => Line::Fixed(EN.kef_refuse_passphrase),
             Refusal::KefCheckEmpty => Line::Fixed(EN.seed_read_type_passphrase),
+            Refusal::SeedNotShown => Line::Fixed(EN.quick_show_first),
+            Refusal::KefNotOffered => Line::Fixed(EN.kef_not_offered),
         }
     }
 }
@@ -117,6 +119,9 @@ impl ShowFlow for BackUp {
     type Press = Press;
 
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        if let Some(label) = self.quick_label(at) {
+            return label;
+        }
         let s = show.strings();
         match at {
             Step::Plan => s.plan_make_the_checklist,
@@ -176,6 +181,9 @@ impl ShowFlow for BackUp {
     }
 
     fn title(&self, s: Step, _show: &Show<'_>) -> Line {
+        if let Some(title) = self.quick_title(s) {
+            return title;
+        }
         match s {
             Step::Plan | Step::Checklist => Line::Fixed(EN.backup_back_up_a_wallet),
             Step::Item(item) => match self.index_of(item).and_then(|n| self.rows().get(n)) {
@@ -228,10 +236,23 @@ impl ShowFlow for BackUp {
 
     /// An item's card names the checklist as the step before it, whichever item it is.
     fn before(&self, at: Step, _steps: &[Step]) -> Option<Step> {
+        // The quick paper backup's screens stand alone: Back leaves.
+        if self.quick().is_some() {
+            return None;
+        }
         match at {
             Step::Item(_) => Some(Step::Checklist),
             Step::Plan | Step::Checklist => None,
         }
+    }
+
+    /// Blank template's sheet on the quick paper backup.
+    fn sheet<'s>(
+        &'s self,
+        view: &View<'s>,
+        _show: &Show<'s>,
+    ) -> Option<faraday_present::FlowSheet<'s, Step, Press>> {
+        self.quick_sheet(view)
     }
 
     /// The map of the backup under the rows, once the checklist stands: the plan card is the map
@@ -241,7 +262,7 @@ impl ShowFlow for BackUp {
         view: &View<'s>,
         _show: &Show<'s>,
     ) -> Option<Content<'s, FlowPress<Step, Press>>> {
-        if self.stage() != Stage::Checklist {
+        if self.stage() != Stage::Checklist || self.quick().is_some() {
             return None;
         }
         let v = self.view()?;
@@ -258,6 +279,9 @@ impl ShowFlow for BackUp {
         let Some(wallet) = self.wallet().and_then(|id| view.session.wallet(id)) else {
             return Content(Vec::new());
         };
+        if let Some(quick) = self.quick_blocks(view, _show) {
+            return quick;
+        }
         let heading = Block::Heading(Shown::made(Text::fill(
             EN.backup_back_up,
             &[wallet.name.as_str()],
@@ -421,7 +445,7 @@ impl crate::BackUp {
     /// Check my copy is pressed, the typed check in its place, with what the last comparison found
     /// and Clear. Draws only through the reveal part, the kit's buttons, the word grid and the
     /// passphrase field.
-    fn copy_blocks<'s>(&'s self, view: &View<'s>) -> Vec<Block<'s, Press2>> {
+    pub(crate) fn copy_blocks<'s>(&'s self, view: &View<'s>) -> Vec<Block<'s, Press2>> {
         use crate::copy::{Found, Of};
         use faraday_organisms::KeyFn;
         let Some(of) = self.open_copy() else {
@@ -683,7 +707,7 @@ impl crate::BackUp {
     /// from Faraday Starter, a line a kind, as the Starter names its choices: the words' by word
     /// count and copy, codex32's by length and copy, and the Krux code's at the Starter's size
     /// for 12 or 24 words at the default version. The device makes none; Done is the press.
-    fn templates_blocks<'s>(&'s self, view: &View<'s>) -> Vec<Block<'s, Press2>> {
+    pub(crate) fn templates_blocks<'s>(&'s self, view: &View<'s>) -> Vec<Block<'s, Press2>> {
         use faraday_plan::At;
         use faraday_plan::codex32::PaperCopy;
         let Some(m) = self.mapped() else {

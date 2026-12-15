@@ -19,6 +19,8 @@ mod model;
 mod msg;
 mod plan;
 mod present;
+mod quick;
+mod quick_card;
 mod release;
 mod shape;
 mod state;
@@ -48,7 +50,7 @@ pub use codex32::rules::{
 };
 pub use lock::{Handover, Returned};
 pub use model::Model;
-pub use msg::{From, KefMsg, Msg, Out, Own, Press};
+pub use msg::{From, KefMsg, Msg, Out, Own, Press, QuickPress};
 pub use plan::recorded_plan;
 pub use state::{BackUp, State};
 pub use update::{Answer, ItemState, Refusal, Step};

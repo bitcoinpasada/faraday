@@ -22,6 +22,30 @@ mod lock_over_other_order;
 mod marks_kept;
 mod paper_only_words_alone;
 mod plans_differ;
+// The quick paper backup's tests press the container's Continue: each file is a test file of its
+// own to the layer lints, as the crate's `#[cfg(test)]` modules are.
+#[cfg(test)]
+mod quick_begin;
+#[cfg(test)]
+mod quick_board;
+#[cfg(test)]
+mod quick_check_back;
+#[cfg(test)]
+mod quick_end_card;
+#[cfg(test)]
+mod quick_kef;
+#[cfg(test)]
+mod quick_kef_refused;
+#[cfg(test)]
+mod quick_match;
+#[cfg(test)]
+mod quick_resume;
+#[cfg(test)]
+mod quick_support;
+#[cfg(test)]
+mod quick_template;
+#[cfg(test)]
+mod quick_wrote_refused;
 mod release_on_paper;
 
 /// What the session holds: its keys and its wallets, which `TestView` leaves empty.
@@ -299,6 +323,9 @@ fn finished_from(from: From) {
     let cx = on(&view, &held);
     let begun_from_kind = core::mem::discriminant(&from);
     let mut flow = begun_from(&cx, from);
+    // From Make a new wallet the single key opens on its quick paper backup: Make a backup plan
+    // takes it to the plan, where a wallet's page begins.
+    let _ = flow.own(Own::Quick(crate::QuickPress::Plan), &cx);
     // A plan that keeps the wallet's description nowhere has the three items that can be done
     // here: the templates, the copy and the envelopes.
     let mut answers = flow.answers().clone();

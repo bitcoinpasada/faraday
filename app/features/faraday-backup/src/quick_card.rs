@@ -1,0 +1,152 @@
+//! The quick paper backup's screens, as the card declares them (`docs/BACKUP-FLOW.md` §19.2):
+//! **Make a copy** (the seed behind Show the seed, with Show the SeedQR, Krux code and Blank
+//! template beside it), **Check my copy** (the typed check, with Show the seed and Blank
+//! template), each with the **Make a backup plan** row; the Krux code's card; and the end card,
+//! **Backup done · {wallet}**, with the wallet's first receive address, Show wallet QR and Change
+//! the plan. Draws only through the content's headings, rows and buttons and the parts the
+//! checklist's cards draw with.
+
+use faraday_kernel::{Line, Show, View};
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
+use faraday_present::{FlowPress, FlowSheet};
+use faraday_strings::EN;
+use faraday_text::Text;
+
+use crate::quick::QuickAt;
+use crate::{BackUp, Press, QuickPress, Step};
+
+type Pressed = FlowPress<Step, Press>;
+
+fn button<'s>(label: &'static str, style: Style, press: QuickPress) -> ButtonModel<'s, Pressed> {
+    ButtonModel::new(
+        Shown::plain(label),
+        style,
+        Offered::Yes(FlowPress::Own(Press::Quick(press))),
+    )
+}
+
+/// A row that opens what `press` opens.
+fn row<'s>(headline: Shown<'s>, supporting: Shown<'s>, press: QuickPress) -> RowModel<'s, Pressed> {
+    RowModel::opens(
+        headline,
+        supporting,
+        Offered::Yes(FlowPress::Own(Press::Quick(press))),
+    )
+}
+
+/// **Make a backup plan**: the board, on the plan as it stands.
+fn plan_row<'s>() -> RowModel<'s, Pressed> {
+    row(
+        Shown::plain(EN.quick_more_ways),
+        Shown::plain(""),
+        QuickPress::Plan,
+    )
+}
+
+impl BackUp {
+    /// The screen shown, where the quick paper backup is under way.
+    fn quick_at(&self) -> Option<QuickAt> {
+        self.quick().map(|q| q.at)
+    }
+
+    /// The quick paper backup's titles: Make a copy, Check my copy, the Krux code's item title,
+    /// and the end card's **Backup done · {wallet}**.
+    pub(crate) fn quick_title(&self, s: Step) -> Option<Line> {
+        let q = self.quick()?;
+        Some(match (s, q.at) {
+            (Step::Item(faraday_plan::Item::Copy(_)), QuickAt::Copy) => {
+                Line::Fixed(EN.quick_write_title)
+            }
+            (Step::Item(faraday_plan::Item::Copy(_)), _) => Line::Fixed(EN.quick_check_title),
+            (Step::Checklist, _) => {
+                Line::Filled(Text::fill(EN.wallet_done_backup, &[q.name.as_str()]))
+            }
+            (Step::Item(_) | Step::Plan, _) => return None,
+        })
+    }
+
+    /// The quick paper backup's own Continue labels: **I wrote them down**, then **Next** on to
+    /// the Krux code's card or **Done**, and the end card's **Open the wallet**.
+    pub(crate) fn quick_label(&self, s: Step) -> Option<&'static str> {
+        let at = self.quick_at()?;
+        match (s, at) {
+            (Step::Item(_), QuickAt::Copy) => Some(EN.quick_wrote_them),
+            (Step::Item(_), QuickAt::Check) if self.quick_copied() && self.quick_has_kef() => {
+                Some(EN.quick_next)
+            }
+            (Step::Item(_), QuickAt::Check | QuickAt::Kef) if self.quick_onward() => {
+                Some(EN.item_action_done)
+            }
+            (Step::Checklist, _) => Some(EN.backup_done_open_wallet),
+            _ => None,
+        }
+    }
+
+    /// The quick paper backup's card for the screen shown, none on the board's way.
+    pub(crate) fn quick_blocks<'s>(
+        &'s self,
+        view: &View<'s>,
+        show: &Show<'s>,
+    ) -> Option<Content<'s, Pressed>> {
+        let at = self.quick_at()?;
+        let mut blocks = Vec::new();
+        match at {
+            QuickAt::Copy => {
+                blocks.extend(self.copy_blocks(view));
+                let mut beside = Vec::new();
+                if self.quick_seedqr_offered(view) {
+                    beside.push(button(EN.quick_seedqr, Style::Tonal, QuickPress::SeedQr));
+                }
+                if !self.quick_has_kef() && self.kef_offered(view, 0) {
+                    beside.push(button(EN.forms_krux_code, Style::Tonal, QuickPress::Kef));
+                }
+                beside.push(button(EN.quick_template, Style::Text, QuickPress::Template));
+                blocks.push(Block::Buttons(beside));
+                blocks.push(Block::Rows(vec![plan_row()]));
+            }
+            QuickAt::Check => {
+                blocks.extend(self.copy_blocks(view));
+                // Show the seed hides the check and goes back to Make a copy.
+                if !self.quick_copied() {
+                    blocks.push(Block::Buttons(vec![
+                        ButtonModel::new(
+                            Shown::plain(EN.backup_show_the_seed),
+                            Style::Tonal,
+                            Offered::Yes(FlowPress::Own(Press::CopyShow)),
+                        ),
+                        button(EN.quick_template, Style::Text, QuickPress::Template),
+                    ]));
+                }
+                blocks.push(Block::Rows(vec![plan_row()]));
+            }
+            QuickAt::Kef => blocks.extend(self.kef_blocks(0, view, show.strings())),
+            QuickAt::End => {
+                let address = self.quick().and_then(|q| q.receive.as_ref());
+                blocks.push(Block::Rows(vec![row(
+                    Shown::plain(EN.compact_first_receive),
+                    address.map_or(Shown::plain(""), |a| Shown::made(a.clone())),
+                    QuickPress::Receive,
+                )]));
+                blocks.push(Block::Buttons(vec![
+                    button(EN.compact_show_wallet, Style::Filled, QuickPress::WalletQr),
+                    button(EN.backup_done_change, Style::Outlined, QuickPress::Plan),
+                ]));
+            }
+        }
+        Some(Content(blocks))
+    }
+
+    /// Blank template's sheet: the templates to print, as the Templates item names them.
+    pub(crate) fn quick_sheet<'s>(&'s self, view: &View<'s>) -> Option<FlowSheet<'s, Step, Press>> {
+        if !self.quick()?.sheet {
+            return None;
+        }
+        Some(FlowSheet {
+            head: EN.quick_template,
+            body: Content(self.templates_blocks(view)),
+            close: Press::Quick(QuickPress::Close),
+            opening: 0,
+        })
+    }
+}

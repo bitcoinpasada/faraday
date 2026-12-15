@@ -3051,6 +3051,24 @@ backed up as words; the plan it records is the one the board would have
 made, so everything that reads a plan reads it as it reads Paper only.
 It is built as the sections below say.
 
+**Built** (`faraday-backup` `quick.rs`, `quick_card.rs`): the short path is
+taken from Make a new wallet and Restore's Back up this wallet for a
+wallet of §19.1 with no plan saved (from a wallet's own page it opens on
+the board); Make a copy (Show the SeedQR, Krux code, Blank template and
+its sheet, Make a backup plan, **I wrote them down** refused until the
+seed was shown), Check my copy (Show the seed goes back to Make a copy),
+the Krux code card (no **Not on Paper** on the short path), the end card
+(the first receive address and its code, Show wallet QR, Change the
+plan, Open the wallet); Templates and Envelopes recorded at the match;
+Paper only keeps the words alone; the backup tells `Out::Complete` once
+at the match, and the wallets area hands Make a new wallet its
+`BackedUp` there, so the idle lock returns; leaving keeps the state and
+Begin again reopens the screen left (Check my copy once the copy was
+shown); **Make a backup plan** opens the board from then on.
+**Open:** the checks strip and the wallet chart on the end card, its
+Lock and Power off; the **Continue the backup** labels on Make a new wallet, the key's page
+and Home.
+
 ### 19.1 Which wallets take it
 
 The short path is taken by default when every one of these holds; any

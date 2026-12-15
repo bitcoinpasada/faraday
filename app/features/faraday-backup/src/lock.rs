@@ -105,6 +105,18 @@ impl BackUp {
         from: crate::From,
         cx: &Ctx<'_>,
     ) -> FlowFx<BackUp> {
+        // Continue the backup: the quick paper backup under way on the wallet opens again on the
+        // screen it was left at, with what was done (`docs/BACKUP-FLOW.md` §19.7); one ended on
+        // its end card begins anew, as a finished backup does.
+        if self.wallet() == Some(wallet)
+            && self
+                .quick()
+                .is_some_and(|q| q.at != crate::quick::QuickAt::End)
+            && cx.view.session.wallet(wallet).is_some()
+        {
+            self.quick_open(cx);
+            return FlowFx::<BackUp>::none().out(Out::Open(Page::Backup));
+        }
         if !self.begin(wallet, from, cx) {
             return FlowFx::<BackUp>::none();
         }

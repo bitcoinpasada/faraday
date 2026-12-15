@@ -772,11 +772,14 @@ composite is the one place the hand-over is written, and its test is one routing
   this code) is a caution line on the card, and a check that fails or opens another seed a refused line
   under its field. The passphrases are wiped once sealed or checked, and by Skip, Back, the item closed,
   a stick, leaving the page (a seal or open under way is stopped) and a lock; a late answer is dropped.
+- **Built:** with no camera listed (`facts.cameras` empty) the drawn copy reads **Drawn copy: Not
+  scanned**, no **Scan my copy** is offered and the item is done once its code is checked (`kef_mark`);
+  on the quick paper backup (`docs/BACKUP-FLOW.md` §19) the item is its third card and **Not on Paper**
+  is not offered there (**Make a backup plan** changes the plan).
 - **Open:** the Krux code item's: the code's options (version, rounds, id) stay at Krux's defaults (the
-  tool's Options card is not offered on the item); with no camera the drawn copy is not offered
-  as **Drawn copy: Not scanned**; Practice's sample for the scanner; the Backups record of the code (its
-  two file names and status) and reading it back after the lock, so a code made here is kept only until
-  the lock.
+  tool's Options card is not offered on the item); Practice's sample for the scanner; the Backups record
+  of the code (its two file names and status) and reading it back after the lock, so a code made here is
+  kept only until the lock.
 - **Built:** the copy items' bodies (`faraday-backup`, `copy.rs`; `docs/WALLETS.md` §13): Copy seed
   by hand and a passphrase on paper show the words with their numbers (or the passphrase) through
   the reveal part (`faraday_kernel::reveal::Reveal`, drawn by `faraday_present::reveal::block`,

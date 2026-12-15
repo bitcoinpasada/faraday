@@ -213,6 +213,30 @@ pub enum Own {
     CopyKeepWords,
     /// **Which copy was this?** answered: the copy checked is the one at place `p`.
     CopyWhich(usize),
+    /// A press on the quick paper backup's own controls (`docs/BACKUP-FLOW.md` §19.2).
+    Quick(QuickPress),
+}
+
+/// The quick paper backup's own controls (`docs/BACKUP-FLOW.md` §19.2): its screens' buttons
+/// beside the seed, its row and its end card's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuickPress {
+    /// **Make a backup plan**, and the end card's **Change the plan**: the board opens on the
+    /// plan as it stands, and the wallet's backup is the board's from then on.
+    Plan,
+    /// **Krux code**: the seed's paper Krux code joins the plan at its one place, and its card
+    /// follows Check my copy.
+    Kef,
+    /// **Show the SeedQR**: the seed's SeedQR joins the plan beside its words, and shows.
+    SeedQr,
+    /// **Blank template**: its sheet opens.
+    Template,
+    /// The Blank template sheet's **Close**.
+    Close,
+    /// The end card's first receive address: its code.
+    Receive,
+    /// The end card's **Show wallet QR**: the wallet's code.
+    WalletQr,
 }
 
 /// What the open Krux code item takes (`crate::kef`).
@@ -280,6 +304,9 @@ pub enum From {
     Wallet,
     /// A vault's contents: Back goes to the vault.
     Vault,
+    /// Restore's **Back up this wallet**: Back goes to the wallet, and a wallet that takes it
+    /// opens on the quick paper backup (`docs/BACKUP-FLOW.md` §19.8).
+    Restore,
 }
 
 /// What the flow tells its parent.
@@ -291,6 +318,10 @@ pub enum Out {
     Leave(Ending),
     /// The checklist finished, and the backup was begun from here.
     Finished(From),
+    /// The quick paper backup's checklist is complete, at Check my copy's match or its Krux
+    /// code's check (`docs/BACKUP-FLOW.md` §19.7): the backup is done though its end card still
+    /// stands, so a creation it was begun from ends now and the idle lock comes back. Told once.
+    Complete(From),
     /// Ask for a scan.
     Scan(ScanFor),
     /// A press that would show a secret.
@@ -433,6 +464,8 @@ pub enum Press {
     CopyWhich(usize),
     /// Show the descriptor's row: the wallet's code.
     ShowDescriptor,
+    /// One of the quick paper backup's own controls.
+    Quick(QuickPress),
 }
 
 impl core::convert::From<Press> for Own {
@@ -496,6 +529,7 @@ impl core::convert::From<Press> for Own {
             Press::CopyKeepWords => Own::CopyKeepWords,
             Press::CopyWhich(p) => Own::CopyWhich(p),
             Press::ShowDescriptor => Own::ShowDescriptor,
+            Press::Quick(q) => Own::Quick(q),
         }
     }
 }

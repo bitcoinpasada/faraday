@@ -26,21 +26,29 @@ use crate::board::{BoardPress, Chip, Ready, Thing, Zone};
 use crate::tests::{Pressing, Run, Seen, drawn, held, on, press_bar, press_drawn};
 use crate::{BackUp, From, KefMsg, Out, Own, Press, Step};
 
+/// A camera listed, so a drawn copy on Paper is scanned.
+fn camera() -> faraday_port::camera::CameraInfo {
+    faraday_port::camera::CameraInfo {
+        id: faraday_port::camera::CameraId(faraday_port::Text::of("cam")),
+        name: faraday_port::Text::of("Camera"),
+    }
+}
+
 /// A code as the key store seals one: version 20, the id the words' fingerprint names.
-fn code() -> Vec<u8> {
+pub(crate) fn code() -> Vec<u8> {
     faraday_codec::kef::wrap(b"73c5da0a", 20, 100_000, &[7u8; 64]).expect("a code")
 }
 
-fn route(state: &mut Run, cx: &Ctx<'_>, m: FlowMsg<Step, Own>) -> Seen {
+pub(crate) fn route(state: &mut Run, cx: &Ctx<'_>, m: FlowMsg<Step, Own>) -> Seen {
     faraday_app_test::seen(faraday_kernel::route::<BackUp>(state, m, cx))
 }
 
-fn kef(state: &mut Run, cx: &Ctx<'_>, m: KefMsg) -> Seen {
+pub(crate) fn kef(state: &mut Run, cx: &Ctx<'_>, m: KefMsg) -> Seen {
     route(state, cx, FlowMsg::Own(Own::Kef(m)))
 }
 
 /// The one change `fx` asks, and the answer to it as the flow's message.
-fn asked(mut fx: Seen) -> (Change, impl FnOnce(Done) -> FlowMsg<Step, Own> + use<>) {
+pub(crate) fn asked(mut fx: Seen) -> (Change, impl FnOnce(Done) -> FlowMsg<Step, Own> + use<>) {
     assert_eq!(fx.changes.len(), 1, "one change asked");
     let (any, reply) = changed(fx.changes.remove(0));
     let AnyChange::Session(change) = any else {
@@ -118,7 +126,7 @@ fn type_twice(state: &mut Run, cx: &Ctx<'_>, pass: &str) {
 }
 
 /// Make the code pressed, the draw answered and the seal asked: the seal's change and its answer.
-fn sealing(
+pub(crate) fn sealing(
     state: &mut Run,
     cx: &Ctx<'_>,
 ) -> (Change, impl FnOnce(Done) -> FlowMsg<Step, Own> + use<>) {
@@ -180,7 +188,7 @@ fn checking(state: &mut Run, cx: &Ctx<'_>, pass: &str) {
     );
 }
 
-fn button(state: &Run, cx: &Ctx<'_>, label: &str, press: Press) -> Pressing {
+pub(crate) fn button(state: &Run, cx: &Ctx<'_>, label: &str, press: Press) -> Pressing {
     let (texts, hits) = drawn(state, cx, false);
     assert!(texts.iter().any(|t| t == label), "{label} is drawn");
     let p = Pressing::Own(press);
@@ -243,7 +251,7 @@ fn the_seeds_code_is_sealed_in_the_key_store_and_its_files_reach_the_outbox() {
 /// Owner: app
 #[test]
 fn check_my_code_and_the_scanned_copy_end_the_item() {
-    let view = TestView::device();
+    let view = TestView::device().with_cameras(vec![camera()]);
     let held = held("Spending", true, 0).with_first_key();
     let cx = on(&view, &held);
     let mut state = on_the_code(&cx);
@@ -313,7 +321,7 @@ fn check_my_code_and_the_scanned_copy_end_the_item() {
 /// Owner: app
 #[test]
 fn not_on_paper_ends_a_checked_item_without_a_scan() {
-    let view = TestView::device();
+    let view = TestView::device().with_cameras(vec![camera()]);
     let held = held("Spending", true, 0).with_first_key();
     let cx = on(&view, &held);
     let mut state = on_the_code(&cx);

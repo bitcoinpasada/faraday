@@ -159,6 +159,9 @@ macro_rules! words_screens_backup {
     /// Button beside Show the seed on the quick paper backup, and the
     /// title of the sheet it opens.
     quick_template: "Blank template",
+    /// Refused on the quick paper backup's first screen: I wrote them down
+    /// before the seed was shown.
+    quick_show_first: "Show the seed first, then write it down",
     // ----- plan(faraday-core/src/screens/backup.rs) -----
     /// Line in `plan_body`.
     plan_a_key_made_here: "A key made here signs only once this backup is done.",

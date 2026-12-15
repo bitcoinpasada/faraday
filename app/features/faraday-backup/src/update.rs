@@ -84,6 +84,11 @@ pub enum Refusal {
     KefPassphrase,
     /// Check my code's Check with no passphrase typed.
     KefCheckEmpty,
+    /// **I wrote them down** on the quick paper backup before the seed was shown.
+    SeedNotShown,
+    /// **Krux code** on the quick paper backup for a seed no Krux code is made of: 12 or 24
+    /// words of the English list (`docs/KEF.md` §6).
+    KefNotOffered,
 }
 
 /// Where an item stands, as its row of Your choices shows it.
@@ -125,6 +130,17 @@ impl StepFlow for BackUp {
     ];
 
     fn steps(&self) -> Steps<Step> {
+        // The quick paper backup's screens: the copy, the Krux code where it was added, the end.
+        if self.quick().is_some() {
+            let kef = self.quick_has_kef().then_some(Step::Item(Item::KefCode(0)));
+            return Steps {
+                list: std::iter::once(Step::Item(Item::Copy(0)))
+                    .chain(kef)
+                    .chain(std::iter::once(Step::Checklist))
+                    .collect(),
+                known: true,
+            };
+        }
         match self.stage() {
             Stage::Plan => Steps {
                 list: vec![Step::Plan],
@@ -152,7 +168,8 @@ impl StepFlow for BackUp {
     }
 
     fn answer(&self, s: Step) -> Option<Answer> {
-        if self.stage() != Stage::Checklist {
+        // The quick paper backup's screens answer nothing: its checklist is not shown.
+        if self.stage() != Stage::Checklist || self.quick().is_some() {
             return None;
         }
         match s {
@@ -196,6 +213,9 @@ impl StepFlow for BackUp {
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<BackUp>, Refusal> {
+        if let Some(went) = self.quick_forward(cx) {
+            return went;
+        }
         match (self.stage(), self.open_row()) {
             (Stage::Plan, _) => self.make_checklist(cx),
             (Stage::Checklist, Some(n)) => {
@@ -235,7 +255,8 @@ impl StepFlow for BackUp {
                     && !self.rows().get(n).is_some_and(|r| r.done)
                 {
                     self.copy_forward(of, cx);
-                    return Ok(self.dating_fx(cx).and(self.release_on_paper(cx)));
+                    let fx = self.dating_fx(cx).and(self.quick_settle(cx));
+                    return Ok(fx.and(self.release_on_paper(cx)));
                 }
                 self.next(item.ok_or(Refusal::NotListed)?)?;
                 Ok(self.release_on_paper(cx))
@@ -248,6 +269,10 @@ impl StepFlow for BackUp {
     }
 
     fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        // I wrote them down waits for the seed shown; Next and Done go on once the item is.
+        if self.quick_onward() {
+            return Onward::of(self.quick_wrote_refusal());
+        }
         match (self.stage(), self.open_row()) {
             (Stage::Plan, _) => Onward::of(self.checklist_refusal()),
             (Stage::Checklist, Some(n)) => match self.rows().get(n).map(|r| r.item) {
@@ -283,6 +308,11 @@ impl StepFlow for BackUp {
     }
 
     fn back(&mut self) -> Back {
+        // The quick paper backup's screens are one card each: Back leaves, and Continue the
+        // backup opens the screen left (`docs/BACKUP-FLOW.md` §19.7).
+        if self.quick().is_some() {
+            return Back::Leave;
+        }
         if self.open_row().is_some() {
             self.set_open(None);
             return Back::Stepped;
@@ -291,7 +321,7 @@ impl StepFlow for BackUp {
     }
 
     fn open(&mut self, s: Step) -> bool {
-        if self.stage() != Stage::Checklist {
+        if self.stage() != Stage::Checklist || self.quick().is_some() {
             return false;
         }
         match s {
@@ -321,6 +351,9 @@ impl StepFlow for BackUp {
         let before = self.answers().clone();
         // A copy matched and known by its place is dated in the plan's notes.
         let fx = self.own_step(m, cx).and(self.dating_fx(cx));
+        // The quick paper backup follows the copy: its screen, and its match's marks.
+        self.quick_follow();
+        let fx = fx.and(self.quick_settle(cx));
         // Every item but Write to sticks done: a key kept only on paper is released.
         let fx = fx.and(self.release_on_paper(cx));
         // A codex32 string on show is only the one at hand.
@@ -469,6 +502,7 @@ impl StepFlow for BackUp {
             | Own::CopyKeepWords
             | Own::CopyWhich(_)
             | Own::ShowDescriptor => None,
+            Own::Quick(p) => self.quick_refusal(*p, view),
         }
     }
 
@@ -672,7 +706,7 @@ impl BackUp {
             // Krux code read as its raw bytes for the open Krux code item.
             Own::CodeScanned(code) => {
                 if self.open_kef().is_some() {
-                    self.kef_scanned(code.expose());
+                    self.kef_scanned(code.expose(), !cx.view.facts.cameras.is_empty());
                 } else if self.open_copy().is_some() {
                     self.copy_scanned(code.expose(), cx);
                 }
@@ -807,6 +841,7 @@ impl BackUp {
                 FlowFx::<BackUp>::none()
             }
             Own::Kef(m) => self.kef_own(m, cx),
+            Own::Quick(p) => self.quick_press(p, cx),
             // Only a string made here has a drawn copy to scan.
             Own::ScanCopy => {
                 if self.c32_can_scan() {

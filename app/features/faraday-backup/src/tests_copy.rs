@@ -69,7 +69,7 @@ fn seed_drawn(state: &Run, cx: &Ctx<'_>) -> bool {
 }
 
 /// The device check's answer to `gate`, as the wallets area routes it to the backup.
-fn answer(state: &mut Run, cx: &Ctx<'_>, gate: faraday_kernel::Gate) {
+pub(crate) fn answer(state: &mut Run, cx: &Ctx<'_>, gate: faraday_kernel::Gate) {
     let answer = faraday_kernel::reveal::Answer::cleared(gate);
     let _ = faraday_kernel::route::<crate::BackUp>(state, FlowMsg::Own(Own::Revealed(answer)), cx);
 }

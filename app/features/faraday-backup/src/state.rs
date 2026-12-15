@@ -201,6 +201,14 @@ pub struct BackUp {
     /// The open copy item's seed or passphrase on show and its typed check: wiped at a lock.
     #[lock(typed)]
     copy: crate::copy::Copy,
+    /// The quick paper backup under way (`docs/BACKUP-FLOW.md` §19): the screen shown and what
+    /// its presses left, none on the board's way.
+    #[lock(session)]
+    quick: Lost<Option<crate::quick::Quick>>,
+    /// **Make a backup plan** was pressed on the quick paper backup: the wallet's backup is the
+    /// board's for good, and Begin again opens on it.
+    #[lock(session)]
+    boarded: Lost<bool>,
 }
 
 /// The two stages of a wallet's backup (`wallet-backup.md`): the plan, then its checklist.
@@ -276,6 +284,8 @@ impl BackUp {
             codex: Codex::default(),
             kef: crate::kef::Kef::default(),
             copy: crate::copy::Copy::default(),
+            quick: Lost::new(|| None),
+            boarded: Lost::new(|| false),
         }
     }
 
@@ -285,8 +295,38 @@ impl BackUp {
             Some(From::Create) => Out::Finished(From::Create),
             Some(From::Wallet) => Out::Finished(From::Wallet),
             Some(From::Vault) => Out::Finished(From::Vault),
+            Some(From::Restore) => Out::Finished(From::Restore),
             None => Out::Leave(faraday_kernel::Ending::Finished),
         }
+    }
+
+    /// Where it was begun from.
+    pub(crate) fn begun_from(&self) -> Option<From> {
+        match *self.from {
+            Some(From::Create) => Some(From::Create),
+            Some(From::Wallet) => Some(From::Wallet),
+            Some(From::Vault) => Some(From::Vault),
+            Some(From::Restore) => Some(From::Restore),
+            None => None,
+        }
+    }
+
+    /// The quick paper backup under way, none on the board's way.
+    pub(crate) fn quick(&self) -> Option<&crate::quick::Quick> {
+        (*self.quick).as_ref()
+    }
+
+    pub(crate) fn quick_mut(&mut self) -> Option<&mut crate::quick::Quick> {
+        (*self.quick).as_mut()
+    }
+
+    pub(crate) fn set_quick(&mut self, quick: Option<crate::quick::Quick>) {
+        self.quick.put(quick);
+    }
+
+    /// **Make a backup plan**: the backup is the board's for good.
+    pub(crate) fn set_boarded(&mut self) {
+        self.boarded.set(true);
     }
 
     /// A vault keeps the wallet's plan for the other key order, which it does not read.
@@ -570,8 +610,11 @@ impl BackUp {
         checklist::waiting(&self.rows)
     }
 
+    /// Whether row `n` may open: every row before it done, or on the quick paper backup the
+    /// copy and the Krux code before the templates' and the envelopes' marks
+    /// ([`BackUp::quick_reaches`]).
     pub(crate) fn reachable(&self, n: usize) -> bool {
-        checklist::reachable(&self.rows, n)
+        checklist::reachable(&self.rows, n) || self.quick_reaches(n)
     }
 
     /// Whether every item is done: a checklist with no items is no backup, so it is not done.
@@ -582,7 +625,11 @@ impl BackUp {
     /// Takes up wallet `id`: its shape, the plan's answers it starts from and its checklist.
     /// False where the wallet is not loaded.
     pub(crate) fn begin(&mut self, id: WalletId, from: From, cx: &Ctx<'_>) -> bool {
+        let boarded = *self.wallet == Some(id) && *self.boarded;
         *self = BackUp::new();
+        if boarded {
+            self.boarded.set(true);
+        }
         self.wallet.set(Some(id));
         self.from.set(Some(from));
         if !self.read_shape(&cx.view) {
@@ -599,6 +646,7 @@ impl BackUp {
             .set(saved.as_ref().is_some_and(|k| k.differ));
         self.names
             .set(saved.as_ref().map(|k| k.names.clone()).unwrap_or_default());
+        let had_plan = saved.as_ref().is_some_and(|k| k.answers.is_some());
         let mut answers = match saved.and_then(|k| k.answers) {
             Some(mut a) => {
                 self.kef_dropped(&cx.view, &mut a);
@@ -624,6 +672,15 @@ impl BackUp {
         sets::sync_placed(&mut answers, &self.shape, &xor, &slip39);
         self.answers.set(answers);
         self.rebuild(cx);
+        // Make a new wallet's and Restore's single key backed up as words opens on the quick
+        // paper backup (`docs/BACKUP-FLOW.md` §19.1), unless it was made the board's.
+        if !boarded && self.quick_takes(had_plan, &cx.view) {
+            let name = (*self.wallet)
+                .and_then(|id| cx.view.session.wallet(id))
+                .map(|w| w.name.clone())
+                .unwrap_or_default();
+            self.quick_begin(name, cx);
+        }
         true
     }
 

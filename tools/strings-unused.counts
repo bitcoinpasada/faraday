@@ -7,7 +7,7 @@ bip85 15
 boot_import 2
 codex32 116
 common 242
-compact 66
+compact 64
 compare 0
 create 3
 decode 5
@@ -25,7 +25,7 @@ plan 2
 psbt_refusal 23
 samples 1
 scan 17
-screens_backup 110
+screens_backup 101
 screens_create 19
 screens_entry 26
 screens_files 86
