@@ -34,6 +34,9 @@ pub enum Msg {
     Begin(faraday_make_stick::Making),
     /// The frame's Back over the make flow: a step back, or the end of the flow at its Done.
     Back,
+    /// The frame's Forward (the mouse's forward button) over the make flow: opens again the step
+    /// Back left, except Confirm, which is made afresh.
+    Forward,
     /// The window was asked to close.
     Closing,
 }

@@ -601,13 +601,3 @@ held = "compiler: the machine rows are `RowModel`s built by `faraday_present::va
 [[fix]]
 commit = "16506fb24"
 held = "compiler: faraday-public-files' sheets.rs `Built::sheet` returns a silent payments wallet's sheet (its key, account and address) before any key line, and walks the key lines as `slots.iter().zip(policy.keys())`, so no index past the policy's keys can be written"
-
-# The mouse forward button did nothing after Back; Back from Mode cleared the chosen disk; Back from Confirm could be reopened by Forward.
-[[fix]]
-commit = "ce10d1c41"
-held = "gone: next's Back over the make flow is the flow's own step back (FlowMsg::Back, app/composites/faraday-starter/src/update.rs), which keeps what the person chose, and the disk is chosen by its row and re-checked against the disks listed at the Write press (MakeStick::order, tested by a_disk_changed_after_confirm_is_not_written), so a Confirm reopened by Forward holds no confirmation of its own to be stale"
-
-# Keep data showed the image size as written while only the boot partition reached the stick.
-[[fix]]
-commit = "0bd375106"
-held = "gone: the flow works out no total: it shows the stage, the bytes done and the total the adapter's WriteProgress gives (faraday_make_stick::Own::Progress), so what counts as written is the stick writer's"

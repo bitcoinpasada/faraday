@@ -1,7 +1,7 @@
 # The Starter
 
 **Kind:** Spec
-**Open:** the owner's look at Home and navigation on Linux and Windows (§3.1d); keeping Secure Boot on (§7.7, D9, not built yet); the boot-partition check of a Pi card (§10.4); panel profiles (§9.3); the flows, Make, Tools and Guide as panes (§3.1d); paused by the owner, with nothing built for them: the Pi 4 and Pi 5 (§9.4). On next also: the Starter's shell is built as a program (`roots/faraday-starter-shell`: command line, window, the loop, the routing of asks to the desktop and the system adapters), but its disk calls are the adapter's, which answer "not carried" until the adapter has a stick writer, an installer and a boot entry (so Update, Uninstall and Remove entry cannot show on a real computer yet); Make a stick is built and hosted (the Make destination's two cards, Home's Make a Faraday stick, the flow's presses, Back, the write's progress, the close held while a write runs and Start from Done), tested against the fixture adapters; the stick writer itself is the adapter's, which answers "not carried", so no write reaches a disk, and Make's one-time elevated read of a stick's version on Windows is the adapter's too; the Starter's Make destination does not resume a flow in progress when it is pressed again (it shows the cards, and a write under way is shown by the card's button); its Let through, How and Guide sheets and the Guide icon on a task page's bar are not built, and the Restart sheet lacks its hold for BitLocker on (Home refuses the restart while BitLocker holds it), its phone code and its boot entry link; the text of §3.1d (navigation, the top app bar, the close) is checked against next, the rest is main's, not yet checked, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the owner's look at Home and navigation on Linux and Windows (§3.1d); keeping Secure Boot on (§7.7, D9, not built yet); the boot-partition check of a Pi card (§10.4); panel profiles (§9.3); the flows, Make, Tools and Guide as panes (§3.1d); paused by the owner, with nothing built for them: the Pi 4 and Pi 5 (§9.4). On next also: the Starter's shell is built as a program (`roots/faraday-starter-shell`: command line, window, the loop, the routing of asks to the desktop and the system adapters), but its disk calls are the adapter's, which answer "not carried" until the adapter has a stick writer, an installer and a boot entry (so Update, Uninstall and Remove entry cannot show on a real computer yet); Make a stick is built and hosted (the Make destination's two cards, Home's Make a Faraday stick, the flow's presses, Back, the write's progress, the close held while a write runs and Start from Done), tested against the fixture adapters; the stick writer itself is the adapter's, which answers "not carried", so no write reaches a disk, and Make's one-time elevated read of a stick's version on Windows is the adapter's too; the Starter's Make destination pressed again shows its two cards, as main's does, never the flow in progress (a write under way is shown by the card's button); its Let through, How and Guide sheets and the Guide icon on a task page's bar are not built, and the Restart sheet lacks its hold for BitLocker on (Home refuses the restart while BitLocker holds it), its phone code and its boot entry link; the text of §3.1d (navigation, the top app bar, the close) is checked against next, the rest is main's, not yet checked, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Decided by the owner (`docs/DECISIONS.md` F11; F33 removed the
 BitLocker step, F49 offers BitLocker's suspension, Resume and the key
@@ -817,7 +817,8 @@ opens it at the scroll it was left at, and on the one shown goes to its
 top; Back from a task page lands on the destination it was opened from at
 the scroll it was opened at (F77). Back from Mode keeps the chosen disk;
 Back from Confirm clears the confirmation. The mouse's forward button opens
-again the page Back left, except Confirm. Tests are `tests/all/navigation.rs`.
+again the page Back left, except Confirm (on next, over the make flow, the flow runner's
+ForwardAgain through `faraday_starter::Msg::Forward`; Confirm is made afresh). Tests are `tests/all/navigation.rs`.
 
 **Transfer and the start guides** are the Starter's own instances of the
 transfer and guide features (§2), drawn in the space under the Starter's
@@ -1321,7 +1322,7 @@ MiB of the boot partition, and answers the release string found there
 were recorded. The Starter then applies the same rules as on Linux: the
 same build refused, an older Faraday over a newer stick warned about on
 Confirm and written only after its hold. What was read stands for the session until the stick is
-written. A declined prompt says so on What to write and nothing is
+written: when a write ends, done or failed, the written stick's version is forgotten (on next, in `Own::Written`) and a read still under way from before the write is dropped when it answers. A declined prompt says so on What to write and nothing is
 written. As a second check, the elevated writer reads the stick's
 version again before a keep-data write and refuses the same build.
 Linux reads the version as above and never asks; the image is
