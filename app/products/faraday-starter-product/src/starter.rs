@@ -4,7 +4,7 @@ use faraday_kernel::settings::TextSize;
 use faraday_kernel::{Carried, Facts, Gate, Mode, Modes, Public, ScanFor, Show, Ticket, View};
 use faraday_online::OnlineApp;
 use faraday_organisms::Ui;
-use faraday_port::event::{HostFact, Input, Key};
+use faraday_port::event::{HostFact, Input, Key, SystemFact};
 use faraday_runtime::{Addr, Root, Stream, Tops};
 use faraday_text::Text;
 
@@ -236,6 +236,12 @@ impl Root for Starter {
             Stream::Host(HostFact::Hovered(on)) if demo => tops
                 .app()
                 .map(|_| Addr::App(faraday_online::Msg::file_dragged(on))),
+            // The write's progress goes to the make flow, whichever page is shown.
+            Stream::System(SystemFact::WriteProgress {
+                stage, done, total, ..
+            }) => Some(Addr::Outside(Msg::Starter(
+                faraday_starter::Msg::write_progress(stage, done, total),
+            ))),
             Stream::Host(_) | Stream::System(_) => None,
         }
     }

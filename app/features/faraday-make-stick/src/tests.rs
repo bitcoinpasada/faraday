@@ -16,6 +16,7 @@ use crate::{MakeStick, Own, Press};
 mod choosing;
 mod drawing;
 mod ordering;
+mod version;
 
 /// The fixture image, as the finder would name its path.
 const FIXTURE: &str = "core/faraday-payload/tests/vectors/fixture.img.xz";
