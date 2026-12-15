@@ -1145,6 +1145,27 @@ pub fn hits_of<A: Pressed>(
     ui.finish().hits
 }
 
+/// The presses `draw` puts on a canvas of `width` by `height` pixels as holds: each is sent only by
+/// holding it to its end, never by a lift or a key (04 V31), as the runtime routes them.
+pub fn holds_of<A: Pressed>(
+    (width, height): (u16, u16),
+    draw: impl FnOnce(&mut Ui<'_, A>),
+) -> Vec<A> {
+    let mut c = canvas_sized(160, (width, height));
+    let mut store = MotionStore::new();
+    let pointer = Pointer {
+        at: None,
+        down: false,
+        focused: None,
+        hovered: None,
+        pressed: None,
+        left: None,
+    };
+    let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
+    draw(&mut ui);
+    ui.finish().holds
+}
+
 /// The press a key typed on the keyboard makes on the frame `draw` puts on a canvas of `width` by
 /// `height` pixels, as the runtime routes it: to the field typing goes to (`Ui::typing_field`,
 /// 04 §12.6.7), through that field's own route. None where no field drawn takes keys.

@@ -17,10 +17,11 @@ use faraday_port::bytes::Bytes;
 use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
-use crate::check::{RecordCheck, check_record, stepped};
+use crate::label::stepped;
 use crate::payment::{Verdict, answer, is_transaction, read_with};
 use crate::state::{Dns, DnsField, Gather, Shown, same_record};
 use crate::{Out, Own, Press, Silent, Toast};
+use faraday_kernel::shared::silent::{RecordCheck, check_record};
 
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]

@@ -173,7 +173,7 @@ answers with the session key's record put through every check of a put (`put_sta
 is the list's `SaveWallet`, answered with a wallet record of the session wallet's descriptor
 (a silent payments wallet's record) and name, written once (a vault that holds the wallet in any
 key order is not written again) and without the person's key ticks, which stay the wallet page's;
-a silent payments record a loaded key contradicts (`faraday_silent::record_check`) is not written.
+a silent payments record a loaded key contradicts (`faraday_kernel::shared::silent::record_check`) is not written.
 A put refused (no room, memory short, the vault sealing at a lock or not writable) or a record
 refused writes nothing and is said in the frame's note (`Effects::note`): the owner's answer to
 work the gate let through is a note, not a refused press (04 §10). Open vaults, files to write and Backups are

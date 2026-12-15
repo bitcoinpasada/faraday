@@ -446,7 +446,7 @@ fn a_new_scan_starts_afresh_and_a_code_too_fine_is_said() {
 }
 
 /// Invariant: A key file with a private key copied in groups of four beside a public key is named as holding a secret and not carded as an account key.
-/// Regression: A key file holding a private key is carded as an ordinary account key.
+/// Regression: A key file holding a private key is carded as an ordinary account key (main 7b969df98, efdfc236a).
 /// Owner: app
 #[test]
 fn a_file_with_secret_text_beside_it_is_named_not_carded() {

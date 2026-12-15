@@ -11,10 +11,10 @@ use faraday_present::{
 };
 use faraday_strings::Strings;
 
-use crate::check::RecordCheck;
 use crate::payment::{Checked, is_transaction};
 use crate::state::DnsField;
 use crate::{Answer, Own, Press, Refusal, Silent, Step, Toast};
+use faraday_kernel::shared::silent::RecordCheck;
 
 type Pressing = FlowPress<Step, Press>;
 

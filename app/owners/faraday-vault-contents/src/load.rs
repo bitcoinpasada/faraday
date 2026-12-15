@@ -177,7 +177,7 @@ impl Load {
         view: &View<'_>,
         vault: VaultId,
         names: &[(VaultId, Text)],
-        found: &[(usize, Text, Option<usize>)],
+        found: &[(usize, Text, Option<usize>, [u8; 32])],
         s: &Strings,
     ) -> Option<Load> {
         let store = view.vaults.open();

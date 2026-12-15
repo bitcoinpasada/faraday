@@ -140,7 +140,7 @@ fn a_late_chunk_is_dropped_and_stop_keeps_what_was_looked() {
 }
 
 /// Invariant: Loading or dropping a wallet ends a look begun in the others, and its answer after that is dropped.
-/// Regression: A look went on in a list of wallets that was no longer the one it began in.
+/// Regression: A look went on in a list of wallets that was no longer the one it began in, so a wallet loaded in a removed one's place was searched only from where the look had got to (main 093de8e21).
 /// Owner: app
 #[test]
 fn a_wallet_change_ends_the_look() {

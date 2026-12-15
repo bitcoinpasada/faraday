@@ -359,7 +359,7 @@ fn find(state: &mut State, cx: &Ctx<'_>) {
         })
         .collect();
     for (i, r) in store.records(id).of(kind::KEY) {
-        let Some((fp, _)) = key_identity(cx.compute, cx.view.mode.network, r) else {
+        let Some((fp, master)) = key_identity(cx.compute, cx.view.mode.network, r) else {
             continue;
         };
         if wallets.contains(&fp) {
@@ -371,7 +371,7 @@ fn find(state: &mut State, cx: &Ctx<'_>) {
         {
             seedqr.push(i);
         }
-        keys.push((i, Text::formatted(format_args!("{fp}")), words));
+        keys.push((i, Text::formatted(format_args!("{fp}")), words, master));
     }
     state.place.found = Found {
         vault: Some((id, version)),
@@ -455,7 +455,12 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::CopyCancel => copy::close(state),
         Press::SaveAlsoContinue => return copy::save_also(state, true, cx),
         Press::SaveAlsoCancel => return copy::save_also(state, false, cx),
-        Press::SaveToStick => stick::open(state, cx),
+        Press::SaveToStick => {
+            if let Some(said) = stick::withheld(state, cx) {
+                return Effects::none().note(said);
+            }
+            stick::open(state, cx);
+        }
         Press::SaveTick(k) => stick::tick(state, k),
         Press::SaveGo => return stick::go(state, cx),
         Press::SaveHold => {
