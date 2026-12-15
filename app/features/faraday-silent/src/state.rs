@@ -8,8 +8,8 @@ use faraday_port::bytes::Bytes;
 use faraday_text_field::{Rules, State as Field};
 
 use crate::Step;
-use faraday_kernel::shared::silent::RecordCheck;
 use crate::payment::Verdict;
+use faraday_kernel::shared::silent::RecordCheck;
 
 /// What the page's work was done for: the cache's key. A change of any of it works the page out
 /// again. It holds what the work reads and not the session's whole edit count, which moves with

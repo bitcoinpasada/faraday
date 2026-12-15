@@ -21,8 +21,8 @@ use faraday_testkit::test_seeds;
 use faraday_vault::records::{field, kind};
 
 use crate::label::stepped;
-use faraday_kernel::shared::silent::{RecordCheck, check_record};
 use crate::{Own, Press, Refusal, Silent, Step};
+use faraday_kernel::shared::silent::{RecordCheck, check_record};
 
 fn keys_of(n: usize) -> Keys {
     let c = test_compute();

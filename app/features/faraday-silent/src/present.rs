@@ -11,10 +11,10 @@ use faraday_present::{
 };
 use faraday_strings::Strings;
 
-use faraday_kernel::shared::silent::RecordCheck;
 use crate::payment::{Checked, is_transaction};
 use crate::state::DnsField;
 use crate::{Answer, Own, Press, Refusal, Silent, Step, Toast};
+use faraday_kernel::shared::silent::RecordCheck;
 
 /// The session's own words for a wallet it refused (`main`'s `Refusal::text`), every refusal
 /// named: the ones about files are worded by the domain.

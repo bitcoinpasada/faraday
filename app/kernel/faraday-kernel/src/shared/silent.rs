@@ -3,10 +3,10 @@
 //! be shown and used, and whether a vault item may write the record out. Here, below the
 //! features, so that the silent page and the vault owners read one rule.
 
+use crate::message::Public;
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::silent_wallet::SilentWallet;
 use faraday_crypto::work::Compute;
-use crate::message::Public;
 use faraday_keys::Keys;
 use faraday_keys::silent::Receiver;
 
@@ -26,11 +26,7 @@ pub enum RecordCheck {
 /// checked against the loaded keys, with the receiver of the key that gives both its points.
 /// A match under the record's own fingerprint wins; a key of another fingerprint that gives its
 /// points makes it differ.
-pub fn check_record(
-    c: &Compute,
-    keys: &Keys,
-    w: &SilentWallet,
-) -> (RecordCheck, Option<Receiver>) {
+pub fn check_record(c: &Compute, keys: &Keys, w: &SilentWallet) -> (RecordCheck, Option<Receiver>) {
     let mut differs = false;
     let mut own = false;
     for place in 0..keys.len() {

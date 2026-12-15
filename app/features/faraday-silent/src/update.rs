@@ -18,10 +18,10 @@ use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
 use crate::label::stepped;
-use faraday_kernel::shared::silent::{RecordCheck, check_record};
 use crate::payment::{Verdict, answer, is_transaction, read_with};
 use crate::state::{Dns, DnsField, Gather, Shown, same_record};
 use crate::{Out, Own, Press, Silent, Toast};
+use faraday_kernel::shared::silent::{RecordCheck, check_record};
 
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
