@@ -18,7 +18,10 @@ use faraday_keys::Keys;
 use faraday_port as port;
 use faraday_testkit::{TestSeed, TestWallet};
 
+mod codes;
 mod facts;
+
+pub use codes::{CodeReader, Given};
 
 /// What an update test reads of the session: the keys added with `with_key`, which a test reads
 /// through `Keys` (`faraday-keys`' own reads). A key or a wallet by id, and the lists, are empty:

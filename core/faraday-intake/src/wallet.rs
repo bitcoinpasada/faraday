@@ -94,6 +94,17 @@ pub fn read_wallet(c: &Compute, text: &str) -> Result<WalletPolicy, Refusal> {
     Ok(policy)
 }
 
+/// Reads one split sheet of a wallet's description, or another piece of one, to be put together
+/// with the others (`faraday_codec::pieces::Pieces`).
+///
+/// # Errors
+/// The text is no piece, or a piece that holds a key none may take: the pieces' own refusal.
+pub fn read_piece(
+    text: &str,
+) -> Result<faraday_codec::pieces::Piece, faraday_codec::pieces::Refusal> {
+    faraday_codec::pieces::read(text)
+}
+
 /// Costs what [`read_wallet`] costs: what it reads, before its refusal
 /// of a key with no origin.
 fn read_any(c: &Compute, text: &str) -> Result<WalletPolicy, Refusal> {

@@ -28,9 +28,9 @@ use faraday_organisms::nav::{
 use faraday_organisms::snackbar::{self, OnShow, SnackbarModel, Tone};
 use faraday_organisms::tooltip::{self, TipModel};
 use faraday_tokens::dims::{
-    APP_BAR_H, GAP_SMALL, GUIDE_STRIP_H, KEYBOARD_BUTTON, KEYBOARD_BUTTON_GLYPH,
-    KEYBOARD_BUTTON_TIP, KEYBOARD_BUTTON_Y, MARGIN_COMPACT, MARGIN_WIDE, MENU_GAP, MODE_SHEET_WIDTH, NAV_BAR_H, RAIL_W,
-    REFUSED_BAND_PAD, SEARCH_BAR_H, SEARCH_FIELD_MAX,
+    APP_BAR_H, GAP, GAP_SMALL, GUIDE_STRIP_H, KEYBOARD_BUTTON, KEYBOARD_BUTTON_GLYPH,
+    KEYBOARD_BUTTON_TIP, KEYBOARD_BUTTON_Y, MARGIN_COMPACT, MARGIN_WIDE, MENU_GAP,
+    MODE_SHEET_WIDTH, NAV_BAR_H, RAIL_W, REFUSED_BAND_PAD, SEARCH_BAR_H, SEARCH_FIELD_MAX, TOUCH,
 };
 use faraday_tokens::palette::{Role, on_selected, selected_or};
 use faraday_tokens::type_roles::TITLE_L;
@@ -785,15 +785,14 @@ pub fn draw<'s, R: Pressed, O>(
         ui.oy = oy + strip;
         nav::draw_close(bar, ui, area_w, true);
     }
-    // A sheet with a field of its own: the keyboard button stays within reach, over it.
-    if let Some(b) = &frame.keyboard_button {
-        ui.ox = ox;
-        keyboard_button(b, ui);
-    }
-    // The keyboard over everything the page and its sheets drew, at the foot of the page's area:
-    // the keys of the field of the top layer typing goes to, the one the focus ring is on before
-    // the one drawn focused, so none over a sheet with no field of its own (04 §12.6.7).
+    // The field of the top layer typing goes to, the one the focus ring is on before the one
+    // drawn focused: none over a sheet with no field of its own.
     let route = ui.typing_field();
+    // A sheet with a field of its own: the keyboard button stays within reach, over it.
+    let wanted = !held && ui.layer > first && route.is_some();
+    keyboard_over_sheets(frame, (bar, wanted), ui, (ox, oy + strip), (side_w, area_w));
+    // The keyboard over everything the page and its sheets drew, at the foot of the page's area:
+    // the keys of that field, so none over a sheet with no field of its own (04 §12.6.7).
     if let (Some(k), Some(kind)) = (osk, kb_kind)
         && (k.always || route.is_some())
     {
@@ -942,6 +941,42 @@ fn bar_menu<R: Pressed>(
     } else {
         menu::draw_sheet_within(&model, ui, (w, h), sheet_cap);
     }
+}
+
+/// The keyboard button over a sheet with a field of its own, which the scrim covers the bar under:
+/// the product's own where it places one; else, where `wanted` (a sheet over the page whose field
+/// typing goes to), the wide bar's button drawn again in the top row,
+/// left of the window's close (`main`'s `wide_keyboard_button`), so a window with no physical
+/// keyboard can bring the keys up for the dialog's field (K20).
+fn keyboard_over_sheets<R: Pressed>(
+    frame: &FrameModel<'_, R>,
+    (bar, wanted): (&TopBarModel<'_, R>, bool),
+    ui: &mut Ui<'_, R>,
+    (ox, oy): (f32, f32),
+    (side_w, area_w): (f32, f32),
+) {
+    if let Some(b) = &frame.keyboard_button {
+        ui.ox = ox;
+        keyboard_button(b, ui);
+        return;
+    }
+    let Some(tool) = keyboard_tool(frame.keyboard.as_ref(), 0, ui).filter(|_| wanted) else {
+        return;
+    };
+    ui.ox = ox + side_w;
+    ui.oy = oy;
+    let end = if bar.close.is_some() {
+        area_w - TOUCH - GAP
+    } else {
+        area_w
+    };
+    let b = KeyboardButton {
+        shown: tool.lit,
+        press: tool.press,
+        tip: tool.tip,
+        right: end - GAP_SMALL,
+    };
+    keyboard_button(&b, ui);
 }
 
 /// The wide window's keyboard button: a circle in the top row, its right edge at the model's

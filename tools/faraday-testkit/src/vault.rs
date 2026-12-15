@@ -183,14 +183,74 @@ pub(crate) fn inheritance_vault() -> Result<Vec<u8>, Text> {
 }
 
 /// The plan [`files_plan_vault`] keeps: one place with nothing on paper, and the seed's words
-/// file and the wallet's description for the first watch-only software on the stick of files, as
+/// file and the wallet's description as a QR picture on the stick of files, as
 /// a plan saved before the places kept files has it.
-const FILES_PLAN: &str = "seeds 1000\nplaces 1\nsplit 0\nwallet 1000\nsoftware 10000\nform 10\nomit 0\nvault 0 1\nsticks 0 0\nspot files file0 wallet\n";
+const FILES_PLAN: &str = "seeds 1000\nplaces 1\nsplit 0\nwallet 1000\nsoftware 00001\nform 10\nomit 0\nvault 0 1\nsticks 0 0\nspot files file0 wallet\n";
 
 /// A vault under the test passphrase holding test key 1, the Spending wallet and a backup plan
 /// kept for it whose seed's words file and the wallet's public files go on the stick of files.
 pub(crate) fn files_plan_vault() -> Result<Vec<u8>, Text> {
     plan_vault("spending", "Files vault", Some(FILES_PLAN))
+}
+
+/// The plan [`shares_plan_vault`] keeps: the seed's words at the first place, a split sheet on
+/// paper at each of three, and the description's files for Coldcard and Nunchuk, as QR pictures, on
+/// the stick of files.
+const SHARES_PLAN: &str = "seeds 1000\nplaces 3\nsplit 1\nwallet 1000\nsoftware 01100\nform 10\nomit 1\nvault 0 100\nsticks 0 000\nspot place0 w0 share0\nspot place1 share1\nspot place2 share2\nspot files wallet\n";
+
+/// A vault under the test passphrase holding test key 1, the Savings wallet and a backup plan
+/// kept for it with its sheet split between three places and its public files as QR pictures.
+pub(crate) fn shares_plan_vault() -> Result<Vec<u8>, Text> {
+    plan_vault("savings", "Shares plan vault", Some(SHARES_PLAN))
+}
+
+/// Two vaults for the Savings wallet in two key orders, which are the same wallet: the first
+/// holds test key 1 and the wallet with its first and last keys swapped, and keeps no plan; the
+/// second keeps only a plan of the wallet in its own order whose split sheets each name keys by
+/// their place.
+pub(crate) fn other_order_vaults() -> Result<[Vec<u8>; 2], Text> {
+    let c = compute();
+    let seed = test_seeds()[0];
+    let m = Mnemonic::parse(&c, Language::English, &Text::of(seed.words))
+        .map_err(|e| text!("{e:?}"))?;
+    let written = crate::savings();
+    let bare = written.split('#').next().unwrap_or_default();
+    let inner = bare
+        .strip_prefix("wsh(sortedmulti(2,")
+        .and_then(|t| t.strip_suffix("))"))
+        .ok_or_else(|| Text::of("a 2 of 3"))?;
+    let mut keys: Vec<&str> = inner.split(',').collect();
+    keys.reverse();
+    let swapped = faraday_bip::policy::WalletPolicy::parse_any(
+        &c,
+        &format!("wsh(sortedmulti(2,{}))", keys.join(",")),
+    )
+    .map_err(|e| text!("{e:?}"))?
+    .to_descriptor_checksummed();
+    let wallet = kdbx_vault(
+        "Swapped vault",
+        VAULT_PASSPHRASE,
+        0x71,
+        vec![
+            Record::new(kind::KEY)
+                .with(field::KEY, &records::words_payload(&m))
+                .with(field::KEY_LABEL, seed.name.as_bytes()),
+            Record::new(kind::WALLET)
+                .with(field::WALLET, swapped.as_bytes())
+                .with(field::WALLET_NAME, b"Savings"),
+        ],
+    )?;
+    let plan = kdbx_vault(
+        "Plan vault",
+        VAULT_PASSPHRASE,
+        0x72,
+        vec![
+            Record::new(kind::PLAN)
+                .with(field::PLAN_WALLET, written.as_bytes())
+                .with(field::PLAN_ANSWERS, SHARES_PLAN.as_bytes()),
+        ],
+    )?;
+    Ok([wallet, plan])
 }
 
 /// A vault under the test passphrase holding test key 1, the test wallet `id` and a backup plan

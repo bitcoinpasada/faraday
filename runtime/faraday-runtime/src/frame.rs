@@ -692,6 +692,15 @@ impl<R: Root> Painted<R> {
             .is_some_and(|on| on != faraday_atoms::ui::caret_on(now_ms, self.caret_from))
     }
 
+    /// Whether what the last frame drew has changed by itself at `now_ms`: the next code of an
+    /// animated one is due (`Ui::turns_at`).
+    pub(crate) fn turned(&self, now_ms: u64) -> bool {
+        self.out
+            .as_ref()
+            .and_then(|out| out.turns_at)
+            .is_some_and(|at| now_ms >= at)
+    }
+
     /// What the last frame said about the next tick.
     pub(crate) fn pace(&self) -> Pace {
         self.out.as_ref().map_or(Pace::Rest, |out| out.pace)

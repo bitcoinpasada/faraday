@@ -5,13 +5,15 @@
 use faraday_app_test::TestView;
 use faraday_kernel::shared::{AnyChange, Changed};
 use faraday_kernel::vaults::{self, NonceEntry, Nonces};
-use faraday_kernel::{Line, Notice, StepFlow, Worded};
+use faraday_kernel::{CodeOf, Line, Notice, StepFlow, Worded};
 use faraday_organisms::content::Block;
 use faraday_port::bytes::Bytes;
 use faraday_present::ShowFlow;
+use faraday_strings::EN;
 use faraday_testkit::{kits, spend};
 
-use crate::{Own, Press, Spend, Step};
+use crate::finish_tests::{buttons, press};
+use crate::{Out, Own, Press, Spend, Step};
 
 /// The cosigned Savings spend offered with `tv`'s session, at Finish.
 fn offered(tv: &TestView) -> Spend {
@@ -200,4 +202,40 @@ fn a_spends_entries_are_noted_once_with_a_vault_open() {
     assert_eq!(notes[0].entries, check.entries());
     assert_eq!(notes[0].tx, check.tx);
     assert!(noted(history_moved(&mut s, &on)).is_empty(), "noted once");
+}
+
+/// Invariant: A part the nonce check holds gives no code: Collect draws Show as QR for a clean spend, and its press gives the PSBT for the next signer; with the same nonce in the vault's history it draws none, and each of the spend's code presses is refused.
+/// Regression: A part held back from the Outbox and the stick was still read off the screen as a code (F227).
+/// Owner: app
+#[test]
+fn a_part_held_back_gives_no_code() {
+    let kit = kits()[0].clone();
+    let clean = TestView::device()
+        .with_loaded_wallet(kit.clone())
+        .with_nonces(Nonces::of_entries(&[]));
+    let mut s = offered(&clean);
+    s.open.as_mut().expect("open").work.open = Some(Step::Collect);
+    let fx = faraday_app_test::seen(press(&mut s, &clean, EN.show_as_qr, 0));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Code(CodeOf::NextPsbt, _)]
+    ));
+
+    let used = TestView::device()
+        .with_loaded_wallet(kit)
+        .with_nonces(Nonces::of_entries(&reused(&s)));
+    let _ = history_moved(&mut s, &used);
+    assert!(s.open().expect("open").work.spend.nonce_hold);
+    for step in [Step::Collect, Step::Finish] {
+        s.open.as_mut().expect("open").work.open = Some(step);
+        let drawn = buttons(&s, &used);
+        assert!(
+            !drawn.iter().any(|(l, _)| l == EN.show_as_qr),
+            "none is drawn at {step:?}"
+        );
+    }
+    for p in [Press::QrPart, Press::QrSigned, Press::QrTx] {
+        let why = StepFlow::refuses(&s, &Own::from(p), &used.ctx().view);
+        assert!(why.is_some(), "refused while held");
+    }
 }

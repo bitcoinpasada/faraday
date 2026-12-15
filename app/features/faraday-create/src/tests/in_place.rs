@@ -234,7 +234,7 @@ fn key_1_makes_in_place_only_while_no_slot_holds_a_key_made_here() {
     }
 }
 
-/// Invariant: A making stands only on the slot drawn: on a multisig, Key 1 left for later, New words on Key 2 with rolls, then Clear on Key 1 puts Key 2's making away wiped and stands a fresh one on Key 1, and digits typed and Enter make nothing on Key 2.
+/// Invariant: A making stands only on the slot drawn: on a multisig, Key 1 left for later, New words on Key 2 with rolls, then Change on Key 1 (Discard on its question) and Clear put Key 2's making away wiped and stand a fresh one on Key 1, and digits typed and Enter make nothing on Key 2.
 /// Regression: Key 2's card is kept with its rolls under a slot no longer drawn, Key 1 has no making in place, and keys typed go on making Key 2's words out of sight.
 /// Owner: app
 #[test]
@@ -251,6 +251,8 @@ fn a_making_on_a_slot_no_longer_drawn_is_put_away_and_key_1_stands_its_own() {
     }
     assert!(entered(&f), "Key 2's making holds the rolls");
     let _ = tap(&mut f, &tv, &s, Press::SlotPick(0));
+    // Key 1 opened over the rolls asks first; Discard opens it.
+    let _ = tap(&mut f, &tv, &s, Press::MakingDiscard);
     let _ = tap(&mut f, &tv, &s, Press::SlotClear(0));
     assert_eq!(f.draft.pick_open(), Some(0), "Key 1 is the slot drawn");
     assert_eq!(

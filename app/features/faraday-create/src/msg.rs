@@ -173,6 +173,11 @@ pub enum Press {
     KeyOnCard(u8),
     /// The card for a key made here put away.
     CardAway,
+    /// Keep going, on the question another slot opened over rolls or words asks: the making
+    /// stays where it is.
+    MakingKeep,
+    /// Discard, on that question: the making is wiped and the slot pressed opens.
+    MakingDiscard,
     /// The card's filled button, Make the wallet on a single key or Lock in on a multisig: adds
     /// the key the words make.
     Lock,
