@@ -943,12 +943,14 @@ pub trait FilesOwner: Feature {
   (`faraday_sb::efi::is_enrolment_file`); a picture whose every code, decoded, is a public one
   (`public_code`: a wallet, a split sheet of one, an account key, an address, a payment request, a node id, a Krux
   code). The pictures of one text's parts (`PutOutboxParts`) are read together: the text they join
-  to is a public code's, and all go in or none. A wallet's sheet is put as its text (`PublicFile::Sheet`): the session reads the text for
+  to is a public code's, no picture's own file reads as a secret, and all go in or none. A wallet's sheet is put as its text (`PublicFile::Sheet`): the session reads the text for
   a secret (`sheet_holds_secret`) and puts the PDF it makes from it, so a sheet's PDF holds only
   text found clean. Anything else is refused (`Refusal::SecretNotHeld`), so a secret of a format
   no reader names needs the hold. "Reads as a secret" reads the bytes in every common text form
   (SECURITY-MODEL, "What counts as secret text": a byte-order mark dropped, UTF-16, Latin-1, any
-  case), and bytes of no kind the reader names that read as no text in any of them read as one. A `Consent` is made only from a `HoldDone`,
+  case), and bytes of no kind the reader names that read as no text in any of them read as one; what a picture's
+  file holds beside its drawing (`faraday_codec::png::beside_the_drawing`: a remark, bytes after its end) is
+  read the same way. A `Consent` is made only from a `HoldDone`,
   which the runtime lends (`Ctx::hold`, once) only to the dispatch of the press a hold held to its
   end sent: not `Clone`, `Public` or `Default`, and its maker `HoldDone::mint` is in the app,
   adapters, owners and roots' `disallowed-methods` (each `clippy.toml`, `app/owners/clippy.toml`

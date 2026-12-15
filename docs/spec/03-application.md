@@ -1220,7 +1220,8 @@ is used for both; the picture is a public code's (`PublicFile::Picture`) and the
 as its `admit` says; a refused one refuses both, and the answer is `PlacedPair`.
 `PutOutboxParts` puts the pictures of one public text's parts (a wallet's description too long for
 one code), each over its namesake as `PutOutbox`: one part says nothing of the text, so the owner
-joins the parts' codes and lets them in only where the whole is a public code's, all or none.
+joins the parts' codes and lets them in only where the whole is a public code's and no picture's own
+file reads as a secret, all or none.
 `PutOutboxOver` is for a file that replaces its own earlier copy and nothing else (a vault's seal
 over the file it was opened from, `main`'s ca8d2fddb): the file of its name is replaced only when
 its whole SHA-256 is one of the `copies` named, in the same change that puts the new one, and is

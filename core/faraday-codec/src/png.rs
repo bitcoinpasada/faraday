@@ -19,6 +19,46 @@ use faraday_crypto::crc32;
 /// The eight bytes every PNG file starts with.
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
+/// What a PNG file holds beside its drawing, where a text can be written and no picture shows it:
+/// the data of every chunk but the header, the palette, the pixels and the end, and whatever
+/// follows the end chunk or is no whole chunk. Empty for bytes that are no PNG file. One pass
+/// over the chunks' lengths; nothing is decompressed (a `zTXt` chunk's data is given as it is).
+pub fn beside_the_drawing(png: &[u8]) -> Vec<&[u8]> {
+    let mut out = Vec::new();
+    let Some(mut rest) = png.strip_prefix(&SIGNATURE) else {
+        return out;
+    };
+    while !rest.is_empty() {
+        // A chunk is its length, its type, its data and a sum.
+        let whole = rest.first_chunk::<8>().and_then(|head| {
+            let [a, b, c, d, kind @ ..] = *head;
+            let len = usize::try_from(u32::from_be_bytes([a, b, c, d])).ok()?;
+            let data = rest.get(8..len.checked_add(8)?)?;
+            let after = rest.get(len.checked_add(12)?..)?;
+            Some((kind, data, after))
+        });
+        let Some((kind, data, after)) = whole else {
+            out.push(rest);
+            return out;
+        };
+        rest = after;
+        match &kind {
+            b"IHDR" | b"PLTE" | b"IDAT" => {}
+            b"IEND" => {
+                if !data.is_empty() {
+                    out.push(data);
+                }
+                if !rest.is_empty() {
+                    out.push(rest);
+                }
+                return out;
+            }
+            _ => out.push(data),
+        }
+    }
+    out
+}
+
 /// The most bytes one stored deflate block holds.
 const STORED_MAX: usize = 0xFFFF;
 
