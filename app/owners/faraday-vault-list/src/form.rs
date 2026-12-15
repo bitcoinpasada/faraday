@@ -49,10 +49,8 @@ pub enum Focus {
     Name,
     /// Passphrase `i`'s first field, or its second (`true`).
     Phrase(usize, bool),
-    /// A dice-entry pad.
+    /// The dice entry: its rolls, or the roller's number (Faraday Demo).
     Dice,
-    /// The rolls typed.
-    Rolls,
 }
 
 /// The key file Create is asked to make the vault need. Nothing is made or read until Create.
@@ -377,7 +375,7 @@ pub enum Card {
     Name,
 }
 
-/// What a lock does to the form: the form goes, with its typed passphrases and the dice rolls.
+/// What a lock does to the form: the form goes, with its typed passphrases and the words dice made.
 /// A newtype, since a state marked for a lock must itself be wiped by one.
 pub struct Create {
     pub(crate) form: Option<CreateForm>,
@@ -423,8 +421,8 @@ impl AtLock for Create {
     fn holds(&self) -> Holds {
         Holds {
             kept: false,
-            // Typed passphrases, and the dice rolls: the passphrase they make.
-            typed: self.form.as_ref().is_some_and(CreateForm::holds_secret) || self.dice.holds(),
+            // Typed passphrases; the dice rolls are the entry's own to declare.
+            typed: self.form.as_ref().is_some_and(CreateForm::holds_secret),
             session: false,
             asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
@@ -445,6 +443,8 @@ impl AtLock for Create {
             for field in &mut form.phrases {
                 AtLock::stick_arrived(field);
             }
+            // The words the dice made go with the passphrase they were filled in as.
+            form.from_dice.fill_with(|| None);
         }
     }
 

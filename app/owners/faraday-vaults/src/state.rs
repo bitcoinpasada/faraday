@@ -763,6 +763,10 @@ pub struct State {
     pub(crate) totp: faraday_totp::State,
     #[lock(kept)]
     pub(crate) gpg: faraday_gpg::State,
+    /// Generate with dice on Make a new vault: the randomness feature's entry, hosted here, its
+    /// rolls wiped at a lock.
+    #[lock(kept)]
+    pub(crate) dice: faraday_randomness::State,
     /// The vaults open now, wiped at a lock.
     #[lock(kept)]
     pub(crate) open: Open,
@@ -839,6 +843,11 @@ impl State {
             seal: <faraday_vault_seal::VaultSeal as Feature>::start(carried, cx).0,
             totp: <faraday_totp::Totp as Feature>::start(carried, cx).0,
             gpg: <faraday_gpg::Gpg as Feature>::start(carried, cx).0,
+            // The roller is Faraday Demo's, in Practice (`main`'s `set_roller_offered`).
+            dice: faraday_randomness::State::new(faraday_randomness::Offers {
+                pointer_keys: false,
+                roller: cx.view.mode.online,
+            }),
             open: Open::default(),
             summaries: carried
                 .take::<Summaries>(crate::summaries::SUMMARIES)

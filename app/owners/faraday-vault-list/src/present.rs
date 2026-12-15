@@ -426,6 +426,12 @@ impl NewVault {
             .collect()
     }
 
+    /// What the unlock cost adds to a passphrase's bits, at the cost in force.
+    pub(crate) fn cost_bits(&self, form: &CreateForm) -> f32 {
+        let (_, mem, passes) = form.cost(here_limit(self.free_mib, new_file_len()));
+        crate::cost::cost_bits(mem, passes)
+    }
+
     /// The name and passphrases, the strength line, and with a key file drawn for the vault its
     /// hold, which makes the vault in place of the container's Continue.
     fn phrases_card<'s>(
@@ -448,6 +454,16 @@ impl NewVault {
             .tab(true),
         ))];
         if let Some(field) = form.phrases.first() {
+            // Two ways to make it: dice, or typed in the boxes under the button.
+            blocks.push(Block::Buttons(vec![ButtonModel::new(
+                Shown::plain(s.vault_generate_dice),
+                if field.is_empty() && !self.create.dice.is_open() {
+                    Style::Filled
+                } else {
+                    Style::Tonal
+                },
+                self.offer(view, CreatePress::Dice(0)),
+            )]));
             for which in [Which::First, Which::Again] {
                 let mut pass = pass_model(field.read(which, true, view), |p| {
                     FlowPress::Own(CreatePress::Pass(0, p))
@@ -458,18 +474,28 @@ impl NewVault {
             }
         }
         blocks.extend(self.key_slot(form, view, s));
-        let (_, mem, passes) = form.cost(here_limit(self.free_mib, new_file_len()));
-        let line = match crate::strength::weakest(
-            form,
-            crate::cost::cost_bits(mem, passes),
-            view.mode.practice,
-        ) {
+        let cost = self.cost_bits(form);
+        // Words the dice made have bits of their own, strong from six words of the long list.
+        if let Some(own) = form.phrase_bits(0, crate::PUBLIC_PASSPHRASE) {
+            let bits = |b: f32| Text::formatted(format_args!("{b:.1}"));
+            let line = faraday_organisms::CautionModel {
+                text: Shown::made(Text::fill(
+                    s.vault_bits_from_dice,
+                    &[&bits(own), &bits(cost), &bits(own + cost)],
+                )),
+                size: faraday_organisms::CautionSize::Body,
+            };
+            blocks.push(if own >= faraday_dice::STRONG_BITS as f32 {
+                Block::Good(line)
+            } else {
+                Block::Caution(line)
+            });
+        }
+        let line = match crate::strength::weakest(form, cost, view.mode.practice) {
             crate::Strength::Public => None,
             crate::Strength::NoPassphrase => Some(Text::of(s.vault_no_passphrase)),
-            crate::Strength::Bits(b) => Some(Text::fill(
-                s.vault_bits,
-                &[&Text::formatted(format_args!("{b:.1}"))],
-            )),
+            // The dice's line gives them with the unlock cost's.
+            crate::Strength::Bits(_) => None,
             crate::Strength::NotMeasured => Some(Text::of(s.vault_not_measured)),
         };
         if let Some(line) = line {

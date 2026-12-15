@@ -228,7 +228,7 @@ impl StepFlow for NewVault {
     /// are never refused.
     fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<CreateRefusal> {
         match (m, &self.making) {
-            (Own::Press(_), Some(making)) => Some(CreateRefusal::Making(
+            (Own::Press(_) | Own::Pad(_), Some(making)) => Some(CreateRefusal::Making(
                 making.cost.memory_kib / 1024,
                 making.cost.passes,
             )),

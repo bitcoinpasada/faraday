@@ -33,6 +33,7 @@ pub use cost::{CUSTOM, LIGHT_MIB, PRESETS, SIZES, need_mib};
 pub use flow::{Answer, CreateRefusal};
 pub use form::{Card, CreateForm, Focus, KeyChoice, Step};
 pub use key_sheet::{KEY_SHEET, sheet};
+pub use dice::Rolling;
 pub use marks::{Marks, VaultMark};
 pub use model::Model;
 pub use msg::{CreatePress, Made, Msg, Out, Own, Press};

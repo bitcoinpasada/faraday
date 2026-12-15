@@ -2,8 +2,12 @@ use faraday_gpg::Gpg;
 use faraday_kernel::Never;
 use faraday_kernel::vaults::{self, Change};
 use faraday_kernel::{AnyChange, ChangeId, Done, Owner};
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Route, View, route};
+use faraday_kernel::{
+    Carried, Ctx, Effects, FactsChanged, Feature, FlowMsg, Notice, Route, View, route,
+};
 use faraday_keys::vault::VaultId;
+use faraday_port::event::Key;
+use faraday_randomness::Randomness;
 use faraday_totp::Totp;
 use faraday_vault::records::kind;
 use faraday_vault_contents::VaultContents;
@@ -85,6 +89,18 @@ fn settle(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if !state.contents.form_is_up() {
         state.open.from_codes = false;
     }
+    // The dice entry goes with the form it was opened on: its rolls are wiped.
+    let fx = if state.dice.entry().0.is_open() && !state.list.inner().dice_open() {
+        let close = faraday_randomness::Press::Dice(faraday_randomness::Pad::Close);
+        route::<Randomness>(&mut state.dice, close.into(), cx).lift(Msg::Dice, dice_out)
+    } else {
+        Effects::none()
+    };
+    fx.and(covered(state, cx))
+}
+
+/// Covers the contents page while the codes screen is up.
+fn covered(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let over = state.totp.is_up();
     if over == state.contents.is_covered() {
         return Effects::none();
@@ -97,8 +113,7 @@ fn settle(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 }
 
 fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    // The one place the area asks whether a stick is in before a message goes on.
-    let stick = cx.view.facts.stick_in();
+    let stick = crate::stick::is_in(&cx.view);
     if stick && crate::stick::waits(state, &msg, &cx.view) {
         return crate::stick::hold(state, msg);
     }
@@ -117,6 +132,9 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 }
                 let to = match up {
                     Up::Unlock => Msg::Unlock(faraday_vault_unlock::Msg::Key(key)),
+                    Up::NewVault if rolling(state) && key != Key::Escape => {
+                        Msg::Dice(faraday_randomness::Msg::Key(key))
+                    }
                     Up::NewVault | Up::List => Msg::List(faraday_vault_list::Msg::Key(key)),
                     Up::GpgRestore => Msg::Gpg(faraday_gpg::Msg::Key(key)),
                     Up::Codes => Msg::Totp(faraday_totp::Msg::Key(key)),
@@ -180,6 +198,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 None => Effects::none(),
             },
             Msg::List(m) => route::<VaultList>(&mut state.list, m, cx).lift(Msg::List, list_out),
+            Msg::Dice(m) => route::<Randomness>(&mut state.dice, m, cx).lift(Msg::Dice, dice_out),
             Msg::SaveKey(key, fp) => save::key(state, key, fp, cx),
             Msg::SaveWallet(wallet) => save::wallet(state, wallet, cx),
             Msg::Unlock(m) => {
@@ -395,6 +414,15 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
             Effects::none()
         };
         let list = VaultList::notice(&mut state.list, notice, cx).lift(Msg::List, list_out);
+        // The roller's die lands as time goes on, never with a stick in. The page left keeps the
+        // rolls with the form they are for (A13), so the entry hears of nothing else.
+        let list = if matches!(notice, Notice::Facts(FactsChanged::Time))
+            && !crate::stick::is_in(&cx.view)
+        {
+            list.and(Randomness::notice(&mut state.dice, notice, cx).lift(Msg::Dice, dice_out))
+        } else {
+            list
+        };
         let unlock =
             VaultUnlock::notice(&mut state.unlock, notice, cx).lift(Msg::Unlock, unlock_out);
         let reader = Reader {
@@ -1198,9 +1226,34 @@ pub(crate) fn list_out(out: faraday_vault_list::Out) -> Route<Msg, Out> {
         // The wait of an item for a vault made ends with Create.
         faraday_vault_list::Out::KeyFileUsed(name) => Route::To(Msg::KeyFileUsed(name)),
         faraday_vault_list::Out::Left => Route::To(ended()),
+        // The dice entry is the randomness feature's, hosted here (`main`'s `vault/dice.rs`).
+        faraday_vault_list::Out::Dice(i) => {
+            Route::To(Msg::Dice(faraday_randomness::Press::DiceOpen(i).into()))
+        }
+        faraday_vault_list::Out::Pad(pad) => {
+            Route::To(Msg::Dice(faraday_randomness::Press::Dice(pad).into()))
+        }
         faraday_vault_list::Out::SaveKey(key, fp) => Route::To(Msg::SaveKey(key, fp)),
         faraday_vault_list::Out::SaveWallet(wallet) => Route::To(Msg::SaveWallet(wallet)),
     }
+}
+
+/// What the dice entry tells its host: Use's words go into the passphrase it was opened for. Add
+/// randomness, its camera and its page are not shown here.
+pub(crate) fn dice_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_randomness::Out::Used {
+            tag, phrase, bits, ..
+        } => Route::To(Msg::List(faraday_vault_list::Msg::Flow(FlowMsg::Own(
+            faraday_vault_list::Own::Used(tag, phrase, bits),
+        )))),
+        faraday_randomness::Out::Camera(_) | faraday_randomness::Out::Left => Route::Drop,
+    }
+}
+
+/// Whether the keys go to the dice entry on Make a new vault's card.
+fn rolling(state: &State) -> bool {
+    state.list.inner().rolling().is_some_and(|r| r.focused)
 }
 
 /// What Unlock tells its parent: a vault opened is kept; Unlock left ends an item's wait.

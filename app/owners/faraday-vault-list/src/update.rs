@@ -13,6 +13,7 @@ use faraday_kernel::{
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::SEAL_RANDOM_LEN;
 use faraday_keys::{Part, Reveal};
+use faraday_dice::Pad;
 use faraday_pass_field as pass;
 use faraday_port::ask::Memory;
 use faraday_port::bytes::Bytes;
@@ -110,6 +111,7 @@ pub(crate) fn own(state: &mut NewVault, m: Own, cx: &Ctx<'_>) -> FlowFx<NewVault
             Effects::none().ask(Memory, false, |_, free| FlowMsg::Own(Own::Memory(free)))
         }
         Own::Press(press) => press_on(state, press, cx),
+        Own::Pad(pad) => pad_pressed(state, pad),
         Own::Key(key) => typed(state, key, cx),
         Own::Used(i, words, bits) => used(state, i, &words, bits, cx),
         Own::Memory(free) => {
@@ -261,14 +263,10 @@ fn press_on(state: &mut NewVault, press: CreatePress, cx: &Ctx<'_>) -> FlowFx<Ne
             if state.create.form.is_some() {
                 state.create.dice.start(i);
                 state.create.focus = Some(Focus::Dice);
+                return Effects::none().out(Out::Dice(i));
             }
         }
-        CreatePress::DiceClose => {
-            state.create.dice.close();
-            if matches!(state.create.focus, Some(Focus::Dice | Focus::Rolls)) {
-                state.create.focus = None;
-            }
-        }
+        CreatePress::Pad(pad) => return pad_pressed(state, pad),
         // A vault with a key file drawn for it is made only by the hold that saves the key file
         // without encryption: the container's Continue is not drawn for it.
         CreatePress::GoHold => {
@@ -296,6 +294,28 @@ fn set_key(state: &mut NewVault, key: KeyChoice) {
     }
 }
 
+/// A press on the dice entry: the entry's own, which the composite hosts. Cancel closes it here
+/// too, and a press on the roller takes the keys (`main`'s `dice_entry::press`).
+fn pad_pressed(state: &mut NewVault, pad: Pad) -> FlowFx<NewVault> {
+    if state.busy() || !state.create.dice.is_open() {
+        return Effects::none();
+    }
+    match pad {
+        Pad::Close => dice_shut(state),
+        Pad::Roller(_) => state.create.focus = Some(Focus::Dice),
+        Pad::Face(_) | Pad::List(_) | Pad::Use => {}
+    }
+    Effects::none().out(Out::Pad(pad))
+}
+
+/// The dice entry is put away: the keys leave it.
+fn dice_shut(state: &mut NewVault) {
+    state.create.dice.close();
+    if state.create.focus == Some(Focus::Dice) {
+        state.create.focus = None;
+    }
+}
+
 /// Use on the dice entry: fills an existing passphrase field with a non-empty phrase; Practice
 /// puts its public passphrase in place of the rolled words, which are dropped, at 0 bits.
 fn used(
@@ -305,6 +325,8 @@ fn used(
     bits: f32,
     cx: &Ctx<'_>,
 ) -> FlowFx<NewVault> {
+    // Use puts the entry away, with words or with none.
+    dice_shut(state);
     // The passphrase was taken at the press: the form takes no fill while a vault is made.
     if state.busy() {
         return Effects::none();
@@ -382,8 +404,8 @@ fn typed(state: &mut NewVault, key: Key, cx: &Ctx<'_>) -> FlowFx<NewVault> {
                 let _ = pass::update(field, pass::Msg::Key(key, pass::By::Hardware), cx);
             }
         }
-        // The dice entry's pad and rolls take their keys in the randomness feature.
-        Some(Focus::Dice | Focus::Rolls) | None => {}
+        // The composite sends the dice entry its keys (`NewVault::rolling`).
+        Some(Focus::Dice) | None => {}
     }
     Effects::none()
 }
@@ -411,7 +433,8 @@ fn stick_came(cx: &Ctx<'_>) -> bool {
 #[must_use]
 pub fn waits_for_the_stick(state: &State, msg: &Msg) -> bool {
     match msg {
-        Msg::Flow(FlowMsg::Own(Own::Press(CreatePress::Dice(_)))) => true,
+        // The entry is not drawn with a stick in; a press on it already on its way waits too.
+        Msg::Flow(FlowMsg::Own(Own::Press(CreatePress::Dice(_)) | Own::Pad(_))) => true,
         // What Create refuses for itself (a passphrase not typed) it says first.
         Msg::Flow(
             FlowMsg::Forward

@@ -23,6 +23,8 @@ pub enum Msg {
     Totp(faraday_totp::Msg),
     /// A message for the GPG keys.
     Gpg(faraday_gpg::Msg),
+    /// A message for Make a new vault's dice entry.
+    Dice(faraday_randomness::Msg),
     /// A press on the page.
     Press(Press),
     /// A key typed: it goes to the page shown (Unlock's passphrase, a form's field, the list's).

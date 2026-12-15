@@ -210,7 +210,7 @@ fn a_lock_wipes_the_form() {
     state.at_lock();
     assert!(!state.holds().typed);
     assert!(state.create.form.is_none());
-    assert!(!state.create.dice.holds());
+    assert!(!state.create.dice.is_open());
 }
 
 /// Invariant: Practice's own passphrase is not measured, typed ones are not, and dice words are, for as long as the field holds them.

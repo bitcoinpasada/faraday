@@ -3,7 +3,7 @@
 //! the stick is out (F357 point 2; `docs/KEYS.md`, "One stick gate, at the input route"). Each
 //! owner names its own such presses (`waits_for_the_stick`); none of them refuses for the stick.
 
-use faraday_kernel::{Effects, View};
+use faraday_kernel::{Effects, FlowMsg, View};
 
 use crate::state::Asker;
 use crate::{Msg, Out, State};
@@ -14,6 +14,11 @@ pub(crate) struct Held(Box<Msg>);
 // It holds a press alone, never a secret; a lock drops it (the `Option` that holds it goes to
 // none).
 faraday_kernel::plain_at_lock!(Held);
+
+/// Whether a stick is in: the one place the area asks.
+pub(crate) fn is_in(view: &View<'_>) -> bool {
+    view.facts.stick_in()
+}
 
 /// Whether `msg` needs every stick out.
 pub(crate) fn waits(state: &State, msg: &Msg, view: &View<'_>) -> bool {
@@ -32,7 +37,14 @@ pub(crate) fn waits(state: &State, msg: &Msg, view: &View<'_>) -> bool {
 
 /// `msg` held, and the Pull sheet asked for.
 pub(crate) fn hold(state: &mut State, msg: Msg) -> Effects<Msg, Out> {
-    state.held_press = Some(Held(Box::new(msg)));
+    // A roll is an entry: one on its way as the stick came is dropped, not made again.
+    let entry = matches!(
+        msg,
+        Msg::List(faraday_vault_list::Msg::Flow(FlowMsg::Own(
+            faraday_vault_list::Own::Pad(_)
+        )))
+    );
+    state.held_press = (!entry).then(|| Held(Box::new(msg)));
     Effects::none().out(Out::PullAsked)
 }
 

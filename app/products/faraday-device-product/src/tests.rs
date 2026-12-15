@@ -222,6 +222,7 @@ mod vault_memory;
 mod vault_older;
 mod vault_rekey;
 mod vault_seedqr;
+mod vault_dice;
 mod vault_stick;
 mod vaults_marks;
 mod vaults_page;
