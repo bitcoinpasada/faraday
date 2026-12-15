@@ -201,16 +201,30 @@ fn the_identifier_of_strings_typed_in_add_a_key_is_refused() {
     let mut run = Run::start_at(1280, 800, 160);
     run.watch_text();
     open_keys_page(&mut run, faraday_kernel::Tool::AddKey);
-    let way = |w| {
-        Press::App(AppPress::Device(faraday_device::Press::Keys(
-            KeysPress::AddKey(faraday_add_key::Press::Ways(w)),
-        )))
+    // The codex32 chip of Add a key's ways in, under Other forms where it is not shown first.
+    let code = Form::Codex32.code();
+    let codex32 = move |p: &Press| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Keys(KeysPress::AddKey(
+                faraday_add_key::Press::Ways(faraday_ways_in::Press::Form(c))
+            )))) if *c == code
+        )
     };
-    let codex32 = way(faraday_ways_in::Press::Form(Form::Codex32.code()));
-    if !offers(&mut run, &codex32) {
-        tap(&mut run, &way(faraday_ways_in::Press::OtherForms));
+    run.scroll_where(codex32);
+    if !run.draws_where(codex32) {
+        run.touch_where(|p| {
+            matches!(
+                p,
+                Press::App(AppPress::Device(faraday_device::Press::Keys(KeysPress::AddKey(
+                    faraday_add_key::Press::Ways(faraday_ways_in::Press::OtherForms)
+                ))))
+            )
+        });
+        run.rest();
     }
-    tap(&mut run, &codex32);
+    run.touch_where(codex32);
+    run.rest();
     typing(&mut run, HAND_A);
     tap(
         &mut run,
