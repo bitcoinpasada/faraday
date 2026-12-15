@@ -53,7 +53,7 @@ fn settle(run: &mut Run) {
 }
 
 /// At the vault's Unlock page, by drawn presses: Vaults, then the vault's row.
-fn on_unlock(run: &mut Run) {
+pub(super) fn on_unlock(run: &mut Run) {
     run.touch(&Press::App(faraday_online::Press::Open(
         faraday_online::Page::Vaults(faraday_kernel::vaults::Page::Vaults),
     )));

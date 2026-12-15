@@ -13,9 +13,11 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod check;
 mod gate;
 mod quiz;
 mod read;
+mod shares;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -23,11 +25,13 @@ mod update;
 mod way;
 mod working;
 
+pub use check::{Caution, Counts};
 pub use faraday_entropy::Source;
 pub use gate::{LockRefusal, add_key, lock_refusal};
-pub use quiz::{CHOICES, Quiz, QuizState};
+pub use quiz::{CHOICES, Quiz, QuizState, WordList};
 pub use read::Read;
+pub use shares::{MOST_SHARES, SHARE_COUNTS};
 pub use state::{CARD_COUNTS, COUNTS, Finished, Note, State};
-pub use update::{Msg, Press, press_of_key, quiz_seed, update};
+pub use update::{Msg, Press, ask_order, deal, press_of_key, update};
 pub use way::{Group, MEMBERS, WAYS, Way};
 pub use working::{Cell, WordWork, Working};

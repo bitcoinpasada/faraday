@@ -95,7 +95,7 @@ fn locked(kg: &mut KeyGen) {
     let _ = StepFlow::own(kg, flows_own(msg), &v.ctx());
 }
 
-/// Invariant: Next on Start is refused until a choice is made, only the ways of making words and codex32 shares are offered on a flow of its own, choosing words moves on by itself to Length, and choosing codex32 shares hands over to the worksheet and stays on Start.
+/// Invariant: Next on Start is refused until a choice is made, only the ways of making words, codex32 shares and SLIP-39 shares are offered on a flow of its own, SLIP-39 under Other forms, choosing words moves on by itself to Length, and choosing codex32 shares hands over to the worksheet and stays on Start.
 /// Regression: Next on Start moves on with nothing chosen, or Make codex32 shares is refused as not offered so the worksheet cannot be reached from New key.
 /// Owner: app
 #[test]
@@ -107,9 +107,11 @@ fn start_offers_only_what_is_made_here_and_moves_on_with_a_choice() {
         Err(Refusal::NoStart)
     ));
     let starts = kg.starts();
-    assert_eq!(starts.len(), 2);
+    assert_eq!(starts.len(), 3);
     assert_eq!(starts[0], Start::Make(Form::Words));
     assert_eq!(starts[1], Start::Make(Form::Codex32));
+    assert_eq!(starts[2], Start::Make(Form::Slip39));
+    assert!(starts[2].other() && !starts[1].other());
     let codex32 = Own::from(Press::Start(place(Start::Make(Form::Codex32))));
     assert!(StepFlow::refuses(&kg, &codex32, &v.ctx().view).is_none());
     let fx = seen(StepFlow::own(&mut kg, codex32, &v.ctx()));
@@ -151,18 +153,14 @@ fn every_form_in_the_registry_is_offered_to_type() {
     }
 }
 
-/// Invariant: Messages the cards never draw are refused if a replay carries them: a Start choice the flow does not offer (SLIP-39 making, a typed form, Scan), a word count not on offer, and an entry on a step that takes none.
-/// Regression: A replayed SLIP-39 or typed Start choice moves the flow on, or an entry on the Words step changes the key's entries.
+/// Invariant: Messages the cards never draw are refused if a replay carries them: a Start choice the flow does not offer (a typed form, Scan), a word count not on offer, and an entry on a step that takes none.
+/// Regression: A replayed typed Start choice moves the flow on, or an entry on the Words step changes the key's entries.
 /// Owner: app
 #[test]
 fn a_replayed_message_the_cards_never_offer_is_refused() {
     let v = view();
     let mut kg = KeyGen::new(false);
-    for held in [
-        Start::Make(Form::Slip39),
-        Start::Type(Form::Words),
-        Start::Scan,
-    ] {
+    for held in [Start::Type(Form::Words), Start::Scan] {
         let own = Own::from(Press::Start(place(held)));
         assert!(matches!(
             StepFlow::refuses(&kg, &own, &v.ctx().view),

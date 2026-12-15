@@ -15,6 +15,8 @@ use crate::{Msg, Out};
 pub(crate) enum AfterPull {
     /// New key, from Tools, a search or a page that offers it.
     NewKey,
+    /// New key on Make SLIP-39 shares, from its own tile.
+    NewShares,
     /// A making begun on Make a new wallet's Keys card, or Back up's Krux Scan my copy.
     Wallets(faraday_wallets_area::Msg),
     /// A key loaded from a keys page: BIP-85's Load as a key.
@@ -30,15 +32,34 @@ faraday_kernel::plain_at_lock!(AfterPull);
 /// New key pressed: its page opens, or with a stick in the Pull sheet comes up and the page
 /// opens once the stick is out.
 pub(crate) fn new_key(state: &mut crate::State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    opens(state, cx, AfterPull::NewKey, || {
+        // A New key begun for a wallet's codex32 slot is not the one opened here.
+        Effects::none()
+            .then(Msg::Keys(faraday_keys_area::Msg::new_key_alone()))
+            .out(Out::Open(crate::Page::Keys(
+                faraday_keys_area::Page::KeyGen,
+            )))
+    })
+}
+
+/// The SLIP-39 shares tile pressed: New key opens on them, with the same wait for a stick.
+pub(crate) fn new_shares(state: &mut crate::State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    opens(state, cx, AfterPull::NewShares, || {
+        Effects::none().then(Msg::Keys(faraday_keys_area::Msg::NewShares))
+    })
+}
+
+/// New key opened by `now`, or with a stick in held as `then` under the Pull sheet.
+fn opens(
+    state: &mut crate::State,
+    cx: &Ctx<'_>,
+    then: AfterPull,
+    now: impl FnOnce() -> Effects<Msg, Out>,
+) -> Effects<Msg, Out> {
     if cx.view.facts.stick_in() {
-        return pull(state, AfterPull::NewKey);
+        return pull(state, then);
     }
-    // A New key begun for a wallet's codex32 slot is not the one opened here.
-    Effects::none()
-        .then(Msg::Keys(faraday_keys_area::Msg::new_key_alone()))
-        .out(Out::Open(crate::Page::Keys(
-            faraday_keys_area::Page::KeyGen,
-        )))
+    now()
 }
 
 /// Whether `msg`, pressed with a stick in, waits under the Pull sheet: a making begun on Make a
@@ -78,6 +99,7 @@ pub(crate) fn pull(state: &mut crate::State, then: AfterPull) -> Effects<Msg, Ou
 pub(crate) fn resume(state: &mut crate::State) -> Effects<Msg, Out> {
     match state.after_pull.take() {
         Some(AfterPull::NewKey) => Effects::none().then(Msg::NewKey),
+        Some(AfterPull::NewShares) => Effects::none().then(Msg::NewShares),
         Some(AfterPull::Wallets(m)) => Effects::none().then(Msg::Wallets(m)),
         Some(AfterPull::Keys(m)) => Effects::none().then(Msg::Keys(m)),
         Some(AfterPull::Checks(m)) => Effects::none().then(Msg::Checks(m)),

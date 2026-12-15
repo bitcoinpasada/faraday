@@ -30,6 +30,8 @@ pub enum Msg {
     /// Make a new wallet's single key, backed up as codex32 shares, asked for its key: New
     /// key's page opens on the worksheet begun for it, with no "the secret alone" (F240).
     Codex32ForWallet,
+    /// Tools' SLIP-39 shares tile: New key opens on Make SLIP-39 shares.
+    NewShares,
     /// The worksheet begun for Make a new wallet went on with shares made by hand: it closes,
     /// and Add a key opens on its codex32 form for the slot, its key going back as
     /// `Out::SlotTyped`.
@@ -110,6 +112,24 @@ impl Msg {
             ..faraday_add_key::Begin::add_a_key()
         };
         Msg::ForSlot(begun, Some(faraday_forms::Form::Words.code()))
+    }
+
+    /// The vault page under the Secure Boot keys sheet was left: the sheet goes off the screen.
+    #[must_use]
+    pub fn secure_boot_left() -> Msg {
+        Msg::SecureBoot(faraday_secure_boot::Msg::Away)
+    }
+
+    /// That page is shown again: the sheet is up again.
+    #[must_use]
+    pub fn secure_boot_back() -> Msg {
+        Msg::SecureBoot(faraday_secure_boot::Msg::Again)
+    }
+
+    /// The Secure Boot keys sheet goes down.
+    #[must_use]
+    pub fn secure_boot_close() -> Msg {
+        Msg::SecureBoot(faraday_secure_boot::Msg::Close)
     }
 
     /// Whether this loads a key that waits under the Pull sheet while a stick is in: BIP-85's
@@ -225,6 +245,13 @@ pub enum Out {
     /// The Secure Boot keys sheet asks for Set the time before it makes enrolment files: the
     /// settings owner's page opens, and the sheet's page is shown again when it is done.
     SetTime,
+    /// The backup flow's Make of Secure Boot keys came to this, for the flow's ask: the keys, or
+    /// why none. Withheld and boxed: the record holds the private keys.
+    #[withheld]
+    SecureBootMade(
+        faraday_kernel::Ticket,
+        Box<Result<faraday_secure_boot::Built, faraday_secure_boot::MakeRefusal>>,
+    ),
 }
 
 /// What a press on a child's page sends.

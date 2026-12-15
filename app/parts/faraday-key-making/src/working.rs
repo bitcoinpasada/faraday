@@ -107,12 +107,17 @@ fn number(cells: &[Cell<'_>]) -> u16 {
 impl State {
     /// Whether there is working to show: the way names words by hand and an entry is in.
     pub fn has_working(&self) -> bool {
-        matches!(self.way(), Way::DiceWords | Way::DiceFlips | Way::Coins) && self.any_entered()
+        !self.shares()
+            && matches!(self.way(), Way::DiceWords | Way::DiceFlips | Way::Coins)
+            && self.any_entered()
     }
 
     /// The working of the words the entries name, where the way names them by hand (Dice that
     /// name words, Dice read as flips, Coins); none for any other way.
     pub fn working(&self, _: faraday_kernel::NoStick<'_>) -> Option<Working<'_>> {
+        if self.shares() {
+            return None;
+        }
         let one_bit = match self.way() {
             Way::DiceWords => false,
             Way::DiceFlips | Way::Coins => true,

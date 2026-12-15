@@ -1,6 +1,7 @@
 //! The kit's molecules level: faraday-ui's lists, parts, roles, tabs, nav::chip, stick,
 //! appearance, flow; faraday-core's screens/parts.rs. Section 09 §3.2.
 
+pub mod action_row;
 pub mod address;
 pub mod appearance;
 pub mod buttons;

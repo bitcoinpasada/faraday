@@ -23,7 +23,6 @@ impl Tool {
             Tool::SecureBoot => true,
             // Steps of a flow on a page, and the scan, have no page of their own yet.
             Tool::SeedQr
-            | Tool::NewShares
             | Tool::RestoreSlip39
             | Tool::Sweep
             | Tool::Codex32
@@ -48,6 +47,7 @@ impl Tool {
             | Tool::CreateWallet
             | Tool::AddKey
             | Tool::NewKey
+            | Tool::NewShares
             | Tool::Check
             | Tool::Explore
             | Tool::SeedCheck
