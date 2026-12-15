@@ -544,6 +544,19 @@ pub struct KeepTicks {
     pub ticks: Vec<bool>,
 }
 
+/// A key's tick set or cleared by hand on a wallet's card (03 §7, `main`'s `vault_toggle_tick`):
+/// every open vault's record of the same wallet sets or clears that key, matched by the key itself
+/// and never by its place, so a vault never keeps vouching for a key the person unticked. The
+/// answer is a [`KeepTicks`]'s, and the person is told none of it, as on `main`.
+pub struct SetTick {
+    /// The wallet as the session holds it.
+    pub policy: WalletPolicy,
+    /// The key's place in `policy`.
+    pub key: usize,
+    /// Whether the key is now ticked.
+    pub on: bool,
+}
+
 /// An edit of one GPG key's record in an open vault (03 §7, `main`'s `gpg_renew`,
 /// `gpg_mark_revoked` and `gpg_keep_revocation`): the vault owner reads the record as untrusted,
 /// and writes only what is named here. The feature has worked the times out from its clock.
@@ -593,6 +606,8 @@ pub enum Change {
     RaiseLabels(Box<RaiseLabels>),
     /// Boxed: two policies are large.
     KeepTicks(Box<KeepTicks>),
+    /// Boxed: a wallet's policy is large.
+    SetTick(Box<SetTick>),
     /// Notes the stick a vault file's bytes are on.
     OnStick(OnStick),
     /// Boxed: a plan is large.
@@ -684,7 +699,8 @@ pub enum Unraised {
     Sealing,
 }
 
-/// Why a [`KeepTicks`] wrote nothing in a vault or in any. `main` told the person none of it.
+/// Why a [`KeepTicks`] or a [`SetTick`] wrote nothing in a vault or in any. `main` told the person
+/// none of it.
 #[derive(Public, PartialEq, Eq)]
 pub enum TicksRefusal {
     /// No open vault holds the wallet's record.
@@ -750,6 +766,8 @@ pub enum Done {
     RaiseLabels(Result<(), LabelsRefusal>),
     /// The ticks were kept or refused.
     KeepTicks(Result<(), TicksRefusal>),
+    /// A tick set by hand was kept or refused.
+    SetTick(Result<(), TicksRefusal>),
     /// The stick was noted.
     OnStick(()),
     /// Back up's Save into was written or stopped.
@@ -784,6 +802,7 @@ change!(Vaults, NoteAmounts => (), ());
 change!(Vaults, OnStick => (), ());
 change!(Vaults, RaiseLabels => Result<(), LabelsRefusal>, Err(LabelsRefusal::NoVault));
 change!(Vaults, KeepTicks => Result<(), TicksRefusal>, Err(TicksRefusal::NoVault));
+change!(Vaults, SetTick => Result<(), TicksRefusal>, Err(TicksRefusal::NoVault));
 change!(
     Vaults,
     BackupSave => Result<(), BackupRefused>,

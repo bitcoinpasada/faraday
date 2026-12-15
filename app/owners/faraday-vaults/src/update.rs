@@ -831,6 +831,19 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             }
             fx
         }
+        // A key's tick set or cleared by hand on a wallet's card, in every vault holding the
+        // wallet (`main`'s `vault_toggle_tick`), answered without a word to the person.
+        AnyChange::Vaults(Change::SetTick(tick)) => {
+            let (answer, written) = crate::hand_tick::set(state, &tick, cx.compute);
+            let mut fx = Effects::none().done(id, Done::Vaults(vaults::Done::SetTick(answer)));
+            for v in written {
+                state.open.edited(v);
+                fx = fx.out(Out::Shared(faraday_kernel::shared::Changed::Vaults(
+                    vaults::Changed::Edited(v),
+                )));
+            }
+            fx
+        }
         // Another owner's change is not this one's to answer.
         AnyChange::Session(_) | AnyChange::Settings(_) => Effects::none(),
     }

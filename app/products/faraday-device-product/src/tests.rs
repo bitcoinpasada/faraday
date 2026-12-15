@@ -175,6 +175,7 @@ mod vault_seedqr;
 mod vaults_marks;
 mod vaults_page;
 mod wallet_card;
+mod wallet_hand_tick;
 mod wallet_sheet;
 
 struct NoWake;
