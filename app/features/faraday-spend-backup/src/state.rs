@@ -69,6 +69,12 @@ pub struct SpendBackup {
     /// A split sheet's bytes on their way.
     #[lock(session)]
     pub(crate) sheet_asked: Waiting,
+    /// What the PSBTs of Files spend from, read as they come.
+    #[lock(session)]
+    pub(crate) payers: crate::Payers,
+    /// A PSBT's bytes on their way.
+    #[lock(session)]
+    pub(crate) payer_asked: Waiting,
     /// The walk-through is shown although something is loaded already.
     #[lock(public)]
     walkthrough: bool,
@@ -177,6 +183,8 @@ impl SpendBackup {
             confirm: None,
             sheets: crate::Sheets::default(),
             sheet_asked: Waiting::default(),
+            payers: crate::Payers::default(),
+            payer_asked: Waiting::default(),
             walkthrough: false,
             start_over_asked: false,
             from_card: false,
@@ -429,6 +437,24 @@ impl SpendBackup {
         self.everything = true;
         self.guess = Some(Guess::single(key));
         self.closed[Page::Check.code()] = false;
+    }
+
+    /// One seed opens as the single-key wallet a transaction shows: nothing is guessed.
+    pub(crate) fn shown_by_transaction(&mut self) {
+        self.everything = true;
+        self.guess = None;
+    }
+
+    /// Another seed came in: what was said to be everything is not.
+    pub(crate) fn not_everything(&mut self) {
+        self.everything = false;
+    }
+
+    /// The tab is opened on a file of Files: What do you have? is in front of the person, where a
+    /// refusal is said.
+    pub(crate) fn taken_from_files(&mut self) {
+        self.open = Some(Open::Page(Page::Holding));
+        self.walkthrough = true;
     }
 
     /// I can't find one: the seeds' wallet is shaped by hand.

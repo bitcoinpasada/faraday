@@ -174,6 +174,23 @@ impl Feature for Wallets {
                 let _ = state.asked.scanned();
                 spend_part(state, code.expose(), cx)
             }
+            Msg::SpendFile(file) => {
+                let own = faraday_spend_backup::Own::TakeFile(file);
+                Self::update(state, Msg::SpendBackup(FlowMsg::Own(own)), cx)
+            }
+            // The seeds feature reads the file: its words never reach the flow.
+            Msg::SpendWords(file) => {
+                use faraday_spend_backup::Own as O;
+                let free = cx.view.facts.may_load_keys();
+                let own = |own| Msg::SpendBackup(FlowMsg::Own(own));
+                let fx = Self::update(state, own(O::TakeWords), cx);
+                let next = if free {
+                    Msg::Seeds(faraday_seeds::Msg::SpendWords(file))
+                } else {
+                    own(O::KeysWait)
+                };
+                fx.and(Self::update(state, next, cx))
+            }
             Msg::SpendCode(psbt, code) => {
                 let _ = state.asked.scanned();
                 let own = faraday_spend_backup::Own::Scanned { psbt, code };
@@ -477,6 +494,8 @@ impl Feature for Wallets {
             | Msg::SpendFrom(_)
             | Msg::SpendSeed(_)
             | Msg::SpendPart(_)
+            | Msg::SpendFile(_)
+            | Msg::SpendWords(_)
             | Msg::SpendCode(..)
             | Msg::SpendCame(_)
             | Msg::SpendAsks(_)
@@ -891,6 +910,11 @@ fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
             seed,
             scanned: true,
         }),
+        S::CameFromFile(seed) => spend_own(faraday_spend_backup::Own::Came {
+            seed,
+            scanned: false,
+        }),
+        S::NotLoaded(why) => spend_own(faraday_spend_backup::Own::NotLoaded(why)),
         S::NotASeed => spend_own(faraday_spend_backup::Own::NotASeed),
         S::Skipped => Route::To(Msg::Asked(Ask::Scan(Asker::SpendBackup, ScanFor::Any))),
         S::WalletKey { key, stray, .. } => {

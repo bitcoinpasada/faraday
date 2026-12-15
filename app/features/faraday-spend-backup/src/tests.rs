@@ -30,6 +30,7 @@ use crate::update::Refusal;
 use crate::{Ask, Msg, Out, Own, Press, State, Step, Why};
 
 mod opens;
+mod payers;
 mod pick;
 
 const SLIP39: &str = "duckling enlarge academic academic agency result length solution fridge kidney coal piece deal husband erode duke ajar critical decision keyboard";

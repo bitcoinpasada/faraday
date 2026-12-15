@@ -1021,7 +1021,13 @@ fn a_part_read_for_spend_from_a_backup_is_in_its_form_and_its_key_goes_back() {
     };
     assert_eq!(sent(&mut state, part(Form::Slip39, &A.to_uppercase())), 0);
     for c in B.chars() {
-        assert_eq!(sent(&mut state, Msg::AddKey(faraday_add_key::Msg::Key(Key::Char(c)))), 0);
+        assert_eq!(
+            sent(
+                &mut state,
+                Msg::AddKey(faraday_add_key::Msg::Key(Key::Char(c)))
+            ),
+            0
+        );
     }
     let enter = || Msg::AddKey(faraday_add_key::Msg::Key(Key::Enter));
     let mut adds = sent(&mut state, enter());

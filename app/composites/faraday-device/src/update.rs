@@ -1321,6 +1321,14 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
             Some(Page::Signing(faraday_signing_area::Page::Message)),
             Msg::Signing(faraday_signing_area::Msg::sign_message_file(id)),
         )),
+        O::SpendFromBackup(id) if faraday_kernel::wired::SPEND_BACKUP => Some((
+            Some(Page::Wallets(faraday_wallets_area::Page::SpendBackup)),
+            Msg::Wallets(faraday_wallets_area::Msg::SpendFile(id)),
+        )),
+        O::SpendFromWords(id) if faraday_kernel::wired::SPEND_BACKUP => Some((
+            Some(Page::Wallets(faraday_wallets_area::Page::SpendBackup)),
+            Msg::Wallets(faraday_wallets_area::Msg::SpendWords(id)),
+        )),
         O::CheckAddress(id) => Some((
             Some(Page::Wallets(faraday_wallets_area::Page::CheckAddress)),
             Msg::Wallets(faraday_wallets_area::Msg::check_address_file(id)),

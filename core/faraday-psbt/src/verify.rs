@@ -1446,6 +1446,40 @@ pub fn spent_output_of(psbt: &bitcoin::Psbt, index: usize) -> Option<TxOut> {
     spent_output(psbt, index).cloned()
 }
 
+/// The most distinct key places one input states before none is read (`main`'s
+/// `MAX_INPUT_PLACES`).
+pub const MAX_INPUT_PLACES: usize = 20;
+
+/// Costs a txid.
+/// The script the input `i` spends and the (change, index) places its key origins state, at most
+/// [`MAX_INPUT_PLACES`] of them: more than that, none are read.
+pub fn input_place(
+    inner: &bitcoin::Psbt,
+    i: usize,
+) -> Option<(bitcoin::ScriptBuf, Vec<(bool, u32)>)> {
+    let input = inner.inputs.get(i)?;
+    let spk = spent_output_of(inner, i)?.script_pubkey;
+    let mut places: Vec<(bool, u32)> = Vec::new();
+    let paths = input
+        .bip32_derivation
+        .values()
+        .map(|(_, p)| p.clone())
+        .chain(input.tap_key_origins.values().map(|(_, (_, p))| p.clone()));
+    for path in paths {
+        let n: Vec<u32> = path.into_iter().map(|c| u32::from(*c)).collect();
+        if n.len() >= 2 {
+            let (chain, index) = (n[n.len() - 2], n[n.len() - 1]);
+            if chain <= 1 && !places.contains(&(chain == 1, index)) {
+                if places.len() == MAX_INPUT_PLACES {
+                    return Some((spk, Vec::new()));
+                }
+                places.push((chain == 1, index));
+            }
+        }
+    }
+    Some((spk, places))
+}
+
 /// Costs a classify. Whether input `index`, final or not, states
 /// something false of what it spends: a `witness_utxo` that states another
 /// output than its previous transaction of the right txid, a previous

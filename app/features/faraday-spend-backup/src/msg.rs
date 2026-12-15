@@ -100,6 +100,21 @@ pub enum Own {
         /// The file's bytes.
         got: Option<Bytes>,
     },
+    /// The session's answer to a PSBT's bytes asked for.
+    #[withheld]
+    PayerRead {
+        /// The ticket of the ask that this answers.
+        ticket: Ticket,
+        /// The PSBT's file.
+        file: FileId,
+        /// The file's bytes.
+        got: Option<Bytes>,
+    },
+    /// Files' Spend from backup on this wallet file: the tab starts on it.
+    TakeFile(FileId),
+    /// Files' Spend from backup on a file of seed words, whose seed is on its way: What do you
+    /// have? shows.
+    TakeWords,
     /// The wallet made again from the seeds alone, as this way of the guess; a guess of one key
     /// says which: the fingerprint of the seed it began from.
     Remake(GuessWay, Option<Fingerprint>),
@@ -138,6 +153,8 @@ pub enum Own {
     },
     /// What the intake scanner read is no seed.
     NotASeed,
+    /// The seed of a words file was not taken: the key store's refusal.
+    NotLoaded(Box<faraday_keys::Refusal>),
     /// The intake scanner read a part of a key while keys may not load.
     KeysWait,
     /// The session marked the wallet checked, or no longer holds it.

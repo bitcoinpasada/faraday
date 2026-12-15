@@ -20,9 +20,9 @@ use super::{Held, drawn_in, held_session, loaded_seeds_on, marked, press_in};
 use crate::{Came, Kind, Msg, Out, Own, SpendBackup, State, Step};
 
 /// The session's side of the tests: what it holds, the bytes of its files, and what it removed.
-struct Desk {
-    tv: TestView,
-    held: Held,
+pub(super) struct Desk {
+    pub(super) tv: TestView,
+    pub(super) held: Held,
     files: Vec<Vec<u8>>,
     minted: u32,
 }
@@ -40,7 +40,7 @@ impl Desk {
     }
 
     /// A file in the Inbox, its bytes kept.
-    fn file(&mut self, name: &str, kind: FileKind, bytes: &[u8]) -> FileId {
+    pub(super) fn file(&mut self, name: &str, kind: FileKind, bytes: &[u8]) -> FileId {
         let id = FileId::minted(u32::try_from(self.files.len()).unwrap_or(0));
         self.files.push(bytes.to_vec());
         self.held.inbox.push(session::FileView {
@@ -135,7 +135,7 @@ impl Desk {
         outs
     }
 
-    fn send(&mut self, flow: &mut State, own: Own) -> Vec<Out> {
+    pub(super) fn send(&mut self, flow: &mut State, own: Own) -> Vec<Out> {
         let mut cx = self.tv.ctx();
         cx.view.session = &self.held;
         let fx = seen(route::<SpendBackup>(flow, FlowMsg::Own(own), &cx));
@@ -143,14 +143,14 @@ impl Desk {
     }
 
     /// Presses the button the card draws with this label.
-    fn press(&mut self, flow: &mut State, label: &str) -> Vec<Out> {
+    pub(super) fn press(&mut self, flow: &mut State, label: &str) -> Vec<Out> {
         let mut cx = self.tv.ctx();
         cx.view.session = &self.held;
         let fx = press_in(flow, &cx, label);
         self.settle(flow, fx)
     }
 
-    fn draws(&self, flow: &State, label: &str) -> bool {
+    pub(super) fn draws(&self, flow: &State, label: &str) -> bool {
         let mut cx = self.tv.ctx();
         cx.view.session = &self.held;
         drawn_in(flow.inner(), &cx)
@@ -170,7 +170,7 @@ impl Desk {
     }
 
     /// The flow on What do you have?.
-    fn holding(&mut self) -> State {
+    pub(super) fn holding(&mut self) -> State {
         let mut flow = {
             let mut cx = self.tv.ctx();
             cx.view.session = &self.held;
@@ -303,7 +303,7 @@ fn sheets_of_two_wallets_open_nothing_until_the_other_ones_go() {
 
 /// The first test seed loaded on the test network, where its published words stand behind no
 /// caution.
-fn one_seed() -> (Desk, Fingerprint) {
+pub(super) fn one_seed() -> (Desk, Fingerprint) {
     let mut desk = Desk::new();
     desk.held.keys = loaded_seeds_on(Network::Testnet, 1);
     (desk, held_session().1[0])

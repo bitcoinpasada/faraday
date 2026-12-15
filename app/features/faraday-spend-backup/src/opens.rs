@@ -105,7 +105,8 @@ impl SpendBackup {
         }
         match file_taken(kind, a.ready, a.described) {
             FileTaken::UseWallet => self.use_file(file, false, cx),
-            // The sheets are read as they come (`sheets_follow`) and open the wallet once whole.
+            // The sheets are read as they come (`sheets_follow`) and open the wallet once whole,
+            // and a PSBT is (`payers_follow`), which shows the kind one seed alone opens as.
             FileTaken::Sheet { .. }
             | FileTaken::DescriptionRead
             | FileTaken::PublicKey
@@ -309,13 +310,7 @@ impl SpendBackup {
     }
 
     /// The session is asked to add the wallet `text` describes.
-    fn add(
-        &mut self,
-        text: &Text,
-        name: Option<Text>,
-        source: WalletSource,
-        cx: &Ctx<'_>,
-    ) -> Fx {
+    fn add(&mut self, text: &Text, name: Option<Text>, source: WalletSource, cx: &Ctx<'_>) -> Fx {
         let policy = match faraday_intake::wallet::read_wallet(cx.compute, text) {
             Ok(policy) => policy,
             Err(faraday_intake::wallet::Refusal::NotAWallet(why)) => {
@@ -488,7 +483,8 @@ fn drop_typed(fx: Fx, view: &View<'_>, stands: WalletId) -> Fx {
         .fold(fx, |fx, w| remove(fx, w.id))
 }
 
-fn remove(fx: Fx, id: WalletId) -> Fx {
+/// The wallet leaves the session.
+pub(crate) fn remove(fx: Fx, id: WalletId) -> Fx {
     fx.change(RemoveWallet(id), (), |(), _| FlowMsg::Own(Own::Marked))
 }
 
@@ -534,6 +530,20 @@ fn spec(kind: Kind, network: faraday_bip::keys::Network) -> Option<Spec> {
                 .clone(),
         ),
     })
+}
+
+/// Costs an account key. The descriptor of the single-key wallet of this kind the seed makes, at
+/// its first account; none when the seed went.
+pub(crate) fn single(kind: Kind, seed: Fingerprint, cx: &Ctx<'_>) -> Option<Text> {
+    let keys = cx.view.session.keys();
+    let text = keys
+        .key_text(
+            cx.compute,
+            keys.position(seed)?,
+            &spec(kind, keys.network())?,
+        )?
+        .ok()?;
+    Some(descriptor(kind, 1, &[text]))
 }
 
 /// The descriptor of the kind over these key texts, `m` of them signing.

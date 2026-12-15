@@ -1,4 +1,4 @@
-use faraday_kernel::{Ending, Gate, Message, SampleAsk, ScanFor, Tool};
+use faraday_kernel::{Ending, FileId, Gate, Message, SampleAsk, ScanFor, Tool};
 use faraday_present::{FlowPress, Pressed};
 use faraday_text::secret::SecretText;
 
@@ -77,6 +77,10 @@ pub enum Msg {
     /// Spend from a backup's scanner read a part of a key: a SLIP-39 share or a codex32 string.
     #[withheld]
     SpendPart(faraday_port::bytes::Bytes),
+    /// Files' Spend from backup on this wallet file: the tab starts on it.
+    SpendFile(FileId),
+    /// Files' Spend from backup on this file of seed words: the tab takes its seed.
+    SpendWords(FileId),
     /// Spend from a backup's scanner read a code that is kept in Files: a PSBT (`true`), or a
     /// wallet's description or split sheet.
     #[withheld]
