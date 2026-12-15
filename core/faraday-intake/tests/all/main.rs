@@ -5,6 +5,7 @@ mod coldcard_accounts;
 mod common;
 mod multisig_first_address;
 mod narrowed_reads;
+mod one_classifier;
 mod secret_buf;
 mod secret_text;
 mod seed_codes;

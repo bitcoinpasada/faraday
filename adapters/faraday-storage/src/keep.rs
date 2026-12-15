@@ -3,14 +3,15 @@
 //! removed.
 
 use std::fs;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use faraday_crypto::{Secret, Zeroize};
+use faraday_crypto::Secret;
 use faraday_files::checked_for_write;
 use faraday_port::Failure;
 use faraday_port::storage::{Carry, Files};
 use faraday_text::Text;
+
+use crate::atomic::{discard, io_failure, is_staging, write_replacing};
 
 /// The three folders of a carry, in the order they are written.
 const FOLDERS: [&str; 3] = ["kept", "inbox", "outbox"];
@@ -88,29 +89,16 @@ fn write_all(dir: &Path, carry: &Carry) -> Result<(), Failure> {
         ("outbox", &carry.outbox),
     ] {
         let folder = dir.join(sub); // public text: a file path
-        fs::create_dir_all(&folder).map_err(|_| Failure::Gone)?;
+        fs::create_dir_all(&folder).map_err(|e| io_failure(&e))?;
         for (name, bytes) in files {
             let name = checked_for_write(name).map_err(|_| Failure::Adapter)?;
-            write_replacing(&folder, name, bytes).map_err(|_| Failure::NoRoom)?;
+            // The one atomic write (a staged file, then a rename): a file already there is
+            // whole until the new one is.
+            write_replacing(&folder.join(name), bytes.expose()) // public text: a file path
+                .map_err(|e| io_failure(&e))?;
         }
     }
     Ok(())
-}
-
-/// Writes `bytes` as `name` in `dir` through a temporary file and a rename, so a file already
-/// there is whole until the new one is.
-fn write_replacing(dir: &Path, name: &str, bytes: &Secret<Vec<u8>>) -> std::io::Result<()> {
-    let tmp = dir.join(format!(".{name}.tmp")); // public text: a file path
-    let wrote = fs::File::create(&tmp)
-        .and_then(|mut f| {
-            f.write_all(bytes.expose())?;
-            f.sync_all()
-        })
-        .and_then(|()| fs::rename(&tmp, dir.join(name))); // public text: a file path
-    if wrote.is_err() {
-        let _ = fs::remove_file(&tmp);
-    }
-    wrote
 }
 
 fn load(dir: &Path, sub: &str) -> Files {
@@ -122,8 +110,8 @@ fn load(dir: &Path, sub: &str) -> Files {
     for entry in entries.flatten() {
         let file = entry.file_name();
         let name = file.to_string_lossy();
-        // A temporary file of a keep that was cut off is not kept.
-        if name.starts_with('.') && name.ends_with(".tmp") {
+        // A staging file of a keep that was cut off is not kept.
+        if is_staging(&name) {
             continue;
         }
         if let Ok(bytes) = fs::read(entry.path()) {
@@ -142,16 +130,7 @@ fn remove_all(dir: &Path) {
             continue;
         };
         for entry in entries.flatten() {
-            let path = entry.path();
-            if let Ok(meta) = fs::symlink_metadata(&path)
-                && meta.is_file()
-                && let Ok(mut file) = fs::OpenOptions::new().write(true).open(&path)
-            {
-                let mut zeros = vec![0u8; usize::try_from(meta.len()).unwrap_or(0)];
-                let _ = file.write_all(&zeros).and_then(|()| file.sync_all());
-                zeros.zeroize();
-            }
-            let _ = fs::remove_file(&path);
+            discard(&entry.path());
         }
     }
 }
@@ -216,10 +195,32 @@ mod tests {
         let root = scratch("cut");
         fs::create_dir_all(root.join("kept")).unwrap();
         fs::write(root.join("kept").join("mode"), b"whole").unwrap();
-        fs::write(root.join("kept").join(".mode.tmp"), b"par").unwrap();
+        fs::write(root.join("kept").join(".faraday-1-0.part"), b"par").unwrap();
         let carry = Keeping::Dir(root.clone()).take().unwrap();
         assert_eq!(carry.kept.len(), 1);
         assert_eq!(carry.kept[0].1.expose().as_slice(), b"whole");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// Invariant: forgetting the carry puts zeros over every carried file before it removes it, so nothing a power-off leaves in the RAM directory holds a seed or a secret.
+    /// Regression: Power off and Restart left plain seed files and secrets in the RAM directory (main 3766e236a).
+    /// Owner: adapter
+    #[test]
+    fn forgetting_the_carry_zeros_each_file_before_it_removes_it() {
+        let root = scratch("forget");
+        let mut keeping = Keeping::Dir(root.clone());
+        let carry = Carry {
+            kept: files(&["a seed's words"]),
+            ..empty()
+        };
+        assert!(keeping.keep(carry).is_ok());
+        let name = "a seed's words";
+        // A second name for the file: what it holds is what a removal of the first leaves on the disk.
+        let other = root.join("other");
+        fs::hard_link(root.join("kept").join(name), &other).unwrap();
+        keeping.forget();
+        assert!(!root.join("kept").join(name).exists());
+        assert_eq!(fs::read(&other).unwrap(), vec![0u8; name.len()]);
         let _ = fs::remove_dir_all(&root);
     }
 }

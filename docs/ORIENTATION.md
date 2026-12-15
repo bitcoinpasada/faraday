@@ -1,7 +1,7 @@
 # Panel orientation
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's kit, but for §2's and §2.1's reads of the EDID and the options of the stick's panel (checked against `faraday-storage`'s `sysfs`, `faraday-paper`'s `edid` and the stick root's options): the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 A 7-inch or 10-inch panel starts in landscape. Settings › Display has
 **Rotation**: Landscape, Portrait. A panel that is portrait natively is
@@ -67,7 +67,9 @@ Three things are read once at start, in this order:
    native mode, so a framebuffer taller than wide is a panel portrait
    natively. This is always there and is what decides.
 2. **The EDID base block** from the boot parameters, when the firmware
-   passed one: the first detailed timing descriptor's active pixels
+   passed one, else the connected screen's under `/sys/class/drm` (a Pi's
+   HDMI screen; the laptop's own panel first), one reader that Faraday Demo's
+   `--panel` reads this screen's density with too (`faraday_storage::sysfs`): the first detailed timing descriptor's active pixels
    (bytes 56 to 61) and image size in mm (bytes 66 to 68), or the
    screen's size in cm (bytes 21 and 22) where that descriptor carries
    none. It confirms the native size, gives the diagonal (§5: whether
@@ -98,7 +100,8 @@ and mounting in `panel.conf`, as it states its size and density:
 `NATIVE=portrait|landscape` and `MOUNT=90|270`, the quarter turn for the
 other orientation. The image writes them into the shell's arguments
 (`--native`, `--mount`) as it writes `--touch-grid`
-(`docs/IMAGES.md` §10.5). A panel that states a
+(`docs/IMAGES.md` §10.5); `--mount` is 90 or 270, and a `--dpi` of 0 is refused, not
+read as none. A panel that states a
 `MOUNT` is offered Rotation; one that does not is not.
 
 ### 2.1 The density of a panel
@@ -112,7 +115,7 @@ whose EDID diagonal is 11 inches or less, the density is the EDID's
 a larger screen and a screen with no EDID keep `faraday.dpi`. The
 person's Display scale multiplies either.
 
-The edges (`orient::edid_dpi`, `faraday_core::edid::size`): the
+The edges (`orient::edid_dpi`, `faraday_paper::edid::size`, which Faraday Demo's `--panel` takes this screen's density from too, in 50 to 1000 dpi): the
 detailed timing's image size is read only where it is the shape of its
 pixels, within a tenth (some panels report a placeholder, 60 × 60 mm
 for an 800 × 1280 panel), and the screen's size in cm takes its place

@@ -467,7 +467,7 @@ fn taken_file(
         state.refuse(Why::Secret(secret));
         return fx;
     }
-    let found = faraday_codec::address_text::find(text);
+    let found = faraday_intake::address::in_text(text);
     match found.addresses.as_slice() {
         [] => {
             state.refuse(Why::NoneInFile);

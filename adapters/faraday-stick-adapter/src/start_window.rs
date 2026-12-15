@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use faraday_boot::medium::Record;
 use faraday_port::devices::UsbDevice;
+use faraday_storage::atomic::write_replacing;
 
 /// The window closes once the USB device list has been unchanged this
 /// long, if the shell has been up [`MIN_UP`].
@@ -95,8 +96,7 @@ impl Window {
             text.push_str(&p.to_string_lossy());
             text.push('\n');
         }
-        let tmp = dir.join(format!(".{FILE}.tmp"));
-        if let Err(e) = fs::write(&tmp, text).and_then(|()| fs::rename(&tmp, dir.join(FILE))) {
+        if let Err(e) = write_replacing(&dir.join(FILE), text.as_bytes()) {
             eprintln!("start window: not saved: {e}");
         }
     }
@@ -433,6 +433,27 @@ mod tests {
             !next.admit(Path::new("/sys/a/input7/event4")),
             "the mouse replugged"
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Invariant: a window file that cannot be written leaves no staging file beside it, and the next process finds the window as it was.
+    /// Regression: the start window written with a plain write and a rename at a fixed name, so a failed rename left `.start-window.tmp` in the carry's folder.
+    /// Owner: adapter
+    #[test]
+    fn a_save_that_cannot_be_placed_leaves_no_staging_file() {
+        let dir = temp("unplaced");
+        // A folder under the name: the rename onto it fails after the list was staged.
+        fs::create_dir_all(dir.join(FILE)).unwrap();
+        let mut window = Window::load(&dir);
+        window.admit(Path::new("/sys/a/input5/event3"));
+        window.close();
+        window.save(&dir);
+        let left: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(left, vec![FILE.to_string()]);
         let _ = fs::remove_dir_all(&dir);
     }
 
