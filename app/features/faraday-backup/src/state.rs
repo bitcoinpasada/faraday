@@ -209,6 +209,10 @@ pub struct BackUp {
     /// board's for good, and Begin again opens on it.
     #[lock(session)]
     boarded: Lost<bool>,
+    /// The kept old Seed XOR parts and SLIP-39 shares answered **Still kept** in this visit
+    /// (`docs/BACKUP-FLOW.md` §17.26): their rows read so, and offer I destroyed it alone.
+    #[lock(session)]
+    old_answered: Lost<Vec<crate::old::Old>>,
 }
 
 /// The two stages of a wallet's backup (`wallet-backup.md`): the plan, then its checklist.
@@ -286,6 +290,7 @@ impl BackUp {
             copy: crate::copy::Copy::default(),
             quick: Lost::new(|| None),
             boarded: Lost::new(|| false),
+            old_answered: Lost::new(Vec::new),
         }
     }
 
@@ -414,6 +419,11 @@ impl BackUp {
         }
     }
 
+    /// Whether a save went out and its answer has not come.
+    pub(crate) fn save_waiting(&self) -> bool {
+        self.sending.is_some()
+    }
+
     /// The save's answer came: whether a change was held while it waited, and how many edits it
     /// carried.
     pub(crate) fn sending_ends(&mut self) -> Option<(usize, bool)> {
@@ -529,6 +539,15 @@ impl BackUp {
     /// Make new parts replaced seed `seed`'s set `old`: the notes follow it at the next save.
     pub(crate) fn note_replaced(&mut self, seed: usize, old: faraday_plan::xor::Xor) {
         self.replaced.push((seed, old));
+    }
+
+    /// The kept old parts and shares answered Still kept in this visit.
+    pub(crate) fn old_answered(&self) -> &[crate::old::Old] {
+        &self.old_answered
+    }
+
+    pub(crate) fn old_answered_mut(&mut self) -> &mut Vec<crate::old::Old> {
+        &mut self.old_answered
     }
 
     pub(crate) fn note_edit(&mut self, edit: Edit) {

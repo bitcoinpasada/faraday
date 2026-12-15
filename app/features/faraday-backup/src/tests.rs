@@ -20,6 +20,18 @@ use crate::{BackUp, From, Out, Own, Press, Refusal, Step};
 mod codex32_set;
 mod lock_over_other_order;
 mod marks_kept;
+#[cfg(test)]
+mod old_part_destroyed;
+#[cfg(test)]
+mod old_part_stale_press;
+#[cfg(test)]
+mod old_part_still_kept;
+#[cfg(test)]
+mod old_part_whole_line;
+#[cfg(test)]
+mod old_share_destroyed;
+#[cfg(test)]
+mod old_support;
 mod paper_only_words_alone;
 mod plans_differ;
 // The quick paper backup's tests press the container's Continue: each file is a test file of its

@@ -103,6 +103,10 @@ pub enum Own {
         /// Each string with its share index.
         strings: Vec<(usize, SecretText)>,
     },
+    /// **I destroyed it** on a kept old Seed XOR part or SLIP-39 share: it leaves the plan.
+    OldDestroyed(crate::Old),
+    /// **Still kept** on a kept old Seed XOR part or SLIP-39 share: it stays, marked.
+    OldKept(crate::Old),
     /// Place `place`'s name is to be typed (a press on the name while a vault is open).
     Rename(usize),
     /// A message of the open place name's field: a key, a press on its box.
@@ -361,6 +365,10 @@ pub enum Press {
     Open(Item),
     /// A press on the board (boxed: the largest press would otherwise size every page's model).
     Board(Box<BoardPress>),
+    /// I destroyed it, on a kept old part or share.
+    OldDestroyed(crate::Old),
+    /// Still kept, on a kept old part or share.
+    OldKept(crate::Old),
     /// Place `p`'s name is to be typed.
     Rename(usize),
     /// A press on the open name's box.
@@ -475,6 +483,8 @@ impl core::convert::From<Press> for Own {
             Press::AddPassphrase => Own::AddPassphrase,
             Press::Open(n) => Own::Open(n),
             Press::Board(p) => Own::Board(*p),
+            Press::OldDestroyed(o) => Own::OldDestroyed(o),
+            Press::OldKept(o) => Own::OldKept(o),
             Press::Rename(p) => Own::Rename(p),
             Press::NameBox(p) => Own::NameField(faraday_text_field::Msg::from(p)),
             Press::NameKey(t) => Own::NameField(faraday_text_field::Msg::Key(t.key)),

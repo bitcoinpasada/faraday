@@ -3039,8 +3039,29 @@ is kept. The checklist has a shares item for a set with fingerprints, one
 per set, done when every share placed has been checked, as the parts item
 is. A kept old share has no check (above).
 
+**As built** (2026-12-15, `faraday-backup` `old.rs`, `old_card.rs`): the
+checklist's card has the other paper forms section's old parts and
+shares: under "Other paper forms", for each seed, the old set's head
+(the seed's name, then "· Seed XOR · old set"), each kept part or share the plan's map
+keeps at a place as its row with **I destroyed it** and **Still kept**,
+the line of where they are kept, "Every old part is still kept…" while
+every part of one old set is kept (a part counts for its own old set
+only), "The old shares still kept rebuild this key." while an old set
+does, and the line for a plan that keeps another set than the key's.
+I destroyed it takes the part or share off the plan wherever it is kept
+and records its drop at each place, so the save takes its notes off with
+it; a change made while the checklist's first save waits for its answer
+is held and sent once the answer comes, as every later change is. Still
+kept leaves the plan as it was and marks the row for this visit only
+(it is not saved, as on `main`). A press names the part or share by its
+seed and fingerprint, or its set's identifier, group and member, so a
+press from a frame drawn before changes nothing.
+
 **Open:** a SLIP-39 share's fingerprint, its kept field and its Check my
-copy are not built.
+copy are not built. A kept part's or share's chart sheet's **I destroyed
+it** (with the open vaults written, and an open Back up's plan dropping
+it) is not built; neither is **Make new parts** on Back up's Seed XOR
+section.
 
 ## 19. The quick paper backup (owner, 2026-11-17)
 

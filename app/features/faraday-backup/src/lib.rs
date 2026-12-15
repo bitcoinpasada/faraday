@@ -17,6 +17,8 @@ mod kef;
 mod lock;
 mod model;
 mod msg;
+mod old;
+mod old_card;
 mod plan;
 mod present;
 mod quick;
@@ -51,6 +53,7 @@ pub use codex32::rules::{
 pub use lock::{Handover, Returned};
 pub use model::Model;
 pub use msg::{From, KefMsg, Msg, Out, Own, Press, QuickPress};
+pub use old::Old;
 pub use plan::recorded_plan;
 pub use state::{BackUp, State};
 pub use update::{Answer, ItemState, Refusal, Step};

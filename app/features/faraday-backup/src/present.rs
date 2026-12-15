@@ -322,6 +322,8 @@ impl ShowFlow for BackUp {
                     chosen: false,
                     icon: None,
                 }]));
+                // Back up's paper sections: the kept old parts and shares (§17.26).
+                blocks.extend(self.old_blocks(view));
                 Content(blocks)
             }
             (Stage::Checklist, Some(n)) => {

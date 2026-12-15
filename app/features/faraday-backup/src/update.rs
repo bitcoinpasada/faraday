@@ -349,6 +349,8 @@ impl StepFlow for BackUp {
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         let before = self.answers().clone();
+        // A save already out when the message came (not one the message itself sent).
+        let waiting = self.save_waiting();
         // A copy matched and known by its place is dated in the plan's notes.
         let fx = self.own_step(m, cx).and(self.dating_fx(cx));
         // The quick paper backup follows the copy: its screen, and its match's marks.
@@ -359,9 +361,10 @@ impl StepFlow for BackUp {
         // A codex32 string on show is only the one at hand.
         self.codex_mut().settle();
         // What changes the plan after Make the checklist saved it is saved too, as `main` saved
-        // the edits that followed.
+        // the edits that followed; so is a change while that first save waits for its answer,
+        // held and sent once the answer comes, so that its edits are not taken as saved with it.
         if self.begun()
-            && self.saved()
+            && (self.saved() || waiting)
             && self.stage() == Stage::Checklist
             && *self.answers() != before
         {
@@ -449,6 +452,8 @@ impl StepFlow for BackUp {
             | Own::MarksKept { .. }
             | Own::Released
             | Own::Rename(_)
+            | Own::OldDestroyed(_)
+            | Own::OldKept(_)
             | Own::NameField(_) => None,
             Own::SetAdd | Own::SetReplace(_) | Own::SetRotate | Own::SetMake => {
                 BackUp::c32_refusal(m, view, self.other_order())
@@ -608,6 +613,15 @@ impl BackUp {
                     }
                     _ => {}
                 }
+                FlowFx::<BackUp>::none()
+            }
+            // Back up's paper sections: a kept old part or share destroyed, or still kept.
+            Own::OldDestroyed(old) => {
+                self.old_destroyed(old, cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::OldKept(old) => {
+                self.old_still_kept(old);
                 FlowFx::<BackUp>::none()
             }
             Own::PastLock(past) => {
@@ -1060,8 +1074,10 @@ impl BackUp {
             });
         }
         sets::sync_placed(&mut answers, self.shape(), &xor, &slip39);
-        // The seed's checked parts were of the set before.
+        // The seed's checked parts were of the set before, and its old parts' answers too.
         self.marks_mut().parts.retain(|&(s, _)| s != seed);
+        self.old_answered_mut()
+            .retain(|o| !matches!(o, crate::Old::Part(s, _) if *s == seed));
         self.set_part_count(seed, new.parts.len());
         self.set_answers(answers, cx);
         FlowFx::<BackUp>::none()
