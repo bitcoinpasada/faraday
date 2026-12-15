@@ -77,7 +77,9 @@ fn another_slot_opened_over_rolls_asks_before_they_go() {
     run.rest();
     assert!(asking(&run), "Change on Key 1 asks first");
     assert!(
-        run.texts().iter().any(|t| t.contains(s.flow_cancel_key_title)),
+        run.texts()
+            .iter()
+            .any(|t| t.contains(s.flow_cancel_key_title)),
         "{:?}",
         run.texts()
     );
@@ -93,7 +95,10 @@ fn another_slot_opened_over_rolls_asks_before_they_go() {
     assert!(asking(&run), "it asks again");
     run.input(Input::Back);
     run.rest();
-    assert!(!asking(&run), "Back puts the question away as Keep going does");
+    assert!(
+        !asking(&run),
+        "Back puts the question away as Keep going does"
+    );
     card(&mut run);
     run.scroll_to(&roll);
     assert!(has(&run, &roll), "the rolls stay");

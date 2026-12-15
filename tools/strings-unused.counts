@@ -6,7 +6,7 @@ backups 2
 bip85 15
 boot_import 2
 codex32 113
-common 231
+common 230
 compact 64
 compare 0
 create 3
@@ -16,7 +16,7 @@ forms 24
 glance 129
 gpg 11
 invoice 3
-keygen 116
+keygen 115
 lightning 9
 medium 16
 own_randomness 2

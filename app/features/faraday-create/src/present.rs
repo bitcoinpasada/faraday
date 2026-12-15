@@ -784,7 +784,11 @@ impl ShowFlow for MakeWallet {
     /// "Discard this key?" over another slot opened while the making holds rolls, words or a
     /// passphrase (`docs/FLOWS.md`, Keys; `main`'s Discard sheet): Keep going leaves the making
     /// where it is, Discard wipes it and opens the slot pressed.
-    fn question(&self, _view: &View<'_>, show: &Show<'_>) -> Option<faraday_present::Question<Press>> {
+    fn question(
+        &self,
+        _view: &View<'_>,
+        show: &Show<'_>,
+    ) -> Option<faraday_present::Question<Press>> {
         self.asked?;
         let s = show.strings();
         Some(faraday_present::Question {

@@ -7,9 +7,9 @@ use faraday_kernel::{
 use faraday_key_making::Way;
 use faraday_present::vault_first::Taken;
 
+use crate::cards::Opening;
 use crate::draft::Source;
 use crate::kept::{COSIGNER, Offered};
-use crate::cards::Opening;
 use crate::kind::{NewKind, backup_form};
 use crate::msg::{Out, Own, Press};
 use crate::refusal::Refusal;

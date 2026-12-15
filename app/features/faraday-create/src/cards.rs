@@ -102,10 +102,7 @@ impl MakeWallet {
     /// (`main`'s `keygen_reopen_asks`). Discard then drops it and opens the slot.
     pub(crate) fn asks_over_making(&mut self, opening: Opening) -> bool {
         let asks = self.card.as_ref().is_some_and(|c| {
-            !c.adding
-                && c.slot != opening.slot()
-                && !c.making.locked()
-                && c.making.entered_any()
+            !c.adding && c.slot != opening.slot() && !c.making.locked() && c.making.entered_any()
         });
         if asks {
             self.asked = Some(opening);

@@ -39,7 +39,12 @@ fn the_heads_actions_stand_together_on_the_small_panel() {
         .iter()
         .filter(|h| contents(|c| matches!(c, Contents::Kind(_)))(&h.press))
         .count();
-    assert_eq!(kinds, 3, "every kind stands under the head: {:?}", run.texts());
+    assert_eq!(
+        kinds,
+        3,
+        "every kind stands under the head: {:?}",
+        run.texts()
+    );
     run.touch_where(contents(|c| matches!(c, Contents::MemoryAsk)));
     run.rest();
     assert!(run.rekey_up(), "Memory opens its dialog");
@@ -106,7 +111,9 @@ fn change_passphrase_stands_above_the_wide_keyboard() {
     let mut run = opened_at((1024, 600, 170), Some([7; 32]));
     run.touch_where(contents(|c| matches!(c, Contents::ChangePassphrase)));
     run.rest();
-    run.touch_where(contents(|c| *c == Contents::RekeyPass(PassPress::Box(Which::First))));
+    run.touch_where(contents(|c| {
+        *c == Contents::RekeyPass(PassPress::Box(Which::First))
+    }));
     run.rest();
     // The bar is under the dialog's scrim: its keyboard button stands again over the dialog.
     run.touch(&Press::App(AppPress::Keyboard));
