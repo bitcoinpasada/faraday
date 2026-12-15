@@ -984,9 +984,25 @@ product carries, so the app offers no control whose effect would be refused.
   link; it is not written once per shell. A write is atomic under P11 through one function. A
   failure leaves an adapter as a typed value (`faraday_files`' failure, `port::Failure`), never as
   words the app later parses, so rewording a string changes no failure. A predicate two readers
-  share (a screen's EDID, a USB class) is one function. **Open:** the device and desktop shells
-  carry two copies of some engines, their atomic writes, lock-poison handling, option sentinels
-  and sysfs readers differ, and some failures are recovered from their words.
+  share (a screen's EDID, a USB class) is one function. **Built:** `faraday-storage` is the
+  library the two shells link for what both run: `atomic` (the one atomic write: a staging file
+  of its own name made with `create_new`, written, synced and renamed over the name, zeroed and
+  removed when it fails; `write_new` for a name that must be new; `io_failure`, the port's
+  failure of an operating system error by its kind, never its words), `sync` (a lock taken after
+  a panic holding it, one function for every lock of a shell, so no shell refuses a poisoned lock
+  and no other takes it) and `sysfs` (the connected screen's EDID under `/sys/class/drm`, the
+  laptop's own panel first, as a lenient read and as the watch's strict one, and the figures of
+  `/proc/meminfo`). The carry, the Starter's settings, a print, a download, a folder stick's new
+  file, the start window, the dev reports and the dev timings' carry write through `atomic`; the
+  desktop's screen density and the stick's EDID read through `sysfs` by `faraday_paper::edid`'s
+  one rule. The stick's options are `Option`s where one can be left unsaid, as the window's are
+  (`StickOptions::depth`, `dpi`, `mount`, `pointer_speed`), and a density of 0 is refused.
+  **Open:** the shells' own files (the carry, settings, a print or a download) are not read back
+  after the write as P11 says; the scanner's locks, the disk process's and the grant's own record
+  write are their own copies and keep their own handling (the grant and the disk process link
+  nothing of the adapters); the three small maps of a camera's failure to the port's (the stick's
+  and the window's, one for Windows) are written once per shell, as `faraday-camera` has no edge
+  to the port.
 
 ## 11. Every effect of main and its home
 
