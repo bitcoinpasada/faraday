@@ -126,6 +126,8 @@ fn the_reviews_share_d_tab_is_bip93s_translation_worksheet() {
             .filter(|t| t.chars().count() == 1 && SYMBOLS.contains(t.as_str()))
             .count();
         assert!(glyphs >= 2, "A's and C's symbols drawn: {:?}", run.texts());
+        // On the small panel the sheet's head, with its tools, leaves the worksheet below the fold.
+        run.wheel_until(&sum, 40);
         let drawn = cells(&run, &sum);
         assert!(!drawn.is_empty(), "the sum row is drawn at {size:?}");
         // Boxes of the data and the checksum, where D's character is neither A's nor C's: a sum
@@ -390,24 +392,37 @@ fn eye_says(run: &mut Run, words: &str) -> bool {
 /// Owner: app
 #[test]
 fn the_eye_masks_the_sheets_and_asks_before_showing_them_again() {
-    // The bullets the sheet in view draws, once a worksheet cell is on screen: on the small panel
-    // the worksheet is below the strings, so the page is wheeled to it.
-    let bullets = |run: &mut Run| {
-        run.wheel_until(&worksheet_cell(), 40);
-        run.texts().iter().filter(|t| *t == "•").count()
+    // The characters the sheet in view draws, as (letters, bullets): on the small panel the page
+    // is wheeled down to the string first.
+    let drawn = |run: &mut Run| {
+        for _ in 0..40 {
+            let texts = run.texts();
+            if texts.iter().any(|t| t == "•" || (t.chars().count() == 1 && t.chars().all(char::is_alphabetic))) {
+                break;
+            }
+            let at = run.over_the_page(240, 320);
+            run.input(Input::Wheel { at, dx: 0, dy: 40 });
+            run.rest();
+        }
+        let texts = run.texts();
+        let bullets = texts.iter().filter(|t| *t == "•").count();
+        let letters = texts
+            .iter()
+            .filter(|t| t.chars().count() == 1 && t.chars().all(char::is_alphabetic))
+            .count();
+        (letters, bullets)
     };
     for size in SIZES {
         let mut run = typed_in(size);
         assert!(has(&run, &sheet(S::Eye)), "the eye at {size:?}");
         assert!(eye_says(&mut run, EN.tip_hide), "{size:?}");
-        assert_eq!(bullets(&mut run), 0, "the characters show before the eye");
+        let (letters, bullets) = drawn(&mut run);
+        assert!(letters > 0 && bullets == 0, "the characters show before the eye at {size:?}");
         bring(&mut run, &sheet(S::Eye));
         tap(&mut run, &sheet(S::Eye));
         assert!(eye_says(&mut run, EN.tip_show), "{size:?}");
-        assert!(
-            bullets(&mut run) > 0,
-            "the characters on the sheet in view are masked at {size:?}"
-        );
+        let (_, bullets) = drawn(&mut run);
+        assert!(bullets > 0, "the characters on the sheet in view are masked at {size:?}");
         bring(&mut run, &sheet(S::Eye));
         tap(&mut run, &sheet(S::Eye));
         assert!(

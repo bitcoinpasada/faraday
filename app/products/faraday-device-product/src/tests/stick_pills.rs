@@ -37,12 +37,13 @@ fn the_flow_on_screen_draws_a_pill_for_each_stick_it_uses() {
     }
 }
 
-/// The y of the topmost control standing in the rail's column, in pixels.
+/// The y of the topmost control standing at the window's left edge, in pixels: the rail's, or
+/// the sidebar's where the window is wide enough for one.
 fn rail_top(run: &Run) -> Option<i32> {
     run.runtime
         .hits()
         .iter()
-        .filter(|h| h.rect.x + h.rect.w / 2 < 60)
+        .filter(|h| h.rect.x < 40 && h.rect.w < 600)
         .map(|h| h.rect.y)
         .min()
 }

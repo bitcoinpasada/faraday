@@ -248,7 +248,7 @@ where
                 // Lock and Power off are the top app bar's power button's menu (F304).
                 foot: Vec::new(),
                 // With no camera listed, no button.
-                button: scan.map(|p| RailButton {
+                button: scan.clone().map(|p| RailButton {
                     icon: Icon::Scan,
                     label: Shown::plain(s.home_scan),
                     press: (d.press)(FramePress::Device(p)),
@@ -272,7 +272,7 @@ where
                 scan: ButtonModel::new(
                     Shown::plain(s.home_scan),
                     Style::Tonal,
-                    scan.map_or(Offered::No, |p| (d.offered)(FramePress::Device(p))),
+                    scan.clone().map_or(Offered::No, |p| (d.offered)(FramePress::Device(p))),
                 )
                 .icon(Icon::Scan),
                 // What holds the idle lock, a tag at the foot (a key kept nowhere while it is made).
@@ -308,6 +308,9 @@ where
             name => faraday_present::way_back(Shown::plain(name), press, show),
         }
     };
+    // A page that gives its own way back (a vault's GPG keys, a key's details) is below its
+    // destination's list, which alone floats Scan.
+    let below = owned.is_some();
     let back = owned.or_else(|| {
         if home || (top && !small) {
             return None;
@@ -371,7 +374,7 @@ where
         // Scan floats over the foot of a top page on the one-column layouts where no rail holds
         // it, as Home's does (`docs/LAYOUT.md` §15): the menu page template stands it.
         floating: scan
-            .filter(|_| matches!(window, Nav::Menu | Nav::Bar) && top && !home)
+            .filter(|_| matches!(window, Nav::Menu | Nav::Bar) && top && !home && !below)
             .filter(|_| {
                 matches!(
                     here,
