@@ -1095,7 +1095,7 @@ container (`flow.rs`, `flow/`) and `screens/menu_page.rs`, and the frame of `scr
 levels once it is carried (08 §4.4).
 
 - Built: the address, caution, code box, destination, guide block, kind rows, multi-select, pad, QR and word molecules (`kit/faraday-molecules/src/`), each a model and a `draw` over its box.
-- Built: the organisms `nav` (the navigation bar, the rail, the top app bar with its close button, Home's head with the mode pill, and the sidebar), `tooltip` (`Tips` and `TipModel`), and the content organism's address and caution blocks (`kit/faraday-organisms/src/`).
+- Built: the organisms `nav` (the navigation bar, the rail, the top app bar with its close button, Home's head with the mode pill, and the sidebar), `tooltip` (the drawing; its state, `Tips` and `TipModel`, is `faraday_atoms::tips`, which the runtime moves by the pointer, the keyboard and a finger and lends to the frame), and the content organism's address and caution blocks (`kit/faraday-organisms/src/`).
 
 - **Rule K13.** A sheet of `main`'s `screens/sheets.rs` (Lock, Power, Idle, Devices, Scan, QR, New
   input, Guide, secret out, wallet confirm) is a page of the feature that owns it, drawn on the
@@ -1339,7 +1339,7 @@ which would put a measure into the frame's state for no decision.
 
 Built (`nav.rs`, `menu.rs`, `screen.rs`): `TopBarModel::tools` and `more`, the ⋮ drawn by the bar, the count of tools that went in kept in the motion store under `nav::BAR_TOOLS` and read by the screen template, the menu organism's `draw_sheet`, and the open menu drawn as the lowest sheet (`screen::MENU`) with Close at its foot. `More` also carries `close_label`, what Close reads.
 
-**Open:** the eye of Make codex32 shares' sheets is not among the bar's tools in any product's model: it waits on the kernel's reveal part being drawn by that feature's pages; the tooltips (`tooltip::Tips`) are drawn by the template but no product feeds them from the pointer, the keyboard or a touch, so `FrameModel::tip` is `None` everywhere.
+**Open:** the eye of Make codex32 shares' sheets is a tool its sheet's template draws (`menu_page::draw_content_tools`), at the sheet's head, since the sheet covers the window and has no top app bar; it is not yet among a flow's bar tools, which waits on the worksheet standing on the flow container.
 
 ### 12.6 Behaviours many screens share, and their one owner
 

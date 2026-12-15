@@ -16,6 +16,7 @@ use crate::{Demo, DemoOptions, Press};
 mod backup_copy_gone;
 mod backup_flow_tile;
 mod banded_paint;
+mod mode_sheet;
 mod bar_menus;
 mod boot_landing;
 mod canvas_kept;

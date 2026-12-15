@@ -344,6 +344,10 @@ impl<R: Root> Runtime<R> {
             }
         }
         self.advance_motion(time.now_ms);
+        // A tooltip whose wait is over shows.
+        if self.frame.tips.tick(time.now_ms) {
+            self.frame.want();
+        }
         if self.notes.tick(time.now_ms) || self.frame.caret_turned(time.now_ms) {
             self.frame.want();
         } else if self.frame.pace() == Pace::Moving && !self.frame.wanted {

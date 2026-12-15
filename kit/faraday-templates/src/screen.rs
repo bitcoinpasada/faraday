@@ -11,6 +11,7 @@ pub use faraday_molecules::stick_pill::StickState;
 pub use pills::{PillsModel, PillsPlace, StripPill};
 pub use selftest::{SelftestFailed, draw_selftest_failed};
 
+use faraday_atoms::fab::FabModel;
 use faraday_atoms::button::ButtonModel;
 use faraday_atoms::hits::Shape;
 pub use faraday_atoms::ui::Refusal;
@@ -28,7 +29,7 @@ use faraday_organisms::snackbar::{self, OnShow, SnackbarModel, Tone};
 use faraday_organisms::tooltip::{self, TipModel};
 use faraday_tokens::dims::{
     APP_BAR_H, GAP_SMALL, GUIDE_STRIP_H, KEYBOARD_BUTTON, KEYBOARD_BUTTON_GLYPH,
-    KEYBOARD_BUTTON_TIP, KEYBOARD_BUTTON_Y, MARGIN_COMPACT, MENU_GAP, NAV_BAR_H, RAIL_W,
+    KEYBOARD_BUTTON_TIP, KEYBOARD_BUTTON_Y, MARGIN_COMPACT, MARGIN_WIDE, MENU_GAP, MODE_SHEET_WIDTH, NAV_BAR_H, RAIL_W,
     REFUSED_BAND_PAD, SEARCH_BAR_H, SEARCH_FIELD_MAX,
 };
 use faraday_tokens::palette::{Role, on_selected, selected_or};
@@ -254,6 +255,11 @@ pub struct FrameModel<'s, R> {
     pub keyboard: Option<Keyboard<'s, R>>,
     /// The stick pills, in a strip or in the top app bar.
     pub pills: Option<PillsModel<'s, R>>,
+    /// The button that floats over the page's foot on the one-column layouts, on the pages that
+    /// hold no floating button of their own (Check, Wallets, Files, Vaults and Tools; Home
+    /// declares its own): `docs/LAYOUT.md` §15. The template stands it and the page leaves its
+    /// last row room above it.
+    pub floating: Option<FabModel<'s, R>>,
     /// The tooltip on show (`Tips::model` over the anchors the last frame carried).
     pub tip: Option<TipModel<'s>>,
     /// The notices that stay, over the page and any sheet at the window's foot, the first lowest
@@ -309,6 +315,7 @@ impl<'s, R> FrameModel<'s, R> {
             keyboard: None,
             pills: None,
             tip: None,
+            floating: None,
             notices: Vec::new(),
             keyboard_button: None,
             head: None,
@@ -557,11 +564,6 @@ pub fn draw<'s, R: Pressed, O>(
     ui.set_refusal(refused);
     ui.clear(Role::Surface);
 
-    // The strip of pills across the top; everything else stands below it.
-    let strip = frame
-        .pills
-        .as_ref()
-        .map_or(0.0, |p| pills::strip_height(p, ui, w));
     // A held app has no frame of its own beside the page and above it.
     let held = frame.held.is_some();
     let side_w = match &frame.side {
@@ -571,6 +573,12 @@ pub fn draw<'s, R: Pressed, O>(
         Side::Sidebar(s) => s.w,
     };
     let area_w = w - side_w;
+    // The strip of pills across the top of the page's room, beside the rail or sidebar, which
+    // keeps its edge's line to the window's top; everything else of the page stands below it.
+    let strip = frame
+        .pills
+        .as_ref()
+        .map_or(0.0, |p| pills::strip_height(p, ui, area_w));
     // The keyboard rises on the small panel while a typed field is focused, and on the wide
     // window while the bar's keyboard button has it up (K20), of the kind
     // that field takes: the runtime lends what the last frame's focused field took, so the page
@@ -616,7 +624,13 @@ pub fn draw<'s, R: Pressed, O>(
     ui.oy += top - if ui.compact { 0.0 } else { lift };
     ui.anchor(page);
     ui.stand_guide(pane.is_some());
+    ui.set_floating_room(ui.compact && frame.floating.is_some());
     body(ui);
+    ui.set_floating_room(false);
+    // It is drawn last of the page, over what scrolled under it: its whole target is its own.
+    if let (true, Some(button)) = (ui.compact, &frame.floating) {
+        faraday_atoms::fab::draw(button, ui, (area_w - MARGIN_WIDE, page_h - MARGIN_WIDE));
+    }
     ui.stand_guide(false);
     // Guide's pane slides in from the area's right edge as the menu pane's edge moves left with
     // it (F352 point 3); closed, it leaves its slide to begin again.
@@ -676,12 +690,15 @@ pub fn draw<'s, R: Pressed, O>(
     if bar_h > 0.0 {
         nav::draw_bar(&frame.nav, ui, (h - strip - kb_foot - bar_h, w));
     }
+    // The rail's and the sidebar's edge runs the window's whole height, the strip beside it.
+    ui.oy = oy;
     match &frame.side {
         _ if held => {}
         Side::None => {}
-        Side::Rail(r) => nav::draw(r, ui, h - strip),
-        Side::Sidebar(s) => nav::draw_sidebar(s, ui, h - strip),
+        Side::Rail(r) => nav::draw(r, ui, h),
+        Side::Sidebar(s) => nav::draw_sidebar(s, ui, h),
     }
+    ui.oy = oy + strip;
 
     // The top app bar over the page, the search in it on the wide layout, the pills in it where
     // they stand there.
@@ -735,7 +752,9 @@ pub fn draw<'s, R: Pressed, O>(
         .as_ref()
         .filter(|p| matches!(p.place, PillsPlace::Strip))
     {
-        pills::draw(p, ui, w);
+        ui.ox = ox + side_w;
+        pills::draw(p, ui, area_w);
+        ui.ox = ox;
     }
 
     let first = ui.layer;
@@ -816,8 +835,10 @@ pub fn draw<'s, R: Pressed, O>(
         }
         snackbar::draw_timed(bar, ui, (side_w, area_w, foot), on);
     }
-    if let Some(tip) = &frame.tip {
-        tooltip::draw(tip, ui);
+    // The tooltip the frame names, else the one the runtime lends for what the pointer, the
+    // keyboard or a finger rests on.
+    if let Some(tip) = frame.tip.clone().or_else(|| ui.tip()) {
+        tooltip::draw(&tip, ui);
     }
 }
 
@@ -851,35 +872,44 @@ fn bar_menus<R: Pressed>(
             ));
         }
         lines.extend(more.last.iter().cloned());
-        bar_menu(ui, (w, h), (more, lines, Icon::Ellipsis), None);
+        bar_menu(ui, (w, h), (more, lines, Icon::Ellipsis), None, None);
     }
     if let Some(power) = bar.power.as_ref().filter(|m| m.open) {
         let lines = power.first.iter().chain(&power.last).cloned().collect();
         let place = ui.anchored(nav::POWER_BUTTON);
-        bar_menu(ui, (w, h), (power, lines, Icon::Power), Some(place));
+        bar_menu(ui, (w, h), (power, lines, Icon::Power), Some(place), None);
     }
     if let Some(start) = start.filter(|m| m.open) {
         let lines = start.first.iter().chain(&start.last).cloned().collect();
         let place = ui.anchored(nav::START_BUTTON);
         // A popup under the button at every window size, the compact ones too (HOME §6).
         let compact = std::mem::replace(&mut ui.compact, false);
-        bar_menu(ui, (w, h), (start, lines, Icon::Wallet), Some(place));
+        bar_menu(ui, (w, h), (start, lines, Icon::Wallet), Some(place), None);
         ui.compact = compact;
     }
     if let Some(mode) = mode.filter(|m| m.open) {
         let lines = mode.first.iter().chain(&mode.last).cloned().collect();
-        bar_menu(ui, (w, h), (mode, lines, Icon::Warning), None);
+        // A sheet centred at the Load sheet's width on a wide window (`docs/MODES.md` §3).
+        bar_menu(
+            ui,
+            (w, h),
+            (mode, lines, Icon::Warning),
+            None,
+            Some(MODE_SHEET_WIDTH),
+        );
     }
 }
 
 /// One of the bar's menus as the lowest sheet (04 K18): a sheet with its way out at its foot, or,
 /// where `popup` names the place of the button it came from (`None` there: no popup, `Some(None)`:
-/// its button was not drawn) and the window is not compact, Material's popup under that button.
+/// its button was not drawn) and the window is not compact, Material's popup under that button;
+/// `sheet_cap`, the widest the sheet stands where the window is not compact.
 fn bar_menu<R: Pressed>(
     ui: &mut Ui<'_, R>,
     (w, h): (f32, f32),
     (more, lines, icon): (&More<'_, R>, Vec<MenuLine<'_, R>>, Icon),
     popup: Option<Option<(i32, i32, i32, i32)>>,
+    sheet_cap: Option<f32>,
 ) {
     let popped = popup.is_some() && !ui.compact;
     let model = MenuModel {
@@ -910,7 +940,7 @@ fn bar_menu<R: Pressed>(
     if popped {
         menu::draw(&model, ui, (w, h));
     } else {
-        menu::draw_sheet(&model, ui, (w, h));
+        menu::draw_sheet_within(&model, ui, (w, h), sheet_cap);
     }
 }
 
@@ -1021,6 +1051,7 @@ mod tests {
             keyboard: None,
             pills: None,
             tip: None,
+            floating: None,
             notices: Vec::new(),
             keyboard_button: None,
             head: None,

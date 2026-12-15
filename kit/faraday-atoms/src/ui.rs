@@ -183,6 +183,11 @@ pub struct Ui<'f, A: Pressed> {
     /// runtime lends it, and the screen template raises the on-screen keyboard of that kind on
     /// the small panel while it holds.
     typing: Option<crate::field::KeyKind>,
+    /// The tooltip on show, which the runtime lends and the screen template draws over everything.
+    tip: Option<crate::tips::TipModel<'static>>,
+    /// The screen template stands a floating button over the page's foot: a menu page leaves its
+    /// last row room above it.
+    floating_room: bool,
     /// The last label a field drew: its top and the foot of the gap under it, units.
     pub(crate) label_at: Option<(f32, f32)>,
     /// Where this frame's floating action button stands, in the window's units (x, y, width,
@@ -326,6 +331,8 @@ impl<'f, A: Pressed> Ui<'f, A> {
             keyboard: None,
             keyboard_top: None,
             typing: None,
+            tip: None,
+            floating_room: false,
             label_at: None,
             primaries: 0,
             fab_at: None,
@@ -355,6 +362,27 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// What the field typing went to in the frame before takes. The runtime's only.
     pub fn set_typing(&mut self, typing: Option<crate::field::KeyKind>) {
         self.typing = typing;
+    }
+
+    /// The tooltip on show. The runtime's only.
+    pub fn set_tip(&mut self, tip: Option<crate::tips::TipModel<'static>>) {
+        self.tip = tip;
+    }
+
+    /// The screen template stands a floating button over the page's foot. The template's only.
+    pub fn set_floating_room(&mut self, room: bool) {
+        self.floating_room = room;
+    }
+
+    /// Whether a floating button stands over the page's foot: a menu page's, to leave its last
+    /// row room above it.
+    pub fn floating_room(&self) -> bool {
+        self.floating_room
+    }
+
+    /// The tooltip on show: the screen template's, to draw over everything else.
+    pub fn tip(&self) -> Option<crate::tips::TipModel<'static>> {
+        self.tip.clone()
     }
 
     /// What the field typing went to in the frame before takes, when one was focused: the
@@ -658,6 +686,8 @@ impl<'f, A: Pressed> Ui<'f, A> {
             keyboard: None,
             keyboard_top: self.keyboard_top,
             typing: None,
+            tip: None,
+            floating_room: false,
             label_at: None,
             primaries: 0,
             fab_at: None,

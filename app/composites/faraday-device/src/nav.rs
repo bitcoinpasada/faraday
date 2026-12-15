@@ -9,7 +9,7 @@ use faraday_organisms::nav::{
     BackLink, Badge, BarTool, Dest, ModePill, More, NavModel, RailButton, RailModel, Raise,
     SidebarModel, TopBarModel, WaysModel,
 };
-use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Pressed, Shown, Style};
+use faraday_organisms::{ButtonModel, FabModel, Icon, NameSuffix, Offered, Pressed, Shown, Style};
 use faraday_present::SearchPress;
 use faraday_templates::menu_page::FindModel;
 use faraday_templates::screen::{
@@ -368,6 +368,21 @@ where
         keyboard: None::<Keyboard<'s, R>>,
         pills: stick_pills(device, shown.device(), view, s),
         tip: None,
+        // Scan floats over the foot of a top page on the one-column layouts where no rail holds
+        // it, as Home's does (`docs/LAYOUT.md` §15): the menu page template stands it.
+        floating: scan
+            .filter(|_| matches!(window, Nav::Menu | Nav::Bar) && top && !home)
+            .filter(|_| {
+                matches!(
+                    here,
+                    Some(Place::Check | Place::Wallets | Place::Files | Place::Vaults | Place::Tools)
+                )
+            })
+            .map(|p| FabModel {
+                icon: Icon::Scan,
+                label: Shown::plain(s.compact_scan),
+                offered: Offered::Yes((d.press)(FramePress::Device(p))),
+            }),
         // What was plugged in at start, the keyboards held back, a stick in the way.
         notices: crate::notices(device, shown.device(), view, show, sheet_up)
             .into_iter()
@@ -783,16 +798,18 @@ fn mode_sheet<'s, R: Pressed, L>(
     let rows = (0..=4u8)
         .filter(|&i| view.mode.offered.has(i))
         .map(|i| {
-            let label = if i == 0 {
-                s.mode_demo_pill
+            let offered = (d.offered)(FramePress::Mode(i));
+            // Practice names the network it stands on, muted, as `main` shows it.
+            if i == 0 {
+                MenuLine::Valued(
+                    Shown::plain(s.mode_demo),
+                    Shown::plain(s.wallet_testnet),
+                    offered,
+                    i == in_use,
+                )
             } else {
-                mode_name(s, i)
-            };
-            MenuLine::Item(
-                Shown::plain(label),
-                (d.offered)(FramePress::Mode(i)),
-                i == in_use,
-            )
+                MenuLine::Item(Shown::plain(mode_name(s, i)), offered, i == in_use)
+            }
         })
         .collect();
     More {

@@ -42,6 +42,8 @@ mod backup_seed_files;
 mod backup_vault_save;
 mod backups_pair;
 mod bar_marks;
+mod bar_tips;
+mod floating_scan;
 mod bar_menus;
 mod boot_landing;
 mod codes;

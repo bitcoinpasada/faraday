@@ -36,3 +36,30 @@ fn the_flow_on_screen_draws_a_pill_for_each_stick_it_uses() {
         }
     }
 }
+
+/// The y of the topmost control standing in the rail's column, in pixels.
+fn rail_top(run: &Run) -> Option<i32> {
+    run.runtime
+        .hits()
+        .iter()
+        .filter(|h| h.rect.x + h.rect.w / 2 < 60)
+        .map(|h| h.rect.y)
+        .min()
+}
+
+/// Invariant: Beside the rail the strip of stick pills stands over the page and not over the rail, which keeps its place and its edge's line to the window's top: the rail's first control stands where it does on Home.
+/// Regression: The strip took the window's whole top and pushed the rail down under it, so its line stopped short of the top while a flow used sticks.
+/// Owner: app
+#[test]
+fn the_rail_keeps_its_place_under_the_strip_of_pills() {
+    for size in [(1024u16, 600u16, 170u16), (1920, 1080, 160)] {
+        let mut run = Run::start_at(size.0, size.1, size.2);
+        let home = rail_top(&run).expect("the rail is drawn");
+        press_the_tile(&mut run);
+        assert_eq!(
+            rail_top(&run),
+            Some(home),
+            "{size:?}: the rail stands where it did on Home"
+        );
+    }
+}
