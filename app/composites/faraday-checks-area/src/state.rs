@@ -50,6 +50,18 @@ impl State {
         }
     }
 
+    /// Whether `msg`, pressed with a stick in, begins what needs the stick out (the Seed card's
+    /// Type the words and Scan a SeedQR).
+    #[must_use]
+    pub fn waits_for_the_stick(&self, msg: &crate::Msg) -> bool {
+        match msg {
+            crate::Msg::SeedChecks(m) => {
+                faraday_seed_checks::waits_for_the_stick(&self.seed_checks, m)
+            }
+            _ => false,
+        }
+    }
+
     /// The backup menu as it stands.
     pub(crate) fn menu(&self) -> Menu {
         self.menu

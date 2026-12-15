@@ -212,7 +212,7 @@ fn the_name_is_typed_on_confirm_and_written_in_capitals() {
 }
 
 /// Invariant: A write's progress or its answer that comes when no write was asked changes nothing: the flow never shows Written, or Not written, for a write it did not ask.
-/// Regression: A late answer of an earlier write, or a progress fact, moves the flow to Written and tells the person a stick is ready that was never written.
+/// Regression: A late answer of an earlier write, or a progress fact, moves the flow to Written and tells the person a stick is ready that was never written. (main 698c7b8e0)
 /// Owner: app
 #[test]
 fn an_answer_with_no_write_asked_changes_nothing() {

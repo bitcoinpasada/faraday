@@ -185,6 +185,8 @@ macro_rules! words_starter {
     starter_card_pi: "Pi card",
     /// Make's Pi card, with no Pi image found.
     starter_card_pi_none: "No image found",
+    /// A card's line naming a version: `{}` the version.
+    starter_card_version: "Version {}",
     /// Home's card for Faraday Demo.
     starter_card_desktop: "Faraday Demo",
     /// Home's card for the firmware's Faraday stick entry.

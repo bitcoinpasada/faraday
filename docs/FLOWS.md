@@ -1,7 +1,7 @@
 # Flows
 
 **Kind:** Spec
-**Open:** F358's endings: Done still goes to where the flow was opened from or to what it made, and no flow called by another is told apart; F357's endings: no row is marked where a key, wallet, PSBT or file arriving lands (but Home's Scan's: a seed, a wallet description or a PSBT it reads lands on Home with its row marked Just scanned, F356), the stick is asked out by the Pull sheet only for New key, a wallet's making and BIP-85's Load (Unlock, Add a key, the scans and a read card's way over still dim or say a line), a refusal of work under way comes as a toast, and a key typed or scanned in from Tools (Add a key, Home's Scan) or made as codex32 shares (its own Made card) ends with no Make a wallet or Another, and the result card of a key made here shows no name (`main` called it "Key {n}"; next's key add gives it none); the one Your choices and the one question a step of F351 (the Keys card of Make a new wallet and the other cards below that stack choices already made, defaults and several questions are still as `main` draws them: `docs/FLOW-CONTAINER.md` §8.1 lists each flow's questions, one a step); main's text, not yet checked against next's features (except New key's result card, Check a multisig setup, the stick visit's settings row and Restore's vault question asked first, a description begun from Files, Home's scan or a move included): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** F358's endings: Done still goes to where the flow was opened from or to what it made, and no flow called by another is told apart; F357's endings: no row is marked where a key, wallet, PSBT or file arriving lands (but Home's Scan's: a seed, a wallet description or a PSBT it reads lands on Home with its row marked Just scanned, F356), the stick is asked out by the Pull sheet only for New key, a wallet's making, BIP-85's Load and Check a seed's Type the words and Scan a SeedQR (Unlock, Add a key, the scans and a read card's way over still dim or say a line), a refusal of work under way comes as a toast, and a key typed or scanned in from Tools (Add a key, Home's Scan) or made as codex32 shares (its own Made card) ends with no Make a wallet or Another, and the result card of a key made here shows no name (`main` called it "Key {n}"; next's key add gives it none); the one Your choices and the one question a step of F351 (the Keys card of Make a new wallet and the other cards below that stack choices already made, defaults and several questions are still as `main` draws them: `docs/FLOW-CONTAINER.md` §8.1 lists each flow's questions, one a step); main's text, not yet checked against next's features (except New key's result card, Check a multisig setup, the stick visit's settings row and Restore's vault question asked first, a description begun from Files, Home's scan or a move included): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every flow, where it starts, and where it leaves the person.
 
@@ -2407,12 +2407,9 @@ through that sheet. The sheet is skipped for a wallet whose every key is
 a key loaded here at its path, for a wallet of the person's own vault
 and for Load samples (`docs/WALLETS.md` §3.5); several held at once get
 one sheet each, "{i} of {n}", and Cancel drops only the wallet shown. Built, checked
-against next, but for what section 09 of `docs/spec/` lists open for it: the key marks and
-ticks of F286 and the line under them, "Yours · your single-key account", the `tr()` key path
-line, a repeated key's line, the first address's QR sheet, the "{name} added" note, Files'
-**Check this setup**, Practice's samples, and the sheet that asks for a stick to be pulled before
-Check a seed against it's words (decisions 8 and 9); the code paths under "What it is built from" are
-main's. Its screen is `docs/DESIGN.md` §5, A multisig setup.
+against next, but for what section 09 of `docs/spec/` lists open for it: Files' **Check this
+setup**; the code
+paths under "What it is built from" are main's. Its screen is `docs/DESIGN.md` §5, A multisig setup.
 
 | From | What opens it |
 |---|---|

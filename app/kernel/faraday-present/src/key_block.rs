@@ -15,6 +15,8 @@ use faraday_text::Text;
 pub enum KeyState {
     /// A key loaded here, at its path: the wallet's key is its own.
     Yours,
+    /// The same, at a single-key account's path (BIP 44, 49, 84, 86): "· your single-key account".
+    YoursSingle,
     /// The person ticked it as compared with its own device.
     Checked,
     /// Nothing vouches for it.
@@ -43,12 +45,23 @@ pub struct KeyEntry<A> {
 /// Every key's entry, then the count of those not checked (none while a red mark stands and no
 /// key is unchecked). A lookup.
 pub fn entries<'s, A: Clone>(s: &'static Strings, keys: Vec<KeyEntry<A>>) -> Vec<Block<'s, A>> {
+    entries_marked(s, keys, &[])
+}
+
+/// [`entries`] with the keys at the places of `this_seed` (counted from 0) marked "This seed"
+/// under their entry, in the good tone: the seed a check was given is that cosigner's key. A
+/// lookup.
+pub fn entries_marked<'s, A: Clone>(
+    s: &'static Strings,
+    keys: Vec<KeyEntry<A>>,
+    this_seed: &[usize],
+) -> Vec<Block<'s, A>> {
     let not_checked = keys
         .iter()
         .filter(|k| k.state == KeyState::Unchecked)
         .count();
     let mut blocks = Vec::new();
-    for k in keys {
+    for (place, k) in keys.into_iter().enumerate() {
         let mut head = Text::fill(s.mscheck_key, &[Text::num(k.number as u64).as_str()]);
         if let Some(fp) = k.fingerprint {
             head.push_str(" · ");
@@ -60,6 +73,7 @@ pub fn entries<'s, A: Clone>(s: &'static Strings, keys: Vec<KeyEntry<A>>) -> Vec
         }
         let state = match k.state {
             KeyState::Yours => Text::of(s.mscheck_yours),
+            KeyState::YoursSingle => Text::of(s.mscheck_yours_single),
             KeyState::Checked => Text::of(s.keycheck_checked),
             KeyState::Unchecked => Text::of(s.keycheck_unchecked),
             KeyState::Wrong => Text::fill(
@@ -84,7 +98,10 @@ pub fn entries<'s, A: Clone>(s: &'static Strings, keys: Vec<KeyEntry<A>>) -> Vec
             supporting: Shown::made(state),
             trailing: None,
             offered: tick.clone(),
-            chosen: matches!(k.state, KeyState::Checked | KeyState::Yours),
+            chosen: matches!(
+                k.state,
+                KeyState::Checked | KeyState::Yours | KeyState::YoursSingle
+            ),
             whole: false,
             chevron: false,
         }]));
@@ -96,6 +113,12 @@ pub fn entries<'s, A: Clone>(s: &'static Strings, keys: Vec<KeyEntry<A>>) -> Vec
             },
             tick,
         ));
+        if this_seed.contains(&place) {
+            blocks.push(Block::Good(CautionModel {
+                text: Shown::plain(s.mscheck_this_seed),
+                size: CautionSize::Body,
+            }));
+        }
     }
     match not_checked {
         0 => {}
@@ -115,10 +138,12 @@ pub fn block<'s, A: Clone>(s: &'static Strings, keys: Vec<KeyEntry<A>>) -> Vec<B
     if keys.len() < 2 {
         return Vec::new();
     }
-    if keys
-        .iter()
-        .all(|k| matches!(k.state, KeyState::Yours | KeyState::Checked))
-    {
+    if keys.iter().all(|k| {
+        matches!(
+            k.state,
+            KeyState::Yours | KeyState::YoursSingle | KeyState::Checked
+        )
+    }) {
         return vec![Block::Good(CautionModel {
             text: Shown::plain(s.keycheck_line_all),
             size: CautionSize::Body,

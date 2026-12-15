@@ -427,6 +427,17 @@ pub struct ConfirmLine<'a, P> {
     pub hold: P,
     /// What Cancel and closing the sheet send.
     pub cancel: P,
+    /// The keys the person may tick on the sheet (Check a multisig setup's, F286): which are
+    /// ticked, and the press that ticks the key at a place. None where the flow keeps no ticks.
+    pub ticks: Option<ConfirmTicks<'a, P>>,
+}
+
+/// What a flow's confirmation sheet needs to draw the keys with their ticks.
+pub struct ConfirmTicks<'a, P> {
+    /// One flag per key: whether the person ticked it.
+    pub ticked: &'a [bool],
+    /// The press that ticks the key at a place.
+    pub press: fn(usize) -> P,
 }
 
 /// The register sheet a flow declares (`main`'s `register::sheet`): what it says, worded by the
@@ -994,11 +1005,16 @@ where
         )));
     } else if let Some(line) = inner.confirm_line(view, show) {
         // The sheet is modal: the flow refuses every other press while it stands.
-        model = model.with_asking(Box::new(crate::confirm::dialog(
+        let ticks = line.ticks.map(|t| {
+            let press = t.press;
+            (t.ticked, move |i| own(press(i)))
+        });
+        model = model.with_asking(Box::new(crate::confirm::dialog_ticked(
             line.sheet,
             strings,
             own(line.hold),
             FlowPress::Own(line.cancel),
+            ticks,
         )));
     } else if let Some(line) = inner.register_line(view, show) {
         // The sheet is modal: the flow refuses every other press while it stands.

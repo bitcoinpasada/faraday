@@ -6,13 +6,15 @@ use faraday_paper::build::{Fit, compare};
 use faraday_port::Text;
 use faraday_port::event::Key;
 use faraday_port::system::{
-    CheckBootFile, Disk, FindImages, ListBootFiles, Mode, WriteOrder, WriteStick,
+    CheckBootFile, Disk, FindImages, ListBootFiles, Mode, ReadVersion, WriteOrder, WriteStick,
 };
 use faraday_text_field::{Msg as FieldMsg, Rules, State as Field};
 
 use crate::found::{self, Image};
 use crate::pick::{self, Making, NameRefused, Refused};
-use crate::state::{Boot, Chosen, Ended, NAME_CAP, Progress, Seen, Stage, Write};
+use crate::state::{
+    Boot, Chosen, DiskKey, Ended, NAME_CAP, Progress, Read, Seen, Stage, Unread, Versions, Write,
+};
 use crate::{MakeStick, Out, Own, Press};
 
 /// The flow's steps, in order (STARTER §3.2).
@@ -37,6 +39,14 @@ const STEPS: [Step; 5] = [
     Step::Writing,
     Step::Done,
 ];
+
+/// What a card of Make's page says: its line and whether what it needs is there.
+pub struct Card {
+    /// The state line: the stick attached or the Pi image found.
+    pub line: Text,
+    /// A stick is attached, or the Pi image is found.
+    pub ready: bool,
+}
 
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
@@ -68,6 +78,8 @@ pub enum Refusal {
     NoBootFile,
     /// The boot file taken is being checked.
     Checking,
+    /// Keep data is ticked on a stick whose version is being read: Continue waits for it.
+    Reading,
     /// The Name cannot be written.
     Name(NameRefused),
     /// The disk is no longer the one confirmed: removed, or changed.
@@ -128,6 +140,21 @@ impl MakeStick {
         }
     }
 
+    /// Keep data is ticked on a stick whose version is not read yet (Windows reads it through the
+    /// elevated copy): Continue waits for it.
+    pub(crate) fn keep_unread(&self) -> bool {
+        self.write == Write::Keep
+            && self
+                .chosen_disk()
+                .and_then(|d| d.faraday.as_ref())
+                .is_some_and(|f| !f.read)
+    }
+
+    /// Whether a write is under way: the window's close waits for it.
+    pub fn writing(&self) -> bool {
+        self.writing.is_some()
+    }
+
     /// Whether Clear the whole stick first is offered: a new stick, never keep data or a Pi card.
     pub(crate) fn clear_offered(&self) -> bool {
         self.making == Making::Stick && self.write == Write::Whole
@@ -162,6 +189,7 @@ impl MakeStick {
             }
         };
         match self.write {
+            Write::Keep if self.keep_unread() => return Some(Refusal::Reading),
             Write::Keep if self.keep_fit() == Some(Fit::Same) => return Some(Refusal::SameBuild),
             Write::Whole if boot_only => return Some(Refusal::BootOnly),
             Write::Keep | Write::Whole => {}
@@ -259,7 +287,14 @@ impl MakeStick {
         let again = self.disk.as_ref() == Some(&chosen);
         self.disk = Some(chosen);
         if !again {
-            self.write = if self.keep_offered() && self.keep_fit() != Some(Fit::Same) {
+            self.unread = Unread(None);
+            // Keep data is ticked first only on a stick whose version is known: an unread one
+            // asks for the read when the person ticks it.
+            let known = self
+                .chosen_disk()
+                .and_then(|d| d.faraday.as_ref())
+                .is_some_and(|f| f.read);
+            self.write = if self.keep_offered() && known && self.keep_fit() != Some(Fit::Same) {
                 Write::Keep
             } else {
                 Write::Whole
@@ -267,6 +302,79 @@ impl MakeStick {
             self.clear_first = false;
         }
         self.at = Step::What;
+    }
+
+    /// Keep data ticked on a stick whose version is not read: the version asked for, once while
+    /// the read is under way (STARTER §3.2 What to write?, §4.1).
+    fn read_version(&mut self) -> Fx {
+        if !self.keep_unread() || self.reading.is_some() {
+            return Fx::none();
+        }
+        let Some(disk) = self.chosen_disk() else {
+            return Fx::none();
+        };
+        let key = (disk.id.duplicate(), disk.serial.duplicate(), disk.size);
+        let source = {
+            let list = self.listed();
+            found::chosen(&list, self.image.as_deref()).map(Image::source)
+        };
+        self.reading = Some(key.0.duplicate());
+        self.unread = Unread(None);
+        let ask = ReadVersion {
+            disk: key.0.duplicate(),
+            serial: key.1.duplicate(),
+            size: key.2,
+            source,
+        };
+        Fx::none().ask(ask, key, |(disk, serial, size), v| {
+            FlowMsg::Own(Own::VersionRead(disk, serial, size, v.result))
+        })
+    }
+
+    /// A read of the stick `key` answered: its version kept, or why not; Keep data stays ticked
+    /// only on a stick whose version is read and allows it.
+    fn version_read(
+        &mut self,
+        key: DiskKey,
+        result: Result<Read, faraday_port::system::Reason>,
+    ) -> Fx {
+        if self.reading.as_ref() == Some(&key.0) {
+            self.reading = None;
+        }
+        // A read asked before the write, or arriving during it, saw the stick as it was before.
+        if self.writing.is_some() {
+            return Fx::none();
+        }
+        let attached = self
+            .seen
+            .disks
+            .iter()
+            .any(|d| (&d.id, &d.serial, d.size) == (&key.0, &key.1, key.2));
+        // An answer for a stick no longer attached is not kept: it may be rewritten elsewhere and
+        // plugged back.
+        if attached {
+            let answered_chosen = self
+                .disk
+                .as_ref()
+                .is_some_and(|c| (&c.id, &c.serial, c.size) == (&key.0, &key.1, key.2));
+            match result {
+                Ok(read) => {
+                    self.versions.0.retain(|(k, _)| *k != key);
+                    self.versions.0.push((key, read));
+                    self.versions.apply(&mut self.seen.disks);
+                }
+                Err(why) if answered_chosen => self.unread = Unread(Some(why)),
+                Err(_) => {}
+            }
+            if self.write == Write::Keep
+                && (self.keep_unread() || self.keep_fit() == Some(Fit::Same))
+            {
+                self.write = Write::Whole;
+            }
+        }
+        // The answer was another disk's: the chosen disk's own read was skipped while that one
+        // was under way, so it is asked now.
+        self.read_version()
     }
 
     /// One I signed lists the `.efi` files once; the release's needs nothing.
@@ -365,7 +473,7 @@ impl MakeStick {
                 if w == Write::Whole || self.keep_offered() {
                     self.write = w;
                 }
-                Fx::none()
+                self.read_version()
             }
             Press::Boot(b) => self.boot(b),
             Press::BootFile(path) => self.boot_file(path),
@@ -484,7 +592,8 @@ impl StepFlow for MakeStick {
     }
 
     fn start(_carried: &mut Carried, cx: &Ctx<'_>) -> (MakeStick, Fx) {
-        let mut flow = MakeStick::new(Making::Stick, Seen::of(&cx.view.facts.system));
+        let versions = Versions(Vec::new());
+        let mut flow = MakeStick::new(Making::Stick, Seen::of(&cx.view.facts.system, &versions));
         let fx = flow.find();
         (flow, fx)
     }
@@ -528,7 +637,9 @@ impl StepFlow for MakeStick {
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> Fx {
         match m {
             Own::Begin(making) => {
-                *self = MakeStick::new(making, Seen::of(&cx.view.facts.system));
+                let versions = std::mem::replace(&mut self.versions, Versions(Vec::new()));
+                *self = MakeStick::new(making, Seen::of(&cx.view.facts.system, &versions));
+                self.versions = versions;
                 self.find()
             }
             Own::Press(p) => self.press(p, cx),
@@ -568,11 +679,23 @@ impl StepFlow for MakeStick {
                 }
                 Fx::none()
             }
+            Own::VersionRead(disk, serial, size, result) => {
+                self.version_read((disk, serial, size), result)
+            }
+            Own::CloseAsked => {
+                self.closing = self.writing.is_some();
+                Fx::none()
+            }
             Own::Written(result) => {
                 // An answer with no write asked is not this flow's.
                 if self.writing.take().is_some() {
                     self.ended = Ended(Some(result));
                     self.at = Step::Done;
+                    // The window was asked to close during the write: it closes now, done or
+                    // failed.
+                    if self.closing {
+                        return Fx::none().out(Out::Quit);
+                    }
                 }
                 Fx::none()
             }
@@ -588,7 +711,7 @@ impl StepFlow for MakeStick {
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> Fx {
         match n {
             Notice::Facts(FactsChanged::System) => {
-                self.seen = Seen::of(&cx.view.facts.system);
+                self.seen = Seen::of(&cx.view.facts.system, &self.versions);
                 Fx::none().shown()
             }
             Notice::Left
@@ -612,6 +735,8 @@ impl StepFlow for MakeStick {
             Own::Images(_)
             | Own::BootFiles(..)
             | Own::BootChecked(..)
+            | Own::VersionRead(..)
+            | Own::CloseAsked
             | Own::Progress(..)
             | Own::Written(_) => Allow::ALWAYS,
         }
@@ -641,6 +766,8 @@ impl StepFlow for MakeStick {
             | Own::Images(_)
             | Own::BootFiles(..)
             | Own::BootChecked(..)
+            | Own::VersionRead(..)
+            | Own::CloseAsked
             | Own::Progress(..)
             | Own::Written(_) => None,
         }

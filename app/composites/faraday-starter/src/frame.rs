@@ -32,7 +32,7 @@ pub struct Fill {
 fn destinations() -> impl Iterator<Item = Page> {
     [
         Some(Page::Home),
-        built::MAKE.then_some(Page::Make(faraday_make_stick::Page::Make)),
+        built::MAKE.then_some(Page::MakeCards),
         Some(Page::Tools),
         Some(Page::Guide),
     ]
@@ -48,7 +48,7 @@ fn is_destination(page: Page) -> bool {
 /// The icon of a destination.
 fn icon(page: Page) -> Icon {
     match page {
-        Page::Make(_) => Icon::Drive,
+        Page::Make(_) | Page::MakeCards => Icon::Drive,
         Page::Tools => Icon::Qr,
         Page::Guide => Icon::Help,
         _ => Icon::House,
@@ -60,7 +60,7 @@ fn icon(page: Page) -> Icon {
 pub fn name(page: Page, s: &'static Strings) -> &'static str {
     match page {
         Page::Home => s.starter_home,
-        Page::Make(_) => s.starter_nav_make,
+        Page::Make(_) | Page::MakeCards => s.starter_nav_make,
         Page::Start => s.starter_item_start,
         Page::Tools => s.starter_nav_tools,
         Page::Templates(_) => s.starter_row_templates,
