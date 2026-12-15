@@ -52,13 +52,15 @@ fn at_the_checklist() -> Run {
 
 /// Back up begun from the wallet's card, past the board of the kept plan to its checklist.
 fn begin_back_up(run: &mut Run) {
-    let back_up = wallets(|w| matches!(
-        w,
-        faraday_wallets::Press::Act {
-            act: faraday_wallets::Act::BackUp,
-            ..
-        }
-    ));
+    let back_up = wallets(|w| {
+        matches!(
+            w,
+            faraday_wallets::Press::Act {
+                act: faraday_wallets::Act::BackUp,
+                ..
+            }
+        )
+    });
     run.wheel_until(&back_up, 40);
     run.touch_where(back_up);
     run.rest();
@@ -73,7 +75,11 @@ fn begin_back_up(run: &mut Run) {
 fn a_plan_with_seed_files_and_public_files_reaches_lock_and_write() {
     let mut run = at_the_checklist();
     let seeds = own(BackUp::Open(Item::SeedFiles));
-    assert!(has(&run, &seeds), "the seeds' files item: {:?}", run.texts());
+    assert!(
+        has(&run, &seeds),
+        "the seeds' files item: {:?}",
+        run.texts()
+    );
     assert!(
         drawn(&run, EN.item_title_not_made),
         "its row says Not made: {:?}",
@@ -177,9 +183,9 @@ fn the_card_past_the_flow(run: &mut Run) {
     let start = faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart);
     go_to(run, start, faraday_home::Place::Wallets);
     run.rest();
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Wallets(
-        faraday_wallets_area::Press::BackupFlow(FlowPress::Back),
-    ))));
+    run.touch(&Press::App(AppPress::Device(
+        faraday_device::Press::Wallets(faraday_wallets_area::Press::BackupFlow(FlowPress::Back)),
+    )));
     run.rest();
     go_to(run, start, faraday_home::Place::Wallets);
     run.rest();

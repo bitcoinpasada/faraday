@@ -130,12 +130,8 @@ impl BackUp {
         let compact = self.copy().compact();
         if info.language == Language::English
             && self.copy_forms(Of::Words(i)).seedqr
-            && let Some((code, count)) = keys.seedqr_matrix(
-                cx.compute,
-                place,
-                compact,
-                Reveal::OutboxFile(Part::SeedQr),
-            )
+            && let Some((code, count)) =
+                keys.seedqr_matrix(cx.compute, place, compact, Reveal::OutboxFile(Part::SeedQr))
         {
             let fps = fp_text(fp);
             let title = Text::fill(EN.secrets_seed, &[fps.as_str()]);
