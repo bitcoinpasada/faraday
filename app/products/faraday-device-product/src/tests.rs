@@ -82,6 +82,7 @@ mod escape_in_field;
 mod explore_keys;
 mod explore_wheel;
 mod fade_steps;
+mod files_check_setup;
 mod files_foot;
 mod files_in_faraday_rows;
 mod files_pane;
@@ -147,6 +148,7 @@ mod pane_shape;
 mod plain_fields;
 mod public_codes;
 mod public_files;
+mod pull_unlock;
 mod remove_keys;
 #[cfg(test)]
 mod restore_account;

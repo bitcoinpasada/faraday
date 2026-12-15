@@ -35,7 +35,7 @@ fn marks(view: &TestView) -> Vec<Mark> {
 }
 
 /// Invariant: The boot stick's pill is marked to flash while a stick is in the way of a session that holds what a lock would lose, and is plain once the stick is out or the session holds nothing.
-/// Regression: The pill never flashes though the step waits for the stick to go, or keeps flashing after it is pulled, or flashes with nothing held.
+/// Regression: The pill never flashes though the step waits for the stick to go, or keeps flashing after it is pulled, or flashes with nothing held (main 27112a8c5).
 /// Owner: app
 #[test]
 fn the_boot_pill_flashes_while_a_step_waits_for_the_stick_to_go() {

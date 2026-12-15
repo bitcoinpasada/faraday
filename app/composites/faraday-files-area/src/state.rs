@@ -136,6 +136,24 @@ impl State {
         }
     }
 
+    /// The vault file the last stick's pull unlocks (`main`'s `visit_unlocks`): the first that is
+    /// locked and was sealed for the visit, one waiting for the stick in the Outbox, or one the
+    /// last write wrote, with the name Files shows it under. The vault owner reads which are open.
+    #[must_use]
+    pub fn unlock_at_pull(&self, view: &faraday_kernel::View<'_>) -> Option<(FileId, Text)> {
+        use faraday_kernel::session::FileKind;
+        use faraday_kernel::vaults::FileIs;
+        let session = view.session;
+        let outbox = session.outbox().iter().map(|f| (true, f));
+        let inbox = session.inbox().iter().map(|f| (false, f));
+        outbox
+            .chain(inbox)
+            .filter(|(_, f)| f.kind == FileKind::Vault)
+            .filter(|(out, f)| *out || self.stick_visit.wrote(f.name.as_str()))
+            .find(|(_, f)| view.vaults.file_is(f.id) == FileIs::Locked)
+            .map(|(_, f)| (f.id, f.name.clone()))
+    }
+
     /// Whether one column shows On the stick under its tabs, else In Faraday.
     #[must_use]
     pub fn stick_tab(&self) -> bool {

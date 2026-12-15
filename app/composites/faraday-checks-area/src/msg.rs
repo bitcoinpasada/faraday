@@ -35,6 +35,15 @@ impl Msg {
             },
         ))
     }
+
+    /// A file of Files taken as the setup on Check a multisig setup's Setup card, as a press on
+    /// the file's row there does (Files' Check this setup, after [`Msg::begin`]).
+    #[must_use]
+    pub fn setup_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::SeedChecks(faraday_seed_checks::Msg::Own(
+            faraday_seed_checks::Press::SetupFile(id).into(),
+        ))
+    }
 }
 
 impl From<Press> for Msg {
