@@ -2,7 +2,7 @@
 
 use faraday_port::Text;
 use faraday_port::values::Orientation;
-use faraday_stick_adapter::{Calibration, StickOptions};
+use faraday_stick_adapter::{Calibration, Mount, StickOptions};
 
 /// Where the disk process's two pipes are, and where the carry waits between processes: fixed
 /// paths the startup script makes (06 §5.1).
@@ -34,11 +34,11 @@ pub fn read(args: impl IntoIterator<Item = String>) -> Result<Options, String> {
     let mut stick = StickOptions {
         fb: Text::of("/dev/fb0"),
         size: None,
-        depth: 0,
-        dpi: 0,
+        depth: None,
+        dpi: None,
         native: None,
-        mount: Text::of(""),
-        pointer_speed: 0,
+        mount: None,
+        pointer_speed: None,
         touch_grid: None,
         touch_name: None,
         calibration: Calibration::default(),
@@ -66,11 +66,16 @@ pub fn read(args: impl IntoIterator<Item = String>) -> Result<Options, String> {
             }
             "--depth" => {
                 stick.depth = match value()?.parse() {
-                    Ok(bits @ (16 | 24 | 32)) => bits,
+                    Ok(bits @ (16 | 24 | 32)) => Some(bits),
                     _ => return Err(String::from("--depth wants 16, 24 or 32")),
                 };
             }
-            "--dpi" => stick.dpi = value()?.parse().map_err(|_| "bad dpi")?,
+            "--dpi" => {
+                stick.dpi = match value()?.parse() {
+                    Ok(dpi) if dpi > 0 => Some(dpi),
+                    _ => return Err(String::from("--dpi wants a number of dots per inch")),
+                };
+            }
             "--native" => {
                 stick.native = match value()?.as_str() {
                     "portrait" => Some(Orientation::Portrait),
@@ -79,11 +84,11 @@ pub fn read(args: impl IntoIterator<Item = String>) -> Result<Options, String> {
                 };
             }
             "--mount" => {
-                let v = value()?;
-                if v != "90" && v != "270" {
-                    return Err(String::from("--mount wants 90 or 270"));
-                }
-                stick.mount = Text::of(&v);
+                stick.mount = match value()?.as_str() {
+                    "90" => Some(Mount::R90),
+                    "270" => Some(Mount::R270),
+                    _ => return Err(String::from("--mount wants 90 or 270")),
+                };
             }
             "--pointer-speed" => {
                 let speed: f32 = value()?.parse().map_err(|_| "bad pointer speed")?;
@@ -91,7 +96,7 @@ pub fn read(args: impl IntoIterator<Item = String>) -> Result<Options, String> {
                     return Err(String::from("--pointer-speed wants a positive number"));
                 }
                 // Tenths of a device pixel per unit of motion (09 §6).
-                stick.pointer_speed = (speed * 10.0).round().clamp(1.0, 255.0) as u8;
+                stick.pointer_speed = Some((speed * 10.0).round().clamp(1.0, 255.0) as u8);
             }
             "--touch-grid" => {
                 let v = value()?;
@@ -179,5 +184,31 @@ mod tests {
                 .stick
                 .boot_report
         );
+    }
+
+    /// Invariant: an option left unsaid reaches the adapter as no value, a value given reaches it as said, and a zero density is refused rather than read as unsaid.
+    /// Regression: `--dpi 0`, the unsaid colour depth, the unsaid pointer speed and an empty mount stood for "unsaid" in the adapter's options, so a density of 0 on the command line was taken for none.
+    /// Owner: root
+    #[test]
+    fn an_unsaid_option_is_no_value_and_a_zero_density_is_refused() {
+        let none = read_flags("").expect("parses").stick;
+        assert!(none.depth.is_none() && none.dpi.is_none());
+        assert!(none.mount.is_none() && none.pointer_speed.is_none());
+        let said = read_flags("--depth 24 --dpi 286 --mount 270 --pointer-speed 1.5")
+            .expect("parses")
+            .stick;
+        assert_eq!(said.depth, Some(24));
+        assert_eq!(said.dpi, Some(286));
+        assert_eq!(said.mount, Some(Mount::R270));
+        assert_eq!(said.pointer_speed, Some(15));
+        for bad in [
+            "--dpi 0",
+            "--dpi x",
+            "--mount 0",
+            "--mount 180",
+            "--depth 0",
+        ] {
+            assert!(read_flags(bad).is_err(), "{bad}");
+        }
     }
 }

@@ -1075,12 +1075,12 @@ of the app's.
 
 | Crate | Metadata | Holds | Normal edges | Dev edges | From `main` |
 |---|---|---|---|---|---|
-| `faraday-storage` | | `Ask::Storage`, `Keep`, `Forget`, `Memory`, `Host`, `Print`; the disk-process client (02 §8) | port, files, crypto, qr, strings, text | codec, vault, leak-scan | `faraday-storage`, ~~core~~ |
+| `faraday-storage` | | `Ask::Storage`, `Keep`, `Forget`, `Memory`, `Host`, `Print`; the disk-process client (02 §8); what both shells run once, in `atomic`, `sync` and `sysfs` (02 P30) | port, files, crypto, qr, strings, text | codec, vault, leak-scan | `faraday-storage`, ~~core~~ |
 | `faraday-disk` | `process` | the disk process | boot, crypto, fat, files, strings, text | none | as it is, but its freed-memory test `tests/leak.rs`, not carried (07 §6.1, F336) |
 | `faraday-grant` | `process` | the grant helper | boot | none | as it is |
 | `faraday-stick-adapter` | | framebuffer, evdev and touch, held-back input, the arrow, turns, sticks attached, the clean marker, the read-only root, the dev reports, the camera's lens and its capture thread (`ReadMode::Reduced`) | port, storage, camera, v4l2, scanner, crypto, boot, paper, text, tokens | leak-scan | `shells/stick/src/` but `main.rs`'s loop |
 | `faraday-desktop-adapter` | `online` | sticks as folders (the folder `Place` from `faraday-files`), `ToggleStick`, Downloads, opening, the print folder, the camera list | port, storage, files, fat, crypto, strings, text | codec (the folder `Place`'s moved test builds a vault file's head) | `shells/demo`'s adapter part, `faraday-storage`'s `Dirs` |
-| `faraday-window` | `online` | the window, mouse, touch, keys, clipboard, `MovesWindow`, OS randomness, the lens (`ReadMode::Full`) | port, text, camera, scanner, tokens, v4l2 (Linux), mediafoundation (Windows) | none | `shells/window`, ~~core~~, ~~host~~ |
+| `faraday-window` | `online` | the window, mouse, touch, keys, clipboard, `MovesWindow`, OS randomness, the lens (`ReadMode::Full`) | port, text, camera, scanner, tokens, paper, storage (its locks and the screen's EDID), v4l2 (Linux), mediafoundation (Windows) | none | `shells/window`, ~~core~~, ~~host~~ |
 | `faraday-os-adapter` | `online` | `SystemAsk`, `SystemFact`, `settings.txt`, the colour scheme, writing a stick (02 §4.10) | port, boot, crypto, fat, payload, sb, text, windows-sys (Windows); build: payload | sb | `shells/starter/src/` but `main.rs` |
 | `faraday-camera` | | frames, NV12, scaling, the list | none | none | `shells/camera` |
 | `faraday-v4l2` | | V4L2 capture, and the two ioctls the stick adapter calls (`wait_vblank`, `grab_input`) | camera | none | `shells/v4l2` |
@@ -1128,9 +1128,11 @@ loaded.
 
 ```rust
 // faraday-stick-adapter
-pub struct StickOptions { pub fb: Text, pub size: Option<(u16, u16)>, pub depth: u8, pub dpi: u16,
+pub struct StickOptions { pub fb: Text, pub size: Option<(u16, u16)>,
+    pub depth: Option<u8>, pub dpi: Option<u16>,   // None: the framebuffer's, worked out from the screen
     pub native: Option<Orientation>,          // None: detect
-    pub mount: Text, pub pointer_speed: u8,
+    pub mount: Option<Mount>,                 // None: the default; Mount::{R90, R270}
+    pub pointer_speed: Option<u8>,            // None: 10
     pub touch_grid: Option<(u16, u16)>,       // None: the default grid
     pub touch_name: Option<Text>,
     pub calibration: Calibration,             // { swap, invert_x, invert_y }
