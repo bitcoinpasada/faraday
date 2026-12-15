@@ -721,24 +721,23 @@ impl Spend {
     fn key_blocks<'s>(&self, s: &'static Strings, view: &View<'_>, w: &Work) -> Vec<Block<'s, P>> {
         let wallet = w.spend.wallet_id.and_then(|id| view.session.wallet(id));
         let ticked = |i: usize| wallet.is_some_and(|wl| wl.ticked(i));
-        let keys = w
-            .key_rows
-            .iter()
-            .enumerate()
-            .map(|(i, k)| {
-                let tick = match wallet {
-                    Some(_) => {
-                        self.offered(view, Press::ReviewTick(u8::try_from(i).unwrap_or(u8::MAX)))
+        let keys =
+            w.key_rows
+                .iter()
+                .enumerate()
+                .map(|(i, k)| {
+                    let tick = match wallet {
+                        Some(_) => self
+                            .offered(view, Press::ReviewTick(u8::try_from(i).unwrap_or(u8::MAX))),
+                        None => Offered::No,
+                    };
+                    let mut e = entry(k, tick);
+                    if e.state == KeyState::Unchecked && ticked(i) {
+                        e.state = KeyState::Checked;
                     }
-                    None => Offered::No,
-                };
-                let mut e = entry(k, tick);
-                if e.state == KeyState::Unchecked && ticked(i) {
-                    e.state = KeyState::Checked;
-                }
-                e
-            })
-            .collect();
+                    e
+                })
+                .collect();
         faraday_present::key_block::block(s, keys)
     }
 

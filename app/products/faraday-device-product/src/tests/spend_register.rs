@@ -14,7 +14,8 @@ use super::*;
 /// The small panel with a PSBT of the 2-of-3 over `ORDINARY`'s key and two other keys in the
 /// Inbox, `ORDINARY` typed in on Add key, and the file's Sign offer touched on Files: Spend open.
 fn spend_of_the_shared_wallet() -> Run {
-    let psbt = faraday_testkit::registrable_with(ORDINARY).expect("a PSBT with its cosigners' keys");
+    let psbt =
+        faraday_testkit::registrable_with(ORDINARY).expect("a PSBT with its cosigners' keys");
     let run = with_inbox_bytes((480, 640, 286), &[("shared-unsigned.psbt", psbt)]);
     let mut run = key_typed_on(run, ORDINARY);
     run.watch_text();
@@ -204,19 +205,25 @@ fn a_key_ticked_on_review_is_the_wallets_tick_and_a_second_touch_unticks_it() {
         )
     };
     assert!(
-        !scrolled_through(&mut run).iter().any(|t| t == EN.keycheck_checked),
+        !scrolled_through(&mut run)
+            .iter()
+            .any(|t| t == EN.keycheck_checked),
         "no key is ticked yet"
     );
     run.bring_where(tick);
     run.rest();
     assert!(
-        scrolled_through(&mut run).iter().any(|t| t == EN.keycheck_checked),
+        scrolled_through(&mut run)
+            .iter()
+            .any(|t| t == EN.keycheck_checked),
         "the key touched on Review reads Checked by you"
     );
     run.bring_where(tick);
     run.rest();
     assert!(
-        !scrolled_through(&mut run).iter().any(|t| t == EN.keycheck_checked),
+        !scrolled_through(&mut run)
+            .iter()
+            .any(|t| t == EN.keycheck_checked),
         "a second touch unticks it"
     );
 }

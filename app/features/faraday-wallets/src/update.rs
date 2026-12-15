@@ -265,7 +265,9 @@ fn ticks_said(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         let Some(w) = cx.view.session.wallet(wallet) else {
             continue;
         };
-        if (0..ticks.len().max(w.ticks.len())).all(|i| w.ticked(i) == ticks.get(i).copied().unwrap_or(false)) {
+        if (0..ticks.len().max(w.ticks.len()))
+            .all(|i| w.ticked(i) == ticks.get(i).copied().unwrap_or(false))
+        {
             continue;
         }
         let set = session::TickKeys {

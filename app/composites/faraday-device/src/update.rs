@@ -925,9 +925,10 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
             ticks,
         })),
         // Spend's Review: a key's tick is the wallet's, toggled as its card toggles it.
-        S::TickKey { wallet, key } => {
-            Route::To(Msg::Wallets(faraday_wallets_area::Msg::TickKey { wallet, key }))
-        }
+        S::TickKey { wallet, key } => Route::To(Msg::Wallets(faraday_wallets_area::Msg::TickKey {
+            wallet,
+            key,
+        })),
     }
 }
 
