@@ -146,6 +146,7 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 };
             }
             Msg::StepRoom(free) => return rekey::room(state, free, cx),
+            Msg::MemoryFree(free) => rekey::free(state, free),
             Msg::Rekeyed(id, done) => rekey::answered(state, id, done),
             Msg::Edited(id, done) => {
                 let fx = match copy::answered(state, id, &done, cx) {
@@ -510,12 +511,14 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::ExportGo => return export::go(state, cx),
         Press::ExportCancel => export::cancel(state),
         Press::ChangePassphrase => rekey::ask_passphrase(state, cx),
-        Press::MemoryAsk => rekey::ask_memory(state, cx),
+        Press::MemoryAsk => return rekey::ask_memory(state, cx),
         Press::RekeyPass(p) => rekey::pass(state, p, cx),
         Press::RekeyKey(t) => return rekey::typed(state, t.key, cx),
         Press::RekeySave => return rekey::save(state, cx),
         Press::RekeyCancel => state.rekey.close(),
         Press::MemoryStep(k) => return rekey::step(state, k),
+        Press::MemoryHere => rekey::tick(state, None),
+        Press::MemoryMachine(k) => rekey::tick(state, Some(k)),
         // The typed passphrase of the export is the prompt's; any other is a load's.
         Press::Pass(p) if state.export_shown() => export::pass(state, p, cx),
         Press::Add

@@ -40,6 +40,9 @@ impl SheetModel<'_> {
             SheetModel::Unlock(dialog) => ui.within(Press::Unlock, |ui| {
                 faraday_organisms::sheet::dialog(dialog, ui, (0.0, w, h));
             }),
+            SheetModel::List(dialog) => ui.within(Press::List, |ui| {
+                faraday_organisms::sheet::dialog(dialog, ui, (0.0, w, h));
+            }),
         }
     }
 }

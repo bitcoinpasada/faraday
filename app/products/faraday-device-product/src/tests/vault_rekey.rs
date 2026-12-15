@@ -13,7 +13,7 @@ use super::{Contents, Run, contents, open_the_vault, with_a_vault_given};
 use crate::{AppPress, Press};
 
 /// The page of an open vault.
-fn contents_page() -> (&'static str, u32) {
+pub(super) fn contents_page() -> (&'static str, u32) {
     let a = faraday_vaults::ANCHORS[2];
     (a.scope, a.n)
 }
@@ -37,10 +37,15 @@ fn unlock() -> impl Fn(&Press) -> bool {
 
 /// The test vault opened from the vault list by drawn presses, its Load sheet declined; the
 /// session's randomness given where `random` is some.
-fn opened(random: Option<[u8; 32]>) -> Run {
+pub(super) fn opened(random: Option<[u8; 32]>) -> Run {
+    opened_at((480, 640, 286), random)
+}
+
+/// [`opened`] on a window of `size`.
+pub(super) fn opened_at(size: (u16, u16, u16), random: Option<[u8; 32]>) -> Run {
     let mut run = with_a_vault_given(
         faraday_testkit::test_vault().unwrap_or_default(),
-        (480, 640, 286),
+        size,
         random,
     );
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
@@ -57,7 +62,7 @@ fn opened(random: Option<[u8; 32]>) -> Run {
 
 /// The first words of a line before its first blank, short enough to stand on the first line
 /// the line wraps to.
-fn lead(template: &'static str) -> &'static str {
+pub(super) fn lead(template: &'static str) -> &'static str {
     let words = template
         .split("{}")
         .find(|w| !w.trim().is_empty())
@@ -67,7 +72,7 @@ fn lead(template: &'static str) -> &'static str {
 }
 
 impl Run {
-    fn shows_text(&self, line: &str) -> bool {
+    pub(super) fn shows_text(&self, line: &str) -> bool {
         self.texts().iter().any(|t| t.contains(line))
     }
 
@@ -79,7 +84,7 @@ impl Run {
         self.typed(text);
     }
 
-    fn rekey_up(&self) -> bool {
+    pub(super) fn rekey_up(&self) -> bool {
         self.draws_where(contents(|c| matches!(c, Contents::RekeyCancel)))
     }
 }

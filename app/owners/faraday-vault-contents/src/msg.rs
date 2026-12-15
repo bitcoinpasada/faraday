@@ -110,6 +110,8 @@ pub enum Msg {
     ExportChecked(u32, Box<faraday_keys::job::Stretched>),
     /// What this computer has free, MiB, when it says: asked for the Memory step pressed.
     StepRoom(Option<u32>),
+    /// What this computer has free, MiB, when it says: asked as Memory opens.
+    MemoryFree(Option<u32>),
     /// What came of the memory step of this vault the page handed up (`Out::Rekey`): sent by the
     /// vault composite, which made it.
     Rekeyed(VaultId, crate::rekey::Rekeyed),
@@ -355,4 +357,8 @@ pub enum Press {
     RekeyCancel,
     /// Memory: the file's step at this place, for the next seal.
     MemoryStep(usize),
+    /// Memory: this computer's row, ticked or unticked.
+    MemoryHere,
+    /// Memory: machine `k`'s row, ticked or unticked.
+    MemoryMachine(usize),
 }

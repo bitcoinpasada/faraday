@@ -8,9 +8,10 @@
 //! passphrase (F301). Where the seal cannot be made, the vault stays open with the change counted
 //! and the next seal writes it; the file it was opened from is not touched either way.
 //!
-//! Memory lists the file's five steps with the next seal's marked; a step pressed is asked of what
-//! this computer has free first and refused where Unlock would refuse it, else it is the next
-//! seal's. Escape, Back and a press beside close either dialog as Cancel does, dropping what was
+//! Memory lists the file's five steps with the next seal's marked, each said to fit or be too
+//! large for the weakest of the machines ticked under them (`faraday_present::vault_machines`, this
+//! computer alone at each opening); a step pressed is asked of what this computer has free first
+//! and refused where Unlock would refuse it, whatever is ticked, else it is the next seal's. Escape, Back and a press beside close either dialog as Cancel does, dropping what was
 //! typed.
 
 use faraday_kernel::feature::UnlockWhy;
@@ -19,6 +20,7 @@ use faraday_keys::vault::VaultId;
 use faraday_pass_field::{Kind, State as PassField};
 use faraday_port::ask::Memory as AskMemory;
 use faraday_port::event::Key;
+use faraday_present::vault_machines::Ticks;
 use faraday_text::secret::SecretText;
 
 use crate::{Msg, Out, State};
@@ -27,8 +29,21 @@ use crate::{Msg, Out, State};
 pub(crate) enum Dialog {
     /// Change passphrase: the new passphrase, typed twice.
     Pass(PassField),
-    /// Memory: the step pressed, while what this computer has free is asked for it.
-    Memory(Option<u32>),
+    /// Memory: what it weighs the steps against.
+    Memory(Weighed),
+}
+
+/// What Memory weighs the file's steps against: what this computer has free, asked when the
+/// dialog opens and again at each step pressed, and the machines ticked, this computer alone at
+/// each opening (`main`'s `memory_ticks_reset`). Nothing in it is secret.
+#[derive(Default)]
+pub(crate) struct Weighed {
+    /// The step pressed, KiB, while what this computer has free is asked for it.
+    pub(crate) asked: Option<u32>,
+    /// What this computer has free, MiB, once it has said.
+    pub(crate) free: Option<u32>,
+    /// The machines the vault is weighed for.
+    pub(crate) ticks: Ticks,
 }
 
 /// Why Change passphrase's Save is refused, before it is taken (its words are the refused
@@ -179,16 +194,46 @@ pub(crate) fn ask_passphrase(state: &mut State, cx: &Ctx<'_>) {
     });
 }
 
-/// Memory: its dialog.
-pub(crate) fn ask_memory(state: &mut State, cx: &Ctx<'_>) {
+/// Memory: its dialog, this computer alone ticked, and what this computer has free asked for
+/// the line of what it gives a vault.
+pub(crate) fn ask_memory(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(id) = may(state, cx) else {
-        return;
+        return Effects::none();
     };
     state.rekey.close();
     state.rekey.up = Some(Up {
         vault: id,
-        dialog: Dialog::Memory(None),
+        dialog: Dialog::Memory(Weighed::default()),
     });
+    Effects::none().ask(AskMemory, false, |_, free| Msg::MemoryFree(free))
+}
+
+/// Memory's dialog, where it is up.
+fn weighed_mut(state: &mut State) -> Option<&mut Weighed> {
+    match state.rekey.up.as_mut() {
+        Some(Up {
+            dialog: Dialog::Memory(w),
+            ..
+        }) => Some(w),
+        _ => None,
+    }
+}
+
+/// What this computer has free, for Memory's line of it.
+pub(crate) fn free(state: &mut State, free: Option<u32>) {
+    if let Some(w) = weighed_mut(state) {
+        w.free = free;
+    }
+}
+
+/// A machine's row of Memory pressed, this computer's where `k` is `None`: ticked or unticked.
+pub(crate) fn tick(state: &mut State, k: Option<usize>) {
+    if let Some(w) = weighed_mut(state) {
+        match k {
+            None => w.ticks.toggle_here(),
+            Some(k) => w.ticks.toggle(k),
+        }
+    }
 }
 
 /// A press on a box or the eye of Change passphrase.
@@ -270,12 +315,9 @@ pub(crate) fn step(state: &mut State, k: usize) -> Effects<Msg, Out> {
     let Some(&kib) = faraday_vault::file::STEPS_KIB.get(k) else {
         return Effects::none();
     };
-    match state.rekey.up.as_mut() {
-        Some(Up {
-            dialog: Dialog::Memory(asked @ None),
-            ..
-        }) => {
-            *asked = Some(kib);
+    match weighed_mut(state) {
+        Some(w) if w.asked.is_none() => {
+            w.asked = Some(kib);
             state.rekey.said = None;
             Effects::none().ask(AskMemory, false, |_, free| Msg::StepRoom(free))
         }
@@ -289,8 +331,11 @@ pub(crate) fn room(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> Effect
     let Some((id, kib)) = (match state.rekey.up.as_mut() {
         Some(Up {
             vault,
-            dialog: Dialog::Memory(asked),
-        }) => asked.take().map(|k| (*vault, k)),
+            dialog: Dialog::Memory(w),
+        }) => {
+            w.free = free;
+            w.asked.take().map(|k| (*vault, k))
+        }
         _ => None,
     }) else {
         return Effects::none();
