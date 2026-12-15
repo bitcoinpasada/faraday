@@ -269,6 +269,13 @@ pub fn registrable(kit: &TestWallet) -> Result<Vec<u8>, KitError> {
     Ok(psbts::registrable_psbt(kit)?.to_bytes())
 }
 
+/// A spend of the Mainnet 2-of-3 multisig over the key of `words` and test seeds 2 and 3, with
+/// every cosigner's key and origin in the PSBT's global map: the PSBT whose wallet it offers to
+/// register, for a key no standard or sample publishes, as PSBT bytes.
+pub fn registrable_with(words: &str) -> Result<Vec<u8>, KitError> {
+    Ok(psbts::registrable_with(words)?.to_bytes())
+}
+
 /// The Savings spend: the unsigned and the cosigned PSBT bytes.
 pub fn spend() -> Result<(Vec<u8>, Vec<u8>), KitError> {
     let kits = kits();

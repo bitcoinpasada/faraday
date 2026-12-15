@@ -45,6 +45,14 @@ pub enum Msg {
         /// One tick per key of `from`.
         ticks: Vec<bool>,
     },
+    /// Spend's Review ticked or unticked key `key` of wallet `wallet`: the Wallets feature toggles
+    /// it as a press on the wallet's card does (`Press::Tick`).
+    TickKey {
+        /// The wallet the key is of.
+        wallet: faraday_kernel::WalletId,
+        /// The key's place among the wallet's keys.
+        key: u8,
+    },
     /// A change to the notes a wallet's plan keeps, from the chart, to be written by the vault
     /// owner.
     Notes(faraday_kernel::WalletId, faraday_wallets::NoteChange),

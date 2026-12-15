@@ -349,7 +349,8 @@ def drawn_holds(root, src):
     A hold is a `Block::Hold(HoldModel { … })` whose `offered` names its press. Where the
     press is passed in, the function or closure that makes the block is one of `helpers`
     (`file` and `name`): its calls give the presses, in its own file or, with `anywhere`,
-    in every crate under `blocks`. A hold block that names no press, in a file no helper
+    in every crate under `blocks`. A helper with `open = "{"` is a struct a flow declares
+    (its literals give the press), and `after` names the field the press is read from. A hold block that names no press, in a file no helper
     is in, is an error the caller reports. Test files are not read."""
     files = []
     for f in sorted((root / src["blocks"]).rglob("*.rs")):
@@ -372,9 +373,15 @@ def drawn_holds(root, src):
         for h in helpers:
             if not (h.get("anywhere") or rel == h["file"]):
                 continue
-            for m in re.finditer(r"(?<![\w.])(?<!fn )" + re.escape(h["name"]) + r"\(", text):
+            opener = h.get("open", "(")
+            pattern = r"(?<![\w.])(?<!fn )" + re.escape(h["name"]) + r"\s*" + re.escape(opener)
+            for m in re.finditer(pattern, text):
                 end = _close(text, m.end() - 1)
-                p = PRESS.search(text[m.end():end or m.end()])
+                inside = text[m.end():end or m.end()]
+                if h.get("after"):
+                    at = inside.find(h["after"])
+                    inside = inside[at:] if at >= 0 else ""
+                p = PRESS.search(inside)
                 if p:
                     found[f"{crate_dir(rel)} {p.group(1)}::{p.group(2)}"] = rel
     return found, unnamed

@@ -558,6 +558,7 @@ fn pass_check() -> (Held, State, WalletId, [u8; 4]) {
         source: session::WalletSource::Made,
         checked: true,
         network: faraday_bip::keys::Network::Testnet,
+        ticks: Vec::new(),
     }];
     (
         Held {
@@ -854,6 +855,7 @@ fn pressing_the_name_again_keeps_what_is_typed() {
         source: session::WalletSource::Made,
         checked: true,
         network: faraday_bip::keys::Network::Testnet,
+        ticks: Vec::new(),
     });
     rename_press(&held, &mut state, id);
     rename_key(&held, &mut state, Key::Char('x'));
@@ -1222,6 +1224,7 @@ fn savings_held() -> (Held, State, WalletId) {
         source: session::WalletSource::Made,
         checked: true,
         network: faraday_bip::keys::Network::Testnet,
+        ticks: Vec::new(),
     }];
     (
         Held {
@@ -1772,7 +1775,7 @@ fn only_a_wallet_from_a_vault_reads_the_vaults_ticks() {
     assert_eq!(ticks_of(&state, id), [false; 3]);
 }
 
-/// Invariant: A register sheet's ticks, once merged, are handed to the vaults to keep, with the wallet as the session holds it; a sheet that is refused hands nothing.
+/// Invariant: A register sheet's ticks, once merged, are handed to the vaults to keep, with the wallet as the session holds it, and set on the session's wallet for other screens to read; a sheet that is refused hands nothing.
 /// Regression: The merged ticks stayed in the session, so the next lock lost them.
 /// Owner: app
 #[test]
@@ -1789,9 +1792,20 @@ fn a_merged_sheet_is_handed_to_the_vaults() {
         ticks: vec![true, false, false],
     };
     let fx = seen(Wallets::update(&mut state, msg, &cx));
-    assert_eq!(fx.changes.len(), 1);
-    let (change, _) = faraday_app_test::changed(fx.changes.into_iter().next().expect("a change"));
-    let AnyChange::Vaults(Change::KeepTicks(keep)) = change else {
+    let mut changes: Vec<AnyChange> = fx
+        .changes
+        .into_iter()
+        .map(|c| faraday_app_test::changed(c).0)
+        .collect();
+    assert_eq!(changes.len(), 2, "the vaults and the session's wallet");
+    // The session's wallet takes the merged tick, so another feature's screen reads it there.
+    let AnyChange::Session(faraday_kernel::session::Change::TickKeys(set)) = changes.remove(1)
+    else {
+        panic!("the session's wallet takes the ticks")
+    };
+    assert_eq!(set.wallet, id);
+    assert_eq!(set.ticks.iter().filter(|t| **t).count(), 1);
+    let AnyChange::Vaults(Change::KeepTicks(keep)) = changes.remove(0) else {
         panic!("the vaults keep the ticks")
     };
     assert_eq!(keep.policy.same_text(), savings_policy().same_text());

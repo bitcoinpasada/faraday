@@ -101,6 +101,7 @@ fn spending() -> Held {
         source: WalletSource::Made,
         checked: true,
         network: Network::Testnet,
+        ticks: Vec::new(),
     }];
     Held { keys, wallets }
 }
@@ -355,6 +356,7 @@ fn with_codex_set() -> Held {
         source: WalletSource::Made,
         checked: true,
         network: Network::Mainnet,
+        ticks: Vec::new(),
     }];
     Held { keys, wallets }
 }

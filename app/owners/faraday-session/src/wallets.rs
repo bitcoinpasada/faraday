@@ -136,6 +136,7 @@ impl Wallets {
             source,
             checked: false,
             network: network.unwrap_or_else(|| keys.network()),
+            ticks: Vec::new(),
         });
         Ok((id, Came::New))
     }
@@ -195,6 +196,16 @@ impl Wallets {
         };
         self.views[at].name = named(c, Some(name));
         true
+    }
+
+    /// The person's ticks of wallet `id`'s keys, one per key: ticks of another count change
+    /// nothing.
+    pub(crate) fn tick_keys(&mut self, id: WalletId, ticks: Vec<bool>) {
+        if let Some(at) = self.place(id)
+            && ticks.len() == self.views[at].policy.keys().len()
+        {
+            self.views[at].ticks = ticks;
+        }
     }
 
     pub(crate) fn mark_checked(&mut self, id: WalletId) -> bool {

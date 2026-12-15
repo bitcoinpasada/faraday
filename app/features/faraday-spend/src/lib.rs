@@ -92,5 +92,4 @@ pub const ANCHORS: &[Anchor] = &[
         n: 0,
     },
     present::HOLD,
-    present::REGISTER_HOLD,
 ];
