@@ -19,14 +19,14 @@ use crate::{AppPress, Press};
 const SIZES: [(u16, u16, u16); 2] = [(480, 3200, 286), (1920, 1080, 160)];
 
 /// A press of the check's flow, as the device sends it.
-fn check(p: FlowPress<faraday_seed_checks::Step, Check>) -> Press {
+pub(super) fn check(p: FlowPress<faraday_seed_checks::Step, Check>) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Checks(
         faraday_checks_area::Press::SeedChecks(p),
     )))
 }
 
 /// The drawn press of the check's flow that `is` picks.
-fn drawn_check(run: &Run, is: impl Fn(&Check) -> bool) -> Option<Press> {
+pub(super) fn drawn_check(run: &Run, is: impl Fn(&Check) -> bool) -> Option<Press> {
     run.runtime
         .hits()
         .iter()
@@ -55,7 +55,7 @@ fn given(descriptor: &str) -> String {
 }
 
 /// Each key of the descriptor as written: `[fingerprint/path]xpub`.
-fn keys(descriptor: &str) -> Vec<(String, String, String)> {
+pub(super) fn keys(descriptor: &str) -> Vec<(String, String, String)> {
     descriptor
         .split('[')
         .skip(1)
@@ -97,7 +97,7 @@ pub(super) fn worked_out() -> &'static str {
         .expect("the template")
 }
 
-fn shows(run: &Run, want: &str) -> bool {
+pub(super) fn shows(run: &Run, want: &str) -> bool {
     run.texts().iter().any(|t| t == want)
 }
 
@@ -107,7 +107,7 @@ fn checksum(template: &str, checksum: &str) -> String {
 }
 
 /// The check open on a product whose Files hold `inbox`, at `size`.
-fn check_with(size: (u16, u16, u16), inbox: &[(&str, &str)]) -> Run {
+pub(super) fn check_with(size: (u16, u16, u16), inbox: &[(&str, &str)]) -> Run {
     let mut run = with_inbox(size, inbox);
     open_the_check(&mut run);
     run.watch_text();
@@ -115,7 +115,7 @@ fn check_with(size: (u16, u16, u16), inbox: &[(&str, &str)]) -> Run {
 }
 
 /// The pick's row of a file touched: the Result shows.
-fn pick_file(run: &mut Run) {
+pub(super) fn pick_file(run: &mut Run) {
     let file = drawn_check(run, |p| matches!(p, Check::SetupFile(_))).expect("the file's row");
     run.touch(&file);
     run.rest();
@@ -123,7 +123,7 @@ fn pick_file(run: &mut Run) {
 }
 
 /// The container's Continue, Add this wallet or Open the wallet, touched as drawn.
-fn touch_onward(run: &mut Run) {
+pub(super) fn touch_onward(run: &mut Run) {
     run.touch(&check(FlowPress::continue_hit()));
     run.rest();
     run.watch_text();

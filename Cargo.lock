@@ -1000,6 +1000,7 @@ name = "faraday-checks-area"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-bip",
  "faraday-forms",
  "faraday-kernel",
  "faraday-organisms",

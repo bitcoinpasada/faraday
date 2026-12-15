@@ -8,6 +8,7 @@
 //! as the flow's dialog, and a page that is no flow places [`dialog`] among its sheets, so no
 //! screen builds one of its own.
 
+use crate::key_block::{KeyEntry, KeyState};
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::{KeyPath, WalletPolicy};
 use faraday_kernel::session::Confirm;
@@ -50,6 +51,28 @@ pub struct ConfirmKey {
     pub xpub: Text,
     /// What a key loaded here says of it.
     pub mark: KeyMark,
+    /// Its path is a single-key account's (BIP 44, 49, 84, 86): "Yours" is then "· your
+    /// single-key account".
+    pub single: bool,
+}
+
+/// Who spends a `tr()` wallet with a script tree by its key path, where it is no danger
+/// (`docs/WALLETS.md` §3.4).
+#[derive(Public, PartialEq, Eq)]
+enum KeyPathLine {
+    /// Nobody: the tree is the only way to spend.
+    Unspendable,
+    /// This holder alone.
+    Alone(Holder),
+}
+
+/// Who a key path is named by.
+#[derive(Public, PartialEq, Eq)]
+enum Holder {
+    /// A key by its fingerprint, with the label of the key loaded here that has it.
+    Key(Fingerprint, Option<Text>),
+    /// The wallet's key at this place (from 0), whose origin names no fingerprint.
+    Place(usize),
 }
 
 /// The rows of a wallet of several keys as the confirmation sheet lists them, worked out once:
@@ -63,6 +86,23 @@ pub struct ConfirmRows {
     given: bool,
     /// A key not of the wallet's own that spends it alone by its key path (F132): its x-only key.
     alone: Option<Text>,
+    /// The keys the descriptor uses twice, as `(first, later)` places counted from 0.
+    repeats: Vec<(usize, usize)>,
+    /// The key path line of a `tr()` wallet with a script tree, where it is no danger.
+    key_path: Option<KeyPathLine>,
+}
+
+/// Whether `path` is a single-key account's: three steps, the first hardened 44, 49, 84 or 86.
+fn is_single_account(path: &faraday_bip::bitcoin::bip32::DerivationPath) -> bool {
+    use faraday_bip::bitcoin::bip32::ChildNumber;
+    let steps: Vec<&ChildNumber> = path.into_iter().collect();
+    steps.len() == 3
+        && matches!(
+            steps[0],
+            ChildNumber::Hardened {
+                index: 44 | 49 | 84 | 86
+            }
+        )
 }
 
 /// The wallet the session held back for its sheet, with what the sheet shows worked out once.
@@ -104,6 +144,7 @@ impl ConfirmRows {
                     path: path.map(|p| Text::of(&p.to_string())),
                     xpub: Text::of(&k.xpub().to_string()),
                     mark,
+                    single: mark == KeyMark::Yours && path.is_some_and(is_single_account),
                 }
             })
             .collect();
@@ -111,11 +152,24 @@ impl ConfirmRows {
             Some(KeyPath::Other(key)) => Some(key.clone()),
             _ => None,
         };
+        let key_path = match policy.key_path() {
+            Some(KeyPath::Unspendable) => Some(KeyPathLine::Unspendable),
+            Some(KeyPath::WalletKey(i)) => Some(KeyPathLine::Alone(
+                match policy.keys().get(*i).and_then(|k| k.fingerprint()) {
+                    Some(fp) => Holder::Key(fp, held.key_label(fp).map(|l| Text::of(l.trim()))),
+                    None => Holder::Place(*i),
+                },
+            )),
+            _ => None,
+        };
+        let repeats = faraday_bip::policy::repeated_keys_in(cx.compute, &policy.to_descriptor());
         ConfirmRows {
             checksum: Text::of(policy.checksum()),
             given: false,
             keys,
             alone,
+            repeats,
+            key_path,
         }
     }
 
@@ -170,9 +224,10 @@ impl ConfirmRows {
     }
 
     /// A lookup. The rows as the sheet draws them: the wallet's `name` where it has one, the
-    /// line of a key that spends it alone, each key with what a key loaded here says of it ("This
-    /// seed" in the good tone at the places of `this_seed`, a key given to a check), then the
-    /// checksum, its value `checksum` (the template it is filled in, "holds" or "worked out").
+    /// line of a key that spends it alone, the keys it uses twice, each key with what a key
+    /// loaded here says of it ("This seed" in the good tone at the places of `this_seed`, a key
+    /// given to a check), then the checksum, its value `checksum` (the template it is filled in,
+    /// "holds" or "worked out"), and who spends by the key path.
     #[must_use]
     pub fn rows<'s, A>(
         &self,
@@ -181,15 +236,53 @@ impl ConfirmRows {
         this_seed: &[usize],
         checksum: &'static str,
     ) -> Vec<Block<'s, A>> {
+        let good = |text: &'static str| {
+            Block::Good(CautionModel {
+                text: Shown::plain(text),
+                size: CautionSize::Body,
+            })
+        };
         let lost = |text: Text| {
             Block::Lost(CautionModel {
                 text: Shown::made(text),
                 size: CautionSize::Body,
             })
         };
-        let good = |text: &'static str| {
-            Block::Good(CautionModel {
-                text: Shown::plain(text),
+        let mut body = self.lead(s, name);
+        for (i, key) in self.keys.iter().enumerate() {
+            body.push(Block::Rows(vec![RowModel {
+                headline: Shown::made(key_head(s, i, key)),
+                supporting: Shown::made(faraday_organisms::grouped(key.xpub.as_str())),
+                trailing: None,
+                offered: Offered::No,
+                chosen: false,
+                whole: false,
+                chevron: false,
+            }]));
+            match (key.mark, key.fingerprint, key.path.as_ref()) {
+                (KeyMark::Yours, ..) if key.single => body.push(good(s.mscheck_yours_single)),
+                (KeyMark::Yours, ..) => body.push(good(s.mscheck_yours)),
+                (KeyMark::Wrong, Some(fp), Some(path)) => body.push(lost(Text::fill(
+                    s.mscheck_wrong_key,
+                    &[faraday_organisms::fp_text(fp.0).as_str(), path.as_str()],
+                ))),
+                _ => {}
+            }
+            if this_seed.contains(&i) {
+                body.push(good(s.mscheck_this_seed));
+            }
+        }
+        body.extend(self.foot(s, checksum));
+        body
+    }
+
+    /// A lookup. What stands above the keys: the wallet's `name` where it has one, the line of a
+    /// key that spends it alone (F132) and a line for each key the descriptor uses twice.
+    #[must_use]
+    pub fn lead<'s, A>(&self, s: &'static Strings, name: Option<&Text>) -> Vec<Block<'s, A>> {
+        let lost = |text: Text| {
+            Block::Lost(CautionModel {
+                text: Shown::made(text),
                 size: CautionSize::Body,
             })
         };
@@ -207,44 +300,119 @@ impl ConfirmRows {
                 &[faraday_organisms::grouped(key.as_str()).as_str()],
             )));
         }
-        for (i, key) in self.keys.iter().enumerate() {
-            let mut head = Text::fill(s.mscheck_key, &[Text::num(i as u64 + 1).as_str()]);
-            if let Some(fp) = key.fingerprint {
-                head.push_str(" · ");
-                head.push_str(faraday_organisms::fp_text(fp.0).as_str());
-            }
-            if let Some(path) = key.path.as_ref() {
-                head.push_str(" · ");
-                head.push_str(path.as_str());
-            }
-            body.push(Block::Rows(vec![RowModel {
-                headline: Shown::made(head),
-                supporting: Shown::made(faraday_organisms::grouped(key.xpub.as_str())),
-                trailing: None,
-                offered: Offered::No,
-                chosen: false,
-                whole: false,
-                chevron: false,
-            }]));
-            match (key.mark, key.fingerprint, key.path.as_ref()) {
-                (KeyMark::Yours, ..) => body.push(good(s.mscheck_yours)),
-                (KeyMark::Wrong, Some(fp), Some(path)) => body.push(lost(Text::fill(
-                    s.mscheck_wrong_key,
-                    &[faraday_organisms::fp_text(fp.0).as_str(), path.as_str()],
-                ))),
-                _ => {}
-            }
-            if this_seed.contains(&i) {
-                body.push(good(s.mscheck_this_seed));
-            }
+        for &(first, later) in &self.repeats {
+            let twice = first == later;
+            let (first, later) = (Text::num(first as u64 + 1), Text::num(later as u64 + 1));
+            body.push(lost(if twice {
+                Text::fill(s.tools_key_used_twice, &[later.as_str()])
+            } else {
+                Text::fill(s.tools_key_same_as, &[later.as_str(), first.as_str()])
+            }));
         }
-        body.push(Block::Fact {
+        body
+    }
+
+    /// A lookup. What stands under the keys: the checksum, a typing check in the quieter tone,
+    /// its value `checksum` (the template it is filled in), then who spends a `tr()` wallet by
+    /// its key path where that is no danger (the danger line stands above the keys).
+    #[must_use]
+    pub fn foot<'s, A>(&self, s: &'static Strings, checksum: &'static str) -> Vec<Block<'s, A>> {
+        let mut body = vec![Block::Fact {
             label: Shown::plain(s.mscheck_checksum),
             value: Shown::made(Text::fill(checksum, &[self.checksum.as_str()])),
             mono: true,
-        });
+        }];
+        let line = match self.key_path.as_ref() {
+            None => None,
+            Some(KeyPathLine::Unspendable) => Some(Text::of(s.wallet_key_path_none)),
+            Some(KeyPathLine::Alone(holder)) => {
+                let who = match holder {
+                    Holder::Key(fp, label) => {
+                        let fp = faraday_organisms::fp_text(fp.0);
+                        match label.as_ref().filter(|l| {
+                            !l.as_str().is_empty() && !l.as_str().eq_ignore_ascii_case(fp.as_str())
+                        }) {
+                            Some(label) => Text::formatted(format_args!(
+                                "{} · {}",
+                                fp.as_str(),
+                                label.as_str()
+                            )),
+                            None => fp,
+                        }
+                    }
+                    Holder::Place(i) => {
+                        Text::fill(s.wallet_key_n, &[Text::num(*i as u64 + 1).as_str()])
+                    }
+                };
+                Some(Text::fill(s.wallet_key_path_alone, &[who.as_str()]))
+            }
+        };
+        if let Some(line) = line {
+            body.push(Block::Heading(Shown::made(line)));
+        }
         body
     }
+
+    /// A lookup. The keys as the key block draws them (`key_block`, F286): each key's entry with
+    /// its state, a key loaded here "Yours", a key under a loaded fingerprint that is not that
+    /// key's "Wrong", any other "Checked by you" where `ticks` has it ticked and else "Not
+    /// checked", the press `tick` gives for a key's place ticking it; "This seed" under the keys
+    /// at the places of `this_seed`.
+    #[must_use]
+    pub fn key_block<'s, A: Clone>(
+        &self,
+        s: &'static Strings,
+        this_seed: &[usize],
+        ticks: &[bool],
+        tick: impl Fn(usize) -> Offered<A>,
+    ) -> Vec<Block<'s, A>> {
+        let entries = self
+            .keys
+            .iter()
+            .enumerate()
+            .map(|(i, k)| KeyEntry {
+                number: i + 1,
+                fingerprint: k.fingerprint,
+                path: k.path.clone(),
+                xpub: k.xpub.clone(),
+                state: match k.mark {
+                    KeyMark::Yours if k.single => KeyState::YoursSingle,
+                    KeyMark::Yours => KeyState::Yours,
+                    KeyMark::Wrong => KeyState::Wrong,
+                    KeyMark::Other if ticks.get(i).copied().unwrap_or(false) => KeyState::Checked,
+                    KeyMark::Other => KeyState::Unchecked,
+                },
+                tick: tick(i),
+            })
+            .collect();
+        crate::key_block::entries_marked(s, entries, this_seed)
+    }
+
+    /// The places of the keys nothing vouches for, as the keys are before any tick: a key
+    /// neither loaded here nor under a loaded fingerprint.
+    #[must_use]
+    pub fn unchecked(&self) -> Vec<usize> {
+        self.keys
+            .iter()
+            .enumerate()
+            .filter(|(_, k)| k.mark == KeyMark::Other)
+            .map(|(i, _)| i)
+            .collect()
+    }
+}
+
+/// The head of a key's row: "Key 2 · fingerprint · path".
+fn key_head(s: &'static Strings, i: usize, key: &ConfirmKey) -> Text {
+    let mut head = Text::fill(s.mscheck_key, &[Text::num(i as u64 + 1).as_str()]);
+    if let Some(fp) = key.fingerprint {
+        head.push_str(" · ");
+        head.push_str(faraday_organisms::fp_text(fp.0).as_str());
+    }
+    if let Some(path) = key.path.as_ref() {
+        head.push_str(" · ");
+        head.push_str(path.as_str());
+    }
+    head
 }
 
 impl WalletConfirm {
@@ -318,6 +486,26 @@ pub fn dialog<'s, A: Clone>(
     hold: Offered<A>,
     cancel: A,
 ) -> DialogModel<'s, A> {
+    dialog_ticked(
+        sheet,
+        s,
+        hold,
+        cancel,
+        None::<(&[bool], fn(usize) -> Offered<A>)>,
+    )
+}
+
+/// [`dialog`] with the keys drawn as the key block draws them (F286): each key a person has not
+/// otherwise vouched for "Not checked" or "Checked by you" by `ticks.0`, a press on it `ticks.1`'s
+/// for its place. Check a multisig setup's sheet, where the keys are ticked before the hold.
+#[must_use]
+pub fn dialog_ticked<'s, A: Clone, T: Fn(usize) -> Offered<A>>(
+    sheet: &WalletConfirm,
+    s: &'static Strings,
+    hold: Offered<A>,
+    cancel: A,
+    ticks: Option<(&[bool], T)>,
+) -> DialogModel<'s, A> {
     let lost = |text: Text| {
         Block::Lost(CautionModel {
             text: Shown::made(text),
@@ -325,12 +513,19 @@ pub fn dialog<'s, A: Clone>(
         })
     };
     let mut body = vec![Block::Headline(Shown::plain(s.wallet_confirm_head))];
-    body.extend(sheet.rows.rows(
-        s,
-        sheet.confirm.name.as_ref(),
-        &[],
-        sheet.rows.checksum_template(s),
-    ));
+    match ticks {
+        None => body.extend(sheet.rows.rows(
+            s,
+            sheet.confirm.name.as_ref(),
+            &[],
+            sheet.rows.checksum_template(s),
+        )),
+        Some((ticked, press)) => {
+            body.extend(sheet.rows.lead(s, sheet.confirm.name.as_ref()));
+            body.extend(sheet.rows.key_block(s, &[], ticked, press));
+            body.extend(sheet.rows.foot(s, sheet.rows.checksum_template(s)));
+        }
+    }
     body.push(if sheet.rows.alone() {
         lost(Text::of(s.wallet_confirm_compare))
     } else {

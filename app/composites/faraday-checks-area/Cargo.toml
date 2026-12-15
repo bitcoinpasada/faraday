@@ -16,6 +16,7 @@ faraday-seed-checks = { path = "../../features/faraday-seed-checks" }
 faraday-ways-in = { path = "../../parts/faraday-ways-in" }
 faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-text = { path = "../../../core/faraday-text" }
+faraday-bip = { path = "../../../core/faraday-bip" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
