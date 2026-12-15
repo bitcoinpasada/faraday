@@ -192,7 +192,11 @@ fn a_danger_is_signed_only_once_held_and_the_session_is_told_which() {
     assert!(StepFlow::open(&mut s, Step::Transaction));
     let _ = press(&mut s, &tv, Press::Hold);
     assert!(StepFlow::open(&mut s, Step::Sign));
-    assert_eq!(sign_offered(&s, &tv), Some(true), "Sign with is offered once held");
+    assert_eq!(
+        sign_offered(&s, &tv),
+        Some(true),
+        "Sign with is offered once held"
+    );
     let sent = signings(press(&mut s, &tv, Press::SignHere));
     assert_eq!(sent.len(), 1);
     assert!(
@@ -782,10 +786,11 @@ fn review_is_reopened_by_a_second_warning_of_a_kind_it_showed() {
         p.outputs.extend([second_map, third_map]);
     });
     let with = |wallets: &[&faraday_testkit::TestWallet]| {
-        wallets.iter().fold(
-            TestView::demo().with_key(test_seeds()[0]),
-            |tv, w| tv.with_loaded_wallet((*w).clone()),
-        )
+        wallets
+            .iter()
+            .fold(TestView::demo().with_key(test_seeds()[0]), |tv, w| {
+                tv.with_loaded_wallet((*w).clone())
+            })
     };
     let transfers = |flow: &State| {
         flow.inner()

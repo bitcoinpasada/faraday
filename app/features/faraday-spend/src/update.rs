@@ -325,7 +325,8 @@ impl StepFlow for Spend {
                         .is_some_and(|w| !w.keys.iter().any(|key| key.here))
                         .then_some(Refusal::NoKeyOfWay(k + 1))
                 });
-                no_key.or_else(|| review_stop(&o.work.inspection, &o.work.held).map(Refusal::Stopped))
+                no_key
+                    .or_else(|| review_stop(&o.work.inspection, &o.work.held).map(Refusal::Stopped))
             }),
             // Nothing of a spend leaves before Review for that exact PSBT (WALLETS §4).
             Own::Press(

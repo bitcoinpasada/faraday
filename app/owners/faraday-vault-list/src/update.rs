@@ -23,7 +23,7 @@ use faraday_vault::Cost;
 use faraday_vault::file::STEPS_KIB;
 
 use crate::cost::{LIGHT_MIB, need_mib, new_file_len};
-use crate::form::{Card, CreateForm, Focus, KeyChoice, Step, card, next_step};
+use crate::form::{Card, CreateForm, Focus, KeyChoice, KeySheet, Step, card, next_step};
 use crate::msg::Stage;
 use crate::name::{free_vault_name, label_of, vault_stem};
 use crate::problem::Problem;
@@ -140,8 +140,11 @@ pub(crate) fn notice(state: &mut NewVault, notice: &Notice<'_>) {
         Notice::Left => {
             state.reading = None;
             state.held_go = None;
+            state.create.key_sheet = None;
         }
-        Notice::Hide | Notice::Shared(_) | Notice::Facts(_) => {}
+        // A dialog put away is its Cancel.
+        Notice::Hide => state.create.key_sheet = None,
+        Notice::Shared(_) | Notice::Facts(_) => {}
     }
 }
 
@@ -209,7 +212,21 @@ fn press_on(state: &mut NewVault, press: CreatePress, cx: &Ctx<'_>) -> FlowFx<Ne
                 let _ = pass::update(field, pass::Msg::Press(p), cx);
             }
         }
-        CreatePress::KeyMake => set_key(state, KeyChoice::Make),
+        CreatePress::KeyAsk => {
+            if state.create.form.is_some() {
+                state.create.key_sheet = Some(KeySheet::Ways);
+            }
+        }
+        CreatePress::KeyChoose => {
+            if state.create.key_sheet.is_some() {
+                state.create.key_sheet = Some(KeySheet::Pick);
+            }
+        }
+        CreatePress::KeyCancel => state.create.key_sheet = None,
+        CreatePress::KeyMake => {
+            state.create.key_sheet = None;
+            set_key(state, KeyChoice::Make);
+        }
         CreatePress::KeyFile(file, name) => {
             // A key file is a file of Files that is not a vault, as `main` listed it: an Outbox
             // file, a vault or a handle the session does not hold is refused.
@@ -222,6 +239,7 @@ fn press_on(state: &mut NewVault, press: CreatePress, cx: &Ctx<'_>) -> FlowFx<Ne
             if !listed {
                 return Effects::none();
             }
+            state.create.key_sheet = None;
             let same = state
                 .create
                 .form
@@ -314,6 +332,13 @@ fn used(
 /// the second box of the last passphrase presses Create vault (`vault/mod.rs:2844-2850`).
 fn typed(state: &mut NewVault, key: Key, cx: &Ctx<'_>) -> FlowFx<NewVault> {
     if state.busy() {
+        return Effects::none();
+    }
+    // Add a key file's dialog up takes every key: Escape is its Cancel.
+    if state.create.key_sheet.is_some() {
+        if key == Key::Escape {
+            state.create.key_sheet = None;
+        }
         return Effects::none();
     }
     let Some(form) = state.create.form.as_mut() else {

@@ -388,6 +388,18 @@ pub struct Create {
     pub(crate) form: Option<CreateForm>,
     pub(crate) dice: Dice,
     pub(crate) focus: Option<Focus>,
+    /// Add a key file's dialog, where it is up.
+    pub(crate) key_sheet: Option<KeySheet>,
+}
+
+/// Add a key file's dialog over Make a new vault (`main`'s `create_key.rs`): its two ways to
+/// have one, or the list of Files' files a key file is chosen from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum KeySheet {
+    /// The warning, Make a key file and Choose a file.
+    Ways,
+    /// The files of Files that are not vaults.
+    Pick,
 }
 
 impl Create {
@@ -396,6 +408,7 @@ impl Create {
             form: None,
             dice: Dice::default(),
             focus: None,
+            key_sheet: None,
         }
     }
 
@@ -407,6 +420,7 @@ impl Create {
         self.form = None;
         self.dice.close();
         self.focus = None;
+        self.key_sheet = None;
     }
 }
 

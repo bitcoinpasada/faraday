@@ -260,10 +260,7 @@ fn with_many_inputs_of_twenty_places(kit: &faraday_testkit::TestWallet, inputs: 
         origins.insert(key, (Fp::from([9, 9, 9, 9]), path));
     }
     let mut psbt = parsed_for(&unsigned(kit).expect("a spend"));
-    let (tx_in, mut input) = (
-        psbt.unsigned_tx.input[0].clone(),
-        psbt.inputs[0].clone(),
-    );
+    let (tx_in, mut input) = (psbt.unsigned_tx.input[0].clone(), psbt.inputs[0].clone());
     input.bip32_derivation = origins;
     input.tap_key_origins.clear();
     // The previous transaction holds only output 0: each input is read by its stated output.
@@ -297,5 +294,8 @@ fn a_spend_of_many_inputs_stating_places_derives_a_bounded_number_of_scripts() {
         .into_iter()
         .filter(|w| *w == faraday_crypto::work::Work::Address)
         .count();
-    assert!(derived < stated, "{derived} scripts derived for {stated} places");
+    assert!(
+        derived < stated,
+        "{derived} scripts derived for {stated} places"
+    );
 }

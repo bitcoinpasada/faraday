@@ -582,7 +582,7 @@ fn a_preimage_on_a_leaf_not_run_is_reported_as_a_preimage_not_a_signature() {
     let unchecked = Verdict::Unchecked(Unchecked::UnsupportedScript);
     assert_eq!(
         rows,
-        vec![(unchecked.clone(), false), (unchecked, true)],
+        vec![(unchecked, false), (unchecked, true)],
         "the signature first, then the preimage"
     );
     let insp = leaf_cards(psbt, PsbtSighashType::from_u32(0));
