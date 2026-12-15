@@ -140,7 +140,14 @@ fn tell_on_top(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
 fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
     match msg {
         Msg::Device(m) => {
-            let (device, _) = state.parts();
+            let (device, frame) = state.parts();
+            // A mode asked on the mode sheet puts the sheet away before the Lock sheet comes up.
+            if matches!(
+                m,
+                faraday_device::Msg::Power(faraday_power::Msg::ModeLock(_))
+            ) {
+                frame.take_menus();
+            }
             route::<faraday_device::Device>(device, m, cx).lift(Msg::Device, out)
         }
         Msg::Away(sheet) => {
@@ -156,7 +163,7 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
             hide_under(sheet)
         }
         Msg::Open(page) => {
-            take_out(state.parts().1, FrameSheet::Menu);
+            state.parts().1.take_menus();
             let left = state.parts().1.nav_mut().open(page);
             if let Some(Page::Device(left)) = left {
                 state.parts().0.left_flow(left);
@@ -242,20 +249,32 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
             state.toggle_symbols();
             Effects::none()
         }
-        Msg::Press(AppPress::More) => {
-            cover(state.parts().1, Some(FrameSheet::Menu));
-            hide_under(Some(FrameSheet::Menu))
+        // The bar's menus, one at a time: a press on another button puts the standing one away.
+        Msg::Press(press @ (AppPress::More | AppPress::PowerMenu | AppPress::ModeMenu)) => {
+            let sheet = match press {
+                AppPress::More => FrameSheet::Menu,
+                AppPress::PowerMenu => FrameSheet::PowerMenu,
+                _ => FrameSheet::ModeMenu,
+            };
+            let frame = state.parts().1;
+            let was = frame.menu();
+            frame.take_menus();
+            // A press on the button of the menu standing puts it away.
+            if was != Some(sheet) {
+                cover(frame, Some(sheet));
+            }
+            hide_under(Some(sheet))
         }
         // A press on a destination goes to the tab's flow in progress while it has one (the
         // tab's press cycle, WORKSPACE §16).
         Msg::Press(AppPress::Open(page)) => {
-            take_out(state.parts().1, FrameSheet::Menu);
+            state.parts().1.take_menus();
             let to = tab_press(state, page, &cx.view);
             step(state, Msg::Open(to), cx)
         }
         // Any other press puts the menu away first, then does what it says (S17).
         Msg::Press(press) => {
-            take_out(state.parts().1, FrameSheet::Menu);
+            state.parts().1.take_menus();
             <App as Feature>::update(state, Msg::of_press(press), cx)
         }
     }
@@ -267,7 +286,8 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
 /// person comes back to it as they left it (F349).
 fn hide_under(sheet: Option<FrameSheet>) -> Effects<Msg, Top> {
     match sheet {
-        None | Some(FrameSheet::Menu | FrameSheet::Guide) => Effects::none(),
+        Some(sheet) if sheet.is_menu() => Effects::none(),
+        None | Some(FrameSheet::Guide) => Effects::none(),
         Some(_) => Effects::none().out(Top::Hide),
     }
 }
@@ -289,9 +309,7 @@ fn cover(frame: &mut Frame<Page>, sheet: Option<FrameSheet>) {
 /// A menu left on top of the stack after what stood over it went is put away: a menu hidden
 /// under another sheet does not come back (06 §4.5, S17).
 fn unhide(frame: &mut Frame<Page>) {
-    if frame.sheets().first() == Some(&FrameSheet::Menu) {
-        frame.front(None);
-    }
+    frame.unhide_menu();
 }
 
 /// The sheet is taken out of the stack, whatever is over it; the others keep their places.

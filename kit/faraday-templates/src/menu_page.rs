@@ -151,8 +151,9 @@ pub struct PairTile<'s, A> {
 /// stands alone on the page under its own scroll, so the list keeps where it was scrolled, and
 /// Back closes it to the list. From medium up the cards stand as §6 says and this is not drawn.
 pub struct CardList<'s, A> {
-    /// Each card's name and its press, in the cards' order.
-    pub items: Vec<(Shown<'s>, Offered<A>)>,
+    /// Each card's name, the value shown muted at the right of its row where it has one (the
+    /// mode in use), and its press, in the cards' order.
+    pub items: Vec<(Shown<'s>, Option<Shown<'s>>, Offered<A>)>,
     /// The card opened on a compact window, by its place among the cards.
     pub open: Option<usize>,
     /// What closes the open card: Back's and Escape's press while it is open.
@@ -929,10 +930,12 @@ fn card_list<A: Pressed>(
     let rows = list
         .items
         .iter()
-        .map(|(name, offered)| RowModel {
+        .map(|(name, value, offered)| RowModel {
             headline: name.clone(),
             supporting: Shown::plain(""),
-            trailing: None,
+            trailing: value
+                .clone()
+                .map(|value| (value, Role::OnSurfaceVariant.paint())),
             offered: offered.clone(),
             chosen: false,
             whole: false,
@@ -1097,15 +1100,20 @@ fn pair_stands<A: Pressed>(panes: &Panes, ui: &Ui<'_, A>) -> bool {
             .is_some()
 }
 
+/// A tile's way out: its press, and the name of where it returns to and "Back to" it, which the
+/// bar's Back chevron reads.
+pub type TileWay<A> = (A, (Shown<'static>, Shown<'static>));
+
 /// [`draw_beside`] for a page whose tile and one-column layout differ (Backups: the list or a
 /// backup's detail in the tile, the detail with Previous and Next on one column): `tile` is drawn
 /// where the pair stands, `one` where the room is one column and on a compact window. `tile` is
-/// the content with the press of its way out, if it has one (Back and Escape press it), recorded
-/// where the pair stands: on one column the page's own Back leaves.
+/// the content with its way out, if it has one: the press (Back and Escape press it) and the
+/// names the bar's Back chevron reads, "Backups" and "Back to Backups", the chevron pressing it
+/// too, recorded where the pair stands: on one column the page's own Back leaves.
 pub fn draw_beside_by<A: Pressed>(
     panes: &Panes,
     session: Option<&SessionPaneModel<'_, A>>,
-    (tile, tile_close): (&Content<'_, A>, Option<A>),
+    (tile, tile_close): (&Content<'_, A>, Option<TileWay<A>>),
     one: &Content<'_, A>,
     ui: &mut Ui<'_, A>,
     scroll: Anchor,
@@ -1115,8 +1123,16 @@ pub fn draw_beside_by<A: Pressed>(
     // Where the pair stands the panes are the window's height and fixed, the content scrolling
     // inside the menu pane (F350 point 1): the page has no scroll of its own.
     if pair_stands(panes, ui) {
-        if let Some(press) = tile_close {
-            ui.close(faraday_atoms::Close::Press(press));
+        if let Some((press, before)) = tile_close {
+            ui.close(faraday_atoms::Close::Press(press.clone()));
+            // The bar's chevron closes it as well, named after the list it returns to.
+            ui.flow_way(faraday_atoms::FlowWay {
+                before: Some(before),
+                back: Some(press),
+                cancel: None,
+                again: None,
+                choices: None,
+            });
         }
         let tile = |ui: &mut Ui<'_, A>, at: (f32, f32, f32)| content::draw(tile, ui, at);
         let parts = Parts {
@@ -1404,7 +1420,7 @@ mod tests {
             top: TopBarModel {
                 back: None,
                 title: Shown::plain("Home"),
-                pill_w: 0.0,
+                pill: None,
                 item_name: false,
                 in_sheet: false,
                 under: None,
@@ -1425,6 +1441,7 @@ mod tests {
             notices: Vec::new(),
             keyboard_button: None,
             head: None,
+            mode: None,
             held: None,
         };
         let out = frame(&mut c, &at_rest(None), |ui| {
@@ -1456,7 +1473,7 @@ mod tests {
             top: TopBarModel {
                 back: None,
                 title: Shown::plain("Home"),
-                pill_w: 0.0,
+                pill: None,
                 item_name: false,
                 in_sheet: false,
                 under: None,
@@ -1477,6 +1494,7 @@ mod tests {
             notices: Vec::new(),
             keyboard_button: None,
             head: None,
+            mode: None,
             held: None,
         }
     }
@@ -1560,7 +1578,7 @@ mod tests {
             }])
             .with_card_list(CardList {
                 items: (1..=3)
-                    .map(|n| (Shown::plain("A card"), Offered::Yes(P(n))))
+                    .map(|n| (Shown::plain("A card"), None, Offered::Yes(P(n))))
                     .collect(),
                 open,
                 close: P(9),

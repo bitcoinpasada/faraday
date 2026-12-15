@@ -96,9 +96,19 @@ fn the_frame_carries_the_line_of_a_job_no_flow_starts() {
     let line = |view: TestView| {
         let app = started(&view);
         view.showing(|v, show| {
-            crate::frame_model(&app, None, false, 0, v, show, |p| p)
-                .busy
-                .map(|b| b.line().as_str().to_string())
+            crate::frame_model(
+                &app,
+                None,
+                (None, None),
+                false,
+                0,
+                v,
+                show,
+                |p| p,
+                |_| Press::Back,
+            )
+            .busy
+            .map(|b| b.line().as_str().to_string())
         })
     };
     let loading = TestView::demo().with_running(JobKind("strip.load"));

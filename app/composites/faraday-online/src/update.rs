@@ -33,7 +33,15 @@ impl Feature for Online {
         tell_shown(state, &cx.view);
         let fx = match msg {
             Msg::Device(m) => {
-                let (device, _, _) = state.parts();
+                let (device, _, frame) = state.parts();
+                // A mode asked on the mode sheet puts the sheet away before the Lock sheet
+                // comes up.
+                if matches!(
+                    m,
+                    faraday_device::Msg::Power(faraday_power::Msg::ModeLock(_))
+                ) {
+                    frame.take_menus();
+                }
                 route::<faraday_device::Device>(device, m, cx).lift(Msg::Device, device_out)
             }
             Msg::Strip(m) => {
@@ -56,7 +64,7 @@ impl Feature for Online {
                 hide_under(sheet)
             }
             Msg::Open(page) => {
-                take_out(state.parts().2, FrameSheet::Menu);
+                state.parts().2.take_menus();
                 let left = state.parts().2.nav_mut().open(page);
                 if let Some(Page::Device(left)) = left {
                     state.parts().0.left_flow(left);
@@ -113,21 +121,32 @@ impl Feature for Online {
                 let left = state.parts().2.nav_mut().forward();
                 left_settings(left, state)
             }
-            Msg::Press(Press::More) => {
-                cover(state.parts().2, Some(FrameSheet::Menu));
-                hide_under(Some(FrameSheet::Menu))
+            // The bar's menus, one at a time: a press on another button puts the standing one away.
+            Msg::Press(press @ (Press::More | Press::PowerMenu | Press::ModeMenu)) => {
+                let sheet = match press {
+                    Press::More => FrameSheet::Menu,
+                    Press::PowerMenu => FrameSheet::PowerMenu,
+                    _ => FrameSheet::ModeMenu,
+                };
+                let frame = state.parts().2;
+                let was = frame.menu();
+                frame.take_menus();
+                if was != Some(sheet) {
+                    cover(frame, Some(sheet));
+                }
+                hide_under(Some(sheet))
             }
             // A press on a destination goes to the tab's flow in progress while it has one (the
             // tab's press cycle, WORKSPACE §16).
             Msg::Press(Press::Open(page)) => {
-                take_out(state.parts().2, FrameSheet::Menu);
+                state.parts().2.take_menus();
                 let to = tab_press(state, page, &cx.view);
                 Self::update(state, Msg::Open(to), cx)
             }
             // Any other press puts the menu away first, then does what it says (06 §4.5). One
             // chosen from the strip's More (an aid of the sheet on show) closes More after it.
             Msg::Press(press) => {
-                take_out(state.parts().2, FrameSheet::Menu);
+                state.parts().2.take_menus();
                 let more = faraday_strip::Menu::More;
                 let chosen =
                     state.strip().menu() == Some(more) && !matches!(press, Press::Strip(_));
@@ -231,7 +250,8 @@ fn tab_press(state: &OnlineApp, to: Page, view: &View<'_>) -> Page {
 /// person comes back to it as they left it (F349).
 fn hide_under(sheet: Option<FrameSheet>) -> Effects<Msg, Out> {
     match sheet {
-        None | Some(FrameSheet::Menu | FrameSheet::Guide) => Effects::none(),
+        Some(sheet) if sheet.is_menu() => Effects::none(),
+        None | Some(FrameSheet::Guide) => Effects::none(),
         Some(_) => Effects::none().out(Top::Hide),
     }
 }
@@ -263,9 +283,7 @@ fn cover(frame: &mut Frame<Page>, sheet: Option<FrameSheet>) {
 /// A menu left on top of the stack after what stood over it went is put away: a menu hidden
 /// under another sheet does not come back (06 §4.5).
 fn unhide(frame: &mut Frame<Page>) {
-    if frame.sheets().first() == Some(&FrameSheet::Menu) {
-        frame.front(None);
-    }
+    frame.unhide_menu();
 }
 
 /// The sheet is taken out of the stack, whatever is over it; the others keep their places.

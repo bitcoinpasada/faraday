@@ -14,6 +14,7 @@ pub mod frame;
 mod home_scan;
 mod model;
 mod msg;
+pub mod nav;
 mod page;
 mod present;
 mod published;

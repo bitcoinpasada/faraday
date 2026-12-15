@@ -515,15 +515,20 @@ class K8(Base):
         items, _ = self.k8({"src/copy.rs": "pub(crate) enum Dest { Open }\nfn f() { let _ = Dest::Open; }\n"})
         self.assertEqual(items, [])
         for name, file in (
-            ("faraday-device-product", "src/present.rs"),
-            ("faraday-online", "src/present.rs"),
             ("faraday-device", "src/badges.rs"),
+            ("faraday-device", "src/nav.rs"),
         ):
             crates = [self.KERNEL, app(name, "feature", deps=["faraday-kernel"], files={file: "fn f() { let _ = Badge::Count(1); }\n"})]
             ws = Workspace(crates)
             self.addCleanup(ws.close)
             _, items = ll.run(ws.meta, ws.root)
             self.assertEqual([i for i in items if i[0] == "K8"], [], name)
+        for name in ("faraday-device-product", "faraday-online"):
+            crates = [self.KERNEL, app(name, "feature", deps=["faraday-kernel"], files={"src/present.rs": "fn f() { let _ = Badge::Count(1); }\n"})]
+            ws = Workspace(crates)
+            self.addCleanup(ws.close)
+            _, items = ll.run(ws.meta, ws.root)
+            self.assertTrue([i for i in items if i[0] == "K8"], f"{name}: a product frame builds no badge")
         crates = [self.KERNEL, app("faraday-device", "feature", deps=["faraday-kernel"], files={"src/frame.rs": "fn f() { let _ = Badge::Dot; }\n"})]
         ws = Workspace(crates)
         self.addCleanup(ws.close)

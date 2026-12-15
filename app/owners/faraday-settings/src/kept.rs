@@ -44,7 +44,8 @@ impl ModeAsked {
     }
 
     /// The mode of a `Mode::index` (the kernel's number for the mode a scope is built in).
-    pub(crate) fn of_index(i: u8) -> ModeAsked {
+    #[must_use]
+    pub fn of_index(i: u8) -> ModeAsked {
         match i {
             0 => ModeAsked::Practice,
             1 => ModeAsked::Mainnet,

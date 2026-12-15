@@ -106,7 +106,7 @@ fn a_step_flow_at_rest_draws_nothing_as_the_seconds_turn() {
 #[test]
 fn a_sheet_over_a_page_at_rest_draws_nothing_as_the_seconds_turn() {
     let mut run = Run::start_at(1024, 600, 170);
-    run.touch(&Press::App(super::AppPress::Power));
+    super::press_power_off(&mut run);
     assert_eq!(run.sheets(), 1, "the Power sheet is up");
     with_randomness(&mut run);
     assert_eq!(frames_over(&mut run, TICKS), 0, "the sheet drew at rest");

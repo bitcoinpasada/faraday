@@ -70,8 +70,8 @@ pub fn sheets<'s>(
                     show,
                 )),
             )),
-            // The ⋮ menu is the product's: the screen template draws it from the bar's model.
-            FrameSheet::Menu => {}
+            // The bar's menus are the screen template's: it draws them from the bar's model.
+            FrameSheet::Menu | FrameSheet::PowerMenu | FrameSheet::ModeMenu => {}
             // The other kinds' sheets are not built.
             _ => todo!(),
         }
