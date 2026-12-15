@@ -102,8 +102,8 @@ impl PublicFile {
 
 /// The kinds the sheet offers, in its order (`main`'s Public files rows): the descriptor, the
 /// wallet's `.json`, the multisig config, the backup sheet, the split sheets, BIP 129's record,
-/// Bitcoin Core's import, then the other software's files. The labelled pictures (the caller
-/// draws and writes them) are not offered. A wallet is offered those it has ([`offered_for`]).
+/// Bitcoin Core's import, then the other software's files. The labelled pictures alone (the
+/// descriptor's, Specter DIY's) are not offered. A wallet is offered those it has ([`offered_for`]).
 pub const OFFERED: [PublicFile; 12] = [
     PublicFile::Descriptor,
     PublicFile::WalletJson,

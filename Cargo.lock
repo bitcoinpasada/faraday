@@ -2254,6 +2254,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-intake",
  "faraday-kernel",
+ "faraday-keys",
  "faraday-organisms",
  "faraday-paper",
  "faraday-plan",
@@ -2262,6 +2263,7 @@ dependencies = [
  "faraday-qr",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text",
 ]
 
 [[package]]
@@ -2548,10 +2550,12 @@ dependencies = [
  "faraday-port",
  "faraday-present",
  "faraday-psbt",
+ "faraday-qr",
  "faraday-sb",
  "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
  "faraday-vault",
 ]

@@ -1029,6 +1029,7 @@ dependencies = [
  "faraday-port",
  "faraday-present",
  "faraday-psbt",
+ "faraday-qr",
  "faraday-sb",
  "faraday-secrets",
  "faraday-strings",

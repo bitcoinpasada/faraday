@@ -644,6 +644,26 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 }
             }
         }
+        Change::PutOutboxParts(put) => {
+            match state.files.put_outbox_parts(cx.compute, put.files) {
+                Err(refusal) => answer(id, session::Done::PutOutboxParts(Err(refusal))),
+                Ok(puts) => {
+                    let files = puts.iter().map(|p| p.file).collect();
+                    let mut fx = answer(id, session::Done::PutOutboxParts(Ok(files)));
+                    if puts.iter().any(|p| p.changed) {
+                        state.changed();
+                    }
+                    for put in puts.into_iter().filter(|p| p.changed) {
+                        // A replaced file is gone before its successor comes.
+                        if let Some(old) = put.replaced {
+                            fx = fx.out(said(session::Changed::FileGone(old)));
+                        }
+                        fx = fx.out(said(session::Changed::FileCame(put.file)));
+                    }
+                    fx
+                }
+            }
+        }
         Change::PutOutboxPairBeside(put) => {
             match state
                 .files

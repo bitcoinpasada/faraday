@@ -51,7 +51,7 @@ fn at_the_checklist() -> Run {
 }
 
 /// Back up begun from the wallet's card, past the board of the kept plan to its checklist.
-fn begin_back_up(run: &mut Run) {
+pub(super) fn begin_back_up(run: &mut Run) {
     let back_up = wallets(|w| {
         matches!(
             w,
@@ -148,7 +148,12 @@ fn a_plan_with_seed_files_and_public_files_reaches_lock_and_write() {
         names.iter().any(|n| n.ends_with("-words.txt")),
         "the seed's words file waits for the stick: {names:?}"
     );
-    assert!(names.len() >= 2, "and the public files: {names:?}");
+    // The plan's form is the QR picture: the descriptor goes as it, with no text file beside it.
+    assert!(
+        names.iter().any(|n| n == "spending-descriptor.png")
+            && !names.iter().any(|n| n == "spending-descriptor.txt"),
+        "and the descriptor's picture: {names:?}"
+    );
     let next = after_the_lock(&run);
     assert_eq!(next.page(), backup_flow_page(), "the backup flow opens");
 }

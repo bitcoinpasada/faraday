@@ -121,13 +121,14 @@ impl Inputs {
 }
 
 impl Made {
-    /// Every file name the making writes: the files', then each picture's.
+    /// Every file name the making writes: the files', each picture's, then the account keys'.
     #[must_use]
     pub fn names(&self) -> Vec<String> {
         let mut names: Vec<String> = self.files.iter().map(|(n, _)| n.clone()).collect();
         for p in &self.pictures {
             names.extend(p.codes.names());
         }
+        names.extend(self.keys.iter().map(|(n, _)| n.clone()));
         names
     }
 }
@@ -152,6 +153,8 @@ pub struct Made {
     /// The pictures the caller draws and writes after `files` (a split share's beside its sheet
     /// and text: the names that start with its file stem).
     pub pictures: Vec<Picture>,
+    /// The account key files, by name, with their bytes: made from the keys held, before.
+    pub keys: Vec<(String, Vec<u8>)>,
     /// The last toast the making would have said.
     pub toast: Option<String>,
 }
@@ -484,7 +487,7 @@ pub fn parts_made(c: &Compute, inp: &Inputs, backing: &dyn Backing, parts: Vec<P
                 }
                 add(&mut out, shown);
             }
-            Part::Ready(files) => out.files.extend(files),
+            Part::Ready(keys) => out.keys.extend(keys),
         }
     }
     out
