@@ -46,9 +46,6 @@ pub enum Msg {
     /// The system's randomness for Suggest.
     #[withheld]
     Drawn(Result<Bytes, NoRandomness>),
-    /// The session's 32 bytes for the five dice roller: its faces are made of them.
-    #[withheld]
-    Drew(Result<Bytes, NoRandomness>),
     /// The session's answer to the key the set makes, asked by Lock in.
     #[withheld]
     Loaded(Result<Option<KeyId>, KeysRefusal>),
@@ -154,12 +151,6 @@ pub enum Press {
     Sample,
     /// Cancel: the worksheet is put away, and everything it held with it (F51).
     Cancel,
-    /// The five dice roller: roll as much as one click does.
-    Roll,
-    /// The roller: stop the click's rolls where they are.
-    StopRoll,
-    /// The roller's reach, by its place: a pass, a character, a share, the end.
-    Reach(u8),
     /// A face of the dice's pad, 1 to the dice's faces.
     Face(u8),
     /// A key of the codex32 keyboard on screen.

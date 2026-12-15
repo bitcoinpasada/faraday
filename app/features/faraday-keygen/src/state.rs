@@ -52,11 +52,12 @@ pub struct KeyGen {
     #[lock(shown)]
     pub(crate) reveal: Reveal<Shows>,
     /// The ways of adding a key already held are offered: New key opened on its own offers only
-    /// the ways of making one.
+    /// the ways of making one; opened for a wallet's slot it offers them too.
     #[lock(public)]
     pub(crate) held_offered: bool,
     /// The key is made for Make a new wallet's single key backed up as codex32 shares: Start is
-    /// answered Make codex32 shares and offers nothing else.
+    /// answered Make codex32 shares, the one way of making it offered, beside the ways of adding
+    /// a key already held.
     #[lock(public)]
     pub(crate) codex32_slot: bool,
 }
@@ -101,15 +102,17 @@ impl KeyGen {
     /// open work, and the ways of adding a key already held only where `held_offered`.
     pub fn starts(&self) -> Vec<Start> {
         use faraday_forms::Form;
-        // A slot whose Backup card chose codex32 shares makes its key that one way (F240).
-        if self.codex32_slot {
-            return vec![Start::Make(Form::Codex32)];
-        }
         let mut starts = Vec::with_capacity(2 * Form::ALL.len() + 1);
+        // A slot whose Backup card chose codex32 shares makes its key that one way, and takes
+        // every key you have (F240, `main`'s `starts_with`).
         starts.extend(
             Form::ALL
                 .into_iter()
-                .filter(|f| matches!(f, Form::Words | Form::Codex32))
+                .filter(|f| match f {
+                    Form::Codex32 => true,
+                    Form::Words => !self.codex32_slot,
+                    _ => false,
+                })
                 .map(Start::Make),
         );
         if self.held_offered {

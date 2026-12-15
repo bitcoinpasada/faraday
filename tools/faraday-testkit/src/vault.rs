@@ -141,6 +141,20 @@ pub fn open_vault_of(records: Vec<Record>) -> Result<(OpenVaults, VaultId), Text
     Ok((store, id))
 }
 
+/// A vault labelled "Shares vault" under the test passphrase holding one codex32 share record:
+/// share A of BIP 93's second vector, the set `name`, kept for a key no test vault holds.
+pub(crate) fn codex32_share_vault() -> Result<Vec<u8>, Text> {
+    let records = vec![
+        Record::new(kind::CODEX32_SHARE)
+            .with(
+                field::CODEX32_STRING,
+                b"ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm",
+            )
+            .with(field::CODEX32_KEY, &[0xc0, 0xde, 0x32, 0x01]),
+    ];
+    kdbx_vault("Shares vault", VAULT_PASSPHRASE, 0x7a, records)
+}
+
 /// A vault under the test passphrase holding test key 1, the Savings wallet (2-of-3, the other
 /// two keys a cosigner's) and a backup plan kept for it that holds no answers or notes yet, so the
 /// chart's notes are kept in it.

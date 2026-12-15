@@ -124,15 +124,10 @@ pub fn merge<T: AsRef<str>>(c: &Compute, texts: &[T]) -> Result<Pieces, Refusal>
 
 /// Whether two of a policy's keys name one fingerprint: one seed at two of its keys. A share
 /// that names one fingerprint twice is refused ([`Refusal::KeyTwice`]), so such a wallet's sheets
-/// do not merge. A lookup.
+/// do not merge. A lookup (`faraday_intake::rebuild`, the one rule Back up asks too).
 #[must_use]
 pub fn repeats_a_seed(policy: &faraday_bip::policy::WalletPolicy) -> bool {
-    let fps: Vec<_> = policy
-        .keys()
-        .iter()
-        .filter_map(|k| k.fingerprint())
-        .collect();
-    fps.iter().enumerate().any(|(i, f)| fps[..i].contains(f))
+    faraday_intake::rebuild::repeats_a_seed(policy)
 }
 
 /// Costs what `parse` and `read_wallet` cost. Whether the rebuilt text reads as a wallet.
@@ -143,9 +138,10 @@ pub fn readable(c: &Compute, whole: &str) -> bool {
 }
 
 /// Costs a parse of the wallet and four address derivations. Whether `texts`, a whole config or
-/// some sheets of a split backup, rebuild `wallet` as Restore rebuilds it ([`merge`], then
-/// `read_wallet`): the rebuilt wallet's first receive and change addresses on `network` are the
-/// wallet's own.
+/// some sheets of a split backup, rebuild `wallet` as Restore rebuilds it (its pieces put
+/// together, then `read_wallet`): the rebuilt wallet's first receive and change addresses on
+/// `network` are the wallet's own. The one rule Back up's sheets are checked by
+/// (`faraday_intake::rebuild`).
 #[must_use]
 pub fn rebuilds(
     c: &Compute,
@@ -153,19 +149,5 @@ pub fn rebuilds(
     wallet: &WalletPolicy,
     texts: &[impl AsRef<str>],
 ) -> bool {
-    let Some(whole) = merge(c, texts).ok().and_then(|m| m.whole()) else {
-        return false;
-    };
-    let Ok(back) = faraday_intake::wallet::read_wallet(c, &whole) else {
-        return false;
-    };
-    [false, true].into_iter().all(|change| {
-        match (
-            wallet.address_at(c, network, change, 0),
-            back.address_at(c, network, change, 0),
-        ) {
-            (Ok(a), Ok(b)) => a == b,
-            _ => false,
-        }
-    })
+    faraday_intake::rebuild::rebuilds(c, network, wallet, texts)
 }

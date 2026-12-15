@@ -196,7 +196,8 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             } else {
                 Effects::none()
             };
-            away.out(Out::Pulled)
+            let unlock = state.files.unlock_at_pull(&cx.view);
+            away.out(Out::Pulled(unlock))
         }
         Msg::NewKey => crate::after_pull::new_key(state, cx),
         Msg::Resume => crate::after_pull::resume(state),
@@ -466,6 +467,11 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             let outs = files_outs(state.backup_flow_shown);
             route::<Files>(&mut state.files, m, cx).lift(Msg::Files, outs)
         }
+        // Check a multisig setup begins and takes the file as its setup, as a press on the
+        // file's row of the Setup card does.
+        Msg::CheckSetup(id) => Effects::none()
+            .then(Msg::Checks(faraday_checks_area::Msg::begin(true)))
+            .then(Msg::Checks(faraday_checks_area::Msg::setup_file(id))),
         Msg::Offered(offer) => match offer_route(offer) {
             Some((page, msg)) => {
                 let fx = Effects::none().then(msg);
@@ -1241,6 +1247,9 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
             Some(Page::Wallets(faraday_wallets_area::Page::Restore)),
             Msg::Wallets(faraday_wallets_area::Msg::restore_file(id)),
         )),
+        // Check this setup: Check a multisig setup begins on the file, which is a message of
+        // its own for it takes two.
+        O::CheckSetup(id) => Some((None, Msg::CheckSetup(id))),
         // An open vault's Lock is the app's Lock, which asks first on its Lock sheet and seals
         // every open vault, as the vault card's Lock does.
         O::Lock(_) => Some((

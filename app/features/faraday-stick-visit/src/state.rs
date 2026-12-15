@@ -515,6 +515,17 @@ impl State {
             })
     }
 
+    /// Whether the last write wrote the file named `name` and read it back matching (`main`'s
+    /// `Receipt::wrote`): a vault so written is the one a pull unlocks.
+    #[must_use]
+    pub fn wrote(&self, name: &str) -> bool {
+        self.receipt.as_ref().is_some_and(|r| {
+            r.files
+                .iter()
+                .any(|f| f.failed.is_none() && faraday_fat::same_name(&f.name, name))
+        })
+    }
+
     /// The file of a stick the visit's popup or menu is for, the popup's first: what a parent
     /// that knows which files are in use refuses a press for.
     #[must_use]

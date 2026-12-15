@@ -297,6 +297,7 @@ impl<'s, R> FrameModel<'s, R> {
                 cancel: None,
                 choices: None,
                 leave: None,
+                close: None,
             },
             busy: None,
             search: None,
@@ -309,6 +310,55 @@ impl<'s, R> FrameModel<'s, R> {
             head: None,
             mode: None,
             held: None,
+        }
+    }
+}
+
+/// One destination a product declares for its rail or bar: what it shows, where a press goes and
+/// whether its page is the one shown.
+pub struct Destination<'s, R> {
+    /// The destination's icon.
+    pub icon: Icon,
+    /// Its name.
+    pub label: Shown<'s>,
+    /// What a press sends.
+    pub press: R,
+    /// Its page is the one shown now.
+    pub current: bool,
+}
+
+impl<'s, R> FrameModel<'s, R> {
+    /// The destinations of a product that has only the rail or the bar (no sidebar, no Pi menu):
+    /// the rail down the window's left, or, on a compact window, the bar at its foot. The
+    /// template places and fills them, so no product builds a navigation model of its own (K8).
+    pub fn destinations(
+        &mut self,
+        compact: bool,
+        many: Shown<'s>,
+        places: Vec<Destination<'s, R>>,
+    ) {
+        let dests: Vec<nav::Dest<'s, R>> = places
+            .into_iter()
+            .map(|d| nav::Dest {
+                icon: d.icon.into(),
+                label: d.label,
+                offered: Offered::Yes(d.press),
+                current: d.current,
+                badge: nav::Badge::None,
+                flows: 0,
+                bar: true,
+            })
+            .collect();
+        if compact {
+            self.nav.dests = dests;
+        } else {
+            self.side = Side::Rail(RailModel {
+                nav: NavModel { dests, many },
+                under: Vec::new(),
+                foot: Vec::new(),
+                button: None,
+                mark: false,
+            });
         }
     }
 }
@@ -634,7 +684,13 @@ pub fn draw<'s, R: Pressed, O>(
     let taken = frame.pills.as_ref().map_or(0.0, |p| pills::bar_room(p, ui));
     if let (false, Some(head)) = (held, &frame.head) {
         nav::fill_behind(bar, ui, (0.0, area_w, APP_BAR_H));
-        nav::draw_head(head, ui, (nav::HEAD_Y, area_w));
+        // Where the bar's actions share the bar with the head, the name ends before them.
+        let head_w = if head.bar {
+            nav::draw_actions(bar, ui, area_w, taken) + MARGIN_COMPACT
+        } else {
+            area_w
+        };
+        nav::draw_head(head, ui, (nav::HEAD_Y, head_w));
     } else if !held {
         nav::draw_top_less(bar, ui, area_w, taken);
     }
@@ -672,6 +728,7 @@ pub fn draw<'s, R: Pressed, O>(
         pills::draw(p, ui, w);
     }
 
+    let first = ui.layer;
     bar_menus(ui, (w, h), (ox, oy), (bar, frame.mode.as_ref()));
     // On the small panel the keyboard takes the foot under the sheets too: a dialog with a field
     // of its own stands above it, its actions within reach (04 §12.6.7).
@@ -686,6 +743,13 @@ pub fn draw<'s, R: Pressed, O>(
         ui.layer += 1;
         ui.refusal_shows(ui.layer, *id);
         draw_over(sheet, ui);
+    }
+    // The window's own close stays pressable over a menu or a sheet, as a title bar's does
+    // (F266): their scrim cleared its hit, so it is drawn again over them.
+    if !held && ui.layer > first {
+        ui.ox = ox + side_w;
+        ui.oy = oy + strip;
+        nav::draw_close(bar, ui, area_w, true);
     }
     // A sheet with a field of its own: the keyboard button stays within reach, over it.
     if let Some(b) = &frame.keyboard_button {
@@ -926,6 +990,7 @@ mod tests {
                 cancel: None,
                 choices: None,
                 leave: None,
+                close: None,
             },
             busy: None,
             search: None,

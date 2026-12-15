@@ -43,6 +43,11 @@ pub struct State {
     /// Add randomness holds the camera (06 §6.2): the camera's facts go to it while it does.
     #[lock(public)]
     pub(crate) camera: bool,
+    /// Make a new wallet's codex32 slot asked for New key while New key held entries of its
+    /// own: the flow's Cancel asks, and its Discard opens New key for the slot (`main`'s
+    /// `keygen_reopen_asks`).
+    #[lock(public)]
+    pub(crate) slot_waits: bool,
 }
 
 impl State {
@@ -104,6 +109,7 @@ impl State {
             secure_boot: <faraday_secure_boot::SecureBoot as Feature>::start(carried, cx).0,
             asked: Asked::default(),
             camera: false,
+            slot_waits: false,
         }
     }
 }

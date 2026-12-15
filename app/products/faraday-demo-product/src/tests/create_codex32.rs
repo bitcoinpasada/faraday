@@ -99,8 +99,8 @@ fn on_keys() -> Run {
     run
 }
 
-/// Invariant: In Faraday Demo, New key on Make a new wallet's single key backed up as codex32 shares opens the codex32 cards; Back goes a card back, from the first card to New key's Start offering Make codex32 shares alone, and from there lands on the Keys card; Cancel part way lands there too, New key then opening the cards fresh.
-/// Regression: The Demo's way back (every Leave turned to Back) left the cards over the wallet's page, or New key on a codex32 backup was refused, so no codex32 card could be reached in the Demo; or Back from the first card skipped New key's Start, which `main` showed answered by the Backup card.
+/// Invariant: In Faraday Demo, New key on Make a new wallet's single key backed up as codex32 shares opens the codex32 cards; Back goes a card back, from the first card to New key's Start offering Make codex32 shares as the one way of making the key, beside Type the words of a key already held, and from there lands on the Keys card; Cancel part way lands there too, New key then opening the cards fresh.
+/// Regression: The Demo's way back (every Leave turned to Back) left the cards over the wallet's page, or New key on a codex32 backup was refused, so no codex32 card could be reached in the Demo; or Back from the first card skipped New key's Start, which `main` showed answered by the Backup card; or that Start offered no way of a key already held, as `main`'s did.
 /// Owner: app
 #[test]
 fn the_codex32_cards_open_from_make_a_new_wallet_and_come_back_to_keys() {
@@ -121,7 +121,13 @@ fn the_codex32_cards_open_from_make_a_new_wallet_and_come_back_to_keys() {
     assert!(run.draws_where(&start(codex32)), "New key's Start");
     assert!(
         !run.draws_where(&start(words)),
-        "the Backup card's form only"
+        "the Backup card's form is the one way of making the key"
+    );
+    let typed = faraday_keygen::Start::Type(faraday_forms::Form::Words).index();
+    super::wheel_to(&mut run, &start(typed));
+    assert!(
+        run.draws_where(&start(typed)),
+        "the ways of a key already held are offered"
     );
     run.input(Input::Back);
     settle(&mut run);

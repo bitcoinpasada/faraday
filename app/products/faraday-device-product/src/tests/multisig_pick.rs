@@ -82,7 +82,7 @@ fn coldcard(descriptor: &str) -> String {
 }
 
 /// A wallet of one key: the first key of the descriptor alone.
-fn one_key(descriptor: &str) -> String {
+pub(super) fn one_key(descriptor: &str) -> String {
     let (fp, path, xpub) = keys(descriptor).remove(0);
     format!("wpkh([{fp}/{path}]{xpub}/<0;1>/*)")
 }

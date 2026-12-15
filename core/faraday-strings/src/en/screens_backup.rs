@@ -369,6 +369,10 @@ macro_rules! words_screens_backup {
     public_files_backup: "Backup sheet",
     /// Text in `public_files`.
     public_files_a_pdf: "A PDF to print",
+    /// Text in `public_files`: the split sheets' row, where the wallet splits.
+    public_files_split: "Split sheets",
+    /// Text in `public_files`: what the split sheets' row makes.
+    public_files_split_each: "A PDF to print and a text file for each",
     /// Text in `public_files`.
     public_files_bsms_descriptor: "BSMS descriptor record",
     /// Text in `public_files`.

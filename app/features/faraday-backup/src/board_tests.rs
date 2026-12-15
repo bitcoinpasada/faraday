@@ -758,8 +758,8 @@ fn seed_xor_parts_are_a_group_of_chips_that_read_not_checked() {
     }));
 }
 
-/// Invariant: Partial descriptions are offered for a description that splits; for a multisig that does not split the line says why, and after the lock they are not offered.
-/// Regression: A Taproot multisig was offered partial descriptions it cannot make.
+/// Invariant: Partial descriptions are offered for a description that splits (a `sortedmulti`, and Taproot's `tr(NUMS, sortedmulti_a)`, whose sheets Restore rebuilds); for a multisig that does not split (`multi`) the line says why, and after the lock they are not offered.
+/// Regression: A Taproot multisig whose sheets rebuild it was not offered partial descriptions, though `main` splits it (main's wallet_backup::splits).
 /// Owner: app
 #[test]
 fn partial_descriptions_are_offered_only_for_a_description_that_splits() {
@@ -774,8 +774,14 @@ fn partial_descriptions_are_offered_only_for_a_description_that_splits() {
     assert_eq!(line("Spending", false), None);
     assert_eq!(line("Savings", false), Some(None));
     assert_eq!(line("Savings", true), None);
+    assert_eq!(line("Taproot multisig", false), Some(None));
+    let multi = WalletPolicy::parse_any(
+        test_compute(),
+        "wsh(multi(2,[6738736c/48h/0h/0h/2h]xpub6FC1fXFP1GXLX5TKtcjHGT4q89SDRehkQLtbKJ2PzWcvbBHtyDsJPLtpLtkGqYNYZdVVAjRQ5kug9CsapegmmeRutpP7PW4u4wVF9JfkDhw/<0;1>/*,[b2b1f0cf/48h/0h/0h/2h]xpub6EWhjpPa6FqrcaPBuGBZRJVjzGJ1ZsMygRF26RwN932Vfkn1gyCiTbECVitBjRCkexEvetLdiqzTcYimmzYxyR1BZ79KNevgt61PDcukmC7/<0;1>/*))",
+    )
+    .expect("a multi wallet");
     assert_eq!(
-        line("Taproot multisig", false),
+        crate::board::lines::partials(Some(&multi), faraday_intake::rebuild::splits(&multi), false),
         Some(Some(EN.board_partials_not_offered))
     );
 }

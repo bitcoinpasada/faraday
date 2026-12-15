@@ -217,7 +217,7 @@ fn a_visit_from_any_page_but_add_a_key_goes_only_with_nothing_held() {
 }
 
 /// Invariant: A stick arriving while the camera is on is not taken: the visit shows and Lock is offered only once the camera is off.
-/// Regression: A stick shown by the kernel during a scan put the Lock sheet over the scan without turning the camera off (main 61abed3b8).
+/// Regression: A stick shown by the kernel during a scan put the Lock sheet over the scan without turning the camera off (main 61abed3b8, 93f293b51).
 /// Owner: app
 #[test]
 fn a_stick_arriving_while_the_camera_is_on_is_held_back() {

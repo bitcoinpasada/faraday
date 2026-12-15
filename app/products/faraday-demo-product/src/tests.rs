@@ -50,6 +50,7 @@ mod nav_flows;
 // Marked again so the layer lint reads it as test-only: it finds New key's Continue.
 #[cfg(test)]
 mod new_key_result;
+mod pull_unlock;
 mod samples_picks;
 mod scan_button;
 mod scan_camera;

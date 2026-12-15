@@ -2730,6 +2730,9 @@ functions = [
   "core/faraday-codec/src/pieces.rs::Key::of_policy",
   "core/faraday-codec/src/pieces.rs::Piece::whole",
   "core/faraday-codec/src/pieces.rs::read",
+  "core/faraday-intake/src/rebuild.rs::piece",
+  "core/faraday-intake/src/rebuild.rs::rebuilds",
+  "core/faraday-intake/src/rebuild.rs::sheets_rebuild",
 ]
 code = [
   "core/faraday-bip/src/coldcard.rs::read",
