@@ -11,7 +11,7 @@ use faraday_keys::kef::WRITTEN_VERSIONS;
 
 use crate::read::{Go, Landing, OpenFailure, Read, Stage};
 use crate::rules::{Code, IdChoice, Problem, sizes};
-use crate::state::{Check, Field, Made, Said, Slot, Source, key_offer};
+use crate::state::{Check, Field, Made, Said, Slot, Source, key_offer, may_be_code};
 use crate::{Compared, Krux, Out, Own, Press, Sealed, Seed};
 
 /// What Cancel in the Krux flow loses.
@@ -224,17 +224,20 @@ impl Krux {
     fn press(&mut self, p: Press, cx: &Ctx<'_>) -> FlowFx<Krux> {
         let none = FlowFx::<Krux>::none();
         match p {
-            Press::File(i) => {
+            Press::File(id) => {
                 if self.at != Step::Read
                     || self.read.is_some()
                     || self.file.live()
                     || !cx.view.facts.may_load_keys()
+                    || !cx
+                        .view
+                        .session
+                        .inbox()
+                        .iter()
+                        .any(|f| f.id == id && may_be_code(f.kind))
                 {
                     return none;
                 }
-                let Some(&id) = Krux::files(&cx.view).get(usize::from(i)) else {
-                    return none;
-                };
                 self.not_code = false;
                 let ticket = self.file.begin();
                 none.change(TakeFile(id), ticket, |ticket, got| {

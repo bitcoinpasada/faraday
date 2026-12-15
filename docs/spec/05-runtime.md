@@ -1014,7 +1014,7 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 
 **Open:** `main`'s checked-wallets entry (`memory/mod.rs:419-430`, key `checked-wallets`: the wallets whose check passed, which stay checked across a lock). A wallet's identity that is the same across builds exists: `WalletView::policy.id()` is the content-derived `WalletId` (`faraday-bip`, `to_hex`/`from_hex`), the value `main` carries, and the session already sets `WalletView::checked`. What is missing is the session putting the ids of its checked wallets in its `carry` and marking them again after its `start`, or when a wallet is added. The wallet's descriptor is not carried: its xpubs would cross a lock that wipes the wallet, which `main` keeps only as a hash.
 
-**Open:** the `create.vault_wait` entry and the resume it asks for (F351): Make a new wallet and Restore do not yet ask the Vault question or resume after the lock.
+**Open:** the `create.vault_wait` entry and the resume it asks for (F351): Make a new wallet asks the Vault question and draws Lock and start again refused, Restore does not ask it yet, and neither carries the entry or resumes after the lock.
 
 A feature not in this table carries nothing: what it holds goes with the scope. A feature that
 carries has its row here.

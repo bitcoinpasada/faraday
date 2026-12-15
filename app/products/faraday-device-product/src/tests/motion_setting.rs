@@ -117,11 +117,16 @@ fn to_home(run: &mut Run) {
     assert_eq!(run.page(), (home.scope, home.n), "Home");
 }
 
-/// Make a new wallet's first step, Kind, opened from Home and at rest.
+/// Make a new wallet opened from Home, its first step, the Vault question, answered No: on Kind
+/// and at rest.
 fn on_kind_step(run: &mut Run) {
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Make,
     ))));
+    after_a_turn(run);
+    run.touch(&create_press(faraday_create::Press::Vault(
+        faraday_present::vault_first::VaultPress::No,
+    )));
     after_a_turn(run);
 }
 

@@ -19,6 +19,8 @@ use crate::tx::{self, AmountsFrom, Read, Refused, Source};
 use crate::typed::{TYPED_MAX, Typed, Why};
 use crate::{Decode, DecodeFlow, DecodeOwn, DecodePress, DecodeStep, Msg, Out, State};
 
+mod on_the_pick;
+
 /// The first transaction ever sent, as the hex of its bytes.
 const TX: &str = "0100000001c997a5e56e104102fa209c6a852dd90660a20b2d9c352423edce25857fcd3704000000004847304402204e45e16932b8af514961a1d3a1a25fdf3f4f7732e9d624c6c61548ab5fb8cd410220181522ec8eca07de4860a4acdd12909d831cc56cbbac4622082221a8768d1d0901ffffffff0200ca9a3b00000000434104ae1a62fe09c5f51b13905f07f06b99a2f7159b2225f374cd378d71302fa28414e7aab37397f554a7df5f142c21c1b7303b8a0626f1baded5c72a704f7e6cd84cac00286bee0000000043410411db93e1dcdb8a016b49840f8c53bc1eb68a382e97b1482ecad7b148a6909a5cb2e0eaddfb84ccf9744464f82e160bfa9b8b64f9d4c03f999b8643f656b412a3ac00000000";
 
@@ -837,36 +839,31 @@ fn a_gone_file_says_it_is_gone() {
     ));
 }
 
-/// Invariant: With no transaction held, the Transaction card says so over its ways in: Scan, the filled one, Open Files and Type it; Open Files asks for the Files page and Scan for a scan of a PSBT.
+/// Invariant: With no transaction held, the Transaction card keeps its ways in, Type it, Scan and Open Files, and draws no list of its own (the pick says none waits); Open Files asks for the Files page and Scan for a scan of a PSBT.
 /// Regression: A tool with no file showed a bare line with no way to bring a file in, or Open Files went nowhere.
 /// Owner: app
 #[test]
 fn with_nothing_held_the_card_offers_its_ways_in() {
-    use faraday_organisms::Style;
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = start(&cx);
-    let ways = view.showing(|v, s| {
+    let (lists, labels) = view.showing(|v, s| {
         let card = state.flow().card(v, s);
-        let mut line = None;
-        let mut ways = Vec::new();
+        let mut lists = false;
+        let mut labels = Vec::new();
         for b in &card.0 {
-            if let Block::List { empty, .. } = b {
-                line = Some(empty.line.as_str().to_owned());
-                ways.extend(
-                    empty
-                        .ways
-                        .iter()
-                        .map(|b| (b.label.as_str().to_owned(), b.style)),
-                );
+            match b {
+                Block::List { .. } => lists = true,
+                Block::Buttons(buttons) => {
+                    labels.extend(buttons.iter().map(|b| b.label.as_str().to_owned()));
+                }
+                _ => {}
             }
         }
-        (line, ways)
+        (lists, labels)
     });
-    assert!(ways.0.is_some());
-    let labels: Vec<&str> = ways.1.iter().map(|(l, _)| l.as_str()).collect();
-    assert_eq!(labels, ["Scan", "Open Files", "Type it"]);
-    assert!(ways.1[0].1 == Style::Filled && ways.1[1].1 == Style::Outlined);
+    assert!(!lists, "the pick lists the files, the card keeps none");
+    assert_eq!(labels, ["Type it", "Scan", "Open Files"]);
     let fx = seen(press(&mut state, &cx, DecodePress::Files));
     assert!(matches!(fx.outs.as_slice(), [Out::Files]));
     let fx = seen(press(&mut state, &cx, DecodePress::Scan));

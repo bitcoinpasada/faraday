@@ -14,6 +14,10 @@ pub enum Refusal {
     NoKind,
     /// Next on Backup form, or Keys, with a single key's backup unanswered.
     BackupFormUnanswered,
+    /// Keys' Continue while the Vault question has no answer: the vault it named has closed.
+    VaultUnanswered,
+    /// A press on the Vault question, refused by the Vault part.
+    Vault(faraday_present::vault_first::VaultWhy),
     /// The make with slot `n` (from 0) empty.
     SlotEmpty(u8),
     /// The make with slot `n` (from 0) left for a cosigner.
@@ -33,10 +37,6 @@ pub enum Refusal {
     Derive(Text),
     /// The keys do not make a wallet policy.
     Policy(faraday_bip::policy::Error),
-    /// Keys' Continue while a vault's stick is still to bring in and unlock.
-    VaultStickPending,
-    /// The vault answer is fixed once a key exists, the wallet is made or a vault is open.
-    VaultFixed,
     /// A cosigner's key a slot does not take.
     Cosigner(CosignerRefusal),
     /// The session refused the wallet.
@@ -49,7 +49,6 @@ pub enum Refusal {
     Made,
     /// A press the card never draws: a replayed message, or a slot that is not there.
     NotOffered,
-    /// A control drawn for a part that is not built on this branch yet (bringing in a vault's
-    /// stick in this flow, BACKUP-FLOW §10.2 step 1): refused, not live.
+    /// A control drawn for a part that is not built on this branch yet: refused, not live.
     NotBuilt,
 }

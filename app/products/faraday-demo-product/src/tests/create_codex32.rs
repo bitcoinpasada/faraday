@@ -60,8 +60,8 @@ fn offers_new_key(run: &mut Run) -> bool {
     run.draws_where(&new_key)
 }
 
-/// Make a new wallet opened from Home, a native SegWit single key backed up as codex32 shares,
-/// on its Keys card.
+/// Make a new wallet opened from Home, its Vault question answered No, a native SegWit single key
+/// backed up as codex32 shares, on its Keys card.
 fn on_keys() -> Run {
     let mut run = Run::start();
     settle(&mut run);
@@ -70,6 +70,10 @@ fn on_keys() -> Run {
             faraday_home::Press::Make,
         )))
     });
+    settle(&mut run);
+    run.touch_where(&create(|c| {
+        *c == faraday_create::Press::Vault(faraday_present::vault_first::VaultPress::No)
+    }));
     settle(&mut run);
     let segwit = faraday_create::NewKind::NativeSegwit.index();
     run.touch_where(&create(move |c| *c == faraday_create::Press::Kind(segwit)));

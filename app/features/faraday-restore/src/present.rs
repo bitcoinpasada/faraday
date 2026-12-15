@@ -1,9 +1,11 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_forms::Form;
+use faraday_kernel::session::KeyView;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{ButtonModel, Look, Offered, RowModel, Shown, StepperModel, Style};
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
+use faraday_present::vault_first;
+use faraday_present::{ChoiceLine, FlowPress, KeyLine, PickDecl, PickTake, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
 use faraday_ways_in::{Opening, SlotRefusal, Way};
@@ -29,6 +31,8 @@ fn refusal_text(why: &Refusal, s: &'static Strings) -> Text {
         Refusal::Path => Text::of(s.seeds_type_a_derivation),
         Refusal::Derive | Refusal::Session | Refusal::Keys(_) => Text::of(s.restore_not_made_yet),
         Refusal::NotOffered => Text::of(s.keygen_not_yet),
+        Refusal::Vault(why) => vault_first::words(*why, s),
+        Refusal::VaultUnanswered => Text::of(s.create_not_answered),
     }
 }
 
@@ -526,7 +530,10 @@ impl Restore {
         blocks
     }
 
-    /// The Seeds card: a row for each slot, the open one under the ways that fill it.
+    /// The Seeds card: the Account and path rows, then, while a slot is empty, what answers its
+    /// question: the ways in, Its xpub for a multisig's cosigner, or Not here for a described
+    /// wallet's key. The slots filled are rows of Your choices under Keys and the keys held are
+    /// the pick beneath them (F351): the card lists neither.
     fn seeds_card<'s>(&self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         // A single key's Account row stands at the head of Keys.
         let mut blocks = if self.kind.multi() {
@@ -535,133 +542,25 @@ impl Restore {
             self.account_blocks(view, s)
         };
         blocks.extend(self.path_blocks(view, s));
-        if let Some(d) = self.described.as_ref() {
-            blocks.extend(self.described_slots(d, view, s));
-        } else {
-            self.seed_slots(view, s, &mut blocks);
-        }
-        blocks
-    }
-
-    /// The slots of a wallet made from the seeds: a row for each filled slot, the ways in and Its
-    /// xpub while one is empty, and a row for each empty one.
-    fn seed_slots<'s>(
-        &self,
-        view: &View<'_>,
-        s: &'static Strings,
-        blocks: &mut Vec<Block<'s, Pressed>>,
-    ) {
-        let (here, all) = self.filled();
-        let row = |k: usize, fp: Option<Fingerprint>, line: &'static str| RowModel {
-            headline: Shown::made(match fp {
-                Some(fp) => Text::formatted(format_args!("{}  {fp}", k + 1)),
-                None => Text::formatted(format_args!("{}", k + 1)),
-            }),
-            supporting: Shown::plain(line),
-            trailing: None,
-            offered: Offered::No,
-            chosen: false,
-            whole: false,
-            chevron: false,
+        let Some(k) = self.asked_slot() else {
+            return blocks;
         };
-        // A seed is here; a cosigner's key is its xpub.
-        let filled: Vec<RowModel<'s, Pressed>> = self
-            .taken
-            .iter()
-            .map(|fp| (*fp, s.restore_seeds_here))
-            .chain(
-                self.xpubs
-                    .iter()
-                    .map(|c| (c.fingerprint, s.restore_seeds_its_xpub)),
-            )
-            .enumerate()
-            .map(|(k, (fp, line))| row(k, Some(fp), line))
-            .collect();
-        if !filled.is_empty() {
-            blocks.push(Block::Rows(filled));
+        // Your choices' pick asks the question over the keys it lists; with none, the card asks it.
+        if !lists_a_key(view) {
+            blocks.push(Block::Heading(Shown::made(where_from(k, s))));
         }
-        if here < all {
-            blocks.push(self.ways());
-            // A multisig's open slot takes a cosigner's key instead: Its xpub.
-            if self.takes_xpub() {
-                blocks.push(Block::Buttons(vec![
-                    button(
-                        self,
-                        view,
-                        s.restore_seeds_its_xpub,
-                        Style::Text,
-                        Press::ItsXpub,
-                        false,
-                    ),
-                    button(
-                        self,
-                        view,
-                        s.create_type_xpub,
-                        Style::Text,
-                        Press::TypeXpub,
-                        false,
-                    ),
-                ]));
-                if self.typing == Some(Typing::Xpub) {
-                    blocks.extend(self.field_blocks(
-                        view,
-                        s,
-                        (s.create_type_xpub, s.create_use_xpub),
-                    ));
-                }
-            }
-            blocks.push(Block::Rows(
-                (here..all)
-                    .map(|k| row(k, None, s.restore_seeds_empty))
-                    .collect(),
-            ));
-        }
-    }
-}
-
-impl Restore {
-    /// A described wallet's slots: a row for each key, "Key k of the wallet" with what it holds
-    /// and its fingerprint, a slot Not here pressed to open it again; then, while a slot is
-    /// empty, the ways in and Not here.
-    fn described_slots<'s>(
-        &self,
-        d: &crate::state::Described,
-        view: &View<'_>,
-        s: &'static Strings,
-    ) -> Vec<Block<'s, Pressed>> {
-        let rows = d
-            .slots
-            .iter()
-            .zip(&d.marks)
-            .enumerate()
-            .map(|(k, (slot, mark))| {
-                let at = u8::try_from(k).unwrap_or(u8::MAX);
-                RowModel {
-                    headline: Shown::made(Text::fill(
+        if let Some(d) = self.described.as_ref() {
+            // The key the description names for the slot: its fingerprint.
+            if let Some(slot) = d.slots.get(k) {
+                blocks.push(Block::Fact {
+                    label: Shown::made(Text::fill(
                         s.restore_seeds_key_number,
                         &[&Text::num(k as u64 + 1)],
                     )),
-                    supporting: Shown::plain(match mark {
-                        Mark::Seed => s.restore_seeds_here,
-                        Mark::Away => s.restore_seeds_not_here,
-                        Mark::Empty => s.restore_seeds_empty,
-                    }),
-                    trailing: Some((
-                        Shown::made(faraday_organisms::fp_text(slot.fingerprint.0)),
-                        faraday_organisms::Role::OnSurfaceVariant.paint(),
-                    )),
-                    offered: match mark {
-                        Mark::Away => gate(self, view, Press::Reopen(at)),
-                        Mark::Seed | Mark::Empty => Offered::No,
-                    },
-                    chosen: false,
-                    whole: false,
-                    chevron: false,
-                }
-            })
-            .collect();
-        let mut blocks = vec![Block::Rows(rows)];
-        if d.marks.contains(&Mark::Empty) {
+                    value: Shown::made(faraday_organisms::fp_text(slot.fingerprint.0)),
+                    mono: true,
+                });
+            }
             blocks.push(self.ways());
             blocks.push(Block::Buttons(vec![button(
                 self,
@@ -671,9 +570,81 @@ impl Restore {
                 Press::NotHere,
                 false,
             )]));
+            return blocks;
+        }
+        blocks.push(self.ways());
+        // A multisig's open slot takes a cosigner's key instead: Its xpub.
+        if self.takes_xpub() {
+            blocks.push(Block::Buttons(vec![
+                button(
+                    self,
+                    view,
+                    s.restore_seeds_its_xpub,
+                    Style::Text,
+                    Press::ItsXpub,
+                    false,
+                ),
+                button(
+                    self,
+                    view,
+                    s.create_type_xpub,
+                    Style::Text,
+                    Press::TypeXpub,
+                    false,
+                ),
+            ]));
+            if self.typing == Some(Typing::Xpub) {
+                blocks.extend(self.field_blocks(view, s, (s.create_type_xpub, s.create_use_xpub)));
+            }
         }
         blocks
     }
+
+    /// The slot Keys asks about, counted from 0: a described wallet's first empty slot, else the
+    /// next one to fill; none once every slot is filled.
+    fn asked_slot(&self) -> Option<usize> {
+        match &self.described {
+            Some(d) => d.marks.iter().position(|m| *m == Mark::Empty),
+            None => {
+                let (here, all) = self.filled();
+                (here < all).then_some(here)
+            }
+        }
+    }
+
+    /// What the pick takes of a key the session holds: a press that fills the open slot with it,
+    /// or the row dimmed with why not (a slot holds it already, or the description has no such
+    /// key).
+    fn pick_take(&self, key: &KeyView<'_>, s: &'static Strings) -> PickTake<Press> {
+        let fp = key.fingerprint;
+        let take = PickTake::of(false, Press::Loaded(fp));
+        let holds = match &self.described {
+            Some(d) => d
+                .slots
+                .iter()
+                .zip(&d.marks)
+                .position(|(slot, mark)| slot.fingerprint == fp && *mark == Mark::Seed),
+            None => self.taken.iter().position(|t| *t == fp),
+        };
+        if let Some(at) = holds {
+            let slot = Text::fill(s.create_slot_mark, &[&Text::num(at as u64 + 1)]);
+            return take.refused(Text::fill(s.restore_seeds_here_n, &[slot.as_str()]));
+        }
+        match self.wants().refusal(fp, None) {
+            Some(why) => take.refused(Text::of(slot_text(why, s))),
+            None => take,
+        }
+    }
+}
+
+/// The question Keys asks of slot `k`, counted from 0: "Where does Key 2 come from?".
+fn where_from(k: usize, s: &'static Strings) -> Text {
+    Text::fill(s.restore_where_from, &[&Text::num(k as u64 + 1)])
+}
+
+/// Whether the pick lists a key: the session holds one.
+fn lists_a_key(view: &View<'_>) -> bool {
+    !view.session.key_ids().is_empty()
 }
 
 use crate::Kind;
@@ -688,13 +659,16 @@ impl ShowFlow for Restore {
             Step::Seeds if self.confirm.is_some() => s.restore_continue,
             Step::Seeds => s.restore_seeds_make,
             Step::Check => s.restore_it_matches_record,
-            Step::Kind | Step::Quorum | Step::Description | Step::Done => s.restore_continue,
+            Step::Vault | Step::Kind | Step::Quorum | Step::Description | Step::Done => {
+                s.restore_continue
+            }
         }
     }
 
     fn title(&self, step: Step, show: &Show<'_>) -> Line {
         let s = show.strings();
         Line::Fixed(match step {
+            Step::Vault => s.vault_first_title,
             Step::Kind => s.app_kind,
             Step::Quorum => s.app_quorum,
             Step::Description => s.app_description,
@@ -717,6 +691,7 @@ impl ShowFlow for Restore {
             _ => value,
         };
         ChoiceLine::plain(match a {
+            Answer::Vault(v) => vault_first::choice(v, s),
             Answer::Kind(kind) => Line::Fixed(kind.name(s)),
             Answer::Quorum { m, n, account } => Line::Filled(at(
                 Text::fill(
@@ -791,13 +766,17 @@ impl ShowFlow for Restore {
                 .failed
                 .as_ref()
                 .map(|why| Line::Filled(refusal_text(why, s))),
-            Step::Kind | Step::Quorum | Step::Description | Step::Done => None,
+            Step::Vault | Step::Kind | Step::Quorum | Step::Description | Step::Done => None,
         }
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, FlowPress<Step, Press>> {
         let s = show.strings();
         Content(match self.at {
+            // The shared part draws the question and its answers, each through Restore's gate.
+            Step::Vault => self
+                .vault
+                .blocks(view, s, |p| gate(self, view, Press::Vault(p))),
             Step::Kind => self.kind_card(view, s),
             Step::Quorum => self.quorum_card(view, s),
             Step::Description => self.description_card(view, s),
@@ -805,5 +784,85 @@ impl ShowFlow for Restore {
             Step::Check => self.check_card(view, s),
             Step::Done => self.done_card(view, s),
         })
+    }
+
+    /// Keys' question for its open slot, "Where does Key n come from?", over the keys the
+    /// session holds (F351): a press fills the slot. Asked while the wallet is not made and a
+    /// slot is empty.
+    fn pick<'s>(
+        &'s self,
+        at: Step,
+        _view: &View<'s>,
+        show: &Show<'s>,
+    ) -> Option<PickDecl<'s, Press>> {
+        if at != Step::Seeds || self.made.is_some() {
+            return None;
+        }
+        let k = self.asked_slot()?;
+        let s = show.strings();
+        Some(
+            PickDecl::asking(Line::Filled(where_from(k, s)))
+                .keys(move |_, key| [self.pick_take(key, s)]),
+        )
+    }
+
+    /// Keys' slots filled, each a row under Keys in Your choices: "Key 1", its fingerprint and the
+    /// key's name, Its xpub for a cosigner's, Not here for a described key whose seed is elsewhere,
+    /// whose row opens the slot again while Keys is open and the wallet not made.
+    fn rows_under(&self, step: Step, view: &View<'_>, show: &Show<'_>) -> Vec<KeyLine<Press>> {
+        if step != Step::Seeds {
+            return Vec::new();
+        }
+        let s = show.strings();
+        let keys = view.session.keys();
+        let named = |fp: Fingerprint| {
+            Line::Filled(
+                keys.position(fp)
+                    .and_then(|p| keys.info(p))
+                    .map(|k| k.display_name())
+                    .unwrap_or_default(),
+            )
+        };
+        let line = |k: usize, fp: Fingerprint, said: Line, press: Option<Press>| KeyLine {
+            fingerprint: Line::Filled(faraday_organisms::fp_text(fp.0)),
+            name: said,
+            mark: Some(Line::Filled(Text::fill(
+                s.create_slot_mark,
+                &[&Text::num(k as u64 + 1)],
+            ))),
+            press,
+        };
+        let reopens = self.at == Step::Seeds && self.made.is_none();
+        match &self.described {
+            Some(d) => d
+                .slots
+                .iter()
+                .zip(&d.marks)
+                .enumerate()
+                .filter_map(|(k, (slot, mark))| match mark {
+                    Mark::Empty => None,
+                    Mark::Seed => Some(line(k, slot.fingerprint, named(slot.fingerprint), None)),
+                    Mark::Away => Some(line(
+                        k,
+                        slot.fingerprint,
+                        Line::Fixed(s.restore_seeds_not_here),
+                        reopens.then_some(Press::Reopen(u8::try_from(k).unwrap_or(u8::MAX))),
+                    )),
+                })
+                .collect(),
+            // The seeds taken, then the cosigners' keys, as the slots were filled.
+            None => self
+                .taken
+                .iter()
+                .map(|fp| (*fp, named(*fp)))
+                .chain(
+                    self.xpubs
+                        .iter()
+                        .map(|c| (c.fingerprint, Line::Fixed(s.restore_seeds_its_xpub))),
+                )
+                .enumerate()
+                .map(|(k, (fp, said))| line(k, fp, said, None))
+                .collect(),
+        }
     }
 }

@@ -644,6 +644,16 @@ impl Spend {
             .filter(|k| o.work.held_keys.contains(&k.fingerprint))
             .map(|k| (k.fingerprint, k.name.clone()))
             .collect();
+        // The keys held for their backup, which Your choices' marks read: a key made here signs
+        // nothing until its backup is done.
+        o.work.backup_owed = session
+            .waiting()
+            .iter()
+            .filter_map(|w| match w {
+                WaitingItem::Held(id) => session.key(*id).map(|k| k.fingerprint),
+                WaitingItem::Psbt(_) => None,
+            })
+            .collect();
     }
 
     /// Opens `bytes` as a spend: none for a file that is no PSBT, or a silent payment's (the

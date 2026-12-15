@@ -124,12 +124,8 @@ macro_rules! words_screens_create {
     create_change_key: "Change",
     /// Text in `create_body`.
     create_continue: "Continue",
-    /// The Keys row, off until pressed: brings in the stick of a vault the person already has, before any key exists.
-    create_use_existing_vault: "Use a vault I already have on a stick",
     /// Bring in's summary in Make a new wallet's setup. `{}`: the sticks inserted.
     create_sticks_inserted: "{} inserted",
-    /// A stick read for a vault the person already has, holding no vault.
-    create_no_vault_on_stick: "No vault on this stick. A new vault is added on the backup plan",
     /// Text in `create_body`. `{}`: `app.session.wallets[old].name`.
     create_move_the_money: "Move the money from {}",
     /// Line in `create_body`.
@@ -138,6 +134,30 @@ macro_rules! words_screens_create {
     create_pass_kept: "Kept nowhere until it is backed up. A different passphrase opens a different wallet.",
     /// Button in `create_body`: makes this multisig slot's key from new words on the card.
     create_new_words: "New words",
+    /// Make a new wallet's and Restore's first step, its title and its row in Your choices (F351 point 10).
+    vault_first_title: "Vault",
+    /// The Vault step's question.
+    vault_first_question: "Use a vault you already have on a stick?",
+    /// The line under a vault already open in Faraday, an answer to the Vault question.
+    vault_first_open_line: "Open now",
+    /// Button: answers the Vault question with a vault on a stick.
+    vault_first_on_stick: "Open a vault on a stick",
+    /// Button: answers the Vault question with no vault.
+    vault_first_no: "No",
+    /// The Vault row in Your choices when no vault backs the wallet up.
+    vault_first_none: "None",
+    /// The warning's head, keys loaded and a vault on a stick asked for.
+    vault_first_warning_head: "A vault on a stick cannot be opened now",
+    /// The warning's line.
+    vault_first_warning: "Keys are loaded, so a vault you already have on a stick cannot be opened now and cannot back this wallet up.",
+    /// The warning's button: answers the Vault question with no vault.
+    vault_first_without: "Continue without it",
+    /// The warning's button, and the answer of the question it asks first.
+    vault_first_lock_again: "Lock and start again",
+    /// The question Lock and start again asks first.
+    vault_first_lock_head: "Lock and start again?",
+    /// What Lock and start again does, under its question.
+    vault_first_lock_line: "This clears the loaded keys and ends this flow.",
         }
     };
 }

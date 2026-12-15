@@ -19,7 +19,7 @@ fn tap(f: &mut MakeWallet, tv: &TestView, s: &Session, p: Press) {
 
 /// A single key backed up as words, its Keys card opened for slot 0.
 fn single_card(tv: &TestView, s: &Session) -> MakeWallet {
-    let mut f = MakeWallet::new();
+    let mut f = MakeWallet::past_vault();
     tap(&mut f, tv, s, Press::Kind(NewKind::NativeSegwit.index()));
     tap(&mut f, tv, s, Press::Backup(Form::Words.code()));
     f
@@ -390,7 +390,17 @@ type Run = faraday_kernel::Flow<MakeWallet>;
 /// The flow as the runner holds it, on Kind.
 fn run(tv: &TestView, s: &Session) -> Run {
     use faraday_kernel::{Carried, Feature};
-    <MakeWallet as Feature>::start(&mut Carried::empty(), &cx(tv, s)).0
+    let mut flow = <MakeWallet as Feature>::start(&mut Carried::empty(), &cx(tv, s)).0;
+    // The flow opens on the Vault question: No answers it and moves on to Kind.
+    send(
+        &mut flow,
+        tv,
+        s,
+        FlowMsg::Own(Own::from(Press::Vault(
+            faraday_present::vault_first::VaultPress::No,
+        ))),
+    );
+    flow
 }
 
 /// A message routed through the flow as the runner routes it.

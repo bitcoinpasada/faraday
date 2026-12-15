@@ -54,9 +54,8 @@ impl Refusal {
             | Refusal::NotHeld => Text::of(s.create_not_chosen),
             Refusal::Derive(t) => Text::fill(s.create_not_a_derivation, &[t]),
             Refusal::Policy(_) => Text::of(s.create_not_made_yet),
-            Refusal::VaultStickPending | Refusal::VaultFixed => {
-                Text::of(s.create_no_vault_on_stick)
-            }
+            Refusal::VaultUnanswered => Text::of(s.create_not_answered),
+            Refusal::Vault(why) => faraday_present::vault_first::words(*why, s),
             Refusal::Cosigner(why) => cosigner_words(why, s),
             Refusal::Session(_) => Text::of(s.create_not_made_yet),
             Refusal::Keys(why) => faraday_present::refused::refusal_words(s, why),
@@ -73,8 +72,9 @@ impl Worded for Refusal {
     }
 }
 
-/// Every refusal dims its control, a part not built yet (the existing-vault switch) as well:
-/// pressed, it still says "Not yet" (03 A10, 04 V11).
+/// Every refusal dims its control, a part not built yet (opening a vault on a stick from the
+/// Vault question, Lock and start again) as well: pressed, it still says "Not yet" (03 A10, 04
+/// V11).
 impl Refused for Refusal {}
 
 fn kind_name(kind: NewKind, s: &'static Strings) -> &'static str {
@@ -384,17 +384,6 @@ impl MakeWallet {
     fn keys_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let d = &self.draft;
         let mut blocks = self.path_blocks(view, s, Step::Keys);
-        // Keys kept in a vault already on a stick: the switch. Bringing in the stick in this flow
-        // is not built, so it is drawn dimmed and pressed says not yet (and is refused for good
-        // once a key is held); the template says why Continue waits.
-        if !d.built() {
-            let on = d.vault == Some(true);
-            blocks.push(Block::Switch(faraday_organisms::SwitchModel {
-                on,
-                offered: self.gate(view, Press::ExistingVault(!on)),
-                label: Shown::plain(s.create_use_existing_vault),
-            }));
-        }
         // A key's answer is a row in Your choices under the Keys row (`rows_under`), and a press
         // on it opens its question again; the card holds the progress alone.
         if d.kind.multi() {
@@ -934,13 +923,14 @@ impl ShowFlow for MakeWallet {
                 s.wallet_done_back_up_now
             }
             Step::Check => s.create_it_matches,
-            Step::Kind | Step::Quorum | Step::BackupForm => s.create_continue,
+            Step::Vault | Step::Kind | Step::Quorum | Step::BackupForm => s.create_continue,
         }
     }
 
     fn title(&self, st: Step, show: &Show<'_>) -> Line {
         let s = show.strings();
         Line::Fixed(match st {
+            Step::Vault => s.vault_first_title,
             Step::Kind => s.create_make_a_new_wallet,
             Step::Quorum => s.create_signatures_needed,
             Step::BackupForm => s.create_backup,
@@ -952,6 +942,7 @@ impl ShowFlow for MakeWallet {
     fn choice(&self, a: &Answer, show: &Show<'_>) -> ChoiceLine {
         let s = show.strings();
         ChoiceLine::plain(match a {
+            Answer::Vault(v) => faraday_present::vault_first::choice(v, s),
             Answer::Kind(k) => Line::Fixed(kind_name(*k, s)),
             Answer::Quorum { m, n } => {
                 Line::Filled(Text::fill(s.create_threshold, &[&num(*m), &num(*n)]))
@@ -982,13 +973,18 @@ impl ShowFlow for MakeWallet {
                 .map(|why| Line::Filled(faraday_present::refused::refusal_words(s, why)))
                 .or_else(own),
             Step::Check => own(),
-            Step::Kind | Step::Quorum | Step::BackupForm => None,
+            Step::Vault | Step::Kind | Step::Quorum | Step::BackupForm => None,
         }
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, FlowPress<Step, Press>> {
         let s = show.strings();
         Content(match self.at {
+            // The Vault question is the shared part's: its words, its answers, its warning.
+            Step::Vault => self
+                .draft
+                .vault
+                .blocks(view, s, |p| self.gate(view, Press::Vault(p))),
             Step::Kind => self.kind_card(s),
             Step::Quorum => self.quorum_card(view, s),
             Step::BackupForm => self.backup_card(s),

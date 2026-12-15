@@ -232,10 +232,15 @@ fn begin_a_wallet(run: &mut Run) {
         faraday_home::Press::Make,
     ))));
     run.rest();
-    let kind = create_press(faraday_create::Press::Kind(NewKind::NativeSegwit.index()));
-    run.scroll_to(&kind);
-    run.touch(&kind);
-    run.rest();
+    for p in [
+        faraday_create::Press::Vault(faraday_present::vault_first::VaultPress::No),
+        faraday_create::Press::Kind(NewKind::NativeSegwit.index()),
+    ] {
+        let press = create_press(p);
+        run.scroll_to(&press);
+        run.touch(&press);
+        run.rest();
+    }
     assert!(in_make_a_wallet(run), "Make a new wallet is open");
 }
 

@@ -1,6 +1,9 @@
 //! The wallet confirmation sheet (DESIGN §4, "The wallet confirmation sheet"; F254, F132; 04
 //! §12.6, K22): the wallet the session held back, its key rows worked out once when it arrives,
 //! its descriptor checksum, the line to compare them by, **Hold to add this wallet** and Cancel.
+//! The checksum row is the one rule of every sheet (`docs/WALLETS.md` §3.5): the checksum the
+//! setup gave, with "holds", where it gave one that held ([`given_checksum`],
+//! [`WalletConfirm::with_given`]); else the wallet's own, labelled "worked out here, none given".
 //! A flow declares the wallet it holds (`ShowFlow::confirm_line`); the step-flow fill places the sheet
 //! as the flow's dialog, and a page that is no flow places [`dialog`] among its sheets, so no
 //! screen builds one of its own.
@@ -56,6 +59,8 @@ pub struct ConfirmKey {
 pub struct ConfirmRows {
     keys: Vec<ConfirmKey>,
     checksum: Text,
+    /// The checksum is the one the setup gave, and it held.
+    given: bool,
     /// A key not of the wallet's own that spends it alone by its key path (F132): its x-only key.
     alone: Option<Text>,
 }
@@ -108,6 +113,7 @@ impl ConfirmRows {
         };
         ConfirmRows {
             checksum: Text::of(policy.checksum()),
+            given: false,
             keys,
             alone,
         }
@@ -126,10 +132,35 @@ impl ConfirmRows {
         ConfirmRows { checksum, ..self }
     }
 
-    /// The descriptor checksum worked out.
+    /// The rows with the checksum the setup gave (`given`, as [`given_checksum`] finds it) in
+    /// place of the wallet's own, shown with "holds"; with none given, the rows as they were.
+    #[must_use]
+    pub fn with_given(self, given: Option<Text>) -> ConfirmRows {
+        match given {
+            Some(checksum) => ConfirmRows {
+                checksum,
+                given: true,
+                ..self
+            },
+            None => self,
+        }
+    }
+
+    /// The descriptor checksum the rows show.
     #[must_use]
     pub fn checksum(&self) -> &str {
         self.checksum.as_str()
+    }
+
+    /// A lookup. The checksum row's template (`docs/WALLETS.md` §3.5): "holds" where the
+    /// checksum is the one the setup gave, else "worked out here, none given".
+    #[must_use]
+    pub fn checksum_template(&self, s: &'static Strings) -> &'static str {
+        if self.given {
+            s.mscheck_checksum_holds
+        } else {
+            s.mscheck_checksum_worked_out
+        }
     }
 
     /// Whether a key not of the wallet's own spends it alone (F132).
@@ -226,6 +257,18 @@ impl WalletConfirm {
         }
     }
 
+    /// The sheet with the checksum the setup gave (`given`, as [`given_checksum`] finds it in the
+    /// text the wallet was read from) shown with "holds" in place of the wallet's own; with none
+    /// given, the sheet as it was. A flow that read the wallet from a text passes it here; one
+    /// that made the wallet passes nothing.
+    #[must_use]
+    pub fn with_given(self, given: Option<Text>) -> WalletConfirm {
+        WalletConfirm {
+            rows: self.rows.with_given(given),
+            confirm: self.confirm,
+        }
+    }
+
     /// The wallet held back, as the session gave it.
     #[must_use]
     pub fn confirm(&self) -> &Confirm {
@@ -243,6 +286,23 @@ impl WalletConfirm {
     pub fn keys(&self) -> &[ConfirmKey] {
         self.rows.keys()
     }
+}
+
+/// Costs a checksum of the text. The checksum a setup's `text` gave with its descriptor, where
+/// the text is one descriptor ending in `#` and its eight characters, and they hold: the sheet
+/// shows it, as given, with "holds" (`docs/WALLETS.md` §3.5). Bitcoin Core's checksum of the text
+/// as it came, which can differ from the wallet's own (its hardened marks, its keys as written).
+/// None for a text of any other form (a setup file, a receive and a change descriptor, a
+/// descriptor after a label) or with no checksum; one that fails is refused before any sheet.
+#[must_use]
+pub fn given_checksum(text: &str) -> Option<Text> {
+    let text = text.trim();
+    faraday_bip::descriptor::script_type(text)?;
+    if !faraday_bip::descriptor::verify_checksum(text) {
+        return None;
+    }
+    let (_, sum) = text.rsplit_once('#')?;
+    Some(Text::of(sum))
 }
 
 /// The dialog of `sheet`: the head, the wallet's name, each key with what a key loaded here
@@ -269,7 +329,7 @@ pub fn dialog<'s, A: Clone>(
         s,
         sheet.confirm.name.as_ref(),
         &[],
-        s.mscheck_checksum_worked_out,
+        sheet.rows.checksum_template(s),
     ));
     body.push(if sheet.rows.alone() {
         lost(Text::of(s.wallet_confirm_compare))

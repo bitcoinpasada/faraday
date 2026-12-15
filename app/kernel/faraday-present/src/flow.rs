@@ -199,6 +199,18 @@ where
         Vec::new()
     }
 
+    /// Addresses under `step`'s own row in Your choices, before its keys (Sign a transaction's
+    /// verified change under Transaction): each a label and the address whole, opening that step
+    /// and taking no press while it is the open one.
+    fn addresses_under(
+        &self,
+        _step: Self::Step,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Vec<AddressLine> {
+        Vec::new()
+    }
+
     /// Practice's aids of the step on show (`crate::aids`), which the frame stands in the host
     /// strip: a flow hands them here and never draws them in its card.
     fn aids<'s>(
@@ -351,6 +363,15 @@ pub struct KeyLine<P> {
     /// The flow's own press the row sends (a made key's row reopens its question); none: the row
     /// opens the step it is under, and takes no press while that step is the open one.
     pub press: Option<P>,
+}
+
+/// An address under a step's row in Your choices: what it is, over the address drawn whole in the
+/// narrow form (a verified change output with its path, under Sign a transaction's Transaction).
+pub struct AddressLine {
+    /// What the address is, with its path ("Change 1/0").
+    pub label: Line,
+    /// The address, whole: never cut, the row growing in height.
+    pub address: Line,
 }
 
 /// The chip at the card's head: its label, and the flow's own press it sends, none for a chip
@@ -749,6 +770,35 @@ where
                 None => (Shown::plain(strings.flow_not_chosen_yet), false, false),
             };
             let open = s == at;
+            // A row under the step's own opens the step, and takes no press while it is open.
+            let opens = || {
+                if open {
+                    Offered::No
+                } else {
+                    gate(FlowMsg::Open(s), FlowPress::Open(s))
+                }
+            };
+            let addresses = inner
+                .addresses_under(s, view, show)
+                .into_iter()
+                .map(|a| SubRow {
+                    fingerprint: Shown::plain(""),
+                    name: shown(a.label),
+                    mark: None,
+                    address: Some(shown(a.address)),
+                    offered: opens(),
+                });
+            let keys = inner.rows_under(s, view, show).into_iter().map(|k| SubRow {
+                fingerprint: shown(k.fingerprint),
+                name: shown(k.name),
+                mark: k.mark.map(shown),
+                address: None,
+                // Their own press where the flow gives one; else they open the step.
+                offered: match k.press {
+                    Some(p) => own(p),
+                    None => opens(),
+                },
+            });
             ChoiceRow {
                 title: shown(inner.title(s, show)),
                 answer,
@@ -756,22 +806,7 @@ where
                 current: open || row_of(at) == s,
                 mono,
                 address,
-                subs: inner
-                    .rows_under(s, view, show)
-                    .into_iter()
-                    .map(|k| SubRow {
-                        fingerprint: shown(k.fingerprint),
-                        name: shown(k.name),
-                        mark: k.mark.map(shown),
-                        // Their own press where the flow gives one; else they open the step, and
-                        // take no press while it is the open one.
-                        offered: match k.press {
-                            Some(p) => own(p),
-                            None if open => Offered::No,
-                            None => gate(FlowMsg::Open(s), FlowPress::Open(s)),
-                        },
-                    })
-                    .collect(),
+                subs: addresses.chain(keys).collect(),
             }
         })
         .collect();

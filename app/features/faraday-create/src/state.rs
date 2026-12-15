@@ -141,11 +141,11 @@ pub struct MakeWallet {
 pub type State = Flow<MakeWallet>;
 
 impl MakeWallet {
-    /// A flow on Kind, with no row ticked.
+    /// A flow on its first step, the Vault question (F351 point 10), with nothing answered.
     pub(crate) fn new() -> MakeWallet {
         MakeWallet {
             draft: Draft::new(),
-            at: Step::Kind,
+            at: Step::Vault,
             card: None,
             reveal: Reveal::new(0),
             xpub: faraday_text_field::State::new(
@@ -158,6 +158,16 @@ impl MakeWallet {
             moved: None,
             slot_pass: None,
         }
+    }
+
+    /// A flow past the Vault question, answered "Vault: none", on Kind with no row ticked: where
+    /// a test begins when the vault is not what it is about.
+    #[cfg(test)]
+    pub(crate) fn past_vault() -> MakeWallet {
+        let mut flow = MakeWallet::new();
+        flow.draft.vault = faraday_present::vault_first::VaultFirst::without();
+        flow.at = Step::Kind;
+        flow
     }
 
     /// The creation is under way and its keys are kept nowhere: a kind was chosen, a key was
