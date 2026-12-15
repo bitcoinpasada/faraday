@@ -2,7 +2,7 @@
 
 **Kind:** Spec
 **Status:** Built on `main` (F174, F182): the image, the device, the Starter, the Name field, Learn and the guide (§3 to §8), with a stick Windows leaves whole (§4, §5.1)
-**Open:** on next, the Starter is not built (its crate holds `todo!()`), while Make a stick's flow and its Name field are, and nothing writes the tables `core/faraday-boot/src/table.rs` works out (§4.2); the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
+**Open:** on next, the Starter's Linux adapter writes the stick's tables, its ids and its name (`adapters/faraday-os-adapter`: `gpt.rs`, `ids.rs`, `writer.rs`, `stick.rs`, `linux/udisks.rs`, as main's, with its tests), but nothing writes the tables `core/faraday-boot/src/table.rs` works out (§4.2), the Windows writer (`windows/disks.rs`, the elevated copy) is not ported, and the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and the rest of `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
 
 A Faraday stick or Pi card has partitions with the same names as any
 other stick or card, its own IDs, and nothing in Faraday that finds it
@@ -24,7 +24,7 @@ before; §5.4 says what still works with one.
   keeps the label in the computer's record of the drives it has seen.
 - **GPT names**, the same two words (the stick; the Pi card is MBR).
 - **GPT UUIDs** that spell "Faraday-Stick" in ASCII hex, the same on
-  every stick (F67; `faraday/shells/starter/src/gpt.rs`,
+  every stick (F67; `adapters/faraday-os-adapter/src/gpt.rs`,
   `build/image/stick-boot.sh`).
 - **FAT volume serials** made from the commit date
   (`build/image/fat-serial.sh`), the same on every stick of a release.
@@ -248,7 +248,7 @@ as released.
 label of §6 where the person gave one. `core/faraday-boot/src/table.rs`
 (`Card`) works them out from the image's MBR and its data partition's
 boot sector; they are applied as patches on the stream
-(`faraday/shells/starter/src/writer.rs`, `Patched`). An MBR
+(`adapters/faraday-os-adapter/src/writer.rs`, `Patched`). An MBR
 has no backup for Windows to move, so §2 does not reach the card's
 table.
 
@@ -428,7 +428,7 @@ IDs and labels play no part.
 
 The one rule is read in three places, which agree: in
 `core/faraday-boot/src/layout.rs` (`is_stick`), read by
-`faraday-grant --find-boot`; in `faraday/shells/starter/src/gpt.rs`
+`faraday-grant --find-boot`; in `adapters/faraday-os-adapter/src/gpt.rs`
 (`layout`), read by the Starter on each system and by keep data; and in
 `build/image/stick-boot.sh`. The looser size admits any disk an
 ordinary tool partitions so; the device still takes only the one whose
@@ -479,7 +479,7 @@ what it reads now without a password (udisks2 on Linux, `IOCTL_DISK_GET_DRIVE_LA
 partition's type, start and size), and by the release string on its
 boot partition where that can be read (`docs/STARTER.md` §4.3). Keep
 data checks the layout before and after, in place of F67's names and
-GUIDs (`faraday/shells/starter/src/gpt.rs`, `linux/udisks.rs`,
+GUIDs (`adapters/faraday-os-adapter/src/gpt.rs`, `linux/udisks.rs`,
 `windows/disks.rs`). The image's boot partition is
 checked as a FAT32 volume labelled `EFI` where it was `FARADAYBOOT`
 (`writer.rs`).
@@ -549,7 +549,7 @@ with the Starter for it to have its own IDs.
   `adapters/faraday-disk/src/lib.rs`, `core/faraday-fat/src/lib.rs`
   (labels), `faraday/shells/stick/src/files.rs` and `main.rs`,
   `faraday/faraday-core/src/backup_flow/steps.rs`, Files (Rename stick).
-- The Starter: `faraday/shells/starter/src/gpt.rs`, `writer.rs`,
+- The Starter: `adapters/faraday-os-adapter/src/gpt.rs`, `writer.rs`,
   `linux/udisks.rs`, `windows/disks.rs`,
   `faraday/faraday-starter/src/api.rs` and `decide.rs`, the Name field.
 - Strings: `core/faraday-strings/src/en/` (`starter_why_boot_label`,
@@ -560,7 +560,7 @@ with the Starter for it to have its own IDs.
   `README.md`, `docs/guide/secure-boot-keys.md`, the Learn pages of
   §8, and the tests and fixtures that name the old labels
   (`adapters/faraday-disk/tests/disks.rs`, `adapters/faraday-grant/tests/grant.rs`,
-  `faraday/shells/starter/tests/`, `core/faraday-fat/tests/judged.rs`).
+  `adapters/faraday-os-adapter/src/tests/`, `core/faraday-fat/tests/judged.rs`).
 
 With F182:
 
@@ -576,7 +576,7 @@ With F182:
   `build/image/stick-boot.sh`, `tools/disk-test.py`.
 - The Starter: `core/faraday-fat/src/lib.rs` (the FAT32 formatter),
   `core/faraday-payload/src/images.rs`,
-  `faraday/shells/starter/src/gpt.rs`, `writer.rs`, `finder.rs`,
+  `adapters/faraday-os-adapter/src/gpt.rs`, `writer.rs`, `finder.rs`,
   `faraday/faraday-starter/src/api.rs` and `decide.rs`, What to write?'s
   Clear the whole stick first, the check's lines and Writing's clearing
   pass in `core/faraday-strings/src/en/`.

@@ -3721,7 +3721,7 @@ feature = ["starter-app"]
 main = "faraday/shells/starter/src/linux/bus.rs"
 fate = "copy"
 next = ["adapters/faraday-os-adapter/src/linux/bus.rs"]
-changed = []
+changed = ["`allow` attributes carry their reasons (clippy)"]
 
 [[module]]
 main = "faraday/shells/starter/src/linux/camera.rs"
@@ -3733,19 +3733,19 @@ changed = ["its edge to `faraday-starter` becomes the port's types (09 §6)"]
 main = "faraday/shells/starter/src/linux/devices.rs"
 fate = "copy"
 next = ["adapters/faraday-os-adapter/src/linux/devices.rs"]
-changed = ["its edge to `faraday-starter` becomes the port's types (09 §6)"]
+changed = ["its edge to `faraday-starter` becomes the port's types (09 §6); text handed across the port is `Text`"]
 
 [[module]]
 main = "faraday/shells/starter/src/linux/mod.rs"
 fate = "copy"
-next = ["adapters/faraday-os-adapter/src/linux/mod.rs"]
-changed = ["its edge to `faraday-starter` becomes the port's types (09 §6)"]
+next = ["adapters/faraday-os-adapter/src/linux.rs"]
+changed = ["its edge to `faraday-starter` becomes the port's types (09 §6); the install, boot-entry and restart calls sit in `Host`, which a test gives a home of its own"]
 
 [[module]]
 main = "faraday/shells/starter/src/linux/udisks.rs"
 fate = "copy"
 next = ["adapters/faraday-os-adapter/src/linux/udisks.rs"]
-changed = ["its edge to `faraday-starter` becomes the port's types (09 §6)"]
+changed = ["its edge to `faraday-starter` becomes the port's types (09 §6); text handed across the port is `Text`"]
 
 [[module]]
 main = "faraday/shells/starter/src/windows/disks.rs"

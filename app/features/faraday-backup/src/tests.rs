@@ -18,6 +18,9 @@ use faraday_vault::xor::XorFacts;
 use crate::{BackUp, From, Out, Own, Press, Refusal, Step};
 
 mod codex32_set;
+// The Krux code on Paper presses the container's Continue, as the quick paper backup's tests do.
+#[cfg(test)]
+mod kef_paper;
 mod lock_over_other_order;
 mod marks_kept;
 #[cfg(test)]

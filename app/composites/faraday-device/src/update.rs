@@ -345,14 +345,27 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         // Home's Scan routes what it read by its kind; any other ask's area takes it as before.
         Msg::Read(kind, text) if state.waiting.home_scans() => {
             let _ = state.waiting.scanned();
-            crate::home_scan::read(state, kind, text.as_str().as_bytes(), cx)
+            let fx = forget_carried(state, kind, cx);
+            fx.and(crate::home_scan::read(
+                state,
+                kind,
+                text.as_str().as_bytes(),
+                cx,
+            ))
         }
-        Msg::Read(_, text) => <Device as Feature>::update(state, Msg::Scanned(text), cx),
+        Msg::Read(kind, text) => forget_carried(state, kind, cx).and(<Device as Feature>::update(
+            state,
+            Msg::Scanned(text),
+            cx,
+        )),
         Msg::ReadCode(kind, code) if state.waiting.home_scans() => {
             let _ = state.waiting.scanned();
-            crate::home_scan::read(state, kind, code.expose(), cx)
+            let fx = forget_carried(state, kind, cx);
+            fx.and(crate::home_scan::read(state, kind, code.expose(), cx))
         }
-        Msg::ReadCode(_, code) => <Device as Feature>::update(state, Msg::ScannedCode(code), cx),
+        Msg::ReadCode(kind, code) => forget_carried(state, kind, cx).and(
+            <Device as Feature>::update(state, Msg::ScannedCode(code), cx),
+        ),
         Msg::Scanned(text) => match state.waiting.scanned() {
             Some(Area::Keys) => <Device as Feature>::update(
                 state,
@@ -1332,6 +1345,21 @@ fn scan_closed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 /// What the scan feature asks of the composite: the camera goes up, and what it read goes to the
 /// area that asked.
+/// A passphrase a Krux code's note carried waits for the next seed read: a scan that reads
+/// something else (a codex32 string, a public code) forgets it, and a seed or another Krux code
+/// leaves it for the seed's sheet (`main` e867840c5).
+fn forget_carried(state: &mut State, kind: faraday_scan::Kind, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    use faraday_scan::Kind as K;
+    if matches!(kind, K::SeedWords | K::SeedQr | K::CompactSeedQr | K::Kef) {
+        return Effects::none();
+    }
+    <Device as Feature>::update(
+        state,
+        Msg::Wallets(faraday_wallets_area::Msg::forget_carried()),
+        cx,
+    )
+}
+
 pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
     match out {
         faraday_scan::Out::Camera(on) => Route::To(Msg::Camera(crate::CameraChild::Scan, on)),

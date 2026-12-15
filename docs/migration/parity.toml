@@ -522,6 +522,7 @@ held = "gone: Check a multisig setup on next keeps no place of a loaded wallet; 
 [[fix]]
 commit = "f1129cc72"
 held = "gone: the Result on next keeps no ticks (F286's key ticks are not built there, section 09's Open line) and no place of a loaded wallet: Flow::loaded matches a loaded wallet by its policy or its keys in the same template each time, and the wallet is added only through the session's AddWallet and the sheet's hold"
+
 # Change at an address index of 10,000 or more was shown as ordinary verified change.
 [[fix]]
 commit = "251204bc2"
@@ -601,3 +602,53 @@ held = "compiler: the machine rows are `RowModel`s built by `faraday_present::va
 [[fix]]
 commit = "16506fb24"
 held = "compiler: faraday-public-files' sheets.rs `Built::sheet` returns a silent payments wallet's sheet (its key, account and address) before any key line, and walks the key lines as `slots.iter().zip(policy.keys())`, so no index past the policy's keys can be written"
+
+# A PSBT of about 3200 inputs took seconds to inspect and Collect, and the first frame after a Collect stopped.
+[[fix]]
+commit = "08bffb5cc"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's verify.rs, finalize.rs, sign.rs and musig.rs, copied from main unchanged (sign.rs differs in comments alone), and no release passes with that code changed since its last cross-check; Collect reads every input's final signatures through one `faraday_psbt::verify::Pass`, the shape that fix made (faraday-spend collect.rs `refusal_of`); the frame half is gone: next's drawing holds no Compute token (costs-lint, docs/COMPUTE.md), so the spend's nonce check is made in update and only read while drawing (faraday-spend nonces.rs)"
+
+# On the Pi panel, the review's Sign button and names ran off the edge.
+[[fix]]
+commit = "2c46b9078"
+held = "gone: next's Sign step declares its button as a Block::Buttons, which the buttons molecule (kit/faraday-molecules buttons.rs) draws side by side where the labels fit, else one under another, a label wider than the row broken onto lines in a taller button, never cut; no step places its own button or line"
+
+# The main button cut "Sign with" fingerprints short with two or more keys.
+[[fix]]
+commit = "8dffff79b"
+held = "gone: next has no spend status bar with a main button (main's spend_status); the Sign step's \"Sign with\" button is a Block::Buttons, whose molecule (kit/faraday-molecules buttons.rs) breaks a label wider than the row onto lines in a taller button and never cuts it"
+
+# At larger text, Finish's two file cards overlapped.
+[[fix]]
+commit = "823ef2fbc"
+held = "gone: next's Finish declares its files as Facts and Buttons in the one column of the flow card (faraday-spend present.rs finish_blocks); no two cards stand side by side for a step to place"
+
+# Review shortened a recipient's address; Continue could sit below the card.
+[[fix]]
+commit = "9e6e10f13"
+held = "gone: Review's outputs are a Block::Table, whose organism (kit/faraday-organisms table.rs) wraps its widest column and never cuts, each address given whole in groups of four (faraday-spend present.rs table_rows); the flow container scrolls the card and places Continue (docs/FLOW-CONTAINER.md)"
+
+# At 480x640 Sign a message's Type and Scan row ran into the About line where Continue is pinned.
+[[fix]]
+commit = "966560ab2"
+held = "gone: Sign a message declares its Type and Scan buttons as a Block::Buttons in the step's card, and the flow container places the card, its About and Continue (docs/FLOW-CONTAINER.md); no step counts a pinned layout's heights"
+
+# The silent payments Address row drew a cut address.
+[[fix]]
+commit = "6e7609df4"
+held = "compiler: Silent payments gives its address as a Block::Address of the raw address (faraday-silent present.rs address_card), which only the address molecule (kit/faraday-molecules address.rs) draws, whole and wrapped in groups of four"
+
+# A Taproot multisig rebuilt from sheets showed "Restored wallet".
+[[fix]]
+commit = "b5c8fe935"
+held = "gone: Restore names a wallet rebuilt from its sheets by the sheets' own name (faraday-restore update.rs, `pieces.name()`), never by a name read back from the rebuilt text, so a Taproot descriptor that carries none loses nothing; Spend from a backup's rebuild from sheets is not built on next (faraday-wallets-area update.rs drops `Out::Rebuild`) and lists no rebuilt wallet"
+
+# The Lock line in Spend from a backup said the keys are forgotten.
+[[fix]]
+commit = "fde37a810"
+held = "gone: a wording fix of one string; next's spend_backup_lock_faraday (core/faraday-strings src/en/spend_backup.rs) came over with main's fixed words, and a test does not assert words (07 §3.2)"
+
+# A seed's Krux code checked while kept on a stick alone read Checked after the backup was opened again and the code put on Paper with a camera attached.
+[[fix]]
+commit = "2c1b52674"
+held = "gone: next keeps the backup's marks in the session, never in a record read back, and past the lock Paper takes nothing (faraday-backup board `takes` and `movable`), so a code is put on Paper only before the lock, where Back up's set_answers makes a code moved onto Paper with a camera listed to check again (tests/kef_paper.rs, main 8e4ad5d5a)"

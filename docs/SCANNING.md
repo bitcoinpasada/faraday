@@ -66,7 +66,8 @@ asks `Any` where `main`'s `Intake` kept the camera on; the codex32 item's **Scan
 
 A `CheckSent`, `CheckReturned`, `Message`, `CheckMessage`, `ToolText`, `Invoice`, `Sweep`,
 `SeedCompare`, `OtsHeader`, `OtsFileHash` or `MultisigSetup` scan files nothing, and a scan for a
-copy (`CheckCopy`, `CheckSeedQr`, `Text`) compares and never loads: no copy check waits for the stick to be out.
+copy (`CheckCopy`, `CheckSeedQr`, `Text`) compares and never loads: no copy check waits for the stick to be out,
+but Back up's Krux **Scan my copy**, which opens the Pull sheet with a stick in as `main`'s did (`docs/KEF.md` §15.1).
 
 Ways in that are not the camera: Paste on Faraday Demo
 (`Faraday::pasted`, routed as a scan after `pasted_secret`); a PNG on a
@@ -439,7 +440,8 @@ one:
   own route, over whatever page the sheet stands on (none with a stick in),
   and Enter in them is **Use with this passphrase**. A passphrase carried in
   (a Krux note's **Use as a passphrase**) fills both and raises no keyboard
-  until a field is pressed.
+  until a field is pressed; a stick put in, or a scan that reads anything but a seed or a Krux
+  code, forgets it first.
 - After **Use without a passphrase** (or the passphrase, once given): from Home's Scan, Home
   with the key's row marked (F356, §5.4); from another scanner, the flow that asked. A gate that
   refuses the key there (the self-test not passed, a stick in, Practice's samples alone, a key
