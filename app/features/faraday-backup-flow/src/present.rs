@@ -1,9 +1,13 @@
+use faraday_kernel::feature::UnlockAnswer;
 use faraday_kernel::medium::Words;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
+use faraday_organisms::{
+    ButtonModel, CautionModel, CautionSize, KeyFn, Offered, RowModel, Shown, Style, Typing,
+};
+use faraday_pass_field::Which;
 use faraday_port::values::Medium;
-use faraday_present::{ChoiceLine, FlowPress, Question, ShowFlow, refused};
+use faraday_present::{ChoiceLine, FlowPress, Question, ShowFlow, pass_model_keyed, refused};
 use faraday_strings::Strings;
 use faraday_text::{Text, text};
 
@@ -27,6 +31,7 @@ impl Worded for Refusal {
             Refusal::Waiting => Line::Fixed(s.backup_flow_figure_waiting),
             Refusal::KeyLost => Line::Fixed(s.backup_flow_key_would_be_lost),
             Refusal::Practice => Line::Fixed(s.practice_refused),
+            Refusal::UnlockFirst => Line::Fixed(s.backup_flow_unlock_first),
         }
     }
 }
@@ -363,15 +368,20 @@ impl BackupFlow {
         blocks
     }
 
-    /// The vaults the key goes in, with Continue refused until the vault feature moves the flow.
-    fn vaults_card<'s>(&self, s: &Strings) -> Vec<Block<'s, P>> {
-        let blocks: Vec<Block<'s, P>> = self
-            .plan
-            .used_vaults()
-            .into_iter()
-            .map(|v| Block::Fact {
-                label: Shown::made(vault_name(s, v)),
-                value: Shown::made(Text::joined(
+    /// The vaults the key goes in (BACKUP-FLOW §4.3), each on its own row: where it is kept, or
+    /// that it is unlocked. At the step an existing vault not open offers the vault files to try
+    /// it with, then **Open {file}**, its passphrase and **Unlock {file}**, and **I do not have
+    /// its passphrase**; why its last unlock left it locked shows under it.
+    fn vaults_card<'s>(&'s self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
+        let files = crate::vaults_step::vault_files(view);
+        let mut blocks: Vec<Block<'s, P>> = Vec::new();
+        for v in self.plan.used_vaults() {
+            let value = if self.vault_open(v) {
+                Text::of(s.backup_flow_unlocked)
+            } else if self.live.unlocking == Some(v) {
+                Text::of(s.backup_flow_unlocking)
+            } else {
+                Text::joined(
                     &self
                         .plan
                         .places_of(v)
@@ -379,10 +389,114 @@ impl BackupFlow {
                         .map(|&p| place_name(s, p))
                         .collect::<Vec<_>>(),
                     ", ",
-                )),
+                )
+            };
+            blocks.push(Block::Fact {
+                label: Shown::made(vault_name(s, v)),
+                value: Shown::made(value),
                 mono: false,
-            })
-            .collect();
+            });
+            let existing = self.plan.vaults.get(v).is_some_and(|vp| vp.existing);
+            if self.step != Step::Vaults
+                || !existing
+                || self.vault_open(v)
+                || self.live.unlocking == Some(v)
+            {
+                continue;
+            }
+            blocks.extend(self.vault_row(v, &files, view, s));
+        }
+        blocks
+    }
+
+    /// An existing vault's presses at the Vaults step, and why its last unlock left it locked.
+    fn vault_row<'s>(
+        &'s self,
+        v: usize,
+        files: &[(faraday_kernel::FileId, Text)],
+        view: &View<'s>,
+        s: &Strings,
+    ) -> Vec<Block<'s, P>> {
+        let mut blocks: Vec<Block<'s, P>> = Vec::new();
+        let no_pass = || {
+            button(
+                Shown::plain(s.backup_flow_no_passphrase),
+                Style::Text,
+                Offered::Yes(own(Press::NoPassphrase(v))),
+                false,
+            )
+        };
+        match (self.vault_file(v), self.live.pass.as_ref()) {
+            (Some(file), Some(st)) if self.live.opening == Some(v) => {
+                // The field itself takes no key with a stick in (the shared gate).
+                blocks.push(Block::Pass(pass_model_keyed(
+                    st.read(Which::First, true, view),
+                    |p| FlowPress::Own(Press::Pass(p)),
+                    KeyFn::new(Typing::Private, |t| FlowPress::Own(Press::PassKey(t))),
+                )));
+                blocks.push(Block::Buttons(vec![
+                    button(
+                        Shown::made(Text::fill(s.backup_flow_unlock_vault, &[file.as_str()])),
+                        Style::Tonal,
+                        Offered::Yes(own(Press::Unlock(v))),
+                        false,
+                    ),
+                    no_pass(),
+                ]));
+            }
+            (Some(file), _) => {
+                blocks.push(Block::Buttons(vec![
+                    button(
+                        Shown::made(Text::fill(s.backup_flow_open_vault, &[file.as_str()])),
+                        Style::Tonal,
+                        Offered::Yes(own(Press::Open(v))),
+                        false,
+                    ),
+                    no_pass(),
+                ]));
+            }
+            (None, _) => {
+                let name = vault_name(s, v);
+                blocks.push(Block::Buttons(
+                    files
+                        .iter()
+                        .map(|(id, file)| {
+                            button(
+                                Shown::made(Text::fill(
+                                    s.backup_flow_use_file,
+                                    &[file.as_str(), name.as_str()],
+                                )),
+                                Style::Outlined,
+                                Offered::Yes(own(Press::UseFile(v, *id))),
+                                false,
+                            )
+                        })
+                        .collect(),
+                ));
+            }
+        }
+        let why = match (&self.live.vault_why, &self.live.not_it) {
+            (Some((w, why)), _) if *w == v => match why {
+                UnlockAnswer::Wrong => Some(Text::of(s.vault_error_wrong)),
+                UnlockAnswer::Refused(why) => Some(faraday_present::unlock_why(
+                    why,
+                    Words::of(s, view.facts.medium).noun(),
+                    s,
+                )),
+                UnlockAnswer::Opened | UnlockAnswer::Ended => None,
+            },
+            (_, Some((w, file))) if *w == v => Some(Text::fill(
+                s.backup_flow_not_this_vault,
+                &[file.as_str(), vault_name(s, v).as_str()],
+            )),
+            _ => None,
+        };
+        if let Some(line) = why {
+            blocks.push(Block::Lost(CautionModel {
+                text: Shown::made(line),
+                size: CautionSize::Body,
+            }));
+        }
         blocks
     }
 
@@ -720,7 +834,7 @@ impl ShowFlow for BackupFlow {
         let blocks = match self.shown() {
             Step::Where => self.where_card(view, s),
             Step::Sticks => self.sticks_card(view, s),
-            Step::Vaults => self.vaults_card(s),
+            Step::Vaults => self.vaults_card(view, s),
             Step::Make => self.make_card(s),
             Step::Lock => self.lock_card(view, s),
             Step::Write => self.write_card(view, s),

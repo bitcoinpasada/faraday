@@ -1,5 +1,9 @@
-use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, WalletId};
+use faraday_kernel::feature::UnlockAnswer;
+use faraday_kernel::{Ending, FileId, FlowMsg, Gate, Message, ScanFor, WalletId};
+use faraday_keys::vault::VaultId;
+use faraday_pass_field as pass;
 use faraday_port::bytes::Bytes;
+use faraday_port::event::Typed;
 use faraday_port::storage::StickId;
 use faraday_present::Pressed;
 use faraday_text::Text;
@@ -45,6 +49,23 @@ pub enum Own {
     Begin(Kind),
     /// **Use another** on the stick being read.
     UseAnother,
+    /// Vault `v` is tried with this vault file of the inbox or the outbox.
+    UseFile(usize, FileId),
+    /// **Open {vault}** on vault `v`'s row: its passphrase field opens.
+    Open(usize),
+    /// A press on the passphrase field.
+    Pass(pass::Press),
+    /// **Unlock {vault}** on vault `v`'s row: the vault owner unlocks its file with the
+    /// passphrase typed.
+    Unlock(usize),
+    /// **I do not have its passphrase** on vault `v`'s row: the file tried for it is given up.
+    NoPassphrase(usize),
+    /// A key typed in the passphrase field, from the route the runtime sends keys through (04
+    /// §12.6.7): the character is the passphrase's, so the variant is withheld from the log.
+    #[withheld]
+    Key(Typed),
+    /// The vault owner's answer to vault `v`'s unlock: the vault opened, or why it stays locked.
+    Unlocked(usize, Result<VaultId, UnlockAnswer>),
     /// Back up's **Lock and write**: the wallet's checklist, handed over for the lock
     /// (`docs/BACKUP-FLOW.md` §10.2). Boxed: the shape and the answers are large.
     Wallet(Box<crate::Handed>),
@@ -237,6 +258,18 @@ pub enum Press {
     UseAnother,
     /// **Save as {name}** on a vault's name taken (F203).
     SaveBeside,
+    /// **Use {file} for {vault}** on vault `v`'s row.
+    UseFile(usize, FileId),
+    /// **Open {vault}** on vault `v`'s row.
+    Open(usize),
+    /// A press on the passphrase field.
+    Pass(pass::Press),
+    /// **Unlock {vault}** on vault `v`'s row.
+    Unlock(usize),
+    /// **I do not have its passphrase** on vault `v`'s row.
+    NoPassphrase(usize),
+    /// A key typed in the passphrase field, by the field's own route.
+    PassKey(Typed),
 }
 
 impl core::convert::From<Press> for Own {
@@ -257,6 +290,12 @@ impl core::convert::From<Press> for Own {
             Press::ChangePlan => Own::ChangePlan,
             Press::UseAnother => Own::UseAnother,
             Press::SaveBeside => Own::SaveBeside,
+            Press::UseFile(v, file) => Own::UseFile(v, file),
+            Press::Open(v) => Own::Open(v),
+            Press::Pass(p) => Own::Pass(p),
+            Press::Unlock(v) => Own::Unlock(v),
+            Press::NoPassphrase(v) => Own::NoPassphrase(v),
+            Press::PassKey(t) => Own::Key(t),
         }
     }
 }

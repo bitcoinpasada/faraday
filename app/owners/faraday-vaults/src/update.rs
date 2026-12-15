@@ -205,7 +205,8 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                         state.import_live.forget();
                         Effects::none().out(Out::UnlockAnswered(ticket, why))
                     }
-                    Some(_) | None => Effects::none(),
+                    // Not the import's: the backup flow's ask of the file, if it is.
+                    Some(_) | None => crate::flow_unlock::not_opened(state, file, why),
                 }
             }
             Msg::Made(made) => made_vault(state, *made, cx),
@@ -754,6 +755,8 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 .done(id, Done::Vaults(vaults::Done::BackupSave(answer)))
                 .and(told)
         }
+        // A backup flow's Unlock {vault}: the file named unlocked, answered when it ends.
+        AnyChange::Vaults(Change::FlowUnlock(ask)) => crate::flow_unlock::asked(state, id, ask, cx),
         // A backup flow's Make: the key made, into every vault given or into none.
         AnyChange::Vaults(Change::PutEvery(every)) => {
             let (answer, told) = crate::put_every::put_every(state, every, cx);
@@ -1245,8 +1248,13 @@ fn kept(
                 Msg::Unlock(faraday_vault_unlock::Msg::Kept),
                 cx,
             ));
-            // The vault kept is shown: Unlock ends in its contents (`mod.rs:1212`).
-            let fx = fx.and(show_contents(state, cx));
+            // The vault kept is shown: Unlock ends in its contents (`mod.rs:1212`). A backup
+            // flow's unlock ends on the flow's card, with nothing offered over it.
+            let fx = if crate::flow_unlock::asks(state, from) {
+                fx
+            } else {
+                fx.and(show_contents(state, cx))
+            };
             // The import asked for this file: it is told the vault is open.
             let fx = match state.import_ask.filter(|_| state.import_live.live()) {
                 Some((ticket, asked)) if asked == from => {
@@ -1259,6 +1267,8 @@ fn kept(
                 }
                 Some(_) | None => fx,
             };
+            // A backup flow asked for this file: it is told which vault is open.
+            let fx = fx.and(crate::flow_unlock::opened(state, from));
             match key_file {
                 Some(key) => fx.change(faraday_kernel::session::RemoveFile(key), false, |_, _| {
                     Msg::Removed

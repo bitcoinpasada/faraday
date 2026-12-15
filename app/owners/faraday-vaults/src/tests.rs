@@ -10,6 +10,7 @@ use crate::{Msg, State, Vaults};
 
 mod add_file;
 mod file_asked;
+mod flow_unlock;
 mod put_every;
 mod sealed_at_lock;
 

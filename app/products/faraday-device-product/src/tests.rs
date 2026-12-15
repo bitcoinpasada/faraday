@@ -7,6 +7,8 @@ mod at_rest;
 mod backup_copy_gone;
 #[cfg(test)]
 mod backup_flow_way_in;
+#[cfg(test)]
+mod backup_vaults_unlock;
 mod banded_paint;
 mod bip85;
 mod boot_medium;
