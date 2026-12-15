@@ -19,17 +19,17 @@ use crate::{AppPress, Press};
 const PASS: &str = "correct horse";
 
 /// A press of Back up's own.
-fn own(p: B) -> Press {
+pub(super) fn own(p: B) -> Press {
     back_up(FlowPress::Own(p))
 }
 
 /// A press of Back up's plan board.
-fn board(p: BoardPress) -> Press {
+pub(super) fn board(p: BoardPress) -> Press {
     own(B::Board(Box::new(p)))
 }
 
 /// Presses `p`, scrolled to where the screen draws it.
-fn press(run: &mut Run, p: &Press) {
+pub(super) fn press(run: &mut Run, p: &Press) {
     run.scroll_to(p);
     run.touch(p);
     run.rest();
@@ -41,7 +41,7 @@ fn dones(run: &Run) -> usize {
 }
 
 /// The stick put in, or pulled; the Lock sheet a stick put in over a secret raises is put away.
-fn plug(run: &mut Run, put_in: bool) {
+pub(super) fn plug(run: &mut Run, put_in: bool) {
     let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
     run.fixtures.input(&[Scripted::Stick(stick, put_in)]);
     run.settle();
@@ -56,7 +56,7 @@ fn plug(run: &mut Run, put_in: bool) {
 }
 
 /// The Pull sheet's head is drawn.
-fn pull_sheet(run: &Run) -> bool {
+pub(super) fn pull_sheet(run: &Run) -> bool {
     let head = faraday_text::Text::fill(
         EN.pull_medium_to_reason,
         &[EN.medium_stick_inline, EN.pull_default_reason],

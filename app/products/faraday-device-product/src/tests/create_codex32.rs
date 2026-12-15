@@ -138,7 +138,7 @@ pub(super) fn on_the_way_from(mut run: Run, id: &str, way: u8) -> Run {
 
 /// From the strings made: Sheets read, each string typed back as `back` gives it (skipped where
 /// it gives none), and Lock in.
-fn locked_in(run: &mut Run, back: &[Option<&str>; 3]) {
+pub(super) fn locked_in(run: &mut Run, back: &[Option<&str>; 3]) {
     tap(run, &sheet(S::Next));
     tap(run, &sheet(S::Next));
     for string in back {

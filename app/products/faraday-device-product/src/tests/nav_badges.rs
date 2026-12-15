@@ -45,7 +45,7 @@ fn vaults() -> Press {
     destination(Page::Vaults(faraday_vaults::Page::Vaults))
 }
 
-fn home() -> Press {
+pub(super) fn home() -> Press {
     destination(Page::Device(faraday_device::Page::Home))
 }
 
