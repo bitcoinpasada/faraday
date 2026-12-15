@@ -17,7 +17,7 @@ type Seed = (Vec<u8>, &'static str, [u8; 4], [u8; 4]);
 /// ("faraday"), worked out outside Faraday: the guide's twelve words as a SeedQR (each word's
 /// index on the list as four digits) and as a CompactSeedQR (its 128 bits of entropy), and
 /// "bacon" twenty-four times as a CompactSeedQR (its 256 bits).
-fn samples() -> [Seed; 3] {
+pub(super) fn samples() -> [Seed; 3] {
     [
         (
             b"021608661420159102170867142015900216086714211834".to_vec(),
@@ -47,7 +47,7 @@ const PASSPHRASE: &str = "faraday";
 const NOT_A_SAMPLE: &str = "101209810791018202801228107708041164059800370419";
 
 /// The owner's windows: a laptop's and a full-HD monitor's.
-const WIDE: [(u16, u16, u16); 2] = [(1280, 800, 96), (1920, 1080, 96)];
+pub(super) const WIDE: [(u16, u16, u16); 2] = [(1280, 800, 96), (1920, 1080, 96)];
 
 /// The first published BIP-39 test seed's key, "abandon" eleven times and "about".
 const SEED_KEY: [u8; 4] = [0x73, 0xc5, 0xda, 0x0a];
@@ -62,17 +62,17 @@ fn hex(s: &str) -> Vec<u8> {
 
 /// A whole description of a single key on Testnet: ORDINARY's account key at m/84'/1'/0', as
 /// `faraday-restore`'s tests read it.
-const TESTNET: &str = "wpkh([bf459b98/84h/1h/0h]tpubDDXYaqVmTf6pEsoqkMQyjfRnSYBmzVygJYH8afkmtFV8kvDJmbWoxL48csRzrgJQv9swyex22HBiDLiREA3xkFGLwx6C2pzQScTQRQn9Tmp/<0;1>/*)";
+pub(super) const TESTNET: &str = "wpkh([bf459b98/84h/1h/0h]tpubDDXYaqVmTf6pEsoqkMQyjfRnSYBmzVygJYH8afkmtFV8kvDJmbWoxL48csRzrgJQv9swyex22HBiDLiREA3xkFGLwx6C2pzQScTQRQn9Tmp/<0;1>/*)";
 
 /// The press of the sidebar's and the rail's Scan.
-fn open_scan() -> Press {
+pub(super) fn open_scan() -> Press {
     Press::App(faraday_online::Press::Device(
         faraday_device::Press::OpenScan,
     ))
 }
 
 /// Whether the press is the seed sheet's control of this kind (`Plain`, `Cancel`).
-fn seed_sheet(p: &Press, kind: &str) -> bool {
+pub(super) fn seed_sheet(p: &Press, kind: &str) -> bool {
     p.kind().strip_prefix("faraday-seeds.") == Some(kind)
 }
 
@@ -88,7 +88,7 @@ fn pass_press(p: &Press) -> Option<&faraday_pass_field::Press> {
 
 /// Faraday Demo on a wide window with a camera, Home's Scan pressed and the camera on, with the
 /// text each frame draws recorded.
-fn scanning() -> Run {
+pub(super) fn scanning() -> Run {
     scanning_at((1920, 1080, 160))
 }
 
@@ -98,7 +98,7 @@ fn scanning() -> Run {
     clippy::disallowed_methods,
     reason = "the product test reads the text the page drew"
 )]
-fn scanning_at(size: (u16, u16, u16)) -> Run {
+pub(super) fn scanning_at(size: (u16, u16, u16)) -> Run {
     let mut run = Run::start_cameras(size.0, size.1, size.2, &["Camera"]);
     run.runtime.record_ink(true);
     run.touch(&open_scan());
@@ -107,7 +107,7 @@ fn scanning_at(size: (u16, u16, u16)) -> Run {
 }
 
 /// Half a second of the clock, so what the last press changed is drawn.
-fn rest(run: &mut Run) {
+pub(super) fn rest(run: &mut Run) {
     for _ in 0..5 {
         run.fixtures.advance(100);
         run.settle();
@@ -115,12 +115,12 @@ fn rest(run: &mut Run) {
 }
 
 /// The lines of text the last frame drew.
-fn texts(run: &Run) -> Vec<String> {
+pub(super) fn texts(run: &Run) -> Vec<String> {
     faraday_app_test::ink_texts(run.runtime.seen().ink)
 }
 
 /// Whether the press is on a row of Home's session pane, and which.
-fn session(p: &Press) -> Option<&faraday_present::SessionPress> {
+pub(super) fn session(p: &Press) -> Option<&faraday_present::SessionPress> {
     match p {
         Press::App(faraday_online::Press::Device(faraday_device::Press::Home(
             faraday_home::Press::Session(s),
@@ -153,7 +153,7 @@ fn titled(run: &Run, fp: [u8; 4]) -> bool {
 
 /// `code` held before the camera on Home's Scan on a display of `size`: the seed sheet titled
 /// `title` is up.
-fn seed_sheet_up(size: (u16, u16, u16), code: &[u8], title: &str) -> Run {
+pub(super) fn seed_sheet_up(size: (u16, u16, u16), code: &[u8], title: &str) -> Run {
     let mut run = scanning_at(size);
     run.fixtures.camera_sees_qr(code);
     rest(&mut run);
@@ -248,32 +248,6 @@ fn a_seed_practice_does_not_take_is_refused_on_the_seed_sheet() {
         );
         assert_eq!(key_rows(&run), 0, "{size:?}: no Keys row");
     }
-}
-
-/// Invariant: In the Demo, a wallet's description held before the camera on Home's Scan opens Restore on it, standing on its Seeds card with the description's one slot open.
-/// Regression: Home's Scan read the description, closed, and no wallet came: the scan's answer had no area to go to and was dropped.
-/// Owner: app
-#[test]
-fn a_description_read_on_homes_scan_opens_restore_on_it() {
-    let mut run = scanning();
-    run.fixtures.camera_sees_qr(TESTNET.as_bytes());
-    rest(&mut run);
-    assert!(!run.fixtures.camera_running(), "the read ended the scan");
-    let restore = faraday_device::anchor(faraday_device::Page::Wallets(
-        faraday_wallets_area::Page::Restore,
-    ));
-    assert_eq!(run.page(), (restore.scope, restore.n), "Restore is open");
-    let not_here = Press::App(faraday_online::Press::Device(
-        faraday_device::Press::Wallets(faraday_wallets_area::Press::Restore(
-            faraday_present::FlowPress::Own(faraday_restore::Press::NotHere),
-        )),
-    ));
-    run.touch_where(&|p| *p == not_here);
-    rest(&mut run);
-    assert!(
-        !run.draws_where(&|p| *p == not_here),
-        "the description's one slot was open"
-    );
 }
 
 /// Invariant: In the Demo, a seed's words on the clipboard pasted on Home's Scan open the seed sheet titled for words, and Use without a passphrase loads the key into the session pane, one Keys row titled with its fingerprint, as a scanned seed does.

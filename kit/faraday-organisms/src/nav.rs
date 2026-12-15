@@ -93,8 +93,9 @@ pub struct TopBarModel<'s, A> {
     pub back: Option<BackLink<'s, A>>,
     /// The page's name.
     pub title: Shown<'s>,
-    /// The mode pill's width at the first line's end; nothing on mainnet.
-    pub pill_w: f32,
+    /// The mode pill at the first line's end, centred on the page's name's line, its right edge a
+    /// gap left of the tools; none on mainnet (`docs/MODES.md` §3, F246).
+    pub pill: Option<ModePill<'s, A>>,
     /// The title names an item, which nothing else on the bar names: cut inside the word where
     /// it does not fit.
     pub item_name: bool,
@@ -104,8 +105,9 @@ pub struct TopBarModel<'s, A> {
     pub under: Option<Anchor>,
     /// Where the actions drawn after the bar begin: the title is kept left of it.
     pub right: f32,
-    /// The power button at the bar's right end: what it presses and its tooltip.
-    pub power: Option<(A, Shown<'s>)>,
+    /// The power button at the bar's right end and its menu (F304): the button's press and
+    /// tooltip are the model's `press` and `tip`; its rows (Lock, Restart, Power off) are `last`.
+    pub power: Option<More<'s, A>>,
     /// The page's tools at the bar's right end, left of the power button, in the order their rows
     /// stand in the menu (04 §12.5).
     pub tools: Vec<BarTool<'s, A>>,
@@ -159,6 +161,12 @@ pub struct More<'s, A> {
     /// What Close reads.
     pub close_label: Shown<'s>,
 }
+
+/// Where the power button was drawn: the place its menu stands under (04 K18).
+pub const POWER_BUTTON: Anchor = Anchor {
+    scope: "faraday-organisms.nav.power",
+    n: 1,
+};
 
 /// Where the count of the tools that went into the menu is kept (04 §12.5).
 pub const BAR_TOOLS: Anchor = Anchor {
@@ -463,6 +471,14 @@ fn bar_name<A: Pressed>(
     Name::One(TITLE_M, cut)
 }
 
+/// The room the mode pill takes at the first line's end: its width and the gap before it; none
+/// on mainnet.
+pub fn pill_room<A: Pressed>(m: &TopBarModel<'_, A>, ui: &Ui<'_, A>) -> f32 {
+    m.pill
+        .as_ref()
+        .map_or(0.0, |p| mode_pill_width(p, ui) + GAP_SMALL)
+}
+
 /// The top of the mode pill when its centre is at `mid`, kept in the bar.
 fn pill_top_at(mid: f32) -> f32 {
     (mid - MODE_PILL_HEIGHT / 2.0).clamp(0.0, APP_BAR_H - MODE_PILL_HEIGHT)
@@ -487,7 +503,7 @@ fn two_lines<A: Pressed>(
 /// line, or wrapped onto two. Cheap: a few widths measured.
 pub fn title_whole<A: Pressed>(m: &TopBarModel<'_, A>, ui: &Ui<'_, A>) -> bool {
     let room = (m.right - GAP_SMALL - TOUCH).max(0.0);
-    let first = (room - m.pill_w).max(0.0);
+    let first = (room - pill_room(m, ui)).max(0.0);
     let title = m.title.as_str();
     match bar_name(ui, title, m.item_name, first, room) {
         Name::One(_, name) => name == title,
@@ -513,6 +529,23 @@ pub fn draw_top_less<A: Pressed>(
     w: f32,
     taken: f32,
 ) -> f32 {
+    let (top, limit) = draw_top_in(m, ui, w, taken);
+    // The mode pill ends the first line, a gap left of the tools, level with the name.
+    if let Some(pill) = &m.pill {
+        let pw = mode_pill_width(pill, ui);
+        draw_mode_pill(pill, ui, (limit - pw, top), Some(APP_BAR_H));
+    }
+    top
+}
+
+/// [`draw_top_less`] without the mode pill: the pill's top and the right end of the room the
+/// title and the pill share.
+fn draw_top_in<A: Pressed>(
+    m: &TopBarModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    w: f32,
+    taken: f32,
+) -> (f32, f32) {
     fill_behind(m, ui, (0.0, w, APP_BAR_H));
     let title = m.title.as_str();
     let mut x = MARGIN_COMPACT;
@@ -534,10 +567,11 @@ pub fn draw_top_less<A: Pressed>(
     // Your choices folds into the ⋮ where it would leave the title less room than it takes.
     let folded = m.more.is_some()
         && choices_w > 0.0
-        && (w - GAP_SMALL - TOUCH - power_w).min(stop) - start - m.pill_w - choices_w < choices_w;
+        && (w - GAP_SMALL - TOUCH - power_w).min(stop) - start - pill_room(m, ui) - choices_w
+            < choices_w;
     let power_w = if folded { power_w } else { power_w + choices_w };
     let n = m.tools.len();
-    let fits = |edge: f32| ((edge - start - m.pill_w) / TOUCH).floor().max(0.0) as usize;
+    let fits = |edge: f32| ((edge - start - pill_room(m, ui)) / TOUCH).floor().max(0.0) as usize;
     let edge_with = (w - GAP_SMALL - TOUCH - power_w).min(stop);
     let edge_without = (w - GAP_SMALL - power_w).min(stop);
     let rows = m
@@ -562,14 +596,18 @@ pub fn draw_top_less<A: Pressed>(
         right = more_button(ui, right, more.press.clone(), &more.tip);
         bare = false;
     }
-    if let Some((action, tip)) = &m.power {
+    if let Some(power) = &m.power {
         bare = false;
         right = icon_action(
             ui,
             (right, APP_BAR_H / 2.0),
             Icon::Power,
-            (action.clone(), false, tip),
+            (power.press.clone(), power.open, &power.tip),
         );
+        // The menu stands under the button it came from (04 K18).
+        let (x, y) = (right, (APP_BAR_H - TOUCH) / 2.0);
+        let at = ui.rect(x, y, TOUCH, TOUCH);
+        ui.anchor_at(POWER_BUTTON, at);
     }
     let inside = chosen(&m.tools, went);
     for (i, tool) in m.tools.iter().enumerate() {
@@ -595,14 +633,15 @@ pub fn draw_top_less<A: Pressed>(
     let limit = if bare { w } else { right }.min(stop);
     let room = |x: f32| (limit - x).max(0.0);
     let Some(back) = &m.back else {
-        let first = (room(x) - m.pill_w).max(0.0);
-        return match bar_name(ui, title, m.item_name, first, room(x)) {
+        let first = (room(x) - pill_room(m, ui)).max(0.0);
+        let top = match bar_name(ui, title, m.item_name, first, room(x)) {
             Name::One(role, name) => {
                 ui.text_mid_as((x, 0.0, APP_BAR_H), role, Role::OnSurface, &name);
                 pill_top_at(APP_BAR_H / 2.0)
             }
             Name::Two(role, one, two) => two_lines(ui, x, role, (&one, &two)),
         };
+        return (top, limit);
     };
     let (bx, by) = (GAP_SMALL, (APP_BAR_H - TOUCH) / 2.0);
     let round = Shape::new(bx, by, TOUCH, TOUCH, TOUCH / 2.0);
@@ -623,9 +662,9 @@ pub fn draw_top_less<A: Pressed>(
     ui.tip_plain((bx, by, TOUCH, TOUCH), &back.press, back.tip.as_str());
     ui.back(back.press.clone());
     x = bx + TOUCH;
-    let first = (room(x) - m.pill_w).max(0.0);
+    let first = (room(x) - pill_room(m, ui)).max(0.0);
     let name = bar_name(ui, title, m.item_name, first, room(x));
-    match name {
+    let top = match name {
         // "Back to Kind"; the name alone where that would be cut. Where the name wraps it takes
         // both lines and Back's label is left off.
         Name::One(role, name) => {
@@ -650,7 +689,8 @@ pub fn draw_top_less<A: Pressed>(
             pill_top_at(top + th / 2.0)
         }
         Name::Two(role, one, two) => two_lines(ui, x, role, (&one, &two)),
-    }
+    };
+    (top, limit)
 }
 
 /// The bar's Cancel, Material's text button, its right edge at `right` and centred on the bar.
@@ -1143,6 +1183,7 @@ pub fn close_button_in<A: Pressed>(
 
 /// The mode pill: the mode's name in the warning tone's container, which opens the mode sheet
 /// (`docs/MODES.md` §3): Testnet, Practice, where the app is not on mainnet.
+#[derive(Clone)]
 pub struct ModePill<'s, A> {
     /// The mode's name.
     pub label: Shown<'s>,
@@ -1334,7 +1375,7 @@ mod tests {
             let m: TopBarModel<'_, P> = TopBarModel {
                 back: None,
                 title: Shown::plain("Home"),
-                pill_w: 0.0,
+                pill: None,
                 item_name: false,
                 in_sheet: false,
                 under: Some(PAGE),

@@ -47,59 +47,12 @@ impl HashName {
     }
 }
 
-/// Why a proof, a header or a digest is refused, or a file cannot be used.
+/// Why a proof, a header or a digest is refused, or a file cannot be used: a proof's or a header's
+/// own refusal is the time-stamp crate's, worded once by `faraday_present::ots_error_words`.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Why {
-    /// The proof's version is not one that is read.
-    Version(u8),
-    /// The proof is larger than is read.
-    ProofTooLarge,
-    /// The proof has more entries than is read.
-    TooManyEntries,
-    /// The proof asks for more work than is done.
-    TooMuchWork,
-    /// The file does not begin with the proof's magic bytes.
-    BadMagic,
-    /// The proof ends before it is complete.
-    Truncated,
-    /// Bytes follow the end of the proof.
-    TrailingBytes,
-    /// The hash the proof names for the file is not a file hash.
-    BadFileHashOp,
-    /// The proof names Keccak-256 as the file's hash.
-    FileHashKeccak256,
-    /// An operation is repeated where it may not be.
-    RepeatedOperation,
-    /// The proof holds an operation that is not known.
-    UnknownOp,
-    /// An operation's argument is empty.
-    EmptyArgument,
-    /// An operation's argument is too long.
-    ArgumentTooLong,
-    /// An operation's result is too long.
-    ResultTooLong,
-    /// The proof nests deeper than is read.
-    TooDeep,
-    /// A number in the proof is too long.
-    VaruintTooLong,
-    /// A block height in the proof is too large.
-    HeightTooLarge,
-    /// An attestation's payload is too long.
-    PayloadTooLong,
-    /// Bytes follow an attestation's payload.
-    PayloadTrailingBytes,
-    /// A calendar address is too long.
-    UriTooLong,
-    /// A calendar address is not valid.
-    UriInvalid,
-    /// The header is not 80 bytes.
-    HeaderLength,
-    /// The header's target is not valid.
-    HeaderTarget,
-    /// The header's target is easier than the network allows.
-    HeaderTargetTooEasy,
-    /// The header does not carry the work its target asks.
-    HeaderWork,
+    /// The proof or the header was refused, by this error.
+    Proof(Error),
     /// The text is not a block header.
     NotAHeader,
     /// The text is not a hash.
@@ -112,33 +65,7 @@ pub enum Why {
 
 impl From<Error> for Why {
     fn from(e: Error) -> Why {
-        match e {
-            Error::NotVersion1(v) => Why::Version(v),
-            Error::ProofTooLarge => Why::ProofTooLarge,
-            Error::TooManyEntries => Why::TooManyEntries,
-            Error::TooMuchWork => Why::TooMuchWork,
-            Error::BadMagic => Why::BadMagic,
-            Error::Truncated => Why::Truncated,
-            Error::TrailingBytes => Why::TrailingBytes,
-            Error::BadFileHashOp => Why::BadFileHashOp,
-            Error::FileHashKeccak256 => Why::FileHashKeccak256,
-            Error::RepeatedOperation => Why::RepeatedOperation,
-            Error::UnknownOp => Why::UnknownOp,
-            Error::EmptyArgument => Why::EmptyArgument,
-            Error::ArgumentTooLong => Why::ArgumentTooLong,
-            Error::ResultTooLong => Why::ResultTooLong,
-            Error::TooDeep => Why::TooDeep,
-            Error::VaruintTooLong => Why::VaruintTooLong,
-            Error::HeightTooLarge => Why::HeightTooLarge,
-            Error::PayloadTooLong => Why::PayloadTooLong,
-            Error::PayloadTrailingBytes => Why::PayloadTrailingBytes,
-            Error::UriTooLong => Why::UriTooLong,
-            Error::UriInvalid => Why::UriInvalid,
-            Error::HeaderLength => Why::HeaderLength,
-            Error::HeaderTarget => Why::HeaderTarget,
-            Error::HeaderTargetTooEasy => Why::HeaderTargetTooEasy,
-            Error::HeaderWork => Why::HeaderWork,
-        }
+        Why::Proof(e)
     }
 }
 

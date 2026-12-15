@@ -12,7 +12,7 @@ use faraday_present::fee_bump::{
 };
 use faraday_psbt::diff::{Difference, Differences, Which};
 use faraday_psbt::signer::{FieldName, Finding, Info, Kind, NotChecked, Stated};
-use faraday_psbt::verify::{Field, Unchecked, Where};
+use faraday_psbt::verify::{Field, Where};
 use faraday_psbt::{Level, SighashKind};
 use faraday_strings::Strings;
 use faraday_text::{Text, text};
@@ -102,9 +102,7 @@ fn stated_field(s: &Strings, f: Stated) -> &'static str {
 
 fn not_checked(s: &Strings, u: NotChecked) -> &'static str {
     match u {
-        NotChecked::Signature(Unchecked::NoPrevout) => s.nonce_unchecked_no_prevout,
-        NotChecked::Signature(Unchecked::UnsupportedScript) => s.nonce_unchecked_script,
-        NotChecked::Signature(Unchecked::UnknownKey) => s.nonce_unchecked_no_key,
+        NotChecked::Signature(u) => faraday_present::psbt_unchecked_words(u, s),
         NotChecked::MusigWallet => s.signer_unchecked_musig_wallet,
         NotChecked::MusigNonce => s.signer_unchecked_musig_nonce,
     }

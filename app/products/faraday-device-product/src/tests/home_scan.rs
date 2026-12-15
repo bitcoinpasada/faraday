@@ -8,7 +8,6 @@ use faraday_port::event::{Input, Key};
 use faraday_strings::{EN, fill};
 
 use super::backup_copy_scan::hex;
-use super::restore_load_wallet::{DESCRIPTION, on_the_descriptions_slots};
 use super::{AppPress, Press, Run, session_press};
 
 /// A seed no one has published ("leader kingdom ... crucial", the tests' ORDINARY) as a SeedQR:
@@ -25,7 +24,7 @@ const COMPACT_32: &str = "3a9f0c61d7e24b85c0f1a6d39e7b28504c6fe1d28a93b7055de41c
 const PASSPHRASE: &str = "correct horse";
 
 /// The owner's windows: a laptop's and a full-HD monitor's.
-const WIDE: [(u16, u16, u16); 2] = [(1280, 800, 96), (1920, 1080, 96)];
+pub(super) const WIDE: [(u16, u16, u16); 2] = [(1280, 800, 96), (1920, 1080, 96)];
 
 /// A seed's code as the camera reads it, the seed sheet's title for it, and its key's master
 /// fingerprints without and with the passphrase.
@@ -34,7 +33,7 @@ type Seed = (Vec<u8>, &'static str, [u8; 4], [u8; 4]);
 /// Each code as the camera reads it, the seed sheet's title for it, and the master fingerprints
 /// of its seed with no passphrase and with [`PASSPHRASE`], worked out outside Faraday (BIP-39's
 /// PBKDF2 and BIP-32's master key in Python's standard library, with its own secp256k1).
-fn seeds() -> [Seed; 3] {
+pub(super) fn seeds() -> [Seed; 3] {
     [
         (
             SEEDQR.as_bytes().to_vec(),
@@ -58,12 +57,12 @@ fn seeds() -> [Seed; 3] {
 }
 
 /// The press of the sidebar's and the rail's Scan.
-fn open_scan() -> Press {
+pub(super) fn open_scan() -> Press {
     Press::App(AppPress::Device(faraday_device::Press::OpenScan))
 }
 
 /// Whether the press is the seed sheet's that `is`.
-fn seed_sheet(is: impl Fn(&faraday_seeds::Press) -> bool) -> impl Fn(&Press) -> bool {
+pub(super) fn seed_sheet(is: impl Fn(&faraday_seeds::Press) -> bool) -> impl Fn(&Press) -> bool {
     move |p| {
         matches!(
             p,
@@ -75,12 +74,12 @@ fn seed_sheet(is: impl Fn(&faraday_seeds::Press) -> bool) -> impl Fn(&Press) -> 
 }
 
 /// The device on a wide window with a camera, Home's Scan pressed and the camera on.
-fn scanning() -> Run {
+pub(super) fn scanning() -> Run {
     scanning_at((1920, 1080, 160))
 }
 
 /// The device on a display of `size` with a camera, Home's Scan pressed and the camera on.
-fn scanning_at(size: (u16, u16, u16)) -> Run {
+pub(super) fn scanning_at(size: (u16, u16, u16)) -> Run {
     let mut run = Run::start_cameras(size.0, size.1, size.2, &["Camera"]);
     run.watch_text();
     run.touch(&open_scan());
@@ -90,7 +89,7 @@ fn scanning_at(size: (u16, u16, u16)) -> Run {
 
 /// `code` held before the camera on Home's Scan on a display of `size`: the seed sheet titled
 /// `title` is up.
-fn seed_sheet_up(size: (u16, u16, u16), code: &[u8], title: &str) -> Run {
+pub(super) fn seed_sheet_up(size: (u16, u16, u16), code: &[u8], title: &str) -> Run {
     let mut run = scanning_at(size);
     run.fixtures.camera_sees_qr(code);
     run.rest();
@@ -108,7 +107,7 @@ fn seed_sheet_up(size: (u16, u16, u16), code: &[u8], title: &str) -> Run {
 }
 
 /// Home's page, as the runtime names the page it stands on.
-fn home_page() -> (&'static str, u32) {
+pub(super) fn home_page() -> (&'static str, u32) {
     let a = faraday_device::anchor(faraday_device::Page::Home);
     (a.scope, a.n)
 }
@@ -243,18 +242,6 @@ fn a_seed_read_on_homes_scan_with_a_stick_put_in_is_refused_on_the_sheet() {
         run.texts()
     );
     assert_eq!(pane_keys(&mut run), Vec::<[u8; 4]>::new(), "no key loaded");
-}
-
-/// Invariant: A wallet's description held before the camera on Home's Scan opens Restore on it, standing on its Seeds card with a slot for each of the description's three keys.
-/// Regression: Home's Scan read the description, closed, and no wallet came: the scan's answer had no area to go to and was dropped.
-/// Owner: app
-#[test]
-fn a_description_read_on_homes_scan_opens_restore_on_it() {
-    let mut run = scanning();
-    run.fixtures.camera_sees_qr(DESCRIPTION.as_bytes());
-    run.rest();
-    assert!(!run.fixtures.camera_running(), "the read ended the scan");
-    on_the_descriptions_slots(&mut run);
 }
 
 /// Invariant: A code Home's Scan has nowhere to take is named on the scanner's line by what it is, and the camera stays on for the next code.

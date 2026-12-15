@@ -19,16 +19,7 @@ impl Worded for Note {
                 s.codex32_refused,
                 &[&faraday_strings::bip::codex32_error(e)],
             )),
-            Note::Keys(r) => match r {
-                faraday_keys::Refusal::Duplicate(fp) => Line::Filled(Text::fill(
-                    s.wallet_is_already_loaded,
-                    &[&Text::formatted(format_args!("{fp}"))],
-                )),
-                faraday_keys::Refusal::StickAttached(noun) => {
-                    Line::Filled(Text::fill(s.stick_keys_keys_load, &[*noun]))
-                }
-                _ => Line::Fixed(s.wallet_not_a_valid),
-            },
+            Note::Keys(r) => Line::Filled(faraday_present::refused::refusal_words(s, r)),
             Note::IndexTaken => Line::Fixed(s.c32r_index_taken),
             Note::NoSample => Line::Fixed(s.c32r_demo_no_sample),
             Note::TypeItBack => Line::Fixed(s.codex32_type_it_back),

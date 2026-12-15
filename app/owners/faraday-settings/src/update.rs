@@ -301,7 +301,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         }
         Press::SelfTest => Effects::none().out(Out::SelfTest),
         // The power feature's: the product routes these presses there.
-        Press::Lock | Press::PowerAsk | Press::RemoveEvery => Effects::none(),
+        Press::Lock | Press::PowerAsk | Press::RemoveEvery | Press::ModeSheet => Effects::none(),
     }
 }
 

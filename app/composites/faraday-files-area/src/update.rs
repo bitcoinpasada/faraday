@@ -1,5 +1,7 @@
 use faraday_kernel::session::FileView;
-use faraday_kernel::shared::session::{Arrival, PutInbox, ReadFile, RemoveFile, RenameFile};
+use faraday_kernel::shared::session::{
+    Arrival, Landed, PutInbox, ReadFile, RemoveFile, RenameFile,
+};
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
     Carried, Ctx, Effects, FactsChanged, Feature, FileId, Notice, Public, Route, Ticket, Underway,
@@ -331,7 +333,29 @@ impl Feature for Files {
             Msg::Fetched(ticket, answer) => state.loader.fetched(ticket, answer, cx),
             Msg::Loaded(ticket, done) => state.loader.loaded(ticket, done),
             Msg::WalletAdded(ticket, done) => state.loader.wallet_added(ticket, done, cx),
-            Msg::WalletConfirmed(ticket, done) => state.loader.confirmed(ticket, done),
+            Msg::WalletConfirmed(ticket, done) => state.loader.confirmed(ticket, done, cx),
+            Msg::Described(text) => state.loader.described(&text, cx),
+            Msg::TakeScanned(bytes) => Effects::none().change(
+                PutInbox {
+                    name: rename::scanned_psbt_name(),
+                    bytes,
+                },
+                (),
+                |(), done| {
+                    Msg::ScannedPut(
+                        done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
+                    )
+                },
+            ),
+            Msg::ScannedPut(Ok(arrived)) => {
+                let fx = Effects::none().out(Out::Landed(Landed::File(arrived.file)));
+                if arrived.how == Arrival::Renamed {
+                    fx.note(Refusal::KeptAs(rename::scanned_psbt_name(), arrived.name))
+                } else {
+                    fx
+                }
+            }
+            Msg::ScannedPut(Err(why)) => Effects::none().note(Refusal::NotKept(why)),
             Msg::LoadTogether(first) => state.together.start(first, &cx.view),
             Msg::TogetherRead(ticket, answer) => state.together.read(ticket, answer),
             Msg::TogetherAdded(ticket, answer) => state.together.added(ticket, answer),
@@ -526,6 +550,9 @@ impl Feature for Files {
             | Msg::Loaded(..)
             | Msg::WalletAdded(..)
             | Msg::WalletConfirmed(..)
+            | Msg::Described(_)
+            | Msg::TakeScanned(_)
+            | Msg::ScannedPut(_)
             | Msg::TogetherRead(..)
             | Msg::TogetherAdded(..)
             | Msg::Arrived(_)

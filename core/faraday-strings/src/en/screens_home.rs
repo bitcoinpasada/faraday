@@ -84,6 +84,8 @@ macro_rules! words_screens_home {
     /// The mark on a key or wallet row of Vaults' pane that the one open
     /// vault does not hold.
     session_mark_not_saved: "Not saved",
+    /// The mark at the end of the row of what a scan brought in, on Home.
+    session_mark_just_scanned: "Just scanned",
     /// The session pane's one line while nothing is loaded.
     session_nothing_loaded: "Nothing loaded",
     /// A flow in progress's row button.
