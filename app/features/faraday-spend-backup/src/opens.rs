@@ -1,0 +1,548 @@
+//! The wallet opened from what came in: a description in Files, split sheets put together, or the
+//! seeds alone (`main`'s `spend_backup_use_wallet_in`, `spend_backup_rebuild`,
+//! `spend_backup_words_trial`, `spend_backup_seeds_kind`, `spend_backup_intake_file`). The session
+//! holds the files, the keys and the wallets: each read and each wallet added is a change it
+//! answers, under the ticket of the ask.
+
+use faraday_bip::keys::{Fingerprint, MultisigScriptType, ScriptType};
+use faraday_codec::pieces::Pieces;
+use faraday_kernel::session::{
+    AddRefusal, AddWallet, Arrived, ConfirmWallet, FileKind, PutInbox, ReadFile, RemoveWallet,
+    WalletSource, WalletView,
+};
+use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, Public, Ticket, View, WalletId, plain_at_lock};
+use faraday_keys::Spec;
+use faraday_port::bytes::Bytes;
+use faraday_present::confirm::WalletConfirm;
+use faraday_strings::EN;
+use faraday_text::{Text, text};
+
+use crate::around::{Around, strays};
+use crate::guess::{Guess, GuessWay, Kind};
+use crate::intake::{Arrived as Took, FileTaken, arrived, file_taken, may_rebuild};
+use crate::tab::{Came, Open, Page};
+use crate::{Own, Refusal, SpendBackup};
+
+type Fx = FlowFx<SpendBackup>;
+
+/// What the wallet on its way to the session is made from.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Opens {
+    /// A description in Files: the flow starts again on it where `fresh` and it is another wallet.
+    File {
+        /// The file.
+        file: FileId,
+        /// The flow was started on this file.
+        fresh: bool,
+    },
+    /// The split sheets in Files, put together.
+    Sheets,
+    /// The seeds alone, this way.
+    Seeds(GuessWay),
+}
+
+/// The wallet of several keys the session held back for its sheet, its rows worked out once:
+/// public text only.
+pub struct Sheet(pub(crate) WalletConfirm);
+
+/// The split sheets of Files read so far, put together as they come.
+#[derive(Default)]
+pub struct Sheets {
+    read: Vec<FileId>,
+    pieces: Pieces,
+    /// A sheet that is not of the same wallet as the others, or no sheet at all.
+    mixed: bool,
+}
+
+plain_at_lock!(Sheet, Sheets);
+
+impl Sheets {
+    /// The whole description, once every sheet it needs is in and none is another wallet's.
+    pub(crate) fn whole(&self) -> Option<Text> {
+        if self.mixed {
+            None
+        } else {
+            self.pieces.whole()
+        }
+    }
+}
+
+impl SpendBackup {
+    /// A code the intake scanner read that is kept in Files: a description, a split sheet or a
+    /// PSBT. It is filed under the name a scan gives its kind.
+    pub(crate) fn file_scanned(&mut self, psbt: bool, bytes: Bytes) -> Fx {
+        let name = Text::of(if psbt {
+            EN.scan_psbt_file
+        } else {
+            EN.scan_wallet_file
+        });
+        Fx::none().change(PutInbox { name, bytes }, (), |(), done| {
+            FlowMsg::Own(Own::Filed(done.ok().map(|a: Arrived| a.file)))
+        })
+    }
+
+    /// A file the scanner filed came in: a wallet opens from it, a sheet is put together with the
+    /// others, a PSBT starts the spend where the tab stands at one (`main`'s
+    /// `spend_backup_intake_file`, `spend_backup_arrived`).
+    pub(crate) fn filed(&mut self, file: FileId, cx: &Ctx<'_>) -> Fx {
+        let Some(kind) = cx
+            .view
+            .session
+            .inbox()
+            .iter()
+            .find(|f| f.id == file)
+            .map(|f| f.kind)
+        else {
+            return Fx::none();
+        };
+        self.came_in(Came::File(file));
+        let a = Around::of(self, &cx.view);
+        if arrived(kind, a.ready, self.route()) == Took::Psbt
+            && self.open_page() == self.bring_page()
+        {
+            return Fx::none().then(FlowMsg::Own(Own::UsePsbt(file)));
+        }
+        match file_taken(kind, a.ready, a.described) {
+            FileTaken::UseWallet => self.use_file(file, false, cx),
+            // The sheets are read as they come (`sheets_follow`) and open the wallet once whole.
+            FileTaken::Sheet { .. }
+            | FileTaken::DescriptionRead
+            | FileTaken::PublicKey
+            | FileTaken::Transaction
+            | FileTaken::InFiles => Fx::none(),
+        }
+    }
+
+    /// Open the wallet in this file of Files: its bytes are asked for.
+    pub(crate) fn use_file(&mut self, file: FileId, fresh: bool, cx: &Ctx<'_>) -> Fx {
+        if !cx.view.session.inbox().iter().any(|f| f.id == file) {
+            return Fx::none();
+        }
+        self.error = None;
+        self.came_in(Came::File(file));
+        self.opens = Some(Opens::File { file, fresh });
+        let ticket = self.reading.begin();
+        Fx::none().change(ReadFile(file), ticket, |ticket, done| {
+            FlowMsg::Own(Own::Read {
+                ticket,
+                got: done.ok(),
+            })
+        })
+    }
+
+    /// Costs a read of a wallet description. The file's bytes came: the wallet they describe goes
+    /// to the session under the name the description carries, else the file's.
+    pub(crate) fn read(&mut self, ticket: Ticket, got: Option<Bytes>, cx: &Ctx<'_>) -> Fx {
+        if !self.reading.take(ticket) {
+            return Fx::none();
+        }
+        let Some(Opens::File { file, .. }) = self.opens else {
+            return Fx::none();
+        };
+        let held = cx.view.session.inbox().iter().find(|f| f.id == file);
+        let (Some(bytes), Some(held)) = (got, held) else {
+            return Fx::none();
+        };
+        let text = Text::from_utf8_lossy(bytes.expose());
+        let name = faraday_bip::multisig_config::parse_named(cx.compute, &text)
+            .ok()
+            .and_then(|(_, name)| name)
+            .unwrap_or_else(|| stem(&held.name));
+        self.add(&text, name, WalletSource::Named(held.name.clone()), cx)
+    }
+
+    /// The next split sheet of Files not read yet is asked for, one at a time; a sheet that went
+    /// has them all read again. Asks nothing while one is on its way.
+    pub(crate) fn sheets_follow(&mut self, cx: &Ctx<'_>) -> Fx {
+        let inbox = cx.view.session.inbox();
+        let held = |id: &FileId| {
+            inbox
+                .iter()
+                .any(|f| f.id == *id && f.kind == FileKind::Share)
+        };
+        if !self.sheets.read.iter().all(held) {
+            self.sheets = Sheets::default();
+            self.sheet_asked.forget();
+        }
+        if self.sheet_asked.live() {
+            return Fx::none();
+        }
+        let next = inbox
+            .iter()
+            .filter(|f| f.kind == FileKind::Share)
+            .map(|f| f.id)
+            .find(|id| !self.sheets.read.contains(id));
+        let Some(file) = next else {
+            return Fx::none();
+        };
+        let ticket = self.sheet_asked.begin();
+        Fx::none().change(ReadFile(file), (ticket, file), |(ticket, file), done| {
+            FlowMsg::Own(Own::SheetRead {
+                ticket,
+                file,
+                got: done.ok(),
+            })
+        })
+    }
+
+    /// Costs a read of a split sheet. It is put together with the others; the last one of those
+    /// that came in here opens the wallet by itself, where none is open.
+    pub(crate) fn sheet_read(
+        &mut self,
+        ticket: Ticket,
+        file: FileId,
+        got: Option<Bytes>,
+        cx: &Ctx<'_>,
+    ) -> Fx {
+        if !self.sheet_asked.take(ticket) {
+            return Fx::none();
+        }
+        self.sheets.read.push(file);
+        let added = got.is_some_and(|bytes| {
+            let text = Text::from_utf8_lossy(bytes.expose());
+            faraday_intake::wallet::read_piece(&text)
+                .is_ok_and(|p| self.sheets.pieces.add(p).is_ok())
+        });
+        self.sheets.mixed |= !added;
+        let ready = Around::of(self, &cx.view).ready;
+        if self.came().contains(&Came::File(file))
+            && may_rebuild(ready, self.sheets.whole().is_some())
+            && !self.adding.live()
+            && self.confirm.is_none()
+        {
+            return self.rebuild(cx);
+        }
+        Fx::none()
+    }
+
+    /// Whether the split sheets in Files add up to a wallet: Rebuild is drawn only then.
+    #[must_use]
+    pub fn rebuilds(&self) -> bool {
+        self.sheets.whole().is_some()
+    }
+
+    /// Costs a read of a wallet description. The wallet rebuilt from the split sheets, under the
+    /// sheets' own name (never one read back out of the rebuilt text, which is the rebuild's own
+    /// filler where the sheets carry none).
+    pub(crate) fn rebuild(&mut self, cx: &Ctx<'_>) -> Fx {
+        let Some(whole) = self.sheets.whole() else {
+            return Fx::none();
+        };
+        for file in self.sheets.read.clone() {
+            self.came_in(Came::File(file));
+        }
+        self.error = None;
+        self.opens = Some(Opens::Sheets);
+        let name = Text::of(
+            self.sheets
+                .pieces
+                .name()
+                .unwrap_or(EN.spend_backup_restored_wallet),
+        );
+        let source = WalletSource::Named(Text::of(EN.spend_backup_its_shares));
+        self.add(&whole, name, source, cx)
+    }
+
+    /// Costs an account key of each seed, and a read of the descriptor they make. The wallet made
+    /// again from the seeds alone, as `way`: of one seed, the one the guess is made from; of
+    /// several, those of the wallet that stands.
+    pub(crate) fn remake(&mut self, way: GuessWay, key: Option<Fingerprint>, cx: &Ctx<'_>) -> Fx {
+        let standing = self.wallet().and_then(|id| cx.view.session.wallet(id));
+        let (m, seeds, name, source) = if several(way.kind) {
+            let Some(w) = standing else {
+                return Fx::none();
+            };
+            let seeds: Vec<Fingerprint> = w
+                .policy
+                .keys()
+                .iter()
+                .filter_map(|k| k.fingerprint())
+                .collect();
+            let m = w.policy.quorum().map_or(1, |(m, _)| m);
+            (m, seeds, w.name.clone(), WalletSource::TypedSeeds)
+        } else {
+            // A guess's own key, and no other once that one is gone.
+            let Some(key) = key else {
+                return Fx::none();
+            };
+            let name = Text::fill(
+                EN.spend_backup_words,
+                &[crate::present::kind_name(&EN, way.kind)],
+            );
+            (1, vec![key], name, WalletSource::TypedWords)
+        };
+        self.make(way, m, &seeds, name, source, cx)
+    }
+
+    /// Costs an account key of each seed, and a read of the descriptor they make.
+    pub(crate) fn make(
+        &mut self,
+        way: GuessWay,
+        m: usize,
+        seeds: &[Fingerprint],
+        name: Text,
+        source: WalletSource,
+        cx: &Ctx<'_>,
+    ) -> Fx {
+        let keys = cx.view.session.keys();
+        let mut texts = Vec::new();
+        for fp in seeds {
+            let made = keys.position(*fp).and_then(|place| {
+                let spec = spec(way.kind, keys.network())?;
+                keys.key_text(cx.compute, place, &spec)
+            });
+            match made {
+                Some(Ok(text)) => texts.push(text),
+                Some(Err(why)) => {
+                    self.error = Some(Refusal::not_added(faraday_keys::Refusal::NotAWallet(why)));
+                    return Fx::none();
+                }
+                // The seed went: there is nothing to make the wallet from.
+                None => return Fx::none(),
+            }
+        }
+        self.opens = Some(Opens::Seeds(way));
+        self.add(&descriptor(way.kind, m, &texts), name, source, cx)
+    }
+
+    /// The session is asked to add the wallet `text` describes.
+    fn add(&mut self, text: &Text, name: Text, source: WalletSource, cx: &Ctx<'_>) -> Fx {
+        let policy = match faraday_intake::wallet::read_wallet(cx.compute, text) {
+            Ok(policy) => policy,
+            Err(faraday_intake::wallet::Refusal::NotAWallet(why)) => {
+                self.error = Some(Refusal::not_added(faraday_keys::Refusal::NotAWallet(why)));
+                return Fx::none();
+            }
+        };
+        self.confirm = None;
+        let ticket = self.adding.begin();
+        Fx::none().change(
+            AddWallet {
+                policy,
+                name: Some(name),
+                source,
+            },
+            ticket,
+            |ticket, done| {
+                FlowMsg::Own(Own::Added {
+                    ticket,
+                    done: done.map_err(Box::new),
+                })
+            },
+        )
+    }
+
+    /// Costs what `WalletConfirm::of` costs. The wallet was added, refused, or held back for the
+    /// sheet that shows its keys (F254), where it waits for its hold.
+    pub(crate) fn added(
+        &mut self,
+        ticket: Ticket,
+        done: Result<WalletId, Box<AddRefusal>>,
+        cx: &Ctx<'_>,
+    ) -> Fx {
+        if !self.adding.take(ticket) {
+            return Fx::none();
+        }
+        match done.map_err(|boxed| *boxed) {
+            Ok(id) => self.opened(id, cx),
+            Err(AddRefusal::Unconfirmed(confirm)) => {
+                self.confirm = Some(Sheet(WalletConfirm::of(cx, confirm)));
+                Fx::none()
+            }
+            Err(AddRefusal::Refused(why)) => {
+                self.error = Some(Refusal::not_added(why));
+                Fx::none()
+            }
+        }
+    }
+
+    /// The sheet's hold: the session checks the wallet again and adds it.
+    pub(crate) fn confirm_sheet(&mut self) -> Fx {
+        let Some(Sheet(sheet)) = self.confirm.take() else {
+            return Fx::none();
+        };
+        let ticket = self.adding.begin();
+        Fx::none().change(
+            ConfirmWallet(sheet.into_confirm()),
+            ticket,
+            |ticket, done| FlowMsg::Own(Own::Confirmed { ticket, done }),
+        )
+    }
+
+    /// The session answered the hold.
+    pub(crate) fn confirmed(
+        &mut self,
+        ticket: Ticket,
+        done: Result<WalletId, faraday_keys::Refusal>,
+        cx: &Ctx<'_>,
+    ) -> Fx {
+        if !self.adding.take(ticket) {
+            return Fx::none();
+        }
+        match done {
+            Ok(id) => self.opened(id, cx),
+            Err(why) => {
+                self.error = Some(Refusal::not_added(why));
+                Fx::none()
+            }
+        }
+    }
+
+    /// The wallet is in the session: it is chosen, the guess it takes the place of goes, and the
+    /// next page opens, unless a seed that came in is none of its keys, which What do you have?
+    /// says (`main`'s `spend_backup_opened`).
+    fn opened(&mut self, id: WalletId, cx: &Ctx<'_>) -> Fx {
+        let Some(opens) = self.opens.take() else {
+            return Fx::none();
+        };
+        let before = self.wallet();
+        let mut fx = Fx::none();
+        match opens {
+            Opens::File { file, fresh } => {
+                if fresh {
+                    self.fresh_for(id, file);
+                }
+                self.choose(id);
+                self.described_in();
+                fx = drop_typed(fx, &cx.view, id);
+            }
+            Opens::Sheets => {
+                self.choose(id);
+                self.described_in();
+                fx = drop_typed(fx, &cx.view, id);
+            }
+            Opens::Seeds(way) => {
+                self.choose(id);
+                if self.guess_way().is_none() && several(way.kind) {
+                    self.guess_start(Guess::several(way.kind));
+                }
+                if several(way.kind) {
+                    // The guess before goes, unless the session answered with the same wallet.
+                    let guessed = before
+                        .filter(|b| *b != id)
+                        .and_then(|b| cx.view.session.wallet(b))
+                        .filter(|w| matches!(w.source, WalletSource::TypedSeeds));
+                    if let Some(w) = guessed {
+                        fx = remove(fx, w.id);
+                    }
+                } else {
+                    fx = drop_typed(fx, &cx.view, id);
+                }
+            }
+        }
+        self.onto_the_money(cx);
+        fx
+    }
+
+    /// With a wallet open, What do you have? gives way to the next page, unless a seed that came
+    /// in is none of its keys.
+    pub(crate) fn onto_the_money(&mut self, cx: &Ctx<'_>) {
+        let a = Around::of(self, &cx.view);
+        if a.ready
+            && SpendBackup::open(self) == Some(Open::Page(Page::Holding))
+            && strays(self, &cx.view).is_empty()
+        {
+            self.advance(Page::Holding, &a);
+        }
+    }
+
+    /// The guess is given up: the wallet it made leaves the session (`main`'s
+    /// `spend_backup_drop_guess`).
+    pub(crate) fn guess_wallet_goes(&self, view: &View<'_>) -> Fx {
+        let typed = |w: &&WalletView| {
+            matches!(w.source, WalletSource::TypedWords)
+                || (matches!(w.source, WalletSource::TypedSeeds) && self.wallet() == Some(w.id))
+        };
+        view.session
+            .wallets()
+            .iter()
+            .filter(typed)
+            .fold(Fx::none(), |fx, w| remove(fx, w.id))
+    }
+
+    /// Everything on its way and the sheet shown go: their answers are stale.
+    pub(crate) fn forget_opening(&mut self) {
+        self.opens = None;
+        self.reading.forget();
+        self.adding.forget();
+        self.confirm = None;
+    }
+}
+
+/// The wallets the typed words made leave the session, but the one that stands: a wallet a file
+/// named stays, whatever seed is typed after it.
+fn drop_typed(fx: Fx, view: &View<'_>, stands: WalletId) -> Fx {
+    view.session
+        .wallets()
+        .iter()
+        .filter(|w| matches!(w.source, WalletSource::TypedWords) && w.id != stands)
+        .fold(fx, |fx, w| remove(fx, w.id))
+}
+
+fn remove(fx: Fx, id: WalletId) -> Fx {
+    fx.change(RemoveWallet(id), (), |(), _| FlowMsg::Own(Own::Marked))
+}
+
+/// A file's name with no ending, for a wallet whose description carries none.
+fn stem(name: &Text) -> Text {
+    Text::of(
+        name.rsplit_once('.')
+            .map_or(name.as_str(), |(stem, _)| stem),
+    )
+}
+
+/// Whether the kind is a wallet of several keys.
+fn several(kind: Kind) -> bool {
+    match kind {
+        Kind::NativeSegwit | Kind::Taproot | Kind::NestedSegwit | Kind::Legacy => false,
+        Kind::Multi | Kind::TapMulti | Kind::MultiNested | Kind::MultiLegacy => true,
+    }
+}
+
+/// The key text a seed gives for the kind, at its first account.
+fn spec(kind: Kind, network: faraday_bip::keys::Network) -> Option<Spec> {
+    let coin = u32::from(network != faraday_bip::keys::Network::Mainnet);
+    Some(match kind {
+        Kind::NativeSegwit => Spec::Single(ScriptType::NativeSegwit, 0),
+        Kind::Taproot => Spec::Single(ScriptType::Taproot, 0),
+        Kind::NestedSegwit => Spec::Single(ScriptType::NestedSegwit, 0),
+        Kind::Legacy => Spec::Single(ScriptType::Legacy, 0),
+        Kind::Multi => Spec::Multisig(MultisigScriptType::NativeSegwit, 0),
+        Kind::MultiNested => Spec::Multisig(MultisigScriptType::NestedSegwit, 0),
+        Kind::MultiLegacy => Spec::Path("m/45'".parse().ok()?),
+        Kind::TapMulti => Spec::Path(
+            faraday_bip::origin::Path::hardened(&[48, coin, 0, 3])
+                .ok()?
+                .as_derivation_path()
+                .clone(),
+        ),
+    })
+}
+
+/// The descriptor of the kind over these key texts, `m` of them signing.
+fn descriptor(kind: Kind, m: usize, keys: &[Text]) -> Text {
+    let mut list = Text::new();
+    for (i, k) in keys.iter().enumerate() {
+        if i > 0 {
+            list.push(',');
+        }
+        list.push_str(&text!("{}/<0;1>/*", k.as_str()));
+    }
+    let list = list.as_str();
+    match kind {
+        Kind::NativeSegwit => text!("wpkh({list})"),
+        Kind::Taproot => text!("tr({list})"),
+        Kind::NestedSegwit => text!("sh(wpkh({list}))"),
+        Kind::Legacy => text!("pkh({list})"),
+        Kind::Multi => text!("wsh(sortedmulti({m},{list}))"),
+        Kind::MultiNested => text!("sh(wsh(sortedmulti({m},{list})))"),
+        Kind::MultiLegacy => text!("sh(sortedmulti({m},{list}))"),
+        Kind::TapMulti => {
+            let mut nums = Text::new();
+            for b in faraday_bip::tapmulti::NUMS {
+                nums.push_str(&text!("{b:02x}"));
+            }
+            text!("tr({},sortedmulti_a({m},{list}))", nums.as_str())
+        }
+    }
+}

@@ -41,6 +41,7 @@ pub use sweep::{
     OutputLine, Problem as SweepProblem, Review, Sheet as SweepSheet, Signed, Stop, Sweep, Warn,
 };
 pub use update::Refusal;
+pub use words::not_a_key;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Seeds;

@@ -228,7 +228,19 @@ impl Kind {
 /// invoice) take only what their asker judges (`docs/SCANNING.md` §1).
 pub fn asked(ask: ScanFor, kind: Kind) -> bool {
     match ask {
-        ScanFor::Any | ScanFor::Text => true,
+        ScanFor::Text => true,
+        // Spend from a backup's intake takes what its card names and can act on: a seed in any of
+        // its three forms, a wallet's description or a split sheet of one, and a PSBT. The other
+        // kinds are named on the scanner's line; a part of a key is put together by Type the words.
+        ScanFor::Any => matches!(
+            kind,
+            Kind::SeedWords
+                | Kind::SeedQr
+                | Kind::CompactSeedQr
+                | Kind::Wallet
+                | Kind::SplitSheets
+                | Kind::Psbt
+        ),
         // Home's Scan takes the kinds that have a destination on next: a seed in any of its three
         // forms, to the seed sheet; a wallet description, loaded as a wallet; a PSBT, filed or
         // added to the spend under way. Each lands on Home with its row marked (F356). Every other
