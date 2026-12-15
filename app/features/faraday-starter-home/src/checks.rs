@@ -199,8 +199,9 @@ impl Facts<'_> {
         rows
     }
 
-    /// The lines of the items that hold the restart, each red (§3.1a's findings).
-    pub fn hold_lines(&self) -> Vec<Text> {
+    /// The lines of the items that hold the restart, each red (§3.1a's findings), with the id Continue
+    /// anyway lets through: none for a virtual machine.
+    pub fn hold_lines(&self) -> Vec<(Text, Option<Text>)> {
         self.restart_holds()
             .into_iter()
             .map(|c| {
@@ -218,7 +219,9 @@ impl Facts<'_> {
                 } else {
                     c.name.as_str()
                 };
-                Text::fill(template, &[name])
+                // A TV and a KVM switch can be let through by their id; a virtual machine never.
+                let id = (c.kind != ConcernKind::VirtualMachine).then(|| c.id.clone());
+                (Text::fill(template, &[name]), id)
             })
             .collect()
     }

@@ -3,11 +3,11 @@
 //! is drawn only where its press does something.
 
 use faraday_organisms::content::{Block, Content, Organism};
-use faraday_organisms::sheet::{self, DialogModel, SheetModel};
+use faraday_organisms::sheet::{self, CodeDialogModel, DialogModel, SheetModel};
 use faraday_organisms::viewfinder::{Corner, ViewfinderModel};
 use faraday_organisms::{
     BODY_M, ButtonModel, ButtonsModel, CautionModel, CautionSize, Close, FieldModel, FlowText,
-    Icon, Offered, QrModel, RowModel, SegmentedRowModel, Segments, Shown, Style, Ui,
+    Icon, Offered, RowModel, SegmentedRowModel, Segments, Shown, Style, Ui,
 };
 use faraday_port::values::Anchor;
 
@@ -163,24 +163,24 @@ fn sheet(s: &Sheet<'_>, ui: &mut Ui<'_, Press>) {
 /// itself, the text it holds whole and the choices, with Done at its foot. A dialog over the page
 /// on a wide panel, the small panel's sheet on a small one; Back and Escape are its Done.
 fn qr_sheet(s: &QrSheet<'_>, ui: &mut Ui<'_, Press>) {
-    let mut blocks = vec![
-        Block::Headline(Shown::plain(&s.title)),
-        Block::Fact {
+    let mut blocks = vec![Block::Headline(Shown::plain(if ui.compact {
+        &s.counted
+    } else {
+        &s.title
+    }))];
+    // On a small panel the line of what the codes are gives way to the code.
+    if !ui.compact {
+        blocks.push(Block::Fact {
             label: Shown::plain(""),
             value: Shown::plain(&s.subtitle),
             mono: false,
-        },
-    ];
+        });
+    }
     if let Some(c) = s.caution {
         blocks.push(para(Shown::plain(c)));
     }
     blocks.push(para(Shown::plain(s.tag)));
-    if let Some(code) = s.code {
-        blocks.push(Block::Code(QrModel {
-            code,
-            caption: Shown::plain(""),
-        }));
-    }
+    let above = core::mem::take(&mut blocks);
     if let Some(whole) = s.whole {
         blocks.push(Block::Fact {
             label: Shown::plain(""),
@@ -215,19 +215,18 @@ fn qr_sheet(s: &QrSheet<'_>, ui: &mut Ui<'_, Press>) {
             icon: None,
         })
         .collect();
-    let dialog = DialogModel {
-        sheet: SheetModel {
-            head: None,
-            body: Content(blocks),
-            foot: ButtonsModel::row(foot),
-            beside: Some(Press::QrDone),
-            close: Close::Press(Press::QrDone),
-            scroll: QR_SCROLL,
-        },
-        want: 0.0,
+    let dialog = CodeDialogModel {
+        above,
+        code: s.code,
+        next_at: s.next_at,
+        below: blocks,
+        foot: ButtonsModel::row(foot),
+        beside: Some(Press::QrDone),
+        close: Close::Press(Press::QrDone),
+        scroll: QR_SCROLL,
     };
     let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
-    sheet::dialog(&dialog, ui, (0.0, w, h));
+    sheet::dialog_code(dialog, ui, (0.0, w, h));
 }
 
 impl faraday_present::Page for Scan {

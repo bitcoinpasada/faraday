@@ -289,10 +289,16 @@ impl StepFlow for Spend {
             Own::Press(_) | Own::Collect { .. } | Own::Previous { .. } if self.open.is_none() => {
                 Some(Refusal::NoSpend)
             }
-            // A spend the nonce check holds offers neither of its files (F227), to the Outbox, to
-            // a stick or to Decode.
+            // A spend the nonce check holds offers none of its files (F227), to the Outbox, to
+            // a stick, to Decode or as a code.
             Own::Press(
-                Press::TxToOutbox | Press::SignedToOutbox | Press::Write | Press::DecodeFinished,
+                Press::TxToOutbox
+                | Press::SignedToOutbox
+                | Press::Write
+                | Press::DecodeFinished
+                | Press::QrPart
+                | Press::QrSigned
+                | Press::QrTx,
             ) if self.open.as_ref().is_some_and(|o| o.work.spend.nonce_hold) => {
                 use faraday_present::nonce_card::{NotFinished, why_not_finished};
                 // A lookup per row of the kept check: the hold's reason, as the check says it.
@@ -330,7 +336,12 @@ impl StepFlow for Spend {
             }),
             // Nothing of a spend leaves before Review for that exact PSBT (WALLETS §4).
             Own::Press(
-                Press::TxToOutbox | Press::SignedToOutbox | Press::Write | Press::DecodeFinished,
+                Press::TxToOutbox
+                | Press::SignedToOutbox
+                | Press::Write
+                | Press::DecodeFinished
+                | Press::QrSigned
+                | Press::QrTx,
             ) => self
                 .open
                 .as_ref()
@@ -413,6 +424,16 @@ impl Spend {
             Own::Press(Press::RemoveSigned) => self.remove(cx, crate::outbox::Piece::Signed),
             Own::Press(Press::RemoveTx) => self.remove(cx, crate::outbox::Piece::Tx),
             Own::Press(Press::Write) => self.write(cx),
+            Own::Press(Press::QrPart) => self.psbt_code(faraday_kernel::CodeOf::NextPsbt),
+            Own::Press(Press::QrSigned) => self.psbt_code(faraday_kernel::CodeOf::SignedPsbt),
+            Own::Press(Press::QrTx) => {
+                let hex = self.open.as_ref().and_then(|o| o.work.spend.finished_hex());
+                match hex {
+                    Some(hex) => FlowFx::<Spend>::none()
+                        .out(Out::Code(faraday_kernel::CodeOf::FinishedTransaction, hex)),
+                    None => FlowFx::<Spend>::none(),
+                }
+            }
             Own::Press(Press::DecodeFinished) => {
                 match self
                     .waiting_results(cx)

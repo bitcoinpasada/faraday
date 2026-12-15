@@ -5,6 +5,7 @@
 
 use faraday_codex_shares::{Cell, Press as S};
 use faraday_port::event::{Input, Key};
+use faraday_strings::EN;
 
 use super::create_codex32::{on_keys, on_keys_from, on_the_way_from, sheet};
 use super::{AppPress, Press, Run, chose_appearance, first_appearance, has, to_home};
@@ -358,4 +359,32 @@ fn the_worksheet_follows_the_box_typed_in_a_timed_move() {
     on_the_worksheet(&mut run);
     let m = first_move(&mut run).expect("a character typed past the view moves it");
     assert!(m.mid == m.end, "with motion off the view is there at once");
+}
+
+/// Invariant: Once the worksheet holds sheets an eye is drawn, worded for what a press does: a press masks every character the sheets show, and the next asks the device check before they show again. At a wide window and on the Pi's panel.
+/// Regression: Nothing drew the eye, so typed characters stayed on the screen for as long as the worksheet was up (the commit that fixed it).
+/// Owner: app
+#[test]
+fn the_eye_masks_the_sheets_and_asks_before_showing_them_again() {
+    for size in SIZES {
+        let mut run = typed_in(size);
+        assert!(has(&run, &sheet(S::Eye)), "the eye at {size:?}");
+        assert!(run.texts().iter().any(|t| t == EN.tip_hide), "{size:?}");
+        let shown = run.texts().iter().filter(|t| *t == "•").count();
+        tap(&mut run, &sheet(S::Eye));
+        assert!(run.texts().iter().any(|t| t == EN.tip_show), "{size:?}");
+        let masked = run.texts().iter().filter(|t| *t == "•").count();
+        assert!(
+            size.0 < 600 || masked > shown,
+            "the sheets' characters are masked at {size:?}"
+        );
+        tap(&mut run, &sheet(S::Eye));
+        assert!(
+            run.texts()
+                .iter()
+                .any(|t| t.starts_with("Before") && EN.devices_before.starts_with(t.as_str())),
+            "the check asks before they show again at {size:?}: {:?}",
+            run.texts()
+        );
+    }
 }

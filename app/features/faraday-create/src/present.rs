@@ -789,6 +789,27 @@ impl MakeWallet {
 impl ShowFlow for MakeWallet {
     type Press = Press;
 
+    /// "Discard this key?" over another slot opened while the making holds rolls, words or a
+    /// passphrase (`docs/FLOWS.md`, Keys; `main`'s Discard sheet): Keep going leaves the making
+    /// where it is, Discard wipes it and opens the slot pressed.
+    fn question(
+        &self,
+        _view: &View<'_>,
+        show: &Show<'_>,
+    ) -> Option<faraday_present::Question<Press>> {
+        self.asked?;
+        let s = show.strings();
+        Some(faraday_present::Question {
+            head: Line::Fixed(s.flow_cancel_key_title),
+            lines: vec![Text::fill(s.keygen_cancel_line, &[])],
+            answers: vec![
+                (s.flow_keep_going, Press::MakingKeep),
+                (s.flow_cancel_key_discard, Press::MakingDiscard),
+            ],
+            close: Press::MakingKeep,
+        })
+    }
+
     /// The Keys step's pick: the slot's held keys, the one standing in it ticked and one
     /// standing in another slot refused, with that slot named (04 §12.6.10). The slot's other
     /// ways in stay in the card.

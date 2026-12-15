@@ -16,7 +16,6 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use faraday_text::Text;
-use zeroize::Zeroizing;
 
 /// The most bitcoin there can be, in satoshis.
 const MAX_SATS: u64 = 21_000_000 * 100_000_000;
@@ -119,7 +118,7 @@ pub fn texts(text: &str) -> Result<Vec<Text>, Error> {
     let keys = params().map(|p| p.split_once('=').map_or(p, |(key, _)| key));
     values
         .chain(keys)
-        .map(|s| Ok(Text::of(&Zeroizing::new(decode(s)?))))
+        .map(|s| Ok(Text::of(&decode(s)?)))
         .collect()
 }
 

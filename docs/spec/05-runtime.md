@@ -929,17 +929,20 @@ pub trait FilesOwner: Feature {
   given `Carried`, which holds no file.
 - **Rule R21a.** A file enters the Outbox only as its put says (`Admit`): `Held`, with a `Consent`
   for those very bytes (it holds their SHA-256), or `Public`, a `PublicFile` that says what the
-  file is (a PSBT, a transaction, a signed message, a wallet's public file, a wallet's sheet, a
+  file is (a PSBT, a transaction, a signed message, a wallet's public file, a wallet's account key, a wallet's sheet, a
   PGP public block, Secure Boot's enrolment files, an EFI image, a sealed file, a public code's
   picture). A public file is let in only when a parse of the whole file says it is what it says,
   never its header alone, and it does not read as a secret: a PSBT, a transaction, a signed
   message, a sealed file, a PGP key or signature, and a wallet's file (a wallet or a wallet's share,
-  nothing else the reader names) as the scan part's reader reads them; an EFI image signed over all
+  nothing else the reader names) as the scan part's reader reads them, as is a wallet's account key
+  or its signed key record (`PublicFile::AccountKey`: a public key, nothing else the reader names); an EFI image signed over all
   its bytes by a certificate it carries (`faraday_sb::pe::signer`); an enrolment file read whole as
   a certificate, signature lists of certificates or a signed update of them
   (`faraday_sb::efi::is_enrolment_file`); a picture whose every code, decoded, is a public one
-  (`public_code`: a wallet, an account key, an address whose checksum holds, a payment request to
-  one whose label, message and other parameters hold no secret, a node id, a Krux code). A wallet's sheet is put as its text (`PublicFile::Sheet`): the session reads the text for
+  (`public_code`: a wallet, a split sheet of one, an account key, an address whose checksum holds, a payment
+  request to one whose label, message and other parameters hold no secret, a node id, a Krux
+  code). The pictures of one text's parts (`PutOutboxParts`) are read together: the text they join
+  to is a public code's, and all go in or none. A wallet's sheet is put as its text (`PublicFile::Sheet`): the session reads the text for
   a secret (`sheet_holds_secret`) and puts the PDF it makes from it, so a sheet's PDF holds only
   text found clean. Anything else is refused (`Refusal::SecretNotHeld`), so a secret of a format
   no reader names needs the hold. "Reads as a secret" reads the bytes in every common text form

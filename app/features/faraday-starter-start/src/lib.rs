@@ -6,10 +6,13 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod boot_menu;
 pub mod hold;
 mod model;
 mod msg;
+mod notes;
 mod page;
+mod phone;
 mod present;
 mod state;
 mod update;
@@ -20,7 +23,7 @@ use faraday_port::values::Anchor;
 
 pub use model::{Model, SheetModel};
 pub use msg::{Msg, Out, Press, RestartTo};
-pub use present::sheet;
+pub use present::{let_through_sheet, sheet};
 pub use state::State;
 pub use update::Refusal;
 
@@ -42,5 +45,21 @@ pub(crate) const RESTART: Anchor = Anchor {
     scope: "starter_start.Restart",
     n: 0,
 };
-/// Each page and sheet (06 §4.2): the page's, then the Restart sheet's.
-pub const ANCHORS: &[Anchor] = &[SCROLL, RESTART];
+/// The Let through sheet's scroll.
+pub(crate) const LET_THROUGH: Anchor = Anchor {
+    scope: "starter_start.LetThrough",
+    n: 0,
+};
+/// The Let through sheet's Hold to continue.
+pub(crate) const HOLD_LET_THROUGH: Anchor = Anchor {
+    scope: "starter_start.HoldLetThrough",
+    n: 1,
+};
+/// The Restart sheet's Hold to restart, shown where BitLocker may ask for its key.
+pub(crate) const HOLD_RESTART: Anchor = Anchor {
+    scope: "starter_start.HoldRestart",
+    n: 2,
+};
+/// Each page and sheet (06 §4.2): the page's, the Restart sheet's, the Let through sheet's, then
+/// the two holds.
+pub const ANCHORS: &[Anchor] = &[SCROLL, RESTART, LET_THROUGH, HOLD_LET_THROUGH, HOLD_RESTART];

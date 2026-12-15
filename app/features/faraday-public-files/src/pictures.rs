@@ -1,10 +1,13 @@
 //! The labelled pictures among a wallet's public files (`main`'s `public_files::pictures`): the
 //! descriptor's code, each split share's code and Specter DIY's `addwallet` command, each with the
-//! lines under it. This crate names them and says what each code holds; the caller draws and
-//! writes the code (the drawing is not this crate's), so no code is made here and nothing costs.
+//! lines under it. What each code holds and its file's name are worked out apart from the drawing
+//! ([`pngs`]), so the names cost no code.
 
 use faraday_bip::keys::Fingerprint;
-use faraday_codec::qr::{Ecc, byte_capacity};
+use faraday_codec::qr::{Ecc, Payload, QrMatrix, byte_capacity, encode, encode_bounded};
+use faraday_crypto::work::Compute;
+use faraday_port::Text;
+use faraday_port::bytes::Bytes;
 use faraday_strings::{EN, fill};
 
 use crate::backing::Backing;
@@ -108,6 +111,67 @@ fn keys_line(fps: &[String]) -> String {
     format!("{word} {}", fps.join(" · "))
 }
 
+/// The wallet's shape in words, its network beside it off Mainnet.
+fn shape_line(inp: &Inputs) -> String {
+    let net = inp.network();
+    if net.is_mainnet() {
+        inp.shape().to_string()
+    } else {
+        format!("{} · {}", inp.shape(), net.name())
+    }
+}
+
+/// The lines that name a wallet under its code: its shape and network, and its keys'
+/// fingerprints (`main`'s `wallet_label`).
+pub(crate) fn wallet_label(inp: &Inputs) -> Vec<String> {
+    let mut lines = vec![shape_line(inp)];
+    let fps: Vec<String> = inp
+        .policy()
+        .keys()
+        .iter()
+        .filter_map(|k| k.fingerprint().map(fp_string))
+        .collect();
+    if !fps.is_empty() {
+        lines.push(keys_line(&fps));
+    }
+    lines
+}
+
+/// Costs a QR encoding and a PNG per code. The picture as its files, one per code, by name: none
+/// where its text makes no code. Several are the parts of one text and go out together.
+pub(crate) fn pngs(c: &Compute, p: &Picture) -> Vec<(Text, Bytes)> {
+    let one = |text: &str| encode_bounded(c, Payload::Bytes(text.as_bytes()), Ecc::Medium, 25).ok();
+    let codes: Vec<QrMatrix> = match &p.codes {
+        Codes::Text { text, .. } if fits_one_code(text) => one(text).into_iter().collect(),
+        Codes::Text { text, .. } => {
+            faraday_qr::send::bbqr_frames(c, 'U', text.as_bytes(), PARTS_AT)
+                .map(|(_, frames)| frames)
+                .unwrap_or_default()
+        }
+        Codes::Parts(parts) => parts
+            .iter()
+            .filter_map(|(_, t)| encode(c, Payload::Bytes(t.as_bytes()), Ecc::Low).ok())
+            .collect(),
+        Codes::Whole { text, .. } => one(text).into_iter().collect(),
+    };
+    let names = p.codes.names();
+    let k = codes.len();
+    if k != names.len() {
+        return Vec::new();
+    }
+    codes
+        .iter()
+        .zip(names)
+        .enumerate()
+        .map(|(j, (code, name))| {
+            let part = (k > 1).then(|| part_line(j + 1, k));
+            let lines: Vec<&str> = part.iter().chain(&p.lines).map(String::as_str).collect();
+            let png = faraday_organisms::labelled_png(c, code, &p.title, &lines);
+            (Text::of(&name), png)
+        })
+        .collect()
+}
+
 /// The file names of the pictures of Specter DIY's `addwallet` command `text` for the wallet whose
 /// file stem is `stem`, with what each code holds, as Specter's numbered parts carry it
 /// ([`faraday_qr::send::PARTS`] at the middle size): `{stem}-specter-diy.png` and the text itself
@@ -153,12 +217,7 @@ pub(crate) fn pictures(inp: &Inputs, backing: &dyn Backing, what: PublicFile) ->
     }
     let w = inp.policy();
     let stem = file_stem(inp.name());
-    let net = inp.network();
-    let shape = if net.is_mainnet() {
-        inp.shape().to_string()
-    } else {
-        format!("{} · {}", inp.shape(), net.name())
-    };
+    let shape = shape_line(inp);
     let keys = w.keys();
     let fps = |pick: &dyn Fn(usize) -> bool| -> Vec<String> {
         keys.iter()
@@ -171,11 +230,7 @@ pub(crate) fn pictures(inp: &Inputs, backing: &dyn Backing, what: PublicFile) ->
         PublicFile::DescriptorQr if inp.held() => Vec::new(),
         PublicFile::DescriptorQr => {
             let text = String::from(&*w.to_descriptor_checksummed());
-            let all = fps(&|_| true);
-            let mut lines = vec![shape];
-            if !all.is_empty() {
-                lines.push(keys_line(&all));
-            }
+            let mut lines = wallet_label(inp);
             if let Some((_, sum)) = text.rsplit_once('#') {
                 lines.push(fill(EN.public_pictures_descriptor, &[sum]));
             }
@@ -238,11 +293,7 @@ pub(crate) fn pictures(inp: &Inputs, backing: &dyn Backing, what: PublicFile) ->
             let Some(text) = faraday_intake::specter_diy::command(inp.name(), w) else {
                 return Vec::new();
             };
-            let all = fps(&|_| true);
-            let mut lines = vec![shape];
-            if !all.is_empty() {
-                lines.push(keys_line(&all));
-            }
+            let mut lines = wallet_label(inp);
             lines.push(EN.public_files_specter_diy_reads.to_string());
             lines.push(EN.public_pictures_public_watch.to_string());
             vec![Picture {

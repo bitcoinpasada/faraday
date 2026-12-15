@@ -403,14 +403,26 @@ impl Spend {
             ),
         ];
         if !w.complete {
-            blocks.push(Block::Buttons(vec![self.button(
-                view,
-                Shown::plain(s.step_scan_a_copy),
-                Style::Tonal,
-                Press::ScanCopy,
-            )]));
+            let scan = Shown::plain(s.step_scan_a_copy);
+            let mut buttons = self.part_code(s, view, w);
+            buttons.push(self.button(view, scan, Style::Tonal, Press::ScanCopy));
+            blocks.push(Block::Buttons(buttons));
         }
         blocks
+    }
+
+    /// Show as QR of the PSBT the next signer takes: none while it is held back (F227).
+    fn part_code<'s>(
+        &self,
+        s: &'static Strings,
+        view: &View<'_>,
+        w: &Work,
+    ) -> Vec<ButtonModel<'s, P>> {
+        if w.spend.nonce_hold {
+            return Vec::new();
+        }
+        let label = Shown::plain(s.show_as_qr);
+        vec![self.button(view, label, Style::Tonal, Press::QrPart)]
     }
 
     /// The Path card (WALLETS §4): a row per way of the wallet, with its keys, its waits and
@@ -524,20 +536,21 @@ impl Spend {
         if let Some(part) = &w.out_names.part {
             blocks.push(Self::fact(s.step_nonces_file, part.clone()));
         }
+        let mut buttons = self.part_code(s, view, w);
         if w.nonces_wanted() {
-            blocks.push(Block::Buttons(vec![self.button(
-                view,
-                Shown::plain(s.step_scan_a_copy),
-                Style::Tonal,
-                Press::ScanCopy,
-            )]));
+            let scan = Shown::plain(s.step_scan_a_copy);
+            buttons.push(self.button(view, scan, Style::Tonal, Press::ScanCopy));
+        }
+        if !buttons.is_empty() {
+            blocks.push(Block::Buttons(buttons));
         }
         blocks
     }
 
     /// The Finish card. Not finished: how many signatures it still needs, or why it is not.
     /// Finished: the transaction's id and size, each result with Remove while it waits in the
-    /// Outbox (Make again once removed), and Decode it while the transaction waits there. The
+    /// Outbox (Make again once removed) and Show as QR, and Decode it while the transaction waits
+    /// there. The
     /// files themselves stand in the take-away, with its Write.
     fn finish_blocks<'s>(
         &self,
@@ -600,9 +613,15 @@ impl Spend {
         ];
         for (piece, head, sub, remove, again) in results {
             blocks.push(Self::fact(head, Text::of(sub)));
+            let code = match piece {
+                crate::outbox::Piece::Tx => Press::QrTx,
+                _ => Press::QrSigned,
+            };
+            let code = self.button(view, Shown::plain(s.show_as_qr), Style::Tonal, code);
             // A result written to a stick is neither taken back nor made again: the take-away
-            // says it was written.
+            // says it was written. Its code is still shown on asking.
             if w.write_of(outbox, piece) == Some(faraday_present::take_away::FileWrite::Written) {
+                blocks.push(Block::Buttons(vec![code]));
                 continue;
             }
             let waits = w.waiting(outbox, piece).is_some();
@@ -611,7 +630,8 @@ impl Spend {
             } else {
                 (s.step_make_again, again)
             };
-            let mut buttons = vec![self.button(view, Shown::plain(label), Style::Tonal, press)];
+            let made = self.button(view, Shown::plain(label), Style::Tonal, press);
+            let mut buttons = vec![made, code];
             if piece == crate::outbox::Piece::Tx && waits {
                 buttons.push(self.button(
                     view,
@@ -887,7 +907,7 @@ impl ShowFlow for Spend {
 
     /// Finish's take-away: the spend's results in the Outbox or written from it, a row each,
     /// the finished transaction first, and the one Write, through the take-away's fill. Write is
-    /// refused while the press is (a nonce hold, Review owed); each press writes the first that
+    /// refused while the press is (a nonce hold, Review owed); a press writes every one that
     /// waits.
     fn take<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Option<Take<'s, P>> {
         use faraday_present::take_away::{OutFile, files};

@@ -166,6 +166,12 @@ pub struct More<'s, A> {
     pub close_label: Shown<'s>,
 }
 
+/// Where Home's Start button was drawn: the place its menu stands under (04 K18).
+pub const START_BUTTON: Anchor = Anchor {
+    scope: "faraday-organisms.nav.start",
+    n: 0,
+};
+
 /// Where the power button was drawn: the place its menu stands under (04 K18).
 pub const POWER_BUTTON: Anchor = Anchor {
     scope: "faraday-organisms.nav.power",
@@ -522,24 +528,25 @@ pub fn title_whole<A: Pressed>(m: &TopBarModel<'_, A>, ui: &Ui<'_, A>) -> bool {
 /// and surface-container once the page is scrolled under it; no rule under it. Returns the top of
 /// the mode pill, at the first line's end, centred on the page's name's line.
 pub fn draw_top<A: Pressed>(m: &TopBarModel<'_, A>, ui: &mut Ui<'_, A>, w: f32) -> f32 {
-    draw_top_less(m, ui, w, 0.0)
+    draw_top_less(m, ui, w, 0.0).0
 }
 
 /// [`draw_top`] with `taken` of the room before `right` already spoken for (the stick pills that
-/// stand in the bar): the title is kept left of `right - taken`.
+/// stand in the bar): the title is kept left of `right - taken`. Returns the pill's top and where
+/// the room the actions leave for the title (and the search beside it) ends.
 pub fn draw_top_less<A: Pressed>(
     m: &TopBarModel<'_, A>,
     ui: &mut Ui<'_, A>,
     w: f32,
     taken: f32,
-) -> f32 {
+) -> (f32, f32) {
     let (top, limit) = draw_top_in(m, ui, w, taken);
     // The mode pill ends the first line, a gap left of the tools, level with the name.
     if let Some(pill) = &m.pill {
         let pw = mode_pill_width(pill, ui);
         draw_mode_pill(pill, ui, (limit - pw, top), Some(APP_BAR_H));
     }
-    top
+    (top, limit)
 }
 
 /// Draws the bar's actions at its right end, `w` wide, with `taken` of the room before `right`
@@ -1084,6 +1091,9 @@ pub fn draw_group<A: Pressed>(
                 (x + MENU_GAP, y, start_w - MENU_GAP, SEARCH_BAR_H),
             );
             let b = &ways.start;
+            // The Start menu stands under the button it came from (04 K18).
+            let at = ui.rect(x + MENU_GAP, y, start_w - MENU_GAP, SEARCH_BAR_H);
+            ui.anchor_at(START_BUTTON, at);
             ui.offered(&b.offered, |ui, press, _| {
                 if let Some(a) = press {
                     ui.button_icon_after(

@@ -24,6 +24,13 @@ impl State {
         self.spend.inner().under_way()
     }
 
+    /// The open spend: the wallet it spends from, where one is loaded, and whether its
+    /// transaction is finished.
+    #[must_use]
+    pub fn spend_open(&self) -> Option<(Option<faraday_kernel::WalletId>, bool)> {
+        self.spend.inner().spends()
+    }
+
     /// Costs a PSBT's parse. The spend under way, when `bytes` read as another device's copy of
     /// its transaction (Home's Scan of a PSBT adds it to the signatures).
     #[must_use]

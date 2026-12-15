@@ -438,13 +438,14 @@ pub fn small_panel(view: &View<'_>) -> bool {
 
 /// The Pi's Home's head (`docs/HOME.md` §1): the mark and the name with the app's word, and, off
 /// mainnet, the mode pill (Practice reads Practice, `docs/MODES.md` §3) whose press is
-/// `mode_press` (the frame's mode sheet).
-/// No receiver mark: none is attached on this build.
+/// `mode_press` (the frame's mode sheet), and the mark a wireless receiver leaves while one is
+/// attached (its press and tooltip).
 pub fn head<'s, R: Pressed>(
     view: &View<'_>,
     show: &Show<'s>,
     suffix: faraday_organisms::NameSuffix,
     mode_press: R,
+    receiver: Option<(R, Shown<'s>)>,
 ) -> faraday_organisms::nav::HeadModel<'s, R> {
     let s = show.strings();
     let mode = &view.mode;
@@ -461,7 +462,7 @@ pub fn head<'s, R: Pressed>(
         suffix,
         pill,
         right: f32::MAX,
-        receiver: None,
+        receiver,
         bar: false,
     }
 }

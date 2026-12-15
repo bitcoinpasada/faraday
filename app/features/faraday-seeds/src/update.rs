@@ -60,6 +60,7 @@ impl Feature for Seeds {
                 Effects::none()
             }
             Msg::SweepKey(text) => sweep_from_card(state, &text, cx),
+            Msg::SpendSeed(wallet, bytes) => spend_seed(state, wallet, bytes.expose(), cx),
             Msg::Code(on, bytes) => code(state, on, bytes.expose().as_slice(), cx),
             Msg::Back => {
                 if let Some(s) = state.sweep_mut().sheet.as_mut() {
@@ -670,10 +671,14 @@ fn passphrased(
         }
         // Home's Scan's key is in the session: the sheet closes with the note Add a key gives.
         Passphrased::Key(fp) if home => {
+            let intake = s.spend == Some(crate::read::ForSpendBackup::Intake);
             close(state);
-            Effects::none()
-                .note(crate::words::Said::Added(fp))
-                .out(Out::Landed(fp))
+            let fx = Effects::none().note(crate::words::Said::Added(fp));
+            if intake {
+                fx.out(Out::Came(fp))
+            } else {
+                fx.out(Out::Landed(fp))
+            }
         }
         Passphrased::Key(fp) => {
             close(state);
@@ -737,8 +742,16 @@ fn added(
     s.add_out = false;
     match done {
         Added::Key(key) => {
+            let stray = (s.spend == Some(crate::read::ForSpendBackup::Stray))
+                .then_some(s.loaded)
+                .flatten();
             close(state);
-            Effects::none().out(Out::WalletKey { wallet, n, key })
+            Effects::none().out(Out::WalletKey {
+                wallet,
+                n,
+                key,
+                stray,
+            })
         }
         Added::Duplicate => {
             s.problem = Some(ReadProblem::KeyAlready(n + 1));
@@ -1237,6 +1250,43 @@ fn code(state: &mut State, on: Scanned, bytes: &[u8], cx: &Ctx<'_>) -> Effects<M
         }
         Scanned::Other => Effects::none(),
     }
+}
+
+/// Spend from a backup's intake scanner read a seed (`main`'s `spend_backup_intake_seed`).
+fn spend_seed(
+    state: &mut State,
+    wallet: Option<faraday_kernel::WalletId>,
+    bytes: &[u8],
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let all = Text::from_utf8_lossy(bytes);
+    let mut opening = home_seed(bytes, all.trim());
+    let plain = match &opening.source {
+        Source::Words(words) => fingerprint_of(cx.compute, words.as_str(), ""),
+        Source::Loaded(fp) => Some(*fp),
+    };
+    let Some(plain) = plain else {
+        return Effects::none().out(Out::NotASeed);
+    };
+    opening.spend = Some(crate::read::ForSpendBackup::Intake);
+    let described = wallet.and_then(|id| cx.view.session.wallet(id));
+    if let Some(w) = described {
+        // A key of the wallet that is here already is said to be in, and nothing is asked.
+        if let Found::Here(_) = found(&cx.view, w.id, plain) {
+            return Effects::none().out(Out::Came(plain));
+        }
+        opening.wallet = Some((w.id, crate::words::not_a_key(plain, &w.name)));
+    }
+    let missing =
+        described.is_some_and(|w| matches!(found(&cx.view, w.id, plain), Found::Missing(_)));
+    let fx = open(state, opening, cx);
+    if let Some(s) = state.read_mut().sheet.as_mut() {
+        s.home = true;
+    }
+    if missing {
+        return fx.and(choose(state, false, cx));
+    }
+    fx
 }
 
 /// The seed Home's Scan read, as the sheet opens on it: a SeedQR's digits or a CompactSeedQR's

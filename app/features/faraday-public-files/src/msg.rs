@@ -1,10 +1,39 @@
 use faraday_kernel::{Message, WalletId};
 use faraday_port::Text;
+use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
 
 use faraday_plan::Item;
 
 use crate::{Order, PublicFile};
+
+/// A wallet's files as a worker made them, for the Outbox. Everything is public.
+#[derive(Default)]
+pub struct Ready {
+    /// The files, by name.
+    pub(crate) files: Vec<(String, Vec<u8>)>,
+    /// The labelled pictures: the codes of one text each, by name.
+    pub(crate) pictures: Vec<Vec<(Text, Bytes)>>,
+    /// The account key files, by name.
+    pub(crate) keys: Vec<(String, Vec<u8>)>,
+}
+
+impl Ready {
+    /// Whether nothing was made.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.files.is_empty() && self.pictures.is_empty() && self.keys.is_empty()
+    }
+
+    /// The files' names, in the order they go out.
+    pub(crate) fn names(&self) -> Vec<Text> {
+        self.files
+            .iter()
+            .map(|(n, _)| Text::of(n))
+            .chain(self.pictures.iter().flatten().map(|(n, _)| n.clone()))
+            .chain(self.keys.iter().map(|(n, _)| Text::of(n)))
+            .collect()
+    }
+}
 
 #[derive(Message)]
 /// What the feature's `update` takes.
@@ -15,7 +44,7 @@ pub enum Msg {
     Open(WalletId),
     /// A worker made the files of `what` for a wallet: the files, by name, and what the making
     /// said where it refused.
-    Made(WalletId, PublicFile, Vec<(String, Vec<u8>)>, Option<String>),
+    Made(WalletId, PublicFile, Ready, Option<String>),
     /// The session answered a file put in the Outbox: its name and whether it was put.
     Put(Text, bool),
     /// Back up's checklist asks for a wallet's sheets or public files (its **Make it** and
@@ -23,7 +52,7 @@ pub enum Msg {
     Checklist(Order),
     /// A worker made the files of the checklist's item for a wallet: the files, by name, and what
     /// the making said where it refused.
-    Listed(WalletId, Item, Vec<(String, Vec<u8>)>, Option<String>),
+    Listed(WalletId, Item, Ready, Option<String>),
 }
 
 impl From<Press> for Msg {

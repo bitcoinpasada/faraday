@@ -1428,6 +1428,7 @@ mod tests {
             keyboard_button: None,
             head: None,
             mode: None,
+            start: None,
             held: None,
         };
         let out = frame(&mut c, &at_rest(None), |ui| {
@@ -1482,6 +1483,7 @@ mod tests {
             keyboard_button: None,
             head: None,
             mode: None,
+            start: None,
             held: None,
         }
     }

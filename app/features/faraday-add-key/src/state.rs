@@ -262,6 +262,12 @@ impl State {
         self.begun.back == Back::Restore
     }
 
+    /// Whether Add a key was begun for Spend from a backup: the key it adds goes back there.
+    #[must_use]
+    pub fn for_spend_backup(&self) -> bool {
+        self.begun.back == Back::SpendBackup
+    }
+
     /// Whether Add a key was begun for Make a new wallet's single key: the key it adds is the
     /// slot's.
     #[must_use]

@@ -569,6 +569,10 @@ Moved to `docs/THEMES.md` (§2, §12, §13) and `docs/DESIGN.md`.
   the runtime keeps the time of the last key or press, sets `Ui::caret_on`
   from it for each frame, and asks a frame at a tick only where the last
   frame drew a caret and its half has changed (`Painted::caret_turned`).
+  What else changes by itself says when: an animated code's sheet gives
+  `Ui::turns_at` the moment its next code goes up, and the runtime draws
+  a frame at the first tick from then and none before for it
+  (`Painted::turned`), so each code of a set stands for its whole time.
 - The overlay scrollbar is 6 units wide and can be held: a press within
   16 units of a scrolled region's right edge (`ui::BAR_GRAB`) takes it,
   on the thumb from where it was taken, elsewhere on the track with the
