@@ -55,6 +55,10 @@ pub struct KeyGen {
     /// the ways of making one.
     #[lock(public)]
     pub(crate) held_offered: bool,
+    /// The key is made for Make a new wallet's single key backed up as codex32 shares: Start is
+    /// answered Make codex32 shares and offers nothing else.
+    #[lock(public)]
+    pub(crate) codex32_slot: bool,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -83,6 +87,7 @@ impl KeyGen {
             failed: None,
             reveal: Reveal::new(0),
             held_offered: false,
+            codex32_slot: false,
         }
     }
 
@@ -96,6 +101,10 @@ impl KeyGen {
     /// open work, and the ways of adding a key already held only where `held_offered`.
     pub fn starts(&self) -> Vec<Start> {
         use faraday_forms::Form;
+        // A slot whose Backup card chose codex32 shares makes its key that one way (F240).
+        if self.codex32_slot {
+            return vec![Start::Make(Form::Codex32)];
+        }
         let mut starts = Vec::with_capacity(2 * Form::ALL.len() + 1);
         starts.extend(
             Form::ALL
@@ -109,6 +118,11 @@ impl KeyGen {
         }
         starts.sort_by_key(|s| s.rank());
         starts
+    }
+
+    /// The key is made for Make a new wallet's single key backed up as codex32 shares.
+    pub fn codex32_slot(&self) -> bool {
+        self.codex32_slot
     }
 
     /// The Start card's choice.

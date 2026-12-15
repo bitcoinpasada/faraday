@@ -28,6 +28,15 @@ pub(super) fn sheet(p: S) -> Press {
     )))
 }
 
+/// A choice on New key's Start card.
+fn start(choice: faraday_keygen::Start) -> Press {
+    Press::App(AppPress::Device(faraday_device::Press::Keys(
+        KeysPress::KeyGen(faraday_present::FlowPress::Own(
+            faraday_keygen::Press::Start(choice.index()),
+        )),
+    )))
+}
+
 /// The Keys card's New key for the single key's slot.
 fn new_key() -> Press {
     create_press(C::KeyOnCard(0))
@@ -198,8 +207,8 @@ fn the_codex32_cards_make_the_wallets_key_from_rolls_on_the_pad() {
     }
 }
 
-/// Invariant: Back on the codex32 cards opened from Make a new wallet goes a card back, and from the first card lands on the Keys card with New key offered again; Cancel part way lands there too, and New key then opens the cards fresh on their first card. At a wide window and on the Pi's panel.
-/// Regression: Cancel leaves the person on a bare New key page, or Back from the first card leaves the worksheet up over the wallet's page, so the slot cannot be filled.
+/// Invariant: Back on the codex32 cards opened from Make a new wallet goes a card back, and from the first card to New key's Start, answered Make codex32 shares and offering nothing else, whose press opens the cards again and whose Back lands on the Keys card with New key offered again; Cancel part way lands there too, and New key then opens the cards fresh on their first card. At a wide window and on the Pi's panel.
+/// Regression: Cancel leaves the person on a bare New key page, or Back from the first card leaves the worksheet up over the wallet's page, so the slot cannot be filled; or Back from the first card skips New key's Start, which `main` showed answered by the Backup card.
 /// Owner: app
 #[test]
 fn back_and_cancel_on_the_codex32_cards_return_to_the_keys_card() {
@@ -217,6 +226,21 @@ fn back_and_cancel_on_the_codex32_cards_return_to_the_keys_card() {
         run.input(Input::Back);
         run.rest();
         assert!(!has(&run, &sheet(S::Next)), "the cards are down");
+        // New key's Start: Make codex32 shares, the Backup card's form, and no other way.
+        let codex32 = start(faraday_keygen::Start::Make(faraday_forms::Form::Codex32));
+        let words = start(faraday_keygen::Start::Make(faraday_forms::Form::Words));
+        run.scroll_to(&codex32);
+        assert!(has(&run, &codex32), "New key's Start at {size:?}");
+        assert!(
+            !has(&run, &words),
+            "Start offers the Backup card's form only"
+        );
+        tap(&mut run, &codex32);
+        assert!(has(&run, &sheet(S::Next)), "the cards are up again");
+        run.input(Input::Back);
+        run.rest();
+        run.input(Input::Back);
+        run.rest();
         assert!(offers_new_key(&mut run), "on the Keys card again");
 
         // Part way: the identifier typed and the way chosen.

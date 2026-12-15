@@ -30,9 +30,12 @@ pub(crate) fn new_key(state: &mut crate::State, cx: &Ctx<'_>) -> Effects<Msg, Ou
     if cx.view.facts.stick_in() {
         return pull(state, AfterPull::NewKey);
     }
-    Effects::none().out(Out::Open(crate::Page::Keys(
-        faraday_keys_area::Page::KeyGen,
-    )))
+    // A New key begun for a wallet's codex32 slot is not the one opened here.
+    Effects::none()
+        .then(Msg::Keys(faraday_keys_area::Msg::new_key_alone()))
+        .out(Out::Open(crate::Page::Keys(
+            faraday_keys_area::Page::KeyGen,
+        )))
 }
 
 /// A press that begins a making, held under the Pull sheet.

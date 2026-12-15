@@ -373,7 +373,8 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
             state.parts().1.front(None);
             Effects::none()
         }
-        // New key's worksheet goes back a card at a time; its first card's Back leaves the page.
+        // New key's worksheet goes back a card at a time; its first card's Back shows New key's
+        // Start.
         None if matches!(state.frame().nav().shown(), Page::Device(p) if p.is_new_key())
             && state.device().keys().codex_shares().card_before().is_some() =>
         {
@@ -387,21 +388,20 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         None if state.device().sweep_open() => {
             Effects::none().then(Msg::Device(faraday_device::Msg::sweep_close()))
         }
-        // Back from the worksheet's first card leaves New key's page: the person's discard of
-        // the worksheet (A13), which a page left otherwise keeps.
+        // Back from the worksheet's first card is the person's discard of the worksheet (A13),
+        // which a page left otherwise keeps: New key's Start, whose next cards the worksheet's
+        // are, shows again (`main`'s New key).
+        None if matches!(state.frame().nav().shown(), Page::Device(p) if p.is_new_key())
+            && state.device().keys().codex_shares().open() =>
+        {
+            Effects::none().then(Msg::Device(faraday_device::Msg::sheet_discard()))
+        }
         None => {
-            let discard = matches!(state.frame().nav().shown(), Page::Device(p) if p.is_new_key())
-                && state.device().keys().codex_shares().open();
             let left = state.parts().1.nav_mut().back();
             if let Some(Page::Device(left)) = left {
                 state.parts().0.left_flow(left);
             }
-            let fx = left_settings(left, state);
-            if discard {
-                fx.then(Msg::Device(faraday_device::Msg::sheet_discard()))
-            } else {
-                fx
-            }
+            left_settings(left, state)
         }
     }
 }
@@ -684,7 +684,7 @@ mod tests {
         assert!(!sheet.open() && !sheet.make().entered_any() && sheet.make().seq_len() == 0);
     }
 
-    /// Invariant: Back on a later card of the codex32 worksheet shows the card before with the rolls still there; on the first card it leaves New key's page and nothing of the worksheet is held.
+    /// Invariant: Back on a later card of the codex32 worksheet shows the card before with the rolls still there; on the first card it drops the worksheet, nothing of it held, and New key's Start shows; Back again leaves New key's page.
     /// Regression: Back on any card leaves the page and drops the worksheet with the person's rolls.
     /// Owner: app
     #[test]
@@ -707,9 +707,12 @@ mod tests {
         let sheet = state.device().keys().codex_shares();
         assert_eq!(sheet.make().open(), Some(Card::Scheme));
         assert!(sheet.make().seq_len() > 0);
+        // The first card's Back drops the worksheet and shows New key's Start; the next leaves.
         send(&mut state, Msg::Press(AppPress::Back), &view);
         let sheet = state.device().keys().codex_shares();
         assert!(!sheet.open() && !sheet.make().entered_any() && sheet.make().seq_len() == 0);
+        assert_eq!(state.frame().nav().shown(), new_key);
+        send(&mut state, Msg::Press(AppPress::Back), &view);
         assert_ne!(state.frame().nav().shown(), new_key);
     }
 

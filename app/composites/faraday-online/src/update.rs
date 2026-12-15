@@ -335,7 +335,8 @@ fn back(state: &mut OnlineApp, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         None if state.strip().menu() == Some(faraday_strip::Menu::Samples) => {
             Effects::none().then(Msg::Strip(faraday_strip::Press::NotNow.into()))
         }
-        // New key's worksheet goes back a card at a time; its first card's Back leaves the page.
+        // New key's worksheet goes back a card at a time; its first card's Back shows New key's
+        // Start.
         None if matches!(state.frame().nav().shown(), Page::Device(p) if p.is_new_key())
             && state.device().keys().codex_shares().card_before().is_some() =>
         {
@@ -349,21 +350,20 @@ fn back(state: &mut OnlineApp, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         None if state.device().secrets_open() => {
             Effects::none().then(Msg::Device(faraday_device::Msg::secrets_cancel()))
         }
-        // Back from the worksheet's first card leaves New key's page: the person's discard of
-        // the worksheet (A13), which a page left otherwise keeps.
+        // Back from the worksheet's first card is the person's discard of the worksheet (A13),
+        // which a page left otherwise keeps: New key's Start, whose next cards the worksheet's
+        // are, shows again (`main`'s New key).
+        None if matches!(state.frame().nav().shown(), Page::Device(p) if p.is_new_key())
+            && state.device().keys().codex_shares().open() =>
+        {
+            Effects::none().then(Msg::Device(faraday_device::Msg::sheet_discard()))
+        }
         None => {
-            let discard = matches!(state.frame().nav().shown(), Page::Device(p) if p.is_new_key())
-                && state.device().keys().codex_shares().open();
             let left = state.parts().2.nav_mut().back();
             if let Some(Page::Device(left)) = left {
                 state.parts().0.left_flow(left);
             }
-            let fx = left_settings(left, state);
-            if discard {
-                fx.then(Msg::Device(faraday_device::Msg::sheet_discard()))
-            } else {
-                fx
-            }
+            left_settings(left, state)
         }
     }
 }

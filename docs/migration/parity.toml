@@ -268,6 +268,11 @@ held = "gone: next draws no secret step from state for a fade: a step's state is
 commit = "e51ba530b"
 held = "lint: lint-themes.sh (THEMES §11.3): the checksum squares are drawn in the `checksum` custom colour's container and on-container roles, which tools/themes/gen.mjs builds from the booklet's hue with the reference's material-color-utilities, as every role pair a badge, step number or pill takes, and the palette's table is held byte for byte to that generator"
 
+# At Larger text the codex32 entry drew text over other text: the input panel did not grow with its lines.
+[[fix]]
+commit = "51b51666c"
+held = "gone: next's codex32 entry has no input panel of its own height: the pad's keys, Undo and the codex32 keys are blocks of the card's content (`Block::Pad`, `Block::Buttons` in faraday-codex-shares' body.rs), which the content organism stacks one under another, each as tall as it measures at the text size chosen"
+
 # In the codex32 Demo only card, Previous, Next and Play moved with the step's text.
 [[fix]]
 commit = "988c3cf21"

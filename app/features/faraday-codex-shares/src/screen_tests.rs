@@ -347,3 +347,60 @@ fn cancel_is_drawn_and_drops_what_the_worksheet_held() {
     assert!(!s.make().entered_any());
     assert!(!s.holds().any());
 }
+
+/// The facts the screen draws: label, value.
+fn facts(state: &State, view: &TestView) -> Vec<(String, String)> {
+    view.showing(|view, show| {
+        let model = <CodexShares as Present>::present(state, view, show);
+        let mut all = Vec::new();
+        walk(&model.blocks.0, &mut all);
+        all.into_iter()
+            .filter_map(|b| match b {
+                Block::Fact { label, value, .. } => {
+                    Some((label.as_str().to_owned(), value.as_str().to_owned()))
+                }
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// Invariant: A set rolled with dice shows, on the Sheets card's Dice tab of a share, a row per box with that box's die pairs, its bits and the character it gave.
+/// Regression: The review's Dice tabs drew no rows, so the rolls behind a share could not be checked against the paper (`main`'s dice review).
+/// Owner: app
+#[test]
+fn the_dice_tab_shows_each_boxs_pairs_and_character() {
+    let view = TestView::device();
+    let mut s = dice_entry(&view);
+    assert!(tap(&mut s, &view, EN.keygen_continue));
+    assert_eq!(s.make().open(), Some(Card::Enter));
+    // Faces as a person enters them: 3, then 1 and 2 by turns.
+    let mut faces = [3u8].into_iter().chain([1u8, 2].into_iter().cycle());
+    for _ in 0..4000 {
+        if s.make().strings().is_some() {
+            break;
+        }
+        let face = faces.next().unwrap_or(1);
+        let _ = seen(route::<CodexShares>(
+            &mut s,
+            Msg::from(Press::Face(face)),
+            &view.ctx(),
+        ));
+    }
+    assert!(s.make().strings().is_some(), "the rolls made the set");
+    assert!(tap(&mut s, &view, EN.keygen_continue));
+    assert_eq!(s.make().open(), Some(Card::Sheets));
+    let dice_a = faraday_text::Text::fill(EN.codex32_tab_dice, &["A"]);
+    assert!(tap(&mut s, &view, &dice_a));
+    let rows = facts(&s, &view);
+    let first = faraday_text::Text::fill(EN.codex32_box, &["10"]);
+    let (_, value) = rows
+        .iter()
+        .find(|(l, _)| *l == *first)
+        .expect("the Dice tab draws a row for box 10");
+    // Each of the five dice's pairs, its bit, then the five bits and the character.
+    assert!(value.starts_with("1:3"), "{value}");
+    assert!(value.contains("  5:"), "{value}");
+    assert!(value.contains(" \u{2192} "), "{value}");
+    assert!(rows.len() > 10, "a row for every box of the share");
+}

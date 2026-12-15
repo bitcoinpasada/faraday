@@ -420,10 +420,70 @@ pub(crate) fn sheets<'s>(m: &'s Make, n: Option<Shown<'s>>, out: &mut Vec<Block<
             worksheet(m, s, None, (head, region), out);
         }
         Some(Tab::Translation(t)) => translation(m, t, None, region, out),
-        Some(Tab::Dice(_)) | None => {}
+        Some(Tab::Dice(s)) => dice_review(m, s, out),
+        None => {}
     }
     note(n, out);
     out.push(continue_button(m));
+}
+
+/// The dice of every character of initial share `s` (`main`'s `dice_review`): a row per box,
+/// its die rows in order with the struck pairs marked, its five bits and the character it gave,
+/// or that it was typed; masked, the rows are bullets.
+fn dice_review<'s>(m: &'s Make, s: usize, out: &mut Vec<Block<'s, Press>>) {
+    let Some(work) = m.work() else {
+        return;
+    };
+    for n in 0..work.scheme().length().data_len() {
+        let Some(made) = m.made_of(s, n) else {
+            break;
+        };
+        let label = Text::fill(EN.codex32_box, &[&Text::num(n as u64 + 10)]);
+        let value = if m.masked() {
+            Text::of(EN.codex32_box_masked)
+        } else if made.typed() {
+            Text::fill(EN.codex32_box_typed, &[&letter(char_of(made.value()))])
+        } else {
+            let rows: Vec<Text> = made.rows().iter().map(|r| die_row(*r)).collect();
+            let bits: Text = made.bits().iter().map(|b| char::from(b'0' + b)).collect();
+            Text::fill(
+                EN.codex32_box_rolled,
+                &[
+                    &Text::joined(&rows, "  "),
+                    &bits,
+                    &letter(char_of(made.value())),
+                ],
+            )
+        };
+        out.push(Block::Fact {
+            label: Shown::made(label),
+            value: Shown::made(value),
+            mono: true,
+        });
+    }
+}
+
+/// One die's pair as the booklet writes it: the die, its two values and the bit, `×` where the
+/// pair was equal and struck.
+fn die_row(r: crate::types::DieRow) -> Text {
+    let mut row = Text::with_room(16);
+    row.push_str(&Text::num(u64::from(r.die) + 1));
+    row.push(':');
+    row.push_str(&Text::num(u64::from(r.first)));
+    row.push_str(&Text::num(u64::from(r.second)));
+    row.push(' ');
+    match r.bit() {
+        Some(b) => row.push(char::from(b'0' + b)),
+        None => row.push('\u{d7}'),
+    }
+    row
+}
+
+/// One character as text.
+fn letter(c: char) -> Text {
+    let mut out = Text::with_room(4);
+    out.push(c);
+    out
 }
 
 /// The Strings card: the string shown, or its Codex32QR, what is typed back of it, Skip and
