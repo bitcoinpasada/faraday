@@ -63,6 +63,10 @@ impl<R: Root> Runtime<R> {
             marks: &self.marks,
             turning: self.frame.fade.is_some() || self.frame.turn.is_some(),
             sliding: self.motion.slide_running(self.clock.now_ms),
+            scrolled: out.map_or_else(Vec::new, |out| {
+                let at = |id| self.motion.offset_of(&ComponentId(out.page, id));
+                out.regions.iter().map(|r| (r.id, at(r.id))).collect()
+            }),
             canvas: self.frame.canvas_seen(),
         }
     }
@@ -107,6 +111,18 @@ impl<R: Root> Runtime<R> {
         self.frame.records = on;
     }
 
+    /// The frames after this are drawn without being painted (on): the hits, the ink, the regions
+    /// and the motion are those of a painted frame, and the pixels mean nothing. Off, what was
+    /// kept unpainted is dropped and the next frame is painted whole. A check's, for a run that
+    /// looks at no picture.
+    pub fn leave_unpainted(&mut self, on: bool) {
+        if self.frame.unpainted && !on {
+            self.frame.drop_kept();
+        }
+        self.frame.unpainted = on;
+        self.frame.want();
+    }
+
     /// Every step of a fade after this is drawn (on), rather than shown over the frame as last
     /// drawn with nothing drawn (off, as the app runs). A check's, to compare the two.
     pub fn draw_each_step(&mut self, on: bool) {
@@ -133,6 +149,8 @@ pub struct Seen<'a> {
     /// A pane or a sheet is part way through sliding in: what a person waits for before pressing
     /// in it (F352 point 3).
     pub sliding: bool,
+    /// How far each region of the last frame is scrolled, in design units, in drawing order.
+    pub scrolled: Vec<(Anchor, f32)>,
     /// The canvas the runtime keeps from frame to frame.
     pub canvas: CanvasSeen,
 }

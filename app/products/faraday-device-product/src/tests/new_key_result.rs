@@ -38,20 +38,7 @@ fn press(run: &mut Run, p: &Press) {
 
 /// Every line of text the page draws, turned from its top to its foot.
 fn page_texts(run: &mut Run) -> Vec<String> {
-    run.wheel_until(&|_| false, -40);
-    let mut seen = run.texts();
-    for _ in 0..30 {
-        for x in [240, 900] {
-            run.input(Input::Wheel {
-                at: run.over_the_page(x, 320),
-                dx: 0,
-                dy: 6,
-            });
-        }
-        run.rest();
-        seen.extend(run.texts());
-    }
-    seen
+    run.page_lines()
 }
 
 /// The words of the English list among `texts`.

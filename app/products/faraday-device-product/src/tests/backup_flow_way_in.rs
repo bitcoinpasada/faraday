@@ -3,18 +3,16 @@
 //! Change the plan, and the flow brought back on its step after a lock (BACKUP-FLOW §4, §5).
 
 use std::path::Path;
-use std::sync::Arc;
 
 use faraday_backup_flow::{Press as B, Step};
 use faraday_fixture_adapters::Fixtures;
 use faraday_port::event::{Input, Key};
 use faraday_port::storage::{Carry, Files};
 use faraday_present::FlowPress;
-use faraday_runtime::{Runtime, Workers};
 use faraday_strings::EN;
 
-use super::{NoWake, Run, has};
-use crate::{AppPress, Device, Page, Press};
+use super::{Run, has};
+use crate::{AppPress, Page, Press};
 
 /// The sizes a person meets: the small panel and a wide window.
 const SIZES: [(u16, u16, u16); 2] = [(480, 640, 286), (1600, 700, 160)];
@@ -185,13 +183,7 @@ pub(super) fn started_given(carry: Carry, random: Option<[u8; 32]>) -> Run {
         fixtures.randomness(random);
     }
     fixtures.carrying(carry);
-    let mut next = Run {
-        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
-        fixtures,
-        last: Vec::new(),
-        size: (480, 640),
-    };
-    next.settle();
+    let mut next = Run::start_with(fixtures, 480, 640);
     next.watch_text();
     next
 }

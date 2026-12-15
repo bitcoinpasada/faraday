@@ -24,7 +24,8 @@ fn files_two_cards_reach_the_page_s_foot_on_a_wide_window() {
         faraday_home::Place::Files,
     );
     run.rest();
-    let rgba = run.last.clone();
+    run.paint();
+    let rgba = run.last().to_vec();
     let pixel = |x: usize, y: usize| {
         let i = (y * w + x) * 4;
         [rgba[i], rgba[i + 1], rgba[i + 2]]

@@ -3,7 +3,6 @@
 //! seeds").
 
 use std::path::Path;
-use std::sync::Arc;
 
 use faraday_bip::keys::Network;
 use faraday_files_area::{FilesPress, Offer};
@@ -12,12 +11,11 @@ use faraday_kernel::Carried;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::{Carry, Files};
 use faraday_runtime::{Phase, Root as _};
-use faraday_runtime::{Runtime, Workers};
 use faraday_text::Text;
 
 use faraday_present::FlowPress;
 
-use super::{NoWake, Run, files_press, go_to, has};
+use super::{Run, files_press, go_to, has};
 use crate::{AppPress, Device, Press};
 
 /// A 2 of 3 native SegWit multisig's description, as `faraday-restore`'s tests read it.
@@ -36,15 +34,7 @@ fn started_with(size: (u16, u16, u16), carry: Carry) -> Run {
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(width, height, dpi);
     fixtures.carrying(carry);
-    let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
-    let mut run = Run {
-        runtime,
-        fixtures,
-        last: Vec::new(),
-        size: (width, height),
-    };
-    run.settle();
-    run
+    Run::start_with(fixtures, width, height)
 }
 
 /// The product on `size` with `text` in the Inbox as `name`, as a lock leaves it, on Files.

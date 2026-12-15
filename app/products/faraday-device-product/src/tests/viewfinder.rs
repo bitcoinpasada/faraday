@@ -50,6 +50,7 @@ pub(super) fn open(run: &mut Run) {
 /// A run on this window with a camera listed, and the scan sheet open.
 pub(super) fn scanning(width: u16, height: u16, dpi: u16) -> Run {
     let mut run = Run::start_cameras(width, height, dpi, &["Camera"]);
+    run.paint();
     open(&mut run);
     assert!(run.fixtures.camera_running(), "the camera is on");
     run
@@ -69,7 +70,7 @@ pub(super) fn halves(left: u8, right: u8) -> Vec<u8> {
 
 pub(super) fn rgb(run: &Run, x: usize, y: usize) -> [u8; 3] {
     let at = (y * usize::from(run.size.0) + x) * 4;
-    [run.last[at], run.last[at + 1], run.last[at + 2]]
+    [run.last()[at], run.last()[at + 1], run.last()[at + 2]]
 }
 
 /// The square the picture comes in, as drawn before any frame: the rows that hold a run of the
@@ -259,6 +260,7 @@ fn each_reason_the_camera_gives_none_is_said_in_the_square() {
     for (why, line) in cases {
         for (w, h, dpi) in WINDOWS {
             let mut run = Run::start_cameras(w, h, dpi, &["Camera"]);
+            run.paint();
             run.fixtures.camera_refuses(Some(why));
             open(&mut run);
             assert!(

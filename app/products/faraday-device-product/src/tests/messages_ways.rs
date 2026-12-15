@@ -3,8 +3,6 @@
 //! key's own path, and Check's way to Files (`docs/spec/09-manifest.md`, `faraday-messages`;
 //! `docs/guide/message.md`, `docs/guide/check-message.md`).
 
-use std::sync::Arc;
-
 use faraday_fixture_adapters::{Fixtures, Scripted};
 use faraday_messages::{CheckPress, SignPress};
 use faraday_port::bytes::Bytes;
@@ -12,13 +10,12 @@ use faraday_port::event::{Input, Key};
 use faraday_port::storage::{Carry, Files};
 use faraday_present::{FlowPress, Pressed as _};
 use faraday_psbt::bitcoin;
-use faraday_runtime::{Runtime, Workers};
 use faraday_strings::EN;
 use faraday_text::Text;
 
 use super::lock_truth::press_lock;
-use super::{Kit, NoWake, ORDINARY, Run, go_to, joined, sign_press, with_typed};
-use crate::{AppPress, Device, Press};
+use super::{Kit, ORDINARY, Run, go_to, joined, sign_press, with_typed};
+use crate::{AppPress, Press};
 
 /// A signed message's file, as Sign a message writes it to the Outbox (the sample's text).
 const SIGNED: &str = "tb1qv0a20kkj63gek9mldffmgvqxjpjz6m72s2e3h5\nJ1q5LAmYXC2KqeFYaZaRrUzmjjHZkJjhGXEc7pZr9VMXBDTEyA9GtQgX188+uH9XrxONdDuJTOWNBXqAUlBfdDg=\nFaraday sample message";
@@ -63,13 +60,7 @@ fn started(kit: &Kit, carry: Carry) -> Run {
     let mut fixtures = Fixtures::device(&kit.0);
     fixtures.display_of(480, 640, 286);
     fixtures.carrying(carry);
-    let mut run = Run {
-        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
-        fixtures,
-        last: Vec::new(),
-        size: (480, 640),
-    };
-    run.settle();
+    let mut run = Run::start_with(fixtures, 480, 640);
     // The stick comes out, so the process starts as one with no stick in; Files puts it in.
     run.fixtures.input(&[Scripted::Stick(stick(), false)]);
     run.settle();

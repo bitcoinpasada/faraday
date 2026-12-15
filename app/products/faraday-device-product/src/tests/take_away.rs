@@ -165,17 +165,7 @@ fn after_the_lock(run: &Run, kit: &Kit) -> Run {
         outbox: again(&kept.outbox),
         kept: again(&kept.kept),
     });
-    let mut next = Run {
-        runtime: faraday_runtime::Runtime::new(
-            crate::Device,
-            std::sync::Arc::new(super::NoWake),
-            faraday_runtime::Workers::Inline,
-        ),
-        fixtures,
-        last: Vec::new(),
-        size: (480, 640),
-    };
-    next.settle();
+    let mut next = Run::start_with(fixtures, 480, 640);
     next.watch_text();
     next
 }
