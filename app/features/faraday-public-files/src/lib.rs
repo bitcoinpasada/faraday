@@ -9,6 +9,7 @@
 mod backing;
 mod checklist;
 mod files;
+mod keys;
 mod kind;
 mod model;
 mod msg;
@@ -27,14 +28,16 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use backing::Backing;
-pub use checklist::{Order, inputs_of, kinds};
+pub use checklist::{Order, inputs_of, kinds, parts};
 pub use files::{
     Inputs, Made, Part, Shown, Then, answer_kept, code_head, file_stem, file_text, files, made,
     parts_made,
 };
 pub use kind::{OFFERED, PublicFile, offers};
 pub use model::Model;
-pub use msg::{Msg, Out, Press};
+pub(crate) use keys::account_key_files;
+pub use msg::{Msg, Out, Press, Ready};
+pub(crate) use pictures::pngs;
 pub use pictures::{Codes, Picture, part_line};
 pub use present::Toast;
 pub use sheets::Built;

@@ -154,10 +154,40 @@ fn as_said(c: &Compute, what: PublicFile, bytes: &[u8], kind: FileKind) -> bool 
         PublicFile::Picture => faraday_files::qr_in_png(c, bytes)
             .is_ok_and(|codes| !codes.is_empty() && codes.iter().all(|d| public_code(c, d))),
         PublicFile::Wallet => matches!(kind, FileKind::Wallet | FileKind::Share),
+        PublicFile::AccountKey => kind == FileKind::Key,
         PublicFile::Sheet => kind == FileKind::Pdf,
         PublicFile::Gpg => kind == FileKind::Gpg,
         PublicFile::Enrolment => faraday_sb::efi::is_enrolment_file(bytes),
     }
+}
+
+/// Costs a PNG decoded and searched for codes of each picture, and a `public_code` of the text.
+/// Whether the pictures are the parts of one public text: each holds one code, a part of one
+/// transfer, and the parts together give a whole text that is a public code's.
+fn public_parts(c: &Compute, files: &[(Text, Bytes)]) -> bool {
+    let mut parts = faraday_qr::Assembler::default();
+    for (at, (_, bytes)) in files.iter().enumerate() {
+        let Ok(codes) = faraday_files::qr_in_png(c, bytes.expose()) else {
+            return false;
+        };
+        let [code] = codes.as_slice() else {
+            return false;
+        };
+        let Ok(text) = core::str::from_utf8(code) else {
+            return false;
+        };
+        match parts.feed(text) {
+            faraday_qr::Step::Part { .. } => {}
+            // The text is whole with the last picture and not before: none is left over.
+            faraday_qr::Step::Done(
+                faraday_qr::Arrived::Text(text) | faraday_qr::Arrived::Descriptor(text),
+            ) => return at + 1 == files.len() && public_code(c, text.as_bytes()),
+            faraday_qr::Step::Done(_)
+            | faraday_qr::Step::Refused(_)
+            | faraday_qr::Step::NotMine => return false,
+        }
+    }
+    false
 }
 
 /// Costs a `sheet_holds_secret` of the text and `faraday_paper::pdf::sheet`. The bytes a put
@@ -438,28 +468,53 @@ impl Files {
         let bytes = sheet_pdf(c, bytes, admit)?;
         let kind = classify(c, name.as_str(), bytes.expose());
         let secret = admitted(c, name.as_str(), &bytes, kind, admit)?;
+        Ok(self.replace(name.clone(), bytes, kind, secret))
+    }
+
+    /// A file let in, put in the Outbox over its namesake; the same file again changes nothing.
+    fn replace(&mut self, name: Text, bytes: Bytes, kind: FileKind, secret: bool) -> Put {
         let mut replaced = None;
         if let Some(at) = self.outbox.named(name.as_str()) {
             let same = self.outbox.bytes[at].expose() == bytes.expose();
             if same && self.outbox.views[at].secret == secret {
-                return Ok(Put {
+                return Put {
                     file: self.outbox.views[at].id,
                     replaced: None,
                     changed: false,
-                });
+                };
             }
             replaced = Some(self.outbox.views[at].id);
             self.outbox.remove(at);
         }
-        let file = self.add(FileBox::Outbox, name.clone(), bytes, kind);
+        let file = self.add(FileBox::Outbox, name, bytes, kind);
         if secret && let Some(at) = self.outbox.place(file) {
             self.outbox.views[at].secret = true;
         }
-        Ok(Put {
+        Put {
             file,
             replaced,
             changed: true,
-        })
+        }
+    }
+
+    /// Costs what `public_parts` costs and a classification of each file. The pictures of one
+    /// public text's parts, put as [`Files::put_outbox`] puts a file, a namesake of each replaced;
+    /// where the parts together are no public text, none is put.
+    pub(crate) fn put_outbox_parts(
+        &mut self,
+        c: &Compute,
+        files: Vec<(Text, Bytes)>,
+    ) -> Result<Vec<Put>, Refusal> {
+        if !public_parts(c, &files) {
+            return Err(Refusal::SecretNotHeld);
+        }
+        Ok(files
+            .into_iter()
+            .map(|(name, bytes)| {
+                let kind = classify(c, name.as_str(), bytes.expose());
+                self.replace(name, bytes, kind, false)
+            })
+            .collect())
     }
 
     /// Costs a classification. A file waiting to go to a stick that goes beside a different file

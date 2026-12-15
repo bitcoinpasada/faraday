@@ -356,6 +356,8 @@ pub enum Out {
         split: bool,
         /// The watch-only software, by `faraday_plan::software` row.
         software: [bool; 5],
+        /// The public files' form, by `faraday_plan::form` row: the QR picture, the text file.
+        form: [bool; 2],
         /// How many keys a split sheet leaves off.
         omit: usize,
     },

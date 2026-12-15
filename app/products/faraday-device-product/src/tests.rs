@@ -37,6 +37,8 @@ mod backup_files_make;
 mod backup_item_bodies;
 mod backup_list_beside;
 mod backup_lock_write;
+mod backup_other_order;
+mod backup_pictures;
 mod backup_seed_files;
 mod backup_vault_save;
 mod backups_pair;
@@ -967,6 +969,15 @@ fn with_a_vault(file: Vec<u8>, run_at: (u16, u16, u16)) -> Run {
 /// [`with_a_vault`], the session's randomness given from the start where `random` is some: a
 /// vault changed is sealed at a lock with no question.
 fn with_a_vault_given(file: Vec<u8>, run_at: (u16, u16, u16), random: Option<[u8; 32]>) -> Run {
+    with_vaults_given(vec![("test.kdbx", file)], run_at, random)
+}
+
+/// [`with_a_vault_given`] with each of `files` in the session under its name.
+fn with_vaults_given(
+    files: Vec<(&str, Vec<u8>)>,
+    run_at: (u16, u16, u16),
+    random: Option<[u8; 32]>,
+) -> Run {
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(run_at.0, run_at.1, run_at.2);
     if let Some(random) = random {
@@ -974,10 +985,15 @@ fn with_a_vault_given(file: Vec<u8>, run_at: (u16, u16, u16), random: Option<[u8
     }
     fixtures.carrying(faraday_port::storage::Carry {
         inbox: Vec::new(),
-        outbox: vec![(
-            faraday_text::Text::of("test.kdbx"),
-            faraday_port::bytes::Bytes::new(file),
-        )],
+        outbox: files
+            .into_iter()
+            .map(|(name, file)| {
+                (
+                    faraday_text::Text::of(name),
+                    faraday_port::bytes::Bytes::new(file),
+                )
+            })
+            .collect(),
         kept: Vec::new(),
     });
     let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);

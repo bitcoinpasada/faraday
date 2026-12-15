@@ -1992,6 +1992,7 @@ fn a_secret_of_no_known_format_enters_the_outbox_only_with_its_hold() {
         PublicFile::Transaction,
         PublicFile::SignedMessage,
         PublicFile::Wallet,
+        PublicFile::AccountKey,
         PublicFile::Sheet,
         PublicFile::Gpg,
         PublicFile::Enrolment,
@@ -2018,6 +2019,52 @@ fn a_secret_of_no_known_format_enters_the_outbox_only_with_its_hold() {
     carry(&mut state, &mut carried);
     let next = start(&mut carried, &view.ctx()).0;
     assert_eq!(listed(&next), vec![("password.txt".to_owned(), true)]);
+}
+
+/// `text` as the pictures of its BBQr parts, each `part` bytes of it.
+fn parts_of(text: &str, part: usize) -> Vec<(Text, faraday_port::bytes::Bytes)> {
+    faraday_qr::bbqr::encode('U', text.as_bytes(), part)
+        .expect("the parts")
+        .iter()
+        .enumerate()
+        .map(|(n, p)| {
+            let code = faraday_codec::qr::Payload::Alphanumeric(p.as_bytes());
+            (
+                Text::formatted(format_args!("parts-{}.png", n + 1)),
+                code_picture(code, "part"),
+            )
+        })
+        .collect()
+}
+
+/// Invariant: The pictures of a wallet description's parts go in the Outbox together with no hold; the parts of a seed's words, and a description's parts with one missing, are refused and none of them goes in.
+/// Regression: Each part was asked to be a public code alone, so a description too long for one code never went out as pictures; or a secret cut in parts went out, as no part reads as one.
+/// Owner: app
+#[test]
+fn a_texts_parts_enter_the_outbox_only_whole_and_public() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let put = |files| Change::PutOutboxParts(session::PutOutboxParts { files });
+    let wallet = faraday_testkit::savings();
+    let mut short = parts_of(&wallet, 200);
+    assert!(short.len() > 2);
+    let _ = short.pop();
+    let words = faraday_testkit::test_seeds()[0].words;
+    for (n, files) in (1..).zip([parts_of(words, 20), short]) {
+        assert!(matches!(
+            only_done(give(&mut state, &cx, n, put(files))),
+            session::Done::PutOutboxParts(Err(Refusal::SecretNotHeld))
+        ));
+        assert!(state.outbox().is_empty());
+    }
+    let whole = parts_of(&wallet, 200);
+    let k = whole.len();
+    assert!(matches!(
+        only_done(give(&mut state, &cx, 9, put(whole))),
+        session::Done::PutOutboxParts(Ok(files)) if files.len() == k
+    ));
+    assert_eq!(state.outbox().len(), k);
 }
 
 /// Invariant: A held pair never goes over a file of the same bytes that is not held: the file stays listed with its handle, no `FileGone` is sent, and the pair is put beside it under one suffix.
