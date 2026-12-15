@@ -3,6 +3,9 @@ use faraday_kernel::{
     Onward, Public, StepFlow, Steps, View,
 };
 
+use faraday_kernel::shared::Changed;
+use faraday_kernel::vaults;
+
 use crate::edit::{self, Gated};
 use crate::flow::Dropped;
 use crate::gone::OnStick;
@@ -28,6 +31,10 @@ pub enum Refusal {
     /// This vault is on no stick: Continue waits until a stick holds it or the Vaults count
     /// takes it away (`docs/STICK-SETUP.md` §2.5).
     OnNoStick(usize),
+    /// A vault the plan uses is not open yet: every vault is unlocked first.
+    UnlockFirst,
+    /// A GPG key needs a name or an email.
+    NameFirst,
 }
 
 /// The value an answered step shows in Your choices: counts only.
@@ -248,8 +255,18 @@ impl StepFlow for BackupFlow {
             {
                 Onward::Ready
             }
-            // Not wired to the session yet: drawn refused.
-            Step::Vaults | Step::Make | Step::Write => Onward::Refused(Refusal::Waiting),
+            // The Vaults card of the step itself goes on once every vault the plan uses is open;
+            // one looked at again has none.
+            Step::Vaults if self.step != Step::Vaults => Onward::Hidden,
+            Step::Vaults => Onward::of((!self.vaults_open()).then_some(Refusal::UnlockFirst)),
+            // A wallet's keys are made by Make a new wallet: its Make card waits.
+            Step::Make if self.kind.is_wallet() => Onward::Refused(Refusal::Waiting),
+            // The Make card of the step makes the key, or copies it in the round; one looked at
+            // again has none.
+            Step::Make if self.step != Step::Make => Onward::Hidden,
+            Step::Make => Onward::of(self.make_refusal()),
+            // Else Write waits for a stick.
+            Step::Write => Onward::Refused(Refusal::Waiting),
             Step::Done if self.all_written() => Onward::Ready,
             Step::Done => Onward::Hidden,
         }
@@ -302,9 +319,25 @@ impl StepFlow for BackupFlow {
                 Ok(self.overwrite(cx))
             }
             Step::Write if self.awaiting().is_some() => Ok(self.confirm_stick(cx)),
-            // The vault and make cards are the vault feature's and the key making's: until they
-            // move the flow on, Continue waits; Write waits for a stick.
-            Step::Vaults | Step::Make | Step::Write => Err(Refusal::Waiting),
+            // Every vault the plan uses is open: the key is made next.
+            Step::Vaults => {
+                if self.step != Step::Vaults {
+                    return Err(Refusal::Waiting);
+                }
+                if !self.vaults_open() {
+                    return Err(Refusal::UnlockFirst);
+                }
+                self.step = self.next_after(Step::Vaults);
+                self.live.enter();
+                self.open_card(self.step);
+                Ok(fx)
+            }
+            // **Make the key**, or the round's **Copy the key**: the key goes into every vault of
+            // the plan, all or none, and the flow goes on to the lock once it is in.
+            Step::Make if !self.kind.is_wallet() => self.make(cx),
+            // A wallet's keys are made by Make a new wallet: until they move the flow on, Continue
+            // waits; Write waits for a stick.
+            Step::Make | Step::Write => Err(Refusal::Waiting),
         }
     }
 
@@ -441,12 +474,25 @@ impl StepFlow for BackupFlow {
             | Own::BackChecked { .. }
             | Own::SaveBeside
             | Own::UseBoot(_)
-            | Own::Released => Gated::Other,
+            | Own::Released
+            | Own::Pass(_)
+            | Own::Key(_)
+            | Own::Unlocked(..)
+            | Own::Entry(..)
+            | Own::EntryKey(_)
+            | Own::Term(_)
+            | Own::Drew(..)
+            | Own::Made(..)
+            | Own::Put(..) => Gated::Other,
             Own::Vaults(_)
             | Own::Sticks(_)
             | Own::Chip(..)
             | Own::PutOn(..)
             | Own::TakeOff(..)
+            | Own::UseFile(..)
+            | Own::Open(_)
+            | Own::Unlock(_)
+            | Own::NoPassphrase(_)
             | Own::AddPlace
             | Own::RemovePlace(_)
             | Own::Destroyed(_)
@@ -537,6 +583,45 @@ impl StepFlow for BackupFlow {
                 self.use_another();
                 Ok(Dropped::default())
             }
+            Own::UseFile(v, file) => {
+                self.use_file(v, file, &cx.view);
+                Ok(Dropped::default())
+            }
+            Own::Open(v) => {
+                self.open_vault(v);
+                Ok(Dropped::default())
+            }
+            Own::Pass(p) => {
+                self.pass_press(p, cx);
+                Ok(Dropped::default())
+            }
+            Own::NoPassphrase(v) => {
+                self.no_passphrase(v);
+                Ok(Dropped::default())
+            }
+            Own::Unlocked(v, answer) => {
+                self.unlocked(v, answer, &cx.view);
+                Ok(Dropped::default())
+            }
+            Own::Entry(e, at) => {
+                self.entry(e, at, cx);
+                Ok(Dropped::default())
+            }
+            Own::Term(years) => {
+                self.choose_term(years);
+                Ok(Dropped::default())
+            }
+            Own::Put(ticket, put) => {
+                self.put_answer(ticket, put);
+                Ok(Dropped::default())
+            }
+            // Each answers with the unlock it asks the vault owner for, where it asks one.
+            Own::Unlock(v) => return self.unlock(v, cx),
+            Own::Key(key) => return self.pass_key(key, cx),
+            // Each answers with the next ask of the key's making, where there is one.
+            Own::EntryKey(key) => return self.entry_key(key, cx),
+            Own::Drew(ticket, drew) => return self.drew(ticket, drew),
+            Own::Made(ticket, made) => return self.made_key(ticket, *made),
         };
         match dropped.ok().and_then(dropped_out) {
             Some(out) => fx.out(out),
@@ -545,22 +630,27 @@ impl StepFlow for BackupFlow {
     }
 
     /// A page left keeps the flow and what was typed until a lock (A13); a lock no longer opens
-    /// the flow (its way in resumes it).
+    /// the flow (its way in resumes it). A vault the vault owner closed is no longer open for the
+    /// Vaults card.
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
         match n {
             Notice::Left => self.on_screen = false,
             // The sticks changed: at Write, the stick put in is read, or a stick pulled stops
             // its write (BACKUP-FLOW §4.6).
             Notice::Facts(FactsChanged::Sticks) => return self.sticks_at_write(cx),
+            Notice::Shared(Changed::Vaults(vaults::Changed::Closed(id))) => self.vault_closed(*id),
             _ => {}
         }
         FlowFx::<BackupFlow>::none()
     }
 
     /// The person ended the flow: the codex32 string offered to be typed in place goes, here and
-    /// in the flows beside, and a lock no longer opens the flow.
+    /// in the flows beside, and so does a vault's passphrase being typed; a lock no longer opens
+    /// the flow.
     fn discard(&mut self) {
         self.forget_typed();
+        self.live.pass = None;
+        self.live.opening = None;
         self.on_screen = false;
     }
 

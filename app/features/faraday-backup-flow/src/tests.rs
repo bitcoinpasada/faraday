@@ -17,6 +17,7 @@ mod boot_part_stick;
 mod checked_stick_sheet;
 mod has_the_first_copy;
 mod layout_counts;
+mod make_put;
 mod marks_back;
 mod name_taken_back;
 mod name_taken_overwrite;

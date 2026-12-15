@@ -209,7 +209,8 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                         state.import_live.forget();
                         Effects::none().out(Out::UnlockAnswered(ticket, why))
                     }
-                    Some(_) | None => Effects::none(),
+                    // Not the import's: the backup flow's ask of the file, if it is.
+                    Some(_) | None => crate::flow_unlock::not_opened(state, file, why),
                 }
             }
             Msg::Made(made) => made_vault(state, *made, cx),
@@ -771,6 +772,8 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 .done(id, Done::Vaults(vaults::Done::BackupSave(answer)))
                 .and(told)
         }
+        // A backup flow's Unlock {vault}: the file named unlocked, answered when it ends.
+        AnyChange::Vaults(Change::FlowUnlock(ask)) => crate::flow_unlock::asked(state, id, ask, cx),
         // A backup flow's Make: the key made, into every vault given or into none.
         AnyChange::Vaults(Change::PutEvery(every)) => {
             let (answer, told) = crate::put_every::put_every(state, every, cx);
@@ -837,6 +840,19 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         AnyChange::Vaults(Change::KeepTicks(keep)) => {
             let (answer, written) = ticks::keep(state, &keep, cx.compute);
             let mut fx = Effects::none().done(id, Done::Vaults(vaults::Done::KeepTicks(answer)));
+            for v in written {
+                state.open.edited(v);
+                fx = fx.out(Out::Shared(faraday_kernel::shared::Changed::Vaults(
+                    vaults::Changed::Edited(v),
+                )));
+            }
+            fx
+        }
+        // A key's tick set or cleared by hand on a wallet's card, in every vault holding the
+        // wallet (`main`'s `vault_toggle_tick`), answered without a word to the person.
+        AnyChange::Vaults(Change::SetTick(tick)) => {
+            let (answer, written) = crate::hand_tick::set(state, &tick, cx.compute);
+            let mut fx = Effects::none().done(id, Done::Vaults(vaults::Done::SetTick(answer)));
             for v in written {
                 state.open.edited(v);
                 fx = fx.out(Out::Shared(faraday_kernel::shared::Changed::Vaults(
@@ -951,7 +967,7 @@ pub(crate) fn put_staged(
     also: bool,
     cx: &Ctx<'_>,
 ) -> Result<VaultId, vaults::PutRefusal> {
-    use faraday_vault_contents::{Edit, EditRefused};
+    use faraday_vault_contents::Edit;
     use vaults::PutRefusal;
     let Some(v) = target(state, vault) else {
         return Err(PutRefusal::NoVault);
@@ -978,25 +994,36 @@ pub(crate) fn put_staged(
             state.open.edited(v);
             Ok(v)
         }
-        Err(why) => Err(match why {
-            EditRefused::Full => PutRefusal::NoRoom,
-            EditRefused::Holds => PutRefusal::Holds,
-            EditRefused::Short(n) => {
-                PutRefusal::Short(vaults::short_need_mib(&state.open.store, v, n))
-            }
-            // A vault that is read-only or sealing, or a record the seal refuses; the rest are
-            // refusals of other edits, which a copy never meets.
-            EditRefused::Locked
-            | EditRefused::Unwritable
-            | EditRefused::NoRecord
-            | EditRefused::Kind
-            | EditRefused::NoteEmpty
-            | EditRefused::EntryNeedsTitle
-            | EditRefused::NotATotpKey
-            | EditRefused::LoadsWithWallet
-            | EditRefused::NotLoadable
-            | EditRefused::TrimRefused => PutRefusal::Unwritable,
-        }),
+        Err(why) => Err(put_refusal(state, v, why)),
+    }
+}
+
+/// What a put says of a copy the contents edit refused into vault `v`: the one mapping of an
+/// edit's refusal to a put's, which a backup flow's key written into every vault shares
+/// (`put_every.rs`: a vault that holds the key already is refused as the edit refuses it).
+pub(crate) fn put_refusal(
+    state: &State,
+    v: VaultId,
+    why: faraday_vault_contents::EditRefused,
+) -> vaults::PutRefusal {
+    use faraday_vault_contents::EditRefused;
+    use vaults::PutRefusal;
+    match why {
+        EditRefused::Full => PutRefusal::NoRoom,
+        EditRefused::Holds => PutRefusal::Holds,
+        EditRefused::Short(n) => PutRefusal::Short(vaults::short_need_mib(&state.open.store, v, n)),
+        // A vault that is read-only or sealing, or a record the seal refuses; the rest are
+        // refusals of other edits, which a copy never meets.
+        EditRefused::Locked
+        | EditRefused::Unwritable
+        | EditRefused::NoRecord
+        | EditRefused::Kind
+        | EditRefused::NoteEmpty
+        | EditRefused::EntryNeedsTitle
+        | EditRefused::NotATotpKey
+        | EditRefused::LoadsWithWallet
+        | EditRefused::NotLoadable
+        | EditRefused::TrimRefused => PutRefusal::Unwritable,
     }
 }
 
@@ -1291,16 +1318,19 @@ fn older_answered(state: &mut State, open: bool, cx: &Ctx<'_>) -> Effects<Msg, O
     }
     state.open.store.close(vault.id);
     state.summaries.put_back(&vault.vault_id, prior);
+    // A backup flow that asked for this file is told the vault stays locked.
+    let fx =
+        crate::flow_unlock::not_opened(state, from, faraday_kernel::feature::UnlockAnswer::Ended);
     match state.import_ask.filter(|_| state.import_live.live()) {
         Some((ticket, asked)) if asked == from => {
             state.import_ask = None;
             state.import_live.forget();
-            Effects::none().out(Out::UnlockAnswered(
+            fx.out(Out::UnlockAnswered(
                 ticket,
                 faraday_kernel::feature::UnlockAnswer::Ended,
             ))
         }
-        Some(_) | None => Effects::none(),
+        Some(_) | None => fx,
     }
 }
 
@@ -1349,8 +1379,13 @@ fn opened_vault(
         Msg::Unlock(faraday_vault_unlock::Msg::Kept),
         cx,
     ));
-    // The vault kept is shown: Unlock ends in its contents (`mod.rs:1212`).
-    let fx = fx.and(show_contents(state, cx));
+    // The vault kept is shown: Unlock ends in its contents (`mod.rs:1212`). A backup
+    // flow's unlock ends on the flow's card, with nothing offered over it.
+    let fx = if crate::flow_unlock::asks(state, from) {
+        fx
+    } else {
+        fx.and(show_contents(state, cx))
+    };
     // The import asked for this file: it is told the vault is open.
     let fx = match state.import_ask.filter(|_| state.import_live.live()) {
         Some((ticket, asked)) if asked == from => {
@@ -1363,6 +1398,8 @@ fn opened_vault(
         }
         Some(_) | None => fx,
     };
+    // A backup flow asked for this file: it is told which vault is open.
+    let fx = fx.and(crate::flow_unlock::opened(state, from));
     match key_file {
         Some(key) => fx.change(faraday_kernel::session::RemoveFile(key), false, |_, _| {
             Msg::Removed
