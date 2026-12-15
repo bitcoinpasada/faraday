@@ -81,6 +81,9 @@ pub struct State {
     /// The reveal and the scan in flight, and which child asked each.
     #[lock(kept)]
     pub(crate) asked: Asked,
+    /// A register sheet's ticks waiting for their wallet to reach the Wallets feature.
+    #[lock(kept)]
+    pub(crate) ticks: crate::ticks::TicksWaiting,
 }
 
 impl State {
@@ -108,6 +111,7 @@ impl State {
             backups_list: <faraday_backups_list::BackupsList as Feature>::start(carried, cx).0,
             spend_backup: <faraday_spend_backup::SpendBackup as Feature>::start(carried, cx).0,
             asked: Asked::default(),
+            ticks: crate::ticks::TicksWaiting::default(),
         };
         let starts = Starts {
             flow: flow_fx,

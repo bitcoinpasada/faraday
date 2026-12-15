@@ -122,6 +122,18 @@ impl Feature for Wallets {
                 route::<faraday_spend_backup::SpendBackup>(&mut state.spend_backup, m, cx)
                     .lift(Msg::SpendBackup, spend_backup_out)
             }),
+            Msg::Registered {
+                wallet,
+                from,
+                ticks,
+            } => {
+                let ticked = faraday_wallets::Msg::Ticked {
+                    wallet,
+                    from,
+                    ticks,
+                };
+                registered(state, wallet, ticked, cx)
+            }
             Msg::Notes(wallet, change) => notes(state, wallet, change, cx),
             // A note no vault kept is said, a vault that refused it as well: the chart offers a
             // holder's name only with a vault open, so it is not dropped quietly.
@@ -236,6 +248,7 @@ impl Feature for Wallets {
             <faraday_wallets::Wallets as Feature>::notice(&mut state.wallets, notice, cx)
                 .lift(Msg::Wallets, wallets_out)
         }));
+        fx = fx.and(ticks_waiting(state, notice));
         fx = fx.and(when(built::CREATE, || {
             <faraday_create::MakeWallet as Feature>::notice(&mut state.create, notice, cx)
                 .lift(Msg::Create, create_out)
@@ -400,6 +413,7 @@ impl Feature for Wallets {
             | Msg::BackupFlow(_)
             | Msg::BackupsList(_)
             | Msg::SpendBackup(_)
+            | Msg::Registered { .. }
             | Msg::Notes(..)
             | Msg::Noted(..)
             | Msg::CreateFrom(_)
@@ -418,6 +432,47 @@ impl Feature for Wallets {
             | Msg::ScanClosed => None,
         }
     }
+}
+
+/// A register sheet's ticks: to the Wallets feature where it holds the wallet, which merges
+/// them key by key or refuses ticks that are not its keys'; held until the wallet comes where it
+/// does not hold it yet (the session adds a wallet before the feature hears of it). With the
+/// Wallets feature not built, they go nowhere.
+fn registered(
+    state: &mut State,
+    wallet: faraday_kernel::WalletId,
+    ticked: faraday_wallets::Msg,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    if !built::WALLETS {
+        return Effects::none();
+    }
+    let waits = matches!(
+        faraday_wallets::Wallets::refuses(&state.wallets, &ticked, &cx.view),
+        Some(faraday_wallets::Refusal::Gone)
+    );
+    if waits {
+        state.ticks.hold(wallet, ticked);
+        Effects::none()
+    } else {
+        Effects::none().then(Msg::Wallets(ticked))
+    }
+}
+
+/// After the Wallets feature heard the notice: a wallet that came takes the ticks that waited
+/// for it, a wallet that left drops them.
+fn ticks_waiting(state: &mut State, notice: &Notice<'_>) -> Effects<Msg, Out> {
+    use faraday_kernel::shared::{Changed, session};
+    let mut fx = Effects::none();
+    if let Notice::Shared(Changed::Session(session::Changed::WalletCame(id))) = notice {
+        for ticked in state.ticks.came(*id) {
+            fx = fx.then(Msg::Wallets(ticked));
+        }
+    }
+    if let Notice::Shared(Changed::Session(session::Changed::WalletGone(id))) = notice {
+        state.ticks.gone(*id);
+    }
+    fx
 }
 
 /// A key typed on a page goes to the feature whose field that page holds. Explore's page on
