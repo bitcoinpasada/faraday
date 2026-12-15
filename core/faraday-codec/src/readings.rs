@@ -30,7 +30,7 @@ fn utf16(bytes: &[u8]) -> Option<(Order, &[u8])> {
     if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
         return Some((Order::Big, rest));
     }
-    if bytes.len() < 2 || bytes.len() % 2 != 0 {
+    if bytes.len() < 2 || !bytes.len().is_multiple_of(2) {
         return None;
     }
     let (mut even, mut odd) = (0usize, 0usize);
