@@ -1928,6 +1928,7 @@ dependencies = [
 name = "faraday-mediafoundation"
 version = "0.0.0"
 dependencies = [
+ "cc",
  "faraday-camera",
 ]
 
@@ -2041,6 +2042,7 @@ dependencies = [
  "faraday-port",
  "faraday-sb",
  "faraday-text",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

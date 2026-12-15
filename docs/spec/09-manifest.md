@@ -1082,10 +1082,10 @@ of the app's.
 | `faraday-stick-adapter` | | framebuffer, evdev and touch, held-back input, the arrow, turns, sticks attached, the clean marker, the read-only root, the dev reports, the camera's lens and its capture thread (`ReadMode::Reduced`) | port, storage, camera, v4l2, scanner, crypto, boot, paper, text, tokens | leak-scan | `shells/stick/src/` but `main.rs`'s loop |
 | `faraday-desktop-adapter` | `online` | sticks as folders (the folder `Place` from `faraday-files`), `ToggleStick`, Downloads, opening, the print folder, the camera list | port, storage, files, fat, crypto, strings, text | codec (the folder `Place`'s moved test builds a vault file's head) | `shells/demo`'s adapter part, `faraday-storage`'s `Dirs` |
 | `faraday-window` | `online` | the window, mouse, touch, keys, clipboard, `MovesWindow`, OS randomness, the lens (`ReadMode::Full`) | port, text, camera, scanner, tokens, v4l2 (Linux), mediafoundation (Windows) | none | `shells/window`, ~~core~~, ~~host~~ |
-| `faraday-os-adapter` | `online` | `SystemAsk`, `SystemFact`, `settings.txt`, the colour scheme, writing a stick (02 §4.10) | port, boot, crypto, fat, payload, sb, text; build: payload | sb | `shells/starter/src/` but `main.rs` |
+| `faraday-os-adapter` | `online` | `SystemAsk`, `SystemFact`, `settings.txt`, the colour scheme, writing a stick (02 §4.10) | port, boot, crypto, fat, payload, sb, text, windows-sys (Windows); build: payload | sb | `shells/starter/src/` but `main.rs` |
 | `faraday-camera` | | frames, NV12, scaling, the list | none | none | `shells/camera` |
 | `faraday-v4l2` | | V4L2 capture, and the two ioctls the stick adapter calls (`wait_vblank`, `grab_input`) | camera | none | `shells/v4l2` |
-| `faraday-mediafoundation` | `online` | Media Foundation capture | camera | none | `shells/mediafoundation` |
+| `faraday-mediafoundation` | `online` | Media Foundation capture (one C file, `src/camera.c`) | camera; build: cc (Windows) | none | `shells/mediafoundation` |
 | `faraday-scanner` | | reading codes from frames on its own thread | tokens | codec, crypto | `faraday-scanner`, ~~draw~~ |
 
 **Built:** the camera on Linux: `faraday-camera` (the frame, NV12, the shrink, the list of `/dev/video*`
@@ -1105,11 +1105,25 @@ refuses the ask `Unavailable` and sends no list, and its Start says no camera; a
 it, and the stick, whose device opens on the capture thread so that the loop that draws never waits
 for it, answers `Started` and then ends the stream with it.
 
-**Open:** `faraday-mediafoundation`: Media Foundation capture is not ported (the crate is the port's
-types and `todo!()` bodies, with `main`'s one C file and its unsafe Rust declarations still to copy),
-so Faraday Demo on Windows has no camera: it lists none at its `Start` (its Scan is not offered) and a
-scan a page asks for would run into a `todo!()`. The stick's capture and
-the scanner are tried against stand-in captures in the tests, and the V4L2 path against a real device
+**Built, not run on Windows:** `faraday-mediafoundation` captures through one C file, `src/camera.c`,
+built by `cc` for a Windows target only, behind a two-function C ABI that Rust calls from its `ffi`
+module alone: it lists the video capture devices and reads NV12 frames at the device's own size
+nearest 1280 by 720 on a thread of its own, kept at most 1280 pixels across, at most 10 a second, a
+frame NV12 cannot hold refused, and the failures (refused, held by another app, none or gone) told
+apart; Faraday Demo on Windows
+lists its cameras at `Start`. What it does with an answer is tested on Linux; the C file and its calls
+were written from Microsoft's headers and have run nowhere yet. Off Windows the crate builds without
+the C file and a capture ends at once with `NotFound`.
+
+**Open:** `faraday-os-adapter` answers every `SystemAsk`, tells the computer's facts (maker, model,
+UEFI, ARM, Secure Boot, the Camera row) at its start and before each `CheckAgain`'s answer, and
+restarts into the firmware's setup (`systemctl` on Linux, an elevated `shutdown /r /fw` on Windows);
+the root reads the settings and the colour scheme through `System::settings`, `System::settings_file`
+and `System::scheme`. It writes no stick yet (it tells `NoWriter`), and answers `Reason::NotCarried`
+to installing, BitLocker's steps and key, a stick's version and its boot file's check, finds no image
+and no boot file, and reads no BitLocker; its Windows module has run nowhere yet.
+
+The stick's capture and the scanner are tried against stand-in captures in the tests, and the V4L2 path against a real device
 only by `faraday-v4l2`'s test of the kernel's `vivid` driver, which skips where that driver is not
 loaded.
 
@@ -1183,7 +1197,10 @@ impl Window { pub fn open(o: WindowOptions) -> Result<Self, Failure>;
               pub fn wait(&mut self); }
 // faraday-os-adapter
 pub struct System { /* */ }
-impl System { pub fn new(waker: Arc<dyn Waker>) -> Self; }
+impl System { pub fn new(waker: Arc<dyn Waker>) -> Self;
+              pub fn settings() -> Option<Text>;
+              pub fn settings_file() -> Option<Text>;
+              pub fn scheme() -> Option<Scheme>; }
 ```
 
 Each adapter implements `port::Adapters` for what it carries and answers `Unsupported` for the

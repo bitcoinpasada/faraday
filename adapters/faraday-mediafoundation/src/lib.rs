@@ -3,12 +3,13 @@
 //! On Windows the capture is `src/camera.c`, one C file behind a two-function C ABI
 //! (`docs/deps/cc.md`): `faraday_mf_list` calls back once for each video capture device with its
 //! name and symbolic link, and `faraday_mf_capture` opens one device, asks Media Foundation's
-//! source reader for NV12 frames and calls back once for each sample until the callback says to
-//! stop or the stream fails. Media Foundation's own libraries are loaded at run time from System32,
-//! so a Windows edition without them (the N editions) still starts and simply lists no camera.
+//! source reader for NV12 frames at the device's own size nearest 1280 by 720 and calls back once
+//! for each sample until the callback says to stop or the stream fails. Media Foundation's own
+//! libraries are loaded at run time from System32, so a Windows edition without them (the N
+//! editions) still starts and simply has no camera.
 //!
-//! What the answers mean (which failure an `HRESULT` or a stream's flags stand for, and how a
-//! plane becomes a [`Frame`]) is read here with no Windows call in it, and tested on every
+//! What the answers mean (which failure an `HRESULT` or `camera.c`'s status stands for, and which
+//! planes make a [`Frame`]) is read here with no Windows call in it, and tested on every
 //! platform. Off Windows there is no Media Foundation: [`devices`] lists none and a [`Camera`]
 //! says at once that the camera is not found.
 
@@ -38,20 +39,24 @@ const E_SHARING_VIOLATION: u32 = 0x8007_0020;
 const MF_E_HW_MFT_FAILED_START_STREAMING: u32 = 0xC00D_3704;
 /// `HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)`: the chosen device's link leads nowhere now.
 const E_FILE_NOT_FOUND: u32 = 0x8007_0002;
-/// `HRESULT_FROM_WIN32(ERROR_DEVICE_NOT_CONNECTED)`: `camera.c`'s answer when Windows lists no
-/// video capture device.
+/// `HRESULT_FROM_WIN32(ERROR_DEVICE_NOT_CONNECTED)`: the device is not attached.
 const E_DEVICE_NOT_CONNECTED: u32 = 0x8007_048F;
-/// `HRESULT_FROM_WIN32(ERROR_NOT_FOUND)`: `camera.c`'s answer when the chosen device is not among
-/// those Windows lists.
+/// `HRESULT_FROM_WIN32(ERROR_NOT_FOUND)`: the device is not found.
 const E_NOT_FOUND: u32 = 0x8007_0490;
+/// `MF_E_VIDEO_RECORDING_DEVICE_INVALIDATED`: the camera went while it was capturing (unplugged).
+const MF_E_DEVICE_INVALIDATED: u32 = 0xC00D_3E85;
+/// `MF_E_VIDEO_RECORDING_DEVICE_PREEMPTED`: another program took the camera while it was
+/// capturing.
+const MF_E_DEVICE_PREEMPTED: u32 = 0xC00D_3E86;
 
-/// `MF_SOURCE_READERF_ENDOFSTREAM`: the source ended its stream, which a camera does when it is
-/// unplugged.
-const READER_END_OF_STREAM: i32 = 0x2;
+/// `camera.c`'s status when there is no camera to open: none listed, the chosen one not among
+/// them, or no Media Foundation on this Windows.
+const NO_CAMERA: i32 = 1;
 
 /// A frame from a plane Media Foundation gave: NV12's luma plane laid out `stride` bytes a row,
 /// and its chroma plane with its own stride when there is one, shrunk to at most [`MAX_WIDTH`]
-/// pixels across. `None` when the plane is shorter than the rows it claims.
+/// pixels across. `None` for a size NV12 cannot have (no width, under two rows, an odd width or
+/// height), a stride narrower than the width, or a plane shorter than the rows it claims.
 #[must_use]
 pub fn from_plane(
     plane: &[u8],
@@ -60,6 +65,9 @@ pub fn from_plane(
     stride: usize,
     chroma: Option<(&[u8], usize)>,
 ) -> Option<Frame> {
+    if width == 0 || height < 2 || width % 2 != 0 || height % 2 != 0 || stride < width {
+        return None;
+    }
     Frame::from_nv12(plane, width, height, stride, chroma, MAX_WIDTH)
 }
 
@@ -70,23 +78,27 @@ pub fn from_plane(
 pub fn failure_of_hresult(hr: u32) -> Option<Failure> {
     match hr {
         E_ACCESSDENIED => Some(Failure::Refused),
-        E_SHARING_VIOLATION | MF_E_HW_MFT_FAILED_START_STREAMING => Some(Failure::InUse),
-        E_FILE_NOT_FOUND | E_DEVICE_NOT_CONNECTED | E_NOT_FOUND => Some(Failure::NotFound),
+        E_SHARING_VIOLATION | MF_E_HW_MFT_FAILED_START_STREAMING | MF_E_DEVICE_PREEMPTED => {
+            Some(Failure::InUse)
+        }
+        E_FILE_NOT_FOUND | E_DEVICE_NOT_CONNECTED | E_NOT_FOUND | MF_E_DEVICE_INVALIDATED => {
+            Some(Failure::NotFound)
+        }
         _ => None,
     }
 }
 
-/// The failure a stream status stands for, if it stands for one: the source reader's flags of the
-/// sample that ended a capture. The end of the stream is a camera that went (not found); the
-/// reader's error flag, or any other, is none of the three.
+/// The failure a status of `camera.c` stands for, if it stands for one: 1 is no camera to open
+/// (not found); 3, a stream that ended or failed without an `HRESULT`, and any other is none of
+/// the three.
 #[must_use]
 pub fn failure_of_status(status: i32) -> Option<Failure> {
-    (status & READER_END_OF_STREAM != 0).then_some(Failure::NotFound)
+    (status == NO_CAMERA).then_some(Failure::NotFound)
 }
 
 /// What ended a capture, as `faraday_mf_capture` returns it: zero when it was asked to stop, a
-/// negative value an `HRESULT`, a positive one the stream flags of the last sample. `None` when
-/// the capture stopped as asked, else the failure if one is known.
+/// negative value an `HRESULT`, a positive one `camera.c`'s status. `None` when the capture
+/// stopped as asked, else the failure if one is known.
 fn ended(end: i32) -> Option<Option<Failure>> {
     match end {
         0 => None,
@@ -229,7 +241,7 @@ fn capture(link: Option<&str>, mut sink: Sink) -> Option<JoinHandle<()>> {
 /// on Windows is read.
 #[cfg(not(windows))]
 fn capture(_link: Option<&str>, sink: Sink) -> Option<JoinHandle<()>> {
-    if let Some(why) = ended(E_DEVICE_NOT_CONNECTED.cast_signed()) {
+    if let Some(why) = ended(NO_CAMERA) {
         sink.ended(why);
     }
     None
@@ -248,17 +260,18 @@ mod ffi {
 
     /// Called once for each device: its name and symbolic link in UTF-16, lengths in code units.
     type DeviceFn = extern "C" fn(*mut c_void, *const u16, u32, *const u16, u32);
-    /// Called once for each sample: the NV12 planes, or a null luma for a sample with no picture
-    /// (a stream tick). Returns non-zero to stop the capture.
-    type FrameFn =
-        extern "C" fn(*mut c_void, *const u8, u32, u32, u32, u32, *const u8, u32) -> i32;
+    /// Called once for each sample: the NV12 planes, or null planes for a sample with no whole
+    /// picture (a stream tick, a frame of a size NV12 cannot have). Returns non-zero to stop the
+    /// capture.
+    type FrameFn = extern "C" fn(*mut c_void, *const u8, u32, u32, u32, u32, *const u8, u32) -> i32;
 
     unsafe extern "C" {
-        /// Lists the video capture devices; returns an `HRESULT`.
+        /// Lists the video capture devices: zero, 1 without Media Foundation, or a negative
+        /// `HRESULT`.
         fn faraday_mf_list(each: DeviceFn, ctx: *mut c_void) -> i32;
-        /// Captures from the device of the NUL-terminated link, or the first when it is null,
-        /// until `each` says to stop: zero then, else a negative `HRESULT` or the positive stream
-        /// flags that ended it.
+        /// Captures from the device of the NUL-terminated link (compared without case), or the
+        /// first when it is null, until `each` says to stop: zero then, else 1 (no camera), 3
+        /// (the stream ended) or a negative `HRESULT`.
         fn faraday_mf_capture(link: *const u16, each: FrameFn, ctx: *mut c_void) -> i32;
     }
 
@@ -340,12 +353,6 @@ mod ffi {
         let link = link.map_or(std::ptr::null(), <[u16]>::as_ptr);
         // SAFETY: `link` is null or a NUL-terminated UTF-16 string alive for the call;
         // `on_frame` is called only during this call, with `ctx` the sink above.
-        unsafe {
-            faraday_mf_capture(
-                link,
-                on_frame,
-                std::ptr::from_mut(sink).cast::<c_void>(),
-            )
-        }
+        unsafe { faraday_mf_capture(link, on_frame, std::ptr::from_mut(sink).cast::<c_void>()) }
     }
 }

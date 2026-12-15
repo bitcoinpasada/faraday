@@ -2143,8 +2143,8 @@ Downloads folder. On Linux the camera is `faraday-v4l2`, as the
 desktop app's. On Windows it is `faraday-mediafoundation`
 (`adapters/faraday-mediafoundation`), one small C file, `src/camera.c`, behind a two-function C ABI, that
 lists Media Foundation's video capture devices and reads the first, or
-the one chosen on the scan sheet, as NV12 near 640 x 480 on a thread of
-its own; the calls declared in the crate, every `unsafe` block with its
+the one chosen on the scan sheet, as NV12 at the device's own size
+nearest 1280 x 720 (as on main) on a thread of its own; the calls declared in the crate, every `unsafe` block with its
 `SAFETY` comment, `docs/deps/cc.md` for the build. Media Foundation's
 DLLs are loaded when the camera is used, not imported, so the Starter
 still starts on Windows' N editions, which lack them; there, and when

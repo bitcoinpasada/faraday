@@ -5,20 +5,30 @@
  *
  *   faraday_mf_list     calls `each` once for each video capture device,
  *                       with its friendly name and symbolic link (UTF-16,
- *                       lengths in code units); returns an HRESULT.
+ *                       lengths in code units).
  *   faraday_mf_capture  opens the device whose symbolic link is `link`
- *                       (NUL-terminated), or the first one when `link` is
- *                       NULL, asks the source reader for NV12 at the native
- *                       size nearest 640 by 480, and calls `each` once for
- *                       each sample until it returns non-zero. Returns 0
- *                       when `each` asked to stop, a negative HRESULT when a
- *                       call failed, or the positive stream flags of the
- *                       sample that ended the stream.
+ *                       (NUL-terminated, compared without case), or the
+ *                       first one when `link` is NULL, asks the source
+ *                       reader for NV12 at the device's own size nearest
+ *                       1280 by 720, and calls `each` once for each sample
+ *                       until it returns non-zero.
+ *
+ * Both return 0 when all went well (for a capture: `each` asked to stop),
+ * FARADAY_MF_NO_CAMERA when there is no camera to open (none listed, the
+ * chosen one not among them, or no Media Foundation), FARADAY_MF_FAILED
+ * when the stream ended or failed without an HRESULT, or the negative
+ * HRESULT of the call that failed.
  *
  * Media Foundation's libraries (mfplat.dll, mf.dll, mfreadwrite.dll) are
  * loaded here at run time from System32 only, so a Windows without them
- * (the N editions) starts and lists no camera. The GUIDs come from
- * mfuuid, a static library; COM from ole32.
+ * (the N editions) starts and has no camera. The GUIDs come from mfuuid, a
+ * static library; COM from ole32.
+ *
+ * A sample is lent to `each` only when its frame is whole: an even, non-zero
+ * width and height, rows of a positive stride at least the width, and both
+ * NV12 planes inside the buffer. Any other sample, and a sample with no
+ * picture (a stream tick), calls `each` with NULL planes, so a stop is
+ * still heard.
  *
  * Nothing here keeps a frame: each buffer is locked, lent to `each`, and
  * unlocked when it returns; the Rust side copies it into a frame that
@@ -50,9 +60,12 @@ typedef int32_t (*faraday_mf_frame)(void *ctx, const uint8_t *luma, uint32_t lum
                                     uint32_t width, uint32_t height, uint32_t stride,
                                     const uint8_t *chroma, uint32_t chroma_len);
 
-/* The size asked for (docs/STARTER.md, section 8). */
-#define WANT_WIDTH 640u
-#define WANT_HEIGHT 480u
+#define FARADAY_MF_NO_CAMERA 1
+#define FARADAY_MF_FAILED 3
+
+/* The size asked for: the device's own size nearest it is taken. */
+#define WANT_WIDTH 1280u
+#define WANT_HEIGHT 720u
 
 typedef HRESULT(WINAPI *startup_fn)(ULONG, DWORD);
 typedef HRESULT(WINAPI *shutdown_fn)(void);
@@ -89,7 +102,9 @@ static void mf_close(struct mf *mf)
     memset(mf, 0, sizeof *mf);
 }
 
-/* COM for this thread, the three libraries from System32 and MFStartup. */
+/* COM for this thread, the three libraries from System32 and MFStartup.
+ * Returns S_OK, FARADAY_MF_NO_CAMERA without Media Foundation, or the
+ * HRESULT that failed. */
 static HRESULT mf_open(struct mf *mf)
 {
     HRESULT hr;
@@ -104,7 +119,7 @@ static HRESULT mf_open(struct mf *mf)
     mf->readwrite = LoadLibraryExW(L"mfreadwrite.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!mf->plat || !mf->core || !mf->readwrite) {
         mf_close(mf);
-        return HRESULT_FROM_WIN32(ERROR_DEVICE_NOT_CONNECTED);
+        return FARADAY_MF_NO_CAMERA;
     }
     mf->startup = (startup_fn)(void (*)(void))GetProcAddress(mf->plat, "MFStartup");
     mf->shutdown = (shutdown_fn)(void (*)(void))GetProcAddress(mf->plat, "MFShutdown");
@@ -119,7 +134,7 @@ static HRESULT mf_open(struct mf *mf)
     if (!mf->startup || !mf->shutdown || !mf->create_attributes || !mf->create_media_type ||
         !mf->enum_device_sources || !mf->create_source_reader) {
         mf_close(mf);
-        return HRESULT_FROM_WIN32(ERROR_DEVICE_NOT_CONNECTED);
+        return FARADAY_MF_NO_CAMERA;
     }
     hr = mf->startup(MF_VERSION, MFSTARTUP_LITE);
     if (FAILED(hr)) {
@@ -160,7 +175,7 @@ int32_t faraday_mf_list(faraday_mf_device each, void *ctx)
     IMFActivate **devices = NULL;
     UINT32 count = 0, i;
     HRESULT hr = mf_open(&mf);
-    if (FAILED(hr))
+    if (hr != S_OK)
         return hr;
     hr = mf_devices(&mf, &devices, &count);
     if (SUCCEEDED(hr)) {
@@ -179,10 +194,11 @@ int32_t faraday_mf_list(faraday_mf_device each, void *ctx)
         release_devices(devices, count);
     }
     mf_close(&mf);
-    return hr;
+    return FAILED(hr) ? hr : 0;
 }
 
-/* The device of `link`, or the first; activated as a media source. */
+/* The device of `link`, or the first; activated as a media source.
+ * FARADAY_MF_NO_CAMERA when there is no such device. */
 static HRESULT open_source(struct mf *mf, const uint16_t *link, IMFActivate **chosen,
                            IMFMediaSource **source)
 {
@@ -200,7 +216,7 @@ static HRESULT open_source(struct mf *mf, const uint16_t *link, IMFActivate **ch
         } else if (SUCCEEDED(IMFActivate_GetAllocatedString(
                        devices[i], &MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK, &own,
                        &own_len))) {
-            if (wcscmp(own, (const WCHAR *)link) == 0)
+            if (_wcsicmp(own, (const WCHAR *)link) == 0)
                 *chosen = devices[i];
             CoTaskMemFree(own);
         }
@@ -209,21 +225,20 @@ static HRESULT open_source(struct mf *mf, const uint16_t *link, IMFActivate **ch
         IMFActivate_AddRef(*chosen);
     release_devices(devices, count);
     if (!*chosen)
-        return HRESULT_FROM_WIN32(count == 0 ? ERROR_DEVICE_NOT_CONNECTED : ERROR_NOT_FOUND);
+        return FARADAY_MF_NO_CAMERA;
     /* E_ACCESSDENIED here is Windows' camera privacy setting. */
     return IMFActivate_ActivateObject(*chosen, &IID_IMFMediaSource, (void **)source);
 }
 
-/* How far a native size is from the one asked for: one wider than asked
- * counts double, so a smaller size is taken over a much larger one. */
+/* How far a native size is from the one asked for. */
 static UINT64 distance(UINT32 w, UINT32 h)
 {
-    UINT64 dw = w > WANT_WIDTH ? 2ull * (w - WANT_WIDTH) : (UINT64)(WANT_WIDTH - w);
-    UINT64 dh = h > WANT_HEIGHT ? 2ull * (h - WANT_HEIGHT) : (UINT64)(WANT_HEIGHT - h);
+    UINT64 dw = w > WANT_WIDTH ? (UINT64)(w - WANT_WIDTH) : (UINT64)(WANT_WIDTH - w);
+    UINT64 dh = h > WANT_HEIGHT ? (UINT64)(h - WANT_HEIGHT) : (UINT64)(WANT_HEIGHT - h);
     return dw + dh;
 }
 
-/* Chooses the native type nearest 640 by 480, then asks for NV12 at its size. */
+/* Chooses the native type nearest 1280 by 720, then asks for NV12 at its size. */
 static HRESULT choose_format(struct mf *mf, IMFSourceReader *reader)
 {
     const DWORD stream = (DWORD)MF_SOURCE_READER_FIRST_VIDEO_STREAM;
@@ -268,9 +283,10 @@ static HRESULT choose_format(struct mf *mf, IMFSourceReader *reader)
     return hr;
 }
 
-/* The current output's size and the stride of its rows. */
+/* The current output's size and the stride of its rows (negative for a
+ * picture stored bottom up, which `lend` refuses). */
 static HRESULT current_size(IMFSourceReader *reader, UINT32 *width, UINT32 *height,
-                            UINT32 *stride)
+                            INT32 *stride)
 {
     IMFMediaType *type = NULL;
     UINT64 size = 0;
@@ -284,47 +300,40 @@ static HRESULT current_size(IMFSourceReader *reader, UINT32 *width, UINT32 *heig
         *height = (UINT32)size;
         /* A stride the type does not state is the width: NV12 rows of one
          * byte a pixel, top down. */
-        if (FAILED(IMFMediaType_GetUINT32(type, &MF_MT_DEFAULT_STRIDE, &own)) ||
-            (INT32)own <= 0)
+        if (FAILED(IMFMediaType_GetUINT32(type, &MF_MT_DEFAULT_STRIDE, &own)))
             own = *width;
-        *stride = own;
+        *stride = (INT32)own;
     }
     if (type)
         IMFMediaType_Release(type);
     return hr;
 }
 
-/* Lends one sample's planes to `each`; returns what `each` returned. */
-static int32_t lend(IMFSample *sample, UINT32 width, UINT32 height, UINT32 stride,
+/* Lends one sample's planes to `each`, or NULL planes when its frame is not
+ * whole; returns what `each` returned. The contiguous buffer's rows are
+ * `stride` bytes apart, the chroma plane straight after the luma. */
+static int32_t lend(IMFSample *sample, UINT32 width, UINT32 height, INT32 stride,
                     faraday_mf_frame each, void *ctx)
 {
     IMFMediaBuffer *buffer = NULL;
-    IMF2DBuffer *flat = NULL;
     BYTE *data = NULL;
-    LONG pitch = 0;
     DWORD length = 0;
-    int32_t stop = 0;
+    int32_t stop;
     if (FAILED(IMFSample_ConvertToContiguousBuffer(sample, &buffer)))
-        return 0;
-    if (SUCCEEDED(IMFMediaBuffer_QueryInterface(buffer, &IID_IMF2DBuffer, (void **)&flat))) {
-        if (SUCCEEDED(IMF2DBuffer_Lock2D(flat, &data, &pitch))) {
-            if (pitch > 0) {
-                UINT64 luma = (UINT64)pitch * height;
-                stop = each(ctx, data, (uint32_t)luma, width, height, (uint32_t)pitch,
-                            data + luma, (uint32_t)(luma / 2));
-            }
-            IMF2DBuffer_Unlock2D(flat);
-        }
-        IMF2DBuffer_Release(flat);
-    } else if (SUCCEEDED(IMFMediaBuffer_Lock(buffer, &data, NULL, &length))) {
-        UINT64 luma = (UINT64)stride * height;
-        if (luma <= length) {
-            UINT64 rest = length - luma;
-            stop = each(ctx, data, (uint32_t)luma, width, height, stride,
-                        rest ? data + luma : NULL, (uint32_t)rest);
-        }
-        IMFMediaBuffer_Unlock(buffer);
+        return each(ctx, NULL, 0, 0, 0, 0, NULL, 0);
+    if (FAILED(IMFMediaBuffer_Lock(buffer, &data, NULL, &length))) {
+        IMFMediaBuffer_Release(buffer);
+        return each(ctx, NULL, 0, 0, 0, 0, NULL, 0);
     }
+    if (width == 0 || height < 2 || (width & 1u) || (height & 1u) || stride <= 0 ||
+        (UINT32)stride < width ||
+        (UINT64)stride * height + (UINT64)stride * height / 2 > length) {
+        stop = each(ctx, NULL, 0, 0, 0, 0, NULL, 0);
+    } else {
+        UINT32 luma = (UINT32)stride * height;
+        stop = each(ctx, data, luma, width, height, (uint32_t)stride, data + luma, luma / 2);
+    }
+    IMFMediaBuffer_Unlock(buffer);
     IMFMediaBuffer_Release(buffer);
     return stop;
 }
@@ -336,12 +345,17 @@ int32_t faraday_mf_capture(const uint16_t *link, faraday_mf_frame each, void *ct
     IMFMediaSource *source = NULL;
     IMFAttributes *attrs = NULL;
     IMFSourceReader *reader = NULL;
-    UINT32 width = 0, height = 0, stride = 0;
+    UINT32 width = 0, height = 0;
+    INT32 stride = 0;
     int32_t end = 0;
     HRESULT hr = mf_open(&mf);
-    if (FAILED(hr))
+    if (hr != S_OK)
         return hr;
     hr = open_source(&mf, link, &chosen, &source);
+    if (hr == FARADAY_MF_NO_CAMERA) {
+        mf_close(&mf);
+        return FARADAY_MF_NO_CAMERA;
+    }
     if (SUCCEEDED(hr))
         hr = mf.create_attributes(&attrs, 1);
     if (SUCCEEDED(hr))
@@ -364,7 +378,7 @@ int32_t faraday_mf_capture(const uint16_t *link, faraday_mf_frame each, void *ct
         if (flags & (MF_SOURCE_READERF_ERROR | MF_SOURCE_READERF_ENDOFSTREAM)) {
             if (sample)
                 IMFSample_Release(sample);
-            end = (int32_t)(flags & 0x7fffffff);
+            end = FARADAY_MF_FAILED;
             break;
         }
         if (flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED)
@@ -375,7 +389,6 @@ int32_t faraday_mf_capture(const uint16_t *link, faraday_mf_frame each, void *ct
             if (stop)
                 break;
         } else if (each(ctx, NULL, 0, 0, 0, 0, NULL, 0)) {
-            /* A sample with no picture (a stream tick): the stop is still heard. */
             break;
         }
     }

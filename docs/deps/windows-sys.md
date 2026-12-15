@@ -19,7 +19,16 @@ process. On `main` one module of the Starter's shell (its `windows`
 module's `sys.rs`) is the only Starter code that calls them, and every
 `unsafe` block of the Starter is there, each with its `SAFETY` note; what
 the answers mean is read in modules with no Win32 call in them, tested on
-Linux with recorded answers. `next` has not brought that shell yet. The shared window crate holds its own calls, each `unsafe`
+Linux with recorded answers. On `next` the Starter's calls so far are in
+`adapters/faraday-os-adapter/src/windows.rs`, the one module of that crate
+that may use `unsafe`: `RegGetValueW` for the firmware's maker, model and
+family, Secure Boot's state and the app colour mode, `GetFirmwareType`,
+`IsWow64Process2` (looked up at run time, as Windows 10 1709 brought it),
+the SetupAPI device list for the Camera row (`SetupDiGetClassDevsW`,
+`SetupDiEnumDeviceInfo`, `SetupDiGetDeviceRegistryPropertyW`), and
+`ShellExecuteExW` with `runas` for the restart into the firmware's setup,
+with the wait on that process; the writer, the install and the pipe are
+not brought yet. The shared window crate holds its own calls, each `unsafe`
 block with its `SAFETY` note: the clipboard
 (`adapters/faraday-window/src/clipboard.rs`), and
 `SetDefaultDllDirectories` with `GetLastError`
@@ -30,7 +39,7 @@ from System32 only.
 **Why this crate.** It is already in the build: winit 0.30 depends on
 `windows-sys` 0.52.0 on Windows. The Starter names the same release,
 pinned (`=0.52.0`), with the features its calls need, so `Cargo.lock`
-gains no new crate, only the edge from `faraday-starter-shell` to it. It is
+gains no new crate, only the edge from `faraday-os-adapter` to it. It is
 Microsoft's generated declarations of the Win32 API and nothing else:
 no code runs from it beyond the calls made. MIT or Apache-2.0, which
 `deny.toml` allows. STARTER.md §2 rules out any other Windows crate.

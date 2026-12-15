@@ -17,14 +17,15 @@ fn a_refused_a_held_and_a_missing_camera_are_told_apart() {
     assert_eq!(failure_of_hresult(0x8000_4005), None);
 }
 
-/// Invariant: A camera whose stream ends (it was unplugged) reads as not found, and a reader's error reads as no known failure.
-/// Regression: the end of a Media Foundation stream was read as the reader's error flag, so an unplugged camera showed as a failing one.
+/// Invariant: A Windows with no camera to open (none attached, the chosen one gone, or no Media Foundation) reads as not found, and a camera unplugged while it captures reads the same; a stream that only ended reads as no known failure.
+/// Regression: no camera was told as the camera failing, so the scan sheet said the camera did not work on a computer that has none.
 /// Owner: adapter
 #[test]
-fn a_stream_that_ends_is_a_camera_gone() {
-    assert_eq!(failure_of_status(0x2), Some(Failure::NotFound));
-    assert_eq!(failure_of_status(0x3), Some(Failure::NotFound));
-    assert_eq!(failure_of_status(0x1), None);
+fn no_camera_to_open_is_not_found() {
+    assert_eq!(failure_of_status(1), Some(Failure::NotFound));
+    assert_eq!(failure_of_status(3), None);
+    assert_eq!(failure_of_hresult(0xC00D_3E85), Some(Failure::NotFound));
+    assert_eq!(failure_of_hresult(0xC00D_3E86), Some(Failure::InUse));
 }
 
 /// Invariant: A full-HD plane from Media Foundation reaches the scanner shrunk to the widest frame kept, with its chroma, and a plane shorter than its rows gives no frame.
@@ -42,6 +43,20 @@ fn a_wide_plane_is_shrunk_and_a_short_one_refused() {
     assert!(from_plane(&luma[..width], width, height, width, None).is_none());
 }
 
+/// Invariant: Only a frame NV12 can hold reaches the scanner: a width and height that are even and not zero, at least two rows, and rows no narrower than the width.
+/// Regression: a frame of an odd size, or rows narrower than the picture, was read as NV12 and its chroma taken from the wrong place.
+/// Owner: adapter
+#[test]
+fn a_frame_nv12_cannot_hold_is_refused() {
+    let luma = vec![16u8; 64 * 64];
+    assert!(from_plane(&luma, 64, 48, 64, None).is_some());
+    assert!(from_plane(&luma, 0, 48, 64, None).is_none());
+    assert!(from_plane(&luma, 64, 1, 64, None).is_none());
+    assert!(from_plane(&luma, 63, 48, 64, None).is_none());
+    assert!(from_plane(&luma, 64, 47, 64, None).is_none());
+    assert!(from_plane(&luma, 64, 48, 32, None).is_none());
+}
+
 /// Invariant: A camera started where Media Foundation is not says at once that it is not found, and stopping it waits for nothing.
 /// Regression: the capture started off Windows sent nothing, so the lens waited for frames that never came.
 /// Owner: adapter
@@ -52,7 +67,10 @@ fn off_windows_a_camera_is_not_found_at_once() {
 
     let (tx, rx) = std::sync::mpsc::sync_channel(2);
     let camera = Camera::start(None, tx);
-    assert_eq!(rx.try_recv().ok(), Some(Message::Unavailable(Some(Failure::NotFound))));
+    assert_eq!(
+        rx.try_recv().ok(),
+        Some(Message::Unavailable(Some(Failure::NotFound)))
+    );
     drop(camera);
     assert!(crate::devices().is_empty());
 }
