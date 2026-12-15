@@ -35,6 +35,7 @@ pub use faraday_atoms::{
 
 pub use crate::table::{TableColumn, TableModel, TableRow};
 pub use faraday_atoms::button::{ButtonModel, Look};
+pub use faraday_atoms::fab::FabModel;
 pub use faraday_atoms::field::{FieldEdit, FieldModel, KeyFn, KeyKind, Place, PublicField, Typing};
 pub use faraday_atoms::hold::{HoldModel, HoldTone};
 pub use faraday_atoms::kind_probe;
