@@ -18,7 +18,10 @@ fn both(runs: &mut [Run; 2], what: &dyn Fn(&mut Run), step: &str) -> (u64, u64) 
     for run in runs.iter_mut() {
         what(run);
     }
-    assert!(runs[0].last == runs[1].last, "{step}: as the press left it");
+    assert!(
+        runs[0].last() == runs[1].last(),
+        "{step}: as the press left it"
+    );
     let (mut drawn, mut kept, mut mid) = (0, 0, 0);
     for tick in 0..40 {
         let seen = runs[0].runtime.seen().canvas;
@@ -27,7 +30,7 @@ fn both(runs: &mut [Run; 2], what: &dyn Fn(&mut Run), step: &str) -> (u64, u64) 
             run.settle();
         }
         assert!(
-            runs[0].last == runs[1].last,
+            runs[0].last() == runs[1].last(),
             "{step}: the frame {tick} refreshes on"
         );
         let now = runs[0].runtime.seen().canvas;
@@ -47,6 +50,7 @@ fn runs_at(width: u16, height: u16, dpi: u16) -> [Run; 2] {
         Run::start_at(width, height, dpi),
         Run::start_at(width, height, dpi),
     ];
+    runs.iter_mut().for_each(Run::paint);
     runs[1].runtime.draw_each_step(true);
     runs
 }

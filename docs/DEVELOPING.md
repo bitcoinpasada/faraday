@@ -1,7 +1,7 @@
 # Developing Faraday
 
 **Kind:** Spec
-**Open:** the recipes of the Starter's build and Faraday Demo's dev build, which are added to `build/build.just` as they are ported; Faraday Demo's tours; the Pi image has its recipes, and nobody has built them from this tree yet.
+**Open:** the recipe that builds and runs the Starter here and Faraday Demo's dev build, which are added to `build/build.just` as they are ported; nobody has built the Starter's files from this tree yet; Faraday Demo's tours; the Pi image has its recipes, and nobody has built them from this tree yet.
 
 How anyone builds, checks and tries Faraday. This file holds the stick and Pi
 images, Faraday Demo for Linux and Windows, staging a release and the check so
@@ -103,10 +103,24 @@ in its strings. The recipe then runs `tools/binary-crate.py absent` over it,
 as for the Linux build. `clippy` as the first argument runs clippy for the
 Windows target on the package instead of building it. The arguments, in
 order, are the action (`build` or `clippy`), the output folder, the cargo
-target cache, the package and its binary, so the same recipe builds another
-Windows root once one has a body. This is the Demo's test build and a
+target cache, the package and its binary, so the same recipe builds the
+Starter (below). This is the Demo's test build and a
 developer's build, as on Linux. `release=1` and `version=X.Y.Z` work as for
 the stick image; `dev=1` is refused, since the dev build is Linux's (F326).
+
+## The Starter
+
+```
+FARADAY_STARTER_IMAGES=out/release/0.2.0/IMAGES just faraday-linux-bin out/linux out/build/run faraday-starter-shell faraday-starter
+FARADAY_STARTER_IMAGES=out/release/0.2.0/IMAGES just faraday-windows-bin build out/windows out/build/run faraday-starter-shell faraday-starter
+```
+
+The Starter's files, `out/linux/faraday-starter` and
+`out/windows/faraday-starter.exe`, come from the same two recipes with the
+same checks. `FARADAY_STARTER_IMAGES` names the image list the first pass of
+staging a release left (`docs/STARTER.md` §1.3), which is built in; without it
+the Starter finds no image of a release and offers only `--image`. Nobody has
+built these from this tree yet, so `build/builds.toml` marks them `untried`.
 
 ## The check
 
@@ -189,6 +203,7 @@ failure does not fail the run (`continue-on-error`); its log is the list.
 
 ```
 just test [count:k/n]  every workspace test (or one nextest partition of them), then the vendored QR reader's (rqrr is not a workspace member)
+just test-quick [-p crate …]   the tests run on every change: all but the slow walks through screens .config/nextest.toml names
 just test-doc       the doc tests: the documentation's examples and its compile_fail blocks, which nextest does not run
 just test-i686      the parsers of untrusted input as 32-bit programs: faraday-sb, -fat, -files, -disk, -codec, -psbt, -bip and rqrr
 ```

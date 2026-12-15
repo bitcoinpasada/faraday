@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds a Windows program (Faraday Demo, or the Starter once its root is
-# built) inside the container (build/windows/Containerfile) for
-# x86_64-pc-windows-gnu, and checks it. `just faraday-windows-bin` starts
+# Builds a Windows program (Faraday Demo or the Starter) inside the
+# container (build/windows/Containerfile) for x86_64-pc-windows-gnu, and
+# checks it. `just faraday-windows-bin` starts
 # it; there is nothing here to run on the host.
 #
 #   build.sh [build [PACKAGE BIN]]  the release build, into /out/BIN.exe
@@ -9,7 +9,7 @@
 #                                   as errors
 #
 # PACKAGE and BIN default to Faraday Demo: faraday-demo and faraday-demo.
-# The Starter's root (faraday-starter-shell) has no body yet.
+# The Starter is faraday-starter-shell and faraday-starter.
 #
 # Container paths: /src is the checkout (read-only), /out and /build are
 # bind mounts, /cargo the registry cache. FARADAY_BUILD comes from the

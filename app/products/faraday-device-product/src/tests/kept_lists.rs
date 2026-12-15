@@ -5,20 +5,18 @@
 //! names the backup under way it drops (03 §7.4).
 
 use std::path::Path;
-use std::sync::Arc;
 
 use faraday_fixture_adapters::{Fixtures, Scripted};
-use faraday_runtime::{Runtime, Workers};
 use faraday_strings::{EN, fill};
 use faraday_vault_contents::Press as Contents;
 
 use super::backup_flow_way_in::started_from;
 use super::lock_truth::press_lock;
 use super::{
-    Kit, NoWake, ORDINARY, Run, contents, files_press_visit, has, key_typed_on, lock_sheet,
-    open_the_vault, with_the_vault,
+    Kit, ORDINARY, Run, contents, files_press_visit, has, key_typed_on, lock_sheet, open_the_vault,
+    with_the_vault,
 };
-use crate::{AppPress, Device, Page, Press};
+use crate::{AppPress, Page, Press};
 
 /// Power, from the bar where it is drawn, else from the ⋮ menu.
 fn press_power(run: &mut Run) {
@@ -97,13 +95,7 @@ fn with_the_vault_seeded() -> Run {
         )],
         kept: Vec::new(),
     });
-    let mut run = Run {
-        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
-        fixtures,
-        last: Vec::new(),
-        size: (480, 640),
-    };
-    run.settle();
+    let mut run = Run::start_with(fixtures, 480, 640);
     run.watch_text();
     run
 }

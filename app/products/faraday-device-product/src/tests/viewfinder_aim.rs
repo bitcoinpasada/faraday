@@ -110,6 +110,7 @@ fn the_corner_button_enlarges_the_picture_and_every_way_back_puts_it_in_place() 
 #[test]
 fn a_lock_while_enlarged_ends_the_scan() {
     let mut run = with_the_key_loaded();
+    run.paint();
     run.touch(&Press::App(AppPress::Open(crate::Page::Device(
         faraday_device::Page::Home,
     ))));
@@ -140,6 +141,7 @@ fn a_lock_while_enlarged_ends_the_scan() {
 #[test]
 fn a_read_while_enlarged_shows_the_card_in_the_sheet() {
     let mut run = Run::start();
+    run.paint();
     run.fixtures.camera(&["Camera"]);
     open_decode(&mut run);
     run.touch(&decode(DecodePress::Scan));
@@ -261,6 +263,7 @@ fn a_code_out_of_view_or_never_seen_does_not_bring_the_line() {
 fn two_cameras_are_a_choice_and_choosing_switches_the_picture() {
     for (w, h, dpi) in WINDOWS {
         let mut run = Run::start_cameras(w, h, dpi, &["Front", "Back"]);
+        run.paint();
         open(&mut run);
         assert!(says(&mut run, "Front") && says(&mut run, "Back"), "{w}x{h}");
         assert_eq!(run.fixtures.camera_reading(), Some("Front"), "{w}x{h}");
@@ -326,6 +329,7 @@ fn two_cameras_are_a_choice_and_choosing_switches_the_picture() {
 #[test]
 fn a_camera_in_use_leaves_the_choice_to_pick_another() {
     let mut run = Run::start_cameras(1280, 800, 160, &["Front", "Back"]);
+    run.paint();
     run.fixtures.camera_refuses(Some(Failure::InUse));
     open(&mut run);
     assert!(says(&mut run, EN.scan_camera_in_use), "{:?}", run.texts());

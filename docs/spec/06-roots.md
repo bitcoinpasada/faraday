@@ -1,7 +1,7 @@
 # The composition roots: the device app, Faraday Demo and the Starter
 
 **Kind:** Spec
-**Open:** the Starter's root (its shell); in its product, the navigation rail and bar, the ⋮ menu and the close button of its top app bar, its Demo held under its bar, and its own sheets (Uninstall, How; Restart and Let through are built); and what this section's own **Open:** lines name. The device's and Faraday Demo's roots are built; the Starter's product is built for its state, its frame's keys, facts and close, its mode and its Demo opened and closed as its lock scope.
+**Open:** in the Starter's product, the navigation rail and bar, the ⋮ menu and the close button of its top app bar, its Demo held under its bar, and its own sheets (Uninstall, How; Restart and Let through are built); and what this section's own **Open:** lines name. The three products' roots are built; the Starter's product is built for its state, its frame's keys, facts and close, its mode and its Demo opened and closed as its lock scope.
 
 This section fixes the three products and the tour root: for each, the root binary, the product
 crate that holds its model, the features and composites it holds (every inventory feature is
@@ -573,7 +573,9 @@ Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::
   these verbs first and hands them to the os adapter's elevated entry, which answers over the pipe
   and gives the process's exit status, before it builds any other adapter, the product value or
   the runtime: nothing else in the binary is initialised in that process. The window's process
-  asks for it through 02 §4.10's `SystemAsk`s. **Open:** not built.
+  asks for it through 02 §4.10's `SystemAsk`s. Once the runtime has ended the root calls the
+  adapter's `exiting`, which on Windows starts what an uninstall run from the installed copy left
+  for then.
 
 The Starter's Demo, in order (answering section 02's question):
 

@@ -170,6 +170,14 @@ impl Canvas {
         }
     }
 
+    /// Has every later replay drop what is recorded rather than paint it (on): the frame tells
+    /// its caller all it does when painted (widths, ink, the strings cut off), and its pixels
+    /// mean nothing. A check's, for a frame nobody looks at. Cheap.
+    #[cfg(feature = "test-support")]
+    pub fn leave_unpainted(&mut self, on: bool) {
+        self.unpainted = on;
+    }
+
     /// Has every later replay paint the list in `n` bands of rows, handed to
     /// `paint`, which paints them all (on threads, or one after the other)
     /// before it returns ([`Canvas::replay_banded`]), and a pass that reads and
@@ -227,6 +235,12 @@ impl Canvas {
     /// room.
     pub fn replay(&mut self) {
         if self.list.ops.is_empty() {
+            return;
+        }
+        #[cfg(feature = "test-support")]
+        if self.unpainted {
+            self.list.clear();
+            self.trim_caches();
             return;
         }
         let (n, mut run, _) = self.bands;

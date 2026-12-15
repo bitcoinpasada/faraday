@@ -772,6 +772,7 @@ pub(crate) fn add_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
     match out {
         A::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::AddKey, scan))),
         A::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::AddKey, gate))),
+        A::Checked(key) => Route::Up(Out::Checked(key)),
         // A key added, or taken as given where it was loaded already, ends Add a key as `main`
         // left it for Wallets (the parent says where the key stands).
         A::Added(_) => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),

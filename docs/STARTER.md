@@ -1,7 +1,7 @@
 # The Starter
 
 **Kind:** Spec
-**Open:** the owner's look at Home and navigation on Linux and Windows (§3.1d); keeping Secure Boot on (§7.7, D9, not built yet); the boot-partition check of a Pi card (§10.4); panel profiles (§9.3); the flows, Make, Tools and Guide as panes (§3.1d); paused by the owner, with nothing built for them: the Pi 4 and Pi 5 (§9.4). On next also: the Starter's shell is built as a program (`roots/faraday-starter-shell`: command line, window, the loop, the routing of asks to the desktop and the system adapters), and the adapter (`adapters/faraday-os-adapter`) does on Linux what main's Starter did: it lists the disks through udisks2, writes a stick or a card (whole or keeping data, with a boot file the person signed), installs and uninstalls, restarts from the stick through `efibootmgr` and `pkexec`, removes the boot entry, finds the release's images and reads what is of concern, and it takes `--image` and `--downloads` from the root; on Windows those asks still answer "not carried" (the Windows disk, install, BitLocker, boot-block and elevated-writer code is not ported), so Update, Uninstall, Remove entry and a written stick cannot show on a Windows computer yet; Make a stick is built and hosted (the Make destination's two cards, Home's Make a Faraday stick, the flow's presses, Back, the write's progress, the close held while a write runs and Start from Done), tested against the fixture adapters; the stick writer is the adapter's (on Linux it writes the disk; on Windows it answers "not carried", so no write reaches a disk there, and Make's one-time elevated read of a stick's version on Windows is the adapter's too); the Starter's Make destination pressed again shows its two cards, as main's does, never the flow in progress (a write under way is shown by the card's button); its Let through sheet is built (Home's card and the Start page offer Continue anyway on a TV or a KVM switch, the sheet asks once and lets it through by a hold, and it goes when its item is pulled out), and so are the Restart sheet's phone code, boot entry link and its hold in place of Restart while BitLocker is on or not read, and the Start page's steps, Write down rows, Print, boot menu entry and phone code; the links to the start guides open the Guide page, which carries no start guide yet, so a link shows the list; the How and Guide sheets, the start guides, the Guide icon on a task page's bar, BitLocker's own steps and the recovery key on the printed sheet are not built; the text of §3.1d (navigation, the top app bar, the close), §3.1c, §5.2's Linux column and §7.1's Linux column are checked against next, the rest is main's, not yet checked, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the owner's look at Home and navigation on Linux and Windows (§3.1d); keeping Secure Boot on (§7.7, D9, not built yet); the boot-partition check of a Pi card (§10.4); panel profiles (§9.3); the flows, Make, Tools and Guide as panes (§3.1d); paused by the owner, with nothing built for them: the Pi 4 and Pi 5 (§9.4). On next also: the Starter's shell is built as a program (`roots/faraday-starter-shell`: command line, window, the loop, the routing of asks to the desktop and the system adapters), and the adapter (`adapters/faraday-os-adapter`) does on Linux what main's Starter did: it lists the disks through udisks2, writes a stick or a card (whole or keeping data, with a boot file the person signed), installs and uninstalls, restarts from the stick through `efibootmgr` and `pkexec`, removes the boot entry, finds the release's images and reads what is of concern, and it takes `--image` and `--downloads` from the root; on Windows it does what main's Starter did there (the disks through their IOCTLs, the write, the version read and the BitLocker steps through the elevated copy, install and uninstall, the two restarts), and its `.exe` gets main's icon, version and manifest and opens no console, checked by clippy for Windows and its readings tested from recorded answers, but the `.exe` is not yet built through `build/windows/build.sh` or run on a Windows computer; suspending and resuming BitLocker and the recovery key's sheet have no screen yet (§6); Make a stick is built and hosted (the Make destination's two cards, Home's Make a Faraday stick, the flow's presses, Back, the write's progress, the close held while a write runs and Start from Done), tested against the fixture adapters; the stick writer is the adapter's, as is Make's one-time elevated read of a stick's version on Windows; the Starter's Make destination pressed again shows its two cards, as main's does, never the flow in progress (a write under way is shown by the card's button); its Let through sheet is built (Home's card and the Start page offer Continue anyway on a TV or a KVM switch, the sheet asks once and lets it through by a hold, and it goes when its item is pulled out), and so are the Restart sheet's phone code, boot entry link and its hold in place of Restart while BitLocker is on or not read, and the Start page's steps, Write down rows, Print, boot menu entry and phone code; the links to the start guides open the Guide page, which carries no start guide yet, so a link shows the list; the How and Guide sheets, the start guides, the Guide icon on a task page's bar, BitLocker's own steps and the recovery key on the printed sheet are not built; the text of §3.1d (navigation, the top app bar, the close), §3.1c, §5.2 and §7.1 are checked against next, the rest is main's, not yet checked, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Decided by the owner (`docs/DECISIONS.md` F11; F33 removed the
 BitLocker step, F49 offers BitLocker's suspension, Resume and the key
@@ -230,8 +230,9 @@ samples compiled in (F126, §5.3).
   changes it needs are built: the home folder is read by one function,
   `home()`, from `HOME` and, when that is unset, `USERPROFILE`, for the
   sticks folder (`%USERPROFILE%\faraday-sticks`), Downloads
-  (`%USERPROFILE%\Downloads`; a Downloads folder Windows has moved
-  elsewhere is not followed) and the PDFs; Open Downloads and the
+  (`%USERPROFILE%\Downloads`; the Starter, and the Demo inside it, take
+  the folder Windows has moved it to, the Demo's own program does not) and
+  the PDFs; Open Downloads and the
   Nakamoto Institute link run `explorer.exe` from `%SystemRoot%`;
   `faraday-crypto`'s `pin-pages` pins through `VirtualLock` and
   `VirtualUnlock`, two `kernel32` functions declared by hand, under the
@@ -239,9 +240,10 @@ samples compiled in (F126, §5.3).
   program (no console) whose `.exe` carries the icon, the version and an
   `asInvoker` manifest, from the same code as the Starter's
   (`build/windows/resources.rs`); and `just faraday-windows-bin` builds it
-  into `out/windows/faraday-demo.exe` through the same checks as the Starter
-  (on `main` the default arguments built the Starter; on `next` they build
-  Faraday Demo until the Starter's root is built). Both programs map no library from their own folder at start:
+  into `out/windows/faraday-demo.exe` by default, and the Starter, whose
+  root's `build.rs` includes the same `resources.rs`, through the same
+  checks when its package and binary are given (`build/builds.toml`). Both
+  programs map no library from their own folder at start:
   their static imports are KnownDLLs and API sets only. `uxtheme.dll` and
   `dwmapi.dll` (winit's) are delay-loaded (`adapters/faraday-window/build.rs`
   makes their import libraries, F297), loaded at first use under `main`'s
@@ -1356,7 +1358,11 @@ unchanged.
   volume, whether or not its contents are mounted). When the holders
   of the disk or of one of its partitions cannot be read, the disk is
   refused: the Starter offers only a disk it can show is free. On
-  Windows the disk holding the Windows, boot or page-file volume.
+  Windows the disk holding the Windows, boot or page-file volume. When
+  Windows does not say which disk one of these volumes lies on, or the
+  volume of the Windows folder or of a page file is not found, no disk can
+  be told apart from the system's: every disk is refused, in the list and
+  again by the elevated copy.
 - Never a disk smaller than the image: 193 MiB and 20 KiB for the
   stick, 196 MiB for the Pi card (F80). The minimum the Starter states
   is a USB stick or SD card of 256 MB or larger: with none attached,
@@ -1655,7 +1661,8 @@ files, Faraday Demo's `~/faraday-sticks` and what is in it. It removes
 an earlier Starter's Faraday Demo and its cache as Install does (§5.3). On Windows
 the running copy cannot delete itself; the uninstaller finishes by
 starting a short command that removes the folder once the Starter has
-exited.
+exited. Until then the Starter reads as not installed, though its own file
+is still there; installed again before its window closes, it stays.
 
 Uninstall's BitLocker paragraph (Resume, the logon reminder and the
 marker) is removed by F33, with no Resume kept (§6.3).
@@ -1737,21 +1744,24 @@ whose Secure Boot keys changed does not ask afterwards either.
   as after the Starter restarts, since the reading without elevation
   has none), with **Resume BitLocker** beside it, which turns it back
   on now (`EnableKeyProtectors` on every suspended operating-system
-  volume, read back). Whoever suspended it, Resume is the same step.
+  volume, read back: one not protected, or no longer listed, is a
+  failure). Nothing is changed and the step fails when a volume's
+  protection cannot be read, when Windows lists no operating-system volume
+  and when none is encrypted. Whoever suspended it, Resume is the same step.
 - **The count counts Windows' starts.** Windows keeps the count and
   lowers it each time Windows starts; the BIOS and the stick do not run
   Windows, so the restart into the BIOS, Faraday's session and the
   restart after it do not use it up. 3 leaves room for a Windows start
   between (an update, a start before the stick is chosen). How Windows
   counts is to be confirmed on a Windows computer, recorded with `--record-bitlocker`;
-  the count is `api::SUSPEND_STARTS`, held at 3 by the
-  owner.
+  the count is `SUSPEND_STARTS` in the adapter's `windows/bitlocker.rs`,
+  held at 3 by the owner.
 - **The recovery key on the sheet** (§3.4): the tick box beside Print;
   ticked, Print starts the elevated copy (`--bitlocker key`), which
-  reads the system drive's first numerical password
-  (`GetKeyProtectors` type 3, `GetKeyProtectorNumericalPassword`) and
-  answers it over the pipe only this account can open, through buffers
-  wiped after each line. A drive with no recovery password is not given
+  reads every numerical password of the system drive, each with its ID
+  (`GetKeyProtectors` type 3, `GetKeyProtectorNumericalPassword`), and
+  answers them over the pipe only this account can open, through buffers
+  wiped after each line; one that cannot be read is none read. A drive with no recovery password is not given
   one: "The drive has no BitLocker recovery key." The key is held in
   the Starter only until the PDF is made, and the PDF is wiped once
   written. The PDF goes into its own `faraday-key-…` folder in the
@@ -1903,7 +1913,7 @@ Read locally, shown only on this computer, sent nowhere.
 | Secure Boot | `HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\State\UEFISecureBootEnabled` | the `SecureBoot-8be4df61-…` variable under `/sys/firmware/efi/efivars`, readable by every user |
 | ARM | `IsWow64Process2`'s native machine | `uname -m` |
 | Camera for the stick | the present devices of Windows' Camera and Image classes: how each is attached (USB or not) and its driver (the USB video class driver, `usbvideo`, or not); frame formats are not read | the video devices under `/sys/class/video4linux`: the driver bound to each (`uvcvideo` or not) and the formats in the USB descriptors of its device, read from sysfs |
-| Encryption | another product only (§6.4); BitLocker is not read (F33) | §6.4 |
+| Encryption | another product (§6.4), and BitLocker's protection of the system drive, read without elevation (§6) | §6.4 |
 
 An ARM computer cannot start the x86_64 stick (Windows on Snapdragon
 laptops, where the Starter itself runs under emulation); one started in

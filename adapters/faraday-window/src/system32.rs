@@ -30,7 +30,10 @@ pub fn system32_only() -> Result<(), u32> {
 }
 
 #[cfg(windows)]
-#[allow(unsafe_code)]
+#[allow(
+    unsafe_code,
+    reason = "the Win32 calls std does not make (docs/deps/windows-sys.md)"
+)]
 mod windows {
     use windows_sys::Win32::Foundation::GetLastError;
     use windows_sys::Win32::System::LibraryLoader::{

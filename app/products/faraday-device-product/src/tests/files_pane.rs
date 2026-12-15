@@ -19,6 +19,7 @@ const SIZES: [(u16, u16, u16); 2] = [(1280, 800, 160), (1920, 1080, 160)];
 /// Inbox and the stick taken out, so In Faraday holds the file with its row.
 fn with_a_file_in_faraday(kit: &Kit, size: (u16, u16, u16)) -> Run {
     let mut run = Run::start_kit(&kit.0, size.0, size.1, size.2);
+    run.paint();
     run.watch_text();
     go_to(
         &mut run,
@@ -55,6 +56,7 @@ fn file_row(run: &Run) -> (i32, i32, i32, i32) {
 fn in_faraday_stands_where_the_session_pane_stands_on_check() {
     for size in SIZES {
         let mut check = with_typed_at(size, ORDINARY);
+        check.paint();
         go_to(
             &mut check,
             faraday_device::Page::CHECK,
@@ -66,6 +68,7 @@ fn in_faraday_stands_where_the_session_pane_stands_on_check() {
         let kit = Kit::with_a_psbt();
         for line in [false, true] {
             let mut run = with_a_file_in_faraday(&kit, size);
+            run.paint();
             if line {
                 run.fixtures.input(&[Scripted::BootMedium(BootMedium::Two)]);
                 run.settle();
@@ -108,6 +111,7 @@ fn a_press_on_a_file_row_in_the_session_pane_opens_its_menu() {
     for size in SIZES {
         let kit = Kit::with_a_psbt();
         let mut run = with_a_file_in_faraday(&kit, size);
+        run.paint();
         let (_, pane_right, _, _) = {
             let (x, y, right, bottom) = file_row(&run);
             pane_round(

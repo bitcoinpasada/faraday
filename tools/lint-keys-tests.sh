@@ -44,6 +44,9 @@
 # An eighth: faraday-present's `test-support` feature, which gives a flow's
 # tests the container's Continue to press, is on in no shipped binary.
 #
+# A ninth: the `test-support` feature of faraday-draw and faraday-runtime, which
+# holds the switch that leaves a test's frames unpainted, is on in none either.
+#
 # Every `cargo tree` here runs with --locked and fails the lint with its own
 # error when it fails; a tree that prints nothing fails too, since each one
 # asked for holds at least the package named. A renamed package therefore
@@ -163,6 +166,16 @@ if grep -q 'faraday-present feature "test-support"' <<< "$out"; then
     echo "$out"
     exit 1
 fi
+
+# The same for the switch that leaves a test's frames unpainted.
+for crate in faraday-draw faraday-runtime; do
+    tree "$crate" -e features,normal "${shipped[@]}" -i "$crate"
+    if grep -q "$crate feature \"test-support\"" <<< "$out"; then
+        echo "lint-keys-tests: a shipped binary enables $crate's test-support feature"
+        echo "$out"
+        exit 1
+    fi
+done
 # Work kept out of the app by a build switch (F325): the crate is in no
 # shipped binary's graph, with the default features a shipped build has.
 ABSENT_OK=1 tree "faraday-handwriting" -e normal "${shipped[@]}" -i faraday-handwriting
