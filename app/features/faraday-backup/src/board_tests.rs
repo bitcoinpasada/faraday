@@ -586,6 +586,7 @@ fn fifteen_words() -> Held {
             source: WalletSource::Made,
             checked: true,
             network: Network::Testnet,
+            ticks: Vec::new(),
         }],
     )
 }

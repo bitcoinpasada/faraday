@@ -134,6 +134,9 @@ impl Feature for Wallets {
                 };
                 registered(state, wallet, ticked, cx)
             }
+            Msg::TickKey { wallet, key } => Effects::none().then(Msg::Wallets(
+                faraday_wallets::Msg::Press(faraday_wallets::Press::Tick { wallet, key }),
+            )),
             Msg::Notes(wallet, change) => notes(state, wallet, change, cx),
             // A note no vault kept is said, a vault that refused it as well: the chart offers a
             // holder's name only with a vault open, so it is not dropped quietly.
@@ -422,6 +425,7 @@ impl Feature for Wallets {
             | Msg::BackupsList(_)
             | Msg::SpendBackup(_)
             | Msg::Registered { .. }
+            | Msg::TickKey { .. }
             | Msg::Notes(..)
             | Msg::Noted(..)
             | Msg::CreateFrom(_)
