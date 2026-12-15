@@ -425,9 +425,8 @@ fn ways<'s, R: Pressed, L>(
     let _ = view;
     let offered = |p: H| (d.offered)(FramePress::Device(DevicePress::Home(p)));
     // The bar's pills are text only (F323).
-    let button = |label: &'static str, p: H| {
-        ButtonModel::new(Shown::plain(label), Style::Tonal, offered(p))
-    };
+    let button =
+        |label: &'static str, p: H| ButtonModel::new(Shown::plain(label), Style::Tonal, offered(p));
     WaysModel {
         pills: [
             Some(button(s.home_ways_new_short, H::Make)),
@@ -439,7 +438,11 @@ fn ways<'s, R: Pressed, L>(
         .into_iter()
         .flatten()
         .collect(),
-        start: ButtonModel::new(Shown::plain(s.home_ways_start), Style::Filled, offered(H::Make)),
+        start: ButtonModel::new(
+            Shown::plain(s.home_ways_start),
+            Style::Filled,
+            offered(H::Make),
+        ),
         pills_ok: true,
         raise: Some(Raise::Level),
     }
