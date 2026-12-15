@@ -1,7 +1,7 @@
 # Text size
 
 **Kind:** Spec
-**Open:** §1, §2, §5 and §6 are main's text, not yet checked against next's kit, and what they cite of main's `faraday-core` resolves at main's frozen commit. Of §7's tests, 1 to 4 and 7 are built (1 and 2 in the device product's journeys, 3 in the settings owner's file tests, 4 and 7 the navigation's test in the templates); 5 and 6 are built (the device product's tests, `nothing_is_cut_or_overlapped_at_larger_on_*` and `word_entrys_keys_are_all_on_the_screen_at_larger_and_type`); only the first screenful of each page is checked, and a sheet's heading block wraps where it does not fit (the Power sheet's lead "The computer powers off, or restarts" is whole at Larger on the wide window); 8 and 9 are not built, nor the Starter's setting.
+**Open:** §1, §2, §5 and §6 are main's text, not yet checked against next's kit (but for §6's settings file, whose write is checked against `keep_settings`), and what they cite of main's `faraday-core` resolves at main's frozen commit. Of §7's tests, 1 to 4 and 7 are built (1 and 2 in the device product's journeys, 3 in the settings owner's file tests, 4 and 7 the navigation's test in the templates); 5 and 6 are built (the device product's tests, `nothing_is_cut_or_overlapped_at_larger_on_*` and `word_entrys_keys_are_all_on_the_screen_at_larger_and_type`); only the first screenful of each page is checked, and a sheet's heading block wraps where it does not fit (the Power sheet's lead "The computer powers off, or restarts" is whole at Larger on the wide window); 8 and 9 are not built, nor the Starter's setting.
 
 Settings › Appearance gains **Text size**: Standard, Large, Larger. It
 makes text larger and lets the layout make room for it. It is kept as
@@ -232,7 +232,9 @@ A screen that today works out a list's total height for its scroll
   `~/.local/share/faraday-starter/settings.txt`, Windows
   `%LOCALAPPDATA%\Programs\Faraday Starter\settings.txt` beside the
   installed Starter) holding one
-  `text=` line (`faraday/shells/starter/src/settings.rs`). The shell
+  `text=` line, written whole by the desktop adapter's `keep_settings` through the
+  shells' one atomic write (`faraday_storage::atomic`), so a failed write leaves the
+  file that was there and nothing beside it. The shell
   reads it at start (`StarterEvent::TextKept`); the Starter asks for it
   to be written (`StarterCommand::KeepTextSize`) while a Starter is
   installed and the size chosen is not the one kept, so also at install

@@ -208,6 +208,7 @@ fn copy<R: Pressed>(hit: &Hit<R>, to: impl Fn(Rect) -> Rect) -> Hit<R> {
         layer: hit.layer,
         beside: hit.beside,
         cut: hit.cut,
+        key: hit.key,
     }
 }
 

@@ -99,9 +99,9 @@ pub(crate) fn form(state: &State, cx: &Ctx<'_>) -> Option<Problem> {
                 faraday_keys::words::from_entropy(Language::English, entropy.as_bytes()).ok()?;
             refusal(state, cx, || Material::Words(&m), pass)
         }
-        Form::Xprv => refusal(state, cx, || Material::Xprv(state.line.trim()), ""),
+        Form::Xprv => refusal(state, cx, || Material::Xprv(state.line().trim()), ""),
         Form::HexSeed => {
-            let seed = faraday_keys::xprv::parse_hex_seed(state.line.trim()).ok()?;
+            let seed = faraday_keys::xprv::parse_hex_seed(state.line().trim()).ok()?;
             refusal(state, cx, || Material::Seed(&seed), "")
         }
         // Words and Electrum's words are checked against the slot as they are added.

@@ -282,33 +282,42 @@ fn a_press_in_the_previewed_frame_reaches_the_app_and_one_outside_does_nothing()
         home,
         "the space round the frame presses nothing"
     );
-    // A press begun on the app's control and let go in the space round the frame.
+    // A press begun on the app's control and let go in the space round the frame: a drag over
+    // a page of rows scrolls it and opens nothing.
+    let page = run.page();
     let place = run
         .runtime
         .hits()
         .iter()
         .find(|h| h.layer == 0 && h.press.kind() == "faraday-home.Place")
-        .map(|h| (h.press.clone(), h.rect))
+        .map(|h| h.rect)
         .expect("Home has a place to go to");
     let centre = Point {
-        x: place.1.x + place.1.w / 2,
-        y: place.1.y + place.1.h / 2,
+        x: place.x + place.w / 2,
+        y: place.y + place.h / 2,
     };
     touch_at(&mut run, centre, TouchPhase::Down);
     touch_at(&mut run, Point { x: 20, y: 20 }, TouchPhase::Move);
     touch_at(&mut run, Point { x: 20, y: 20 }, TouchPhase::Up);
     wait(&mut run, 300);
     assert_eq!(
-        kinds(&run),
-        home,
-        "a press let go outside the frame does nothing"
+        run.page(),
+        page,
+        "a press let go outside the frame opens nothing"
     );
-    // A press on the control as drawn in the window goes to it.
-    run.touch(&place.0);
+    // A press on a control as drawn in the window goes to it.
+    let place = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|h| h.layer == 0 && h.press.kind() == "faraday-home.Place")
+        .map(|h| h.press.clone())
+        .expect("Home still has a place to go to");
+    run.touch(&place);
     wait(&mut run, 400);
     assert_ne!(
-        kinds(&run),
-        home,
+        run.page(),
+        page,
         "the press inside the frame reached the app"
     );
 }

@@ -29,7 +29,7 @@ mod preview_tests;
 mod surface_tests;
 
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use faraday_port::bytes::{Bytes, Entropy, EntropyBytes, EntropySource};
@@ -37,6 +37,7 @@ use faraday_port::event::{HostFact, Time};
 use faraday_port::frame::{Rect, Region};
 use faraday_port::values::{Display, Pace, Preview};
 use faraday_port::{Adapters, Answer, Ask, Effect, Event, Exit, Failure, Frame, Order, Waker};
+use faraday_storage::sync::lock;
 use faraday_text::Text;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
@@ -243,11 +244,7 @@ struct PumpWaker(Mutex<EventLoopProxy<()>>);
 impl Waker for PumpWaker {
     fn wake(&self) {
         // The loop is gone once the window closed: nothing is left to wake.
-        let _ = self
-            .0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .send_event(());
+        let _ = lock(&self.0).send_event(());
     }
 }
 

@@ -20,6 +20,7 @@ impl Worded for Refusal {
             Refusal::Tools(r) => r.words(show),
             Refusal::Checks(r) => r.words(show),
             Refusal::Session(r) => r.words(show),
+            Refusal::Stays => Line::Fixed(show.strings().flow_refused_running),
         }
     }
 }
@@ -123,7 +124,9 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
     let published = crate::published::sheet(view, show)
         .map(|(anchor, dialog)| (anchor, Over::Published(dialog)))
         .into_iter();
+    // Kept off the screen while the page that offered it is away (A13).
     let secrets = crate::sheet::secrets(&state.secrets, view)
+        .filter(|_| !state.secrets_away)
         .map(|dialog| (SECRETS, Over::Secrets(Box::new(dialog))))
         .into_iter();
     // The scan and QR sheets come over everything, as the page that asked for them is under

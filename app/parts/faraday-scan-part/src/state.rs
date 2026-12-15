@@ -420,7 +420,7 @@ impl State {
                     (None, "txt", Zeroizing::new(code.to_vec()))
                 } else if matches!(ask, ScanFor::CheckCopy | ScanFor::CheckSeedQr { .. })
                     && (core::str::from_utf8(code).is_err()
-                        || faraday_codec::classify::is_compact_seedqr(code))
+                        || faraday_intake::compact_seedqr(code).is_some())
                 {
                     // A copy check compares the code as read: a CompactSeedQR's entropy is
                     // seldom text, and the lossy, trimmed text above would never match it.
@@ -428,7 +428,7 @@ impl State {
                 } else if matches!(
                     ask,
                     ScanFor::Key | ScanFor::AddKey | ScanFor::Any | ScanFor::Home
-                ) && faraday_codec::classify::is_compact_seedqr(code)
+                ) && faraday_intake::compact_seedqr(code).is_some()
                 {
                     // A scan that loads a seed takes a CompactSeedQR's entropy as read: the
                     // lossy text above changes each byte that is no UTF-8, and the seed with it.
