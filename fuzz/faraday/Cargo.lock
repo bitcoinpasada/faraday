@@ -449,12 +449,14 @@ version = "0.0.0"
 dependencies = [
  "faraday-atoms",
  "faraday-bip",
+ "faraday-codec",
  "faraday-crypto",
  "faraday-draw",
  "faraday-kernel",
  "faraday-keys",
  "faraday-port",
  "faraday-psbt",
+ "faraday-qr",
  "faraday-session",
  "faraday-settings",
  "faraday-strings",
@@ -1054,24 +1056,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "faraday-silent"
-version = "0.0.0"
-dependencies = [
- "faraday-bip",
- "faraday-crypto",
- "faraday-kernel",
- "faraday-keys",
- "faraday-organisms",
- "faraday-port",
- "faraday-present",
- "faraday-psbt",
- "faraday-strings",
- "faraday-templates",
- "faraday-text-field",
- "faraday-vault",
-]
-
-[[package]]
 name = "faraday-sqlite"
 version = "0.2.0"
 dependencies = [
@@ -1277,7 +1261,6 @@ dependencies = [
  "faraday-organisms",
  "faraday-port",
  "faraday-present",
- "faraday-silent",
  "faraday-strings",
  "faraday-templates",
  "faraday-text",

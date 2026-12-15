@@ -523,6 +523,15 @@ pub const VIEWFINDER_RATIO: f32 = 0.75;
 /// window is, to the sheet's content.
 pub const VIEWFINDER_WIDE: f32 = 640.0;
 
+/// The most a code to scan is wide on its sheet.
+pub const SCAN_CODE_MOST: f32 = 560.0;
+
+/// The least a code to scan is wide on its sheet, on the wide layout: below it the sheet scrolls.
+pub const SCAN_CODE_LEAST: f32 = 240.0;
+
+/// [`SCAN_CODE_LEAST`] on a small panel.
+pub const SCAN_CODE_LEAST_COMPACT: f32 = 120.0;
+
 // ---------------------------------------------------------------------
 // Chips and badges
 // ---------------------------------------------------------------------

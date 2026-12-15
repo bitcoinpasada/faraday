@@ -33,6 +33,12 @@ pub enum Source {
 }
 
 impl Source {
+    /// A PSBT Faraday made, from its base64 (BIP 174's text form), to be shown as the PSBT; none
+    /// where the text is not base64.
+    pub fn psbt_of(base64: &str) -> Option<Source> {
+        faraday_bip::base64::decode(base64).ok().map(Source::Psbt)
+    }
+
     /// Whether numbered parts can carry it: text only.
     pub fn is_text(&self) -> bool {
         matches!(self, Source::Text(_) | Source::Key(..))

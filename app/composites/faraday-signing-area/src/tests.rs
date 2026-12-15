@@ -606,8 +606,8 @@ fn at_finish(view: &TestView, size: (u16, u16)) -> (State, [String; 2]) {
     }
 }
 
-/// Invariant: Finish's drawn Write, pressed with a stick in, sends the finished transaction to the stick and then reads Writing, offering no second press, while the file waits; once the file leaves the Outbox it is a Written row and Write is offered for the signed PSBT; with both gone Write reads Written and neither Remove nor Make again is drawn. A stick pulled while it writes leaves Write dimmed with each file waiting for a stick, and Write is offered again once a stick is in.
-/// Regression: Write stays offered while the visit writes and a second press writes the transaction again; Finish offers Make again for a written transaction, which puts it back for the next stick; or Write stays Writing forever after the stick is pulled.
+/// Invariant: Finish's drawn Write, pressed with a stick in, sends the finished transaction and the signed PSBT to the stick and then reads Writing, offering no second press, while a file waits; a file that left the Outbox is a Written row; with both gone Write reads Written and neither Remove nor Make again is drawn. A stick pulled while it writes leaves Write dimmed with each file waiting for a stick, and Write is offered again once a stick is in.
+/// Regression: One press writes the transaction alone and the signed PSBT stays behind; Write stays offered while the visit writes and a second press writes the transaction again; Finish offers Make again for a written transaction, which puts it back for the next stick; or Write stays Writing forever after the stick is pulled.
 /// Owner: app
 #[test]
 fn finishs_drawn_write_says_writing_then_written() {
@@ -628,8 +628,9 @@ fn finishs_drawn_write_says_writing_then_written() {
     let both = finish_view(true, &[signed, tx]);
     let (outs, _) = spend_touch(&mut state, &both, size, write.clone());
     assert!(
-        matches!(outs.as_slice(), [Out::Write(n)] if n.as_str() == tx),
-        "the transaction goes first"
+        matches!(outs.as_slice(), [Out::Write(n)]
+            if n.iter().map(|n| n.as_str()).eq([tx, signed])),
+        "one press writes both, the transaction first"
     );
     let (hits, texts) = spend_frame(&both, &state, size);
     assert!(!hits.contains(&write), "a second press is offered");
@@ -639,8 +640,8 @@ fn finishs_drawn_write_says_writing_then_written() {
     let signed_left = finish_view(true, &[signed]);
     let (hits, texts) = spend_frame(&signed_left, &state, size);
     assert!(
-        hits.contains(&write),
-        "Write for the signed PSBT: {texts:?}"
+        !hits.contains(&write),
+        "a second press while the signed PSBT is written: {texts:?}"
     );
     assert!(
         !hits.contains(&SpendPress::Own(P::TxToOutbox)),
@@ -652,9 +653,6 @@ fn finishs_drawn_write_says_writing_then_written() {
             .any(|t| t.contains(EN.pull_line_written_checked)),
         "{texts:?}"
     );
-    let (outs, _) = spend_touch(&mut state, &signed_left, size, write.clone());
-    assert!(matches!(outs.as_slice(), [Out::Write(n)] if n.as_str() == signed));
-
     let none_left = finish_view(true, &[]);
     let (hits, texts) = spend_frame(&none_left, &state, size);
     assert!(!hits.contains(&write), "{texts:?}");

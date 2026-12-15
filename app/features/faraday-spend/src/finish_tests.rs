@@ -7,7 +7,7 @@ use faraday_app_test::TestView;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::shared::AnyChange;
 use faraday_kernel::shared::session::Change;
-use faraday_kernel::{FileId, FlowFx, StepFlow, route};
+use faraday_kernel::{CodeOf, FileId, FlowFx, StepFlow, route};
 use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
 use faraday_port::Text;
@@ -219,7 +219,7 @@ fn button_labels(s: &Spend, tv: &TestView) -> Vec<String> {
 }
 
 /// The card's buttons: each label and how it is offered.
-fn buttons(s: &Spend, tv: &TestView) -> Vec<(String, Offered<P>)> {
+pub(crate) fn buttons(s: &Spend, tv: &TestView) -> Vec<(String, Offered<P>)> {
     tv.showing(|view, show| {
         let mut out = Vec::new();
         for block in ShowFlow::card(s, view, show).0 {
@@ -235,7 +235,7 @@ fn buttons(s: &Spend, tv: &TestView) -> Vec<(String, Offered<P>)> {
 }
 
 /// Presses the card's button `label`, which must be drawn and offered.
-fn press(s: &mut Spend, tv: &TestView, label: &str, nth: usize) -> FlowFx<Spend> {
+pub(crate) fn press(s: &mut Spend, tv: &TestView, label: &str, nth: usize) -> FlowFx<Spend> {
     let found = buttons(s, tv)
         .into_iter()
         .filter(|(l, _)| l == label)
@@ -372,7 +372,9 @@ fn the_take_away_waits_for_a_stick_and_writes_the_transaction_first() {
     let (_, state) = take_of(&s, &tv).expect("a take-away");
     assert!(state == WriteState::Ready);
     let fx = faraday_app_test::seen(s.own(Own::Press(Press::Write), &tv.ctx()));
-    assert!(matches!(fx.outs.as_slice(), [Out::Write(n)] if n.as_str() == "pay-final.txn"));
+    assert!(
+        matches!(fx.outs.as_slice(), [Out::Write(n)] if n.iter().map(|n| n.as_str()).eq(["pay-final.txn", "pay-signed.psbt"]))
+    );
 
     let none = TestView::device()
         .with_wallet(kits()[0].clone())
@@ -402,4 +404,46 @@ fn an_owed_review_keeps_the_results_in() {
     assert!(take_of(&owed, &tv).is_some_and(|(_, w)| w == WriteState::Off));
     let why = <Spend as StepFlow>::refuses(&owed, &Own::Press(Press::Write), &tv.ctx().view);
     assert!(matches!(why, Some(crate::Refusal::ReviewFirst(_))));
+}
+
+/// Invariant: While Review is owed, Finish's Show as QR of the signed PSBT and of the finished transaction are both drawn refused and give no code, saying which step to finish first; once Review is gone through each gives its own result.
+/// Regression: An unreviewed transaction, refused to the stick, was read off the screen as a code.
+/// Owner: app
+#[test]
+fn an_owed_review_gives_no_code() {
+    let tv = TestView::device()
+        .with_wallet(kits()[0].clone())
+        .with_outbox_named("pay-signed.psbt")
+        .with_outbox_named("pay-final.txn");
+    let codes = |s: &Spend| -> Vec<Offered<P>> {
+        let all = buttons(s, &tv).into_iter();
+        all.filter(|(l, _)| l == EN.show_as_qr)
+            .map(|(_, o)| o)
+            .collect()
+    };
+    let mut owed = finished(&tv);
+    owed.open.as_mut().expect("open").work.reviewed = None;
+    let drawn = codes(&owed);
+    assert_eq!(drawn.len(), 2, "one for each result");
+    for o in drawn {
+        assert!(matches!(o, Offered::Refused(..)), "drawn refused");
+    }
+    for p in [Press::QrSigned, Press::QrTx] {
+        let why = <Spend as StepFlow>::refuses(&owed, &Own::Press(p), &tv.ctx().view);
+        assert!(matches!(why, Some(crate::Refusal::ReviewFirst(_))));
+    }
+
+    let mut s = finished(&tv);
+    let mut given = Vec::new();
+    for nth in 0..2 {
+        let fx = faraday_app_test::seen(press(&mut s, &tv, EN.show_as_qr, nth));
+        given.extend(fx.outs.into_iter().map(|o| match o {
+            Out::Code(of, _) => of,
+            _ => panic!("Show as QR gives a code"),
+        }));
+    }
+    assert!(matches!(
+        given.as_slice(),
+        [CodeOf::SignedPsbt, CodeOf::FinishedTransaction]
+    ));
 }

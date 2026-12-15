@@ -442,7 +442,7 @@ impl Root for Demo {
     }
 
     /// The window's close asks the Power sheet, which ends with Quit in an online mode.
-    fn close_asked(&self) -> Option<Addr<Self>> {
+    fn close_asked(&self, _tops: &Tops<'_, Self>) -> Option<Addr<Self>> {
         Some(Addr::App(Msg::Device(faraday_device::Msg::Power(
             faraday_power::Msg::Show(faraday_power::Which::Power),
         ))))

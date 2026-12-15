@@ -296,6 +296,14 @@ pub enum CodeOf {
     SilentDns([u8; 4]),
     /// A finished transaction, as hex: the sheet offers the formats a wallet reads text in.
     Transaction,
+    /// A spend's signed PSBT, in base64 (BIP 174's text form): the sheet is titled "Signed PSBT"
+    /// and shows the PSBT itself as `ur:crypto-psbt`, one code or several in turn.
+    SignedPsbt,
+    /// A spend's finished transaction, in hex: titled "Finished transaction".
+    FinishedTransaction,
+    /// The PSBT a spend passes on, with this device's signatures or nonces, in base64: titled
+    /// "PSBT for the next signer", shown as `SignedPsbt` is.
+    NextPsbt,
     /// A signed message as its file holds it (the address, the signature and the message): the
     /// sheet is titled "Signed message" and shows no text under the code.
     Message,

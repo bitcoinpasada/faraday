@@ -282,6 +282,9 @@ pub enum Organism<'s, A> {
     /// The camera's picture, the full width and `VIEWFINDER_RATIO` of it tall, or enlarged to the
     /// room under a full-screen dialog's title.
     Viewfinder(ViewfinderModel<'s, A>),
+    /// A code another device scans off this screen, centred, as wide as [`crate::sheet::dialog_code`]
+    /// found room for.
+    ScanCode(&'s faraday_codec::qr::QrMatrix, f32),
     /// A held device's target, at its place in the room its count assumed (F202).
     Target(TargetModel<'s, A>),
     /// The count of a key's entries, the last one and the bar.
@@ -516,6 +519,11 @@ fn part<A: Pressed>(o: &Organism<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)
             let (x, y, w, h) = crate::viewfinder::boxed(m, ui, at);
             crate::viewfinder::draw(m, ui, (x, y, w, h));
             h
+        }
+        Organism::ScanCode(code, side) => {
+            let (x, y, w) = at;
+            faraday_molecules::qr::code(ui, code, (x + (w - side) / 2.0, y), *side);
+            *side
         }
         Organism::Target(m) => crate::target::draw(m, ui, at),
         Organism::DiceCount(m) => crate::dice_work::draw_count(m, ui, at),
