@@ -27,6 +27,8 @@ pub enum Msg {
     Press(Press),
     /// A key typed: it goes to the page shown (Unlock's passphrase, a form's field, the list's).
     Key(faraday_port::event::Key),
+    /// The stick is out that a press of the area waited for (`Top::StickOut`): the press is made.
+    StickOut,
     /// The device check cleared a gate the composite asked with (`Top::Reveal`, 06 §7): the child
     /// that asked is answered, if the gate is still its own.
     Cleared(faraday_kernel::Gate),

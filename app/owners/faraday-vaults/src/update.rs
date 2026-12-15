@@ -97,6 +97,11 @@ fn settle(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 }
 
 fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    // The one place the area asks whether a stick is in before a message goes on.
+    let stick = cx.view.facts.stick_in();
+    if stick && crate::stick::waits(state, &msg, &cx.view) {
+        return crate::stick::hold(state, msg);
+    }
     {
         match msg {
             Msg::Given(id, change) => given(state, id, change, cx),
@@ -107,7 +112,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 // route of its own is refused (SECURITY-MODEL, "A stick plugged in while a vault is
                 // open").
                 let up = Up::of(state);
-                if up.typing().is_private() && cx.view.facts.stick_in() {
+                if stick && up.typing().is_private() {
                     return Effects::none();
                 }
                 let to = match up {
@@ -119,6 +124,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 };
                 Vaults::update(state, to, cx)
             }
+            Msg::StickOut => crate::stick::out(state),
             Msg::Asked(who, inner) => match state.gates.ask(who, inner) {
                 Some(gate) => Effects::none().out(Out::Reveal(gate)),
                 None => Effects::none(),
@@ -140,6 +146,8 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     return Effects::none();
                 }
                 match state.scan_by.take() {
+                    // A stick came while the camera read: the code goes into no form.
+                    Some(Asker::Totp) if stick => Effects::none(),
                     Some(Asker::Totp) => scanned_setup(state, text, cx),
                     Some(Asker::Gpg) => {
                         Vaults::update(state, Msg::Gpg(faraday_gpg::Msg::Code(text)), cx)

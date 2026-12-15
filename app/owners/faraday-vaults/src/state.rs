@@ -814,6 +814,9 @@ pub struct State {
     /// opens for the one unlock with the new passphrase (F301).
     #[lock(public)]
     pub(crate) rekeying: Option<VaultId>,
+    /// The press that waits for the stick to be pulled, under the app's Pull sheet.
+    #[lock(session)]
+    pub(crate) held_press: Option<crate::stick::Held>,
 }
 
 /// A copy held at **Open this copy?**: the vault as it joins the open ones on **Open**, what was
@@ -828,6 +831,7 @@ pub(crate) struct HeldCopy {
 impl State {
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> State {
         State {
+            held_press: None,
             list: <faraday_vault_list::VaultList as Feature>::start(carried, cx).0,
             marks: faraday_vault_list::Marks::default(),
             unlock: <faraday_vault_unlock::VaultUnlock as Feature>::start(carried, cx).0,

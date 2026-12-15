@@ -1512,10 +1512,9 @@ fn every_load_press_is_refused_before_the_self_test_and_with_a_stick() {
     };
     h.view.showing(|view, _| {
         for p in &loads {
-            assert!(matches!(
-                VaultContents::refuses(&state, &Msg::Press(p.clone()), view),
-                Some(crate::Refusal::Stick(_))
-            ));
+            let press = Msg::Press(p.clone());
+            assert!(crate::waits_for_the_stick(&state, &press));
+            assert!(VaultContents::refuses(&state, &press, view).is_none());
         }
     });
 }
@@ -1812,10 +1811,7 @@ fn an_entry_form_takes_no_typing_with_a_stick_in() {
         Press::AddKind(2),
         Press::AddKind(3),
     ] {
-        assert!(matches!(
-            refuses(&h, &state, p),
-            Some(crate::Refusal::Fields(_))
-        ));
+        assert!(crate::waits_for_the_stick(&state, &Msg::Press(p)));
     }
     assert!(refuses(&h, &state, Press::Rename).is_none());
     assert!(refuses(&h, &state, Press::AddKind(0)).is_none());

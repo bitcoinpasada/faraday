@@ -17,6 +17,7 @@ use faraday_pass_field as pass;
 use faraday_port::ask::Memory;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
+use faraday_present::FlowPress;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_vault::Cost;
@@ -160,7 +161,6 @@ pub(crate) fn discard(state: &mut NewVault) {
 }
 
 fn press_on(state: &mut NewVault, press: CreatePress, cx: &Ctx<'_>) -> FlowFx<NewVault> {
-    let may_load = !cx.view.facts.stick_in();
     if state.busy() {
         return Effects::none();
     }
@@ -173,7 +173,7 @@ fn press_on(state: &mut NewVault, press: CreatePress, cx: &Ctx<'_>) -> FlowFx<Ne
         CreatePress::Card(c) => {
             let free = state.free_mib;
             if let Some(form) = state.create.form.as_mut() {
-                if let Some(focus) = card(form, free, c, may_load) {
+                if let Some(focus) = card(form, free, c) {
                     state.create.focus = focus;
                 }
                 // A choice that decides its step moves on by itself (F103): a size, or a preset
@@ -206,8 +206,7 @@ fn press_on(state: &mut NewVault, press: CreatePress, cx: &Ctx<'_>) -> FlowFx<Ne
                 && let Some(field) = form.phrases.get_mut(i)
             {
                 if let pass::Press::Box(which) = &p {
-                    state.create.focus =
-                        may_load.then_some(Focus::Phrase(i, *which == pass::Which::Again));
+                    state.create.focus = Some(Focus::Phrase(i, *which == pass::Which::Again));
                 }
                 let _ = pass::update(field, pass::Msg::Press(p), cx);
             }
@@ -260,8 +259,7 @@ fn press_on(state: &mut NewVault, press: CreatePress, cx: &Ctx<'_>) -> FlowFx<Ne
         }
         CreatePress::KeyNone => set_key(state, KeyChoice::None),
         CreatePress::Dice(i) => {
-            // The dice are refused unless keys may be loaded (`may_load_keys`).
-            if may_load && state.create.form.is_some() {
+            if state.create.form.is_some() {
                 state.create.dice.start(i);
                 state.create.focus = Some(Focus::Dice);
             }
@@ -402,11 +400,40 @@ pub(crate) fn create_refusal(
     before_key(form, stick).or_else(|| after_key(form, free))
 }
 
+/// A stick came in while the vault is being made: no press begins a make with one in
+/// ([`waits_for_the_stick`]), so this is for the answers a make waits for.
+fn stick_came(cx: &Ctx<'_>) -> bool {
+    cx.view.facts.stick_in()
+}
+
+/// Whether `msg` needs every stick out, so waits under the Pull sheet with one in: the dice entry
+/// of a passphrase, and the press or hold that makes the vault. A hold is of its one press: after
+/// the sheet it is held again.
+#[must_use]
+pub fn waits_for_the_stick(state: &State, msg: &Msg) -> bool {
+    let Msg::Press(Press::Flow(press)) = msg else {
+        return false;
+    };
+    match press {
+        FlowPress::Own(CreatePress::Dice(_) | CreatePress::GoHold) => true,
+        FlowPress::Forward(_) | FlowPress::ForwardAgain => {
+            let flow = state.inner();
+            faraday_kernel::StepFlow::at(flow) == Step::Phrases && flow.creating() && flow.refusal().is_none()
+        }
+        _ => false,
+    }
+}
+
 /// What refuses Create before a chosen key file is read: a stick, a step not done, a passphrase.
 pub(crate) fn before_key(form: &CreateForm, stick: bool) -> Option<(Option<Step>, Problem)> {
     if stick {
         return Some((None, Problem::RemoveFirst));
     }
+    unfinished(form)
+}
+
+/// A step not done, or a passphrase not typed twice alike.
+pub(crate) fn unfinished(form: &CreateForm) -> Option<(Option<Step>, Problem)> {
     if let Some(n) = form
         .steps()
         .iter()
@@ -457,7 +484,7 @@ fn checked(state: &mut NewVault, free: Option<u32>, cx: &Ctx<'_>) -> FlowFx<NewV
     // `main` reads the chosen key file where `create_refusal` stands on it: after the passphrases,
     // before the memory.
     let file = state.create.form.as_ref().and_then(|form| match &form.key {
-        KeyChoice::File(file, _) if before_key(form, cx.view.facts.stick_in()).is_none() => {
+        KeyChoice::File(file, _) if before_key(form, stick_came(cx)).is_none() => {
             Some(*file)
         }
         _ => None,
@@ -533,7 +560,7 @@ pub(crate) fn begin_make(state: &mut NewVault, free: Option<u32>, cx: &Ctx<'_>) 
     if matches!(form.key, KeyChoice::Make) && held_go.is_none() {
         return None;
     }
-    if let Some((open, problem)) = create_refusal(form, cx.view.facts.stick_in(), free) {
+    if let Some((open, problem)) = create_refusal(form, stick_came(cx), free) {
         form.open = open.or(form.open);
         form.error = Some(problem);
         return None;
@@ -692,7 +719,7 @@ fn made(
         return Effects::none();
     };
     // A stick put in while the vault was made: the press's own refusal.
-    if cx.view.facts.stick_in() {
+    if stick_came(cx) {
         form.error = Some(Problem::RemoveFirst);
         return Effects::none();
     }

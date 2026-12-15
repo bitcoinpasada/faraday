@@ -6,7 +6,7 @@ use std::path::Path;
 use faraday_fixture_adapters::Fixtures;
 use faraday_strings::EN;
 
-use super::backup_kef_paper::plug;
+use super::backup_kef_paper::{plug, pull_sheet};
 use super::{Kit, Run, open_the_vault};
 use crate::{AppPress, Press};
 
@@ -59,4 +59,35 @@ fn a_vault_page_that_takes_a_secret_asks_for_the_stick_out_with_nothing_held() {
     assert!(asked_out(&run), "Make a new vault: {:?}", run.texts());
     plug(&mut run, false);
     assert!(!asked_out(&run), "the stick is out: {:?}", run.texts());
+}
+
+/// Invariant: Unlock pressed with a stick in opens the Pull sheet and refuses nothing on the page; with the stick out the press carries on, so Unlock, its box still empty, asks for the passphrase, and the passphrase typed then opens the vault.
+/// Regression: Unlock pressed with a stick in answered "Remove the stick to unlock" in a line on the page, and the person pressed it again once the stick was out.
+/// Owner: app
+#[test]
+fn unlock_pressed_with_a_stick_in_waits_under_the_pull_sheet() {
+    let kit = Kit::with_an_empty_stick();
+    let mut run = at_the_vaults_with_a_stick_in(&kit.0);
+    open_the_vault(&mut run);
+    run.rest();
+    let unlock = Press::Vaults(faraday_vaults::Press::Unlock(
+        faraday_vault_unlock::Press::Unlock,
+    ));
+    run.touch(&unlock);
+    run.rest();
+    assert!(pull_sheet(&run), "the Pull sheet: {:?}", run.texts());
+    let refused = faraday_text::Text::fill(EN.vaults_remove_to_unlock, &[EN.medium_stick_inline]);
+    assert!(!run.texts().iter().any(|t| t == refused.as_str()));
+    plug(&mut run, false);
+    assert!(!pull_sheet(&run), "it goes with the stick");
+    assert!(
+        run.texts().iter().any(|t| t == EN.vaults_type_the_passphrase),
+        "the press carried on: {:?}",
+        run.texts()
+    );
+    run.typed(faraday_testkit::VAULT_PASSPHRASE);
+    run.touch(&unlock);
+    run.rest();
+    let contents = faraday_vaults::ANCHORS[2];
+    assert_eq!(run.page(), (contents.scope, contents.n), "{:?}", run.texts());
 }

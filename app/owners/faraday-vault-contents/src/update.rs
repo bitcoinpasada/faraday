@@ -22,12 +22,8 @@ use crate::{Msg, Out, Press, State, VaultContents};
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
 pub enum Refusal {
-    /// A stick is attached: keys load with none; the medium it is.
-    Stick(faraday_port::values::Medium),
     /// The self-test has not passed.
     NoSelfTest,
-    /// A stick is attached: no field of an entry or a note takes typing; the medium it is.
-    Fields(faraday_port::values::Medium),
     /// Practice restores no key: Restore from a paperkey is dimmed (`docs/DEMO.md` §4).
     Practice,
     /// Change passphrase's Save, or Enter in its boxes: nothing typed, or two that differ.
@@ -191,7 +187,7 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
             }
             // A stick arriving empties a passphrase typed for a load, as Unlock's.
             Notice::Facts(FactsChanged::Sticks) => {
-                if !loading::takes_typing(&cx.view) {
+                if !loading::may_load(&cx.view) {
                     // No field of an entry or a note keeps what was typed with a stick in: the
                     // form is given up whole, never left half empty to be saved over the record.
                     if state.forms.form.as_ref().is_some_and(|f| f.holds_secrets()) {
@@ -223,15 +219,6 @@ fn refused(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         if matches!(msg, Msg::Press(Press::RestoreGpg)) {
             return view.mode.practice.then_some(Refusal::Practice);
         }
-        // An entry's or a note's form takes no typing with a stick in the way (`stick::refuses`).
-        let fields = match msg {
-            Msg::Press(Press::Edit | Press::AddKind(2 | 3)) => true,
-            Msg::Press(Press::Add) => matches!(state.place.category, 2 | 3),
-            _ => false,
-        };
-        if fields && !loading::takes_typing(view) {
-            return Some(Refusal::Fields(view.facts.medium));
-        }
         let loads = matches!(
             msg,
             Msg::Press(
@@ -243,14 +230,31 @@ fn refused(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
                     | Press::OpenWallet
             )
         );
-        if !loads || view.facts.may_load_keys() {
-            return None;
-        }
-        if view.facts.stick_in() {
-            Some(Refusal::Stick(view.facts.medium))
-        } else {
-            Some(Refusal::NoSelfTest)
-        }
+        // With a stick in such a press waits under the Pull sheet (`waits_for_the_stick`), so it is
+        // not refused for one here.
+        (loads && !matches!(view.facts.selftest, faraday_kernel::SelfTest::Passed))
+            .then_some(Refusal::NoSelfTest)
+    }
+}
+
+/// Whether `msg` needs every stick out, so waits under the Pull sheet with one in: a press that
+/// loads a key, exports the vault, or opens an entry's or a note's form, which holds its secrets.
+#[must_use]
+pub fn waits_for_the_stick(state: &State, msg: &Msg) -> bool {
+    let Msg::Press(press) = msg else {
+        return false;
+    };
+    match press {
+        Press::LoadTicked
+        | Press::Load
+        | Press::LoadWithPassphrase
+        | Press::PassLoad
+        | Press::ExportGo
+        | Press::OpenWallet
+        | Press::Edit
+        | Press::AddKind(2 | 3) => true,
+        Press::Add => matches!(state.place.category, 2 | 3),
+        _ => false,
     }
 }
 

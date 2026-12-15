@@ -46,9 +46,6 @@ impl Worded for CreateRefusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match *self {
-            CreateRefusal::RemoveFirst(medium) => {
-                Line::Filled(problem_line(Problem::RemoveFirst, "", medium, None, s))
-            }
             CreateRefusal::FinishStep(n) => Line::Filled(problem_line(
                 Problem::FinishStep(n),
                 "",
@@ -437,7 +434,6 @@ impl NewVault {
         view: &View<'s>,
         s: &'static Strings,
     ) -> Vec<Block<'s, P>> {
-        let typing = !view.facts.stick_in();
         let mut blocks = vec![Block::Field(faraday_present::text_field_model(
             &form.name.read(0),
             Some(Shown::plain(s.vault_name)),
@@ -453,7 +449,7 @@ impl NewVault {
         ))];
         if let Some(field) = form.phrases.first() {
             for which in [Which::First, Which::Again] {
-                let mut pass = pass_model(field.read(which, typing, view), |p| {
+                let mut pass = pass_model(field.read(which, true, view), |p| {
                     FlowPress::Own(CreatePress::Pass(0, p))
                 });
                 // Typing goes to the one field the form's focus is on: the name, or a box.

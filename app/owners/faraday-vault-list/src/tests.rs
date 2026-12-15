@@ -186,10 +186,10 @@ fn a_cost_that_no_longer_fits_is_asked_again() {
     form.done = [true; Step::COUNT];
     // Strong, 1024 MiB, with only the PCs ticked.
     form.on = [true, false, false, false, false];
-    card(&mut form, Some(4000), Card::Preset(4), true);
+    card(&mut form, Some(4000), Card::Preset(4));
     assert!(form.done[Step::Cost.index()]);
     // The Pi 3, with 1 GiB, is ticked: its half is 512.
-    card(&mut form, Some(4000), Card::Machine(3), true);
+    card(&mut form, Some(4000), Card::Machine(3));
     assert!(!form.done[Step::Cost.index()]);
 }
 

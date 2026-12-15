@@ -308,7 +308,6 @@ pub(crate) fn card(
     form: &mut CreateForm,
     free: Option<u32>,
     press: Card,
-    may_load: bool,
 ) -> Option<Option<Focus>> {
     let mut focus = None;
     match press {
@@ -354,7 +353,7 @@ pub(crate) fn card(
             form.preset = Some(CUSTOM);
         }
         Card::Focus(i, second) => {
-            focus = Some(may_load.then_some(Focus::Phrase(i, second)));
+            focus = Some(Some(Focus::Phrase(i, second)));
         }
         Card::Name => focus = Some(Some(Focus::Name)),
     }

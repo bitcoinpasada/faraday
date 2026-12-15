@@ -552,7 +552,7 @@ fn pass_seeds<'s>(
         body.push(Block::Pass(pass_model(
             prompt.pass.read(
                 faraday_pass_field::Which::First,
-                crate::loading::takes_typing(view),
+                true,
                 view,
             ),
             Press::Pass,
@@ -824,7 +824,7 @@ fn rekey_sheet<'s>(
     };
     match up {
         Dialog::Pass(pass) => {
-            let typing = crate::loading::takes_typing(view);
+            let typing = true;
             let mut body = vec![Block::Headline(Shown::plain(s.vault_change_passphrase))];
             for (which, label) in [
                 (Which::First, s.vault_new_passphrase),

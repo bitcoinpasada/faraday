@@ -42,6 +42,7 @@ mod signed;
 #[cfg(test)]
 mod signed_tests;
 mod state;
+mod stick;
 mod summaries;
 #[cfg(test)]
 mod tests;

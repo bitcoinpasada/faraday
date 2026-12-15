@@ -21,16 +21,8 @@ impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match self {
-            Refusal::Stick(medium) => Line::Filled(Text::fill(
-                s.stick_keys_keys_load,
-                &[show.medium(*medium).noun()],
-            )),
             Refusal::NoSelfTest => Line::Fixed(s.vault_load_after_selftest),
             Refusal::Practice => Line::Fixed(s.gpg_practice_restores_nothing),
-            Refusal::Fields(medium) => Line::Filled(Text::fill(
-                s.vaults_fields_with_stick,
-                &[show.medium(*medium).noun()],
-            )),
             Refusal::Rekey(crate::rekey::Refused::Empty) => Line::Fixed(s.vaults_every_passphrase),
             Refusal::Rekey(crate::rekey::Refused::Differ) => Line::Fixed(s.vaults_each_passphrase),
         }
@@ -975,7 +967,7 @@ fn key_actions<'s>(
         blocks.push(Block::Pass(faraday_present::pass_model(
             prompt.pass.read(
                 faraday_pass_field::Which::First,
-                crate::loading::takes_typing(view),
+                true,
                 view,
             ),
             Press::Pass,
@@ -1091,7 +1083,7 @@ fn export_prompt<'s>(
     } else {
         s.vault_export_for_keepass
     })));
-    let typing = crate::loading::takes_typing(view);
+    let typing = true;
     let fields: &[Which] = if check {
         &[Which::First]
     } else {
