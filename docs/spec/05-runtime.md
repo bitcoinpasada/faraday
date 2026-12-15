@@ -114,7 +114,7 @@ pub trait Root: Sized + 'static {
     fn vault_file(&self, file: FileId, name: feature::UnlockName,
                   ask: feature::VaultAsk) -> Vec<Addr<Self>> { Vec::new() }
     /// The window's close button, as a message (desktop roots).
-    fn close_asked(&self) -> Option<Addr<Self>>;
+    fn close_asked(&self, tops: &Tops<'_, Self>) -> Option<Addr<Self>>;
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,
     /// presented from the top state that holds it (an owner's page from `tops`).
     fn frame(&self, tops: &Tops<'_, Self>, view: &View<'_>, show: &Show<'_>, ui: &mut Ui<'_, Self::Press>);

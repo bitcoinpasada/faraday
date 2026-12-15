@@ -458,7 +458,7 @@ impl Root for Device {
     }
 
     /// The device has no window.
-    fn close_asked(&self) -> Option<Addr<Self>> {
+    fn close_asked(&self, _tops: &Tops<'_, Self>) -> Option<Addr<Self>> {
         None
     }
 
