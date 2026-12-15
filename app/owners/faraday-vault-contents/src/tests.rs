@@ -3650,6 +3650,10 @@ mod export_tests {
             let mut state = prompt_with(&h, 0, (PASS, PASS));
             leave(&mut state);
             assert!(state.export.prompt.is_some(), "{how}: kept");
+            if how == "item" {
+                // The other entry's page holds its secrets as any page does.
+                assert!(state.secrets_allowed(other), "{how}");
+            }
             // Typed on, in the search box, and the prompt's own presses: nothing reaches it.
             press(&h, &mut state, Press::Search);
             for key in [Key::Char('a'), Key::Enter] {
@@ -3661,10 +3665,6 @@ mod export_tests {
                 assert!(fx.changes.is_empty(), "{how}");
             }
             assert_eq!(typed(&state), Some(2 * PASS.len()), "{how}");
-            if how == "item" {
-                // The other entry's page holds its secrets as any page does.
-                assert!(state.secrets_allowed(other), "{how}");
-            }
             // Back on the entry's page, the keys go to it again.
             if how == "back" {
                 let _ = seen(VaultContents::update(&mut state, Msg::Show(h.id), &cx));
