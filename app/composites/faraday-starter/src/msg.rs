@@ -28,6 +28,10 @@ pub enum Msg {
     Press(Press),
     /// Show one of the area's pages: the child that draws it is told which, then the page opens.
     Show(Page),
+    /// Show the Start page: Start is told, then the page opens.
+    ShowStart,
+    /// Show the guide page at this place, from a link on a page.
+    ShowGuide(faraday_port::Text),
     /// Update the installed Faraday, from Home's card: the install runs and its page shows.
     Update,
     /// Begin making a stick or a Pi card and show its flow; a write under way is shown instead.
@@ -86,6 +90,8 @@ pub enum Out {
     Camera(bool),
     /// A frame sheet (06 §4.4).
     Front(Option<FrameSheet>),
+    /// A frame sheet taken out of the stack, whatever is over it.
+    TakeOut(FrameSheet),
     /// A lock, an end, a broadcast.
     Top(Top),
 }

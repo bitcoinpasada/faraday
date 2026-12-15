@@ -104,7 +104,7 @@ pub fn anchor(page: Page) -> Anchor {
 }
 
 /// The sheets over the page, each with its anchor, the lowest first: the Restart sheet while the
-/// frame's stack holds it.
+/// frame's stack holds it, then the Let through sheet.
 pub fn over<'s>(
     state: &'s State,
     sheets: &[FrameSheet],
@@ -116,6 +116,11 @@ pub fn over<'s>(
         && let Some(sheet) = faraday_starter_start::sheet(&state.start, view)
     {
         over.push((faraday_starter_start::ANCHORS[1], Over::Start(sheet)));
+    }
+    if sheets.contains(&FrameSheet::LetThrough)
+        && let Some(sheet) = faraday_starter_start::let_through_sheet(&state.start, view)
+    {
+        over.push((faraday_starter_start::ANCHORS[2], Over::Start(sheet)));
     }
     over
 }
