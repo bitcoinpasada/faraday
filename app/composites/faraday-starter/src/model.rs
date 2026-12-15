@@ -38,8 +38,8 @@ pub enum Over<'s> {
     Scan(faraday_scan::Model<'s>),
     /// The install sheet's model.
     Install(faraday_install::Model<'s>),
-    /// The start sheet's model.
-    Start(faraday_starter_start::Model<'s>),
+    /// The Restart sheet's model.
+    Start(faraday_starter_start::SheetModel<'s>),
     /// The guide sheet's model.
     Guide(faraday_starter_guide::Model<'s>),
 }

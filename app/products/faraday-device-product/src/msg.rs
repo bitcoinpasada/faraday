@@ -25,8 +25,9 @@ pub enum Msg {
     /// A stick's visit shows Files (the device's `Out::Visit`): the flow page it leaves is kept.
     Visit,
     /// The visit's last stick went (the device's `Out::Pulled`): the flow page kept is shown
-    /// again, while Files is still shown.
-    Pulled,
+    /// again, while Files is still shown; with none kept, the vault file sealed for the visit is
+    /// unlocked (`main`'s `visit_pulled`).
+    Pulled(Option<(faraday_kernel::FileId, faraday_text::Text)>),
     /// GPG's sign sheet asked for Set the time (`Top::SetTimeAndBack`): the page shown is kept
     /// to go back to, and Settings is shown (F63).
     SetTimeAndBack,

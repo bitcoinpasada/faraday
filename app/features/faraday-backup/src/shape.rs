@@ -43,12 +43,11 @@ fn held_for_backup(view: &View<'_>, fp: Fingerprint) -> bool {
     })
 }
 
-/// Whether the wallet's backup can be split between its signers: a sorted multisig with a
-/// different seed for each key.
+/// Whether the wallet's backup can be split between its signers: a `sortedmulti` in `wsh`, `sh`
+/// or `sh(wsh)`, or Taproot's `tr(NUMS, sortedmulti_a)`, with a different seed for each key: the
+/// wallets the split sheets rebuild (`faraday_intake::rebuild`, the rule the sheets are made by).
 fn splits(policy: &WalletPolicy) -> bool {
-    let distinct = seed_fingerprints(policy).len();
-    matches!(policy.template(), Template::Multi { sorted: true, .. })
-        && distinct == policy.keys().len()
+    faraday_intake::rebuild::splits(policy)
 }
 
 /// The wallet's seed alone gives it back when Restore, made from that seed with nothing assumed

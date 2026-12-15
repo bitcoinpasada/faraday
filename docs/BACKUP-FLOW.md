@@ -305,7 +305,9 @@ own row, in the order the person chooses, and unlocks nothing by itself
 - each existing vault found: **Open {vault}**, then its passphrase and
   **Unlock {vault}**, with Unlock's memory check; a vault kept at several
   places is unlocked once; one vault unlocks at a time, and while it
-  does the other rows' presses are dimmed;
+  does the other rows' presses are dimmed; a file found to be an older
+  copy stays locked, as **Keep locked** leaves it, until the flow asks
+  **Open this copy?** itself (§4.2);
 - each new vault: **Create {vault}**, Make a new vault (decision 21's
   Size, Name and passphrase), its own passphrase, once per vault of the
   plan. Where only Create applies (no vault found on the sticks, none

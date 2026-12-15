@@ -269,6 +269,13 @@ pub fn registrable(kit: &TestWallet) -> Result<Vec<u8>, KitError> {
     Ok(psbts::registrable_psbt(kit)?.to_bytes())
 }
 
+/// A spend of the Mainnet 2-of-3 multisig over the key of `words` and test seeds 2 and 3, with
+/// every cosigner's key and origin in the PSBT's global map: the PSBT whose wallet it offers to
+/// register, for a key no standard or sample publishes, as PSBT bytes.
+pub fn registrable_with(words: &str) -> Result<Vec<u8>, KitError> {
+    Ok(psbts::registrable_with(words)?.to_bytes())
+}
+
 /// The Savings spend: the unsigned and the cosigned PSBT bytes.
 pub fn spend() -> Result<(Vec<u8>, Vec<u8>), KitError> {
     let kits = kits();
@@ -384,6 +391,12 @@ pub fn inheritance_vault() -> Result<Vec<u8>, KitError> {
 /// read only.
 pub fn newer_format_vault(passphrase: &str) -> Result<Vec<u8>, KitError> {
     Ok(vault::newer_format_vault(passphrase)?)
+}
+
+/// A vault labelled "Shares vault" under the test vault's passphrase holding one codex32 share
+/// record: share A of BIP 93's second vector (the set `name`).
+pub fn codex32_share_vault() -> Result<Vec<u8>, KitError> {
+    Ok(vault::codex32_share_vault()?)
 }
 
 /// A vault under the test vault's passphrase holding `n` entries, each with a one-time code.

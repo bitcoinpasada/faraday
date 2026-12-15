@@ -22,6 +22,9 @@ pub enum Msg {
     Open(Page),
     /// The wallet a load added first is shown on the Wallets page.
     ShowWallet(WalletId),
+    /// The device composite's last stick went (its `Out::Pulled`): with Files still shown, the
+    /// vault file sealed for the visit is unlocked, named with the name Files shows it under.
+    Pulled(Option<(faraday_kernel::FileId, faraday_text::Text)>),
     /// The device composite's camera on or off (its `Out::Camera`): the frame records the device
     /// app as the camera's holder while it is on, and the camera's facts go to it (06 §6.2).
     Camera(bool),

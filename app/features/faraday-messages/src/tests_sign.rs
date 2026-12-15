@@ -491,6 +491,7 @@ fn a_key_with_no_origin_is_not_signed_with() {
         source: faraday_kernel::session::WalletSource::Made,
         checked: true,
         network: faraday_bip::keys::Network::Testnet,
+        ticks: Vec::new(),
     });
     with_cx(&s, |cx| {
         let mut flow = SignFlow::new();

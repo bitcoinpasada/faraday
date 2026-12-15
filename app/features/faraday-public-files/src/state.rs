@@ -1,5 +1,7 @@
 use faraday_kernel::{AtLock, WalletId};
 
+use faraday_plan::Item;
+
 use crate::PublicFile;
 
 #[derive(AtLock)]
@@ -12,6 +14,9 @@ pub struct State {
     /// The kind being made, while its worker runs.
     #[lock(public)]
     making: Option<PublicFile>,
+    /// The wallet and the checklist's item whose files are being made for Back up.
+    #[lock(public)]
+    listing: Option<(WalletId, Item)>,
 }
 
 impl State {
@@ -19,6 +24,7 @@ impl State {
         State {
             open: None,
             making: None,
+            listing: None,
         }
     }
 
@@ -39,5 +45,13 @@ impl State {
 
     pub(crate) fn set_making(&mut self, what: Option<PublicFile>) {
         self.making = what;
+    }
+
+    pub(crate) fn listing(&self) -> Option<(WalletId, Item)> {
+        self.listing
+    }
+
+    pub(crate) fn set_listing(&mut self, to: Option<(WalletId, Item)>) {
+        self.listing = to;
     }
 }

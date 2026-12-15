@@ -116,6 +116,16 @@ impl Parts {
         }
     }
 
+    /// The identifier of the set the codex32 strings in are of (all of one set), lower case: a
+    /// set made on this device takes another (`docs/CODEX32.md` §6.4.5). A public fact of the
+    /// strings' header.
+    #[must_use]
+    pub fn codex32_identifier(&self) -> Option<[u8; 4]> {
+        self.codex32
+            .first()
+            .map(|c| c.identifier().map(|b| b.to_ascii_lowercase()))
+    }
+
     /// One SLIP-39 share more, refused when it is not one or is a repeat.
     pub(crate) fn add_slip39(&mut self, text: &str) -> Result<(), Problem> {
         let share = slip39::Share::parse(text).map_err(Problem::NotSlip39)?;

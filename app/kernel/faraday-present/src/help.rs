@@ -462,5 +462,6 @@ pub fn head<'s, R: Pressed>(
         pill,
         right: f32::MAX,
         receiver: None,
+        bar: false,
     }
 }

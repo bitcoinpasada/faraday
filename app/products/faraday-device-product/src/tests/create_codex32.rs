@@ -207,7 +207,7 @@ fn the_codex32_cards_make_the_wallets_key_from_rolls_on_the_pad() {
     }
 }
 
-/// Invariant: Back on the codex32 cards opened from Make a new wallet goes a card back, and from the first card to New key's Start, answered Make codex32 shares and offering nothing else, whose press opens the cards again and whose Back lands on the Keys card with New key offered again; Cancel part way lands there too, and New key then opens the cards fresh on their first card. At a wide window and on the Pi's panel.
+/// Invariant: Back on the codex32 cards opened from Make a new wallet goes a card back, and from the first card to New key's Start, answered Make codex32 shares and offering no other way of making the key, whose press opens the cards again and whose Back lands on the Keys card with New key offered again; Cancel part way lands there too, and New key then opens the cards fresh on their first card. At a wide window and on the Pi's panel.
 /// Regression: Cancel leaves the person on a bare New key page, or Back from the first card leaves the worksheet up over the wallet's page, so the slot cannot be filled; or Back from the first card skips New key's Start, which `main` showed answered by the Backup card.
 /// Owner: app
 #[test]
@@ -226,14 +226,15 @@ fn back_and_cancel_on_the_codex32_cards_return_to_the_keys_card() {
         run.input(Input::Back);
         run.rest();
         assert!(!has(&run, &sheet(S::Next)), "the cards are down");
-        // New key's Start: Make codex32 shares, the Backup card's form, and no other way.
+        // New key's Start: Make codex32 shares, the Backup card's form, and no other way of
+        // making the key.
         let codex32 = start(faraday_keygen::Start::Make(faraday_forms::Form::Codex32));
         let words = start(faraday_keygen::Start::Make(faraday_forms::Form::Words));
         run.scroll_to(&codex32);
         assert!(has(&run, &codex32), "New key's Start at {size:?}");
         assert!(
             !has(&run, &words),
-            "Start offers the Backup card's form only"
+            "Start makes the key in the Backup card's form only"
         );
         tap(&mut run, &codex32);
         assert!(has(&run, &sheet(S::Next)), "the cards are up again");

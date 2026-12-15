@@ -31,6 +31,7 @@ faraday-keys-area = { path = "../../composites/faraday-keys-area" }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-fixture-adapters = { path = "../../../tools/faraday-fixture-adapters" }
 faraday-starter-home = { path = "../../features/faraday-starter-home" }
+faraday-starter-start = { path = "../../features/faraday-starter-start" }
 
 [lints]
 workspace = true

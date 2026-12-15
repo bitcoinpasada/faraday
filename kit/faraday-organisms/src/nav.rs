@@ -124,6 +124,10 @@ pub struct TopBarModel<'s, A> {
     /// (a flow opened again from another page lands on the page it was first begun from, 06
     /// §4.3): the screen template names the flow's Back after it there.
     pub leave: Option<BackLink<'s, A>>,
+    /// The window's own close, at the bar's far right, a gap from the actions: its tooltip and
+    /// its press (the Starter's window on Linux, F266). It stays pressable over a sheet or a
+    /// menu, where the screen template draws it again.
+    pub close: Option<(Shown<'s>, A)>,
 }
 
 /// One tool of the bar: drawn as an icon button while it fits, as a row of the menu once not.
@@ -538,18 +542,23 @@ pub fn draw_top_less<A: Pressed>(
     top
 }
 
-/// [`draw_top_less`] without the mode pill: the pill's top and the right end of the room the
-/// title and the pill share.
-fn draw_top_in<A: Pressed>(
+/// Draws the bar's actions at its right end, `w` wide, with `taken` of the room before `right`
+/// already spoken for: the window's close at the far right, the ⋮, the power button, the tools,
+/// Your choices and Cancel. Returns where the room they leave for the title ends.
+pub fn draw_actions<A: Pressed>(
     m: &TopBarModel<'_, A>,
     ui: &mut Ui<'_, A>,
     w: f32,
     taken: f32,
-) -> (f32, f32) {
-    fill_behind(m, ui, (0.0, w, APP_BAR_H));
-    let title = m.title.as_str();
-    let mut x = MARGIN_COMPACT;
-    let stop = (m.right - taken).min(w);
+) -> f32 {
+    // The window's own close stands last at the bar's end, a gap from the actions.
+    let end = if m.close.is_some() {
+        draw_close(m, ui, w, false);
+        w - TOUCH - GAP
+    } else {
+        w
+    };
+    let stop = (m.right - taken).min(end);
     // Where the tools begin: after the way back, if there is one.
     let start = if m.back.is_some() {
         GAP_SMALL + TOUCH
@@ -567,13 +576,13 @@ fn draw_top_in<A: Pressed>(
     // Your choices folds into the ⋮ where it would leave the title less room than it takes.
     let folded = m.more.is_some()
         && choices_w > 0.0
-        && (w - GAP_SMALL - TOUCH - power_w).min(stop) - start - pill_room(m, ui) - choices_w
+        && (end - GAP_SMALL - TOUCH - power_w).min(stop) - start - pill_room(m, ui) - choices_w
             < choices_w;
     let power_w = if folded { power_w } else { power_w + choices_w };
     let n = m.tools.len();
     let fits = |edge: f32| ((edge - start - pill_room(m, ui)) / TOUCH).floor().max(0.0) as usize;
-    let edge_with = (w - GAP_SMALL - TOUCH - power_w).min(stop);
-    let edge_without = (w - GAP_SMALL - power_w).min(stop);
+    let edge_with = (end - GAP_SMALL - TOUCH - power_w).min(stop);
+    let edge_without = (end - GAP_SMALL - power_w).min(stop);
     let rows = m
         .more
         .as_ref()
@@ -590,7 +599,7 @@ fn draw_top_in<A: Pressed>(
         [0; 4],
         &[went as f32, f32::from(u8::from(folded))],
     );
-    let mut right = w - GAP_SMALL;
+    let mut right = end - GAP_SMALL;
     let mut bare = true;
     if let (true, Some(more)) = (more_shown, &m.more) {
         right = more_button(ui, right, more.press.clone(), &more.tip);
@@ -630,7 +639,42 @@ fn draw_top_in<A: Pressed>(
         bare = false;
         right = bar_cancel(ui, right, label, press.clone());
     }
-    let limit = if bare { w } else { right }.min(stop);
+    if bare { end } else { right }.min(stop)
+}
+
+/// The window's own close at the bar's far right, `w` wide (F266): a close button in on-surface
+/// variant, or in on-surface where `over` says a sheet or menu's scrim covers the bar, so the
+/// screen template draws it again over them and it stays pressable.
+pub fn draw_close<A: Pressed>(m: &TopBarModel<'_, A>, ui: &mut Ui<'_, A>, w: f32, over: bool) {
+    let Some((tip, press)) = &m.close else {
+        return;
+    };
+    let role = if over {
+        Role::OnSurface
+    } else {
+        Role::OnSurfaceVariant
+    };
+    close_button_in(
+        ui,
+        (w - GAP_SMALL - TOUCH, (APP_BAR_H - TOUCH) / 2.0),
+        press.clone(),
+        tip,
+        role,
+    );
+}
+
+/// [`draw_top_less`] without the mode pill: the pill's top and the right end of the room the
+/// title and the pill share.
+fn draw_top_in<A: Pressed>(
+    m: &TopBarModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    w: f32,
+    taken: f32,
+) -> (f32, f32) {
+    fill_behind(m, ui, (0.0, w, APP_BAR_H));
+    let limit = draw_actions(m, ui, w, taken);
+    let title = m.title.as_str();
+    let mut x = MARGIN_COMPACT;
     let room = |x: f32| (limit - x).max(0.0);
     let Some(back) = &m.back else {
         let first = (room(x) - pill_room(m, ui)).max(0.0);
@@ -1253,6 +1297,10 @@ pub struct HeadModel<'s, A> {
     /// The mark a wireless receiver leaves while it is attached: what it presses and its
     /// tooltip; none where no receiver is.
     pub receiver: Option<(A, Shown<'s>)>,
+    /// The top app bar's own actions (its tools, ⋮ and close) stand at the head's right end,
+    /// and the name ends before them: the Starter's Home, where the bar's actions and the
+    /// wordmark share the bar.
+    pub bar: bool,
 }
 
 /// Where the head's mark stands from the top of the window: the mode pill, which stands 2 above it,
@@ -1386,6 +1434,7 @@ mod tests {
                 cancel: None,
                 choices: None,
                 leave: None,
+                close: None,
             };
             let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
             draw_top(&m, &mut ui, 640.0);
@@ -1566,6 +1615,7 @@ mod tests {
                 pill: None,
                 right: 400.0,
                 receiver,
+                bar: false,
             };
             frame(&mut c, &at_rest(None), |ui| {
                 draw_head(&m, ui, (10.0, 400.0))

@@ -461,6 +461,7 @@ fn with_passphrase() -> crate::tests::Held {
             source: WalletSource::Made,
             checked: true,
             network: faraday_bip::keys::Network::Testnet,
+            ticks: Vec::new(),
         }],
     )
 }

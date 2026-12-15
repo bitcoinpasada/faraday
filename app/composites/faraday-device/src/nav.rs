@@ -355,6 +355,7 @@ where
             cancel: None,
             choices: None,
             leave,
+            close: None,
         },
         busy,
         search,

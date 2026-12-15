@@ -1036,7 +1036,6 @@ dependencies = [
  "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
- "faraday-dice",
  "faraday-entropy",
  "faraday-kernel",
  "faraday-keys",
@@ -1047,6 +1046,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-vault",
 ]
 
 [[package]]
@@ -2242,6 +2242,7 @@ dependencies = [
  "faraday-kernel",
  "faraday-organisms",
  "faraday-paper",
+ "faraday-plan",
  "faraday-port",
  "faraday-present",
  "faraday-qr",
@@ -2753,6 +2754,7 @@ dependencies = [
  "faraday-settings",
  "faraday-starter",
  "faraday-starter-home",
+ "faraday-starter-start",
  "faraday-strings",
  "faraday-templates",
  "faraday-text",

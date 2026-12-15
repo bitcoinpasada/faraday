@@ -25,7 +25,7 @@ plan 2
 psbt_refusal 23
 samples 1
 scan 17
-screens_backup 89
+screens_backup 81
 screens_create 19
 screens_entry 26
 screens_files 86
@@ -42,10 +42,10 @@ seeds 18
 silent 14
 sources 32
 spend_backup 118
-starter 99
+starter 96
 stick 4
 stick_files 17
-sweep 48
+sweep 47
 tools 3
 transfer 13
 vanity 3

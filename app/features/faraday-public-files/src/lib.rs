@@ -7,6 +7,7 @@
 )]
 
 mod backing;
+mod checklist;
 mod files;
 mod kind;
 mod model;
@@ -14,24 +15,29 @@ mod msg;
 mod page;
 mod pictures;
 mod present;
+mod sheets;
 mod state;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_built;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
-pub use backing::{Backing, Unbuilt};
+pub use backing::Backing;
+pub use checklist::{Order, inputs_of, kinds};
 pub use files::{
     Inputs, Made, Part, Shown, Then, answer_kept, code_head, file_stem, file_text, files, made,
     parts_made,
 };
-pub use kind::{OFFERED, PublicFile};
+pub use kind::{OFFERED, PublicFile, offers};
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
 pub use pictures::{Codes, Picture, part_line};
 pub use present::Toast;
+pub use sheets::Built;
 pub use state::State;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.

@@ -42,7 +42,7 @@ fn drawn_check(run: &Run, is: impl Fn(&Check) -> bool) -> Option<Press> {
 }
 
 /// The 2-of-3 test wallet's descriptor on mainnet, with its checksum: a Sparrow descriptor file.
-fn savings() -> String {
+pub(super) fn savings() -> String {
     faraday_testkit::savings_on(faraday_bip::keys::Network::Mainnet)
 }
 
@@ -82,7 +82,7 @@ fn coldcard(descriptor: &str) -> String {
 }
 
 /// A wallet of one key: the first key of the descriptor alone.
-fn one_key(descriptor: &str) -> String {
+pub(super) fn one_key(descriptor: &str) -> String {
     let (fp, path, xpub) = keys(descriptor).remove(0);
     format!("wpkh([{fp}/{path}]{xpub}/<0;1>/*)")
 }

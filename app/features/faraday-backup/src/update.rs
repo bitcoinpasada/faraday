@@ -127,6 +127,7 @@ impl StepFlow for BackUp {
     const JOBS: &'static [faraday_kernel::JobKind] = &[
         faraday_kernel::JobKind("session.kef_open"),
         faraday_kernel::JobKind("session.kef_seal"),
+        crate::files::MAKE,
     ];
 
     fn steps(&self) -> Steps<Step> {
@@ -243,6 +244,13 @@ impl StepFlow for BackUp {
                 if let Some(Item::Sticks) = item {
                     return self.lock_and_write(cx);
                 }
+                // Make it and Make them are the sheets' and the public files' Continue (and
+                // Enter) until the item is done.
+                if let Some(it @ (Item::Sheets | Item::PublicFiles)) = item
+                    && !self.rows().get(n).is_some_and(|r| r.done)
+                {
+                    return self.make_files(it, cx);
+                }
                 // Save into is a vault item's Continue (and Enter) until it is done.
                 if let Some(Item::Vault(v)) = item
                     && !self.rows().get(n).is_some_and(|r| r.done)
@@ -286,6 +294,16 @@ impl StepFlow for BackUp {
                 Some(item) if self.copy_onward(item) => Onward::Ready,
                 // Lock and write waits for every other item.
                 Some(Item::Sticks) => Onward::of(self.lock_refusal()),
+                // Make it waits for the files being made.
+                Some(item @ (Item::Sheets | Item::PublicFiles))
+                    if !self.rows().get(n).is_some_and(|r| r.done) =>
+                {
+                    if crate::files::making(view) {
+                        Onward::Hidden
+                    } else {
+                        Onward::of(self.files_refusal(item, view))
+                    }
+                }
                 // Save into waits for a vault to be open, and for the answer to the last.
                 Some(Item::Vault(_)) if !self.rows().get(n).is_some_and(|r| r.done) => {
                     if self.vault_saving() {
@@ -400,11 +418,14 @@ impl StepFlow for BackUp {
                     self.end();
                     FlowFx::<BackUp>::none().out(Out::Leave(Ending::Left))
                 }
+                // The sheets' and the public files' items are done by what is in the Outbox.
+                session::Changed::FileCame(_) | session::Changed::FileGone(_) => {
+                    self.files_reread(cx);
+                    FlowFx::<BackUp>::none()
+                }
                 session::Changed::Held(_)
                 | session::Changed::WalletCame(_)
                 | session::Changed::WalletGone(_)
-                | session::Changed::FileCame(_)
-                | session::Changed::FileGone(_)
                 | session::Changed::Network(_) => FlowFx::<BackUp>::none(),
             },
             // A vault opened since Begin may keep the plan for the other key order.
@@ -461,6 +482,7 @@ impl StepFlow for BackUp {
             // An answer (the split's result) is never refused (03 section 2.2): `parts_made`
             // drops one that no longer applies and says so.
             Own::PartsMade { .. }
+            | Own::FilesListed { .. }
             | Own::StringsMade { .. }
             | Own::OpenString(_)
             | Own::StringKey(_)
@@ -645,6 +667,14 @@ impl BackUp {
             | Own::PartChecked { .. }
                 if !self.begun() =>
             {
+                FlowFx::<BackUp>::none()
+            }
+            Own::FilesListed {
+                wallet,
+                item,
+                names,
+            } => {
+                self.files_listed(wallet, item, names, cx);
                 FlowFx::<BackUp>::none()
             }
             Own::Shown => {
@@ -973,7 +1003,7 @@ impl BackUp {
 
     /// Why the row of `item` does not open: it is not on the checklist, or an item before it is
     /// not done.
-    fn open_refusal(&self, item: Item) -> Option<Refusal> {
+    pub(crate) fn open_refusal(&self, item: Item) -> Option<Refusal> {
         let Some(n) = self.index_of(item) else {
             return Some(Refusal::NotListed);
         };

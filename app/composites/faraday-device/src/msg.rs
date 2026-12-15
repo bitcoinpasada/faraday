@@ -71,6 +71,9 @@ pub enum Msg {
     Session(SessionPress),
     /// The last stick went out (the Files area's `Pulled`): the Lock sheet it raised goes.
     StickPulled,
+    /// Check this setup, on a wallet file of Files: Check a multisig setup begins and takes the
+    /// file as its setup.
+    CheckSetup(faraday_kernel::FileId),
     /// New key pressed, from any page: it opens, or waits under the Pull sheet while a stick is
     /// in.
     NewKey,
@@ -348,8 +351,9 @@ pub enum Out {
     /// (`Page::returns_after_visit`) and opens Files.
     Visit,
     /// The last stick went: the parent goes back to the flow page kept at the visit, if Files is
-    /// still shown (FLOWS, "Pulling the stick").
-    Pulled,
+    /// still shown (FLOWS, "Pulling the stick"); with none kept it asks for the Unlock of the
+    /// vault file sealed for the visit, which this names with the name Files shows it under.
+    Pulled(Option<(faraday_kernel::FileId, Text)>),
     /// A lock, an end, a broadcast.
     Top(Top),
 }

@@ -655,6 +655,7 @@ fn an_address_of_a_loaded_wallet_is_found_with_its_chain_and_index() {
         source: WalletSource::Made,
         checked: true,
         network: Network::Testnet,
+        ticks: Vec::new(),
     };
     let loaded = [view(0, "spending")];
     let change_3 = policy("spending")
