@@ -284,7 +284,7 @@ mod tests {
         }
     }
 
-    /// Invariant: a press is painted in the pass it arrives in, before the loop waits; while the frame says something moves the loop paints a frame after every wait on the window, and it waits on nothing else; each frame reaches the window with a render time.
+    /// Invariant: in the Starter's loop a press is painted in the pass it arrives in, before the loop waits; while the frame says something moves the loop paints a frame after every wait on the window, and it waits on nothing else; each frame reaches the window with a render time.
     /// Regression: the loop slept 50 ms itself whenever a pass drew nothing, so a crossfade got a frame every 50 ms, and the window was handed no render time (`--timings` said 0.0 ms).
     /// Owner: root
     #[test]
@@ -434,7 +434,7 @@ mod tests {
         assert!(after.len() >= 120, "it waited each tick: {}", after.len());
     }
 
-    /// Invariant: the Start the window adapter builds takes the runtime out of Starting to a first frame, as the loop in `run` drives it.
+    /// Invariant: the Start the window adapter builds for the Starter takes the runtime out of Starting to its first frame, as the loop in `run` drives it.
     /// Regression: no adapter sent a Start, so the window opened and nothing was ever drawn.
     /// Owner: root
     #[test]

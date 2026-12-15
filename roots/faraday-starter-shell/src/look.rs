@@ -57,7 +57,7 @@ mod tests {
         assert!(icon.rgba.chunks(4).any(|p| p[3] != 0));
     }
 
-    /// Invariant: A picture that is not an RGBA PNG gives a window without an icon and with its title.
+    /// Invariant: A picture that is not an RGBA PNG gives the Starter's window no icon and still its title.
     /// Regression: A bad picture panics the start or blocks the title.
     /// Owner: root
     #[test]

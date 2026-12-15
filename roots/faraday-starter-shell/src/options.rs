@@ -143,7 +143,7 @@ mod tests {
         assert!(!o.product.uninstall && o.product.image.is_none());
     }
 
-    /// Invariant: Each flag of the command line reaches the option it names.
+    /// Invariant: Each flag of the Starter's command line, `--uninstall` and `--sticks` among them, reaches the option it names.
     /// Regression: A flag is read into the wrong field or dropped, so the Windows uninstall entry opens Home instead of Uninstall.
     /// Owner: root
     #[test]
