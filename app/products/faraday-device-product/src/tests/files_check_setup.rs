@@ -46,7 +46,7 @@ fn a_setup_file_in_files_is_checked_from_its_menu() {
         let sum = wallet.rsplit_once('#').map(|(_, c)| c).expect("a checksum");
         let holds = String::from(Text::fill(EN.mscheck_checksum_holds, &[sum]).as_str());
         assert!(
-            run.texts().iter().any(|t| *t == holds),
+            run.texts().contains(&holds),
             "{size:?}: the Result reads the file's checksum as given: {:?}",
             run.texts()
         );
