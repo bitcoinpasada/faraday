@@ -114,6 +114,8 @@ pub(crate) fn writing(held: Vec<(Text, Bytes)>) -> Writing {
         held,
         label: t("A"),
         serial: None,
+        queue: Vec::new(),
+        taken: None,
         under: Underway,
     }
 }

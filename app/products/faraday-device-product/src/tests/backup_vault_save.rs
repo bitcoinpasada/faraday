@@ -16,7 +16,7 @@ use faraday_vault_contents::Press as Contents;
 
 use super::{
     ORDINARY, Run, back_up, back_up_continue, back_ups_plan_at, create_flow, has, key_typed_on,
-    making_a_wallet_on, open_the_vault, shows, with_the_vault,
+    make_a_backup_plan, making_a_wallet_on, open_the_vault, shows, with_the_vault,
 };
 use crate::{AppPress, Press};
 
@@ -60,6 +60,7 @@ pub(super) fn at_the_plan_from(mut run: Run) -> Run {
         run.touch(&forward);
         run.rest();
     }
+    make_a_backup_plan(&mut run);
     assert!(
         has(&run, &back_up(FlowPress::ChoicesOpen)),
         "Back up's plan"

@@ -129,6 +129,14 @@ macro_rules! words_screens_backup {
     backup_back_to_wallet: "Back to the wallet",
     /// Text in `backup_body`.
     backup_done: "Done",
+    /// Write to sticks' row of a stick: its vaults, its place.
+    backup_sticks_row_vaults: "{} ({})",
+    /// Write to sticks' row of a stick of files: how many files.
+    backup_sticks_row_files: "{} · {} files",
+    /// Write to sticks' row of a stick of files with one file.
+    backup_sticks_row_file: "{} · 1 file",
+    /// Lock and write refused: the open vaults keep different copies of the wallet's plan.
+    backup_plans_differ: "The open vaults keep different copies of this plan. Change the plan and make the checklist again to save one copy into each",
     // ----- the quick paper backup (faraday-core/src/screens/backup/quick.rs) -----
     /// Title of the quick paper backup's first screen.
     quick_write_title: "Make a copy",
@@ -151,6 +159,9 @@ macro_rules! words_screens_backup {
     /// Button beside Show the seed on the quick paper backup, and the
     /// title of the sheet it opens.
     quick_template: "Blank template",
+    /// Refused on the quick paper backup's first screen: I wrote them down
+    /// before the seed was shown.
+    quick_show_first: "Show the seed first, then write it down",
     // ----- plan(faraday-core/src/screens/backup.rs) -----
     /// Line in `plan_body`.
     plan_a_key_made_here: "A key made here signs only once this backup is done.",
