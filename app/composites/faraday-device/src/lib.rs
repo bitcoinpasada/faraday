@@ -22,6 +22,7 @@ mod recording;
 mod seen;
 mod sheet;
 mod state;
+mod step;
 #[cfg(test)]
 mod tests;
 mod update;

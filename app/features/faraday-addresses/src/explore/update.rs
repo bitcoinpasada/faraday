@@ -355,7 +355,7 @@ pub(crate) fn clipboard(
         Err(_) => "",
     };
     let secret = pasted_secret(cx.compute, text);
-    let text = faraday_codec::bip21::parse(text).map_or(text, |u| u.address);
+    let text = faraday_intake::address::searched(text);
     if text.is_empty() {
         e.set_note(Some(Why::PastedNothing));
     } else if let Some(secret) = secret {

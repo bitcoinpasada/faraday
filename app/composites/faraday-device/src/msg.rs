@@ -45,8 +45,12 @@ pub enum Msg {
     Files(faraday_files_area::Msg),
     /// The Secret out sheet's: a secret offered, a press on its sheet, an answer to its save.
     Secrets(faraday_secrets::Msg),
-    /// The page that offered a secret was left: the sheet closes and its state is wiped.
+    /// The page that offered a secret was left: the sheet goes off the screen and what it holds
+    /// is kept until the page is shown again or a lock (A13).
     SecretsLeft,
+    /// The page that offered the secret kept off the screen is shown again: its sheet is up again
+    /// as it was.
+    SecretsBack,
     /// The Krux tool was left: the keys area is told, and the wallets area, whose seed sheet a
     /// Krux code opens over the tool, hides it; a note carried on is kept until a lock (A13).
     KruxLeft,
@@ -162,10 +166,17 @@ impl Msg {
         }
     }
 
-    /// A page of the device was left: the Secret out sheet over it closes.
+    /// A page of the device was left: the Secret out sheet over it goes off the screen, its
+    /// secret kept until a lock (A13).
     #[must_use]
     pub fn secrets_left() -> Msg {
         Msg::SecretsLeft
+    }
+
+    /// The page that offered the secret kept off the screen is shown again: its sheet is up again.
+    #[must_use]
+    pub fn secrets_back() -> Msg {
+        Msg::SecretsBack
     }
 
     /// A secret offered to the Secret out sheet.
