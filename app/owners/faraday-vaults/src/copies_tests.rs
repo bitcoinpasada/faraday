@@ -141,8 +141,15 @@ fn the_hashes_seen_of_a_vault_are_still_known_after_a_lock() {
     // session saw, which the lock carried, so it is asked about and opened.
     let mut opened = opened_of("a.kdbx", 7, 1);
     opened.sha = Some([3; 32]);
-    let _ = seen(Vaults::update(&mut later, Msg::Opened(Box::new(opened)), &cx));
-    assert!(later.open.held.is_some(), "the older copy is held at Open this copy?");
+    let _ = seen(Vaults::update(
+        &mut later,
+        Msg::Opened(Box::new(opened)),
+        &cx,
+    ));
+    assert!(
+        later.open.held.is_some(),
+        "the older copy is held at Open this copy?"
+    );
     let _ = seen(Vaults::update(&mut later, Msg::OlderAnswered(true), &cx));
     assert!(later.open.held.is_none() && !later.open.each().is_empty());
     assert!(later.made_or_unlocked(&digest));
