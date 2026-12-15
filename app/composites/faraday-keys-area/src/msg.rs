@@ -109,6 +109,15 @@ impl Msg {
         }
     }
 
+    /// New key opened on its own (Tools, Home): a flow begun for a wallet's codex32 slot begins
+    /// again with every way of making a key; any other is kept as it was left.
+    #[must_use]
+    pub fn new_key_alone() -> Msg {
+        Msg::KeyGen(faraday_kernel::FlowMsg::Own(
+            faraday_keygen::Own::Codex32Slot(false),
+        ))
+    }
+
     /// Back on the worksheet: one card back.
     #[must_use]
     pub fn sheet_back() -> Msg {

@@ -313,14 +313,16 @@ macro_rules! words_codex32 {
     codex32_tab_checksum: "Checksum · {}",
     /// A review tab: a derived share. `{}`: its index.
     codex32_tab_share: "Share {}",
-    /// A rolled character in the dice review. `{}`: the box, the rows, the bits, the character.
-    codex32_box_rolled: "Box {} · {} · {} → {}",
-    /// A typed character in the dice review. `{}`: the box, the character.
-    codex32_box_typed: "Box {} · typed · {}",
+    /// A character's label in the dice review. `{}`: the box.
+    codex32_box: "Box {}",
+    /// A rolled character in the dice review. `{}`: the rows, the bits, the character.
+    codex32_box_rolled: "{} · {} → {}",
+    /// A typed character in the dice review. `{}`: the character.
+    codex32_box_typed: "typed · {}",
     /// A die's two values while the sheets are masked.
     codex32_die_masked: "• then •",
-    /// A character in the dice review while the sheets are masked. `{}`: the box, the mask.
-    codex32_box_masked: "Box {} · {}",
+    /// A character's rows in the dice review while the sheets are masked.
+    codex32_box_masked: "• • • • •",
     /// The Strings card's toggle: the string.
     codex32_string: "String",
     /// The Strings card's toggle: the Codex32QR code.

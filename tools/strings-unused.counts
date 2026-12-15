@@ -5,7 +5,7 @@ address_check 1
 backups 2
 bip85 15
 boot_import 2
-codex32 116
+codex32 113
 common 241
 compact 66
 compare 0

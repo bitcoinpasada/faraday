@@ -7,6 +7,7 @@
 use faraday_codex_shares::Press as S;
 use faraday_create::{NewKind, Press as C};
 use faraday_port::event::{Input, Key};
+use faraday_strings::EN;
 
 use super::{KeysPress, PublishedPress, Run, caution_up, create_press, has, published};
 use crate::{AppPress, Press};
@@ -25,6 +26,15 @@ const SHARES: [&str; 3] = [
 pub(super) fn sheet(p: S) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Keys(
         KeysPress::CodexShares(p),
+    )))
+}
+
+/// A choice on New key's Start card.
+fn start(choice: faraday_keygen::Start) -> Press {
+    Press::App(AppPress::Device(faraday_device::Press::Keys(
+        KeysPress::KeyGen(faraday_present::FlowPress::Own(
+            faraday_keygen::Press::Start(choice.index()),
+        )),
     )))
 }
 
@@ -194,8 +204,8 @@ fn the_codex32_cards_make_the_wallets_key_from_rolls_on_the_pad() {
     }
 }
 
-/// Invariant: Back on the codex32 cards opened from Make a new wallet goes a card back, and from the first card lands on the Keys card with New key offered again; Cancel part way lands there too, and New key then opens the cards fresh on their first card. At a wide window and on the Pi's panel.
-/// Regression: Cancel leaves the person on a bare New key page, or Back from the first card leaves the worksheet up over the wallet's page, so the slot cannot be filled.
+/// Invariant: Back on the codex32 cards opened from Make a new wallet goes a card back, and from the first card to New key's Start, answered Make codex32 shares and offering nothing else, whose press opens the cards again and whose Back lands on the Keys card with New key offered again; Cancel part way lands there too, and New key then opens the cards fresh on their first card. At a wide window and on the Pi's panel.
+/// Regression: Cancel leaves the person on a bare New key page, or Back from the first card leaves the worksheet up over the wallet's page, so the slot cannot be filled; or Back from the first card skips New key's Start, which `main` showed answered by the Backup card.
 /// Owner: app
 #[test]
 fn back_and_cancel_on_the_codex32_cards_return_to_the_keys_card() {
@@ -213,6 +223,21 @@ fn back_and_cancel_on_the_codex32_cards_return_to_the_keys_card() {
         run.input(Input::Back);
         run.rest();
         assert!(!has(&run, &sheet(S::Next)), "the cards are down");
+        // New key's Start: Make codex32 shares, the Backup card's form, and no other way.
+        let codex32 = start(faraday_keygen::Start::Make(faraday_forms::Form::Codex32));
+        let words = start(faraday_keygen::Start::Make(faraday_forms::Form::Words));
+        run.scroll_to(&codex32);
+        assert!(has(&run, &codex32), "New key's Start at {size:?}");
+        assert!(
+            !has(&run, &words),
+            "Start offers the Backup card's form only"
+        );
+        tap(&mut run, &codex32);
+        assert!(has(&run, &sheet(S::Next)), "the cards are up again");
+        run.input(Input::Back);
+        run.rest();
+        run.input(Input::Back);
+        run.rest();
         assert!(offers_new_key(&mut run), "on the Keys card again");
 
         // Part way: the identifier typed and the way chosen.
@@ -293,6 +318,36 @@ fn shares_made_by_hand_are_typed_for_the_slot_and_make_the_wallet() {
             run.texts()
         );
     }
+}
+
+/// Invariant: A string typed into Add a key's codex32 form carries its set's identifier: the codex32 cards opened again from Make a new wallet refuse that identifier, saying Add a key's strings use it, and keep the Identifier card open.
+/// Regression: Make codex32 shares took an identifier another set on the device already carried (`main`'s d3498f6d9), here the strings typed into Add a key.
+/// Owner: app
+#[test]
+fn an_identifier_typed_in_add_a_key_is_refused_on_the_cards() {
+    let size = SIZES[0];
+    let mut run = on_the_way(size, "hand", 2);
+    let part = Press::App(AppPress::Device(faraday_device::Press::Keys(
+        KeysPress::AddKey(faraday_add_key::Press::Part),
+    )));
+    typing(&mut run, HAND_MADE[0]);
+    tap(&mut run, &part);
+    run.input(Input::Back);
+    run.rest();
+    assert!(offers_new_key(&mut run), "on the Keys card again");
+    tap(&mut run, &new_key());
+    tap(&mut run, &sheet(S::Next));
+    typing(&mut run, "hand");
+    tap(&mut run, &sheet(S::Next));
+    assert!(
+        shows(&run, EN.codex32_used_in_add_a_key),
+        "the identifier is refused: {:?}",
+        run.texts()
+    );
+    assert!(
+        !has(&run, &sheet(S::Way(2))),
+        "the Identifier card stays open"
+    );
 }
 
 /// Invariant: A lock part way through the codex32 cards opened from Make a new wallet, characters of a share typed on the Enter card, carries none of them: the stick's Lock sheet locks, no file the lock keeps holds the typed characters, the next process starts on Home, and Make a new wallet's New key there opens the cards fresh on their first card. On the Pi's panel.

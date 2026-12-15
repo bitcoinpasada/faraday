@@ -58,22 +58,29 @@ impl Feature for Keys {
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             // The bar's way back is New key's flow's: over the codex32 worksheet it goes a card
-            // back, and from the worksheet's first card it leaves New key's page.
+            // back, and from the worksheet's first card back to New key's Start, whose card the
+            // worksheet's are the next of (`main`'s New key).
             Msg::KeyGen(faraday_kernel::FlowMsg::Back)
                 if built::CODEX_SHARES && state.codex_shares.card_before().is_some() =>
             {
                 Self::update(state, Msg::sheet_back(), cx)
             }
-            // From the worksheet's first card Back leaves New key's page: the person's discard of
-            // the worksheet (A13), which a page left otherwise keeps.
+            // From the worksheet's first card Back is the person's discard of the worksheet
+            // (A13), which a page left otherwise keeps; New key's Start shows again.
             Msg::KeyGen(faraday_kernel::FlowMsg::Back)
                 if built::CODEX_SHARES && state.codex_shares.open() =>
             {
-                state.codex_shares.discard();
-                Self::update(state, Msg::KeyGen(faraday_kernel::FlowMsg::Back), cx)
+                Self::update(state, Msg::SheetDiscard, cx)
             }
             Msg::KeyGen(m) => when(built::KEYGEN, || {
-                route::<KeyGen>(&mut state.keygen, m, cx).lift(Msg::KeyGen, keygen_out)
+                // Opened for a wallet's codex32 slot, its Make codex32 shares begins the worksheet
+                // for the slot again.
+                let out = if state.keygen.inner().codex32_slot() {
+                    keygen_slot_out
+                } else {
+                    keygen_out
+                };
+                route::<KeyGen>(&mut state.keygen, m, cx).lift(Msg::KeyGen, out)
             }),
             Msg::Randomness(m) => when(built::RANDOMNESS, || {
                 route::<Randomness>(&mut state.randomness, m, cx)
@@ -106,7 +113,7 @@ impl Feature for Keys {
                     .lift(Msg::SecureBoot, secure_boot_out)
             }),
             Msg::OpenCodex32 => when(built::CODEX_SHARES, || {
-                let begin = codex_begin(cx);
+                let begin = codex_begin(state, cx);
                 route::<CodexShares>(
                     &mut state.codex_shares,
                     faraday_codex_shares::Msg::Begin(begin),
@@ -115,10 +122,16 @@ impl Feature for Keys {
                 .lift(Msg::CodexShares, codex_shares_out)
             }),
             Msg::Codex32ForWallet => when(built::CODEX_SHARES, || {
+                // New key under the cards is opened for the slot: its Start answered Make codex32
+                // shares, the one way the Backup card leaves (`main`'s New key, F240).
+                let slot = when(built::KEYGEN, || {
+                    let own = FlowMsg::Own(faraday_keygen::Own::Codex32Slot(true));
+                    route::<KeyGen>(&mut state.keygen, own, cx).lift(Msg::KeyGen, keygen_slot_out)
+                });
                 let begin = faraday_codex_shares::Begin {
                     shares_only: true,
                     for_wallet: true,
-                    ..codex_begin(cx)
+                    ..codex_begin(state, cx)
                 };
                 route::<CodexShares>(
                     &mut state.codex_shares,
@@ -126,6 +139,7 @@ impl Feature for Keys {
                     cx,
                 )
                 .lift(Msg::CodexShares, codex_shares_out)
+                .and(slot)
                 .out(Out::Open(Page::KeyGen))
             }),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
@@ -572,6 +586,15 @@ pub(crate) fn keygen_out(out: faraday_keygen::Out) -> Route<Msg, Out> {
     }
 }
 
+/// What New key opened for a wallet's codex32 slot asks: its Make codex32 shares begins the
+/// worksheet for the slot; the rest as New key on its own.
+fn keygen_slot_out(out: faraday_keygen::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_keygen::Out::Codex32 => Route::To(Msg::Codex32ForWallet),
+        other => keygen_out(other),
+    }
+}
+
 /// What randomness asks of the composite: the camera is recorded and goes up, and leaving ends
 /// the page. The
 /// dice entry's words are Create a vault's, which this composite does not hold: nothing here
@@ -587,11 +610,21 @@ fn randomness_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
 }
 
 /// What the worksheet is told as it begins: the identifiers the sets of the keys held carry, each
-/// with its key. The strings typed into Add a key's form, the plan in hand and the open vaults'
-/// records are not read here (the worksheet is not told of them).
-fn codex_begin(cx: &Ctx<'_>) -> faraday_codex_shares::Begin {
+/// with its key, and that of the strings typed into Add a key's codex32 form. The plan in hand and
+/// the open vaults' records are not read here (the worksheet is not told of them).
+fn codex_begin(state: &State, cx: &Ctx<'_>) -> faraday_codex_shares::Begin {
     let keys = cx.view.session.keys();
     let mut taken = Vec::new();
+    // The strings typed into Add a key's codex32 form are a set of their own (`main`'s fix of the
+    // identifier taken).
+    if built::ADD_KEY
+        && let Some(id) = state.add_key.parts().codex32_identifier()
+    {
+        taken.push(faraday_codex_shares::Taken {
+            id: id.map(|b| b.to_ascii_lowercase()),
+            place: faraday_codex_shares::Place::AddAKey,
+        });
+    }
     for i in 0..keys.len() {
         let Some(info) = keys.info(i) else { continue };
         if let Some(set) = &info.codex32 {

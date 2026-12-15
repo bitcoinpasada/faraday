@@ -442,9 +442,10 @@ impl StepFlow for KeyGen {
         true
     }
 
-    /// Another begins New key afresh: the pane starts at the top.
+    /// Another, or New key opened for a codex32 slot, begins New key afresh: the pane starts at
+    /// the top.
     fn begins(m: &Own) -> bool {
-        matches!(m, Own::Press(Press::Another))
+        matches!(m, Own::Press(Press::Another) | Own::Codex32Slot(true))
     }
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<KeyGen> {
@@ -503,6 +504,16 @@ impl StepFlow for KeyGen {
                 FlowFx::<KeyGen>::none()
             }
             Own::Held => FlowFx::<KeyGen>::none(),
+            Own::Codex32Slot(on) => {
+                // The flow begins again for the slot (or for itself), as `main`'s New key opened
+                // for a slot ended the flow open first; a key awaited stays.
+                if on || self.codex32_slot {
+                    self.discard();
+                }
+                self.codex32_slot = on;
+                self.start = on.then_some(Start::Make(faraday_forms::Form::Codex32));
+                FlowFx::<KeyGen>::none()
+            }
             // The words open only on Key and Words, made:
             // an answer on another step opens nothing.
             Own::Reveal(a) => {
@@ -568,6 +579,7 @@ impl StepFlow for KeyGen {
             | Own::Key(_)
             | Own::Added(_)
             | Own::Held
+            | Own::Codex32Slot(_)
             | Own::Reveal(_) => None,
         }
     }

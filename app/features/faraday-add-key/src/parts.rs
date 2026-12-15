@@ -48,6 +48,15 @@ impl Default for Parts {
     }
 }
 
+impl Parts {
+    /// The identifier of the codex32 strings typed in, none before the first (`docs/CODEX32.md`
+    /// §6.4.5: a set made here never takes it).
+    #[must_use]
+    pub fn codex32_identifier(&self) -> Option<[u8; 4]> {
+        self.codex32.first().map(Codex32::identifier)
+    }
+}
+
 /// What one codex32 string more did to the strings in.
 pub(crate) enum Added {
     /// It went in.

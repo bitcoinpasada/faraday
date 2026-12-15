@@ -1,6 +1,6 @@
 //! Make a new wallet's single key backed up as codex32 shares in Faraday Demo, pressed as drawn:
-//! New key on the Keys card opens the codex32 cards for the slot, and Back and Cancel there come
-//! back to the Keys card, as on the device.
+//! New key on the Keys card opens the codex32 cards for the slot, Back there goes by New key's
+//! Start back to the Keys card and Cancel comes back to it, as on the device.
 
 use faraday_port::event::{Input, Key};
 use faraday_present::FlowPress;
@@ -34,6 +34,18 @@ fn codex(is: impl Fn(&faraday_codex_shares::Press) -> bool) -> impl Fn(&Press) -
 
 fn next(p: &Press) -> bool {
     codex(|c| *c == faraday_codex_shares::Press::Next)(p)
+}
+
+/// A choice on New key's Start card, by its press number.
+fn start(index: u8) -> impl Fn(&Press) -> bool {
+    move |p| {
+        matches!(
+            p,
+            Press::App(faraday_online::Press::Device(faraday_device::Press::Keys(
+                faraday_keys_area::Press::KeyGen(FlowPress::Own(faraday_keygen::Press::Start(i)))
+            ))) if *i == index
+        )
+    }
 }
 
 fn new_key(p: &Press) -> bool {
@@ -83,8 +95,8 @@ fn on_keys() -> Run {
     run
 }
 
-/// Invariant: In Faraday Demo, New key on Make a new wallet's single key backed up as codex32 shares opens the codex32 cards; Back goes a card back and from the first card lands on the Keys card, and Cancel part way lands there too, New key then opening the cards fresh.
-/// Regression: The Demo's way back (every Leave turned to Back) left the cards over the wallet's page, or New key on a codex32 backup was refused, so no codex32 card could be reached in the Demo.
+/// Invariant: In Faraday Demo, New key on Make a new wallet's single key backed up as codex32 shares opens the codex32 cards; Back goes a card back, from the first card to New key's Start offering Make codex32 shares alone, and from there lands on the Keys card; Cancel part way lands there too, New key then opening the cards fresh.
+/// Regression: The Demo's way back (every Leave turned to Back) left the cards over the wallet's page, or New key on a codex32 backup was refused, so no codex32 card could be reached in the Demo; or Back from the first card skipped New key's Start, which `main` showed answered by the Backup card.
 /// Owner: app
 #[test]
 fn the_codex32_cards_open_from_make_a_new_wallet_and_come_back_to_keys() {
@@ -100,6 +112,15 @@ fn the_codex32_cards_open_from_make_a_new_wallet_and_come_back_to_keys() {
     run.input(Input::Back);
     settle(&mut run);
     assert!(!run.draws_where(&next), "the cards are down");
+    let codex32 = faraday_keygen::Start::Make(faraday_forms::Form::Codex32).index();
+    let words = faraday_keygen::Start::Make(faraday_forms::Form::Words).index();
+    assert!(run.draws_where(&start(codex32)), "New key's Start");
+    assert!(
+        !run.draws_where(&start(words)),
+        "the Backup card's form only"
+    );
+    run.input(Input::Back);
+    settle(&mut run);
     assert!(offers_new_key(&mut run), "on the Keys card again");
 
     let mut run = on_keys();
