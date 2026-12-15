@@ -304,7 +304,8 @@ own row, in the order the person chooses, and unlocks nothing by itself
 
 - each existing vault found: **Open {vault}**, then its passphrase and
   **Unlock {vault}**, with Unlock's memory check; a vault kept at several
-  places is unlocked once;
+  places is unlocked once; one vault unlocks at a time, and while it
+  does the other rows' presses are dimmed;
 - each new vault: **Create {vault}**, Make a new vault (decision 21's
   Size, Name and passphrase), its own passphrase, once per vault of the
   plan. Where only Create applies (no vault found on the sticks, none
@@ -474,7 +475,9 @@ inserted before step 2.
 - **Coming back with a vault open again** (the person unlocked after
   leaving step 6): the flow comes back on **Lock**; written sticks stay
   written.
-- **After a lock**, a process with a flow not left opens on its step.
+- **After a lock**, a process with a flow not left opens on its step. A
+  GPG key's or Secure Boot keys' flow brought back so has Tools behind
+  it, not the Home the restart starts on, so its Back leaves to Tools.
   While a flow waits for a stick there is no idle power-off; a flow left
   is listed with what is waiting.
 
@@ -1198,7 +1201,12 @@ filled, sealed and written (§10.2), in a round of the flow
   Electrum seed's copy stays its words on paper (`docs/KEY-FORMS.md`
   §8.4). **Open:** on next nothing after the lock reads the kept shape
   yet but the check that its answers read for it; a change of the plan
-  there is not taken from the board.
+  there is not taken from the board. **Copy the key** is built for a
+  GPG key's and Secure Boot keys' round: their record is copied from an
+  open vault the key was made in into the round's vaults, every one or
+  none (`vaults::PutEvery` with `EveryKey::From`); a wallet's round
+  (its seeds' parts, "{seed} is kept only on paper", **Add the key from
+  its copy**, **Type share D**) is not.
 
 A vault already on a stick and not set up before the keys is never
 brought in here (§4.8, §17.21 item 5).

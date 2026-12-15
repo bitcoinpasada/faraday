@@ -162,8 +162,17 @@ pub(super) fn after_the_lock(run: &Run) -> Run {
 
 /// A process on the small panel started from `carry`, the ink record on.
 pub(super) fn started_from(carry: Carry) -> Run {
+    started_given(carry, None)
+}
+
+/// [`started_from`], the session's randomness given from the start where `random` is some, as a
+/// device that has gathered it.
+pub(super) fn started_given(carry: Carry, random: Option<[u8; 32]>) -> Run {
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(480, 640, 286);
+    if let Some(random) = random {
+        fixtures.randomness(random);
+    }
     fixtures.carrying(carry);
     let mut next = Run {
         runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
@@ -442,4 +451,52 @@ fn lock_and_write_locks_and_comes_back_on_write() {
         "on Write: {:?}",
         next.texts()
     );
+}
+
+/// Back pressed until the flow is left.
+fn leave_by_back(run: &mut Run) {
+    for _ in 0..8 {
+        if run.page() != backup_flow_page() {
+            return;
+        }
+        run.input(Input::Back);
+        run.rest();
+    }
+}
+
+/// Whether Tools' tiles are drawn: the page shown is Tools.
+fn on_tools(run: &Run) -> bool {
+    run.draws_where(|p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Tools(
+                faraday_tools_area::Press::Catalog(_)
+            )))
+        )
+    })
+}
+
+/// Invariant: Back from a Secure Boot keys or GPG key flow brought back by a lock, with nothing before it in the new process, leaves for Tools, where these flows begin.
+/// Regression: After the lock that writes its sticks, Back from the flow read Home and led there, not to Tools (main aedbdbd62).
+/// Owner: app
+#[test]
+fn back_from_a_flow_brought_back_by_a_lock_lands_on_tools() {
+    let mut run = super::key_typed_on(Run::start(), super::ORDINARY);
+    run.watch_text();
+    press_the_tile(&mut run);
+    forward(&mut run);
+    lock_now(&mut run);
+    let mut next = after_the_lock(&run);
+    assert_eq!(next.page(), backup_flow_page(), "the flow opens");
+    leave_by_back(&mut next);
+    assert!(on_tools(&next), "Secure Boot keys: {:?}", next.texts());
+
+    let mut run = started_from(Carry {
+        inbox: Vec::new(),
+        outbox: Vec::new(),
+        kept: vec![faraday_backup_flow::test_support::kept_gpg_at_vaults(2)],
+    });
+    assert_eq!(run.page(), backup_flow_page(), "the kept flow opens");
+    leave_by_back(&mut run);
+    assert!(on_tools(&run), "GPG key: {:?}", run.texts());
 }
