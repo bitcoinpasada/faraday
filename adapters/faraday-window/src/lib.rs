@@ -287,9 +287,9 @@ impl Adapters for Window {
                     .map_or(0, |d| d.as_secs()),
             };
             // The cameras there are, right after the Start, so that Scan is offered before any
-            // scan opened the camera. Not on Windows, where Media Foundation's list is not
-            // ported yet and asking it would end the run at its start.
-            if !self.no_camera && cfg!(not(target_os = "windows")) {
+            // scan opened the camera: V4L2's nodes on Linux, Media Foundation's devices on
+            // Windows.
+            if !self.no_camera {
                 self.shell.queue.push_back(Lens::listed());
             }
             return Some(Event::Start(start::start(
