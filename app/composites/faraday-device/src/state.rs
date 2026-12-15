@@ -257,6 +257,12 @@ impl State {
         self.wallets.sweep_open()
     }
 
+    /// Whether the Sweep sheet is kept off the screen: the page it was up over was left (A13).
+    #[must_use]
+    pub fn sweep_away(&self) -> bool {
+        self.wallets.sweep_away()
+    }
+
     /// The power feature's state.
     #[must_use]
     pub fn power(&self) -> &faraday_power::State {

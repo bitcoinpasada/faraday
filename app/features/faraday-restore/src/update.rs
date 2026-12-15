@@ -6,12 +6,13 @@ use faraday_kernel::{
 use faraday_text::Text;
 use faraday_ways_in::Opening;
 
-use crate::config::Unread;
+use crate::config::{Export, Unread};
 use crate::follow::{Kept, Read};
 use crate::kind::MAX_KEYS;
 use crate::msg::{Count, Then};
 use crate::state::{Cosigner, Described, MOST_ACCOUNT, Mark, Typing};
-use crate::{Kind, NotRead, Out, Own, Restore, Slot};
+use crate::{Kind, NotAdded, NotRead, Out, Own, Restore, Slot};
+use faraday_present::account::Account;
 
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -290,6 +291,37 @@ impl Restore {
     /// wallet fills Kind, Quorum and a slot for each of its keys, and Seeds opens. What is no
     /// description is refused with its reason, and what was in hand stays.
     pub(crate) fn scanned(&mut self, text: &str, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        self.read_text(text, None, cx)
+    }
+
+    /// Costs what [`Restore::scanned`] costs, and for a Coldcard export a read of both its
+    /// accounts. A text read for a description, `name` the file it came in: with no piece of a
+    /// wallet in hand a Coldcard export is the wallet it holds, and one of a single-sig and a
+    /// silent payments account waits for the account sheet (nothing is read until the person
+    /// chooses); any other text is read as a scan's.
+    pub(crate) fn read_text(
+        &mut self,
+        text: &str,
+        name: Option<faraday_text::Text>,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<Restore> {
+        let descriptor;
+        let text = if self.pieces.format().is_none() {
+            match crate::config::export(cx.compute, name.as_ref(), text) {
+                Err(why) => return FlowFx::<Restore>::none().note(NotRead::from(why)),
+                Ok(Some(Export::Ask(ask))) => {
+                    self.account_ask = Some(*ask);
+                    return FlowFx::<Restore>::none();
+                }
+                Ok(Some(Export::Wallet(d))) => {
+                    descriptor = d;
+                    descriptor.as_str()
+                }
+                Ok(None) => text,
+            }
+        } else {
+            text
+        };
         match self.read_description(text, cx) {
             Ok(Read::Taken) => FlowFx::<Restore>::none(),
             Ok(Read::Elsewhere(net, kept)) => self.follow(net, kept),
@@ -552,6 +584,55 @@ impl Restore {
         }))
     }
 
+    /// The account sheet's choice. The single-sig account is read as the description its wallet
+    /// writes, as any file's description is; the silent payments wallet, which Restore does not
+    /// make (it holds no seed to restore from), is added as any wallet file's wallet is, and its
+    /// page opens.
+    fn account_chosen(&mut self, account: Account, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        let Some(ask) = self.account_ask.take() else {
+            return FlowFx::<Restore>::none();
+        };
+        let name = ask.name().clone();
+        let policy = ask.chosen(account);
+        match account {
+            Account::SingleSig => {
+                let text = policy.to_descriptor_checksummed();
+                self.read_text(&text, None, cx)
+            }
+            Account::Silent => {
+                self.asking = true;
+                let add = session::AddWallet {
+                    policy,
+                    name: None,
+                    source: session::WalletSource::Named(name),
+                };
+                FlowFx::<Restore>::none().change(add, false, |_, done| {
+                    FlowMsg::Own(Own::SilentAdded(done.map_err(Box::new)))
+                })
+            }
+        }
+    }
+
+    /// The session answered the silent payments wallet added: its page opens, or the refusal is
+    /// shown.
+    fn silent_added(
+        &mut self,
+        done: Result<WalletId, Box<session::AddRefusal>>,
+    ) -> FlowFx<Restore> {
+        self.asking = false;
+        match done.map_err(|boxed| *boxed) {
+            Ok(id) => {
+                *self = Restore::new();
+                FlowFx::<Restore>::none().out(Out::Wallet(id))
+            }
+            // The flow stands on Kind, which shows no foot line: the refusal is told as a note.
+            Err(why) => FlowFx::<Restore>::none().note(NotAdded(Box::new(match why {
+                session::AddRefusal::Refused(why) => why,
+                session::AddRefusal::Unconfirmed(_) => faraday_keys::Refusal::Unconfirmed,
+            }))),
+        }
+    }
+
     /// The person confirmed the wallet: the session checks it again.
     fn confirm_wallet(&mut self) -> FlowFx<Restore> {
         let Some(confirm) = self.confirm.take() else {
@@ -731,7 +812,10 @@ impl Restore {
             // Files' Load the wallet and Home's Scan of a description begin the flow again
             // wherever it stands.
             Own::File(_) | Own::Described(_) => false,
-            Own::Took(_)
+            // The sheet's own presses stand while it is up.
+            Own::Which(_) | Own::WhichNot => self.account_ask.is_none(),
+            Own::SilentAdded(_)
+            | Own::Took(_)
             | Own::WalletAdded(_)
             | Own::Confirmed(_)
             | Own::Marked(_)
@@ -982,7 +1066,7 @@ impl StepFlow for Restore {
                 return self.its_xpub(text.as_str(), cx);
             }
             Own::Scanned(text) => return self.scanned(text.as_str(), cx),
-            Own::File(id) => return self.file(id),
+            Own::File(id) => return self.file(id, cx),
             Own::Described(text) => return self.described(text.as_str(), cx),
             Own::FileRead { ticket, got } => return self.file_read(ticket, got, cx),
             Own::Followed(descriptor, name, done) => {
@@ -1004,6 +1088,9 @@ impl StepFlow for Restore {
             Own::TypeXpub => self.open_field(Typing::Xpub, cx.view.session.keys().network()),
             Own::UseTyped => return self.take_typed(cx),
             Own::Field(m) => return self.field_msg(m, cx),
+            Own::Which(account) => return self.account_chosen(account, cx),
+            Own::WhichNot => self.account_ask = None,
+            Own::SilentAdded(done) => return self.silent_added(done),
         }
         FlowFx::<Restore>::none()
     }
@@ -1038,8 +1125,15 @@ impl StepFlow for Restore {
                 | Own::Marked(_)
                 | Own::FileRead { .. }
                 | Own::Followed(..)
+                | Own::SilentAdded(_)
         );
-        ((self.asking || self.following) && !answer || self.not_drawn(m))
+        // The account sheet is modal: only its own presses and the answers stand.
+        let sheet = self.account_ask.is_some()
+            && !matches!(
+                m,
+                Own::Which(_) | Own::WhichNot | Own::File(_) | Own::Described(_)
+            );
+        ((self.asking || self.following) && !answer || sheet && !answer || self.not_drawn(m))
             .then_some(Refusal::NotOffered)
     }
 

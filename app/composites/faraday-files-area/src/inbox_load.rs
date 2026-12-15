@@ -8,7 +8,7 @@
 //! opened (KEY-FORMS §6.3). A wallet of several keys the session holds back waits for its
 //! confirmation sheet, one after the other, and is counted once its hold adds it. A Coldcard export
 //! holding a single-sig and a silent payments account waits for the account sheet, and the account
-//! chosen goes on as any wallet file's does (`faraday_silent::account`). The bytes of a
+//! chosen goes on as any wallet file's does (`faraday_present::account`). The bytes of a
 //! file go into `PutInbox` at once and are read back by their handle when a key or wallet loads;
 //! what a seed's files read is held, wiping, only until its one `AddKey`.
 
@@ -20,8 +20,8 @@ use faraday_kernel::shared::session::{
 };
 use faraday_kernel::{AtLock, Ctx, Effects, FileId, Public, Ticket, View, Waiting, WalletId};
 use faraday_port::bytes::Bytes;
+use faraday_present::account::{Account, AccountAsk, Wallet};
 use faraday_present::confirm::WalletConfirm;
-use faraday_silent::account::{Account, AccountAsk};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
@@ -487,24 +487,13 @@ impl Loader {
             let text = Text::from_utf8_lossy(bytes.expose());
             // A Coldcard export of a single-sig and a silent payments account waits for the
             // account sheet; one of them refused refuses the file, with its line.
-            match faraday_intake::wallet::coldcard_accounts(cx.compute, &text) {
-                Some(Err(why)) => {
+            return match faraday_present::account::read(cx.compute, &name, &text) {
+                Ok(Wallet::One(policy)) => add_wallet(*policy, name, ticket),
+                Ok(Wallet::Ask(ask)) => {
                     self.loads.remove(at);
-                    return Effects::none()
-                        .note(Refusal::NotLoaded(name, why.text()))
-                        .and(self.settle());
+                    self.asking.0.push((file, *ask));
+                    self.settle()
                 }
-                Some(Ok(read)) => {
-                    if let Some(ask) = AccountAsk::of(name.clone(), read) {
-                        self.loads.remove(at);
-                        self.asking.0.push((file, ask));
-                        return self.settle();
-                    }
-                }
-                None => {}
-            }
-            return match faraday_intake::wallet::read_wallet(cx.compute, &text) {
-                Ok(policy) => add_wallet(policy, name, ticket),
                 Err(why) => {
                     self.loads.remove(at);
                     Effects::none()

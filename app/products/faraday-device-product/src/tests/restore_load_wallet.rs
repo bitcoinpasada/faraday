@@ -48,7 +48,7 @@ fn started_with(size: (u16, u16, u16), carry: Carry) -> Run {
 }
 
 /// The product on `size` with `text` in the Inbox as `name`, as a lock leaves it, on Files.
-fn on_files_with(size: (u16, u16, u16), name: &str, text: &str) -> Run {
+pub(super) fn on_files_with(size: (u16, u16, u16), name: &str, text: &str) -> Run {
     let mut run = started_with(
         size,
         Carry {
@@ -79,7 +79,7 @@ pub(super) fn restore_page() -> (&'static str, u32) {
 }
 
 /// A press of Restore's own controls.
-fn restore(p: faraday_restore::Press) -> Press {
+pub(super) fn restore(p: faraday_restore::Press) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Wallets(
         faraday_wallets_area::Press::Restore(FlowPress::Own(p)),
     )))

@@ -252,7 +252,7 @@ pub enum FilesPress {
     /// The wallet confirmation sheet's Cancel (or its close): that wallet is not added.
     WalletCancel,
     /// The account sheet's choice: that account of the Coldcard export it asks about is added.
-    Account(faraday_silent::account::Account),
+    Account(faraday_present::account::Account),
     /// The account sheet's Cancel (or its close): neither account is added.
     AccountCancel,
 }

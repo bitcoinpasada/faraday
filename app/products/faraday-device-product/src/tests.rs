@@ -137,6 +137,7 @@ mod public_codes;
 mod public_files;
 mod remove_keys;
 #[cfg(test)]
+mod restore_account;
 mod restore_load_wallet;
 #[cfg(test)]
 mod restore_slot;
