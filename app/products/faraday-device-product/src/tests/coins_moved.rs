@@ -11,7 +11,7 @@ use super::{Run, contents, go_to, has, set_time_page, with_a_vault_given};
 use crate::{AppPress, Press};
 
 /// A press of the wallets feature that `is`.
-fn wallets(is: impl Fn(&faraday_wallets::Press) -> bool) -> impl Fn(&Press) -> bool {
+pub(super) fn wallets(is: impl Fn(&faraday_wallets::Press) -> bool) -> impl Fn(&Press) -> bool {
     move |p| {
         matches!(
             p,
@@ -34,7 +34,7 @@ fn set_the_time(p: &Press) -> bool {
 /// this process, and the next one starts in that mode from what the lock kept (the vault file
 /// with it), given `random` as its randomness. The test vaults' wallets are testnet ones, which a
 /// Mainnet device would not keep.
-fn on_testnet(mut run: Run, random: Option<[u8; 32]>) -> Run {
+pub(super) fn on_testnet(mut run: Run, random: Option<[u8; 32]>) -> Run {
     let settings = Press::App(AppPress::Open(crate::Page::Settings(
         faraday_settings::Page::Settings,
     )));
@@ -65,7 +65,7 @@ fn on_testnet(mut run: Run, random: Option<[u8; 32]>) -> Run {
 
 /// The vault in the session unlocked from Vaults (its last copy listed), all its Load sheet
 /// offers loaded, and its one wallet's card open from Wallets start, the ink record on.
-fn the_card_from_the_vault(run: &mut Run) {
+pub(super) fn the_card_from_the_vault(run: &mut Run) {
     let vaults = Press::App(AppPress::Open(crate::Page::Vaults(
         faraday_vaults::Page::Vaults,
     )));
@@ -120,7 +120,7 @@ fn the_card_from_the_vault(run: &mut Run) {
 /// The texts the page draws from where it stands to its foot, the wheel turned a step at a time,
 /// and whether a control whose press `is` was drawn on the way; the page is then wheeled back to
 /// its head.
-fn through(run: &mut Run, is: &dyn Fn(&Press) -> bool) -> (Vec<String>, bool) {
+pub(super) fn through(run: &mut Run, is: &dyn Fn(&Press) -> bool) -> (Vec<String>, bool) {
     let at = run.over_the_page(240, 320);
     let mut texts = run.texts();
     let mut drawn = has_where(run, is);

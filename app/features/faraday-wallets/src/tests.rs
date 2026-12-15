@@ -18,6 +18,7 @@ use crate::chart::{self, Field, NoteChange};
 use crate::keycheck::{Count, KeyCheck, KeyChecks, Mark};
 
 mod backup_row;
+mod hand_tick;
 
 /// What each key of `k` is known by.
 fn states_of(k: &KeyChecks) -> Vec<KeyCheck> {

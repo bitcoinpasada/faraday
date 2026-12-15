@@ -4,7 +4,9 @@
 use faraday_app_test::{Seen, TestView, seen};
 use faraday_crypto::Zeroizing;
 use faraday_kernel::shared::Changed;
-use faraday_kernel::vaults::{self, Change, Close, PutEvery, PutEveryRefused, PutRefusal};
+use faraday_kernel::vaults::{
+    self, Change, Close, EveryKey, PutEvery, PutEveryRefused, PutRefusal,
+};
 use faraday_kernel::{AnyChange, ChangeId, Ctx, Done, Feature, Top};
 use faraday_keys::gpg::create;
 use faraday_keys::vault::{MadeKey, VaultId};
@@ -39,7 +41,7 @@ fn put_every(
             ChangeId { generation: 0, n },
             AnyChange::Vaults(Change::PutEvery(PutEvery {
                 vaults,
-                key: made(),
+                key: EveryKey::Made(made()),
             })),
         ),
         cx,

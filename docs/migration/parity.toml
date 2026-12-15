@@ -581,3 +581,18 @@ held = "compiler: Spend from a backup tells a typed wallet by `WalletSource::Typ
 [[fix]]
 commit = "d672a4def"
 held = "compiler: Spend from a backup keeps the wallet chosen as a `WalletId` handle (state.rs), so two wallets of one name are two handles"
+
+# Two copies of one vault, learned across two locks, were shown as Vault 2 being "not that vault" with nothing pressed.
+[[fix]]
+commit = "9bf09d71c"
+held = "gone: next's backup flow says a file is not that vault only in the answer to the unlock pressed on that vault's row (app/features/faraday-backup-flow/src/vaults_step.rs, `unlocked`, which returns unless `unlocking` is that row), so the line is never drawn with nothing pressed, whatever the plan carried across a lock"
+
+# At 480x640 the "Which vault is Vault 1?" screen cut each file's row short of the part that tells two files apart.
+[[fix]]
+commit = "1def03a2f"
+held = "gone: next's Vaults card offers each file as a Use {file} for {vault} button drawn by the buttons molecule (kit/faraday-molecules/src/buttons.rs), which stacks the buttons where they do not fit side by side and breaks a label wider than the row onto more lines in a taller button, so no file's name is cut short"
+
+# On the small panel, the New / Existing choice of a vault on the layout step did not fit when "Already on ..." was too wide.
+[[fix]]
+commit = "7b6a4c779"
+held = "gone: next's layout step has no New / Existing segmented choice with an Already on ... label: each vault offers one button, A new vault or An existing vault (app/features/faraday-backup-flow/src/present.rs), drawn by the buttons molecule, which breaks a label wider than the row onto more lines"

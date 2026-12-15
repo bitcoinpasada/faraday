@@ -6,7 +6,11 @@ mod address_field;
 mod at_rest;
 mod backup_copy_gone;
 #[cfg(test)]
+mod backup_flow_make;
+#[cfg(test)]
 mod backup_flow_way_in;
+#[cfg(test)]
+mod backup_vaults_unlock;
 mod banded_paint;
 mod bip85;
 mod boot_medium;
@@ -195,6 +199,7 @@ mod vault_seedqr;
 mod vaults_marks;
 mod vaults_page;
 mod wallet_card;
+mod wallet_hand_tick;
 mod wallet_sheet;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
