@@ -866,6 +866,9 @@ pub enum SystemAnswer {
         step: BitLockerStep,
         /// Whether the step succeeded, or why not.
         result: Result<(), Reason>,
+        /// The drive's state after it, the starts left among it: as the step read it at its end,
+        /// else read again. `None` where there is no BitLocker.
+        now: Option<BitLocker>,
     },
     /// The recovery keys, or why not.
     RecoveryKey(Result<Vec<RecoveryKey>, Reason>),

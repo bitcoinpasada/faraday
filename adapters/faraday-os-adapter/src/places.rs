@@ -22,7 +22,7 @@ pub(crate) struct Places {
     pub(crate) settings: PathBuf,
 }
 
-/// The places for `os`, from the home folder and, on Windows, `LOCALAPPDATA` (the home folder's
+/// The places for `os`, from the home folder and, on Windows, the local application data folder (the home folder's
 /// `AppData\Local` when it is not set). `None` without a home folder.
 pub(crate) fn of(os: Os, home: Option<&Path>, local_app_data: Option<&Path>) -> Option<Places> {
     match os {
@@ -58,9 +58,11 @@ pub(crate) fn here() -> Option<Places> {
     } else {
         Os::Linux
     };
-    let local = std::env::var_os("LOCALAPPDATA")
-        .filter(|l| !l.is_empty())
-        .map(PathBuf::from);
+    // As install works it out, so the settings file is the installed copy's.
+    #[cfg(windows)]
+    let local = crate::os::local_app_data();
+    #[cfg(not(windows))]
+    let local: Option<PathBuf> = None;
     of(os, crate::home().as_deref(), local.as_deref())
 }
 

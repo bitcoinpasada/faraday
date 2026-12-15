@@ -571,7 +571,9 @@ Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::
   these verbs first and hands them to the os adapter's elevated entry, which answers over the pipe
   and gives the process's exit status, before it builds any other adapter, the product value or
   the runtime: nothing else in the binary is initialised in that process. The window's process
-  asks for it through 02 §4.10's `SystemAsk`s. **Open:** not built.
+  asks for it through 02 §4.10's `SystemAsk`s. Once the runtime has ended the root calls the
+  adapter's `exiting`, which on Windows starts what an uninstall run from the installed copy left
+  for then.
 
 The Starter's Demo, in order (answering section 02's question):
 

@@ -13,7 +13,10 @@ use std::time::{Duration, Instant};
 
 use faraday_port::Text;
 use faraday_port::event::{Scheme, SystemFact};
-use faraday_port::system::{Camera, Computer, Disk, FaradayStick, Os, Reason};
+use faraday_port::system::{
+    BitLocker, BitLockerStep, Camera, Computer, Disk, FaradayStick, Os, Reason, RecoveryKey,
+    Source, Version,
+};
 
 use udisks::Objects;
 
@@ -250,6 +253,39 @@ pub(crate) fn read_boot_partition(disk: &Text, serial: &Text, size: u64) -> Opti
         .find(|f| f.disk.id == *disk && f.disk.serial == *serial && f.disk.size == size)?
         .boot?;
     boot_bytes(&mut bus, &boot)
+}
+
+/// Another program's disk encryption is looked for on Windows alone.
+pub(crate) fn other_encryption() -> Option<Text> {
+    None
+}
+
+/// Linux has no BitLocker.
+pub(crate) fn bitlocker() -> Option<BitLocker> {
+    None
+}
+
+/// Linux has no BitLocker to suspend or resume.
+pub(crate) fn bitlocker_step(_step: BitLockerStep) -> (Result<(), Reason>, Option<BitLocker>) {
+    (Err(Reason::Unsupported), None)
+}
+
+/// Linux has no BitLocker, and no recovery key of it.
+pub(crate) fn recovery_key() -> Result<Vec<RecoveryKey>, Reason> {
+    Err(Reason::Unsupported)
+}
+
+/// Linux reads a stick's version while listing the disks, so an ask for it reads nothing.
+pub(crate) fn asked_version(
+    _disk: &Text,
+    _serial: &Text,
+    _size: u64,
+    _judge: Option<(Source, Option<u64>)>,
+) -> Version {
+    Version {
+        result: Err(Reason::Unsupported),
+        signed: None,
+    }
 }
 
 /// Everything of concern that is attached (`docs/STARTER.md` §3.1a).

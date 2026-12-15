@@ -3792,7 +3792,7 @@ changed = ["its edge to `faraday-starter` becomes the port's types (09 §6)"]
 [[module]]
 main = "faraday/shells/starter/src/windows/mod.rs"
 fate = "copy"
-next = ["adapters/faraday-os-adapter/src/windows/mod.rs"]
+next = ["adapters/faraday-os-adapter/src/windows.rs"]
 changed = []
 
 [[module]]

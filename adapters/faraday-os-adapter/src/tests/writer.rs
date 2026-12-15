@@ -990,6 +990,30 @@ fn keep_data_from_a_whole_image_writes_only_its_boot_partition() {
     untouched_outside(&before, &path, from, to);
 }
 
+/// Invariant: A first write to a blank stick ends well when Windows brings the disk back while it is read; a read that fails again, or for another reason, stops the write.
+/// Regression: the read back of a first whole write to a blank stick failed with "the media may have changed" (main d5c3c19fc).
+/// Owner: adapter
+#[test]
+fn a_read_back_stopped_by_the_media_changing_is_made_once_more() {
+    const MEDIA_CHANGED: i32 = 1110;
+    const DEVICE_GONE: i32 = 1167;
+    // The errors each read ends with in turn, then success; how it ends and the reads made.
+    let ends = |errors: &[i32]| {
+        let mut made = 0;
+        let end = writer::read_again(|| {
+            made += 1;
+            errors
+                .get(made - 1)
+                .map_or(Ok(()), |&e| Err(std::io::Error::from_raw_os_error(e)))
+        });
+        (end.is_ok(), made)
+    };
+    assert_eq!(ends(&[]), (true, 1));
+    assert_eq!(ends(&[MEDIA_CHANGED]), (true, 2));
+    assert_eq!(ends(&[MEDIA_CHANGED, MEDIA_CHANGED]), (false, 2));
+    assert_eq!(ends(&[DEVICE_GONE]), (false, 1));
+}
+
 /// Invariant: Keep data counts only the bytes that reach the stick as written, and its total is the boot partition's length.
 /// Regression: Keep data showed the image's size as written while only the boot partition reached the stick (main 0bd375106).
 /// Owner: adapter

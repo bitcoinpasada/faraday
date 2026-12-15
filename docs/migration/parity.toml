@@ -662,3 +662,8 @@ held = "gone: the flow works out no total: it shows the stage, the bytes done an
 [[fix]]
 commit = "2c1b52674"
 held = "gone: next keeps the backup's marks in the session, never in a record read back, and past the lock Paper takes nothing (faraday-backup board `takes` and `movable`), so a code is put on Paper only before the lock, where Back up's set_answers makes a code moved onto Paper with a camera listed to check again (tests/kef_paper.rs, main 8e4ad5d5a)"
+
+# The Starter's Windows build did not compile (a match arm against a two-field variant).
+[[fix]]
+commit = "4bac34f9b"
+held = "gone: the window's loop over the elevated copy's messages (faraday-os-adapter's windows/win.rs, `write`) ignores `Message::Release(..)` whatever its fields"

@@ -15,20 +15,18 @@ writer's pipe (`CreateNamedPipeW` with a DACL from
 `ConnectNamedPipe`, `GetNamedPipeClientProcessId`), the account's SID
 (`OpenProcessToken`, `GetTokenInformation`, `ConvertSidToStringSidW`),
 known folders (`SHGetKnownFolderPath`) and the waits on a started
-process. On `main` one module of the Starter's shell (its `windows`
-module's `sys.rs`) is the only Starter code that calls them, and every
-`unsafe` block of the Starter is there, each with its `SAFETY` note; what
-the answers mean is read in modules with no Win32 call in them, tested on
-Linux with recorded answers. On `next` the Starter's calls so far are in
-`adapters/faraday-os-adapter/src/windows.rs`, the one module of that crate
-that may use `unsafe`: `RegGetValueW` for the firmware's maker, model and
-family, Secure Boot's state and the app colour mode, `GetFirmwareType`,
-`IsWow64Process2` (looked up at run time, as Windows 10 1709 brought it),
-the SetupAPI device list for the Camera row (`SetupDiGetClassDevsW`,
-`SetupDiEnumDeviceInfo`, `SetupDiGetDeviceRegistryPropertyW`), and
-`ShellExecuteExW` with `runas` for the restart into the firmware's setup,
-with the wait on that process; the writer, the install and the pipe are
-not brought yet. The shared window crate holds its own calls, each `unsafe`
+process; what is attached (the SetupAPI's `SetupDi…` device lists,
+`QueryDisplayConfig` and `DisplayConfigGetDeviceInfo`); BitLocker's state
+without elevation, the shell's property
+`System.Volume.BitLockerProtection`; and BitLocker's steps through WMI
+(`CoCreateInstance` of `WbemLocator`, `CoSetProxyBlanket`, and the
+`BSTR`, `VARIANT` and `SAFEARRAY` calls its answers are read with). One module, `adapters/faraday-os-adapter/src/windows/sys.rs`
+(`main`'s `sys.rs` of the Starter's shell), is the only Starter code that
+calls them, and every `unsafe` block of the Starter is there, each with
+its `SAFETY` note; what the answers mean is read in modules with no Win32
+call in them, tested on Linux with recorded answers. `IsWow64Process2` is
+looked up at run time, so the program starts on a Windows that has none.
+The shared window crate holds its own calls, each `unsafe`
 block with its `SAFETY` note: the clipboard
 (`adapters/faraday-window/src/clipboard.rs`), and
 `SetDefaultDllDirectories` with `GetLastError`
@@ -44,9 +42,10 @@ Microsoft's generated declarations of the Win32 API and nothing else:
 no code runs from it beyond the calls made. MIT or Apache-2.0, which
 `deny.toml` allows. STARTER.md §2 rules out any other Windows crate.
 
-Not used from it: COM interfaces (it declares none). The Start menu
-shortcut is written as a Shell Link file's bytes by
-`windows/shortcut.rs` instead of through `IShellLinkW`, so no vtable is
-declared by hand.
+It declares no COM interfaces. The few methods called on WMI's and the
+property store's are declared by hand in `sys.rs`, each with its slot in
+the interface's vtable. The Start menu shortcut needs none: it is written
+as a Shell Link file's bytes by `windows/shortcut.rs` instead of through
+`IShellLinkW`.
 
 **Review.** Trusted by publisher (kennykerr) under F71 (`docs/decisions/F71.md`), until 2027-10-01: `supply-chain/audits.toml`. Not read line by line here.

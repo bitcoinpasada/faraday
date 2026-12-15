@@ -151,10 +151,12 @@ impl Job {
 }
 
 /// How often progress goes back to the window.
+#[cfg_attr(windows, allow(dead_code, reason = "Windows writes elevated"))]
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 
 /// Writes `job` as `order` says, with the device `open` reaches, on the caller's thread: each
 /// progress step to `send`, at most every [`PROGRESS_EVERY`] and once at its end.
+#[cfg_attr(windows, allow(dead_code, reason = "Windows writes elevated"))]
 pub fn run<F>(
     order: &WriteOrder,
     job: &Job,
@@ -447,26 +449,36 @@ fn read_back_again(
     range: &Cell<Option<(u64, u64)>>,
     report: &mut dyn FnMut(WriteStage, u64, u64),
 ) -> Result<File, Reason> {
-    let mut again = false;
-    loop {
-        let mut back = device.open_read()?;
-        let done = compare_regions(&mut back, made, &order.device).and_then(|()| {
-            read_back(
-                order,
-                source,
-                plan,
-                patches,
-                &mut back,
-                range,
-                &mut |d, t| report(WriteStage::ReadingBack, d, t),
-            )
-        });
-        match done {
-            Err(Back::Media(_)) if !again => again = true,
-            Err(Back::Media(r) | Back::Other(r)) => return Err(r),
-            Ok(()) => return Ok(back),
-        }
+    again_once(|| {
+        let mut back = device.open_read().map_err(Back::Other)?;
+        compare_regions(&mut back, made, &order.device)?;
+        read_back(
+            order,
+            source,
+            plan,
+            patches,
+            &mut back,
+            range,
+            &mut |d, t| report(WriteStage::ReadingBack, d, t),
+        )?;
+        Ok(back)
+    })
+}
+
+/// What `read` gives, read a second time when the first stopped because the media changed; any
+/// other reason, or the same one twice, is the answer.
+fn again_once<T>(mut read: impl FnMut() -> Result<T, Back>) -> Result<T, Reason> {
+    match read() {
+        Err(Back::Media(_)) => read().map_err(Back::reason),
+        done => done.map_err(Back::reason),
     }
+}
+
+/// [`again_once`] over reads that each fail with a system error or succeed, for the tests: only
+/// Windows gives the error it tries again after.
+#[cfg(all(test, unix))]
+pub fn read_again(mut read: impl FnMut() -> io::Result<()>) -> Result<(), Reason> {
+    again_once(|| read().map_err(|e| back_failed(PayloadError::Write(e), "disk")))
 }
 
 /// The same while reading the disk back, which names the device.
@@ -1018,13 +1030,7 @@ fn check_opened(order: &WriteOrder, now: &Identity, opened: &Identity) -> Result
 /// before Faraday put its version there. Read in aligned blocks, as a
 /// disk opened unbuffered (Windows) takes its reads. The elevated copy's
 /// `--read-version` and its keep data's second check read the stick.
-#[cfg_attr(
-    not(test),
-    allow(
-        dead_code,
-        reason = "read by the elevated copy of Windows, not built yet, and by the tests"
-    )
-)]
+#[cfg(all(test, unix))]
 pub fn release_on_stick<R: Read + Seek>(
     disk: &mut R,
     len: u64,
@@ -1037,13 +1043,7 @@ pub fn release_on_stick<R: Read + Seek>(
 /// when one is given and the partition is no longer than
 /// `faraday_boot::MAX_PARTITION`: the elevated copy's judgement of a boot
 /// file the person signed reads them, and they never leave it.
-#[cfg_attr(
-    not(test),
-    allow(
-        dead_code,
-        reason = "read by the elevated copy of Windows, not built yet, and by the tests"
-    )
-)]
+#[cfg_attr(not(any(windows, test)), allow(dead_code, reason = "read on Windows"))]
 pub fn release_on_stick_keeping<R: Read + Seek>(
     disk: &mut R,
     len: u64,
@@ -1112,13 +1112,7 @@ pub fn release_on_stick_keeping<R: Read + Seek>(
 /// exactly the release's (F244). A source with no build ID it can be
 /// compared by passes, as Confirm lets it, and so does a stick whose boot
 /// partition is not known to be the release's.
-#[cfg_attr(
-    not(test),
-    allow(
-        dead_code,
-        reason = "read by the elevated copy of Windows, not built yet, and by the tests"
-    )
-)]
+#[cfg_attr(not(any(windows, test)), allow(dead_code, reason = "read on Windows"))]
 pub fn refuse_same_build(
     on_stick: Option<&str>,
     got: Option<&str>,

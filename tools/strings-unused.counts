@@ -6,7 +6,7 @@ backups 2
 bip85 15
 boot_import 2
 codex32 113
-common 230
+common 229
 compact 64
 compare 0
 create 3
@@ -42,7 +42,7 @@ seeds 18
 silent 14
 sources 32
 spend_backup 118
-starter 89
+starter 88
 stick 4
 stick_files 17
 sweep 45

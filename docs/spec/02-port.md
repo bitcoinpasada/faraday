@@ -730,7 +730,7 @@ Each ask's answer, and the `StarterEvent` it replaces:
 | `RemoveBootEntry` | `RemoveBootEntry(Result<(), Reason>)` | `BootEntryRemoved` |
 | `RestartIntoFirmware`, `RestartFromStick { device }` | `RestartIntoFirmware(Result<(), Reason>)`, `RestartFromStick(..)` | `RestartFailed`, `StickRestartFailed`; a restart that happens ends the process, and nothing waits for its `Ok` |
 | `ReadBitLocker` | `ReadBitLocker(Option<BitLocker>)` | `BitLocker` |
-| `BitLocker(step)` | `BitLocker { step, result: Result<(), Reason> }` | `BitLockerDone` |
+| `BitLocker(step)` | `BitLocker { step, result: Result<(), Reason>, now: Option<BitLocker> }`, `now` the drive's state after the step | `BitLockerDone` |
 | `ReadRecoveryKey` | `RecoveryKey(Result<Vec<RecoveryKey>, Reason>)` | `RecoveryKey` |
 | `ReadVersion { disk, serial, size, source }` | `VersionRead { disk, serial, size, version: Version }`, `Version { result, signed }` | `VersionRead` |
 | `ListBootFiles` | `BootFiles { folder, files }` | `BootFiles` |
