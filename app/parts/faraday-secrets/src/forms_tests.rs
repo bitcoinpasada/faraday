@@ -113,7 +113,7 @@ fn a_compact_seedqr_is_named_by_the_scan() {
 }
 
 /// Invariant: A UR that can hold a secret is refused whole or in parts (a private key, a share, a type nobody here knows), a seed UR is named, and a UR of a PSBT or of a text with nothing secret in it is shown.
-/// Regression: A UR's parts are shown or sent one by one until the message is whole, or an unknown UR type is let through (main 620d45068).
+/// Regression: A UR's parts are shown or sent one by one until the message is whole, or an unknown UR type is let through (main 620d45068, 3c1f1d940).
 /// Owner: app
 #[test]
 fn a_ur_that_can_hold_a_secret_is_refused_whole_or_in_parts() {
@@ -185,7 +185,7 @@ fn a_paperkey_is_named_and_filed_as_a_secret() {
 }
 
 /// Invariant: A numbered file of seed words, and a seed in a BIP-39 list other than English (Spanish, Japanese), with or without its accents, is a seed.
-/// Regression: A seed numbered one word to a line, or written in another list or without its accents, is shown or filed as text.
+/// Regression: A seed numbered one word to a line, or written in another list or without its accents, is shown or filed as text (main 66729551c).
 /// Owner: app
 #[test]
 fn a_numbered_or_other_list_seed_is_a_seed() {

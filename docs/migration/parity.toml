@@ -463,6 +463,31 @@ held = "compiler: the key-file key is faraday_keys::UnlockParts, opaque outside 
 commit = "c01bac0e2"
 held = "gone: neither shape exists on next: the Inbox has no Load over a set of ticked wallets (the Found panel's row loads its own file, and Import and load loads only the Inbox files the visit brought from the files the person ticked on the stick, `faraday-files-area`'s `inbox_load.rs` planning from those ids alone, so no skip set is read), and a seed row's Make a wallet is not routed (`Offer::routed`), so no potential-wallet sheet takes a passphrase to pause on"
 
+# rqrr's `hypot` linked libm, about 51,600 extra instructions per start.
+[[fix]]
+commit = "0550cd996"
+held = "gone: the arm of a corner square is measured with a square root in third_party/rqrr/src/identify/grid.rs (`len`), a file next has as main's, and no next code calls `hypot`"
+
+# A code seen at an angle lost its length check in rqrr.
+[[fix]]
+commit = "543b2dc6f"
+held = "gone: third_party/rqrr/src/identify/grid.rs measures each arm from both corner squares and averages them, the file being main's, and no next code measures an arm another way"
+
+# The V4L2 camera did not ask for 1280 x 720 and cut frames past 1280 wide.
+[[fix]]
+commit = "b3fddbb4c"
+held = "gone: superseded on next by the ladder 1920 x 1080, 1280 x 720, 640 x 480 (faraday-stick-adapter camera.rs `LADDER`, tested by a_camera_that_streams_only_smaller_reaches_the_scanner), which asks 1280 x 720 as its second size, and frames up to 1920 wide pass whole (faraday-v4l2's test a_tall_frame_is_shrunk_to_the_limit)"
+
+# A slow camera showed a false "no picture" at 6 s.
+[[fix]]
+commit = "89c183297"
+held = "compiler: the const assertion in faraday-stick-adapter camera.rs, which fails the build of its tests when the ladder's waits (2.5 s at each size but the last, plus a second to open) pass dims::NO_PICTURE_MS"
+
+# A SeedQR or CompactSeedQR that also passes the Krux test opened the Krux sheet at a form's own Scan.
+[[fix]]
+commit = "7cf4bfa99"
+held = "gone: the scan part tells a secret first (faraday-scan-part state.rs `secret_of`, a seed's kind) and files a Krux code only as a public kind after it, so a code that is a seed is a seed on every scan but a Krux scan, which names a seed as not a Krux code"
+
 # A stick put in during Restore gave no account of what holds a secret and no Lock.
 [[fix]]
 commit = "66737c616"

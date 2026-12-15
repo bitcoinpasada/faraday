@@ -830,7 +830,7 @@ fn the_timed_run_clears_on_its_answer_and_keeps_a_real_rate() {
 }
 
 /// Invariant: A lock leaves nothing held by this feature: the sheet, the passphrase, a carried one, the typed key and the slots.
-/// Regression: A secret or a slot of the seeds stayed after a lock.
+/// Regression: A secret or a slot of the seeds stayed after a lock (main 1450b6c00).
 /// Owner: app
 #[test]
 fn a_lock_leaves_nothing_held() {

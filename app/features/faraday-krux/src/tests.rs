@@ -1500,7 +1500,7 @@ fn a_key_that_is_not_loaded_is_not_picked() {
 }
 
 /// Invariant: The first code read in a session asks the session for the short timed run once, and its answer puts the time the count takes on the read card ("about 4 s" for 10,000 rounds at 20 s per 50,000); a second read asks nothing.
-/// Regression: The estimate is never asked, is asked on every read, or the card keeps the rounds alone.
+/// Regression: The estimate is never asked, is asked on every read, or the card keeps the rounds alone (main 81674fbc6).
 /// Owner: app
 #[test]
 fn the_read_card_gives_the_time_the_count_takes() {
