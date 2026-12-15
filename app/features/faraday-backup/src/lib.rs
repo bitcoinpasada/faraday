@@ -25,6 +25,7 @@ mod present;
 mod quick;
 mod quick_card;
 mod release;
+mod seed_files;
 mod shape;
 mod state;
 mod sticks_item;

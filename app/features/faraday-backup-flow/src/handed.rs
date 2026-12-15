@@ -8,7 +8,7 @@ use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletId;
 use faraday_crypto::work::Compute;
 use faraday_kernel::Public;
-use faraday_plan::{Answers, At, Mapped, Shape, Spot, What};
+use faraday_plan::{Answers, At, Item, Mapped, Shape, Spot, What};
 use faraday_text::{Text, text};
 
 use crate::flow::BackupFlow;
@@ -69,7 +69,13 @@ pub struct Marked {
     pub skipped: Vec<(usize, usize)>,
     /// The plan vaults Save into wrote.
     pub vaults: Vec<usize>,
+    /// The items whose files were in the Outbox at the lock, kept for the sticks: the wallet's
+    /// sheets, the public files, the seeds' files.
+    pub files: Vec<Item>,
 }
+
+/// The items done by their files, in the order a kept line marks them.
+const FILE_ITEMS: [Item; 3] = [Item::Sheets, Item::PublicFiles, Item::SeedFiles];
 
 fn nums(l: &[usize]) -> Text {
     let items: Vec<Text> = l.iter().map(|n| text!("{n}")).collect();
@@ -102,7 +108,7 @@ impl Marked {
     /// The kept line's fields, after its `wmarks` tag.
     pub(crate) fn encode(&self) -> Text {
         text!(
-            "{}{}{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "{}{}{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             u8::from(self.printed),
             u8::from(self.shown),
             u8::from(self.envelopes),
@@ -113,7 +119,11 @@ impl Marked {
             &*pairs(&self.parts),
             &*pairs(&self.strings),
             &*pairs(&self.skipped),
-            &*nums(&self.vaults)
+            &*nums(&self.vaults),
+            &*FILE_ITEMS
+                .iter()
+                .map(|i| if self.files.contains(i) { '1' } else { '0' })
+                .collect::<Text>()
         )
     }
 
@@ -129,10 +139,15 @@ impl Marked {
             strings,
             skipped,
             vaults,
+            files,
         ] = *f
         else {
             return None;
         };
+        let files = files.as_bytes();
+        if files.len() != FILE_ITEMS.len() || files.iter().any(|b| !matches!(b, b'0' | b'1')) {
+            return None;
+        }
         let p = presses.as_bytes();
         if p.len() != 3 || p.iter().any(|b| !matches!(b, b'0' | b'1')) {
             return None;
@@ -149,6 +164,12 @@ impl Marked {
             strings: read_pairs(strings)?,
             skipped: read_pairs(skipped)?,
             vaults: read_nums(vaults)?,
+            files: FILE_ITEMS
+                .iter()
+                .zip(files)
+                .filter(|(_, b)| **b == b'1')
+                .map(|(i, _)| *i)
+                .collect(),
         })
     }
 }

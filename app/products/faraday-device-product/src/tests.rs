@@ -37,6 +37,7 @@ mod backup_files_make;
 mod backup_item_bodies;
 mod backup_list_beside;
 mod backup_lock_write;
+mod backup_seed_files;
 mod backup_vault_save;
 mod backups_pair;
 mod bar_menus;
