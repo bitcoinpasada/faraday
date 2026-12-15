@@ -16,6 +16,13 @@ pub struct InProgress {
 }
 
 impl State {
+    /// Whether the backup flow on show is one Tools begins (a GPG key's or Secure Boot keys'),
+    /// whose way back with nothing before it is Tools.
+    #[must_use]
+    pub fn backup_flow_on_tools(&self) -> bool {
+        self.backup_flow.inner().on_tools()
+    }
+
     /// The flows in progress here, by tab.
     #[must_use]
     pub fn in_progress(&self) -> InProgress {

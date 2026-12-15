@@ -12,7 +12,7 @@ use faraday_strings::EN;
 use faraday_text::Text;
 
 use super::Run;
-use super::backup_flow_way_in::{backup_flow_page, drawn, started_from};
+use super::backup_flow_way_in::{backup_flow_page, drawn, started_given};
 use crate::{AppPress, Press};
 
 fn flow(p: FlowPress<Step, B>) -> Press {
@@ -52,23 +52,26 @@ fn forward(run: &mut Run) {
     run.rest();
 }
 
-/// The kept flow `kept`, with test.kdbx then gpg.kdbx in the outbox: the next process opens on
-/// its Vaults card.
+/// The kept flow `kept`, with test.kdbx then gpg.kdbx in the outbox and the session's
+/// randomness gathered: the next process opens on its Vaults card.
 fn at_the_vaults_card(kept: (Text, Bytes)) -> Run {
-    let run = started_from(Carry {
-        inbox: Vec::new(),
-        outbox: vec![
-            (
-                Text::of("test.kdbx"),
-                Bytes::new(faraday_testkit::test_vault().unwrap_or_default()),
-            ),
-            (
-                Text::of("gpg.kdbx"),
-                Bytes::new(faraday_testkit::gpg_vault().unwrap_or_default()),
-            ),
-        ],
-        kept: vec![kept],
-    });
+    let run = started_given(
+        Carry {
+            inbox: Vec::new(),
+            outbox: vec![
+                (
+                    Text::of("test.kdbx"),
+                    Bytes::new(faraday_testkit::test_vault().unwrap_or_default()),
+                ),
+                (
+                    Text::of("gpg.kdbx"),
+                    Bytes::new(faraday_testkit::gpg_vault().unwrap_or_default()),
+                ),
+            ],
+            kept: vec![kept],
+        },
+        Some([7; 32]),
+    );
     assert_eq!(run.page(), backup_flow_page(), "the kept flow opens");
     run
 }
@@ -203,6 +206,8 @@ fn make_writes_the_key_into_every_vault_of_the_plan() {
     );
     run.input(faraday_port::event::Input::Back);
     run.rest();
+    // The Make card was left scrolled to its term and Continue: a person scrolls back up.
+    run.wheel_until(&|_| false, -40);
     assert!(
         drawn(&run, &in_vault(1)) && drawn(&run, &in_vault(2)),
         "the key is in both vaults: {:?}",

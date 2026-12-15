@@ -44,9 +44,10 @@ impl BackupFlow {
     }
 
     /// **Use {file} for {vault}**: vault `v` is tried with that vault file of the inbox or the
-    /// outbox, and its passphrase field opens. Only an existing vault not yet open is tried.
+    /// outbox, and its passphrase field opens. Only an existing vault not yet open is tried, and
+    /// none while an unlock runs.
     pub(crate) fn use_file(&mut self, v: usize, file: FileId, view: &View<'_>) {
-        if self.step != Step::Vaults || self.vault_open(v) {
+        if self.step != Step::Vaults || self.vault_open(v) || self.live.unlocking.is_some() {
             return;
         }
         let Some((_, name)) = vault_files(view).into_iter().find(|(id, _)| *id == file) else {
@@ -62,7 +63,11 @@ impl BackupFlow {
     /// **Open {vault}**: vault `v`'s passphrase field opens, empty; another vault's closes, with
     /// what was typed in it.
     pub(crate) fn open_vault(&mut self, v: usize) {
-        if self.step != Step::Vaults || self.vault_open(v) || self.vault_file(v).is_none() {
+        if self.step != Step::Vaults
+            || self.vault_open(v)
+            || self.vault_file(v).is_none()
+            || self.live.unlocking.is_some()
+        {
             return;
         }
         self.live.opening = Some(v);
@@ -147,7 +152,7 @@ impl BackupFlow {
     /// **I do not have its passphrase**: the file tried for vault `v` is given up, and its row
     /// offers a file again.
     pub(crate) fn no_passphrase(&mut self, v: usize) {
-        if self.step != Step::Vaults || self.vault_open(v) || self.live.unlocking == Some(v) {
+        if self.step != Step::Vaults || self.vault_open(v) || self.live.unlocking.is_some() {
             return;
         }
         if let Some(vp) = self.plan.vaults.get_mut(v) {

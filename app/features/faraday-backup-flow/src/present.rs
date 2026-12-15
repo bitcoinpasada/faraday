@@ -616,11 +616,19 @@ impl BackupFlow {
         s: &Strings,
     ) -> Vec<Block<'s, P>> {
         let mut blocks: Vec<Block<'s, P>> = Vec::new();
+        // One unlock runs at a time: while another vault's runs, this row's presses take none.
+        let offer = |press: Press| {
+            if self.live.unlocking.is_some() {
+                Offered::No
+            } else {
+                Offered::Yes(own(press))
+            }
+        };
         let no_pass = || {
             button(
                 Shown::plain(s.backup_flow_no_passphrase),
                 Style::Text,
-                Offered::Yes(own(Press::NoPassphrase(v))),
+                offer(Press::NoPassphrase(v)),
                 false,
             )
         };
@@ -661,7 +669,7 @@ impl BackupFlow {
                     button(
                         Shown::made(Text::fill(s.backup_flow_unlock_vault, &[file.as_str()])),
                         Style::Tonal,
-                        Offered::Yes(own(Press::Unlock(v))),
+                        offer(Press::Unlock(v)),
                         false,
                     ),
                     no_pass(),
@@ -672,7 +680,7 @@ impl BackupFlow {
                     button(
                         Shown::made(Text::fill(s.backup_flow_open_vault, &[file.as_str()])),
                         Style::Tonal,
-                        Offered::Yes(own(Press::Open(v))),
+                        offer(Press::Open(v)),
                         false,
                     ),
                     no_pass(),
@@ -690,7 +698,7 @@ impl BackupFlow {
                                     &[file.as_str(), name.as_str()],
                                 )),
                                 Style::Outlined,
-                                Offered::Yes(own(Press::UseFile(v, *id))),
+                                offer(Press::UseFile(v, *id)),
                                 false,
                             )
                         })

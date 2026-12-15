@@ -1319,11 +1319,8 @@ fn older_answered(state: &mut State, open: bool, cx: &Ctx<'_>) -> Effects<Msg, O
     state.open.store.close(vault.id);
     state.summaries.put_back(&vault.vault_id, prior);
     // A backup flow that asked for this file is told the vault stays locked.
-    let fx = crate::flow_unlock::not_opened(
-        state,
-        from,
-        faraday_kernel::feature::UnlockAnswer::Ended,
-    );
+    let fx =
+        crate::flow_unlock::not_opened(state, from, faraday_kernel::feature::UnlockAnswer::Ended);
     match state.import_ask.filter(|_| state.import_live.live()) {
         Some((ticket, asked)) if asked == from => {
             state.import_ask = None;
