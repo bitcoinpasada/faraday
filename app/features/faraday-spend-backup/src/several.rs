@@ -184,9 +184,7 @@ fn read_path(typed: &str) -> Option<faraday_bip::bitcoin::bip32::DerivationPath>
         .filter(|c| !c.is_whitespace())
         .map(|c| if c == 'H' { 'h' } else { c })
         .collect();
-    let steps = t
-        .trim_start_matches(['m', 'M'])
-        .trim_matches('/');
+    let steps = t.trim_start_matches(['m', 'M']).trim_matches('/');
     let path = faraday_bip::origin::Path::parse_steps(steps).ok()?;
     (path.len() <= faraday_bip::keys::MAX_PATH_STEPS).then(|| path.as_derivation_path().clone())
 }
@@ -314,9 +312,7 @@ impl Several {
                 Rules::public().capped(PATH_MOST),
                 &self.path(network),
             ),
-            Typing::Key(_) => {
-                faraday_text_field::State::new(Rules::public().capped(KEY_MOST))
-            }
+            Typing::Key(_) => faraday_text_field::State::new(Rules::public().capped(KEY_MOST)),
         };
         self.typing = Some(typing);
     }

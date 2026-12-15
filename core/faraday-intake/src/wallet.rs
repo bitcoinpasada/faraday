@@ -76,8 +76,8 @@ pub fn cosigner_key(text: &str) -> Result<faraday_bip::policy::PolicyKey, Cosign
     let line = slip132::key_line(t)
         .and_then(Result::ok)
         .ok_or(CosignerRefusal::NotAKey)?;
-    let key = faraday_bip::policy::PolicyKey::parse(&line.text)
-        .map_err(|_| CosignerRefusal::NotAKey)?;
+    let key =
+        faraday_bip::policy::PolicyKey::parse(&line.text).map_err(|_| CosignerRefusal::NotAKey)?;
     if key.fingerprint().is_none() || key.path().is_none() {
         return Err(CosignerRefusal::NoOrigin);
     }

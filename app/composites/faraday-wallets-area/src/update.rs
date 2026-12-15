@@ -757,11 +757,9 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
             )
             .lift(Msg::Restore, restore_out)
         }),
-        Asker::Wallets
-        | Asker::CoreImport
-        | Asker::Silent
-        | Asker::BackupFlow
-        | Asker::Explore => Effects::none(),
+        Asker::Wallets | Asker::CoreImport | Asker::Silent | Asker::BackupFlow | Asker::Explore => {
+            Effects::none()
+        }
         // A cosigner's account key for the wallet shaped by hand: public text.
         Asker::SpendBackup => when(built::SPEND_BACKUP, || {
             let text = faraday_text::Text::of(text.as_str());

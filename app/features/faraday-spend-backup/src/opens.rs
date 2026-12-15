@@ -496,11 +496,7 @@ fn several(kind: Kind) -> bool {
 }
 
 /// The key text a seed gives for the kind, at this account.
-pub(crate) fn spec(
-    kind: Kind,
-    network: faraday_bip::keys::Network,
-    account: u32,
-) -> Option<Spec> {
+pub(crate) fn spec(kind: Kind, network: faraday_bip::keys::Network, account: u32) -> Option<Spec> {
     let coin = u32::from(network != faraday_bip::keys::Network::Mainnet);
     Some(match kind {
         Kind::NativeSegwit => Spec::Single(ScriptType::NativeSegwit, account),

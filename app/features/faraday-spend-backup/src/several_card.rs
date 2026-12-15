@@ -82,11 +82,7 @@ fn stepper<'s>(
 impl SpendBackup {
     /// The form: the quorum, the cosigners' keys, the kind, the path, the first address and Make
     /// the wallet.
-    pub(crate) fn shape_blocks<'s>(
-        &self,
-        view: &View<'_>,
-        s: &Strings,
-    ) -> Vec<Block<'s, Pressed>> {
+    pub(crate) fn shape_blocks<'s>(&self, view: &View<'_>, s: &Strings) -> Vec<Block<'s, Pressed>> {
         let Some(form) = self.several.as_ref() else {
             return Vec::new();
         };
@@ -184,7 +180,12 @@ impl SpendBackup {
         }
         let typing = matches!(form.typing, Some(Typing::Key(_)));
         if typing {
-            blocks.extend(self.field_blocks(form, view, s, (s.seeds_type_or_paste, s.create_use_xpub)));
+            blocks.extend(self.field_blocks(
+                form,
+                view,
+                s,
+                (s.seeds_type_or_paste, s.create_use_xpub),
+            ));
         }
         if form.open_place().is_some() {
             let mut ways = Vec::new();
