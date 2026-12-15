@@ -1,7 +1,7 @@
 # The Wallets tab
 
 **Kind:** Spec
-**Open:** the questions of Make a new wallet one a step, the vault question first and the Account a row of Your choices (F351, `docs/FLOW-CONTAINER.md` §8.1); the Spend paths page on a small panel and on the chart's wallet sheet (`docs/BACKUP-FLOW.md` §18.4); main's text, not yet checked against next's features (the Make a new wallet part on one question a step, Your choices and Back is checked): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the questions of Make a new wallet one a step, the vault question first and the Account a row of Your choices (F351, `docs/FLOW-CONTAINER.md` §8.1); the Spend paths page on a small panel and on the chart's wallet sheet (`docs/BACKUP-FLOW.md` §18.4); the checklist's Seed files, wallet sheets and Public files items (§13), which have no **Make it** or **Make them** yet (the sheets' text is the backup's part of `faraday-public-files`' `Backing`, answered only by `Unbuilt`), so a plan holding one never reaches Write to sticks' **Lock and write**; main's text, not yet checked against next's features (the Make a new wallet part on one question a step, Your choices and Back is checked): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The Wallets tab does every piece of cryptography and
 every format with `core/`'s library crates (`faraday-psbt`, `faraday-bip`), and

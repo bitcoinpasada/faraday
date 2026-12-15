@@ -624,6 +624,30 @@ impl BackupFlow {
                 false,
             )
         };
+        let why = match (&self.live.vault_why, &self.live.not_it) {
+            (Some((w, why)), _) if *w == v => match why {
+                UnlockAnswer::Wrong => Some(Text::of(s.vault_error_wrong)),
+                UnlockAnswer::Refused(why) => Some(faraday_present::unlock_why(
+                    why,
+                    Words::of(s, view.facts.medium).noun(),
+                    s,
+                )),
+                UnlockAnswer::Opened | UnlockAnswer::Ended => None,
+            },
+            (_, Some((w, file))) if *w == v => Some(Text::fill(
+                s.backup_flow_not_this_vault,
+                &[file.as_str(), vault_name(s, v).as_str()],
+            )),
+            _ => None,
+        };
+        // Why the last unlock left it locked: under the passphrase field while it is open, as a
+        // field's error reads, else under the row's presses.
+        let mut lost = why.map(|line| {
+            Block::Lost(CautionModel {
+                text: Shown::made(line),
+                size: CautionSize::Body,
+            })
+        });
         match (self.vault_file(v), self.live.pass.as_ref()) {
             (Some(file), Some(st)) if self.live.opening == Some(v) => {
                 // The field itself takes no key with a stick in (the shared gate).
@@ -632,6 +656,7 @@ impl BackupFlow {
                     |p| FlowPress::Own(Press::Pass(p)),
                     KeyFn::new(Typing::Private, |t| FlowPress::Own(Press::PassKey(t))),
                 )));
+                blocks.extend(lost.take());
                 blocks.push(Block::Buttons(vec![
                     button(
                         Shown::made(Text::fill(s.backup_flow_unlock_vault, &[file.as_str()])),
@@ -673,28 +698,7 @@ impl BackupFlow {
                 ));
             }
         }
-        let why = match (&self.live.vault_why, &self.live.not_it) {
-            (Some((w, why)), _) if *w == v => match why {
-                UnlockAnswer::Wrong => Some(Text::of(s.vault_error_wrong)),
-                UnlockAnswer::Refused(why) => Some(faraday_present::unlock_why(
-                    why,
-                    Words::of(s, view.facts.medium).noun(),
-                    s,
-                )),
-                UnlockAnswer::Opened | UnlockAnswer::Ended => None,
-            },
-            (_, Some((w, file))) if *w == v => Some(Text::fill(
-                s.backup_flow_not_this_vault,
-                &[file.as_str(), vault_name(s, v).as_str()],
-            )),
-            _ => None,
-        };
-        if let Some(line) = why {
-            blocks.push(Block::Lost(CautionModel {
-                text: Shown::made(line),
-                size: CautionSize::Body,
-            }));
-        }
+        blocks.extend(lost);
         blocks
     }
 

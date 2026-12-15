@@ -40,6 +40,19 @@ fn not_opened(file: u32, why: UnlockAnswer) -> Msg {
     msg
 }
 
+/// What the computer has free, told to the unlock under way: it goes on to read the vault.
+fn told_free() -> Msg {
+    Msg::Unlock(faraday_vault_unlock::Msg::Checked(Some(4096)))
+}
+
+/// The unlock under way refused with a wrong passphrase, as its job answers: the unlock ends and
+/// the file it was for is told.
+fn wrong() -> Msg {
+    Msg::Unlock(faraday_vault_unlock::Msg::Refused(
+        faraday_vault_unlock::Problem::Wrong { key_file: false },
+    ))
+}
+
 /// The flow's answers that `msg` and what it queued give, by change.
 fn answers(
     state: &mut State,
@@ -60,7 +73,7 @@ fn answers(
     found
 }
 
-/// Invariant: the unlock a backup flow asked for is answered once, by its change and for its file: a wrong passphrase says wrong, an opened vault names the vault, an ask replaced by a second ends, and a vault already open from the file is named at once.
+/// Invariant: the unlock a backup flow asked for is answered once, by its change and for its file: a wrong passphrase says wrong, an opened vault names the vault, a second ask while an unlock is under way ends both, and a vault already open from the file is named at once.
 /// Regression: the backup flow's Vaults card had no way to unlock the vault it names, so its Continue waited for good.
 /// Owner: app
 #[test]
@@ -70,19 +83,28 @@ fn the_flow_unlock_is_answered_once_by_its_change_and_file() {
     assert!(answers(&mut state, &view, asked(1, 1)).is_empty());
     // Another file's refusal is not the answer.
     assert!(answers(&mut state, &view, not_opened(2, UnlockAnswer::Wrong)).is_empty());
-    let got = answers(&mut state, &view, not_opened(1, UnlockAnswer::Wrong));
+    assert!(answers(&mut state, &view, told_free()).is_empty());
+    let got = answers(&mut state, &view, wrong());
     assert!(matches!(got.as_slice(), [(at, Err(UnlockAnswer::Wrong))] if *at == id(1)));
     // Answered once: the same refusal again says nothing.
     assert!(answers(&mut state, &view, not_opened(1, UnlockAnswer::Wrong)).is_empty());
-    // A second ask ends the first.
+    // A second ask while the first one's unlock is under way ends both: one unlock runs at a
+    // time, and the flow asks again.
     assert!(answers(&mut state, &view, asked(2, 3)).is_empty());
     let got = answers(&mut state, &view, asked(3, 4));
-    assert!(matches!(got.as_slice(), [(at, Err(UnlockAnswer::Ended))] if *at == id(2)));
-    // The vault opens from the file asked for: named, for the ask out.
+    assert!(
+        matches!(got.as_slice(), [(a, Err(UnlockAnswer::Ended)), (b, Err(UnlockAnswer::Ended))]
+            if *a == id(2) && *b == id(3))
+    );
+    // The unlock under way ends; asked again, the vault opens from the file asked for: named,
+    // for the ask out.
+    assert!(answers(&mut state, &view, told_free()).is_empty());
+    assert!(answers(&mut state, &view, wrong()).is_empty());
+    assert!(answers(&mut state, &view, asked(5, 4)).is_empty());
     let opened = Msg::Opened(Box::new(opened_of("a-2.kdbx", 1, 4)));
     let got = answers(&mut state, &view, opened);
     let open = state.open.each().last().map(|o| o.id);
-    assert!(matches!(got.as_slice(), [(at, Ok(v))] if *at == id(3) && Some(*v) == open));
+    assert!(matches!(got.as_slice(), [(at, Ok(v))] if *at == id(5) && Some(*v) == open));
     // Asked again for the same file: the vault open from it is named at once.
     let got = answers(&mut state, &view, asked(4, 4));
     assert!(matches!(got.as_slice(), [(at, Ok(v))] if *at == id(4) && Some(*v) == open));
