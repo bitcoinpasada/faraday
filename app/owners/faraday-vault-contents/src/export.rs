@@ -115,8 +115,7 @@ impl Why {
             Why::NoRandomness => Text::of(s.no_randomness),
             Why::Changed => Text::of(s.vault_save_changed),
             Why::Wrong => Text::of(s.check_made_failed),
-            Why::Failed(Error::Full { .. }) => Text::of(s.vaults_entry_too_large_kdbx),
-            Why::Failed(e) => faraday_present::vault_error(e, s),
+            Why::Failed(e) => faraday_present::vault_export_error(e, s),
         }
     }
 }

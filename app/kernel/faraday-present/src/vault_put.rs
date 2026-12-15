@@ -42,7 +42,7 @@ pub fn put_words(s: &Strings, why: PutRefusal, name: Option<&Text>) -> Text {
         PutRefusal::NoRoom => Text::of(s.vaults_slot_too_small),
         PutRefusal::Unwritable => Text::of(s.vaults_cannot_write),
         PutRefusal::Short(need) => memory_short(s, need, None),
-        PutRefusal::NoVault => Text::of(s.vault_none_open),
+        PutRefusal::NoVault => Text::of(s.vault_no_vault_is_open),
     }
 }
 

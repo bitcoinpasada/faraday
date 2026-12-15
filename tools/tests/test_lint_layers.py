@@ -1267,5 +1267,88 @@ class Aids(Base):
         self.refused("AIDS", self.ws("src/present.rs", hands.format(arm="Aids::none()"), role="product"))
 
 
+class Domain(Base):
+    KERNEL = app("faraday-kernel", "kernel")
+
+    def found(self, files, ceiling=None, name="f", role="feature"):
+        crates = [self.KERNEL, app(name, role, deps=["faraday-kernel"], files=files)]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.DOMAIN_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "DOMAIN"], ll.run.notes
+
+    WORDS = (
+        "use faraday_kernel::vaults::PutRefusal;\n"
+        "fn w(s: &Strings, why: PutRefusal) -> Text {\n"
+        "    match why {\n        PutRefusal::NoRoom => Text::of(s.slot_too_small),\n        _ => Text::of(s.other),\n    }\n}\n"
+    )
+
+    def test_a_feature_wording_a_domain_error_itself_counts_against_its_ceiling(self):
+        """Invariant: An arm of a feature that names a variant of a domain error and says words counts against its crate's ceiling: above it fails, at it passes, below it passes and says to lower it.
+        Regression: Seven features worded a vault's put refusal each in their own words, and the same refusal read differently on two screens.
+        Owner: tool"""
+        files = {"src/present.rs": self.WORDS}
+        self.assertTrue(self.found(files)[0])
+        self.assertEqual(self.found(files, {"crates": {"f": 1}})[0], [])
+        items, notes = self.found(files, {"crates": {"f": 2}})
+        self.assertEqual(items, [])
+        self.assertTrue(any("lower it" in n for n in notes))
+
+    def test_a_renamed_import_does_not_get_past_it(self):
+        """Invariant: A domain error imported under another name (`use ... as X`) and a full path are read as the domain's type.
+        Regression: The PSBT's refusal was matched as `PsbtError::` and `R::`, names a lint reading identifiers would not know.
+        Owner: tool"""
+        aliased = (
+            "use faraday_psbt::Error as PsbtError;\n"
+            "fn w(e: &PsbtError, st: &Strings) -> Text {\n"
+            "    match e {\n        PsbtError::Base64 => Text::of(st.psbt_error_base64),\n        _ => Text::of(st.other),\n    }\n}\n"
+        )
+        self.assertTrue(self.found({"src/present.rs": aliased})[0])
+        full = "fn w(e: &E, s: &Strings) -> Text {\n    match e {\n        faraday_keys::Refusal::Moving => Text::of(s.moving),\n        _ => Text::of(s.other),\n    }\n}\n"
+        self.assertTrue(self.found({"src/words.rs": full})[0])
+
+    def test_what_is_not_wording_a_domain_error_does_not_count(self):
+        """Invariant: A call to the domain's one table, an arm of a feature's own enum, an arm that decides and says nothing, and a module that forms no text are not counted.
+        Regression: A rule that counted every mention of a domain variant would refuse the owners that decide on a put's answer.
+        Owner: tool"""
+        table = "fn w(s: &Strings, why: PutRefusal) -> Text { faraday_present::vault_put::put_words(s, why, None) }\n"
+        self.assertEqual(self.found({"src/present.rs": table})[0], [])
+        own = "enum PutRefusal { NoRoom }\nfn w(s: &Strings, why: PutRefusal) -> Text {\n    match why { PutRefusal::NoRoom => Text::of(s.x) }\n}\n"
+        self.assertEqual(self.found({"src/present.rs": own})[0], [])
+        decides = "use faraday_kernel::vaults::PutRefusal;\nfn d(r: Result<(), PutRefusal>) {\n    match r {\n        Err(PutRefusal::NoVault) => state.answer = None,\n        _ => {}\n    }\n}\n"
+        self.assertEqual(self.found({"src/present.rs": decides})[0], [])
+        self.assertEqual(self.found({"src/update.rs": self.WORDS})[0], [])
+
+    def test_an_arm_after_a_block_is_read_from_its_own_pattern(self):
+        """Invariant: The arm of a domain variant that follows a block-bodied arm is found, and the block-bodied arm before it is not taken for its pattern.
+        Regression: An arm head read back past the previous arm's block counted the neighbour's words as the domain's.
+        Owner: tool"""
+        src = (
+            "use faraday_kernel::vaults::PutRefusal;\n"
+            "fn w(s: &Strings, k: u8, why: PutRefusal) -> Text {\n    let _ = k;\n"
+            "    match (k, why) {\n        (0, _) => {\n            Text::of(s.zero)\n        }\n"
+            "        (_, PutRefusal::Holds) => Text::of(s.holds),\n        _ => Text::of(s.other),\n    }\n}\n"
+        )
+        self.assertEqual(len(self.found({"src/present.rs": src})[0]), 1)
+
+    def test_a_time_stamps_error_and_a_files_kind_are_domain_errors(self):
+        """Invariant: An arm of a feature that words a variant of the time-stamp crate's `Error` or of a stick's `faraday_files::Kind` is counted, as the other domain errors are.
+        Regression: Time-stamp check worded the crate's refusal through its own match, and a stick's failure kind was the next place a page could word one itself.
+        Owner: tool"""
+        ots = (
+            "use faraday_ots::Error;\n"
+            "fn w(e: Error, s: &Strings) -> Text {\n    match e {\n        Error::BadMagic => Text::of(s.bad_magic),\n        _ => Text::of(s.other),\n    }\n}\n"
+        )
+        self.assertEqual(len(self.found({"src/present.rs": ots})[0]), 1)
+        kind = (
+            "use faraday_files::Kind;\n"
+            "fn w(k: Kind, s: &Strings) -> Text {\n    match k {\n        Kind::NoRoom => Text::of(s.no_room),\n        _ => Text::of(s.other),\n    }\n}\n"
+        )
+        self.assertEqual(len(self.found({"src/present.rs": kind})[0]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

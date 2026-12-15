@@ -37,17 +37,7 @@ impl Worded for Toast {
             Toast::Short(need, free) => {
                 Line::Filled(faraday_present::memory_short(s, *need, *free))
             }
-            Toast::NotAdded(why) => Line::Filled(match why {
-                faraday_keys::Refusal::Duplicate(fp) => Text::fill(
-                    s.wallet_is_already_loaded,
-                    &[&Text::formatted(format_args!("{fp}"))],
-                ),
-                faraday_keys::Refusal::StickAttached(noun) => {
-                    Text::fill(s.stick_keys_keys_load, &[*noun])
-                }
-                faraday_keys::Refusal::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
-                _ => Text::of(s.wallet_not_a_valid),
-            }),
+            Toast::NotAdded(why) => Line::Filled(faraday_present::refused::refusal_words(s, why)),
             Toast::InVault(app, key, index) => {
                 let title = Bip85::title_of(*app, *key, *index);
                 Line::Filled(Text::fill(s.bip85_is_in_the_vault, &[&title]))
