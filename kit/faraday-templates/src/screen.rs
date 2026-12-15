@@ -7,6 +7,7 @@
 mod pills;
 mod selftest;
 
+pub use faraday_molecules::stick_pill::StickState;
 pub use pills::{PillsModel, PillsPlace, StripPill};
 pub use selftest::{SelftestFailed, draw_selftest_failed};
 
@@ -267,6 +268,9 @@ pub struct FrameModel<'s, R> {
     /// each mode in `last`, the one in use chosen, Not now at its foot; `open` while the frame's
     /// stack holds it.
     pub mode: Option<More<'s, R>>,
+    /// The menu Home's Start button opens (06 §4.5): New wallet, Restore, Spend from a backup in
+    /// `last`, a popup under the button; `open` while the frame's stack holds it.
+    pub start: Option<More<'s, R>>,
     /// A held app's frame (the holder draws the top app bar and the way in): no sidebar, rail,
     /// navigation bar or top app bar of its own, the page the whole window; the press is the
     /// holder's way back, the one Back and Escape take.
@@ -309,6 +313,7 @@ impl<'s, R> FrameModel<'s, R> {
             keyboard_button: None,
             head: None,
             mode: None,
+            start: None,
             held: None,
         }
     }
@@ -682,7 +687,7 @@ pub fn draw<'s, R: Pressed, O>(
     // they stand there.
     ui.ox = ox + side_w;
     let taken = frame.pills.as_ref().map_or(0.0, |p| pills::bar_room(p, ui));
-    if let (false, Some(head)) = (held, &frame.head) {
+    let actions = if let (false, Some(head)) = (held, &frame.head) {
         nav::fill_behind(bar, ui, (0.0, area_w, APP_BAR_H));
         // Where the bar's actions share the bar with the head, the name ends before them.
         let head_w = if head.bar {
@@ -691,14 +696,19 @@ pub fn draw<'s, R: Pressed, O>(
             area_w
         };
         nav::draw_head(head, ui, (nav::HEAD_Y, head_w));
+        None
     } else if !held {
-        nav::draw_top_less(bar, ui, area_w, taken);
-    }
-    if let (false, false, Some(search)) = (held, ui.compact, &frame.search) {
+        Some(nav::draw_top_less(bar, ui, area_w, taken).1)
+    } else {
+        None
+    };
+    if let (false, false, Some(search), Some(ends)) = (held, ui.compact, &frame.search, actions) {
         let back = if bar.back.is_some() { 48.0 } else { 0.0 };
         let name = ui.measure_as(TITLE_L, bar.title.as_str());
-        let from = MARGIN_COMPACT + back + name + nav::pill_room(bar, ui) + MENU_GAP;
-        let to = bar.right - taken - GAP_SMALL;
+        // The group stands between the name and the mode pill, which ends the title's line before
+        // the actions.
+        let from = MARGIN_COMPACT + back + name + MENU_GAP;
+        let to = ends - nav::pill_room(bar, ui) - taken - GAP_SMALL;
         // Where the pair stands the first actions are the menu pane's (F350 point 10) and the bar
         // holds the search alone; on one column they stand beside it.
         let pair = crate::panes::fixed(area_w, ui.session_pane_xl(), false).is_some();
@@ -729,7 +739,12 @@ pub fn draw<'s, R: Pressed, O>(
     }
 
     let first = ui.layer;
-    bar_menus(ui, (w, h), (ox, oy), (bar, frame.mode.as_ref()));
+    bar_menus(
+        ui,
+        (w, h),
+        (ox, oy),
+        (bar, [frame.mode.as_ref(), frame.start.as_ref()]),
+    );
     // On the small panel the keyboard takes the foot under the sheets too: a dialog with a field
     // of its own stands above it, its actions within reach (04 §12.6.7).
     if osk.is_some() && ui.compact && !over.is_empty() {
@@ -814,7 +829,7 @@ fn bar_menus<R: Pressed>(
     ui: &mut Ui<'_, R>,
     (w, h): (f32, f32),
     (ox, oy): (f32, f32),
-    (bar, mode): (&TopBarModel<'_, R>, Option<&More<'_, R>>),
+    (bar, [mode, start]): (&TopBarModel<'_, R>, [Option<&More<'_, R>>; 2]),
 ) {
     ui.ox = ox;
     ui.oy = oy;
@@ -842,6 +857,14 @@ fn bar_menus<R: Pressed>(
         let lines = power.first.iter().chain(&power.last).cloned().collect();
         let place = ui.anchored(nav::POWER_BUTTON);
         bar_menu(ui, (w, h), (power, lines, Icon::Power), Some(place));
+    }
+    if let Some(start) = start.filter(|m| m.open) {
+        let lines = start.first.iter().chain(&start.last).cloned().collect();
+        let place = ui.anchored(nav::START_BUTTON);
+        // A popup under the button at every window size, the compact ones too (HOME §6).
+        let compact = std::mem::replace(&mut ui.compact, false);
+        bar_menu(ui, (w, h), (start, lines, Icon::Wallet), Some(place));
+        ui.compact = compact;
     }
     if let Some(mode) = mode.filter(|m| m.open) {
         let lines = mode.first.iter().chain(&mode.last).cloned().collect();
@@ -1002,6 +1025,7 @@ mod tests {
             keyboard_button: None,
             head: None,
             mode: None,
+            start: None,
             held: None,
         }
     }
