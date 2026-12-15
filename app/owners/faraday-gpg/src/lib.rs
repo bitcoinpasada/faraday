@@ -1,4 +1,4 @@
-//! A shared owner (feature): GPG keys, paperkey restore.
+//! A shared owner (feature): GPG keys, paperkey restore, Make a key and a signature's code.
 //! Section 09 §4.4 and §4.5: the feature's shape, `impl shared::Owner` where it is a top state,
 //! its `Press`; the vaults and the settings re-export the kernel's `Page`.
 
@@ -8,6 +8,7 @@
 )]
 
 mod fault;
+mod make;
 mod model;
 mod msg;
 mod page;
