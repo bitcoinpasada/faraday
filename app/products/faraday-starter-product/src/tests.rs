@@ -16,6 +16,8 @@ use crate::{Press, Starter, StarterOptions};
 mod demo_scope;
 mod frame_bar;
 mod frame_keys;
+// Marked again so the layer lint reads it as test-only: it finds the make flow's Continue.
+#[cfg(test)]
 mod make_stick;
 mod mode;
 mod restart_sheet;
