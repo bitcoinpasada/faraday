@@ -373,6 +373,17 @@ writing its own, three copies of the same rules.
   Demo and the Starter's Demo: the same and Transfer (shown when `mode.online`, which is always).
   The Starter: Home, Make, Tools, Guide. A destination pressed while a flow of it is begun resumes
   the flow (inventory `features/screen-frame.md`).
+  Built (the device product and Faraday Demo's frame): a press on Wallets goes to the flow in progress
+  under it, the one last left (`faraday_device::State::flow_of`, Make a new wallet, Restore, a
+  wallet's Back up, Spend from a backup, Spend and Sign a message); pressed while that flow is on
+  screen it opens the tab's menu, the flow kept, and pressed once more returns to the flow
+  (WORKSPACE §16). A flow ended by its own Back or Cancel is no longer returned to. The tab lit is
+  the page's own destination; a tool opened from Tools or Check lights that tab whichever area
+  holds the tool (`lit`, over `Nav::begun_of`), and a flow with no destination of its own (New key,
+  Add a key, Spend, Sign a message) lights the one of the page it was begun from. Not built: the
+  Tools tab's flows (the GPG and Secure Boot backup flows stand on the wallets area's Back up page,
+  so their press goes to the Wallets tab's), and a tool or check left before its end kept as a flow
+  in progress.
 - **Back.** Back goes first to the top layer's close, whatever sheet, dialog, menu or view it is
   (a frame sheet, a feature's sheet, a flow's Cancel dialog: section 04 §12.6.5, V29), then to the
   shown page's feature (a step flow's `FlowMsg::Back`); a flow that ends (its first step's Back,
@@ -468,7 +479,7 @@ comes up by itself while it is open (the Lock sheet, IdleWarn, NewInput, Devices
 - The Settings row's press is the destination's own, `AppPress::Open`: the tour root and a person
   meet it alone, since only the menu's layer takes presses while it is open (04 §7.1).
 
-Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::Menu` lowest in the stack, a press putting the menu away first, Back only putting it away, a page change putting it away and a menu hidden under another sheet not coming back; the ⋮ with Settings on the navigation bar's windows (`screen::bar_window`: compact and not short) and Lock (while something is held) and Power off on the small panel off Home; no power button on the small panel's bar.
+Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::Menu` lowest in the stack, a press putting the menu away first, Back only putting it away, a page change putting it away and a menu hidden under another sheet not coming back; the ⋮ with Settings on the navigation bar's windows (`screen::bar_window`: compact and not short) and Lock (while something is held) and Power off on the small panel off Home; no power button on the small panel's bar. A step that must not be left is the flow's own running step (`StepFlow::running`, which the runner already refuses Back, Open and Cancel on): `faraday_device::State::must_stay` answers for the page shown, New key's while its generator is asked or its key is being added; the frame then draws no ⋮ (`TopBarModel::more` is `None`) and refuses every press that opens another page, Back with no sheet to put away, Forward and the ⋮ (`faraday_device::Refusal::Stays`, "Wait until this step is done" at the foot), in the device product and Faraday Demo alike. Not built: the other flows' steps declare nothing yet (a stick being written is the backup flow's Write step, in the wallets area).
 
 **Open:** the ⋮'s Cancel, Add randomness and the bar's tools that did not fit, whose features are not built.
 

@@ -1,7 +1,7 @@
 //! A device's screen shown at its true size on this one (`--panel`): its
 //! diagonal, its shape and this screen's pixels per inch.
 
-use std::path::PathBuf;
+use std::path::Path;
 
 use faraday_text::Text;
 
@@ -38,7 +38,7 @@ impl Panel {
             None => (9.0, 16.0),
         };
         let ppi = match ppi {
-            Some(p) if (50..=1000).contains(&p) => f64::from(p),
+            Some(p) if PPI.contains(&p) => f64::from(p),
             Some(_) => return Err(String::from("--ppi needs this screen's pixels per inch")),
             // not shown: a line on the console of the desktop shell, no screen shows it
             None => screen_ppi().ok_or("this screen's pixels per inch are unknown: give --ppi")?,
@@ -67,31 +67,23 @@ fn parse_aspect(s: &str) -> Option<(f64, f64)> {
     (w > 0.0 && h > 0.0).then_some((w, h))
 }
 
-/// This screen's pixels per inch, from the first connected panel's EDID:
-/// its first detailed timing's active pixels over its size in millimetres.
+/// The pixels per inch a screen is taken to have, or told to have with `--ppi`.
+const PPI: std::ops::RangeInclusive<u16> = 50..=1000;
+
+/// This screen's pixels per inch, from the first connected panel's EDID under `/sys/class/drm`:
+/// the EDID the stick reads, in the one reader, and the one rule of what it says of the screen's
+/// size (`faraday_paper::edid`).
 fn screen_ppi() -> Option<f64> {
-    let dir = std::fs::read_dir("/sys/class/drm").ok()?;
-    let mut paths: Vec<PathBuf> = dir.flatten().map(|e| e.path()).collect();
-    // A laptop's own panel first.
-    paths.sort_by_key(|p| !p.to_string_lossy().contains("eDP"));
-    for p in paths {
-        let Ok(e) = std::fs::read(p.join("edid")) else {
-            continue;
-        };
-        if e.len() < 72 {
-            continue;
-        }
-        let px_w = f64::from(u16::from(e[56]) | (u16::from(e[58] & 0xF0) << 4));
-        let px_h = f64::from(u16::from(e[59]) | (u16::from(e[61] & 0xF0) << 4));
-        let mm_w = f64::from(u16::from(e[66]) | (u16::from(e[68] & 0xF0) << 4));
-        let mm_h = f64::from(u16::from(e[67]) | (u16::from(e[68] & 0x0F) << 8));
-        if px_w > 0.0 && mm_w > 0.0 && mm_h > 0.0 {
-            let px = (px_w * px_w + px_h * px_h).sqrt();
-            let inches = (mm_w * mm_w + mm_h * mm_h).sqrt() / 25.4;
-            return Some(px / inches);
-        }
-    }
-    None
+    screen_ppi_in(Path::new("/sys/class/drm"))
+}
+
+/// [`screen_ppi`] over the DRM class directory `root`.
+fn screen_ppi_in(root: &Path) -> Option<f64> {
+    let edid = faraday_storage::sysfs::drm_edid(root);
+    faraday_paper::edid::size(&edid)?
+        .dpi()
+        .filter(|d| PPI.contains(d))
+        .map(f64::from)
 }
 
 #[cfg(test)]
@@ -109,5 +101,48 @@ mod tests {
         assert_eq!(phone.pixels(), (490, 872));
         let given = Panel::from_options(&Text::of("5"), Some(&Text::of("1:1")), Some(100)).unwrap();
         assert_eq!(given.pixels(), (354, 354));
+    }
+
+    /// An EDID base block whose first detailed timing has `px` active pixels and a picture `mm` across.
+    fn edid(px: (u16, u16), mm: (u16, u16)) -> Vec<u8> {
+        let mut e = vec![0u8; 128];
+        e[..8].copy_from_slice(&[0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0]);
+        let d = &mut e[54..72];
+        d[0] = 0x01;
+        d[2] = (px.0 & 0xff) as u8;
+        d[4] = ((px.0 >> 8) as u8) << 4;
+        d[5] = (px.1 & 0xff) as u8;
+        d[7] = ((px.1 >> 8) as u8) << 4;
+        d[12] = (mm.0 & 0xff) as u8;
+        d[13] = (mm.1 & 0xff) as u8;
+        d[14] = (((mm.0 >> 8) as u8) << 4) | ((mm.1 >> 8) as u8);
+        e
+    }
+
+    fn drm(name: &str, edid: &[u8]) -> std::path::PathBuf {
+        let root =
+            std::env::temp_dir().join(format!("faraday-panel-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let card = root.join("card0-eDP-1");
+        std::fs::create_dir_all(&card).unwrap();
+        std::fs::write(card.join("status"), "connected\n").unwrap();
+        std::fs::write(card.join("edid"), edid).unwrap();
+        root
+    }
+
+    /// Invariant: this screen's pixels per inch come from its EDID by the one rule the stick reads it by, and a size the EDID gives that is not the shape of its pixels is not believed.
+    /// Regression: a second EDID reader here took a 60 by 60 mm placeholder for the size of an 800 by 1280 panel and laid a device's screen out at 450 pixels per inch.
+    /// Owner: adapter
+    #[test]
+    fn a_screens_density_is_read_by_the_one_edid_rule() {
+        let real = drm("real", &edid((1920, 1080), (344, 193)));
+        assert_eq!(screen_ppi_in(&real), Some(142.0));
+        let placeholder = drm("placeholder", &edid((800, 1280), (60, 60)));
+        assert_eq!(screen_ppi_in(&placeholder), None);
+        let none = drm("none", &[]);
+        assert_eq!(screen_ppi_in(&none), None);
+        for root in [real, placeholder, none] {
+            let _ = std::fs::remove_dir_all(root);
+        }
     }
 }

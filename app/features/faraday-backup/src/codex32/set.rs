@@ -2,7 +2,7 @@
 //! set. What is here is the steps up to the strings made: which index a share is made at,
 //! which old strings are held, lost or exposed, and whether rotating is enough.
 
-use faraday_plan::codex32::{C32, CHARSET, index_of};
+use faraday_plan::codex32::{C32, CHARSET};
 use faraday_port::event::Key;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -209,9 +209,7 @@ impl Strings {
         }
         let mut whole = SecretText::of("ms1");
         whole.push_str(self.typed.as_str());
-        let index = faraday_bip::codex32::Codex32::parse(whole.as_str())
-            .ok()
-            .and_then(|s| index_of(s.share_index()));
+        let index = faraday_intake::codex32::index_of(whole.as_str());
         let found = match index {
             Some(j) => rules::check(form, j, whole.as_str(), None),
             None => Found::Differs(rules::Differs::Checksum),
@@ -224,7 +222,7 @@ impl Strings {
         let again = self
             .held
             .iter()
-            .any(|h| h.as_bytes().get(8) == whole.as_bytes().get(8));
+            .any(|h| faraday_intake::codex32::index_of(h.as_str()) == index);
         (!again).then_some(whole)
     }
 }

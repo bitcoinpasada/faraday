@@ -417,6 +417,9 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
             Msg::Randomness(faraday_randomness::Msg::Key(key)),
             cx,
         ),
+        // A form typed as text has its line's own route: a key the root hands over is one no
+        // field took, the line left by Escape, and is not typed in it.
+        Page::Entry if state.add_key.line_has_the_keys() => Effects::none(),
         Page::Entry => Keys::update(state, Msg::AddKey(faraday_add_key::Msg::Key(key)), cx),
         Page::Bip85 => Keys::update(
             state,

@@ -36,29 +36,6 @@ pub enum Entry {
     Set,
 }
 
-/// The longest aezeed words typed, in characters: 24 words of at most 8 letters, spaced, with room.
-const WORDS_MAX: usize = 250;
-/// The longest SLIP-39 share typed: 33 words of at most 8 letters, spaced, with room.
-const SHARE_MAX: usize = 400;
-
-/// An empty box for the aezeed's words.
-pub(crate) fn words_box() -> faraday_text_field::State {
-    faraday_text_field::State::new(
-        faraday_text_field::Rules::secret()
-            .latin()
-            .capped(WORDS_MAX),
-    )
-}
-
-/// An empty box for one share.
-pub(crate) fn share_box() -> faraday_text_field::State {
-    faraday_text_field::State::new(
-        faraday_text_field::Rules::secret()
-            .latin()
-            .capped(SHARE_MAX),
-    )
-}
-
 /// An empty box for the aezeed's passphrase.
 pub(crate) fn pass_box() -> faraday_pass_field::State {
     faraday_pass_field::State::new(
@@ -78,8 +55,6 @@ pub struct Convert {
     /// The key chosen.
     #[lock(public)]
     pub(crate) key: Option<Fingerprint>,
-    #[lock(public)]
-    pub(crate) other_forms: bool,
     /// The target pressed.
     #[lock(public)]
     pub(crate) target: Option<Target>,
@@ -166,21 +141,22 @@ pub struct Convert {
     /// The entry card open on From, if any.
     #[lock(public)]
     pub(crate) entry: Option<Entry>,
-    /// The aezeed's words, as typed: kept until the session holds the aezeed read from them.
+    /// The ways-in part, whose text field holds what is typed on From's entry cards: the
+    /// aezeed's words or one SLIP-39 share, kept until the session holds what was read from it.
     #[lock(typed)]
-    pub(crate) words: faraday_text_field::State,
+    pub(crate) ways: faraday_ways_in::State,
     /// The aezeed's passphrase; empty is none.
     #[lock(typed)]
     pub(crate) pass: faraday_pass_field::State,
     /// Typing goes to the passphrase, not the words: the last box pressed.
     #[lock(public)]
     pub(crate) pass_focus: bool,
+    /// The clipboard's answer to a paste into the field is waited for.
+    #[lock(public)]
+    pub(crate) pasting: Waiting,
     /// The person typed in the aezeed's box this visit: Use a sample is gone for it.
     #[lock(public)]
     pub(crate) typed_words: bool,
-    /// The share being typed: kept until the session holds it.
-    #[lock(typed)]
-    pub(crate) share: faraday_text_field::State,
 }
 
 /// The state of the flow: the kernel's part and the flow's own.
@@ -193,7 +169,6 @@ impl Convert {
             at: if key.is_some() { Step::To } else { Step::From },
             done: [key.is_some(), false, false, false],
             key,
-            other_forms: false,
             target: None,
             settings: false,
             test_net: false,
@@ -224,11 +199,11 @@ impl Convert {
             vault_keys: Vec::new(),
             loading: Waiting::default(),
             entry: None,
-            words: words_box(),
+            ways: faraday_ways_in::State::new(false),
             pass: pass_box(),
             pass_focus: false,
+            pasting: Waiting::default(),
             typed_words: false,
-            share: share_box(),
         }
     }
 

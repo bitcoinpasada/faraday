@@ -250,7 +250,7 @@ impl Restore {
                 return self.open_slot(form);
             }
             W::OtherForms => self.slot_forms = !self.slot_forms,
-            W::Scan | W::SeedQr | W::AddAKey | W::Aezeed | W::Grid(_) => {}
+            W::Scan | W::SeedQr | W::AddAKey | W::Aezeed | W::Grid(_) | W::Field(_) => {}
         }
         FlowFx::<Restore>::none()
     }

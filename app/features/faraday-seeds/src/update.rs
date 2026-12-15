@@ -1006,15 +1006,10 @@ pub(crate) fn descriptor(state: &State, cx: &Ctx<'_>) -> Result<Text, Lacks> {
         match cosigner_key(b) {
             Some(key) => {
                 // A key of the other network makes no wallet here.
-                if let Ok(k) = faraday_bip::policy::PolicyKey::parse(&key) {
-                    let kn = if k.network_kind() == faraday_bip::bitcoin::NetworkKind::Main {
-                        Network::Mainnet
-                    } else {
-                        Network::Testnet
-                    };
-                    if kn.is_mainnet() != net.is_mainnet() {
-                        return Err(Lacks::OtherNetwork(at, kn, net));
-                    }
+                if let Some(kn) = faraday_intake::wallet::key_network(&key, net)
+                    && kn.is_mainnet() != net.is_mainnet()
+                {
+                    return Err(Lacks::OtherNetwork(at, kn, net));
                 }
                 keys.push(key);
             }

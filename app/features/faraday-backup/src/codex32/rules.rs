@@ -1,6 +1,5 @@
 //! The codex32 item's rules, which read only what they are given (`docs/CODEX32.md` §9).
 
-use faraday_bip::codex32::Codex32;
 use faraday_plan::codex32::{C32, index_char, index_of, string_of};
 use faraday_plan::{Answers, Medium, Shape, What, Writing};
 use faraday_text::Text;
@@ -46,14 +45,14 @@ pub fn check(form: &C32, j: usize, typed: &str, made: Option<&str>) -> Found {
             None => Found::Holds(j),
         };
     }
-    let Ok(s) = Codex32::parse(typed) else {
+    let Some(s) = faraday_intake::codex32::header(typed) else {
         return Found::Differs(Differs::Checksum);
     };
     // Box 4 is the threshold, 5 to 8 the identifier, 9 the index.
     let header: [(bool, usize); 3] = [
-        (s.threshold() == form.k, 4),
-        (s.identifier() == form.identifier, 5),
-        (index_of(s.share_index()) == Some(j), 9),
+        (s.threshold == form.k, 4),
+        (s.identifier == form.identifier, 5),
+        (s.index == j, 9),
     ];
     match header.iter().find(|(ok, _)| !ok) {
         Some(&(_, b)) => Found::Differs(Differs::NotOfSet(b)),
@@ -68,13 +67,6 @@ pub struct Proof {
     pub proved: Vec<usize>,
     /// Some string typed does not rebuild the key with the others.
     pub failed: bool,
-}
-
-/// Whether string `s` is the set's secret (its index is `s`).
-fn is_secret(s: &str) -> bool {
-    s.as_bytes()
-        .get(8)
-        .is_some_and(|b| b.eq_ignore_ascii_case(&b's'))
 }
 
 /// Which of the `pending` strings, typed back and not held here, count as checked
@@ -93,10 +85,14 @@ pub fn prove(
         proved: Vec::new(),
         failed: false,
     };
-    let mut base: Vec<&str> = good.iter().copied().filter(|s| !is_secret(s)).collect();
+    let mut base: Vec<&str> = good
+        .iter()
+        .copied()
+        .filter(|s| !faraday_intake::codex32::is_secret(s))
+        .collect();
     let mut rest: Vec<(usize, &str)> = Vec::new();
     for (n, &p) in pending.iter().enumerate() {
-        if is_secret(p) {
+        if faraday_intake::codex32::is_secret(p) {
             match rebuilds(&[p]) {
                 Some(true) => out.proved.push(n),
                 Some(false) | None => out.failed = true,

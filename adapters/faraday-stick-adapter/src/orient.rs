@@ -9,7 +9,6 @@
 //! which says how the panel is mounted in its case. A soldered panel's
 //! `panel.conf` says the same with `NATIVE` and `MOUNT`.
 
-use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU16, Ordering};
 
@@ -191,65 +190,10 @@ pub fn edid_dpi(size: Option<edid::Size>, fb: (u16, u16)) -> Option<u16> {
     size.dpi().filter(|d| DPI_RANGE.contains(d))
 }
 
-/// Costs a file read for each connector: the EDID of the first connected
-/// screen under `root` (`/sys/class/drm`), where a Pi's HDMI screen says
-/// what it is, which the kernel's vc4 read over the HDMI bus
-/// (`docs/IMAGES.md` §3). A PC's EDID is the firmware's, in the boot
-/// parameters, instead. Empty when no connector is connected or none
-/// holds an EDID, as on every image without DRM.
-pub fn drm_edid(root: &Path) -> Vec<u8> {
-    let Ok(entries) = std::fs::read_dir(root) else {
-        return Vec::new();
-    };
-    // card0-HDMI-A-1 and the like: a connector, not the card itself.
-    let mut connectors: Vec<_> = entries
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with("card") && n.contains('-'))
-        })
-        .collect();
-    connectors.sort();
-    connectors
-        .into_iter()
-        .filter(|c| {
-            std::fs::read_to_string(c.join("status")).is_ok_and(|s| s.trim() == "connected")
-        })
-        .filter_map(|c| std::fs::read(c.join("edid")).ok())
-        .find(|e| !e.is_empty())
-        .unwrap_or_default()
-}
-
-/// [`drm_edid`] for the watch, but `None` when the look itself failed: the directory cannot be listed, or a
-/// connector's status or a connected connector's EDID cannot be read. The device check's
-/// screen watch takes that as "not seen", never as "no screen" (06 section 7).
-pub fn drm_edid_read(root: &Path) -> Option<Vec<u8>> {
-    let entries = std::fs::read_dir(root).ok()?;
-    // card0-HDMI-A-1 and the like: a connector, not the card itself.
-    let mut connectors: Vec<_> = entries
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with("card") && n.contains('-'))
-        })
-        .collect();
-    connectors.sort();
-    for c in connectors {
-        let status = std::fs::read_to_string(c.join("status")).ok()?;
-        if status.trim() != "connected" {
-            continue;
-        }
-        let edid = std::fs::read(c.join("edid")).ok()?;
-        if !edid.is_empty() {
-            return Some(edid);
-        }
-    }
-    Some(Vec::new())
-}
+// The EDID of the connected screen under `/sys/class/drm`, where a Pi's HDMI screen says what it
+// is, which the kernel's vc4 read over the HDMI bus (`docs/IMAGES.md` §3); a PC's is the firmware's,
+// in the boot parameters, instead. One reader, the desktop shell's too (02 P30).
+pub use faraday_storage::sysfs::{drm_edid, drm_edid_read};
 
 /// What is known of the panel at start, and so where Rotation stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -323,6 +267,8 @@ impl Setup {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
 
     fn size(pixels: (u16, u16), mm: (u16, u16)) -> Option<edid::Size> {

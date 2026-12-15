@@ -429,8 +429,8 @@ name = "faraday-addresses"
 version = "0.0.0"
 dependencies = [
  "faraday-bip",
- "faraday-codec",
  "faraday-crypto",
+ "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
