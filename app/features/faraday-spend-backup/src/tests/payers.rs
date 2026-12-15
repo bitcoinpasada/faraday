@@ -75,12 +75,12 @@ fn a_transaction_shows_the_kind_one_seed_opens_as() {
 }
 
 /// Invariant: With several wallets loaded and none chosen, a seed that comes in opens the one the transaction in Files spends from; of two transactions, the one with the fewest signatures, then the first, says which.
-/// Regression: The transaction waiting in Files was not read, so the person was asked which wallet it is for.
+/// Regression: The transaction waiting in Files was not read, so the person was asked which wallet it is for; or a cosigner's signed copy stood in for the transaction to sign.
 /// Owner: app
 #[test]
 fn the_transaction_in_files_says_which_wallet_to_spend_from() {
     let (mut desk, seed) = one_seed();
-    let (first, _) = paid_from(&desk, seed, Kind::NativeSegwit);
+    let (first, signed) = paid_from(&desk, seed, Kind::NativeSegwit);
     let (second, psbt) = paid_from(&desk, seed, Kind::NestedSegwit);
     let c = faraday_app_test::test_compute();
     for (n, text) in [(1, &first), (2, &second)] {
@@ -93,6 +93,11 @@ fn the_transaction_in_files_says_which_wallet_to_spend_from() {
             network: Network::Testnet,
             ticks: Vec::new(),
         });
+    }
+    let copy = desk.file("signed.psbt", FileKind::Psbt, &signed);
+    // A cosigner signed this one.
+    for (file, seen) in &mut desk.held.psbts {
+        seen.sigs += usize::from(*file == copy);
     }
     let _ = desk.file("payment.psbt", FileKind::Psbt, &psbt);
     let mut flow = desk.holding();

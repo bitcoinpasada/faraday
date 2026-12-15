@@ -6166,6 +6166,7 @@ functions = [
   "core/faraday-psbt/src/verify.rs::tap_entry_commits",
   "core/faraday-psbt/src/finalize.rs::input_finishes",
   "core/faraday-psbt/src/verify.rs::input_place",
+  "core/faraday-psbt/src/verify.rs::PsbtSeen::of",
   "core/faraday-psbt/src/verify.rs::spent_output_of",
   "core/faraday-psbt/src/verify.rs::spent_outputs",
   "app/features/faraday-spend/src/txid.rs::says",

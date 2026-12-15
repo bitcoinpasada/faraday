@@ -34,7 +34,6 @@ pub use intake::{
 pub use model::Model;
 pub use msg::{Ask, Msg, Out, Own, Press, Why};
 pub use opens::{Opens, Sheet, Sheets};
-pub use payers::Payers;
 pub use slots::{Found, Slot, found, held_toward_quorum, slots};
 pub use state::{Asked, Lines, SpendBackup, Standing, State};
 pub use tab::{Came, From, Open, Page, Question, Route};

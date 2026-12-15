@@ -219,6 +219,10 @@ impl session::Read for State {
         self.files.len_of(id)
     }
 
+    fn psbt_seen(&self, id: faraday_kernel::FileId) -> Option<&faraday_psbt::verify::PsbtSeen> {
+        self.files.psbt_seen(id)
+    }
+
     fn found(&self) -> &session::Found {
         self.files.found()
     }

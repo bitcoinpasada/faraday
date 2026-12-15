@@ -1480,6 +1480,27 @@ pub fn input_place(
     Some((spk, places))
 }
 
+/// What a PSBT says that the screens read, taken once when its file comes in and held beside it
+/// (`main`'s `PsbtSeen`): public values of the transaction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PsbtSeen {
+    /// The signatures on all its inputs, those in final fields among them.
+    pub sigs: usize,
+    /// The first input's script and the places its key origins state ([`input_place`]), which
+    /// say which wallet it spends from, whatever wallets are loaded then.
+    pub first: Option<(bitcoin::ScriptBuf, Vec<(bool, u32)>)>,
+}
+
+impl PsbtSeen {
+    /// Costs a classification per input and a txid.
+    pub fn of(psbt: &Psbt) -> PsbtSeen {
+        PsbtSeen {
+            sigs: count_signatures(psbt),
+            first: input_place(psbt.inner(), 0),
+        }
+    }
+}
+
 /// Costs a classify. Whether input `index`, final or not, states
 /// something false of what it spends: a `witness_utxo` that states another
 /// output than its previous transaction of the right txid, a previous

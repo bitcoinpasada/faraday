@@ -229,12 +229,6 @@ impl SpendBackup {
         )
     }
 
-    /// What Files holds that the tab reads by itself: the split sheets, and the PSBTs while no
-    /// wallet is open.
-    fn files_follow(&mut self, cx: &Ctx<'_>) -> FlowFx<SpendBackup> {
-        self.sheets_follow(cx).and(self.payers_follow(cx))
-    }
-
     /// What the guess asks of the wallets: the wallet made again as the next way.
     fn stepped(&self, stepped: Option<Stepped>) -> FlowFx<SpendBackup> {
         match stepped {
@@ -371,7 +365,7 @@ impl StepFlow for SpendBackup {
             .filter(|_| a.ready);
         self.next(&a);
         self.settle(cx);
-        let fx = self.files_follow(cx);
+        let fx = self.sheets_follow(cx);
         Ok(match checked {
             Some(id) => fx.change(session::MarkChecked(id), (), |(), _| {
                 FlowMsg::Own(Own::Marked)
@@ -530,7 +524,6 @@ impl StepFlow for SpendBackup {
             Own::Filed(None) => fx,
             Own::Read { ticket, got } => self.read(ticket, got, cx),
             Own::SheetRead { ticket, file, got } => self.sheet_read(ticket, file, got, cx),
-            Own::PayerRead { ticket, file, got } => self.payer_read(ticket, file, got, cx),
             Own::TakeFile(file) => {
                 self.taken_from_files();
                 self.use_file(file, true, cx)
@@ -594,7 +587,7 @@ impl StepFlow for SpendBackup {
             Own::Sample => fx.out(Out::Sample(faraday_kernel::SampleAsk::Spend)),
         };
         self.settle(cx);
-        fx.and(self.files_follow(cx))
+        fx.and(self.sheets_follow(cx))
     }
 
     /// A key or wallet that goes is dropped from what the tab holds.
@@ -612,13 +605,13 @@ impl StepFlow for SpendBackup {
             self.keys_follow(&cx.view);
             self.settle(cx);
         }
-        // A sheet or a PSBT that came in by a stick is read too, while What do you have? may show it.
+        // A sheet that came in by a stick is read too, while What do you have? may show it.
         if let Notice::Shared(Changed::Session(
             session::Changed::FileCame(_) | session::Changed::FileGone(_),
         )) = n
             && self.open_page() == Page::Holding
         {
-            return self.files_follow(cx);
+            return self.sheets_follow(cx);
         }
         FlowFx::<SpendBackup>::none()
     }
@@ -653,7 +646,6 @@ impl StepFlow for SpendBackup {
             | Own::Filed(_)
             | Own::Read { .. }
             | Own::SheetRead { .. }
-            | Own::PayerRead { .. }
             | Own::TakeFile(_)
             | Own::TakeWords
             | Own::Remake(..)

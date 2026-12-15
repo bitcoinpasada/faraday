@@ -105,12 +105,12 @@ impl SpendBackup {
         }
         match file_taken(kind, a.ready, a.described) {
             FileTaken::UseWallet => self.use_file(file, false, cx),
-            // The sheets are read as they come (`sheets_follow`) and open the wallet once whole,
-            // and a PSBT is (`payers_follow`), which shows the kind one seed alone opens as.
+            // A transaction shows the kind one seed alone opens as.
+            FileTaken::Transaction => self.by_transaction(file, cx),
+            // The sheets are read as they come (`sheets_follow`) and open the wallet once whole.
             FileTaken::Sheet { .. }
             | FileTaken::DescriptionRead
             | FileTaken::PublicKey
-            | FileTaken::Transaction
             | FileTaken::InFiles => Fx::none(),
         }
     }

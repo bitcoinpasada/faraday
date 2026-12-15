@@ -951,6 +951,10 @@ pub mod session {
         /// The length of the bytes of a held file, which the view does not show (what Show as QR
         /// is offered by); `None` for a file not held, and for a reader that holds no files.
         fn file_len(&self, id: FileId) -> Option<usize>;
+        /// What the PSBT in a file says, read once when the file came in: the signatures it
+        /// carries (of several PSBTs the fewest is signed first) and what its first input
+        /// spends; `None` for any other file.
+        fn psbt_seen(&self, id: FileId) -> Option<&PsbtSeen>;
         /// What the Inbox's files give together, worked out by the session owner when files,
         /// wallets or keys change, never while drawing: public facts only, by file handle.
         fn found(&self) -> &Found;

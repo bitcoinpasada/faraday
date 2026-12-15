@@ -100,16 +100,6 @@ pub enum Own {
         /// The file's bytes.
         got: Option<Bytes>,
     },
-    /// The session's answer to a PSBT's bytes asked for.
-    #[withheld]
-    PayerRead {
-        /// The ticket of the ask that this answers.
-        ticket: Ticket,
-        /// The PSBT's file.
-        file: FileId,
-        /// The file's bytes.
-        got: Option<Bytes>,
-    },
     /// Files' Spend from backup on this wallet file: the tab starts on it.
     TakeFile(FileId),
     /// Files' Spend from backup on a file of seed words, whose seed is on its way: What do you

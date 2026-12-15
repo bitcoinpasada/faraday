@@ -8701,8 +8701,8 @@ fn psbt_in_inbox(state: &mut State, name: &str, text: &str) -> faraday_kernel::F
     state.files.put_inbox(c, &Text::of(name), bytes).file
 }
 
-/// Invariant: Each PSBT the session holds is one row of Waiting, fewest signatures first, with Sign pressed on its own; a file waiting for the stick is a row of Home's band and not of a page's.
-/// Regression: Two PSBTs drawn as one count, in the order they came, or without Sign, or an Outbox file left out of Waiting.
+/// Invariant: Each PSBT the session holds is one row of Waiting, fewest signatures first and a finished one's signatures counted, with Sign pressed on its own; a file waiting for the stick is a row of Home's band and not of a page's.
+/// Regression: Two PSBTs drawn as one count, in the order they came, or without Sign, an Outbox file left out of Waiting, or a finished PSBT counted as unsigned and drawn first.
 /// Owner: app
 #[test]
 fn each_waiting_psbt_is_a_row_with_sign_fewest_signatures_first() {
@@ -8712,6 +8712,11 @@ fn each_waiting_psbt_is_a_row_with_sign_fewest_signatures_first() {
         .with_display(1366, 768);
     let cx = view.ctx();
     let mut state = started(&view);
+    let finished = psbt_in_inbox(
+        &mut state,
+        "finished.psbt",
+        include_str!("../../../../tools/vectors/psbt/signer-core-final.psbt"),
+    );
     let signed = psbt_in_inbox(
         &mut state,
         "signed.psbt",
@@ -8745,12 +8750,14 @@ fn each_waiting_psbt_is_a_row_with_sign_fewest_signatures_first() {
         signs
             == [
                 faraday_organisms::Offered::Yes(crate::Press::Sign(bare)),
+                faraday_organisms::Offered::Yes(crate::Press::Sign(finished)),
                 faraday_organisms::Offered::Yes(crate::Press::Sign(signed)),
             ]
     );
     assert_eq!(home_rows, 1, "the Outbox file is Home's alone");
     let hits = pane_hits(&state, &view);
-    for id in [bare, signed] {
+    // The third row stands below the pane's first screen.
+    for id in [bare, finished] {
         let press = crate::Press::Sign(id);
         assert!(pressing(&hits, &press) == Some(press));
     }

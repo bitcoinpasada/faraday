@@ -43,6 +43,11 @@ impl Desk {
     pub(super) fn file(&mut self, name: &str, kind: FileKind, bytes: &[u8]) -> FileId {
         let id = FileId::minted(u32::try_from(self.files.len()).unwrap_or(0));
         self.files.push(bytes.to_vec());
+        let c = faraday_app_test::test_compute();
+        if let Some(psbt) = faraday_psbt::Psbt::read(c, bytes) {
+            let seen = faraday_psbt::verify::PsbtSeen::of(&psbt);
+            self.held.psbts.push((id, seen));
+        }
         self.held.inbox.push(session::FileView {
             id,
             name: Text::of(name),
