@@ -91,6 +91,10 @@ pub enum Msg {
     /// Restore's open slot asks Add a key for its seed: it begins as this says, on the form of
     /// this code where one was pressed (the words otherwise), and its key goes back as `Out::Took`.
     ForSlot(faraday_add_key::Begin, Option<u8>),
+    /// Spend from a backup's scanner read this part of a key: Add a key opens on the form of this
+    /// code with it in, and the key it completes goes back as `Out::SpendTook`.
+    #[withheld]
+    SpendPart(u8, SecretText),
     /// Check a signer asks for a key by its fingerprint: Add a key opens for it, on the ways in
     /// to its seed where it signed (`seed`), and the key loaded goes back to the Result
     /// (`docs/SIGNER-CHECK.md` §12).

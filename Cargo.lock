@@ -2663,6 +2663,7 @@ dependencies = [
  "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
+ "faraday-forms",
  "faraday-intake",
  "faraday-kernel",
  "faraday-keys",

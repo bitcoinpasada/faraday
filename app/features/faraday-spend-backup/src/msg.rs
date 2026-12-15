@@ -138,6 +138,8 @@ pub enum Own {
     },
     /// What the intake scanner read is no seed.
     NotASeed,
+    /// The intake scanner read a part of a key while keys may not load.
+    KeysWait,
     /// The session marked the wallet checked, or no longer holds it.
     Marked,
     /// A card's More about this, by its bit.

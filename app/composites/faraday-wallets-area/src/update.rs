@@ -170,6 +170,10 @@ impl Feature for Wallets {
                 let m = faraday_seeds::Msg::SpendSeed(described, code);
                 Self::update(state, Msg::Seeds(m), cx)
             }
+            Msg::SpendPart(code) => {
+                let _ = state.asked.scanned();
+                spend_part(state, code.expose(), cx)
+            }
             Msg::SpendCode(psbt, code) => {
                 let _ = state.asked.scanned();
                 let own = faraday_spend_backup::Own::Scanned { psbt, code };
@@ -472,6 +476,7 @@ impl Feature for Wallets {
             | Msg::CreateFrom(_)
             | Msg::SpendFrom(_)
             | Msg::SpendSeed(_)
+            | Msg::SpendPart(_)
             | Msg::SpendCode(..)
             | Msg::SpendCame(_)
             | Msg::SpendAsks(_)
@@ -923,6 +928,23 @@ fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
 /// A message for Spend from a backup's flow.
 fn spend_own(own: faraday_spend_backup::Own) -> Route<Msg, Out> {
     Route::To(Msg::SpendBackup(FlowMsg::Own(own)))
+}
+
+/// A part of a key Spend from a backup's scanner read: Add a key opens on its form with it in, and
+/// with keys not loadable the tab says why (`main`'s `intake_key_part`).
+fn spend_part(state: &mut State, code: &[u8], cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    use faraday_spend_backup::PartRead as P;
+    match faraday_spend_backup::part_read(code, cx.view.facts.may_load_keys()) {
+        P::Take(form) => match core::str::from_utf8(code) {
+            Ok(text) => Effects::none().out(Out::SpendPart(form.code(), SecretText::of(text))),
+            Err(_) => Effects::none(),
+        },
+        P::KeysCannotLoad => {
+            let own = faraday_spend_backup::Own::KeysWait;
+            Wallets::update(state, Msg::SpendBackup(FlowMsg::Own(own)), cx)
+        }
+        P::NotAPart => Effects::none(),
+    }
 }
 
 /// Spend from a backup asks for a seed or its passphrase: Add a key types the words, and the seeds

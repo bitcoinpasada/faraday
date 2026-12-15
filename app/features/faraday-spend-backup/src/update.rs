@@ -70,8 +70,8 @@ pub enum Refusal {
     KeyNotTaken,
     /// The session refused the wallet, or the text is none: its own refusal.
     NotAdded(Box<faraday_keys::Refusal>),
-    /// Keys load only with the self-test passed and no stick in the way: Type the words and Add
-    /// its passphrase wait.
+    /// Keys load only with the self-test passed and no stick in the way: Type the words, Add its
+    /// passphrase and a part of a key wait.
     KeysMayNotLoad,
     /// No stick is plugged in to copy from; the medium the device boots from.
     NoStick(faraday_port::values::Medium),
@@ -545,6 +545,10 @@ impl StepFlow for SpendBackup {
                 self.error = Some(Refusal::NotASeed);
                 fx
             }
+            Own::KeysWait => {
+                self.error = Some(Refusal::KeysMayNotLoad);
+                fx
+            }
             Own::UsePsbt(file) => {
                 self.bring();
                 fx.out(Out::UsePsbt(file))
@@ -634,6 +638,7 @@ impl StepFlow for SpendBackup {
             | Own::Came { .. }
             | Own::CameAs { .. }
             | Own::NotASeed
+            | Own::KeysWait
             | Own::More(_)
             | Own::MoreAddresses
             | Own::Choose(_)

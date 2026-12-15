@@ -69,12 +69,13 @@ impl Sheets {
 
 impl SpendBackup {
     /// A code the intake scanner read that is kept in Files: a description, a split sheet or a
-    /// PSBT. It is filed under the name a scan gives its kind.
+    /// PSBT. A PSBT is filed under the name a scan gives one; the others as Home's Scan names what
+    /// it read.
     pub(crate) fn file_scanned(&mut self, psbt: bool, bytes: Bytes) -> Fx {
         let name = Text::of(if psbt {
             EN.scan_psbt_file
         } else {
-            EN.scan_wallet_file
+            EN.decode_scanned_source
         });
         Fx::none().change(PutInbox { name, bytes }, (), |(), done| {
             FlowMsg::Own(Own::Filed(done.ok().map(|a: Arrived| a.file)))
@@ -131,7 +132,8 @@ impl SpendBackup {
     }
 
     /// Costs a read of a wallet description. The file's bytes came: the wallet they describe goes
-    /// to the session under the name the description carries, else the file's.
+    /// to the session under the name the description carries, else the file's; one the scanner read
+    /// has no file of its own to be named for, and the session names it as Home's Scan's.
     pub(crate) fn read(&mut self, ticket: Ticket, got: Option<Bytes>, cx: &Ctx<'_>) -> Fx {
         if !self.reading.take(ticket) {
             return Fx::none();
@@ -147,7 +149,7 @@ impl SpendBackup {
         let name = faraday_bip::multisig_config::parse_named(cx.compute, &text)
             .ok()
             .and_then(|(_, name)| name)
-            .unwrap_or_else(|| stem(&held.name));
+            .or_else(|| (!scanned(&held.name)).then(|| stem(&held.name)));
         self.add(&text, name, WalletSource::Named(held.name.clone()), cx)
     }
 
@@ -239,6 +241,7 @@ impl SpendBackup {
                 .name()
                 .unwrap_or(EN.spend_backup_restored_wallet),
         );
+        let name = Some(name);
         let source = WalletSource::Named(Text::of(EN.spend_backup_its_shares));
         self.add(&whole, name, source, cx)
     }
@@ -271,7 +274,7 @@ impl SpendBackup {
             );
             (1, vec![key], name, WalletSource::TypedWords)
         };
-        self.make(way, m, &seeds, name, source, cx)
+        self.make(way, m, &seeds, Some(name), source, cx)
     }
 
     /// Costs an account key of each seed, and a read of the descriptor they make.
@@ -280,7 +283,7 @@ impl SpendBackup {
         way: GuessWay,
         m: usize,
         seeds: &[Fingerprint],
-        name: Text,
+        name: Option<Text>,
         source: WalletSource,
         cx: &Ctx<'_>,
     ) -> Fx {
@@ -306,7 +309,13 @@ impl SpendBackup {
     }
 
     /// The session is asked to add the wallet `text` describes.
-    fn add(&mut self, text: &Text, name: Text, source: WalletSource, cx: &Ctx<'_>) -> Fx {
+    fn add(
+        &mut self,
+        text: &Text,
+        name: Option<Text>,
+        source: WalletSource,
+        cx: &Ctx<'_>,
+    ) -> Fx {
         let policy = match faraday_intake::wallet::read_wallet(cx.compute, text) {
             Ok(policy) => policy,
             Err(faraday_intake::wallet::Refusal::NotAWallet(why)) => {
@@ -319,7 +328,7 @@ impl SpendBackup {
         Fx::none().change(
             AddWallet {
                 policy,
-                name: Some(name),
+                name,
                 source,
             },
             ticket,
@@ -481,6 +490,14 @@ fn drop_typed(fx: Fx, view: &View<'_>, stands: WalletId) -> Fx {
 
 fn remove(fx: Fx, id: WalletId) -> Fx {
     fx.change(RemoveWallet(id), (), |(), _| FlowMsg::Own(Own::Marked))
+}
+
+/// Whether a file of Files is one the intake scanner filed, under the scan's own name (numbered
+/// where Files held one already).
+fn scanned(name: &Text) -> bool {
+    name.as_str()
+        .strip_prefix(EN.decode_scanned_source)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
 }
 
 /// A file's name with no ending, for a wallet whose description carries none.

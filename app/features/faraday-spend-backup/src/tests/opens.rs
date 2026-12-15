@@ -57,7 +57,7 @@ impl Desk {
         let id = WalletId::minted(self.minted);
         self.held.wallets.push(WalletView {
             id,
-            name: shown.name.unwrap_or_default(),
+            name: shown.name.unwrap_or_else(|| Text::of("Wallet 1")),
             policy: shown.policy,
             source: shown.source,
             checked: false,
@@ -206,7 +206,7 @@ fn sheet_of(which: &[usize], name: &str) -> String {
     out
 }
 
-/// Invariant: A scanned description of several keys is kept in Files and held on the sheet that shows its keys: the hold adds it, under the name the scan gave it, and opens Check the money; Cancel adds nothing and leaves the person on What do you have?.
+/// Invariant: A scanned description of several keys is kept in Files and held on the sheet that shows its keys: the hold adds it, named by the session and not for the file the scan made, and opens Check the money; Cancel adds nothing and leaves the person on What do you have?.
 /// Regression: The scan was read and nothing opened, or a wallet of several keys came in with no sheet, or its Cancel added it.
 /// Owner: app
 #[test]
@@ -231,6 +231,7 @@ fn a_scanned_description_waits_on_its_sheet_and_the_hold_opens_the_wallet() {
     let [wallet] = desk.held.wallets.as_slice() else {
         panic!("the hold adds the one wallet");
     };
+    assert_eq!(wallet.name.as_str(), "Wallet 1", "a scan is no name");
     assert_eq!(flow.inner().wallet(), Some(wallet.id));
     assert_eq!(flow.inner().at(), Step::Check);
 }

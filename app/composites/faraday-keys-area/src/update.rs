@@ -336,6 +336,15 @@ impl Feature for Keys {
                 }
                 Effects::none().out(Out::Open(Page::Entry))
             }),
+            Msg::SpendPart(code, part) => when(built::ADD_KEY, || {
+                let begun = faraday_add_key::Begin {
+                    back: faraday_add_key::Back::SpendBackup,
+                    ..faraday_add_key::Begin::add_a_key()
+                };
+                let fx = Self::update(state, Msg::ForSlot(begun, Some(code)), cx);
+                let part = Msg::AddKey(faraday_add_key::Msg::Part(part));
+                fx.and(Self::update(state, part, cx))
+            }),
             Msg::Codex32ByHand => Self::update(
                 state,
                 Msg::SlotHeld(Some(faraday_forms::Form::Codex32.code())),
@@ -476,6 +485,7 @@ impl Feature for Keys {
             | Msg::CameraTaken
             | Msg::OpenAddKey(_)
             | Msg::ForSlot(..)
+            | Msg::SpendPart(..)
             | Msg::LoadFor { .. }
             | Msg::OpenConvert(_)
             | Msg::OpenOn(..)

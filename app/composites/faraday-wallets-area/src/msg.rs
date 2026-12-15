@@ -74,6 +74,9 @@ pub enum Msg {
     /// Spend from a backup's intake scanner read a seed.
     #[withheld]
     SpendSeed(faraday_port::bytes::Bytes),
+    /// Spend from a backup's scanner read a part of a key: a SLIP-39 share or a codex32 string.
+    #[withheld]
+    SpendPart(faraday_port::bytes::Bytes),
     /// Spend from a backup's scanner read a code that is kept in Files: a PSBT (`true`), or a
     /// wallet's description or split sheet.
     #[withheld]
@@ -351,6 +354,11 @@ pub enum Out {
     /// Spend from a backup's Type the words: the parent opens Add a key, which the keys area
     /// holds, and carries the seed back as `Msg::SpendCame`.
     TypeSeed,
+    /// Spend from a backup's scanner read a part of a key: the parent opens Add a key on the form
+    /// of this code in the forms registry with the part in, and carries the seed back as
+    /// `Msg::SpendCame`.
+    #[withheld]
+    SpendPart(u8, SecretText),
     /// Make a new wallet's single key backed up as codex32 shares asks for its key: the parent
     /// opens the worksheet, which the keys area holds, for the slot.
     Codex32,
