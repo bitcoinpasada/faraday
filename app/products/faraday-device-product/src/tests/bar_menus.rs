@@ -44,10 +44,15 @@ fn making_a_wallet(size: (u16, u16, u16)) -> Run {
         faraday_home::Press::Make,
     ))));
     run.rest();
-    let kind = create_press(C::Kind(NewKind::NativeSegwit.index()));
-    run.scroll_to(&kind);
-    run.touch(&kind);
-    run.rest();
+    for p in [
+        C::Vault(faraday_present::vault_first::VaultPress::No),
+        C::Kind(NewKind::NativeSegwit.index()),
+    ] {
+        let press = create_press(p);
+        run.scroll_to(&press);
+        run.touch(&press);
+        run.rest();
+    }
     run
 }
 
