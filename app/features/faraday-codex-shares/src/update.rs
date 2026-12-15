@@ -1,7 +1,5 @@
 use faraday_kernel::session::{AddKey, Draw, Hold, KeyInput};
-use faraday_kernel::{
-    AtLock, Carried, Ctx, Effects, Feature, Notice, Public, SampleAsk, View,
-};
+use faraday_kernel::{AtLock, Carried, Ctx, Effects, Feature, Notice, Public, SampleAsk, View};
 
 use crate::make::Make;
 use crate::types::Card;
@@ -279,4 +277,3 @@ fn handed(state: &State, was: bool) -> Fx {
         Effects::none()
     }
 }
-

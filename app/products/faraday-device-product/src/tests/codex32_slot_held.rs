@@ -251,7 +251,10 @@ fn the_identifier_of_an_open_vaults_share_is_refused() {
     run.after_the_slide();
     identifier_typed(&mut run, "name");
     assert!(
-        shows(&run, &EN.codex32_used_in_vault.replace("{}", "Shares vault")),
+        shows(
+            &run,
+            &EN.codex32_used_in_vault.replace("{}", "Shares vault")
+        ),
         "the card names the vault: {:?}",
         run.texts()
     );

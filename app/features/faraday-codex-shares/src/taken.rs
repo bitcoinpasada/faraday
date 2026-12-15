@@ -3,8 +3,8 @@
 //! and the codex32 share records and the sets of the key records of every open vault. The parent
 //! adds what only it holds (Add a key's strings) to the worksheet's `Begin`.
 
-use faraday_keys::vault::{codex32_key_set_identifier, codex32_share_header};
 use faraday_kernel::View;
+use faraday_keys::vault::{codex32_key_set_identifier, codex32_share_header};
 use faraday_vault::records::kind;
 
 use crate::types::{Place, Taken};
