@@ -6,8 +6,8 @@ backups 2
 bip85 15
 boot_import 2
 codex32 116
-common 242
-compact 66
+common 241
+compact 64
 compare 0
 create 3
 decode 5
