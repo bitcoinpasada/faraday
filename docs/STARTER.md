@@ -1,7 +1,7 @@
 # The Starter
 
 **Kind:** Spec
-**Open:** the owner's look at Home and navigation on Linux and Windows (§3.1d); keeping Secure Boot on (§7.7, D9, not built yet); the boot-partition check of a Pi card (§10.4); panel profiles (§9.3); the Name field on Confirm and the flows, Make, Tools and Guide as panes (§3.1d); paused by the owner, with nothing built for them: the Pi 4 and Pi 5 (§9.4). On next also: the Starter's, Make a stick's and the print templates' crates still hold `todo!()` on next and the three products are not built; the text is main's, not yet checked against next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the owner's look at Home and navigation on Linux and Windows (§3.1d); keeping Secure Boot on (§7.7, D9, not built yet); the boot-partition check of a Pi card (§10.4); panel profiles (§9.3); the Name field on Confirm and the flows, Make, Tools and Guide as panes (§3.1d); paused by the owner, with nothing built for them: the Pi 4 and Pi 5 (§9.4). On next also: Make a stick's crate and the Starter's shell still hold `todo!()`, so the Starter is not yet built as a program (its product renders through the tour root); its navigation rail and bar, its top app bar's ⋮ and close button, and its Demo held under its bar are not built; the text is main's, not yet checked against next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Decided by the owner (`docs/DECISIONS.md` F11; F33 removed the
 BitLocker step, F49 offers BitLocker's suspension, Resume and the key

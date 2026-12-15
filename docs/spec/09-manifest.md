@@ -1315,8 +1315,9 @@ This answers section 08's questions.
   ...` take the other products, into `out/tours/demo/` and `out/tours/starter/`; `just tours`
   renders every tour of every product at each size, for a change to the kit's templates. The
   touch-target walk stays `just lint-touch-targets` and is a command of `lint`. Built: the recipes are
-  in the root `justfile`; `product=demo` and `product=starter` name their products, whose models the tour root
-  cannot yet build, so those two end with the runner's message. `CLAUDE.md`'s example is `just tour 480x640
+  in the root `justfile`; `product=starter` renders the Starter as its shell starts it with no option (Home
+  shown, its Demo not built); `product=demo` names Faraday Demo, whose model the tour root cannot yet build, so
+  it ends with the runner's message. `CLAUDE.md`'s example is `just tour 480x640
   spend`, and its one-module test run is `cargo nextest run -p faraday-decode -E
   'test(/^update::/)'`.
 - **The top level:** §1.1 is the list `README.md`'s "Repository layout" and `lint-tree`'s `TOP`
