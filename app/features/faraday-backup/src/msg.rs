@@ -366,6 +366,9 @@ pub enum Out {
         /// How many keys a split sheet leaves off.
         omit: usize,
     },
+    /// The seeds' files' **Make**: a seed's words file (and its SeedQR picture, where the plan
+    /// copies it as one) for the Secret out sheet, which asks where it goes.
+    Secret(Box<faraday_kernel::SecretOut>),
     /// Write to sticks' **Lock and write**: the checklist, for the wallet's backup flow, which
     /// asks the lock (boxed: the shape and the answers are large).
     LockAndWrite(Box<crate::Handover>),

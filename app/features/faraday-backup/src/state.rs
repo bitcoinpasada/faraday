@@ -802,6 +802,8 @@ impl BackUp {
         self.wants.set(wants);
         self.rows.set(rows);
         self.mapped.set(Some(mapped));
+        // The files the plan now asks for, read against the Outbox as it stands.
+        self.files_reread(cx);
         self.keep_open();
         self.board_refresh(cx);
     }

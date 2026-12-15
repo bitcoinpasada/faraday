@@ -602,6 +602,11 @@ held = "gone: next's layout step has no New / Existing segmented choice with an 
 commit = "2c1b52674"
 held = "gone: next keeps the backup's marks in the session, never in a record read back, and past the lock Paper takes nothing (faraday-backup board `takes` and `movable`), so a code is put on Paper only before the lock, where Back up's set_answers makes a code moved onto Paper with a camera listed to check again (tests/kef_paper.rs, main 8e4ad5d5a)"
 
+# Machine rows in Create's "Where will you open it?" were 40 units tall, too small to press on touch.
+[[fix]]
+commit = "3324c78d7"
+held = "compiler: the machine rows are `RowModel`s built by `faraday_present::vault_machines::rows` for Make a new vault's Opens on and Memory alike, and the row molecule (`faraday-molecules` `row::height`) gives every row at least Material's one-line list height, LIST_1 (56 dp), so no page sets a machine row's height of its own"
+
 # A silent payments wallet's backup sheet stopped the app: it has no policy keys.
 [[fix]]
 commit = "16506fb24"

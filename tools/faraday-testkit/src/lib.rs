@@ -375,6 +375,13 @@ pub fn savings_vault() -> Result<Vec<u8>, KitError> {
     Ok(vault::savings_vault()?)
 }
 
+/// A vault under the test vault's passphrase holding test key 1, the Spending wallet and a backup
+/// plan kept for it, saved before the places kept files: the seed's words file and the wallet's
+/// public files go on the stick of files.
+pub fn files_plan_vault() -> Result<Vec<u8>, KitError> {
+    Ok(vault::files_plan_vault()?)
+}
+
 /// A vault under the test vault's passphrase, empty, that Faraday opens read-only (a newer
 /// format): no Save is offered for it and a lock closes it as it is.
 pub fn read_only_vault() -> Result<Vec<u8>, KitError> {

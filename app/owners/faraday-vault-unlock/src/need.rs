@@ -3,11 +3,11 @@
 //! check before an unlock and the open's own limits ask.
 
 /// What the app itself takes beside a vault's unlock memory and file, MiB.
-pub const APP_MIB: u32 = 100;
+pub const APP_MIB: u32 = faraday_present::vault_machines::APP_MIB;
 
 /// Light's memory, MiB: the unlock that opens anywhere, and the most a computer that does not say
 /// what it has free unlocks.
-pub const LIGHT_MIB: u32 = 64;
+pub const LIGHT_MIB: u32 = faraday_present::vault_machines::LIGHT_MIB;
 
 /// How many times the document an open holds at its peak, the file and the body beside it
 /// included: 15.7 on a vault of entries. An attachment takes twice its length.
@@ -46,9 +46,9 @@ pub fn need_mib(step: Need) -> u32 {
     let times = |n: u64, len: usize| n.saturating_mul(len as u64);
     match step {
         // Twice the file to the nearest MiB, as a figure a person was shown.
-        Need::Unlock { memory_mib, len } => memory_mib
-            .saturating_add(u32::try_from((times(2, len) + MIB / 2) / MIB).unwrap_or(u32::MAX))
-            .saturating_add(APP_MIB),
+        Need::Unlock { memory_mib, len } => {
+            faraday_present::vault_machines::unlock_need_mib(memory_mib, len)
+        }
         Need::Inflate { plain } => mib(times(2, plain)).saturating_add(APP_MIB),
         Need::Parse {
             document,
