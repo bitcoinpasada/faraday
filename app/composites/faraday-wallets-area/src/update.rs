@@ -826,6 +826,8 @@ fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
         S::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Seeds, gate))),
         // Words none of the session's keys is made of go to Add a key, which loads them.
         S::Typed { words, passphrase } => Route::Up(Out::Typed { words, passphrase }),
+        // The key Home's Scan read is in the session: the parent lands on its row.
+        S::Landed(fp) => Route::Up(Out::Landed(fp)),
         // The rest is for the screen that opened the sheet (Restore, Spend, Create, child
         // seeds), none of which is built to take it yet.
         S::Closed

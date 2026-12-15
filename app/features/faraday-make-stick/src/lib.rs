@@ -15,7 +15,6 @@ mod model;
 mod msg;
 pub mod pick;
 mod present;
-pub mod reason;
 mod state;
 #[cfg(test)]
 mod tests;

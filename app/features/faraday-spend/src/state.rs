@@ -90,4 +90,16 @@ impl Spend {
             }
         })
     }
+
+    /// Costs a PSBT's parse. Whether `bytes` read as a PSBT of the transaction the open spend is
+    /// under way with: another device's copy of it (`docs/SCANNING.md` §4.2, "One of the spend
+    /// under way"). False with no spend under way, and for anything that is no PSBT.
+    #[must_use]
+    pub fn holds_copy(&self, cx: &faraday_kernel::Ctx<'_>, bytes: &[u8]) -> bool {
+        let Some(open) = self.open.as_ref().filter(|o| !o.work.complete) else {
+            return false;
+        };
+        faraday_psbt::Psbt::read(cx.compute, bytes)
+            .is_some_and(|copy| copy.unsigned_tx() == open.work.spend.psbt.unsigned_tx())
+    }
 }

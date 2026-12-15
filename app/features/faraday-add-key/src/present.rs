@@ -124,17 +124,7 @@ fn problem_text(p: &Problem, s: &'static Strings) -> Text {
                 Text::fill(s.forms_hex_length, &[&Text::num(*n as u64)])
             }
         },
-        Problem::Keys(r) => match r {
-            faraday_keys::Refusal::Duplicate(fp) => Text::fill(
-                s.wallet_is_already_loaded,
-                &[&Text::formatted(format_args!("{fp}"))],
-            ),
-            faraday_keys::Refusal::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
-            faraday_keys::Refusal::StickAttached(noun) => {
-                Text::fill(s.stick_keys_keys_load, &[*noun])
-            }
-            _ => Text::of(s.wallet_not_a_valid),
-        },
+        Problem::Keys(r) => faraday_present::refused::refusal_words(s, r),
         Problem::PastedCount(n) => Text::fill(
             s.paste_words_count,
             &[&Text::formatted(format_args!("{n}"))],

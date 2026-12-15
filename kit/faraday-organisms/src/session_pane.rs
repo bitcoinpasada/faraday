@@ -28,6 +28,7 @@ use faraday_tokens::dims::{
     SESSION_COL_MIN, SHAPE_M, SHAPE_S, SPACER, TITLE_M, TITLE_S,
 };
 use faraday_tokens::palette::{Paint, Role};
+use faraday_tokens::type_roles::{LABEL_M, TypeRole};
 
 use crate::content::{self, Content};
 use crate::viewfinder::{self, ViewfinderModel};
@@ -91,6 +92,10 @@ pub struct SessionRow<'s, A> {
     pub wrap: bool,
     /// The row whose details stand open in the page's second pane.
     pub selected: bool,
+    /// The row of what a scan brought in, `Just scanned` (`docs/SESSION-PANE.md` §1): the
+    /// number of the landing that named it, which the pane scrolls to once for each. Distinct
+    /// from `selected`; the session owner fills it, the organism alone draws it.
+    pub scanned: Option<u32>,
     /// What a press to open sends.
     pub open: Option<A>,
     /// A job only Home's card shows (a backup not finished, the files to write or brought in): a
@@ -430,6 +435,7 @@ fn row_map<'s, A, B>(r: SessionRow<'s, A>, lift: fn(A) -> B) -> SessionRow<'s, B
         }),
         wrap: r.wrap,
         selected: r.selected,
+        scanned: r.scanned,
         open: r.open.map(lift),
         home: r.home,
     }
@@ -442,6 +448,12 @@ fn text_dx() -> f32 {
     LIST_PAD + ICON_SMALL + LIST_PAD
 }
 
+/// The type of the small text at a row's end: Label Medium on the row a scan brought in (the
+/// mark), Body Medium otherwise.
+fn trailing_face<A>(r: &SessionRow<'_, A>) -> TypeRole {
+    if r.scanned.is_some() { LABEL_M } else { BODY_M }
+}
+
 /// The width a row's lines have in a row `w` wide, the chevron and the small text at its end
 /// taken off.
 fn text_room<A: Pressed>(ui: &Ui<'_, A>, w: f32, r: &SessionRow<'_, A>) -> f32 {
@@ -450,7 +462,7 @@ fn text_room<A: Pressed>(ui: &Ui<'_, A>, w: f32, r: &SessionRow<'_, A>) -> f32 {
         right -= ICON_SMALL + GRID;
     }
     if !r.trailing.as_str().is_empty() {
-        right -= ui.measure_as(BODY_M, r.trailing.as_str()) + GRID;
+        right -= ui.measure_as(trailing_face(r), r.trailing.as_str()) + GRID;
     }
     (right - text_dx()).max(0.0)
 }
@@ -494,7 +506,18 @@ pub fn list_rows<'a, 's: 'a, A: Pressed + 'a>(
     let chevron_x = x + w - LIST_PAD - ICON_SMALL;
     for r in rows {
         let rh = row_h(ui, w, r);
-        if r.selected {
+        if r.scanned.is_some() {
+            // What a scan brought in, in tertiary container (Material 3's color roles: tertiary,
+            // for an element given heightened attention), over the selected row's secondary.
+            ui.fill(
+                x + GAP_SMALL,
+                cy,
+                w - 2.0 * GAP_SMALL,
+                rh,
+                SHAPE_M,
+                Role::TertiaryContainer,
+            );
+        } else if r.selected {
             // Material 3's selected list row.
             ui.fill(
                 x + GAP_SMALL,
@@ -520,6 +543,12 @@ pub fn list_rows<'a, 's: 'a, A: Pressed + 'a>(
             );
         }
         draw_row(ui, (x, cy, w, rh), (text_x, chevron_x), r);
+        if let Some(landing) = r.scanned {
+            // The pane scrolls so the row stands in view, once for each landing; no press of the
+            // row takes the focus.
+            let first = ui.hits_so_far();
+            ui.bring((x + GAP_SMALL, cy, w - 2.0 * GAP_SMALL, rh), first, landing);
+        }
         cy += rh;
     }
 }
@@ -542,10 +571,16 @@ fn draw_row<A: Pressed>(
         rh
     };
     let top = cy + (boxed - content) / 2.0;
+    // On tertiary container the row's text takes its own role; its icon too (Material 3).
+    let (on, on_variant) = if r.scanned.is_some() {
+        (Role::OnTertiaryContainer, Role::OnTertiaryContainer)
+    } else {
+        (Role::OnSurface, Role::OnSurfaceVariant)
+    };
     let tone = if r.icon == Glyph::Icon(Icon::Warning) {
         Role::Warning
     } else {
-        Role::OnSurfaceVariant
+        on_variant
     };
     ui.icon(
         x + LIST_PAD,
@@ -573,21 +608,24 @@ fn draw_row<A: Pressed>(
         right = chevron_x - GRID;
     }
     if !r.trailing.as_str().is_empty() {
-        let tone = if r.accent {
+        let tone = if r.scanned.is_some() {
+            on
+        } else if r.accent {
             Role::Primary
         } else {
             Role::OnSurfaceVariant
         };
-        let tw = ui.measure_as(BODY_M, r.trailing.as_str());
+        let face = trailing_face(r);
+        let tw = ui.measure_as(face, r.trailing.as_str());
         ui.showing(&r.trailing, |ui| {
-            ui.text_right_as((right, cy, rh), BODY_M, tone, r.trailing.as_str());
+            ui.text_right_as((right, cy, rh), face, tone, r.trailing.as_str());
         });
         right -= tw + GRID;
     }
     let room = (right - text_x).max(0.0);
     let head = ui.fit_as(BODY_L, r.head.as_str(), room);
     ui.showing(&r.head, |ui| {
-        ui.text_mid_as((text_x, top, line), BODY_L, Role::OnSurface, &head);
+        ui.text_mid_as((text_x, top, line), BODY_L, on, &head);
     });
     if lines > 0 {
         ui.showing(&r.sub, |ui| {
@@ -595,17 +633,12 @@ fn draw_row<A: Pressed>(
                 ui.wrap_as(
                     (text_x, top + line, room),
                     BODY_M,
-                    Role::OnSurfaceVariant,
+                    on_variant,
                     r.sub.as_str(),
                 );
             } else {
                 let sub = ui.fit_as(BODY_M, r.sub.as_str(), room);
-                ui.text_mid_as(
-                    (text_x, top + line, sub_line),
-                    BODY_M,
-                    Role::OnSurfaceVariant,
-                    &sub,
-                );
+                ui.text_mid_as((text_x, top + line, sub_line), BODY_M, on_variant, &sub);
             }
         });
     }
@@ -1428,6 +1461,7 @@ mod tests {
             button: None,
             wrap: false,
             selected: false,
+            scanned: None,
             open: None,
             home: false,
         }
@@ -1746,5 +1780,28 @@ mod tests {
         assert_eq!(said, drawn);
         assert!(drawn > 0.0);
         assert_eq!(empty, 0.0);
+    }
+
+    /// Invariant: A row marked as what a scan brought in keeps its press and, as its landing's number says, asks the runtime to bring it into view once for each landing; a pane with no marked row asks for none.
+    /// Regression: The marked row was out of view in a pane that scrolls, so the person landed on a Home that showed nothing new.
+    /// Owner: kit
+    #[test]
+    fn a_scanned_row_asks_to_be_brought_into_view_once_for_each_landing() {
+        let brought = |scanned: Option<u32>| {
+            let mut c = canvas(160);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                let mut r = row("Savings", 1);
+                r.scanned = scanned;
+                r.trailing = Shown::plain("Just scanned");
+                let m = pane(vec![group("Wallets", vec![r, row("Other", 2)], false)]);
+                draw(&m, ui, (0.0, 0.0, 700.0));
+            });
+            let mut pressed: Vec<u8> = out.hits.iter().map(|h| h.press.0).collect();
+            pressed.sort_unstable();
+            (out.bring.map(|b| b.serial), pressed)
+        };
+        assert_eq!(brought(Some(3)), (Some(3), vec![1, 2]));
+        assert_eq!(brought(Some(4)).0, Some(4));
+        assert_eq!(brought(None), (None, vec![1, 2]));
     }
 }

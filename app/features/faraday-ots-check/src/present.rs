@@ -25,39 +25,13 @@ fn op_name(op: HashName, s: &Strings) -> &'static str {
 }
 
 fn why_words(why: Why, s: &Strings) -> Line {
-    Line::Fixed(match why {
-        Why::Version(v) => {
-            return Line::Filled(Text::fill(s.ots_err_version, &[&Text::num(u64::from(v))]));
-        }
-        Why::ProofTooLarge => s.ots_err_proof_too_large,
-        Why::TooManyEntries => s.ots_err_too_many_entries,
-        Why::TooMuchWork => s.ots_err_too_much_work,
-        Why::BadMagic => s.ots_err_bad_magic,
-        Why::Truncated => s.ots_err_truncated,
-        Why::TrailingBytes => s.ots_err_trailing,
-        Why::BadFileHashOp => s.ots_err_file_hash_op,
-        Why::FileHashKeccak256 => s.ots_err_file_keccak,
-        Why::RepeatedOperation => s.ots_err_repeated_op,
-        Why::UnknownOp => s.ots_err_unknown_op,
-        Why::EmptyArgument => s.ots_err_empty_argument,
-        Why::ArgumentTooLong => s.ots_err_argument_long,
-        Why::ResultTooLong => s.ots_err_result_long,
-        Why::TooDeep => s.ots_err_too_deep,
-        Why::VaruintTooLong => s.ots_err_number,
-        Why::HeightTooLarge => s.ots_err_height,
-        Why::PayloadTooLong => s.ots_err_payload_long,
-        Why::PayloadTrailingBytes => s.ots_err_payload_trailing,
-        Why::UriTooLong => s.ots_err_uri_long,
-        Why::UriInvalid => s.ots_err_uri_invalid,
-        Why::HeaderLength => s.ots_err_header_length,
-        Why::HeaderTarget => s.ots_err_header_target,
-        Why::HeaderTargetTooEasy => s.ots_err_header_easy,
-        Why::HeaderWork => s.ots_err_header_work,
-        Why::NotAHeader => s.ots_not_a_header,
-        Why::NotAHash => s.ots_not_a_hash,
-        Why::FileGone => s.ots_file_gone,
-        Why::UnknownNetwork => s.ots_unknown_network,
-    })
+    match why {
+        Why::Proof(e) => Line::Filled(faraday_present::ots_error_words(e, s)),
+        Why::NotAHeader => Line::Fixed(s.ots_not_a_header),
+        Why::NotAHash => Line::Fixed(s.ots_not_a_hash),
+        Why::FileGone => Line::Fixed(s.ots_file_gone),
+        Why::UnknownNetwork => Line::Fixed(s.ots_unknown_network),
+    }
 }
 
 impl Worded for Refusal {

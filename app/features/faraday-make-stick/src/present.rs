@@ -11,12 +11,11 @@ use faraday_organisms::{
 use faraday_paper::build::Fit;
 use faraday_port::Text;
 use faraday_port::system::{Computer, Disk};
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
+use faraday_present::{ChoiceLine, FlowPress, ShowFlow, system_reason_words};
 use faraday_strings::Strings;
 
 use crate::found::{self, Image, Missing};
 use crate::pick::{self, Making, STICK_MAX_BYTES, Unlike};
-use crate::reason::reason_text;
 use crate::state::{Progress, Stage};
 use crate::{Answer, Boot, MakeStick, Own, Press, Refusal, Step, Write};
 
@@ -424,7 +423,7 @@ impl MakeStick {
                     Shown::plain(&signer.fingerprint),
                 ));
             }
-            Some(Err(why)) => blocks.push(caution(Shown::made(reason_text(why)))),
+            Some(Err(why)) => blocks.push(caution(Shown::made(system_reason_words(why, s)))),
             None => {}
         }
         blocks
@@ -643,7 +642,7 @@ impl MakeStick {
                 }
                 blocks
             }
-            Some(Err(why)) => vec![caution(Shown::made(reason_text(why)))],
+            Some(Err(why)) => vec![caution(Shown::made(system_reason_words(why, s)))],
             None => Vec::new(),
         }
     }

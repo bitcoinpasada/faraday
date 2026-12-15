@@ -417,16 +417,9 @@ const KEF_TEMPLATE_SIDE: usize = 33;
 
 /// Why a vault item's Save into stopped, as the toast says it after the vault's name.
 fn save_refusal_words(why: faraday_kernel::vaults::BackupRefusal, show: &Show<'_>) -> Text {
-    use faraday_kernel::vaults::{BackupRefusal, PutRefusal};
+    use faraday_kernel::vaults::BackupRefusal;
     match why {
-        BackupRefusal::Put(PutRefusal::NoRoom) => Text::of(EN.vaults_slot_too_small),
-        BackupRefusal::Put(PutRefusal::Short(need)) => {
-            faraday_present::memory_short(show.strings(), need, None)
-        }
-        BackupRefusal::Put(PutRefusal::NoVault) => Text::of(EN.vault_no_vault_is_open),
-        BackupRefusal::Put(PutRefusal::Unwritable | PutRefusal::Holds | PutRefusal::AsksFirst) => {
-            Text::of(EN.vaults_cannot_write)
-        }
+        BackupRefusal::Put(put) => faraday_present::vault_put::put_words(show.strings(), put, None),
         BackupRefusal::Plan(p) => Text::of(plan_refusal_words(p)),
     }
 }

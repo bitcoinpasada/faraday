@@ -7,7 +7,7 @@ bip85 15
 boot_import 2
 codex32 116
 common 242
-compact 64
+compact 66
 compare 0
 create 3
 decode 5
@@ -44,7 +44,7 @@ sources 32
 spend_backup 118
 starter 99
 stick 4
-stick_files 19
+stick_files 18
 sweep 53
 tools 3
 transfer 13

@@ -35,6 +35,10 @@ pub struct Words {
     pub restore: &'static str,
     /// Back from a wallet's detail to the list.
     pub back: &'static str,
+    /// What the bar's Back chevron names while the detail stands over the list: "Backups" and
+    /// "Back to Backups".
+    pub back_name: Text,
+    pub back_phrase: Text,
     pub previous: &'static str,
     pub next: &'static str,
     /// "Wallet 2 of 3".
@@ -56,6 +60,8 @@ impl Model<'_> {
             make: EN.start_make_a_new_wallet,
             restore: EN.start_restore_an_existing,
             back: EN.tip_back,
+            back_name: Text::of(EN.compact_backups),
+            back_phrase: Text::fill(EN.bar_back_to, &[EN.compact_backups]),
             previous: EN.backups_previous,
             next: EN.backups_next,
             count: Text::fill(

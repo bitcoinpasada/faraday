@@ -9,7 +9,6 @@ mod model;
 mod msg;
 mod page;
 mod present;
-pub mod reason;
 pub mod state;
 mod update;
 

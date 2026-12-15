@@ -123,14 +123,6 @@ impl Msg {
         Msg::Seeds(faraday_seeds::Msg::Code(faraday_seeds::Scanned::Home, code))
     }
 
-    /// Home's Scan read a wallet description: Restore begins again on it.
-    #[must_use]
-    pub fn restore_described(text: SecretText) -> Msg {
-        Msg::Restore(faraday_kernel::FlowMsg::Own(
-            faraday_restore::Own::Described(text),
-        ))
-    }
-
     /// A passphrase an opened Krux code held, carried to the next seed's passphrase fields.
     #[must_use]
     pub fn carry(passphrase: SecretText) -> Msg {
@@ -271,6 +263,9 @@ pub enum Out {
     Open(Page),
     /// The composite was left with this ending.
     Leave(Ending),
+    /// The key Home's Scan read is in the session (the seed sheet added it, or it was held): the
+    /// parent lands on Home with its row marked.
+    Landed(faraday_restore::Fingerprint),
     /// Ask for a scan for this purpose.
     Scan(ScanFor),
     /// Ask for the device check that gates a reveal.
