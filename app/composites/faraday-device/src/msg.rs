@@ -212,11 +212,23 @@ impl Msg {
         Msg::Wallets(faraday_wallets_area::Msg::Left)
     }
 
-    /// The Sweep sheet closes and its key is erased: Back over it, or the page under it left
-    /// (03 A13, 06 §4.3).
+    /// The Sweep sheet closes and its key is erased: Back over it (06 §4.3).
     #[must_use]
     pub fn sweep_close() -> Msg {
         Msg::Wallets(faraday_wallets_area::Msg::sweep_close())
+    }
+
+    /// The page under the Sweep sheet is left: the sheet goes off the screen, what it holds kept
+    /// until a lock (03 A13).
+    #[must_use]
+    pub fn sweep_left() -> Msg {
+        Msg::Wallets(faraday_wallets_area::Msg::sweep_left())
+    }
+
+    /// The page the Sweep sheet was up over is shown again: the sheet is up as it was.
+    #[must_use]
+    pub fn sweep_back() -> Msg {
+        Msg::Wallets(faraday_wallets_area::Msg::sweep_back())
     }
 
     /// The Devices sheet is put away without an answer: what waited under it is dropped.

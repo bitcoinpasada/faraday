@@ -534,6 +534,15 @@ impl State {
         })
     }
 
+    /// The KeePass export's prompt is on its entry's own page, up: it is drawn and takes keys
+    /// only there (A13).
+    pub(crate) fn export_shown(&self) -> bool {
+        self.is_up()
+            && self.export.prompt.as_ref().is_some_and(|p| {
+                self.current() == Some(p.vault) && self.place.item == Some(p.record)
+            })
+    }
+
     /// Whether a secret of record `i` of the vault shown may be on show now: the page is up on
     /// that record's own page and nothing is put over it.
     pub(crate) fn secrets_allowed(&self, record: usize) -> bool {
@@ -543,6 +552,6 @@ impl State {
             && !self.place.covered
             && !self.sheet_is_up()
             && !self.prompt_shown()
-            && self.export.prompt.is_none()
+            && !self.export_shown()
     }
 }

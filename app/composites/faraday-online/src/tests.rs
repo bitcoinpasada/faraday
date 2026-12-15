@@ -139,11 +139,11 @@ fn sweep_gone(state: &OnlineApp) -> bool {
     !state.device().sweep_open() && !faraday_kernel::AtLock::holds(state.device()).typed
 }
 
-/// Invariant: In Faraday Demo, Back over the Sweep sheet a carded key opened closes it and erases the key, the page staying; leaving the page under it for another erases it too.
-/// Regression: Back left the page under the sheet and the sheet stayed up with the key; a page left told only its own area, so the wallets area kept the key.
+/// Invariant: In Faraday Demo, Back over the Sweep sheet a carded key opened closes it and erases the key, the page staying; leaving the page under it for another takes the sheet off the screen and keeps the key, the page shown again puts the sheet up again, and a lock erases it.
+/// Regression: Back left the page under the sheet and the sheet stayed up with the key; the sheet stayed up over the next page; or the page left erased the key read (A13).
 /// Owner: app
 #[test]
-fn the_demos_carded_sweep_sheet_ends_with_back_or_the_page() {
+fn the_demos_carded_sweep_sheet_ends_with_back_and_is_kept_with_its_page() {
     let view = TestView::demo().with_selftest_passed();
     let mut cx = view.ctx();
     // Practice refuses a private key on the Sweep sheet; the Demo's Testnet mode takes one.
@@ -157,5 +157,11 @@ fn the_demos_carded_sweep_sheet_ends_with_back_or_the_page() {
     let wallets = Page::Device(faraday_device::Page::WALLETS);
     send_at(&mut state, Press::Open(wallets).into(), &cx);
     assert_eq!(state.frame().nav().shown(), wallets);
+    assert!(!state.device().sweep_open(), "off the screen");
+    assert!(faraday_kernel::AtLock::holds(state.device()).typed, "kept");
+    send_at(&mut state, Press::Open(home).into(), &cx);
+    assert!(state.device().sweep_open(), "up again on its page");
+    send_at(&mut state, Press::Open(wallets).into(), &cx);
+    faraday_kernel::AtLock::at_lock(&mut state);
     assert!(sweep_gone(&state));
 }

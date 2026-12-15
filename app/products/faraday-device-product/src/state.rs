@@ -37,6 +37,11 @@ pub struct DeviceApp {
     /// again without it.
     #[lock(public)]
     secrets_page: Option<Page>,
+    /// The page the Sweep sheet was up over when it was left: the sheet, kept off the screen with
+    /// what was typed or read, is up again when this page is shown again (A13). A lock builds the
+    /// app again without it.
+    #[lock(public)]
+    sweep_page: Option<Page>,
 }
 
 /// Where the wide window's keyboard stands up: on this page only. A lock puts it away.
@@ -77,6 +82,7 @@ impl DeviceApp {
             after_visit: None,
             after_set_time: None,
             secrets_page: None,
+            sweep_page: None,
         }
     }
 
@@ -127,6 +133,22 @@ impl DeviceApp {
         if self.device.secrets_away() && self.secrets_page == Some(shown) {
             self.secrets_page = None;
             return Some(faraday_device::Msg::secrets_back());
+        }
+        None
+    }
+
+    /// The page shown changed from `left`: where the Sweep sheet was up over `left`, it goes off
+    /// the screen with what it holds, and is up again when `left` is shown again (A13). The
+    /// device composite's message, if one is due.
+    pub(crate) fn sweep_page_changed(&mut self, left: Page) -> Option<faraday_device::Msg> {
+        let shown = self.frame.nav().shown();
+        if self.device.sweep_open() {
+            self.sweep_page = Some(left);
+            return Some(faraday_device::Msg::sweep_left());
+        }
+        if self.device.sweep_away() && self.sweep_page == Some(shown) {
+            self.sweep_page = None;
+            return Some(faraday_device::Msg::sweep_back());
         }
         None
     }
