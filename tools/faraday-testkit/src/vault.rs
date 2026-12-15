@@ -217,6 +217,42 @@ pub(crate) fn test_vault() -> Result<Vec<u8>, Text> {
     kdbx_vault("Test vault", VAULT_PASSPHRASE, 0x7a, records)
 }
 
+/// A vault under the test passphrase, empty, that Faraday opens read-only: its format is newer
+/// than the one this build writes (`docs/VAULT.md` §7), so no record is put in it and a lock
+/// closes it as it is.
+pub(crate) fn read_only_vault() -> Result<Vec<u8>, Text> {
+    use faraday_vault::kdbx::xml::Document;
+    use faraday_vault::kdbx::{self, Binaries, Components, Contents, items};
+    let c = compute();
+    let cost = faraday_vault::Cost {
+        memory_kib: *faraday_vault::kdbx::MEMORY_KIB.start(),
+        passes: 1,
+        lanes: 1,
+    };
+    let mut doc = Document::new([0x7d; 16], "Read only vault");
+    items::stamp(&mut doc, 1, None).map_err(|e| text!("{e:?}"))?;
+    doc.custom_mut()
+        .set("faraday.format", "2")
+        .map_err(|e| text!("{e:?}"))?;
+    let random = [0x7d; kdbx::RANDOM_LEN];
+    let xml = doc.write(kdbx::inner_key_of(&random));
+    let contents = Contents {
+        document: &xml,
+        binaries: Binaries::all(&[]),
+        public_custom_data: None,
+    };
+    kdbx::seal_with(
+        &c,
+        VAULT_PASSPHRASE,
+        &Components::default(),
+        cost,
+        &random,
+        &contents,
+        65_536,
+    )
+    .map_err(|e| text!("{e:?}"))
+}
+
 /// A vault under the test passphrase holding `n` entries, each with a one-time code secret.
 pub(crate) fn vault_of_codes(n: usize) -> Result<Vec<u8>, Text> {
     let records = (0..n)

@@ -92,6 +92,11 @@ impl Open {
             .map(|o| Standing {
                 read_only: self.store.read_only(o.id).is_some(),
                 changed: self.changed(o.id),
+                changes: if self.changed(o.id) {
+                    u32::try_from(o.changes).unwrap_or(u32::MAX).max(1)
+                } else {
+                    0
+                },
                 on_stick: o.digest.and_then(|d| sticks.label(&d)).cloned(),
             })
             .collect()

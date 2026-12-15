@@ -13,6 +13,7 @@ mod backup_save;
 mod codes_tests;
 #[cfg(test)]
 mod copies_tests;
+mod files_kept;
 mod gpg;
 #[cfg(test)]
 mod gpg_tests;

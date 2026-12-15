@@ -97,7 +97,10 @@ impl Feature for SecureBoot {
             | Notice::Facts(_)
             | Notice::Shared(
                 Changed::Vaults(
-                    vaults::Changed::Opened(_) | vaults::Changed::Nonces | vaults::Changed::Keys(_),
+                    vaults::Changed::Opened(_)
+                    | vaults::Changed::Nonces
+                    | vaults::Changed::Keys(_)
+                    | vaults::Changed::WalletSaved(..),
                 )
                 | Changed::Session(
                     session::Changed::KeyCame(_)

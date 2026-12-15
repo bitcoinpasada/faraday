@@ -98,3 +98,30 @@ fn add_to_vault_keeps_a_text_file_as_a_note_and_a_seed_as_a_key() {
     assert!(read(&mut state, &cx, "hello.txt", b"hi"));
     assert_eq!(count(&state, kind::NOTE), 0);
 }
+
+/// Invariant: Add to vault of a file that holds a secret (a part of a split seed, a secret wallet's file) keeps nothing and says so, even though Files does not offer it; the same text file added twice is kept once.
+/// Regression: The owner returned without a word for any kind it does not keep, and kept a note of the same text again for each press (`main`'s `vault_add_file`).
+/// Owner: app
+#[test]
+fn a_secret_file_is_refused_and_a_file_already_held_is_kept_once() {
+    for kind_of in [FileKind::SeedPart, FileKind::SecretWallet] {
+        let view = TestView::device()
+            .with_selftest_passed()
+            .with_inbox_file("part.txt", kind_of);
+        let cx = view.ctx();
+        let mut state = with_a_open(&view);
+        assert!(read(&mut state, &cx, "part.txt", b"ms1secretpart"));
+        assert_eq!(count(&state, kind::NOTE), 0);
+        assert_eq!(count(&state, kind::KEY), 0);
+    }
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_inbox_file("hello.txt", FileKind::Text);
+    let cx = view.ctx();
+    let mut state = with_a_open(&view);
+    assert!(read(&mut state, &cx, "hello.txt", b"hi there\n"));
+    assert!(read(&mut state, &cx, "hello.txt", b"hi there\n"));
+    assert_eq!(count(&state, kind::NOTE), 1, "the same file is kept once");
+    assert!(read(&mut state, &cx, "hello.txt", b"hi there again\n"));
+    assert_eq!(count(&state, kind::NOTE), 2, "another text is another note");
+}

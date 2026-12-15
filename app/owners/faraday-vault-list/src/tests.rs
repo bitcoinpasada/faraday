@@ -1159,3 +1159,55 @@ fn the_then_chip_stands_only_for_an_item_and_leaves() {
     assert!(!state.creating() && !state.holds().typed);
     assert!(view.showing(|v, show| state.chip(v, show).is_none()));
 }
+
+/// Invariant: a stretch that ends with a stick in, or with a key file drawn for the vault but no hold that let it out, keeps no vault and puts nothing in the Outbox, and says why ("Remove the stick first", "the key file was not kept"). No drawn press reaches either: the stretch is one job answered between two presses, and no row draws the key file yet.
+/// Regression: `made` kept the vault of a stretch whatever stood by the time it ended, or a key file with no hold behind it, where `main` refused both.
+/// Owner: app
+#[test]
+fn a_stretch_that_ends_with_a_stick_in_or_no_hold_keeps_nothing() {
+    use crate::Own as Msg;
+    use faraday_keys::job::StretchJob;
+    use faraday_keys::vault::SEAL_RANDOM_LEN;
+    use faraday_text::Text;
+
+    let stretched = |state: &mut NewVault| {
+        let mut making = state.making.clone().unwrap();
+        making.id = [3; 16];
+        making.cost.memory_kib = faraday_vault::file::STEPS_KIB[0];
+        making.cost.passes = 1;
+        state.making = Some(making.clone());
+        let phrase = state.pending.phrase.take().unwrap();
+        StretchJob::make(
+            making.id,
+            Text::of("a"),
+            making.cost,
+            phrase,
+            faraday_crypto::Zeroizing::new([5u8; SEAL_RANDOM_LEN]),
+            None,
+        )
+        .run(faraday_app_test::test_compute())
+    };
+    // The stick goes in after the make began: the press's own refusal had nothing to refuse.
+    let view = TestView::device().with_seeded();
+    let mut state = making_abc(&view);
+    let job = stretched(&mut state);
+    let sticky = TestView::device().with_seeded().with_stick_attached();
+    let fx = seen(up(&mut state, Msg::Made(Box::new(job)), &sticky.ctx()));
+    assert!(fx.changes.is_empty());
+    assert_eq!(
+        state.form().and_then(|f| f.error),
+        Some(Problem::RemoveFirst)
+    );
+
+    let view = TestView::device().with_seeded();
+    let cx = view.ctx();
+    let mut state = making_abc(&view);
+    state.making.as_mut().unwrap().key = true;
+    let job = stretched(&mut state);
+    let fx = seen(up(&mut state, Msg::Made(Box::new(job)), &cx));
+    assert!(fx.changes.is_empty());
+    assert_eq!(
+        state.form().and_then(|f| f.error),
+        Some(Problem::KeyNotKept)
+    );
+}
