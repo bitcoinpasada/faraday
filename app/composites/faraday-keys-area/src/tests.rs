@@ -1010,9 +1010,11 @@ fn a_part_read_for_spend_from_a_backup_is_in_its_form_and_its_key_goes_back() {
     const B: &str = "shadow pistol academic acid actress prayer class unknown daughter sweater depict flip twice unkind craft early superior advocate guest smoking";
     const WHOLE: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
     use faraday_forms::Form;
-    let view = TestView::device().with_selftest_passed();
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_key(faraday_testkit::test_seeds()[0]);
     let cx = view.ctx();
-    let loaded = faraday_bip::keys::Fingerprint([1, 2, 3, 4]);
+    let loaded = cx.view.session.keys().first().map(|k| k.fingerprint);
     let mut state = Keys::start(&mut Carried::empty(), &cx).0;
     let part = |form: Form, text: &str| Msg::SpendPart(form.code(), SecretText::of(text));
     let sent = |state: &mut State, msg: Msg| {
@@ -1039,10 +1041,10 @@ fn a_part_read_for_spend_from_a_backup_is_in_its_form_and_its_key_goes_back() {
 
     let mut state = Keys::start(&mut Carried::empty(), &cx).0;
     assert_eq!(sent(&mut state, part(Form::Codex32, WHOLE)), 1);
-    let done = faraday_add_key::Msg::Added(Err(faraday_keys::Refusal::Duplicate(loaded)));
+    let done = faraday_add_key::Msg::Added(Ok(faraday_kernel::KeyId::minted(0)));
     let outs = seen(Keys::update(&mut state, Msg::AddKey(done), &cx)).outs;
     assert!(
-        matches!(outs.as_slice(), [Out::SpendTook(a)] if a.fingerprint == loaded),
+        matches!(outs.as_slice(), [Out::SpendTook(a)] if Some(a.fingerprint) == loaded),
         "{}",
         outs.len()
     );

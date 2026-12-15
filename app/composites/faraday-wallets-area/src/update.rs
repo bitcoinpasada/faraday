@@ -181,7 +181,7 @@ impl Feature for Wallets {
             // The seeds feature reads the file: its words never reach the flow.
             Msg::SpendWords(file) => {
                 use faraday_spend_backup::Own as O;
-                let free = cx.view.facts.may_load_keys();
+                let free = spend_takes_a_key(state, cx);
                 let own = |own| Msg::SpendBackup(FlowMsg::Own(own));
                 let fx = Self::update(state, own(O::TakeWords), cx);
                 let next = if free {
@@ -954,11 +954,17 @@ fn spend_own(own: faraday_spend_backup::Own) -> Route<Msg, Out> {
     Route::To(Msg::SpendBackup(FlowMsg::Own(own)))
 }
 
+/// Whether Spend from a backup takes a key now: the flow's own answer to Type the words.
+fn spend_takes_a_key(state: &State, cx: &Ctx<'_>) -> bool {
+    let words = FlowMsg::Own(faraday_spend_backup::Own::TypeWords);
+    faraday_spend_backup::SpendBackup::refuses(&state.spend_backup, &words, &cx.view).is_none()
+}
+
 /// A part of a key Spend from a backup's scanner read: Add a key opens on its form with it in, and
 /// with keys not loadable the tab says why (`main`'s `intake_key_part`).
 fn spend_part(state: &mut State, code: &[u8], cx: &Ctx<'_>) -> Effects<Msg, Out> {
     use faraday_spend_backup::PartRead as P;
-    match faraday_spend_backup::part_read(code, cx.view.facts.may_load_keys()) {
+    match faraday_spend_backup::part_read(code, spend_takes_a_key(state, cx)) {
         P::Take(form) => match core::str::from_utf8(code) {
             Ok(text) => Effects::none().out(Out::SpendPart(form.code(), SecretText::of(text))),
             Err(_) => Effects::none(),
