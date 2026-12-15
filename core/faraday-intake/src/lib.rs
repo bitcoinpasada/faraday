@@ -506,8 +506,9 @@ pub struct PaysTo {
     /// It is an on-chain address; else a silent payments address.
     pub on_chain: bool,
     /// What a link says beside its address: every value of its query, then every key,
-    /// percent-decoded, the ones no reader here knows among them. Wiped when dropped: a person can write anything there.
-    pub said: Zeroizing<Vec<String>>,
+    /// percent-decoded, the ones no reader here knows among them. Wiped when dropped: a person can
+    /// write anything there.
+    pub said: Vec<Text>,
 }
 
 /// What `text` pays to, the spaces at its ends ignored: an address whose checksum holds, on some
@@ -525,7 +526,7 @@ pub fn pays_to(text: &str) -> Option<PaysTo> {
     };
     address::parses(address).then(|| PaysTo {
         on_chain: silent::decode_address(address).is_err(),
-        said: Zeroizing::new(said),
+        said,
     })
 }
 
