@@ -104,6 +104,25 @@ fn shows(run: &Run, want: &str) -> bool {
     run.texts().iter().any(|t| t == want)
 }
 
+/// The page turned down by the wheel, as a person turns it, until `want` is drawn; whether it is.
+fn scrolled_to(run: &mut Run, want: &str) -> bool {
+    for _ in 0..30 {
+        if shows(run, want) {
+            return true;
+        }
+        for x in [240, 900] {
+            run.input(Input::Wheel {
+                at: run.over_the_page(x, 320),
+                dx: 0,
+                dy: 40,
+            });
+        }
+        run.rest();
+        run.watch_text();
+    }
+    shows(run, want)
+}
+
 /// Invariant: On a setup the camera read, the Result's Add this wallet adds nothing until the confirmation sheet's hold; once held the Result reads "Loaded here as" its name and its Continue is Open the wallet, which lands on Wallets. On the small panel and a wide window.
 /// Regression: A checked setup could not be loaded from the check, or was loaded without the sheet that shows its keys, or Open the wallet opened nothing.
 /// Owner: app
@@ -111,7 +130,13 @@ fn shows(run: &Run, want: &str) -> bool {
 fn add_this_wallet_adds_it_at_the_hold_and_open_the_wallet_lands_on_it() {
     for size in SIZES {
         let mut run = result_at(size);
-        assert!(shows(&run, EN.mscheck_add), "{size:?}: {:?}", run.texts());
+        // The Result is longer with each key's mark and tick: Add this wallet, the card's foot,
+        // comes into view by turning the page on a window of this height.
+        assert!(
+            scrolled_to(&mut run, EN.mscheck_add),
+            "{size:?}: {:?}",
+            run.texts()
+        );
         touch_onward(&mut run);
         assert!(
             sheet_up(&run),
@@ -123,10 +148,11 @@ fn add_this_wallet_adds_it_at_the_hold_and_open_the_wallet_lands_on_it() {
             "{size:?}: nothing added yet"
         );
         run.hold(&check(FlowPress::Own(Check::Confirm)));
+        run.rest();
         run.watch_text();
         assert!(!sheet_up(&run), "{size:?}: the sheet is gone");
         assert!(
-            shows(&run, EN.made_wallet_open),
+            scrolled_to(&mut run, EN.made_wallet_open),
             "{size:?}: {:?}",
             run.texts()
         );
@@ -165,7 +191,7 @@ fn decline_on_the_sheet_leaves_the_result_with_nothing_added() {
             assert!(!sheet_up(&run), "{size:?} {way:?}");
             assert_eq!(run.page(), multisig_page(), "{size:?} {way:?}");
             assert!(
-                shows(&run, EN.mscheck_add),
+                scrolled_to(&mut run, EN.mscheck_add),
                 "{size:?} {way:?}: {:?}",
                 run.texts()
             );

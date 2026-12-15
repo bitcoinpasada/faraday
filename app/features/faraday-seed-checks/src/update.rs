@@ -1044,6 +1044,28 @@ fn added(f: &Flow, id: faraday_kernel::WalletId, cx: &Ctx<'_>) -> FlowFx<Flow> {
     }
 }
 
+/// A wallet's name from its setup's source: the file's stem less `-wallet`, its words split at `-`
+/// and `_` and each begun in a capital (`main`'s `name_of_file`: `savings-wallet.txt` is
+/// "Savings").
+fn name_of_file(source: &str) -> Text {
+    let stem = match source.rfind('.') {
+        Some(i) if i > 0 => &source[..i],
+        _ => source,
+    };
+    let words: Vec<String> = stem
+        .strip_suffix("-wallet")
+        .unwrap_or(stem)
+        .split(['-', '_'])
+        .map(|w| {
+            let mut c = w.chars();
+            c.next()
+                .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+                .unwrap_or_default()
+        })
+        .collect();
+    Text::of(&words.join(" "))
+}
+
 /// Add this wallet: the setup's wallet goes to the session, which holds a wallet of several keys
 /// back for its confirmation sheet; nothing is added until the sheet's hold.
 fn add_wallet(f: &mut Flow, cx: &Ctx<'_>) -> FlowFx<Flow> {
@@ -1056,7 +1078,7 @@ fn add_wallet(f: &mut Flow, cx: &Ctx<'_>) -> FlowFx<Flow> {
     }
     let add = AddWallet {
         policy: setup.policy.clone(),
-        name: None,
+        name: Some(name_of_file(setup.source.as_str())),
         source: WalletSource::Named(setup.source.clone()),
     };
     let ticket = f.adding_wallet.begin();
