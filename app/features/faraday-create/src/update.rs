@@ -246,6 +246,7 @@ impl MakeWallet {
                 (self.at != Step::Check || !self.draft.built()).then_some(Refusal::NotOffered)
             }
             Press::Address(n) => (self.at != Step::Check
+                || self.receive_held(view)
                 || !self
                     .draft
                     .made

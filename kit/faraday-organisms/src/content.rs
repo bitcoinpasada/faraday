@@ -573,6 +573,7 @@ mod tests {
                 AddressModel {
                     label: Shown::plain("Receive"),
                     address: Shown::plain("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"),
+                    mark: None,
                 },
                 Offered::<P>::No,
             ),
