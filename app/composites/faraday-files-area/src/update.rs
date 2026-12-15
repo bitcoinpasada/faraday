@@ -13,7 +13,7 @@ use faraday_zeroing::Zeroing;
 use crate::names;
 use crate::rename;
 use crate::state::{Detailing, Renaming};
-use crate::{Files, FilesPress, Msg, Out, Press, State};
+use crate::{Files, FilesPress, Msg, Offer, Out, Press, State};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -108,6 +108,15 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         V::Show => Route::Up(Out::Show),
         V::LockFirst => Route::Up(Out::LockFirst),
         V::Pulled(load) => Route::To(Msg::VisitPulled(load)),
+        // Import and sign: the PSBT the visit copied is in the Inbox, and Sign's review opens on
+        // it as the file's own menu opens it.
+        V::Sign(file) => Route::Up(Out::Open(Offer::Sign(file))),
+        // Files kept for the self-test load now: the loader as a pull runs it, with no "Stick
+        // removed" said again.
+        V::Load(load) => Route::To(Msg::VisitLoad(load)),
+        // Write with the settings file's row ticked: the settings owner holds the text, so the
+        // parent asks it and answers through `Msg::StickVisit`.
+        V::Settings => Route::Up(Out::SettingsText),
         V::Lock => Route::Up(Out::Lock),
         V::Resume => Route::Up(Out::Resume),
         V::PullGivenUp => Route::Up(Out::PullGivenUp),
@@ -315,6 +324,7 @@ impl Feature for Files {
             Msg::Brought(brought) => state.loader.brought(brought),
             Msg::AfterPull(names) => state.loader.after_pull(&names, &cx.view),
             Msg::VisitPulled(load) => state.loader.visit_pulled(&load, &cx.view).out(Out::Pulled),
+            Msg::VisitLoad(load) => state.loader.visit_loaded(&load, &cx.view),
             Msg::Unlock(unlock) => state.loader.unlock(unlock),
             Msg::UnlockAnswered(ticket, answer) => state.loader.answered(ticket, answer),
             Msg::Put(asked, kind, answer) => state.loader.put(asked, kind, answer, &cx.view),
@@ -507,6 +517,7 @@ impl Feature for Files {
             | Msg::Brought(_)
             | Msg::AfterPull(_)
             | Msg::VisitPulled(_)
+            | Msg::VisitLoad(_)
             | Msg::ImportListed
             | Msg::Unlock(_)
             | Msg::UnlockAnswered(..)

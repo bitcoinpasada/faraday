@@ -160,11 +160,13 @@ mod spend_review;
 mod step_flow_runner;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 mod stick_file_menu;
+mod stick_held_scan;
 mod stick_name;
 #[cfg(test)]
 mod stick_over_backup;
 mod stick_pull;
 mod stick_return;
+mod stick_visit_routes;
 mod sweep_left;
 mod take_away;
 mod vault_file_offers;

@@ -485,6 +485,9 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Msg::UnlockAnswered(ticket, answer) => Effects::none().then(Msg::Files(
             faraday_files_area::Msg::UnlockAnswered(ticket, answer),
         )),
+        Msg::SettingsText(text) => Effects::none().then(Msg::Files(
+            faraday_files_area::Msg::StickVisit(faraday_stick_visit::Msg::Settings(text)),
+        )),
     }
 }
 
@@ -1063,6 +1066,9 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
             faraday_power::Which::LockAsk,
         ))),
         F::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true })),
+        // The visit's Write with the settings row ticked: the settings owner holds the text, so
+        // the ask goes up to the runtime, whose root answers as `Msg::SettingsText`.
+        F::SettingsText => Route::Up(Out::Top(Top::SettingsText)),
         // The last stick went: the Lock sheet it raised closes, and the parent goes back to the
         // flow the visit began on. `main` also unlocked a vault sealed for the visit; no fact
         // tells which vault file is open (the Open line of the manifest).
