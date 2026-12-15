@@ -16,10 +16,10 @@ forms 24
 glance 129
 gpg 11
 invoice 3
-keygen 116
+keygen 82
 lightning 9
 medium 16
-own_randomness 2
+own_randomness 0
 paper 1
 plan 2
 psbt_refusal 23
@@ -40,7 +40,7 @@ screens_visit 22
 screens_wallets 38
 seeds 18
 silent 14
-sources 32
+sources 13
 spend_backup 118
 starter 89
 stick 4
@@ -50,5 +50,5 @@ tools 3
 transfer 13
 vanity 3
 vault 130
-vm_names 59
+vm_names 55
 wallet 15

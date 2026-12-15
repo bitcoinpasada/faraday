@@ -42,6 +42,11 @@ pub struct DeviceApp {
     /// app again without it.
     #[lock(public)]
     sweep_page: Option<Page>,
+    /// The vault page the Secure Boot keys sheet was up over when it was left for Add randomness,
+    /// Set the time or a stick's visit: the sheet is up again when this page is shown again, and
+    /// goes down when another is. A lock builds the app again without it.
+    #[lock(public)]
+    secure_boot_page: Option<Page>,
 }
 
 /// Where the wide window's keyboard stands up: on this page only. A lock puts it away.
@@ -83,6 +88,7 @@ impl DeviceApp {
             after_set_time: None,
             secrets_page: None,
             sweep_page: None,
+            secure_boot_page: None,
         }
     }
 
@@ -119,6 +125,31 @@ impl DeviceApp {
             return false;
         }
         matches!(self.after_set_time.take(), Some(p @ Page::Vaults(_)) if p != shown)
+    }
+
+    /// The page shown changed from `left`: where the Secure Boot keys sheet was up over `left`, it
+    /// goes off the screen with it, and is up again when `left` is shown again (Back from Add
+    /// randomness, Set the time done); when another page is shown instead it goes down. The
+    /// device composite's message, if one is due, and whether the vault page was left after all,
+    /// which its owner, not told while the sheet waited, is told then.
+    pub(crate) fn secure_boot_page_changed(
+        &mut self,
+        left: Page,
+    ) -> Option<(faraday_device::Msg, bool)> {
+        let shown = self.frame.nav().shown();
+        if self.device.secure_boot_open() {
+            self.secure_boot_page = Some(left);
+            return Some((faraday_device::Msg::secure_boot_left(), false));
+        }
+        if !self.device.secure_boot_away() {
+            return None;
+        }
+        let over = self.secure_boot_page.take();
+        if over == Some(shown) {
+            return Some((faraday_device::Msg::secure_boot_back(), false));
+        }
+        let vaults_left = !matches!(shown, Page::Vaults(_));
+        Some((faraday_device::Msg::secure_boot_close(), vaults_left))
     }
 
     /// The page shown changed from `left`: where the Secret out sheet was up over `left`, it goes

@@ -11,7 +11,7 @@ use crate::Press;
 
 impl Run {
     /// Half a second of frames after the last input.
-    fn rest(&mut self) {
+    pub(super) fn rest(&mut self) {
         for _ in 0..5 {
             self.fixtures.advance(100);
             self.settle();
@@ -29,7 +29,7 @@ impl Run {
         faraday_app_test::ink_texts(self.runtime.seen().ink)
     }
 
-    fn typed(&mut self, text: &str) {
+    pub(super) fn typed(&mut self, text: &str) {
         self.fixtures
             .input(&[Scripted::Text(faraday_text::Text::of(text))]);
         self.rest();

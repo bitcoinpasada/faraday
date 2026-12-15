@@ -4,8 +4,7 @@ use faraday_kernel::Public;
 
 /// The flow's steps, in order.
 ///
-/// `main`'s Check card (SLIP-39 only), its codex32 cards and its Typed card are other flows' or
-/// open work (the spec's **Open:** line).
+/// `main`'s codex32 cards and its Typed card are other flows' (the spec's **Open:** line).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Step {
     /// How the key comes in: made here, typed, or scanned.
@@ -16,6 +15,8 @@ pub enum Step {
     Source,
     /// Rolling, flipping, drawing, typing or asking the generator.
     Enter,
+    /// The counts of the entries behind the SLIP-39 shares just dealt, and the cautions on them.
+    Check,
     /// The words, and Lock in, which adds the key.
     Key,
     /// The words, shown once written.
@@ -39,6 +40,19 @@ pub const MADE: [Step; 8] = [
     Step::Made,
 ];
 
+/// The cards of a key made as SLIP-39 shares, in order: the shares are written and quizzed before
+/// the key is added.
+pub const SHARES: [Step; 8] = [
+    Step::Start,
+    Step::Length,
+    Step::Source,
+    Step::Enter,
+    Step::Check,
+    Step::Words,
+    Step::Quiz,
+    Step::Made,
+];
+
 /// The value an answered step shows in Your choices: never a secret, a count, a name or a
 /// fingerprint.
 #[derive(Public)]
@@ -47,6 +61,9 @@ pub enum Answer {
     Start(u8),
     /// The words the key has.
     Length(u8),
+    /// The shares a SLIP-39 key is dealt as: the shares needed, the shares dealt, the words each
+    /// has.
+    Split(u8, u8, u8),
     /// The option, by its place in `WAYS`.
     Source(u8),
     /// The entries in and the entries needed.
@@ -56,10 +73,14 @@ pub enum Answer {
         /// How many entries are needed.
         need: usize,
     },
+    /// How many cautions the entries behind the shares have.
+    Cautions(u8),
     /// The key is added; its fingerprint is the session's, drawn from its view.
     Key,
     /// The words were written down.
     Words,
+    /// The shares were written down: how many.
+    Shares(u8),
     /// The quiz was passed, or skipped.
     Quiz {
         /// Whether the quiz was skipped.

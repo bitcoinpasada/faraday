@@ -342,7 +342,11 @@ impl MakeStick {
             self.reading = None;
         }
         // A read asked before the write, or arriving during it, saw the stick as it was before.
-        if self.writing.is_some() {
+        let stale = self.stale.as_ref() == Some(&key.0);
+        if stale {
+            self.stale = None;
+        }
+        if self.writing.is_some() || stale {
             return Fx::none();
         }
         let attached = self
@@ -436,6 +440,7 @@ impl MakeStick {
         };
         self.naming = false;
         self.ended = Ended(None);
+        self.stale = self.reading.as_ref().map(Text::duplicate);
         self.writing = Some(Progress {
             stage,
             done: 0,
@@ -689,6 +694,11 @@ impl StepFlow for MakeStick {
             Own::Written(result) => {
                 // An answer with no write asked is not this flow's.
                 if self.writing.take().is_some() {
+                    // What the elevated copy read is no longer on the stick, done or failed.
+                    if let Some(c) = self.disk.as_ref() {
+                        self.versions.0.retain(|((id, ..), _)| *id != c.id);
+                        self.seen = Seen::of(&cx.view.facts.system, &self.versions);
+                    }
                     self.ended = Ended(Some(result));
                     self.at = Step::Done;
                     // The window was asked to close during the write: it closes now, done or

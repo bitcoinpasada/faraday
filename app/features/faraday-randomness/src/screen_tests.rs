@@ -240,7 +240,6 @@ fn use_these_words_is_offered_with_the_first_whole_word() {
     let mut state = State::new(Offers {
         pointer_keys: false,
         roller: true,
-        ..Offers::default()
     });
     let _ = run(&mut state, &view, Msg::Press(Press::DiceOpen(4)));
     let use_offer = |s: &State| {
@@ -285,7 +284,6 @@ fn the_tick_lands_the_tumble_on_the_rolled_face() {
     let mut state = State::new(Offers {
         pointer_keys: false,
         roller: true,
-        ..Offers::default()
     });
     let _ = run(&mut state, &view, Msg::Press(Press::DiceOpen(0)));
     let mut s = run(

@@ -17,7 +17,13 @@ static LEAK: Leak = Leak::new();
 #[test]
 fn a_dropped_quiz_wipes_its_choices() {
     let words: Vec<u16> = (0..12u16).map(|i| 200 + i * 151).collect();
-    let make = || Quiz::new(&words, Language::English, 0x5eed);
+    let make = || {
+        Quiz::new(
+            &words,
+            faraday_key_making::WordList::Bip39(Language::English),
+            0x5eed,
+        )
+    };
     let q = make();
     let form: Vec<u8> = q.choices().iter().flat_map(|w| w.to_le_bytes()).collect();
     drop(q);

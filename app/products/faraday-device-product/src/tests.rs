@@ -82,6 +82,7 @@ mod electrum_words;
 // Marked again so the layer lint reads it as test-only: it presses Convert's entry cards.
 #[cfg(test)]
 mod escape_in_field;
+mod explore_back;
 mod explore_keys;
 mod explore_wheel;
 mod fade_steps;
@@ -145,6 +146,9 @@ mod slides;
 // Marked again so the layer lint reads it as test-only: it finds New key's Continue.
 #[cfg(test)]
 mod new_key_result;
+// Marked for the same reason.
+#[cfg(test)]
+mod new_key_shares;
 mod new_vault;
 mod new_vault_key_file;
 mod no_randomness;
@@ -170,6 +174,8 @@ mod scan_askers;
 mod scan_button;
 mod secret_sheets;
 mod secret_text_forms;
+#[cfg(test)]
+mod secure_boot_keys;
 mod secure_boot_reminder;
 mod seed_compare;
 mod signer_check;

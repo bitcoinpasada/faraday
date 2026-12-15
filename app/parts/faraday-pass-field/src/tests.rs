@@ -93,7 +93,7 @@ fn only_an_item_field_takes_a_line_break() {
 }
 
 /// Invariant: A character past the kind's most is refused as too long: 256 bytes for BIP-39, the Krux make's most, 1024 for a Core wallet, none for the rest.
-/// Regression: A Krux read's passphrase is capped at the Krux make's most, or a BIP-39 passphrase grows past what the standard takes.
+/// Regression: A Krux read's passphrase is capped at the Krux make's most, or a BIP-39 passphrase grows past what the standard takes (main 3e14471e0).
 /// Owner: app
 #[test]
 fn a_character_past_the_most_is_refused_and_a_kind_without_a_most_takes_it() {
@@ -117,7 +117,7 @@ fn a_character_past_the_most_is_refused_and_a_kind_without_a_most_takes_it() {
 }
 
 /// Invariant: With a stick in the way no character, Backspace, Delete, Enter, Tab or Shift-Tab goes in and a press on the field takes nothing; Escape is still the screen's.
-/// Regression: Shift-Tab moves between a pair's fields with a stick attached, or a character is typed while keys may not load.
+/// Regression: Shift-Tab moves between a pair's fields with a stick attached, or a character is typed while keys may not load (main f60a98701).
 /// Owner: app
 #[test]
 fn a_stick_in_the_way_refuses_every_key_that_would_change_the_field() {
@@ -306,7 +306,7 @@ fn a_fill_is_withheld_from_the_log() {
 }
 
 /// Invariant: The `faraday` chip is offered only in Practice, never for a KeePass prompt, and only while this field and the other of a pair are empty.
-/// Regression: The chip is offered on a Mainnet device, on a KeePass export prompt whose minimum it is under, or over what the person typed.
+/// Regression: The chip is offered on a Mainnet device, on a KeePass export prompt whose minimum it is under, or over what the person typed (main d102b3c33).
 /// Owner: app
 #[test]
 fn the_chip_is_offered_only_in_practice_and_over_nothing_typed() {

@@ -56,6 +56,8 @@ mod samples_picks;
 mod scan_button;
 mod scan_camera;
 mod scan_stick;
+#[cfg(test)]
+mod secure_boot_keys;
 mod stick_secrets;
 #[cfg(test)]
 mod vault_aids;
