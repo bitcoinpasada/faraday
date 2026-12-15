@@ -13,6 +13,7 @@ use crate::kind::Kind;
 use crate::plan::{Plan, Target, VaultPlan, stick_target, target_stick};
 use crate::seed_names::{seed_stick_file_of, seed_stick_name};
 
+mod make_put;
 mod marks_back;
 
 fn plan(places: &[&[usize]], vaults: usize) -> Plan {

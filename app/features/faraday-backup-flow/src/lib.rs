@@ -16,6 +16,7 @@ mod kept;
 mod kind;
 mod live;
 mod lock_list;
+mod make;
 mod model;
 mod msg;
 mod plan;
@@ -49,6 +50,7 @@ pub use handed::{Handed, Marked};
 pub use holds::{HOLDS, Hold, Holds};
 pub use kept::{KEPT, Kept};
 pub use kind::{Kind, MIN_PLACES, Step};
+pub use make::{Entry, MAKE, MakeWhy};
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press, Said};
 pub use plan::{Plan, PublicOn, Target, Tidied, VaultPlan, stick_target, target_stick};
@@ -59,7 +61,7 @@ pub use update::{Answer, Refusal};
 pub use wallet::{Again, ReadBack, SeedKept, ShapeKept, WalletPart};
 
 /// The jobs this feature runs.
-pub const JOBS: &[JobKind] = &[];
+pub const JOBS: &[JobKind] = &[MAKE];
 /// The values this feature carries across a lock.
 pub const CARRY: &[CarryName] = &[HOLDS, KEPT];
 /// Each page (06 §4.2).

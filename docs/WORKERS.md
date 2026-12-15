@@ -71,6 +71,7 @@ The jobs on next, by kind (`JobKind`, "<feature>.<job>", a constant of the crate
 | A file's hash over a few MiB (Check a timestamp, a held file) | `ots_check.hash`, `session.held_hash` | light |
 | A Bitcoin Core wallet read | `core_import.read` | light |
 | The Secure Boot keys made and the enrolment signed | `secure-boot.make` | light |
+| A GPG key made on a backup flow's Make card | `backup_flow.make` | light |
 | Practice's sample wallets read | `strip.load` | light |
 
 ## 3. The pool

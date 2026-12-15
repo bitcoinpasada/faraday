@@ -923,7 +923,7 @@ pub(crate) fn put_staged(
     also: bool,
     cx: &Ctx<'_>,
 ) -> Result<VaultId, vaults::PutRefusal> {
-    use faraday_vault_contents::{Edit, EditRefused};
+    use faraday_vault_contents::Edit;
     use vaults::PutRefusal;
     let ids: Vec<_> = state.open.store.ids().collect();
     let target = match vault {
@@ -959,25 +959,36 @@ pub(crate) fn put_staged(
             state.open.edited(v);
             Ok(v)
         }
-        Err(why) => Err(match why {
-            EditRefused::Full => PutRefusal::NoRoom,
-            EditRefused::Holds => PutRefusal::Holds,
-            EditRefused::Short(n) => {
-                PutRefusal::Short(vaults::short_need_mib(&state.open.store, v, n))
-            }
-            // A vault that is read-only or sealing, or a record the seal refuses; the rest are
-            // refusals of other edits, which a copy never meets.
-            EditRefused::Locked
-            | EditRefused::Unwritable
-            | EditRefused::NoRecord
-            | EditRefused::Kind
-            | EditRefused::NoteEmpty
-            | EditRefused::EntryNeedsTitle
-            | EditRefused::NotATotpKey
-            | EditRefused::LoadsWithWallet
-            | EditRefused::NotLoadable
-            | EditRefused::TrimRefused => PutRefusal::Unwritable,
-        }),
+        Err(why) => Err(put_refusal(state, v, why)),
+    }
+}
+
+/// What a put says of a copy the contents edit refused into vault `v`: the one mapping of an
+/// edit's refusal to a put's, which a backup flow's key written into every vault shares
+/// (`put_every.rs`: a vault that holds the key already is refused as the edit refuses it).
+pub(crate) fn put_refusal(
+    state: &State,
+    v: VaultId,
+    why: faraday_vault_contents::EditRefused,
+) -> vaults::PutRefusal {
+    use faraday_vault_contents::EditRefused;
+    use vaults::PutRefusal;
+    match why {
+        EditRefused::Full => PutRefusal::NoRoom,
+        EditRefused::Holds => PutRefusal::Holds,
+        EditRefused::Short(n) => PutRefusal::Short(vaults::short_need_mib(&state.open.store, v, n)),
+        // A vault that is read-only or sealing, or a record the seal refuses; the rest are
+        // refusals of other edits, which a copy never meets.
+        EditRefused::Locked
+        | EditRefused::Unwritable
+        | EditRefused::NoRecord
+        | EditRefused::Kind
+        | EditRefused::NoteEmpty
+        | EditRefused::EntryNeedsTitle
+        | EditRefused::NotATotpKey
+        | EditRefused::LoadsWithWallet
+        | EditRefused::NotLoadable
+        | EditRefused::TrimRefused => PutRefusal::Unwritable,
     }
 }
 
