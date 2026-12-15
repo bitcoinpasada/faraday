@@ -3,7 +3,7 @@ use faraday_bip::keys::Network;
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::WalletSource;
-use faraday_kernel::{AtLock, Flow, Public, WalletId};
+use faraday_kernel::{AtLock, Flow, Public, Waiting, WalletId};
 use faraday_text::Text;
 
 use crate::around::Around;
@@ -42,9 +42,33 @@ pub struct SpendBackup {
     /// The wallet chosen to spend from.
     #[lock(public)]
     wallet: Option<WalletId>,
+    /// A PSBT was opened on Spend's page from here: that spend is the tab's.
+    #[lock(public)]
+    bringing: bool,
+    /// The spend begun from here is finished: Bring is done.
+    #[lock(public)]
+    spent: bool,
     /// The last refusal.
     #[lock(public)]
-    error: Option<Refusal>,
+    pub(crate) error: Option<Refusal>,
+    /// What the wallet on its way to the session is made from.
+    #[lock(public)]
+    pub(crate) opens: Option<crate::Opens>,
+    /// The description's bytes on their way.
+    #[lock(session)]
+    pub(crate) reading: Waiting,
+    /// The wallet on its way to the session.
+    #[lock(session)]
+    pub(crate) adding: Waiting,
+    /// The wallet of several keys held back for the sheet that shows its keys (F254).
+    #[lock(session)]
+    pub(crate) confirm: Option<crate::Sheet>,
+    /// The split sheets of Files, read as they come.
+    #[lock(session)]
+    pub(crate) sheets: crate::Sheets,
+    /// A split sheet's bytes on their way.
+    #[lock(session)]
+    pub(crate) sheet_asked: Waiting,
     /// The walk-through is shown although something is loaded already.
     #[lock(public)]
     walkthrough: bool,
@@ -144,7 +168,15 @@ impl SpendBackup {
             more: 0,
             addresses: 0,
             wallet: None,
+            bringing: false,
+            spent: false,
             error: None,
+            opens: None,
+            reading: Waiting::default(),
+            adding: Waiting::default(),
+            confirm: None,
+            sheets: crate::Sheets::default(),
+            sheet_asked: Waiting::default(),
             walkthrough: false,
             start_over_asked: false,
             from_card: false,
@@ -592,6 +624,41 @@ impl SpendBackup {
         }
     }
 
+    /// A seed came in with no description yet: the wallet is opened from words (`main`'s
+    /// `spend_backup_seed_took`).
+    pub fn by_words(&mut self) {
+        if self.route.is_none() {
+            self.route = Some(Route::Words);
+        }
+    }
+
+    /// The seeds that came in whose key is gone from the session are no longer the tab's, and a
+    /// guess made from one goes (`forget_key`).
+    pub(crate) fn keys_follow(&mut self, view: &faraday_kernel::View<'_>) {
+        let keys = view.session.keys();
+        let held = |fp: Fingerprint| keys.find(fp).is_some();
+        let gone: Vec<Fingerprint> = self
+            .came
+            .iter()
+            .filter_map(|c| match c {
+                Came::Seed(fp) if !held(*fp) => Some(*fp),
+                Came::Seed(_) | Came::File(_) => None,
+            })
+            .collect();
+        for fp in gone {
+            let own_gone = self.guess_key().is_some_and(|k| !held(k));
+            let in_wallet = self
+                .wallet
+                .and_then(|id| view.session.wallet(id))
+                .is_some_and(|w| w.policy.keys().iter().any(|k| k.fingerprint() == Some(fp)));
+            let plain_held = self
+                .plain_of
+                .iter()
+                .any(|(k, plain)| *k == fp && held(*plain));
+            self.forget_key(fp, own_gone, in_wallet, plain_held);
+        }
+    }
+
     /// The seed `plain` is now the key `fp` (made with a passphrase): what came in is renamed
     /// by its fingerprint, and the plain seed it replaced is remembered.
     pub fn made_with(&mut self, fp: Fingerprint, plain: Fingerprint) {
@@ -664,6 +731,35 @@ impl SpendBackup {
             o => o,
         };
         self.open = open.or_else(|| Some(self.first_open(None, a)));
+    }
+
+    /// The PSBT opens on Spend's page: the spend is this tab's from now on.
+    pub fn bring(&mut self) {
+        self.bringing = true;
+        self.spent = false;
+    }
+
+    /// Whether the spend begun from here is finished.
+    #[must_use]
+    pub fn spent(&self) -> bool {
+        self.spent
+    }
+
+    /// The open spend changed: the one begun from here chooses the wallet it spends from, and
+    /// finished it opens Put everything away. Another spend changes nothing here.
+    pub fn spending(&mut self, wallet: Option<WalletId>, finished: bool) {
+        if !self.bringing {
+            return;
+        }
+        if let Some(id) = wallet.filter(|id| self.wallet != Some(*id)) {
+            // The money's Check was of the wallet chosen before, so it is asked again for this
+            // one where the person goes back to it; Bring stays open.
+            self.choose(id);
+        }
+        self.spent = finished;
+        if finished && self.open_page() == self.bring_page() {
+            self.open = Some(Open::Page(Page::Away));
+        }
     }
 
     /// The wallet chosen is gone from the session.

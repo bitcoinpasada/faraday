@@ -50,3 +50,18 @@ fn psbt(state: &State, code: &[u8], cx: &Ctx<'_>) -> Effects<Msg, Out> {
         None => Effects::none().then(Msg::Files(faraday_files_area::Msg::TakeScanned(bytes))),
     }
 }
+
+/// A code Spend from a backup's scanner took, as read: a seed opens the seed sheet, which says what
+/// it came to; a wallet's description, a split sheet and a PSBT are filed, and the tab takes them
+/// from Files. Its scans ask for no other kind (`faraday_scan_part::asked` for `ScanFor::Any`).
+pub(crate) fn spend_read(kind: Kind, code: &[u8]) -> Effects<Msg, Out> {
+    use faraday_wallets_area::Msg as W;
+    let bytes = Bytes::new(code.to_vec());
+    let to = match kind {
+        Kind::SeedWords | Kind::SeedQr | Kind::CompactSeedQr => W::SpendSeed(bytes),
+        Kind::Wallet | Kind::SplitSheets => W::SpendCode(false, bytes),
+        Kind::Psbt => W::SpendCode(true, bytes),
+        _ => return Effects::none(),
+    };
+    Effects::none().then(Msg::Wallets(to))
+}

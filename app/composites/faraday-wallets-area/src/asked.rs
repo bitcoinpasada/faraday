@@ -57,6 +57,11 @@ pub(crate) struct Asked {
 }
 
 impl Asked {
+    /// Whether the scan in flight is Spend from a backup's.
+    pub(crate) fn spend_scans(&self) -> bool {
+        self.scan == Some(Asker::SpendBackup)
+    }
+
     /// Remember a reveal ask. One slot, as `main` had: the newest ask replaces the open one, so
     /// the older gate's answer clears nothing.
     pub(crate) fn ask_reveal(&mut self, who: Asker, gate: Gate) {

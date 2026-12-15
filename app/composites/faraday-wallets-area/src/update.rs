@@ -1,6 +1,6 @@
 use faraday_kernel::{
-    Carried, Ctx, Effects, Feature, FlowMsg, Gate, Message, Notice, Public, Route, Tool, View,
-    route,
+    Carried, Ctx, Effects, Feature, FlowMsg, Gate, Message, Notice, Public, Route, ScanFor, Tool,
+    View, route,
 };
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
@@ -150,6 +150,47 @@ impl Feature for Wallets {
                 )))
                 .out(Out::Open(Page::Create)),
             Msg::CreateFrom(_) => Effects::none(),
+            Msg::SpendFrom(from) if built::SPEND_BACKUP => {
+                route::<faraday_spend_backup::SpendBackup>(
+                    &mut state.spend_backup,
+                    faraday_kernel::FlowMsg::Own(faraday_spend_backup::Own::Begin { from }),
+                    cx,
+                )
+                .lift(Msg::SpendBackup, spend_backup_out)
+                .out(Out::Open(Page::SpendBackup))
+            }
+            Msg::SpendFrom(_) => Effects::none(),
+            // The seed goes to the seeds sheet as read: its words never reach the flow.
+            Msg::SpendSeed(code) => {
+                let _ = state.asked.scanned();
+                let flow = state.spend_backup.inner();
+                let described = flow
+                    .wallet()
+                    .filter(|_| faraday_spend_backup::Around::of(flow, &cx.view).described);
+                let m = faraday_seeds::Msg::SpendSeed(described, code);
+                Self::update(state, Msg::Seeds(m), cx)
+            }
+            Msg::SpendCode(psbt, code) => {
+                let _ = state.asked.scanned();
+                let own = faraday_spend_backup::Own::Scanned { psbt, code };
+                Self::update(state, Msg::SpendBackup(FlowMsg::Own(own)), cx)
+            }
+            Msg::SpendCame(seed) => {
+                let own = faraday_spend_backup::Own::Came {
+                    seed,
+                    scanned: false,
+                };
+                Self::update(state, Msg::SpendBackup(FlowMsg::Own(own)), cx)
+                    .out(Out::Open(Page::SpendBackup))
+            }
+            Msg::SpendAsks(ask) => spend_asks(state, ask, cx),
+            Msg::TypeWords => match state.asked.scanned() {
+                Some(Asker::SpendBackup) => {
+                    let own = faraday_spend_backup::Own::TypeWords;
+                    Self::update(state, Msg::SpendBackup(FlowMsg::Own(own)), cx)
+                }
+                Some(_) | None => Effects::none(),
+            },
             Msg::SlotTook(fp) if built::RESTORE => route::<faraday_restore::Restore>(
                 &mut state.restore,
                 faraday_kernel::FlowMsg::Own(faraday_restore::Own::Took(fp)),
@@ -429,6 +470,12 @@ impl Feature for Wallets {
             | Msg::Notes(..)
             | Msg::Noted(..)
             | Msg::CreateFrom(_)
+            | Msg::SpendFrom(_)
+            | Msg::SpendSeed(_)
+            | Msg::SpendCode(..)
+            | Msg::SpendCame(_)
+            | Msg::SpendAsks(_)
+            | Msg::TypeWords
             | Msg::SlotTook(_)
             | Msg::Codex32Made(_)
             | Msg::SlotTyped(_)
@@ -747,6 +794,8 @@ pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
         // quiet: a stale press of Back up where it is not built, which is not drawn.
         W::BackUp(_) => Route::Drop,
         W::NewFrom(wallet) => Route::To(Msg::CreateFrom(wallet)),
+        W::SpendFrom(wallet) if built::SPEND_BACKUP => Route::To(Msg::SpendFrom(wallet)),
+        W::SpendFrom(_) => Route::Up(Out::Go(faraday_kernel::Tool::Sign)),
         W::Code(of, text) => Route::Up(Out::Code(of, text)),
         W::SetTime => Route::Up(Out::SetTime),
     }
@@ -768,11 +817,8 @@ pub(crate) fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
                 from: faraday_backup::From::Create,
             },
         ))),
-        // Move the money of the old wallet: Spend from a backup begins on it (a child not
-        // built yet answers nothing).
-        C::MoveMoney { from } => Route::To(Msg::SpendBackup(faraday_kernel::FlowMsg::Own(
-            faraday_spend_backup::Own::Begin { from },
-        ))),
+        // Move the money of the old wallet: Spend from a backup begins on it.
+        C::MoveMoney { from } => Route::To(Msg::SpendFrom(from)),
         // The descriptor row's code: the QR sheet opens over the flow.
         C::Code(of, text) => Route::Up(Out::Code(of, text)),
         // Codex32 shares are made on the worksheet, which the keys area holds: the parent opens
@@ -834,17 +880,87 @@ fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
         S::Landed(fp) => Route::Up(Out::Landed(fp)),
         // The rest is for the screen that opened the sheet (Restore, Spend, Create, child
         // seeds), none of which is built to take it yet.
+        // Spend from a backup's: the seed its scanner read, one that is none, another read, the
+        // passphrase typed for a seed loaded, and a key of the wallet it opened.
+        S::Came(seed) => spend_own(faraday_spend_backup::Own::Came {
+            seed,
+            scanned: true,
+        }),
+        S::NotASeed => spend_own(faraday_spend_backup::Own::NotASeed),
+        S::Skipped => Route::To(Msg::Asked(Ask::Scan(Asker::SpendBackup, ScanFor::Any))),
+        S::WalletKey { key, stray, .. } => {
+            spend_own(faraday_spend_backup::Own::CameAs { key, from: stray })
+        }
+        S::Chosen(faraday_seeds::Chosen {
+            passphrase,
+            loaded: Some(plain),
+            spend: Some(why),
+            ..
+        }) => {
+            use faraday_seeds::ForSpendBackup as F;
+            let why = match why {
+                F::Guess => faraday_spend_backup::Why::Guess,
+                // Intake and Stray answer by the key they add, never with a choice.
+                F::Replace | F::Intake | F::Stray => faraday_spend_backup::Why::Replace,
+            };
+            spend_own(faraday_spend_backup::Own::Typed {
+                plain,
+                passphrase,
+                why,
+            })
+        }
         S::Closed
-        | S::Skipped
         | S::Xor(_)
         | S::Kef(_)
         | S::Chosen(_)
         | S::Took(_)
-        | S::WalletKey { .. }
         | S::Made(_)
         | S::Unconfirmed(_)
         | S::Swept => Route::Drop,
     }
+}
+
+/// A message for Spend from a backup's flow.
+fn spend_own(own: faraday_spend_backup::Own) -> Route<Msg, Out> {
+    Route::To(Msg::SpendBackup(FlowMsg::Own(own)))
+}
+
+/// Spend from a backup asks for a seed or its passphrase: Add a key types the words, and the seeds
+/// sheet asks the passphrase of a seed the session holds (`main`'s `seed_read_spend_backup`,
+/// `seed_read_stray`).
+fn spend_asks(
+    state: &mut State,
+    ask: faraday_spend_backup::Ask,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    use faraday_seeds::ForSpendBackup as F;
+    use faraday_spend_backup::Ask as A;
+    let flow = state.spend_backup.inner();
+    let (fp, spend, wallet) = match ask {
+        A::TypeWords => return Effects::none().out(Out::TypeSeed),
+        A::Lock => return Effects::none().out(Out::LockAsk),
+        A::PowerOff => return Effects::none().out(Out::PowerOff),
+        A::Stick => return Effects::none().out(Out::Visit),
+        A::GuessPassphrase => match flow.guess_key() {
+            Some(fp) => (fp, F::Guess, None),
+            None => return Effects::none(),
+        },
+        A::ReplacePassphrase(fp) => (fp, F::Replace, None),
+        A::Passphrase(fp) => {
+            let wallet = flow.wallet().and_then(|id| cx.view.session.wallet(id));
+            let wallet = wallet.map(|w| (w.id, faraday_seeds::not_a_key(fp, &w.name)));
+            (fp, F::Stray, wallet)
+        }
+    };
+    let opening = faraday_seeds::Opening {
+        source: faraday_seeds::Source::Loaded(fp),
+        wallet,
+        spend: Some(spend),
+        read_as: None,
+        kef: None,
+        code_id: None,
+    };
+    Wallets::update(state, Msg::Seeds(faraday_seeds::Msg::Open(opening)), cx)
 }
 
 /// What Public files asks of the composite.
@@ -1062,14 +1178,16 @@ fn spend_backup_out(out: faraday_spend_backup::Out) -> Route<Msg, Out> {
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
         S::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::SpendBackup, gate))),
         S::Sample(sample) => Route::Up(Out::Sample(sample)),
-        // Not wired yet (the spec's Open line for `faraday-spend-backup`): the press does nothing.
-        S::Scan(_)
-        | S::Ask(_)
-        | S::UseFile(_)
-        | S::Rebuild
-        | S::UsePsbt(_)
-        | S::Remake(..)
-        | S::Checked(_)
-        | S::ShowWallet(_) => Route::Drop,
+        // The wallet's own code, as its card's Show the wallet gives it.
+        S::ShowWallet(wallet) => Route::To(Msg::Wallets(
+            faraday_wallets::Press::Act {
+                wallet,
+                act: faraday_wallets::Act::ShowWallet,
+            }
+            .into(),
+        )),
+        S::Ask(ask) => Route::To(Msg::SpendAsks(ask)),
+        S::UsePsbt(file) => Route::Up(Out::SignPsbt(file)),
+        S::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::SpendBackup, scan))),
     }
 }

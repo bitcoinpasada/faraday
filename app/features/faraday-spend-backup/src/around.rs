@@ -17,7 +17,7 @@ pub struct Around {
     pub ready: bool,
     /// The chosen wallet is checked this power-on.
     pub checked: bool,
-    /// A spend is open from the chosen wallet.
+    /// The spend begun from the tab is finished: its steps stand on Spend's own page.
     pub spend: bool,
     /// The chosen wallet came from a description (not typed words or seeds).
     pub described: bool,
@@ -45,9 +45,7 @@ impl Around {
         Around {
             ready: chosen.is_some(),
             checked: chosen.is_some_and(|w| w.checked),
-            // No spend is open in what the view shows: `faraday-spend` publishes it. A PSBT that
-            // waits is not one under way (`main` read `wallets.spend()`).
-            spend: false,
+            spend: state.spent(),
             described: chosen.is_some_and(|w| !typed(w)),
             guessed: chosen.is_some_and(typed),
             wallets: !view.session.wallets().is_empty(),

@@ -2375,6 +2375,7 @@ screens = [
   "faraday-seeds",
   "faraday-session",
   "faraday-spend",
+  "faraday-spend-backup",
   "faraday-vanity",
   "faraday-vault-seal",
   "faraday-vaults",
