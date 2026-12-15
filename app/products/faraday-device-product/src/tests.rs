@@ -89,6 +89,7 @@ mod guide_step;
 mod held;
 mod home_actions;
 mod home_landing;
+mod home_pi_menu;
 mod home_scan;
 mod home_session;
 mod home_sign_lead;
@@ -269,6 +270,11 @@ impl Run {
             run.runtime.hits().iter().any(|h| is(&h.press))
         };
         self.wheel_until(&is, 40);
+        // A page left scrolled to its foot (Home after a place was opened and left) holds the
+        // control above: a person scrolls back up to it.
+        if !drawn(self, &is) {
+            self.wheel_until(&is, -40);
+        }
         let open = |part| Press::Settings(faraday_settings::Press::OpenCard(part));
         let listed = faraday_settings::CARDS
             .iter()
@@ -7103,8 +7109,8 @@ fn the_pis_vaults_tile_counts_a_locked_vault_file() {
     run.watch_text();
     run.rest();
     assert!(
-        run.texts().iter().any(|t| t == "locked"),
-        "Vaults reads how many are locked: {:?}",
+        run.texts().iter().any(|t| t == "1 locked"),
+        "Vaults' row reads how many are locked: {:?}",
         run.texts()
     );
 }

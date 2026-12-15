@@ -1,7 +1,7 @@
 # Material 3 checks: touch targets and state layers
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's kit: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's kit, but for §3's first two exceptions, which are checked: the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Two of Material 3's rules that Faraday follows (F91, F92, F108) are
 today held by review alone: a press is taken on at least 48 × 48 dp (44 × 44 dp on the compact and
@@ -183,8 +183,8 @@ allowed these three (F152).
 
 | Case | Action kinds | Size classes | What the measuring run found | Allowed by |
 |---|---|---|---|---|
-| The on-screen keyboard and word entry's keys: ten keys across a 240 to 268 dp panel | `Osk`, `EntryKey`, `EntryKeyBack`, `EntryShift` | small: the 240 × 320 and 480 × 640 panels | 22 to 25 × 26 px against a 43 px floor at 240 × 320; 45 to 52 × 52 px against 86 at 480 × 640 | F152 |
-| The codex32 worksheet's cells, a grid that must be read whole | `Codex32` (worksheet cells) | every class | 28 to 30 × 30 px against 48 at 1280 × 800 | F152 |
+| The on-screen keyboard's keys, word entry's included: ten keys across a 240 to 268 dp panel | on next, the hit's own mark as a key (`Hit::key`, set where the keyboard organism draws a key): a key presses the focused field's own message, so no kind names it; on main `Osk`, `EntryKey`, `EntryKeyBack`, `EntryShift` | small: the 240 × 320 and 480 × 640 panels | 22 to 25 × 26 px against a 43 px floor at 240 × 320; 45 to 52 × 52 px against 86 at 480 × 640 | F152 |
+| The codex32 worksheet's cells, a grid that must be read whole | `Codex32` (worksheet cells); on next `faraday-codex-shares.Cell` | every class | 28 to 30 × 30 px against 48 at 1280 × 800 | F152 |
 | The backup board's form toggles on a chip, 20 dp | `Board` (toggles) | every class | 20 dp against 48 | F108 (its touch targets line) |
 
 Everything else under the floor is a defect, on every layout, the

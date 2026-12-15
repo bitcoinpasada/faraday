@@ -705,6 +705,11 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
         H::PowerOff => Route::To(Msg::Power(faraday_power::Msg::Show(
             faraday_power::Which::Power,
         ))),
+        // The floating Scan asks as the sidebar's and the rail's does.
+        H::Scan => Route::To(Msg::AreaAsked(
+            Area::Home,
+            Ask::Scan(faraday_kernel::ScanFor::Home),
+        )),
     }
 }
 
