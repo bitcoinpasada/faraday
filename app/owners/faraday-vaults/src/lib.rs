@@ -28,9 +28,11 @@ mod msg;
 mod on_stick;
 mod page;
 mod present;
+mod put_every;
 mod save;
 #[cfg(test)]
 mod save_tests;
+mod sealed;
 mod signed;
 #[cfg(test)]
 mod signed_tests;
