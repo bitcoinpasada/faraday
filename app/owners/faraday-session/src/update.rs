@@ -608,6 +608,37 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 }
             }
         }
+        Change::PutOutboxOver(put) => {
+            match state.files.put_outbox_over(
+                cx.compute,
+                &put.name,
+                put.bytes,
+                &put.admit,
+                &put.copies,
+            ) {
+                Err(refusal) => answer(id, session::Done::PutOutboxOver(Err(refusal))),
+                Ok(put) => {
+                    let file = put.file;
+                    let name = state
+                        .files
+                        .outbox()
+                        .iter()
+                        .find(|v| v.id == file)
+                        .map(|v| v.name.clone())
+                        .unwrap_or_default();
+                    state.changed();
+                    let mut fx = answer(
+                        id,
+                        session::Done::PutOutboxOver(Ok(session::Placed { file, name })),
+                    );
+                    // A replaced file is gone before its successor comes.
+                    if let Some(old) = put.replaced {
+                        fx = fx.out(said(session::Changed::FileGone(old)));
+                    }
+                    fx.out(said(session::Changed::FileCame(file)))
+                }
+            }
+        }
         Change::PutOutboxPairBeside(put) => {
             match state
                 .files

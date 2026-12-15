@@ -180,6 +180,9 @@ macro_rules! words_screens_spend {
     step_to_path: "to {}/{}",
     /// Text in `step_body`.
     step_change: "Change",
+    /// A verified change output's row under Transaction in Your choices, over its address.
+    /// `{}`: its index on the change chain.
+    step_change_path: "Change 1/{}",
     /// Text in `step_body`: an output on the receive chain of one of the person's wallets.
     step_receive: "Receive",
     /// Text in `step_body`: a payment into another of the person's wallets. `{}`: its name.

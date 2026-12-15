@@ -69,6 +69,8 @@ impl Offered {
         draft.m = self.m;
         draft.n = self.n;
         draft.account = self.account;
+        // The vault question was answered before a key was offered; nothing is open after the move.
+        draft.vault = faraday_present::vault_first::VaultFirst::without();
         draft.bip87 = self.bip87;
         draft.slots = self
             .slots
@@ -86,6 +88,7 @@ impl Offered {
 /// A step's letter in the entry.
 fn step_code(step: Step) -> &'static str {
     match step {
+        Step::Vault => "vault",
         Step::Kind => "kind",
         Step::Quorum => "quorum",
         Step::BackupForm => "backup",

@@ -13,6 +13,8 @@ pub enum Msg {
     List(faraday_vault_list::Msg),
     /// A message for the unlock page.
     Unlock(faraday_vault_unlock::Msg),
+    /// **Open this copy?** answered: `true` for Open, `false` for Keep locked.
+    OlderAnswered(bool),
     /// A message for the vault's contents.
     Contents(faraday_vault_contents::Msg),
     /// A message for the seal.
@@ -122,6 +124,13 @@ pub enum Msg {
         u32,
         faraday_keys::vault::VaultId,
         Box<faraday_vault_contents::KeyEdit>,
+    ),
+    /// Change passphrase's Save or a Memory step the contents page asked for: made here, where
+    /// the store is.
+    #[withheld]
+    Rekey(
+        faraday_keys::vault::VaultId,
+        Box<faraday_vault_contents::Rekey>,
     ),
     /// The `.keyx` of an open vault's made key file is in the Outbox as this file.
     #[withheld]

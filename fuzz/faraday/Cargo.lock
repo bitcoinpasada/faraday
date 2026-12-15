@@ -1016,6 +1016,7 @@ name = "faraday-session"
 version = "0.0.0"
 dependencies = [
  "faraday-bip",
+ "faraday-codec",
  "faraday-crypto",
  "faraday-entropy",
  "faraday-files",

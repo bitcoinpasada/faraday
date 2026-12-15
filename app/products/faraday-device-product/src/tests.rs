@@ -55,6 +55,7 @@ mod core_wallet;
 mod create_card;
 mod create_choices;
 mod create_codex32;
+mod create_vault_first;
 // Marked again so the layer lint reads it as test-only: it presses the dice strip's info button.
 #[cfg(test)]
 mod create_dice_working;
@@ -120,6 +121,8 @@ mod messages_ways;
 mod motion_cost;
 mod motion_setting;
 #[cfg(test)]
+mod multisig_pick;
+#[cfg(test)]
 mod multisig_result;
 mod multisig_setup;
 mod nav_badges;
@@ -145,11 +148,14 @@ mod restore_account;
 mod restore_load_wallet;
 #[cfg(test)]
 mod restore_slot;
+#[cfg(test)]
+mod restore_vault_first;
 mod rotation_turns;
 mod rows_kept;
 mod scan_askers;
 mod scan_button;
 mod secret_sheets;
+mod secret_text_forms;
 mod secure_boot_reminder;
 mod seed_compare;
 mod signer_check;
@@ -181,6 +187,8 @@ mod sweep_left;
 mod take_away;
 mod vault_add_answer;
 mod vault_file_offers;
+mod vault_older;
+mod vault_rekey;
 mod vault_seedqr;
 mod vaults_marks;
 mod vaults_page;
@@ -2642,6 +2650,7 @@ fn making_a_wallet_on(mut run: Run) -> Run {
         faraday_home::Press::Make,
     ))));
     for press in [
+        C::Vault(faraday_present::vault_first::VaultPress::No),
         C::Kind(NewKind::NativeSegwit.index()),
         C::Backup(faraday_forms::Form::Words.code()),
     ] {
@@ -2679,6 +2688,7 @@ fn a_key_on_the_card_with_rolls_typed() -> Run {
         faraday_home::Press::Make,
     ))));
     for press in [
+        C::Vault(faraday_present::vault_first::VaultPress::No),
         C::Kind(NewKind::NativeSegwit.index()),
         C::Backup(faraday_forms::Form::Words.code()),
         C::Making(M::Words(12)),
@@ -4336,6 +4346,16 @@ fn the_on_screen_keyboard_follows_the_ring() {
                 if t.by == KeyBy::Screen && t.key == Key::Char(c))
         })
     };
+    // The passphrase box stands under the words and the pick: scrolled to, as a person does,
+    // before the ring is moved to it.
+    run.scroll_where(lightning_press(|p| {
+        matches!(
+            p,
+            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Pass(
+                faraday_pass_field::Press::Box(_)
+            ))
+        )
+    }));
     for _ in 0..4 {
         if run.draws_where(pass('p')) {
             break;

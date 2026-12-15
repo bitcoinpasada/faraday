@@ -77,7 +77,7 @@ fn the_card_from_the_vault(run: &mut Run) {
         ))));
     }
     run.rest();
-    // The last copy listed: after a sealing lock, the copy the seal wrote (`test-2.kdbx`).
+    // The last copy listed: after a sealing lock, the copy the seal wrote over the one opened.
     let copies: Vec<Press> = run
         .runtime
         .hits()

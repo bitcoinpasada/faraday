@@ -1363,6 +1363,7 @@ functions = [
   "app/features/faraday-restore/src/state.rs::Custom::account",
   "app/features/faraday-restore/src/typed.rs::Restore::derivation",
   "app/features/faraday-restore/src/update.rs::Restore::in_hand",
+  "app/features/faraday-restore/src/update.rs::Restore::loaded",
   "app/features/faraday-create/src/kind.rs::bip87_key",
   "app/features/faraday-create/src/kind.rs::bip87_of",
   "core/faraday-keys/src/seed_check.rs::Keys::check_xpub_at",
@@ -6547,6 +6548,7 @@ functions = [
   "core/faraday-psbt/src/transaction.rs::prevout_of",
   "core/faraday-psbt/src/transaction.rs::money_total",
   "app/features/faraday-decode/src/tx.rs::decode",
+  "app/features/faraday-decode/src/crosscheck.rs::view",
   "app/features/faraday-decode/src/tx.rs::amounts_in",
   "app/features/faraday-decode/src/tx.rs::prevouts_of",
   "app/features/faraday-decode/src/tx.rs::same_unsigned",
@@ -8312,6 +8314,7 @@ screens = [
   "faraday-vault-contents",
   "faraday-backup-flow",
   "faraday-session",
+  "faraday-vault-seal",
 ]
 functions = [
   "core/faraday-vault/src/file.rs::open",
@@ -8668,12 +8671,14 @@ screens = [
   "faraday-backup-flow",
   "faraday-vault-seal",
   "faraday-vaults",
+  "faraday-session",
 ]
 functions = [
   "core/faraday-vault/src/file.rs::seal",
   "core/faraday-vault/src/file.rs::Opened::used",
   "core/faraday-keys/src/vault/seal.rs::OpenVaults::seal_job",
   "app/owners/faraday-vault-seal/src/run.rs::sealed",
+  "app/owners/faraday-session/src/files.rs::Files::put_outbox_over",
 ]
 code = ["core/faraday-vault/src/file.rs::seal"]
 

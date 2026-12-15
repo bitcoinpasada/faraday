@@ -50,7 +50,12 @@ fn sealed(state: &mut State, cx: &faraday_kernel::Ctx<'_>, id: VaultId) -> [u8; 
     }
     let _ = seen(Vaults::update(
         state,
-        Msg::Seal(faraday_vault_seal::Msg::Put(Ok(FileId::minted(0)))),
+        Msg::Seal(faraday_vault_seal::Msg::Put(Ok(
+            faraday_kernel::session::Placed {
+                file: FileId::minted(0),
+                name: faraday_text::Text::of("a.kdbx"),
+            },
+        ))),
         cx,
     ));
     match state.seal.outcomes().last().map(|o| o.how) {
@@ -117,7 +122,7 @@ fn a_seal_makes_the_file_it_wrote_a_copy_descending_from_the_one_opened() {
     assert!(!state.vault_copies(&second).contains(&OPENED_FROM));
 }
 
-/// Invariant: what a lock carries holds the hashes seen of each vault, so after a lock a copy of a vault the earlier session sealed is still this session's once the vault is open again, and still names the file it descends from.
+/// Invariant: what a lock carries holds the hashes and the seal count seen of each vault, so after a lock a copy older than the earlier session's seal is asked about, and a copy of a vault the earlier session sealed is still this session's once the vault is open again, and still names the file it descends from.
 /// Regression: the hashes were not carried, so after a lock a vault copied back from Files was written beside the older copy on the stick, which a later write-back refused as twice on the stick.
 /// Owner: app
 #[test]
@@ -132,8 +137,21 @@ fn the_hashes_seen_of_a_vault_are_still_known_after_a_lock() {
     state.at_lock();
     let mut later = State::start(&mut carried, &cx);
     assert!(!later.made_or_unlocked(&digest));
-    // The vault is unlocked again from another copy in Files.
-    let _ = open_from(&mut later, &cx, 7, Some([3; 32]));
+    // The vault is unlocked again from another copy in Files: older than the seal the earlier
+    // session saw, which the lock carried, so it is asked about and opened.
+    let mut opened = opened_of("a.kdbx", 7, 1);
+    opened.sha = Some([3; 32]);
+    let _ = seen(Vaults::update(
+        &mut later,
+        Msg::Opened(Box::new(opened)),
+        &cx,
+    ));
+    assert!(
+        later.open.held.is_some(),
+        "the older copy is held at Open this copy?"
+    );
+    let _ = seen(Vaults::update(&mut later, Msg::OlderAnswered(true), &cx));
+    assert!(later.open.held.is_none() && !later.open.each().is_empty());
     assert!(later.made_or_unlocked(&digest));
     assert!(later.vault_copies(&digest).contains(&OPENED_FROM));
 }
@@ -195,7 +213,12 @@ fn two_vaults_of_one_name_sealed_in_one_lock_keep_their_own_digests() {
         }
         let _ = seen(Vaults::update(
             &mut state,
-            Msg::Seal(faraday_vault_seal::Msg::Put(Ok(FileId::minted(0)))),
+            Msg::Seal(faraday_vault_seal::Msg::Put(Ok(
+                faraday_kernel::session::Placed {
+                    file: FileId::minted(0),
+                    name: faraday_text::Text::of("a.kdbx"),
+                },
+            ))),
             &cx,
         ));
     }

@@ -12,7 +12,7 @@ mod present;
 mod state;
 mod update;
 
-use faraday_kernel::{CarryName, JobKind, Public};
+use faraday_kernel::{Carried, CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
 pub use model::{Body, Model, Over};
@@ -62,3 +62,9 @@ pub(crate) const TOOLS: Anchor = Anchor {
 };
 /// The anchors the area declares: the Tools destination's.
 pub const ANCHORS: &[Anchor] = &[TOOLS];
+
+/// `--uninstall` (`docs/STARTER.md` §5.2): the first build opens on Installed with Uninstall
+/// asked once.
+pub fn ask_uninstall(carried: &mut Carried) {
+    faraday_install::ask_uninstall(carried);
+}

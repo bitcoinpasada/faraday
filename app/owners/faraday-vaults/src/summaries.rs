@@ -26,6 +26,31 @@ pub struct Summary {
     pub copies: Vec<[u8; 32]>,
     /// Which copy came from which: (child, parent).
     pub parents: Vec<([u8; 32], [u8; 32])>,
+    /// The highest seal count seen of it since power-on, with the SHA-256 of the file at that
+    /// count, so that two seals of one count are told apart (VAULT §11): raised at every unlock
+    /// and every seal.
+    pub seen: Option<(u64, [u8; 32])>,
+}
+
+impl Summary {
+    /// The count seen raised to `seen` where it is higher; one of the same count is not taken
+    /// over the first seen, which an unlock compares with.
+    fn raise(&mut self, seen: Option<(u64, [u8; 32])>) {
+        if let Some((count, digest)) = seen
+            && self.seen.is_none_or(|(c, _)| count > c)
+        {
+            self.seen = Some((count, digest));
+        }
+    }
+
+    /// Whether the copy of seal `count` and SHA-256 `digest` is to be asked about before it
+    /// opens (VAULT §11): older than the highest count seen, or of the same count with other
+    /// changes. The count seen, where it is.
+    pub fn asks(&self, count: u64, digest: Option<[u8; 32]>) -> Option<u64> {
+        let (seen, at) = self.seen?;
+        let other = digest.is_some_and(|d| d != at);
+        (count < seen || (count == seen && other)).then_some(seen)
+    }
 }
 
 /// A vault's UUID as the 32 hex characters that name it (`vault_id`).
@@ -57,6 +82,7 @@ impl Summaries {
                 old.file = fresh.file;
                 old.name = fresh.name;
                 old.entries = fresh.entries;
+                old.raise(fresh.seen);
             }
             None => self.0.push(fresh),
         }
@@ -72,10 +98,34 @@ impl Summaries {
         }
     }
 
-    /// The vault `id` was sealed from the copy `parent` into the copy `digest` (`main`'s
-    /// `seals_sealed`): the file is a copy seen, and descends from the one it was sealed from.
-    pub fn sealed(&mut self, id: &[u8; 32], parent: Option<[u8; 32]>, digest: [u8; 32]) {
+    /// The summary kept of vault `id`, if any.
+    pub fn of(&self, id: &[u8; 32]) -> Option<&Summary> {
+        self.0.iter().find(|s| &s.id == id)
+    }
+
+    /// What was remembered of vault `id` put back as it was, or forgotten where nothing was:
+    /// **Keep locked** on an older copy (VAULT §11).
+    pub(crate) fn put_back(&mut self, id: &[u8; 32], prior: Option<Summary>) {
+        self.0.retain(|s| &s.id != id);
+        if let Some(prior) = prior {
+            self.0.push(prior);
+        }
+    }
+
+    /// The vault `id` was sealed from the copy `parent` into the copy `digest` at seal `count`
+    /// (`main`'s `seals_sealed`): the file is a copy seen, descends from the one it was sealed
+    /// from, and its count is seen.
+    pub fn sealed(
+        &mut self,
+        id: &[u8; 32],
+        parent: Option<[u8; 32]>,
+        digest: [u8; 32],
+        count: u64,
+    ) {
         self.copy_seen(id, digest);
+        if let Some(s) = self.0.iter_mut().find(|s| &s.id == id) {
+            s.raise(Some((count, digest)));
+        }
         if let (Some(parent), Some(s)) = (parent, self.0.iter_mut().find(|s| &s.id == id))
             && parent != digest
             && !s.parents.iter().any(|(c, _)| *c == digest)
@@ -153,7 +203,8 @@ pub(crate) fn take_hash(bytes: &mut &[u8]) -> Option<[u8; 32]> {
 impl CarryValue for Summaries {
     /// Per summary: the id (32 bytes), the file and the name (each its length in four bytes, then
     /// its bytes), the entry count in four bytes, then the copies and the parent pairs (each a
-    /// count in four bytes, then 32 bytes a copy and 64 a pair).
+    /// count in four bytes, then 32 bytes a copy and 64 a pair), then the count seen: a 0, or a 1,
+    /// the count in eight bytes and the file's SHA-256.
     fn encode(&self) -> Bytes {
         let mut out = Vec::new();
         for s in &self.0 {
@@ -169,6 +220,14 @@ impl CarryValue for Summaries {
             for (child, parent) in &s.parents {
                 out.extend_from_slice(child);
                 out.extend_from_slice(parent);
+            }
+            match s.seen {
+                Some((count, digest)) => {
+                    out.push(1);
+                    out.extend_from_slice(&count.to_le_bytes());
+                    out.extend_from_slice(&digest);
+                }
+                None => out.push(0),
             }
         }
         Bytes::new(out)
@@ -190,6 +249,14 @@ impl CarryValue for Summaries {
             for _ in 0..take_u32(bytes)? {
                 parents.push((take_hash(bytes)?, take_hash(bytes)?));
             }
+            let seen = match take(bytes, 1)? {
+                [0] => None,
+                [1] => {
+                    let count = u64::from_le_bytes(take(bytes, 8)?.try_into().ok()?);
+                    Some((count, take_hash(bytes)?))
+                }
+                _ => return None,
+            };
             all.push(Summary {
                 file,
                 id,
@@ -197,6 +264,7 @@ impl CarryValue for Summaries {
                 entries,
                 copies,
                 parents,
+                seen,
             });
         }
         Some(Summaries(all))

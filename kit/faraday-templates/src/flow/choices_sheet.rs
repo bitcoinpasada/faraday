@@ -30,13 +30,16 @@ pub(crate) fn draw<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h)
             r.current,
         ));
         for sub in &r.subs {
-            let mark = sub.mark.clone().unwrap_or_else(|| sub.name.clone());
-            rows.push(say(
-                sub.fingerprint.clone(),
-                mark,
-                sub.offered.clone(),
-                false,
-            ));
+            // A row that holds an address reads as a step's address answer does: what it is
+            // over the address.
+            let (headline, supporting) = match &sub.address {
+                Some(address) => (sub.name.clone(), address.clone()),
+                None => (
+                    sub.fingerprint.clone(),
+                    sub.mark.clone().unwrap_or_else(|| sub.name.clone()),
+                ),
+            };
+            rows.push(say(headline, supporting, sub.offered.clone(), false));
         }
     }
     let close = ButtonModel {

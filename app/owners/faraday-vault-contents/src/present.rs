@@ -31,6 +31,8 @@ impl Worded for Refusal {
                 s.vaults_fields_with_stick,
                 &[show.medium(*medium).noun()],
             )),
+            Refusal::Rekey(crate::rekey::Refused::Empty) => Line::Fixed(s.vaults_every_passphrase),
+            Refusal::Rekey(crate::rekey::Refused::Differ) => Line::Fixed(s.vaults_each_passphrase),
         }
     }
 }
@@ -123,7 +125,7 @@ impl Present for VaultContents {
                 line: Shown::plain(s.vault_no_vault_is_open),
                 ways: Vec::new(),
             }));
-            return Model(Content(blocks), None);
+            return Model(Content(blocks), None, crate::SCROLL);
         };
         let p = &state.place;
         if p.each.len() > 1 {
@@ -147,7 +149,7 @@ impl Present for VaultContents {
         blocks.push(Block::Heading(Shown::made(vault_name(state, view, id))));
         if let Some(form) = state.forms.form.as_ref().filter(|f| f.vault == id) {
             form_page::page(state, view, form, s, &mut blocks);
-            return Model(Content(blocks), None);
+            return Model(Content(blocks), None, crate::SCROLL);
         }
         head(state, view, id, s, &mut blocks);
         match p.item {
@@ -158,7 +160,12 @@ impl Present for VaultContents {
         let open = p.item.is_none()
             && kinds::searchable(p.category)
             && (p.typing || !p.query_text().is_empty());
-        Model(Content(blocks), open.then_some(Press::SearchAway))
+        let scroll = if p.item.is_some() {
+            crate::ITEM_SCROLL
+        } else {
+            crate::SCROLL
+        };
+        Model(Content(blocks), open.then_some(Press::SearchAway), scroll)
     }
 }
 
@@ -200,11 +207,32 @@ fn head<'s>(
             Style::Text,
             Press::Rename,
         )];
-        // The ⋮: Key file, where the vault may be changed and is not being sealed.
+        // Change passphrase, Memory and the ⋮ (Key file), where the vault may be changed and is
+        // not being sealed: the seal's passphrase, memory step and key file (`docs/VAULT.md` §8).
         if !store.is_locked(id) {
+            actions.push(button(
+                state,
+                view,
+                s.vault_change_passphrase,
+                Style::Text,
+                Press::ChangePassphrase,
+            ));
+            actions.push(button(
+                state,
+                view,
+                s.vault_memory,
+                Style::Text,
+                Press::MemoryAsk,
+            ));
             actions.push(button(state, view, s.tip_more, Style::Text, Press::More));
         }
         blocks.push(Block::Buttons(actions));
+    }
+    // A memory step taken says when it takes effect.
+    if matches!(state.rekey.said, Some(crate::rekey::Rekeyed::Stepped(true)))
+        && state.rekey.up.is_none()
+    {
+        blocks.push(Block::Heading(Shown::plain(s.vault_memory_next_seal)));
     }
     if let Some(why) = store.read_only(id) {
         let line = match why {

@@ -95,6 +95,10 @@ pub(super) fn on_keys_from(mut run: Run) -> Run {
     );
     tap(
         &mut run,
+        &create_press(C::Vault(faraday_present::vault_first::VaultPress::No)),
+    );
+    tap(
+        &mut run,
         &create_press(C::Kind(NewKind::NativeSegwit.index())),
     );
     tap(

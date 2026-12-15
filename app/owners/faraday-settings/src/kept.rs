@@ -132,12 +132,26 @@ pub fn carried_mode(carried: &mut Carried, modes: &[Mode], fallback: Mode) -> Mo
 /// settings were carried, the first build starts from the first-start values with `text`; a
 /// build a lock carried settings to keeps the person's.
 pub fn start_text(carried: &mut Carried, text: TextSize) {
+    start_look(carried, Some(text), false);
+}
+
+/// A product's starting look: the text size the settings file kept and whether this computer's
+/// own setting is dark (the Starter's, `docs/STARTER.md` §5.2, §5.3). Where no settings were
+/// carried, the first build starts from the first-start values with them; a build a lock
+/// carried settings to keeps the person's.
+pub fn start_look(carried: &mut Carried, text: Option<TextSize>, dark: bool) {
+    if text.is_none() && !dark {
+        return;
+    }
     if let Some(kept) = carried.take::<Kept>(SETTINGS) {
         carried.put(SETTINGS, &kept);
         return;
     }
     let mut s = Settings::default();
-    s.appearance.text = text;
+    if let Some(text) = text {
+        s.appearance.text = text;
+    }
+    s.appearance.dark = dark;
     carried.put(SETTINGS, &Kept::of(&s, None));
 }
 

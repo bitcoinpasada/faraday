@@ -67,6 +67,10 @@ pub struct State {
     /// open was let go unsealed and is wiped with the rest.
     #[lock(public)]
     pub(crate) closed: bool,
+    /// The file the Outbox took for the vault sealed last, until its owner takes it: a vault
+    /// sealed alone for a new passphrase is unlocked once from it (F301).
+    #[lock(public)]
+    pub(crate) written: Option<(VaultId, faraday_kernel::FileId)>,
 }
 
 impl State {
@@ -78,6 +82,7 @@ impl State {
             short: None,
             last,
             closed: false,
+            written: None,
         }
     }
 
@@ -96,6 +101,17 @@ impl State {
     /// once, by the vault owner, which keeps it until the vault changes.
     pub fn take_short(&mut self) -> Option<(VaultId, u32)> {
         self.short.take()
+    }
+
+    /// The file the Outbox took for vault `id`'s seal, taken once.
+    pub fn take_written(&mut self, id: VaultId) -> Option<faraday_kernel::FileId> {
+        match self.written {
+            Some((v, file)) if v == id => {
+                self.written = None;
+                Some(file)
+            }
+            _ => None,
+        }
     }
 
     /// A seal of vault `id` ran out of memory and needs `mib`: what a person's lock that stopped

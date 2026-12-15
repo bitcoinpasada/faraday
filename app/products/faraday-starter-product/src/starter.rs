@@ -1,5 +1,6 @@
 use faraday_bip::keys::Network;
 use faraday_kernel::feature::{ScanText, UnlockAnswer, UnlockName, UnlockText};
+use faraday_kernel::settings::TextSize;
 use faraday_kernel::{Carried, Facts, Gate, Mode, Modes, Public, ScanFor, Show, Ticket, View};
 use faraday_online::OnlineApp;
 use faraday_organisms::Ui;
@@ -29,14 +30,70 @@ impl Starter {
     }
 }
 
-/// `--uninstall` (the Installed page with Uninstall asked) and `--image` (an image for
-/// make-stick, as if dropped).
+/// The Starter window's title, for the root to hand the window.
+#[must_use]
+pub fn window_title() -> &'static str {
+    faraday_strings::EN.starter_window_title
+}
+
+/// The line `--version` prints, which the installed copy is asked for (`docs/STARTER.md` §5.2).
+#[must_use]
+pub fn version_line() -> String {
+    faraday_settings::version_line(
+        faraday_settings::Program::StarterApp,
+        faraday_settings::BUILD.unwrap_or(faraday_settings::VERSION),
+    )
+}
+
+/// `--uninstall` (the Installed page with Uninstall asked), `--image` (an image for make-stick,
+/// as if dropped), and what the root read of this computer before the first frame: the text size
+/// the installed Starter's settings file keeps and whether the computer's own scheme is dark
+/// (`docs/STARTER.md` §5.2, §5.3).
 #[derive(Public)]
 pub struct StarterOptions {
     /// Whether Uninstall is asked.
     pub uninstall: bool,
     /// The image for make-stick, as if dropped.
     pub image: Option<Text>,
+    /// The text size the settings file keeps, if it names one.
+    pub text: Option<TextSize>,
+    /// Whether this computer's own setting is dark.
+    pub dark: bool,
+}
+
+impl StarterOptions {
+    /// The options of a run with no flag, on a computer that says nothing of its look.
+    #[must_use]
+    pub fn plain() -> Self {
+        StarterOptions {
+            uninstall: false,
+            image: None,
+            text: None,
+            dark: false,
+        }
+    }
+
+    /// The same options on this computer: the settings file's text, where there is one, and
+    /// whether the computer's own scheme is dark.
+    #[must_use]
+    pub fn on_this_computer(mut self, settings: Option<&str>, dark: bool) -> Self {
+        self.text = settings.and_then(text_kept);
+        self.dark = dark;
+        self
+    }
+}
+
+/// The text size a settings file names: its first `text=` line that names one of the three sizes,
+/// as the file is read (`docs/TEXT-SIZE.md` §6); none for a file with no such line.
+fn text_kept(file: &str) -> Option<TextSize> {
+    file.lines()
+        .filter_map(|l| l.trim().strip_prefix("text="))
+        .find_map(|name| match name {
+            "standard" => Some(TextSize::Standard),
+            "large" => Some(TextSize::Large),
+            "larger" => Some(TextSize::Larger),
+            _ => None,
+        })
 }
 
 /// S9: Practice (the default; Testnet), Testnet, Signet, Regtest; never Mainnet.
@@ -89,6 +146,13 @@ impl Root for Starter {
     /// offer (Mainnet), is Practice (S9), which takes the published samples as Faraday Demo's
     /// does.
     fn mode(&self, carried: &mut Carried, _facts: &Facts) -> Mode {
+        // The first build's look: this computer's scheme and the text size a settings file kept,
+        // where no lock carried the person's own.
+        faraday_settings::start_look(carried, self.options.text, self.options.dark);
+        // `--uninstall`: the first build opens on Installed with Uninstall asked once.
+        if self.options.uninstall {
+            faraday_starter::ask_uninstall(carried);
+        }
         let mode = faraday_settings::carried_mode(carried, MODES, MODES[0]);
         if mode.practice {
             Mode {
@@ -536,10 +600,7 @@ mod tests {
     #[test]
     fn a_mode_change_asks_the_lock_sheet_and_a_closed_sheet_cancels_it() {
         let root = Starter {
-            options: StarterOptions {
-                uninstall: false,
-                image: None,
-            },
+            options: StarterOptions::plain(),
         };
         assert!(matches!(
             root.mode_lock_asked(3),
@@ -561,10 +622,7 @@ mod tests {
     #[test]
     fn the_import_unlock_ask_and_its_answer_keep_their_ticket() {
         let root = Starter {
-            options: StarterOptions {
-                uninstall: false,
-                image: None,
-            },
+            options: StarterOptions::plain(),
         };
         let ticket = faraday_kernel::Waiting::default().begin();
         let file = faraday_kernel::FileId::minted(3);

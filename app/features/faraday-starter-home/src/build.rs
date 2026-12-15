@@ -23,3 +23,19 @@ pub fn label() -> String {
 pub(crate) fn number() -> Option<(u64, u64, u64)> {
     faraday_paper::build::version_number(BUILD.unwrap_or(VERSION))
 }
+
+/// Whether the running copy is newer than the installed one, which Home's Update card and the top
+/// app bar's action then offer (§3.5): a copy with no version counts as older.
+pub fn update_offered(view: &faraday_kernel::View<'_>) -> bool {
+    let Some(installed) = view.facts.system.installed.as_ref() else {
+        return false;
+    };
+    let older = faraday_paper::build::version_number(installed.version.as_str());
+    number().is_some_and(|this| older.is_some_and(|old| this > old))
+}
+
+/// Whether the Faraday stick boot entry is offered for removal (§3.1c): a firmware entry was
+/// found.
+pub fn entry_offered(view: &faraday_kernel::View<'_>) -> bool {
+    view.facts.system.boot_entry == Some(true)
+}

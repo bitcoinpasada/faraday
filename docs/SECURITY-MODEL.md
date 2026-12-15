@@ -135,8 +135,11 @@ internal error rather than carrying on.
   dropped, UTF-16 (either order) and Latin-1 are decoded, and letter case is ignored before the words of
   every seed list are looked for. Bytes that still do not read as text are never let out as public text:
   they need the person's hold, as any secret does. A harmless file in an odd encoding asks for a hold; a
-  seed file saved by another tool never leaves unmarked.
-  **Open:** not built; the classifier reads lower-case UTF-8 only, as `main`'s does.
+  seed file saved by another tool never leaves unmarked. Built in the session's read of a file
+  (`reads_as_secret` in `faraday-session`, over `faraday_codec::readings`): an arrival in the Inbox,
+  a put into the Outbox and an Outbox file a lock carried are each read so. A file the reader names
+  by a whole parse (a PSBT, a sealed file, a signed EFI image, an enrolment file, a picture of
+  public codes) needs no hold for being binary.
 - **Removable storage behind a boundary.**
   - The kernel parses no filesystem from a stick or card; it has no FAT
     driver. `faraday-disk` reads and writes FAT in Rust, as an

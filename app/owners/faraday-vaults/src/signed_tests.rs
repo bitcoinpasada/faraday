@@ -266,7 +266,10 @@ fn what_waits_is_carried_across_a_lock_and_read_back_at_start() {
     let _ = seen(Vaults::update(
         &mut state,
         Msg::Seal(faraday_vault_seal::Msg::Put(Ok(
-            faraday_kernel::FileId::minted(0),
+            faraday_kernel::session::Placed {
+                file: faraday_kernel::FileId::minted(0),
+                name: faraday_text::Text::of("a.kdbx"),
+            },
         ))),
         &cx,
     ));

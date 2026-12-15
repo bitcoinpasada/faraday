@@ -20,6 +20,11 @@ faraday-text = { path = "../../../core/faraday-text" }
 faraday-text-field = { path = "../../parts/faraday-text-field" }
 faraday-nonce-check = { path = "../../parts/faraday-nonce-check" }
 
+[features]
+# `crosscheck::view`: Decode's view of a typed transaction, for the crypto
+# cross-check's tx area. Turned on by tools/crosscheck only.
+crosscheck = []
+
 [dev-dependencies]
 faraday-kernel = { path = "../../kernel/faraday-kernel", features = ["testkit"] }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }

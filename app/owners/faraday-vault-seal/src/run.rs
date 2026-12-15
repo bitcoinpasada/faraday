@@ -36,8 +36,13 @@ pub(crate) enum Next {
     Draw(usize),
     /// Seal on the worker.
     Job(Box<SealWork>),
-    /// Put the sealed file in the Outbox.
-    Put { name: Text, bytes: Bytes },
+    /// Put the sealed file in the Outbox, over the copy it was opened from (`copies`, that
+    /// file's SHA-256) and over nothing else.
+    Put {
+        name: Text,
+        bytes: Bytes,
+        copies: Vec<[u8; 32]>,
+    },
     /// The queue is empty: answer the runtime's `Close`.
     Finish(ChangeId),
     /// A vault could not be sealed in a lock that does not let it go: it stays open with its
@@ -393,7 +398,9 @@ pub(crate) fn sealed(state: &mut State, store: &mut OpenVaults, done: Done, cx: 
             // The count the file carries and its digest, read before the vault closes.
             let count = store.seal_state(id).map_or(1, |(_, s)| s.count + 1);
             state.pending = Some((count, sha256(&bytes)));
-            let name = free_name(cx, name.as_str());
+            // Only the file this vault was opened from is replaced: never a file of another
+            // vault, an export, or a newer copy of this one (VAULT §5).
+            let copies = store.opened_digest(id).into_iter().collect();
             if let Some(run) = state.run.as_mut() {
                 run.running = Some(Target {
                     id,
@@ -406,6 +413,7 @@ pub(crate) fn sealed(state: &mut State, store: &mut OpenVaults, done: Done, cx: 
             Next::Put {
                 name,
                 bytes: Bytes::new(bytes),
+                copies,
             }
         }
         Err(e) => job_failed(
@@ -460,12 +468,19 @@ pub(crate) fn job_failed(
 
 /// The Outbox's answer: the vault is closed once its file is held, else it stays marked as
 /// sealed-not and open (a lock of every vault the person asked for stops with it).
-pub(crate) fn put(state: &mut State, store: &mut OpenVaults, taken: bool, cx: &Ctx<'_>) -> Next {
-    let Some(target) = state.run.as_mut().and_then(|r| r.running.take()) else {
+pub(crate) fn put(
+    state: &mut State,
+    store: &mut OpenVaults,
+    taken: Option<Text>,
+    cx: &Ctx<'_>,
+) -> Next {
+    let Some(mut target) = state.run.as_mut().and_then(|r| r.running.take()) else {
         return Next::Nothing;
     };
     let pending = state.pending.take();
-    if taken {
+    if let Some(name) = taken {
+        // The name the file has in the Outbox: its own, or one beside a file it may not replace.
+        target.name = name;
         let step_dropped = state
             .run
             .as_ref()
@@ -519,41 +534,4 @@ pub(crate) fn uuid_bytes_from(answer: &[u8], n: usize) -> Zeroizing<Vec<u8>> {
     }
     out.truncate(n);
     out
-}
-
-/// The name the seal takes in the Outbox: `name` where no file waits under it in the Outbox or
-/// the Inbox, else the first `name-2.kdbx` beside it that is free. Never over a file: `main`
-/// replaces an earlier copy of the same vault, which a `FileView` cannot say it is (no digest).
-pub(crate) fn free_name(cx: &Ctx<'_>, name: &str) -> Text {
-    let taken: Vec<String> = cx // public text: vault and place names
-        .view
-        .session
-        .outbox()
-        .iter()
-        .chain(cx.view.session.inbox())
-        .map(|f| f.name.as_str().to_ascii_lowercase()) // public text: vault and place names
-        .collect();
-    free_among(&taken, name)
-}
-
-/// `name`, or the first `name-2.kdbx` beside it, that is not among `taken` (lower case).
-pub(crate) fn free_among(
-    taken: &[String], // public text: the vault file names already in the place
-    name: &str,
-) -> Text {
-    if !taken.iter().any(|t| t.eq_ignore_ascii_case(name)) {
-        return Text::of(name);
-    }
-    let (stem, ext) = match name.rsplit_once('.') {
-        Some((stem, ext)) => (stem, format!(".{ext}")), // public text: a file name's extension
-        None => (name, String::new()),                  // public text: no extension
-    };
-    let mut k = 2u32;
-    loop {
-        let candidate = format!("{stem}-{k}{ext}"); // public text: the vault file name with its number
-        if !taken.iter().any(|t| t.eq_ignore_ascii_case(&candidate)) {
-            return Text::of(&candidate);
-        }
-        k += 1;
-    }
 }

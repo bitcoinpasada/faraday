@@ -4,8 +4,8 @@ use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_keys::KeyInfo;
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, ChoiceModel, FieldModel, Look, Offered, OptionRow,
-    QrModel, RevealForm, RowModel, Shown, StepperModel, Style,
+    ButtonModel, CautionModel, CautionSize, FieldModel, Look, Offered, QrModel, RevealForm,
+    RowModel, Shown, StepperModel, Style,
 };
 use faraday_present::aids::Aids;
 use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, ShowFlow};
@@ -301,31 +301,11 @@ impl Convert {
         )
     }
 
-    /// The From card: the keys of the open vaults the session does not hold (pressed, they load),
-    /// the set's groups, the ways in and the entry opened. The keys the session holds, the
-    /// aezeed and the SLIP-39 set held apart are the step's pick (`ShowFlow::pick`).
+    /// The From card: the set's groups, the ways in and the entry opened. The keys the session
+    /// holds, the keys of the open vaults it does not hold, and the aezeed and the SLIP-39 set held
+    /// apart are the step's pick (`ShowFlow::pick`), inside Your choices (F351 point 5).
     fn keys_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        let keys = view.session.keys();
         let mut blocks = Vec::new();
-        let rows: Vec<_> = self
-            .vault_keys
-            .iter()
-            .filter(|row| keys.position_of(row.fingerprint.0).is_none())
-            .map(|row| OptionRow {
-                name: Shown::made(row.line.clone()),
-                line: Shown::made(Text::fill(s.convert_from_vault, &[&row.vault_name])),
-                on: false,
-                press: FlowPress::Own(Press::VaultKey(row.fingerprint)),
-                tip: None,
-            })
-            .collect();
-        if !rows.is_empty() {
-            blocks.push(Block::Choose(ChoiceModel {
-                rows,
-                more: None,
-                enabled: !self.draw.live(),
-            }));
-        }
         if self.set.is_some() {
             blocks.extend(self.set_groups(view, s));
         }
@@ -1147,6 +1127,20 @@ impl ShowFlow for Convert {
                 None => take,
             }]
         });
+        // Each key of an open vault the session does not hold, after the loaded keys: its
+        // fingerprint and label, the vault it is in as its line; a press loads it (F351 point 5:
+        // the open vaults' keys are answers of From's pick, not a list in the card).
+        for row in self
+            .vault_keys
+            .iter()
+            .filter(|row| keys.position_of(row.fingerprint.0).is_none())
+        {
+            decl = decl.apart(
+                row.line.clone(),
+                Text::fill(s.convert_from_vault, &[&row.vault_name]),
+                PickTake::of(false, Press::VaultKey(row.fingerprint)),
+            );
+        }
         if let Some((_, info)) = self.source(keys).filter(|_| self.aezeed) {
             decl = decl.apart(
                 Text::formatted(format_args!(
