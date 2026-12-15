@@ -3,8 +3,9 @@
 //! drawing is the kit's.
 
 use faraday_bip::keys::Fingerprint;
+use faraday_kernel::medium::Words;
 use faraday_kernel::session::{WaitingItem, WalletView};
-use faraday_kernel::{Show, View};
+use faraday_kernel::{Show, View, WalletId};
 use faraday_organisms::chart::{
     CardLine, CardName, ChartModel, Direction, LineLook, LineModel, NodeModel, Signatures, Signing,
     Source, Tone, WalletCardModel,
@@ -12,10 +13,13 @@ use faraday_organisms::chart::{
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::row_details::OfferModel;
 use faraday_organisms::{ButtonModel, Icon, Offered, Role, Shown, Style};
+use faraday_plan::At;
+use faraday_plan::age::{Interval, NodeAge};
 use faraday_present::offer;
 use faraday_strings::Strings;
 use faraday_text::Text;
 
+use crate::backup_row::{Backup, Spot};
 use crate::keycheck::{Count, Mark};
 use crate::present::{Ready, ready_of, shape};
 use crate::{Act, Msg, Press, State, Wallets, Ways};
@@ -224,7 +228,8 @@ fn card<'s>(
     }
 }
 
-/// A wallet's chart: the wallet, then its keys. Each key of several is ticked as compared with its
+/// A wallet's chart: the wallet, then its keys, then its backup as an open vault's plan keeps it
+/// ([`backup_row`]). Each key of several is ticked as compared with its
 /// own device by a press on its node, the box its sign, and a key not held here has its holder
 /// named by a press on its own line, which with no vault open to keep the name reads Open a vault
 /// to keep this, dimmed (`main`'s `keeping`). `held`: the keys waiting for their backup;
@@ -236,6 +241,7 @@ fn chart<'s>(
     (held, loaded, keep): (&[Fingerprint], &[Fingerprint], bool),
     s: &'s Strings,
 ) -> ChartModel<'s, Press> {
+    let (backup, sources) = backup_row(state, view, w, loaded, s);
     let mut lines = vec![LineModel::body(
         Shown::made(Text::of(&format!("#{}", w.policy.checksum()))), // public text: a wallet policy's checksum
         Role::OnSurfaceVariant,
@@ -334,15 +340,226 @@ fn chart<'s>(
         })
         .collect();
     let to: Vec<(usize, usize)> = (0..keys.len()).map(|k| (1, k)).collect();
+    let mut all = vec![Source {
+        from: (0, 0),
+        to,
+        look: LineLook::WALLET,
+    }];
+    all.extend(sources);
     ChartModel {
         direction: Direction::WalletFirst,
-        rows: [vec![wallet], keys, Vec::new()],
-        sources: vec![Source {
-            from: (0, 0),
-            to,
-            look: LineLook::WALLET,
-        }],
+        rows: [vec![wallet], keys, backup],
+        sources: all,
     }
+}
+
+/// The interval wallet `id`'s places are checked within: 12 months, or the margin of its
+/// shortest relative wait where that is shorter (`docs/BACKUP-FLOW.md` §18.3).
+fn interval(state: &State, id: WalletId) -> Interval {
+    Interval::of(
+        state
+            .waits(id)
+            .and_then(|w| w.shortest.as_ref())
+            .map(|s| s.margin),
+    )
+}
+
+/// The age of a place as its things' checks give it, on `today`; `None` for a node that is not a
+/// place (a vault, the files, the software and a seed on its own device are never checked here)
+/// or a place that keeps nothing to check. A part or share of a set is never marked checked
+/// (F276), so it counts for no age.
+fn age_of(spot: &Spot, today: &str, iv: Interval) -> Option<NodeAge> {
+    if !matches!(spot.at, At::Place(_) | At::Stick(..)) {
+        return None;
+    }
+    let dates: Vec<Option<String>> = spot // public text: the dates the plan keeps
+        .things
+        .iter()
+        .filter(|t| !crate::chart::of_a_set(t.what))
+        .map(|t| t.checked.clone())
+        .collect();
+    NodeAge::of(&dates, false, today, iv)
+}
+
+/// The name a node of the backup row goes by: the place's or the vault's name the plan keeps,
+/// else its number.
+fn spot_name(b: &Backup, at: At, medium_cap: &str, s: &Strings) -> Text {
+    match at {
+        At::Place(p) | At::Stick(p, _) => b.place_name(p).map_or_else(
+            || Text::fill(s.glance_place, &[&faraday_text::text!("{}", p + 1)]),
+            Text::of,
+        ),
+        At::Vault(v) => b.vault_name(v).map_or_else(
+            || Text::fill(s.glance_vault, &[&faraday_text::text!("{}", v + 1)]),
+            Text::of,
+        ),
+        At::Files => Text::fill(s.glance_of_files, &[medium_cap]),
+        At::Software => Text::of(s.glance_watch_only_software),
+        At::Away => Text::of(s.glance_on_its_own_device),
+    }
+}
+
+/// The nodes of the backup row the chart draws: a seed on its own device is a cosigner's to keep,
+/// with no node, once any key of the wallet is held here (`main`'s chart).
+fn drawn<'b>(b: &'b Backup, w: &WalletView, loaded: &[Fingerprint]) -> Vec<&'b Spot> {
+    let any_here = w
+        .policy
+        .keys()
+        .iter()
+        .any(|k| k.fingerprint().is_some_and(|f| loaded.contains(&f)));
+    b.spots
+        .iter()
+        .filter(|spot| !(spot.at == At::Away && any_here))
+        .collect()
+}
+
+/// The chart's backup row, from the plan an open vault keeps for the wallet
+/// (`docs/BACKUP-FLOW.md` §18.3): a node for each place with its age under its name (with the
+/// clock not checked, the date alone), a place due for a check marked To check, then what it
+/// keeps, a thing marked lost or exposed struck through; a node for each vault, the files and the
+/// software. A line runs from each key held here to each node that keeps its seed. No row where
+/// no open vault keeps the wallet's plan.
+fn backup_row<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    w: &WalletView,
+    loaded: &[Fingerprint],
+    s: &'s Strings,
+) -> (Vec<NodeModel<'s, Press>>, Vec<Source>) {
+    let Some(b) = state.backup(w.id) else {
+        return (Vec::new(), Vec::new());
+    };
+    let medium_cap = Words::of(s, view.facts.medium).cap();
+    let today = crate::chart::today(&view.clock);
+    let iv = interval(state, w.id);
+    let spots = drawn(b, w, loaded);
+    let nodes = spots
+        .iter()
+        .map(|spot| {
+            let mut lines = Vec::new();
+            if let Some(age) = age_of(spot, &today, iv) {
+                let (text, warn) = age.line();
+                let mut line = LineModel::label(
+                    Shown::made(Text::of(&text)),
+                    if warn {
+                        Role::Warning
+                    } else {
+                        Role::OnSurfaceVariant
+                    },
+                );
+                if age.due {
+                    line.mark = Some((Shown::plain(s.glance_to_check), Role::Warning.paint()));
+                }
+                lines.push(line);
+            }
+            if spot.things.is_empty() {
+                lines.push(LineModel::body(
+                    Shown::plain(s.glance_nothing),
+                    Role::OnSurfaceVariant,
+                ));
+            }
+            for t in &spot.things {
+                let mut line = LineModel::body(
+                    Shown::made(t.what.label(&b.shape, medium_cap)),
+                    Role::OnSurface,
+                );
+                if let Some(m) = t.mark {
+                    line.mark = Some((Shown::plain(m.label()), Role::Warning.paint()));
+                    line.struck =
+                        matches!(m, faraday_plan::Mark::Lost | faraday_plan::Mark::Exposed);
+                }
+                lines.push(line);
+            }
+            NodeModel {
+                title: Shown::made(spot_name(b, spot.at, medium_cap, s)),
+                tag: Some((
+                    Shown::plain(spot.tag.label()),
+                    Role::OnSurfaceVariant.paint(),
+                )),
+                lines,
+                button: None,
+                press: None,
+                tick: None,
+            }
+        })
+        .collect();
+    // Each key held here, in its own colour, to the nodes that keep its seed.
+    let mut sources = Vec::new();
+    let mut held = 0;
+    for (k, key) in w.policy.keys().iter().enumerate() {
+        let Some(fp) = key.fingerprint().filter(|f| loaded.contains(f)) else {
+            continue;
+        };
+        let to: Vec<(usize, usize)> = spots
+            .iter()
+            .enumerate()
+            .filter(|(_, spot)| {
+                spot.things.iter().any(|t| {
+                    t.what
+                        .seed_index()
+                        .and_then(|i| b.seeds.get(i))
+                        .is_some_and(|f| *f == fp)
+                })
+            })
+            .map(|(j, _)| (2, j))
+            .collect();
+        if !to.is_empty() {
+            sources.push(Source {
+                from: (1, k),
+                to,
+                look: LineLook::key(held, false, false),
+            });
+        }
+        held += 1;
+    }
+    (nodes, sources)
+}
+
+/// The card's line on the wallet's backup checks, where an open vault keeps its plan
+/// (`docs/BACKUP-FLOW.md` §18.3): Every place checked in the last 12 months (or the margin), or
+/// To check and the places due; with the clock not checked, Set the time to see what is due,
+/// which sets it.
+fn checks_line<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    w: &WalletView,
+    loaded: &[Fingerprint],
+    s: &'s Strings,
+) -> Option<CardLine<'s, Press>> {
+    let b = state.backup(w.id)?;
+    let today = crate::chart::today(&view.clock);
+    if today.is_empty() {
+        return Some(CardLine {
+            text: Shown::plain(s.glance_set_time_to_see),
+            tone: Role::OnSurface.paint(),
+            press: Some(gate(state, view, Press::SetTime)),
+        });
+    }
+    let iv = interval(state, w.id);
+    let medium_cap = Words::of(s, view.facts.medium).cap();
+    let mut due = Text::new();
+    for spot in drawn(b, w, loaded) {
+        if age_of(spot, &today, iv).is_some_and(|a| a.due) {
+            if !due.is_empty() {
+                due.push_str(", ");
+            }
+            due.push_str(&spot_name(b, spot.at, medium_cap, s));
+        }
+    }
+    Some(if due.is_empty() {
+        let within = iv.text();
+        CardLine {
+            text: Shown::made(Text::fill(s.glance_every_checked, &[within.as_str()])),
+            tone: Role::Ok.paint(),
+            press: None,
+        }
+    } else {
+        CardLine {
+            text: Shown::made(Text::fill(s.glance_to_check_places, &[due.as_str()])),
+            tone: Role::Warning.paint(),
+            press: None,
+        }
+    })
 }
 
 /// The wallet's Spend paths group under its card, for a wallet with a relative wait
@@ -444,13 +661,11 @@ pub(crate) fn content<'s>(
             .is_some_and(|r| held.contains(&r.fingerprint));
     // A vault open keeps a holder's name.
     let keep = view.vaults.open().ids().next().is_some();
-    let mut blocks = vec![Block::Part(Organism::WalletCard(card(
-        state,
-        view,
-        (w, built, waits),
-        &loaded,
-        s,
-    )))];
+    let mut wallet_card = card(state, view, (w, built, waits), &loaded, s);
+    wallet_card
+        .lines
+        .extend(checks_line(state, view, w, &loaded, s));
+    let mut blocks = vec![Block::Part(Organism::WalletCard(wallet_card))];
     blocks.extend(spend_paths(state, view, w, s));
     blocks.push(Block::Part(Organism::Chart(chart(
         state,

@@ -21,13 +21,19 @@ pub(crate) struct Kept {
     pub other_order: bool,
     /// The places' names of the record the answers came from.
     pub names: Vec<String>,
+    /// Two plan records that read for the wallet keep different answers: the plan is kept in
+    /// each vault that keeps it, and the copies no longer agree.
+    pub differ: bool,
 }
 
 /// Costs a parse of each plan record of each open vault. The plan the open vaults keep for
-/// `wallet`, which is of `shape`.
+/// `wallet`, which is of `shape`, and whether their copies of it differ.
 pub(crate) fn kept(c: &Compute, view: &View<'_>, wallet: &WalletPolicy, shape: &Shape) -> Kept {
     let store = view.vaults.open();
     let mut out = Kept::default();
+    // The first record's answers, in the wallet's seed numbers, which every other copy is
+    // compared with.
+    let mut first: Option<Option<faraday_text::Text>> = None;
     for id in store.ids() {
         for (_, r) in store.records(id).of(kind::PLAN) {
             let Some(d) = r
@@ -44,14 +50,17 @@ pub(crate) fn kept(c: &Compute, view: &View<'_>, wallet: &WalletPolicy, shape: &
                 out.other_order |= !d.same_keys(wallet);
                 continue;
             }
+            let in_order = text.and_then(|t| answers_in_order(&d, t, wallet));
+            match &first {
+                None => first = Some(in_order.clone()),
+                Some(f) => out.differ |= *f != in_order,
+            }
             if out.answers.is_none() {
                 out.names = r
                     .public_all(field::PLAN_PLACE)
                     .map(|b| String::from_utf8_lossy(b).into_owned())
                     .collect();
-                out.answers = text
-                    .and_then(|t| answers_in_order(&d, t, wallet))
-                    .and_then(|t| Answers::from_text(shape, &t));
+                out.answers = in_order.and_then(|t| Answers::from_text(shape, &t));
             }
         }
     }
