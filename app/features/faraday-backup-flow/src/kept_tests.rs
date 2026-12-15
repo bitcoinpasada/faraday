@@ -380,6 +380,7 @@ pub(crate) fn wallet_made() -> BackupFlow {
         strings: vec![(1, 0)],
         skipped: vec![(1, 0)],
         vaults: vec![0, 1],
+        files: vec![faraday_plan::Item::PublicFiles, faraday_plan::Item::SeedFiles],
     };
     f.wallet = Some(w);
     f

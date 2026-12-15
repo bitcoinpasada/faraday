@@ -47,6 +47,9 @@ pub struct Handover {
     pub skipped: Vec<(usize, usize)>,
     /// The plan vaults Save into wrote.
     pub vaults: Vec<usize>,
+    /// The items whose files are each in the Outbox, which the lock keeps for the sticks: the
+    /// wallet's sheets, the public files, the seeds' files.
+    pub files: Vec<Item>,
 }
 
 impl core::fmt::Debug for Handover {
@@ -84,6 +87,8 @@ pub struct Returned {
     pub skipped: Vec<(usize, usize)>,
     /// The plan vaults Save into wrote.
     pub vaults: Vec<usize>,
+    /// The items whose files were in the Outbox at the lock, kept for the sticks.
+    pub files: Vec<Item>,
 }
 
 /// Each of `from` not in `into` yet, put after what `into` holds.
@@ -166,6 +171,7 @@ impl BackUp {
         joined(&mut m.parts, &r.parts);
         joined(&mut m.strings, &r.strings);
         joined(&mut m.skipped, &r.skipped);
+        joined(&mut m.written, &r.files);
         for (v, want) in vaults {
             if !m.vaults.iter().any(|(w, _)| *w == v) {
                 m.vaults.push((v, want));
@@ -224,6 +230,7 @@ impl BackUp {
             strings: m.strings.clone(),
             skipped: m.skipped.clone(),
             vaults: m.vaults.iter().map(|(v, _)| *v).collect(),
+            files: m.out.clone(),
         };
         Ok(FlowFx::<BackUp>::none().out(Out::LockAndWrite(Box::new(handover))))
     }

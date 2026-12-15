@@ -109,6 +109,9 @@ pub(crate) struct Marks {
     pub(crate) files: Vec<(Item, Vec<Text>)>,
     /// The items whose files are each in the Outbox now.
     pub(crate) out: Vec<Item>,
+    /// The items whose files the wallet's backup flow wrote to sticks past the lock, as it
+    /// carried them across it: done though the Outbox no longer holds the files.
+    pub(crate) written: Vec<Item>,
 }
 
 /// What the plan puts in one of its vaults: what Save into writes, and what its done mark is read
@@ -195,9 +198,12 @@ pub(crate) fn done(item: Item, marks: &Marks, asks: Asks<'_>) -> bool {
         Item::Vault(v) => vaults
             .get(v)
             .is_some_and(|want| marks.vaults.iter().any(|(u, w)| *u == v && w == want)),
-        // Every file the item's Make put in the Outbox is there (`main`'s rule).
-        Item::Sheets | Item::PublicFiles => marks.out.contains(&item),
-        Item::SeedFiles | Item::Sticks => false,
+        // Every file the item's Make put in the Outbox is there, or was written past the lock
+        // (`main`'s rule).
+        Item::Sheets | Item::PublicFiles | Item::SeedFiles => {
+            marks.out.contains(&item) || marks.written.contains(&item)
+        }
+        Item::Sticks => false,
     }
 }
 

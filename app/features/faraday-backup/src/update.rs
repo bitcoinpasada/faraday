@@ -251,6 +251,13 @@ impl StepFlow for BackUp {
                 {
                     return self.make_files(it, cx);
                 }
+                // Make is the seeds' files' Continue (and Enter) until the item is done: each
+                // press offers the next seed's file to the Secret out sheet.
+                if let Some(Item::SeedFiles) = item
+                    && !self.rows().get(n).is_some_and(|r| r.done)
+                {
+                    return self.make_seed_file(cx);
+                }
                 // Save into is a vault item's Continue (and Enter) until it is done.
                 if let Some(Item::Vault(v)) = item
                     && !self.rows().get(n).is_some_and(|r| r.done)
@@ -295,7 +302,7 @@ impl StepFlow for BackUp {
                 // Lock and write waits for every other item.
                 Some(Item::Sticks) => Onward::of(self.lock_refusal()),
                 // Make it waits for the files being made.
-                Some(item @ (Item::Sheets | Item::PublicFiles))
+                Some(item @ (Item::Sheets | Item::PublicFiles | Item::SeedFiles))
                     if !self.rows().get(n).is_some_and(|r| r.done) =>
                 {
                     if crate::files::making(view) {

@@ -946,6 +946,8 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
                 omit,
             },
         ))),
+        // The seeds' files' Make: a seed's file for the Secret out sheet, which asks where it goes.
+        B::Secret(secret) => Route::Up(Out::Secret(secret)),
         // The passphrase line's Add a passphrase: Create opens on the key's slot.
         B::AddPassphrase(fp) if built::CREATE => Route::To(Msg::Create(
             faraday_kernel::FlowMsg::Own(faraday_create::Own::AddPassphrase(fp)),
@@ -979,6 +981,7 @@ fn returned(m: faraday_backup_flow::Marked) -> faraday_backup::Returned {
         strings: m.strings,
         skipped: m.skipped,
         vaults: m.vaults,
+        files: m.files,
     }
 }
 
@@ -1003,6 +1006,7 @@ fn handed(h: faraday_backup::Handover) -> faraday_backup_flow::Handed {
             strings: h.strings,
             skipped: h.skipped,
             vaults: h.vaults,
+            files: h.files,
         },
     }
 }
