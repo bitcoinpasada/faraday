@@ -5,6 +5,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod frame;
 mod model;
 mod msg;
 mod page;
@@ -15,6 +16,7 @@ mod update;
 use faraday_kernel::{Carried, CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
+pub use frame::{Fill, close_offered, frame, name};
 pub use model::{Body, Model, Over};
 pub use msg::{Msg, Out, Press, Tool};
 pub use present::{anchor, body, over};
