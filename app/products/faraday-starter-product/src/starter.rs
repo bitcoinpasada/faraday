@@ -375,9 +375,14 @@ impl Root for Starter {
         ]
     }
 
-    /// The window's close is the Starter's own end, from outside the scope (06 §2): the process
+    /// The window's close returns to Home while the Demo is shown (F126): its Power sheet, as the
+    /// close on the Demo's own bar, whose Quit closes the scope, asked only where something would
+    /// be lost. Elsewhere it is the Starter's own end, from outside the scope (06 §2): the process
     /// ends.
-    fn close_asked(&self) -> Option<Addr<Self>> {
+    fn close_asked(&self, tops: &Tops<'_, Self>) -> Option<Addr<Self>> {
+        if tops.outside().demo_shown() && tops.app().is_some() {
+            return Some(Addr::App(power()));
+        }
         Some(Addr::Outside(Msg::Close))
     }
 
