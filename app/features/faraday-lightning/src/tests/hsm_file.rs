@@ -71,7 +71,7 @@ fn core_lightnings_words_step_picks_an_hsm_secret_of_files() {
     for size in SIZES {
         let (files, texts) = drawn(&view, &state, size);
         assert_eq!(files, vec![FileId::minted(100)], "{size:?}");
-        assert!(texts.iter().any(|t| *t == use_it), "{size:?}: {texts:?}");
+        assert!(texts.contains(&use_it), "{size:?}: {texts:?}");
     }
     let stuck = view.with_stick_attached();
     for size in SIZES {
@@ -81,7 +81,7 @@ fn core_lightnings_words_step_picks_an_hsm_secret_of_files() {
             vec![FileId::minted(100)],
             "{size:?}: the gate answers it"
         );
-        assert!(texts.iter().any(|t| *t == use_it), "{size:?}: {texts:?}");
+        assert!(texts.contains(&use_it), "{size:?}: {texts:?}");
     }
     assert!(matches!(
         StepFlow::refuses(
