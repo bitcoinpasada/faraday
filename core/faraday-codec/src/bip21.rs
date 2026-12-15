@@ -105,17 +105,15 @@ pub fn parse(text: &str) -> Result<Uri<'_>, Error> {
     Ok(uri)
 }
 
-/// Every key and value of a `bitcoin:` link's query, percent-decoded, in order: what it says beside
-/// its address, the parameters [`parse`] ignores among them. Empty when it has no query.
+/// Every value of a `bitcoin:` link's query, then every key, percent-decoded: what it says beside its
+/// address, the parameters [`parse`] ignores among them. The values stand together, so that words
+/// written over several read on. Empty when it has no query.
 pub fn texts(text: &str) -> Result<Vec<String>, Error> {
-    let mut said = Vec::new();
-    let Some((_, query)) = text.split_once('?') else {
-        return Ok(said);
-    };
-    for part in query.split('&').flat_map(|param| param.splitn(2, '=')) {
-        said.push(decode(part)?);
-    }
-    Ok(said)
+    let query = text.split_once('?').map_or("", |(_, query)| query);
+    let params = || query.split('&').filter(|p| !p.is_empty());
+    let values = params().filter_map(|p| p.split_once('=').map(|(_, value)| value));
+    let keys = params().map(|p| p.split_once('=').map_or(p, |(key, _)| key));
+    values.chain(keys).map(decode).collect()
 }
 
 /// Percent-decodes `s` (`+` stays a plus) to UTF-8.

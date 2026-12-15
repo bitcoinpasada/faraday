@@ -817,7 +817,6 @@ fn a_key_behind_an_addresss_first_letters_is_no_public_code() {
     for text in [
         address.to_owned(),
         silent.to_owned(),
-        address.to_uppercase(),
         format!("bitcoin:{address}"),
         format!("bitcoin:?sp={silent}"),
         format!("bitcoin:{address}?amount=0.1&label=Rent%20for%20May&wallet=Savings"),

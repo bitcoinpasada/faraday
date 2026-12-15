@@ -501,6 +501,34 @@ pub fn holds_secret(c: &Compute, text: &str) -> bool {
             == faraday_bip::slip132::KeyReading::Private
 }
 
+/// What [`pays_to`] read.
+pub struct PaysTo {
+    /// It is an on-chain address; else a silent payments address.
+    pub on_chain: bool,
+    /// What a link says beside its address: every value of its query, then every key,
+    /// percent-decoded, the ones no reader here knows among them. Wiped when dropped: a person can write anything there.
+    pub said: Zeroizing<Vec<String>>,
+}
+
+/// What `text` pays to, the spaces at its ends ignored: an address whose checksum holds, on some
+/// network, or a `bitcoin:` link to one (on chain, or the silent payments address in its `sp`).
+/// `None` for anything else, a link that needs something no reader here knows among them.
+pub fn pays_to(text: &str) -> Option<PaysTo> {
+    use faraday_bip::{address, silent};
+    use faraday_codec::bip21;
+    let t = text.trim();
+    let (address, said) = match bip21::parse(t) {
+        Ok(uri) if uri.address.is_empty() => (silent::address_of(t)?, bip21::texts(t).ok()?),
+        Ok(uri) => (uri.address, bip21::texts(t).ok()?),
+        Err(bip21::Error::NotUri) => (t, Vec::new()),
+        Err(bip21::Error::Required | bip21::Error::Malformed) => return None,
+    };
+    address::parses(address).then(|| PaysTo {
+        on_chain: silent::decode_address(address).is_err(),
+        said: Zeroizing::new(said),
+    })
+}
+
 /// A whole transfer as it is kept: a name when it brought one, an
 /// extension, and the bytes, in room that is wiped when dropped.
 pub type Kept = (Option<Text>, &'static str, Zeroizing<Vec<u8>>);
