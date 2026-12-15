@@ -137,6 +137,10 @@ pub struct BackUp {
     /// read at Begin, and a Make is refused while it is so.
     #[lock(session)]
     other_order: Lost<bool>,
+    /// The open vaults keep copies of the wallet's plan that differ: read at Begin and whenever
+    /// the vaults change, and Lock and write is refused while it is so.
+    #[lock(session)]
+    plans_differ: Lost<bool>,
     /// The places' names the saved plan kept: written back with every save, so that a save never
     /// writes empty names over kept ones.
     #[lock(session)]
@@ -197,6 +201,18 @@ pub struct BackUp {
     /// The open copy item's seed or passphrase on show and its typed check: wiped at a lock.
     #[lock(typed)]
     copy: crate::copy::Copy,
+    /// The quick paper backup under way (`docs/BACKUP-FLOW.md` §19): the screen shown and what
+    /// its presses left, none on the board's way.
+    #[lock(session)]
+    quick: Lost<Option<crate::quick::Quick>>,
+    /// **Make a backup plan** was pressed on the quick paper backup: the wallet's backup is the
+    /// board's for good, and Begin again opens on it.
+    #[lock(session)]
+    boarded: Lost<bool>,
+    /// The kept old Seed XOR parts and SLIP-39 shares answered **Still kept** in this visit
+    /// (`docs/BACKUP-FLOW.md` §17.26): their rows read so, and offer I destroyed it alone.
+    #[lock(session)]
+    old_answered: Lost<Vec<crate::old::Old>>,
 }
 
 /// The two stages of a wallet's backup (`wallet-backup.md`): the plan, then its checklist.
@@ -254,6 +270,7 @@ impl BackUp {
             open: Lost::new(|| None),
             board: Lost::new(BoardState::default),
             other_order: Lost::new(|| false),
+            plans_differ: Lost::new(|| false),
             names: Lost::new(Vec::new),
             naming: Lost::new(|| None),
             saved: Lost::new(|| false),
@@ -271,6 +288,9 @@ impl BackUp {
             codex: Codex::default(),
             kef: crate::kef::Kef::default(),
             copy: crate::copy::Copy::default(),
+            quick: Lost::new(|| None),
+            boarded: Lost::new(|| false),
+            old_answered: Lost::new(Vec::new),
         }
     }
 
@@ -280,13 +300,48 @@ impl BackUp {
             Some(From::Create) => Out::Finished(From::Create),
             Some(From::Wallet) => Out::Finished(From::Wallet),
             Some(From::Vault) => Out::Finished(From::Vault),
+            Some(From::Restore) => Out::Finished(From::Restore),
             None => Out::Leave(faraday_kernel::Ending::Finished),
         }
+    }
+
+    /// Where it was begun from.
+    pub(crate) fn begun_from(&self) -> Option<From> {
+        match *self.from {
+            Some(From::Create) => Some(From::Create),
+            Some(From::Wallet) => Some(From::Wallet),
+            Some(From::Vault) => Some(From::Vault),
+            Some(From::Restore) => Some(From::Restore),
+            None => None,
+        }
+    }
+
+    /// The quick paper backup under way, none on the board's way.
+    pub(crate) fn quick(&self) -> Option<&crate::quick::Quick> {
+        (*self.quick).as_ref()
+    }
+
+    pub(crate) fn quick_mut(&mut self) -> Option<&mut crate::quick::Quick> {
+        (*self.quick).as_mut()
+    }
+
+    pub(crate) fn set_quick(&mut self, quick: Option<crate::quick::Quick>) {
+        self.quick.put(quick);
+    }
+
+    /// **Make a backup plan**: the backup is the board's for good.
+    pub(crate) fn set_boarded(&mut self) {
+        self.boarded.set(true);
     }
 
     /// A vault keeps the wallet's plan for the other key order, which it does not read.
     pub(crate) fn other_order(&self) -> bool {
         *self.other_order
+    }
+
+    /// The open vaults keep copies of the wallet's plan that differ.
+    pub(crate) fn plans_differ(&self) -> bool {
+        *self.plans_differ
     }
 
     pub(crate) fn set_other_order(&mut self, on: bool) {
@@ -364,6 +419,11 @@ impl BackUp {
         }
     }
 
+    /// Whether a save went out and its answer has not come.
+    pub(crate) fn save_waiting(&self) -> bool {
+        self.sending.is_some()
+    }
+
     /// The save's answer came: whether a change was held while it waited, and how many edits it
     /// carried.
     pub(crate) fn sending_ends(&mut self) -> Option<(usize, bool)> {
@@ -402,13 +462,14 @@ impl BackUp {
     }
 
     /// Reads the open vaults again for a plan of the other key order, which a vault opened since
-    /// Begin may keep.
+    /// Begin may keep, and for copies of the plan that differ.
     pub(crate) fn reread_other_order(&mut self, cx: &Ctx<'_>) {
         let Some(w) = (*self.wallet).and_then(|id| cx.view.session.wallet(id)) else {
             return;
         };
-        let other = crate::plan::kept(cx.compute, &cx.view, &w.policy, &self.shape).other_order;
-        self.other_order.set(other);
+        let kept = crate::plan::kept(cx.compute, &cx.view, &w.policy, &self.shape);
+        self.other_order.set(kept.other_order);
+        self.plans_differ.set(kept.differ);
     }
 
     pub(crate) fn wallet(&self) -> Option<WalletId> {
@@ -478,6 +539,15 @@ impl BackUp {
     /// Make new parts replaced seed `seed`'s set `old`: the notes follow it at the next save.
     pub(crate) fn note_replaced(&mut self, seed: usize, old: faraday_plan::xor::Xor) {
         self.replaced.push((seed, old));
+    }
+
+    /// The kept old parts and shares answered Still kept in this visit.
+    pub(crate) fn old_answered(&self) -> &[crate::old::Old] {
+        &self.old_answered
+    }
+
+    pub(crate) fn old_answered_mut(&mut self) -> &mut Vec<crate::old::Old> {
+        &mut self.old_answered
     }
 
     pub(crate) fn note_edit(&mut self, edit: Edit) {
@@ -559,8 +629,11 @@ impl BackUp {
         checklist::waiting(&self.rows)
     }
 
+    /// Whether row `n` may open: every row before it done, or on the quick paper backup the
+    /// copy and the Krux code before the templates' and the envelopes' marks
+    /// ([`BackUp::quick_reaches`]).
     pub(crate) fn reachable(&self, n: usize) -> bool {
-        checklist::reachable(&self.rows, n)
+        checklist::reachable(&self.rows, n) || self.quick_reaches(n)
     }
 
     /// Whether every item is done: a checklist with no items is no backup, so it is not done.
@@ -571,7 +644,11 @@ impl BackUp {
     /// Takes up wallet `id`: its shape, the plan's answers it starts from and its checklist.
     /// False where the wallet is not loaded.
     pub(crate) fn begin(&mut self, id: WalletId, from: From, cx: &Ctx<'_>) -> bool {
+        let boarded = *self.wallet == Some(id) && *self.boarded;
         *self = BackUp::new();
+        if boarded {
+            self.boarded.set(true);
+        }
         self.wallet.set(Some(id));
         self.from.set(Some(from));
         if !self.read_shape(&cx.view) {
@@ -584,8 +661,11 @@ impl BackUp {
             .map(|w| crate::plan::kept(cx.compute, &cx.view, &w.policy, &self.shape));
         self.other_order
             .set(saved.as_ref().is_some_and(|k| k.other_order));
+        self.plans_differ
+            .set(saved.as_ref().is_some_and(|k| k.differ));
         self.names
             .set(saved.as_ref().map(|k| k.names.clone()).unwrap_or_default());
+        let had_plan = saved.as_ref().is_some_and(|k| k.answers.is_some());
         let mut answers = match saved.and_then(|k| k.answers) {
             Some(mut a) => {
                 self.kef_dropped(&cx.view, &mut a);
@@ -611,6 +691,15 @@ impl BackUp {
         sets::sync_placed(&mut answers, &self.shape, &xor, &slip39);
         self.answers.set(answers);
         self.rebuild(cx);
+        // Make a new wallet's and Restore's single key backed up as words opens on the quick
+        // paper backup (`docs/BACKUP-FLOW.md` §19.1), unless it was made the board's.
+        if !boarded && self.quick_takes(had_plan, &cx.view) {
+            let name = (*self.wallet)
+                .and_then(|id| cx.view.session.wallet(id))
+                .map(|w| w.name.clone())
+                .unwrap_or_default();
+            self.quick_begin(name, cx);
+        }
         true
     }
 

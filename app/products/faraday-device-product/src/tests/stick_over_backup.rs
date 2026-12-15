@@ -7,7 +7,7 @@ use faraday_present::FlowPress;
 
 use super::{
     AppPress, Kit, ORDINARY, Page, Press, Run, back_up, create_flow, has, key_typed_on,
-    making_a_wallet_on,
+    make_a_backup_plan, making_a_wallet_on,
 };
 
 /// A stick put in (`true`) or pulled, and the run left to settle.
@@ -29,6 +29,7 @@ fn at_plan(kit: &Kit) -> Run {
         run.touch(&forward);
         run.rest();
     }
+    make_a_backup_plan(&mut run);
     assert!(
         has(&run, &back_up(FlowPress::ChoicesOpen)),
         "Back up's plan is open"
