@@ -1036,7 +1036,6 @@ dependencies = [
  "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
- "faraday-dice",
  "faraday-entropy",
  "faraday-kernel",
  "faraday-keys",
@@ -1047,6 +1046,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-vault",
 ]
 
 [[package]]

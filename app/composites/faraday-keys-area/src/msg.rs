@@ -34,6 +34,11 @@ pub enum Msg {
     /// and Add a key opens on its codex32 form for the slot, its key going back as
     /// `Out::SlotTyped`.
     Codex32ByHand,
+    /// New key opened for Make a new wallet's single key chose a way of adding a key already
+    /// held: the worksheet begun for the slot closes, and Add a key opens for the slot on the
+    /// form of this code, or on its Scan where none is given; its key goes back as
+    /// `Out::SlotTyped`.
+    SlotHeld(Option<u8>),
     /// A page of the area was left: each built child hears `Notice::Left` (A13).
     Left,
     /// Back from the worksheet's first card left New key's page: the person's discard, so what

@@ -393,6 +393,12 @@ pub fn newer_format_vault(passphrase: &str) -> Result<Vec<u8>, KitError> {
     Ok(vault::newer_format_vault(passphrase)?)
 }
 
+/// A vault labelled "Shares vault" under the test vault's passphrase holding one codex32 share
+/// record: share A of BIP 93's second vector (the set `name`).
+pub fn codex32_share_vault() -> Result<Vec<u8>, KitError> {
+    Ok(vault::codex32_share_vault()?)
+}
+
 /// A vault under the test vault's passphrase holding `n` entries, each with a one-time code.
 pub fn vault_of_codes(n: usize) -> Result<Vec<u8>, KitError> {
     Ok(vault::vault_of_codes(n)?)

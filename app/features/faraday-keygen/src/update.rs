@@ -511,6 +511,7 @@ impl StepFlow for KeyGen {
                     self.discard();
                 }
                 self.codex32_slot = on;
+                self.held_offered = on;
                 self.start = on.then_some(Start::Make(faraday_forms::Form::Codex32));
                 FlowFx::<KeyGen>::none()
             }
