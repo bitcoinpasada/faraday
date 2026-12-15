@@ -418,8 +418,11 @@ pub(crate) fn codes(
     if !state.pictures.in_parts() {
         state.pictures = faraday_scan_part::State::new();
     }
-    if secret && !own {
+    // As for a seed's: it stays on the stick, copied or not.
+    if secret {
         crate::left::on(state, cx, &ask.stick, &ask.name);
+    }
+    if secret && !own {
         state.log.push(Logged::NotCopied(ask.name.clone()));
         state.asks.retain(|a| a.of != *ask);
         return Effects::none();

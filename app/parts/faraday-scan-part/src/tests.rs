@@ -804,3 +804,43 @@ fn a_copy_check_keeps_a_compact_seedqr_as_read() {
     let lossy = String::from_utf8_lossy(&compact);
     assert_eq!(w.bytes(), lossy.trim().as_bytes());
 }
+
+/// Invariant: A code is public when it is an address or a payment request whose checksum holds and that says nothing secret beside it, in either kind of address: a key or a seed's words after their first letters, in a label, in a parameter no reader knows or over two parameters, is none.
+/// Regression: `bitcoin:` or `sp1` before a key made the code public, so its picture went to the Outbox with no hold.
+/// Owner: app
+#[test]
+fn a_key_behind_an_addresss_first_letters_is_no_public_code() {
+    let c = test_compute();
+    let public = |text: &str| crate::public_code(c, text.as_bytes());
+    let address = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
+    let silent = "sp1qqgste7k9hx0qftg6qmwlkqtwuy6cycyavzmzj85c6qdfhjdpdjtdgqjuexzk6murw56suy3e0rd2cgqvycxttddwsvgxe2usfpxumr70xc9pkqwv";
+    for text in [
+        address.to_owned(),
+        silent.to_owned(),
+        address.to_uppercase(),
+        format!("bitcoin:{address}"),
+        format!("bitcoin:?sp={silent}"),
+        format!("bitcoin:{address}?amount=0.1&label=Rent%20for%20May&wallet=Savings"),
+    ] {
+        assert!(public(&text), "{text}");
+    }
+    let hex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+    let plus = WORDS.split_whitespace().collect::<Vec<_>>().join("+");
+    let (half, rest) = plus.split_at(48);
+    for text in [
+        format!("bitcoin:{XPRV}"),
+        format!("bitcoin:{WIF}"),
+        format!("bitcoin:{hex}"),
+        format!("bitcoin:{WORDS}"),
+        format!("sp1{XPRV}"),
+        format!("bitcoin:{address}?label={WIF}"),
+        format!("bitcoin:{address}?message={hex}"),
+        format!("bitcoin:{address}?label={plus}"),
+        format!("bitcoin:{address}?label={half}&message={rest}"),
+        format!("bitcoin:{address}?x={NSEC}"),
+        format!("bitcoin:{address}?{WIF}="),
+        format!("{}q", &address[..address.len() - 1]),
+    ] {
+        assert!(!public(&text), "{text}");
+    }
+}

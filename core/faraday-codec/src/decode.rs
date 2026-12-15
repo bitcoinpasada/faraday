@@ -137,8 +137,10 @@ pub fn decode_every(c: &Compute, width: usize, height: usize, luma: &[u8]) -> Ev
 /// Whether `p` is inside the code whose corners, in order round it, are `code`.
 fn inside(code: &[rqrr::Point; 4], p: rqrr::Point) -> bool {
     let side = |a: rqrr::Point, b: rqrr::Point| {
-        (i64::from(b.x) - i64::from(a.x)) * (i64::from(p.y) - i64::from(a.y))
-            - (i64::from(b.y) - i64::from(a.y)) * (i64::from(p.x) - i64::from(a.x))
+        // A corner can lie anywhere in `i32` on a crafted picture, so a product can pass `i64`.
+        let (ax, ay) = (i128::from(a.x), i128::from(a.y));
+        (i128::from(b.x) - ax) * (i128::from(p.y) - ay)
+            - (i128::from(b.y) - ay) * (i128::from(p.x) - ax)
     };
     let [a, b, c, d] = *code;
     let sides = [side(a, b), side(b, c), side(c, d), side(d, a)];
@@ -188,7 +190,10 @@ mod tests {
         assert!(every.whole && every.codes.len() == 1);
         let inverse: Vec<u8> = px.iter().map(|p| 255 - p).collect();
         let every = decode_every(&c, w, h, &inverse);
-        assert!(every.codes.len() == 1, "light on dark is read too");
+        assert!(
+            every.whole && every.codes.len() == 1,
+            "light on dark is read too"
+        );
         // The left half alone: two corner squares of three.
         let mut cut = px.clone();
         for y in 0..h {
@@ -203,6 +208,19 @@ mod tests {
         }
         let every = decode_every(&c, w, h, &blank);
         assert!(!every.whole && every.codes.is_empty());
+    }
+
+    /// Invariant: Whether a point is inside a code is told for corners anywhere a crafted picture can put them.
+    /// Regression: The products were worked out in 64 bits, so corners near the ends of `i32` overflowed and stopped the device.
+    /// Owner: domain
+    #[test]
+    fn corners_at_the_ends_of_i32_are_told() {
+        let at = |x, y| rqrr::Point { x, y };
+        let far = 2_000_000_000;
+        let code = [at(-far, -far), at(far, -far), at(far, far), at(-far, far)];
+        assert!(inside(&code, at(0, 0)));
+        assert!(!inside(&code, at(0, i32::MIN)));
+        assert!(!inside(&code, at(i32::MAX, i32::MAX)));
     }
 
     /// Invariant: A dense code that was read is every code of its picture, whatever its data looks like.

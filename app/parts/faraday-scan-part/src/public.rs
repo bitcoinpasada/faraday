@@ -1,10 +1,15 @@
 //! The kind of a whole code that is no secret (`main`'s `scan_read::public_kind`, `text_kind`
 //! and `unknown_kind`), from what Files files it as and its text.
 
+use faraday_bip::silent::{address_of, decode_address};
+use faraday_codec::bip21;
+use faraday_crypto::work::Compute;
+use faraday_kernel::ScanFor;
 use faraday_kernel::session::FileKind;
 use faraday_port::Text;
 
-use crate::Kind;
+use crate::files::lines_hold_secret;
+use crate::{Fed, Kind, State, Whole, secret_text_kind};
 
 /// Costs, for base43 text, a base43 decoding of up to 8,192 characters (a Krux encrypted code's
 /// check). The kind of a whole code that is no secret, from what Files files it as (`kind`) and
@@ -109,42 +114,83 @@ fn text_kind(text: &str, printable: bool) -> Kind {
 /// Whether one code's bytes are a code Faraday shows as public, read as the scanner reads it: a
 /// wallet's descriptor, an account key, an address or a silent payments address, a payment
 /// request, a Lightning node's id (a compressed public key in hex) or a Krux encrypted code.
-/// Anything else, text the scanner cannot name included, is none.
-pub fn public_code(c: &faraday_crypto::work::Compute, data: &[u8]) -> bool {
-    public(c, data).is_some()
-}
-
-/// Costs what [`public_code`] costs. Whether a lock keeps a picture that holds this code
-/// (`main`'s `may_be_secret` of what a picture's codes hold): a public code that could be no
-/// seed's, a CompactSeedQR's text that reads as something else too among them, and is not a Krux
-/// encrypted one, which may hold a key.
-pub fn kept_code(c: &faraday_crypto::work::Compute, data: &[u8]) -> bool {
-    public(c, data) == Some(Public::Plain) && faraday_intake::seedqr_words(data).is_none()
-}
-
-/// How a public code is public.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Public {
-    /// A Krux encrypted code.
-    Sealed,
-    /// One that holds nothing secret.
-    Plain,
-}
-
-/// What [`public_code`] says of a code, and how.
-fn public(c: &faraday_crypto::work::Compute, data: &[u8]) -> Option<Public> {
+/// Anything else, text the scanner cannot name included, is none: an address is one whose checksum
+/// holds, and a payment request a link to one that says nothing else that reads as a secret.
+pub fn public_code(c: &Compute, data: &[u8]) -> bool {
     if faraday_codec::kef::recognize(data).is_some() {
-        return Some(Public::Sealed);
+        return true;
     }
     let kind = crate::classify(c, "", data);
+    let text = core::str::from_utf8(data).ok();
     match public_kind(kind, false, data) {
         Kind::Wallet => kind == FileKind::Wallet,
         Kind::AccountKey => kind == FileKind::Key,
-        Kind::Address | Kind::SilentAddress | Kind::PaymentRequest => true,
-        Kind::Text => core::str::from_utf8(data).is_ok_and(node_id),
+        Kind::Address | Kind::SilentAddress => {
+            kind == FileKind::Text && text.is_some_and(faraday_bip::address::parses)
+        }
+        Kind::PaymentRequest => {
+            kind == FileKind::Text && text.is_some_and(|t| payment_request(c, t))
+        }
+        Kind::Text => text.is_some_and(node_id),
         _ => false,
     }
-    .then_some(Public::Plain)
+}
+
+/// Costs a `lines_hold_secret` over what the link says beside its address. Whether `text` is a
+/// `bitcoin:` link to an address whose checksum holds (on chain, or the silent payments address in
+/// `sp`) and nothing it says beside it, its label and message among them, reads as a secret.
+fn payment_request(c: &Compute, text: &str) -> bool {
+    let t = text.trim();
+    let Ok(uri) = bip21::parse(t) else {
+        return false;
+    };
+    let pays = if uri.address.is_empty() {
+        address_of(t).is_some_and(|a| decode_address(a).is_ok())
+    } else {
+        faraday_bip::address::parses(uri.address)
+    };
+    pays && bip21::texts(t).is_ok_and(|said| {
+        let lines: Vec<&str> = said.iter().flat_map(|s| s.lines()).collect();
+        !lines_hold_secret(c, &lines)
+            && lines
+                .iter()
+                .all(|l| crate::line_form(c, l).is_none() && secret_text_kind(c, l).is_none())
+    })
+}
+
+/// Costs what [`State::feed`] and [`public_code`] cost for each code. What a picture's codes are as
+/// files, each read in turn in a scan for a file, a transfer in parts put together (`main`'s
+/// `read_code` and `picture_holds`). `None` when any of them is a seed's (a CompactSeedQR's text
+/// that reads as something else too among them), is a secret the scan refuses, is no code a file
+/// is made of, or is a part of a transfer the others do not complete. An address and a payment
+/// request to one are no file and are passed over, as on `main`.
+pub fn picture_files(c: &Compute, codes: &[Vec<u8>]) -> Option<Vec<Whole>> {
+    let mut scan = State::new();
+    let mut files = Vec::new();
+    for code in codes {
+        if faraday_intake::seedqr_words(code).is_some() {
+            return None;
+        }
+        if on_chain(code) && public_code(c, code) {
+            continue;
+        }
+        match scan.feed(c, ScanFor::File, code) {
+            Fed::Whole(whole) if !whole.kind().secret() => files.push(whole),
+            Fed::Waiting => {}
+            Fed::Whole(_) | Fed::Refused(_) => return None,
+        }
+    }
+    (!scan.in_parts()).then_some(files)
+}
+
+/// Whether a code is an on-chain address, or a `bitcoin:` link to one: what `main`'s
+/// `address_read` takes, so that nothing is filed.
+fn on_chain(code: &[u8]) -> bool {
+    core::str::from_utf8(code).is_ok_and(|text| {
+        let t = text.trim();
+        let address = bip21::parse(t).map_or(t, |uri| uri.address);
+        faraday_bip::address::parses(address) && decode_address(address).is_err()
+    })
 }
 
 /// Whether `text` is a Lightning node's id: a compressed secp256k1 public key, 66 hex digits.

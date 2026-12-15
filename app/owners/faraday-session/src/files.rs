@@ -15,7 +15,7 @@ use faraday_keys::{Keys, Refusal};
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::Sha256;
 use faraday_secrets::{
-    Exposure, classify, exposure, kept_code, may_be_secret, public_code, sheet_holds_secret,
+    Exposure, Whole, classify, exposure, may_be_secret, picture_files, public_code, sheet_holds_secret,
 };
 use faraday_text::Text;
 
@@ -120,7 +120,7 @@ pub(crate) struct Marks(Vec<[u8; 32]>);
 
 pub(crate) const SECRET_OUT: CarryName = CarryName::new("session.secret-out", false, true);
 
-/// The SHA-256 of each picture of the Inbox whose every code was read and is a public one
+/// The SHA-256 of each picture of the Inbox a lock keeps
 /// ([`Pictured::kept`]), carried beside the Inbox: the next scope keeps the picture by it and does
 /// not read its codes again (`main`'s `pictures`).
 pub(crate) const PUBLIC_PICTURES: CarryName =
@@ -170,20 +170,30 @@ fn as_said(c: &Compute, what: PublicFile, bytes: &[u8], kind: FileKind) -> bool 
 struct Pictured {
     /// It holds a code, and every code read is a public one ([`PublicFile::Picture`]).
     public: bool,
-    /// A lock keeps it: it is public, no code may be in it that was not read, and none could be a
-    /// seed's (a CompactSeedQR's text that reads as something else too) or is a Krux encrypted one.
+    /// A lock keeps it: its codes are files of kinds that cannot hold a secret
+    /// ([`picture_files`], [`may_be_secret`]), and no code may be in it that was not read.
     kept: bool,
 }
 
-/// Costs a PNG decode, two searches of the picture and a `public_code` of each code. What the codes
-/// of a picture say of it, read from its bytes alone; `None` for bytes that read as no picture.
+/// Costs a PNG decode, two searches of the picture, a `public_code` of each code, `picture_files`
+/// and what [`reads_as_secret`] costs for each file. What the codes of a picture say of it, read
+/// from its bytes alone; `None` for bytes that read as no picture. A lock keeps it by `main`'s
+/// rule (`picture_holds`): what its codes are as files, and at least one is. An address, a payment
+/// request and a Lightning node's id alone are none or text, so that picture is dropped.
 fn pictured(c: &Compute, bytes: &[u8]) -> Option<Pictured> {
     let read = faraday_files::codes_in_png(c, bytes).ok()?;
     let public = !read.codes.is_empty() && read.codes.iter().all(|d| public_code(c, d));
-    Some(Pictured {
-        public,
-        kept: public && read.whole && read.codes.iter().all(|d| kept_code(c, d)),
-    })
+    let clean = |file: &Whole| {
+        let name = file
+            .named()
+            .cloned()
+            .unwrap_or_else(|| Text::fill("picture.{}", &[file.ext()]));
+        let kind = classify(c, &name, file.bytes());
+        !may_be_secret(kind) && !reads_as_secret(c, &name, file.bytes(), kind, false)
+    };
+    let kept = read.whole
+        && picture_files(c, &read.codes).is_some_and(|f| !f.is_empty() && f.iter().all(clean));
+    Some(Pictured { public, kept })
 }
 
 /// Costs a `sheet_holds_secret` of the text and `faraday_paper::pdf::sheet`. The bytes a put
@@ -354,9 +364,10 @@ impl Files {
         id
     }
 
-    /// Takes the files the last build carried, each read again once: the Inbox's only of kinds
-    /// that cannot hold a secret, or a picture whose mark says its every code was public, every one of the Outbox that was held or does not read as a
-    /// secret. The held marks are an entry of `from`.
+    /// Takes the files the last build carried, each read again once: of the Inbox, those of kinds
+    /// that cannot hold a secret and the pictures whose mark says the last build kept them; of the
+    /// Outbox, every one that was held or does not read as a secret. Both lists of marks are
+    /// entries of `from`.
     pub(crate) fn carried(c: &Compute, from: &mut Carried, files_in: &mut CarriedFiles) -> Files {
         let mut files = Files::default();
         let pictures: Marks = from.take(PUBLIC_PICTURES).unwrap_or_default();
@@ -437,12 +448,12 @@ impl Files {
             kind = FileKind::Other;
         }
         // A picture is what its codes hold: one whose every code is public is vouched for by that
-        // read, and any other is held as a secret.
+        // read, one a lock keeps is too, and any other is held as a secret.
         let picture = (kind == FileKind::Other)
             .then(|| pictured(c, bytes.expose()))
             .flatten();
         let secret = match &picture {
-            Some(p) if !p.public => true,
+            Some(p) if !p.public && !p.kept => true,
             vouch => reads_as_secret(c, name.as_str(), bytes.expose(), kind, vouch.is_some()),
         };
         let taken = self.inbox.named(name.as_str()).is_some();

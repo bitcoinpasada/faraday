@@ -355,6 +355,125 @@ fn a_wallets_picture_outlives_a_lock_and_a_seedqrs_does_not() {
     assert!(wrote, "{:?}", next.texts());
 }
 
+/// BIP 32's first test vector's master private key, and a key in wallet import format.
+const XPRV: &str = "xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi";
+const WIF: &str = "L1aW4aubDFB7yfras2S1mN3bqg9nwySY8nkoLmJebSLD5BWv3ENZ";
+/// BIP 173's address, and BIP 352's first test vector's.
+const ADDRESS: &str = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
+const SILENT: &str = "sp1qqgste7k9hx0qftg6qmwlkqtwuy6cycyavzmzj85c6qdfhjdpdjtdgqjuexzk6murw56suy3e0rd2cgqvycxttddwsvgxe2usfpxumr70xc9pkqwv";
+
+/// Every picture imported is in `names`, or none is.
+fn keeps(tag: &str, pictures: &[(&str, Vec<u8>)], kept: bool) {
+    for (i, few) in pictures.chunks(4).enumerate() {
+        let (names, _) = kept_of(&format!("pictures-{tag}-{i}"), few);
+        for (name, _) in few {
+            let is = names.iter().any(|n| n == name);
+            assert_eq!(is, kept, "{tag}: {name} of {names:?}");
+        }
+    }
+}
+
+/// Invariant: A lock keeps a picture whose code is a file that cannot hold a secret: a PSBT or a wallet in one UR code, a transaction, a signed message, and a wallet's beside an address; it drops one of an address, a payment request, a silent payments address, a Lightning node's id or a Krux encrypted code.
+/// Regression: What was kept was every picture the scanner names as public, so a lock kept an address's and dropped a PSBT's; `main` goes by the kind of file the codes are (`picture_holds`).
+/// Owner: app
+#[test]
+fn a_lock_keeps_a_picture_by_the_files_its_codes_are() {
+    use faraday_codec::ur::Encoder;
+    let psbt = faraday_testkit::spend_complete().expect("a PSBT");
+    let tx = super::decode_ways::FINISHED.trim();
+    let ur = Encoder::psbt(&psbt, 4_000).expect("one part").next_part();
+    let wallet = faraday_testkit::savings();
+    let wallet_ur = Encoder::bytes(wallet.trim().as_bytes(), 4_000)
+        .expect("one part")
+        .next_part();
+    let signed = faraday_psbt::message::signed_text(ADDRESS, &signature(), "a message");
+    let beside = [luma(wallet.trim().as_bytes()), luma(ADDRESS.as_bytes())];
+    keeps(
+        "files",
+        &[
+            ("a-psbt.png", picture(ur.as_bytes())),
+            ("b-wallet.png", picture(wallet_ur.as_bytes())),
+            ("c-tx.png", picture(tx.as_bytes())),
+            ("d-signed.png", picture(signed.as_bytes())),
+            ("e-beside.png", side_by_side(&beside)),
+        ],
+        true,
+    );
+    let krux = faraday_testkit::krux_code(&[7; 16], "a passphrase", b"key").expect("a code");
+    let node = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+    keeps(
+        "no-files",
+        &[
+            ("a-address.png", picture(ADDRESS.as_bytes())),
+            (
+                "b-request.png",
+                picture(format!("bitcoin:{ADDRESS}?amount=0.1&label=Rent").as_bytes()),
+            ),
+            ("c-silent.png", picture(SILENT.as_bytes())),
+            ("d-node.png", picture(node.as_bytes())),
+            ("e-krux.png", picture(&krux)),
+        ],
+        false,
+    );
+}
+
+/// A signature's bytes of the length a legacy one has, as a signed message's file writes them: a
+/// kind is told by the form, not by the check.
+fn signature() -> String {
+    faraday_psbt::base64::encode(&[31; 65])
+}
+
+/// Invariant: A lock drops a picture whose code starts as an address or a payment request does and goes on with a private key or a seed's words, alone and beside a wallet's code.
+/// Regression: A code was taken for public by its first letters, so a key's picture outlived the lock.
+/// Owner: app
+#[test]
+fn a_key_behind_an_addresss_first_letters_does_not_outlive_a_lock() {
+    let wallet = || luma(faraday_testkit::savings().trim().as_bytes());
+    let codes = [
+        format!("bitcoin:{XPRV}"),
+        format!("sp1{XPRV}"),
+        format!("bitcoin:{WIF}"),
+        format!("bitcoin:{WORDS}"),
+        format!("bitcoin:{ADDRESS}?label={WIF}"),
+    ];
+    let alone: Vec<(String, Vec<u8>)> = codes
+        .iter()
+        .enumerate()
+        .map(|(i, code)| (format!("k{i}.png"), picture(code.as_bytes())))
+        .collect();
+    let beside = codes.iter().enumerate().map(|(i, code)| {
+        let both = side_by_side(&[wallet(), luma(code.as_bytes())]);
+        (format!("w{i}.png"), both)
+    });
+    let all: Vec<(String, Vec<u8>)> = alone.into_iter().chain(beside).collect();
+    let all: Vec<(&str, Vec<u8>)> = all.iter().map(|(n, b)| (n.as_str(), b.clone())).collect();
+    keeps("keys", &all, false);
+}
+
+/// Invariant: The stick's notice of its unprotected secrets names the picture of a private key, imported on the person's own tick or left out on the visit's.
+/// Regression: A key's picture the person ticked came in with nothing said of it, and only one left out was named.
+/// Owner: app
+#[test]
+fn a_private_keys_picture_is_in_the_sticks_notice() {
+    for own in [true, false] {
+        let kit = kit(
+            &format!("pictures-notice-{own}"),
+            &[("key.png", picture(WIF.as_bytes()))],
+        );
+        let mut run = on_files(&kit);
+        if own {
+            tick_first(&mut run);
+            tick_first(&mut run);
+        }
+        import(&mut run, false);
+        assert!(
+            says(&run, "1 unprotected secret: key.png"),
+            "own {own}: {:?}",
+            run.texts()
+        );
+    }
+}
+
 /// Invariant: A lock drops a picture that holds a wallet's code beside another that is a seed's, that does not read, or that is cut off: only a picture whose every code was read and is public is kept.
 /// Regression: A picture was kept for the one code in it that read as public, with a seed's code beside it that a person could still read (a scratched or cropped SeedQR).
 /// Owner: app
