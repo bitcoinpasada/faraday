@@ -104,7 +104,7 @@ pub fn anchor(page: Page) -> Anchor {
 }
 
 /// The sheets over the page, each with its anchor, the lowest first: the Restart sheet while the
-/// frame's stack holds it, then the Let through sheet.
+/// frame's stack holds it, then the Let through sheet, then the guide's reading sheet.
 pub fn over<'s>(
     state: &'s State,
     sheets: &[FrameSheet],
@@ -121,6 +121,12 @@ pub fn over<'s>(
         && let Some(sheet) = faraday_starter_start::let_through_sheet(&state.start, view)
     {
         over.push((faraday_starter_start::ANCHORS[2], Over::Start(sheet)));
+    }
+    // A guide opened from a sheet reads over it: it is the higher of the stack.
+    if sheets.contains(&FrameSheet::Guide)
+        && let Some(sheet) = faraday_starter_guide::sheet(&state.guide, view)
+    {
+        over.push((faraday_starter_guide::ANCHORS[1], Over::Guide(Box::new(sheet))));
     }
     over
 }

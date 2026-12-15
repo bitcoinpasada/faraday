@@ -1,7 +1,7 @@
 # The Starter
 
 **Kind:** Spec
-**Open:** the owner's look at Home and navigation on Linux and Windows (§3.1d); keeping Secure Boot on (§7.7, D9, not built yet); the boot-partition check of a Pi card (§10.4); panel profiles (§9.3); the flows, Make, Tools and Guide as panes (§3.1d); paused by the owner, with nothing built for them: the Pi 4 and Pi 5 (§9.4). On next also: the Starter's shell is built as a program (`roots/faraday-starter-shell`: command line, window, the loop, the routing of asks to the desktop and the system adapters), and the adapter (`adapters/faraday-os-adapter`) does on Linux what main's Starter did: it lists the disks through udisks2, writes a stick or a card (whole or keeping data, with a boot file the person signed), installs and uninstalls, restarts from the stick through `efibootmgr` and `pkexec`, removes the boot entry, finds the release's images and reads what is of concern, and it takes `--image` and `--downloads` from the root; on Windows those asks still answer "not carried" (the Windows disk, install, BitLocker, boot-block and elevated-writer code is not ported), so Update, Uninstall, Remove entry and a written stick cannot show on a Windows computer yet; Make a stick is built and hosted (the Make destination's two cards, Home's Make a Faraday stick, the flow's presses, Back, the write's progress, the close held while a write runs and Start from Done), tested against the fixture adapters; the stick writer is the adapter's (on Linux it writes the disk; on Windows it answers "not carried", so no write reaches a disk there, and Make's one-time elevated read of a stick's version on Windows is the adapter's too); the Starter's Make destination pressed again shows its two cards, as main's does, never the flow in progress (a write under way is shown by the card's button); its Let through sheet is built (Home's card and the Start page offer Continue anyway on a TV or a KVM switch, the sheet asks once and lets it through by a hold, and it goes when its item is pulled out), and so are the Restart sheet's phone code, boot entry link and its hold in place of Restart while BitLocker is on or not read, and the Start page's steps, Write down rows, Print, boot menu entry and phone code; the links to the start guides open the Guide page, which carries no start guide yet, so a link shows the list; the How and Guide sheets, the start guides, the Guide icon on a task page's bar, BitLocker's own steps and the recovery key on the printed sheet are not built; the text of §3.1d (navigation, the top app bar, the close), §3.1c, §5.2's Linux column and §7.1's Linux column are checked against next, the rest is main's, not yet checked, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the owner's look at Home and navigation on Linux and Windows (§3.1d); keeping Secure Boot on (§7.7, D9, not built yet); the boot-partition check of a Pi card (§10.4); panel profiles (§9.3); the flows, Make, Tools and Guide as panes (§3.1d); paused by the owner, with nothing built for them: the Pi 4 and Pi 5 (§9.4). On next also: the Starter's shell is built as a program (`roots/faraday-starter-shell`: command line, window, the loop, the routing of asks to the desktop and the system adapters), and the adapter (`adapters/faraday-os-adapter`) does on Linux what main's Starter did: it lists the disks through udisks2, writes a stick or a card (whole or keeping data, with a boot file the person signed), installs and uninstalls, restarts from the stick through `efibootmgr` and `pkexec`, removes the boot entry, finds the release's images and reads what is of concern, and it takes `--image` and `--downloads` from the root; on Windows those asks still answer "not carried" (the Windows disk, install, BitLocker, boot-block and elevated-writer code is not ported), so Update, Uninstall, Remove entry and a written stick cannot show on a Windows computer yet; Make a stick is built and hosted (the Make destination's two cards, Home's Make a Faraday stick, the flow's presses, Back, the write's progress, the close held while a write runs and Start from Done), tested against the fixture adapters; the stick writer is the adapter's (on Linux it writes the disk; on Windows it answers "not carried", so no write reaches a disk there, and Make's one-time elevated read of a stick's version on Windows is the adapter's too); the Starter's Make destination pressed again shows its two cards, as main's does, never the flow in progress (a write under way is shown by the card's button); its Let through sheet is built (Home's card and the Start page offer Continue anyway on a TV or a KVM switch, the sheet asks once and lets it through by a hold, and it goes when its item is pulled out), and so are the Restart sheet's phone code, boot entry link and its hold in place of Restart while BitLocker is on or not read, and the Start page's steps, Write down rows, Print, boot menu entry and phone code; every link to a start guide (Home's card, the Start page, the Restart sheet) and every row of the Guide destination reads its guide on one reading sheet over the page, and the destination lists the guides to starting a computer from the stick after the Starter's own pages, this computer's maker page first and titled as the page is (a step is read with its number in bold, not in a circle); the How sheet, the Guide icon on a task page's bar, BitLocker's own steps and the recovery key on the printed sheet are not built; the text of §3.1d (navigation, the top app bar, the close), §3.1c, §5.2's Linux column and §7.1's Linux column are checked against next, the rest is main's, not yet checked, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Decided by the owner (`docs/DECISIONS.md` F11; F33 removed the
 BitLocker step, F49 offers BitLocker's suspension, Resume and the key
@@ -821,16 +821,18 @@ again the page Back left, except Confirm (on next, over the make flow, the flow 
 ForwardAgain through `faraday_starter::Msg::Forward`; Confirm is made afresh). Tests are `tests/all/navigation.rs`.
 
 **Transfer and the start guides** are the Starter's own instances of the
-transfer and guide features (§2), drawn in the space under the Starter's
-top app bar like any other page of the Starter. A guide page is the page
-itself, with no box and no Done; Back and Escape take the top app bar's
-way back. Transfer,
-and a start guide opened from a page's link or from the Guide, are task
-pages with the way back in the top app bar and neither the rail nor the
-bar. The **Guide** destination is the Starter's own page, with the rail
+transfer and guide features (§2). Transfer is drawn in the space under
+the Starter's top app bar like any other page of the Starter, a task page
+with the way back in the top app bar and neither the rail nor the bar. A
+guide, a start guide or one of the Starter's own pages, opened from a
+page's link or from a row of the Guide, is read on one reading sheet
+over the page (the guide's sheet component, its title pinned, **Done** at
+its foot); Done, Back, Escape and a press beside it close it, and a guide
+opened from a sheet reads over that sheet. The **Guide** destination is the Starter's own page, with the rail
 or the bar lit on it: the Starter's guide pages (`docs/guide/starter-*.md`,
-in the guide's order), each a row that opens a sheet at its lead, then
-the start guides under their heading. Before the guide pages a
+in the guide's order), each a row that opens the reading sheet at its lead,
+then the start guides under their heading, this computer's maker page
+first, titled as the page is. Before the guide pages a
 **Cryptography** row (`Icon::Method`, F295) opens a sheet in the same
 look with the blocks of what the Starter computes
 (`docs/CRYPTO-LEARN.md` §8.4), and **Close** at its foot. The task pages (Which, Disks, What
@@ -1128,7 +1130,7 @@ a known maker, a maker without a page and an Intel Mac (a T2 Mac, one
 without T2, one the table does not know); Print hands the shell that
 PDF to open; the not-found line on the page, on the sheet and in every
 guide's firmware step; the maker table's boot menu key, BIOS key and
-setting agreeing with each maker's guide (`faraday-starter`'s `start_pages`); the lines
+setting agreeing with each maker's guide (`faraday-guide`'s `start`); the lines
 to circle the keys, the maker's first, for Dell, HP and a maker without
 a page, and none on a Mac. F49's. Built: `faraday-starter`'s
 `notes.rs`, `tests/all/notes.rs`; `faraday-core`'s `pdf::notes`; the
@@ -1933,7 +1935,7 @@ identifiers (`faraday/faraday-starter/src/macs.tsv`).
 
 Each guide is a Guide page in `docs/guide/start/`, round-tripped
 into `faraday-guide` as every Guide page is. The Starter
-carries them (`faraday-starter`'s `start_pages`), and the website publishes the same text
+carries them (`faraday-guide`'s `start`), and the website publishes the same text
 (§7.4); the desktop app and the stick carry only the address of the
 guide for this computer, not its text. Pages:
 

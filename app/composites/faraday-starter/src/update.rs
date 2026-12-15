@@ -112,7 +112,11 @@ fn make_out(out: faraday_make_stick::Out) -> Route<Msg, Out> {
 }
 
 fn guide_out(out: faraday_starter_guide::Out) -> Route<Msg, Out> {
-    match out {}
+    use faraday_starter_guide::Out as G;
+    match out {
+        G::Front(sheet) => Route::Up(Out::Front(sheet)),
+        G::TakeOut(sheet) => Route::Up(Out::TakeOut(sheet)),
+    }
 }
 
 /// The scan turns the camera on and off; what it reads is Transfer's, once that is built.
@@ -200,13 +204,13 @@ impl Feature for Starter {
                 Self::update(state, Msg::Start(faraday_starter_start::Msg::Opened), cx)
                     .out(Out::Open(Page::Start))
             }
-            // A page's link to a guide: the guide page opens at it where the guide carries it.
+            // A page's link to a guide: the reading sheet opens over the page, at the guide the
+            // link names where there is one.
             Msg::ShowGuide(place) => Self::update(
                 state,
                 Msg::Guide(faraday_starter_guide::Msg::Show(place)),
                 cx,
-            )
-            .out(Out::Open(Page::Guide)),
+            ),
             Msg::Update => Self::update(state, Msg::Install(faraday_install::Msg::Install), cx)
                 .out(Out::Open(Page::Install(faraday_install::Page::Install))),
             Msg::Press(Press::Tool(Tool::Templates)) => Effects::none().out(Out::Open(
