@@ -131,6 +131,14 @@ pub enum Out {
         /// One flag per key of `from`: whether the person ticked it.
         ticks: Vec<bool>,
     },
+    /// Review's key block ticked or unticked key `key` of wallet `wallet`: the wallets' key
+    /// checks toggle it, as the wallet's card does.
+    TickKey {
+        /// The wallet the key is of.
+        wallet: WalletId,
+        /// The key's place among the wallet's keys.
+        key: u8,
+    },
 }
 
 impl core::convert::From<Ending> for Out {
@@ -165,6 +173,9 @@ pub enum Press {
     RegisterReading(u8),
     /// Tick key `i` of the register sheet as compared with its own device.
     RegisterTick(u8),
+    /// Tick or untick key `i` of the loaded wallet on Review's key block, as compared with its own
+    /// device: the wallets' key checks take it (`main`'s `KeyBlockOf::Wallet`).
+    ReviewTick(u8),
     /// Register the wallet the spend defines (a hold).
     RegisterHold,
     /// Close the register sheet.

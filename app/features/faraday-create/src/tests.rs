@@ -81,6 +81,7 @@ impl Session {
             source: WalletSource::Made,
             checked: false,
             network: Network::Mainnet,
+            ticks: Vec::new(),
         }
     }
 

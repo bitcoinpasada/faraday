@@ -49,6 +49,8 @@ impl From<Press> for Msg {
             )]
             Press::Transfer(p) => Msg::Transfer(p.into()),
             Press::Scan(p) => Msg::Scan(p.into()),
+            // The bar's install action is Home's Update card's press.
+            Press::InstallAction => Msg::Update,
             press => Msg::Press(press),
         }
     }
@@ -94,6 +96,19 @@ pub enum Press {
     Tool(Tool),
     /// The top app bar's back arrow: the product's frame takes it, as it takes the Back key.
     Back,
+    /// A destination of the navigation rail or bar: its page is shown.
+    Open(Page),
+    /// The top app bar's install action, Install or Update (§3.5): the same press as Home's
+    /// Update card.
+    InstallAction,
+    /// The top app bar's ⋮: its menu comes up.
+    Menu,
+    /// The ⋮'s Uninstall row: the Install page, which holds the installed record and its ask.
+    Uninstall,
+    /// The ⋮'s Remove the boot entry row: the removal runs and the Install page shows its line.
+    RemoveEntry,
+    /// The window's own close button on Linux (F266): the product ends the Starter.
+    Close,
 }
 
 /// The Tools destination's cards (`docs/STARTER.md` §3.1d): Transfer and Blank templates.

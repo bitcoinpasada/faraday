@@ -99,6 +99,7 @@ pub(crate) fn session(loaded: &[usize], held: bool) -> Session {
                 source: WalletSource::Made,
                 checked: true,
                 network: Network::Testnet,
+                ticks: Vec::new(),
             });
         }
     }

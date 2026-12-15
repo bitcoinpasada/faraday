@@ -3,9 +3,14 @@
 //! computer's maker page. A screen declares: every part is the menu page's blocks.
 
 use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_organisms::Role;
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, Shown, Style};
+use faraday_organisms::sheet::{DialogModel, Head, SheetModel as Sheet};
+use faraday_organisms::{
+    ButtonModel, ButtonsModel, CautionModel, CautionSize, Close, Icon, Offered, Shown, Style,
+};
 use faraday_port::Text;
+use faraday_port::system::Os;
 use faraday_present::{Present, offer};
 use faraday_strings::EN;
 use faraday_templates::menu_page::{Body, MenuPageModel, Section};
@@ -13,7 +18,9 @@ use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
 use crate::hold::can_continue;
 use crate::state::stick;
-use crate::{Model, Msg, Press, Refusal, SCROLL, StarterStart, State};
+use crate::{
+    Model, Msg, Press, RESTART, Refusal, RestartTo, SCROLL, SheetModel, StarterStart, State,
+};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
@@ -121,4 +128,68 @@ impl Present for StarterStart {
         );
         Model { page }
     }
+}
+
+/// The Restart sheet (`docs/STARTER.md` §3.1, §3.4 step 2, §7.3): where the restart goes, that it
+/// restarts now and that the stick stays in, and Cancel beside Restart. None while it is not up.
+/// The restart is held, with no Restart button, while something holds it: Home and the page
+/// refuse before the sheet opens, and the button is offered as the one gate decides (F136).
+#[must_use]
+pub fn sheet<'s>(state: &State, view: &View<'s>) -> Option<SheetModel<'s>> {
+    let to = state.sheet?;
+    let title = match to {
+        RestartTo::Firmware => EN.starter_restart,
+        RestartTo::Stick => EN.starter_restart_stick,
+    };
+    let windows = view
+        .facts
+        .system
+        .computer
+        .as_ref()
+        .is_some_and(|c| c.os == Os::Windows);
+    let mut body = vec![
+        Block::Caution(CautionModel {
+            text: Shown::plain(EN.starter_restart_save),
+            size: CautionSize::Body,
+        }),
+        Block::Fact {
+            label: Shown::plain(EN.starter_restart_keep_stick),
+            value: Shown::plain(""),
+            mono: false,
+        },
+    ];
+    if to == RestartTo::Stick && windows {
+        body.push(Block::Fact {
+            label: Shown::plain(EN.starter_restart_windows_menu),
+            value: Shown::plain(""),
+            mono: false,
+        });
+    }
+    let go = ButtonModel::new(
+        Shown::plain(EN.starter_restart_now),
+        Style::Filled,
+        gate(state, view, Press::RestartNow),
+    );
+    let cancel = ButtonModel::new(
+        Shown::plain(EN.starter_cancel),
+        Style::Tonal,
+        Offered::Yes(Press::CancelRestart),
+    );
+    Some(SheetModel {
+        dialog: DialogModel {
+            sheet: Sheet {
+                head: Some(Head {
+                    icon: Icon::Power.into(),
+                    tone: Role::OnSurface.paint(),
+                    title: Shown::plain(title),
+                }),
+                body: Content(body),
+                foot: ButtonsModel::row(vec![cancel, go]),
+                beside: Some(Press::CancelRestart),
+                close: Close::Press(Press::CancelRestart),
+                scroll: RESTART,
+            },
+            want: 0.0,
+        },
+    })
 }

@@ -1289,6 +1289,7 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         Offer::RestoreShares,
         Offer::CheckMessage(id),
         Offer::SignMessage(id),
+        Offer::CheckSetup(id),
         Offer::CheckAddress(id),
         Offer::OpenCode(id),
         Offer::ReadWallet(id),

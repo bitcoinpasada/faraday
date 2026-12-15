@@ -1,4 +1,6 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Message, Notice, Public, Route, View, route};
+use faraday_kernel::{
+    Carried, Ctx, Effects, Feature, FrameSheet, Message, Notice, Public, Route, View, route,
+};
 
 use crate::state::built;
 use crate::{Msg, Out, Page, Press, Starter, State, Tool};
@@ -28,8 +30,15 @@ fn home_out(out: faraday_starter_home::Out) -> Route<Msg, Out> {
         H::Make if built::MAKE => Route::Up(Out::Open(Page::Make(faraday_make_stick::Page::Make))),
         // Start this computer from the stick and its restarts are the start feature's: its page
         // and its sheet, once it is built.
-        H::Start | H::SecureBootBack | H::Restart(_) if built::START => {
-            Route::Up(Out::Open(Page::Start))
+        H::Start | H::SecureBootBack if built::START => Route::Up(Out::Open(Page::Start)),
+        // The restart asks once, on the Restart sheet over Home.
+        H::Restart(to) if built::START => {
+            Route::To(Msg::Start(faraday_starter_start::Msg::Ask(match to {
+                faraday_starter_home::RestartTo::Firmware => {
+                    faraday_starter_start::RestartTo::Firmware
+                }
+                faraday_starter_home::RestartTo::Stick => faraday_starter_start::RestartTo::Stick,
+            })))
         }
         H::Make | H::Start | H::SecureBootBack | H::Restart(_) => Route::Drop,
         H::Appearance => Route::To(Msg::Show(Page::Appearance)),
@@ -47,6 +56,7 @@ fn start_out(out: faraday_starter_start::Out) -> Route<Msg, Out> {
     match out {
         S::LetThrough(id) => Route::To(Msg::Home(faraday_starter_home::Msg::LetThrough(id))),
         S::RestartFailed => Route::To(Msg::Home(faraday_starter_home::Msg::StickRestartFailed)),
+        S::Front(sheet) => Route::Up(Out::Front(sheet)),
     }
 }
 
@@ -131,6 +141,15 @@ impl Feature for Starter {
             Msg::Press(Press::Tool(Tool::Transfer)) => when(built::TRANSFER, || {
                 Effects::none().out(Out::Open(Page::Transfer))
             }),
+            Msg::Press(Press::Open(page)) => Effects::none().out(Out::Open(page)),
+            Msg::Press(Press::Menu) => Effects::none().out(Out::Front(Some(FrameSheet::Menu))),
+            Msg::Press(Press::Uninstall) => {
+                Effects::none().out(Out::Open(Page::Install(faraday_install::Page::Install)))
+            }
+            Msg::Press(Press::RemoveEntry) => {
+                Self::update(state, Msg::Install(faraday_install::Msg::RemoveEntry), cx)
+                    .out(Out::Open(Page::Install(faraday_install::Page::Install)))
+            }
             // Every other press is a child's, and `From<Press>` made it the child's message;
             // Back is the product's frame's, which takes it before it comes here.
             Msg::Press(_) => Effects::none(),

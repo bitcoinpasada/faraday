@@ -2,7 +2,6 @@
 //! lock keeps for the stick.
 
 use faraday_port::event::{Input, Key};
-use faraday_strings::EN;
 
 use super::{Run, open_wallets, vanity_press, vanity_searched};
 use crate::{AppPress, Press};
@@ -97,20 +96,46 @@ fn a_wallets_descriptor_is_written_to_the_stick_by_its_row() {
     assert_eq!(text.trim_end().rsplit('#').next().map(str::len), Some(8));
 }
 
-/// Invariant: A kind the wallet has no file for writes nothing and the person is told so, so a press is never answered with silence.
-/// Regression: a kind that made no file ended without a word, or wrote an empty file.
+/// Invariant: The sheet offers only the files the wallet has: a single-key wallet is offered no Caravan config, multisig config or split sheets, and is offered its wallet file and its backup sheet.
+/// Regression: Every kind was offered for every wallet, so a press on one the wallet has no file for wrote nothing (main's rows are the wallet's own).
 /// Owner: app
 #[test]
-fn a_kind_the_wallet_has_no_file_for_says_so_and_writes_nothing() {
+fn the_sheet_offers_the_files_the_wallet_has() {
+    let run = sheet_up();
+    use faraday_public_files::PublicFile as K;
+    for k in [K::Caravan, K::MultisigConfig, K::SplitShares] {
+        assert!(!run.draws_where(make(k)), "not offered: {}", k.wire());
+    }
+    for k in [K::Descriptor, K::WalletJson, K::BackupSheet] {
+        assert!(run.draws_where(make(k)), "offered: {}", k.wire());
+    }
+}
+
+/// Invariant: The Wallet file row writes the wallet's `.json` for Sparrow, its label the wallet's name and its descriptor the wallet's, and the Backup sheet row writes the wallet's sheet as a PDF to print.
+/// Regression: The wallet file and the backup sheet were not offered, as their text was not built, so neither could be written to the stick.
+/// Owner: app
+#[test]
+fn the_wallet_file_and_the_backup_sheet_are_written_by_their_rows() {
     let mut run = sheet_up();
-    run.watch_text();
-    run.touch_where(make(faraday_public_files::PublicFile::Caravan));
+    run.touch_where(make(faraday_public_files::PublicFile::WalletJson));
     run.rest();
+    run.touch_where(make(faraday_public_files::PublicFile::BackupSheet));
+    run.rest();
+    let outbox = kept_outbox(&mut run);
+    let json = outbox
+        .iter()
+        .find(|(n, _)| n.ends_with("-wallet.json"))
+        .map(|(_, b)| String::from_utf8(b.clone()).expect("text"));
+    let json =
+        json.unwrap_or_else(|| panic!("{:?}", outbox.iter().map(|(n, _)| n).collect::<Vec<_>>()));
+    assert!(json.contains("\"descriptor\": \"wpkh("), "{json}");
+    assert!(json.contains("\"blockheight\": 0"), "{json}");
+    let pdf = outbox.iter().find(|(n, _)| n.ends_with("-backup.pdf"));
     assert!(
-        run.texts().iter().any(|t| t == EN.public_files_none_made),
-        "the toast says it"
+        pdf.is_some_and(|(_, b)| b.starts_with(b"%PDF")),
+        "the sheet is a PDF: {:?}",
+        outbox.iter().map(|(n, _)| n).collect::<Vec<_>>()
     );
-    assert!(kept_outbox(&mut run).is_empty());
 }
 
 /// Invariant: Close and Escape both put the Public files sheet away, and its rows are then not drawn.

@@ -65,6 +65,15 @@ impl Feature for Online {
             }
             Msg::Open(page) => {
                 state.parts().2.take_menus();
+                // A Tools flow opened with nothing before it (a lock's restart brings it back
+                // over the unseen Home): Tools stands behind it, so its Back leaves there.
+                if let Page::Device(p) = page
+                    && !state.parts().2.nav().can_back()
+                    && let Some(from) = state.parts().0.begun_on(p)
+                {
+                    // quiet: the page left is the Home a restart starts on, which holds nothing to end.
+                    let _ = state.parts().2.nav_mut().open(Page::Device(from));
+                }
                 let left = state.parts().2.nav_mut().open(page);
                 if let Some(Page::Device(left)) = left {
                     state.parts().0.left_flow(left);
@@ -116,6 +125,17 @@ impl Feature for Online {
                     faraday_wallets_area::Press::Wallets(faraday_wallets::Press::Open(id)).into(),
                 )))
             }
+            // The last stick went with Files still shown: the vault sealed for the visit opens.
+            Msg::Pulled(Some((file, name)))
+                if state.frame().nav().shown() == Page::Device(faraday_device::Page::FILES) =>
+            {
+                Effects::none().out(Top::VaultFile(
+                    file,
+                    name,
+                    faraday_kernel::feature::VaultAsk::Unlock,
+                ))
+            }
+            Msg::Pulled(_) => Effects::none(),
             Msg::Press(Press::Back) => back(state, cx),
             Msg::Press(Press::Forward) => {
                 let left = state.parts().2.nav_mut().forward();
@@ -424,10 +444,10 @@ pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
     use faraday_device::Out as D;
     match out {
         D::Open(page) => Route::To(Msg::Open(Page::Device(page))),
-        // Faraday Demo keeps no page across a stick's visit: Files opens, and the pull leaves it.
+        // Faraday Demo keeps no page across a stick's visit: Files opens, and the pull leaves it
+        // there, unlocking the vault sealed for the visit.
         D::Visit => Route::To(Msg::Open(Page::Device(faraday_device::Page::FILES))),
-        // quiet: no press: Demo keeps no page across a stick's visit.
-        D::Pulled => Route::Drop,
+        D::Pulled(unlock) => Route::To(Msg::Pulled(unlock)),
         D::Vaults => Route::To(Msg::Open(Page::Vaults(
             faraday_kernel::vaults::Page::Vaults,
         ))),

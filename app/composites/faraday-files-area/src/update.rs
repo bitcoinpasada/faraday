@@ -225,8 +225,9 @@ pub(crate) fn held<'a>(view: &View<'a>, id: FileId) -> Option<(bool, &'a FileVie
 }
 
 /// Whether removing this file loses what no stick holds: an Outbox vault, or a file held as a
-/// secret. No stick visit is built, so no stick has been written it (`main`'s `outbox_loss`
-/// reduced to the case with no receipt).
+/// secret. `main`'s `outbox_loss` also asked the last write's receipt whether a stick holds the
+/// file as it is, by the hash of its bytes; Files has no read of that hash, so this is the case
+/// with no receipt.
 pub(crate) fn loses(file: &FileView, in_outbox: bool) -> bool {
     in_outbox && (file.kind == faraday_kernel::session::FileKind::Vault || file.secret)
 }

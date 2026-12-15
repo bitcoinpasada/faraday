@@ -46,6 +46,8 @@ pub enum Msg {
     /// The vaults' answer to the ticks written into them, a sheet's or one set by hand. `main` told
     /// the person nothing of it, so nothing is worded.
     TicksKept(Result<(), faraday_kernel::vaults::TicksRefusal>),
+    /// The session's answer to the ticks set on its wallet (`TickKeys`): nothing is worded.
+    TicksSet,
 }
 
 impl Press {

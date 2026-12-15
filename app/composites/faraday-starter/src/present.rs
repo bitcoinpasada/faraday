@@ -2,7 +2,7 @@
 //! the Tools destination, the area's own page. The Starter's Transfer and Guide are its own
 //! instances (06-roots §3.2).
 
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{FrameSheet, Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{ButtonModel, Offered, Shown, Style};
 use faraday_port::values::Anchor;
@@ -98,10 +98,21 @@ pub fn anchor(page: Page) -> Anchor {
     }
 }
 
-/// The sheets over the page, each with its anchor, the lowest first: none of the area's own
-/// until the start feature's restart sheet and the scan's are built.
-pub fn over<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
-    Vec::new()
+/// The sheets over the page, each with its anchor, the lowest first: the Restart sheet while the
+/// frame's stack holds it.
+pub fn over<'s>(
+    state: &'s State,
+    sheets: &[FrameSheet],
+    view: &View<'s>,
+    _show: &Show<'s>,
+) -> Vec<(Anchor, Over<'s>)> {
+    let mut over = Vec::new();
+    if sheets.contains(&FrameSheet::Restart)
+        && let Some(sheet) = faraday_starter_start::sheet(&state.start, view)
+    {
+        over.push((faraday_starter_start::ANCHORS[1], Over::Start(sheet)));
+    }
+    over
 }
 
 /// The Tools destination: Transfer and Blank templates, a card each with its heading and its one

@@ -18,7 +18,7 @@ faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-entropy = { path = "../../../core/faraday-entropy" }
 faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-text = { path = "../../../core/faraday-text" }
-faraday-dice = { path = "../../parts/faraday-dice" }
+faraday-vault = { path = "../../../core/faraday-vault" }
 
 [dev-dependencies]
 # The leak allocator for the in-crate wipe tests of its private secret types (07 §6.2).

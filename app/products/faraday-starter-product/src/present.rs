@@ -1,15 +1,11 @@
 //! What `Root::frame` draws: the Starter's own page under its top app bar, or Faraday Demo's
 //! whole screen while the Demo is the page shown (06 §4.2).
 
-use faraday_kernel::{Show, View};
+use faraday_kernel::{FrameSheet, Show, View};
 use faraday_online::OnlineApp;
-use faraday_organisms::nav::HeadModel;
-use faraday_organisms::{NameSuffix, Shown};
+use faraday_organisms::Shown;
 use faraday_port::values::Anchor;
 use faraday_present::{Present, ScreenModel};
-use faraday_starter::Page;
-use faraday_strings::Strings;
-use faraday_templates::screen::FrameModel;
 
 use crate::{Body, DemoBody, DemoOver, DemoScreen, Over, Press, StarterApp};
 
@@ -20,64 +16,24 @@ pub(crate) fn screen<'s>(
     view: &View<'s>,
     show: &Show<'s>,
 ) -> ScreenModel<'s, Body<'s>, Over<'s>, Press> {
-    let s = show.strings();
     let nav = app.frame.nav();
     let page = nav.shown();
-    let mut frame = FrameModel::alone(Shown::plain(s.nav_badge_many));
-    frame.top.title = Shown::plain(title(page, s));
-    frame.top.back = nav.behind().map(|to| {
-        faraday_present::way_back(
-            Shown::plain(name(to, s)),
-            Press::Outside(faraday_starter::Press::Back),
-            show,
-        )
-    });
-    if page == Page::Home {
-        frame.head = Some(HeadModel {
-            suffix: NameSuffix::Starter,
-            pill: None,
-            right: f32::MAX,
-            receiver: None,
-        });
-    }
+    let fill = faraday_starter::Fill {
+        shown: page,
+        behind: nav.behind(),
+        menu: app.frame.sheets().contains(&FrameSheet::Menu),
+    };
     ScreenModel {
         page: faraday_starter::anchor(page),
-        frame,
+        frame: faraday_starter::frame(fill, view, show, Press::Outside),
         body: Body::Starter(faraday_starter::body(&app.starter, page, view, show)),
-        over: faraday_starter::over(&app.starter, view, show)
+        over: faraday_starter::over(&app.starter, app.frame.sheets(), view, show)
             .into_iter()
             .map(|(anchor, sheet)| (anchor, Over::Starter(sheet)))
             .collect(),
         note: faraday_present::note_on(show),
         refused: faraday_present::refused_line(show),
         guide: None,
-    }
-}
-
-/// The top app bar's title on a page: its destination's name, or the page's own on a page inside
-/// a task (`docs/STARTER.md` §3.1d).
-fn title(page: Page, s: &'static Strings) -> &'static str {
-    match page {
-        Page::Make(_) => s.starter_nav_make,
-        Page::Tools => s.starter_nav_tools,
-        _ => name(page, s),
-    }
-}
-
-/// A page's name, as the way back to it says it.
-fn name(page: Page, s: &'static Strings) -> &'static str {
-    match page {
-        Page::Home => s.starter_home,
-        Page::Make(_) => s.starter_nav_make,
-        Page::Start => s.starter_item_start,
-        Page::Tools => s.starter_nav_tools,
-        Page::Templates(_) => s.starter_row_templates,
-        Page::Guide => s.starter_row_guide,
-        Page::Install(_) => s.starter_row_install,
-        Page::Appearance => s.starter_row_appearance,
-        Page::About => s.starter_row_about,
-        Page::Transfer => s.starter_row_transfer,
-        Page::Demo => s.starter_card_desktop,
     }
 }
 
@@ -164,23 +120,32 @@ pub(crate) fn demo_screen<'s>(
         }
         _ => None,
     };
+    let mut frame = faraday_online::frame_model(
+        app,
+        menu.then_some(&find),
+        (owned, owner_title),
+        sheet_up,
+        vaults.map_or(0, faraday_vaults::flows_in_progress),
+        view,
+        show,
+        Press::App,
+        |i| {
+            Press::Settings(faraday_settings::Press::ModeAsk(
+                faraday_settings::ModeAsked::of_index(i),
+            ))
+        },
+    );
+    // The Linux Starter's own close stands on the Demo's bar too (F266): the Demo's Power sheet,
+    // whose Quit closes the scope and shows the Starter's Home again.
+    if faraday_starter::close_offered(view) {
+        frame.top.close = Some((
+            Shown::plain(show.strings().starter_tip_close),
+            Press::App(faraday_online::Press::Power),
+        ));
+    }
     Some(ScreenModel {
         page,
-        frame: faraday_online::frame_model(
-            app,
-            menu.then_some(&find),
-            (owned, owner_title),
-            sheet_up,
-            vaults.map_or(0, faraday_vaults::flows_in_progress),
-            view,
-            show,
-            Press::App,
-            |i| {
-                Press::Settings(faraday_settings::Press::ModeAsk(
-                    faraday_settings::ModeAsked::of_index(i),
-                ))
-            },
-        ),
+        frame,
         body,
         over,
         note: faraday_present::note_on(show),

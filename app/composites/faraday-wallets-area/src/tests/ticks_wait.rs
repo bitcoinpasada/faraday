@@ -37,6 +37,7 @@ fn savings(wallet: bool) -> Held {
             source: WalletSource::Made,
             checked: true,
             network: Network::Testnet,
+            ticks: Vec::new(),
         }]
     } else {
         Vec::new()
@@ -96,7 +97,11 @@ fn ticks_wait_for_their_wallet_and_reach_it_as_it_comes() {
     assert!(Wallets::refuses(&state, &ticked, &cx.view).is_none());
     let fx = seen(Wallets::update(&mut state, ticked, &cx));
     assert!(fx.refused.is_empty());
-    assert_eq!(fx.changes.len(), 1, "the merged ticks go to the vaults");
+    assert_eq!(
+        fx.changes.len(),
+        2,
+        "the merged ticks go to the vaults and to the session's wallet"
+    );
 }
 
 /// Invariant: Ticks for a wallet the Wallets feature holds go to it at once.

@@ -41,6 +41,16 @@ pub enum Own {
     },
     /// The descriptor was shown to the watch-only software.
     Shown,
+    /// Public files put the files of the checklist's item `item` for a wallet in the Outbox under
+    /// these names: the item is done once each is there.
+    FilesListed {
+        /// The wallet.
+        wallet: WalletId,
+        /// The checklist's item: the sheets or the public files.
+        item: Item,
+        /// The files' names.
+        names: Vec<faraday_text::Text>,
+    },
     /// The Show the descriptor item's row pressed: the wallet's code is shown, and the item done.
     ShowDescriptor,
     /// Seed `seed`'s copy by hand matched in every form (its words typed back, its SeedQR scanned).
@@ -335,6 +345,20 @@ pub enum Out {
     AddPassphrase(faraday_bip::keys::Fingerprint),
     /// Show a public value as a code: the wallet's descriptor, on its code sheet.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
+    /// The sheets' or the public files' **Make it** and **Make them**: Public files makes the
+    /// item's files for the wallet as the plan's answers stand and puts them in the Outbox.
+    MakeFiles {
+        /// The wallet.
+        wallet: WalletId,
+        /// The checklist's item: the sheets or the public files.
+        item: Item,
+        /// The plan splits the wallet's sheet between its signers.
+        split: bool,
+        /// The watch-only software, by `faraday_plan::software` row.
+        software: [bool; 5],
+        /// How many keys a split sheet leaves off.
+        omit: usize,
+    },
     /// Write to sticks' **Lock and write**: the checklist, for the wallet's backup flow, which
     /// asks the lock (boxed: the shape and the answers are large).
     LockAndWrite(Box<crate::Handover>),

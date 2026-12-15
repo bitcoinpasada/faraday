@@ -99,6 +99,20 @@ where
         None
     }
 
+    /// The register sheet the flow has open over its card (`docs/SPEND-FROM-BACKUP.md` §8,
+    /// Spend's **Register this wallet**): the wallet's shape, its readings, the name, the refusal
+    /// of the last hold and the keys with their ticks, with the flow's presses for each. The
+    /// template places it as the flow's dialog, drawn as the wallet confirmation sheet
+    /// (`crate::confirm`), where Cancel's question and a confirmation sheet do not stand; the
+    /// flow draws none of it.
+    fn register_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<RegisterLine<'_, <Self as ShowFlow>::Press>> {
+        None
+    }
+
     /// The wallet the session held back for its confirmation sheet (F254, F132), with the
     /// flow's presses for the sheet's hold and its Cancel. The template places the sheet as the
     /// flow's dialog, where Cancel's question does not stand; the flow draws none of it.
@@ -415,6 +429,35 @@ pub struct ConfirmLine<'a, P> {
     pub cancel: P,
 }
 
+/// The register sheet a flow declares (`main`'s `register::sheet`): what it says, worded by the
+/// flow, and the flow's own presses. Nothing here is a secret: the name is a wallet's.
+pub struct RegisterLine<'a, P> {
+    /// The wallet's shape: "2 of 3, P2WSH, sorted".
+    pub shape: Text,
+    /// Where the spend cannot tell `sortedmulti` from `multi`: the reading chosen (0 sorted, 1 in
+    /// the PSBT's order) and what a press of each sends, sorted first.
+    pub readings: Option<(usize, [P; 2])>,
+    /// The name as typed, the text-field part's.
+    pub name: faraday_text_field::Read<'a>,
+    /// Typing goes to the name.
+    pub typing: bool,
+    /// What a press on the name's box sends: typing goes to it.
+    pub field: P,
+    /// What a press on the name's words sends: the caret goes where it landed.
+    pub placed: fn(faraday_text_field::Press) -> P,
+    /// What a key typed in the name sends.
+    pub key: fn(faraday_port::values::Typed) -> P,
+    /// Why the last hold registered nothing, worded.
+    pub refused: Option<Text>,
+    /// The keys of the wallet the reading writes, each with the press that ticks it, and its
+    /// descriptor checksum; none where the descriptor does not read as a wallet.
+    pub keys: Option<(Vec<crate::key_block::KeyEntry<P>>, Text)>,
+    /// What the hold sends: it registers.
+    pub hold: P,
+    /// What Cancel and closing the sheet send.
+    pub cancel: P,
+}
+
 /// The account sheet a flow declares: the export held and the flow's own presses a choice of an
 /// account and its Cancel (and closing the sheet) send.
 pub struct AccountLine<'a, P> {
@@ -611,6 +654,30 @@ where
         Some(why) => Offered::Refused(FlowPress::Own(press), crate::help::refused(&why)),
     };
     Some(crate::pick::build(decl, view, show, &own, FlowPress::Own))
+}
+
+/// The register sheet as the fill places it, each press offered by the flow's own refusals (the
+/// fill puts the flow's gate on them too). Private to the crate: outside it only a test reaches
+/// it, through the `test-support` wrapper in `lib.rs`.
+#[cfg(feature = "test-support")]
+pub(crate) fn register_sheet_of<'s, F: ShowFlow>(
+    inner: &'s F,
+    view: &View<'s>,
+    show: &Show<'s>,
+) -> Option<DialogModel<'s, PressOf<F>>>
+where
+    <F as StepFlow>::Own: From<<F as ShowFlow>::Press>,
+{
+    let line = inner.register_line(view, show)?;
+    let own = |press: <F as ShowFlow>::Press| match <F as StepFlow>::refuses(
+        inner,
+        &press.clone().into(),
+        view,
+    ) {
+        None => Offered::Yes(FlowPress::Own(press)),
+        Some(why) => Offered::Refused(FlowPress::Own(press), crate::help::refused(&why)),
+    };
+    Some(register_dialog::<F>(line, show.strings(), &own))
 }
 
 /// The step's Continue as the container draws it, from the step's own state: none for a step of
@@ -933,6 +1000,9 @@ where
             own(line.hold),
             FlowPress::Own(line.cancel),
         )));
+    } else if let Some(line) = inner.register_line(view, show) {
+        // The sheet is modal: the flow refuses every other press while it stands.
+        model = model.with_asking(Box::new(register_dialog::<F>(line, strings, &own)));
     } else if let Some(line) = inner.account_line(view, show) {
         // The sheet is modal: the flow refuses every other press while it stands.
         let enabled = matches!(
@@ -1060,6 +1130,62 @@ where
 }
 
 /// A worded line as the kit's text, owned where the line is made.
+/// The register sheet of `line`, each of its presses the flow's own as the fill offers them
+/// (`own`), drawn as the wallet confirmation sheet draws ([`crate::confirm::register_dialog`]).
+fn register_dialog<'s, F: ShowFlow>(
+    line: RegisterLine<'s, F::Press>,
+    strings: &'static faraday_strings::Strings,
+    own: &dyn Fn(F::Press) -> Offered<PressOf<F>>,
+) -> DialogModel<'s, PressOf<F>>
+where
+    <F as StepFlow>::Own: From<<F as ShowFlow>::Press>,
+{
+    let placed = line.placed;
+    let name = crate::help::text_field_model(
+        &line.name,
+        Some(Shown::plain(strings.register_name)),
+        line.typing,
+        own(line.field),
+        move |p| FlowPress::Own(placed(p)),
+        faraday_organisms::KeyFn::new(
+            faraday_organisms::Typing::Public(faraday_organisms::PublicField::Name),
+            line.key,
+        )
+        .lifted(FlowPress::Own),
+    );
+    let keys = line.keys.map(|(keys, checksum)| {
+        let keys = keys
+            .into_iter()
+            .map(|k| crate::key_block::KeyEntry {
+                tick: match k.tick {
+                    Offered::Yes(p) | Offered::Refused(p, _) => own(p),
+                    Offered::No => Offered::No,
+                },
+                number: k.number,
+                fingerprint: k.fingerprint,
+                path: k.path,
+                xpub: k.xpub,
+                state: k.state,
+            })
+            .collect();
+        (keys, checksum)
+    });
+    crate::confirm::register_dialog(
+        crate::confirm::RegisterSheet {
+            shape: line.shape,
+            readings: line
+                .readings
+                .map(|(chosen, [sorted, in_order])| (chosen, [own(sorted), own(in_order)])),
+            name,
+            refused: line.refused,
+            keys,
+            hold: own(line.hold),
+            cancel: FlowPress::Own(line.cancel),
+        },
+        strings,
+    )
+}
+
 fn shown<'s>(line: Line) -> Shown<'s> {
     match line {
         Line::Fixed(text) => Shown::plain(text),

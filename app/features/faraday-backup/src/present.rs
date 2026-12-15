@@ -136,6 +136,12 @@ impl ShowFlow for BackUp {
             Step::Item(_) if self.kef_onward() == Some(KefOnward::Make) => s.kef_form_make,
             Step::Item(_) if self.kef_onward() == Some(KefOnward::Check) => s.krux_check,
             Step::Item(Item::Sticks) => s.backup_flow_lock_and_write,
+            Step::Item(item @ (Item::Sheets | Item::PublicFiles)) if !self.item_done(item) => {
+                match self.files_make(item) {
+                    crate::files::Make::It => s.item_action_make,
+                    crate::files::Make::Them => s.item_action_make_them,
+                }
+            }
             Step::Item(item) if self.copy_onward(item) => match self.open_copy() {
                 Some(of) if self.copy().check(of).is_some() => s.item_action_compare,
                 _ => s.item_action_check_my,

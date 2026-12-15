@@ -33,6 +33,7 @@ use crate::{AppPress, Device, Page, Press};
 mod backup_board;
 mod backup_copy;
 mod backup_copy_scan;
+mod backup_files_make;
 mod backup_item_bodies;
 mod backup_list_beside;
 mod backup_lock_write;
@@ -53,6 +54,7 @@ mod convert_set;
 mod convert_sources;
 // Marked again so the layer lint reads it as test-only: it presses Convert's Save and Check my copy.
 mod codex32_sheets;
+mod codex32_slot_held;
 #[cfg(test)]
 mod convert_seedqr;
 mod core_wallet;
@@ -81,6 +83,7 @@ mod escape_in_field;
 mod explore_keys;
 mod explore_wheel;
 mod fade_steps;
+mod files_check_setup;
 mod files_foot;
 mod files_in_faraday_rows;
 mod files_pane;
@@ -146,6 +149,7 @@ mod pane_shape;
 mod plain_fields;
 mod public_codes;
 mod public_files;
+mod pull_unlock;
 mod remove_keys;
 #[cfg(test)]
 mod restore_account;
@@ -176,6 +180,7 @@ mod spend_fee_bump;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod spend_finish;
+mod spend_register;
 mod spend_review;
 mod step_flow_runner;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.

@@ -100,12 +100,16 @@ impl PublicFile {
     }
 }
 
-/// The kinds the sheet offers: the files that are made from the wallet's own public policy. The
-/// kinds that need the backup's or the restore's text (the multisig config, the backup sheet, the
-/// split shares and the wallet's `.json`) and the labelled pictures (the caller draws and writes
-/// them) are not offered, since none of that is built.
-pub const OFFERED: [PublicFile; 8] = [
+/// The kinds the sheet offers, in its order (`main`'s Public files rows): the descriptor, the
+/// wallet's `.json`, the multisig config, the backup sheet, the split sheets, BIP 129's record,
+/// Bitcoin Core's import, then the other software's files. The labelled pictures (the caller
+/// draws and writes them) are not offered. A wallet is offered those it has ([`offered_for`]).
+pub const OFFERED: [PublicFile; 12] = [
     PublicFile::Descriptor,
+    PublicFile::WalletJson,
+    PublicFile::MultisigConfig,
+    PublicFile::BackupSheet,
+    PublicFile::SplitShares,
     PublicFile::Bsms,
     PublicFile::CoreImport,
     PublicFile::CoreBefore29,
@@ -114,3 +118,39 @@ pub const OFFERED: [PublicFile; 8] = [
     PublicFile::SpecterDiy,
     PublicFile::Wasabi,
 ];
+
+/// Whether the wallet `p` has a file of kind `what` the sheet offers (`main`'s rows): a
+/// multisig config and split sheets only where they rebuild the wallet, BIP 129's record for a
+/// `wsh` or `sh(wsh)` multisig, Bitcoin Core's import for any wallet but a silent payments one,
+/// and each other software's file where it writes one. A lookup.
+#[must_use]
+pub fn offers(p: &faraday_bip::policy::WalletPolicy, what: PublicFile) -> bool {
+    use faraday_bip::policy::{Template, Wrapper};
+    use faraday_intake::rebuild::{Rebuilt, rebuilt_as};
+    if !OFFERED.contains(&what) {
+        return false;
+    }
+    match what {
+        PublicFile::MultisigConfig => matches!(rebuilt_as(p), Some(Rebuilt::Config(_))),
+        PublicFile::SplitShares => rebuilt_as(p).is_some(),
+        PublicFile::Bsms => matches!(
+            p.template(),
+            Template::Multi {
+                wrapper: Wrapper::Wsh | Wrapper::ShWsh,
+                ..
+            }
+        ),
+        PublicFile::CoreImport => p.silent().is_none(),
+        PublicFile::CoreBefore29 => faraday_bip::core_import::writes_pair(p),
+        PublicFile::Electrum => faraday_intake::electrum::writes(p),
+        PublicFile::Caravan => faraday_intake::caravan::writes(p),
+        PublicFile::SpecterDiy => faraday_intake::specter_diy::writes(p),
+        PublicFile::Wasabi => faraday_intake::single_key::wasabi_writes(p),
+        PublicFile::Descriptor
+        | PublicFile::WalletJson
+        | PublicFile::BackupSheet
+        | PublicFile::DescriptorQr
+        | PublicFile::SpecterDiyQr
+        | PublicFile::SpDescriptor => true,
+    }
+}

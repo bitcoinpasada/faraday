@@ -530,6 +530,7 @@ impl TestView {
                 },
                 checked: self.checked.contains(&kit.id),
                 network: self.mode.network,
+                ticks: Vec::new(),
             })
             .collect::<Vec<_>>();
         let silent: Vec<session::WalletView> = self
@@ -543,6 +544,7 @@ impl TestView {
                 source: session::WalletSource::Made,
                 checked: false,
                 network: w.network,
+                ticks: Vec::new(),
             })
             .collect();
         let wallets = loaded.into_iter().chain(silent).collect();
