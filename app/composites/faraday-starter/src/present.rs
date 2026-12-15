@@ -12,7 +12,7 @@ use faraday_templates::menu_page::{Body as Sections, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
 use crate::state::built;
-use crate::{Body, Model, Msg, Over, Page, Press, Refusal, Starter, State, TOOLS, Tool};
+use crate::{Body, MAKE, Model, Msg, Over, Page, Press, Refusal, Starter, State, TOOLS, Tool};
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -21,6 +21,7 @@ impl Worded for Refusal {
             Refusal::Install(r) => r.words(show),
             Refusal::Start(r) => r.words(show),
             Refusal::Templates(r) => r.words(show),
+            Refusal::Make(r) => r.words(show),
         }
     }
 }
@@ -73,8 +74,12 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
             show,
         )),
         Page::Tools => Body::Tools(Box::new(tools(state, view))),
+        Page::MakeCards => Body::Cards(Box::new(cards(state, view))),
+        Page::Make(_) => Body::Make(Box::new(
+            <faraday_make_stick::MakeStick as Present>::present(&state.make, view, show),
+        )),
         // The Demo is its own lock scope, drawn by its own `Nav`; the unbuilt children show Home.
-        Page::Home | Page::Make(_) | Page::Transfer | Page::Demo => Body::Home(
+        Page::Home | Page::Transfer | Page::Demo => Body::Home(
             <faraday_starter_home::StarterHome as Present>::present(&state.home, view, show),
         ),
     }
@@ -92,9 +97,9 @@ pub fn anchor(page: Page) -> Anchor {
         Page::Guide => faraday_starter_guide::ANCHORS[0],
         Page::Start => faraday_starter_start::ANCHORS[0],
         Page::Tools => TOOLS,
-        Page::Home | Page::Make(_) | Page::Transfer | Page::Demo => {
-            faraday_starter_home::ANCHORS[0]
-        }
+        Page::MakeCards => MAKE,
+        Page::Make(_) => faraday_make_stick::ANCHORS[0],
+        Page::Home | Page::Transfer | Page::Demo => faraday_starter_home::ANCHORS[0],
     }
 }
 
@@ -113,6 +118,55 @@ pub fn over<'s>(
         over.push((faraday_starter_start::ANCHORS[1], Over::Start(sheet)));
     }
     over
+}
+
+/// The Make destination (§3.1d): the Faraday stick card, whose button is the primary until a stick
+/// is attached, and the Pi card, whose button waits for its image; each card's line says what is
+/// attached or found.
+fn cards<'s>(state: &State, view: &View<'s>) -> Model<'s> {
+    use faraday_make_stick::Making;
+    let card = |making: Making, heading: &'static str, open: &'static str, primary: bool| {
+        let made = state.make.inner().card(making);
+        let style = if primary { Style::Filled } else { Style::Tonal };
+        Content(vec![
+            Block::Heading(Shown::plain(heading)),
+            Block::Heading(Shown::made(made.line)),
+            Block::Buttons(vec![faraday_present::button::<Press, Starter>(
+                Shown::plain(open),
+                style,
+                (
+                    state,
+                    &Msg::Press(Press::Begin(making)),
+                    Press::Begin(making),
+                ),
+                view,
+            )]),
+        ])
+    };
+    let attached = state.make.inner().card(Making::Stick).ready;
+    let page = MenuPageModel::new(
+        MAKE,
+        2,
+        vec![Section {
+            label: Some(Shown::plain(EN.starter_nav_make)),
+            body: Sections::Cards(vec![
+                card(
+                    Making::Stick,
+                    EN.starter_card_stick,
+                    EN.starter_item_make,
+                    !attached,
+                ),
+                card(Making::PiCard, EN.starter_card_pi, EN.starter_row_pi, false),
+            ]),
+        }],
+        Panes {
+            left: Left::Session(Mode::Page),
+            tile: Tile::Fill,
+            narrow: Narrow::OneColumn,
+            tile_scroll: MAKE,
+        },
+    );
+    Model { page }
 }
 
 /// The Tools destination: Transfer and Blank templates, a card each with its heading and its one

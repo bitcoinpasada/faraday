@@ -42,13 +42,13 @@ seeds 18
 silent 14
 sources 32
 spend_backup 118
-starter 95
+starter 90
 stick 4
 stick_files 17
-sweep 47
+sweep 45
 tools 3
 transfer 13
 vanity 3
 vault 130
 vm_names 59
-wallet 18
+wallet 15

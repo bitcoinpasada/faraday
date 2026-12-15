@@ -22,7 +22,7 @@ impl Drawn<Press> for Body<'_> {
             Body::Guide(m) => ui.within(Press::Guide, |ui| {
                 faraday_starter_guide::StarterGuide::draw(m, ui);
             }),
-            Body::Tools(m) => menu_page::draw(&m.page, ui),
+            Body::Tools(m) | Body::Cards(m) => menu_page::draw(&m.page, ui),
             Body::Make(m) => ui.within(Press::Make, |ui| faraday_templates::flow::draw(&**m, ui)),
             Body::Start(m) => ui.within(Press::Start, |ui| {
                 faraday_starter_start::StarterStart::draw(m, ui);

@@ -2383,6 +2383,7 @@ functions = [
   "core/faraday-bip/src/policy.rs::WalletPolicy::parse",
   "app/features/faraday-wallets/src/keycheck.rs::mark_of",
   "app/features/faraday-wallets/src/keycheck.rs::path_is_single_account",
+  "app/kernel/faraday-present/src/confirm.rs::is_single_account",
   "core/faraday-bip/src/policy.rs::WalletPolicy::from_parts",
   "core/faraday-bip/src/policy.rs::WalletPolicy::from_descriptor",
   "core/faraday-bip/src/policy.rs::WalletPolicy::parse_any",
