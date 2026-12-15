@@ -397,13 +397,13 @@ template's), what the page puts above the search row, the row full width
   Unlock), the sample offer where none is held, and the neutral row Make a
   new vault, at the list's foot where it fits and pinned at the tile's foot
   where it scrolls (the ways' row of Wallets start; not shown in a vault
-  made from another flow). The phone-size window and the Pi keep their
-  list. Built on the template (`MenuPageModel` with these panes, the one search
+  made from another flow). The phone-size window and the Pi keep the
+  same cards in one column. Built on the template (`MenuPageModel` with these panes, the one search
   and the pane's rows' presses filled by the frame): in the tile a card for each vault file
-  (`Body::Cards`) with its name, Open or Locked, and View contents or Unlock, in one column a
-  row for each, and the vault marks and Save under a
-  key's row of the pane (the card's Lock, the sample offer and Save under a wallet's row are not
-  built).
+  (`Body::Cards`) with its name, its state and currency lines, and View contents or Unlock, and for an open
+  vault Lock (the app's Lock, which asks first on its Lock sheet: the root sends the press to the
+  power feature), in one column the same cards (so Lock is there too), each card's state line ("Open · N unsaved changes", or "Open", or "Locked · not written yet" for a vault made and still in the Outbox, or "Locked") and its currency line ("On {stick} · current", "Never written" or "Unchanged"), and the vault marks and Save under a key's or a
+  wallet's row of the pane (the sample offer is not built: it is Practice's aids').
 - **Settings** (`faraday-settings`, `present.rs`): its sections' cards
   (Mode, Appearance, Lock and power, Time, Display, What is remembered,
   About) as a `Cards` section in the menu pane (wide content, as many columns as fit), the session pane in the

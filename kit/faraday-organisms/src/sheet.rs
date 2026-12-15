@@ -85,8 +85,8 @@ pub struct DialogModel<'s, A> {
 
 /// Material's standard side sheet (Material 3, Side sheets; `docs/DESIGN.md` §4.16): docked
 /// against the right edge, its container the surface with a divider along its leading edge and
-/// no scrim, so what lies beside it stays as it is and takes presses. Drawn at rest: `Ui` has no
-/// frame time to slide it in by.
+/// no scrim, so what lies beside it stays as it is and takes presses. Drawn at rest: nothing
+/// draws it yet (the guide's side sheet is not built), and it will slide in by `Ui::slid_in`.
 pub struct SideSheetModel<'s, A> {
     /// The head line.
     pub head: Head<'s>,
@@ -373,6 +373,13 @@ pub(crate) fn framed_by<A: Pressed>(
             (sh, ((h - sh) / 2.0).max(margin))
         }
         Tall::Whole => (h - 2.0 * margin, margin),
+    };
+    // On the small panel a sheet or dialog slides up from the foot of its frame (F352 point 3):
+    // it stands at its place at the end, and at once under Reduce motion.
+    let sy = if tall == Tall::Held && ui.compact {
+        sy + (1.0 - ui.slid_in(held.scroll)) * (h - sy)
+    } else {
+        sy
     };
     if let Some(a) = held.beside {
         ui.press_plain((sx, sy, sw, sh), faraday_atoms::Plain::Beside, a.clone());
@@ -683,6 +690,55 @@ mod tests {
             }
         }
         assert!(short.is_empty(), "{short:#?}");
+    }
+
+    /// Invariant: On the small panel a sheet or dialog opens below the foot of its frame, is part way up after, and stands at its place after the slide's time; on a wide window and under Reduce motion it stands at its place at once.
+    /// Regression: A bottom sheet drawn at rest in its first frame, so it never slides in; or one that slides on a wide window, where the dialog only blends.
+    /// Owner: kit
+    #[test]
+    fn a_sheet_on_the_small_panel_slides_up_from_the_foot() {
+        use faraday_atoms::motion::SLIDE_MS;
+        use faraday_atoms::ui::testing::{at_rest, frame_in};
+        // Where Cancel's hit is, none while it is wholly off the canvas, and how tall the canvas
+        // is, in pixels.
+        let cancel_y = |compact: bool, still: bool, store: &mut MotionStore, now: u64| {
+            let mut c = canvas(160);
+            let out = frame_in(&mut c, &at_rest(None), (store, now), |ui| {
+                ui.compact = compact;
+                ui.set_reduce_motion(still);
+                dialog(&dialog_of(2), ui, (0.0, 360.0, 480.0));
+            });
+            let y = out
+                .hits
+                .iter()
+                .find(|hit| hit.press == P(1))
+                .map(|hit| hit.rect.y);
+            store.keep_slides(&out.slides);
+            (y, c.height())
+        };
+        let mut store = MotionStore::new();
+        let (first, tall) = cancel_y(true, false, &mut store, 1_000);
+        let (mid, _) = cancel_y(true, false, &mut store, 1_300);
+        let (end, _) = cancel_y(true, false, &mut store, 1_000 + SLIDE_MS);
+        let (mid, end) = (mid.expect("part way up"), end.expect("up"));
+        assert!(
+            first.is_none_or(|y| y >= tall),
+            "below the frame's foot: {first:?} of {tall}"
+        );
+        assert!(end < mid && mid < tall, "{mid} then {end}");
+        let mut still = MotionStore::new();
+        assert_eq!(
+            cancel_y(true, true, &mut still, 1_000).0,
+            Some(end),
+            "reduced"
+        );
+        let mut wide = MotionStore::new();
+        let (at, _) = cancel_y(false, false, &mut wide, 1_000);
+        assert!(
+            at.is_some_and(|y| y < tall),
+            "a dialog on a wide window is on the frame"
+        );
+        assert_eq!(cancel_y(false, false, &mut wide, 1_300).0, at, "no slide");
     }
 
     /// Invariant: A sheet's Cancel, Close or Keep going, the button whose press is the sheet's own close, is drawn outlined whatever style the sheet gave it, and a sheet held until it is answered has no ending to outline.

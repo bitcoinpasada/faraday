@@ -459,6 +459,24 @@ fn guide_strip_h(kind: GuideKind) -> f32 {
     }
 }
 
+/// A refused press on a page with no foot of its own: its reason pinned at the foot of the page
+/// area (`area` is its width, top and height), over the page on its surface, taking the presses
+/// of the controls it covers.
+fn draw_page_refusal<R: Pressed>(ui: &mut Ui<'_, R>, page: Anchor, oy: f32, area: (f32, f32, f32)) {
+    let (area_w, top, page_h) = area;
+    ui.refusal_shows(0, page);
+    if let Some(line) = ui.take_refusal(0) {
+        ui.oy = oy;
+        let lw = area_w - 2.0 * MARGIN_COMPACT;
+        let bh = status::refused_band_height(&line, ui, lw);
+        let y = top + page_h - bh + REFUSED_BAND_PAD;
+        ui.fill(0.0, y - REFUSED_BAND_PAD, area_w, bh, 0.0, Role::Surface);
+        let band = ui.rect(0.0, y - REFUSED_BAND_PAD, area_w, bh);
+        ui.cover_presses(band);
+        status::draw_refused(&line, ui, (MARGIN_COMPACT, y, lw));
+    }
+}
+
 /// Draws the frame: the page's anchor, the page under the sheets, the sheets over it (each with
 /// its anchor, the lowest first), the keyboard, the note on show and the tooltip. A sheet's
 /// presses are the only ones taken: what is under it is frosted and its hits are cleared.
@@ -545,7 +563,15 @@ pub fn draw<'s, R: Pressed, O>(
     ui.stand_guide(pane.is_some());
     body(ui);
     ui.stand_guide(false);
-    draw_guide(ui, pane, crate::panes::guide_place((0.0, area_w, page_h)));
+    // Guide's pane slides in from the area's right edge as the menu pane's edge moves left with
+    // it (F352 point 3); closed, it leaves its slide to begin again.
+    let (gx, gy, gw, gh) = crate::panes::guide_place((0.0, area_w, page_h));
+    let came = if pane.is_some() {
+        ui.slid_in(faraday_atoms::motion::GUIDE_SLIDE)
+    } else {
+        1.0
+    };
+    draw_guide(ui, pane, (gx + (1.0 - came) * (area_w - gx), gy, gw, gh));
     ui.c.pop_clip();
     // A step flow drawn hands its Back and Cancel to the bar, and the mouse's forward button to
     // the step Back left (`docs/FLOW-CONTAINER.md` §2).
@@ -571,17 +597,7 @@ pub fn draw<'s, R: Pressed, O>(
     // A refused press on a page with no foot of its own (not a step flow, which took it or, on
     // another step, dropped it): its reason stands pinned at the foot of the page area, over the
     // page on its surface, which takes the presses of the controls it covers.
-    ui.refusal_shows(0, page);
-    if let Some(line) = ui.take_refusal(0) {
-        ui.oy = oy + strip;
-        let lw = area_w - 2.0 * MARGIN_COMPACT;
-        let bh = status::refused_band_height(&line, ui, lw);
-        let y = top + page_h - bh + REFUSED_BAND_PAD;
-        ui.fill(0.0, y - REFUSED_BAND_PAD, area_w, bh, 0.0, Role::Surface);
-        let band = ui.rect(0.0, y - REFUSED_BAND_PAD, area_w, bh);
-        ui.cover_presses(band);
-        status::draw_refused(&line, ui, (MARGIN_COMPACT, y, lw));
-    }
+    draw_page_refusal(ui, page, oy + strip, (area_w, top, page_h));
 
     if let Some(busy) = &frame.busy {
         let y = h - strip - kb_foot - bar_h - busy_h + MENU_GAP / 2.0;

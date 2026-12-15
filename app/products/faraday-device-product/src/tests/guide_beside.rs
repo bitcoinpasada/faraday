@@ -56,6 +56,7 @@ fn the_question_mark_opens_the_pane_beside_the_page_and_its_close_puts_it_away()
     let mut run = Run::start_at(1920, 1080, 160);
     assert!(!run.draws_where(guide(closes)), "closed before the ?");
     run.touch_where(guide(opens));
+    run.after_the_slide();
     assert!(run.draws_where(guide(closes)), "the pane's close button");
     assert!(!run.draws_where(guide(expands)), "no strip beside the pane");
     let left = pane_left(&run);
@@ -81,8 +82,10 @@ fn the_question_mark_opens_the_pane_beside_the_page_and_its_close_puts_it_away()
 fn the_question_mark_puts_the_pane_away() {
     let mut run = Run::start_at(1920, 1080, 160);
     run.touch_where(guide(opens));
+    run.after_the_slide();
     assert!(run.draws_where(guide(closes)));
     run.touch_where(guide(opens));
+    run.after_the_slide();
     assert!(!run.draws_where(guide(closes)), "the second ? puts it away");
 }
 
@@ -93,6 +96,7 @@ fn the_question_mark_puts_the_pane_away() {
 fn a_narrow_wide_window_holds_the_guide_as_a_strip_that_opens_the_sheet() {
     let mut run = Run::start_at(1366, 768, 160);
     run.touch_where(guide(opens));
+    run.after_the_slide();
     assert!(run.draws_where(guide(expands)), "the strip stands");
     assert!(run.draws_where(guide(dismisses)), "with its close button");
     assert!(!run.draws_where(guide(closes)), "no pane, no sheet yet");
@@ -123,6 +127,7 @@ fn resize(run: &mut Run, width: u16, height: u16, dpi: u16) {
         run.fixtures.carry(effect);
     }
     run.settle();
+    run.after_the_slide();
 }
 
 fn focuses(p: &G) -> bool {
@@ -140,6 +145,7 @@ fn contents(p: &G) -> bool {
 fn a_resized_window_turns_the_open_guide_into_the_strip_and_back() {
     let mut run = Run::start_at(1920, 1080, 160);
     run.touch_where(guide(opens));
+    run.after_the_slide();
     assert!(run.draws_where(guide(closes)), "the pane at 1920 wide");
     resize(&mut run, 1366, 768, 160);
     assert!(run.draws_where(guide(expands)), "the strip at 1366 wide");
@@ -194,6 +200,7 @@ fn a_page_change_moves_the_open_guide_to_the_flows_own_page() {
     let mut run = Run::start_at(1920, 700, 160);
     run.watch_text();
     run.touch_where(guide(opens));
+    run.after_the_slide();
     run.rest();
     let create_page = |run: &Run| {
         run.texts()
@@ -230,6 +237,7 @@ fn find_takes_typing_beside_the_page_and_escape_clears_then_closes() {
     let mut run = Run::start_at(1920, 1080, 160);
     run.watch_text();
     run.touch_where(guide(opens));
+    run.after_the_slide();
     run.touch_where(guide(contents));
     run.touch_where(guide(focuses));
     run.typed("zqx");

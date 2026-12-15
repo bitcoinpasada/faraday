@@ -9,7 +9,7 @@ use faraday_present::aids::Aids;
 use faraday_present::{
     ChipLine, ChoiceLine, FlowPress, Present, SessionPress, ShowFlow, offer, pass_model,
 };
-use faraday_strings::Strings;
+use faraday_strings::{Strings, fill};
 use faraday_templates::menu_page::{Body, Face, Mark, MenuPageModel, PairTile, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 use faraday_text::Text;
@@ -205,49 +205,104 @@ fn vault_files<'v>(view: &View<'v>) -> Vec<&'v FileView> {
     seen
 }
 
-/// The vault files as faces, for the list in one column (the phone-size window and the Pi): the
-/// name beside a vault mark, pressed to Open the file (`docs/MENU-PAGE.md` §8).
-fn faces<'s>(state: &State, view: &View<'s>) -> Vec<Face<'s, Press>> {
-    vault_files(view)
-        .into_iter()
-        .map(|file| Face {
-            mark: Mark::Beside(Icon::Vault.into()),
-            name: Shown::made(file.name.clone()),
-            line: Shown::plain(""),
-            warn: false,
-            tags: Vec::new(),
-            offered: gate(state, view, Press::Open(file.id)),
-        })
-        .collect()
+/// What a vault file's card says of it: its state line and, under it, its currency line (`main`'s
+/// `currency`). An open vault with changes says how many ("Open · 2 unsaved changes") and no
+/// more; one without says "On {stick} · current" where a stick is known to hold its bytes, else
+/// "Never written" from the Outbox, else "Unchanged". A locked vault read from Files says the
+/// same of its file, and one made and kept in the Outbox alone reads "Locked · not written yet".
+struct Said {
+    state: String,
+    currency: Option<String>,
 }
 
-/// The vault files as cards, for the tile where the list fits: each with its name, its state and
-/// its button (`docs/MENU-PAGE.md` §8): an open vault's View contents, a locked one's Unlock, each
-/// the list's Open of the file.
+fn currency(s: &Strings, on_stick: Option<&Text>, outbox: bool) -> String {
+    match on_stick {
+        Some(label) => fill(s.vaults_on_current, &[label.as_str()]),
+        None if outbox => s.vaults_never_written.to_owned(),
+        None => s.vaults_unchanged.to_owned(),
+    }
+}
+
+fn said(view: &View<'_>, file: &FileView, s: &Strings) -> Said {
+    let vaults = view.vaults;
+    if let Some(i) = vaults.open_sources().iter().position(|f| *f == file.id) {
+        let at = vaults.standings().get(i).cloned().unwrap_or_default();
+        if at.changed {
+            let noun = if at.changes == 1 {
+                s.vault_change
+            } else {
+                s.vault_changes
+            };
+            return Said {
+                state: fill(s.vault_open_unsaved, &[&at.changes.to_string(), noun]),
+                currency: None,
+            };
+        }
+        let outbox = view.session.outbox().iter().any(|f| f.id == file.id);
+        return Said {
+            state: s.vault_open_button.to_owned(),
+            currency: Some(currency(s, at.on_stick.as_ref(), outbox)),
+        };
+    }
+    match vaults.files_kept().iter().find(|k| k.file == file.id) {
+        Some(k) if k.outbox && k.on_stick.is_none() => Said {
+            state: s.vault_locked_not_written.to_owned(),
+            currency: None,
+        },
+        Some(k) => Said {
+            state: s.vault_locked.to_owned(),
+            currency: Some(currency(s, k.on_stick.as_ref(), k.outbox)),
+        },
+        None => Said {
+            state: s.vault_locked.to_owned(),
+            currency: None,
+        },
+    }
+}
+
+/// The vault files as cards, in the tile where the list fits and in the one column of the
+/// phone-size window and the Pi: each with its name, its state and currency lines and its buttons
+/// (`docs/MENU-PAGE.md` §8): an open vault's View contents and Lock, a locked one's Unlock, the
+/// first the list's Open of the file.
 fn files<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> Vec<Content<'s, Press>> {
     let open = view.vaults.open_sources();
     vault_files(view)
         .into_iter()
         .map(|file| {
-            let (line, button) = if open.contains(&file.id) {
-                (s.vault_open_button, s.vault_view_contents)
+            let is_open = open.contains(&file.id);
+            let button = if is_open {
+                s.vault_view_contents
             } else {
-                (s.vault_locked, s.vault_unlock)
+                s.vault_unlock
             };
-            Content(vec![
+            let said = said(view, file, s);
+            let mut buttons = vec![ButtonModel::new(
+                Shown::plain(button),
+                Style::Tonal,
+                gate(state, view, Press::Open(file.id)),
+            )];
+            // An open vault's Lock: the app's Lock, which asks first on its sheet.
+            if is_open {
+                buttons.push(ButtonModel::new(
+                    Shown::plain(s.vault_lock),
+                    Style::Outlined,
+                    gate(state, view, Press::Lock(file.id)),
+                ));
+            }
+            // The state line, and the currency line after it where the state does not say it.
+            let line = match said.currency {
+                Some(currency) => format!("{} \u{b7} {currency}", said.state),
+                None => said.state,
+            };
+            let mut blocks = vec![
                 Block::Heading(Shown::made(file.name.clone())),
                 Block::Para(FlowText {
-                    runs: vec![(Shown::plain(line), false)],
+                    runs: vec![(Shown::made(Text::of(&line)), false)],
                     role: BODY_M,
                 }),
-                Block::Buttons(vec![ButtonModel {
-                    label: Shown::plain(button),
-                    style: Style::Tonal,
-                    offered: gate(state, view, Press::Open(file.id)),
-                    chosen: false,
-                    icon: None,
-                }]),
-            ])
+            ];
+            blocks.push(Block::Buttons(buttons));
+            Content(blocks)
         })
         .collect()
 }
@@ -266,10 +321,9 @@ fn ways<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> Vec<Face<'s,
 
 /// The list's page: a card for each vault file under "Vaults" in the tile, Make a new vault at
 /// the tile's foot where the list fits (`docs/MENU-PAGE.md` §8), and in one column, where the
-/// window is not wide, a face for each vault file and the same foot.
+/// window is not wide, the same cards and the same foot.
 fn list<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> MenuPageModel<'s, Press> {
-    let held = faces(state, view);
-    let mut sections = Vec::new();
+    let held = files(state, view, s);
     let listed = if held.is_empty() {
         Section {
             label: Some(Shown::plain(s.vault_vaults)),
@@ -281,14 +335,16 @@ fn list<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> MenuPageMode
     } else {
         Section {
             label: Some(Shown::plain(s.vault_vaults)),
-            body: Body::Tiles(held),
+            body: Body::Cards(held),
         }
     };
-    sections.push(listed);
-    sections.push(Section {
-        label: None,
-        body: Body::Tiles(ways(state, view, s)),
-    });
+    let sections = vec![
+        listed,
+        Section {
+            label: None,
+            body: Body::Tiles(ways(state, view, s)),
+        },
+    ];
     let held = files(state, view, s);
     let tile = PairTile {
         sections: if held.is_empty() {
@@ -343,21 +399,18 @@ impl NewVault {
                 let short = self.free_mib.filter(|free| {
                     crate::cost::need_mib(PRESETS[SIZES[k].0].0, new_file_len()) > *free
                 });
-                RowModel {
-                    headline: Shown::plain(labels[k]),
-                    supporting: match short {
+                RowModel::pick(
+                    Shown::plain(labels[k]),
+                    match short {
                         Some(free) => Shown::made(Text::fill(
                             s.vault_this_computer_has,
                             &[&steps::mib_text(free, s)],
                         )),
                         None => Shown::plain(""),
                     },
-                    trailing: None,
-                    offered: self.offer(view, CreatePress::Card(Card::SizeRow(k))),
-                    chosen: chosen == Some(k),
-                    whole: false,
-                    chevron: false,
-                }
+                    self.offer(view, CreatePress::Card(Card::SizeRow(k))),
+                )
+                .chosen(chosen == Some(k))
             })
             .collect()
     }
@@ -516,13 +569,11 @@ impl ShowFlow for NewVault {
         let mut blocks = match self.at() {
             Step::Preset => vec![
                 Block::Rows(self.size_rows(form, view, s)),
-                Block::Buttons(vec![ButtonModel {
-                    label: Shown::plain(s.vault_customize),
-                    style: Style::Text,
-                    offered: gate(CreatePress::Card(Card::Customise)),
-                    chosen: false,
-                    icon: None,
-                }]),
+                Block::Buttons(vec![ButtonModel::new(
+                    Shown::plain(s.vault_customize),
+                    Style::Text,
+                    gate(CreatePress::Card(Card::Customise)),
+                )]),
             ],
             step @ (Step::Where | Step::Cost) => steps::customised(self, form, step, s, &gate),
             Step::Phrases => self.phrases_card(form, view, s),

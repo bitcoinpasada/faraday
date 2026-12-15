@@ -131,6 +131,10 @@ pub struct Ui<'f, A: Pressed> {
     pub(crate) regions: Vec<Scrolled>,
     pub(crate) anchors: Vec<(Anchor, Rect)>,
     pub(crate) laid: Vec<(Anchor, Laid, A)>,
+    /// What slid in this frame (`Ui::slid_in`), for the runtime to keep the entries of.
+    pub(crate) slides: Vec<Anchor>,
+    /// The runtime gave the frame a time (`Ui::set_now_ms`): without one nothing slides.
+    pub(crate) clocked: bool,
     /// The page drawn and the sheets over it, set by the templates.
     pub(crate) page: Anchor,
     pub(crate) sheets: Vec<Anchor>,
@@ -286,6 +290,8 @@ impl<'f, A: Pressed> Ui<'f, A> {
             press_down,
             left,
             now_ms: 0,
+            slides: Vec::new(),
+            clocked: false,
             reduce: false,
             over: None,
             layer: 0,
@@ -502,6 +508,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             reach: self.tab,
             page: self.page,
             sheets: self.sheets,
+            slides: self.slides,
             step: self.step,
             back: self.back,
             close: self.close,
@@ -614,6 +621,8 @@ impl<'f, A: Pressed> Ui<'f, A> {
             press_down,
             left,
             now_ms: self.now_ms,
+            slides: Vec::new(),
+            clocked: self.clocked,
             reduce: self.reduce,
             over: None,
             layer: self.layer,
@@ -684,6 +693,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             anchors,
             laid,
             sheets,
+            slides,
             step,
             secret,
             moving,
@@ -732,6 +742,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.laid
             .extend(laid.into_iter().map(|(id, fact, p)| (id, fact, lift(p))));
         self.sheets.extend(sheets);
+        self.slides.extend(slides);
         self.step = step.or(self.step);
         self.secret |= secret;
         self.moving |= moving;
@@ -1006,6 +1017,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// frame draws (04 §8.1).
     pub fn set_now_ms(&mut self, now_ms: u64) {
         self.now_ms = now_ms;
+        self.clocked = true;
     }
 
     /// The runtime's only: sets Reduce motion from the person's setting once before the frame

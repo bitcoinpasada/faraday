@@ -82,6 +82,7 @@ fn remove_every_key_asks_for_a_key_kept_nowhere_else_and_its_hold_removes_them()
 
     // Cancel keeps the key.
     run.touch(&remove_every());
+    run.after_the_slide();
     assert_eq!(run.sheets(), 1);
     assert!(has(&run, &hold));
     let texts = run.texts();

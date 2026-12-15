@@ -72,6 +72,13 @@ pub enum Msg {
         Text,
         Result<faraday_port::bytes::Bytes, faraday_keys::Refusal>,
     ),
+    /// The session's answer to the read of a vault file of Files whose SHA-256 is taken
+    /// (`files_kept`): the file and its bytes or the session's refusal. Withheld: Files' bytes.
+    #[withheld]
+    FileHashed(
+        FileId,
+        Result<faraday_port::bytes::Bytes, faraday_keys::Refusal>,
+    ),
     /// Save under a key's row of Vaults' pane: the session key, by its handle and the fingerprint
     /// it was marked with, into the one open vault.
     SaveKey(faraday_kernel::KeyId, faraday_bip::keys::Fingerprint),

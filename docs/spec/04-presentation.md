@@ -806,7 +806,9 @@ clock (`MotionStore::scroll_region`), and a hold held to its end sends its press
 - **Built.** `Ui` holds the frame's time (`set_now_ms`, set by the runtime where it builds the
   `Ui`); `Ui::hold_fraction`, `Ui::shown_fraction` and the overlay scrollbar's fade read the
   store with it, and `Pointer` carries the press under the pointer and the press pressed
-  (`Ui::is_hovered`, `Ui::is_pressed`). `FrameOut` carries the tooltip anchors the template left.
+  (`Ui::is_hovered`, `Ui::is_pressed`). `Ui::slid_in` gives how far the guide's pane or a bottom
+  sheet has slid in (§8.3); `FrameOut::slides` names what slid in, and the runtime drops the entry
+  of each slide not named (`MotionStore::keep_slides`, K11). `FrameOut` carries the tooltip anchors the template left.
   `Ui::fade_later` notes the box of a refused row, link, chip or card and `Ui::fade_disabled` draws
   those boxes at the disabled content opacity once the page or sheet is drawn (`main`'s `keep_live`
   dimming, now decided by `Offered`).
@@ -898,10 +900,21 @@ P13).
   Material's emphasized curve over 600 ms (`PAGE_TURN_MS`), and Off shows it at once. The turn covers the page's area where both
   frames have the same one and no sheet, else the whole frame, and leaves every pixel the two
   frames share as it is, so what both pages draw (the side, the bars) never goes through the
-  surface. A change of the sheets over one page blends over `SHEET_FADE_MS` (200 ms), linear,
-  linear. No copy is taken of a frame that showed a secret, so a change from one is
-  shown at once; the copy is wiped at the turn's end, at another change, a lock, a hide, and
-  under Off. The tour root runs a fade or a turn to its end before it takes a picture.
+  surface. A change of the sheets over one page blends over `SHEET_FADE_MS` (200 ms), linear.
+  A change of page from a frame that showed a secret turns from its copy like any other (F350
+  point 13), the frames of the turn counting as showing a secret (`Turning::secret`), so nothing
+  else keeps them; a sheet's blend is never copied from such a frame and is shown at once. The
+  copy is wiped at the turn's end, at another change, a lock, a hide, and under Off. The tour
+  root runs a fade or a turn to its end before it takes a picture.
+  The guide's pane beside the panes and a bottom sheet slide in over `SLIDE_MS` (600 ms) on the
+  same emphasized curve under On (F352 point 3): `Ui::slid_in` gives the eased share of the
+  slide from the frame's time and the motion store's `Motion::Shown`, kept under a key no change
+  of page begins again, and the runtime drops the entry of a slide the frame did not draw (K11,
+  `MotionStore::keep_slides`), so it begins again when it next opens; Off, and a `Ui` the runtime
+  gave no time, draw them where they end. The pane comes from the page area's right edge while
+  the menu pane's edge glides left over the same time; a sheet on the small panel comes up from
+  the foot of its frame. Both go as they did when they close: the pane at once with the menu
+  pane's edge gliding back, the sheet in its 200 ms blend.
   A change of theme, mode or contrast (`Painted::theme_fade`) cross-fades the whole frame from a
   copy of the one before over `MOTION_MEDIUM3` (350 ms) on the standard curve, and a second change
   mid-fade starts from the frame on screen; it is shown at once under Off, from a frame that showed

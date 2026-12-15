@@ -300,10 +300,12 @@ impl<R: Root> Play for Played<R> {
 
     fn settle(&mut self) -> Result<Look, String> {
         self.pump()?;
-        // A step's fade or a change of page runs to its end, so the picture is the screen the
-        // state draws: the clock moves on a frame at a time until it is over, at most a second.
+        // A step's fade, a change of page or the slide of the guide's pane or of a sheet runs to
+        // its end, so the picture is the screen the state draws: the clock moves on a frame at a
+        // time until it is over, at most a second.
         for _ in 0..TURN_FRAMES {
-            if !self.runtime.seen().turning {
+            let seen = self.runtime.seen();
+            if !(seen.turning || seen.sliding) {
                 break;
             }
             self.fixtures.advance(TURN_FRAME_MS);

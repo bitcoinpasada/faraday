@@ -188,6 +188,7 @@ fn restore_a_gpg_key_is_a_sheet_over_the_contents() {
     ];
     for way_out in ways_out {
         run.touch_where(&restore);
+        run.after_the_slide();
         assert_eq!(run.sheets(), 1, "Restore a GPG key is a sheet");
         assert_eq!(run.page(), page, "the contents stay the page");
         assert!(

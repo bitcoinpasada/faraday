@@ -2208,3 +2208,41 @@ fn name_its_holder_is_on_keys_not_held_here_and_opens_on_the_kept_name() {
     );
     assert_eq!(state.chart_name(), Some("Ada"));
 }
+
+/// Invariant: Once Vaults' Save has put a wallet's record into a vault, the person's ticks of that wallet's keys are handed to the vaults to keep in it, with the wallet as the session holds it; a wallet with no tick hands nothing.
+/// Regression: Save wrote the wallet's record with no key ticks, so the keys the person had checked asked again after the next unlock (`main`'s `vault_save_wallet` wrote `key_ticks`).
+/// Owner: app
+#[test]
+fn a_saved_wallet_hands_the_persons_ticks_to_the_vaults() {
+    use faraday_kernel::AnyChange;
+    use faraday_kernel::shared::Changed;
+    use faraday_kernel::vaults::{self, Change};
+    let (held, mut state, id, _) = pass_check();
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    let vault = faraday_testkit::open_vault_of(Vec::new())
+        .expect("a vault")
+        .1;
+    let saved = Changed::Vaults(vaults::Changed::WalletSaved(vault, id));
+    let fx = seen(Wallets::notice(&mut state, &Notice::Shared(&saved), &cx));
+    assert!(fx.changes.is_empty(), "no tick, nothing to keep");
+    let _ = seen(Wallets::update(
+        &mut state,
+        Msg::Press(Press::Tick { wallet: id, key: 1 }),
+        &cx,
+    ));
+    let fx = seen(Wallets::notice(&mut state, &Notice::Shared(&saved), &cx));
+    assert_eq!(fx.changes.len(), 1);
+    let (change, _) = faraday_app_test::changed(fx.changes.into_iter().next().expect("a change"));
+    let AnyChange::Vaults(Change::KeepTicks(keep)) = change else {
+        panic!("the vaults keep the ticks")
+    };
+    assert_eq!(keep.policy.same_text(), savings_policy().same_text());
+    assert_eq!(keep.from.keys(), savings_policy().keys());
+    assert_eq!(
+        keep.ticks,
+        [false, true, false],
+        "the key the person ticked"
+    );
+}
