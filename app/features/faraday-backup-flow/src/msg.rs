@@ -38,6 +38,8 @@ pub enum Own {
     PutOff,
     /// Check it later's dialog closed unanswered: the figure still waits.
     LaterCancel,
+    /// A checked stick's sheet closed: **Close**, a press beside it, Back or Escape.
+    SheetClose,
     /// **Change the plan** under a card: the Where card opens.
     ChangePlan,
     /// A way in to a flow of this kind (the Secure Boot keys tile): the flow of that kind is
@@ -247,6 +249,8 @@ pub enum Press {
     PutOff,
     /// **Cancel** in Check it later's dialog, or the dialog closed.
     LaterCancel,
+    /// **Close** on a checked stick's sheet, or the sheet closed.
+    SheetClose,
     /// **Change the plan** under a card.
     ChangePlan,
     /// **Use another {stick}** on the stick refused at Write.
@@ -282,6 +286,7 @@ impl core::convert::From<Press> for Own {
             Press::AskLater(s) => Own::AskLater(s),
             Press::PutOff => Own::PutOff,
             Press::LaterCancel => Own::LaterCancel,
+            Press::SheetClose => Own::SheetClose,
             Press::ChangePlan => Own::ChangePlan,
             Press::UseAnother => Own::UseAnother,
             Press::SaveBeside => Own::SaveBeside,

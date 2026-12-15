@@ -14,6 +14,7 @@ use crate::plan::{Plan, Target, VaultPlan, stick_target, target_stick};
 use crate::seed_names::{seed_stick_file_of, seed_stick_name};
 
 mod boot_part_stick;
+mod checked_stick_sheet;
 mod has_the_first_copy;
 mod layout_counts;
 mod marks_back;
@@ -25,6 +26,7 @@ mod not_fat_stick;
 mod not_the_stick_read;
 mod numbered_copy_reads_as_bound;
 mod public_files_not_with_a_secret;
+mod public_files_own_stick;
 mod pulled_while_writing;
 mod read_back_fails;
 mod read_only_stick;

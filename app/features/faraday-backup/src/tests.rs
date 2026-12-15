@@ -20,7 +20,9 @@ use crate::{BackUp, From, Out, Own, Press, Refusal, Step};
 mod codex32_set;
 mod lock_over_other_order;
 mod marks_kept;
+mod paper_only_words_alone;
 mod plans_differ;
+mod release_on_paper;
 
 /// What the session holds: its keys and its wallets, which `TestView` leaves empty.
 pub(crate) struct Held {

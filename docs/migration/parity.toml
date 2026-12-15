@@ -402,3 +402,8 @@ held = "gone: F347: a screen left keeps what was typed there until the lock, whi
 [[fix]]
 commit = "4c460e32b"
 held = "gone: the boot import reads its pictures through its own asks of its own stick, answered by its round (faraday-boot-import update.rs waiting), and a stick visit's picture reads are the visit's own, so no shared scan carries another stick's same-named picture to it"
+
+# A vault closed in the backup flow's id binding kept the nonce history open against it
+[[fix]]
+commit = "ecf9098df"
+held = "gone: the backup flow binds no vault ids and closes no vault; every close is the vault owner's, which lets the nonce history go in the same step (faraday-vaults history.rs closed, called at each close in update.rs)"

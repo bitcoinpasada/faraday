@@ -19,6 +19,7 @@ mod model;
 mod msg;
 mod plan;
 mod present;
+mod release;
 mod shape;
 mod state;
 mod sticks_item;

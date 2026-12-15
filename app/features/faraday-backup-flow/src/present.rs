@@ -475,8 +475,9 @@ impl BackupFlow {
                     None if self.is_later(k) => Text::of(s.backup_flow_figure_later),
                     None => Text::of(s.backup_flow_figure_waiting),
                 };
-                // A checked figure's press opens a sheet this card does not draw.
-                let live = self.step == Step::Sticks && (self.needs_bind(k) || self.is_later(k));
+                // A checked figure's press opens its sheet (`sheet`).
+                let live = self.step == Step::Sticks
+                    && (self.needs_bind(k) || self.is_later(k) || slot.bound.is_some());
                 // The slot the boot stick serves is named for it (`docs/STICK-SETUP.md` §3.3).
                 let title = if self.boot_holds(k) {
                     Text::of(if card {
@@ -925,6 +926,28 @@ impl ShowFlow for BackupFlow {
         Content(self.with_change_plan(blocks, s))
     }
 
+    /// A checked figure's sheet (BACKUP-FLOW §4.2, `docs/STICK-SETUP.md` §5), over Bring in the
+    /// sticks: what was read of the stick, where known, from the flow's `Bound`. Close is its only
+    /// press; nothing on it changes the plan.
+    fn sheet<'s>(
+        &'s self,
+        view: &View<'s>,
+        show: &Show<'s>,
+    ) -> Option<faraday_present::FlowSheet<'s, Step, Press>> {
+        let k = self
+            .live
+            .stick_sheet
+            .filter(|_| self.step == Step::Sticks)?;
+        let b = self.slots.get(k)?.bound.as_ref()?;
+        let s = show.strings();
+        Some(faraday_present::FlowSheet {
+            head: Words::of(s, view.facts.medium).cap(),
+            body: Content(stick_sheet(b, s)),
+            close: Press::SheetClose,
+            opening: u32::try_from(k).unwrap_or(u32::MAX),
+        })
+    }
+
     /// Check it later's dialog (BACKUP-FLOW §4.2), over the card while a figure's ask stands.
     fn question(&self, view: &View<'_>, show: &Show<'_>) -> Option<Question<Press>> {
         let s = show.strings();
@@ -955,6 +978,65 @@ impl ShowFlow for BackupFlow {
     fn page_title(&self, show: &Show<'_>) -> Option<&'static str> {
         Some(kind_name(show.strings(), self.kind))
     }
+}
+
+/// What a checked stick's sheet holds, each where known: its name, maker and model, size, FAT
+/// volume serial and free room, then the files at its top with their sizes and the vaults on it.
+fn stick_sheet<'s>(b: &crate::Bound, s: &Strings) -> Vec<Block<'s, P>> {
+    let fact = |label: &'static str, value: Text, mono: bool| Block::Fact {
+        label: Shown::plain(label),
+        value: Shown::made(value),
+        mono,
+    };
+    let mut blocks = Vec::new();
+    if !b.label.is_empty() {
+        blocks.push(fact(s.backup_flow_sheet_name, b.label.clone(), false));
+    }
+    let make: Vec<&str> = [b.make.maker.as_ref(), b.make.model.as_ref()]
+        .into_iter()
+        .flatten()
+        .map(Text::as_str)
+        .filter(|t| !t.is_empty())
+        .collect();
+    if !make.is_empty() {
+        blocks.push(fact(
+            s.backup_flow_sheet_make,
+            Text::of(&make.join(" ")),
+            false,
+        ));
+    }
+    if let Some(size) = b.make.size {
+        blocks.push(fact(s.backup_flow_sheet_size, size_text(s, size), false));
+    }
+    if let Some(n) = b.serial {
+        blocks.push(fact(
+            s.backup_flow_sheet_serial,
+            text!("{:04X}-{:04X}", n >> 16, n & 0xffff),
+            true,
+        ));
+    }
+    if let Some(free) = b.free {
+        blocks.push(fact(s.backup_flow_sheet_free, size_text(s, free), false));
+    }
+    if !b.listing.is_empty() {
+        blocks.push(Block::Heading(Shown::plain(s.backup_flow_sheet_files)));
+        for (name, len) in &b.listing {
+            blocks.push(Block::Fact {
+                label: Shown::made(name.clone()),
+                value: Shown::made(size_text(s, *len)),
+                mono: false,
+            });
+        }
+    }
+    if !b.vaults.is_empty() {
+        let names: Vec<&str> = b.vaults.iter().map(|v| v.name.as_str()).collect();
+        blocks.push(fact(
+            s.backup_flow_sheet_vaults,
+            Text::of(&names.join(", ")),
+            false,
+        ));
+    }
+    blocks
 }
 
 /// A line in the error tone.

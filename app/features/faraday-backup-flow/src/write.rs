@@ -117,13 +117,21 @@ fn outbox_len(name: &str, view: &View<'_>) -> u64 {
         .map_or(0, |n| n as u64)
 }
 
+/// Whether `name` is a write's leftover part: ends in `.part`, any case, read in place.
+fn part_left(name: &str) -> bool {
+    name.len()
+        .checked_sub(5)
+        .and_then(|at| name.get(at..))
+        .is_some_and(|tail| tail.eq_ignore_ascii_case(".part"))
+}
+
 /// The names of a listing, but the files the stick's own write puts there (numbered copies too)
 /// and a write's leftover part.
 fn others(listing: &[(Text, u64)], own: &[Text]) -> Vec<Text> {
     let mut names: Vec<Text> = listing
         .iter()
         .map(|(n, _)| n.clone())
-        .filter(|n| !own_name(own, n) && !n.to_ascii_lowercase().ends_with(".part"))
+        .filter(|n| !own_name(own, n) && !part_left(n.as_str()))
         .collect();
     names.sort();
     names

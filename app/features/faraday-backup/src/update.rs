@@ -235,10 +235,10 @@ impl StepFlow for BackUp {
                     && !self.rows().get(n).is_some_and(|r| r.done)
                 {
                     self.copy_forward(of, cx);
-                    return Ok(self.dating_fx(cx));
+                    return Ok(self.dating_fx(cx).and(self.release_on_paper(cx)));
                 }
                 self.next(item.ok_or(Refusal::NotListed)?)?;
-                Ok(FlowFx::<BackUp>::none())
+                Ok(self.release_on_paper(cx))
             }
             (Stage::Checklist, None) if self.all_done() => {
                 Ok(FlowFx::<BackUp>::none().out(self.finished()))
@@ -321,6 +321,8 @@ impl StepFlow for BackUp {
         let before = self.answers().clone();
         // A copy matched and known by its place is dated in the plan's notes.
         let fx = self.own_step(m, cx).and(self.dating_fx(cx));
+        // Every item but Write to sticks done: a key kept only on paper is released.
+        let fx = fx.and(self.release_on_paper(cx));
         // A codex32 string on show is only the one at hand.
         self.codex_mut().settle();
         // What changes the plan after Make the checklist saved it is saved too, as `main` saved
@@ -412,6 +414,7 @@ impl StepFlow for BackUp {
             Own::Board(_)
             | Own::PastLock(_)
             | Own::MarksKept { .. }
+            | Own::Released
             | Own::Rename(_)
             | Own::NameField(_) => None,
             Own::SetAdd | Own::SetReplace(_) | Own::SetRotate | Own::SetMake => {
@@ -585,6 +588,7 @@ impl BackUp {
                 self.marks_kept(wallet, &marks, cx);
                 FlowFx::<BackUp>::none()
             }
+            Own::Released => FlowFx::<BackUp>::none(),
             // An answer with no backup begun (one that ended) has nothing to mark.
             Own::Shown
             | Own::ShowDescriptor

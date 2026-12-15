@@ -426,6 +426,7 @@ impl StepFlow for BackupFlow {
             | Own::AskLater(_)
             | Own::PutOff
             | Own::LaterCancel
+            | Own::SheetClose
             | Own::UseAnother
             | Own::Begin(_)
             | Own::Wallet(_)
@@ -496,6 +497,10 @@ impl StepFlow for BackupFlow {
             }
             Own::LaterCancel => {
                 self.live.later_ask = None;
+                Ok(Dropped::default())
+            }
+            Own::SheetClose => {
+                self.live.stick_sheet = None;
                 Ok(Dropped::default())
             }
             Own::ChangePlan => {

@@ -72,6 +72,9 @@ pub enum Own {
     Board(BoardPress),
     /// The wallet's flow is past its lock, or no longer: paper and files stay as made.
     PastLock(bool),
+    /// The session's answer to the release of a key the plan keeps only on paper: nothing to
+    /// mark.
+    Released,
     /// The wallet's backup flow is past its lock: what was marked done before its Lock and write,
     /// as the flow carried it, stays done, and paper and files stay as made
     /// (`docs/BACKUP-FLOW.md` §10.2, §15.8). Boxed: the marks are many lists.

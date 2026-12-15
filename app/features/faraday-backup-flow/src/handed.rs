@@ -174,7 +174,10 @@ fn public_stick_at(sticks: &[Spot], p: usize) -> Option<Target> {
 
 /// The flow's plan that a wallet's map `m` draws (`main`'s `plan_of_on`): each place's sticks by
 /// their first vault, the vaults a stick carries beside it, the places with a stick of files, and
-/// which stick carries the public files (never one with a secret file, §10.2).
+/// which stick carries the public files (`main`'s `public_stick_at` and `public_clash`): never
+/// one with a secret file (§10.2), so a plan handed over at Lock and write is one its Write can
+/// write; where neither the wallet's place nor the stick of files has a clean stick, a stick of
+/// public files of its own.
 pub(crate) fn plan_of(a: &Answers, m: &Mapped) -> Plan {
     let sticks = &m.map;
     let mut places: Vec<(usize, Vec<usize>)> = Vec::new();
@@ -213,14 +216,15 @@ pub(crate) fn plan_of(a: &Answers, m: &Mapped) -> Plan {
     places.sort_by_key(|(p, _)| *p);
     let places: Vec<Vec<usize>> = places.into_iter().map(|(_, v)| v).collect();
     let files_spot = m.places.iter().find(|s| s.at == At::Files);
-    let seed_files =
-        files_spot.is_some_and(|s| s.holds.iter().any(|(w, _)| w.words_file_seed().is_some()));
+    // Any secret file on the stick of files (a seed's words or SeedQR, a passphrase's file, a
+    // codex32 string): the stick of files is written, and never carries the public files.
+    let secret_files = files_spot.is_some_and(|s| s.holds.iter().any(|(w, _)| is_secret_file(*w)));
     let wallet_files = files_spot.is_some_and(|s| s.holds.iter().any(|(w, _)| *w == What::Wallet));
     let public_any = faraday_plan::public_stick_on(a, m);
     let clean_stick = with_wallet.and_then(|p| public_stick_at(sticks, p).map(|t| (p, t)));
     let (public_on, public_at, public_stick) = match clean_stick {
         Some((p, t)) if public_any => (PublicOn::Place, p, Some(t)),
-        _ if wallet_files && !seed_files => (PublicOn::Files, 0, None),
+        _ if wallet_files && !secret_files => (PublicOn::Files, 0, None),
         _ => (PublicOn::Own, 0, None),
     };
     Plan {
@@ -229,7 +233,7 @@ pub(crate) fn plan_of(a: &Answers, m: &Mapped) -> Plan {
         together: Vec::new(),
         joined,
         public_at,
-        files: seed_files || (public_on == PublicOn::Files && public_any),
+        files: secret_files || (public_on == PublicOn::Files && public_any),
         public: public_on == PublicOn::Own && public_any,
         place_files,
         public_on,
