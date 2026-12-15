@@ -42,7 +42,7 @@ impl Drawn<Press> for Over<'_> {
                 faraday_install::Install::draw(m, ui);
             }),
             Over::Start(m) => ui.within(Press::Start, |ui| {
-                faraday_starter_start::StarterStart::draw(m, ui);
+                faraday_starter_start::StarterStart::draw_sheet(m, ui);
             }),
             Over::Guide(m) => ui.within(Press::Guide, |ui| {
                 faraday_starter_guide::StarterGuide::draw(m, ui);

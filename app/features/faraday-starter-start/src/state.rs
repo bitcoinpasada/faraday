@@ -5,6 +5,7 @@ use faraday_kernel::{AtLock, View};
 use faraday_port::Text;
 use faraday_port::system::{Bus, Disk};
 
+use crate::RestartTo;
 use crate::hold::{Hold, Shared, holds};
 
 #[derive(AtLock)]
@@ -28,6 +29,9 @@ pub struct State {
     /// Why the last restart did not happen.
     #[lock(public)]
     pub(crate) failed: Option<Text>,
+    /// The restart the Restart sheet asks about, while it is up.
+    #[lock(public)]
+    pub(crate) sheet: Option<RestartTo>,
 }
 
 impl State {

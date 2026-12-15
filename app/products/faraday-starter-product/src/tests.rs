@@ -17,6 +17,7 @@ mod demo_scope;
 mod frame_bar;
 mod frame_keys;
 mod mode;
+mod restart_sheet;
 
 struct NoWake;
 

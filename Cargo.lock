@@ -2752,6 +2752,7 @@ dependencies = [
  "faraday-settings",
  "faraday-starter",
  "faraday-starter-home",
+ "faraday-starter-start",
  "faraday-strings",
  "faraday-templates",
  "faraday-text",

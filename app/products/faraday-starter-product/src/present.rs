@@ -27,7 +27,7 @@ pub(crate) fn screen<'s>(
         page: faraday_starter::anchor(page),
         frame: faraday_starter::frame(fill, view, show, Press::Outside),
         body: Body::Starter(faraday_starter::body(&app.starter, page, view, show)),
-        over: faraday_starter::over(&app.starter, view, show)
+        over: faraday_starter::over(&app.starter, app.frame.sheets(), view, show)
             .into_iter()
             .map(|(anchor, sheet)| (anchor, Over::Starter(sheet)))
             .collect(),

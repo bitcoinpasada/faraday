@@ -1,10 +1,10 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Public, View};
-use faraday_port::system::RestartFromStick;
+use faraday_kernel::{Carried, Ctx, Effects, Feature, FrameSheet, Public, View};
+use faraday_port::system::{RestartFromStick, RestartIntoFirmware};
 
 use crate::hold::Hold;
 use crate::state::stick;
 use crate::words::reason_text;
-use crate::{Msg, Out, Press, StarterStart, State};
+use crate::{Msg, Out, Press, RestartTo, StarterStart, State};
 
 /// Why a press is refused before `update` sees it.
 #[derive(Public)]
@@ -34,6 +34,7 @@ impl Feature for StarterStart {
                 anyway: false,
                 restarting: false,
                 failed: None,
+                sheet: None,
             },
             Effects::none(),
         )
@@ -41,14 +42,36 @@ impl Feature for StarterStart {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            Msg::Press(Press::Restart) => {
-                let Some(disk) = stick(&cx.view) else {
+            // The page's restart is the stick's, asked once on the sheet.
+            Msg::Press(Press::Restart) => Self::update(state, Msg::Ask(RestartTo::Stick), cx),
+            Msg::Ask(to) => {
+                state.sheet = Some(to);
+                Effects::none().out(Out::Front(Some(FrameSheet::Restart)))
+            }
+            Msg::Press(Press::CancelRestart) => {
+                state.sheet = None;
+                Effects::none().out(Out::Front(None))
+            }
+            Msg::Press(Press::RestartNow) => {
+                let Some(to) = state.sheet.take() else {
                     return Effects::none();
                 };
-                state.restarting = true;
+                let gone = Effects::none().out(Out::Front(None));
                 state.failed = None;
-                let device = disk.device.clone();
-                Effects::none().ask(RestartFromStick { device }, (), |(), r| Msg::Restarted(r))
+                match to {
+                    RestartTo::Stick => {
+                        let Some(disk) = stick(&cx.view) else {
+                            return gone;
+                        };
+                        state.restarting = true;
+                        let device = disk.device.clone();
+                        gone.ask(RestartFromStick { device }, to, |to, r| Msg::Restarted(to, r))
+                    }
+                    RestartTo::Firmware => {
+                        state.restarting = true;
+                        gone.ask(RestartIntoFirmware, to, |to, r| Msg::Restarted(to, r))
+                    }
+                }
             }
             Msg::Press(Press::CheckAgain) => {
                 state.anyway = false;
@@ -79,13 +102,18 @@ impl Feature for StarterStart {
                 state.remote_session = remote_session;
                 Effects::none()
             }
-            Msg::Restarted(r) => {
+            Msg::Restarted(to, r) => {
                 state.restarting = false;
                 match r {
                     Ok(()) => Effects::none(),
                     Err(reason) => {
                         state.failed = Some(reason_text(&reason));
-                        Effects::none().out(Out::RestartFailed)
+                        // Home offers the firmware's restart where the stick's did not happen.
+                        if to == RestartTo::Stick {
+                            Effects::none().out(Out::RestartFailed)
+                        } else {
+                            Effects::none()
+                        }
                     }
                 }
             }
@@ -98,13 +126,20 @@ impl Feature for StarterStart {
         };
         let holds = state.held(view);
         match press {
-            Press::Restart if state.restarting => Some(Refusal::Busy),
-            Press::Restart if !holds.is_empty() => Some(Refusal::Held),
+            Press::Restart | Press::RestartNow if state.restarting => Some(Refusal::Busy),
+            Press::Restart | Press::RestartNow if !holds.is_empty() => Some(Refusal::Held),
             Press::Restart if stick(view).is_none() => Some(Refusal::NoStick),
+            Press::RestartNow if state.sheet == Some(RestartTo::Stick) && stick(view).is_none() => {
+                Some(Refusal::NoStick)
+            }
             Press::ContinueAnyway if holds.iter().any(|h| matches!(h, Hold::VirtualMachine(_))) => {
                 Some(Refusal::VirtualMachine)
             }
-            Press::Restart | Press::CheckAgain | Press::ContinueAnyway => None,
+            Press::Restart
+            | Press::RestartNow
+            | Press::CancelRestart
+            | Press::CheckAgain
+            | Press::ContinueAnyway => None,
         }
     }
 }

@@ -30,9 +30,14 @@ fn home_out(out: faraday_starter_home::Out) -> Route<Msg, Out> {
         H::Make if built::MAKE => Route::Up(Out::Open(Page::Make(faraday_make_stick::Page::Make))),
         // Start this computer from the stick and its restarts are the start feature's: its page
         // and its sheet, once it is built.
-        H::Start | H::SecureBootBack | H::Restart(_) if built::START => {
-            Route::Up(Out::Open(Page::Start))
-        }
+        H::Start | H::SecureBootBack if built::START => Route::Up(Out::Open(Page::Start)),
+        // The restart asks once, on the Restart sheet over Home.
+        H::Restart(to) if built::START => Route::To(Msg::Start(faraday_starter_start::Msg::Ask(
+            match to {
+                faraday_starter_home::RestartTo::Firmware => faraday_starter_start::RestartTo::Firmware,
+                faraday_starter_home::RestartTo::Stick => faraday_starter_start::RestartTo::Stick,
+            },
+        ))),
         H::Make | H::Start | H::SecureBootBack | H::Restart(_) => Route::Drop,
         H::Appearance => Route::To(Msg::Show(Page::Appearance)),
         H::About => Route::To(Msg::Show(Page::About)),
@@ -49,6 +54,7 @@ fn start_out(out: faraday_starter_start::Out) -> Route<Msg, Out> {
     match out {
         S::LetThrough(id) => Route::To(Msg::Home(faraday_starter_home::Msg::LetThrough(id))),
         S::RestartFailed => Route::To(Msg::Home(faraday_starter_home::Msg::StickRestartFailed)),
+        S::Front(sheet) => Route::Up(Out::Front(sheet)),
     }
 }
 
