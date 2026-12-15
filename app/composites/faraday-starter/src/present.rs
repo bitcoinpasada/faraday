@@ -134,7 +134,11 @@ fn cards<'s>(state: &State, view: &View<'s>) -> Model<'s> {
             Block::Buttons(vec![faraday_present::button::<Press, Starter>(
                 Shown::plain(open),
                 style,
-                (state, &Msg::Press(Press::Begin(making)), Press::Begin(making)),
+                (
+                    state,
+                    &Msg::Press(Press::Begin(making)),
+                    Press::Begin(making),
+                ),
                 view,
             )]),
         ])
