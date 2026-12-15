@@ -27,6 +27,17 @@ pub enum Own {
     /// The check of the boot file at this path: the file and who signed it, or why not.
     #[withheld]
     BootChecked(Text, Result<(BootFile, BootSigner), Reason>),
+    /// The adapter's read of a stick's version, for Keep data ticked on a stick whose listing did
+    /// not carry it: the disk, its serial and size, and the release on its boot partition with
+    /// that partition's SHA-256, or why not.
+    VersionRead(
+        Text,
+        Text,
+        u64,
+        Result<(Option<Text>, Option<Text>), Reason>,
+    ),
+    /// The window was asked to close: while a write runs it closes when the write ends.
+    CloseAsked,
     /// How far the write has gone: its stage, bytes done and in all (`SystemFact::WriteProgress`,
     /// which the root routes here while the write's ask is out).
     Progress(WriteStage, u64, u64),
@@ -44,6 +55,8 @@ pub enum Out {
     Leave(Ending),
     /// Start this computer from the stick just written (STARTER §3.2 Done, §3.4).
     Start,
+    /// The write ended after the window was asked to close: the Starter ends.
+    Quit,
 }
 
 impl core::convert::From<Ending> for Out {

@@ -102,3 +102,26 @@ pub(crate) fn take_wallet(f: &mut Flow, id: WalletId, cx: &Ctx<'_>) {
     let text = w.policy.to_descriptor();
     crate::update::setup_text(f, text.as_str(), w.name.clone(), cx);
 }
+
+/// A wallet's name from its setup's source: the file's stem less `-wallet`, its words split at `-`
+/// and `_` and each begun in a capital (`main`'s `name_of_file`: `savings-wallet.txt` is
+/// "Savings").
+pub(crate) fn name_of_file(source: &str) -> Text {
+    let stem = match source.rfind('.') {
+        Some(i) if i > 0 => &source[..i],
+        _ => source,
+    };
+    let stem = stem.strip_suffix("-wallet").unwrap_or(stem);
+    let mut name = Text::with_room(stem.len());
+    for (n, word) in stem.split(['-', '_']).enumerate() {
+        if n > 0 {
+            name.push(' ');
+        }
+        let mut chars = word.chars();
+        if let Some(first) = chars.next() {
+            name.push(first.to_ascii_uppercase());
+            name.push_str(chars.as_str());
+        }
+    }
+    name
+}

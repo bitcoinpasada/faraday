@@ -438,11 +438,6 @@ held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79)
 commit = "8abcf49c9"
 held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-vault's kdbx/xml/read.rs, copied from main (a comment changed), and no release passes with that code changed since its last cross-check"
 
-# Check a multisig setup: Add this wallet dropped the Result's ticks when a loaded wallet had its keys in another order.
-[[fix]]
-commit = "f1129cc72"
-held = "gone: next's Check a multisig setup carries no key ticks to merge into the added wallet, and finds the loaded wallet by its policy or the same keys in the same template (faraday-seed-checks flow.rs `loaded`), never by its place in the list"
-
 # Add to vault kept a wallet file's own text.
 [[fix]]
 commit = "ec75c505f"
@@ -651,3 +646,13 @@ held = "gone: Restore names a wallet rebuilt from its sheets by the sheets' own 
 [[fix]]
 commit = "fde37a810"
 held = "gone: a wording fix of one string; next's spend_backup_lock_faraday (core/faraday-strings src/en/spend_backup.rs) came over with main's fixed words, and a test does not assert words (07 §3.2)"
+
+# The mouse forward button did nothing after Back; Back from Mode cleared the chosen disk; Back from Confirm could be reopened by Forward.
+[[fix]]
+commit = "ce10d1c41"
+held = "gone: next's Back over the make flow is the flow's own step back (FlowMsg::Back, app/composites/faraday-starter/src/update.rs), which keeps what the person chose, and the disk is chosen by its row and re-checked against the disks listed at the Write press (MakeStick::order, tested by a_disk_changed_after_confirm_is_not_written), so a Confirm reopened by Forward holds no confirmation of its own to be stale"
+
+# Keep data showed the image size as written while only the boot partition reached the stick.
+[[fix]]
+commit = "0bd375106"
+held = "gone: the flow works out no total: it shows the stage, the bytes done and the total the adapter's WriteProgress gives (faraday_make_stick::Own::Progress), so what counts as written is the stick writer's"

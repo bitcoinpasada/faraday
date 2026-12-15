@@ -232,8 +232,42 @@ pub(crate) fn asked(ask: SampleAsk, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 Effects::none().out(Out::Codex32(set))
             }
         }
+        // The sample wallets of several keys as files: Check a multisig setup's pick lists them.
+        SampleAsk::MultisigSetup => {
+            sample_setups()
+                .into_iter()
+                .fold(Effects::none(), |fx, (name, text)| {
+                    fx.change(
+                        PutInbox {
+                            name,
+                            bytes: Bytes::new(text.into_bytes()),
+                        },
+                        (),
+                        |(), _| Msg::Filed,
+                    )
+                })
+        }
         SampleAsk::ToolText(_) => Effects::none(),
     }
+}
+
+/// The files Use a sample puts in for Check a multisig setup: each sample wallet of several keys
+/// under its number. A file whose checksum fails is no row of the Setup card's pick, so `main`'s
+/// last sample, the first with its checksum changed, would not be seen.
+fn sample_setups() -> Vec<(Text, String)> {
+    use faraday_samples::types::SampleKind;
+    SAMPLES
+        .wallets
+        .iter()
+        .filter(|w| !matches!(w.kind, SampleKind::Single))
+        .enumerate()
+        .map(|(n, w)| {
+            (
+                Text::fill(EN.sample_setup_file, &[&Text::num(n as u64 + 1)]),
+                String::from(w.text),
+            )
+        })
+        .collect()
 }
 
 /// Costs a wallet read for each sample wallet, once a wallet is loaded. The unsigned spend of

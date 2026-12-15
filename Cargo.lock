@@ -1000,6 +1000,7 @@ name = "faraday-checks-area"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-bip",
  "faraday-forms",
  "faraday-kernel",
  "faraday-organisms",
@@ -2745,6 +2746,7 @@ dependencies = [
  "faraday-guide-sheet",
  "faraday-kernel",
  "faraday-keys-area",
+ "faraday-make-stick",
  "faraday-online",
  "faraday-organisms",
  "faraday-port",

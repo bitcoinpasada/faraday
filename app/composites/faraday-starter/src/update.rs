@@ -1,6 +1,8 @@
 use faraday_kernel::{
-    Carried, Ctx, Effects, Feature, FrameSheet, Message, Notice, Public, Route, View, route,
+    Carried, Ctx, Effects, End, Feature, FlowMsg, FrameSheet, Message, Notice, Public, Route,
+    StepFlow, Top, View, route,
 };
+use faraday_make_stick::{MakeStick, Making, Own, Step};
 
 use crate::state::built;
 use crate::{Msg, Out, Page, Press, Starter, State, Tool};
@@ -16,6 +18,8 @@ pub enum Refusal {
     Start(<faraday_starter_start::StarterStart as Feature>::Refusal),
     /// Blank templates' refusal.
     Templates(<faraday_print_templates::PrintTemplates as Feature>::Refusal),
+    /// The make flow's refusal.
+    Make(<MakeStick as Feature>::Refusal),
 }
 
 /// What a child that is built does; a child that is not built does nothing.
@@ -27,7 +31,7 @@ fn when<M: Message, O: Message>(built: bool, fx: impl FnOnce() -> Effects<M, O>)
 fn home_out(out: faraday_starter_home::Out) -> Route<Msg, Out> {
     use faraday_starter_home::Out as H;
     match out {
-        H::Make if built::MAKE => Route::Up(Out::Open(Page::Make(faraday_make_stick::Page::Make))),
+        H::Make if built::MAKE => Route::To(Msg::Begin(Making::Stick)),
         // Start this computer from the stick and its restarts are the start feature's: its page
         // and its sheet, once it is built.
         H::Start | H::SecureBootBack if built::START => Route::Up(Out::Open(Page::Start)),
@@ -81,6 +85,18 @@ fn templates_out(out: faraday_print_templates::Out) -> Route<Msg, Out> {
     }
 }
 
+/// What the make flow tells the area: its page, its end, the Start page from Done, and the end of
+/// the Starter once a write ends that the window's close waited for.
+fn make_out(out: faraday_make_stick::Out) -> Route<Msg, Out> {
+    use faraday_make_stick::Out as M;
+    match out {
+        M::Open(page) => Route::Up(Out::Open(Page::Make(page))),
+        M::Leave(ending) => Route::Up(Out::Leave(ending)),
+        M::Start => Route::Up(Out::Open(Page::Start)),
+        M::Quit => Route::Up(Out::Top(Top::End(End::Quit))),
+    }
+}
+
 fn guide_out(out: faraday_starter_guide::Out) -> Route<Msg, Out> {
     match out {}
 }
@@ -101,11 +117,14 @@ impl Feature for Starter {
     type Refusal = Refusal;
 
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        let (state, home, install) = State::start(carried, cx);
+        let started = State::start(carried, cx);
         (
-            state,
-            home.lift(Msg::Home, home_out)
-                .and(install.lift(Msg::Install, install_out)),
+            started.state,
+            started
+                .home
+                .lift(Msg::Home, home_out)
+                .and(started.install.lift(Msg::Install, install_out))
+                .and(started.make.lift(Msg::Make, make_out)),
         )
     }
 
@@ -131,7 +150,29 @@ impl Feature for Starter {
             // Not built yet: told nothing (`state::built`).
             Msg::Start(m) => route::<faraday_starter_start::StarterStart>(&mut state.start, m, cx)
                 .lift(Msg::Start, start_out),
-            Msg::Make(_) | Msg::Transfer(_) => Effects::none(),
+            Msg::Make(m) => route::<MakeStick>(&mut state.make, m, cx).lift(Msg::Make, make_out),
+            Msg::Transfer(_) => Effects::none(),
+            // A write under way is shown, not begun again.
+            Msg::Begin(making) => {
+                let begun = if state.make.inner().running() {
+                    Effects::none()
+                } else {
+                    Self::update(state, Msg::Make(FlowMsg::Own(Own::Begin(making))), cx)
+                };
+                begun.out(Out::Open(Page::Make(faraday_make_stick::Page::Make)))
+            }
+            // The frame's Back over the flow: a step back (refused while the write runs), and at
+            // Done the flow ends.
+            Msg::Back => {
+                let msg = if StepFlow::at(state.make.inner()) == Step::Done {
+                    FlowMsg::Cancel
+                } else {
+                    FlowMsg::Back
+                };
+                Self::update(state, Msg::Make(msg), cx)
+            }
+            Msg::Closing => Self::update(state, Msg::Make(FlowMsg::Own(Own::CloseAsked)), cx),
+            Msg::Press(Press::Begin(making)) => Self::update(state, Msg::Begin(making), cx),
             Msg::Show(page) => show(state, page, cx),
             Msg::Update => Self::update(state, Msg::Install(faraday_install::Msg::Install), cx)
                 .out(Out::Open(Page::Install(faraday_install::Page::Install))),
@@ -200,6 +241,10 @@ impl Feature for Starter {
                 <faraday_scan::Scan as Feature>::notice(&mut state.scan, notice, cx)
                     .lift(Msg::Scan, scan_out),
             )
+            .and(
+                <MakeStick as Feature>::notice(&mut state.make, notice, cx)
+                    .lift(Msg::Make, make_out),
+            )
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
@@ -215,6 +260,17 @@ impl Feature for Starter {
             Msg::Templates(m) => {
                 faraday_print_templates::PrintTemplates::refuses(&state.templates, m, view)
                     .map(Refusal::Templates)
+            }
+            Msg::Make(m) => {
+                <MakeStick as Feature>::refuses(&state.make, m, view).map(Refusal::Make)
+            }
+            // The Pi card's button waits for its image.
+            Msg::Press(Press::Begin(Making::PiCard))
+                if !state.make.inner().card(Making::PiCard).ready =>
+            {
+                Some(Refusal::Make(faraday_kernel::FlowRefusal::Own(
+                    faraday_make_stick::Refusal::NoImage(Making::PiCard),
+                )))
             }
             _ => None,
         }

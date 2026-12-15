@@ -30,6 +30,22 @@ pub enum Msg {
     Show(Page),
     /// Update the installed Faraday, from Home's card: the install runs and its page shows.
     Update,
+    /// Begin making a stick or a Pi card and show its flow; a write under way is shown instead.
+    Begin(faraday_make_stick::Making),
+    /// The frame's Back over the make flow: a step back, or the end of the flow at its Done.
+    Back,
+    /// The window was asked to close.
+    Closing,
+}
+
+impl Msg {
+    /// How far the write has gone, from the system's stream (`SystemFact::WriteProgress`).
+    #[must_use]
+    pub fn write_progress(stage: faraday_port::system::WriteStage, done: u64, total: u64) -> Msg {
+        Msg::Make(faraday_kernel::FlowMsg::Own(
+            faraday_make_stick::Own::Progress(stage, done, total),
+        ))
+    }
 }
 
 impl From<Press> for Msg {
@@ -94,6 +110,8 @@ pub enum Press {
     Scan(faraday_scan::Press),
     /// A card's button on the Tools destination.
     Tool(Tool),
+    /// A card's button on the Make destination: a stick or a Pi card is begun.
+    Begin(faraday_make_stick::Making),
     /// The top app bar's back arrow: the product's frame takes it, as it takes the Back key.
     Back,
     /// A destination of the navigation rail or bar: its page is shown.

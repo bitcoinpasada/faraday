@@ -269,7 +269,7 @@ pub enum online::Page { Device(device::Page), Transfer, Vaults(vaults::Page), Se
 
 // The Starter's composite.
 pub enum starter::Page {
-    Home, Make(make_stick::Page), Start, Tools, Templates(templates::Page), Guide,
+    Home, MakeCards, Make(make_stick::Page), Start, Tools, Templates(templates::Page), Guide,
     Install(install::Page), Appearance, About, Transfer,
     Demo,                             // the lock scope's own page, shown by its own Nav
 }
@@ -279,9 +279,8 @@ A page value names a feature and which of its screens; a step flow's steps are t
 not pages. A feature with one screen has no `Page` of its own (09 §4.4); the variants of those
 named here (`make_stick::Page`, `templates::Page`, `install::Page`, `backup::Page`) are the
 porting's, from the feature's inventory file; each holds the variant of its first screen. The
-Starter's `Tools` is the Starter's own page (its
-tools list, inventory `features/starter-app.md`), held by its composite, with no feature of its
-own and its model the composite's own `Model` (`Body::Tools(Model<'s>)`); `About` is the appearance feature's second page. Sheets are the features' own state (inventory `features/sheets-parts.md`), but for the
+Starter's `Tools` and `MakeCards` (the Make destination's two cards, a Faraday stick and a Pi card) are the Starter's own pages (inventory `features/starter-app.md`), held by its composite, with no feature of their
+own and their model the composite's own `Model` (`Body::Tools(Model<'s>)`, `Body::Cards`); `Make` is the make-stick flow's task page, begun from a card or from Home; `About` is the appearance feature's second page. Sheets are the features' own state (inventory `features/sheets-parts.md`), but for the
 frame sheets in §4.4. The Starter names only `Page::Demo`: which Demo page shows is the online
 app's `Nav`, so no Starter crate names `online::Page`.
 
@@ -556,6 +555,7 @@ Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::
   own Downloads, saving, the print folder, opening a saved PDF), the Starter's operating-system
   adapter (`SystemAsk`, `SystemFact`, `settings.txt`, the colour scheme at start), the capture and
   scanning adapters as Faraday Demo.
+- **Built:** make-stick is hosted: its state is the composite's, Home's Make a Faraday stick and Make's cards send `Msg::Begin` (a write under way is shown, not begun again), Back (the key and the bar's arrow) is the flow's `FlowMsg::Back` over its page (refused while a write runs; at Done the flow ends), `SystemFact::WriteProgress` reaches it through `Root::fact` whichever page is shown, `Out::Start` opens the Start page, and a window close asked during a write is held (the Writing step says so) and ends the Starter when the write ends. Not built: the stick writer (the adapter's).
 - **Built:** Faraday Demo's `Start` (P17) is sent by the window adapter as the first event its `poll` returns, once: the display, the Demo's abilities, `Medium::Desktop`, and no carry, settings or scheme.
 - **Carries alone:** `Ask::System` and `SystemFact`, `Ask::Settings`, the templates' printing, the
   lock scope beside its composite.

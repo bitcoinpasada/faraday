@@ -27,7 +27,7 @@ pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
 pub use pick::Making;
 pub use state::{Boot, MakeStick, State, Write};
-pub use update::{Answer, Refusal, Step};
+pub use update::{Answer, Card, Refusal, Step};
 
 /// Its screens (06 §4.2).
 #[derive(Public, Copy, PartialEq, Eq)]
