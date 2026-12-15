@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use faraday_desktop_adapter::Desktop;
-use faraday_os_adapter::System;
+use faraday_os_adapter::{Setup, System};
 use faraday_port::event::Scheme;
 use faraday_port::system::SystemAsk;
 use faraday_port::{Adapters, Ask, Effect, Event, Exit, Frame, Order, Text};
@@ -28,7 +28,20 @@ fn main() -> ExitCode {
         sticks,
         downloads,
     } = options::parse();
-    let adapters = match adapters(window, &sticks, downloads.as_deref()) {
+    // A developer's image that cannot be opened is a mistake in the command line (exit code 2, as
+    // before): said before a window opens that offers nothing.
+    if let Some(file) = product.image.as_ref()
+        && let Err(why) = std::fs::File::open(file.as_str())
+    {
+        eprintln!("faraday-starter: --image {}: {why}", file.as_str());
+        return ExitCode::from(2);
+    }
+    let adapters = match adapters(
+        window,
+        &sticks,
+        downloads.as_deref(),
+        product.image.as_ref(),
+    ) {
         Ok(adapters) => adapters,
         Err(why) => {
             eprintln!("faraday-starter: {why}");
@@ -69,6 +82,7 @@ fn adapters(
     window: WindowOptions,
     sticks: &str,
     downloads: Option<&str>,
+    image: Option<&Text>,
 ) -> Result<StarterAdapters, String> {
     let window = Window::open(window)
         // not shown: a line on the console of the desktop shell, no screen shows it
@@ -78,7 +92,13 @@ fn adapters(
     if let Some(file) = System::settings_file() {
         desktop = desktop.keep_settings_in(file);
     }
-    let system = System::new(window.waker());
+    let system = System::with(
+        window.waker(),
+        Setup {
+            downloads: downloads.map(Text::of),
+            image: image.cloned(),
+        },
+    );
     Ok(StarterAdapters {
         window,
         desktop,
