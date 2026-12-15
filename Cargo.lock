@@ -1916,12 +1916,14 @@ dependencies = [
  "faraday-files",
  "faraday-kernel",
  "faraday-organisms",
+ "faraday-paper",
  "faraday-payload",
  "faraday-port",
  "faraday-present",
  "faraday-sb",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text-field",
 ]
 
 [[package]]
