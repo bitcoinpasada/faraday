@@ -63,6 +63,14 @@ impl Feature for Seeds {
                 }
                 Effects::none()
             }
+            Msg::SweepLeft => {
+                state.sweep_mut().set_away(true);
+                Effects::none()
+            }
+            Msg::SweepBack => {
+                state.sweep_mut().set_away(false);
+                Effects::none()
+            }
             Msg::Paused => paused(state),
             Msg::Worked { ticket, step, fp } => worked(state, ticket, step, fp, cx),
             Msg::Added {
@@ -269,6 +277,21 @@ fn close(state: &mut State) {
 fn press(state: &mut State, p: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     // While the add is out the sheet holds: Cancel and the rest wait for the answer.
     if state.read().sheet().is_some_and(|s| s.add_out) {
+        return Effects::none();
+    }
+    // The Sweep sheet kept off the screen takes no press (A13); SweepOpen opens a new one.
+    if state.sweep().away()
+        && matches!(
+            p,
+            Press::SweepField
+                | Press::SweepKey(_)
+                | Press::SweepUse
+                | Press::SweepHold
+                | Press::SweepScan
+                | Press::SweepShowQr
+                | Press::SweepDone
+        )
+    {
         return Effects::none();
     }
     match p {
@@ -728,7 +751,7 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if state.read().sheet().is_some() {
         return typed_pass(state, key, pass::By::Hardware, cx);
     }
-    if state.sweep().sheet().is_some_and(SweepSheet::typing) {
+    if state.sweep().up().is_some_and(SweepSheet::typing) {
         return typed_wif(state, key, cx);
     }
     typed_shape(state, key);
@@ -1006,15 +1029,10 @@ pub(crate) fn descriptor(state: &State, cx: &Ctx<'_>) -> Result<Text, Lacks> {
         match cosigner_key(b) {
             Some(key) => {
                 // A key of the other network makes no wallet here.
-                if let Ok(k) = faraday_bip::policy::PolicyKey::parse(&key) {
-                    let kn = if k.network_kind() == faraday_bip::bitcoin::NetworkKind::Main {
-                        Network::Mainnet
-                    } else {
-                        Network::Testnet
-                    };
-                    if kn.is_mainnet() != net.is_mainnet() {
-                        return Err(Lacks::OtherNetwork(at, kn, net));
-                    }
+                if let Some(kn) = faraday_intake::wallet::key_network(&key, net)
+                    && kn.is_mainnet() != net.is_mainnet()
+                {
+                    return Err(Lacks::OtherNetwork(at, kn, net));
                 }
                 keys.push(key);
             }

@@ -46,3 +46,30 @@ pub enum DemoOver<'s> {
     /// The vault area's sheet.
     Vaults(faraday_vaults::SheetModel<'s>),
 }
+
+impl<'s> DemoBody<'s> {
+    /// The frame fills the session pane the session owner presents into the page that declares
+    /// one; Settings' page and Vaults' list declare it.
+    pub fn fill_session(
+        &mut self,
+        pane: faraday_organisms::session_pane::SessionPaneModel<'s, faraday_present::SessionPress>,
+    ) {
+        match self {
+            DemoBody::Online(b) => b.fill_session(pane),
+            DemoBody::Settings(m) => m.fill_session(pane),
+            DemoBody::Vaults(m) => m.fill_session(pane),
+        }
+    }
+
+    /// The frame fills the one search into the page that declares it.
+    pub fn fill_find(
+        &mut self,
+        find: &faraday_templates::menu_page::FindModel<'s, faraday_present::SearchPress>,
+    ) {
+        match self {
+            DemoBody::Online(b) => b.fill_find(find),
+            DemoBody::Settings(m) => m.fill_find(find),
+            DemoBody::Vaults(m) => m.fill_find(find),
+        }
+    }
+}

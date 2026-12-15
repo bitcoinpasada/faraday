@@ -2,7 +2,7 @@
 
 **Kind:** Spec
 **Status:** Built on `main` (F174, F182): the image, the device, the Starter, the Name field, Learn and the guide (§3 to §8), with a stick Windows leaves whole (§4, §5.1)
-**Open:** on next, the Starter and its Name field are not built (their crates hold `todo!()`), and nothing writes the tables `core/faraday-boot/src/table.rs` works out (§4.2); the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
+**Open:** on next, the Starter is not built (its crate holds `todo!()`), while Make a stick's flow and its Name field are, and nothing writes the tables `core/faraday-boot/src/table.rs` works out (§4.2); the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
 
 A Faraday stick or Pi card has partitions with the same names as any
 other stick or card, its own IDs, and nothing in Faraday that finds it
@@ -498,8 +498,8 @@ again, or until its data partition is named (§6). Nothing converts it.
 The person may give the data partition a name, or take it away:
 
 - **In the Starter**, when making a stick or card: an optional Name
-  field on Make a Faraday stick and Make a Pi card (`docs/STARTER.md`
-  §3.2, §3.3), empty by default. It is the Starter's first text field;
+  field on Make a Faraday stick's and Make a Pi card's Confirm step
+  (`docs/STARTER.md` §3.2, §3.3), empty by default. It is the Starter's first text field;
   it follows Material 3's text field (m3.material.io, Text fields) and
   `docs/TEXT-CURSOR.md`.
 - **On the device**, for the data partition of the boot medium and for

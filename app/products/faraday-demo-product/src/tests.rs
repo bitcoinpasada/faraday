@@ -33,6 +33,7 @@ mod files_in_faraday_rows;
 mod frame_rows;
 mod guide_step;
 mod home_actions;
+mod home_pi_menu;
 mod home_scan;
 mod host;
 mod hover;
@@ -42,6 +43,7 @@ mod medium_words;
 mod messages_samples;
 mod motion_setting;
 mod nav_badges;
+mod nav_flows;
 // Marked again so the layer lint reads it as test-only: it finds New key's Continue.
 #[cfg(test)]
 mod new_key_result;
@@ -54,6 +56,9 @@ mod stick_secrets;
 mod vault_aids;
 mod viewfinder;
 mod wallet_card;
+// Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
+#[cfg(test)]
+mod ways_in_paste;
 
 struct NoWake;
 
@@ -1024,11 +1029,11 @@ fn set_the_time_from_the_sign_sheet_comes_back_to_it() {
     );
 }
 
-/// Invariant: In Faraday Demo a GPG key's kept revocation, exported on its page in a vault, is offered on the Secret out sheet; Escape over the sheet is its Cancel and the key's page stays; leaving the key's page for another page by the navigation while the sheet is up (the mouse's Forward: the sheet covers the bar, the sidebar and Home) closes the sheet, nothing of the certificate is kept as an image, and the sheet does not come back with the page.
-/// Regression: The Demo had no close for the Secret out sheet when a page was left, so a revocation certificate stayed on its sheet over the next page; or the Demo dropped the vault owner's offer and the certificate never reached the sheet.
+/// Invariant: In Faraday Demo a GPG key's kept revocation, exported on its page in a vault, is offered on the Secret out sheet; Escape over the sheet is its Cancel and the key's page stays; leaving the key's page for another page by the navigation while the sheet is up (the mouse's Forward: the sheet covers the bar, the sidebar and Home) takes the sheet off the screen, nothing of the certificate is kept as an image, and the sheet is up again when the page is shown again (A13: kept until a lock).
+/// Regression: The Demo had no close for the Secret out sheet when a page was left, so a revocation certificate stayed on its sheet over the next page; or the Demo dropped the vault owner's offer and the certificate never reached the sheet; or leaving the page wiped the certificate on the sheet, so the person exported it again.
 /// Owner: app
 #[test]
-fn a_gpg_revocation_goes_to_the_secret_sheet_and_leaves_with_its_page() {
+fn a_gpg_revocation_goes_to_the_secret_sheet_and_is_kept_with_its_page() {
     use faraday_online::Page;
     use faraday_port::event::{Input, Key};
     let mut run = Run::with_a_vault(faraday_testkit::gpg_vault().unwrap_or_default());
@@ -1065,9 +1070,9 @@ fn a_gpg_revocation_goes_to_the_secret_sheet_and_leaves_with_its_page() {
     assert_eq!(run.page(), settings_page);
     assert!(!secret_sheet_up(&run), "the sheet left with its page");
     assert!(run.runtime.seen().kept.iter().all(|k| !k.secret));
-    // Back on the vault page: no sheet comes back with it.
+    // Back on the vault pages: the sheet is up again with them.
     run.input(Input::Back);
-    assert!(!secret_sheet_up(&run));
+    assert!(secret_sheet_up(&run), "the sheet is up again with its page");
 }
 
 /// Invariant: A sheet the Demo opens over a page stands in the window less the strip: every control it draws is wholly above the strip's top.

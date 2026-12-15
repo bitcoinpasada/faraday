@@ -1,4 +1,5 @@
-use faraday_kernel::Message;
+use faraday_kernel::{FrameSheet, Message};
+use faraday_port::system::Reason;
 use faraday_present::Pressed;
 
 /// The messages of the Starter product.
@@ -8,11 +9,29 @@ pub enum Msg {
     Starter(faraday_starter::Msg),
     /// A press on the Starter.
     Press(faraday_starter::Press),
+    /// The composite asks for one of its pages; Faraday Demo's prepares its sticks first, then
+    /// opens the lock scope (06 §2).
+    Open(faraday_starter::Page),
+    /// A frame sheet comes up, or with `None` the top one is put away (06 §4.4).
+    Front(Option<FrameSheet>),
+    /// A child turned the camera on or off (06 §6.2).
+    Camera(bool),
+    /// Back: the top sheet is put away, else the page behind is shown.
+    Back,
+    /// Forward: the page Back left is shown again.
+    Forward,
+    /// A child's task ended: the page it was begun from is shown (06 §4.3).
+    Leave,
+    /// Whether the Demo's sticks were prepared: on `Ok` the lock scope opens.
+    #[withheld]
+    Sticks(Result<(), Reason>),
+    /// The window's close: the Starter ends.
+    Close,
 }
 
 impl From<faraday_starter::Press> for Msg {
-    fn from(_press: faraday_starter::Press) -> Msg {
-        todo!()
+    fn from(press: faraday_starter::Press) -> Msg {
+        Msg::Press(press)
     }
 }
 

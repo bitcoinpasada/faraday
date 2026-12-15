@@ -236,8 +236,8 @@ pub enum FactsChanged { Sticks, Display, Cameras, Time, Downloads, System }
   goes before a lock only when the person discards it: Cancel or Discard on a flow, Back from its
   first step, Clear, Make again, Remove a key. Held by the runner (at `Notice::Left` it only hides;
   it calls `StepFlow::discard`, which has no default, at a cancel and a Back that leaves), by the
-  device-product journeys that leave a page and come back (`new_vault.rs`, `add_key_entry.rs`:
-  nothing drawn while away, kept on return) and by the leak flows (nothing live after a lock).
+  device-product journeys that leave a page and come back (`new_vault.rs`, `add_key_entry.rs`,
+  `kept_until_lock.rs`, `sweep_left.rs`: nothing drawn while away, kept on return) and by the leak flows (nothing live after a lock).
 
 ## 3. Messages and handles
 

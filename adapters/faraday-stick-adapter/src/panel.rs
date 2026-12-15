@@ -13,7 +13,7 @@
 
 use std::fs::File;
 use std::os::unix::fs::FileExt;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::Mutex;
 
 use faraday_crypto::{Zeroize, Zeroizing};
 
@@ -26,11 +26,7 @@ use crate::orient::Turn;
 /// millisecond of writing on a 1080p panel.
 pub const CHUNK_ROWS: usize = 64;
 
-/// Takes the lock; a thread that panicked holding it does not make the
-/// panel unusable for the others.
-pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
-}
+pub use faraday_storage::sync::lock;
 
 /// Where a panel's bytes go: the framebuffer device, or, in a test, a
 /// buffer in memory.

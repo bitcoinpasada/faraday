@@ -135,9 +135,7 @@ impl Stick {
     pub fn open(o: StickOptions, waker: Arc<dyn Waker>) -> Result<Self, Failure> {
         let fb_path = PathBuf::from(o.fb.as_str());
         let off_device = !fb_path.starts_with("/dev");
-        let depth = (o.depth != 0)
-            .then(|| Depth::from_bits(u32::from(o.depth)))
-            .flatten();
+        let depth = o.depth.and_then(|bits| Depth::from_bits(u32::from(bits)));
         let probed = machine::probe(&fb_path, off_device)?;
         let screen = machine::geometry(o.size, depth, probed)?;
         let cmdline = std::fs::read_to_string(machine::CMDLINE).unwrap_or_default();
@@ -163,12 +161,8 @@ impl Stick {
             // The EDID gives the size of the whole screen, never of a window in it.
             .filter(|_| inset.is_none());
         let fb_size = (geometry.width, geometry.height);
-        let dpi = machine::dpi((o.dpi != 0).then_some(o.dpi), &cmdline, edid_size, fb_size);
-        let mount = match o.mount.as_str() {
-            "90" => Some(Turn::R90),
-            "270" => Some(Turn::R270),
-            _ => None,
-        };
+        let dpi = machine::dpi(o.dpi, &cmdline, edid_size, fb_size);
+        let mount = o.mount.map(Turn::from);
         let setup = if let Some(native) = o.native {
             orient::Setup::stated(native == Orientation::Portrait, mount)
         } else if off_device {
@@ -240,11 +234,7 @@ impl Stick {
         let panel = Arc::new(Mutex::new(panel));
         let mut presenter = Presenter::default();
         presenter.write_on_thread(&panel, vblank);
-        let pointer_speed = f32::from(if o.pointer_speed == 0 {
-            10
-        } else {
-            o.pointer_speed
-        }) / 10.0;
+        let pointer_speed = f32::from(o.pointer_speed.unwrap_or(10)) / 10.0;
         let cursor =
             pointing.then(|| Arc::new(Mutex::new(Cursor::new(frame.0, frame.1, pointer_speed))));
         let touch_panel = evdev::TouchPanel {
@@ -1149,11 +1139,11 @@ mod tests {
         let mut options = StickOptions {
             fb: Text::of(path.to_str().unwrap_or_default()),
             size: Some((480, 640)),
-            depth: 16,
-            dpi: 160,
+            depth: Some(16),
+            dpi: Some(160),
             native: None,
-            mount: Text::of(""),
-            pointer_speed: 0,
+            mount: None,
+            pointer_speed: None,
             touch_grid: None,
             touch_name: None,
             calibration: crate::Calibration::default(),

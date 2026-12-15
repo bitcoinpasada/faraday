@@ -6,10 +6,13 @@
 //! `Start::carried`) and the memory read (`Memory`). `Host` and `Print` are the desktops' and
 //! answer `Unsupported`.
 
+pub mod atomic;
 mod disk;
 mod keep;
 mod memory;
 mod serve;
+pub mod sync;
+pub mod sysfs;
 mod worker;
 
 use std::collections::VecDeque;

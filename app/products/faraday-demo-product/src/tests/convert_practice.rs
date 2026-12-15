@@ -82,7 +82,10 @@ fn practice_converts_the_sample_aezeed_and_dims_a_set() {
     run.touch_where(&convert(|c| *c == C::Ways(set())));
     settle(&mut run);
     assert!(
-        !run.draws_where(&convert(|c| matches!(c, C::Share(_)))),
+        !run.draws_where(&convert(|c| matches!(
+            c,
+            C::Ways(faraday_ways_in::Press::Field(_))
+        ))),
         "the set's card stays shut in Practice"
     );
     run.touch_where(&convert(|c| *c == C::Ways(faraday_ways_in::Press::Aezeed)));
@@ -102,4 +105,56 @@ fn practice_converts_the_sample_aezeed_and_dims_a_set() {
     settle(&mut run);
     let drawn = texts(&run);
     assert!(drawn.contains(AEZEED_SEED), "the sample's seed: {drawn}");
+}
+
+/// LND's published aezeed, as a person would copy it: capitals, a line break and double spaces.
+const AEZEED_COPIED: &str = "Above judge emerge veteran reform crunch system all snap please\n shoulder vault  hurt city quarter cover enlist swear success suggest drink wagon enrich body\n";
+
+/// Invariant: In Faraday Demo, Ctrl+V in the aezeed's box puts the clipboard's words in as lower case words with single spaces, the count typed says 24, a text with a digit in it is not taken, and Enter reads what was pasted.
+/// Regression: The aezeed's box took no paste, so its 24 words could only be typed a letter at a time, or a copy with capitals and a line break went into the box as it was.
+/// Owner: app
+#[test]
+fn the_aezeed_is_pasted_in_as_typed() {
+    let mut run = wide_recording();
+    settle(&mut run);
+    at_other_forms(&mut run);
+    run.touch_where(&convert(|c| *c == C::Ways(faraday_ways_in::Press::Aezeed)));
+    settle(&mut run);
+    run.touch_where(&convert(|c| {
+        *c == C::Ways(faraday_ways_in::Press::Field(
+            faraday_text_field::Press::Field,
+        ))
+    }));
+    run.fixtures.clipboard("above 4bandon");
+    run.input(Input::Key(Key::Paste));
+    settle(&mut run);
+    assert!(
+        !texts(&run).contains("4bandon") && texts(&run).contains("0 are typed"),
+        "a text with a digit is not taken: {}",
+        texts(&run)
+    );
+    run.fixtures.clipboard(AEZEED_COPIED);
+    run.input(Input::Key(Key::Paste));
+    settle(&mut run);
+    let drawn = texts(&run);
+    assert!(
+        drawn.contains("24 are typed") && drawn.contains("enrich body"),
+        "the words as typed: {drawn}"
+    );
+    run.input(Input::Key(Key::Enter));
+    settle(&mut run);
+    run.touch_where(&convert(|c| *c == C::To(Target::SeedHex.place())));
+    settle(&mut run);
+    run.touch_where(&convert(|c| *c == C::Show));
+    settle(&mut run);
+    run.touch_if_drawn(&|p| {
+        use faraday_present::Pressed as _;
+        p.kind() == "faraday-devices.Understood"
+    });
+    settle(&mut run);
+    assert!(
+        texts(&run).contains(AEZEED_SEED),
+        "Enter read the words pasted: {}",
+        texts(&run)
+    );
 }

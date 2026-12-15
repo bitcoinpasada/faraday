@@ -388,7 +388,7 @@ impl Present for Seeds {
         let sheet = if let Some(s) = state.read().sheet() {
             Some(read(s, state, view, show))
         } else {
-            state.sweep().sheet().map(|s| sweep(s, state, view, show))
+            state.sweep().up().map(|s| sweep(s, state, view, show))
         };
         Model { sheet }
     }

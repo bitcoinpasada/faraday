@@ -30,6 +30,15 @@ impl Feature for App {
         let shown = state.frame().nav().shown();
         let mut effects = step(state, msg, cx);
         if state.frame().nav().shown() != shown {
+            // The Secret out sheet goes with the page it was up over, its secret kept, and is up
+            // again when that page is (A13).
+            if let Some(msg) = state.secrets_page_changed(shown) {
+                effects = effects.then(Msg::Device(msg));
+            }
+            // So does the Sweep sheet, with what was typed or read.
+            if let Some(msg) = state.sweep_page_changed(shown) {
+                effects = effects.then(Msg::Device(msg));
+            }
             state.put_keyboard_away();
             state.forget_after_visit();
             // Settings left for another page than the one that asked for Set the time: the sign
@@ -59,6 +68,9 @@ impl Feature for App {
         match msg {
             Msg::Device(m) => <faraday_device::Device as Feature>::refuses(state.device(), m, view)
                 .map(Refusal::Device),
+            Msg::Press(press) if leaves(state, press) => {
+                Some(Refusal::Device(faraday_device::Refusal::Stays))
+            }
             Msg::Press(press) => match Msg::of_press(press.clone()) {
                 Msg::Press(_) => None,
                 other => Self::refuses(state, &other, view),
@@ -66,6 +78,48 @@ impl Feature for App {
             _ => None,
         }
     }
+}
+
+/// Whether a press of the frame would lead away from a step that must not be left (a key being
+/// made): another page, Back with no sheet to put away first, or Forward. The ⋮, the rail, the
+/// sidebar, the bar's destinations, Escape and the hardware Back all reach the app as these.
+fn leaves(state: &DeviceApp, press: &AppPress) -> bool {
+    let Page::Device(page) = state.frame().nav().shown() else {
+        return false;
+    };
+    if !state.device().must_stay(page) {
+        return false;
+    }
+    match press {
+        AppPress::Open(to) => *to != Page::Device(page),
+        AppPress::Back => state.frame().sheets().is_empty(),
+        AppPress::Forward | AppPress::More => true,
+        _ => false,
+    }
+}
+
+/// Where a press on a destination goes (WORKSPACE §16): the flow last left while its tab holds
+/// one in progress and the flow is not on screen, else the tab's own page.
+fn tab_press(state: &DeviceApp, to: Page, view: &View<'_>) -> Page {
+    use faraday_device::{Page as D, Tab};
+    let Page::Device(dest) = to else {
+        return to;
+    };
+    let tab = if dest == D::WALLETS {
+        Tab::Wallets
+    } else if dest == D::TOOLS {
+        Tab::Tools
+    } else {
+        return to;
+    };
+    let shown = match state.frame().nav().shown() {
+        Page::Device(page) => page,
+        _ => D::Home,
+    };
+    state
+        .device()
+        .flow_of(tab, shown, view)
+        .map_or(to, Page::Device)
 }
 
 /// The device composite is told the page shown, so a stick that arrives over the backup flow
@@ -113,6 +167,9 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         Msg::Open(page) => {
             take_out(state.parts().1, FrameSheet::Menu);
             let left = state.parts().1.nav_mut().open(page);
+            if let Some(Page::Device(left)) = left {
+                state.parts().0.left_flow(left);
+            }
             let fx = left_settings(left, state);
             match page {
                 // The vault owner opens its codes screen itself, behind the device check.
@@ -122,6 +179,9 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         }
         Msg::Leave => {
             let left = state.parts().1.nav_mut().leave();
+            if let Some(Page::Device(left)) = left {
+                state.parts().0.ended_flow(left);
+            }
             left_settings(left, state)
         }
         Msg::Camera(on) => {
@@ -194,6 +254,13 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         Msg::Press(AppPress::More) => {
             cover(state.parts().1, Some(FrameSheet::Menu));
             hide_under(Some(FrameSheet::Menu))
+        }
+        // A press on a destination goes to the tab's flow in progress while it has one (the
+        // tab's press cycle, WORKSPACE §16).
+        Msg::Press(AppPress::Open(page)) => {
+            take_out(state.parts().1, FrameSheet::Menu);
+            let to = tab_press(state, page, &cx.view);
+            step(state, Msg::Open(to), cx)
         }
         // Any other press puts the menu away first, then does what it says (S17).
         Msg::Press(press) => {
@@ -308,6 +375,9 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
             let discard = matches!(state.frame().nav().shown(), Page::Device(p) if p.is_new_key())
                 && state.device().keys().codex_shares().open();
             let left = state.parts().1.nav_mut().back();
+            if let Some(Page::Device(left)) = left {
+                state.parts().0.left_flow(left);
+            }
             let fx = left_settings(left, state);
             if discard {
                 fx.then(Msg::Device(faraday_device::Msg::sheet_discard()))
@@ -322,27 +392,10 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
 /// not, the owner is told (A13), so what its screen held goes and the frame and the owner stay
 /// in step (06 §4.4). The device composite's pages hold nothing a feature's screen needs yet.
 fn left_settings(left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
-    let fx = left_page(left, state);
     // Any page left for another (a device page, or a vault page whose GPG key offered its
-    // revocation): the Secret out sheet it offered goes with it, secret and all.
-    let fx = match left {
-        Some(page) if page != state.frame().nav().shown() => {
-            fx.then(Msg::Device(faraday_device::Msg::secrets_left()))
-        }
-        _ => fx,
-    };
-    sweep_left(fx, left, state)
-}
-
-/// Any page left for another while the Sweep sheet is up: a carded key's Sweep way opens it over
-/// whatever page is shown, so the sheet goes with that page, key and all (03 A13).
-fn sweep_left(fx: Effects<Msg, Top>, left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
-    match left {
-        Some(page) if page != state.frame().nav().shown() && state.device().sweep_open() => {
-            fx.then(Msg::Device(faraday_device::Msg::sweep_close()))
-        }
-        _ => fx,
-    }
+    // revocation) puts the Secret out sheet it offered, and the Sweep sheet up over it, off the
+    // screen: `App::update` does it, as the page shown changes.
+    left_page(left, state)
 }
 
 fn left_page(left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
@@ -565,11 +618,11 @@ mod tests {
         assert!(state.device().secrets_open());
     }
 
-    /// Invariant: Back over the open Secret out sheet closes it and wipes the secret, and the page under it stays; the next Back leaves the page. Leaving the page for another by the app's navigation also closes the sheet and holds nothing of the secret.
-    /// Regression: The product sent the composite nothing when a page was left and Back went past the sheet, so the sheet and the seed in it stayed drawn over the next page until a lock.
+    /// Invariant: Back over the open Secret out sheet closes it and wipes the secret (the person's discard), and the page under it stays; the next Back leaves the page. Leaving the page for another by the app's navigation takes the sheet off the screen and keeps its secret: the sheet is up again when the page is shown again, and a lock wipes it.
+    /// Regression: The sheet and its seed stayed drawn over the next page; or leaving the page wiped the secret, so the person coming back had to make it again (A13).
     /// Owner: app
     #[test]
-    fn back_and_leaving_the_page_close_the_secret_sheet() {
+    fn back_closes_the_secret_sheet_and_leaving_the_page_keeps_it() {
         let view = TestView::device();
         let mut state = started(&view);
         offered(&mut state, &view);
@@ -586,6 +639,15 @@ mod tests {
             &view,
         );
         assert!(!state.device().secrets_open());
+        assert!(faraday_kernel::AtLock::holds(state.device()).typed);
+        send(&mut state, Msg::Open(page), &view);
+        assert!(state.device().secrets_open(), "up again on its page");
+        send(
+            &mut state,
+            Msg::Open(Page::Device(faraday_device::Page::Home)),
+            &view,
+        );
+        faraday_kernel::AtLock::at_lock(&mut state);
         assert!(!faraday_kernel::AtLock::holds(state.device()).typed);
     }
 

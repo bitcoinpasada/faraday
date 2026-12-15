@@ -81,8 +81,15 @@ pub(crate) enum Read {
 
 impl Restore {
     /// Files' Load the wallet: the flow begins again, and the file's bytes are asked for.
-    pub(crate) fn file(&mut self, id: FileId) -> FlowFx<Restore> {
+    pub(crate) fn file(&mut self, id: FileId, cx: &Ctx<'_>) -> FlowFx<Restore> {
         self.begin_again();
+        self.file_name = cx
+            .view
+            .session
+            .inbox()
+            .iter()
+            .find(|f| f.id == id)
+            .map(|f| f.name.clone());
         let ticket = self.reading.begin();
         FlowFx::<Restore>::none().change(ReadFile(id), ticket, |ticket, done| {
             FlowMsg::Own(Own::FileRead {
@@ -110,8 +117,9 @@ impl Restore {
         if !self.reading.take(ticket) {
             return FlowFx::<Restore>::none();
         }
+        let name = self.file_name.take();
         match got.as_ref().map(|b| core::str::from_utf8(b.expose())) {
-            Some(Ok(text)) => self.scanned(text, cx),
+            Some(Ok(text)) => self.read_text(text, name, cx),
             _ => FlowFx::<Restore>::none().note(NotRead::NotAWallet(None)),
         }
     }
