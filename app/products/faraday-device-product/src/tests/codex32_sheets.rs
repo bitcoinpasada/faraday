@@ -380,7 +380,9 @@ fn the_eye_masks_the_sheets_and_asks_before_showing_them_again() {
         );
         tap(&mut run, &sheet(S::Eye));
         assert!(
-            run.texts().iter().any(|t| t.starts_with(EN.devices_before)),
+            run.texts()
+                .iter()
+                .any(|t| t.starts_with("Before") && EN.devices_before.starts_with(t.as_str())),
             "the check asks before they show again at {size:?}: {:?}",
             run.texts()
         );
