@@ -97,6 +97,22 @@ impl MakeWallet {
         }
     }
 
+    /// Whether opening another slot as `opening` asks first, and if so asks: the making on the
+    /// card stands on another slot and holds rolls, words or a passphrase not locked in
+    /// (`main`'s `keygen_reopen_asks`). Discard then drops it and opens the slot.
+    pub(crate) fn asks_over_making(&mut self, opening: Opening) -> bool {
+        let asks = self.card.as_ref().is_some_and(|c| {
+            !c.adding
+                && c.slot != opening.slot()
+                && !c.making.locked()
+                && c.making.entered_any()
+        });
+        if asks {
+            self.asked = Some(opening);
+        }
+        asks
+    }
+
     /// A key made here for slot `slot`, opened on the Keys card. One already open is put away.
     pub(crate) fn open_card(&mut self, slot: u8) {
         if let Some(old) = self.card.as_mut() {
@@ -503,5 +519,32 @@ impl MakeWallet {
     /// Scan its xpub: asks for a scan of a key.
     pub(crate) fn scan() -> FlowFx<MakeWallet> {
         FlowFx::<MakeWallet>::none().out(Out::Scan(ScanFor::Key))
+    }
+}
+
+/// Another slot opened over a making that holds rolls or words, waiting on the question: what
+/// Discard opens.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Opening {
+    /// New words or New key on slot `n`: its making.
+    Card(u8),
+    /// Change on slot `n`: its pick.
+    Pick(u8),
+}
+
+impl Opening {
+    /// The slot it opens.
+    pub(crate) fn slot(self) -> u8 {
+        match self {
+            Opening::Card(k) | Opening::Pick(k) => k,
+        }
+    }
+
+    /// The press that opens it.
+    pub(crate) fn press(self) -> crate::msg::Press {
+        match self {
+            Opening::Card(k) => crate::msg::Press::KeyOnCard(k),
+            Opening::Pick(k) => crate::msg::Press::SlotPick(k),
+        }
     }
 }

@@ -61,6 +61,7 @@ mod core_wallet;
 mod create_card;
 mod create_choices;
 mod create_codex32;
+mod create_slot_ask;
 mod create_vault_first;
 // Marked again so the layer lint reads it as test-only: it presses the dice strip's info button.
 #[cfg(test)]
@@ -197,6 +198,7 @@ mod sweep_left;
 mod take_away;
 mod vault_add_answer;
 mod vault_file_offers;
+mod vault_head;
 mod vault_memory;
 mod vault_older;
 mod vault_rekey;

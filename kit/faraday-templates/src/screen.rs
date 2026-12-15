@@ -26,9 +26,9 @@ use faraday_organisms::nav::{
 use faraday_organisms::snackbar::{self, OnShow, SnackbarModel, Tone};
 use faraday_organisms::tooltip::{self, TipModel};
 use faraday_tokens::dims::{
-    APP_BAR_H, GAP_SMALL, GUIDE_STRIP_H, KEYBOARD_BUTTON, KEYBOARD_BUTTON_GLYPH,
+    APP_BAR_H, GAP, GAP_SMALL, GUIDE_STRIP_H, KEYBOARD_BUTTON, KEYBOARD_BUTTON_GLYPH,
     KEYBOARD_BUTTON_TIP, KEYBOARD_BUTTON_Y, MARGIN_COMPACT, MENU_GAP, NAV_BAR_H, RAIL_W,
-    REFUSED_BAND_PAD, SEARCH_BAR_H, SEARCH_FIELD_MAX,
+    REFUSED_BAND_PAD, SEARCH_BAR_H, SEARCH_FIELD_MAX, TOUCH,
 };
 use faraday_tokens::palette::{Role, on_selected, selected_or};
 use faraday_tokens::type_roles::TITLE_L;
@@ -751,15 +751,38 @@ pub fn draw<'s, R: Pressed, O>(
         ui.oy = oy + strip;
         nav::draw_close(bar, ui, area_w, true);
     }
-    // A sheet with a field of its own: the keyboard button stays within reach, over it.
+    // The field of the top layer typing goes to, the one the focus ring is on before the one
+    // drawn focused: none over a sheet with no field of its own.
+    let route = ui.typing_field();
+    // A sheet with a field of its own: the keyboard button stays within reach, over it. Where
+    // the product places none, the wide bar's own button, under the scrim, is drawn again in the
+    // top row left of the window's close (`main`'s `wide_keyboard_button`), so a window with no
+    // physical keyboard can bring the keys up for the dialog's field (K20).
     if let Some(b) = &frame.keyboard_button {
         ui.ox = ox;
         keyboard_button(b, ui);
+    } else if !held
+        && ui.layer > first
+        && route.is_some()
+        && let Some(tool) = keyboard_tool(frame.keyboard.as_ref(), 0, ui)
+    {
+        ui.ox = ox + side_w;
+        ui.oy = oy + strip;
+        let end = if bar.close.is_some() {
+            area_w - TOUCH - GAP
+        } else {
+            area_w
+        };
+        let b = KeyboardButton {
+            shown: tool.lit,
+            press: tool.press,
+            tip: tool.tip,
+            right: end - GAP_SMALL,
+        };
+        keyboard_button(&b, ui);
     }
     // The keyboard over everything the page and its sheets drew, at the foot of the page's area:
-    // the keys of the field of the top layer typing goes to, the one the focus ring is on before
-    // the one drawn focused, so none over a sheet with no field of its own (04 §12.6.7).
-    let route = ui.typing_field();
+    // the keys of that field, so none over a sheet with no field of its own (04 §12.6.7).
     if let (Some(k), Some(kind)) = (osk, kb_kind)
         && (k.always || route.is_some())
     {

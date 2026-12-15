@@ -606,3 +606,8 @@ held = "compiler: the machine rows are `RowModel`s built by `faraday_present::va
 [[fix]]
 commit = "16506fb24"
 held = "compiler: faraday-public-files' sheets.rs `Built::sheet` returns a silent payments wallet's sheet (its key, account and address) before any key line, and walks the key lines as `slots.iter().zip(policy.keys())`, so no index past the policy's keys can be written"
+
+# Wrapped rows at the foot of a vault item's page lost a full touch target.
+[[fix]]
+commit = "a3b064b37"
+held = "compiler: buttons that wrap onto rows as wide as their labels are drawn only by `faraday_molecules::buttons::draw_wrapped` (`Block::Wrapped`, an open vault's head), whose rows stand a pitch of max(button height + GAP, TOUCH) apart, so no page sets a wrapped row's spacing of its own; a row that does not fit otherwise stacks full width through `draw_items`"
