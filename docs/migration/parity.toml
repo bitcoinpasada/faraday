@@ -603,6 +603,11 @@ held = "compiler: the machine rows are `RowModel`s built by `faraday_present::va
 commit = "16506fb24"
 held = "compiler: faraday-public-files' sheets.rs `Built::sheet` returns a silent payments wallet's sheet (its key, account and address) before any key line, and walks the key lines as `slots.iter().zip(policy.keys())`, so no index past the policy's keys can be written"
 
+# A GPG or Secure Boot key made in a flow could be saved from other screens as a plain entry; leaving a key flow at Make left its form open on Vault contents.
+[[fix]]
+commit = "2a279ad6c"
+held = "gone: the Name, Email and Owner fields are the backup flow's own (faraday-backup-flow's `Entry` on its Make card), no vault form makes a GPG or Secure Boot entry, and a key made new reaches a vault only as a `MadeKey` in the flow's `vaults::PutEvery`"
+
 # A PSBT of about 3200 inputs took seconds to inspect and Collect, and the first frame after a Collect stopped.
 [[fix]]
 commit = "08bffb5cc"
@@ -648,17 +653,77 @@ held = "gone: Restore names a wallet rebuilt from its sheets by the sheets' own 
 commit = "fde37a810"
 held = "gone: a wording fix of one string; next's spend_backup_lock_faraday (core/faraday-strings src/en/spend_backup.rs) came over with main's fixed words, and a test does not assert words (07 §3.2)"
 
-# The mouse forward button did nothing after Back; Back from Mode cleared the chosen disk; Back from Confirm could be reopened by Forward.
-[[fix]]
-commit = "ce10d1c41"
-held = "gone: next's Back over the make flow is the flow's own step back (FlowMsg::Back, app/composites/faraday-starter/src/update.rs), which keeps what the person chose, and the disk is chosen by its row and re-checked against the disks listed at the Write press (MakeStick::order, tested by a_disk_changed_after_confirm_is_not_written), so a Confirm reopened by Forward holds no confirmation of its own to be stale"
-
-# Keep data showed the image size as written while only the boot partition reached the stick.
-[[fix]]
-commit = "0bd375106"
-held = "gone: the flow works out no total: it shows the stage, the bytes done and the total the adapter's WriteProgress gives (faraday_make_stick::Own::Progress), so what counts as written is the stick writer's"
-
 # A seed's Krux code checked while kept on a stick alone read Checked after the backup was opened again and the code put on Paper with a camera attached.
 [[fix]]
 commit = "2c1b52674"
 held = "gone: next keeps the backup's marks in the session, never in a record read back, and past the lock Paper takes nothing (faraday-backup board `takes` and `movable`), so a code is put on Paper only before the lock, where Back up's set_answers makes a code moved onto Paper with a camera listed to check again (tests/kef_paper.rs, main 8e4ad5d5a)"
+
+# A word grid showed a caret in every empty cell after the one being typed into.
+[[fix]]
+commit = "1761268bd"
+held = "gone: next's word grid is built from the words typed (one `WordCell` each) and the word being typed, the only cell given a caret (faraday-present words.rs); every box after them is drawn empty by the words molecule from its count, which has no caret to show"
+
+# After the idle warning or a stopped lock, a set action's typing stayed drawn when it should not, and a shut codex32 string was typed blind or failed to show its typed text again.
+[[fix]]
+commit = "0376eaab4"
+held = "gone: next has no `shut` flag; a codex32 string made here is drawn only through the reveal part, masked until the device check answers its own Show and masked again by a hide (faraday-backup codex32/card.rs), and the typed string's field is drawn as a secret; held by faraday-backup's test a_string_shows_only_while_it_is_the_one_at_hand"
+
+# One press of the Codex32QR chip on a shut codex32 string did not open its QR; the String chip then did not show the text.
+[[fix]]
+commit = "2cb7a68a4"
+held = "gone: the String and Codex32QR chips are drawn only for a string the device check has opened (faraday-backup codex32/card.rs), so no press meets a shut string; held by faraday-backup's test a_codex32qr_to_copy_is_drawn_only_after_the_device_check"
+
+# Convert's steppers were under the touch floor on the stick; the fourth step's title was cut.
+[[fix]]
+commit = "f1b50e27d"
+held = "gone: Convert's steppers are the stepper molecule's buttons, and faraday-atoms hits.rs grows every press target to the touch floor, sharing any overlap with the targets before it; the flow container draws the step titles"
+
+# On Create a vault, after Generate with dice with no word rolled yet, the first word moved the rows below it, so Use these words and Cancel slid under the dice panel.
+[[fix]]
+commit = "60f23e515"
+held = "gone: the dice panel is a block in the page's own scrolling column (faraday-randomness screen.rs), not a panel pinned to the window's foot, so rows moving below it cannot slide under it"
+
+# A words-only copy still offered a SeedQR picture beside the words in Save as a file.
+[[fix]]
+commit = "1b0bc0bd7"
+held = "gone: the backup flow names a seed's files from the plan's own written forms (faraday-backup-flow seed_names.rs: a SeedQR file only for `Writing::SeedQr`), so a words-only copy has no SeedQR file to offer"
+
+# Words typed into Add a key stayed paused in the pointer's drawn controls; the buffers kept old entries after the screen was left.
+[[fix]]
+commit = "57798af03"
+held = "gone: rule A13 of spec 03 replaced main's: a page left hides what it holds and keeps it until a lock (the test leaving_add_a_key_keeps_the_words_typed_there), and a lock wipes it (the AtLock derive)"
+
+# Add a key had a private leave copy in trail.rs beside the state-wide one.
+[[fix]]
+commit = "c70cdd9c7"
+held = "gone: next has no leave hook of a feature's own; the page left is the one `Notice::Left` of the app's navigation (spec 03 A13)"
+
+# The published-seed caution's keep list counted as cryptographic, and the loaded-key check did not answer the caution.
+[[fix]]
+commit = "630c39de3"
+held = "lint: docs/crypto/check.py (in `just lint`): `Keys::keep_published` in core/faraday-keys extends the kept list rather than pushing, so the inventory does not read it as a key derivation and no `not_crypto` entry is needed"
+
+# Scanning text for a seed cost one lookup per list (ten lists); opening a stick or long file was slow.
+[[fix]]
+commit = "636cac6a2"
+held = "gone: core/faraday-intake's `other_list_entries` is the one shared word lookup for every list, copied from main with the fix"
+
+# At a glance's passphrase check, the eye closed the Chart sheet and wiped what was typed.
+[[fix]]
+commit = "665a69d16"
+held = "lint: lint-layers rule K9 a (pass-field-outside): a typed passphrase is held, filtered and drawn only by faraday-pass-field, so no page has an eye of its own to close a sheet"
+
+# Item's Debug printed bytes; plain String copies of words and the typed passphrase were kept; a secret reached the Outbox with no reason.
+[[fix]]
+commit = "8aa52fad5"
+held = "compiler: `SecretText`'s Debug prints its size only and its copy is another wiping `SecretText`; lint: lint-secrets, which counts the heap text a secret-handling file builds"
+
+# The two typed passphrases were compared with a non-constant-time comparison; the hidden passphrase's bullets were not a wiping text.
+[[fix]]
+commit = "bbbe17f44"
+held = "compiler: `SecretText` has no `PartialEq` against another `SecretText`, so two typed passphrases are compared only by `ct_eq` (faraday-pass-field pair.rs); the field draws dots from its count (`Read::count`), building no text of the passphrase; the SLIP-39 and seed-word parts are core/faraday-bip and core/faraday-keys code copied from main"
+
+# Comparisons that decide access (passphrase match, SeedQR read check, SLIP-39 digest check, same-words check) were not constant time.
+[[fix]]
+commit = "d512ef221"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in core/faraday-keys' session.rs and core/faraday-bip's slip39.rs (`ConstantTimeEq`), copied from main unchanged, and no release passes with that code changed since its last cross-check"

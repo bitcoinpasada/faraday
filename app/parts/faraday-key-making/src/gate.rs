@@ -62,8 +62,16 @@ pub fn lock_refusal(state: &State, view: &View<'_>) -> Option<LockRefusal> {
 /// The change that adds the key the words made, with the passphrase typed where the key asks one
 /// and none otherwise (a key made on its own has no passphrase, `main`'s decision 4). Nothing
 /// when the words are not made. The words and the passphrase are copied into wiping types and
-/// move into the change.
+/// move into the change. A key made as SLIP-39 shares goes in as its master secret, with no
+/// passphrase.
 pub fn add_key(state: &State) -> Option<AddKey> {
+    if state.shares() {
+        let secret = state.secret()?;
+        return Some(AddKey {
+            key: KeyInput::Seed(faraday_port::bytes::Bytes::new(secret.to_vec())),
+            passphrase: None,
+        });
+    }
     let words = state.phrase()?;
     let passphrase =
         (state.asks_passphrase() && !state.pass().is_empty()).then(|| state.pass().job_copy());

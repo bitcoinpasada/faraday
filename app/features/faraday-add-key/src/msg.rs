@@ -50,6 +50,8 @@ pub enum Msg {
     /// The session's answer to the key sent.
     #[withheld]
     Added(Result<KeyId, KeysRefusal>),
+    /// The session released a key made here, its shares typed back.
+    Released,
 }
 
 impl From<Press> for Msg {

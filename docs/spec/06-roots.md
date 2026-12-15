@@ -371,7 +371,8 @@ writing its own, three copies of the same rules.
 - **Destinations.** The device app: Home, Check, Wallets, Files, Vaults, Tools, Settings. Faraday
   Demo and the Starter's Demo: the same and Transfer (shown when `mode.online`, which is always).
   The Starter: Home, Make, Tools, Guide. A destination pressed while a flow of it is begun resumes
-  the flow (inventory `features/screen-frame.md`).
+  the flow (inventory `features/screen-frame.md`), except the Starter's Make, which shows its two
+  cards as main's does (a write under way is reached by the card's button).
   Built (the device product and Faraday Demo's frame): a press on Wallets goes to the flow in progress
   under it, the one last left (`faraday_device::State::flow_of`, Make a new wallet, Restore, a
   wallet's Back up, Spend from a backup, Spend and Sign a message); pressed while that flow is on

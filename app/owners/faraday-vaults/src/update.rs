@@ -1387,9 +1387,10 @@ fn opened_vault(
         cx,
     ));
     // The vault kept is shown: Unlock ends in its contents (`mod.rs:1212`). A backup
-    // flow's unlock ends on the flow's card, with nothing offered over it.
+    // flow's unlock ends on the flow's card, with nothing offered over it: the vault has its tab,
+    // so View contents shows it.
     let fx = if crate::flow_unlock::asks(state, from) {
-        fx
+        fx.and(keep_tab(state, cx))
     } else {
         fx.and(show_contents(state, cx))
     };
@@ -1478,6 +1479,19 @@ pub(crate) fn keep(
     }
     each.push(vault);
     Ok(key_file)
+}
+
+/// The vault open last has its tab, its page not up.
+fn keep_tab(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(open) = state.open.each().last() else {
+        return Effects::none();
+    };
+    let (id, name) = (open.id, open.file.clone());
+    Vaults::update(
+        state,
+        Msg::Contents(faraday_vault_contents::Msg::OpenAside(id, name)),
+        cx,
+    )
 }
 
 /// The vault open last has its tab and its page up.
@@ -1588,6 +1602,13 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         // A GPG key's page was opened: the key's own page (signing, renewing, revoking, the
         // paperkey) is shown by the GPG feature.
         faraday_vault_contents::Out::OpenGpg(id, record) => Route::To(Msg::OpenGpg(id, record)),
+        // A Secure Boot record's page was opened: the app's Secure Boot keys sheet comes over it.
+        faraday_vault_contents::Out::OpenSecureBoot(id, owner) => {
+            Route::Up(Out::SecureBoot(faraday_kernel::feature::SecureBootRecord {
+                vault: id,
+                owner,
+            }))
+        }
         // A GPG key restored from its paperkey: the GPG page's sheet of Files' public keys.
         faraday_vault_contents::Out::RestoreGpg => Route::To(Msg::RestoreGpg),
         // Set the time is the settings owner's page: the root opens it (`Top::SetTime`).

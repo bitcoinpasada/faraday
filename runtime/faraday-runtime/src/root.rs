@@ -174,6 +174,14 @@ pub trait Root: Sized + 'static {
     ) -> Vec<Addr<Self>> {
         Vec::new()
     }
+    /// A Secure Boot record of an open vault was chosen (`Top::SecureBoot`): the message that
+    /// opens the app's Secure Boot keys sheet over it. Default `None`: no sheet opens.
+    fn secure_boot(
+        &self,
+        _record: faraday_kernel::feature::SecureBootRecord,
+    ) -> Option<Addr<Self>> {
+        None
+    }
     /// The messages that keep the app in step with what stands now (the window, the page and
     /// the step on show) after an event's messages are all dispatched and before the frame is
     /// drawn (an open guide follows the page, 06 section 4.4). Worked out from the states and

@@ -200,6 +200,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             away.out(Out::Pulled(unlock))
         }
         Msg::NewKey => crate::after_pull::new_key(state, cx),
+        Msg::NewShares => crate::after_pull::new_shares(state, cx),
         Msg::Resume => crate::after_pull::resume(state),
         // The Pull sheet's Cancel: the press it held is dropped, so no later Pull sheet resumes it.
         Msg::PullGivenUp => {
@@ -498,6 +499,24 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 None => Effects::none(),
             },
         },
+        Msg::SecureBoot(faraday_kernel::feature::SecureBootRecord { vault, owner }) => {
+            let backup = state
+                .wallets
+                .key_backup(faraday_backup_flow::Kind::SecureBoot, &owner)
+                .map(|b| faraday_secure_boot::Backup {
+                    written: b.written,
+                    places: b.places,
+                    all: b.all,
+                });
+            let subject = faraday_secure_boot::Subject { vault, owner };
+            let open = faraday_secure_boot::Msg::Open(subject, backup);
+            route::<Keys>(
+                &mut state.keys,
+                faraday_keys_area::Msg::SecureBoot(open),
+                cx,
+            )
+            .lift(Msg::Keys, keys_out)
+        }
         Msg::SecretCode(title, text) => <Device as Feature>::update(
             state,
             Msg::Scan(faraday_scan::Msg::Show(faraday_scan::QrShow::secret(
@@ -844,6 +863,10 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         // The sheet's enrolment hold with no clock set: the sheet is shown again once Set the
         // time is left, and the person holds again (F63's way).
         K::SetTime => Route::Up(Out::Top(Top::SetTimeAndBack)),
+        // The Secure Boot keys the backup flow's Make asked for: back to the flow.
+        K::SecureBootMade(by, made) => Route::To(Msg::Wallets(
+            faraday_wallets_area::Msg::secure_boot_made(by, secure_boot_made(*made)),
+        )),
     }
 }
 
@@ -885,6 +908,11 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Guide(key) => Route::To(Msg::GuideAt(key)),
         // The wallet card's Set the time: the card is shown again once it is left (F63's way).
         W::SetTime => Route::Up(Out::Top(Top::SetTimeAndBack)),
+        // The backup flow's Make of Secure Boot keys: the Secure Boot feature, which the keys
+        // area holds, makes them.
+        W::MakeSecureBoot { by, owner } => Route::To(Msg::Keys(
+            faraday_keys_area::Msg::SecureBoot(faraday_secure_boot::Msg::Make { by, owner }),
+        )),
         // The seed sheet's words none of the session's keys is made of: Add a key loads them,
         // behind its own gates.
         W::Typed { words, passphrase } => Route::To(Msg::Keys(faraday_keys_area::Msg::AddKey(
@@ -1078,6 +1106,7 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
         T::Check => Page::Checks(faraday_checks_area::Page::Check),
         // New key opens through the one place that holds it under the Pull sheet with a stick in.
         T::NewKey => return Route::To(Msg::NewKey),
+        T::NewShares => return Route::To(Msg::NewShares),
         T::AddKey => Page::Keys(faraday_keys_area::Page::Entry),
         T::KruxCode => Page::Keys(faraday_keys_area::Page::KefTool),
         T::Bip85 => Page::Keys(faraday_keys_area::Page::Bip85),
@@ -1108,7 +1137,6 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
         // for each, so the guard above has dropped them; these arms only keep the match complete
         // (a test holds that every wired tool has an arm above).
         T::SeedQr
-        | T::NewShares
         | T::RestoreSlip39
         | T::Sweep
         | T::Codex32
@@ -1314,6 +1342,28 @@ pub(crate) fn vault_ask(
         O::LoadWithKeys(id, _) => Some((id, VaultAsk::LoadWithKeys)),
         O::AddToVault(id) => Some((id, VaultAsk::Add)),
         _ => None,
+    }
+}
+
+/// The Secure Boot feature's keys as the backup flow takes them: the record, the GUID, the name
+/// and the enrolment files moved across whole, or why none were made.
+fn secure_boot_made(
+    made: Result<faraday_secure_boot::Built, faraday_secure_boot::MakeRefusal>,
+) -> Result<faraday_backup_flow::MadeKeys, faraday_backup_flow::KeysNotMade> {
+    use faraday_backup_flow::KeysNotMade as Not;
+    use faraday_secure_boot::MakeRefusal as R;
+    match made {
+        Ok(b) => Ok(faraday_backup_flow::MadeKeys {
+            record: b.record,
+            subject: b.subject,
+            name: b.name,
+            public: b.outbox,
+        }),
+        Err(R::TimeAsked) => Err(Not::TimeAsked),
+        Err(R::Clock) => Err(Not::Clock),
+        Err(R::NoRandomness) => Err(Not::NoRandomness),
+        Err(R::Stopped) => Err(Not::Stopped),
+        Err(R::Failed(_)) => Err(Not::Failed),
     }
 }
 

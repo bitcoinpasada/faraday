@@ -77,6 +77,8 @@ pub struct Fixtures {
     usb: Vec<UsbDevice>,
     /// The fixed randomness `Ask::Entropy` is answered with; `None`: there is none.
     randomness: Option<[u8; 32]>,
+    /// How many more asks the randomness answers; `None`: every one.
+    randomness_left: Option<usize>,
     /// `Ask::Memory` is answered with no figure, as a computer that does not say what it has
     /// free; else 1 GiB.
     memory_unknown: bool,
@@ -185,6 +187,7 @@ impl Fixtures {
             watching: false,
             usb: Vec::new(),
             randomness: None,
+            randomness_left: None,
             memory_unknown: false,
             clipboard: None,
             unreadable: false,
@@ -279,6 +282,14 @@ impl Fixtures {
     /// without it there is none. Fixed randomness, for a test.
     pub fn randomness(&mut self, bytes: [u8; 32]) {
         self.randomness = Some(bytes);
+        self.randomness_left = None;
+    }
+
+    /// The next `n` `Ask::Entropy` are answered with `bytes` and the ones after them have none: a
+    /// system whose randomness comes late.
+    pub fn randomness_times(&mut self, bytes: [u8; 32], n: usize) {
+        self.randomness = Some(bytes);
+        self.randomness_left = Some(n);
     }
 
     /// Every `Ask::Memory` is answered with no figure: the computer does not say what it has
@@ -808,12 +819,17 @@ impl Fixtures {
                 self.printed.push((job.name.clone(), job.holds_secret));
                 Answer::Printed(Ok(job.name))
             }
-            Ask::Entropy => Answer::Entropy(match self.randomness {
-                Some(bytes) => Ok(Entropy {
-                    bytes: EntropyBytes::new(bytes),
-                    source: EntropySource::Os,
-                }),
-                None => Err(Failure::Unavailable),
+            Ask::Entropy => Answer::Entropy(match (self.randomness, &mut self.randomness_left) {
+                (None, _) | (_, Some(0)) => Err(Failure::Unavailable),
+                (Some(bytes), left) => {
+                    if let Some(n) = left {
+                        *n -= 1;
+                    }
+                    Ok(Entropy {
+                        bytes: EntropyBytes::new(bytes),
+                        source: EntropySource::Os,
+                    })
+                }
             }),
             Ask::Memory => Answer::Memory((!self.memory_unknown).then_some(1024)),
             Ask::Settings(text) => {
