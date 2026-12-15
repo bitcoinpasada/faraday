@@ -1,7 +1,7 @@
 # The backup flow
 
 **Kind:** Spec
-**Open:** Make a new wallet and Restore ask the vault question first, always, with the warning (Restore also when begun from a description), but opening a vault on a stick from it, Lock and start again and the resume after a lock are not built (§10.2, §11, F351); the backup flow's cards each ask one thing already; the loaded wallets and sticks a card lists stand inside Your choices under the choices made once F351 is built (`docs/FLOW-CONTAINER.md` §8.1); §18.4's sheets and small-panel page (its Open line); main's text, not yet checked against next's features except §15.8, §18.4 and §18.5: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** Make a new wallet and Restore ask the vault question first, always, with the warning (Restore also when begun from a description), but opening a vault on a stick from it, Lock and start again and the resume after a lock are not built (§10.2, §11, F351); the backup flow's cards each ask one thing already; the loaded wallets and sticks a card lists stand inside Your choices under the choices made once F351 is built (`docs/FLOW-CONTAINER.md` §8.1); §18.4's sheets and small-panel page (its Open line); main's text, not yet checked against next's features except §15.8, §18.4, §18.5, and §4.4 and §8 for Secure Boot keys: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Decided by the owner (`docs/DECISIONS.md` F31; the plan by place F35,
 the backup board F37).
@@ -332,8 +332,9 @@ own row, in the order the person chooses, and unlocks nothing by itself
 ### 4.4 Make the key
 
 The kind's own form (§3), then **Make the key**: made once, and saved
-into every vault the plan keeps it in, in one action; the Result shows
-what was made and, a row per vault, "In Vault 1", "In Vault 2". For a
+into every vault the plan keeps it in, in one action, all or none; the
+Lock card then opens by itself, naming the key. Secure Boot keys' files
+for the computer (the enrolment files) go into the Outbox with it. For a
 wallet, New key makes each seed into memory and no vault is written to
 until Back up's plan says which seeds go into which vault (§10.2); a key
 kept only on paper is made and shown for copying, as today. Restore

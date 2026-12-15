@@ -22,6 +22,10 @@ pub enum Msg {
     /// A vault was kept open: its page is shown, with the name its tab carries.
     #[withheld]
     Open(VaultId, faraday_text::Text),
+    /// A vault was kept open by an unlock that ends elsewhere (a backup flow's card): its tab,
+    /// with the name it carries, and no page shown.
+    #[withheld]
+    OpenAside(VaultId, faraday_text::Text),
     /// A vault was closed (its slot is gone): its tab goes.
     #[withheld]
     Closed(VaultId),
@@ -151,6 +155,9 @@ pub enum Out {
     /// A GPG key's record was chosen and its page opened: the key's own page (signing, renewing,
     /// revoking, the paperkey) is shown by the feature that holds it.
     OpenGpg(VaultId, usize),
+    /// A Secure Boot record was chosen and its page opened: the Secure Boot keys sheet (its
+    /// enrolment files, signing) comes over it, the app's, by the vault and the owner GUID.
+    OpenSecureBoot(VaultId, [u8; 16]),
     /// **Restore from a paperkey**: the GPG keys' sheet of Files' public keys, over this vault.
     RestoreGpg,
     /// An edit of this open vault, for the vault composite to make and count. It may hold typed

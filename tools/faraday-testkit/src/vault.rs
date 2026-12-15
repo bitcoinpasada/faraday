@@ -7,7 +7,7 @@
 )]
 
 use faraday_bip::bip39::{Language, Mnemonic};
-use faraday_keys::vault::{Names, OpenVaults, VaultId, gpg_field};
+use faraday_keys::vault::{IntoRecord, Names, OpenVaults, VaultId, gpg_field};
 use faraday_strings::EN;
 use faraday_text::{Text, text};
 use faraday_vault::Record;
@@ -42,7 +42,7 @@ fn kdbx_vault(
     label: &str,
     passphrase: &str,
     id: u8,
-    records: Vec<Record>,
+    records: Vec<impl IntoRecord>,
 ) -> Result<Vec<u8>, Text> {
     let c = compute();
     let cost = faraday_vault::Cost {
@@ -160,6 +160,19 @@ pub(crate) fn codex32_share_vault() -> Result<Vec<u8>, Text> {
 /// chart's notes are kept in it.
 pub(crate) fn savings_vault() -> Result<Vec<u8>, Text> {
     plan_vault("savings", "Savings vault", None)
+}
+
+/// A vault under the test passphrase holding one owner's Secure Boot keys and nothing else.
+pub(crate) fn secure_boot_vault() -> Result<Vec<u8>, Text> {
+    let made = faraday_keys::secure_boot::create(
+        &[0x5b; 32],
+        &[0x5c; 32],
+        "Test owner",
+        faraday_sb::Policy::Windows,
+        1_760_000_000,
+    )
+    .map_err(|e| text!("{e:?}"))?;
+    kdbx_vault("Secure Boot vault", VAULT_PASSPHRASE, 0x5b, vec![&made.key])
 }
 
 /// A vault under the test passphrase holding test key 1, the Inheritance wallet (test key 1 any

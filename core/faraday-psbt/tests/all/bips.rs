@@ -548,7 +548,7 @@ fn first_pair_lengths(b: &[u8]) -> (usize, usize) {
 }
 
 /// Invariant: A compact size not written in its shortest form is refused by both PSBT readers.
-/// Regression: The map reader accepts a widened length or count (main c70527885)
+/// Regression: The map reader accepts a widened length or count, so Review lists such a length as read (main c70527885, abba04b57)
 /// Owner: domain
 #[test]
 fn a_compact_size_not_in_its_shortest_form_is_refused() {

@@ -1,8 +1,9 @@
 # rustbus
 
-**On `next`.** Not in `next`'s `Cargo.lock` yet. It comes with the Linux Starter's
-bus code, `linux/bus.rs` in `main`'s Starter shell, which `next` has not
-ported. The text below is `main`'s.
+**On `next`.** In `next`'s `Cargo.lock`, a dependency of `faraday-os-adapter` on Linux alone. Its
+first use is `linux/bus.rs`, ported from `main` unchanged but for the port's types: the system bus
+calls to udisks2. The second is the colour scheme: `bus::portal_color_scheme` asks the desktop portal
+on the session bus, as `main`'s Starter did, before `gsettings` is tried. The text below is `main`'s.
 
 **Purpose.** The Linux Starter writes sticks and cards through udisks2
 and never runs as root (`docs/STARTER.md` §2, D13). It talks to udisks2 on

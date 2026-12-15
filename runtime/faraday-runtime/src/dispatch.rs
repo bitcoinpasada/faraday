@@ -486,6 +486,11 @@ impl<R: Root> Runtime<R> {
                     self.queue.push(Item::Msg(addr));
                 }
             }
+            Top::SecureBoot(record) => {
+                if let Some(addr) = self.root.secure_boot(record) {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
             Top::SecretOffered(secret) => {
                 if let Some(addr) = self.root.secret_offered(secret) {
                     self.queue.push(Item::Msg(addr));
