@@ -409,12 +409,8 @@ pub(crate) fn register_dialog<'s, A: Clone>(
     ];
     if let Some((chosen, [sorted, in_order])) = sheet.readings {
         body.push(Block::Heading(Shown::plain(s.register_reading_line)));
-        let pick = |label: &'static str, offered: Offered<A>, k: usize| ButtonModel {
-            label: Shown::plain(label),
-            style: Style::Tonal,
-            offered,
-            chosen: chosen == k,
-            icon: None,
+        let pick = |label: &'static str, offered: Offered<A>, k: usize| {
+            ButtonModel::new(Shown::plain(label), Style::Tonal, offered).chosen(chosen == k)
         };
         body.push(Block::Buttons(vec![
             pick(s.register_reading_sorted, sorted, 0),
@@ -446,13 +442,11 @@ pub(crate) fn register_dialog<'s, A: Clone>(
         sheet: SheetModel {
             head: None,
             body: Content(body),
-            foot: ButtonsModel::row(vec![ButtonModel {
-                label: Shown::plain(s.register_cancel),
-                style: Style::Text,
-                offered: Offered::Yes(sheet.cancel.clone()),
-                chosen: false,
-                icon: None,
-            }]),
+            foot: ButtonsModel::row(vec![ButtonModel::new(
+                Shown::plain(s.register_cancel),
+                Style::Text,
+                Offered::Yes(sheet.cancel.clone()),
+            )]),
             beside: Some(sheet.cancel.clone()),
             close: faraday_organisms::Close::Press(sheet.cancel),
             scroll: REGISTER_HOLD,
