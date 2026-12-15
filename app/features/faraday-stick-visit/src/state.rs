@@ -411,6 +411,22 @@ pub struct State {
     /// The Inbox files Import and load brought, loaded when the last stick goes.
     #[lock(public)]
     pub(crate) load_after: Vec<FileId>,
+    /// The Inbox files Import and load brought whose stick went before the self-test passed:
+    /// handed on to load once keys may load (`Out::Load`).
+    #[lock(public)]
+    pub(crate) load_waits: Vec<FileId>,
+    /// The one PSBT the last Import and sign copies, by its name on the stick: once the Inbox
+    /// holds it, the parent opens its review (`Out::Sign`).
+    #[lock(public)]
+    pub(crate) sign: Option<Text>,
+    /// The settings file's row is ticked to be written (its row stands while a choice differs
+    /// from the boot stick's file).
+    #[lock(public)]
+    pub(crate) settings: bool,
+    /// The settings file's write asked of the parent by the last Write (`Out::Settings`): the
+    /// write's ticket, the stick shown then and the file's name.
+    #[lock(public)]
+    pub(crate) settings_write: Option<Ask>,
     /// Stick files asked for and not yet answered, by name.
     #[lock(public)]
     pub(crate) reading: Vec<Text>,
@@ -524,6 +540,10 @@ impl State {
             inn_own: Vec::new(),
             load_names: Vec::new(),
             load_after: Vec::new(),
+            load_waits: Vec::new(),
+            sign: None,
+            settings: false,
+            settings_write: None,
             reading: Vec::new(),
             from_inbox: Vec::new(),
             log: Vec::new(),

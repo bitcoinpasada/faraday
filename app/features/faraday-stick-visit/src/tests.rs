@@ -7,13 +7,24 @@ use faraday_kernel::{
     AnyChange, Carried, Done, FactsChanged, Feature, FileId, Holds, Notice, route, session,
 };
 use faraday_port::bytes::Bytes;
-use faraday_port::storage::{Codes, OnTaken, Sha256, StickId, StickInfo, StickMake, StorageAsk};
-use faraday_port::{Ask as PortAsk, Order};
+use faraday_port::storage::{
+    Codes, OnTaken, Sha256, StickId, StickInfo, StickMake, StorageAnswer, StorageAsk, Written,
+};
+use faraday_port::{Answer, Ask as PortAsk, Order};
 use faraday_text::Text;
 
 use crate::state::{Ask, Logged, NameTaken, Sending, Sheet};
 use crate::wait::WriteWait;
 use crate::{Msg, Origin, Out, Press, Sent, State, StickVisit, Wrote};
+
+#[cfg(test)]
+mod import_and_sign;
+#[cfg(test)]
+mod load_after_selftest;
+#[cfg(test)]
+mod secret_notice;
+#[cfg(test)]
+mod settings_file;
 
 fn stick(id: &str, boot: bool, files: &[(&str, u64)]) -> StickInfo {
     StickInfo {
@@ -92,6 +103,36 @@ fn ask(ticket: u32, stick: &str, name: &str) -> Ask {
         stick: id(stick),
         name: Text::of(name),
     }
+}
+
+/// The read an ask carries answered with these bytes, as the disk process answers it.
+fn read_answered(ask: faraday_kernel::AskFor<Msg>, bytes: &[u8]) -> Msg {
+    let answer = Answer::Storage(StorageAnswer::Read(Ok(Bytes::new(bytes.to_vec()))));
+    faraday_app_test::answer(ask, answer)
+}
+
+/// The Inbox's answer to a put: a new file, listed as `file` under the name it came with.
+fn put_answered(change: faraday_kernel::ChangeFor<Msg>, file: FileId) -> Msg {
+    let (what, reply) = changed(change);
+    let AnyChange::Session(session::Change::PutInbox(put)) = what else {
+        panic!("a put in the Inbox");
+    };
+    let done = Done::Session(session::Done::PutInbox(Ok(session::Arrived {
+        file,
+        name: put.name,
+        how: session::Arrival::Listed,
+    })));
+    reply(done).0
+}
+
+/// The write an ask carries answered as written, under the name it was sent with.
+fn write_answered(ask: faraday_kernel::AskFor<Msg>) -> Msg {
+    let (what, reply) = asked(ask);
+    let PortAsk::Storage(StorageAsk::Write { name, .. }) = what else {
+        panic!("a write to the stick");
+    };
+    let wrote = Written::Wrote { wrote_as: name };
+    reply(Answer::Storage(StorageAnswer::Written(Ok(wrote)))).0
 }
 
 /// A TakeFile change answered with these bytes.

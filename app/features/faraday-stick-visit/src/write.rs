@@ -8,14 +8,18 @@ use faraday_port::bytes::Bytes;
 use faraday_port::storage::{OnTaken, Sha256, StickId, StickInfo, Write, Written};
 use faraday_text::Text;
 
-use crate::arrive::{Fx, identity};
+use crate::arrive::{Fx, SETTINGS_FILE, identity};
 use crate::copy::why;
 use crate::names::free_name;
 use crate::state::{
-    Answer, Ask, Logged, NameTaken, Send, Sending, Sent, Sheet, State, Taken, Then,
+    Answer, Ask, Logged, NameTaken, Send, Sending, Sent, Sheet, State, Taken, Then, Why,
 };
 use crate::wait::WriteWait;
-use crate::{Msg, Wrote};
+use crate::{Msg, Out, Wrote};
+
+/// The first line of a settings file, by which the disk process writes it over the settings
+/// file (`faraday-files`' `write_file`): the settings owner's `HEADER` begins with it.
+const SETTINGS_HEADER: &str = "faraday-settings ";
 
 /// The stick shown, when one is.
 fn shown<'a>(state: &State, cx: &'a Ctx<'_>) -> Option<&'a StickInfo> {
@@ -169,8 +173,101 @@ fn send(state: &mut State, cx: &Ctx<'_>, replace: bool) -> Fx {
             },
         }));
     }
+    // The settings file, where its row stands and is ticked, and never by a take-away's write:
+    // its text is the parent's to give (the settings owner holds it).
+    state.settings_write = None;
+    if state.settings && state.scope.is_none() && cx.view.settings.differs_from_stick {
+        state.settings_write = Some(Ask {
+            ticket: state.write_ticket,
+            stick: id.clone(),
+            name: Text::of(SETTINGS_FILE),
+        });
+        fx = fx.out(Out::Settings);
+    }
     state.scope = None;
     fx
+}
+
+/// The settings file's text, given for the last Write, which asked for it: written whole over the
+/// settings file of the stick that Write was for, once. Nothing is written for text no Write
+/// waits for (none asked, or the one that asked is answered or followed by another), for a stick
+/// no longer listed, from a process that is not clean, or for text that is not a settings file
+/// (the disk process writes the settings over the settings only for its own first line).
+pub(crate) fn settings_text(state: &mut State, text: &str, cx: &Ctx<'_>) -> Fx {
+    let last = state.write_ticket;
+    let Some(ask) = state.settings_write.take_if(|a| a.ticket == last) else {
+        return Effects::none();
+    };
+    let listed = cx
+        .view
+        .facts
+        .sticks
+        .listed
+        .iter()
+        .any(|s| s.id == ask.stick);
+    if !listed || !cx.view.facts.clean || !text.starts_with(SETTINGS_HEADER) {
+        state.log.push(Logged::Given(ask.name));
+        return Effects::none();
+    }
+    let bytes = Bytes::new(text.as_bytes().to_vec());
+    let sha = Sha256(faraday_crypto::sha256_whole(cx.compute, bytes.expose()));
+    Effects::none().ask(
+        Write {
+            stick: ask.stick.clone(),
+            name: ask.name.clone(),
+            bytes,
+            copies: Vec::new(),
+            replace: true,
+            renamed: false,
+            on_taken: OnTaken::Beside,
+        },
+        (ask, sha),
+        |(ask, sha), answer| Msg::SettingsWritten {
+            ask,
+            sha,
+            how: match answer {
+                Ok(Written::Wrote { wrote_as }) => Wrote::As(wrote_as),
+                Ok(Written::NameTaken { on_stick, sha }) => Wrote::Taken { on_stick, sha },
+                Err(failure) => Wrote::Failed(why(&failure)),
+            },
+        },
+    )
+}
+
+/// The settings file's write answered: a row of the write's receipt and a line of its log, and
+/// the row unticked once written. An answer of another write is dropped.
+pub(crate) fn settings_written(
+    state: &mut State,
+    ask: &Ask,
+    sha: &Sha256,
+    how: Wrote,
+    cx: &Ctx<'_>,
+) -> Fx {
+    if ask.ticket != state.write_ticket {
+        return Effects::none();
+    }
+    match how {
+        Wrote::As(wrote_as) => {
+            crate::receipt::add(state, ask, sha, None, cx);
+            state.settings = false;
+            state.log.push(Logged::Wrote {
+                name: ask.name.clone(),
+                wrote_as,
+            });
+        }
+        // The disk process writes the settings over the settings; a name taken is no write.
+        Wrote::Taken { .. } => {
+            crate::receipt::add(state, ask, sha, Some(Why::Other), cx);
+            state
+                .log
+                .push(Logged::NotWritten(ask.name.clone(), Why::Other));
+        }
+        Wrote::Failed(why) => {
+            crate::receipt::add(state, ask, sha, Some(why), cx);
+            state.log.push(Logged::NotWritten(ask.name.clone(), why));
+        }
+    }
+    Effects::none()
 }
 
 /// Asks the session for the bytes of one file.
@@ -324,6 +421,18 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
     match how {
         Wrote::As(wrote_as) => {
             crate::receipt::add(state, ask, &flight.sha, None, cx);
+            // A secret written is left on the stick, named by the name the stick keeps it under;
+            // a file that is none, written over a secret's name, takes that secret's place.
+            let list = if flight.inbox {
+                cx.view.session.inbox()
+            } else {
+                cx.view.session.outbox()
+            };
+            if list.iter().any(|f| f.id == flight.id && f.secret) {
+                crate::left::on(state, cx, &ask.stick, &wrote_as);
+            } else {
+                crate::left::gone(state, &ask.stick, &wrote_as);
+            }
             // A vault written: the vault owner keeps the stick its bytes are on.
             let told = if flight.vault {
                 crate::on_stick::told(&ask.stick, flight.sha.0, cx)
