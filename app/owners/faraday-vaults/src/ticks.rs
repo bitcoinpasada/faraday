@@ -87,7 +87,7 @@ fn ticked_places(own: &WalletPolicy, from: &WalletPolicy, ticks: &[bool]) -> Vec
 
 /// The wallet records of open vault `id`: their places, their text and the places of the keys
 /// they have ticked.
-fn wallets(state: &State, id: VaultId) -> Vec<(usize, String, Vec<usize>)> {
+pub(crate) fn wallets(state: &State, id: VaultId) -> Vec<(usize, String, Vec<usize>)> {
     state
         .open
         .store

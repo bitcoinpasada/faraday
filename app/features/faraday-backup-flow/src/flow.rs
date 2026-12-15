@@ -82,6 +82,13 @@ pub struct Dropped {
 }
 
 impl BackupFlow {
+    /// Whether the flow on show is one Tools begins (a GPG key's or Secure Boot keys'), whose way
+    /// back with nothing before it is Tools.
+    #[must_use]
+    pub fn on_tools(&self) -> bool {
+        !self.kind.is_wallet()
+    }
+
     /// How many flows in progress this one and those beside it are, a wallet's apart from a GPG
     /// key's or Secure Boot keys' (a destination's count, `docs/FLOWS.md`, "Flows in progress"): the first
     /// number under Wallets, the second under Tools.

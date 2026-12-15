@@ -64,3 +64,63 @@ pub fn kept_secure_boot_done_on(label: &str, files: &[&str]) -> (Text, Bytes) {
     f.step = Step::Done;
     (Text::of(KEPT_NAME), Kept::of(&[&f]).encode())
 }
+
+/// The carry's kept entry, name and body, of one Secure Boot keys flow on screen at its Vaults
+/// card: two places, each keeping Vault 1's stick, Vault 1 an existing vault with no file tried
+/// for it yet, and nothing made.
+#[must_use]
+pub fn kept_secure_boot_at_vaults() -> (Text, Bytes) {
+    let mut f = BackupFlow::new(Kind::SecureBoot);
+    f.plan.vaults[0].existing = true;
+    f.step = Step::Vaults;
+    (Text::of(KEPT_NAME), Kept::of(&[&f]).encode())
+}
+
+/// A plan of `vaults` existing vaults, one or two, each with no file tried for it yet: one vault
+/// kept at two places, or two vaults at a place each.
+fn existing_vaults(vaults: usize) -> crate::Plan {
+    let mut plan = crate::Plan::key_default();
+    if vaults > 1 {
+        plan.places = (0..vaults).map(|v| vec![v]).collect();
+        plan.vaults = vec![crate::VaultPlan::default(); vaults];
+    }
+    for vp in &mut plan.vaults {
+        vp.existing = true;
+    }
+    plan
+}
+
+/// The carry's kept entry, name and body, of one GPG key flow on screen at its Vaults card: a
+/// plan of `vaults` existing vaults (one kept at two places, or two at a place each), no file
+/// tried for any yet, and nothing made.
+#[must_use]
+pub fn kept_gpg_at_vaults(vaults: usize) -> (Text, Bytes) {
+    let mut f = BackupFlow::with_plan(Kind::Gpg, existing_vaults(vaults));
+    f.step = Step::Vaults;
+    (Text::of(KEPT_NAME), Kept::of(&[&f]).encode())
+}
+
+/// The carry's kept entry, name and body, of one GPG key flow on screen at its Vaults card in the
+/// round for a vault added after the key was made: two existing vaults at a place each, the key
+/// made in Vault 1 and known by the fingerprint of the test kit's GPG key (the one its GPG vault
+/// holds), Vault 2 added since; no file tried for either yet.
+#[must_use]
+pub fn kept_gpg_round() -> (Text, Bytes) {
+    let made = faraday_keys::gpg::create(
+        &faraday_crypto::Zeroizing::new([0x31; 32]),
+        &faraday_crypto::Zeroizing::new([0x42; 32]),
+        1_700_000_000,
+        Text::of("Test <test@example.org>"), // not wording: the test key's user ID
+        0,
+    );
+    let mut f = BackupFlow::with_plan(Kind::Gpg, existing_vaults(2));
+    f.made = true;
+    f.made_in = vec![0];
+    f.subject = Some(Subject {
+        id: crate::make::hex(&made.facts.fingerprint),
+        name: Text::of("Test <test@example.org>"), // not wording: the test key's user ID
+    });
+    f.adding = true;
+    f.step = Step::Vaults;
+    (Text::of(KEPT_NAME), Kept::of(&[&f]).encode())
+}

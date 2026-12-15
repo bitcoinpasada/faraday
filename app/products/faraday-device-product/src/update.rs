@@ -173,6 +173,15 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         }
         Msg::Open(page) => {
             state.parts().1.take_menus();
+            // A Tools flow opened with nothing before it (a lock's restart brings it back over
+            // the unseen Home): Tools stands behind it, so its Back leaves there.
+            if let Page::Device(p) = page
+                && !state.frame().nav().can_back()
+                && let Some(from) = state.parts().0.begun_on(p)
+            {
+                // quiet: the page left is the Home a restart starts on, which holds nothing to end.
+                let _ = state.parts().1.nav_mut().open(Page::Device(from));
+            }
             let left = state.parts().1.nav_mut().open(page);
             if let Some(Page::Device(left)) = left {
                 state.parts().0.left_flow(left);
