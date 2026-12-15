@@ -40,6 +40,7 @@ use faraday_port::values::Anchor;
 
 pub use arrive::{SETTINGS_FILE, identity, is_settings};
 pub use folders::{BOOT_FOLDER, FIRST_BACKUP, backup_folder, folder_number};
+pub use kept::{LOOKED, Looked};
 pub use model::Model;
 pub use msg::{Kept, Msg, Out, Press, Wrote};
 pub use names::{NameRefusal, checked, free_name, split};
@@ -51,7 +52,6 @@ pub use state::{
     Taken, Then, Unprotected, Why,
 };
 pub use update::Refusal;
-pub use kept::{LOOKED, Looked};
 pub use wait::{WRITE_WAITING, WriteWait};
 pub use words::in_the_way;
 

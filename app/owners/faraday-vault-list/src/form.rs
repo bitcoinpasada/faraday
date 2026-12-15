@@ -304,11 +304,7 @@ pub(crate) fn next_step(form: &mut CreateForm, k: Step) -> Option<Option<Focus>>
 }
 
 /// A press on one of the form's cards. Returns the focus to take, `Some(None)` to drop it.
-pub(crate) fn card(
-    form: &mut CreateForm,
-    free: Option<u32>,
-    press: Card,
-) -> Option<Option<Focus>> {
+pub(crate) fn card(form: &mut CreateForm, free: Option<u32>, press: Card) -> Option<Option<Focus>> {
     let mut focus = None;
     match press {
         Card::Here => {

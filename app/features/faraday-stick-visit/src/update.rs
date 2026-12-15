@@ -4,8 +4,8 @@ use faraday_port::storage::StickId;
 use faraday_text::Text;
 
 use crate::arrive::{self, Fx};
-use crate::state::{Origin, Sheet};
 use crate::kept::{LOOKED, Looked};
+use crate::state::{Origin, Sheet};
 use crate::wait::{WRITE_WAITING, WriteWait};
 use crate::{
     Msg, Out, Press, State, StickVisit, copy, file_menu, pills, same_ask, stick_name, ticks, write,

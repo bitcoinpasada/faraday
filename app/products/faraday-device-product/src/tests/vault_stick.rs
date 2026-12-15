@@ -81,7 +81,9 @@ fn unlock_pressed_with_a_stick_in_waits_under_the_pull_sheet() {
     plug(&mut run, false);
     assert!(!pull_sheet(&run), "it goes with the stick");
     assert!(
-        run.texts().iter().any(|t| t == EN.vaults_type_the_passphrase),
+        run.texts()
+            .iter()
+            .any(|t| t == EN.vaults_type_the_passphrase),
         "the press carried on: {:?}",
         run.texts()
     );
@@ -89,5 +91,10 @@ fn unlock_pressed_with_a_stick_in_waits_under_the_pull_sheet() {
     run.touch(&unlock);
     run.rest();
     let contents = faraday_vaults::ANCHORS[2];
-    assert_eq!(run.page(), (contents.scope, contents.n), "{:?}", run.texts());
+    assert_eq!(
+        run.page(),
+        (contents.scope, contents.n),
+        "{:?}",
+        run.texts()
+    );
 }

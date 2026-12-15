@@ -414,7 +414,9 @@ pub fn waits_for_the_stick(state: &State, msg: &Msg) -> bool {
         Msg::Flow(FlowMsg::Own(Own::Press(CreatePress::Dice(_)))) => true,
         // What Create refuses for itself (a passphrase not typed) it says first.
         Msg::Flow(
-            FlowMsg::Forward | FlowMsg::ForwardAgain | FlowMsg::Own(Own::Press(CreatePress::GoHold)),
+            FlowMsg::Forward
+            | FlowMsg::ForwardAgain
+            | FlowMsg::Own(Own::Press(CreatePress::GoHold)),
         ) => {
             let flow = state.inner();
             faraday_kernel::StepFlow::at(flow) == Step::Phrases
@@ -485,9 +487,7 @@ fn checked(state: &mut NewVault, free: Option<u32>, cx: &Ctx<'_>) -> FlowFx<NewV
     // `main` reads the chosen key file where `create_refusal` stands on it: after the passphrases,
     // before the memory.
     let file = state.create.form.as_ref().and_then(|form| match &form.key {
-        KeyChoice::File(file, _) if before_key(form, stick_came(cx)).is_none() => {
-            Some(*file)
-        }
+        KeyChoice::File(file, _) if before_key(form, stick_came(cx)).is_none() => Some(*file),
         _ => None,
     });
     if let Some(file) = file {

@@ -965,11 +965,9 @@ fn key_actions<'s>(
     {
         blocks.push(Block::Heading(Shown::plain(s.pass_seeds_passphrase)));
         blocks.push(Block::Pass(faraday_present::pass_model(
-            prompt.pass.read(
-                faraday_pass_field::Which::First,
-                true,
-                view,
-            ),
+            prompt
+                .pass
+                .read(faraday_pass_field::Which::First, true, view),
             Press::Pass,
         )));
         blocks.push(Block::Buttons(vec![

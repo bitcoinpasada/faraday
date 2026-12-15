@@ -50,7 +50,9 @@ fn with_a_vault_open(kit: &Kit) -> Run {
         faraday_vault_unlock::Press::Unlock,
     )));
     run.rest();
-    run.touch_where(super::contents(|c| matches!(c, super::Contents::LoadNotNow)));
+    run.touch_where(super::contents(|c| {
+        matches!(c, super::Contents::LoadNotNow)
+    }));
     run.rest();
     run.touch(&super::nav_badges::home());
     run.rest();
@@ -109,9 +111,9 @@ fn scan_my_copy_of_a_codex32_string_waits_for_the_stick_to_be_out() {
     let mut run = with_a_vault_open(&kit);
     run = on_the_way_from(on_keys_from(run), "hand", 2);
     typing(&mut run, HAND_MADE[0]);
-    run.touch(&Press::App(AppPress::Device(
-        faraday_device::Press::Keys(super::KeysPress::AddKey(faraday_add_key::Press::Part)),
-    )));
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Keys(
+        super::KeysPress::AddKey(faraday_add_key::Press::Part),
+    ))));
     typing(&mut run, HAND_MADE[1]);
     run.input(Input::Key(Key::Enter));
     run.rest();

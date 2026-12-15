@@ -550,11 +550,9 @@ fn pass_seeds<'s>(
         }
         body.push(Block::Heading(Shown::plain(s.pass_seeds_passphrase)));
         body.push(Block::Pass(pass_model(
-            prompt.pass.read(
-                faraday_pass_field::Which::First,
-                true,
-                view,
-            ),
+            prompt
+                .pass
+                .read(faraday_pass_field::Which::First, true, view),
             Press::Pass,
         )));
         let foot = vec![
