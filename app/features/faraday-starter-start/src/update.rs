@@ -2,11 +2,14 @@ use faraday_kernel::{
     Carried, Ctx, Effects, FactsChanged, Feature, FrameSheet, Holds, Notice, Public, View, Wiped,
 };
 use faraday_port::Text;
+use faraday_port::ask::PrintJob;
+use faraday_port::bytes::Bytes;
 use faraday_port::system::{
     CheckAgain, ConcernKind, ReadBitLocker, RestartFromStick, RestartIntoFirmware,
 };
 
 use crate::hold::Hold;
+use crate::notes::{self, Notes};
 use crate::phone;
 use crate::state::{Drive, stick};
 use crate::words::reason_text;
@@ -23,6 +26,8 @@ pub enum Refusal {
     VirtualMachine,
     /// A restart was asked and has not answered.
     Busy,
+    /// The notes sheet was sent to print and has not answered.
+    Printing,
 }
 
 /// The item of concern a Let through sheet can ask about: attached, not a virtual machine and not
@@ -58,6 +63,9 @@ impl Feature for StarterStart {
                 restarting: false,
                 failed: None,
                 sheet: None,
+                rescue_confirmed: false,
+                printing: false,
+                print_failed: false,
                 asking: None,
                 bitlocker: None,
                 phone: Wiped::new(None, |_| Holds::NONE, |q| *q = None),
@@ -70,6 +78,47 @@ impl Feature for StarterStart {
         match msg {
             // The page's restart is the stick's, asked once on the sheet.
             Msg::Press(Press::Restart) => Self::update(state, Msg::Ask(RestartTo::Stick), cx),
+            Msg::Press(Press::RestartFirmware) => {
+                Self::update(state, Msg::Ask(RestartTo::Firmware), cx)
+            }
+            Msg::Press(Press::Rescue) => {
+                state.rescue_confirmed = true;
+                Effects::none().out(Out::Rescued)
+            }
+            Msg::Rescued => {
+                state.rescue_confirmed = true;
+                Effects::none()
+            }
+            // Costs a picture drawn (`faraday_paper::pdf::notes`); the sheet holds nothing secret.
+            Msg::Press(Press::Print) => {
+                let Some(notes) = cx
+                    .view
+                    .facts
+                    .system
+                    .computer
+                    .as_ref()
+                    .and_then(Notes::for_computer)
+                else {
+                    return Effects::none();
+                };
+                state.print_failed = false;
+                state.printing = true;
+                let pdf = notes.pdf(cx.compute);
+                Effects::none().ask(
+                    PrintJob {
+                        name: Text::of(notes::FILE_NAME),
+                        pdf: Bytes::new(pdf),
+                        holds_secret: false,
+                    },
+                    (),
+                    |(), r| Msg::Printed(r),
+                )
+            }
+            Msg::Printed(r) => {
+                state.printing = false;
+                state.print_failed = r.is_err();
+                Effects::none()
+            }
             Msg::Ask(to) => {
                 state.sheet = Some(to);
                 if state.phone.is_none() {
@@ -87,7 +136,12 @@ impl Feature for StarterStart {
                 state.sheet = None;
                 Effects::none().out(Out::TakeOut(FrameSheet::Restart))
             }
-            Msg::Opened => read_bitlocker(Effects::none()),
+            Msg::Opened => {
+                if state.phone.is_none() {
+                    *state.phone = phone::code(cx);
+                }
+                read_bitlocker(Effects::none())
+            }
             Msg::BitLocker(b) => {
                 state.bitlocker = Drive::of(b.as_ref());
                 let on = state.bitlocker == Some(Drive::On);
@@ -192,8 +246,13 @@ impl Feature for StarterStart {
         };
         let holds = state.held(view);
         match press {
-            Press::Restart | Press::RestartNow if state.restarting => Some(Refusal::Busy),
-            Press::Restart | Press::RestartNow if !holds.is_empty() => Some(Refusal::Held),
+            Press::Restart | Press::RestartFirmware | Press::RestartNow if state.restarting => {
+                Some(Refusal::Busy)
+            }
+            Press::Restart | Press::RestartFirmware | Press::RestartNow if !holds.is_empty() => {
+                Some(Refusal::Held)
+            }
+            Press::Print if state.printing => Some(Refusal::Printing),
             Press::Restart if stick(view).is_none() => Some(Refusal::NoStick),
             Press::RestartNow if state.sheet == Some(RestartTo::Stick) && stick(view).is_none() => {
                 Some(Refusal::NoStick)
@@ -203,6 +262,9 @@ impl Feature for StarterStart {
             }
             Press::LetThroughAsk(id) if is_vm(id, view) => Some(Refusal::VirtualMachine),
             Press::Restart
+            | Press::RestartFirmware
+            | Press::Print
+            | Press::Rescue
             | Press::RestartNow
             | Press::CancelRestart
             | Press::CheckAgain

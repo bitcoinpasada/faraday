@@ -48,7 +48,13 @@ fn home_out(out: faraday_starter_home::Out) -> Route<Msg, Out> {
             Route::To(Msg::Start(faraday_starter_start::Msg::AskLetThrough(id)))
         }
         H::Guide(id) => Route::To(Msg::ShowGuide(id)),
-        H::Make | H::Start | H::SecureBootBack | H::Restart(_) | H::LetThroughAsk(_) => Route::Drop,
+        H::Rescued if built::START => Route::To(Msg::Start(faraday_starter_start::Msg::Rescued)),
+        H::Make
+        | H::Start
+        | H::SecureBootBack
+        | H::Restart(_)
+        | H::LetThroughAsk(_)
+        | H::Rescued => Route::Drop,
         H::Appearance => Route::To(Msg::Show(Page::Appearance)),
         H::About => Route::To(Msg::Show(Page::About)),
         H::Update => Route::To(Msg::Update),
@@ -68,6 +74,7 @@ fn start_out(out: faraday_starter_start::Out) -> Route<Msg, Out> {
         S::TakeOut(sheet) => Route::Up(Out::TakeOut(sheet)),
         S::BitLockerOn(on) => Route::To(Msg::Home(faraday_starter_home::Msg::BitLockerOn(on))),
         S::Guide(id) => Route::To(Msg::ShowGuide(id)),
+        S::Rescued => Route::To(Msg::Home(faraday_starter_home::Msg::Rescued)),
     }
 }
 

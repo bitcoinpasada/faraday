@@ -2803,6 +2803,7 @@ dependencies = [
  "faraday-guide",
  "faraday-kernel",
  "faraday-organisms",
+ "faraday-paper",
  "faraday-port",
  "faraday-present",
  "faraday-strings",

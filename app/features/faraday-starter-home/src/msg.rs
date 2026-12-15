@@ -12,6 +12,8 @@ pub enum Msg {
     BitLockerOn(bool),
     /// The computer check asked again was answered.
     CheckedAgain,
+    /// The person confirmed on the Start page that they have the rescue disk or password.
+    Rescued,
     /// An item of concern let through until the app is closed (§3.1a), by id: the composite
     /// passes on Start's let-through, so Home's holds read as Start's do.
     LetThrough(Text),
@@ -59,6 +61,9 @@ pub enum Out {
     LetThroughAsk(Text),
     /// Open the start guide of this id (`screens-that-record`).
     Guide(Text),
+    /// The person confirmed on Home that they have the rescue disk or password: the Start page
+    /// is told.
+    Rescued,
 }
 
 /// What a press on this feature's page sends.

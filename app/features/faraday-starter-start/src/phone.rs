@@ -6,21 +6,25 @@ use faraday_codec::qr::{Ecc, Payload, QrMatrix};
 use faraday_kernel::{Ctx, View};
 use faraday_port::system::Os;
 
-/// The address of this computer's guide: its maker's page, else the general one of its system.
-/// None before the computer is read.
-pub(crate) fn address(view: &View<'_>) -> Option<String> {
+/// The id of this computer's guide: its maker's page, else the general one of its system. None
+/// before the computer is read.
+pub(crate) fn guide(view: &View<'_>) -> Option<&'static str> {
     let c = view.facts.system.computer.as_ref()?;
     let general = match c.os {
         Os::Windows => "windows",
         Os::Linux => "linux",
     };
-    let id = faraday_guide::guide_id(
+    Some(faraday_guide::guide_id(
         c.maker.as_str(),
         c.family.as_str(),
         c.model.as_str(),
         general,
-    );
-    Some(faraday_guide::guide_address(id))
+    ))
+}
+
+/// The address of this computer's guide.
+pub(crate) fn address(view: &View<'_>) -> Option<String> {
+    guide(view).map(faraday_guide::guide_address)
 }
 
 /// Costs a QR encoding: the code of [`address`].

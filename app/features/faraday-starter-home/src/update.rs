@@ -45,12 +45,16 @@ impl Feature for StarterHome {
                 Some(Card::Make) | None => Effects::none().out(Out::Make),
                 Some(Card::Rescue) => {
                     state.rescue_confirmed = true;
-                    Effects::none()
+                    Effects::none().out(Out::Rescued)
                 }
                 Some(Card::Firmware) => Effects::none().out(Out::Restart(RestartTo::Firmware)),
                 Some(Card::Stick) => Effects::none().out(Out::Restart(RestartTo::Stick)),
             },
             Msg::Press(Press::Rescue) => {
+                state.rescue_confirmed = true;
+                Effects::none().out(Out::Rescued)
+            }
+            Msg::Rescued => {
                 state.rescue_confirmed = true;
                 Effects::none()
             }

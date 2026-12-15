@@ -1,5 +1,6 @@
 use faraday_kernel::{FrameSheet, Message, Public};
 use faraday_port::Text;
+use faraday_port::ask::Failure;
 use faraday_port::system::{BitLocker, Reason};
 use faraday_present::Pressed;
 
@@ -27,6 +28,12 @@ pub enum Msg {
     /// BitLocker on the system drive as Windows reads it.
     #[withheld]
     BitLocker(Option<BitLocker>),
+    /// The notes sheet was printed, or was not.
+    #[withheld]
+    Printed(Result<Text, Failure>),
+    /// The person confirmed on Home that they have the other encryption product's rescue disk or
+    /// password: the page asks no more.
+    Rescued,
     /// The restart's answer, for the restart it was asked of.
     #[withheld]
     Restarted(RestartTo, Result<(), Reason>),
@@ -63,13 +70,21 @@ pub enum Out {
     BitLockerOn(bool),
     /// Open the start guide of this id (`screens-that-record`, `boot-entry`).
     Guide(Text),
+    /// The person confirmed on this page that they have the rescue disk or password: Home is told.
+    Rescued,
 }
 
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
-    /// Restart from the stick, on the page: the Restart sheet asks first.
+    /// Restart to choose a device, on the page: the Restart sheet asks first.
     Restart,
+    /// Restart into the BIOS, the page's first step: the Restart sheet asks first.
+    RestartFirmware,
+    /// Print the sheet to take to the computer.
+    Print,
+    /// I have its rescue disk or password (§6.4).
+    Rescue,
     /// Restart, on the sheet: the restart is asked of the computer.
     RestartNow,
     /// Cancel, on the sheet: it goes away and nothing restarts.

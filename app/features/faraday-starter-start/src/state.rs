@@ -2,7 +2,6 @@
 //! and the holds now (spec 01 §5: a `present` module never names `update`).
 
 use faraday_codec::qr::QrMatrix;
-use faraday_kernel::Holds;
 use faraday_kernel::{AtLock, Public, View, Wiped};
 use faraday_port::Text;
 use faraday_port::system::{BitLocker, Bus, Computer, Disk, Os, Protection};
@@ -59,6 +58,15 @@ pub struct State {
     /// The restart the Restart sheet asks about, while it is up.
     #[lock(public)]
     pub(crate) sheet: Option<RestartTo>,
+    /// The person said they have the other encryption product's rescue disk or password.
+    #[lock(public)]
+    pub(crate) rescue_confirmed: bool,
+    /// The notes sheet was sent to print and has not answered.
+    #[lock(public)]
+    pub(crate) printing: bool,
+    /// The notes sheet was not made or not printed.
+    #[lock(public)]
+    pub(crate) print_failed: bool,
     /// The item of concern the Let through sheet asks about, while it is up, by id.
     #[lock(public)]
     pub(crate) asking: Option<Text>,

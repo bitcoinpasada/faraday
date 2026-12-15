@@ -6,9 +6,11 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod boot_menu;
 pub mod hold;
 mod model;
 mod msg;
+mod notes;
 mod page;
 mod phone;
 mod present;
