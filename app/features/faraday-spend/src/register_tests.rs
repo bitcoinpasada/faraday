@@ -29,7 +29,24 @@ fn offered(tv: &TestView, name: &str) -> Spend {
     s
 }
 
-/// The presses the card draws, live or refused.
+/// What stands on the screen: the register sheet's body and its foot's buttons while the sheet is
+/// open (the template places it as the flow's dialog), else the step's card.
+fn standing<'s>(
+    s: &'s Spend,
+    view: &faraday_kernel::View<'s>,
+    show: &faraday_kernel::Show<'s>,
+) -> Vec<Block<'s, FlowPress<crate::Step, Press>>> {
+    match faraday_present::register_sheet_of(s, view, show) {
+        Some(dialog) => {
+            let mut blocks = dialog.sheet.body.0;
+            blocks.push(Block::Buttons(dialog.sheet.foot.items));
+            blocks
+        }
+        None => ShowFlow::card(s, view, show).0,
+    }
+}
+
+/// The presses that stand, live or refused.
 fn drawn(s: &Spend, tv: &TestView) -> Vec<Press> {
     tv.showing(|view, show| {
         let mut out = Vec::new();
@@ -38,7 +55,7 @@ fn drawn(s: &Spend, tv: &TestView) -> Vec<Press> {
                 out.push(p);
             }
         };
-        for block in ShowFlow::card(s, view, show).0 {
+        for block in standing(s, view, show) {
             match block {
                 Block::Buttons(list) => list.into_iter().for_each(|b| push(b.offered)),
                 Block::Rows(rows) => rows.into_iter().for_each(|r| push(r.offered)),
@@ -190,11 +207,11 @@ fn a_registered_wallet_says_how_many_keys_are_not_checked() {
     assert_eq!(words(&said(2)), "Savings registered · 2 keys not checked");
 }
 
-/// What the card draws of the keys: each row's headline and state, and each whole extended key.
+/// What stands of the keys: each row's headline and state, and each whole extended key.
 fn keys_drawn(s: &Spend, tv: &TestView) -> (Vec<String>, Vec<String>) {
     tv.showing(|view, show| {
         let (mut rows, mut keys) = (Vec::new(), Vec::new());
-        for block in ShowFlow::card(s, view, show).0 {
+        for block in standing(s, view, show) {
             match block {
                 Block::Rows(list) => rows.extend(
                     list.iter()
@@ -255,8 +272,7 @@ fn a_press_on_the_extended_key_ticks_it() {
     // Each extended key's live press, in the order the sheet draws them.
     let key_presses = |s: &Spend| -> Vec<Option<Press>> {
         tv.showing(|view, show| {
-            ShowFlow::card(s, view, show)
-                .0
+            standing(s, view, show)
                 .into_iter()
                 .filter_map(|block| match block {
                     Block::Address(_, Offered::Yes(FlowPress::Own(p))) => Some(Some(p)),
@@ -283,8 +299,7 @@ fn a_press_on_the_extended_key_ticks_it() {
 /// The name the register sheet's field draws now.
 fn field_text(s: &Spend, tv: &TestView) -> String {
     tv.showing(|view, show| {
-        ShowFlow::card(s, view, show)
-            .0
+        standing(s, view, show)
             .into_iter()
             .find_map(|b| match b {
                 Block::Field(f) => Some(f.text.as_str().to_owned()),
@@ -323,11 +338,10 @@ fn the_register_sheets_name_takes_a_caret_a_delete_and_a_press() {
     assert_eq!(field_text(&s, &tv), "ZSavings Unsignd");
 }
 
-/// The errors the card's fields draw.
+/// The errors the fields that stand draw.
 fn field_errors(s: &Spend, tv: &TestView) -> Vec<String> {
     tv.showing(|view, show| {
-        ShowFlow::card(s, view, show)
-            .0
+        standing(s, view, show)
             .into_iter()
             .filter_map(|block| match block {
                 Block::Field(f) => f.error.map(|e| e.as_str().to_string()),

@@ -28,12 +28,6 @@ pub(crate) const HOLD: Anchor = Anchor {
     n: 0,
 };
 
-/// The hold on the register sheet.
-pub(crate) const REGISTER_HOLD: Anchor = Anchor {
-    scope: "spend register hold",
-    n: 0,
-};
-
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         match self {
@@ -720,10 +714,31 @@ impl Spend {
     }
 
     /// The keys of a wallet of several keys while any is not checked, each with its extended key
-    /// and its state, and the count under them (F286); one line once every key is. Only a key's
-    /// own tick checks it: the Review takes no tick, so a key not held here reads not checked.
-    fn key_blocks<'s>(s: &'static Strings, keys: &[KeyRow]) -> Vec<Block<'s, P>> {
-        faraday_present::key_block::block(s, keys.iter().map(|k| entry(k, Offered::No)).collect())
+    /// and its state, and the count under them (F286); one line once every key is. A key nothing
+    /// loaded here vouches for reads checked where the person ticked it on the wallet
+    /// (`WalletView::ticks`: its card, a register sheet, a vault that keeps the wallet), and a
+    /// press on it ticks or unticks it there (`main`'s `draw_review_keys`).
+    fn key_blocks<'s>(&self, s: &'static Strings, view: &View<'_>, w: &Work) -> Vec<Block<'s, P>> {
+        let wallet = w.spend.wallet_id.and_then(|id| view.session.wallet(id));
+        let ticked = |i: usize| wallet.is_some_and(|wl| wl.ticked(i));
+        let keys =
+            w.key_rows
+                .iter()
+                .enumerate()
+                .map(|(i, k)| {
+                    let tick = match wallet {
+                        Some(_) => self
+                            .offered(view, Press::ReviewTick(u8::try_from(i).unwrap_or(u8::MAX))),
+                        None => Offered::No,
+                    };
+                    let mut e = entry(k, tick);
+                    if e.state == KeyState::Unchecked && ticked(i) {
+                        e.state = KeyState::Checked;
+                    }
+                    e
+                })
+                .collect();
+        faraday_present::key_block::block(s, keys)
     }
 
     /// The inputs and outputs as a table as wide as its columns: what each is, its outpoint or
@@ -791,87 +806,50 @@ impl Spend {
             rows,
         })
     }
+}
 
-    /// The register sheet as a card: the wallet's shape, the readings, the name field, the
-    /// refusal of the last hold, each cosigner's key with its mark and tick, the checksum and the
-    /// hold that registers.
-    fn register_card<'s>(
-        &'s self,
-        view: &View<'s>,
-        s: &'static Strings,
-        w: &'s Work,
-    ) -> Vec<Block<'s, P>> {
-        let (Some(ask), Some(offer)) = (w.register.as_ref(), w.inspection.register.as_ref()) else {
-            return Vec::new();
-        };
-        let mut blocks = vec![Block::Headline(Shown::plain(s.register_head))];
-        blocks.push(Block::Heading(Shown::made(crate::words::shape_line(
-            offer,
-            ask.reading,
-            s,
-        ))));
-        if offer.readings.len() > 1 {
-            blocks.push(Block::Heading(Shown::plain(s.register_reading_line)));
-            let pick = |k: u8, label: &'static str| ButtonModel {
-                label: Shown::plain(label),
-                style: Style::Tonal,
-                offered: self.offered(view, Press::RegisterReading(k)),
-                chosen: ask.reading == usize::from(k),
-                icon: None,
-            };
-            blocks.push(Block::Buttons(vec![
-                pick(0, s.register_reading_sorted),
-                pick(1, s.register_reading_in_order),
-            ]));
-        }
-        let mut name = faraday_present::text_field_model(
-            &ask.name.read(0),
-            Some(Shown::plain(s.register_name)),
-            ask.typing,
-            self.offered(view, Press::RegisterField),
-            |p| FlowPress::Own(Press::RegisterName(p)),
-            faraday_organisms::KeyFn::new(
-                faraday_organisms::Typing::Public(faraday_organisms::PublicField::Name),
-                |t| FlowPress::Own(Press::RegisterKey(t)),
-            ),
-        );
-        name.error = ask.refused.as_ref().map(|why| Shown::made(why.words(s)));
-        blocks.push(Block::Field(name));
-        if let Some(rows) = &ask.rows {
+impl ShowFlow for Spend {
+    type Press = Press;
+
+    /// The register sheet over Review, while it is open: the wallet the reading chosen writes,
+    /// worded here and drawn by the template as the wallet confirmation sheet.
+    fn register_line(
+        &self,
+        _view: &View<'_>,
+        show: &Show<'_>,
+    ) -> Option<faraday_present::RegisterLine<'_, Press>> {
+        let w = &self.open.as_ref()?.work;
+        let (ask, offer) = (w.register.as_ref()?, w.inspection.register.as_ref()?);
+        let s = show.strings();
+        let keys = ask.rows.as_ref().map(|rows| {
             let list = rows
                 .keys
                 .iter()
                 .enumerate()
                 .map(|(i, k)| {
                     let tick = Press::RegisterTick(u8::try_from(i).unwrap_or(u8::MAX));
-                    entry(k, self.offered(view, tick))
+                    entry(k, Offered::Yes(tick))
                 })
                 .collect();
-            blocks.extend(faraday_present::key_block::entries(s, list));
-            blocks.push(Block::Heading(Shown::made(Text::fill(
-                s.mscheck_checksum_worked_out,
-                &[rows.checksum.as_str()],
-            ))));
-            blocks.push(Block::Heading(Shown::plain(s.wallet_confirm_compare)));
-        }
-        blocks.push(Block::Hold(HoldModel {
-            label: Shown::plain(s.register_hold),
-            tone: HoldTone::Primary,
-            id: REGISTER_HOLD,
-            offered: self.offered(view, Press::RegisterHold),
-        }));
-        blocks.push(Block::Buttons(vec![self.button(
-            view,
-            Shown::plain(s.register_cancel),
-            Style::Outlined,
-            Press::RegisterCancel,
-        )]));
-        blocks
+            (list, Text::of(&rows.checksum))
+        });
+        Some(faraday_present::RegisterLine {
+            shape: crate::words::shape_line(offer, ask.reading, s),
+            readings: (offer.readings.len() > 1).then_some((
+                ask.reading,
+                [Press::RegisterReading(0), Press::RegisterReading(1)],
+            )),
+            name: ask.name.read(0),
+            typing: ask.typing,
+            field: Press::RegisterField,
+            placed: Press::RegisterName,
+            key: Press::RegisterKey,
+            refused: ask.refused.as_ref().map(|why| why.words(s)),
+            keys,
+            hold: Press::RegisterHold,
+            cancel: Press::RegisterCancel,
+        })
     }
-}
-
-impl ShowFlow for Spend {
-    type Press = Press;
 
     fn onward_label(&self, _at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         show.strings().signers_count_continue
@@ -1149,9 +1127,6 @@ impl ShowFlow for Spend {
             return Content(vec![Block::Headline(Shown::plain(s.spend_no_transaction))]);
         };
         let w = &o.work;
-        if w.register.is_some() {
-            return Content(self.register_card(view, s, w));
-        }
         let mut blocks = Vec::new();
         if let Some(error) = &w.error {
             blocks.push(Block::Refused(Shown::made(error.words(s))));
@@ -1261,7 +1236,7 @@ impl ShowFlow for Spend {
                         blocks.push(Block::Heading(Shown::plain(s.register_load_descriptor)));
                     }
                 }
-                blocks.extend(Self::key_blocks(s, &w.key_rows));
+                blocks.extend(self.key_blocks(s, view, w));
                 // The table of inputs and outputs shows under Show the table, until Hide the
                 // table.
                 blocks.push(Block::Buttons(vec![self.button(
@@ -1344,7 +1319,7 @@ fn wallet_line(s: &'static Strings, view: &View<'_>, w: &Work) -> Text {
 }
 
 /// A key of the wallet as the key block takes it, with the press that ticks it.
-fn entry(k: &KeyRow, tick: Offered<P>) -> KeyEntry<P> {
+fn entry<A>(k: &KeyRow, tick: Offered<A>) -> KeyEntry<A> {
     KeyEntry {
         number: k.number,
         fingerprint: k.fingerprint,

@@ -135,6 +135,19 @@ pub struct WalletView {
     pub checked: bool,
     /// The network the wallet is on.
     pub network: Network,
+    /// The person's ticks of its keys as compared with their own devices, one per key in the
+    /// policy's order (`main`'s `KeyChecks::ticks`, kept on the wallet): what the Wallets feature
+    /// merged from its card, a register sheet and the vaults that keep the wallet, set through
+    /// [`TickKeys`]. Empty until a key is ticked. A lock loses them with the wallet.
+    pub ticks: Vec<bool>,
+}
+
+impl WalletView {
+    /// Whether the person ticked key `i` of the wallet as compared with its own device.
+    #[must_use]
+    pub fn ticked(&self, i: usize) -> bool {
+        self.ticks.get(i).copied().unwrap_or(false)
+    }
 }
 
 /// The seeds a wallet is made of, each once: the fingerprints of its keys, or of the one key a
@@ -901,6 +914,16 @@ pub struct RenameWallet {
 
 /// Marks a wallet as checked.
 pub struct MarkChecked(pub WalletId);
+
+/// Sets the person's ticks of a wallet's keys (`WalletView::ticks`): one per key of the wallet,
+/// as the Wallets feature merged them. Ticks of another count, or of a wallet not held, change
+/// nothing.
+pub struct TickKeys {
+    /// The wallet whose keys were ticked.
+    pub wallet: WalletId,
+    /// One tick per key, in the wallet's order.
+    pub ticks: Vec<bool>,
+}
 
 /// Whether the passphrase makes the fingerprint `key` from the words of the loaded key with that
 /// fingerprint: the session works it out in a job of its own (a key's words never leave it), and
@@ -1797,6 +1820,8 @@ pub enum Change {
     RenameWallet(RenameWallet),
     /// Marks a wallet checked.
     MarkChecked(MarkChecked),
+    /// Sets the person's ticks of a wallet's keys.
+    TickKeys(TickKeys),
     /// Checks a passphrase against a key.
     CheckPassphrase(CheckPassphrase),
     /// Compares a seed.
@@ -1909,6 +1934,8 @@ pub enum Done {
     RenameWallet(Result<(), Refusal>),
     /// A wallet was marked checked or refused.
     MarkChecked(Result<(), Refusal>),
+    /// The ticks were set.
+    TickKeys(()),
     /// Whether the passphrase matches the key.
     CheckPassphrase(bool),
     /// The outcome of the comparison.
@@ -2001,6 +2028,7 @@ change!(Session, AddLoaded => Result<Loaded, Refusal>, Err(Refusal::Unfinished))
 change!(Session, RemoveWallet => Result<(), Refusal>, Err(Refusal::Unfinished));
 change!(Session, RenameWallet => Result<(), Refusal>, Err(Refusal::Unfinished));
 change!(Session, MarkChecked => Result<(), Refusal>, Err(Refusal::Unfinished));
+change!(Session, TickKeys => (), ());
 change!(Session, CheckPassphrase => bool, false);
 change!(Session, Compare => Comparison, Comparison::of(Err(Refusal::Unfinished)));
 change!(Session, WithPassphrase => Result<PassphrasedKey, Refusal>, Err(Refusal::Unfinished));

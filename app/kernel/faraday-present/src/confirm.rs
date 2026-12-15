@@ -534,3 +534,90 @@ pub fn dialog<'s, A: Clone>(
         want: 0.0,
     }
 }
+
+/// The register sheet's hold, in the motion store.
+const REGISTER_HOLD: Anchor = Anchor {
+    scope: "flow register",
+    n: 0,
+};
+
+/// The register sheet as the step-flow fill hands it here, every press already the flow's
+/// (`crate::flow::RegisterLine`, declared by Spend).
+pub(crate) struct RegisterSheet<'s, A> {
+    /// The wallet's shape.
+    pub(crate) shape: Text,
+    /// The reading chosen and the press of each, sorted first, where there are two.
+    pub(crate) readings: Option<(usize, [Offered<A>; 2])>,
+    /// The name field.
+    pub(crate) name: faraday_organisms::FieldModel<'s, A>,
+    /// Why the last hold registered nothing.
+    pub(crate) refused: Option<Text>,
+    /// The keys with their ticks, and the descriptor checksum.
+    pub(crate) keys: Option<(Vec<crate::key_block::KeyEntry<A>>, Text)>,
+    /// The hold that registers.
+    pub(crate) hold: Offered<A>,
+    /// Cancel and the sheet's close.
+    pub(crate) cancel: A,
+}
+
+/// The register sheet (`main`'s `register::sheet`, `docs/SPEND-FROM-BACKUP.md` §8): the wallet
+/// confirmation sheet of a wallet the spend's PSBT defines, before the session holds it. Its head,
+/// the wallet's shape, the two readings where the spend cannot tell them apart, the name field
+/// with the refusal of the last hold under it, each key with what vouches for it and its tick
+/// (the key block's entries), the checksum, the line to compare them by and **Hold to register**,
+/// which is the wallet's one confirmation; Cancel is the dialog's action and its close. A lookup.
+pub(crate) fn register_dialog<'s, A: Clone>(
+    sheet: RegisterSheet<'s, A>,
+    s: &'static Strings,
+) -> DialogModel<'s, A> {
+    let mut body = vec![
+        Block::Headline(Shown::plain(s.register_head)),
+        Block::Heading(Shown::made(sheet.shape)),
+    ];
+    if let Some((chosen, [sorted, in_order])) = sheet.readings {
+        body.push(Block::Heading(Shown::plain(s.register_reading_line)));
+        let pick = |label: &'static str, offered: Offered<A>, k: usize| {
+            ButtonModel::new(Shown::plain(label), Style::Tonal, offered).chosen(chosen == k)
+        };
+        body.push(Block::Buttons(vec![
+            pick(s.register_reading_sorted, sorted, 0),
+            pick(s.register_reading_in_order, in_order, 1),
+        ]));
+    }
+    let mut name = sheet.name;
+    name.error = sheet.refused.map(Shown::made);
+    body.push(Block::Field(name));
+    if let Some((keys, checksum)) = sheet.keys {
+        body.extend(crate::key_block::entries(s, keys));
+        body.push(Block::Fact {
+            label: Shown::plain(s.mscheck_checksum),
+            value: Shown::made(Text::fill(
+                s.mscheck_checksum_worked_out,
+                &[checksum.as_str()],
+            )),
+            mono: true,
+        });
+        body.push(Block::Heading(Shown::plain(s.wallet_confirm_compare)));
+    }
+    body.push(Block::Hold(HoldModel {
+        label: Shown::plain(s.register_hold),
+        tone: HoldTone::Primary,
+        id: REGISTER_HOLD,
+        offered: sheet.hold,
+    }));
+    DialogModel {
+        sheet: SheetModel {
+            head: None,
+            body: Content(body),
+            foot: ButtonsModel::row(vec![ButtonModel::new(
+                Shown::plain(s.register_cancel),
+                Style::Text,
+                Offered::Yes(sheet.cancel.clone()),
+            )]),
+            beside: Some(sheet.cancel.clone()),
+            close: faraday_organisms::Close::Press(sheet.cancel),
+            scroll: REGISTER_HOLD,
+        },
+        want: 0.0,
+    }
+}

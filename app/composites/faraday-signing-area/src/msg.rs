@@ -159,6 +159,14 @@ pub enum Out {
         /// One flag per key of `from`: whether the person ticked it.
         ticks: Vec<bool>,
     },
+    /// Spend's Review ticked or unticked a key of the loaded wallet: the wallets' key checks
+    /// toggle it.
+    TickKey {
+        /// The wallet the key is of.
+        wallet: WalletId,
+        /// The key's place among the wallet's keys.
+        key: u8,
+    },
 }
 
 /// What a press on a child's page sends.
