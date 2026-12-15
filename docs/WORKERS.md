@@ -70,6 +70,7 @@ The jobs on next, by kind (`JobKind`, "<feature>.<job>", a constant of the crate
 | The vanity search | `session.search` | light |
 | A file's hash over a few MiB (Check a timestamp, a held file) | `ots_check.hash`, `session.held_hash` | light |
 | A Bitcoin Core wallet read | `core_import.read` | light |
+| A backup's file hashed before its stick write, and read back and compared after it | `backup_flow.write`, `backup_flow.read_back` | light |
 | The Secure Boot keys made and the enrolment signed | `secure-boot.make` | light |
 | Practice's sample wallets read | `strip.load` | light |
 

@@ -505,6 +505,8 @@ macro_rules! words_codex32 {
     c32_holds: "{} · checksum holds, a string of {}",
     /// A codex32 string typed back whose checksum fails.
     c32_checksum_fails: "Checksum fails",
+    /// A codex32 string typed in at an index the set's facts mark destroyed. `{}`: its share index, the identifier.
+    c32_string_destroyed: "{} of {} is marked destroyed: it is not taken",
     /// A codex32 string typed back whose header is not the set's. `{}`: the box, the identifier.
     c32_not_of_set: "Box {} is not this set's: not a string of {}",
     /// Rotate the set, where enough old strings may be in other hands. `{}`: how many, the identifier.
@@ -513,8 +515,8 @@ macro_rules! words_codex32 {
     c32_rotate_destroy_all: "Destroy {}. Then no string of the old set is left.",
     /// Rotate the set, some lost or exposed. `{}`: the held strings, the others, the threshold, the strings.
     c32_rotate_destroy: "Destroy {}. Then at most {} is left, and fewer than {} strings of a set of {} are worthless.",
-    /// Add a share, Replace and Rotate the set, while nothing can type the strings in or send the draw.
-    c32_set_not_built: "Typing the set's strings in and drawing a new set are not available here yet",
+    /// Add a share, Replace and Rotate the set, with no vault open to keep the plan they change.
+    c32_set_needs_vault: "Open a vault first: the plan that keeps the set's strings is saved in it",
     /// A share to add, where the set has every index.
     c32_set_full: "This set has every index",
     /// More strings to type for a share. `{}`: how many.

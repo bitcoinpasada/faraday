@@ -762,6 +762,13 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 .done(id, Done::Vaults(vaults::Done::BackupSave(answer)))
                 .and(told)
         }
+        // A backup flow's Make: the key made, into every vault given or into none.
+        AnyChange::Vaults(Change::PutEvery(every)) => {
+            let (answer, told) = crate::put_every::put_every(state, every, cx);
+            Effects::none()
+                .done(id, Done::Vaults(vaults::Done::PutEvery(answer)))
+                .and(told)
+        }
         // A plan saved, forgotten or noted, written by the seal's own functions on the store.
         AnyChange::Vaults(Change::Plan(plan)) => {
             let result = plan_change(state, *plan.0, cx);
