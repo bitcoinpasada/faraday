@@ -123,11 +123,11 @@ fn continue_is_dimmed_until_the_identifier_is_four_characters() {
     assert_eq!(s.make().open(), Some(Card::Entropy));
 }
 
-/// Invariant: The five-dice roller's Roll is drawn on the Characters card with the dice way, and its press starts the roller.
-/// Regression: The roller's buttons are not on the screen, so a person cannot start it.
+/// Invariant: The Characters card with the dice way offers the dice's pad and no computer roller: the person's own dice are the entry (`docs/CODEX32.md` §1 item 27, F260).
+/// Regression: The five-dice roller's Roll, Stop and reaches were drawn over codex32's dice entry, which `main` had removed, so a set could be made from this computer's rolls.
 /// Owner: app
 #[test]
-fn the_roller_is_started_from_its_button() {
+fn the_dice_way_offers_no_roller() {
     let view = TestView::device();
     let mut s = State::new();
     assert!(tap(&mut s, &view, EN.keygen_continue));
@@ -142,9 +142,13 @@ fn the_roller_is_started_from_its_button() {
     assert!(tap(&mut s, &view, EN.codex32_roll_dice));
     assert!(tap(&mut s, &view, EN.keygen_continue));
     assert_eq!(s.make().open(), Some(Card::Enter));
-    assert!(buttons(&s, &view).iter().all(|(l, _)| l != EN.roller_stop));
-    assert!(tap(&mut s, &view, EN.roller_roll));
-    assert!(buttons(&s, &view).iter().any(|(l, _)| l == EN.roller_stop));
+    let labels: Vec<String> = buttons(&s, &view).into_iter().map(|(l, _)| l).collect();
+    assert!(!labels.is_empty(), "the Characters card is drawn");
+    let roller = [EN.roller_roll, EN.roller_stop, EN.roller_to_the_end];
+    assert!(
+        labels.iter().all(|l| !roller.contains(&l.as_str())),
+        "no roller on the dice way: {labels:?}"
+    );
 }
 
 /// Invariant: The Enter card draws a key per die face as a pad, a press on one is a secret press that reaches the flow as a withheld `Typed` message, and it enters a roll.

@@ -28,7 +28,8 @@ pub enum Own {
     Reveal(faraday_kernel::reveal::Answer),
     /// New key opened for Make a new wallet's single key backed up as codex32 shares (true), or
     /// that slot's making ended (false): the flow begins again, its Start answered by the Backup
-    /// card and offering that form only (`main`'s New key for a slot, `docs/CODEX32.md` §6.9).
+    /// card, offering that one way of making a key and the ways of adding a key already held
+    /// (`main`'s New key for a slot, `docs/CODEX32.md` §6.9).
     Codex32Slot(bool),
 }
 

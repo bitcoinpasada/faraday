@@ -99,13 +99,20 @@ impl Present for CodexShares {
 
     fn present<'s>(state: &'s State, _view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         let make = state.make();
-        let note = make.note().map(|n| match n.words(show) {
+        let shown = |line: Line| match line {
             Line::Fixed(text) => Shown::plain(text),
             Line::Filled(text) => Shown::made(text),
-        });
+        };
+        // An identifier another set on this device carries: the line under the field names which
+        // (§6.4.5).
+        let taken = make
+            .id_refused()
+            .filter(|_| make.open() == Some(crate::Card::Identifier))
+            .map(|t| shown(t.place.words(show)));
+        let note = make.note().map(|n| shown(n.words(show)));
         Model {
             make,
-            blocks: Content(screen::blocks(make, note)),
+            blocks: Content(screen::blocks(make, note, taken)),
             cell: crate::cell_view::dialog(make),
             round: state.round(),
         }

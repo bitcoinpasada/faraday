@@ -23,6 +23,7 @@ mod screen;
 #[cfg(test)]
 mod screen_tests;
 mod state;
+pub mod taken;
 #[cfg(test)]
 mod tests;
 mod types;

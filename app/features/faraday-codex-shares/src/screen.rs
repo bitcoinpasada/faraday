@@ -323,14 +323,19 @@ fn given_first<'s>(m: &Make, out: &mut Vec<Block<'s, Press>>, note: Option<Shown
 }
 
 /// The Identifier card: the four characters typed, and Suggest where it is offered.
-fn identifier<'s>(m: &Make, out: &mut Vec<Block<'s, Press>>, note: Option<Shown<'s>>) {
+fn identifier<'s>(
+    m: &Make,
+    out: &mut Vec<Block<'s, Press>>,
+    note: Option<Shown<'s>>,
+    taken: Option<Shown<'s>>,
+) {
     out.push(Block::Field(FieldModel {
         keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
         edit: None,
         label: Some(Shown::plain(EN.codex32_identifier)),
         text: Shown::made(m.identifier()),
         focused: m.work().is_none(),
-        error: None,
+        error: taken,
         offered: Offered::No,
     }));
     if m.work().is_none() && m.suggest_draws() {
@@ -344,8 +349,7 @@ fn identifier<'s>(m: &Make, out: &mut Vec<Block<'s, Press>>, note: Option<Shown<
     foot(m, out, note);
 }
 
-/// The Entropy card: the ways to make the characters, and the five-dice roller's buttons where
-/// it is offered.
+/// The Entropy card: the ways to make the characters, and the dice's chooser under Roll dice.
 fn entropy<'s>(m: &Make, out: &mut Vec<Block<'s, Press>>, note: Option<Shown<'s>>) {
     let ways = WAYS
         .iter()
@@ -366,42 +370,17 @@ fn entropy<'s>(m: &Make, out: &mut Vec<Block<'s, Press>>, note: Option<Shown<'s>
     foot(m, out, note);
 }
 
-/// The roller's Roll or Stop, and where it reaches, under the dice entry.
-pub(crate) fn roller<'s>(m: &Make, out: &mut Vec<Block<'s, Press>>) {
-    if !m.five_offered() {
-        return;
-    }
-    let r = m.five();
-    let mut items = vec![if r.rolling() {
-        button(EN.roller_stop, Style::Tonal, false, Press::StopRoll)
-    } else {
-        button(EN.roller_roll, Style::Tonal, false, Press::Roll)
-    }];
-    for (i, reach) in faraday_dice::REACHES.iter().enumerate() {
-        items.push(button(
-            reach_name(*reach),
-            Style::Outlined,
-            r.reach() == *reach,
-            Press::Reach(u8::try_from(i).unwrap_or(0)),
-        ));
-    }
-    out.push(Block::Buttons(items));
-}
-
-/// The words of a reach (how far one click of Roll goes).
-fn reach_name(r: faraday_dice::Reach) -> &'static str {
-    match r {
-        faraday_dice::Reach::Pass => EN.roller_reach_pass,
-        faraday_dice::Reach::Character => EN.roller_reach_character,
-        faraday_dice::Reach::Share => EN.roller_reach_share,
-        faraday_dice::Reach::End => EN.roller_to_the_end,
-    }
-}
-
 /// The flow as blocks: every card's title and summary, and under the open one its controls.
-pub(crate) fn blocks<'s>(m: &'s Make, note: Option<Shown<'s>>) -> Vec<Block<'s, Press>> {
+/// `taken`: the line under the identifier's field naming the set that carries the identifier
+/// typed.
+pub(crate) fn blocks<'s>(
+    m: &'s Make,
+    note: Option<Shown<'s>>,
+    taken: Option<Shown<'s>>,
+) -> Vec<Block<'s, Press>> {
     let mut out = Vec::new();
     let mut note = note;
+    let mut taken = taken;
     for card in cards(m) {
         out.push(Block::Fact {
             label: Shown::made(title(m, card)),
@@ -420,12 +399,9 @@ pub(crate) fn blocks<'s>(m: &'s Make, note: Option<Shown<'s>>) -> Vec<Block<'s, 
         let note = note.take();
         match card {
             Card::Scheme => scheme(m, &mut out, note),
-            Card::Identifier => identifier(m, &mut out, note),
+            Card::Identifier => identifier(m, &mut out, note, taken.take()),
             Card::Entropy => entropy(m, &mut out, note),
-            Card::Enter => {
-                roller(m, &mut out);
-                crate::body::enter(m, note, &mut out);
-            }
+            Card::Enter => crate::body::enter(m, note, &mut out),
             Card::Sheets => crate::body::sheets(m, note, &mut out),
             Card::Strings => crate::body::strings(m, note, &mut out),
             Card::Made => crate::body::made(m, note, &mut out),

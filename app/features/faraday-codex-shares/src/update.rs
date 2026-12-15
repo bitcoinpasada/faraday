@@ -1,7 +1,6 @@
 use faraday_kernel::session::{AddKey, Draw, Hold, KeyInput};
-use faraday_kernel::settings::Motion;
 use faraday_kernel::{
-    AtLock, Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, SampleAsk, View,
+    AtLock, Carried, Ctx, Effects, Feature, Notice, Public, SampleAsk, View,
 };
 
 use crate::make::Make;
@@ -82,12 +81,6 @@ impl Feature for CodexShares {
                     Effects::none()
                 }
             }
-            Msg::Press(press @ (Press::Roll | Press::StopRoll | Press::Reach(_))) => {
-                if let Some(m) = worksheet(state, cx) {
-                    m.five_press(&press, cx.view.clock.now_ms);
-                }
-                ask_five(state, cx)
-            }
             Msg::Press(Press::Eye) => match cx.view.facts.no_stick().and_then(|f| state.eye(f)) {
                 Some(gate) => Effects::none().out(Out::Reveal(gate)),
                 None => Effects::none(),
@@ -162,20 +155,6 @@ impl Feature for CodexShares {
                 }
                 Effects::none()
             }
-            // An answer the roller no longer wants is dropped; with none to give it stops.
-            Msg::Drew(answer) => {
-                let now = cx.view.clock.now_ms;
-                let reduced = reduced(cx);
-                if let Some(m) = worksheet(state, cx) {
-                    m.five_answered(
-                        cx.compute,
-                        now,
-                        reduced,
-                        answer.as_ref().ok().map(|b| &b.expose()[..]),
-                    );
-                }
-                ask_five(state, cx)
-            }
             Msg::Held => Effects::none(),
             Msg::Loaded(answer) => {
                 match answer {
@@ -207,22 +186,12 @@ impl Feature for CodexShares {
         }
     }
 
-    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Fx {
-        match notice {
-            // The sheets are masked and the code put away; what was entered stays.
-            Notice::Hide => state.hide(),
-            // The dice tumble and land as time goes on.
-            Notice::Facts(FactsChanged::Time) => {
-                let now = cx.view.clock.now_ms;
-                let reduced = reduced(cx);
-                let landed =
-                    worksheet(state, cx).is_some_and(|m| m.five_tick(cx.compute, now, reduced));
-                let fx = ask_five(state, cx);
-                return if landed { fx.shown() } else { fx };
-            }
-            // Nothing else: a page left keeps what was given until a lock, and the runtime's hide
-            // takes it off the screen (A13), as the default `notice` does.
-            _ => {}
+    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Fx {
+        // The sheets are masked and the code put away; what was entered stays. Nothing else: a
+        // page left keeps what was given until a lock, and the runtime's hide takes it off the
+        // screen (A13), as the default `notice` does.
+        if matches!(notice, Notice::Hide) {
+            state.hide();
         }
         Effects::none()
     }
@@ -252,9 +221,6 @@ impl Feature for CodexShares {
                 | Press::Faces(_)
                 | Press::DiceSheet
                 | Press::Colour(_)
-                | Press::Roll
-                | Press::StopRoll
-                | Press::Reach(_)
                 | Press::Face(_)
                 | Press::Key(_)
                 | Press::Sample
@@ -267,7 +233,6 @@ impl Feature for CodexShares {
             | Msg::Given { .. }
             | Msg::Sample(_)
             | Msg::Drawn(_)
-            | Msg::Drew(_)
             | Msg::Loaded(_)
             | Msg::Revealed(_)
             | Msg::Held => None,
@@ -315,26 +280,3 @@ fn handed(state: &State, was: bool) -> Fx {
     }
 }
 
-/// The roller's draw of 32 bytes, asked once while it waits for one.
-fn ask_five(state: &mut State, cx: &Ctx<'_>) -> Fx {
-    if !state.make().five_wants_draw() {
-        return Effects::none();
-    }
-    let Some(m) = worksheet(state, cx) else {
-        return Effects::none();
-    };
-    m.five_asked();
-    Effects::none().change(
-        Draw {
-            what: "codex32 dice roller",
-            n: 32,
-        },
-        0u8,
-        |_, answer| Msg::Drew(answer),
-    )
-}
-
-/// Whether Reduce motion is on: the Motion setting is Off.
-fn reduced(cx: &Ctx<'_>) -> bool {
-    cx.view.settings.appearance.motion == Motion::Off
-}
