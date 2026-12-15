@@ -121,6 +121,7 @@ fn an_export_passphrase_is_kept_while_its_entry_is_left() {
     run.touch_where(&export);
     run.rest();
     let cancel = contents(|c| matches!(c, Contents::ExportCancel));
+    run.scroll_where(&cancel);
     assert!(
         run.draws_where(&cancel),
         "the prompt is up: {:?}",
@@ -131,6 +132,7 @@ fn an_export_passphrase_is_kept_while_its_entry_is_left() {
     escape_home(&mut run);
     assert!(!run.draws_where(&cancel) && !shows(&mut run, PASS));
     back_to_the_record(&mut run, 2);
+    run.scroll_where(&cancel);
     assert!(run.draws_where(&cancel), "the prompt is up again on its entry");
     assert!(!shows(&mut run, PASS), "masked as it was");
     let eye = contents(|c| matches!(c, Contents::Pass(faraday_pass_field::Press::Eye)));

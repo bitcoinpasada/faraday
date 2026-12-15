@@ -88,7 +88,7 @@ fn back_over_a_carded_keys_sweep_sheet_closes_it_and_erases_the_key() {
     assert_eq!(state.frame().nav().shown(), entry, "the page stays");
 }
 
-/// Invariant: Leaving the page under a carded key's Sweep sheet for Home, or for another page by the sidebar, takes the sheet off the screen and keeps its key; going back to the page puts the sheet up again with the key; a lock erases it.
+/// Invariant: Leaving the page under a carded key's Sweep sheet for Home, or for another page by the sidebar, takes the sheet off the screen and keeps its key; opening the page again puts the sheet up again with the key; a lock erases it.
 /// Regression: The page left erased the key read, so the person read it again (A13); or the sheet and its private key stayed up over the next page; or the lock left the key (fe2344bf5).
 /// Owner: app
 #[test]
@@ -109,7 +109,7 @@ fn leaving_the_page_under_a_carded_keys_sweep_sheet_keeps_the_key_until_a_lock()
         assert_eq!(state.frame().nav().shown(), Page::Device(to));
         assert!(!state.device().sweep_open(), "the sheet is off the screen");
         assert!(AtLock::holds(state.device()).typed, "the key is kept");
-        send(&mut state, Msg::Press(AppPress::Back), &view);
+        send(&mut state, Msg::from(AppPress::Open(entry)), &view);
         assert_eq!(state.frame().nav().shown(), entry, "back on the page");
         assert!(state.device().sweep_open(), "the sheet is up again");
         assert!(AtLock::holds(state.device()).typed);

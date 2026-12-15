@@ -3634,11 +3634,16 @@ mod export_tests {
             ),
             ("back", Box::new(|s| press(&h, s, Press::Back))),
         ];
+        // What the two boxes hold together.
         let typed = |s: &State| {
             s.export.prompt.as_ref().map(|p| {
-                p.pass
-                    .read(faraday_pass_field::Which::First, true, &cx.view)
-                    .count()
+                [
+                    faraday_pass_field::Which::First,
+                    faraday_pass_field::Which::Second,
+                ]
+                .into_iter()
+                .map(|w| p.pass.read(w, true, &cx.view).count())
+                .sum::<usize>()
             })
         };
         for (how, leave) in leaves {
@@ -3655,7 +3660,7 @@ mod export_tests {
                 let fx = sent(&h, &mut state, Msg::Press(p));
                 assert!(fx.changes.is_empty(), "{how}");
             }
-            assert_eq!(typed(&state), Some(PASS.len()), "{how}");
+            assert_eq!(typed(&state), Some(2 * PASS.len()), "{how}");
             if how == "item" {
                 // The other entry's page holds its secrets as any page does.
                 assert!(state.secrets_allowed(other), "{how}");
@@ -3668,7 +3673,11 @@ mod export_tests {
             press(&h, &mut state, Press::Kind(2));
             press(&h, &mut state, Press::Item(entry));
             let _ = sent(&h, &mut state, Msg::Key(Key::Char('x')));
-            assert_eq!(typed(&state), Some(PASS.len() + 1), "{how}: back on its entry");
+            assert_eq!(
+                typed(&state),
+                Some(2 * PASS.len() + 1),
+                "{how}: back on its entry"
+            );
             state.at_lock();
             assert!(state.export.prompt.is_none(), "{how}: a lock wipes it");
             assert!(!AtLock::holds(&state.export).typed, "{how}");
