@@ -46,6 +46,52 @@ fn a_wallet_saved_twice_is_written_once() {
     assert!(fx.notes.is_empty());
 }
 
+/// Invariant: A sorted multisig is one wallet whatever order its keys are written in: Save under the row of one loaded with its keys in another order than the vault's record writes no second record.
+/// Regression: The vault's wallet was compared by its written key order, so Save added the same wallet again (main 815e75d3c).
+/// Owner: app
+#[test]
+fn a_sorted_multisig_in_another_key_order_is_not_saved_again() {
+    let text = faraday_testkit::savings();
+    let bare = text.split('#').next().unwrap_or_default().to_string();
+    let keys: Vec<String> = bare
+        .strip_prefix("wsh(sortedmulti(2,")
+        .and_then(|t| t.strip_suffix("))"))
+        .unwrap_or_default()
+        .split(',')
+        .map(String::from)
+        .collect();
+    assert_eq!(keys.len(), 3);
+    let swapped = format!("wsh(sortedmulti(2,{},{},{}))", keys[2], keys[1], keys[0]);
+    let kit = faraday_testkit::TestWallet {
+        id: "savings",
+        name: "Savings",
+        descriptor: swapped,
+        cosigner: None,
+        fee: 0,
+    };
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_loaded_wallet(kit);
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    let written =
+        faraday_bip::policy::WalletPolicy::parse_any(faraday_app_test::test_compute(), &bare)
+            .expect("the savings wallet");
+    state.open.store.insert(
+        id,
+        faraday_vault::Record::new(kind::WALLET)
+            .with(
+                faraday_vault::records::field::WALLET,
+                written.to_descriptor_checksummed().as_bytes(),
+            )
+            .with(faraday_vault::records::field::WALLET_NAME, b"Savings"),
+    );
+    let wallet = cx.view.session.wallets()[0].id;
+    let _ = seen(Vaults::update(&mut state, Msg::SaveWallet(wallet), &cx));
+    assert_eq!(wallets_in(&state, id), 1, "the wallet was saved again");
+}
+
 /// Invariant: Save under a silent payments wallet's row writes its record into the one open vault once: a second Save writes no second record.
 /// Regression: The silent branch wrote a record its own read did not take for the wallet (a descriptor where the vault holds silent records), so the held check missed it and every Save wrote another.
 /// Owner: app

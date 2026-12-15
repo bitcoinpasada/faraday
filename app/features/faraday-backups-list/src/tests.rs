@@ -413,7 +413,7 @@ fn summary(name: &str, keys: &[([u8; 4], Option<[u8; 32]>)], copy: u8) -> Summar
 }
 
 /// Invariant: A seed counts as in a vault only when its 32-byte master id matches: a summary with another id says not, one with none or a seed with none is not verified, and neither is ever read as saved.
-/// Regression: A vault was said to hold a seed by its 4-byte fingerprint alone, so a different key with the same fingerprint read as backed up.
+/// Regression: A vault was said to hold a seed by its 4-byte fingerprint alone, so a different key with the same fingerprint read as backed up (main 2ba176adc).
 /// Owner: app
 #[test]
 fn a_seed_is_in_a_vault_only_when_all_32_bytes_of_its_id_match() {

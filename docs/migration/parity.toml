@@ -408,6 +408,46 @@ held = "gone: F347: a screen left keeps what was typed there until the lock, whi
 commit = "4c460e32b"
 held = "gone: the boot import reads its pictures through its own asks of its own stick, answered by its round (faraday-boot-import update.rs waiting), and a stick visit's picture reads are the visit's own, so no shared scan carries another stick's same-named picture to it"
 
+# An xprv in a Caravan file's xpub field was handed to the descriptor parser.
+[[fix]]
+commit = "35aba23cf"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-bip's descriptor.rs (reads_as_descriptor hands miniscript no xprv or tprv text), copied from main unchanged, and no release passes with that code changed since its last cross-check; the plain copies it also removed are a freed-memory matter, outside the security scope"
+
+# A file with several descriptors loaded whichever came first; two wallets of the best kind were not refused.
+[[fix]]
+commit = "7e6b2eaff"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-intake's wallet.rs (multipath, rank: the documented order, two wallets of the best kind refused), copied from main, and no release passes with that code changed since its last cross-check"
+
+# A file with a silent payments wallet beside a BIP-84 wallet loaded the silent payments one.
+[[fix]]
+commit = "fe411fdfe"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-intake's wallet.rs (UNRANKED: a silent payments wallet beside another refuses the file), copied from main, and no release passes with that code changed since its last cross-check"
+
+# A KDBX document starting with a byte order mark was written with its closing tag three bytes short.
+[[fix]]
+commit = "8abcf49c9"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-vault's kdbx/xml/read.rs, copied from main (a comment changed), and no release passes with that code changed since its last cross-check"
+
+# Check a multisig setup: Add this wallet dropped the Result's ticks when a loaded wallet had its keys in another order.
+[[fix]]
+commit = "f1129cc72"
+held = "gone: next's Check a multisig setup carries no key ticks to merge into the added wallet, and finds the loaded wallet by its policy or the same keys in the same template (faraday-seed-checks flow.rs `loaded`), never by its place in the list"
+
+# Add to vault kept a wallet file's own text.
+[[fix]]
+commit = "ec75c505f"
+held = "gone: Files offers no Add to vault for a wallet file (faraday-files-area offers.rs: its confirmation hold is not built), so no wallet file's text reaches a vault that way"
+
+# A QR vault's .pgp in the Outbox was listed as public; Files offered Open in QR vault for any file.
+[[fix]]
+commit = "1e93c1177"
+held = "gone: next has no QR vault (F217 and F226 withdrawn): no QR vault file, no Open in QR vault"
+
+# The key file's key and a typed YubiKey secret were kept outside faraday-keys on some paths.
+[[fix]]
+commit = "c6c2ac552"
+held = "compiler: the key-file key is faraday_keys::UnlockParts, opaque outside faraday-keys (vault-unlock's state holds only the key file's handle and name), and the AtLock derive makes every field of faraday-vault-list's and faraday-vault-unlock's state say what Lock does with it"
+
 # Inbox Load loaded wallets the person had unticked; a passphrase whose key was already loaded made the wrong potential wallet.
 [[fix]]
 commit = "c01bac0e2"

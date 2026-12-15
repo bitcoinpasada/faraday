@@ -1035,7 +1035,7 @@ fn load_ticked_loads_keys_then_wallets_and_closes_the_sheet() {
 }
 
 /// Invariant: loading a key is refused until the self-test has passed and while a stick is in the way, and starts no job and sends no change; a wallet the session refuses (two keys of one seed) says why and does not open.
-/// Regression: Load goes ahead with a stick attached, or before the self-test, or a refused wallet is opened as if it had come in.
+/// Regression: Load goes ahead with a stick attached, or before the self-test, or a refused wallet is opened as if it had come in (main 69e9c543f).
 /// Owner: app
 #[test]
 fn a_load_is_refused_before_the_self_test_or_with_a_stick_and_a_refused_wallet_is_said() {
@@ -1135,14 +1135,19 @@ fn a_stale_load_answer_reaches_no_session() {
     assert!(fx.changes.is_empty() && !state.sheet_is_up());
 }
 
-/// Invariant: a key page leads on to Explore, the backup and Convert only once the session holds the key, and says another area's name by an `Out`; a key not loaded leads nowhere.
-/// Regression: Open the key opens for a key the session does not hold.
+/// Invariant: a key page leads on to Explore, the backup and Convert only once the session holds the key itself, and says another area's name by an `Out`; a key not loaded leads nowhere and offers Load, also while another key is in the session.
+/// Regression: Open the key opens for a key the session does not hold; a vault key read as loaded because some other key was (main 49e69f7fa).
 /// Owner: app
 #[test]
 fn a_key_page_leads_on_only_once_the_key_is_loaded() {
-    // The loose key (`WORDS`) is the fourth key record of the vault.
-    for (loose_held, leads) in [(false, false), (true, true)] {
-        let h = loadable_with(&[], true, loose_held);
+    // The loose key (`WORDS`) is the fourth key record of the vault; test seed 0 is another key.
+    let other: &[usize] = &[0];
+    for (held, loose_held, leads) in [
+        (&[][..], false, false),
+        (other, false, false),
+        (&[][..], true, true),
+    ] {
+        let h = loadable_with(held, true, loose_held);
         let loose = at(&h, kind::KEY, 3);
         let mut state = open(&h);
         let cx = h.view.ctx();
@@ -1760,7 +1765,7 @@ fn at_last(h: &Held) -> usize {
 }
 
 /// Invariant: with a stick in the way, Edit and Add of an entry or a note are refused as drawn, with the stick's words, and Rename, which types no secret, is not; a stick that comes while a form is up gives the form up, so it is never saved half empty over the record.
-/// Regression: an entry's password was typed or edited with a stick attached, or kept typed when one came.
+/// Regression: an entry's password was typed or edited with a stick attached, or kept typed when one came (main 69e9c543f).
 /// Owner: app
 #[test]
 fn an_entry_form_takes_no_typing_with_a_stick_in() {
@@ -1908,6 +1913,68 @@ fn the_seeds_sheet_drops_a_key_pages_passphrase() {
     assert!(!state.holds_a_secret());
 }
 
+/// A vault file a later Faraday made (`faraday.format` 2), sealed under "abc": it opens to be
+/// read only.
+fn read_only_file() -> Vec<u8> {
+    let Ok(file) = faraday_testkit::newer_format_vault("abc") else {
+        panic!("the file seals")
+    };
+    file
+}
+
+/// Whether the page offers an Add of any kind: a button whose press is `Add` or `AddKind`.
+fn offers_add(view: &TestView, state: &State) -> bool {
+    use faraday_organisms::Offered;
+    view.showing(|v, show| {
+        let model = <VaultContents as faraday_present::Present>::present(state, v, show);
+        model.0.0.iter().any(|b| {
+            matches!(b, Block::Buttons(bs) if bs.iter().any(|x| matches!(
+                &x.offered,
+                Offered::Yes(Press::Add | Press::AddKind(_))
+                    | Offered::Refused(Press::Add | Press::AddKind(_), _)
+            )))
+        })
+    })
+}
+
+/// Invariant: a vault open to read only offers no Add of any kind, empty or not, and an Add pressed in it opens no form and no Save panel; a vault that may be changed offers them.
+/// Regression: a read-only vault showed Add buttons, and Add opened a form or started a key flow whose save it would refuse (main b41418afc).
+/// Owner: app
+#[test]
+fn a_read_only_vault_offers_no_add() {
+    for (file, writable) in [(read_only_file(), false), (file().clone(), true)] {
+        let mut store = OpenVaults::default();
+        let stretched = StretchJob::open(file, SecretText::of("abc")).run(test_compute());
+        let Ok((id, _)) = store.adopt(stretched) else {
+            panic!("the vault file opens")
+        };
+        assert_eq!(store.read_only(id).is_none(), writable);
+        let h = Held {
+            view: TestView::device()
+                .with_selftest_passed()
+                .with_vaults(Box::new(Shelf(store, Some(id)))),
+            id,
+            second: id,
+        };
+        let mut state = open(&h);
+        assert_eq!(offers_add(&h.view, &state), writable, "empty");
+        for k in 0..4 {
+            press(&h, &mut state, Press::AddKind(k));
+            if !writable {
+                assert!(
+                    !state.form_is_up() && !state.place.saving && !state.place.aside,
+                    "kind {k}"
+                );
+                assert!(!offers_add(&h.view, &state), "kind {k}");
+            }
+            press(&h, &mut state, Press::Add);
+            if !writable {
+                assert!(!state.form_is_up() && !state.place.saving, "kind {k}");
+            }
+        }
+    }
+}
+
 fn held_store() -> (OpenVaults, VaultId) {
     let mut store = OpenVaults::default();
     let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
@@ -1928,8 +1995,8 @@ fn form_of(k: u8, at: Option<usize>, fields: &[(u8, &str)]) -> Edit {
     }
 }
 
-/// Invariant: an entry with no title, a note with no text, a TOTP field that is no key, and a GPG or Secure Boot record made here are each refused and leave the vault as it was; an entry saved is the record the form described.
-/// Regression: Save wrote an empty entry, a TOTP secret that reads as nothing, or a GPG key no flow had made.
+/// Invariant: an entry with no title, a note with no text, a TOTP field that is no key, and a GPG or Secure Boot record made here are each refused and leave the vault as it was; an entry saved is the record the form described, and a TOTP field left as it was is kept even where it does not read, while a changed one must read.
+/// Regression: Save wrote an empty entry, a TOTP secret that reads as nothing, or a GPG key no flow had made; a TOTP field left as it was that does not read here refused every save, so only blanking it, which lost the key, got out (main 5c3897094).
 /// Owner: app
 #[test]
 fn a_form_is_saved_only_as_vault_form_save_saved_it() {
@@ -3821,4 +3888,77 @@ mod seedqr {
             );
         }
     }
+}
+
+/// The words of each note `fx` gave.
+fn notes_said(fx: &faraday_app_test::Seen<Msg, Out>) -> Vec<String> {
+    faraday_app_test::with_show(|show| {
+        fx.notes
+            .iter()
+            .map(|n| match n.words(show) {
+                faraday_kernel::Line::Fixed(t) => t.to_owned(),
+                faraday_kernel::Line::Filled(t) => t.as_str().to_owned(),
+            })
+            .collect()
+    })
+}
+
+/// A vault holding the silent payments record of test seed `points`'s keys under test seed
+/// `named`'s fingerprint, on a device with test seed 0 loaded (`held`: and waiting for its
+/// backup), its Save to a stick pressed on the record's page.
+fn silent_save(
+    named: usize,
+    points: usize,
+    held: bool,
+) -> (State, faraday_app_test::Seen<Msg, Out>) {
+    use faraday_bip::keys::Network;
+    use faraday_keys::Keys;
+    let seeds = faraday_testkit::test_seeds();
+    let mut keys = Keys::on(Network::Mainnet, true);
+    for s in &seeds[..2] {
+        assert!(
+            keys.add_words(test_compute(), s.words, s.name, None)
+                .is_ok()
+        );
+    }
+    let r = keys
+        .silent_receiver(test_compute(), points, 0)
+        .expect("a receiver");
+    let record = faraday_bip::silent_wallet::SilentWallet {
+        network: Network::Mainnet,
+        fingerprint: keys.info(named).expect("a key").fingerprint,
+        account: 0,
+        scan: r.scan_public_key(),
+        spend: r.spend_public_key(),
+        labels: 0,
+    };
+    let wallet = Record::new(kind::WALLET)
+        .with(field::WALLET, record.to_text().as_bytes())
+        .with(field::WALLET_NAME, b"Silent");
+    let mut view = TestView::device().with_selftest_passed().with_key(seeds[0]);
+    if held {
+        view = view.with_held_key();
+    }
+    let h = held_in(view, Some(wallet), None);
+    let mut state = open(&h);
+    press(&h, &mut state, Press::Kind(1));
+    let last = at(&h, kind::WALLET, 1);
+    press(&h, &mut state, Press::Item(last));
+    let fx = sent(&h, &mut state, Msg::Press(Press::SaveToStick));
+    (state, fx)
+}
+
+/// Invariant: Save to a stick writes no file of a silent payments record whose key waits for its backup, or that the loaded key of its fingerprint contradicts, and says why; a record the loaded key gives goes out as any wallet does.
+/// Regression: A vault's wallet item let a silent payments record out whose key was not yet backed up, or whose points were not its key's, so a payment could go to a key with no backup or to another key (main 97d73414f, 9f01d737c).
+/// Owner: app
+#[test]
+fn a_silent_record_held_or_contradicted_is_not_saved_to_a_stick() {
+    let (state, fx) = silent_save(0, 0, true);
+    assert!(state.stick.save.is_none(), "a held key's record went out");
+    assert_eq!(notes_said(&fx), [faraday_strings::EN.message_waits_backup]);
+    let (state, fx) = silent_save(0, 1, false);
+    assert!(state.stick.save.is_none(), "a contradicted record went out");
+    assert_eq!(notes_said(&fx).len(), 1);
+    let (state, fx) = silent_save(0, 0, false);
+    assert!(state.stick.save.is_some() && fx.notes.is_empty());
 }

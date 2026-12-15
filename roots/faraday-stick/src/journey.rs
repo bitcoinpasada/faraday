@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use faraday_device_product::{Device, Pressed as _};
 use faraday_fixture_adapters::{Fixtures, Scripted};
+use faraday_port::storage::Carry;
 use faraday_port::values::Point;
 use faraday_port::{Adapters, Exit, Order, Waker};
 use faraday_runtime::{Runtime, Workers};
@@ -72,29 +73,49 @@ fn press(rt: &mut Runtime<Device>, fixtures: &mut Fixtures, kind: &str) {
     settle(rt, fixtures);
 }
 
-/// Invariant: The device starts on Home, and Power off in the Power sheet from the top bar ends the run with the end order and no other exit.
-/// Regression: The Power control or the sheet's Power off is not wired to the end, so the person cannot power the device off from its own screen.
+/// Something waiting in the RAM directory for a next process, as a lock leaves it.
+fn waiting(fixtures: &mut Fixtures) {
+    fixtures.carrying(Carry {
+        inbox: Vec::new(),
+        outbox: Vec::new(),
+        kept: Vec::new(),
+    });
+    assert!(fixtures.kept().is_some());
+}
+
+/// Invariant: The device starts on Home, and Power off in the Power sheet from the top bar ends the run with the end order and no other exit, with nothing left waiting in the RAM directory.
+/// Regression: The Power control or the sheet's Power off is not wired to the end, so the person cannot power the device off from its own screen; a power-off left a carried file in the RAM directory (main 3766e236a).
 /// Owner: root
 #[test]
 fn power_off_from_the_bar_ends_the_run() {
     let (mut rt, mut fixtures) = started();
     assert_eq!(rt.seen().page.scope, "home.Home");
+    waiting(&mut fixtures);
     press(&mut rt, &mut fixtures, "faraday-device-product.PowerMenu");
     press(&mut rt, &mut fixtures, "faraday-device-product.Power");
     press(&mut rt, &mut fixtures, "faraday-power.PowerOff");
     assert!(fixtures.ended());
     assert!(exited(&fixtures, |e| matches!(e, Exit::End)));
     assert!(!exited(&fixtures, |e| matches!(e, Exit::RestartComputer)));
+    assert!(
+        fixtures.kept().is_none(),
+        "the RAM directory still holds the carry"
+    );
 }
 
-/// Invariant: Restart in the Power sheet from the top bar ends the run with the restart order, which the stick adapter turns into the restart status, and not with the power-off one.
-/// Regression: Restart ends the run as Power off does, so the computer powers off when the person asked it to restart.
+/// Invariant: Restart in the Power sheet from the top bar ends the run with the restart order, which the stick adapter turns into the restart status, and not with the power-off one; nothing is left waiting in the RAM directory, which a restart keeps powered.
+/// Regression: Restart ends the run as Power off does, so the computer powers off when the person asked it to restart; a restart left a carried file in memory that stays powered (main 3766e236a).
 /// Owner: root
 #[test]
 fn restart_from_the_bar_ends_the_run_with_the_restart_order() {
     let (mut rt, mut fixtures) = started();
+    waiting(&mut fixtures);
     press(&mut rt, &mut fixtures, "faraday-device-product.PowerMenu");
     press(&mut rt, &mut fixtures, "faraday-device-product.Power");
     press(&mut rt, &mut fixtures, "faraday-power.Restart");
     assert!(exited(&fixtures, |e| matches!(e, Exit::RestartComputer)));
+    assert!(
+        fixtures.kept().is_none(),
+        "the RAM directory still holds the carry"
+    );
 }

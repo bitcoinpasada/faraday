@@ -271,7 +271,7 @@ fn state_with(view: &TestView, id: WalletId) -> State {
 }
 
 /// Invariant: A tick is for a wallet by its id: a press for a wallet that left changes no wallet, and one drawn before the wallet was taken out is refused.
-/// Regression: A tick drawn on a wallet's place before it was removed toggles a key of the wallet that took its place.
+/// Regression: A tick drawn on a wallet's place before it was removed toggles a key of the wallet that took its place (main c239c5105, 68a0eff42).
 /// Owner: app
 #[test]
 fn a_tick_for_a_wallet_that_left_changes_no_wallet() {
@@ -1342,7 +1342,7 @@ fn a_wallets_node_counts_its_keys_not_checked() {
 }
 
 /// Invariant: A wallet that states no quorum (miniscript, MuSig2, a tree) needs every seed in it: with one of two seeds loaded it is neither "single key" nor able to spend.
-/// Regression: A wallet with no stated quorum counted as one key needed, so one key of two read "Can spend" and "single key".
+/// Regression: A wallet with no stated quorum counted as one key needed, so one key of two read "Can spend" and "single key" (main 61fcca48d).
 /// Owner: app
 #[test]
 fn a_wallet_with_no_stated_quorum_needs_every_seed() {
@@ -1367,6 +1367,41 @@ fn a_wallet_with_no_stated_quorum_needs_every_seed() {
     faraday_app_test::with_show(|show| {
         assert_eq!(shape(&both, show.strings()).as_str(), "2 of 2");
     });
+}
+
+/// Invariant: Where the script states no quorum, what is here counts seeds, not keys: one seed at two of the wallet's keys is one of the two seeds it needs, so the wallet cannot spend with it alone.
+/// Regression: One seed at two keys counted as two of what was needed, so a wallet that needs a second seed read "Can spend" (main c1c88d6e4).
+/// Owner: app
+#[test]
+fn one_seed_at_two_keys_is_one_of_the_seeds_needed() {
+    use crate::present::{Ready, ready_of};
+    use faraday_bip::bitcoin::bip32::DerivationPath;
+    let text = savings();
+    let body = text.split('#').next().unwrap_or_default();
+    let inner = body
+        .strip_prefix("wsh(sortedmulti(2,")
+        .and_then(|b| b.strip_suffix("))"))
+        .expect("the savings shape");
+    let k: Vec<&str> = inner.split(',').collect();
+    let view = demo_with(&[0]);
+    let fp = seed_fp(&view, 0);
+    // The first seed's key at a second account: another key of the same seed.
+    let path: DerivationPath = "m/48'/1'/1'/2'".parse().expect("a path");
+    let second = view
+        .ctx()
+        .view
+        .session
+        .keys()
+        .xpub_at(test_compute(), 0, &path)
+        .expect("the second account");
+    let wallet = policy(&format!(
+        "wsh(and_v(v:pk({}),and_v(v:pk([{fp}/48'/1'/1'/2']{second}/<0;1>/*),pk({}))))",
+        k[0], k[1]
+    ));
+    assert!(wallet.quorum().is_none());
+    assert_eq!(wallet.keys().len(), 3);
+    let (ready, here, need) = ready_of(&wallet, &[fp]);
+    assert_eq!((ready, here, need), (Ready::Some, 1, 2));
 }
 
 /// Invariant: A press but a chart's own or a tick closes the open chart field and wipes what was typed in it, so the keys that follow are the rename's.
@@ -1571,7 +1606,7 @@ fn ticked(
 }
 
 /// Invariant: The keys ticked on the register sheet mark the wallet's own keys as checked, each matched by the key itself and not by its place on the sheet, and a tick the wallet already had stays.
-/// Regression: Ticks merged by position, so a sheet that listed the keys in another order checked the wrong key of the wallet and left the one the person ticked unchecked.
+/// Regression: Ticks merged by position, so a sheet that listed the keys in another order checked the wrong key of the wallet and left the one the person ticked unchecked (main 68a0eff42).
 /// Owner: app
 #[test]
 fn the_register_sheets_ticks_mark_the_wallets_keys_by_the_key_itself() {
@@ -1701,7 +1736,7 @@ fn came(state: &mut State, held: &Held, shelf: Shelf, id: WalletId) {
 }
 
 /// Invariant: A wallet that comes from a vault takes the ticks the vault's record of it keeps, each on the key itself whatever order the record lists its keys in, and takes them again when the vault is opened again after a lock; a wallet that did not come from a vault takes none.
-/// Regression: The ticks were lost at every lock, so each key the person had checked asked again after an unlock, or a record in another key order ticked the wrong key.
+/// Regression: The ticks were lost at every lock, so each key the person had checked asked again after an unlock, or a record in another key order ticked the wrong key (main 7274c60b3).
 /// Owner: app
 #[test]
 fn a_vaults_ticks_come_back_when_the_wallet_does() {

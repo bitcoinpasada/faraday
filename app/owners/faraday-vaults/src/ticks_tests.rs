@@ -92,7 +92,7 @@ fn edited(fx: &Seen, id: VaultId) -> bool {
 }
 
 /// Invariant: the keys a register sheet ticked are written into every open vault's record of that wallet as the places of the record's own keys, each key matched by itself and not by its place, never cleared, and a record of another wallet is left as it was.
-/// Regression: the ticks lived only in the session, so a lock lost them; or they were written by place into a record that lists its keys in another order and ticked the wrong key.
+/// Regression: the ticks lived only in the session, so a lock lost them; or they were written by place into a record that lists its keys in another order and ticked the wrong key (main 7274c60b3, 8cdb76848).
 /// Owner: app
 #[test]
 fn a_sheets_ticks_are_written_by_the_key_into_the_record_of_the_wallet() {
@@ -165,7 +165,7 @@ fn a_write_no_vault_can_take_is_told_and_writes_nothing() {
 }
 
 /// Invariant: where one of two open vaults is sealing, a sheet's ticks are written into the other, only that one is counted changed, and the answer names the sealing vault alone.
-/// Regression: a vault being sealed was written, so the seal wrote a file that did not hold its ticks, or the ticks of the other vault were dropped with the refusal.
+/// Regression: a vault being sealed was written, so the seal wrote a file that did not hold its ticks, or the ticks of the other vault were dropped with the refusal (main 8cdb76848).
 /// Owner: app
 #[test]
 fn a_sealing_vault_is_named_and_the_other_is_written() {

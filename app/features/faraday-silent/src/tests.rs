@@ -20,8 +20,9 @@ use faraday_port::bytes::Bytes;
 use faraday_testkit::test_seeds;
 use faraday_vault::records::{field, kind};
 
-use crate::check::{RecordCheck, check_record, stepped};
+use crate::label::stepped;
 use crate::{Own, Press, Refusal, Silent, Step};
+use faraday_kernel::shared::silent::{RecordCheck, check_record};
 
 fn keys_of(n: usize) -> Keys {
     let c = test_compute();
@@ -48,7 +49,7 @@ fn record_of(keys: &Keys, place: usize) -> SilentWallet {
 }
 
 /// Invariant: A record whose key is loaded and gives its points is checked, and one whose points the key of its fingerprint does not give differs: it gets no receiver, so no address, scan key or record goes out for it.
-/// Regression: A record was added unchecked with its address shown although the loaded key under its fingerprint gave other points.
+/// Regression: A record was added unchecked with its address shown although the loaded key under its fingerprint gave other points (main b255b6291).
 /// Owner: app
 #[test]
 fn a_record_that_the_key_does_not_give_differs() {
@@ -68,7 +69,7 @@ fn a_record_that_the_key_does_not_give_differs() {
 }
 
 /// Invariant: A record under a fingerprint no loaded key has is unchecked when no loaded key gives its points, and differs when a loaded key of another fingerprint gives them.
-/// Regression: A record under another fingerprint over a loaded key's points was added unchecked, with its address shown.
+/// Regression: A record under another fingerprint over a loaded key's points was added unchecked, with its address shown (main f7b186d26).
 /// Owner: app
 #[test]
 fn a_record_under_another_fingerprint_over_a_loaded_keys_points_differs() {
@@ -211,7 +212,7 @@ fn session_change(change: faraday_kernel::ChangeFor<crate::Msg>) -> session::Cha
 }
 
 /// Invariant: A key that waits for its backup shows no address and gives no label, record file, scan key or wallet.
-/// Regression: The page of a key held for its backup gave its address, which a person could receive on before the backup was written.
+/// Regression: The page of a key held for its backup gave its address, which a person could receive on before the backup was written (main 9f01d737c).
 /// Owner: app
 #[test]
 fn a_key_that_waits_for_its_backup_gives_no_address() {
