@@ -6,10 +6,7 @@ use faraday_settings::{MODE, ModeAsked};
 use crate::{Starter, StarterOptions};
 
 fn root() -> Starter {
-    Starter::new(StarterOptions {
-        uninstall: false,
-        image: None,
-    })
+    Starter::new(StarterOptions::plain())
 }
 
 /// Invariant: The Starter's Demo starts in Practice with the published samples, at a power-on and where a lock carried Mainnet, so New key hands out a sample and the session takes only those keys.

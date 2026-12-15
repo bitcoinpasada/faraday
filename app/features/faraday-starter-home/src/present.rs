@@ -225,23 +225,20 @@ fn cards<'s>(state: &State, view: &View<'s>) -> Vec<Content<'s, Press>> {
             (state, view),
         )]),
     ])];
-    if let Some(installed) = &system.installed {
-        let older = faraday_paper::build::version_number(installed.version.as_str());
-        if build::number().is_some_and(|this| older.is_some_and(|old| this > old)) {
-            cards.push(Content(vec![
-                Block::Heading(Shown::plain(EN.starter_row_update)),
-                fact(EN.starter_installed_version, installed.version.clone()),
-                fact(EN.starter_version, Text::of(&build::label())),
-                Block::Buttons(vec![press_button(
-                    EN.starter_bar_update,
-                    Style::Outlined,
-                    Press::Update,
-                    (state, view),
-                )]),
-            ]));
-        }
+    if let Some(installed) = system.installed.as_ref().filter(|_| build::update_offered(view)) {
+        cards.push(Content(vec![
+            Block::Heading(Shown::plain(EN.starter_row_update)),
+            fact(EN.starter_installed_version, installed.version.clone()),
+            fact(EN.starter_version, Text::of(&build::label())),
+            Block::Buttons(vec![press_button(
+                EN.starter_bar_update,
+                Style::Outlined,
+                Press::Update,
+                (state, view),
+            )]),
+        ]));
     }
-    if system.boot_entry == Some(true) {
+    if build::entry_offered(view) {
         cards.push(Content(vec![
             Block::Heading(Shown::plain(EN.starter_card_entry)),
             Block::Buttons(vec![press_button(

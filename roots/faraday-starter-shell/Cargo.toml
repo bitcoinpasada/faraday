@@ -13,6 +13,8 @@ faraday-window = { path = "../../adapters/faraday-window" }
 faraday-desktop-adapter = { path = "../../adapters/faraday-desktop-adapter" }
 faraday-storage = { path = "../../adapters/faraday-storage" }
 faraday-os-adapter = { path = "../../adapters/faraday-os-adapter" }
+# Decodes the window icon (look.rs, docs/deps/png.md).
+png.workspace = true
 
 [dev-dependencies]
 faraday-fixture-adapters = { path = "../../tools/faraday-fixture-adapters" }
