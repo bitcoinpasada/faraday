@@ -6,6 +6,7 @@ mod address_field;
 mod at_rest;
 mod backup_copy_gone;
 #[cfg(test)]
+mod backup_flow_made;
 mod backup_flow_make;
 #[cfg(test)]
 mod backup_flow_way_in;
@@ -291,7 +292,13 @@ impl Run {
                     self.fixtures.carry(effect);
                 }
             }
-            for effect in self.runtime.woken() {
+            // A test that acts while a job runs leaves its answer waiting (`backup_flow_made`).
+            let woken = if backup_flow_made::answers_wait() {
+                Vec::new()
+            } else {
+                self.runtime.woken()
+            };
+            for effect in woken {
                 moved = true;
                 self.fixtures.carry(effect);
             }

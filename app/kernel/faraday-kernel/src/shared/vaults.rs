@@ -105,6 +105,12 @@ pub trait Read {
     fn sealed_at_lock(&self) -> Vec<SealedCopy> {
         Vec::new()
     }
+    /// The same of open vault `_id` as this build sealed and closed it (the vault card's Lock),
+    /// told with `Changed::Closed`; none where its seal wrote nothing. None outside the vault
+    /// owner.
+    fn sealed_now(&self, _id: VaultId) -> Option<SealedCopy> {
+        None
+    }
     /// The names of the files chosen as a key file since the last lock, kept so that deleting one from
     /// a stick takes a hold (`main`'s `key_files_used`). Empty outside the vault owner.
     fn key_files_used(&self) -> &[Text] {

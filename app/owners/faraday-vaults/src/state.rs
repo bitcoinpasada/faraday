@@ -981,6 +981,10 @@ impl vaults::Read for State {
         crate::sealed::sealed_at_lock(self)
     }
 
+    fn sealed_now(&self, id: VaultId) -> Option<vaults::SealedCopy> {
+        crate::sealed::sealed_now(self, id)
+    }
+
     fn current(&self) -> Option<VaultId> {
         self.contents.current()
     }

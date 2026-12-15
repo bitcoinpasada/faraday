@@ -1,0 +1,393 @@
+//! A GPG key or Secure Boot keys made on the backup flow's Make card, and what stands around the
+//! making (BACKUP-FLOW §4.4, §9): Lock and write comes back on Write, for the vaults that hold the
+//! key; a plan changed under the making or before it puts the key into no vault taken out of it;
+//! a stick in refuses Make; a vault that refuses the keys leaves nothing in the Outbox; and Cancel
+//! or a lock while the keys are made leaves none behind.
+
+use std::cell::Cell;
+use std::path::Path;
+use std::sync::Arc;
+
+use faraday_backup_flow::test_support::{kept_gpg_at_vaults, kept_secure_boot_in};
+use faraday_backup_flow::{Entry, Press as B, Step};
+use faraday_fixture_adapters::{Fixtures, Scripted};
+use faraday_port::bytes::Bytes;
+use faraday_port::event::{Input, Key};
+use faraday_port::storage::Carry;
+use faraday_present::FlowPress;
+use faraday_runtime::{Runtime, Workers};
+use faraday_strings::EN;
+use faraday_text::Text;
+
+use super::backup_flow_make::{
+    at_the_vaults_card, flow, forward, in_vault, is_own, keep_the_time, own, press,
+    two_vault_files, type_in, unlock,
+};
+use super::backup_flow_way_in::{after_the_lock, backup_flow_page, drawn, lock_now, started_given};
+use super::secure_boot_keys::{reads, to_vaults, waits_in_the_outbox};
+use super::{NoWake, Run, files_press, go_to, open_the_vault};
+use crate::{AppPress, Device, Press};
+
+/// A flow of `vaults` vaults as a lock kept it at its Vaults card: a GPG key's, Secure Boot keys'.
+type KeptFlow = fn(usize) -> (Text, Bytes);
+const KINDS: [KeptFlow; 2] = [kept_gpg_at_vaults, kept_secure_boot_in];
+
+thread_local! {
+    /// While set, a finished job's answer waits: the test acts as a person does while the keys
+    /// are still being made.
+    static HELD: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether the answers of this test's jobs wait now.
+pub(super) fn answers_wait() -> bool {
+    HELD.get()
+}
+
+/// The vaults unlocked, then the Make card, ready to make the key.
+fn at_make(run: &mut Run, vaults: usize) {
+    for v in 0..vaults {
+        unlock(run, v, v);
+        until(run, "the vault is unlocked", |run| {
+            !run.draws_where(is_own(|b| matches!(b, B::Unlock(_))))
+                && !drawn(run, EN.backup_flow_unlocking)
+        });
+    }
+    named(run);
+}
+
+/// From the Vaults card, every vault open: the key named "Test owner" and the time kept, at the
+/// Make card, where Make makes the key.
+fn named(run: &mut Run) {
+    forward(run);
+    type_in(run, Entry::Name, "Test owner");
+    forward(run);
+    keep_the_time(run);
+}
+
+/// The flow `kept` of `vaults` vaults at its Make card, ready to make the key.
+fn ready(kept: KeptFlow, vaults: usize) -> Run {
+    let mut run = at_the_vaults_card(kept(vaults));
+    at_make(&mut run, vaults);
+    run
+}
+
+/// Waits for `is` while the jobs run on their threads.
+fn until(run: &mut Run, what: &str, is: impl Fn(&Run) -> bool) {
+    for _ in 0..6_000 {
+        run.rest();
+        if is(run) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("{what}: {:?}", run.texts());
+}
+
+/// The Secure Boot keys flow of two vaults, Make pressed and the keys still being made.
+fn being_made() -> Run {
+    let mut fixtures = Fixtures::device(Path::new(""));
+    fixtures.display_of(480, 640, 286);
+    fixtures.randomness([7; 32]);
+    fixtures.carrying(two_vault_files(kept_secure_boot_in(2)));
+    let mut run = Run {
+        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Threads),
+        fixtures,
+        last: Vec::new(),
+        size: (480, 640),
+    };
+    run.settle();
+    run.watch_text();
+    assert_eq!(run.page(), backup_flow_page(), "the kept flow opens");
+    at_make(&mut run, 2);
+    HELD.set(true);
+    forward(&mut run);
+    assert!(!at_lock(&run), "the keys are still being made");
+    run
+}
+
+/// The keys come, or what a lock or a Cancel left of them.
+fn the_answer_comes() {
+    HELD.set(false);
+}
+
+/// The flow stands at its Lock card: the key is made and in the vaults.
+fn at_lock(run: &Run) -> bool {
+    drawn(run, EN.backup_flow_lock_and_write)
+}
+
+/// The flow stands at its Write card, opened by itself.
+fn at_write(run: &Run) -> bool {
+    run.page() == backup_flow_page() && drawn(run, EN.medium_write_the_sticks)
+}
+
+/// A card of Your choices pressed, as a person goes back to it.
+fn open_card(run: &mut Run, step: Step) {
+    let card = flow(FlowPress::Open(step));
+    if !run.draws_where(|p| *p == card) {
+        run.touch(&flow(FlowPress::ChoicesOpen));
+        run.rest();
+    }
+    run.touch(&card);
+    run.rest();
+}
+
+/// How many vaults the plan has, by the rows of its Sticks and vaults card.
+fn planned(run: &mut Run, n: usize) -> bool {
+    reads(run, &EN.backup_flow_vault_n.replace("{}", &n.to_string()))
+}
+
+/// Invariant: After Lock and write a key's flow opens on its Write card at the next start, for a GPG key and for Secure Boot keys, in one vault and in two.
+/// Regression: The flow did not know what the lock had sealed the vaults as, so the next start took it back to Vaults to add the key again, and the backup could never be finished.
+/// Owner: app
+#[test]
+fn after_lock_and_write_the_next_start_is_at_write() {
+    for (kept, vaults) in [(KINDS[0], 2), (KINDS[1], 1), (KINDS[1], 2)] {
+        let mut run = ready(kept, vaults);
+        forward(&mut run);
+        assert!(at_lock(&run), "the key is made: {:?}", run.texts());
+        forward(&mut run);
+        let next = after_the_lock(&run);
+        assert!(at_write(&next), "on Write: {:?}", next.texts());
+    }
+}
+
+/// Invariant: A vault sealed by itself after the key went in (its passphrase changed) counts as sealed with the key: Lock and write then comes back on Write though the lock had nothing to seal.
+/// Regression: Only what the lock itself sealed was known, so a vault sealed before it sent the flow back to Vaults.
+/// Owner: app
+#[test]
+fn a_vault_sealed_before_the_lock_is_written() {
+    let mut run = ready(kept_secure_boot_in, 1);
+    forward(&mut run);
+    assert!(at_lock(&run), "the keys are made: {:?}", run.texts());
+    to_vaults(&mut run);
+    open_the_vault(&mut run);
+    run.rest();
+    super::vault_rekey::changed(&mut run, false);
+    for _ in 0..8 {
+        if run.page() == backup_flow_page() {
+            break;
+        }
+        run.input(Input::Back);
+        run.rest();
+    }
+    assert!(at_lock(&run), "Back to the flow: {:?}", run.texts());
+    forward(&mut run);
+    let next = after_the_lock(&run);
+    assert!(at_write(&next), "on Write: {:?}", next.texts());
+}
+
+/// Invariant: While the keys are being made the plan does not change: Vaults − is refused, and the keys then go into the plan's two vaults, which the plan still has.
+/// Regression: Vaults − was taken while the keys were being made, and the keys went into the vault taken out of the plan too, named as the plan's Vault 2.
+/// Owner: app
+#[test]
+fn the_plan_does_not_change_while_the_keys_are_made() {
+    let mut run = being_made();
+    open_card(&mut run, Step::Where);
+    run.touch(&own(B::Vaults(false)));
+    run.rest();
+    assert!(
+        reads(&mut run, EN.backup_flow_making),
+        "the press says why: {:?}",
+        run.texts()
+    );
+    the_answer_comes();
+    until(&mut run, "the keys are made", at_lock);
+    open_card(&mut run, Step::Make);
+    assert!(
+        reads(&mut run, &in_vault(1)) && reads(&mut run, &in_vault(2)),
+        "the keys are in both: {:?}",
+        run.texts()
+    );
+    open_card(&mut run, Step::Where);
+    assert!(planned(&mut run, 2), "the plan has both: {:?}", run.texts());
+}
+
+/// Invariant: A vault taken out of the plan is not the one that takes its number: with Vaults − then Vaults + pressed at Make, the new Vault 2 is not open, so Make is refused until it is unlocked, and no key is made.
+/// Regression: The new Vault 2 counted as open through the vault taken away, and Make wrote the private keys into that vault.
+/// Owner: app
+#[test]
+fn a_new_vault_is_not_the_one_taken_away() {
+    for kept in KINDS {
+        let mut run = ready(kept, 2);
+        open_card(&mut run, Step::Where);
+        press(&mut run, B::Vaults(false));
+        press(&mut run, B::Vaults(true));
+        open_card(&mut run, Step::Make);
+        forward(&mut run);
+        assert!(
+            reads(&mut run, EN.backup_flow_unlock_first),
+            "Vault 2 is to be unlocked first: {:?}",
+            run.texts()
+        );
+        assert!(!at_lock(&run), "nothing is made: {:?}", run.texts());
+    }
+}
+
+/// Invariant: With a stick in, Make is refused by its button and by Enter in the owner's field, and says to pull the stick; once it is out, Make makes the key.
+/// Regression: The private keys were made and written into the open vaults with a stick in the machine.
+/// Owner: app
+#[test]
+fn make_waits_for_the_stick_to_be_pulled() {
+    for kept in KINDS {
+        let mut run = ready(kept, 1);
+        stick(&mut run, true);
+        if run.sheets() > 0 {
+            run.touch(&Press::App(AppPress::Device(faraday_device::Press::Power(
+                faraday_power::Press::Away,
+            ))));
+            run.rest();
+        }
+        forward(&mut run);
+        assert!(
+            reads(&mut run, EN.backup_flow_pull_to_unlock_toast),
+            "the button says why: {:?}",
+            run.texts()
+        );
+        assert!(!at_lock(&run), "nothing is made by the button");
+        enter(&mut run);
+        assert!(
+            !at_lock(&run),
+            "nothing is made by Enter: {:?}",
+            run.texts()
+        );
+        stick(&mut run, false);
+        forward(&mut run);
+        assert!(at_lock(&run), "made with the stick out: {:?}", run.texts());
+    }
+}
+
+/// A stick put in, or pulled.
+fn stick(run: &mut Run, put_in: bool) {
+    run.fixtures.input(&[Scripted::Unreadable(put_in)]);
+    run.settle();
+    run.rest();
+}
+
+/// Enter in the owner's field.
+fn enter(run: &mut Run) {
+    run.touch_where(is_own(|b| {
+        matches!(b, B::Entry(Entry::Name) | B::EntryAt(Entry::Name, _))
+    }));
+    run.rest();
+    run.input(Input::Key(Key::Enter));
+    run.rest();
+}
+
+/// Whether Files lists `name` among what waits in Faraday.
+fn in_files(run: &mut Run, name: &str) -> bool {
+    go_to(run, faraday_device::Page::FILES, faraday_home::Place::Files);
+    run.rest();
+    let tab = files_press(|f| matches!(f, faraday_files_area::FilesPress::Tab(false)));
+    if run.draws_where(&tab) {
+        run.touch_where(&tab);
+        run.rest();
+    }
+    reads(run, name)
+}
+
+/// Invariant: Where one vault of the plan takes no change, the Secure Boot keys go into none: the flow stays at Make, says which vault refused, and no enrolment file waits in the Outbox.
+/// Regression: The enrolment files of keys that no vault holds were put in the Outbox, to be enrolled in a computer whose keys were gone.
+/// Owner: app
+#[test]
+fn keys_a_vault_refuses_leave_nothing_in_the_outbox() {
+    let file = |name: &str, bytes: Vec<u8>| (Text::of(name), Bytes::new(bytes));
+    let carry = Carry {
+        inbox: Vec::new(),
+        outbox: vec![
+            file(
+                "test.kdbx",
+                faraday_testkit::test_vault().unwrap_or_default(),
+            ),
+            file(
+                "old.kdbx",
+                faraday_testkit::read_only_vault().unwrap_or_default(),
+            ),
+        ],
+        kept: vec![kept_secure_boot_in(2)],
+    };
+    let mut run = started_given(carry, Some([7; 32]));
+    at_make(&mut run, 2);
+    forward(&mut run);
+    assert!(!at_lock(&run), "nothing is made: {:?}", run.texts());
+    assert!(
+        drawn(&run, EN.backup_flow_not_made),
+        "the flow stays at Make: {:?}",
+        run.texts()
+    );
+    // Off the field, whose keyboard stands over the navigation.
+    run.input(Input::Back);
+    run.rest();
+    assert!(in_files(&mut run, "test.kdbx"), "Files lists the Outbox");
+    for name in ["PK.auth", "KEK.auth", "db.auth"] {
+        assert!(!in_files(&mut run, name), "{name}: {:?}", run.texts());
+    }
+}
+
+/// Invariant: Cancel while the keys are being made ends the flow: the keys that come after go into no vault and no enrolment file waits in the Outbox.
+/// Regression: The answer of a making given up was taken by the flow begun after it, whose count of tickets started again from nothing.
+/// Owner: app
+#[test]
+fn cancel_while_the_keys_are_made_leaves_none() {
+    let mut run = being_made();
+    let cancel = flow(FlowPress::Cancel);
+    if !run.draws_where(|p| *p == cancel) {
+        run.touch(&Press::App(AppPress::More));
+        run.rest();
+    }
+    run.touch(&cancel);
+    run.rest();
+    assert_ne!(run.page(), backup_flow_page(), "the flow is left");
+    the_answer_comes();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    run.rest();
+    assert!(in_files(&mut run, "test.kdbx"), "Files lists the Outbox");
+    assert!(!in_files(&mut run, "PK.auth"), "{:?}", run.texts());
+    assert_ne!(run.page(), backup_flow_page(), "nothing brings it back");
+}
+
+/// Invariant: A lock while the keys are being made makes none: the next start is at the flow's Vaults card, with no enrolment file, and the keys can be made from there.
+/// Regression: Untested: a lock in the middle could have left enrolment files of keys no vault holds, or a Make card that waits for an answer that never comes.
+/// Owner: app
+#[test]
+fn a_lock_while_the_keys_are_made_makes_none() {
+    let mut run = being_made();
+    lock_now(&mut run);
+    the_answer_comes();
+    for _ in 0..6_000 {
+        run.settle();
+        if run.fixtures.kept().is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let kept = run.fixtures.kept().expect("the lock kept the carry");
+    assert!(
+        kept.outbox.iter().all(|(n, _)| !n.ends_with(".auth")),
+        "no enrolment file"
+    );
+    let copy = |files: &[(Text, Bytes)]| -> Vec<(Text, Bytes)> {
+        files
+            .iter()
+            .map(|(n, b)| (n.clone(), Bytes::new(b.expose().clone())))
+            .collect()
+    };
+    let carry = Carry {
+        inbox: copy(&kept.inbox),
+        outbox: copy(&kept.outbox),
+        kept: copy(&kept.kept),
+    };
+    let mut next = started_given(carry, Some([7; 32]));
+    assert_eq!(next.page(), backup_flow_page(), "the flow comes back");
+    for v in 0..2 {
+        // The flow knows each vault's file since its first unlock.
+        press(&mut next, B::Open(v));
+        next.typed("test vault");
+        press(&mut next, B::Unlock(v));
+    }
+    forward(&mut next);
+    type_in(&mut next, Entry::Name, "Test owner");
+    // The time the person kept came over the lock.
+    forward(&mut next);
+    assert!(at_lock(&next), "the keys are made: {:?}", next.texts());
+    waits_in_the_outbox(&mut next, &["PK.auth"]);
+}

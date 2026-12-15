@@ -11,13 +11,16 @@
 
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
+use faraday_kernel::medium::stick_in_the_way;
 use faraday_kernel::session::{Admit, Draw, NoRandomness, PublicFile, PutOutbox};
 use faraday_kernel::vaults::{EveryKey, PutEvery, PutEveryRefused};
-use faraday_kernel::{AtLock, Ctx, FlowFx, FlowMsg, JobKind, Public, Ticket, plain_at_lock};
+use faraday_kernel::{
+    AtLock, Ctx, FlowFx, FlowMsg, JobKind, Public, SelfTest, Ticket, View, plain_at_lock,
+};
 use faraday_keys::gpg;
-use faraday_keys::vault::{RecordView, VaultId, gpg_facts, sb_field};
+use faraday_keys::vault::{OpenVaults, RecordView, VaultId, gpg_facts, sb_field};
 use faraday_port::bytes::Bytes;
-use faraday_port::event::Typed;
+use faraday_port::event::{Key, Typed};
 use faraday_text::Text;
 use faraday_text_field::{Msg as FieldMsg, Rules, State as TextField};
 
@@ -179,6 +182,20 @@ fn known_by(r: RecordView<'_>) -> Option<Vec<u8>> {
     }
 }
 
+/// The place of the record of `kind` known by `subject` in open vault `id`, where it holds one
+/// (`main`'s `record_in`).
+pub(crate) fn record_in(
+    open: &OpenVaults,
+    id: VaultId,
+    kind: Kind,
+    subject: &Subject,
+) -> Option<usize> {
+    open.records(id)
+        .of(kind.record_kind())
+        .find(|(_, r)| known_by(*r).is_some_and(|k| names(subject.id.as_str(), &k)))
+        .map(|(i, _)| i)
+}
+
 impl BackupFlow {
     /// The text typed in `e`.
     pub(crate) fn entry_text(&self, e: Entry) -> &str {
@@ -217,16 +234,7 @@ impl BackupFlow {
 
     /// The vaults of the plan open, with the vault owner's handle of each, of those in `vaults`.
     fn open_ids(&self, vaults: &[usize]) -> Option<Vec<VaultId>> {
-        vaults
-            .iter()
-            .map(|v| {
-                self.live
-                    .opened
-                    .iter()
-                    .find(|(w, _)| w == v)
-                    .map(|(_, id)| *id)
-            })
-            .collect()
+        vaults.iter().map(|&v| self.open_id(v)).collect()
     }
 
     /// The vaults the round puts the key into: those the plan uses that it is not in.
@@ -238,14 +246,34 @@ impl BackupFlow {
             .collect()
     }
 
-    /// Why Make, or the round's **Copy the key**, is refused now; none where it goes.
-    pub(crate) fn make_refusal(&self) -> Option<Refusal> {
-        if self.live.wait.live() || self.live.writing.is_some() {
+    /// Why Make, or the round's **Copy the key**, is refused now; none where it goes. The one
+    /// check of every way to it: the button, as drawn and as pressed, and Enter in a field
+    /// (`main`'s `flow_make_ask` and `flow_make_work`).
+    pub(crate) fn make_refusal(&self, view: &View<'_>) -> Option<Refusal> {
+        // Practice makes no key of this kind a person could take away (A32, DEMO §4). A wallet's
+        // keys are Make a new wallet's.
+        if view.mode.practice && !self.kind.is_wallet() {
+            return Some(Refusal::Practice);
+        }
+        if self.live.wait.live() {
+            return Some(Refusal::Making);
+        }
+        if self.live.writing.is_some() {
             return Some(Refusal::Waiting);
         }
         if !self.vaults_open() {
             return Some(Refusal::UnlockFirst);
         }
+        self.entries_refusal().or_else(|| {
+            if !matches!(view.facts.selftest, SelfTest::Passed) {
+                return Some(Refusal::SelfTest);
+            }
+            stick_in_the_way(view.facts).map(|_| Refusal::PullFirst)
+        })
+    }
+
+    /// Why what is typed on the Make card makes no key; the round's copy asks for nothing.
+    fn entries_refusal(&self) -> Option<Refusal> {
         if self.adding {
             return None;
         }
@@ -270,7 +298,7 @@ impl BackupFlow {
         if self.step != Step::Make {
             return Err(Refusal::Waiting);
         }
-        if let Some(refusal) = self.make_refusal() {
+        if let Some(refusal) = self.make_refusal(&cx.view) {
             return Err(refusal);
         }
         if self.adding {
@@ -499,14 +527,9 @@ impl BackupFlow {
         let into = self.round_vaults();
         let source = self.subject.as_ref().and_then(|sub| {
             let open = cx.view.vaults.open();
-            self.made_in.iter().find_map(|v| {
-                let (_, id) = self.live.opened.iter().find(|(w, _)| w == v)?;
-                let record = open
-                    .records(*id)
-                    .of(self.kind.record_kind())
-                    .find(|(_, r)| known_by(*r).is_some_and(|k| names(sub.id.as_str(), &k)))
-                    .map(|(i, _)| i)?;
-                Some((*id, record))
+            self.made_in.iter().find_map(|&v| {
+                let id = self.open_id(v)?;
+                Some((id, record_in(open, id, self.kind, sub)?))
             })
         });
         let (Some((vault, record)), Some(vaults)) = (source, self.open_ids(&into)) else {
@@ -584,6 +607,17 @@ impl BackupFlow {
         }
     }
 
+    /// Why `typed`, a key for the Make card's fields, is refused: Enter makes the key, so it is
+    /// refused as Make is, and says why as Make does.
+    pub(crate) fn enter_refusal(&self, typed: &Typed, view: &View<'_>) -> Option<Refusal> {
+        let makes = typed.key == Key::Enter
+            && self.step == Step::Make
+            && self.shown() == Step::Make
+            && !self.made
+            && self.live.entry.is_some();
+        makes.then(|| self.make_refusal(view)).flatten()
+    }
+
     /// A key typed into the name or the email, by its route: Enter makes the key.
     pub(crate) fn entry_key(&mut self, typed: Typed, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
         let none = FlowFx::<BackupFlow>::none();
@@ -603,6 +637,17 @@ impl BackupFlow {
             | faraday_text_field::Last::Escape
             | faraday_text_field::Last::Ignored
             | faraday_text_field::Last::Refused(_) => none,
+        }
+    }
+
+    /// A lock began and stopped: the key being made for the Make card is given up, as its job's
+    /// answer is dropped (05 §7.2), so Make may be pressed again. One already on its way into the
+    /// vaults is answered.
+    pub(crate) fn making_stopped(&mut self) {
+        let made = |a: &Asked| a.subject.is_some();
+        if !self.adding && self.live.asked.as_ref().is_some_and(|a| !made(a)) {
+            self.live.wait.forget();
+            self.live.asked = None;
         }
     }
 

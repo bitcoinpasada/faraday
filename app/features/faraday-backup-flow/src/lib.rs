@@ -25,6 +25,7 @@ mod pills;
 mod plan;
 mod present;
 mod receipt;
+mod sealings;
 mod seed_names;
 mod state;
 mod sticks;

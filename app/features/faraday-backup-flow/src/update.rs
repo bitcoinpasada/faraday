@@ -12,6 +12,7 @@ use crate::gone::OnStick;
 use crate::holds::{HOLDS, Holds};
 use crate::kept::{KEPT, Kept};
 use crate::kind::Kind;
+use crate::sealings::SealedFile;
 use crate::{BackupFlow, Out, Own, Said, Step};
 
 /// What Cancel in a backup loses.
@@ -26,8 +27,14 @@ pub enum Refusal {
     Waiting,
     /// The made key would be left in no vault it was made in.
     KeyLost,
-    /// Practice makes no Secure Boot key a person could take away (A32).
+    /// Practice makes no GPG or Secure Boot key a person could take away (A32).
     Practice,
+    /// The key is being made or written: the plan it goes into does not change under it.
+    Making,
+    /// No key is made before the self-test has passed (`Facts::may_load_keys`).
+    SelfTest,
+    /// No key is made with a stick in (`Facts::may_load_keys`).
+    PullFirst,
     /// This vault is on no stick: Continue waits until a stick holds it or the Vaults count
     /// takes it away (`docs/STICK-SETUP.md` §2.5).
     OnNoStick(usize),
@@ -207,7 +214,10 @@ impl StepFlow for BackupFlow {
     /// is dropped, and one notice says so. A begun flow that was on screen, not left, opens on its
     /// step (BACKUP-FLOW §5, "After a lock").
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (BackupFlow, FlowFx<BackupFlow>) {
-        let (flow, dropped) = carried.take::<Kept>(KEPT).map_or((None, 0), |k| k.flow());
+        let sealed = SealedFile::at_lock(&cx.view);
+        let (flow, dropped) = carried
+            .take::<Kept>(KEPT)
+            .map_or((None, 0), |k| k.flow(&sealed));
         let mut fx = if dropped > 0 {
             FlowFx::<BackupFlow>::none().note(Said::Dropped)
         } else {
@@ -239,8 +249,6 @@ impl StepFlow for BackupFlow {
             // The Lock card of the step itself locks; one looked at again has none.
             Step::Lock if self.step == Step::Lock => Onward::Ready,
             Step::Lock => Onward::Hidden,
-            // Practice makes no GPG or Secure Boot key: Make is drawn dimmed (A32, DEMO §4).
-            Step::Make if makes_none(self.kind, view) => Onward::Refused(Refusal::Practice),
             // Write: every stick written moves on; a vault's name taken waits for **Overwrite**,
             // and a stick checked for **This is {stick}** or its hold; else a stick is waited for.
             Step::Write if self.step == Step::Write && self.all_written() => Onward::Ready,
@@ -264,7 +272,7 @@ impl StepFlow for BackupFlow {
             // The Make card of the step makes the key, or copies it in the round; one looked at
             // again has none.
             Step::Make if self.step != Step::Make => Onward::Hidden,
-            Step::Make => Onward::of(self.make_refusal()),
+            Step::Make => Onward::of(self.make_refusal(view)),
             // Else Write waits for a stick.
             Step::Write => Onward::Refused(Refusal::Waiting),
             Step::Done if self.all_written() => Onward::Ready,
@@ -273,6 +281,9 @@ impl StepFlow for BackupFlow {
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<BackupFlow>, Refusal> {
+        // Pressed on the flow's own page: shown again after another page was (Set the time), so a
+        // lock brings it back.
+        self.on_screen = true;
         let fx = FlowFx::<BackupFlow>::none();
         match self.shown() {
             Step::Where => {
@@ -299,8 +310,6 @@ impl StepFlow for BackupFlow {
             Step::Lock if self.step == Step::Lock => Ok(fx.out(Out::LockAndWrite)),
             Step::Lock => Err(Refusal::Waiting),
             Step::Done => Ok(fx.out(Ending::Finished.into())),
-            // Practice makes no GPG or Secure Boot key (A32): Make does nothing.
-            Step::Make if makes_none(self.kind, &cx.view) => Err(Refusal::Practice),
             Step::Write if self.step != Step::Write => Err(Refusal::Waiting),
             Step::Write if self.all_written() => {
                 self.step = Step::Done;
@@ -367,6 +376,7 @@ impl StepFlow for BackupFlow {
     /// A row of Your choices: the card of a step the flow has reached opens.
     fn open(&mut self, s: Step) -> bool {
         if s <= self.step && self.steps_list().contains(&s) {
+            self.on_screen = true;
             self.open_card(s);
             true
         } else {
@@ -453,60 +463,8 @@ impl StepFlow for BackupFlow {
             };
         }
         // The plan does not change under a write; nothing of it is acted on until the stick is
-        // pulled or the write is done.
-        let gated = match m {
-            Own::Want(_)
-            | Own::AskLater(_)
-            | Own::PutOff
-            | Own::LaterCancel
-            | Own::SheetClose
-            | Own::UseAnother
-            | Own::Begin(_)
-            | Own::Wallet(_)
-            | Own::BackUpBegun { .. }
-            | Own::Deleted { .. }
-            | Own::Emptied { .. }
-            | Own::Room { .. }
-            | Own::Took { .. }
-            | Own::Hashed { .. }
-            | Own::Wrote { .. }
-            | Own::ReadBack { .. }
-            | Own::BackChecked { .. }
-            | Own::SaveBeside
-            | Own::UseBoot(_)
-            | Own::Released
-            | Own::Pass(_)
-            | Own::Key(_)
-            | Own::Unlocked(..)
-            | Own::Entry(..)
-            | Own::EntryKey(_)
-            | Own::Term(_)
-            | Own::Drew(..)
-            | Own::Made(..)
-            | Own::Put(..)
-            | Own::KeysMade(..)
-            | Own::PublicPut(..) => Gated::Other,
-            Own::Vaults(_)
-            | Own::Sticks(_)
-            | Own::Chip(..)
-            | Own::PutOn(..)
-            | Own::TakeOff(..)
-            | Own::UseFile(..)
-            | Own::Open(_)
-            | Own::Unlock(_)
-            | Own::NoPassphrase(_)
-            | Own::AddPlace
-            | Own::RemovePlace(_)
-            | Own::Destroyed(_)
-            | Own::PlaceVault(..)
-            | Own::AlsoVault(..)
-            | Own::Together(_)
-            | Own::PublicAt(_)
-            | Own::VaultExisting(_)
-            | Own::Continue
-            | Own::ChangePlan => Gated::PlanPress,
-        };
-        if edit::ignored_while_writing(self.live.writing.is_some(), gated) {
+        // pulled or the write is done. Nor under a key's making (`refuses`).
+        if edit::ignored_while_writing(self.live.writing.is_some(), gated(&m)) {
             return fx;
         }
         // A press `main` ignores is ignored: the `Declined` says why, and nothing is shown.
@@ -642,7 +600,16 @@ impl StepFlow for BackupFlow {
             // The sticks changed: at Write, the stick put in is read, or a stick pulled stops
             // its write (BACKUP-FLOW §4.6).
             Notice::Facts(FactsChanged::Sticks) => return self.sticks_at_write(cx),
-            Notice::Shared(Changed::Vaults(vaults::Changed::Closed(id))) => self.vault_closed(*id),
+            Notice::Shared(Changed::Vaults(vaults::Changed::Closed(id))) => {
+                self.closed_one(*id, &cx.view);
+            }
+            Notice::Shared(Changed::Vaults(vaults::Changed::Edited(id))) => {
+                self.vault_edited(*id, &cx.view);
+                for f in &mut self.beside {
+                    f.vault_edited(*id, &cx.view);
+                }
+            }
+            Notice::LockStopped => self.making_stopped(),
             _ => {}
         }
         FlowFx::<BackupFlow>::none()
@@ -658,10 +625,16 @@ impl StepFlow for BackupFlow {
         self.on_screen = false;
     }
 
-    /// No press of the flow's own is refused at the gate: in Practice the flow opens and its Make
-    /// is refused (`onward`, `forward`; DEMO §4).
-    fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {
-        None
+    /// While a key is made the plan it goes into does not change (on `main` it is made in one
+    /// step, with no press between), and Enter in the Make card's fields is refused as Make is.
+    /// In Practice the flow opens and its Make is refused (`make_refusal`; DEMO §4).
+    fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
+        match m {
+            // It only shows the plan.
+            Own::ChangePlan => None,
+            Own::EntryKey(typed) => self.enter_refusal(typed, view),
+            m => (self.live.wait.live() && gated(m) == Gated::PlanPress).then_some(Refusal::Making),
+        }
     }
 
     /// The flow cancelled is gone: the flows beside it and the holds stay, and its way in begins
@@ -702,12 +675,6 @@ impl BackupFlow {
     }
 }
 
-/// Practice makes no key of `kind` a person could take away: a GPG key or Secure Boot keys (A32).
-/// A wallet's keys are Make a new wallet's.
-fn makes_none(kind: Kind, view: &View<'_>) -> bool {
-    view.mode.practice && !kind.is_wallet()
-}
-
 impl BackupFlow {
     /// Why Continue on the plan's card waits: a vault on no stick first, then too few places.
     pub(crate) fn where_refusal(&self) -> Option<Refusal> {
@@ -716,5 +683,62 @@ impl BackupFlow {
         }
         (!edit::can_continue(&self.plan, self.kind))
             .then_some(Refusal::AtLeast(self.kind.min_places()))
+    }
+}
+
+/// Whether `m` changes the plan, or goes on from its card: what a write under way ignores and a
+/// key's making refuses.
+fn gated(m: &Own) -> Gated {
+    match m {
+        Own::Want(_)
+        | Own::AskLater(_)
+        | Own::PutOff
+        | Own::LaterCancel
+        | Own::SheetClose
+        | Own::UseAnother
+        | Own::Begin(_)
+        | Own::Wallet(_)
+        | Own::BackUpBegun { .. }
+        | Own::Deleted { .. }
+        | Own::Emptied { .. }
+        | Own::Room { .. }
+        | Own::Took { .. }
+        | Own::Hashed { .. }
+        | Own::Wrote { .. }
+        | Own::ReadBack { .. }
+        | Own::BackChecked { .. }
+        | Own::SaveBeside
+        | Own::UseBoot(_)
+        | Own::Released
+        | Own::Pass(_)
+        | Own::Key(_)
+        | Own::Unlocked(..)
+        | Own::Entry(..)
+        | Own::EntryKey(_)
+        | Own::Term(_)
+        | Own::Drew(..)
+        | Own::Made(..)
+        | Own::Put(..)
+        | Own::KeysMade(..)
+        | Own::PublicPut(..) => Gated::Other,
+        Own::Vaults(_)
+        | Own::Sticks(_)
+        | Own::Chip(..)
+        | Own::PutOn(..)
+        | Own::TakeOff(..)
+        | Own::UseFile(..)
+        | Own::Open(_)
+        | Own::Unlock(_)
+        | Own::NoPassphrase(_)
+        | Own::AddPlace
+        | Own::RemovePlace(_)
+        | Own::Destroyed(_)
+        | Own::PlaceVault(..)
+        | Own::AlsoVault(..)
+        | Own::Together(_)
+        | Own::PublicAt(_)
+        | Own::VaultExisting(_)
+        | Own::Continue
+        | Own::ChangePlan => Gated::PlanPress,
     }
 }

@@ -155,6 +155,10 @@ impl BackupFlow {
                 None => BackupFlow::new(kind),
             };
             let mut shown = core::mem::replace(self, fresh);
+            // The tickets go on from the flow left, so a late answer of its own making is taken
+            // by no other flow's; what it waited for is given up.
+            self.live.wait = shown.live.wait.carry();
+            shown.live.asked = None;
             self.beside = core::mem::take(&mut shown.beside);
             self.holds = core::mem::take(&mut shown.holds);
             if faraday_kernel::StepFlow::begun(&shown) {
@@ -172,6 +176,8 @@ impl BackupFlow {
         fresh.beside = core::mem::take(&mut self.beside);
         fresh.holds = core::mem::take(&mut self.holds);
         fresh.on_screen = self.on_screen;
+        // A key still being made for the flow cancelled comes to no one, and wipes.
+        fresh.live.wait = self.live.wait.carry();
         *self = fresh;
     }
 
@@ -705,6 +711,9 @@ impl BackupFlow {
             .any(|s| s.target.place().is_some() && s.bound.is_none())
         {
             self.step = Step::Sticks;
+        } else if !self.kind.is_wallet() && self.step > Step::Vaults && !self.vaults_open() {
+            // A vault come into the plan since is unlocked on the Vaults card, which Make waits for.
+            self.step = Step::Vaults;
         }
         true
     }
