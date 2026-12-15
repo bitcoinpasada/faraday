@@ -50,7 +50,23 @@ pub(crate) fn found_text(found: Found, id: &Text) -> Text {
             &[Text::num(b as u64).as_str(), id.as_str()],
         ),
         Found::Differs(Differs::NotAString) => Text::of(EN.c32_scanned_not_string),
+        Found::Differs(Differs::Destroyed(j)) => Text::fill(
+            EN.c32_string_destroyed,
+            &[
+                Text::from_char_uppercase(index_char(j)).as_str(),
+                id.as_str(),
+            ],
+        ),
     }
+}
+
+/// The route of the item's fields (the open string, a set action's strings, the new identifier):
+/// each key typed reaches the item as its own press, and the on-screen keyboard is drawn from it
+/// (04 §12.6.7). What is typed is a share, so the field is private.
+fn string_keys() -> faraday_organisms::KeyFn<Press2> {
+    faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+        FlowPress::Own(Press::StringKey(t))
+    })
 }
 
 fn button<'s>(label: &'static str, style: Style, press: Press) -> ButtonModel<'s, Press2> {
@@ -158,13 +174,13 @@ impl BackUp {
                     ],
                 ))));
                 blocks.push(Block::Field(FieldModel {
-                    keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
+                    keys: string_keys(),
                     edit: None,
                     label: Some(Shown::plain(EN.c32_type_from_paper)),
                     text: Shown::secret(st.typed()),
                     focused: true,
                     error: None,
-                    offered: Offered::No,
+                    offered: Offered::Yes(FlowPress::Own(Press::StringField)),
                 }));
                 if let Some(found) = st.found() {
                     let model = CautionModel {
@@ -280,13 +296,13 @@ impl BackUp {
                     ]));
                 }
                 blocks.push(Block::Field(FieldModel {
-                    keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
+                    keys: string_keys(),
                     edit: None,
                     label: Some(Shown::plain(EN.c32_new_identifier)),
                     text: Shown::secret(st.typed()),
                     focused: true,
                     error: None,
-                    offered: Offered::No,
+                    offered: Offered::Yes(FlowPress::Own(Press::StringField)),
                 }));
                 let label = if st.asked().is_some() {
                     EN.waiting_for_randomness
@@ -396,13 +412,13 @@ impl BackUp {
                 let typed = st.map_or("", |s| s.typed());
                 blocks.push(Block::Heading(Shown::made(name(j))));
                 blocks.push(Block::Field(FieldModel {
-                    keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
+                    keys: string_keys(),
                     edit: None,
                     label: Some(Shown::plain(EN.c32_type_from_paper)),
                     text: Shown::secret(typed),
                     focused: true,
                     error: None,
-                    offered: Offered::No,
+                    offered: Offered::Yes(FlowPress::Own(Press::StringField)),
                 }));
                 if let Some(found) = st.and_then(|s| s.found()) {
                     let line = Shown::made(found_text(found, &id));

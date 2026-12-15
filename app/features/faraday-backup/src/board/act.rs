@@ -51,7 +51,7 @@ impl BackUp {
     }
 
     /// The plan's edit `f`, made to the plan as the checklist reads it.
-    fn board_change(&mut self, cx: &Ctx<'_>, f: &dyn Fn(&mut Answers, &Shape)) {
+    pub(crate) fn board_change(&mut self, cx: &Ctx<'_>, f: &dyn Fn(&mut Answers, &Shape)) {
         let shape = self.shape().clone();
         let mut a = self.answers().clone();
         f(&mut a, &shape);
@@ -547,7 +547,7 @@ impl BackUp {
 
     /// Chip `c` put on zone `z`: kept there, moved there, or taken off on the list; refused when
     /// the zone does not take it, with the line about the lock after the lock.
-    fn board_put(&mut self, c: Chip, z: Zone, cx: &Ctx<'_>) -> Option<Refusal> {
+    pub(crate) fn board_put(&mut self, c: Chip, z: Zone, cx: &Ctx<'_>) -> Option<Refusal> {
         let t = c.thing();
         let locked = self.past_lock();
         if t == Thing::Software {

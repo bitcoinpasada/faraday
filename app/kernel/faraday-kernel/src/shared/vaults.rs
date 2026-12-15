@@ -98,6 +98,13 @@ pub trait Read {
     fn last_seal(&self) -> LastSeal {
         LastSeal::NONE
     }
+    /// Each vault the lock before this build sealed, by the Outbox file it was written under,
+    /// with the SHA-256 of that file and the vault it is a copy of where a summary names it: what
+    /// a later stick write checks a file against (`docs/BACKUP-FLOW.md` §15.8). Empty outside the
+    /// vault owner.
+    fn sealed_at_lock(&self) -> Vec<SealedCopy> {
+        Vec::new()
+    }
     /// The names of the files chosen as a key file since the last lock, kept so that deleting one from
     /// a stick takes a hold (`main`'s `key_files_used`). Empty outside the vault owner.
     fn key_files_used(&self) -> &[Text] {
@@ -408,6 +415,37 @@ pub struct BackupSave {
     pub plan: Option<PlanSave>,
 }
 
+/// A backup flow's **Make** (`docs/BACKUP-FLOW.md` §4.4): the key made once, written into every
+/// vault given in one action, or into none. Each vault is checked and written in turn; a refusal
+/// in any takes back what was written in those before it.
+pub struct PutEvery {
+    /// The open vaults the key goes into, each once.
+    pub vaults: Vec<VaultId>,
+    /// The key made: each vault takes a copy of it.
+    pub key: faraday_keys::vault::MadeKey,
+}
+
+/// Why a [`PutEvery`] wrote nothing, with the name the vault that refused shows: the flow names
+/// it.
+#[derive(Public, PartialEq, Eq)]
+pub struct PutEveryRefused {
+    /// The vault's label, else the file it was opened from; empty where it is not open.
+    pub vault: Text,
+    /// What that vault refused.
+    pub why: PutRefusal,
+}
+
+/// A vault file the lock before this build sealed (`Read::sealed_at_lock`): public facts only.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SealedCopy {
+    /// The Outbox file it was written under.
+    pub name: Text,
+    /// The SHA-256 of the file written.
+    pub sha: [u8; 32],
+    /// The vault it is a copy of (its root group's UUID in hex), where a summary names it.
+    pub vault: Option<[u8; 32]>,
+}
+
 /// Why a [`BackupSave`] stopped, with the name the vault shows: the toast names it.
 #[derive(Public, PartialEq, Eq)]
 pub struct BackupRefused {
@@ -559,6 +597,8 @@ pub enum Change {
     OnStick(OnStick),
     /// Boxed: a plan is large.
     BackupSave(Box<BackupSave>),
+    /// Writes a key made into every vault given, or into none.
+    PutEvery(PutEvery),
 }
 
 /// Why a `Put` went nowhere: the vault owner's own, since `faraday_keys::Refusal` words what a key
@@ -712,6 +752,8 @@ pub enum Done {
     OnStick(()),
     /// Back up's Save into was written or stopped.
     BackupSave(Result<(), BackupRefused>),
+    /// The key made was written into every vault given, or into none.
+    PutEvery(Result<(), PutEveryRefused>),
 }
 
 /// What the vault owner reports changed.
@@ -748,6 +790,14 @@ change!(
     Err(BackupRefused {
         vault: Text::new(),
         why: BackupRefusal::Put(PutRefusal::NoVault),
+    })
+);
+change!(
+    Vaults,
+    PutEvery => Result<(), PutEveryRefused>,
+    Err(PutEveryRefused {
+        vault: Text::new(),
+        why: PutRefusal::NoVault,
     })
 );
 

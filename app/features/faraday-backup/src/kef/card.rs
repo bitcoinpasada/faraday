@@ -105,10 +105,12 @@ impl BackUp {
                 ],
             ))));
             let mut row = Vec::new();
-            if !kef.scanned(i) {
+            // With no camera listed the copy is not waited for, and no scan is offered.
+            if !kef.scanned(i) && !view.facts.cameras.is_empty() {
                 row.push(button(s.kef_scan_my_copy, Style::Tonal, Press::KefScan));
             }
-            if !self.past_lock() {
+            // The quick paper backup keeps the code on Paper: Make a backup plan changes it.
+            if !self.past_lock() && self.quick().is_none() {
                 row.push(button(
                     s.kef_not_on_paper,
                     Style::Text,
