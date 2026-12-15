@@ -201,6 +201,8 @@ fn enter_saves_and_the_new_passphrase_opens_the_vault() {
 fn change_passphrase_refuses_empty_and_differing_and_cancel_leaves_the_vault_open() {
     let mut run = opened(Some([7; 32]));
     run.touch_where(contents(|c| matches!(c, Contents::ChangePassphrase)));
+    // The keyboard rises under the first box by itself, and the dialog stands above it.
+    run.rest();
     run.touch_where(contents(|c| matches!(c, Contents::RekeySave)));
     assert!(
         run.shows_text(EN.vaults_every_passphrase),

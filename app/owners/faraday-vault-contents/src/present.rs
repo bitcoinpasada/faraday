@@ -31,6 +31,8 @@ impl Worded for Refusal {
                 s.vaults_fields_with_stick,
                 &[show.medium(*medium).noun()],
             )),
+            Refusal::Rekey(crate::rekey::Refused::Empty) => Line::Fixed(s.vaults_every_passphrase),
+            Refusal::Rekey(crate::rekey::Refused::Differ) => Line::Fixed(s.vaults_each_passphrase),
         }
     }
 }

@@ -30,6 +30,8 @@ pub enum Refusal {
     Fields(faraday_port::values::Medium),
     /// Practice restores no key: Restore from a paperkey is dimmed (`docs/DEMO.md` §4).
     Practice,
+    /// Change passphrase's Save, or Enter in its boxes: nothing typed, or two that differ.
+    Rekey(crate::rekey::Refused),
 }
 
 impl Feature for VaultContents {
@@ -203,6 +205,16 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
 /// way (`main`'s `may_load_keys`): the buttons that load are drawn as refused.
 fn refused(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
     {
+        // Change passphrase's Save, by its button or by Enter in its boxes, is refused at the
+        // press while nothing is typed or the two differ: the reason stands at the dialog's foot.
+        let saves = match msg {
+            Msg::Press(Press::RekeySave) => true,
+            Msg::Press(Press::RekeyKey(t)) => matches!(t.key, Key::Enter),
+            _ => false,
+        };
+        if let Some(why) = saves.then(|| crate::rekey::refusal(state)).flatten() {
+            return Some(Refusal::Rekey(why));
+        }
         // Practice restores no GPG key: both ways to the restore sheet are dimmed.
         if matches!(msg, Msg::Press(Press::RestoreGpg)) {
             return view.mode.practice.then_some(Refusal::Practice);
@@ -305,7 +317,7 @@ fn closed(state: &mut State, id: VaultId) {
         state.stick.close();
     }
     state.key.drop_vault(id);
-    if state.rekey.up.as_ref().is_some_and(|(v, _)| *v == id) {
+    if state.rekey.up.as_ref().is_some_and(|u| u.vault == id) {
         state.rekey.close();
     }
     state.hide_secrets();
@@ -419,6 +431,11 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             if let Some((vault, record)) = choose(state, i, cx) {
                 return Effects::none().out(Out::OpenGpg(vault, record));
             }
+            // A record's page opens at its top, however far its list was scrolled: the two
+            // share the page's scroll.
+            if state.place.item == Some(i) {
+                return Effects::none().view(faraday_kernel::ViewOrder::Top(crate::SCROLL));
+            }
         }
         Press::ItemBack => {
             state.drop_form(Some(cx));
@@ -495,6 +512,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::ChangePassphrase => rekey::ask_passphrase(state, cx),
         Press::MemoryAsk => rekey::ask_memory(state, cx),
         Press::RekeyPass(p) => rekey::pass(state, p, cx),
+        Press::RekeyKey(t) => return rekey::typed(state, t.key, cx),
         Press::RekeySave => return rekey::save(state, cx),
         Press::RekeyCancel => state.rekey.close(),
         Press::MemoryStep(k) => return rekey::step(state, k),

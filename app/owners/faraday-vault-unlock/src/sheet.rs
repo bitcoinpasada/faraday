@@ -60,12 +60,12 @@ pub fn sheet<'s>(
         .as_ref()
         .map(|p| p.name.clone())
         .unwrap_or_default();
-    let button = |label: &'static str, style: Style, press: Press| ButtonModel {
-        label: Shown::plain(label),
-        style,
-        offered: offer::<Press, VaultUnlock>(state, &Msg::Press(press.clone()), press, view),
-        chosen: false,
-        icon: None,
+    let button = |label: &'static str, style: Style, press: Press| {
+        ButtonModel::new(
+            Shown::plain(label),
+            style,
+            offer::<Press, VaultUnlock>(state, &Msg::Press(press.clone()), press, view),
+        )
     };
     let body = vec![
         Block::Headline(Shown::plain(s.vault_older_head)),

@@ -797,7 +797,7 @@ fn rekey_sheet<'s>(
     view: &View<'s>,
     s: &'static Strings,
 ) -> DialogModel<'s, Press> {
-    use crate::rekey::{Dialog, Refused, Rekeyed};
+    use crate::rekey::{Dialog, Rekeyed};
     use faraday_organisms::{CautionModel, CautionSize};
     use faraday_pass_field::Which;
     let cancel = button(
@@ -814,7 +814,7 @@ fn rekey_sheet<'s>(
             size: CautionSize::Body,
         })
     };
-    let Some((id, up)) = state.rekey.up.as_ref() else {
+    let Some(crate::rekey::Up { vault: id, dialog: up }) = state.rekey.up.as_ref() else {
         return dialog(Vec::new(), Vec::new(), Press::RekeyCancel, false);
     };
     match up {
@@ -826,16 +826,17 @@ fn rekey_sheet<'s>(
                 (Which::Again, s.vault_passphrase_again),
             ] {
                 body.push(Block::Heading(Shown::plain(label)));
-                body.push(Block::Pass(pass_model(
+                body.push(Block::Pass(faraday_present::pass_model_keyed(
                     pass.read(which, typing, view),
                     Press::RekeyPass,
+                    faraday_organisms::KeyFn::new(
+                        faraday_organisms::Typing::Private,
+                        Press::RekeyKey,
+                    ),
                 )));
             }
-            match state.rekey.refused {
-                Some(Refused::Empty) => body.push(caution(Shown::plain(s.vaults_every_passphrase))),
-                Some(Refused::Differ) => body.push(caution(Shown::plain(s.vaults_each_passphrase))),
-                None if pass.differs_now() => body.push(caution(Shown::plain(s.pass_pair_differ))),
-                None => {}
+            if pass.differs_now() {
+                body.push(caution(Shown::plain(s.pass_pair_differ)));
             }
             let save = button(
                 state,

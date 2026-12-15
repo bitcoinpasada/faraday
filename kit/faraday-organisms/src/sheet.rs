@@ -162,6 +162,8 @@ pub fn full_screen_dialog<A: Pressed>(
 /// elsewhere it is [`DIALOG_MIN`] to [`DIALOG_MAX`] wide with [`DIALOG_PAD`] inside and its
 /// actions at its end as wide as their labels.
 pub fn dialog<A: Pressed>(m: &DialogModel<'_, A>, ui: &mut Ui<'_, A>, (x0, w, h): (f32, f32, f32)) {
+    // Where the on-screen keyboard stands, the dialog is centred in the room above it.
+    let h = ui.above_keyboard(h);
     let (place, frame, end) = if ui.compact {
         ((x0 + GAP, w - 2.0 * GAP), (h, GAP, PAD), false)
     } else {

@@ -347,6 +347,8 @@ pub enum Press {
     MemoryAsk,
     /// Change passphrase's own boxes and eye.
     RekeyPass(faraday_pass_field::Press),
+    /// A key typed in Change passphrase's boxes, by the field's own route.
+    RekeyKey(faraday_port::event::Typed),
     /// Change passphrase's Save.
     RekeySave,
     /// Change passphrase's or Memory's Cancel.

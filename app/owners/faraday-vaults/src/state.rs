@@ -48,22 +48,22 @@ pub struct KeyPend {
 
 /// Whether the seal's outcome `outcome` is for the vault opened from `vault_file`: the seal
 /// names the file it wrote after the vault's own, with a number before the extension where that
-/// name was taken (`a.kdbx`, then `a-2.kdbx`; `faraday-vault-seal`'s `free_name`). A name that
+/// name was taken (`a.kdbx`, then `a-2.kdbx`, as the session's `put_outbox_over` names a file put beside). A name that
 /// could be another vault's counts as this one's: a made key's `.keyx` is then kept for a vault
 /// that was let go, an extra file, and never removed from a vault that was sealed under it.
 pub(crate) fn written_as(vault_file: &str, outcome: &str) -> bool {
     if vault_file.eq_ignore_ascii_case(outcome) {
         return true;
     }
-    let (stem, ext) = match vault_file.rsplit_once('.') {
-        Some((stem, ext)) => (stem, format!(".{ext}")),
-        None => (vault_file, String::new()),
-    };
+    // The extension keeps its dot: `a` and `.kdbx`, or the whole name and nothing.
+    let (stem, ext) = vault_file
+        .rfind('.')
+        .map_or((vault_file, ""), |at| vault_file.split_at(at));
     outcome
         .len()
         .checked_sub(ext.len())
         .and_then(|cut| outcome.get(..cut).zip(outcome.get(cut..)))
-        .filter(|(_, tail)| tail.eq_ignore_ascii_case(&ext))
+        .filter(|(_, tail)| tail.eq_ignore_ascii_case(ext))
         .and_then(|(head, _)| head.get(..stem.len()).zip(head.get(stem.len()..)))
         .is_some_and(|(s, number)| {
             s.eq_ignore_ascii_case(stem)

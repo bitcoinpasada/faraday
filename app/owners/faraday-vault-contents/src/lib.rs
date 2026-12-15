@@ -45,7 +45,7 @@ pub use key_file::{KeyApplied, KeyEdit, KeyRefused, apply_key_file};
 pub use model::Model;
 pub use msg::{Msg, Out, Press, Secret};
 pub use present::{shown_vault_name, way_back};
-pub use rekey::{Rekey, Rekeyed};
+pub use rekey::{Refused as RekeyRefused, Rekey, Rekeyed};
 pub use said::{KeyWhy, Said, Why};
 pub use sheets::{
     COPY_SHEET, DELETE_HOLD, KEY_HOLD, KEY_SHEET, LOAD_SHEET, PASS_SHEET, REKEY_SHEET,

@@ -31,9 +31,10 @@ pub(crate) enum Dialog {
     Memory(Option<u32>),
 }
 
-/// Why Change passphrase's Save or a Memory step was not taken. Nothing changed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Refused {
+/// Why Change passphrase's Save is refused, before it is taken (its words are the refused
+/// press's, at the dialog's foot). Nothing changed.
+#[derive(Copy, PartialEq, Eq, faraday_kernel::Public)]
+pub enum Refused {
     /// No passphrase was typed.
     Empty,
     /// The two passphrases differ.
@@ -61,12 +62,25 @@ pub enum Rekeyed {
     Locked,
 }
 
-/// The dialogs' state: the one up, over which vault, and the last refusal said in it. It holds
-/// a typed passphrase only inside the field, which wipes it.
-#[derive(Default)]
+faraday_kernel::plain_at_lock!(Rekeyed);
+
+/// A dialog up, over the vault it changes.
+#[derive(AtLock)]
+pub(crate) struct Up {
+    #[lock(public)]
+    pub(crate) vault: VaultId,
+    /// Change passphrase holds what is typed in its field, which a lock wipes.
+    #[lock(typed)]
+    pub(crate) dialog: Dialog,
+}
+
+/// The dialogs' state: the one up, over which vault, and what the last change came to. It holds
+/// a typed passphrase only inside the field, which wipes it; a lock drops both.
+#[derive(Default, AtLock)]
 pub(crate) struct Rekeys {
-    pub(crate) up: Option<(VaultId, Dialog)>,
-    pub(crate) refused: Option<Refused>,
+    #[lock(typed)]
+    pub(crate) up: Option<Up>,
+    #[lock(kept)]
     pub(crate) said: Option<Rekeyed>,
 }
 
@@ -79,44 +93,51 @@ impl Rekeys {
     /// The passphrase field of Change passphrase, where it is up.
     pub(crate) fn pass(&self) -> Option<&PassField> {
         match &self.up {
-            Some((_, Dialog::Pass(p))) => Some(p),
+            Some(Up {
+                dialog: Dialog::Pass(p),
+                ..
+            }) => Some(p),
             _ => None,
         }
     }
 
     fn pass_mut(&mut self) -> Option<&mut PassField> {
         match &mut self.up {
-            Some((_, Dialog::Pass(p))) => Some(p),
+            Some(Up {
+                dialog: Dialog::Pass(p),
+                ..
+            }) => Some(p),
             _ => None,
         }
     }
 }
 
-impl AtLock for Rekeys {
+/// What a dialog holds: Change passphrase its field; Memory nothing secret (the step asked is
+/// public).
+impl AtLock for Dialog {
     fn holds(&self) -> Holds {
-        Holds {
-            kept: false,
-            typed: self.pass().is_some_and(|p| AtLock::holds(p).typed),
-            session: false,
-            asks_first: faraday_kernel::Losses::NONE,
-            holds_idle_off: false,
+        match self {
+            Dialog::Pass(p) => AtLock::holds(p),
+            Dialog::Memory(_) => Holds::NONE,
         }
     }
 
     fn hide(&mut self) {
-        if let Some(p) = self.pass_mut() {
+        if let Dialog::Pass(p) = self {
             AtLock::hide(p);
         }
     }
 
     fn stick_arrived(&mut self) {
-        if let Some(p) = self.pass_mut() {
+        if let Dialog::Pass(p) = self {
             AtLock::stick_arrived(p);
         }
     }
 
     fn at_lock(&mut self) {
-        self.close();
+        if let Dialog::Pass(p) = self {
+            AtLock::at_lock(p);
+        }
     }
 }
 
@@ -152,7 +173,10 @@ pub(crate) fn ask_passphrase(state: &mut State, cx: &Ctx<'_>) {
         cx,
     );
     state.rekey.close();
-    state.rekey.up = Some((id, Dialog::Pass(pass)));
+    state.rekey.up = Some(Up {
+        vault: id,
+        dialog: Dialog::Pass(pass),
+    });
 }
 
 /// Memory: its dialog.
@@ -161,7 +185,10 @@ pub(crate) fn ask_memory(state: &mut State, cx: &Ctx<'_>) {
         return;
     };
     state.rekey.close();
-    state.rekey.up = Some((id, Dialog::Memory(None)));
+    state.rekey.up = Some(Up {
+        vault: id,
+        dialog: Dialog::Memory(None),
+    });
 }
 
 /// A press on a box or the eye of Change passphrase.
@@ -187,20 +214,31 @@ pub(crate) fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, O
                     faraday_pass_field::Msg::Key(key, faraday_pass_field::By::Hardware),
                     cx,
                 );
-                state.rekey.refused = None;
             }
             Effects::none()
         }
     }
 }
 
-/// Change passphrase's Save: refused empty, then where the two differ, the dialog staying up with
-/// what was typed; else the passphrase moves to the composite and the dialog goes.
+/// Why Change passphrase's Save, or Enter in its boxes, is refused now: nothing typed, then two
+/// that differ. The dialog stays up with what was typed.
+pub(crate) fn refusal(state: &State) -> Option<Refused> {
+    let p = state.rekey.pass()?;
+    if p.is_empty() {
+        Some(Refused::Empty)
+    } else if p.differ() {
+        Some(Refused::Differ)
+    } else {
+        None
+    }
+}
+
+/// Change passphrase's Save: the passphrase moves to the composite and the dialog goes.
 pub(crate) fn save(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let Some((id, Some(p))) = state.rekey.up.as_mut().map(|(id, d)| {
+    let Some((id, Some(p))) = state.rekey.up.as_mut().map(|u| {
         (
-            *id,
-            if let Dialog::Pass(p) = d {
+            u.vault,
+            if let Dialog::Pass(p) = &mut u.dialog {
                 Some(p)
             } else {
                 None
@@ -209,15 +247,8 @@ pub(crate) fn save(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }) else {
         return Effects::none();
     };
-    let refused = if p.is_empty() {
-        Some(Refused::Empty)
-    } else if p.differ() {
-        Some(Refused::Differ)
-    } else {
-        None
-    };
-    if refused.is_some() {
-        state.rekey.refused = refused;
+    // The gate refuses Save and Enter first (`refusal`); this holds should one reach here.
+    if p.is_empty() || p.differ() {
         return Effects::none();
     }
     if may(state, cx) != Some(id) {
@@ -240,7 +271,10 @@ pub(crate) fn step(state: &mut State, k: usize) -> Effects<Msg, Out> {
         return Effects::none();
     };
     match state.rekey.up.as_mut() {
-        Some((_, Dialog::Memory(asked @ None))) => {
+        Some(Up {
+            dialog: Dialog::Memory(asked @ None),
+            ..
+        }) => {
             *asked = Some(kib);
             state.rekey.said = None;
             Effects::none().ask(AskMemory, false, |_, free| Msg::StepRoom(free))
@@ -253,7 +287,10 @@ pub(crate) fn step(state: &mut State, k: usize) -> Effects<Msg, Out> {
 /// it or refuses it.
 pub(crate) fn room(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some((id, kib)) = (match state.rekey.up.as_mut() {
-        Some((id, Dialog::Memory(asked))) => asked.take().map(|k| (*id, k)),
+        Some(Up {
+            vault,
+            dialog: Dialog::Memory(asked),
+        }) => asked.take().map(|k| (*vault, k)),
         _ => None,
     }) else {
         return Effects::none();
@@ -268,7 +305,10 @@ pub(crate) fn room(state: &mut State, free: Option<u32>, cx: &Ctx<'_>) -> Effect
 /// The composite's answer to a step: taken or taken back closes the dialog and says so on the
 /// page; a refusal stays in the dialog.
 pub(crate) fn answered(state: &mut State, id: VaultId, done: Rekeyed) {
-    let here = matches!(state.rekey.up, Some((v, Dialog::Memory(_))) if v == id);
+    let here = matches!(
+        state.rekey.up,
+        Some(Up { vault, dialog: Dialog::Memory(_) }) if vault == id
+    );
     match done {
         Rekeyed::Memory(_) if here => state.rekey.said = Some(done),
         Rekeyed::Memory(_) => {}
