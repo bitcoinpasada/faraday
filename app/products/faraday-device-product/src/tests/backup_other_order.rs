@@ -153,7 +153,11 @@ fn save_into_is_refused_over_a_plan_of_the_other_key_order() {
     let to_do = |run: &Run| run.texts().iter().any(|t| t.starts_with(lead));
     if !to_do(&run) {
         let vault = own(BackUp::Open(Item::Vault(0)));
-        assert!(super::has(&run, &vault), "the vault item: {:?}", run.texts());
+        assert!(
+            super::has(&run, &vault),
+            "the vault item: {:?}",
+            run.texts()
+        );
         run.scroll_to(&vault);
         run.touch(&vault);
         run.rest();

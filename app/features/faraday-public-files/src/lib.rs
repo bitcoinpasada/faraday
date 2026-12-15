@@ -33,9 +33,9 @@ pub use files::{
     Inputs, Made, Part, Shown, Then, answer_kept, code_head, file_stem, file_text, files, made,
     parts_made,
 };
+pub(crate) use keys::account_key_files;
 pub use kind::{OFFERED, PublicFile, offers};
 pub use model::Model;
-pub(crate) use keys::account_key_files;
 pub use msg::{Msg, Out, Press, Ready};
 pub(crate) use pictures::pngs;
 pub use pictures::{Codes, Picture, part_line};

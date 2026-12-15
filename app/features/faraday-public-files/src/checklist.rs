@@ -165,8 +165,8 @@ pub fn inputs_of(w: &WalletView, omit: Option<usize>, cx: &Ctx<'_>) -> Inputs {
     let keys = w.policy.keys();
     let session = cx.view.session;
     let silent = w.policy.silent();
-    let blank = silent
-        .is_some_and(|r| record_check(cx.compute, session.keys(), r) == RecordCheck::Differs);
+    let blank =
+        silent.is_some_and(|r| record_check(cx.compute, session.keys(), r) == RecordCheck::Differs);
     let held = silent.is_some_and(|r| {
         session.waiting().iter().any(|i| {
             matches!(i, WaitingItem::Held(id)

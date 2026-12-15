@@ -177,12 +177,7 @@ fn put(ready: Ready) -> Effects<Msg, Out> {
     fx
 }
 
-fn put_one(
-    fx: Effects<Msg, Out>,
-    what: Admitted,
-    name: Text,
-    bytes: Bytes,
-) -> Effects<Msg, Out> {
+fn put_one(fx: Effects<Msg, Out>, what: Admitted, name: Text, bytes: Bytes) -> Effects<Msg, Out> {
     fx.change(
         PutOutbox {
             name: name.clone(),

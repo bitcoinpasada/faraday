@@ -31,7 +31,14 @@ fn kind_name(policy: &WalletPolicy) -> Text {
 /// Costs a key derivation the first time, and a signature. The BIP 129 key record of wallet key
 /// `pk`, signed by the key at `place`: only for a `wsh` or `sh(wsh)` multisig, at account 0 on
 /// BIP-48's path or BIP-87's, as `pk`'s own path is.
-fn record(cx: &Ctx<'_>, keys: &Keys, place: usize, policy: &WalletPolicy, pk: &PolicyKey, fp: &str) -> Option<Text> {
+fn record(
+    cx: &Ctx<'_>,
+    keys: &Keys,
+    place: usize,
+    policy: &WalletPolicy,
+    pk: &PolicyKey,
+    fp: &str,
+) -> Option<Text> {
     let script = match policy.template() {
         Template::Multi {
             wrapper: Wrapper::Wsh,
@@ -90,7 +97,11 @@ pub(crate) fn account_key_files(w: &WalletView, cx: &Ctx<'_>) -> Vec<(String, Ve
         let fp = faraday_keys::fp_text(of);
         let fp = fp.as_str();
         // not wording: the file's comment line, then the key as the descriptor writes it
-        let file = text!("# Account xpub {fp}, {}\n{}\n", &*kind_name(policy), &*pk.key_text());
+        let file = text!(
+            "# Account xpub {fp}, {}\n{}\n",
+            &*kind_name(policy),
+            &*pk.key_text()
+        );
         out.push((format!("xpub-{fp}.txt"), file.as_bytes().to_vec()));
         if let Some(record) = record(cx, keys, place, policy, pk, fp) {
             out.push((format!("xpub-{fp}-bsms.txt"), record.as_bytes().to_vec()));
