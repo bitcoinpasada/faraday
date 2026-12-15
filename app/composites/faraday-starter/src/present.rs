@@ -72,7 +72,7 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
             view,
             show,
         )),
-        Page::Tools => Body::Tools(tools(state, view)),
+        Page::Tools => Body::Tools(Box::new(tools(state, view))),
         // The Demo is its own lock scope, drawn by its own `Nav`; the unbuilt children show Home.
         Page::Home | Page::Make(_) | Page::Transfer | Page::Demo => Body::Home(
             <faraday_starter_home::StarterHome as Present>::present(&state.home, view, show),

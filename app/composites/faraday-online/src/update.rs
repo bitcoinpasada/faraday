@@ -58,6 +58,9 @@ impl Feature for Online {
             Msg::Open(page) => {
                 take_out(state.parts().2, FrameSheet::Menu);
                 let left = state.parts().2.nav_mut().open(page);
+                if let Some(Page::Device(left)) = left {
+                    state.parts().0.left_flow(left);
+                }
                 let fx = left_settings(left, state);
                 match page {
                     // The vault owner opens its codes screen itself, behind the device check.
@@ -114,6 +117,13 @@ impl Feature for Online {
                 cover(state.parts().2, Some(FrameSheet::Menu));
                 hide_under(Some(FrameSheet::Menu))
             }
+            // A press on a destination goes to the tab's flow in progress while it has one (the
+            // tab's press cycle, WORKSPACE §16).
+            Msg::Press(Press::Open(page)) => {
+                take_out(state.parts().2, FrameSheet::Menu);
+                let to = tab_press(state, page, &cx.view);
+                Self::update(state, Msg::Open(to), cx)
+            }
             // Any other press puts the menu away first, then does what it says (06 §4.5). One
             // chosen from the strip's More (an aid of the sheet on show) closes More after it.
             Msg::Press(press) => {
@@ -162,6 +172,9 @@ impl Feature for Online {
                 <Strip as Feature>::refuses(state.strip(), m, view).map(Refusal::Strip)
             }
             // Transfer's own refusals are worded where it is routed (`route` refuses first).
+            Msg::Press(press) if leaves(state, press) => {
+                Some(Refusal::Device(faraday_device::Refusal::Stays))
+            }
             Msg::Press(press) => match Msg::of_press(press.clone()) {
                 Msg::Press(_) => None,
                 other => Self::refuses(state, &other, view),
@@ -169,6 +182,47 @@ impl Feature for Online {
             _ => None,
         }
     }
+}
+
+/// Whether a press of the frame would lead away from a step that must not be left (a key being
+/// made): another page, Back with no sheet to put away first, or Forward.
+fn leaves(state: &OnlineApp, press: &Press) -> bool {
+    let Page::Device(page) = state.frame().nav().shown() else {
+        return false;
+    };
+    if !state.device().must_stay(page) {
+        return false;
+    }
+    match press {
+        Press::Open(to) => *to != Page::Device(page),
+        Press::Back => state.frame().sheets().is_empty(),
+        Press::Forward | Press::More => true,
+        _ => false,
+    }
+}
+
+/// Where a press on a destination goes (WORKSPACE §16): the flow last left while its tab holds
+/// one in progress and the flow is not on screen, else the tab's own page.
+fn tab_press(state: &OnlineApp, to: Page, view: &View<'_>) -> Page {
+    use faraday_device::{Page as D, Tab};
+    let Page::Device(dest) = to else {
+        return to;
+    };
+    let tab = if dest == D::WALLETS {
+        Tab::Wallets
+    } else if dest == D::TOOLS {
+        Tab::Tools
+    } else {
+        return to;
+    };
+    let shown = match state.frame().nav().shown() {
+        Page::Device(page) => page,
+        _ => D::Home,
+    };
+    state
+        .device()
+        .flow_of(tab, shown, view)
+        .map_or(to, Page::Device)
 }
 
 /// A sheet that comes over the page takes every secret off the screen, and they stay off when it
@@ -283,6 +337,9 @@ fn back(state: &mut OnlineApp, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             let discard = matches!(state.frame().nav().shown(), Page::Device(p) if p.is_new_key())
                 && state.device().keys().codex_shares().open();
             let left = state.parts().2.nav_mut().back();
+            if let Some(Page::Device(left)) = left {
+                state.parts().0.left_flow(left);
+            }
             let fx = left_settings(left, state);
             if discard {
                 fx.then(Msg::Device(faraday_device::Msg::sheet_discard()))
@@ -313,11 +370,13 @@ fn left_settings(left: Option<Page>, state: &mut OnlineApp) -> Effects<Msg, Out>
         }
         _ => Effects::none(),
     };
-    // A page left for another: the Secret out sheet it offered goes with it, secret and all.
+    // A page left for another: the Secret out sheet it offered goes off the screen with it, its
+    // secret kept, and is up again when that page is shown again (A13).
     let secrets = match left {
-        Some(page) if page != shown => {
-            Effects::none().then(Msg::Device(faraday_device::Msg::secrets_left()))
-        }
+        Some(page) if page != shown => match state.secrets_page_changed(page) {
+            Some(msg) => Effects::none().then(Msg::Device(msg)),
+            None => Effects::none(),
+        },
         _ => Effects::none(),
     };
     let fx = match left {

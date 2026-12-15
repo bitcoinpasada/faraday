@@ -163,7 +163,7 @@ fn compare_opens_and_closes_and_done_leaves_nothing() {
 }
 
 /// Invariant: A typed extended private key (compared by Enter, as by the button), and a scanned value over 16 384 bytes, are refused with their lines before anything goes to the session: the field is emptied and the check stays in the flow.
-/// Regression: A private key or an oversized value is sent to the session with the seed, or stays typed on the screen after it is refused.
+/// Regression: A private key or an oversized value is sent to the session with the seed, or stays typed on the screen after it is refused (main 895ff886b).
 /// Owner: app
 #[test]
 fn a_private_key_or_too_long_a_value_is_refused_before_anything_is_sent() {
