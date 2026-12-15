@@ -401,6 +401,13 @@ fn create(press: faraday_create::Press) -> Msg {
     Msg::Create(FlowMsg::Own(faraday_create::Own::from(press)))
 }
 
+/// The answer to the Vault question the flow opens on: no vault, on to Kind.
+fn vault_no() -> Msg {
+    create(faraday_create::Press::Vault(
+        faraday_present::vault_first::VaultPress::No,
+    ))
+}
+
 fn kind_press() -> Msg {
     create(faraday_create::Press::Kind(
         faraday_create::NewKind::Multi.index(),
@@ -417,6 +424,7 @@ fn a_message_for_make_a_new_wallet_reaches_it_and_changes_what_is_offered() {
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let quorum = || create(faraday_create::Press::N(1));
     assert!(Wallets::refuses(&state, &quorum(), &cx.view).is_some());
+    let _ = Wallets::update(&mut state, vault_no(), &cx);
     let _ = Wallets::update(&mut state, kind_press(), &cx);
     assert!(Wallets::refuses(&state, &quorum(), &cx.view).is_none());
 }
@@ -430,6 +438,7 @@ fn a_lock_wipes_the_wallet_being_made() {
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let quorum = create(faraday_create::Press::N(1));
+    let _ = Wallets::update(&mut state, vault_no(), &cx);
     let _ = Wallets::update(&mut state, kind_press(), &cx);
     assert!(Wallets::refuses(&state, &quorum, &cx.view).is_none());
     state.at_lock();
@@ -463,6 +472,7 @@ fn a_checked_wallet_begins_its_backup_and_a_finished_backup_ends_the_creation() 
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let _ = Wallets::update(&mut state, vault_no(), &cx);
     let _ = Wallets::update(&mut state, kind_press(), &cx);
     let step = create(faraday_create::Press::N(1));
     assert!(Wallets::refuses(&state, &step, &cx.view).is_none());

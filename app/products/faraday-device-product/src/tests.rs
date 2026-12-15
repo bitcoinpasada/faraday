@@ -4268,6 +4268,16 @@ fn the_on_screen_keyboard_follows_the_ring() {
                 if t.by == KeyBy::Screen && t.key == Key::Char(c))
         })
     };
+    // The passphrase box stands under the words and the pick: scrolled to, as a person does,
+    // before the ring is moved to it.
+    run.scroll_where(lightning_press(|p| {
+        matches!(
+            p,
+            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Pass(
+                faraday_pass_field::Press::Box(_)
+            ))
+        )
+    }));
     for _ in 0..4 {
         if run.draws_where(pass('p')) {
             break;

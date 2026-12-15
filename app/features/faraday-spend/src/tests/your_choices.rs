@@ -95,6 +95,8 @@ fn a_verified_change_output_is_a_row_under_transaction_that_opens_it() {
         rows[0].press.is_none(),
         "no press while Transaction is open"
     );
+    // The pane stands as a sheet at this size: opened by its press, as a person opens it.
+    pressed(&mut flow, &tv, FlowPress::ChoicesOpen);
     let drawn = tv.showing(|view, show| {
         let model = faraday_present::fill(&flow, view, show);
         faraday_app_test::texts_of((1000, 1400), |ui| {

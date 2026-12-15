@@ -104,6 +104,12 @@ fn the_demos_tab_press_cycles_flow_menu_flow() {
     )));
     rest(&mut run);
     run.touch_where(&|p| {
+        *p == create(FlowPress::Own(faraday_create::Press::Vault(
+            faraday_present::vault_first::VaultPress::No,
+        )))
+    });
+    rest(&mut run);
+    run.touch_where(&|p| {
         *p == create(FlowPress::Own(faraday_create::Press::Kind(
             NewKind::NativeSegwit.index(),
         )))
