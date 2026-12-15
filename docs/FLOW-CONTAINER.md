@@ -368,8 +368,8 @@ On the wide layout Guide's ? opens its supporting pane at the right instead of t
 the menu pane keeps at least `FLOW_CARD_MIN` with it (`panes::holds_guide`; with the sidebar and the 480 dp session pane, 1776 dp of window). Your choices
 and the session pane's place then stay, the menu pane's right edge ends a `SPACER` left of the pane's room and the step's column, centred in what is left, moves half as far as the edge
 (`panes::place_by` with the guide). The pane has the pair card's
-top and foot. The edge moves as the pane comes or goes, over the Speed
-setting's time (`docs/MOTION.md` §3.5). Where the menu pane would keep less, the ? opens Guide as the side sheet over its right. The rectangle the fade treats as the card is the step card alone, not the pair. The
+top and foot. The edge moves as the pane comes or goes, over the pane's slide time, 600 ms under
+On (`motion::SLIDE_MS`, `docs/MOTION.md` §3.5), and at once under Off. Where the menu pane would keep less, the ? opens Guide as the side sheet over its right. The rectangle the fade treats as the card is the step card alone, not the pair. The
 full-width steps and the steps whose card stands at the navigation's edge (wide content) have their
 own pane or none, and Guide is the side sheet there. `flow::wide` places the pair as the menu does
 (`panes::fixed`, with Guide's room taken off the right where it stands) and glides it as Guide's pane

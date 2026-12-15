@@ -87,8 +87,8 @@ fn a_vault_with_no_room_leaves_the_key_in_none() {
     let mut state = start(&view);
     let a = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
     let b = kept_open_for_tests(&mut state, "b.kdbx", 8, 2);
-    // Vault b holds forty notes; the ceiling of both is lowered to just above what b holds, far
-    // above a with the key, so b as it is can still be written, a takes the key and b has no room
+    // Vault b holds forty notes; the ceiling of both is lowered to just above what b holds, above
+    // a with the key, so b as it is can still be written, a takes the key and b has no room
     // for it.
     for _ in 0..40 {
         let note = vec![b'x'; 1024];

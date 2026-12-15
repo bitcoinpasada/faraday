@@ -31,6 +31,8 @@ impl Feature for Vaults {
         let fx = fx.and(settle(state, cx));
         state.open.refresh_unsealed(&state.on_stick);
         read_marks(state, cx);
+        let fx = fx.and(crate::files_kept::ask(state, cx));
+        crate::files_kept::refresh(state, cx);
         fx
     }
 
@@ -39,6 +41,8 @@ impl Feature for Vaults {
         let fx = fx.and(settle(state, cx));
         state.open.refresh_unsealed(&state.on_stick);
         read_marks(state, cx);
+        let fx = fx.and(crate::files_kept::ask(state, cx));
+        crate::files_kept::refresh(state, cx);
         fx
     }
 
@@ -212,6 +216,10 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::OpenFile(file, name) => open_file(state, file, name, cx),
             Msg::FileAsked(file, name, ask) => file_asked(state, file, name, ask, cx),
             Msg::FileRead(file, name, done) => crate::add_file::read(state, file, name, done, cx),
+            Msg::FileHashed(file, done) => {
+                crate::files_kept::hashed(state, file, done, cx);
+                Effects::none()
+            }
             Msg::Contents(m) => {
                 let seen = Seen::of(&m);
                 // The form that Add an entry opened on the codes screen's behalf ends with its
@@ -911,6 +919,20 @@ fn put_record(
     put_staged(state, put.vault, staged, put.also, cx)
 }
 
+/// Open vault `vault`, else the current one, else the first open; `None` where it is not open
+/// or none is.
+pub(crate) fn target(state: &State, vault: Option<VaultId>) -> Option<VaultId> {
+    let ids: Vec<_> = state.open.store.ids().collect();
+    match vault {
+        Some(v) => ids.contains(&v).then_some(v),
+        None => state
+            .contents
+            .current()
+            .filter(|v| ids.contains(v))
+            .or_else(|| ids.first().copied()),
+    }
+}
+
 /// A record put in open vault `vault`, else the current one, with every check of a put: the vault
 /// is open, not sealing, asked first for a share of a set it holds (unless `also`), and has room.
 pub(crate) fn put_staged(
@@ -922,16 +944,7 @@ pub(crate) fn put_staged(
 ) -> Result<VaultId, vaults::PutRefusal> {
     use faraday_vault_contents::{Edit, EditRefused};
     use vaults::PutRefusal;
-    let ids: Vec<_> = state.open.store.ids().collect();
-    let target = match vault {
-        Some(v) => ids.contains(&v).then_some(v),
-        None => state
-            .contents
-            .current()
-            .filter(|v| ids.contains(v))
-            .or_else(|| ids.first().copied()),
-    };
-    let Some(v) = target else {
+    let Some(v) = target(state, vault) else {
         return Err(PutRefusal::NoVault);
     };
     // A lock under way takes every open vault with it, one nobody changed too: what is written

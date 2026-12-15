@@ -200,6 +200,15 @@ pub enum VaultAsk {
     Add,
 }
 
+impl VaultAsk {
+    /// Whether the ask shows a vault page: Unlock and the contents do; Add to vault is answered
+    /// where it was asked, on Files, and the page stays (`main`'s `vault_add_file` toasted over
+    /// Files).
+    pub fn shows_a_vault(self) -> bool {
+        !matches!(self, VaultAsk::Add)
+    }
+}
+
 /// In the kernel's `feature` module: what the top states tell the runtime.
 #[derive(Message)]
 pub enum Top {

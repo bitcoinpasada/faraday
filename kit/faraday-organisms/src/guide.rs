@@ -170,6 +170,12 @@ fn find_field<A: Pressed>(ui: &mut Ui<'_, A>, (fx, fy, fw): (f32, f32, f32), f: 
     });
 }
 
+/// The anchor the guide's sheet on the small panel slides in under.
+const GUIDE_SHEET_SLIDE: Anchor = Anchor {
+    scope: "guide sheet slide",
+    n: 0,
+};
+
 /// Draws the sheet in a frame `w` by `h`: on a small panel nearly all of it, elsewhere centred
 /// and at most 860 wide; held, the whole frame.
 pub fn draw_sheet<A: Pressed>(m: &GuideSheetModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): (f32, f32)) {
@@ -184,6 +190,12 @@ pub fn draw_sheet<A: Pressed>(m: &GuideSheetModel<'_, A>, ui: &mut Ui<'_, A>, (w
         ((w - sw) / 2.0, 0.0, sw, h)
     } else {
         let (x, y) = ((w - sw) / 2.0, (h - sh) / 2.0);
+        // On the small panel the sheet slides up from the foot of the frame (F352 point 3).
+        let y = if compact {
+            y + (1.0 - ui.slid_in(GUIDE_SHEET_SLIDE)) * (h - y)
+        } else {
+            y
+        };
         if let Some(a) = &m.beside {
             ui.press_plain((x, y, sw, sh), Plain::Beside, a.clone());
         }

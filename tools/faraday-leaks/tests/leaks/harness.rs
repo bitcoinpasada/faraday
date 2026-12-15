@@ -165,6 +165,19 @@ impl Run {
         };
         self.fixtures.input(&[Scripted::Touch(at)]);
         self.settle();
+        self.after_the_slide();
+    }
+
+    /// Waits as a person waits for a pane or a sheet that slides in to stand still before looking
+    /// at it or pressing in it (it takes 600 ms; F352 point 3).
+    pub fn after_the_slide(&mut self) {
+        for _ in 0..8 {
+            if !self.runtime.seen().sliding {
+                return;
+            }
+            self.fixtures.advance(100);
+            self.settle();
+        }
     }
 
     /// Wheels the page down, then back up, until a control whose press `is` is drawn, then touches it.
@@ -192,6 +205,7 @@ impl Run {
             self.fixtures.carry(effect);
         }
         self.settle();
+        self.after_the_slide();
     }
 
     /// Characters typed on the keyboard, one key each.

@@ -201,6 +201,16 @@ impl State {
         }
     }
 
+    /// Wallet `id` and the person's ticks of its keys, one per key, where any key is ticked;
+    /// `None` for a wallet not held or with no tick.
+    pub(crate) fn ticked(&self, id: WalletId) -> Option<(&WalletPolicy, &[bool])> {
+        self.cards
+            .held
+            .iter()
+            .find(|h| h.id == id && h.checks.ticks().contains(&true))
+            .map(|h| (&h.policy, h.checks.ticks()))
+    }
+
     /// The spend paths of wallet `id` and their waits, as read when it came.
     pub(crate) fn waits(&self, id: WalletId) -> Option<&Waits> {
         self.cards

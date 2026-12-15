@@ -515,6 +515,23 @@ impl MotionStore {
         self.entries.retain(|(k, _)| k != id);
     }
 
+    /// Drops the entry of every slide ([`Ui::slid_in`]) that is not in `drawn`: what no frame
+    /// slid in is closed, and slides in again from its start when it next opens (K11). The
+    /// runtime's, after the frame the app drew.
+    pub fn keep_slides(&mut self, drawn: &[Anchor]) {
+        self.entries
+            .retain(|(k, _)| k.0 != SLIDE_PAGE || drawn.contains(&k.1));
+    }
+
+    /// Whether a slide ([`Ui::slid_in`]) is still under way at `now_ms`.
+    pub fn slide_running(&self, now_ms: u64) -> bool {
+        self.entries.iter().any(|(k, m)| {
+            k.0 == SLIDE_PAGE
+                && matches!(m, Motion::Shown { began_ms, .. }
+                    if progress(*began_ms, now_ms, SLIDE_MS) < 1.0)
+        })
+    }
+
     /// How many entries are kept.
     pub fn len(&self) -> usize {
         self.entries.len()
@@ -778,6 +795,23 @@ pub const PAGE_TURN_MS: u64 = faraday_tokens::motion::MOTION_LONG4;
 /// How much of a fade through's eased progress the old frame takes to go out: Material's 35%,
 /// about the first 48 ms of a step's 300 ms (`STEP_FADE_OUT_MS`).
 pub const FADE_OUT_SHARE: f32 = faraday_tokens::motion::FADE_THROUGH_OUT_SHARE;
+
+/// The page anchor the entries of slides are kept under, so that a change of page does not begin
+/// a slide again.
+const SLIDE_PAGE: Anchor = Anchor {
+    scope: "slide",
+    n: 0,
+};
+
+/// How long the guide's pane and a bottom sheet take to slide in: a change of page's time
+/// (F352 point 3).
+pub const SLIDE_MS: u64 = PAGE_TURN_MS;
+
+/// The anchor the guide's pane beside the panes slides in under.
+pub const GUIDE_SLIDE: Anchor = Anchor {
+    scope: "guide slide",
+    n: 0,
+};
 
 /// How long a sheet or dialog takes to blend in or out, milliseconds: Material's short 4, linear,
 /// whatever the Motion setting's page time (`docs/MOTION.md`).
@@ -1060,6 +1094,39 @@ impl<A: crate::Pressed> crate::Ui<'_, A> {
         Some(self.now_ms.saturating_sub(began_ms))
     }
 
+    /// How far the pane or sheet `id` has slid in, 0 to 1, eased as a change of page is
+    /// (`Motion::Shown`, F352 point 3): from 0 at the frame it is first drawn, over
+    /// [`SLIDE_MS`] of the frame's time, and 1 from then on. It is kept under a key of its own
+    /// that no page changes, and the runtime drops it at the end of the frame that did not draw
+    /// it ([`MotionStore::keep_slides`]), so it begins again when it next opens. Under Reduce
+    /// motion, and where the runtime gave the frame no time, it is 1. Asks another frame while
+    /// it moves.
+    pub fn slid_in(&mut self, id: Anchor) -> f32 {
+        self.slides.push(id);
+        if self.reduce || !self.clocked {
+            return 1.0;
+        }
+        let key = ComponentId(SLIDE_PAGE, id);
+        let began_ms = match self.motion.get(&key) {
+            Some(Motion::Shown { began_ms, .. }) => *began_ms,
+            _ => {
+                self.motion.set(
+                    key,
+                    Motion::Shown {
+                        at: 0.0,
+                        began_ms: self.now_ms,
+                    },
+                );
+                self.now_ms
+            }
+        };
+        let t = progress(began_ms, self.now_ms, SLIDE_MS);
+        if t < 1.0 {
+            self.moving = true;
+        }
+        turn_ease(t)
+    }
+
     /// Asks another frame: a motion of the component's own is running.
     pub fn keep_moving(&mut self) {
         self.moving = true;
@@ -1249,6 +1316,49 @@ mod tests {
         assert_eq!(seen[0], 0.0);
         assert!(seen[1] > 0.0 && seen[1] < seen[2] && seen[2] < 1.0);
         assert_eq!(seen[3], 1.0);
+    }
+
+    /// Invariant: A pane that slides in is drawn at none of its way in at the frame it first opens, part way after, whole after the slide's time, and asks frames until then; a page that changes does not begin it again, what is not drawn for a frame begins again when it opens, and under Reduce motion it is whole at once.
+    /// Regression: A pane or sheet is drawn at rest in its first frame; or it slides again at every change of page; or it stays in at its end after being closed, so it never slides in a second time.
+    /// Owner: kit
+    #[test]
+    fn a_pane_slides_in_once_per_opening_and_not_again_with_the_page() {
+        let mut store = MotionStore::new();
+        let mut seen = Vec::new();
+        for (now, on) in [(5_000, 1), (5_300, 1), (5_300 + SLIDE_MS, 2), (9_000, 2)] {
+            let mut c = canvas(160);
+            let out = frame_in(&mut c, &at_rest(None), (&mut store, now), |ui| {
+                ui.set_page(Anchor {
+                    scope: "page",
+                    n: on,
+                });
+                seen.push(ui.slid_in(GUIDE_SLIDE));
+            });
+            store.keep_slides(&out.slides);
+            assert_eq!(out.pace == Pace::Moving, now < 5_000 + SLIDE_MS, "at {now}");
+        }
+        assert_eq!(seen[0], 0.0, "none of the way in at the first frame");
+        assert!(seen[1] > 0.0 && seen[1] < 1.0, "part way at 300 ms");
+        assert_eq!(seen[2], 1.0, "whole after the slide's time");
+        assert_eq!(seen[3], 1.0, "a change of page began no new slide");
+        // A frame that does not draw it drops it; the next opening begins again.
+        store.keep_slides(&[]);
+        assert!(store.is_empty());
+        let mut c = canvas(160);
+        let again = frame_in(&mut c, &at_rest(None), (&mut store, 20_000), |ui| {
+            seen.push(ui.slid_in(GUIDE_SLIDE));
+        });
+        assert_eq!(seen[4], 0.0, "slides in again");
+        assert_eq!(again.pace, Pace::Moving);
+        // Reduce motion: whole at once.
+        let mut still = MotionStore::new();
+        let mut c = canvas(160);
+        frame_in(&mut c, &at_rest(None), (&mut still, 0), |ui| {
+            ui.set_reduce_motion(true);
+            seen.push(ui.slid_in(GUIDE_SLIDE));
+        });
+        assert_eq!(seen[5], 1.0, "under Reduce motion");
+        assert!(still.is_empty());
     }
 
     /// Invariant: The eased turn starts at 0, ends at 1 and never goes back; a pane that is moved glides from where it stood to its new place in the span and stands still under Reduce motion.

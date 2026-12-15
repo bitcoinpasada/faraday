@@ -68,7 +68,7 @@ fn started(external: bool, kit: Option<&Kit>) -> Run {
     clippy::disallowed_methods,
     reason = "the fixture stick is a folder the test makes and takes away"
 )]
-fn kit_with(name: &str, lines: &str) -> Kit {
+pub(super) fn kit_with(name: &str, lines: &str) -> Kit {
     let dir = std::env::temp_dir().join(format!(
         "device-product-motion-{name}-{}",
         std::process::id()

@@ -192,6 +192,9 @@ pub(crate) struct Turning {
     /// page's into or out of a flow (or between pages not both menu pages): the pane is drawn
     /// moved between them (`motion::pane_glide`).
     pane: Option<(Target, Target)>,
+    /// The kept frame showed a secret: the frames of the turn count as showing one, and the copy
+    /// is emptied when the turn ends or is cut short (F350 point 13).
+    pub(crate) secret: bool,
     pub(crate) pixels: Secret<Vec<u8>>,
 }
 
@@ -956,12 +959,14 @@ impl<R: Root> Painted<R> {
     /// On, on Material's emphasized curve over `PAGE_TURN_MS`,
     /// inside the page's area where both frames have the same one and no sheet; a sheet blends in
     /// or out over `SHEET_FADE_MS`, linear. What both frames share is never
-    /// touched. A frame that showed a secret is never copied, so the change from it is shown at
-    /// once; another change, a lock (`keeping` clear) or the Motion setting off ends it and wipes
-    /// the copy.
+    /// touched. A change of page from a frame that showed a secret turns like any other, from
+    /// the copy in the wiping buffer, and the frames of the turn count as showing a secret; a
+    /// sheet's blend is never copied from one, and the change is shown at once. Another change,
+    /// a lock (`keeping` clear), a hide or the Motion setting off ends the turn and wipes the
+    /// copy (F350 point 13).
     fn page_turn(
         &mut self,
-        out: &FrameOut<R::Press>,
+        out: &mut FrameOut<R::Press>,
         canvas: &Canvas,
         now_ms: u64,
         (motion, keeping): (PageMotion, bool),
@@ -986,10 +991,12 @@ impl<R: Root> Painted<R> {
             let pane = (page && !last.secret && !out.secret)
                 .then(|| pane_glide(&last.anchors, &out.anchors))
                 .flatten();
+            // A page's change turns from a frame that showed a secret like any other, from the
+            // wiping buffer (F350 point 13); a sheet's blend over one is never copied (V19).
             (page || sheets).then(|| {
                 (
                     page,
-                    !last.secret,
+                    (page || !last.secret, page && last.secret),
                     same_place.then(|| place(out)).flatten(),
                     pane,
                 )
@@ -1002,7 +1009,7 @@ impl<R: Root> Painted<R> {
         if began.is_some() || !goes_on || !keeping || motion == PageMotion::Off {
             self.end_turn();
         }
-        if let Some((page, may_copy, place, pane)) = began {
+        if let Some((page, (may_copy, secret), place, pane)) = began {
             let how = if page {
                 page_turn(motion).map(|(turn, ms)| (turn, ms, true))
             } else if motion == PageMotion::Off {
@@ -1024,9 +1031,17 @@ impl<R: Root> Painted<R> {
                     eased,
                     rect: place.map_or(whole, |r| r.intersect(&whole)),
                     pane,
+                    secret,
                     pixels: Secret::new(pixels),
                 });
             }
+        }
+        // The frames of a turn from a secret page show it, so nothing else keeps them.
+        if let Some(t) = &self.turn
+            && t.secret
+            && now_ms.saturating_sub(t.began_ms) < t.ms
+        {
+            out.secret = true;
         }
     }
 
@@ -1083,7 +1098,8 @@ impl<R: Root> Painted<R> {
             + usize::from(self.turn.is_some())
             + usize::from(self.shade.is_some());
         // A step's fade from a secret card keeps nothing more of the frames after it.
-        let from_secret = self.fade.as_ref().is_some_and(|f| f.secret);
+        let from_secret = self.fade.as_ref().is_some_and(|f| f.secret)
+            || self.turn.as_ref().is_some_and(|t| t.secret);
         let keep = fades == 1 && !out.secret && !from_secret && at_rest;
         let surface = turn_surface(theme);
         let width = usize::try_from(canvas.width()).unwrap_or(0);
@@ -1964,6 +1980,8 @@ impl<R: Root> Runtime<R> {
         ui.size_class();
         root.frame(&lent_tops, &view, &show, &mut ui);
         let mut out = ui.finish();
+        // What slid in stays under its entry; what was not drawn begins again when it opens.
+        motion.keep_slides(&out.slides);
         canvas.record_calls(false);
         frame.frames_drawn += 1;
         // Whether the root drew a frame at rest, before a fade says it moves, with nothing
@@ -1977,7 +1995,13 @@ impl<R: Root> Runtime<R> {
         frame.caret_blinks = (out.caret && !still).then_some(caret_on);
         frame.step_fade(&mut out, &canvas, clock.now_ms, (still, keeping), size);
         let page_motion = motion_of(&settings.appearance);
-        frame.page_turn(&out, &canvas, clock.now_ms, (page_motion, keeping), size);
+        frame.page_turn(
+            &mut out,
+            &canvas,
+            clock.now_ms,
+            (page_motion, keeping),
+            size,
+        );
         frame.theme_fade(&out, (clock.now_ms, theme), (still, keeping), size);
         frame.show_fades(&mut out, &mut canvas, (clock.now_ms, theme), at_rest);
         frame.keep_frosts(&mut out, (clock.now_ms, theme), keeping, size);

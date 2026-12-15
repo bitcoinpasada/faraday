@@ -91,15 +91,7 @@ fn row<'s>(
     offered: Offered<P>,
     chosen: bool,
 ) -> RowModel<'s, P> {
-    RowModel {
-        headline,
-        supporting,
-        trailing: None,
-        offered,
-        chosen,
-        whole: false,
-        chevron: false,
-    }
+    RowModel::pick(headline, supporting, offered).chosen(chosen)
 }
 
 /// The open step's card when Customise has opened Opens on and Unlock cost: the machines, or
@@ -188,16 +180,18 @@ fn cost_blocks<'s>(
             CUSTOM_MEMORY
                 .iter()
                 .enumerate()
-                .map(|(i, m)| ButtonModel {
-                    label: Shown::made(mib_text(*m, s)),
-                    style: if *m == form.memory {
+                .map(|(i, m)| {
+                    let style = if *m == form.memory {
                         Style::Tonal
                     } else {
                         Style::Text
-                    },
-                    offered: gate(CreatePress::Card(Card::Memory(i))),
-                    chosen: *m == form.memory,
-                    icon: None,
+                    };
+                    ButtonModel::new(
+                        Shown::made(mib_text(*m, s)),
+                        style,
+                        gate(CreatePress::Card(Card::Memory(i))),
+                    )
+                    .chosen(*m == form.memory)
                 })
                 .collect(),
         ));

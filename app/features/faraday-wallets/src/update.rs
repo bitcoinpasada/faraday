@@ -449,6 +449,23 @@ impl Feature for Wallets {
                 state.chart_check_forget();
             }
             Notice::Hide => faraday_kernel::AtLock::hide(state),
+            // Vaults' Save wrote the wallet's record: it keeps the person's ticks of its keys
+            // (`main`'s `vault_save_wallet` wrote `key_ticks`), matched key by key; the plans the
+            // vault keeps are read again, as at every vault change.
+            Notice::Shared(Changed::Vaults(faraday_kernel::vaults::Changed::WalletSaved(
+                _,
+                id,
+            ))) => {
+                backups(state, cx);
+                if let Some((policy, ticks)) = state.ticked(*id) {
+                    let keep = KeepTicks {
+                        policy: policy.clone(),
+                        from: policy.clone(),
+                        ticks: ticks.to_vec(),
+                    };
+                    return Effects::none().change(keep, (), |(), done| Msg::TicksKept(done));
+                }
+            }
             // A vault opened, closed or saved: the plans it keeps are read again.
             Notice::Shared(Changed::Vaults(_)) => backups(state, cx),
             Notice::Shared(Changed::Settings(_)) | Notice::Facts(_) | Notice::LockStopped => {}

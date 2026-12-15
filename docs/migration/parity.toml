@@ -258,6 +258,11 @@ held = "gone: the pair's windows draw no pills in the bar (the first actions are
 commit = "f98d45234"
 held = "gone: next has no default chosen by the screen: Motion is On from a first start on every machine and screen (F352 replaces F222), `Appearance::motion` is a plain On or Off that nothing reads `Display::external` to set, and a choice in Settings is the only thing that changes it"
 
+# The fade of a step that shows or takes a secret kept an image of the secret's screen.
+[[fix]]
+commit = "9ed43cc4c"
+held = "gone: next draws no secret step from state for a fade: a step's state is dropped at the press (spec 03 A29's hide), so a fade, a step's or a change of page's, reads one kept copy of the frame before in a wiping buffer (F350 point 13, replacing F318 point 7, which this fix served), emptied when the fade ends or is cut short (spec 04 V19, held by runtime tests a_fade_cut_short_leaves_no_kept_picture and a_change_of_page_from_a_secret_page_turns_from_a_copy_that_is_wiped)"
+
 # The codex32 checksum squares were unreadable on some fills after a theme change; badges, step numbers and pills had low contrast.
 [[fix]]
 commit = "e51ba530b"
