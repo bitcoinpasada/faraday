@@ -375,6 +375,12 @@ pub fn savings_vault() -> Result<Vec<u8>, KitError> {
     Ok(vault::savings_vault()?)
 }
 
+/// A vault under the test vault's passphrase holding one owner's Secure Boot keys, which no backup
+/// flow made here, and nothing else.
+pub fn secure_boot_vault() -> Result<Vec<u8>, KitError> {
+    Ok(vault::secure_boot_vault()?)
+}
+
 /// A vault under the test vault's passphrase holding test key 1, the Spending wallet and a backup
 /// plan kept for it, saved before the places kept files: the seed's words file and the wallet's
 /// public files go on the stick of files.

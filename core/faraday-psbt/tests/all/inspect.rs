@@ -1363,6 +1363,9 @@ fn an_unknown_global_pair_is_stated_as_not_read() {
     assert_eq!(found[0].kind, WarningKind::UnknownFields { count: 1 });
 }
 
+/// Invariant: A MuSig2 field the reader refuses (a malformed nonce or participants field, or a script-path entry) is counted among the fields not read.
+/// Regression: A refused MuSig2 field is counted as read, so the file says less than it carries (main 4dda26858).
+/// Owner: domain
 #[test]
 fn a_malformed_musig_field_is_stated_as_not_read() {
     let key = |type_value, len| bitcoin::psbt::raw::Key {

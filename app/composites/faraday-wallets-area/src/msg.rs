@@ -117,6 +117,19 @@ impl Msg {
         }
     }
 
+    /// Whether this is a scan of Back up's that waits under the Pull sheet while a stick is in
+    /// (`faraday_backup::waits_for_the_stick`).
+    #[must_use]
+    pub fn waits_for_the_stick(&self) -> bool {
+        match self {
+            Msg::Backup(m) => faraday_backup::waits_for_the_stick(m),
+            Msg::Press(Press::Backup(p)) => {
+                faraday_backup::waits_for_the_stick(&faraday_backup::Msg::from(p.clone()))
+            }
+            _ => false,
+        }
+    }
+
     /// A seed was read elsewhere (a Krux code a keys page opened): the seed sheet asks how it
     /// loads.
     #[must_use]
@@ -135,6 +148,13 @@ impl Msg {
     #[must_use]
     pub fn carry(passphrase: SecretText) -> Msg {
         Msg::Seeds(faraday_seeds::Msg::Carry(passphrase))
+    }
+
+    /// A scan read something that is no seed and no Krux code: a passphrase carried is
+    /// forgotten.
+    #[must_use]
+    pub fn forget_carried() -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::Forget)
     }
 
     /// A private key taken from a read card by its Sweep way: the Sweep sheet opens on it, over
@@ -232,6 +252,18 @@ impl Msg {
         ))
     }
 
+    /// The Secure Boot feature's answer to the backup flow's Make (`Out::MakeSecureBoot`): the
+    /// keys, or why none were made.
+    #[must_use]
+    pub fn secure_boot_made(
+        by: faraday_kernel::Ticket,
+        made: Result<faraday_backup_flow::MadeKeys, faraday_backup_flow::KeysNotMade>,
+    ) -> Msg {
+        Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
+            faraday_backup_flow::Own::KeysMade(by, Box::new(made)),
+        ))
+    }
+
     /// The Secure Boot keys tile: the backup flow of Secure Boot keys begins, or the one in
     /// progress resumes, and the flow opens its page (refused in Practice).
     #[must_use]
@@ -314,6 +346,14 @@ pub enum Out {
         words: SecretText,
         /// The passphrase chosen on the sheet, empty for none.
         passphrase: SecretText,
+    },
+    /// The backup flow's Make asks the Secure Boot feature, which the keys area holds, for an
+    /// owner's keys: `by` is the ask its answer carries back (`Msg::secure_boot_made`).
+    MakeSecureBoot {
+        /// The backup flow's ask.
+        by: faraday_kernel::Ticket,
+        /// The owner as typed.
+        owner: faraday_text::Text,
     },
 }
 

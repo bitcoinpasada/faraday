@@ -238,17 +238,17 @@ fn a_lock_wipes_what_add_randomness_held() {
     assert_eq!(randomness_drawn(&state, &view), (Vec::new(), false));
 }
 
-/// Invariant: Add randomness offers no Camera source while the keys area routes no camera frames to it, whether or not a camera is attached, and a press of it is refused.
-/// Regression: The camera was offered, so the person turned it on and no picture ever reached the page.
+/// Invariant: Add randomness offers Camera beside the other sources where a camera is attached, and a press of it turns the camera on for the page.
+/// Regression: Camera was left out and refused though the page is opened by a press and its frames are routed to it, so a person with a camera could not add a picture.
 /// Owner: app
 #[test]
-fn add_randomness_offers_no_camera_where_frames_are_not_routed() {
+fn add_randomness_offers_the_camera_attached() {
     use faraday_port::camera::{CameraId, CameraInfo};
     let view = TestView::device().with_cameras(vec![CameraInfo {
         id: CameraId(faraday_port::Text::of("cam")),
         name: faraday_port::Text::of("Camera"),
     }]);
-    let state = Keys::start(&mut Carried::empty(), &view.ctx()).0;
+    let mut state = Keys::start(&mut Carried::empty(), &view.ctx()).0;
     let labels: Vec<String> = view.showing(|view, show| {
         let Body::Randomness(model) = body(&state, Page::Randomness, view, show) else {
             panic!("not the Randomness body");
@@ -270,9 +270,11 @@ fn add_randomness_offers_no_camera_where_frames_are_not_routed() {
             .collect()
     });
     assert!(labels.iter().any(|l| l == EN.own_source_dice));
-    assert!(!labels.iter().any(|l| l == EN.own_source_camera));
+    assert!(labels.iter().any(|l| l == EN.own_source_camera));
     let press = Msg::from(crate::Press::Randomness(Press::Source(OwnSource::Camera)));
-    assert!(Keys::refuses(&state, &press, &view.ctx().view).is_some());
+    assert!(Keys::refuses(&state, &press, &view.ctx().view).is_none());
+    let asked = seen(Keys::update(&mut state, press, &view.ctx()));
+    assert!(!asked.asks.is_empty(), "the camera is asked for");
 }
 
 const ABANDON: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about ";
@@ -1009,7 +1011,7 @@ fn secure_boot_made(state: &mut State, cx: &Ctx<'_>) -> faraday_secure_boot::Bui
     use faraday_kernel::session::{self, Change};
     use faraday_kernel::shared::{AnyChange, Done};
     let make = Msg::SecureBoot(faraday_secure_boot::Msg::Make {
-        by: 1,
+        by: faraday_kernel::Waiting::default().begin(),
         owner: faraday_port::Text::of("Test owner"),
     });
     let mut fx = seen(Keys::update(state, make, cx));
@@ -1063,14 +1065,24 @@ fn the_secure_boot_keys_sheet_comes_up_and_its_presses_go_up() {
     assert!(!secure_boot_up(&state, &cx));
 
     // The keys wait for their backup: Back up first opens it.
-    let open = |waits| Msg::SecureBoot(faraday_secure_boot::Msg::Open(subject.clone(), waits));
+    let open = |waits: bool| {
+        let backup = waits.then_some(faraday_secure_boot::Backup {
+            written: 0,
+            places: 2,
+            all: false,
+        });
+        Msg::SecureBoot(faraday_secure_boot::Msg::Open(subject.clone(), backup))
+    };
     let _ = settle(&mut state, open(true), &cx);
     assert!(secure_boot_up(&state, &cx));
     let outs = settle(&mut state, press(faraday_secure_boot::Press::BackUp), &cx);
     assert!(matches!(outs[..], [Out::BackUpSecureBoot]), "{outs:?}");
+    assert!(
+        !secure_boot_up(&state, &cx),
+        "the flow's page opens in the sheet's place"
+    );
 
     // No clock set: the enrolment hold asks for Set the time and writes nothing.
-    let _ = settle(&mut state, press(faraday_secure_boot::Press::Close), &cx);
     let _ = settle(&mut state, open(false), &cx);
     let outs = settle(&mut state, press(faraday_secure_boot::Press::Enrol), &cx);
     assert!(matches!(outs[..], [Out::SetTime]), "{outs:?}");

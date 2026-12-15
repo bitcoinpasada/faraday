@@ -174,7 +174,7 @@ fn a_wallet_with_no_public_files_makes_none() {
 }
 
 /// Invariant: A silent wallet whose key waits for its backup has no descriptor code, and its sheet is made as waiting; one whose key does not wait has both.
-/// Regression: The held flag is dropped, so the sheet carries an address code of a key not yet backed up, or the code of the descriptor is written.
+/// Regression: The held flag is dropped, so the sheet carries an address code of a key not yet backed up, or the code of the descriptor is written (main 9dded92c6).
 /// Owner: app
 #[test]
 fn a_held_wallet_has_no_descriptor_code_and_its_sheet_is_made_held() {

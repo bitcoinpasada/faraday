@@ -1,12 +1,12 @@
 use faraday_kernel::session::NoRandomness;
-use faraday_kernel::{FileId, Message, Public};
+use faraday_kernel::{FileId, Message, Public, Ticket};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
 
 use crate::make::{Built, MakeRefusal};
-use crate::state::Subject;
+use crate::state::{Backup, Subject};
 
 /// Which of an image's files a taking is of.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -24,18 +24,21 @@ pub enum Part {
 pub enum Msg {
     /// A press on one of the sheet's controls.
     Press(Press),
-    /// The sheet over an open vault's Secure Boot record, as the record's page opens it. `waits`
-    /// is whether the key waits for its backup.
-    Open(Subject, bool),
-    /// The backup flow's word: the key waits for its backup, or no longer does.
-    Waits(bool),
+    /// The sheet over an open vault's Secure Boot record, as the record's page opens it, with
+    /// how far the keys' backup is written where a backup flow made them.
+    Open(Subject, Option<Backup>),
     /// The sheet goes down (the page is left, or another record is chosen).
     Close,
+    /// The page under the sheet is left for another (Add randomness, Set the time, a stick's
+    /// visit): the sheet goes off the screen with it, as it is.
+    Away,
+    /// The page under the sheet is shown again: the sheet is up again as it was left.
+    Again,
     /// Make an owner's keys for the backup flow's Make. `by` is the flow's own mark, which the
     /// answer carries back. The owner is as typed.
     Make {
         /// The flow's own mark for the ask.
-        by: u32,
+        by: Ticket,
         /// The owner as typed.
         owner: Text,
     },
@@ -64,11 +67,13 @@ impl From<Press> for Msg {
 pub enum Out {
     /// The backup flow's Make came to this: the keys, or why none. Never printed.
     #[withheld]
-    Made(u32, Box<Result<Built, MakeRefusal>>),
+    Made(Ticket, Box<Result<Built, MakeRefusal>>),
     /// The key waits for its backup: open its backup flow (`main`'s `flow_resume_selected`).
     BackUp,
     /// The time is not yet asked: open Set the time over the page, and the person presses again.
     SetTime,
+    /// Add randomness was pressed: open its page, the sheet up again once the person is back.
+    Randomness,
 }
 
 /// What a press on this feature's sheet sends.
@@ -90,6 +95,8 @@ pub enum Press {
     Back,
     /// Back up first: the key's backup is not yet written.
     BackUp,
+    /// Add randomness, on the row above a hold that draws the system's randomness.
+    Randomness,
     /// Back to the vault: the sheet goes down.
     Close,
 }

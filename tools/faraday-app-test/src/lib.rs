@@ -597,6 +597,13 @@ impl TestView {
         });
     }
 
+    /// The computer lists these disks (`SystemFacts::disks`).
+    #[must_use]
+    pub fn with_disks(mut self, disks: Vec<faraday_port::system::Disk>) -> Self {
+        self.facts.system.disks = disks;
+        self
+    }
+
     /// The session's randomness has arrived (`Read::seeded`).
     #[must_use]
     pub fn with_seeded(mut self) -> Self {

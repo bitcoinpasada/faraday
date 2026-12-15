@@ -25,13 +25,12 @@ fn texts(run: &Run) -> Vec<String> {
     faraday_app_test::ink_texts(run.runtime.seen().ink)
 }
 
-/// New key from Home's Tools, made on coins through Lock in, the words written down and the quiz
-/// skipped: on the result card.
+/// New key open on its Start, from Home's Tools.
 #[expect(
     clippy::disallowed_methods,
     reason = "the product test reads the text the page drew"
 )]
-fn on_the_card() -> Run {
+fn on_new_key() -> Run {
     let mut run = Run::start_at(1280, 800, 96);
     run.runtime.record_ink(true);
     // The quiz's order is the system's randomness.
@@ -54,6 +53,13 @@ fn on_the_card() -> Run {
         )))
     });
     settle(&mut run);
+    run
+}
+
+/// New key made on coins through Lock in, the words written down and the quiz skipped: on the
+/// result card.
+fn on_the_card() -> Run {
+    let mut run = on_new_key();
     for press in [
         FlowPress::Own(P::Start(0)),
         FlowPress::Own(P::Making(faraday_key_making::Press::Words(12))),
@@ -111,4 +117,51 @@ fn a_key_made_in_the_demo_ends_on_its_result_card_and_another_begins_again() {
         drawn(&run, new_key(FlowPress::Own(P::Start(0)))),
         "New key begins on its Start"
     );
+}
+
+/// Invariant: In Practice, Make SLIP-39 shares opens its Length, and on Randomness no source is taken and Continue says it is not available in Practice.
+/// Regression: Practice dealt a set of shares, a secret a person could take away as if it were a key of their own.
+/// Owner: app
+#[test]
+fn practice_takes_no_source_for_slip39_shares() {
+    let mut run = on_new_key();
+    let shares = faraday_keygen::Start::Make(faraday_forms::Form::Slip39).index();
+    let next = new_key(FlowPress::continue_hit());
+    for press in [
+        new_key(FlowPress::Own(P::Others)),
+        new_key(FlowPress::Own(P::Start(shares))),
+        next.clone(),
+    ] {
+        run.touch_where(&|p| *p == press);
+        settle(&mut run);
+    }
+    let randomness = |run: &Run| {
+        texts(run)
+            .iter()
+            .any(|t| t == faraday_strings::EN.dice_procedure_hashed)
+    };
+    assert!(randomness(&run), "the sources: {:?}", texts(&run));
+    assert!(
+        !run.draws_where(&|p| {
+            matches!(
+                p,
+                Press::App(faraday_online::Press::Device(faraday_device::Press::Keys(
+                    faraday_keys_area::Press::KeyGen(FlowPress::Own(P::Making(
+                        faraday_key_making::Press::Way(_)
+                    )))
+                )))
+            )
+        }),
+        "no source takes a press"
+    );
+    run.touch_where(&|p| *p == next);
+    settle(&mut run);
+    assert!(
+        texts(&run)
+            .join(" ")
+            .contains(faraday_strings::EN.practice_refused),
+        "{:?}",
+        texts(&run)
+    );
+    assert!(randomness(&run), "the step stays");
 }

@@ -1027,6 +1027,8 @@ pub(crate) fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> 
         B::LockAndWrite => Route::Up(Out::Lock),
         // The Make card needs the time checked this power-on: Set the time is the device's.
         B::SetTime => Route::Up(Out::SetTime),
+        // Secure Boot keys are the Secure Boot feature's to make, which the keys area holds.
+        B::MakeSecureBoot { by, owner } => Route::Up(Out::MakeSecureBoot { by, owner }),
         // Closing an open vault is the vault owner's; the area has no channel to it yet, so the
         // vaults a plan edit dropped stay open until the next lock.
         // quiet: no press: the plan edit's vaults, closed by the vault owner.

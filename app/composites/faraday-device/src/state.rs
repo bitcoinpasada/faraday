@@ -278,6 +278,18 @@ impl State {
         self.wallets.sweep_away()
     }
 
+    /// Whether the Secure Boot keys sheet is up, over the vault page whose record it is of.
+    #[must_use]
+    pub fn secure_boot_open(&self) -> bool {
+        self.keys.secure_boot().up()
+    }
+
+    /// Whether the Secure Boot keys sheet is off the screen with the page it was up over.
+    #[must_use]
+    pub fn secure_boot_away(&self) -> bool {
+        self.keys.secure_boot().away()
+    }
+
     /// The power feature's state.
     #[must_use]
     pub fn power(&self) -> &faraday_power::State {
