@@ -60,11 +60,11 @@ fn setup_rows(run: &Run) -> Vec<Press> {
         .collect()
 }
 
-/// Invariant: In Practice, Check a multisig setup offers Use a sample; pressed, the sample setups come into the Inbox and stand in the Setup card's pick; the first reads as a Result, and the last, whose checksum fails, stays on the Setup card with the checksum refusal and opens no Result.
+/// Invariant: In Practice, Check a multisig setup offers Use a sample; pressed, the sample setups come into the Inbox and stand in the Setup card's pick; each reads as a Result but the one whose checksum fails, which stays on the Setup card with the checksum refusal and opens no Result.
 /// Regression: Use a sample was not on Check a multisig setup, so Practice had no setup to check.
 /// Owner: app
 #[test]
-fn practices_sample_setups_stand_in_the_pick_and_the_last_is_refused() {
+fn practices_sample_setups_stand_in_the_pick_and_the_broken_one_is_refused() {
     let mut run = on_the_setup_card();
     let sample = checks(|c| *c == Check::Sample);
     assert!(
@@ -77,24 +77,27 @@ fn practices_sample_setups_stand_in_the_pick_and_the_last_is_refused() {
     settle(&mut run);
     let rows = setup_rows(&run);
     assert!(rows.len() >= 2, "the samples are rows: {:?}", texts(&run));
-    run.touch_where(&|p| *p == rows[0]);
-    settle(&mut run);
-    assert!(result_drawn(&run), "the first sample: {:?}", texts(&run));
-    run.touch_where(&checks(|c| *c == Check::AnotherSetup));
-    settle(&mut run);
-    let last = setup_rows(&run).pop().expect("the last sample's row");
-    run.touch_where(&|p| *p == last);
-    settle(&mut run);
-    assert!(
-        !result_drawn(&run),
-        "the broken sample opens no Result: {:?}",
-        texts(&run)
-    );
-    assert!(
-        texts(&run)
+    let mut results = 0;
+    let mut refused = 0;
+    for row in &rows {
+        run.touch_where(&|p| p == row);
+        settle(&mut run);
+        if result_drawn(&run) {
+            results += 1;
+            run.touch_where(&checks(|c| *c == Check::AnotherSetup));
+            settle(&mut run);
+        } else if texts(&run)
             .iter()
-            .any(|t| t.starts_with("The descriptor checksum is wrong")),
-        "the checksum refusal: {:?}",
-        texts(&run)
+            .any(|t| t.starts_with("The descriptor checksum is wrong"))
+        {
+            refused += 1;
+        } else {
+            panic!("a sample neither read nor refused: {:?}", texts(&run));
+        }
+    }
+    assert_eq!(
+        refused, 1,
+        "only the broken sample is refused: {results} read"
     );
+    assert_eq!(results + refused, rows.len());
 }

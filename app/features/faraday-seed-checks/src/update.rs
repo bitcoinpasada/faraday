@@ -1057,9 +1057,7 @@ fn name_of_file(source: &str) -> Text {
         }
         let mut chars = word.chars();
         if let Some(first) = chars.next() {
-            for c in first.to_uppercase() {
-                name.push(c);
-            }
+            name.push(first.to_ascii_uppercase());
             name.push_str(chars.as_str());
         }
     }
