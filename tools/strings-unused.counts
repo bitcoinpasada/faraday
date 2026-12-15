@@ -14,7 +14,7 @@ decode 5
 explore 9
 forms 24
 glance 129
-gpg 15
+gpg 14
 invoice 3
 keygen 116
 lightning 9
@@ -49,6 +49,6 @@ sweep 53
 tools 3
 transfer 13
 vanity 3
-vault 155
-vm_names 83
+vault 154
+vm_names 69
 wallet 18
