@@ -168,3 +168,25 @@ fn homes_make_a_stick_opens_the_flow() {
     )));
     assert!(run.on_screen_where(flow(Own::Disk(Text::of("usb-1")))));
 }
+
+/// Invariant: The mouse's forward button opens again the step Back left in the make flow, with the chosen disk kept; Back from Confirm is not undone by it, as a confirmation is made afresh.
+/// Regression: Forward moved only the page history, so the step Back left stayed unopened; and Forward reopened Confirm as if still confirmed. (main ce10d1c41)
+/// Owner: app
+#[test]
+fn forward_opens_the_step_back_left_but_not_confirm() {
+    let mut run = start();
+    to_what(&mut run);
+    // Back from What to write? to the disks, then Forward to What to write? again.
+    run.key(Key::Escape);
+    assert!(!run.on_screen_where(go_on));
+    run.forward();
+    assert!(run.on_screen_where(go_on));
+    assert!(!run.on_screen_where(flow(Own::Disk(Text::of("usb-1")))));
+    // Continue to Confirm, then Back: Forward does not open Confirm again.
+    run.touch_where(go_on);
+    run.key(Key::Escape);
+    run.forward();
+    assert!(!run.fixtures.write_asked());
+    run.touch_where(go_on);
+    assert!(!run.fixtures.write_asked());
+}
