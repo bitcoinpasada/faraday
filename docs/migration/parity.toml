@@ -597,6 +597,11 @@ held = "gone: next's Vaults card offers each file as a Use {file} for {vault} bu
 commit = "7b6a4c779"
 held = "gone: next's layout step has no New / Existing segmented choice with an Already on ... label: each vault offers one button, A new vault or An existing vault (app/features/faraday-backup-flow/src/present.rs), drawn by the buttons molecule, which breaks a label wider than the row onto more lines"
 
+# Machine rows in Create's "Where will you open it?" were 40 units tall, too small to press on touch.
+[[fix]]
+commit = "3324c78d7"
+held = "compiler: the machine rows are `RowModel`s built by `faraday_present::vault_machines::rows` for Make a new vault's Opens on and Memory alike, and the row molecule (`faraday-molecules` `row::height`) gives every row at least Material's one-line list height, LIST_1 (56 dp), so no page sets a machine row's height of its own"
+
 # A silent payments wallet's backup sheet stopped the app: it has no policy keys.
 [[fix]]
 commit = "16506fb24"

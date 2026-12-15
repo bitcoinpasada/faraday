@@ -160,11 +160,17 @@ pub enum CreatePress {
     Name(faraday_text_field::Press),
     /// A key typed in the name's field.
     NameKey(faraday_port::event::Typed),
+    /// **Add a key file**: its dialog.
+    KeyAsk,
+    /// The dialog's **Choose a file**: the files of Files that are not vaults.
+    KeyChoose,
+    /// The dialog's **Cancel**: no key file is changed.
+    KeyCancel,
     /// The key file Create makes.
     KeyMake,
     /// A file of Files chosen as the key file; the one chosen already is taken away.
     KeyFile(FileId, Text),
-    /// No key file.
+    /// No key file: **Remove key file**.
     KeyNone,
     /// Open the dice entry for passphrase `i`.
     Dice(usize),
