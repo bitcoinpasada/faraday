@@ -24,6 +24,7 @@ faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-intake = { path = "../../../core/faraday-intake" }
 faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-text = { path = "../../../core/faraday-text" }
+faraday-samples = { path = "../../../core/faraday-samples" }
 
 [dev-dependencies]
 faraday-present = { path = "../../kernel/faraday-present", features = ["test-support"] }

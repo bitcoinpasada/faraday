@@ -33,7 +33,7 @@ pub use made::Made;
 pub use model::Model;
 pub use msg::{Field, Msg, Out, Own, Press};
 pub use present::Said;
-pub use update::Refusal;
+pub use update::{Refusal, waits_for_the_stick};
 
 /// The feature: one step flow (03 §9), so `Feature`, `Present` and `faraday_present::Page` come
 /// from the runner and `ShowFlow`.

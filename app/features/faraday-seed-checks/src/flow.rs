@@ -118,6 +118,9 @@ pub(crate) struct Setup {
     pub(crate) source: Text,
     /// The checksum the setup's text gave, which held: the confirmation sheet shows it.
     pub(crate) given: Option<Text>,
+    /// The person's tick of each key, one per key of the policy, as compared with its own device
+    /// (F286): the Result's own, merged into the wallet by key when it is added.
+    pub(crate) ticks: Vec<bool>,
 }
 
 /// One open flow.
@@ -183,6 +186,8 @@ pub struct Flow {
     pub(crate) setup_taking: Waiting,
     /// The name of that file, which names the setup it gives.
     pub(crate) setup_name: Option<Text>,
+    /// Practice's Use a sample: which sample setup comes next.
+    pub(crate) sample: usize,
 }
 
 impl Flow {
@@ -222,6 +227,7 @@ impl Flow {
             seed_answer: None,
             adding_wallet: Waiting::default(),
             sheet: None,
+            sample: 0,
         }
     }
 

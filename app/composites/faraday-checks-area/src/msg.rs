@@ -64,6 +64,18 @@ pub enum Out {
     Go(Tool),
     /// Open this wallet's page: Check a multisig setup's Open the wallet.
     OpenWallet(faraday_kernel::WalletId),
+    /// A public value to show as a code on the QR sheet: what it is, and its text.
+    Code(faraday_kernel::CodeOf, faraday_text::Text),
+    /// The keys the person ticked on Check a multisig setup's Result, for the wallet added from
+    /// it: the wallets' key checks take them.
+    Ticked {
+        /// The wallet added.
+        wallet: faraday_kernel::WalletId,
+        /// The policy the Result showed.
+        from: Box<faraday_bip::policy::WalletPolicy>,
+        /// One flag per key of `from`: whether the person ticked it.
+        ticks: Vec<bool>,
+    },
 }
 
 /// What a press on a child's page sends.

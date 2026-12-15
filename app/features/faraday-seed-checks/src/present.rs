@@ -5,7 +5,7 @@ use faraday_kernel::{Line, Public, Refused, Show, StepFlow, View, Worded};
 use faraday_kernel::session::Compared;
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Look, Offered, QrModel,
+    AddressModel, ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Look, Offered, QrModel,
     RowModel, Shown, Style,
 };
 use faraday_pass_field as pass;
@@ -39,16 +39,19 @@ impl Worded for Refusal {
 impl Refused for Refusal {}
 
 /// What a key kept says.
-#[derive(Public, Copy, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub enum Said {
     /// The key of this fingerprint was kept.
     Added(Fingerprint),
+    /// The wallet of this name was added from the setup, with this many of its keys not checked.
+    WalletAdded(Text, usize),
 }
 
 impl Worded for Said {
     fn names_key(&self) -> Option<Fingerprint> {
         match self {
             Said::Added(fp) => Some(*fp),
+            Said::WalletAdded(..) => None,
         }
     }
 
@@ -57,6 +60,18 @@ impl Worded for Said {
             Said::Added(fp) => Line::Filled(Text::fill(
                 show.strings().entry_add_key_added,
                 &[&Text::formatted(format_args!("{fp}"))],
+            )),
+            Said::WalletAdded(name, 0) => Line::Filled(Text::fill(
+                show.strings().wallet_confirm_added,
+                &[name.as_str()],
+            )),
+            Said::WalletAdded(name, 1) => Line::Filled(Text::fill(
+                show.strings().keycheck_added_one,
+                &[name.as_str()],
+            )),
+            Said::WalletAdded(name, n) => Line::Filled(Text::fill(
+                show.strings().keycheck_added_many,
+                &[name.as_str(), Text::num(*n as u64).as_str()],
             )),
         }
     }
@@ -211,8 +226,8 @@ fn checksum_template(w: &Worked, s: &'static Strings) -> &'static str {
     }
 }
 
-/// Check a multisig setup's Result: the confirmation sheet's rows (a seed given marking its
-/// cosigners "This seed"), Quorum and Ways to spend where the script states no plain quorum, the
+/// Check a multisig setup's Result: where the setup came from, the confirmation sheet's rows with
+/// the key block's marks and ticks (F286; a seed given marking its cosigners "This seed"), Quorum and Ways to spend where the script states no plain quorum, the
 /// first receive address, the answer for a seed given, and "Loaded here as" once the wallet is.
 fn check_result<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
     let Some(setup) = &f.setup else {
@@ -223,12 +238,27 @@ fn check_result<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Bl
         Some(SeedAnswer::Key(places, _)) => places,
         _ => &[],
     };
-    let mut blocks = w.rows.rows(s, None, this_seed, checksum_template(w, s));
     let fact = |label: &'static str, value: Text, mono: bool| Block::Fact {
         label: Shown::plain(label),
         value: Shown::made(value),
         mono,
     };
+    // Where the setup came from and what it is: the Setup row of Your choices, which stands only
+    // beside the card on a wide window, so the Result says it too.
+    let mut blocks = vec![fact(
+        s.mscheck_setup,
+        Text::formatted(format_args!(
+            "{} · {}",
+            setup.source.as_str(),
+            faraday_kernel::session::kind_line(&setup.policy, s).as_str()
+        )),
+        false,
+    )];
+    blocks.extend(w.rows.lead(s, None));
+    blocks.extend(w.rows.key_block(s, this_seed, &setup.ticks, |i| {
+        gate(f, view, Press::Tick(u8::try_from(i).unwrap_or(u8::MAX)))
+    }));
+    blocks.extend(w.rows.foot(s, checksum_template(w, s)));
     if let Some((m, n)) = w.quorum {
         blocks.push(fact(
             s.mscheck_quorum,
@@ -246,13 +276,21 @@ fn check_result<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Bl
         }
         blocks.extend(ways.iter().map(|line| Block::Heading(Shown::plain(line))));
     }
+    // The first receive address, whole, opening its QR sheet; for a BIP 129 record, with what the
+    // record states.
     if let Some(first) = &w.first {
         let value = if w.record {
             Text::fill(s.mscheck_as_record_states, &[first])
         } else {
             first.clone()
         };
-        blocks.push(fact(s.mscheck_first_receive, value, true));
+        blocks.push(Block::Address(
+            AddressModel {
+                label: Shown::plain(s.mscheck_first_receive),
+                address: Shown::made(value),
+            },
+            gate(f, view, Press::FirstCode),
+        ));
     }
     let good = |text: Text| {
         Block::Good(CautionModel {
@@ -748,7 +786,24 @@ impl ShowFlow for Flow {
     /// untouched this visit): handed to the host strip, never drawn in the card. The pair hands
     /// one, which fills both.
     fn aids<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Pressing> {
+        let s = show.strings();
         let mut aids = Aids::new(view);
+        // Practice's Use a sample on the Setup card, where the app has samples: the next sample
+        // setup is taken as if scanned (`docs/MODES.md` §6).
+        if self.begun
+            && self.for_check
+            && self.open_card() == step::SETUP
+            && view.mode.samples.is_some()
+        {
+            let b = button(
+                self,
+                view,
+                s.use_a_sample,
+                Style::Outlined,
+                Press::Sample,
+            );
+            aids.offer(b.label, Shown::plain(s.samples_aid_short), b.offered);
+        }
         if self.begun && self.open_card() == step::PASSPHRASE && self.adding {
             aids.pass_chip(
                 &self.pass.read(pass::Which::First, true, view),

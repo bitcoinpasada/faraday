@@ -999,6 +999,7 @@ name = "faraday-checks-area"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-bip",
  "faraday-forms",
  "faraday-kernel",
  "faraday-organisms",
@@ -2471,6 +2472,7 @@ dependencies = [
  "faraday-pass-field",
  "faraday-port",
  "faraday-present",
+ "faraday-samples",
  "faraday-strings",
  "faraday-templates",
  "faraday-text",

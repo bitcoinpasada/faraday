@@ -34,6 +34,24 @@ pub enum Refusal {
     NotOffered,
 }
 
+/// Whether `msg`, pressed with a stick in, begins what needs the stick out: the Seed card's
+/// **Type the words** and **Scan a SeedQR**, which take a seed (FLOWS, decisions 8 and 9). The
+/// device asks for the stick to be pulled and sends the press again once it is. The Setup card's
+/// Scan reads a public setup and waits for nothing.
+#[must_use]
+pub fn waits_for_the_stick(state: &crate::State, msg: &crate::Msg) -> bool {
+    let flow = state.inner();
+    flow.begun
+        && flow.open == step::SEED
+        && match msg {
+            FlowMsg::Own(Own::Press(Press::Ways(ways::Press::Scan))) => true,
+            FlowMsg::Own(Own::Press(Press::Ways(ways::Press::Form(code)))) => {
+                *code == Form::Words.code()
+            }
+            _ => false,
+        }
+}
+
 impl Flow {
     /// The press the open card's Continue makes: none where the card is one choice (a way in, a
     /// passphrase or no passphrase, an account row). Both `onward` and `forward` read it.
@@ -201,7 +219,7 @@ impl StepFlow for Flow {
             Own::CompareTaken(ticket, done) => compare::taken(self, ticket, done, cx),
             Own::SetupTaken(ticket, done) => crate::setup_pick::taken(self, ticket, done, cx),
             Own::WalletAdded { ticket, done } => wallet_added(self, ticket, done, cx),
-            Own::WalletConfirmed { ticket, done } => wallet_confirmed(self, ticket, done),
+            Own::WalletConfirmed { ticket, done } => wallet_confirmed(self, ticket, done, cx),
         }
     }
 
@@ -695,7 +713,10 @@ fn wallet_added(
         return FlowFx::<Flow>::none();
     }
     match done.map_err(|b| *b) {
-        Ok(_) => f.problem = None,
+        Ok(id) => {
+            f.problem = None;
+            return added(f, id, cx);
+        }
         Err(AddRefusal::Unconfirmed(confirm)) => {
             f.problem = None;
             let given = f.setup.as_ref().and_then(|s| s.given.clone());
@@ -712,15 +733,21 @@ fn wallet_confirmed(
     f: &mut Flow,
     ticket: Ticket,
     done: Result<faraday_kernel::WalletId, faraday_keys::Refusal>,
+    cx: &Ctx<'_>,
 ) -> FlowFx<Flow> {
     if !f.begun || !f.adding_wallet.take(ticket) {
         return FlowFx::<Flow>::none();
     }
-    f.problem = match done {
-        Ok(_) => None,
-        Err(why) => Some(Problem::Keys(why)),
-    };
-    FlowFx::<Flow>::none()
+    match done {
+        Ok(id) => {
+            f.problem = None;
+            added(f, id, cx)
+        }
+        Err(why) => {
+            f.problem = Some(Problem::Keys(why));
+            FlowFx::<Flow>::none()
+        }
+    }
 }
 
 /// The code of what the Result shows (`main`'s `show_code`): the xpub as spelled, or the first
@@ -941,11 +968,80 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
             crate::setup_pick::take_wallet(f, id, cx);
         }
         Press::SetupFile(_) | Press::SetupWallet(_) => {}
+        Press::Tick(i) => tick(f, usize::from(i)),
+        Press::FirstCode => {
+            let first = f.setup.as_ref().and_then(|s| s.worked.first.clone());
+            if f.open == step::RESULT
+                && let Some(first) = first
+            {
+                return FlowFx::<Flow>::none()
+                    .out(Out::Code(faraday_kernel::CodeOf::Address, first));
+            }
+        }
+        Press::Sample if f.for_check && f.open == step::SETUP => {
+            let list = multisig_check::sample_setups();
+            let at = f.sample % list.len().max(1);
+            f.sample = (at + 1) % list.len().max(1);
+            if let Some(text) = list.get(at) {
+                setup_text(f, text, Text::of(faraday_strings::EN.mscheck_scanned), cx);
+            }
+        }
+        Press::Sample => {}
     }
     if restart {
         restart_flow(f, cx);
     }
     FlowFx::<Flow>::none()
+}
+
+/// The person's tick of key `i` of the setup on the Result, where it is theirs to tick: a key
+/// nothing else vouches for (not loaded here, and no loaded fingerprint's). Another press unticks.
+fn tick(f: &mut Flow, i: usize) {
+    if f.open != step::RESULT {
+        return;
+    }
+    let Some(setup) = f.setup.as_mut() else {
+        return;
+    };
+    let theirs = setup
+        .worked
+        .rows
+        .keys()
+        .get(i)
+        .is_some_and(|k| k.mark == faraday_present::confirm::KeyMark::Other);
+    if let (true, Some(t)) = (theirs, setup.ticks.get_mut(i)) {
+        *t = !*t;
+    }
+}
+
+/// How many keys of the setup nothing vouches for: not loaded here and not ticked.
+fn unchecked(setup: &Setup) -> usize {
+    setup
+        .worked
+        .rows
+        .unchecked()
+        .into_iter()
+        .filter(|i| !setup.ticks.get(*i).copied().unwrap_or(false))
+        .count()
+}
+
+/// The wallet `id` is in the session: said once, with how many of its keys are not checked, and
+/// the keys the person ticked go to the wallets' key checks.
+fn added(f: &Flow, id: faraday_kernel::WalletId, cx: &Ctx<'_>) -> FlowFx<Flow> {
+    let fx = FlowFx::<Flow>::none();
+    let (Some(setup), Some(wallet)) = (f.setup.as_ref(), cx.view.session.wallet(id)) else {
+        return fx;
+    };
+    let fx = fx.note(Said::WalletAdded(wallet.name.clone(), unchecked(setup)));
+    if setup.ticks.iter().any(|t| *t) {
+        fx.out(Out::Ticked {
+            wallet: id,
+            from: Box::new(setup.policy.clone()),
+            ticks: setup.ticks.clone(),
+        })
+    } else {
+        fx
+    }
 }
 
 /// Add this wallet: the setup's wallet goes to the session, which holds a wallet of several keys
@@ -1060,11 +1156,13 @@ pub(crate) fn setup_text(f: &mut Flow, text: &str, source: Text, cx: &Ctx<'_>) {
             } else {
                 None
             };
+            let ticks = vec![false; read.policy.keys().len()];
             f.setup = Some(Setup {
                 policy: read.policy,
                 worked,
                 source,
                 given,
+                ticks,
             });
             f.open = step::RESULT;
         }
