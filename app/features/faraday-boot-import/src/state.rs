@@ -318,7 +318,7 @@ pub struct State {
     /// Files imported with the stick in, whose seeds load when it is pulled.
     #[lock(session)]
     pub(crate) load_after: Vec<Text>,
-    /// The boot stick was looked at once this power-on.
+    /// The boot stick was looked at once this power-on; a lock carries it.
     #[lock(session)]
     pub(crate) looked: bool,
     /// Whether the list step is up on Files (`main`'s tile): put up where the list comes up,

@@ -873,6 +873,7 @@ fn krux_out(out: faraday_krux::Out) -> Route<Msg, Out> {
         K::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Krux, gate))),
         K::Seed(seed) => Route::Up(Out::Seed(Box::new(seed_opening(seed)))),
         K::Carry(note) => Route::Up(Out::Carry(note)),
+        K::Forget => Route::Up(Out::Forget),
         K::Write(names) => Route::Up(Out::Write(names)),
     }
 }

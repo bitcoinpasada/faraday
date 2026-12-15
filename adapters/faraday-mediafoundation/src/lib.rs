@@ -310,10 +310,7 @@ mod ffi {
         });
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the C callback's signature: two planes with their lengths and the frame's size"
-    )]
+    // The C callback's signature: two planes with their lengths and the frame's size.
     extern "C" fn on_frame(
         ctx: *mut c_void,
         luma: *const u8,

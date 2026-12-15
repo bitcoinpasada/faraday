@@ -47,44 +47,19 @@ fn press(run: &mut Run, p: &Press) {
 }
 
 /// Turns the page from its top to its foot until a frame's lines are what `enough` asks for, and
-/// says whether one was. A turn is well under the window's height, so each line is in some frame.
+/// says whether one was.
 fn turned(run: &mut Run, enough: &mut dyn FnMut(&[String]) -> bool) -> bool {
-    run.wheel_until(&|_| false, -40);
-    let mut last = run.texts();
-    if enough(&last) {
-        return true;
-    }
-    let mut still = 0;
-    let x = if run.size.0 < 900 { 240 } else { 900 };
-    for _ in 0..100 {
-        run.input(Input::Wheel {
-            at: run.over_the_page(x, 320),
-            dx: 0,
-            dy: 40,
-        });
-        run.rest();
-        let now = run.texts();
-        // The foot is where two turns in a row bring nothing new.
-        still = if now == last { still + 1 } else { 0 };
-        if still == 2 {
-            break;
-        }
-        if enough(&now) {
-            return true;
-        }
-        last = now;
-    }
-    false
+    let mut found = false;
+    run.down_the_page(24, |run| {
+        found = enough(&run.texts());
+        found
+    });
+    found
 }
 
-/// Every line the page draws, turned from its top to its foot.
+/// Every line the page draws, turned from its top to its foot, until turning on brings nothing new.
 fn page(run: &mut Run) -> Vec<String> {
-    let mut seen = Vec::new();
-    turned(run, &mut |lines| {
-        seen.extend_from_slice(lines);
-        false
-    });
-    seen
+    run.page_lines()
 }
 
 /// Whether a line of the page `is`: in the frame as it stands, else turned to.

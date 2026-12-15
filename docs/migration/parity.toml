@@ -772,3 +772,8 @@ held = "gone: no page gives the line's room: the passphrase field's molecule and
 [[fix]]
 commit = "25d6eda26"
 held = "gone: no page gives the line a place: the passphrase field's molecule and the word grid draw it under their own height (kit/faraday-molecules pass.rs `draw`, words.rs), and under a plain field it is a block of the card's content (faraday-present `never_real_seed`)"
+
+# The Starter's Windows build did not compile (a match arm against a two-field variant).
+[[fix]]
+commit = "4bac34f9b"
+held = "gone: the window's loop over the elevated copy's messages (faraday-os-adapter's windows/win.rs, `write`) ignores `Message::Release(..)` whatever its fields"

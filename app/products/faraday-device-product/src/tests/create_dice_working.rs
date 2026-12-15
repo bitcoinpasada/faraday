@@ -10,7 +10,6 @@ use faraday_strings::EN;
 use super::dice_working::{SIZES, click, drawn};
 use super::{Run, create_press};
 use crate::{AppPress, Press};
-use faraday_port::event::Input;
 
 /// A press on Make a new wallet's key making.
 fn making(m: M) -> Press {
@@ -43,21 +42,7 @@ pub(super) fn card_way(size: (u16, u16, u16), way: Way) -> Run {
 /// Every text line the page draws, the wheel taking it from its top to its foot (the Keys card on
 /// the Pi's panel lists every way above the pad, so the page is long).
 fn all_texts(run: &mut Run) -> Vec<String> {
-    run.wheel_until(&|_| false, -40);
-    let mut seen = Vec::new();
-    for _ in 0..80 {
-        seen.extend(run.texts());
-        for x in [240, 900] {
-            run.input(Input::Wheel {
-                at: run.over_the_page(x, 320),
-                dx: 0,
-                dy: 24,
-            });
-        }
-        run.rest();
-    }
-    seen.extend(run.texts());
-    seen
+    run.page_lines()
 }
 
 /// Whether a line exactly `text` is drawn anywhere on the page.

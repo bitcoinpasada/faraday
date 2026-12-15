@@ -1035,7 +1035,7 @@ fn a_failed_open_a_refused_open_and_a_code_inside_a_code() {
     assert!(k.read().is_some_and(|r| r.stage() == Stage::Bytes));
 }
 
-/// Invariant: A seed's entropy an open gave is handed up for the seed sheet with the code's id and is not shown: the read ends holding nothing of it, and the card does not say it was not taken; a secret the scanner would take ends the read with that line.
+/// Invariant: A seed's entropy an open gave is handed up for the seed sheet with the code's id and is not shown: the read ends holding nothing of it, and the card does not say it was not taken; a secret the scanner would take ends the read with that line, and only a carried note is told to go.
 /// Regression: A seed's entropy opened from a code is drawn as a note or as hex, kept in the read, or dropped with "not taken here".
 /// Owner: app
 #[test]
@@ -1057,7 +1057,7 @@ fn a_seed_an_open_gave_is_handed_up_never_shown() {
     let mut k = on_a_read(&v);
     let (_, answer) = opening(&mut k, &v);
     let fx = give(&mut k, &v, answer(opened(WIF.as_bytes())));
-    assert!(fx.outs.is_empty() && k.read().is_none());
+    assert!(matches!(fx.outs.as_slice(), [Out::Forget]) && k.read().is_none());
     assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.krux_handed.to_string())));
 }
 

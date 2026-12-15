@@ -81,10 +81,11 @@ fn scanned(run: &mut Run, width: u16, press: S, title: &str) -> (Given, usize) {
     assert!(run.draws_where(done), "the code sheet stands");
     let drawn = run.texts().join(" ");
     assert!(drawn.contains(title), "titled {title}: {drawn}");
+    run.paint();
     let mut reader = CodeReader::default();
     let mut given = Given::Nothing;
     for _ in 0..600 {
-        given = reader.read(&run.last, width);
+        given = reader.read(run.last(), width);
         if !matches!(given, Given::Nothing | Given::Part) {
             break;
         }

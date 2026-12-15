@@ -38,18 +38,18 @@ impl Drop for Scratch {
 
 /// The folder the tests that keep files between steps work in: one per
 /// test (the test's thread name), so tests running side by side in one
-/// process never write the same file.
+/// process never write the same file. Gone when the test's thread ends.
+#[cfg(unix)]
 pub fn root() -> PathBuf {
-    let thread = std::thread::current();
-    let who: String = thread
-        .name()
-        .unwrap_or("main")
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect();
-    let dir = std::env::temp_dir()
-        .join(format!("faraday-os-tests-{}", std::process::id()))
-        .join(who);
-    let _ = std::fs::create_dir_all(&dir);
-    dir
+    thread_local!(static ROOT: Scratch = {
+        let thread = std::thread::current();
+        let who: String = thread
+            .name()
+            .unwrap_or("main")
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect();
+        Scratch::new(&format!("tests-{who}"))
+    });
+    ROOT.with(|r| r.0.clone())
 }

@@ -372,7 +372,7 @@ fn the_typed_passphrase_goes_at_a_stick_back_and_a_lock_and_a_late_seal_is_dropp
     assert!(!state.inner().kef().typed(), "a lock wipes it");
 }
 
-/// Invariant: Make the code with a stick in, with the two passphrases typed differently or none typed, and Check with no passphrase typed or a stick in, are refused by the container's Continue with its reason at the foot, and nothing is drawn, sealed or opened.
+/// Invariant: Make the code with the two passphrases typed differently or none typed, and Check with no passphrase typed, are refused by the container's Continue with its reason at the foot, and nothing is drawn, sealed or opened.
 /// Regression: The item's Continue was live and its press drew the reason in the card as a lost line, or, on Check, did nothing at all.
 /// Owner: app
 #[test]
@@ -380,8 +380,6 @@ fn make_and_check_are_refused_at_the_foot_with_their_reason() {
     let view = TestView::device();
     let held = held("Spending", true, 0).with_first_key();
     let cx = on(&view, &held);
-    let stick = TestView::device().with_stick_attached();
-    let stick_cx = on(&stick, &held);
     let mut state = on_the_code(&cx);
     let _ = kef(
         &mut state,
@@ -401,20 +399,10 @@ fn make_and_check_are_refused_at_the_foot_with_their_reason() {
     refused_with(&mut state, &cx, EN.kef_refuse_passphrase);
 
     let mut state = on_the_code(&cx);
-    type_twice(&mut state, &cx, "correct horse");
-    refused_with(&mut state, &stick_cx, EN.read_need_no_stick);
-
-    let mut state = on_the_code(&cx);
     let (_, answer) = sealing(&mut state, &cx);
     let _ = route(&mut state, &cx, answer(Done::SealKef(Ok(code()))));
     open_check(&mut state, &cx);
     refused_with(&mut state, &cx, EN.seed_read_type_passphrase);
-    let _ = kef(
-        &mut state,
-        &cx,
-        KefMsg::CheckPass(PassMsg::FillFirst(SecretText::of("correct horse"))),
-    );
-    refused_with(&mut state, &stick_cx, EN.read_need_no_stick);
 }
 
 /// Invariant: Leaving the page keeps the passphrases typed on the Krux code item, and a seal or an open under way, until a lock: on return the item makes the code with them, a seal's answer makes its code and an open's answer checks it; a lock wipes them. Skip wipes Check my code's passphrase.

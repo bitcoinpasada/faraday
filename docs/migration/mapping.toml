@@ -618,25 +618,25 @@ changed = ["it describes `build/` as a whole: `device/`, `image/`, `linux/` and 
 main = "faraday/build/windows/Containerfile"
 fate = "copy"
 next = ["build/windows/Containerfile"]
-changed = ["the header names Faraday Demo and the Starter once its root is built, and `faraday.just` is `build/build.just`"]
+changed = ["the header names Faraday Demo and the Starter, and `faraday.just` is `build/build.just`"]
 
 [[module]]
 main = "faraday/build/windows/build.sh"
 fate = "copy"
 next = ["build/windows/build.sh"]
-changed = ["`faraday/image/` and `faraday/shells/window/` are `build/image/` and `adapters/faraday-window/`; the default package and binary are `faraday-demo`, since the Starter's root has no body yet"]
+changed = ["`faraday/image/` and `faraday/shells/window/` are `build/image/` and `adapters/faraday-window/`; the default package and binary are `faraday-demo`"]
 
 [[module]]
 main = "faraday/build/windows/resources.rs"
 fate = "copy"
 next = ["build/windows/resources.rs"]
-changed = ["its doc names the Windows roots' build scripts (`roots/faraday-demo/build.rs` includes it) instead of main's two shells"]
+changed = ["its doc names the Windows roots' build scripts (`roots/faraday-starter-shell/build.rs` and `roots/faraday-demo/build.rs` include it) instead of main's two shells"]
 
 [[module]]
 main = "faraday/builds.toml"
 fate = "copy"
 next = ["build/builds.toml"]
-changed = ["the comments' `faraday/image/` and `faraday/tools/stage-release.sh` become `build/image/` and `tools/stage-release.sh`", "the Windows Demo, the Pi image and the two Starters are `planned` (with their spec) until their recipes and crates are on next; a planned image may name its board, panel and `starts`", "the Windows Demo is `untried`, built by `faraday-windows-bin` into `out/windows/faraday-demo.exe`; the Starter rows name their package in `args`, since the recipes' defaults are Faraday Demo's", "the Pi image is `untried`, with no spec, once `faraday-pi-image` is on next, and stays offered under its tile with the boards it starts"]
+changed = ["the comments' `faraday/image/` and `faraday/tools/stage-release.sh` become `build/image/` and `tools/stage-release.sh`", "the two Starters are `untried`; a planned image may name its board, panel and `starts`", "the Windows Demo is `untried`, built by `faraday-windows-bin` into `out/windows/faraday-demo.exe`; the Starter rows name their package in `args`, since the recipes' defaults are Faraday Demo's", "the Pi image is `untried`, with no spec, once `faraday-pi-image` is on next, and stays offered under its tile with the boards it starts"]
 
 [[module]]
 main = "faraday/release-key.asc"
@@ -648,7 +648,7 @@ changed = []
 main = "faraday/faraday.just"
 fate = "copy"
 next = ["build/build.just"]
-changed = ["`faraday-linux-bin` builds `faraday-demo` into `out/linux/faraday-demo` from `build/linux/`, refuses `dev=1` until the Demo root has the handwriting feature (F326), and mounts no Starter image list until the Starter's build reads one", "`faraday-windows-bin` builds `faraday-demo` into `out/windows/faraday-demo.exe` from `build/windows/` by default, since the Starter's root has no body yet, and mounts no Starter image list until the Starter's build reads one", "`faraday-pi-bin` and `faraday-pi-image` (and the `board` variable) run `build/device/run.sh` and `build/image/run-build.sh`; the Pi's app is the device root's `faraday`, as the stick's is", "`faraday-testkit` runs `faraday-testkit-sticks`, which writes the test stick into `<out>/test`, so `faraday-disk-test` hands the disk test `out/testkit/test`; both run their tools with `--locked` and `python3 -I -B`", "`faraday-release-stage` and `faraday-release-stage-starter` run `tools/stage-release.sh`", "`main`'s other recipes (`faraday-panel`, `faraday-snapshots`, `faraday-snap`, `faraday-starter`, `faraday-starter-snap`, `faraday-starter-icon` and `faraday-sb-ovmf`) are not in `build/build.just`"]
+changed = ["`faraday-linux-bin` builds `faraday-demo` into `out/linux/faraday-demo` from `build/linux/`, and refuses `dev=1` until the Demo root has the handwriting feature (F326)", "`faraday-windows-bin` builds `faraday-demo` into `out/windows/faraday-demo.exe` from `build/windows/` by default", "`faraday-pi-bin` and `faraday-pi-image` (and the `board` variable) run `build/device/run.sh` and `build/image/run-build.sh`; the Pi's app is the device root's `faraday`, as the stick's is", "`faraday-testkit` runs `faraday-testkit-sticks`, which writes the test stick into `<out>/test`, so `faraday-disk-test` hands the disk test `out/testkit/test`; both run their tools with `--locked` and `python3 -I -B`", "`faraday-release-stage` and `faraday-release-stage-starter` run `tools/stage-release.sh`", "`main`'s other recipes (`faraday-panel`, `faraday-snapshots`, `faraday-snap`, `faraday-starter`, `faraday-starter-snap`, `faraday-starter-icon` and `faraday-sb-ovmf`) are not in `build/build.just`"]
 
 
 # ----------------------------------------------------------------------
@@ -3792,7 +3792,7 @@ changed = ["its edge to `faraday-starter` becomes the port's types (09 §6)"]
 [[module]]
 main = "faraday/shells/starter/src/windows/mod.rs"
 fate = "copy"
-next = ["adapters/faraday-os-adapter/src/windows/mod.rs"]
+next = ["adapters/faraday-os-adapter/src/windows.rs"]
 changed = []
 
 [[module]]

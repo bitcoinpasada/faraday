@@ -13,11 +13,17 @@ use crate::{Mark, Page, Step};
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
 
-/// Whether `msg` is the Krux code item's **Scan my copy**, which waits under the Pull sheet while
-/// a stick is in, as `main`'s every camera scan did (`docs/KEF.md` §15.1).
+/// Whether `msg`, pressed with a stick in, waits under the Pull sheet until it is out (F357 point
+/// 2, "one way to ask for the stick out"): every **Scan my copy** (the Krux code's, the codex32
+/// strings' and the SeedQR's), as `main`'s every camera scan did, and the Krux code item's
+/// Continue, which makes or checks a code under a passphrase.
 #[must_use]
-pub fn waits_for_the_stick(msg: &Msg) -> bool {
-    matches!(msg, FlowMsg::Own(Own::Kef(KefMsg::Scan)))
+pub fn waits_for_the_stick(state: &crate::State, msg: &Msg) -> bool {
+    match msg {
+        FlowMsg::Own(Own::Kef(KefMsg::Scan) | Own::ScanCopy | Own::CopyScan) => true,
+        FlowMsg::Forward | FlowMsg::ForwardAgain => state.inner().kef_needs_no_stick(),
+        _ => false,
+    }
 }
 
 /// The flow's own messages (presses on a step's card, answers).

@@ -3,14 +3,12 @@
 //! in the vault. The sheet is the sheet organism's, over the contents.
 
 use std::path::Path;
-use std::sync::Arc;
 
 use faraday_fixture_adapters::Fixtures;
 use faraday_port::event::{Input, Key};
-use faraday_runtime::{Runtime, Workers};
 
-use super::{Contents, NoWake, Run, contents, gpg, open_the_vault};
-use crate::{AppPress, Device, Press};
+use super::{Contents, Run, contents, gpg, open_the_vault};
+use crate::{AppPress, Press};
 
 /// The product with the GPG test vault (one key, not `cert`'s) and `cert` in Files, the vault
 /// unlocked on the small panel, its Load sheet declined and its GPG keys shown.
@@ -43,14 +41,7 @@ pub(super) fn at_the_gpg_keys_with_files(files: Vec<(&str, Vec<u8>)>) -> Run {
         )],
         kept: Vec::new(),
     });
-    let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
-    let mut run = Run {
-        runtime,
-        fixtures,
-        last: Vec::new(),
-        size: (480, 640),
-    };
-    run.settle();
+    let mut run = Run::start_with(fixtures, 480, 640);
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Vaults),
     ))));

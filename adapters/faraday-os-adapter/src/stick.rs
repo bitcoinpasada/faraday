@@ -42,11 +42,14 @@ pub fn release_at(root: &Path) -> Option<String> {
     release_in_file(&kernel)
 }
 
-/// Opens a file to read. (On Windows the FAT driver would write the
+/// Opens a file to read. On Windows the FAT driver would write the
 /// file's last-access date into the stick's boot partition, and the
-/// partition would no longer match the release's checksum: the Windows
-/// reading is not ported yet.)
+/// partition would no longer match the release's checksum, so the read
+/// asks for that date to be kept.
 fn open(path: &Path) -> std::io::Result<File> {
+    #[cfg(windows)]
+    return crate::windows::open_read_keeping_access_date(path);
+    #[cfg(not(windows))]
     File::open(path)
 }
 

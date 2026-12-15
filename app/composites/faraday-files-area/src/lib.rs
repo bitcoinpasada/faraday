@@ -45,8 +45,11 @@ pub enum Page {
 
 /// The jobs the area starts: none.
 pub const JOBS: &[JobKind] = &[];
-/// What the area keeps across a lock: the stick visit's.
-pub const CARRY: &[CarryName] = faraday_stick_visit::CARRY;
+/// What the area keeps across a lock: the boot import's and the stick visit's.
+pub const CARRY: &[CarryName] = &[
+    faraday_boot_import::LOOKED,
+    faraday_stick_visit::WRITE_WAITING,
+];
 /// The Files page, the sheet over it that holds a file's menu, its Rename popup or its Details,
 /// the wallet confirmation sheet of a wallet the Inbox's loader held back and the account sheet
 /// of a Coldcard export it holds (06 §4.2); the page's scroll is keyed beside the page.

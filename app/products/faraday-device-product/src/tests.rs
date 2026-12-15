@@ -115,6 +115,7 @@ mod home_pi_menu;
 mod home_scan;
 mod home_session;
 mod home_sign_lead;
+mod idle_locked;
 mod idle_warning;
 mod inbox_loader;
 mod invoice_no_paste;
@@ -240,12 +241,16 @@ impl Waker for NoWake {
     fn wake(&self) {}
 }
 
+/// Where the controls drawn stand, and how far each region is scrolled.
+type Stands = (Vec<(i32, i32)>, Vec<(faraday_port::values::Anchor, f32)>);
+
 /// The device's runtime on a 480 by 640 display at 286 dpi, which is the small panel: Home is
 /// the Pi's menu.
 struct Run {
     runtime: Runtime<Device>,
     fixtures: Fixtures,
-    last: Vec<u8>,
+    /// The last frame's pixels, once the run is painted ([`Run::paint`]).
+    picture: Option<Vec<u8>>,
     /// The display's width and height in pixels.
     size: (u16, u16),
 }
@@ -279,9 +284,10 @@ impl Run {
         let mut run = Run {
             runtime,
             fixtures,
-            last: Vec::new(),
+            picture: None,
             size: (width, height),
         };
+        run.runtime.leave_unpainted(true);
         run.settle();
         run
     }
@@ -304,9 +310,34 @@ impl Run {
             }
         }
         // The frame drawn, so its hits are the ones a touch meets.
-        if let Some(f) = self.runtime.frame() {
+        if let Some(f) = self.runtime.frame()
+            && let Some(picture) = &mut self.picture
+        {
             self.fixtures.present(&f);
-            self.last = f.rgba.to_vec();
+            picture.clear();
+            picture.extend_from_slice(f.rgba);
+        }
+    }
+
+    /// Has the frames from here on painted, the one on the screen first. A run paints nothing
+    /// until a test that looks at the picture asks for it: a frame's controls and words are the
+    /// same either way, and painting is most of a frame's cost.
+    fn paint(&mut self) {
+        if self.picture.is_some() {
+            return;
+        }
+        // A change of page part way through ends here: a test of one paints before the press.
+        self.picture = Some(Vec::new());
+        self.runtime.leave_unpainted(false);
+        self.fixtures.advance(0);
+        self.settle();
+    }
+
+    /// The pixels of the last frame, of a painted run ([`Run::paint`]).
+    fn last(&self) -> &[u8] {
+        match self.picture.as_deref() {
+            Some(picture) if !picture.is_empty() => picture,
+            _ => panic!("the picture is looked at: call `Run::paint` before"),
         }
     }
 
@@ -367,38 +398,71 @@ impl Run {
         }
     }
 
+    /// Where the controls drawn stand, and how far each region is scrolled.
+    fn stands(&self) -> Stands {
+        let hits = self.runtime.hits().iter();
+        let rects = hits.map(|h| (h.rect.x, h.rect.y)).collect();
+        (rects, self.runtime.seen().scrolled)
+    }
+
+    /// One turn of the wheel by `dy` over the page, and the glide after it.
+    fn wheel(&mut self, dy: i16) {
+        // On a wide window the tile scrolls apart from the page: the wheel turns over the
+        // page at the left and over the tile where the window is wide enough to hold one.
+        for x in [240, 900] {
+            self.input(Input::Wheel {
+                at: self.over_the_page(x, 320),
+                dx: 0,
+                dy,
+            });
+        }
+        // The scroll glides over the frames after it.
+        for _ in 0..4 {
+            self.fixtures.advance(100);
+            self.settle();
+        }
+    }
+
+    /// Takes the page from its top to its foot by turns of `dy`, `look` called at each stop,
+    /// until it answers true or a turn moves nothing.
+    fn down_the_page(&mut self, dy: i16, mut look: impl FnMut(&mut Run) -> bool) {
+        self.wheel_until(&|_| false, -40);
+        self.rest();
+        for _ in 0..400 {
+            if look(self) {
+                return;
+            }
+            let before = self.stands();
+            self.wheel(dy);
+            if self.stands() == before {
+                return;
+            }
+        }
+        panic!("the page has no foot");
+    }
+
+    /// Every line of text the page draws, from its top to its foot.
+    fn page_lines(&mut self) -> Vec<String> {
+        let mut seen = Vec::new();
+        self.down_the_page(24, |run| {
+            seen.extend(run.texts());
+            false
+        });
+        seen
+    }
+
     /// Turns the wheel over the page, `dy` a notch, until a control whose press `is` is drawn;
     /// turned up (`dy` below 0), also until the page stops moving at its top.
     fn wheel_until(&mut self, is: &dyn Fn(&Press) -> bool, dy: i16) {
-        let rects = |run: &Run| -> Vec<(i32, i32)> {
-            run.runtime
-                .hits()
-                .iter()
-                .map(|h| (h.rect.x, h.rect.y))
-                .collect()
-        };
         for _ in 0..60 {
             if self.runtime.hits().iter().any(|h| is(&h.press)) {
                 return;
             }
-            let before = (rects(self), self.last.clone());
-            // On a wide window the tile scrolls apart from the page: the wheel turns over the
-            // page at the left and over the tile where the window is wide enough to hold one.
-            for x in [240, 900] {
-                self.input(Input::Wheel {
-                    at: self.over_the_page(x, 320),
-                    dx: 0,
-                    dy,
-                });
-            }
-            // The scroll glides over the frames after it.
-            for _ in 0..4 {
-                self.fixtures.advance(100);
-                self.settle();
-            }
+            let before = self.stands();
+            self.wheel(dy);
             // A page whose controls are out of the window moves none of the hits: it has
-            // stopped at its top where the frame drawn stays as it was too.
-            if dy < 0 && (rects(self), self.last.clone()) == before {
+            // stopped at its top where no region of it is scrolled any further either.
+            if dy < 0 && self.stands() == before {
                 return;
             }
         }
@@ -971,9 +1035,10 @@ fn typed_characters_reach_the_vault_pages() {
         });
     }
     run.rest();
-    let before = run.last.clone();
+    run.paint();
+    let before = run.last().to_vec();
     run.input(Input::Key(faraday_port::event::Key::Char('a')));
-    assert_ne!(run.last, before);
+    assert_ne!(run.last(), before);
 }
 
 /// The test vault: the test kit's (the test seed `bacon` repeated, an entry with a one-time code
@@ -1019,15 +1084,7 @@ fn with_vaults_given(
             .collect(),
         kept: Vec::new(),
     });
-    let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
-    let mut run = Run {
-        runtime,
-        fixtures,
-        last: Vec::new(),
-        size: (1024, 600),
-    };
-    run.settle();
-    run
+    Run::start_with(fixtures, 1024, 600)
 }
 
 impl Run {
@@ -1348,13 +1405,7 @@ fn the_wheel_brings_the_last_vault_file_of_a_long_list_into_view() {
             .collect(),
         kept: Vec::new(),
     });
-    let mut run = Run {
-        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
-        fixtures,
-        last: Vec::new(),
-        size: (1024, 600),
-    };
-    run.settle();
+    let mut run = Run::start_with(fixtures, 1024, 600);
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Vaults),
     ))));
@@ -1387,13 +1438,7 @@ fn the_wheel_brings_the_last_code_of_a_long_list_into_view() {
         )],
         kept: Vec::new(),
     });
-    let mut run = Run {
-        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
-        fixtures,
-        last: Vec::new(),
-        size: (480, 640),
-    };
-    run.settle();
+    let mut run = Run::start_with(fixtures, 480, 640);
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Vaults),
     ))));
@@ -1456,7 +1501,8 @@ fn still(run: &mut Run) -> Vec<u8> {
         run.fixtures.advance(100);
         run.settle();
     }
-    run.last.clone()
+    run.paint();
+    run.last().to_vec()
 }
 
 /// The bytes of the picture's rows down to the foot of the words' eye: the words and their
@@ -1485,7 +1531,8 @@ fn picture(run: &mut Run) -> Vec<u8> {
         run.fixtures.advance(100);
         run.settle();
     }
-    run.last.clone()
+    run.paint();
+    run.last().to_vec()
 }
 
 /// The Devices sheet's I understand, which lets the first secret of the session show.
@@ -2014,12 +2061,13 @@ fn a_digit_typed_on_child_keys_reaches_its_index() {
         matches!(k, KeysPress::Bip85(FlowPress::Forward(_)))
     }));
     run.rest();
-    let before = run.last.clone();
+    run.paint();
+    let before = run.last().to_vec();
     run.rest();
-    assert_eq!(run.last, before, "the page is still at rest");
+    assert_eq!(run.last(), before, "the page is still at rest");
     run.input(Input::Key(faraday_port::event::Key::Char('7')));
     run.rest();
-    assert_ne!(run.last, before);
+    assert_ne!(run.last(), before);
 }
 
 /// Invariant: A character typed on Vanity's Characters card reaches its field, and Tab there still moves the focus ring.
@@ -2032,9 +2080,10 @@ fn a_character_typed_on_vanity_reaches_its_field_and_tab_moves_the_ring() {
     let mut run = with_the_key_loaded();
     open_keys_page(&mut run, faraday_kernel::Tool::Vanity);
     let tab = Input::Key(faraday_port::event::Key::Tab);
-    let before = run.last.clone();
+    run.paint();
+    let before = run.last().to_vec();
     run.input(tab);
-    assert_ne!(run.last, before, "Tab moves the focus ring");
+    assert_ne!(run.last(), before, "Tab moves the focus ring");
     run.touch_where(keys_press(|k| {
         matches!(k, KeysPress::Vanity(FlowPress::Own(P::Key(_))))
     }));
@@ -2045,10 +2094,11 @@ fn a_character_typed_on_vanity_reaches_its_field_and_tab_moves_the_ring() {
         matches!(k, KeysPress::Vanity(FlowPress::Own(P::Script(2))))
     }));
     run.rest();
-    let before = run.last.clone();
+    run.paint();
+    let before = run.last().to_vec();
     run.input(Input::Key(faraday_port::event::Key::Char('q')));
     run.rest();
-    assert_ne!(run.last, before);
+    assert_ne!(run.last(), before);
 }
 
 /// Invariant: A press on Vanity's Characters field puts the caret between the two characters nearest where it landed, so the next character typed goes in there.
@@ -2111,10 +2161,11 @@ fn typing_changes(tool: faraday_kernel::Tool, find: &str) -> bool {
     run.scroll_to(&tile);
     run.touch(&tile);
     run.rest();
-    let before = run.last.clone();
+    run.paint();
+    let before = run.last().to_vec();
     run.input(Input::Key(faraday_port::event::Key::Char('7')));
     run.rest();
-    run.last != before
+    run.last() != before
 }
 
 /// Invariant: A character typed in the Tools catalog's search lists the tool as a result, and one typed on Addresses' Check field, a calculator's field and Core wallet's passphrase reaches that field and the page draws it.
@@ -2147,10 +2198,11 @@ fn a_character_typed_on_explore_reaches_its_path() {
         )
     });
     run.rest();
-    let before = run.last.clone();
+    run.paint();
+    let before = run.last().to_vec();
     run.input(Input::Key(faraday_port::event::Key::Char('7')));
     run.rest();
-    assert_ne!(run.last, before);
+    assert_ne!(run.last(), before);
 }
 
 /// Invariant: Explore's address row opens the QR sheet over the page, and Back puts the sheet away and leaves Explore as it was.
@@ -2242,12 +2294,13 @@ fn a_digit_typed_on_new_keys_dice_step_changes_what_is_drawn() {
     ));
     run.rest();
     // Choosing the way moved on to the entries.
-    let before = run.last.clone();
+    run.paint();
+    let before = run.last().to_vec();
     run.rest();
-    assert_eq!(run.last, before, "the page is still at rest");
+    assert_eq!(run.last(), before, "the page is still at rest");
     run.input(Input::Key(faraday_port::event::Key::Char('3')));
     run.rest();
-    assert_ne!(run.last, before);
+    assert_ne!(run.last(), before);
 }
 
 /// Invariant: Cancel in New key with entries typed asks first, and the sheet is titled with New key's own question and names what the cancel loses in keygen's own words.
@@ -2629,14 +2682,7 @@ fn a_failed_self_test_leaves_only_power_off() {
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(480, 640, 286);
     fixtures.root_writable();
-    let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
-    let mut run = Run {
-        runtime,
-        fixtures,
-        last: Vec::new(),
-        size: (480, 640),
-    };
-    run.settle();
+    let mut run = Run::start_with(fixtures, 480, 640);
     let failed = faraday_power::ANCHORS[0];
     assert_eq!(run.page(), (failed.scope, failed.n));
     assert_eq!(run.sheets(), 0);
@@ -2796,15 +2842,7 @@ fn with_a_psbt_waiting() -> Run {
         )],
         kept: Vec::new(),
     });
-    let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
-    let mut run = Run {
-        runtime,
-        fixtures,
-        last: Vec::new(),
-        size: (1024, 600),
-    };
-    run.settle();
-    run
+    Run::start_with(fixtures, 1024, 600)
 }
 
 fn files_press(is: impl Fn(&faraday_files_area::FilesPress) -> bool) -> impl Fn(&Press) -> bool {
@@ -5512,14 +5550,16 @@ fn the_wheel_across_and_the_arrow_keys_pan_the_worksheet_and_draw_its_bar() {
         })
         .expect("a cell is drawn");
     let start = sheet_xs(&run);
-    let rest = run.last.clone();
+    run.paint();
+    let rest = run.last().to_vec();
     run.input(Input::Wheel {
         at: on_sheet,
         dx: 96,
         dy: 0,
     });
     assert_ne!(
-        rest, run.last,
+        rest,
+        run.last(),
         "the wheel across moves the sheet and shows its bar"
     );
     assert_ne!(start, sheet_xs(&run), "the cells moved left");
@@ -5667,13 +5707,7 @@ fn larger_is_kept_across_a_lock() {
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(480, 640, 286);
     fixtures.carrying(carry);
-    let mut next = Run {
-        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
-        fixtures,
-        last: Vec::new(),
-        size: (480, 640),
-    };
-    next.settle();
+    let mut next = Run::start_with(fixtures, 480, 640);
     next.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Settings),
     ))));
@@ -5700,7 +5734,8 @@ fn after_a_turn(run: &mut Run) -> Vec<u8> {
         run.fixtures.advance(100);
         run.settle();
     }
-    run.last.clone()
+    run.paint();
+    run.last().to_vec()
 }
 
 /// Invariant: Choosing Dark and a theme other than the first in Settings draws the next frames in that scheme: the page's surface colour is the scheme's own.
@@ -6030,14 +6065,7 @@ fn with_a_wallet_and_its_psbt_in_the_inbox_seen_by(cameras: &[&str]) -> (Run, Ve
         outbox: Vec::new(),
         kept: Vec::new(),
     });
-    let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
-    let mut run = Run {
-        runtime,
-        fixtures,
-        last: Vec::new(),
-        size: (1024, 600),
-    };
-    run.settle();
+    let run = Run::start_with(fixtures, 1024, 600);
     let mut run = vanity_searched_on(key_typed_on(run, ORDINARY), 'q');
     run.watch_text();
     run.touch(&vanity_press(faraday_vanity::Press::Use));
@@ -6873,14 +6901,7 @@ fn after_a_lock_the_start_up_list_is_not_shown() {
         outbox: Vec::new(),
         kept: Vec::new(),
     });
-    let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
-    let mut run = Run {
-        runtime,
-        fixtures,
-        last: Vec::new(),
-        size: (480, 640),
-    };
-    run.settle();
+    let mut run = Run::start_with(fixtures, 480, 640);
     run.watch_text();
     boot_told(&mut run);
     assert!(
@@ -7246,13 +7267,7 @@ fn the_pis_vaults_tile_counts_a_locked_vault_file() {
         outbox: Vec::new(),
         kept: Vec::new(),
     });
-    let mut run = Run {
-        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
-        fixtures,
-        last: Vec::new(),
-        size: (480, 640),
-    };
-    run.settle();
+    let mut run = Run::start_with(fixtures, 480, 640);
     run.watch_text();
     run.rest();
     assert!(

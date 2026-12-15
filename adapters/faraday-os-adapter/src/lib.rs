@@ -14,6 +14,7 @@
 //! behind `cfg(windows)`.
 
 use std::path::PathBuf;
+use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 
@@ -38,7 +39,7 @@ mod signed;
 mod stick;
 mod tool;
 mod version;
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 mod windows;
 mod work;
 mod writer;
@@ -102,6 +103,12 @@ impl System {
         System { asks, events }
     }
 
+    /// The person's Downloads folder, for the desktop adapter to look in the one this adapter does.
+    #[must_use]
+    pub fn downloads() -> Text {
+        Text::of(&downloads_folder().display().to_string())
+    }
+
     /// The Starter's settings text, read from its settings file whether or not the copy running
     /// is the installed one (`docs/STARTER.md` §5.2), for the root's `Start`; `None` when there is
     /// none or it cannot be read. The app reads it.
@@ -150,8 +157,34 @@ impl Adapters for System {
     }
 }
 
-/// `Downloads` in the person's home folder, where `--downloads` names none.
+/// Answers the arguments of a copy the Starter starts of itself, and of the recordings, before
+/// anything else is made: on Windows the elevated copy that writes a stick, reads one's version or
+/// takes a BitLocker step (`docs/STARTER.md` §2). `None`: the program goes on as the Starter.
+#[must_use]
+pub fn early(args: &[String]) -> Option<ExitCode> {
+    #[cfg(windows)]
+    return os::early(args);
+    #[cfg(not(windows))]
+    {
+        let _ = args;
+        None
+    }
+}
+
+/// What is left to do once the window has closed: on Windows, after an uninstall run from the
+/// installed Starter, the command that removes its own file and folder. The root calls it last.
+pub fn exiting() {
+    #[cfg(windows)]
+    os::exiting();
+}
+
+/// The person's Downloads folder, where `--downloads` names none: where Windows has it, else
+/// `Downloads` in the home folder.
 fn downloads_folder() -> PathBuf {
+    #[cfg(windows)]
+    if let Some(folder) = os::downloads_folder() {
+        return folder;
+    }
     home().map_or_else(|| PathBuf::from("Downloads"), |h| h.join("Downloads"))
 }
 

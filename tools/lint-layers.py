@@ -12,6 +12,7 @@ Standard library only: run as `python3 -I -B tools/lint-layers.py`.
 """
 
 import argparse
+import functools
 import importlib.util
 import json
 import re
@@ -507,6 +508,7 @@ def source_files(c, tests=False):
             yield from sorted(d.rglob("*.rs"))
 
 
+@functools.cache
 def test_only_files(c):
     """Files behind a `#[cfg(test)] mod name;` of the crate's own source."""
     out = set()
@@ -589,6 +591,7 @@ def check_roots(crates, r):
                     r.add("P22", where, "the crate root lacks `#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic))]`")
 
 
+@functools.cache
 def module_of(c, f):
     """The first module under `src/` that holds the file ('' for the crate root)."""
     try:
@@ -631,6 +634,12 @@ class SourceFile:
         return [(p, line) for p, line in self.named if pred(p)]
 
 
+@functools.cache
+def source_file(c, f):
+    """The file as every rule reads it, read once a run: no rule changes what it holds."""
+    return SourceFile(c, f)
+
+
 # The crates that may send `session::AddKept` (F254's named way past the wallet sheet): the session
 # that answers it, the vault crates (a vault's own wallets) and the strip (Practice's samples).
 ADD_KEPT_CRATES = {"faraday-session", "faraday-vault-list", "faraday-vault-unlock", "faraday-vault-contents", "faraday-vaults", "faraday-strip"}
@@ -651,14 +660,14 @@ def check_sources(crates, root, r):
         skip = test_only_files(c)
         files = [f for f in source_files(c) if f not in skip]
         for f in files:
-            sf = SourceFile(c, f)
+            sf = source_file(c, f)
             module = module_of(c, f)
             _module_rule(c, sf, module, crates, kit_low, kit_idents, r)
             _wherever_rules(c, sf, crates, r, port, values_mod)
-        _owner_rules(c, [SourceFile(c, f) for f in files], r)
+        _owner_rules(c, [source_file(c, f) for f in files], r)
         if c.layer == "domain":
             for f in files:
-                _io_rule(c, SourceFile(c, f), r)
+                _io_rule(c, source_file(c, f), r)
         _a9(c, crates, feature_like, r)
 
 
@@ -1242,7 +1251,7 @@ def check_k8(crates, root, r):
         if c.layer != "app":
             continue
         skip = test_only_files(c)
-        sfs = [SourceFile(c, f) for f in source_files(c) if f not in skip]
+        sfs = [source_file(c, f) for f in source_files(c) if f not in skip]
         flow = any(row[0] == "StepFlow" for sf in sfs for row in _impl_rows(sf.toks))
         for k, where in _k8_hits(c, sfs, flow):
             hits[k].append(where)
@@ -1275,7 +1284,7 @@ def check_v30(crates, root, r):
         for f in source_files(c):
             if f in skip:
                 continue
-            sf = SourceFile(c, f)
+            sf = source_file(c, f)
             toks = sf.rest
             hits += [f"{sf.where}:{t.line}" for i, t in enumerate(toks) if _seq(toks, i, ("KeyFn", "::", "root", "("))]
             hits += [
@@ -1338,7 +1347,7 @@ def check_nav(crates, root, r):
         for f in source_files(c):
             if f in skip:
                 continue
-            sf = SourceFile(c, f)
+            sf = source_file(c, f)
             for line in _own_flows(sf.rest):
                 hits.setdefault(c.name, []).append(f"{sf.where}:{line}")
     try:
@@ -1419,7 +1428,7 @@ def check_aids(crates, root, r):
         for f in source_files(c):
             if f in skip:
                 continue
-            sf = SourceFile(c, f)
+            sf = source_file(c, f)
             if sf.where.endswith("faraday-present/src/aids.rs"):
                 continue
             toks = sf.rest
@@ -2020,7 +2029,7 @@ def check_k9(crates, root, r):
         if c.layer not in ("app", "kit"):
             continue
         skip = test_only_files(c)
-        sfs = [SourceFile(c, f) for f in source_files(c) if f not in skip]
+        sfs = [source_file(c, f) for f in source_files(c) if f not in skip]
         for k, where in _k9_hits(c, sfs):
             if c.layer == "kit" and k not in "de":
                 continue
@@ -2072,7 +2081,7 @@ def check_d5(crates, root, r):
         for f in source_files(c):
             if f in skip:
                 continue
-            sf = SourceFile(c, f)
+            sf = source_file(c, f)
             if sf.where == D5_OWNER:
                 continue
             for t in sf.toks:
@@ -2137,7 +2146,7 @@ def check_v28(crates, root, r):
         for f in source_files(c):
             if f in skip:
                 continue
-            sf = SourceFile(c, f)
+            sf = source_file(c, f)
             toks = sf.rest
             try:
                 lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -2179,7 +2188,7 @@ def check_cam(crates, root, r):
         for f in source_files(c):
             if f in skip:
                 continue
-            sf = SourceFile(c, f)
+            sf = source_file(c, f)
             toks = sf.rest
             for i in range(len(toks)):
                 if not _seq(toks, i, ("Route", "::", "Drop")):
@@ -2225,7 +2234,7 @@ def check_stick(crates, root, r):
         for f in source_files(c):
             if f in skip:
                 continue
-            sf = SourceFile(c, f)
+            sf = source_file(c, f)
             for line in _stick_copies(sf.rest):
                 hits.setdefault(c.name, []).append(f"{sf.where}:{line}")
     try:
@@ -2270,7 +2279,7 @@ def check_gate(crates, root, r):
         for f in source_files(c):
             if f in skip:
                 continue
-            sf = SourceFile(c, f)
+            sf = source_file(c, f)
             for line in _gate_calls(sf.rest):
                 hits.setdefault(c.name, []).append(f"{sf.where}:{line}")
     try:
@@ -2343,7 +2352,7 @@ def check_waits(crates, root, r):
         for f in source_files(c):
             if f in skip:
                 continue
-            sf = SourceFile(c, f)
+            sf = source_file(c, f)
             if (c.name, "src/" + sf.where.split("/src/", 1)[-1]) == WAIT_OWNER:
                 continue
             for line in _wait_hits(sf.rest):
@@ -2399,7 +2408,7 @@ def check_wipe(crates, root, r):
         for f in source_files(c):
             if f in skip:
                 continue
-            sf = SourceFile(c, f)
+            sf = source_file(c, f)
             hits.setdefault(c.name, []).extend(f"{sf.where}:{line}" for line in _hand_wipes(sf.toks))
     try:
         ceiling = json.loads((Path(root) / WIPE_FILE).read_text())
@@ -2460,7 +2469,7 @@ def check_intake(crates, root, r):
         for f in source_files(c):
             if f in skip or any(d in f.parents for d in under):
                 continue
-            sf = SourceFile(c, f)
+            sf = source_file(c, f)
             hits.setdefault(c.name, []).extend(f"{sf.where}:{line}" for _, line in sf.hits_pred(_intake_reader))
     try:
         caps = json.loads((Path(root) / INTAKE_FILE).read_text()).get("crates", {})
@@ -2550,7 +2559,7 @@ def check_anchors(crates, root, r):
         files = [f for f in source_files(c) if f not in skip]
         consts, lits, lists = {}, [], []  # a const's name -> [(scope, n, stem)], every literal, each list's elements
         for f in files:
-            sf = SourceFile(c, f)
+            sf = source_file(c, f)
             toks = sf.toks
             found = _anchor_literals(toks)
             for line, scope, n, end in found:
@@ -2761,7 +2770,7 @@ def check_public(crates, root, r):
     names = _secret_names()
     by_ident = {c.ident: c for c in crates.values()}
     for f in source_files(kernel):
-        sf = SourceFile(kernel, f)
+        sf = source_file(kernel, f)
         listed = _listed_public(sf.toks)
         for name, line in listed:
             if _is_secret_name(name, names):
@@ -2815,7 +2824,7 @@ def check_allow(crates, root, r):
         for f in source_files(c):
             if f in skip:
                 continue
-            sf = SourceFile(c, f)
+            sf = source_file(c, f)
             for line in _unmarked_impls(sf.toks):
                 hits.setdefault(c.name, []).append(f"{sf.where}:{line}")
     try:
@@ -2956,7 +2965,7 @@ def check_domain(crates, root, r):
         for f in source_files(c):
             if f in skip or module_of(c, f) in DOMAIN_FORMS_NO_TEXT:
                 continue
-            sf = SourceFile(c, f)
+            sf = source_file(c, f)
             for line, label in _domain_arms(sf):
                 hits.setdefault(c.name, []).append((f"{sf.where}:{line}", label))
     try:
@@ -2973,6 +2982,8 @@ def check_domain(crates, root, r):
 
 
 def run(meta, root):
+    for read in (test_only_files, module_of, source_file):
+        read.cache_clear()
     r = Refusals()
     crates = load(meta, root)
     check_metadata(crates, r)

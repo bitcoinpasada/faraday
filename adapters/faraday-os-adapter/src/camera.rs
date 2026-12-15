@@ -43,6 +43,7 @@ pub(crate) fn offers_uncompressed(descriptors: &[u8]) -> bool {
 
 /// The row from each video device found, `true` for one that serves the stick: none found, one
 /// that serves, or only ones that do not.
+#[cfg_attr(windows, allow(dead_code, reason = "Windows has its own rule"))]
 pub(crate) fn verdict(devices: &[bool]) -> Camera {
     if devices.is_empty() {
         Camera::None

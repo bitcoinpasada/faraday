@@ -887,6 +887,7 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         // next seed's fields: both are the wallets area's (`docs/KEF.md` §6).
         K::Seed(opening) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::seed_read(*opening))),
         K::Carry(note) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::carry(note))),
+        K::Forget => Route::To(Msg::Wallets(faraday_wallets_area::Msg::forget_carried())),
         K::Write(names) => write(names),
         // Back up first on the Secure Boot keys sheet: the backup flow of Secure Boot keys
         // resumes where it stands, and opens its page (`main`'s `flow_resume_selected`).
@@ -1437,6 +1438,18 @@ fn scan_closed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 /// What the scan feature asks of the composite: the camera goes up, and what it read goes to the
 /// area that asked.
+pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_scan::Out::Camera(on) => Route::To(Msg::Camera(crate::CameraChild::Scan, on)),
+        faraday_scan::Out::Read(kind, text) => Route::To(Msg::Read(kind, text)),
+        faraday_scan::Out::TypeWords => Route::To(Msg::TypeWords),
+        faraday_scan::Out::Code(kind, code) => Route::To(Msg::ReadCode(kind, code)),
+        faraday_scan::Out::Closed => Route::To(Msg::ScanClosed),
+        faraday_scan::Out::Way(gone) => Route::To(Msg::ScanWay(gone)),
+        faraday_scan::Out::Hide => Route::Up(Out::Top(faraday_kernel::Top::Hide)),
+    }
+}
+
 /// A passphrase a Krux code's note carried waits for the next seed read: a scan that reads
 /// something else (a codex32 string, a public code) forgets it, and a seed or another Krux code
 /// leaves it for the seed's sheet (`main` e867840c5).
@@ -1450,16 +1463,4 @@ fn forget_carried(state: &mut State, kind: faraday_scan::Kind, cx: &Ctx<'_>) -> 
         Msg::Wallets(faraday_wallets_area::Msg::forget_carried()),
         cx,
     )
-}
-
-pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
-    match out {
-        faraday_scan::Out::Camera(on) => Route::To(Msg::Camera(crate::CameraChild::Scan, on)),
-        faraday_scan::Out::Read(kind, text) => Route::To(Msg::Read(kind, text)),
-        faraday_scan::Out::TypeWords => Route::To(Msg::TypeWords),
-        faraday_scan::Out::Code(kind, code) => Route::To(Msg::ReadCode(kind, code)),
-        faraday_scan::Out::Closed => Route::To(Msg::ScanClosed),
-        faraday_scan::Out::Way(gone) => Route::To(Msg::ScanWay(gone)),
-        faraday_scan::Out::Hide => Route::Up(Out::Top(faraday_kernel::Top::Hide)),
-    }
 }

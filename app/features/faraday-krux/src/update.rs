@@ -608,7 +608,7 @@ impl Krux {
                 self.read = None;
                 self.handed = true;
                 self.clear_read(cx);
-                FlowFx::<Krux>::none()
+                FlowFx::<Krux>::none().out(Out::Forget)
             }
         }
     }
