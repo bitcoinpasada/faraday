@@ -77,6 +77,15 @@ impl<P: Copy + Eq + Public> Nav<P> {
             .or_else(|| self.behind())
     }
 
+    /// The page `flow` was first begun from, as `open` recorded it: what a flow with no tab of
+    /// its own lights, and where its Back leaves to.
+    pub fn begun_of(&self, flow: P) -> Option<P> {
+        self.begun
+            .iter()
+            .find(|(f, _)| *f == flow)
+            .map(|(_, from)| *from)
+    }
+
     /// A flow on the shown page ended: shows the page it was first begun from, what was opened
     /// between them and the flow's page dropped from the way back, as [`Nav::back`] does
     /// otherwise; the page left.

@@ -53,6 +53,7 @@ impl Backup {
             | faraday_ways_in::Press::AddAKey
             | faraday_ways_in::Press::Aezeed
             | faraday_ways_in::Press::OtherForms
+            | faraday_ways_in::Press::Field(_)
             | faraday_ways_in::Press::Grid(_) => None,
         }
     }

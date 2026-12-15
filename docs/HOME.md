@@ -1,7 +1,7 @@
 # Home at each layout
 
 **Kind:** Spec
-**Open:** A locked vault's Unlock with a stick in is drawn dimmed, not opening the Pull sheet (F357). On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** A locked vault's Unlock with a stick in is drawn dimmed, not opening the Pull sheet (F357). On next also: main's text, not yet checked against next's features, but for §1's Pi list, §6.2 and §7.1, which are checked against next's Pi Home with its floating Scan: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Home is the first page after the self-test and after every lock (bar a boot stick holding a file
 to bring in: its import's list opens Files at the first look, F328), and
@@ -72,7 +72,9 @@ rail's windows differ as the list says):
    something is held) and Power off; the other windows have them in the top
    app bar's power button's menu (F304).
 8. **Scan**: on the rail's windows the FAB at the foot of the rail (F312), on
-   the Pi's menu and the phone-size window the floating button at the bottom right.
+   the Pi's menu and the phone-size window the floating button at the bottom right,
+   drawn while the adapter lists a camera, as the navigation's Scan stands, with the room
+   under the page's last row that keeps it off the foot's buttons.
 
 "Nothing is loaded" (`nothing_loaded`) means no key held, no wallet in the
 session and no vault open. Files brought in, a stick attached and a vault
@@ -276,7 +278,7 @@ Wallets before Check (§6.2, F255 amended 2026-11-18).
 
 The Pi's menu and the phone-size window end the page
 with the places as tiles (the rail's windows draw none: the rail lists every
-place): two to a row on the Pi's menu, as many columns
+place): one full-width row each on the Pi's menu, never a grid, as many columns
 as `CATALOG_TILE_MIN` leaves room for elsewhere. In order: Check, Wallets, Backups
 (while a wallet is known), Files, Vaults, Tools, Guide (the Pi's menu only), Transfer (the
 desktop app, online), Settings; on the Pi's menu Wallets and Check change
@@ -317,14 +319,14 @@ The sketches are to scale in their parts' order, not in their pixels.
 | +--------------------------------+ |
 | | [w] Make a new wallet        > | |  the lead, one row
 | +--------------------------------+ |
-| +---------------+ +--------------+ |
-| | [w] Wallets   | | [v] Check    | |  the places
-| +---------------+ +--------------+ |
-| +---------------+ +--------------+ |
-| | [f] Files     | | [l] Vaults   | |
-| +---------------+ +--------------+ |
-|  ...Tools, Guide, Settings         |
-|  [ Power off ]           [ Scan ]  |
+| +--------------------------------+ |
+| | [w] Wallets                  > | |  the places, one row each
+| | [v] Check                    > | |
+| | [f] Files                    > | |
+| | [l] Vaults                   > | |
+| |  ...Tools, Guide, Settings     | |
+| +--------------------------------+ |
+|  [ Power off ]           [ Scan ]  |  Scan floats over the page's foot
 +------------------------------------+
 ```
 

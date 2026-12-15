@@ -1,13 +1,13 @@
 //! The touch-target walk (07 §5.2): every press target a frame offers is at least the Material 3
 //! floor square (48 dp, 44 dp on the compact and short layout, at the density the display is laid out at, F342),
-//! unless its control is cut by its own clip or a surface over it, or its message kind is an exception named here; the
+//! unless its control is cut by its own clip or a surface over it, or it is a key of the on-screen keyboard on a small panel, or its message kind is an exception named here; the
 //! counts under the floor are held to `tools/touch-targets.counts`, which only falls.
 
 use std::collections::BTreeMap;
 
 use faraday_tokens::dims::{self, Window};
 
-use crate::runner::{Look, Tour};
+use crate::runner::{HitLook, Look, Tour};
 
 /// The four sizes of the ratchet: the name its lines carry, the window and the dpi.
 pub const SIZES: [(&str, (u16, u16), u16); 4] = [
@@ -56,16 +56,13 @@ fn side_short(have: i32, grown: i32, floor: i32) -> bool {
     have + 1 < floor && have < grown
 }
 
-/// The message kinds that cannot be larger (M3-CHECKS §3): the on-screen keyboard's and word
-/// entry's keys on a small panel, ten across; the codex32 worksheet's cells, a grid read whole.
+/// The targets that cannot be larger (M3-CHECKS §3): a key of the on-screen keyboard on a small
+/// panel, ten across (the hit says it is one, whatever field's press it sends: next's keys press
+/// the focused field's own message, so no kind names them); the codex32 worksheet's cells, a grid
+/// read whole, by their message's kind.
 #[must_use]
-pub fn excepted(message: &str, small: bool) -> bool {
-    (small
-        && matches!(
-            kind(message),
-            "Osk" | "EntryKey" | "EntryKeyBack" | "EntryShift"
-        ))
-        || message == "faraday-codex-shares.Cell"
+pub fn excepted(hit: &HitLook, small: bool) -> bool {
+    (small && hit.key) || hit.message == "faraday-codex-shares.Cell"
 }
 
 /// The targets of `look` under `floor` at a window `small` or not.
@@ -83,7 +80,7 @@ pub fn shorts(look: &Look, floor: i32, small: bool) -> Vec<Short> {
         let grown_w = hit.rect.w.max(floor);
         let grown_h = hit.rect.h.max(floor);
         let under = side_short(t.w, grown_w, floor) || side_short(t.h, grown_h, floor);
-        if under && !excepted(&hit.message, small) {
+        if under && !excepted(hit, small) {
             found.push(Short {
                 screen: look.page.0.clone(),
                 kind: String::from(kind(&hit.message)),
@@ -179,6 +176,7 @@ mod tests {
                 message: String::from(message),
                 beside: false,
                 cut: false,
+                key: false,
             }],
             ..Look::default()
         }
@@ -249,7 +247,7 @@ mod tests {
         );
         // The control is as drawn, 20 wide, and its target the same: a side only the clip trimmed.
         assert!(shorts(&clipped, floor, false).len() <= 1);
-        let key = look_with(
+        let mut key = look_with(
             Box4 {
                 x: 0,
                 y: 0,
@@ -262,8 +260,9 @@ mod tests {
                 w: 20,
                 h: 20,
             },
-            "Osk(Key)",
+            "faraday-text-field.Key",
         );
+        key.hits[0].key = true;
         assert!(shorts(&key, floor, true).is_empty());
         assert_eq!(shorts(&key, floor, false).len(), 1);
     }

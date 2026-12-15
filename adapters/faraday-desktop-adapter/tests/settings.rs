@@ -94,3 +94,25 @@ fn an_unknown_setting_leaves_the_file_as_it_was() {
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "text=large\n");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Invariant: a settings write that cannot be placed answers a failure and leaves no file beside the settings file.
+/// Regression: a settings file written beside and renamed over, without removing it when the rename failed, left `settings.txt.new` behind.
+/// Owner: adapter
+#[test]
+fn a_settings_write_that_cannot_be_placed_leaves_nothing_beside_it() {
+    let dir = folder("unplaced");
+    let home = dir.join("faraday-starter");
+    let file = home.join("settings.txt");
+    // A folder under the name: the rename onto it fails after the line was written.
+    std::fs::create_dir_all(&file).unwrap();
+    let mut d = desktop(&dir).keep_settings_in(Text::of(&file.display().to_string()));
+
+    assert!(kept(&mut d, 1, "text=large").is_err());
+    let left: Vec<String> = std::fs::read_dir(&home)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(left, vec!["settings.txt".to_string()]);
+    let _ = std::fs::remove_dir_all(&dir);
+}

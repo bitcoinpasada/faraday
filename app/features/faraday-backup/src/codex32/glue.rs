@@ -357,7 +357,7 @@ impl BackUp {
             // regrowth into a buffer left unwiped.
             let mut parts = Vec::<Codex32>::with_capacity(texts.len());
             for t in texts {
-                if let Ok(share) = Codex32::parse(t) {
+                if let Some(share) = faraday_intake::codex32::read(t) {
                     parts.push(share);
                 }
             }
@@ -518,7 +518,7 @@ impl BackUp {
                 // Sized once, each share wiped as it drops.
                 let mut parts = Vec::<Codex32>::with_capacity(held.len());
                 for t in &held {
-                    if let Ok(share) = Codex32::parse(t) {
+                    if let Some(share) = faraday_intake::codex32::read(t) {
                         parts.push(share);
                     }
                 }
@@ -668,7 +668,7 @@ impl BackUp {
                 .iter()
                 .filter_map(|s| {
                     Some((
-                        faraday_plan::codex32::index_of(*s.as_bytes().get(8)?)?,
+                        faraday_intake::codex32::index_of(s.as_str())?,
                         SecretText::of(s),
                     ))
                 })

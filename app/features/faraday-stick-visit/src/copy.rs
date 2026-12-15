@@ -1,7 +1,6 @@
 //! Copy in: the ticked stick files are read into the Inbox. A picture's codes are read by the disk
 //! process; SeedQR or secret codes in one come in only on the person's own tick.
 
-use faraday_codec::classify::is_compact_seedqr;
 use faraday_intake::seedqr_words;
 use faraday_kernel::session::{Arrival, PutInbox, RemoveFile};
 use faraday_kernel::{Ctx, Effects};
@@ -244,9 +243,7 @@ pub(crate) fn codes(
         Ok(read) => {
             let secret = read.codes.iter().any(|p| {
                 let payload = p.expose();
-                let compact_text =
-                    is_compact_seedqr(payload) && core::str::from_utf8(payload).is_ok();
-                !compact_text && seedqr_words(payload).is_some()
+                !faraday_intake::is_compact_text(payload) && seedqr_words(payload).is_some()
             });
             if secret && !own {
                 state.log.push(Logged::NotCopied(ask.name.clone()));

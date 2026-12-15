@@ -66,6 +66,8 @@ pub struct HitLook {
     pub beside: bool,
     /// The control itself was cut short by a clip or a surface over it: the walk leaves it out.
     pub cut: bool,
+    /// A key of the on-screen keyboard: on a small panel the walk leaves it out, ten keys across.
+    pub key: bool,
 }
 
 /// A kept image, as far as the check reads it.
@@ -332,6 +334,7 @@ impl<R: Root> Play for Played<R> {
                 message: String::from(h.press.kind()),
                 beside: h.beside,
                 cut: h.cut,
+                key: h.key,
             })
             .collect();
         let seen = self.runtime.seen();
@@ -375,12 +378,12 @@ fn build(
     dpi: u16,
 ) -> Result<Box<dyn Play>, String> {
     match product {
-        Product::Device => Ok(Box::new(Played::new(
-            Device,
-            Fixtures::device(kit),
-            size,
-            dpi,
-        ))),
+        Product::Device => {
+            // The device has its camera, so Scan stands where it floats and where it is pressed.
+            let mut fixtures = Fixtures::device(kit);
+            fixtures.camera(&["Camera"]);
+            Ok(Box::new(Played::new(Device, fixtures, size, dpi)))
+        }
         Product::Demo => Err(String::from(
             "Faraday Demo's model cannot be built over the fixtures yet: its product value has no public constructor",
         )),

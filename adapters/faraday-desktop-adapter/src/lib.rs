@@ -22,6 +22,8 @@ use faraday_port::storage::{
 };
 use faraday_port::system::{Reason, SystemAnswer, SystemAsk};
 use faraday_port::{Adapters, Answer, Ask, AskId, Effect, Event, Failure, Waker};
+use faraday_storage::atomic::{self, io_failure};
+use faraday_storage::sync::lock;
 use faraday_storage::{Sticks, Storage};
 use faraday_strings::EN;
 use faraday_text::Text;
@@ -150,9 +152,7 @@ impl Desktop {
     /// Where PDFs are saved, in place of `faraday-print` in the home folder.
     #[must_use]
     pub fn print_into(self, dir: Text) -> Self {
-        if let Ok(mut print) = self.print.lock() {
-            *print = PathBuf::from(dir.as_str());
-        }
+        *lock(&self.print) = PathBuf::from(dir.as_str());
         self
     }
 
@@ -162,13 +162,14 @@ impl Desktop {
         if !plain(name) {
             return;
         }
-        if let Ok(mut f) = self.folders.lock()
-            && !f.attached.remove(name)
         {
-            if name != BOOT {
-                let _ = fs::create_dir_all(f.dir.join(name));
+            let mut f = lock(&self.folders);
+            if !f.attached.remove(name) {
+                if name != BOOT {
+                    let _ = fs::create_dir_all(f.dir.join(name));
+                }
+                f.attached.insert(name.to_string());
             }
-            f.attached.insert(name.to_string());
         }
         self.tell_sticks();
     }
@@ -179,7 +180,7 @@ impl Desktop {
     }
 
     fn dropped(&self, id: &AskId) -> bool {
-        self.reset.lock().is_ok_and(|g| g.contains(&id.generation))
+        lock(&self.reset).contains(&id.generation)
     }
 }
 
@@ -193,13 +194,10 @@ impl Adapters for Desktop {
                 let _ = self.jobs.send((id, Job::Print(job)));
             }
             Effect::Ask(id, Ask::System(SystemAsk::PrepareDemoSticks)) => {
-                let made = match self.folders.lock() {
-                    Ok(f) => prepare(&f.dir).map_err(|(path, e)| Reason::File {
-                        path: Text::of(&path.display().to_string()),
-                        detail: io_failed(e).into_words(),
-                    }),
-                    Err(_) => Err(Reason::Adapter),
-                };
+                let made = prepare(&lock(&self.folders).dir).map_err(|(path, e)| Reason::File {
+                    path: Text::of(&path.display().to_string()),
+                    detail: io_failed(e).into_words(),
+                });
                 self.ready.push_back(Event::Answer(
                     id,
                     Answer::System(SystemAnswer::PrepareDemoSticks(made)),
@@ -217,9 +215,7 @@ impl Adapters for Desktop {
             }
             Effect::Order(Order::ToggleStick(StickId(name))) => self.toggle(name.as_str()),
             Effect::Order(Order::Exit(faraday_port::order::Exit::Reset(generation))) => {
-                if let Ok(mut g) = self.reset.lock() {
-                    g.insert(generation);
-                }
+                lock(&self.reset).insert(generation);
                 // The folder sticks attached stay; the sticks and Downloads are told again.
                 self.resend.store(true, Ordering::Relaxed);
                 self.tell_sticks();
@@ -248,9 +244,9 @@ impl Adapters for Desktop {
     }
 }
 
-/// Writes the app's settings text as the whole settings file, one line, by a file beside it
-/// renamed over it, so the file is never left half written. Only the settings lines the app
-/// knows are written (`text=standard|large|larger`); anything else is refused unwritten.
+/// Writes the app's settings text as the whole settings file, one line, through the shells' one
+/// atomic write, so the file is never left half written. Only the settings lines the app knows are
+/// written (`text=standard|large|larger`); anything else is refused unwritten.
 fn keep_settings(file: &Path, text: &str) -> Result<(), Failure> {
     let line = text.trim();
     // not wording: the settings file's own lines
@@ -261,18 +257,8 @@ fn keep_settings(file: &Path, text: &str) -> Result<(), Failure> {
     let Some(dir) = file.parent() else {
         return Err(Failure::Unavailable);
     };
-    fs::create_dir_all(dir).map_err(|_| Failure::Unavailable)?;
-    let beside = file.with_extension("txt.new");
-    let written = fs::File::create(&beside).and_then(|mut f| {
-        f.write_all(line.as_bytes())?;
-        f.write_all(b"\n")?;
-        f.sync_all()
-    });
-    match written.and_then(|()| fs::rename(&beside, file)) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::StorageFull => Err(Failure::NoRoom),
-        Err(_) => Err(Failure::Unavailable),
-    }
+    fs::create_dir_all(dir).map_err(|e| io_failure(&e))?;
+    atomic::write_replacing(file, format!("{line}\n").as_bytes()).map_err(|e| io_failure(&e))
 }
 
 /// The folders of this computer the host thread works in.
@@ -289,7 +275,7 @@ fn work_host(jobs: Receiver<(AskId, Job)>, out: Sender<Event>, waker: Arc<dyn Wa
         .spawn(move || {
             for (id, job) in jobs {
                 // An ask of a generation that was dropped and not begun is not answered.
-                if host.reset.lock().is_ok_and(|g| g.contains(&id.generation)) {
+                if lock(&host.reset).contains(&id.generation) {
                     continue;
                 }
                 let answer = match job {
@@ -303,7 +289,7 @@ fn work_host(jobs: Receiver<(AskId, Job)>, out: Sender<Event>, waker: Arc<dyn Wa
                         Answer::Host(HostAnswer::Opened(open(&host.downloads, &what)))
                     }
                     Job::Print(job) => {
-                        let dir = host.print.lock().map(|p| p.clone()).unwrap_or_default();
+                        let dir = lock(&host.print).clone();
                         Answer::Printed(save_pdf(&dir, job.name.as_str(), job.pdf.expose()))
                     }
                 };
@@ -416,16 +402,6 @@ fn host_listing(dir: &Path) -> Vec<(Text, u64)> {
     files.into_iter().map(|(_, n, s)| (n, s)).collect()
 }
 
-/// The port's failure for an operating system error.
-fn io_failure(e: &std::io::Error) -> Failure {
-    use std::io::ErrorKind as K;
-    match e.kind() {
-        K::StorageFull => Failure::NoRoom,
-        K::PermissionDenied | K::ReadOnlyFilesystem => Failure::ReadOnly,
-        _ => Failure::Gone,
-    }
-}
-
 /// Reads a file of this computer's that Transfer sends: refused over the limit a file read
 /// has, never cut.
 fn read_host(path: &Path) -> Result<Bytes, Failure> {
@@ -451,35 +427,11 @@ fn save_download(dir: &Path, name: &str, bytes: &[u8]) -> Result<Text, Failure> 
         Some(i) if i > 0 => (&name[..i], &name[i..]),
         _ => (name, ""),
     };
-    let tmp = stage(dir, bytes).map_err(|e| io_failure(&e))?;
+    let tmp = atomic::stage(dir, bytes).map_err(|e| io_failure(&e))?;
     let placed = place_new(dir, &tmp, bytes, name, stem, ext);
+    // Only the staging name goes: a hard link made the staged file the downloaded one.
     let _ = fs::remove_file(&tmp);
     placed
-}
-
-/// Writes `bytes` to a new temporary file in `dir`, under a name of its own that no file has, and
-/// makes them durable, so a later rename or link puts a whole file at a name. A failed write
-/// removes what it wrote; no file already there is touched.
-fn stage(dir: &Path, bytes: &[u8]) -> std::io::Result<PathBuf> {
-    for n in 0..1000u32 {
-        let tmp = dir.join(format!(".faraday-{}-{n}.part", std::process::id()));
-        let mut f = match fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp)
-        {
-            Ok(f) => f,
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(e),
-        };
-        let wrote = f.write_all(bytes).and_then(|()| f.sync_all());
-        if wrote.is_err() {
-            drop(f);
-            let _ = fs::remove_file(&tmp);
-        }
-        return wrote.map(|()| tmp);
-    }
-    Err(std::io::ErrorKind::AlreadyExists.into())
 }
 
 /// Gives the staged file the first free name of `name`, `name (2)` and on, never over a file.
@@ -505,7 +457,7 @@ fn place_new(
             Ok(()) => return Ok(Text::of(&path.display().to_string())),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             // A folder that cannot link (exFAT, FAT): write the name itself, new or not at all.
-            Err(_) => match write_new(&path, bytes) {
+            Err(_) => match atomic::write_new(&path, bytes) {
                 Ok(()) => return Ok(Text::of(&path.display().to_string())),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
                 Err(e) => return Err(io_failure(&e)),
@@ -515,31 +467,13 @@ fn place_new(
     Err(Failure::NoRoom)
 }
 
-/// Writes `bytes` as a new file at `path`, never over one; a failed write removes the file.
-fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let mut f = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)?;
-    let wrote = f.write_all(bytes).and_then(|()| f.sync_all());
-    if wrote.is_err() {
-        drop(f);
-        let _ = fs::remove_file(path);
-    }
-    wrote
-}
-
 /// Saves a PDF in the print folder, which is made if it is not there: whole under its name, or
 /// the file that was there is left.
 fn save_pdf(dir: &Path, name: &str, pdf: &[u8]) -> Result<Text, Failure> {
     let name = faraday_files::checked(name).map_err(|_| Failure::Gone)?;
     fs::create_dir_all(dir).map_err(|e| io_failure(&e))?;
     let path = dir.join(name);
-    let tmp = stage(dir, pdf).map_err(|e| io_failure(&e))?;
-    if let Err(e) = fs::rename(&tmp, &path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(io_failure(&e));
-    }
+    atomic::write_replacing(&path, pdf).map_err(|e| io_failure(&e))?;
     Ok(Text::of(&path.display().to_string()))
 }
 
@@ -617,7 +551,7 @@ impl FolderSticks {
     /// The folder of an attached stick.
     fn place(&self, stick: &StickId) -> Result<FolderPlace, Failure> {
         let name = stick.0.as_str();
-        let f = self.0.lock().map_err(|_| Failure::Gone)?;
+        let f = lock(&self.0);
         if !plain(name) || !f.attached.contains(name) {
             return Err(Failure::Gone);
         }
@@ -635,9 +569,7 @@ fn hashes(of: &[Sha256]) -> Vec<[u8; 32]> {
 impl Sticks for FolderSticks {
     fn list(&mut self) -> Vec<StickInfo> {
         let c = compute();
-        let Ok(mut f) = self.0.lock() else {
-            return Vec::new();
-        };
+        let mut f = lock(&self.0);
         let mut out = Vec::new();
         for name in f.attached.iter() {
             // A folder renamed or removed is a stick pulled.
@@ -774,9 +706,7 @@ impl Sticks for FolderSticks {
     }
 
     fn has(&self, stick: &StickId) -> bool {
-        self.0
-            .lock()
-            .is_ok_and(|f| f.attached.contains(stick.0.as_str()))
+        lock(&self.0).attached.contains(stick.0.as_str())
     }
 }
 
@@ -871,14 +801,7 @@ impl Place for FolderPlace {
     }
 
     fn create(&mut self, name: &str, bytes: &[u8]) -> Result<(), faraday_files::Failed> {
-        let path = self.0.join(name);
-        let mut f = fs::File::create_new(&path).map_err(io_failed)?;
-        let wrote = f.write_all(bytes).and_then(|()| f.sync_all());
-        if wrote.is_err() {
-            drop(f);
-            let _ = fs::remove_file(&path);
-        }
-        wrote.map_err(io_failed)
+        atomic::write_new(&self.0.join(name), bytes).map_err(io_failed)
     }
 
     fn remove(&mut self, name: &str) -> Result<(), faraday_files::Failed> {
@@ -1025,6 +948,125 @@ mod tests {
             names(&dir),
             vec!["t (2).txt".to_string(), "t.txt".to_string()]
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    struct Quiet;
+
+    impl Waker for Quiet {
+        fn wake(&self) {}
+    }
+
+    /// Panics on another thread holding `m`, so that it is poisoned.
+    fn poison<T: Send + 'static>(m: &Arc<Mutex<T>>) {
+        let m = Arc::clone(m);
+        let _ = std::thread::spawn(move || {
+            let _held = m.lock().unwrap();
+            panic!("poisoned on purpose");
+        })
+        .join();
+    }
+
+    fn desktop_in(name: &str) -> (Desktop, PathBuf) {
+        let dir = scratch(name);
+        let d = Desktop::new(
+            Text::of(&dir.join("sticks").display().to_string()),
+            Some(Text::of(&dir.join("downloads").display().to_string())),
+            Arc::new(Quiet),
+        )
+        .print_into(Text::of(&dir.join("print").display().to_string()));
+        (d, dir)
+    }
+
+    /// The answer to ask `id`, within a second, or none.
+    fn answered(d: &mut Desktop, id: AskId) -> Option<Answer> {
+        let end = std::time::Instant::now() + Duration::from_secs(1);
+        while std::time::Instant::now() < end {
+            match d.poll() {
+                Some(Event::Answer(got, answer)) if got == id => return Some(answer),
+                Some(_) => {}
+                None => std::thread::sleep(Duration::from_millis(5)),
+            }
+        }
+        None
+    }
+
+    /// Invariant: a print goes to the print folder the person's computer was given, though a thread panicked holding the folder's lock.
+    /// Regression: a poisoned print-folder lock read as the empty path, so the PDF was written into the folder the program ran in.
+    /// Owner: adapter
+    #[test]
+    fn a_print_goes_to_the_print_folder_after_a_panic_holding_its_lock() {
+        let (mut d, dir) = desktop_in("poison-print");
+        poison(&d.print);
+        let id = AskId {
+            generation: 1,
+            n: 1,
+        };
+        d.carry(Effect::Ask(
+            id,
+            Ask::Print(faraday_port::ask::PrintJob {
+                name: Text::of("poisoned-sheet.pdf"),
+                pdf: Bytes::new(b"%PDF".to_vec()),
+                holds_secret: false,
+            }),
+        ));
+        assert!(matches!(answered(&mut d, id), Some(Answer::Printed(Ok(_)))));
+        assert_eq!(
+            fs::read(dir.join("print").join("poisoned-sheet.pdf")).unwrap(),
+            b"%PDF"
+        );
+        assert!(!Path::new("poisoned-sheet.pdf").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Invariant: an ask of a generation the app dropped is not answered, though a thread panicked holding the set of dropped generations.
+    /// Regression: a poisoned lock on that set left the generation out of it, so a dropped ask was answered into the next one.
+    /// Owner: adapter
+    #[test]
+    fn a_dropped_generation_stays_dropped_after_a_panic_holding_the_set() {
+        let (mut d, dir) = desktop_in("poison-reset");
+        poison(&d.reset);
+        d.carry(Effect::Order(Order::Exit(
+            faraday_port::order::Exit::Reset(1),
+        )));
+        let dropped = AskId {
+            generation: 1,
+            n: 1,
+        };
+        let live = AskId {
+            generation: 2,
+            n: 1,
+        };
+        d.carry(Effect::Ask(dropped, Ask::Memory));
+        d.carry(Effect::Ask(live, Ask::Memory));
+        assert!(
+            answered(&mut d, live).is_some(),
+            "an ask of the new generation is answered"
+        );
+        assert!(answered(&mut d, dropped).is_none(), "a dropped ask is not");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Invariant: a stick's pill puts the stick in after a panic holding the sticks' folder lock, and the app is told.
+    /// Regression: a poisoned folder lock made every press of a pill do nothing and list no stick.
+    /// Owner: adapter
+    #[test]
+    fn a_pill_still_works_after_a_panic_holding_the_folders_lock() {
+        let (mut d, dir) = desktop_in("poison-pill");
+        poison(&d.folders);
+        d.carry(Effect::Order(Order::ToggleStick(StickId(Text::of(
+            "STICK-2",
+        )))));
+        let end = std::time::Instant::now() + Duration::from_secs(5);
+        let listed = loop {
+            assert!(std::time::Instant::now() < end, "no listing of two sticks");
+            match d.poll() {
+                Some(Event::Sticks(SticksFact::Listed(l))) if l.len() == 2 => break l,
+                Some(_) => {}
+                None => std::thread::sleep(Duration::from_millis(5)),
+            }
+        };
+        assert!(listed.iter().any(|s| s.id == StickId(Text::of("STICK-2"))));
         let _ = fs::remove_dir_all(&dir);
     }
 }
