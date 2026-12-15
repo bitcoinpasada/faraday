@@ -4,19 +4,13 @@
 /// limit when one is set.
 pub fn available_mib() -> Option<u32> {
     let info = std::fs::read_to_string("/proc/meminfo").ok()?;
-    let mut mib = meminfo_available_mib(&info)?;
+    let mut mib = crate::sysfs::meminfo_mib(&info, "MemAvailable:")?;
     let max = std::fs::read_to_string("/sys/fs/cgroup/memory.max").ok();
     let current = std::fs::read_to_string("/sys/fs/cgroup/memory.current").ok();
     if let Some(free) = max.and_then(|m| cgroup_free_mib(&m, current.as_deref())) {
         mib = mib.min(free);
     }
     Some(mib)
-}
-
-fn meminfo_available_mib(info: &str) -> Option<u32> {
-    let line = info.lines().find(|l| l.starts_with("MemAvailable:"))?;
-    let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
-    u32::try_from(kib / 1024).ok()
 }
 
 /// The control group's limit less its use; `None` for no limit.
@@ -40,6 +34,5 @@ mod tests {
             Some(768)
         );
         assert_eq!(cgroup_free_mib("max\n", Some("1\n")), None);
-        assert_eq!(meminfo_available_mib("MemAvailable:  2048 kB\n"), Some(2));
     }
 }
