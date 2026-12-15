@@ -280,10 +280,16 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
             Effects::none()
         }
         // The bar's menus, one at a time: a press on another button puts the standing one away.
-        Msg::Press(press @ (AppPress::More | AppPress::PowerMenu | AppPress::ModeMenu)) => {
+        Msg::Press(
+            press @ (AppPress::More
+            | AppPress::PowerMenu
+            | AppPress::ModeMenu
+            | AppPress::StartMenu),
+        ) => {
             let sheet = match press {
                 AppPress::More => FrameSheet::Menu,
                 AppPress::PowerMenu => FrameSheet::PowerMenu,
+                AppPress::StartMenu => FrameSheet::StartMenu,
                 _ => FrameSheet::ModeMenu,
             };
             let frame = state.parts().1;

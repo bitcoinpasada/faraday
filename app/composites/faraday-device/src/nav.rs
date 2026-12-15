@@ -6,15 +6,17 @@
 use faraday_kernel::{Nav as Pages, Public, Show, View};
 use faraday_organisms::menu::MenuLine;
 use faraday_organisms::nav::{
-    BackLink, Badge, Dest, ModePill, More, NavModel, RailButton, RailModel, Raise, SidebarModel,
-    TopBarModel, WaysModel,
+    BackLink, Badge, BarTool, Dest, ModePill, More, NavModel, RailButton, RailModel, Raise,
+    SidebarModel, TopBarModel, WaysModel,
 };
 use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Pressed, Shown, Style};
 use faraday_present::SearchPress;
 use faraday_templates::menu_page::FindModel;
 use faraday_templates::screen::{
-    FrameModel, Keyboard, Nav, Notice, SIDEBAR_W, Side, Stays, nav_of,
+    FrameModel, Keyboard, Nav, Notice, PillsModel, PillsPlace, SIDEBAR_W, Side, Stays, StickState,
+    nav_of,
 };
+use faraday_text::Text;
 
 use crate::{Page as DevicePage, Press as DevicePress, State};
 
@@ -101,6 +103,8 @@ pub enum FramePress {
     PowerMenu,
     /// The mode pill: the mode sheet comes up.
     ModeMenu,
+    /// Home's Start button: its menu comes up under it.
+    StartMenu,
     /// Lock, which asks first.
     Lock,
     /// Restart: the Power sheet.
@@ -319,7 +323,10 @@ where
     // The one search is in the bar of every menu page, Home's first actions beside it.
     let search = find.map(|find| {
         let lift = d.lift;
-        find.bar_search(move |p| lift(DevicePress::Find(p)), Some(ways(&d, view, s)))
+        find.bar_search(
+            move |p| lift(DevicePress::Find(p)),
+            Some(ways(&d, shown.device(), s)),
+        )
     });
     // A job no step flow starts says so along the window's foot (04 §12.6.3).
     #[allow(
@@ -344,9 +351,7 @@ where
             // The small panel's bar has no power button: Lock and Power off are the ⋮'s rows.
             power: (!small)
                 .then(|| power_menu(&d, view, s, menu(faraday_kernel::FrameSheet::PowerMenu))),
-            tools: crate::frame::guide_tool(view, show, spot.0, spot.1, d.lift)
-                .into_iter()
-                .collect(),
+            tools: bar_tools(&d, device, view, show, spot),
             more: if stays {
                 None
             } else {
@@ -361,7 +366,7 @@ where
         search,
         side,
         keyboard: None::<Keyboard<'s, R>>,
-        pills: None,
+        pills: stick_pills(device, shown.device(), view, s),
         tip: None,
         // What was plugged in at start, the keyboards held back, a stick in the way.
         notices: crate::notices(device, shown.device(), view, show, sheet_up)
@@ -379,7 +384,13 @@ where
         // The Pi's Home's head stands in the top app bar's place; its mode pill opens the mode
         // sheet as the bar's does.
         head: (small && home).then(|| {
-            faraday_present::help::head(view, show, suffix, (d.press)(FramePress::ModeMenu))
+            faraday_present::help::head(
+                view,
+                show,
+                suffix,
+                (d.press)(FramePress::ModeMenu),
+                receiver_mark(&d, device, s).map(|tool| (tool.press, tool.tip)),
+            )
         }),
         mode: Some(mode_sheet(
             &d,
@@ -387,8 +398,58 @@ where
             s,
             menu(faraday_kernel::FrameSheet::ModeMenu),
         )),
+        start: Some(start_menu(
+            &d,
+            shown.device(),
+            s,
+            menu(faraday_kernel::FrameSheet::StartMenu),
+        )),
         held: None,
     }
+}
+
+/// The bar's tools the frame owns: the ? where the page has a Guide page, and the mark a wireless
+/// receiver leaves on every bar while it is attached.
+fn bar_tools<'s, R, L>(
+    d: &Declares<'_, R, L>,
+    device: &State,
+    view: &View<'_>,
+    show: &Show<'s>,
+    spot: (&'static str, bool),
+) -> Vec<BarTool<'s, R>>
+where
+    R: Pressed,
+    L: Fn(DevicePress) -> R + Copy,
+{
+    let mut tools: Vec<_> = crate::frame::guide_tool(view, show, spot.0, spot.1, d.lift)
+        .into_iter()
+        .collect();
+    if let Some(mut mark) = receiver_mark(d, device, show.strings()) {
+        mark.goes = u8::try_from(tools.len()).unwrap_or(u8::MAX);
+        tools.push(mark);
+    }
+    tools
+}
+
+/// The mark of a wireless receiver other than Logitech's Bolt, while one is attached: a warning
+/// icon named Wireless keyboard, whose press tells the reminder again (`docs/DESIGN.md` §4.1).
+fn receiver_mark<'s, R, L>(
+    d: &Declares<'_, R, L>,
+    device: &State,
+    s: &'static faraday_strings::Strings,
+) -> Option<BarTool<'s, R>>
+where
+    R: Pressed,
+    L: Fn(DevicePress) -> R + Copy,
+{
+    device.devices().check().receiver_marked().then(|| BarTool {
+        icon: Icon::Warning.into(),
+        tip: Shown::plain(s.tip_wireless_keyboard),
+        row: Shown::plain(s.tip_wireless_keyboard),
+        press: (d.lift)(DevicePress::Devices(faraday_devices::Press::ReceiverMark)),
+        lit: false,
+        goes: 0,
+    })
 }
 
 /// The destination lit while `nav`'s page is shown. A page lights its own destination; a tool
@@ -419,12 +480,18 @@ fn lit<P: Places>(nav: &Pages<P>) -> Option<Place> {
 /// and the one Start button that stands for them where they do not fit.
 fn ways<'s, R: Pressed, L>(
     d: &Declares<'_, R, L>,
-    view: &View<'s>,
+    shown: Option<DevicePage>,
     s: &'static faraday_strings::Strings,
 ) -> WaysModel<'s, R> {
     use faraday_home::Press as H;
-    let _ = view;
-    let offered = |p: H| (d.offered)(FramePress::Device(DevicePress::Home(p)));
+    // A way whose flow is on screen is dimmed and takes no press.
+    let offered = |p: H| {
+        if way_is_here(shown, &p) {
+            Offered::No
+        } else {
+            (d.offered)(FramePress::Device(DevicePress::Home(p)))
+        }
+    };
     // The bar's pills are text only (F323).
     let button =
         |label: &'static str, p: H| ButtonModel::new(Shown::plain(label), Style::Tonal, offered(p));
@@ -442,7 +509,7 @@ fn ways<'s, R: Pressed, L>(
         start: ButtonModel::new(
             Shown::plain(s.home_ways_start),
             Style::Filled,
-            offered(H::Make),
+            (d.offered)(FramePress::StartMenu),
         ),
         pills_ok: true,
         raise: Some(Raise::Level),
@@ -483,7 +550,9 @@ fn more<'s, R: Pressed, L>(
         }
         last.push(row(s.nav_power_off, FramePress::PowerOff));
     }
-    if last.is_empty() {
+    // A compact window has the ⋮ whatever it holds: a flow's Cancel is its first row (DESIGN §4.1),
+    // and the bar draws it only where a row or an overflowing tool is in it.
+    if last.is_empty() && !faraday_present::compact_window(view) {
         return None;
     }
     Some(More {
@@ -531,6 +600,136 @@ fn power_menu<'s, R: Pressed, L>(
         open,
         first: Vec::new(),
         last: rows,
+        close: (d.press)(FramePress::Back),
+        close_label: Shown::plain(s.nav_close),
+    }
+}
+
+/// The stick pills a device draws while the backup flow on screen uses sticks (`main`'s
+/// `device_pills`): the boot stick's, then one for each stick of the flow, the one the flow asks
+/// for edged and the ones in lit. A stick is put in by hand, so no pill takes a press. In a strip
+/// across the top, over every window: the bar of a flow keeps its title and Cancel alone. Faraday
+/// Demo's sticks are folders in its host's strip, outside the app.
+fn stick_pills<'s, R: Pressed>(
+    device: &State,
+    shown: Option<DevicePage>,
+    view: &View<'s>,
+    s: &'static faraday_strings::Strings,
+) -> Option<PillsModel<'s, R>> {
+    use faraday_port::values::Medium;
+    use faraday_stick_visit::{PillsFor, Wanted};
+    use faraday_templates::screen::StripPill;
+    if !view.facts.abilities.names_sticks
+        || !matches!(
+            shown,
+            Some(DevicePage::Wallets(faraday_wallets_area::Page::BackupFlow))
+        )
+    {
+        return None;
+    }
+    let wanted = device.wallets.backup_sticks()?;
+    let listed = &view.facts.sticks.listed;
+    let lit = device.wallets.backup_sticks_in(listed);
+    let all = faraday_stick_visit::pills(&PillsFor {
+        sticks: listed,
+        folders: false,
+        wanted: Some(Wanted {
+            count: wanted.count,
+            now: wanted.now,
+        }),
+        pulling: false,
+        asks_out: false,
+        lit: &lit,
+    });
+    let card = matches!(view.facts.medium, Medium::SdCard);
+    let pills = all
+        .iter()
+        .map(|p| {
+            let name = if p.n == 1 {
+                Text::of(if card {
+                    s.backup_flow_pill_boot_card
+                } else {
+                    s.stick_pill_boot
+                })
+            } else {
+                let word = if card {
+                    s.backup_flow_pill_card_or_stick
+                } else {
+                    s.backup_flow_pill_stick
+                };
+                Text::fill(s.backup_flow_pill, &[word, &p.n.to_string()])
+            };
+            let state = if p.inserted {
+                s.stick_pill_inserted
+            } else {
+                s.stick_pill_out
+            };
+            StripPill {
+                n: p.n.saturating_sub(1),
+                state: if p.inserted {
+                    StickState::Inserted
+                } else if p.asked {
+                    StickState::Asked
+                } else {
+                    StickState::Quiet
+                },
+                long: Shown::made(Text::fill(s.stick_pill_state, &[name.as_str(), state])),
+                short: Shown::made(name),
+                number: Shown::made(Text::of(&p.n.to_string())),
+                offered: Offered::No,
+            }
+        })
+        .collect::<Vec<_>>();
+    Some(PillsModel {
+        pills,
+        place: PillsPlace::Strip,
+    })
+}
+
+/// Whether the flow of a way is the one on screen: its row is off in the menu, so New wallet never
+/// begins a second one inside the first (`main`'s `way_is_here`).
+fn way_is_here(shown: Option<DevicePage>, way: &faraday_home::Press) -> bool {
+    use faraday_home::Press as H;
+    use faraday_wallets_area::Page as W;
+    matches!(
+        (shown, way),
+        (Some(DevicePage::Wallets(W::Create)), H::Make)
+            | (Some(DevicePage::Wallets(W::Restore)), H::Restore)
+            | (Some(DevicePage::Wallets(W::SpendBackup)), H::SpendBackup)
+    )
+}
+
+/// Home's Start menu (`docs/HOME.md` §6): New wallet, Restore and Spend from a backup, a popup
+/// under the button at every window size; the way whose flow is on screen is off, with its reason.
+fn start_menu<'s, R: Pressed, L>(
+    d: &Declares<'_, R, L>,
+    shown: Option<DevicePage>,
+    s: &'static faraday_strings::Strings,
+    open: bool,
+) -> More<'s, R> {
+    use faraday_home::Press as H;
+    let row = |label: &'static str, p: H| {
+        if way_is_here(shown, &p) {
+            MenuLine::Off(Shown::plain(label), Shown::plain(s.home_ways_open_here))
+        } else {
+            MenuLine::Item(
+                Shown::plain(label),
+                (d.offered)(FramePress::Device(DevicePress::Home(p))),
+                false,
+            )
+        }
+    };
+    let rows = [
+        Some(row(s.home_ways_new_short, H::Make)),
+        Some(row(s.home_ways_restore_short, H::Restore)),
+        faraday_kernel::wired::SPEND_BACKUP.then(|| row(s.home_ways_spend_short, H::SpendBackup)),
+    ];
+    More {
+        press: (d.press)(FramePress::StartMenu),
+        tip: Shown::plain(s.home_ways_start),
+        open,
+        first: Vec::new(),
+        last: rows.into_iter().flatten().collect(),
         close: (d.press)(FramePress::Back),
         close_label: Shown::plain(s.nav_close),
     }

@@ -142,10 +142,13 @@ impl Feature for Online {
                 left_settings(left, state)
             }
             // The bar's menus, one at a time: a press on another button puts the standing one away.
-            Msg::Press(press @ (Press::More | Press::PowerMenu | Press::ModeMenu)) => {
+            Msg::Press(
+                press @ (Press::More | Press::PowerMenu | Press::ModeMenu | Press::StartMenu),
+            ) => {
                 let sheet = match press {
                     Press::More => FrameSheet::Menu,
                     Press::PowerMenu => FrameSheet::PowerMenu,
+                    Press::StartMenu => FrameSheet::StartMenu,
                     _ => FrameSheet::ModeMenu,
                 };
                 let frame = state.parts().2;

@@ -234,6 +234,7 @@ fn app_press(press: FramePress) -> Press {
         FramePress::Back => AppPress::Back,
         FramePress::More => AppPress::More,
         FramePress::PowerMenu => AppPress::PowerMenu,
+        FramePress::StartMenu => AppPress::StartMenu,
         FramePress::ModeMenu => AppPress::ModeMenu,
         FramePress::Lock => AppPress::Lock,
         FramePress::Restart => AppPress::Restart,
