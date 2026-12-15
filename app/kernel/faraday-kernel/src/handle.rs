@@ -495,8 +495,7 @@ pub enum SampleAsk {
     Message,
     /// The open tool's sample text, typed into its field.
     ToolText(Tool),
-    /// The sample wallets of several keys, and one whose checksum fails, put in the Inbox for
-    /// Check a multisig setup's pick.
+    /// The sample wallets of several keys, put in the Inbox for Check a multisig setup's pick.
     MultisigSetup,
 }
 
