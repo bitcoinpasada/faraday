@@ -99,6 +99,7 @@ pub struct Canvas {
     /// ([`Canvas::record_calls`]).
     mode: Mode,
     /// Whether the calls recorded are dropped rather than painted ([`Canvas::leave_unpainted`]).
+    #[cfg(feature = "test-support")]
     unpainted: bool,
     /// The calls recorded and not yet painted.
     list: List,
@@ -248,6 +249,7 @@ impl Canvas {
             damage: None,
             counter: |_| {},
             mode: Mode::Direct,
+            #[cfg(feature = "test-support")]
             unpainted: false,
             list: List::default(),
             bands: (1, |_| {}, |_| {}),

@@ -63,6 +63,7 @@ impl<R: Root> Runtime<R> {
             marks: &self.marks,
             turning: self.frame.fade.is_some() || self.frame.turn.is_some(),
             sliding: self.motion.slide_running(self.clock.now_ms),
+            #[cfg(feature = "test-support")]
             scrolled: out.map_or_else(Vec::new, |out| {
                 let at = |id| self.motion.offset_of(&ComponentId(out.page, id));
                 out.regions.iter().map(|r| (r.id, at(r.id))).collect()
@@ -115,6 +116,7 @@ impl<R: Root> Runtime<R> {
     /// and the motion are those of a painted frame, and the pixels mean nothing. Off, what was
     /// kept unpainted is dropped and the next frame is painted whole. A check's, for a run that
     /// looks at no picture.
+    #[cfg(feature = "test-support")]
     pub fn leave_unpainted(&mut self, on: bool) {
         if self.frame.unpainted && !on {
             self.frame.drop_kept();
@@ -150,6 +152,7 @@ pub struct Seen<'a> {
     /// in it (F352 point 3).
     pub sliding: bool,
     /// How far each region of the last frame is scrolled, in design units, in drawing order.
+    #[cfg(feature = "test-support")]
     pub scrolled: Vec<(Anchor, f32)>,
     /// The canvas the runtime keeps from frame to frame.
     pub canvas: CanvasSeen,
