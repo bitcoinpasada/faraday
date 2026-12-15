@@ -216,9 +216,11 @@ fn the_identifier_of_strings_typed_in_add_a_key_is_refused() {
         run.touch_where(|p| {
             matches!(
                 p,
-                Press::App(AppPress::Device(faraday_device::Press::Keys(KeysPress::AddKey(
-                    faraday_add_key::Press::Ways(faraday_ways_in::Press::OtherForms)
-                ))))
+                Press::App(AppPress::Device(faraday_device::Press::Keys(
+                    KeysPress::AddKey(faraday_add_key::Press::Ways(
+                        faraday_ways_in::Press::OtherForms
+                    ))
+                )))
             )
         });
         run.rest();
