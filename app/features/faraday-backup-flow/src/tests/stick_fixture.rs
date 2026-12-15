@@ -5,7 +5,7 @@
 use faraday_app_test::{TestView, asked, changed, seen, work};
 use faraday_crypto::Secret;
 use faraday_fat::Volume;
-use faraday_fat::format::{Region, format32};
+use faraday_fat::{Region, format32};
 use faraday_kernel::session::{self, FileView};
 use faraday_kernel::shared::{AnyChange, Done};
 use faraday_kernel::{Ctx, FlowFx, FlowMsg, StepFlow};

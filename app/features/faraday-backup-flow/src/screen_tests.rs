@@ -159,17 +159,17 @@ fn continue_on_where_is_refused_below_the_fewest_places() {
     ));
 }
 
-/// Invariant: On Bring in the sticks a waiting stick's figure takes a press that makes the next stick its own, a checked figure takes none, and Continue is refused until every stick is read.
-/// Regression: A checked figure drawn live (its sheet is not drawn), or Continue live with a stick waiting.
+/// Invariant: On Bring in the sticks a waiting stick's figure takes a press that makes the next stick its own, a checked figure takes the press that opens its sheet, and Continue is refused until every stick is read.
+/// Regression: A checked figure took no press, so the stick read for a place could not be looked at, or Continue was live with a stick waiting.
 /// Owner: app
 #[test]
-fn a_waiting_figure_is_pressed_and_a_checked_one_is_not() {
+fn a_waiting_figure_makes_the_next_stick_its_own_and_a_checked_one_opens_its_sheet() {
     let v = TestView::device();
     let cx = v.ctx();
     let mut f = flow(Step::Sticks, 2);
     f.slots[0].bound = Some(bound());
     let o = offers(&f, &cx.view);
-    assert!(matches!(o[0], Offered::No));
+    assert!(matches!(o[0], Offered::Yes(FlowPress::Own(Press::Want(0)))));
     assert!(matches!(o[1], Offered::Yes(FlowPress::Own(Press::Want(1)))));
     assert!(matches!(
         o.last(),

@@ -3003,6 +3003,14 @@ fn back_up_continue() -> Press {
     back_up(faraday_present::FlowPress::continue_hit())
 }
 
+/// Make a backup plan, the quick paper backup's row a new wallet's Back up opens on: the board.
+fn make_a_backup_plan(run: &mut Run) {
+    run.touch(&back_up(faraday_present::FlowPress::Own(
+        faraday_backup::Press::Quick(faraday_backup::QuickPress::Plan),
+    )));
+    run.rest();
+}
+
 /// Whether the drawn hit is one of Your choices' rows in Back up.
 fn is_back_up_row(p: &Press) -> bool {
     matches!(
@@ -3029,6 +3037,7 @@ fn back_ups_plan_at(size: (u16, u16, u16)) -> Run {
         run.touch(&forward);
         run.rest();
     }
+    make_a_backup_plan(&mut run);
     assert!(
         has(&run, &back_up(FlowPress::ChoicesOpen)),
         "Back up's plan is open"

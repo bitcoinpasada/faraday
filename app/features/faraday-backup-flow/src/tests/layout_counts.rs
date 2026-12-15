@@ -10,14 +10,11 @@ use faraday_present::{FlowPress, ShowFlow};
 use crate::kind::{Kind, Step};
 use crate::{BackupFlow, Own, Press};
 
+/// A stepper's press as the card offers it.
+type Offer = Offered<FlowPress<Step, Press>>;
+
 /// The minus and plus of the card's steppers, Vaults first, as the card offers them.
-fn steppers(
-    f: &BackupFlow,
-    view: &View<'_>,
-) -> Vec<(
-    Offered<FlowPress<Step, Press>>,
-    Offered<FlowPress<Step, Press>>,
-)> {
+fn steppers(f: &BackupFlow, view: &View<'_>) -> Vec<(Offer, Offer)> {
     let mut out = Vec::new();
     with_show(|show| {
         for b in f.card(view, show).0 {

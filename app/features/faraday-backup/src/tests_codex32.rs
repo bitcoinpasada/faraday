@@ -119,7 +119,7 @@ fn type_in(flow: &mut BackUp, cx: &Ctx<'_>, whole: &str) {
 }
 
 /// Every line of the item's card: the found line and the rows' state.
-fn lines(flow: &BackUp, cx: &Ctx<'_>) -> Vec<String> {
+pub(crate) fn lines(flow: &BackUp, cx: &Ctx<'_>) -> Vec<String> {
     with_show(|show| {
         let mut out = Vec::new();
         for block in flow.card(&cx.view, show).0 {

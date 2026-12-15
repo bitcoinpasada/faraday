@@ -28,7 +28,7 @@ fn blank_template_opens_its_sheet_and_close_shuts_it() {
             .any(|t| t.contains(EN.starter_tpl_form_words) && t.contains("24")),
         "the sheet names the 24-word template: {texts:?}"
     );
-    let _ = press_drawn(&mut state, &cx, false, close);
+    let _ = press_drawn(&mut state, &cx, false, close.clone());
     assert!(!drawn(&state, &cx, false).1.contains(&close));
     assert_eq!(title(&state), Some(EN.quick_write_title));
 }

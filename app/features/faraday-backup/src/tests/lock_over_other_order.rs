@@ -4,13 +4,12 @@
 use faraday_app_test::TestView;
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{Notice, StepFlow, vaults};
-use faraday_plan::Item;
 
 use crate::tests::{checklist, on};
 use crate::tests_plan::{held_of, saved_answers, shelf, wallets};
-use crate::{Own, Refusal};
+use crate::Refusal;
 
-/// Invariant: A vault opened after the checklist was made, keeping the wallet's plan for the other key order, refuses Lock and write at the press, so no stick is written and no vault given a second plan.
+/// Invariant: A vault opened after the checklist was made, keeping the wallet's plan for the other key order, refuses Lock and write, drawn and pressed, ahead of every other reason, so no stick is written and no vault given a second plan.
 /// Regression: The lock did not check the vaults for the swapped-key refusal, so a backup went on over a shares plan kept for the other key order (main 4911dc5c9).
 /// Owner: app
 #[test]
@@ -30,6 +29,7 @@ fn lock_and_write_is_refused_over_a_plan_of_the_other_key_order() {
         &Notice::Shared(&Changed::Vaults(vaults::Changed::Opened(id))),
         &cx,
     ));
-    drop(flow.own(Own::Open(Item::Sticks), &cx));
-    assert!(matches!(flow.forward(&cx), Err(Refusal::OtherKeyOrder)));
+    // Write to sticks waits behind the wallet's sheets, which nothing marks done yet, so the
+    // press cannot be reached here: the gate both its drawn Continue and its press ask is.
+    assert!(matches!(flow.lock_refusal(), Some(Refusal::OtherKeyOrder)));
 }

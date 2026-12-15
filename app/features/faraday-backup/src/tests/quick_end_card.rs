@@ -45,7 +45,7 @@ fn the_end_card_gives_the_first_address_and_the_wallets_code() {
         .expect("the wallet's first address");
     let (texts, _) = drawn(&state, &cx, false);
     assert!(texts.iter().any(|t| t == EN.compact_first_receive));
-    assert!(texts.iter().any(|t| *t == address), "{texts:?}");
+    assert!(texts.contains(&address), "{texts:?}");
     let fx = press_drawn(&mut state, &cx, false, quick(QuickPress::Receive));
     assert!(matches!(
         fx.outs.as_slice(),

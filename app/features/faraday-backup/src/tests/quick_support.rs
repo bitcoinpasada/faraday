@@ -2,7 +2,7 @@
 //! begun as Make a new wallet begins it, and the presses that take it through its screens, each
 //! through the runner's routing as the page draws them.
 
-use faraday_kernel::{Ctx, Feature, FlowMsg, Line, WalletId};
+use faraday_kernel::{Ctx, Feature, FlowMsg, Line, StepFlow, WalletId};
 use faraday_port::event::{Key, KeyBy, Typed};
 use faraday_present::{FlowPress, ShowFlow};
 use faraday_strings::EN;

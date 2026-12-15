@@ -11,14 +11,14 @@ use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::{Key, KeyBy, Typed};
-use faraday_present::FlowPress;
+use faraday_present::{FlowPress, ShowFlow};
 use faraday_strings::EN;
 use faraday_vault::codex32::{SetFacts, State};
 
 use crate::codex32::set::{Note, SetStep};
 use crate::tests::{Seen, on};
 use crate::tests_codex32::{
-    A, C, SEED, SHARE_A, SHARE_C, draw_asked, held, held_with, made_at, on_codex, set_of,
+    A, C, SEED, SHARE_A, SHARE_C, draw_asked, held, held_with, lines, made_at, on_codex, set_of,
     vault_view,
 };
 use crate::tests_plan::saves;
@@ -240,7 +240,7 @@ fn a_new_set_is_made_only_from_the_draw_its_make_asked() {
 }
 
 /// Invariant: A share index the key's set facts mark destroyed is never taken: Add a share skips it, and that index's string typed in neither counts towards the share nor is kept.
-/// Regression: A destroyed index's codex32 string still proved, disproved or was kept, and a share added was made at the destroyed index, the very string the person destroyed: 652d82420
+/// Regression: A destroyed index's codex32 string still proved, disproved or was kept, and a share added was made at the destroyed index, the very string the person destroyed (main 652d82420).
 /// Owner: app
 #[test]
 fn a_destroyed_index_is_neither_taken_nor_made_again() {
@@ -283,11 +283,21 @@ fn a_destroyed_index_is_neither_taken_nor_made_again() {
     assert_eq!(item.found(), Some(Found::Differs(Differs::Destroyed(d))));
     assert_eq!(item.all_held().len(), 1);
     let make = EN.c32_make_share.split('{').next().unwrap_or("");
-    let _ = tap(&mut flow, &cx, make);
+    // With the destroyed index's string not counted, one share is too few: no Make share is drawn.
+    let drawn = with_show(|show| {
+        flow.card(&cx.view, show).0.into_iter().any(|b| {
+            matches!(b, Block::Buttons(ref list)
+                if list.iter().any(|x| x.label.as_str().starts_with(make)))
+        })
+    });
+    assert!(!drawn, "Make share is drawn on one share");
     assert_eq!(made_at(&flow, e), None);
-    assert_eq!(
-        flow.codex().item(0).and_then(|s| s.note().cloned()),
-        Some(Note::TypeMore(2))
+    // The card says the string typed is of the destroyed index and is not taken.
+    let tail = EN.c32_string_destroyed.rsplit("{}").next().unwrap_or("");
+    let said = lines(&flow, &cx);
+    assert!(
+        said.iter().any(|l| l.starts_with('D') && l.ends_with(tail)),
+        "{said:?}"
     );
 }
 

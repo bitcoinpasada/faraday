@@ -114,7 +114,7 @@ fn a_checked_figure_opens_its_sheet_and_close_closes_it() {
         "Vaults: vault-1.kdbx",
     ] {
         assert!(
-            lines.iter().any(|l| l == want),
+            lines.iter().any(|l| l.replace('\u{a0}', " ") == want),
             "the sheet lacks {want}: {lines:?}"
         );
     }

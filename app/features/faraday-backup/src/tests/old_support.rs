@@ -2,7 +2,7 @@
 //! test wallet whose key's Seed XOR set was split again before its checklist, so the parts Begin
 //! placed are kept old parts, and the presses of the checklist's paper section as it draws them.
 
-use faraday_kernel::{Carried, Ctx, Feature, FlowMsg, WalletId};
+use faraday_kernel::{Carried, Ctx, Feature, FlowMsg, StepFlow, WalletId};
 use faraday_present::FlowPress;
 use faraday_strings::EN;
 use faraday_text::Text;

@@ -223,7 +223,7 @@ impl core::convert::From<Ending> for Out {
 }
 
 /// What a press on one of the flow's own controls sends: only the controls a card draws.
-#[derive(Clone, PartialEq, Pressed)]
+#[derive(Clone, Debug, PartialEq, Pressed)]
 pub enum Press {
     /// **Add a place**.
     AddPlace,

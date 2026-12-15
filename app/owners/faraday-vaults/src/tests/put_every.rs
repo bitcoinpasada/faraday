@@ -87,8 +87,9 @@ fn a_vault_with_no_room_leaves_the_key_in_none() {
     let mut state = start(&view);
     let a = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
     let b = kept_open_for_tests(&mut state, "b.kdbx", 8, 2);
-    // Vault b holds a large note; the ceiling of both is lowered past b and far above a with the
-    // key, so a takes it and b does not.
+    // Vault b holds a large note; the ceiling of both is lowered to just above what b holds, far
+    // above a with the key, so a takes it and b, which the seal could still write as it is, does
+    // not.
     let big = vec![b'x'; 1024 * 1024];
     assert!(
         state
@@ -97,8 +98,13 @@ fn a_vault_with_no_room_leaves_the_key_in_none() {
             .insert(b, Record::new(kind::NOTE).with(field::NOTE, &big))
             .is_some()
     );
-    let held = state.open.store.held(a).map_or(0, |h| h.0 + h.1);
-    state.open.store.lower_limit(held + 64 * 1024);
+    let full = state
+        .open
+        .store
+        .records(b)
+        .counted(cx.compute)
+        .expect("b is counted");
+    state.open.store.lower_limit(full + 16);
     let before = state.open.store.records(a).len();
     let (answer, fx) = put_every(&mut state, &cx, 1, vec![a, b]);
     assert_eq!(
