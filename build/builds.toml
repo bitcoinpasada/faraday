@@ -118,18 +118,14 @@ starts = ["Pi 3B", "Pi 3B+", "Pi Zero 2 W"]
 
 # ---------------------------------------------------------------- the Starter
 
-# The Starter's root (roots/faraday-starter-shell) is on next with no body
-# yet and no build script for the .exe's resources, so neither Starter build
-# is made yet: both rows stay planned, and their binary and outputs are
-# main's until the root names its own. The recipes' default arguments
-# build Faraday Demo, so each row names the Starter's package itself.
+# The recipes' default arguments build Faraday Demo, so each row names the
+# Starter's package and binary itself.
 
 [[build]]
 id = "starter-linux"
 label = "Faraday Starter for Linux"
 group = "starter"
-status = "planned"
-spec = "docs/STARTER.md"
+status = "untried"
 recipe = "faraday-linux-bin"
 args = ["out/linux", "out/build/run", "faraday-starter-shell", "faraday-starter"]
 env = { FARADAY_STARTER_IMAGES = "out/release/{version}/IMAGES" }
@@ -141,8 +137,7 @@ release = ["Faraday-Starter-{version}-Linux.tar.gz"]
 id = "starter-windows"
 label = "Faraday Starter for Windows"
 group = "starter"
-status = "planned"
-spec = "docs/STARTER.md"
+status = "untried"
 recipe = "faraday-windows-bin"
 args = ["build", "out/windows", "out/build/run", "faraday-starter-shell", "faraday-starter"]
 env = { FARADAY_STARTER_IMAGES = "out/release/{version}/IMAGES" }

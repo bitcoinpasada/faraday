@@ -1,6 +1,9 @@
 //! The Starter's root: the command line, the window, desktop, storage and operating-system
 //! adapters, and the loop of 02 §1 (09 §7).
 
+// A window program on Windows: no console opens beside it.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 mod look;
 mod options;
 

@@ -532,31 +532,50 @@ fn undo(wmi: &mut dyn Wmi, done: &[&Volume]) {
 
 /// Resume BitLocker (§6, F49): `EnableKeyProtectors` on every
 /// operating-system volume that is suspended, then each read again; one
-/// not protected after is a failure. Whoever suspended it, the Starter
-/// or Control Panel, it is the same step.
+/// not protected after, or not listed, is a failure. Whoever suspended
+/// it, the Starter or Control Panel, it is the same step. Nothing is
+/// asked of Windows when a volume's protection could not be read or no
+/// operating-system volume is listed, and a computer with none encrypted
+/// has nothing to resume: none of these is done.
 pub fn resume(wmi: &mut dyn Wmi, drive: &str) -> Result<(), Reason> {
     let vols = wmi.volumes()?;
-    let mut resumed = Vec::new();
-    for v in vols.iter().filter(|v| os_volume(v, drive)) {
-        if protection_of(wmi, v)? != Protection::Suspended {
-            continue;
+    let systems: Vec<&Volume> = vols.iter().filter(|v| os_volume(v, drive)).collect();
+    if systems.is_empty() {
+        return Err(Reason::NotRead);
+    }
+    let mut targets: Vec<&Volume> = Vec::new();
+    let mut protected = false;
+    for v in systems {
+        match protection_of(wmi, v)? {
+            Protection::Suspended => targets.push(v),
+            Protection::On => protected = true,
+            Protection::None => {}
+            Protection::Unknown => return Err(Reason::NotRead),
         }
-        let call = "EnableKeyProtectors";
+    }
+    if targets.is_empty() {
+        return if protected {
+            Ok(())
+        } else {
+            Err(Reason::NotEncrypted)
+        };
+    }
+    let call = "EnableKeyProtectors";
+    for v in &targets {
         let o = wmi.call(&v.device, call, &[], &[])?;
         if o.ret != 0 {
             return Err(refused(call, o.ret));
         }
-        resumed.push(v.device.clone());
     }
     let after = wmi.volumes()?;
-    let off = resumed.iter().any(|d| {
+    let off = targets.iter().any(|v| {
         after
             .iter()
-            .find(|a| &a.device == d)
-            .is_some_and(|a| a.protection != 1)
+            .find(|a| a.device == v.device)
+            .is_none_or(|a| a.protection != 1)
     });
     if off {
-        return Err(refused("EnableKeyProtectors", 0));
+        return Err(refused(call, 0));
     }
     Ok(())
 }

@@ -9,7 +9,6 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
-use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
@@ -41,7 +40,7 @@ use super::boot_block;
 use super::devices::{self, Output};
 use super::disks::{RawDisk, RawVolume, Snapshot, disk_device, disk_id, disk_number, stick_read};
 use super::elevated::{self, Elevated, ReadVersion};
-use super::install::{self, Dirs, Left};
+use super::install::{self, Dirs, Removal};
 use super::pipe::{self, Message};
 use super::registry::{self, Facts};
 use super::sys::{self, Elevation};
@@ -69,7 +68,7 @@ const NO_WINDOW: u32 = 0x0800_0000;
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 
 /// The command that removes the installed copy once the Starter exits.
-static AFTER_EXIT: Mutex<Option<String>> = Mutex::new(None);
+static REMOVAL: Removal = Removal::new();
 
 /// What the elevated copy read of a stick: its release, its boot partition's SHA-256, and whether
 /// that partition is the release's with a boot file the person signed.
@@ -235,8 +234,7 @@ pub(crate) fn local_app_data() -> Option<PathBuf> {
 /// Runs what an uninstall left for after the window closes: the command that removes the
 /// installed copy this was run from.
 pub(crate) fn exiting() {
-    let pending = AFTER_EXIT.lock().ok().and_then(|mut p| p.take());
-    if let (Some(args), Some(dir)) = (pending, sys::system_dir()) {
+    if let (Some(args), Some(dir)) = (REMOVAL.take(), sys::system_dir()) {
         // Started in the system folder: a command whose own folder
         // is the one it removes cannot remove it.
         let _ = Command::new(dir.join("cmd.exe"))
@@ -255,9 +253,10 @@ pub(crate) fn exiting() {
 pub(crate) struct Host {}
 
 impl Host {
-    /// The installed Starter, if there is one.
+    /// The installed Starter, if there is one; none once it is uninstalled, though its own file
+    /// waits for the window to close.
     pub(crate) fn installed(&self) -> Option<Installed> {
-        install::installed(&dirs().ok()?, &faraday_of, &mut sys::CurrentUser)
+        REMOVAL.installed(&dirs().ok()?, &faraday_of, &mut sys::CurrentUser)
     }
 
     /// Installs a copy of the running program as the Starter; where it went.
@@ -266,19 +265,13 @@ impl Host {
         let running = running()?;
         let size = std::fs::metadata(&running).map(|m| m.len()).unwrap_or(0);
         let steps = install::plan(&dirs, version::this_build(), EN.starter_menu_name, size);
-        install::install(&dirs, &steps, &running, &faraday_of, &mut sys::CurrentUser)
+        REMOVAL.install(&dirs, &steps, &running, &faraday_of, &mut sys::CurrentUser)
     }
 
     /// Uninstalls; run from the installed copy, its own file goes once the window has closed
     /// ([`exiting`]). Windows has no boot entry of Faraday's to keep.
     pub(crate) fn uninstall(&self) -> Result<Uninstalled, Reason> {
-        let dirs = dirs()?;
-        let left = install::uninstall(&dirs, &running()?, &faraday_of, &mut sys::CurrentUser)?;
-        if let Left::AfterExit(c) = left
-            && let Ok(mut pending) = AFTER_EXIT.lock()
-        {
-            *pending = Some(c);
-        }
+        REMOVAL.uninstall(&dirs()?, &running()?, &faraday_of, &mut sys::CurrentUser)?;
         Ok(Uninstalled {
             boot_entry_kept: None,
         })

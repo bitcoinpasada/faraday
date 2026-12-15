@@ -32,6 +32,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use faraday_port::Text;
 use faraday_port::system::{InstallItem, Installed, Reason};
@@ -494,5 +495,70 @@ fn after_exit(folder: &Path) -> Left {
     match after_exit_command(folder) {
         Some(c) => Left::AfterExit(c),
         None => Left::Nothing,
+    }
+}
+
+/// The removal an uninstall run from the installed copy left for after
+/// the Starter has exited, and install, uninstall and what is installed
+/// as they are while it waits: the running file is still there, but the
+/// person has uninstalled it.
+#[derive(Debug, Default)]
+pub struct Removal(Mutex<Option<String>>);
+
+impl Removal {
+    /// None waiting.
+    pub const fn new() -> Removal {
+        Removal(Mutex::new(None))
+    }
+
+    fn command(&self) -> MutexGuard<'_, Option<String>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The command to run as the Starter exits, given once.
+    pub fn take(&self) -> Option<String> {
+        self.command().take()
+    }
+
+    /// [`installed`], and nothing while the removal waits.
+    pub fn installed(
+        &self,
+        dirs: &Dirs,
+        ask: Ask<'_>,
+        reg: &mut dyn Registry,
+    ) -> Option<Installed> {
+        if self.command().is_some() {
+            return None;
+        }
+        installed(dirs, ask, reg)
+    }
+
+    /// [`install`]; one that succeeds is there to stay, so the removal
+    /// no longer waits.
+    pub fn install(
+        &self,
+        dirs: &Dirs,
+        steps: &[Step],
+        running: &Path,
+        ask: Ask<'_>,
+        reg: &mut dyn Registry,
+    ) -> Result<Text, Reason> {
+        let at = install(dirs, steps, running, ask, reg)?;
+        self.take();
+        Ok(at)
+    }
+
+    /// [`uninstall`], keeping what it leaves for after the exit.
+    pub fn uninstall(
+        &self,
+        dirs: &Dirs,
+        running: &Path,
+        ask: Ask<'_>,
+        reg: &mut dyn Registry,
+    ) -> Result<(), Reason> {
+        if let Left::AfterExit(command) = uninstall(dirs, running, ask, reg)? {
+            *self.command() = Some(command);
+        }
+        Ok(())
     }
 }

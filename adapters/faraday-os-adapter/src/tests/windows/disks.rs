@@ -181,6 +181,58 @@ fn every_disk_is_refused_when_the_windows_folder_cannot_be_placed() {
     }
 }
 
+/// Invariant: When Windows does not say where its own volume, its boot volume or a page file's lies, no disk is free to write, in the list or to the elevated copy.
+/// Regression: the one answer that failed was read as "on no disk", so the USB disk Windows runs from was listed as free and the elevated copy found it free too.
+/// Owner: adapter
+#[test]
+fn no_disk_is_free_when_windows_does_not_say_where_a_volume_it_runs_from_lies() {
+    // Windows To Go: Windows on E: (disk 1), its boot volume and its page file each on a disk of
+    // their own.
+    let mut to_go = laptop();
+    to_go.windows = String::from(r"E:\Windows");
+    to_go.page_files = vec![String::from(r"\??\H:\pagefile.sys")];
+    assert_eq!(
+        disk(&found(&to_go), "Disk 2").disk.in_use,
+        None,
+        "free while every volume answers"
+    );
+    let used_by_windows = |s: &Snapshot, unread: &str| {
+        for f in found(s) {
+            assert_eq!(
+                f.disk.in_use,
+                Some(InUse::System),
+                "{unread}: {} as listed",
+                f.disk.device.as_str()
+            );
+            let n = crate::windows::disks::disk_number(&f.disk.id).expect("a disk's id");
+            let (seen, _) = s.identity(n).expect("the elevated copy finds it");
+            assert_eq!(
+                seen.in_use,
+                Some(InUse::System),
+                "{unread}: {} to the elevated copy",
+                seen.device.as_str()
+            );
+        }
+    };
+    for unread in [
+        r"\Device\HarddiskVolume10",
+        r"\Device\HarddiskVolume1",
+        r"\Device\HarddiskVolume40",
+    ] {
+        // The query failed, or answered that the volume is on no disk.
+        for answer in [vec![], vec![0; 8]] {
+            let mut s = to_go.clone();
+            let v = s.volumes.iter_mut().find(|v| v.device == unread);
+            v.expect("the volume").extents = answer;
+            used_by_windows(&s, unread);
+        }
+    }
+    // A page file on a drive no volume answers for.
+    let mut s = to_go;
+    s.page_files = vec![String::from(r"\??\X:\pagefile.sys")];
+    used_by_windows(&s, "X:");
+}
+
 /// Invariant: A Faraday stick is known by its partitions' places and types, and its version is read from its boot volume.
 /// Regression: a disk with another layout was listed as a Faraday stick; the data partition was read for the version.
 /// Owner: adapter

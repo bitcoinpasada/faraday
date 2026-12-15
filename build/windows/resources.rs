@@ -1,8 +1,8 @@
 //! The Windows `.exe` resources both Faraday programs for Windows carry
 //! (`docs/STARTER.md` §2): the icon, the version and the manifest. Included
 //! with `#[path]` by the build script of each Windows root
-//! (`roots/faraday-demo/build.rs`; the Starter's root once it is built), so
-//! it is plain `std` and nothing else, and it is not part of any crate.
+//! (`roots/faraday-starter-shell/build.rs`, `roots/faraday-demo/build.rs`),
+//! so it is plain `std` and nothing else, and it is not part of any crate.
 
 use std::path::{Path, PathBuf};
 

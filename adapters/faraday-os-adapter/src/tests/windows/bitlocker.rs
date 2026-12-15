@@ -246,6 +246,77 @@ fn resume_enables_the_suspended_system_volume_and_reads_it_back() {
     assert_eq!(bitlocker::state(&mut wmi, "C:"), (Protection::On, None));
 }
 
+/// How Resume ends on a computer that answers `text`, as the elevated copy tells the window, and
+/// how many drives it asked Windows to protect.
+fn resumed(text: &str) -> (Result<(), Reason>, usize) {
+    let mut wmi = Recorded::parse(text).expect("a well-formed recording");
+    let mut wire = Vec::new();
+    let done = bitlocker::run(&mut wmi, Verb::Resume, "C:", &mut wire);
+    let reply = bitlocker::reply(&mut Cursor::new(wire)).expect("a reply");
+    let end = reply.done.expect("how it ended");
+    assert_eq!(done, end.is_ok());
+    (end, wmi.made("EnableKeyProtectors"))
+}
+
+/// Invariant: Resume is not told as done when Windows did not say whether the drive is protected.
+/// Regression: a suspended drive whose state could not be read was passed over and told as resumed.
+/// Owner: adapter
+#[test]
+fn resume_is_refused_when_the_drives_protection_cannot_be_read() {
+    let drive = format!("volume {C} C: type 0 protection 0\n");
+    let status = format!("call {C} GetConversionStatus -> 2150694912\n");
+    assert_eq!(
+        resumed(&format!("{drive}{status}")),
+        (Err(Reason::NotRead), 0)
+    );
+    // Windows gives the status as unknown.
+    assert_eq!(
+        resumed(&format!("volume {C} C: type 0 protection 2\n")),
+        (Err(Reason::NotRead), 0)
+    );
+}
+
+/// Invariant: Resume is not told as done when Windows lists no drive it starts from.
+/// Regression: with only a data drive listed, or none, there was nothing to do and that was told as done.
+/// Owner: adapter
+#[test]
+fn resume_is_refused_when_no_windows_drive_is_listed() {
+    assert_eq!(resumed(""), (Err(Reason::NotRead), 0));
+    assert_eq!(
+        resumed(&format!("volume {E} E: type 1 protection 1\n")),
+        (Err(Reason::NotRead), 0)
+    );
+}
+
+/// Invariant: Resume is told as done only when the drive is there to be read back as protected.
+/// Regression: a drive missing from the second listing was taken as protected.
+/// Owner: adapter
+#[test]
+fn resume_is_refused_when_the_drive_is_gone_from_the_read_back() {
+    let (end, asked) = resumed(&format!(
+        "volume {C} C: type 0 protection 0\n\
+         call {C} GetConversionStatus -> 0 ConversionStatus=u32:1\n\
+         call {C} EnableKeyProtectors -> 0\n\
+         then\n\
+         volume {E} E: type 1 protection 1\n"
+    ));
+    assert!(matches!(end, Err(Reason::BitLocker { .. })), "{end:?}");
+    assert_eq!(asked, 1);
+}
+
+/// Invariant: Resume on a drive that is not encrypted says so, and on a protected one is done.
+/// Regression: a drive with no BitLocker on it was told as resumed.
+/// Owner: adapter
+#[test]
+fn resume_tells_a_drive_not_encrypted_from_one_already_protected() {
+    let mut wmi = recorded("not-encrypted.wmi");
+    assert_eq!(bitlocker::resume(&mut wmi, "C:"), Err(Reason::NotEncrypted));
+    assert_eq!(
+        resumed(&format!("volume {C} C: type 0 protection 1\n")),
+        (Ok(()), 0)
+    );
+}
+
 /// Invariant: The elevated copy takes the three BitLocker steps and nothing else.
 /// Regression: an argument the Starter does not send was taken by a program with administrator rights.
 /// Owner: adapter

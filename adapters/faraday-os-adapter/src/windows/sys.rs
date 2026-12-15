@@ -51,10 +51,11 @@ use windows_sys::Win32::System::Registry::{
     RegSetValueExW,
 };
 use windows_sys::Win32::System::SystemInformation::{
-    GetFirmwareType, GetSystemDirectoryW, GetSystemWindowsDirectoryW,
+    GetFirmwareType, GetSystemDirectoryW, GetSystemWindowsDirectoryW, IMAGE_FILE_MACHINE_UNKNOWN,
 };
 use windows_sys::Win32::System::Threading::{
-    GetCurrentProcess, GetExitCodeProcess, GetProcessId, OpenProcessToken, WaitForSingleObject,
+    GetCurrentProcess, GetExitCodeProcess, GetProcessId, IsWow64Process2, OpenProcessToken,
+    WaitForSingleObject,
 };
 use windows_sys::Win32::UI::Shell::{
     SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
@@ -176,32 +177,12 @@ pub fn firmware_type() -> Option<u32> {
     (ok != 0).then_some(t as u32)
 }
 
-/// The processor's own machine type, though this program may run emulated
-/// as x86_64; `None` where Windows does not say. `IsWow64Process2` is
-/// looked up at run time: Windows before 10 has none, and an import of it
-/// would keep the program from starting there.
+/// The computer's own machine type, from `IsWow64Process2`.
 pub fn native_machine() -> Option<u16> {
-    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
-    type IsWow64Process2 = unsafe extern "system" fn(
-        HANDLE,
-        *mut u16,
-        *mut u16,
-    ) -> windows_sys::Win32::Foundation::BOOL;
-    let kernel32 = wide("kernel32.dll");
-    // SAFETY: a NUL-terminated name; the module stays loaded for the process's life.
-    let module = unsafe { GetModuleHandleW(kernel32.as_ptr()) };
-    if module == 0 {
-        return None;
-    }
-    // SAFETY: a NUL-terminated name in a module that is loaded.
-    let found = unsafe { GetProcAddress(module, c"IsWow64Process2".as_ptr().cast()) }?;
-    // SAFETY: the export of that name has this signature on every Windows that has it.
-    let is_wow64_process2 = unsafe {
-        std::mem::transmute::<unsafe extern "system" fn() -> isize, IsWow64Process2>(found)
-    };
-    let (mut process, mut native) = (0u16, 0u16);
-    // SAFETY: the process's own pseudo-handle and two locals to write.
-    let ok = unsafe { is_wow64_process2(GetCurrentProcess(), &raw mut process, &raw mut native) };
+    let (mut process, mut native) = (IMAGE_FILE_MACHINE_UNKNOWN, IMAGE_FILE_MACHINE_UNKNOWN);
+    // SAFETY: the pseudo-handle of this process needs no closing; both
+    // outputs are written by the call.
+    let ok = unsafe { IsWow64Process2(GetCurrentProcess(), &mut process, &mut native) };
     (ok != 0).then_some(native)
 }
 

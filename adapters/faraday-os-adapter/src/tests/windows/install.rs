@@ -10,7 +10,7 @@ use faraday_strings::EN;
 
 use crate::tests::scratch::Scratch;
 use crate::version::Program;
-use crate::windows::install::{self, Data, Dirs, Left, Registry, uninstall_key};
+use crate::windows::install::{self, Data, Dirs, Left, Registry, Removal, uninstall_key};
 use crate::windows::shortcut;
 use crate::{names, places};
 
@@ -261,6 +261,79 @@ fn uninstall_from_the_installed_copy_leaves_its_last_step_for_after_it_exits() {
     assert!(dirs.app().exists());
     assert!(!dirs.shortcut().exists());
     assert!(reg.0.is_empty());
+}
+
+/// Invariant: Once the installed Starter is uninstalled from itself, it reads as not installed until its window closes.
+/// Regression: the running file was still found, so after Uninstall the page went on reading Installed, with Update and Uninstall.
+/// Owner: adapter
+#[test]
+fn an_uninstalled_starter_reads_as_not_installed_while_its_file_waits_for_the_window_to_close() {
+    let (_root, dirs, running) = computer("waits");
+    let mut reg = Map::default();
+    let removal = Removal::new();
+    let steps = install::plan(&dirs, "0.2.0", EN.starter_menu_name, 1);
+    removal
+        .install(&dirs, &steps, &running, &ask, &mut reg)
+        .expect("installed");
+    assert!(removal.installed(&dirs, &ask, &mut reg).is_some());
+    removal
+        .uninstall(&dirs, &dirs.app(), &ask, &mut reg)
+        .expect("uninstalled");
+    assert!(dirs.app().exists(), "the running file is still there");
+    assert_eq!(removal.installed(&dirs, &ask, &mut reg), None);
+    // Closing the window removes it, once.
+    assert!(removal.take().is_some());
+    assert!(removal.take().is_none());
+}
+
+/// Invariant: A Starter installed again before the window closes stays installed after it closes; an install that fails does not call the uninstall off.
+/// Regression: Install or Update after an uninstall was told as done, and closing the window then deleted the Starter and its folder.
+/// Owner: adapter
+#[test]
+fn an_install_after_an_uninstall_is_not_removed_when_the_window_closes() {
+    let (_root, dirs, running) = computer("stays");
+    let mut reg = Map::default();
+    let removal = Removal::new();
+    let steps = install::plan(&dirs, "0.2.0", EN.starter_menu_name, 1);
+    removal
+        .install(&dirs, &steps, &running, &ask, &mut reg)
+        .expect("installed");
+    removal
+        .uninstall(&dirs, &dirs.app(), &ask, &mut reg)
+        .expect("uninstalled");
+    // The Start menu shortcut cannot be written: a folder is in its place.
+    fs::create_dir(dirs.shortcut()).expect("a folder in the way");
+    assert!(
+        removal
+            .install(&dirs, &steps, &dirs.app(), &ask, &mut reg)
+            .is_err()
+    );
+    assert_eq!(removal.installed(&dirs, &ask, &mut reg), None);
+    fs::remove_dir(dirs.shortcut()).expect("out of the way");
+    removal
+        .install(&dirs, &steps, &dirs.app(), &ask, &mut reg)
+        .expect("installed again");
+    let items: Vec<_> = removal
+        .installed(&dirs, &ask, &mut reg)
+        .expect("installed")
+        .items
+        .iter()
+        .map(|(item, _)| *item)
+        .collect();
+    assert_eq!(
+        items,
+        [
+            InstallItem::App,
+            InstallItem::Menu,
+            InstallItem::UninstallEntry
+        ]
+    );
+    assert!(removal.take().is_none(), "nothing is removed at the close");
+    // Uninstalled once more, it goes at the close.
+    removal
+        .uninstall(&dirs, &dirs.app(), &ask, &mut reg)
+        .expect("uninstalled");
+    assert!(removal.take().is_some());
 }
 
 fn old_key(l: &names::Legacy) -> String {

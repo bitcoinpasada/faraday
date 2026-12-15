@@ -80,6 +80,10 @@ pub struct Identity {
     pub in_use: Option<InUse>,
 }
 
+/// What was written, as it is read back from the disk.
+pub trait ReadBack: Read + Seek {}
+impl<T: Read + Seek> ReadBack for T {}
+
 /// A disk to write, as an operating system reaches it.
 pub trait Device {
     /// The disk as it is now, or why it cannot be found.
@@ -92,6 +96,11 @@ pub trait Device {
     /// Opens it to read back what was written, from the disk itself
     /// rather than from what the system keeps of it in memory.
     fn open_read(&mut self) -> Result<File, Reason>;
+    /// [`Device::open_read`] for the writer to compare with: the file
+    /// itself, unless the disk stands for one whose reads fail.
+    fn open_back(&mut self) -> Result<Box<dyn ReadBack>, Reason> {
+        Ok(Box::new(self.open_read()?))
+    }
     /// Asks the system to read its partition table again.
     fn rescan(&mut self) -> Result<(), Reason>;
     /// The length in bytes of the disk `file` (from [`Device::open_write`])
@@ -448,16 +457,16 @@ fn read_back_again(
     made: &[Region],
     range: &Cell<Option<(u64, u64)>>,
     report: &mut dyn FnMut(WriteStage, u64, u64),
-) -> Result<File, Reason> {
+) -> Result<Box<dyn ReadBack>, Reason> {
     again_once(|| {
-        let mut back = device.open_read().map_err(Back::Other)?;
-        compare_regions(&mut back, made, &order.device)?;
+        let mut back = device.open_back().map_err(Back::Other)?;
+        compare_regions(&mut *back, made, &order.device)?;
         read_back(
             order,
             source,
             plan,
             patches,
-            &mut back,
+            &mut *back,
             range,
             &mut |d, t| report(WriteStage::ReadingBack, d, t),
         )?;
@@ -472,13 +481,6 @@ fn again_once<T>(mut read: impl FnMut() -> Result<T, Back>) -> Result<T, Reason>
         Err(Back::Media(_)) => read().map_err(Back::reason),
         done => done.map_err(Back::reason),
     }
-}
-
-/// [`again_once`] over reads that each fail with a system error or succeed, for the tests: only
-/// Windows gives the error it tries again after.
-#[cfg(all(test, unix))]
-pub fn read_again(mut read: impl FnMut() -> io::Result<()>) -> Result<(), Reason> {
-    again_once(|| read().map_err(|e| back_failed(PayloadError::Write(e), "disk")))
 }
 
 /// The same while reading the disk back, which names the device.
@@ -625,8 +627,8 @@ pub fn write(
     if !held.is_empty() {
         drop(back);
         put_table(order, device, &now, &held, block as usize)?;
-        back = device.open_read()?;
-        compare_regions(&mut back, &held, &order.device).map_err(Back::reason)?;
+        back = device.open_back()?;
+        compare_regions(&mut *back, &held, &order.device).map_err(Back::reason)?;
     }
     // 7. Keep data: the partition table as it was.
     if let Some((table, before)) = table
@@ -730,7 +732,7 @@ fn read_back(
     source: &Source<'_>,
     plan: Plan,
     patches: &[Patch],
-    back: &mut File,
+    back: &mut dyn ReadBack,
     range: &Cell<Option<(u64, u64)>>,
     report: &mut dyn FnMut(u64, u64),
 ) -> Result<(), Back> {
@@ -960,7 +962,7 @@ fn put_regions(sink: &mut dyn Flush, regions: &[Region]) -> io::Result<()> {
 }
 
 /// Costs a read of the regions written: each compared with the disk.
-fn compare_regions(back: &mut File, made: &[Region], device: &str) -> Result<(), Back> {
+fn compare_regions(back: &mut dyn ReadBack, made: &[Region], device: &str) -> Result<(), Back> {
     let none = RefCell::new(None);
     let mut sink = Comparing {
         disk: back,
@@ -1267,7 +1269,7 @@ struct Writing<'a> {
 /// [`Revert`], also hashes what was read with the source's own bytes put
 /// back where the patches went.
 struct Comparing<'a, 'p> {
-    disk: &'a mut File,
+    disk: &'a mut dyn ReadBack,
     revert: &'a RefCell<Option<Revert<'p>>>,
 }
 
@@ -1414,7 +1416,7 @@ impl Flush for Writing<'_> {
 
 impl Flush for Comparing<'_, '_> {
     fn flush_at(&mut self, at: u64, data: &[u8]) -> io::Result<()> {
-        let (buf, skip, got) = aligned_read_at(&mut *self.disk, at, data.len())?;
+        let (buf, skip, got) = aligned_read_at(&mut self.disk, at, data.len())?;
         let start = at - skip as u64;
         if got < skip + data.len() {
             return Err(fail(Reason::BackEnds {

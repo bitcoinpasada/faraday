@@ -1,7 +1,7 @@
 # The composition roots: the device app, Faraday Demo and the Starter
 
 **Kind:** Spec
-**Open:** the Starter's root (its shell); in its product, the navigation rail and bar, the ⋮ menu and the close button of its top app bar, its Demo held under its bar, and its own sheets (Restart, Uninstall, Let through, How); and what this section's own **Open:** lines name. The device's and Faraday Demo's roots are built; the Starter's product is built for its state, its frame's keys, facts and close, its mode and its Demo opened and closed as its lock scope.
+**Open:** in the Starter's product, the navigation rail and bar, the ⋮ menu and the close button of its top app bar, its Demo held under its bar, and its own sheets (Restart, Uninstall, Let through, How); and what this section's own **Open:** lines name. The three products' roots are built; the Starter's product is built for its state, its frame's keys, facts and close, its mode and its Demo opened and closed as its lock scope.
 
 This section fixes the three products and the tour root: for each, the root binary, the product
 crate that holds its model, the features and composites it holds (every inventory feature is

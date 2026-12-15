@@ -75,7 +75,7 @@ pub struct BitLocker {
     pub drive: Text,
     /// The protection state.
     pub protection: Protection,
-    /// The starts left before BitLocker asks for the key.
+    /// How many more times Windows starts before protection turns back on by itself.
     pub starts_left: Option<u32>,
 }
 

@@ -369,25 +369,23 @@ impl Snapshot {
 
     /// The disks the computer runs from: those holding the Windows
     /// folder's volume, the system partition or a page file. `None`
-    /// when the Windows folder's volume cannot be found, so that no disk
-    /// can be told apart from the system's.
+    /// when no disk can be told apart from the system's: the volume of
+    /// the Windows folder or of a page file cannot be found, or Windows
+    /// does not say where one of these volumes lies.
     pub fn system_disks(&self) -> Option<Vec<u32>> {
-        let windows = self.volume_of(&self.windows)?;
-        let mut used: Vec<&RawVolume> = vec![windows];
+        let mut used: Vec<&RawVolume> = vec![self.volume_of(&self.windows)?];
         used.extend(self.volumes.iter().filter(|v| {
             !self.system_partition.is_empty()
                 && v.device.eq_ignore_ascii_case(&self.system_partition)
         }));
-        used.extend(
-            self.page_files
-                .iter()
-                .filter_map(|p| self.volume_of(page_file_path(p))),
-        );
-        let mut disks: Vec<u32> = used
-            .iter()
-            .flat_map(|v| v.extents())
-            .map(|e| e.disk)
-            .collect();
+        for file in &self.page_files {
+            used.push(self.volume_of(page_file_path(file))?);
+        }
+        let mut disks = Vec::new();
+        for v in used {
+            let on = extents(&v.extents).filter(|e| !e.is_empty())?;
+            disks.extend(on.iter().map(|e| e.disk));
+        }
         disks.sort_unstable();
         disks.dedup();
         Some(disks)
