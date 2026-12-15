@@ -366,7 +366,8 @@ impl Timings {
     /// leaves the next process on run 1.
     pub fn save(&self, dir: &Path) {
         let _ = std::fs::create_dir_all(dir);
-        let _ = std::fs::write(dir.join(CARRY), format!("{}\n{}", self.run, self.kept));
+        let text = format!("{}\n{}", self.run, self.kept);
+        let _ = faraday_storage::atomic::write_replacing(&dir.join(CARRY), text.as_bytes());
     }
 
     /// Keeps `block` with the ones before it, and gives every block so
