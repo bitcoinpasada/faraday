@@ -77,6 +77,7 @@ mod files_pane;
 mod files_stick;
 mod frame_rows;
 mod gpg_restore;
+mod gpg_scan;
 mod gpg_sign_time;
 mod guide_beside;
 mod guide_key;
