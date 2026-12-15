@@ -18,9 +18,10 @@ fuzz_target!(|data: &[u8]| {
         assert!(forms.is_empty());
     }
     // Printable UTF-8 reads as text.
-    if core::str::from_utf8(data)
-        .is_ok_and(|t| t.chars().all(|c| !c.is_control() || matches!(c, '\n' | '\r' | '\t')))
-    {
+    if core::str::from_utf8(data).is_ok_and(|t| {
+        t.chars()
+            .all(|c| !c.is_control() || matches!(c, '\n' | '\r' | '\t'))
+    }) {
         assert!(text);
     }
 });

@@ -12,7 +12,8 @@ const SPANISH: &str =
 /// BIP-39's published French vector for the entropy `80` × 16, with its accents.
 const FRENCH: &str = "indexer acompte bolide abrasif agr\u{e9}able d\u{e9}dale abusif appuyer indexer acompte bolide abolir";
 /// BIP-39's published English vector for the entropy `00` × 16.
-const ENGLISH: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+const ENGLISH: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
 /// `text` in Latin-1: each character one byte, which every character of it must fit.
 fn latin1(text: &str) -> Vec<u8> {
@@ -106,9 +107,15 @@ fn seed_files_in_any_text_form_and_unreadable_bytes_are_secret_and_notes_stay_pl
         ("semilla-caps.txt", latin1(&capitalised(SPANISH))),
         ("le.txt", utf16(ENGLISH, true)),
         ("be.txt", utf16(ENGLISH, false)),
-        ("bom.txt", [b"\xEF\xBB\xBF".as_slice(), ENGLISH.as_bytes()].concat()),
+        (
+            "bom.txt",
+            [b"\xEF\xBB\xBF".as_slice(), ENGLISH.as_bytes()].concat(),
+        ),
         ("caps.txt", capitalised(ENGLISH).into_bytes()),
-        ("blob.bin", vec![0x00, 0x01, 0x02, 0x03, 0x80, 0x81, 0xFE, 0x7F]),
+        (
+            "blob.bin",
+            vec![0x00, 0x01, 0x02, 0x03, 0x80, 0x81, 0xFE, 0x7F],
+        ),
     ];
     let plain: Vec<(&str, Vec<u8>)> = vec![
         ("notes.txt", b"Buy bread and milk.\n".to_vec()),

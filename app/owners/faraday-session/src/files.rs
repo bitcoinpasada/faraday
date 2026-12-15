@@ -97,9 +97,13 @@ fn reads_as_secret(c: &Compute, name: &str, bytes: &[u8], kind: FileKind, vouche
     if kind == FileKind::Other
         && !vouched
         && !faraday_codec::readings::reads_as_text(bytes)
-        && ![PublicFile::Enrolment, PublicFile::EfiImage, PublicFile::Picture]
-            .into_iter()
-            .any(|what| as_said(c, what, bytes, kind))
+        && ![
+            PublicFile::Enrolment,
+            PublicFile::EfiImage,
+            PublicFile::Picture,
+        ]
+        .into_iter()
+        .any(|what| as_said(c, what, bytes, kind))
     {
         return true;
     }
