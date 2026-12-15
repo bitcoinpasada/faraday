@@ -1,7 +1,9 @@
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
-use faraday_key_making::{CHOICES, COUNTS, LockRefusal, Press as Making, QuizState};
+use faraday_key_making::{CHOICES, LockRefusal, Press as Making, QuizState};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, ChoiceModel, Offered, OptionRow, RevealForm, Shown, Style};
+use faraday_organisms::{
+    ButtonModel, ChoiceModel, Offered, OptionRow, RevealForm, Shown, StepperModel, Style,
+};
 use faraday_present::aids::Aids;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
@@ -34,6 +36,7 @@ impl Worded for Refusal {
                 LockRefusal::PassphrasesDiffer => s.pass_pair_differ,
                 LockRefusal::EyeWaits => s.keygen_show_the_passphrase_first,
             }),
+            Refusal::Practice => Line::Fixed(s.practice_refused),
             Refusal::QuizOpen => Line::Fixed(s.keygen_quiz_skip_warning),
             Refusal::Mix(note) => Line::Filled(faraday_present::making::note_line(s, *note)),
         }
@@ -112,11 +115,16 @@ impl KeyGen {
     }
 
     fn start_card<'s>(&'s self, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        let rows = self
-            .starts()
+        // The choices not listed first stand under Other forms, closed at first.
+        let (others, first): (Vec<Start>, Vec<Start>) =
+            self.starts().into_iter().partition(|start| start.other());
+        let closed = !others.is_empty() && !self.others_open;
+        let rows = first
             .into_iter()
+            .chain(others.into_iter().filter(|_| !closed))
             .map(|start| {
                 let name = match start {
+                    Start::Make(faraday_forms::Form::Slip39) => s.keygen_make_slip_39_shares,
                     Start::Make(f) | Start::Type(f) => f.name(),
                     Start::Scan => s.keygen_scan_a_seedqr,
                 };
@@ -129,32 +137,91 @@ impl KeyGen {
                 }
             })
             .collect();
-        vec![self.rows(rows)]
+        vec![Block::Choose(ChoiceModel {
+            rows,
+            more: closed.then(|| {
+                (
+                    Shown::plain(s.entry_other_forms),
+                    FlowPress::Own(Press::Others),
+                )
+            }),
+            enabled: !self.making.locked(),
+        })]
     }
 
-    fn length_card<'s>(&'s self, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        let rows = COUNTS
+    /// The counts of words; for SLIP-39 shares a share's, with how many are dealt and how many of
+    /// them restore the key, which Continue takes together.
+    fn length_card<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        let split = self.making.split();
+        let rows = self
+            .making
+            .counts()
             .iter()
             .map(|&n| OptionRow {
                 name: Shown::made(Text::fill(s.keygen_words_n, &[&Text::num(u64::from(n))])),
                 line: Shown::plain(""),
-                on: usize::from(n) == self.making.words() && self.passed.length,
+                on: usize::from(n) == self.making.words()
+                    && (self.passed.length || split.is_some()),
                 press: FlowPress::Own(Press::Making(Making::Words(n))),
                 tip: None,
             })
             .collect();
-        vec![self.rows(rows)]
+        let mut blocks = vec![self.rows(rows)];
+        if let Some((needed, dealt)) = split {
+            blocks.push(self.stepper(
+                view,
+                s,
+                (s.keygen_shares_needed, needed),
+                (needed > 2).then_some(Making::Needed(-1)),
+                (needed < dealt).then_some(Making::Needed(1)),
+            ));
+            blocks.push(self.stepper(
+                view,
+                s,
+                (s.keygen_shares_dealt, dealt),
+                (dealt > 2).then_some(Making::Dealt(-1)),
+                (dealt < faraday_key_making::MOST_SHARES).then_some(Making::Dealt(1)),
+            ));
+            blocks.push(Block::Heading(Shown::made(Text::fill(
+                s.keygen_any_of_the_shares,
+                &[&Text::num(u64::from(needed)), &Text::num(u64::from(dealt))],
+            ))));
+        }
+        blocks
+    }
+
+    /// A count between its − and +, each dimmed where the count goes no further.
+    fn stepper<'s>(
+        &self,
+        view: &View<'_>,
+        s: &'static Strings,
+        (label, value): (&'static str, u8),
+        minus: Option<Making>,
+        plus: Option<Making>,
+    ) -> Block<'s, Pressing> {
+        let offer =
+            |p: Option<Making>| p.map_or(Offered::No, |p| self.offered(view, Press::Making(p)));
+        Block::Stepper(StepperModel {
+            label: Shown::plain(label),
+            value: usize::from(value),
+            minus: offer(minus),
+            plus: offer(plus),
+            tips: (s.tip_decrease, s.tip_increase),
+        })
     }
 
     /// The ways, as the key-making part draws them (Make a new wallet's card draws the same).
-    fn source_card<'s>(&'s self, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        faraday_present::making::ways(&self.making, s, |p| FlowPress::Own(Press::Making(p)))
+    /// Practice takes none of them for SLIP-39 shares.
+    fn source_card<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        faraday_present::making::ways_where(&self.making, s, !self.no_shares(view), |p| {
+            FlowPress::Own(Press::Making(p))
+        })
     }
 
     /// The pad of the way chosen, as the key-making part draws it, with the working and Words so far
     /// in the clear: the entries are on the screen.
     fn enter_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        faraday_present::making::pad_with(
+        let mut blocks = faraday_present::making::pad_with(
             &self.making,
             s,
             &|p| self.offered(view, Press::Making(p)),
@@ -163,8 +230,13 @@ impl KeyGen {
                 faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
                     FlowPress::Own(Press::EntryKey(t))
                 }),
-            ),
-        )
+            )
+            .checked(),
+        );
+        if self.making.split_asked() {
+            blocks.push(Block::Heading(Shown::plain(s.waiting_for_randomness)));
+        }
+        blocks
     }
 
     /// The words of a key made from entries on the screen, one row per word with no eye (and
@@ -213,9 +285,6 @@ impl KeyGen {
                 mono: true,
             });
         }
-        if let Some(why) = self.failed.as_ref() {
-            blocks.push(Block::Refused(Shown::made(why.words(s))));
-        }
         if !self.making.locked() {
             blocks.push(Block::Buttons(vec![self.button(
                 view,
@@ -227,12 +296,49 @@ impl KeyGen {
         blocks
     }
 
+    /// SLIP-39's Check card: the counts behind the shares and their cautions.
+    fn check_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        faraday_present::making::check_card(
+            &self.making,
+            s,
+            &|p| self.offered(view, Press::Making(p)),
+            view,
+        )
+    }
+
+    /// The words, or the share on screen with the key it is of.
     fn words_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        let mut blocks = self.words_blocks(view, s);
-        if let Some(note) = self.making.note() {
-            blocks.push(Block::Refused(Shown::made(
-                faraday_present::making::note_line(s, note),
-            )));
+        let mut blocks = Vec::new();
+        let share = self.making.share_at().zip(self.making.split());
+        if let Some(((at, of), (needed, _))) = share {
+            if let Some(fp) = self.making.share_fingerprint() {
+                blocks.push(Block::Fact {
+                    label: Shown::plain(s.keygen_fingerprint),
+                    value: Shown::made(faraday_organisms::fp_text(fp.0)),
+                    mono: true,
+                });
+            }
+            blocks.push(Block::Fact {
+                label: Shown::plain(s.keygen_share),
+                value: Shown::made(Text::fill(
+                    s.keygen_of_needed,
+                    &[
+                        &Text::num(at as u64 + 1),
+                        &Text::num(of as u64),
+                        &Text::num(u64::from(needed)),
+                    ],
+                )),
+                mono: false,
+            });
+        }
+        blocks.extend(self.words_blocks(view, s));
+        if share.is_some_and(|((at, _), _)| at > 0) {
+            blocks.push(Block::Buttons(vec![self.button(
+                view,
+                Shown::plain(s.keygen_previous_share),
+                Style::Outlined,
+                Press::Making(Making::Share(-1)),
+            )]));
         }
         blocks
     }
@@ -276,20 +382,39 @@ impl KeyGen {
 
     fn quiz_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let making = &self.making;
+        // The bytes of a quiz's order may come late: the first quiz's, or the next share's.
+        let awaited = making
+            .order_asked()
+            .then(|| Block::Heading(Shown::plain(s.waiting_for_randomness)));
         let Some(q) = making.quiz_on_screen(view) else {
-            return Vec::new();
+            return awaited.into_iter().collect();
         };
         let mut blocks = Vec::new();
         let (done, all) = q.progress();
-        if making.skipped() {
-            blocks.push(Block::Heading(Shown::plain(s.keygen_quiz_skipped)));
+        let share = making.share_quizzed();
+        if making.backed_up() {
+            blocks.push(Block::Heading(if making.skipped() {
+                Shown::plain(s.keygen_quiz_skipped)
+            } else {
+                Shown::made(match share {
+                    Some((_, n)) => Text::fill(s.keygen_all_shares_right, &[&Text::num(n as u64)]),
+                    None => Text::fill(s.keygen_all_words_right, &[&Text::num(all as u64)]),
+                })
+            }));
             return blocks;
         }
+        let (done, all) = (Text::num(done as u64), Text::num(all as u64));
+        blocks.push(Block::Heading(Shown::made(match share {
+            Some((at, n)) => Text::fill(
+                s.keygen_quiz_progress,
+                &[&Text::num(at as u64 + 1), &Text::num(n as u64), &done, &all],
+            ),
+            None => Text::fill(s.keygen_of_right, &[&done, &all]),
+        })));
+        // A share passed whose next one's order has no bytes yet: they are awaited, or where none
+        // came Continue asks for them again.
         if q.state() == QuizState::Passed {
-            blocks.push(Block::Heading(Shown::made(Text::fill(
-                s.keygen_entry_count,
-                &[&Text::num(done as u64), &Text::num(all as u64)],
-            ))));
+            blocks.extend(awaited);
             return blocks;
         }
         blocks.push(Block::Heading(Shown::made(Text::fill(
@@ -298,11 +423,7 @@ impl KeyGen {
         ))));
         let rows = (0..CHOICES)
             .map(|slot| OptionRow {
-                name: Shown::plain(
-                    q.choices()
-                        .get(slot)
-                        .map_or("", |&i| faraday_bip::bip39::Language::English.word(i)),
-                ),
+                name: Shown::plain(q.choice(slot)),
                 line: Shown::plain(""),
                 on: q.picked() == Some(slot),
                 press: FlowPress::Own(Press::Making(Making::Pick(slot as u8))),
@@ -312,19 +433,31 @@ impl KeyGen {
         blocks.push(self.rows(rows));
         if q.state() == QuizState::Wrong {
             blocks.push(Block::Heading(Shown::plain(s.keygen_not_that_one)));
-            blocks.push(Block::Buttons(vec![self.button(
-                view,
-                Shown::plain(s.keygen_ask_it_again),
-                Style::Filled,
-                Press::Making(Making::Retry),
-            )]));
+            blocks.push(Block::Buttons(vec![
+                self.button(
+                    view,
+                    Shown::plain(s.keygen_ask_it_again),
+                    Style::Filled,
+                    Press::Making(Making::Retry),
+                ),
+                self.button(
+                    view,
+                    Shown::plain(s.keygen_show_the_words),
+                    Style::Text,
+                    Press::Review,
+                ),
+            ]));
         }
         if making.skip_asked() {
             blocks.push(Block::Heading(Shown::plain(s.keygen_quiz_skip_warning)));
         }
         blocks.push(Block::Buttons(vec![self.button(
             view,
-            Shown::plain(s.keygen_skip_the_quiz),
+            Shown::plain(if making.skip_asked() && share.is_some() {
+                s.keygen_skip_and_add
+            } else {
+                s.keygen_skip_the_quiz
+            }),
             Style::Text,
             Press::Making(Making::Skip),
         )]));
@@ -361,6 +494,23 @@ impl ShowFlow for KeyGen {
 
     type Press = Press;
 
+    /// Why the session refused the key, on the step that adds it; on Words and in the quiz, that
+    /// the quiz's order had no randomness.
+    fn failure(&self, _view: &View<'_>, show: &Show<'_>) -> Option<Line> {
+        let s = show.strings();
+        let refused = self
+            .failed
+            .as_ref()
+            .filter(|_| self.at == self.adds_at())
+            .map(|why| Line::Filled(why.words(s)));
+        let note = self
+            .making
+            .note()
+            .filter(|_| matches!(self.at, Step::Words | Step::Quiz))
+            .map(|note| Line::Filled(faraday_present::making::note_line(s, note)));
+        refused.or(note)
+    }
+
     fn cancel_question(&self, show: &Show<'_>) -> &'static str {
         show.strings().flow_cancel_key_title
     }
@@ -371,7 +521,11 @@ impl ShowFlow for KeyGen {
             // Continue where the words showed as they came in, else Make the words.
             Step::Enter if self.making.made() => s.keygen_continue,
             Step::Enter => s.keygen_make_the_words,
-            Step::Words => s.keygen_i_wrote_them,
+            Step::Words => match self.making.share_at() {
+                Some((at, of)) if at + 1 < of => s.keygen_next_share,
+                Some(_) => s.keygen_i_wrote_them_all,
+                None => s.keygen_i_wrote_them,
+            },
             Step::Made => s.keygen_done,
             Step::Quiz => s.keygen_continue,
             _ => s.keygen_continue,
@@ -385,6 +539,7 @@ impl ShowFlow for KeyGen {
             Step::Length => w.keygen_length,
             Step::Source => w.keygen_randomness,
             Step::Enter => w.keygen_entries,
+            Step::Check => w.keygen_check,
             Step::Key => w.keygen_key,
             Step::Words => w.keygen_words,
             Step::Quiz => w.keygen_quiz,
@@ -396,12 +551,29 @@ impl ShowFlow for KeyGen {
         let s = show.strings();
         ChoiceLine::plain(match a {
             Answer::Start(i) => Line::Fixed(match Start::at(*i) {
+                Some(Start::Make(faraday_forms::Form::Slip39)) => s.keygen_make_slip_39_shares,
                 Some(Start::Make(f) | Start::Type(f)) => f.name(),
                 Some(Start::Scan) => s.keygen_scan_a_seedqr,
                 None => s.keygen_not_chosen,
             }),
             Answer::Length(n) => {
                 Line::Filled(Text::fill(s.keygen_words_n, &[&Text::num(u64::from(*n))]))
+            }
+            Answer::Split(needed, dealt, words) => Line::Filled(Text::fill(
+                s.keygen_slip_39_of_shares,
+                &[
+                    &Text::num(u64::from(*needed)),
+                    &Text::num(u64::from(*dealt)),
+                    &Text::num(u64::from(*words)),
+                ],
+            )),
+            Answer::Cautions(0) => Line::Fixed(s.keygen_no_cautions),
+            Answer::Cautions(1) => Line::Fixed(s.keygen_1_caution),
+            Answer::Cautions(n) => {
+                Line::Filled(Text::fill(s.keygen_cautions, &[&Text::num(u64::from(*n))]))
+            }
+            Answer::Shares(n) => {
+                Line::Filled(Text::fill(s.keygen_shares_n, &[&Text::num(u64::from(*n))]))
             }
             Answer::Source(i) => faraday_key_making::Way::at(*i)
                 .map_or(Line::Fixed(s.keygen_not_chosen), |way| {
@@ -449,9 +621,10 @@ impl ShowFlow for KeyGen {
         let s = show.strings();
         Content(match self.at {
             Step::Start => self.start_card(s),
-            Step::Length => self.length_card(s),
-            Step::Source => self.source_card(s),
+            Step::Length => self.length_card(view, s),
+            Step::Source => self.source_card(view, s),
             Step::Enter => self.enter_card(view, s),
+            Step::Check => self.check_card(view, s),
             Step::Key => self.key_card(view, s),
             Step::Words => self.words_card(view, s),
             Step::Quiz => self.quiz_card(view, s),

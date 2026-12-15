@@ -14,7 +14,7 @@ use faraday_secure_boot::SecureBoot;
 use faraday_text::secret::SecretText;
 use faraday_vanity::Vanity;
 
-use crate::state::built;
+use crate::state::{Reopens, built};
 use crate::{Ask, Asker, Keys, Msg, Out, Page, State};
 
 /// Why a message is refused before `update` sees it: the child's own refusal.
@@ -72,15 +72,17 @@ impl Feature for Keys {
             {
                 Self::update(state, Msg::SheetDiscard, cx)
             }
-            // The slot's New key asked first: Discard drops the entries and opens New key for
-            // the slot; Keep leaves New key as it was.
-            Msg::KeyGen(FlowMsg::CancelSure) if built::KEYGEN && state.slot_waits => {
-                state.slot_waits = false;
-                route::<KeyGen>(&mut state.keygen, FlowMsg::CancelSure, cx)
-                    .lift(Msg::KeyGen, keygen_reopen_out)
+            // New key asked first: Discard drops the entries and opens New key as it was asked
+            // for; Keep leaves New key as it was.
+            Msg::KeyGen(FlowMsg::CancelSure) if built::KEYGEN && state.reopens.is_some() => {
+                let out = match state.reopens.take() {
+                    Some(Reopens::Shares) => keygen_shares_out,
+                    Some(Reopens::Codex32Slot) | None => keygen_reopen_out,
+                };
+                route::<KeyGen>(&mut state.keygen, FlowMsg::CancelSure, cx).lift(Msg::KeyGen, out)
             }
             Msg::KeyGen(m @ FlowMsg::CancelNot) => {
-                state.slot_waits = false;
+                state.reopens = None;
                 when(built::KEYGEN, || {
                     route::<KeyGen>(&mut state.keygen, m, cx).lift(Msg::KeyGen, keygen_out)
                 })
@@ -142,7 +144,7 @@ impl Feature for Keys {
                         faraday_kernel::CancelOffer::Ask(_)
                     ) =>
             {
-                state.slot_waits = true;
+                state.reopens = Some(Reopens::Codex32Slot);
                 route::<KeyGen>(&mut state.keygen, FlowMsg::Cancel, cx)
                     .lift(Msg::KeyGen, keygen_out)
                     .out(Out::Open(Page::KeyGen))
@@ -168,6 +170,33 @@ impl Feature for Keys {
                 .lift(Msg::CodexShares, codex_shares_out)
                 .and(slot)
                 .out(Out::Open(Page::KeyGen))
+            }),
+            // The same ask, for the tile that makes SLIP-39 shares.
+            Msg::NewShares
+                if built::KEYGEN
+                    && matches!(
+                        faraday_kernel::StepFlow::cancel(state.keygen.inner()),
+                        faraday_kernel::CancelOffer::Ask(_)
+                    ) =>
+            {
+                state.reopens = Some(Reopens::Shares);
+                route::<KeyGen>(&mut state.keygen, FlowMsg::Cancel, cx)
+                    .lift(Msg::KeyGen, keygen_out)
+                    .out(Out::Open(Page::KeyGen))
+            }
+            Msg::NewShares => when(built::KEYGEN, || {
+                // A codex32 worksheet with shares on it stands on New key's page until the person
+                // is done with it or cancels it: the page opens there, and nothing of it is lost.
+                if built::CODEX_SHARES && state.codex_shares.open() {
+                    if faraday_kernel::AtLock::holds(&state.codex_shares).typed {
+                        return Effects::none().out(Out::Open(Page::KeyGen));
+                    }
+                    state.codex_shares.discard();
+                }
+                let own = FlowMsg::Own(faraday_keygen::Own::Shares);
+                route::<KeyGen>(&mut state.keygen, own, cx)
+                    .lift(Msg::KeyGen, keygen_out)
+                    .out(Out::Open(Page::KeyGen))
             }),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::Key(page, key) => typed(state, page, key, cx),
@@ -366,7 +395,7 @@ impl Feature for Keys {
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         if matches!(notice, Notice::Left) {
             state.asked.left();
-            state.slot_waits = false;
+            state.reopens = None;
         }
         tell(state, notice, cx, true)
     }
@@ -452,6 +481,7 @@ impl Feature for Keys {
             | Msg::OpenOn(..)
             | Msg::OpenCodex32
             | Msg::Codex32ForWallet
+            | Msg::NewShares
             | Msg::Codex32ByHand
             | Msg::SlotHeld(_)
             | Msg::Dropped
@@ -642,6 +672,14 @@ fn keygen_slot_out(out: faraday_keygen::Out) -> Route<Msg, Out> {
 fn keygen_reopen_out(out: faraday_keygen::Out) -> Route<Msg, Out> {
     match out {
         faraday_keygen::Out::Leave(_) => Route::To(Msg::Codex32ForWallet),
+        other => keygen_out(other),
+    }
+}
+
+/// What New key's Discard, asked for by the SLIP-39 shares tile, asks: New key opens on them.
+fn keygen_shares_out(out: faraday_keygen::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_keygen::Out::Leave(_) => Route::To(Msg::NewShares),
         other => keygen_out(other),
     }
 }

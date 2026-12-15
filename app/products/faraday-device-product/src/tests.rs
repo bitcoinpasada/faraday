@@ -144,6 +144,9 @@ mod slides;
 // Marked again so the layer lint reads it as test-only: it finds New key's Continue.
 #[cfg(test)]
 mod new_key_result;
+// Marked for the same reason.
+#[cfg(test)]
+mod new_key_shares;
 mod new_vault;
 mod new_vault_key_file;
 mod no_randomness;

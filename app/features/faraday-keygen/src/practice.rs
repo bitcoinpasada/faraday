@@ -14,7 +14,8 @@ impl KeyGen {
     /// The sample Lock in adds in Practice: the first of the word count made that is not loaded.
     /// A lookup against the keys held.
     pub(crate) fn handout(&self, view: &View<'_>) -> Option<Handout> {
-        if !view.mode.practice {
+        // No sample stands in for a dealt set of shares (MODES §7).
+        if !view.mode.practice || self.making.shares() {
             return None;
         }
         let n = self.making.words();

@@ -77,6 +77,8 @@ pub enum Msg {
     /// New key pressed, from any page: it opens, or waits under the Pull sheet while a stick is
     /// in.
     NewKey,
+    /// The SLIP-39 shares tile pressed: New key opens on them, with the same wait for a stick.
+    NewShares,
     /// The Pull sheet stood when the last stick went: the press it held carries on.
     Resume,
     /// The Pull sheet was cancelled: the press it held is dropped.

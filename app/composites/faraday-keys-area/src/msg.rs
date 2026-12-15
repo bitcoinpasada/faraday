@@ -30,6 +30,8 @@ pub enum Msg {
     /// Make a new wallet's single key, backed up as codex32 shares, asked for its key: New
     /// key's page opens on the worksheet begun for it, with no "the secret alone" (F240).
     Codex32ForWallet,
+    /// Tools' SLIP-39 shares tile: New key opens on Make SLIP-39 shares.
+    NewShares,
     /// The worksheet begun for Make a new wallet went on with shares made by hand: it closes,
     /// and Add a key opens on its codex32 form for the slot, its key going back as
     /// `Out::SlotTyped`.
