@@ -118,11 +118,6 @@ held = "compiler: the AtLock derive, which makes every state field say what Lock
 commit = "af3aa3474"
 held = "compiler: present has no Compute (04 V2), so a frame draws from the model and encodes nothing"
 
-# The bytes decoded from a QR frame (possibly a SeedQR) were not wiped when dropped.
-[[fix]]
-commit = "41f645d48"
-held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-codec, copied from main unchanged, and no release passes with that code changed since its last cross-check"
-
 # lock: signed files of a key held for its backup
 [[fix]]
 commit = "21755fca8"
@@ -767,3 +762,13 @@ held = "gone: the pane container places the wallet card and a pane side by side 
 [[fix]]
 commit = "a141eebb6"
 held = "gone: next's Spend keeps no place of a wallet: it reads its wallet from the PSBT again on each shared notice (`held.wallet_for`, app/features/faraday-spend/src/held.rs), so with its own wallet gone it stays open on the PSBT and Check lists none, never another wallet's (`checks_addresses_follow_the_spends_wallet`)"
+
+# Step 4 of New key: the "Never type a seed" line ran into what followed it.
+[[fix]]
+commit = "24a4901f7"
+held = "gone: no page gives the line's room: the passphrase field's molecule and the word grid draw it and return its height with their own (kit/faraday-molecules pass.rs `draw`, words.rs), and under a plain field it is a block of the card's content, which places the next block under the height drawn"
+
+# The caution "Never type a seed that holds real bitcoin here." was drawn across the field.
+[[fix]]
+commit = "25d6eda26"
+held = "gone: no page gives the line a place: the passphrase field's molecule and the word grid draw it under their own height (kit/faraday-molecules pass.rs `draw`, words.rs), and under a plain field it is a block of the card's content (faraday-present `never_real_seed`)"

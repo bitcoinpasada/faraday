@@ -219,6 +219,12 @@ pub fn pass_model_keyed<'s, A: Pressed>(
         off_line: v
             .stick_in()
             .then(|| Shown::plain(faraday_strings::EN.vault_pass_stick_in)),
+        keys_line: v
+            .keys_read_as_us()
+            .then(|| Shown::plain(faraday_strings::EN.keys_read_as_us)),
+        caution: v
+            .online()
+            .then(|| Shown::plain(faraday_strings::EN.never_real_seed)),
         eye_tip: Shown::plain(tip),
         press: offer(PassPress::Box(which)),
         eye: offer(PassPress::Eye),
@@ -230,6 +236,18 @@ pub fn pass_model_keyed<'s, A: Pressed>(
             anchor: e.anchor,
         },
     }
+}
+
+/// The caution against a real seed under a field a key's words, shares or entropy are typed in
+/// that is neither the passphrase field nor the word grid, which carry it themselves: where the
+/// product is `online` (`main`'s `never_below`), in the warning tone. None on the device.
+pub fn never_real_seed<'s, A>(online: bool) -> Option<faraday_organisms::content::Block<'s, A>> {
+    online.then(|| {
+        faraday_organisms::content::Block::Caution(faraday_organisms::CautionModel {
+            text: Shown::plain(faraday_strings::EN.never_real_seed),
+            size: faraday_organisms::CautionSize::Body,
+        })
+    })
 }
 
 /// A secret typed in a form's field, as the kit's field: the text only while the eye is open,

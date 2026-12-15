@@ -30,6 +30,7 @@ fn route_of(state: &State) -> (KeyKind, Option<u64>, bool) {
             pick: Press::Pick,
             place: Press::At,
             field: Offered::Yes(Press::Field),
+            online: false,
             focused: true,
         },
     );

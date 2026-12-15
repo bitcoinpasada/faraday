@@ -180,6 +180,9 @@ pub struct PadAt<'v, A> {
     /// The randomness check stands on the pad (New key's Entries card): the cautions as the entries
     /// come in and, for words, the counts once the last is in.
     pub check: bool,
+    /// The product is online: the caution against a real seed stands under the typed box and the
+    /// hexadecimal pad. Set by `on` from the view, so no host can leave it out.
+    pub online: bool,
 }
 
 impl<'v, A> PadAt<'v, A> {
@@ -192,6 +195,7 @@ impl<'v, A> PadAt<'v, A> {
             hidden: view.facts.hiding,
             free: view.facts.no_stick(),
             check: false,
+            online: view.mode.online,
         }
     }
 
@@ -532,6 +536,7 @@ pub fn pad_with<'s, A: 'static>(
             error: None,
             offered: offered(Press::Typing(true)),
         }));
+        blocks.extend(crate::help::never_real_seed(at.online));
     } else {
         match way {
             Way::DiceFlips => blocks.push(keys(
@@ -562,6 +567,7 @@ pub fn pad_with<'s, A: 'static>(
                         .map(|d| (*d, Press::Hex(d.chars().next().unwrap_or('0'))))
                         .collect(),
                 ));
+                blocks.extend(crate::help::never_real_seed(at.online));
             }
             Way::Cards => {
                 const RANKS: [&str; 13] = [

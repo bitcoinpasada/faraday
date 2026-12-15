@@ -128,6 +128,8 @@ mod kept_until_lock;
 mod key_flow_picks;
 #[cfg(test)]
 mod key_mix;
+#[cfg(test)]
+mod keys_as_us;
 mod krux_reads;
 mod lightning_out;
 mod lightning_pick;

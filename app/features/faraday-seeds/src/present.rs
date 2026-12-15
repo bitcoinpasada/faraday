@@ -229,6 +229,7 @@ fn sweep<'s>(
                     view,
                 ),
             }));
+            blocks.extend(faraday_present::never_real_seed(view.mode.online));
             foot.push(on(
                 EN.sweep_use,
                 if s.typed_count() > 0 {

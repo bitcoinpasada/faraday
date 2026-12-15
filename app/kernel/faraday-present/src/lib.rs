@@ -90,7 +90,7 @@ where
 }
 pub use help::{
     Ways, busy, button, compact_window, foot, line, memory_short, mib, offer, own_offer,
-    pass_field_model, pass_model, pass_model_keyed, plain_hold, refused, small_panel,
+    never_real_seed, pass_field_model, pass_model, pass_model_keyed, plain_hold, refused, small_panel,
     text_field_model, text_size, ways_model, window_by,
 };
 pub use ots_words::ots_error_words;
