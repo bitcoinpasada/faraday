@@ -59,6 +59,21 @@ impl Feature for VaultUnlock {
                 state.drop_all();
                 Effects::none()
             }
+            Msg::Older(older) => {
+                // The key is the vault area's now: the passphrase and the file read go, and the
+                // page keeps the pick to ask about it.
+                AtLock::at_lock(&mut state.pass);
+                state.end_press();
+                state.made_parts.0 = None;
+                state.key_file = None;
+                state.problem = None;
+                state.older = Some(older);
+                Effects::none()
+            }
+            Msg::OlderEnded => {
+                state.drop_all();
+                Effects::none()
+            }
         }
     }
 
@@ -68,6 +83,10 @@ impl Feature for VaultUnlock {
             // Hide that follows takes it off the screen (A13); a press under way ends where it stands, its copy dropped, and a job in
             // flight is answered and dropped as stale (`opened`).
             Notice::Left => {
+                // Leaving the question unanswered keeps the copy locked.
+                if state.older.is_some() {
+                    return older_keep(state);
+                }
                 let told = ended(state);
                 if state.busy() {
                     state.end_press();
@@ -132,6 +151,15 @@ fn stick_arrived(state: &mut State, cx: &Ctx<'_>) -> bool {
 
 /// The page is left or Back is pressed: a try of the import still out is told it ended, before
 /// `abandon` clears the flag that says it was the import's.
+/// **Keep locked**: the copy closes unread, and the page lets the pick go.
+fn older_keep(state: &mut State) -> Effects<Msg, Out> {
+    if state.older.is_none() {
+        return Effects::none();
+    }
+    state.drop_all();
+    Effects::none().out(Out::Older(false))
+}
+
 fn abandon(state: &mut State) -> Effects<Msg, Out> {
     let told = ended(state);
     state.abandon();
@@ -150,10 +178,21 @@ fn ended(state: &State) -> Effects<Msg, Out> {
 fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     // Nothing is pressed while a press is under way, but leaving.
     match press {
+        // Back with the question up is Keep locked, and leaves.
+        Press::Back if state.older.is_some() => return older_keep(state).out(Out::Left),
         Press::Back => {
             let told = abandon(state);
             return told.out(Out::Left);
         }
+        Press::OlderKeep => return older_keep(state),
+        Press::OlderOpen => {
+            if state.older.take().is_none() {
+                return Effects::none();
+            }
+            return Effects::none().out(Out::Older(true));
+        }
+        // Nothing else is pressed under the question.
+        _ if state.older.is_some() => return Effects::none(),
         _ if state.busy() => return Effects::none(),
         _ => {}
     }
@@ -188,13 +227,21 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
             }
         }
         Press::Unlock => return go(state),
-        Press::Back => {}
+        Press::Back | Press::OlderOpen | Press::OlderKeep => {}
     }
     Effects::none()
 }
 
 /// A key typed: the passphrase's box takes it by its own rule; Enter starts the unlock.
 fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    // Under **Open this copy?** Escape is Keep locked; no key opens the copy.
+    if state.older.is_some() {
+        return if key == Key::Escape {
+            older_keep(state)
+        } else {
+            Effects::none()
+        };
+    }
     if state.busy() || state.pick.is_none() {
         return Effects::none();
     }

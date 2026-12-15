@@ -37,6 +37,9 @@ impl SheetModel<'_> {
             SheetModel::Gpg(dialog) => ui.within(Press::Gpg, |ui| {
                 faraday_organisms::sheet::dialog(dialog, ui, (0.0, w, h));
             }),
+            SheetModel::Unlock(dialog) => ui.within(Press::Unlock, |ui| {
+                faraday_organisms::sheet::dialog(dialog, ui, (0.0, w, h));
+            }),
         }
     }
 }

@@ -167,6 +167,7 @@ mod stick_return;
 mod sweep_left;
 mod take_away;
 mod vault_file_offers;
+mod vault_older;
 mod vault_rekey;
 mod vault_seedqr;
 mod vaults_marks;

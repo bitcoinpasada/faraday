@@ -20,7 +20,7 @@ pub enum Msg {
     Sealed(Box<Done>),
     /// The Outbox took the file, or refused it.
     #[withheld]
-    Put(Result<faraday_kernel::FileId, Refusal>),
+    Put(Result<faraday_kernel::session::Placed, Refusal>),
 }
 
 /// A seal's answer: the file (encrypted, so public) or why there is none, with the vault and the

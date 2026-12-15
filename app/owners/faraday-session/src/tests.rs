@@ -1686,6 +1686,92 @@ fn a_file_put_beside_keeps_the_one_waiting_and_says_its_name() {
     assert!(state.outbox().iter().all(|f| f.id != one.file));
 }
 
+/// Invariant: A file put over its earlier copy replaces only a file of its name whose SHA-256 is one of the copies named, in the same change, and says the file gone; a file of its name that is not one goes beside under the first name free in the Outbox and the Inbox; a refused put leaves the earlier copy as it was.
+/// Regression: A seal replaced a KeePass export or another file of the same name in the Outbox, or went beside its own earlier copy so the old passphrase still opened a file left in Files, or a copy went over the original (main ca8d2fddb, e06019dd8).
+/// Owner: app
+#[test]
+fn a_file_put_over_replaces_its_own_earlier_copy_and_nothing_else() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let sha = |text: &str| faraday_crypto::sha256(picture(text).expose());
+    let mut next = 0;
+    let mut over = |state: &mut State,
+                    name: &str,
+                    bytes: faraday_port::bytes::Bytes,
+                    copies: Vec<[u8; 32]>| {
+        next += 1;
+        let fx = give(
+            state,
+            &cx,
+            next,
+            Change::PutOutboxOver(session::PutOutboxOver {
+                name: Text::of(name),
+                bytes,
+                admit: Admit::Public(PublicFile::Picture),
+                copies,
+            }),
+        );
+        let gone: Vec<_> = fx
+            .outs
+            .iter()
+            .filter_map(|o| match o {
+                Top::Shared(Changed::Session(session::Changed::FileGone(f))) => Some(*f),
+                _ => None,
+            })
+            .collect();
+        (only_done(fx), gone)
+    };
+    let placed = |done: session::Done| match done {
+        session::Done::PutOutboxOver(Ok(placed)) => placed,
+        _ => panic!("the file was refused"),
+    };
+    let (one, _) = over(&mut state, "a.txt", picture("one"), Vec::new());
+    let one = placed(one);
+    assert_eq!(one.name.as_str(), "a.txt");
+
+    // Its own earlier copy is replaced, in either case of its name.
+    let (two, gone) = over(&mut state, "A.TXT", picture("two"), vec![sha("one")]);
+    let two = placed(two);
+    assert_eq!(gone, vec![one.file]);
+    assert_eq!(state.outbox().len(), 1);
+    assert_eq!(two.name.as_str(), "A.TXT");
+
+    // A file of its name that is not a copy named stays, and the put goes beside it.
+    let (three, gone) = over(&mut state, "a.txt", picture("three"), vec![sha("one")]);
+    let three = placed(three);
+    assert!(gone.is_empty());
+    assert_eq!(three.name.as_str(), "a-2.txt");
+    assert_eq!(state.outbox().len(), 2);
+
+    // A name the Inbox holds is taken too.
+    let _ = give(
+        &mut state,
+        &cx,
+        60,
+        Change::PutInbox(session::PutInbox {
+            name: Text::of("b.txt"),
+            bytes: picture("inbox"),
+        }),
+    );
+    let (four, _) = over(&mut state, "b.txt", picture("four"), vec![sha("inbox")]);
+    assert_eq!(placed(four).name.as_str(), "b-2.txt");
+
+    // A refused put takes nothing out.
+    let (refused, gone) = over(
+        &mut state,
+        "a-2.txt",
+        faraday_port::bytes::Bytes::new(PHRASE.as_bytes().to_vec()),
+        vec![sha("three")],
+    );
+    assert!(matches!(
+        refused,
+        session::Done::PutOutboxOver(Err(Refusal::SecretNotHeld))
+    ));
+    assert!(gone.is_empty());
+    assert!(state.outbox().iter().any(|f| f.id == three.file));
+}
+
 /// Invariant: A file put beside is refused when its bytes read as a secret and the person did not hold to save it as it is, as the replacing put refuses it; nothing is listed.
 /// Regression: The beside put taking a seed phrase into the Outbox without the person's hold.
 /// Owner: app

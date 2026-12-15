@@ -79,14 +79,15 @@ pub fn drive(
         Msg::Drawn(answer) => run::drawn(state, store, answer, cx),
         Msg::Sealed(done) => run::sealed(state, store, *done, cx),
         Msg::Put(result) => {
-            let file = result.as_ref().ok().copied();
+            let placed = result.ok();
+            let file = placed.as_ref().map(|p| p.file);
             let sealing = state
                 .run
                 .as_ref()
                 .and_then(|r| r.running.as_ref())
                 .map(|t| t.id);
             state.written = sealing.zip(file);
-            run::put(state, store, file.is_some(), cx)
+            run::put(state, store, placed.map(|p| p.name), cx)
         }
     })
 }
@@ -104,10 +105,15 @@ pub(crate) fn effects(next: Next) -> Effects<Msg, Out> {
             |_, answer| Msg::Drawn(answer),
         ),
         Next::Job(work) => Effects::none().job(Job::new(SEAL, *work, seal).heavy().seal()),
-        Next::Put { name, bytes } => Effects::none().change(
-            faraday_kernel::session::PutOutbox {
+        Next::Put {
+            name,
+            bytes,
+            copies,
+        } => Effects::none().change(
+            faraday_kernel::session::PutOutboxOver {
                 name,
                 bytes,
+                copies,
                 admit: faraday_kernel::session::Admit::Public(
                     faraday_kernel::session::PublicFile::Sealed,
                 ),

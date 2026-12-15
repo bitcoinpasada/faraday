@@ -1451,6 +1451,24 @@ pub struct PutOutboxBeside {
     pub admit: Admit,
 }
 
+/// A file put in the Outbox over its own earlier copy and over nothing else (`main`'s seal over
+/// an earlier copy of the same vault, ca8d2fddb): the file of its name (in letters of either case)
+/// is replaced only when its whole SHA-256 is one of `copies`; otherwise the file goes under the
+/// first name free in the Outbox and in the Inbox (`name`, `stem-2.ext`, `stem-3.ext`, letters of
+/// either case alike), or held by one of `copies` there, found and taken in the same change. The
+/// replaced file goes in the same change as the new one comes, so a refused put leaves it as it
+/// was. `admit` is as in [`PutOutbox`].
+pub struct PutOutboxOver {
+    /// The name of the file.
+    pub name: Text,
+    /// The bytes of the file.
+    pub bytes: Bytes,
+    /// What lets it in.
+    pub admit: Admit,
+    /// The SHA-256 of each earlier copy of this file the put may replace.
+    pub copies: Vec<[u8; 32]>,
+}
+
 /// A pair of files that share a stem (a code's picture and its `.kef` file, a PSBT and its signed
 /// copy) put in the Outbox beside any other and never over it, under one suffix: the first of
 /// none, `-2`, `-3`, ... at which each name is free in the Outbox and in Files, or held by a file of
@@ -1794,6 +1812,8 @@ pub enum Change {
     PutOutbox(PutOutbox),
     /// Puts a file in the Outbox beside another.
     PutOutboxBeside(PutOutboxBeside),
+    /// Puts a file in the Outbox over its own earlier copy only.
+    PutOutboxOver(PutOutboxOver),
     /// Puts a pair of files in the Outbox beside another.
     PutOutboxPairBeside(PutOutboxPairBeside),
     /// Puts a file in the Inbox.
@@ -1902,6 +1922,8 @@ pub enum Done {
     PutOutbox(Result<FileId, Refusal>),
     /// The file was placed or refused.
     PutOutboxBeside(Result<Placed, Refusal>),
+    /// The file was placed, over its earlier copy or beside, or refused.
+    PutOutboxOver(Result<Placed, Refusal>),
     /// The pair was placed or refused.
     PutOutboxPairBeside(Result<PlacedPair, Refusal>),
     /// The file arrived or was refused.
@@ -1977,6 +1999,7 @@ change!(Session, Seed => (), ());
 change!(Session, AddOwn => (), ());
 change!(Session, PutOutbox => Result<FileId, Refusal>, Err(Refusal::Unfinished));
 change!(Session, PutOutboxBeside => Result<Placed, Refusal>, Err(Refusal::Unfinished));
+change!(Session, PutOutboxOver => Result<Placed, Refusal>, Err(Refusal::Unfinished));
 change!(Session, PutOutboxPairBeside => Result<PlacedPair, Refusal>, Err(Refusal::Unfinished));
 change!(Session, PutInbox => Result<Arrived, Refusal>, Err(Refusal::Unfinished));
 change!(Session, TakeFile => Result<Bytes, Refusal>, Err(Refusal::Unfinished));

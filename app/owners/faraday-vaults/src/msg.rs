@@ -13,6 +13,8 @@ pub enum Msg {
     List(faraday_vault_list::Msg),
     /// A message for the unlock page.
     Unlock(faraday_vault_unlock::Msg),
+    /// **Open this copy?** answered: `true` for Open, `false` for Keep locked.
+    OlderAnswered(bool),
     /// A message for the vault's contents.
     Contents(faraday_vault_contents::Msg),
     /// A message for the seal.

@@ -548,16 +548,15 @@ new master seed and IV at every save.
   another KeePass app reads.
 - **A seal goes beside a file, never over one that is not its own.** The
   file a seal makes takes the vault's file name. A file of that name
-  waiting in the Outbox is replaced only when it is an earlier copy of the
-  same vault, told by its SHA-256 being among the copies the session
-  remembers of that vault (§11); any other file of that name, such as a
-  KeePass export, stays, and the seal is put beside it as `name-2.kdbx`
-  (the first name free, or the earlier copy of this vault that holds it).
-  A file the app cannot tell is a copy of this vault is treated as not
-  one, and a vault opened from a copy older than one seen (§11), or sealed
-  as often as one with other changes, replaces only the file it was opened
-  from: the other copy stays, and the seal goes beside it. A name beside
-  also stays clear of the files in Files.
+  waiting in the Outbox is replaced only when it is the copy the vault
+  was opened from, told by its SHA-256, and only once the seal's file has
+  read back whole, in the same change that puts the new file; any other
+  file of that name, such as a KeePass export or another copy of this
+  vault, stays, and the seal is put beside it as `name-2.kdbx` (the first
+  name free, or the copy opened from that holds it). A name beside also
+  stays clear of the files in Files (the Inbox): a vault opened from a
+  stick's copy is sealed beside it, and the write-back (§6) replaces it
+  on the stick.
 - **The seal count is one higher** (§7, `faraday.seals`), with the time
   by this computer's clock when it is known, written by the vault crate
   alone. The app keeps the highest count it has seen of each vault

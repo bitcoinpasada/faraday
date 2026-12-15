@@ -79,6 +79,9 @@ pub(crate) fn written_as(vault_file: &str, outcome: &str) -> bool {
 pub struct Open {
     pub(crate) store: OpenVaults,
     pub(crate) each: Vec<OpenVault>,
+    /// An older copy opened and held unread at **Open this copy?** (VAULT §11): in the store, not
+    /// among `each`, until the person answers. A lock closes it with the store.
+    pub(crate) held: Option<HeldCopy>,
     /// How many of the seal's outcomes the summaries have been told: each is read once.
     pub(crate) seals_read: usize,
     /// What the vaults were when [`Open::blocks`] and [`Open::answers`] were read: each vault, the
@@ -715,6 +718,7 @@ impl AtLock for Open {
     fn at_lock(&mut self) {
         self.store.clear();
         self.each.clear();
+        self.held = None;
         self.seals_read = 0;
         self.read.clear();
         self.blocks.clear();
@@ -796,6 +800,15 @@ pub struct State {
     /// opens for the one unlock with the new passphrase (F301).
     #[lock(public)]
     pub(crate) rekeying: Option<VaultId>,
+}
+
+/// A copy held at **Open this copy?**: the vault as it joins the open ones on **Open**, what was
+/// remembered of it before the unlock (put back on **Keep locked**), and the key file it opened
+/// with, which leaves Files only once it is open.
+pub(crate) struct HeldCopy {
+    pub(crate) vault: OpenVault,
+    pub(crate) prior: Option<crate::Summary>,
+    pub(crate) key_file: Option<faraday_kernel::FileId>,
 }
 
 impl State {

@@ -117,6 +117,66 @@ fn a_new_passphrase_seals_the_vault_and_the_old_one_no_longer_opens_it() {
     assert_eq!(run.page(), unlock_page(), "the old passphrase is refused");
 }
 
+/// Back from Unlock, which lands on the vault list (not on the vault sealed), and the vault files
+/// the list offers to open, as drawn.
+fn listed_vaults(run: &mut Run) -> Vec<Press> {
+    let back = |p: &Press| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Back
+            ))
+        )
+    };
+    run.touch_where(back);
+    run.rest();
+    assert_eq!(run.page(), {
+        let a = faraday_vaults::ANCHORS[0];
+        (a.scope, a.n)
+    });
+    run.runtime
+        .hits()
+        .iter()
+        .filter(|h| {
+            matches!(
+                h.press,
+                Press::Vaults(faraday_vaults::Press::List(
+                    faraday_vault_list::Press::Open(_)
+                ))
+            )
+        })
+        .map(|h| h.press.clone())
+        .collect()
+}
+
+/// Invariant: after Change passphrase, Back from its Unlock lands on the vault list, which offers one copy of the vault, the one the seal wrote over the file it was opened from; that copy opens with the new passphrase and not the old one.
+/// Regression: the seal put its file beside the copy it was opened from as `test-2.kdbx`, so the copy under the old passphrase stayed in Files and still opened with it; Back from that Unlock showed the closed vault's page (main ca8d2fddb).
+/// Owner: app
+#[test]
+fn after_a_new_passphrase_one_copy_is_left_and_only_the_new_passphrase_opens_it() {
+    let mut run = opened(Some([7; 32]));
+    changed(&mut run, false);
+    let copies = listed_vaults(&mut run);
+    assert_eq!(copies.len(), 1, "the earlier copy was replaced");
+    run.touch(&copies[0]);
+    assert_eq!(run.page(), unlock_page());
+    run.typed("test vault");
+    run.touch_where(unlock());
+    run.rest();
+    assert_eq!(run.page(), unlock_page(), "the old passphrase is refused");
+    // The refused passphrase stays in its box to be mended: it is taken off first.
+    for _ in "test vault".chars() {
+        run.input(Input::Key(Key::Backspace));
+    }
+    run.typed("a new passphrase");
+    run.touch_where(unlock());
+    run.rest();
+    if run.draws_where(contents(|c| matches!(c, Contents::LoadNotNow))) {
+        run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
+    }
+    assert_eq!(run.page(), contents_page(), "the new passphrase opens it");
+}
+
 /// Invariant: after Change passphrase, Enter as well as Save, the new passphrase typed once at Unlock opens the vault again.
 /// Regression: the vault sealed for a new passphrase was written under the old one, or Unlock lacked the key file it was sealed with, so the new passphrase did not open it.
 /// Owner: app
