@@ -213,6 +213,9 @@ pub enum Out {
     /// Write with the settings file's row ticked: the parent answers with the settings file's
     /// text (`Msg::Settings`).
     Settings,
+    /// The settings file was written over the boot stick's: the boot stick holds the settings as
+    /// they are, so the settings owner's row for the file goes (`main`'s `settings_on_stick_known`).
+    SettingsWritten,
     /// Delete files: the Delete sheet opens on this stick with these files ticked (none from
     /// the card's Delete files, the one file from its menu's Delete from the stick).
     DeleteFiles(StickId, Vec<Text>),

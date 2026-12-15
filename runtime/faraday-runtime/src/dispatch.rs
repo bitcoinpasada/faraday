@@ -507,6 +507,11 @@ impl<R: Root> Runtime<R> {
                     self.queue.push(Item::Msg(addr));
                 }
             }
+            Top::SettingsWritten => {
+                if let Some(addr) = self.root.settings_written() {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
             Top::VaultFile(file, name, ask) => {
                 for addr in self.root.vault_file(file, name, ask) {
                     self.queue.push(Item::Msg(addr));

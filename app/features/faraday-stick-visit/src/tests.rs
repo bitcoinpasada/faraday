@@ -18,6 +18,8 @@ use crate::wait::WriteWait;
 use crate::{Msg, Origin, Out, Press, Sent, State, StickVisit, Wrote};
 
 #[cfg(test)]
+mod vault_lines;
+#[cfg(test)]
 mod import_and_sign;
 #[cfg(test)]
 mod load_after_selftest;
@@ -215,7 +217,7 @@ fn a_visit_from_any_page_but_add_a_key_goes_only_with_nothing_held() {
 }
 
 /// Invariant: A stick arriving while the camera is on is not taken: the visit shows and Lock is offered only once the camera is off.
-/// Regression: A stick shown by the kernel during a scan put the Lock sheet over the scan without turning the camera off.
+/// Regression: A stick shown by the kernel during a scan put the Lock sheet over the scan without turning the camera off (main 61abed3b8).
 /// Owner: app
 #[test]
 fn a_stick_arriving_while_the_camera_is_on_is_held_back() {
@@ -537,6 +539,7 @@ fn overwrite_is_only_with_the_hash_of_the_file_on_the_stick() {
         id: sent_id,
         inbox: false,
         beside: Text::new(),
+        other: None,
     };
     let known = Some(sha(b"on stick"));
     for (press, on_stick, expect) in [
@@ -628,6 +631,7 @@ fn a_waiting_write_writes_only_the_file_it_hashed() {
         id: faraday_kernel::FileId::minted(1),
         inbox: false,
         beside: Text::new(),
+        other: None,
     });
     StickVisit::carry(&mut earlier, &mut carried);
     let view = TestView::device()
@@ -677,7 +681,7 @@ fn a_waiting_write_goes_only_to_the_stick_it_named() {
 }
 
 /// Invariant: A kept write's names and hashes are read back only whole: a control character, a short hash, a line with no name or a missing hash gives up the whole write, and a good one reads back as written.
-/// Regression: A newline in a file name made a second line in the kept list.
+/// Regression: A newline in a file name made a second line in the kept list (main 948e491e8).
 /// Owner: app
 #[test]
 fn a_kept_write_that_does_not_read_back_whole_is_given_up() {
@@ -1139,6 +1143,7 @@ fn a_vault_sent_again_replaces_only_from_the_outbox() {
         id: faraday_kernel::FileId::minted(1),
         inbox: false,
         beside: Text::new(),
+        other: None,
     };
     let sticks = vec![stick("a", false, &[("v.kdbx", 9)])];
     let from_outbox = TestView::device()
@@ -1173,6 +1178,7 @@ fn a_vault_sent_again_replaces_only_from_the_outbox() {
             id: sent_id,
             inbox,
             beside: Text::new(),
+            other: None,
         });
         state.sheet = Some(Sheet::NameTaken);
         let mut pressed = run(&mut state, &view, Msg::Press(Press::Overwrite));
@@ -1188,6 +1194,8 @@ fn a_vault_sent_again_replaces_only_from_the_outbox() {
 struct Knows {
     open: faraday_keys::vault::OpenVaults,
     mine: Vec<[u8; 32]>,
+    /// The hashes of files of another vault this session has seen, named "Other".
+    elsewhere: Vec<[u8; 32]>,
 }
 
 impl Knows {
@@ -1195,6 +1203,7 @@ impl Knows {
         Knows {
             open: Default::default(),
             mine: files.iter().map(|f| faraday_crypto::sha256(f)).collect(),
+            elsewhere: Vec::new(),
         }
     }
 }
@@ -1222,6 +1231,18 @@ impl faraday_kernel::vaults::Read for Knows {
         }
         out.sort_unstable();
         out
+    }
+    fn copy_lists(&self) -> Vec<Vec<[u8; 32]>> {
+        vec![self.mine.clone()]
+    }
+    fn vault_of_copy(&self, sha: &[u8; 32]) -> Option<([u8; 32], Text)> {
+        if self.mine.contains(sha) {
+            Some(([1; 32], Text::of("Mine")))
+        } else if self.elsewhere.contains(sha) {
+            Some(([2; 32], Text::of("Other")))
+        } else {
+            None
+        }
     }
 }
 
@@ -1334,6 +1355,7 @@ fn the_name_taken_resend_is_the_file_that_was_sent() {
         id: in_id,
         inbox: true,
         beside: Text::new(),
+        other: None,
     });
     state.sheet = Some(Sheet::NameTaken);
     let pressed = run(&mut state, &gone, Msg::Press(Press::Beside));
@@ -1432,6 +1454,7 @@ fn a_pulled_stick_gives_up_its_name_taken_questions() {
         id: faraday_kernel::FileId::minted(1),
         inbox: false,
         beside: Text::new(),
+        other: None,
     });
     state.sheet = Some(Sheet::NameTaken);
     let one = TestView::device().with_sticks(vec![stick("a", false, &[])]);

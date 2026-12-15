@@ -146,6 +146,20 @@ pub trait Read {
     fn vault_copies(&self, sha: &[u8; 32]) -> Vec<[u8; 32]> {
         vec![*sha]
     }
+    /// The copies of each vault this session has seen on a stick or made, one list a vault (a
+    /// vault that has seen none is left out), as a stick file's rename sends them: the disk
+    /// process then answers the same vault, not a name taken, when a vault is renamed onto
+    /// another copy of itself (`main`'s `vault_copy_lists`). Empty outside the vault owner.
+    fn copy_lists(&self) -> Vec<Vec<[u8; 32]>> {
+        Vec::new()
+    }
+    /// The vault a file of hash `sha` is a copy of, as this session has seen it: its identifier
+    /// and the name it is shown by (its file's name where it has none), for the name-taken
+    /// sheet to say which other vault a file on a stick is (`main`'s `summary_of_file`). `None`
+    /// outside the vault owner and for a file never seen.
+    fn vault_of_copy(&self, _sha: &[u8; 32]) -> Option<([u8; 32], Text)> {
+        None
+    }
     /// What the vault file `file` of Files is now: open where a vault open now was unlocked from
     /// that very file, with how many of that vault's wallets chosen to load at unlock the session
     /// still lacks, as read when a vault or the session changed (never worked out while

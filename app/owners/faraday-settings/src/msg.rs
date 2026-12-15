@@ -18,6 +18,9 @@ pub enum Msg {
     Press(Press),
     /// The boot stick's settings file, read: its bytes, or `None` when it could not be.
     Read(StickId, Option<Vec<u8>>),
+    /// The stick visit wrote the settings file over the boot stick's: the boot stick holds the
+    /// settings as they are (`main`'s `settings_on_stick_known`).
+    OnStick,
     /// A key typed on Set the time (06 §4.3: the product maps the shell's keys).
     Typed(char),
     /// Backspace on Set the time.

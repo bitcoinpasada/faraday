@@ -333,6 +333,11 @@ impl Root for Starter {
         )))
     }
 
+    /// The visit wrote the settings file over the boot stick's: the settings owner holds it.
+    fn settings_written(&self) -> Option<Addr<Self>> {
+        Some(Addr::Settings(faraday_settings::Msg::OnStick))
+    }
+
     /// A vault file's line in Files: the online app shows Vaults, whose owner then opens the
     /// vault on that file as asked; Add to vault is answered on Files, which stays shown.
     fn vault_file(

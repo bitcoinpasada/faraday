@@ -176,7 +176,7 @@ fn send(state: &mut State, cx: &Ctx<'_>, replace: bool) -> Fx {
     // The settings file, where its row stands and is ticked, and never by a take-away's write:
     // its text is the parent's to give (the settings owner holds it).
     state.settings_write = None;
-    if state.settings && state.scope.is_none() && cx.view.settings.differs_from_stick {
+    if state.scope.is_none() && state.settings_on(&cx.view) {
         state.settings_write = Some(Ask {
             ticket: state.write_ticket,
             stick: id.clone(),
@@ -249,11 +249,23 @@ pub(crate) fn settings_written(
     match how {
         Wrote::As(wrote_as) => {
             crate::receipt::add(state, ask, sha, None, cx);
-            state.settings = false;
+            state.settings = None;
             state.log.push(Logged::Wrote {
                 name: ask.name.clone(),
                 wrote_as,
             });
+            // The boot stick now holds the settings as they are: the owner stops offering the
+            // file's row. A file on any other stick says nothing of the boot stick's.
+            let boot = cx
+                .view
+                .facts
+                .sticks
+                .listed
+                .iter()
+                .any(|s| s.id == ask.stick && s.boot);
+            if boot {
+                return Effects::none().out(Out::SettingsWritten);
+            }
         }
         // The disk process writes the settings over the settings; a name taken is no write.
         Wrote::Taken { .. } => {
@@ -468,6 +480,13 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
             }
         }
         Wrote::Taken { on_stick, sha } => {
+            // What the sheet says of the file is said only where the session has seen both the
+            // bytes sent and the file as copies of two different vaults.
+            let vaults = &cx.view.vaults;
+            let other = match (vaults.vault_of_copy(&flight.sha.0), vaults.vault_of_copy(&sha.0)) {
+                (Some((ours, _)), Some((theirs, name))) if ours != theirs => Some(name),
+                _ => None,
+            };
             state.names.push_back(NameTaken {
                 stick: ask.stick.clone(),
                 name: ask.name.clone(),
@@ -477,6 +496,7 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
                 id: flight.id,
                 inbox: flight.inbox,
                 beside: Text::new(),
+                other,
             });
             refresh(state, cx);
             state.sheet = Some(Sheet::NameTaken);
