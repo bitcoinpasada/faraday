@@ -624,12 +624,13 @@ pub fn line_over<A: Pressed>(
 }
 
 /// The span `x`, `w` of a pane on its way from where it stood to its new place, under the
-/// container's own anchor `n`: the box is keyed and timed as a pair's move is ([`glided`], one
-/// step's time), horizontal only, so a change of height moves nothing.
+/// container's own anchor `n`: the box is keyed as a pair's move is ([`glided`]) and takes the
+/// time Guide's pane slides in over (`SLIDE_MS`), so the menu pane's edge keeps with it;
+/// horizontal only, so a change of height moves nothing.
 fn glided_span<A: Pressed>(ui: &mut Ui<'_, A>, n: u32, (x, w): (f32, f32)) -> (f32, f32) {
     let id = Anchor { scope: "panes", n };
     let to = ui.rect(x, 0.0, w, 1.0);
-    let r = ui.glide_rect(id, to, STEP_MS);
+    let r = ui.glide_rect(id, to, faraday_atoms::motion::SLIDE_MS);
     let f = ui.f;
     (r.x as f32 / f - ui.ox, r.w as f32 / f)
 }
@@ -763,6 +764,42 @@ mod tests {
         }
         let tight = pair_by(1300.0, true).unwrap();
         assert!(tight.card_x + tight.card_w <= 1300.0 - guide_room() + 0.01);
+    }
+
+    /// Invariant: The menu pane's right edge moves left over the time Guide's pane slides in, 600 ms: part way at 300 ms, where a step's 300 ms would be over, and at its place at 600.
+    /// Regression: The edge glided over a step's time while the pane slid in over a page's, so the pane came in over a menu pane that had already moved (or the two never kept together).
+    /// Owner: kit
+    #[test]
+    fn the_menu_panes_edge_keeps_the_time_of_guides_slide() {
+        use faraday_atoms::motion::{MotionStore, SLIDE_MS};
+        use faraday_atoms::ui::testing::frame_in;
+        let room = 1500.0;
+        let (alone, beside) = (
+            fixed(room, false, false).expect("the pair"),
+            fixed(room, false, true).expect("the pair beside Guide"),
+        );
+        assert!(beside.card_w < alone.card_w);
+        let mut store = MotionStore::new();
+        let mut card_w = |guide: bool, now: u64| {
+            let mut c = canvas(96);
+            let mut w = 0.0;
+            frame_in(&mut c, &at_rest(None), (&mut store, now), |ui| {
+                w = glided_card(ui, if guide { beside } else { alone }).card_w;
+            });
+            w
+        };
+        let near = |a: f32, b: f32| (a - b).abs() < 2.0;
+        assert!(near(card_w(false, 1_000), alone.card_w));
+        assert!(near(card_w(true, 2_000), alone.card_w), "at the change");
+        let mid = card_w(true, 2_300);
+        assert!(
+            mid < alone.card_w - 2.0 && mid > beside.card_w + 2.0,
+            "part way at 300 ms: {mid}"
+        );
+        assert!(
+            near(card_w(true, 2_000 + SLIDE_MS), beside.card_w),
+            "at 600 ms"
+        );
     }
 
     /// Invariant: Beside Guide's pane the pair ends where the pane's room begins, and a room that cannot hold both has no guide.

@@ -3207,7 +3207,19 @@ fn a_fade_cut_short_leaves_no_kept_picture() {
     to_step(&mut runtime, 1, 2_000);
     PAGE_LEFT.set(true);
     at(&mut runtime, 2_010);
-    assert_eq!(kept_secret(&runtime), (0, 0), "the page left");
+    // The step's own picture is gone; the page's change holds its one copy, in the wiping buffer
+    // (F350 point 13), which is empty again when that turn is over.
+    assert_eq!(
+        kept_secret(&runtime),
+        (1, 1),
+        "the page left: the page's turn"
+    );
+    assert!(
+        runtime.seen().kept.iter().all(|k| k.id.0 == k.id.1),
+        "no step's picture"
+    );
+    at(&mut runtime, 2_010 + faraday_atoms::motion::PAGE_TURN_MS);
+    assert_eq!(kept_secret(&runtime), (0, 0), "the turn over");
 
     let mut runtime = on_a_step(&[0]);
     to_step(&mut runtime, 1, 2_000);
@@ -3549,16 +3561,45 @@ fn a_second_change_of_mode_fades_from_the_frame_then_on_screen() {
     assert_eq!(pixels(&mut runtime), light, "the light look whole after it");
 }
 
-/// Invariant: No copy is kept of a page that showed a secret: a change of page from it shows the new page at once; a change to a page that shows one turns from the page before, which showed none, and the frames of the turn count as showing one.
-/// Regression: The turn copies the frame of a secret page and keeps it on the heap for the length of the turn.
+/// Invariant: A change of page from a page that showed a secret turns like any other, from the one copy in the wiping buffer, the frames of the turn counting as showing a secret; the copy is empty when the turn ends and when a lock or a hide cuts it short; a change to a page that shows one turns from the page before, which showed none, and the frames of the turn count as showing one.
+/// Regression: A change away from a secret card is shown at once while every other change fades (F318 point 7); or the copy outlives its turn, a lock or a hide.
 /// Owner: runtime
 #[test]
-fn no_copy_of_a_page_that_showed_a_secret_is_kept_for_a_turn() {
+fn a_change_of_page_from_a_secret_page_turns_from_a_copy_that_is_wiped() {
     let mut runtime = on_a_page(1, settings::Motion::On);
+    let old = pixels(&mut runtime);
     TURNED.set(true);
     at(&mut runtime, 2_000);
-    assert_eq!(kept_secret(&runtime), (0, 0), "from a secret page");
-    assert_eq!(runtime.frame.pace(), port::values::Pace::Rest, "at once");
+    assert_eq!(pixels(&mut runtime), old, "the old page at the change");
+    assert_eq!(kept_secret(&runtime), (1, 1), "from a secret page");
+    assert!(runtime.frame.last().is_some_and(|out| out.secret));
+    assert_eq!(runtime.frame.pace(), port::values::Pace::Moving, "a turn");
+    at(&mut runtime, 2_300);
+    let mid = pixels(&mut runtime);
+    assert_ne!(mid, old, "part way");
+    at(&mut runtime, 2_000 + faraday_atoms::motion::PAGE_TURN_MS);
+    assert_eq!(kept_secret(&runtime), (0, 0), "no copy past the turn");
+    assert_eq!(runtime.frame.pace(), port::values::Pace::Rest);
+    assert!(runtime.frame.last().is_some_and(|out| !out.secret));
+
+    for cut in ["lock", "hide"] {
+        let mut runtime = on_a_page(1, settings::Motion::On);
+        TURNED.set(true);
+        at(&mut runtime, 2_000);
+        assert_eq!(kept_secret(&runtime), (1, 1), "{cut}: from a secret page");
+        if cut == "lock" {
+            send(
+                &mut runtime,
+                Addr::App(Msg::Lock(Lock {
+                    seal: false,
+                    idle: true,
+                })),
+            );
+        } else {
+            send(&mut runtime, Addr::App(Msg::Hide));
+        }
+        assert_eq!(kept_secret(&runtime), (0, 0), "{cut} empties the copy");
+    }
 
     let mut runtime = on_a_page(2, settings::Motion::On);
     TURNED.set(true);

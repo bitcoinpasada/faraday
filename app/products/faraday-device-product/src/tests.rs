@@ -126,6 +126,7 @@ mod nav_badges;
 mod nav_flat;
 mod nav_flows;
 mod nested_scroll;
+mod slides;
 // Marked again so the layer lint reads it as test-only: it finds New key's Continue.
 #[cfg(test)]
 mod new_key_result;
@@ -358,8 +359,23 @@ impl Run {
         }
     }
 
+    /// Waits as a person waits for a pane or a sheet that slides in to stand still, where the
+    /// control they mean is not yet on the window (the slide takes 600 ms; F352 point 3).
+    fn after_the_slide(&mut self) {
+        for _ in 0..8 {
+            if !self.runtime.seen().sliding {
+                return;
+            }
+            self.fixtures.advance(100);
+            self.settle();
+        }
+    }
+
     /// Touches the drawn control of the top layer whose press `is`, with no scrolling.
     fn touch_drawn(&mut self, is: &dyn Fn(&Press) -> bool) {
+        if !self.runtime.hits().iter().any(|h| is(&h.press)) {
+            self.after_the_slide();
+        }
         let top = self.runtime.hits().iter().map(|h| h.layer).max();
         let Some(hit) = self
             .runtime
@@ -380,6 +396,9 @@ impl Run {
     /// Touches the control of the top layer that sends `press`, scrolled to as a person scrolls
     /// to it where it is not drawn (the small panel's pages scroll at its true size).
     fn touch(&mut self, press: &Press) {
+        if !self.runtime.hits().iter().any(|h| h.press == *press) {
+            self.after_the_slide();
+        }
         self.scroll_to(press);
         let top = self.runtime.hits().iter().map(|h| h.layer).max();
         let hit = self
@@ -492,6 +511,7 @@ fn the_small_panels_settings_lists_its_cards_and_back_closes_the_open_one() {
     // The Mode row opens the frame's mode sheet, and Back puts it away.
     run.touch(&sheet);
     assert_eq!(run.sheets(), 1, "the mode sheet stands");
+    run.after_the_slide();
     assert!(has(&run, &ask), "the sheet's rows are the modes");
     run.input(Input::Back);
     assert_eq!(run.sheets(), 0);
@@ -868,6 +888,7 @@ fn the_small_panels_menu_ends_with_power_off() {
     let power = Press::App(AppPress::Power);
     assert!(!has(&run, &power));
     run.touch(&Press::App(AppPress::More));
+    run.after_the_slide();
     assert!(has(&run, &power));
     assert!(!has(&run, &settings_row()));
     run.touch(&power);
@@ -960,6 +981,9 @@ impl Run {
 
     /// Touches the control of the top layer whose press `is`, scrolled to as [`Run::touch`] does.
     fn touch_where(&mut self, is: impl Fn(&Press) -> bool) {
+        if !self.runtime.hits().iter().any(|h| is(&h.press)) {
+            self.after_the_slide();
+        }
         self.scroll_where(&is);
         let top = self.runtime.hits().iter().map(|h| h.layer).max();
         let hit = self
@@ -1849,6 +1873,7 @@ fn with_the_vault_loaded_at(size: (u16, u16, u16)) -> Run {
         }
     }
     run.touch_where(contents(|c| matches!(c, Contents::LoadTicked)));
+    run.after_the_slide();
     run
 }
 
@@ -4101,6 +4126,7 @@ fn add_a_key_types_its_words_on_the_drawn_keyboard() {
     }
     run.rest();
     run.touch_where(|p| p.kind() == "faraday-add-key.Add");
+    run.after_the_slide();
     assert!(
         caution_up(&run),
         "the key typed on the drawn keyboard was added"
@@ -5139,6 +5165,7 @@ fn pressing_a_result_opens_what_it_names() {
             1 => assert_eq!(run.page().0, "settings.Settings"),
             _ => {
                 // On this window the guide's place is the pane, so no sheet stands over the page.
+                run.after_the_slide();
                 let pane = run.runtime.hits().iter().any(|h| {
                     matches!(
                         &h.press,
