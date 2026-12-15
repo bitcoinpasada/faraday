@@ -5,7 +5,10 @@
 //! None of these types is `Clone` or `Debug`: a copy of the held bytes would outlive the lock, and
 //! a print would show them.
 
+use faraday_kernel::feature::UnlockAnswer;
 use faraday_kernel::{AtLock, Underway, plain_at_lock};
+use faraday_keys::vault::VaultId;
+use faraday_pass_field as pass;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::StickMake;
 use faraday_text::Text;
@@ -205,6 +208,18 @@ pub struct Live {
     /// The vault being unlocked.
     #[lock(session)]
     pub(crate) unlocking: Option<usize>,
+    /// The vault whose passphrase field is open on the Vaults card (**Open {vault}**).
+    #[lock(session)]
+    pub(crate) opening: Option<usize>,
+    /// That vault's passphrase, as typed. A secret.
+    #[lock(typed)]
+    pub(crate) pass: Option<pass::State>,
+    /// Why the last unlock of a vault left it locked, as the vault owner answered it.
+    #[lock(public)]
+    pub(crate) vault_why: Option<(usize, UnlockAnswer)>,
+    /// The plan's vaults open, each with the vault owner's handle of it: a lock closes them.
+    #[lock(public)]
+    pub(crate) opened: Vec<(usize, VaultId)>,
     /// The vault being made, while its form shows.
     #[lock(session)]
     pub(crate) creating: Option<usize>,
@@ -231,7 +246,8 @@ pub struct Live {
 
 impl Live {
     /// What a card's entry leaves behind: the line over the card, the open question about a
-    /// passphrase, the mismatch, the vault being unlocked and the stick being read.
+    /// passphrase, the mismatch, the vault being unlocked, the stick being read, and the
+    /// passphrase field open with what was typed in it.
     pub(crate) fn enter(&mut self) {
         self.open = None;
         self.problem = None;
@@ -239,6 +255,9 @@ impl Live {
         self.not_it = None;
         self.unlocking = None;
         self.reading = None;
+        self.opening = None;
+        self.pass = None;
+        self.vault_why = None;
     }
 }
 

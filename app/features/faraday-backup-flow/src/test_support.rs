@@ -64,3 +64,14 @@ pub fn kept_secure_boot_done_on(label: &str, files: &[&str]) -> (Text, Bytes) {
     f.step = Step::Done;
     (Text::of(KEPT_NAME), Kept::of(&[&f]).encode())
 }
+
+/// The carry's kept entry, name and body, of one Secure Boot keys flow on screen at its Vaults
+/// card: two places, each keeping Vault 1's stick, Vault 1 an existing vault with no file tried
+/// for it yet, and nothing made.
+#[must_use]
+pub fn kept_secure_boot_at_vaults() -> (Text, Bytes) {
+    let mut f = BackupFlow::new(Kind::SecureBoot);
+    f.plan.vaults[0].existing = true;
+    f.step = Step::Vaults;
+    (Text::of(KEPT_NAME), Kept::of(&[&f]).encode())
+}

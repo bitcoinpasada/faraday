@@ -25,6 +25,7 @@ mod seed_names;
 mod state;
 mod sticks;
 mod update;
+mod vaults_step;
 mod wallet;
 
 #[cfg(test)]
