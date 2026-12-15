@@ -97,6 +97,17 @@ pub(crate) fn logged(show: &Show<'_>, m: Medium, line: &Logged) -> (Text, bool) 
     let s = show.strings();
     match line {
         Logged::NotCopied(name) => (Text::fill(s.storage_event_seed_not_copied, &[name]), true),
+        Logged::NoCode(name) => (Text::fill(s.qr_read_copied_no_qr, &[name]), true),
+        Logged::SeedQr(name, got) => (
+            Text::fill(
+                s.qr_read_a_seedqr_copied,
+                &[name.as_str(), got.as_str(), Words::of(s, m).noun()],
+            ),
+            true,
+        ),
+        Logged::ReadInto(name, got) => (Text::fill(s.qr_read_read_into_files, &[name, got]), true),
+        Logged::Part(name, p) => (text!("{}: {}", name.as_str(), progress(s, p).as_str()), true),
+        Logged::Left(name) => (Text::fill(s.qr_read_text_left, &[name]), true),
         Logged::NotRead(name, w) => (text!("{}: {}", name.as_str(), why(s, *w)), false),
         Logged::KeptAs(name, kept) => (Text::fill(s.storage_event_kept_as, &[name, kept]), true),
         Logged::Wrote { name, wrote_as } => (
@@ -230,4 +241,33 @@ pub fn in_the_way(view: &View<'_>, show: &Show<'_>, private: bool) -> Option<Tex
             &[Words::of(s, view.facts.medium).noun()],
         )
     })
+}
+
+/// "UR: 2 of 9 · missing 1, 4, …": which transfer a picture's part is of, how far it is, and the
+/// first eight parts missing, as the scanner says it.
+fn progress(s: &Strings, p: &faraday_scan_part::Progress) -> Text {
+    use faraday_scan_part::Which;
+    let what = match p.what {
+        Which::Ur => s.qr_ur,
+        Which::Bbqr => s.qr_bbqr,
+        Which::Numbered => s.part_note_numbered,
+    };
+    let mut list = Text::new();
+    for (k, m) in p.missing.iter().take(8).enumerate() {
+        if k > 0 {
+            list.push_str(", ");
+        }
+        list.push_str(&text!("{}", m));
+    }
+    let more = if p.missing.len() > 8 { ", …" } else { "" };
+    Text::fill(
+        s.part_note_of_missing,
+        &[
+            what,
+            text!("{}", p.have).as_str(),
+            text!("{}", p.total).as_str(),
+            list.as_str(),
+            more,
+        ],
+    )
 }

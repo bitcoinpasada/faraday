@@ -2840,6 +2840,7 @@ dependencies = [
  "faraday-organisms",
  "faraday-port",
  "faraday-present",
+ "faraday-scan-part",
  "faraday-strings",
  "faraday-templates",
  "faraday-text",

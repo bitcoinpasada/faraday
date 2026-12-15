@@ -101,6 +101,8 @@ pub enum Msg {
         own: bool,
         /// The file's length, for marking it the same as the stick's.
         size: u64,
+        /// What was put: the stick's file, or what its picture's codes held.
+        from: Putting,
         /// What the Inbox did with the file, if it took it.
         kept: Option<Kept>,
     },
@@ -147,6 +149,17 @@ pub enum Msg {
         /// The keys the pull loaded.
         keys: usize,
     },
+}
+
+/// What the visit put in the Inbox for a stick's file.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Putting {
+    /// The file itself, as it came (a picture included).
+    File,
+    /// A picture's SeedQR, as its words.
+    Words,
+    /// What a picture's codes held, whole.
+    Read,
 }
 
 /// What the Inbox did with a file the visit put there.

@@ -40,7 +40,7 @@ use faraday_port::values::Anchor;
 pub use arrive::{SETTINGS_FILE, identity, is_settings};
 pub use folders::{BOOT_FOLDER, FIRST_BACKUP, backup_folder, folder_number};
 pub use model::Model;
-pub use msg::{Kept, Msg, Out, Press, Wrote};
+pub use msg::{Kept, Msg, Out, Press, Putting, Wrote};
 pub use names::{NameRefusal, checked, free_name, split};
 pub use pills::{MAX_STICK_PILLS, Pill, PillsFor, Wanted, pills, pressed};
 pub use present::on_the_stick;

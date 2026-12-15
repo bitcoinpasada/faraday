@@ -80,14 +80,14 @@ pub enum Refusal {
 }
 
 /// What the boot import asks of the composite: nothing is answered yet. The frame owns what the
-/// import shows (its sheet, the files it brought, the scan, the reveal and the pulled stick's
-/// load), and the page's tile follows `tile_up`.
+/// import shows (its sheet, the files it brought and the pulled stick's load), and the page's tile
+/// follows `tile_up`.
 fn boot_out(out: faraday_boot_import::Out) -> Route<Msg, Out> {
     use faraday_boot_import::Out as B;
     match out {
         B::Listed => Route::To(Msg::ImportListed),
         B::Later => Route::Up(Out::Home),
-        B::Scan(_) | B::Reveal(_) | B::Ended => Route::Drop,
+        B::Ended => Route::Drop,
         B::Unlock(unlock) => Route::To(Msg::Unlock(unlock)),
         B::Brought(brought) => Route::To(Msg::Brought(brought)),
         B::LoadAfterPull(names) => Route::To(Msg::AfterPull(names)),

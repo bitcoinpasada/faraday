@@ -85,8 +85,9 @@ impl Feature for StickVisit {
                 ask,
                 own,
                 size,
+                from,
                 kept,
-            } => copy::put_answer(state, &ask, own, size, kept, cx),
+            } => copy::put_answer(state, &ask, own, size, from, kept, cx),
             Msg::Marked => Effects::none(),
             Msg::Removed { keys } => Effects::none().note(Refusal::Removed {
                 medium: cx.view.facts.medium,

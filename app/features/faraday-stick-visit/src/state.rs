@@ -270,6 +270,17 @@ plain_at_lock!(Logged);
 pub enum Logged {
     /// A file read as a secret that the person did not tick: not copied.
     NotCopied(Text),
+    /// A picture copied in whose codes could not be read: it came in as a file.
+    NoCode(Text),
+    /// A picture's SeedQR, copied in as its words (the picture's name, the words file's name):
+    /// its key loads when the stick is pulled.
+    SeedQr(Text, Text),
+    /// What a picture's codes held, put in Files (the picture's name, the file's name).
+    ReadInto(Text, Text),
+    /// A picture's code that was a part of a transfer, and how far the transfer is.
+    Part(Text, faraday_scan_part::Progress),
+    /// A picture whose codes made nothing: it came in as a file.
+    Left(Text),
     /// A read that failed.
     NotRead(Text, Why),
     /// A file kept in Files under another name, as Files held a different file under its own
@@ -498,6 +509,11 @@ pub struct State {
     /// The lock was "Lock and write": the stick it names is written at once when it comes.
     #[lock(public)]
     pub(crate) write_waiting: Option<WriteWait>,
+    /// The scan the pictures copied in are read through, as the camera reads (`main`'s
+    /// `pictures_scan`): a transfer in parts may span several pictures, and a part read is a
+    /// secret on its way until the transfer is whole or the lock wipes it.
+    #[lock(typed)]
+    pub(crate) pictures: faraday_scan_part::State,
 }
 
 impl State {
@@ -570,6 +586,7 @@ impl State {
             load_names: Vec::new(),
             load_after: Vec::new(),
             load_waits: Vec::new(),
+            pictures: faraday_scan_part::State::new(),
             sign: None,
             settings: None,
             settings_write: None,

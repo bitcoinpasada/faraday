@@ -189,6 +189,7 @@ mod stick_held_scan;
 mod stick_name;
 #[cfg(test)]
 mod stick_over_backup;
+mod stick_pictures;
 mod stick_pull;
 mod stick_return;
 mod stick_visit_routes;

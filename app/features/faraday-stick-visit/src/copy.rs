@@ -3,14 +3,15 @@
 
 use faraday_intake::seedqr_words;
 use faraday_kernel::session::{Arrival, FileKind, PutInbox, RemoveFile};
-use faraday_kernel::{Ctx, Effects};
+use faraday_kernel::{Ctx, Effects, ScanFor};
+use faraday_scan_part::{Fed, Note};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::{Codes, Read, ReadCodes};
 use faraday_text::Text;
 
 use crate::arrive::Fx;
-use crate::msg::Kept;
+use crate::msg::{Kept, Putting};
 use crate::state::{Ask, Logged, State, Why};
 use crate::{Msg, Out};
 
@@ -116,8 +117,12 @@ fn asked(state: &mut State, ask: &Ask) -> bool {
 
 /// The Inbox is asked to hold the file, as the session names it; its answer says what became of it.
 fn put(ask: &Ask, own: bool, bytes: Bytes) -> Fx {
+    put_as(ask, own, ask.name.clone(), bytes, Putting::File)
+}
+
+/// The Inbox is asked to hold `bytes` under `name`, what the stick's file `ask` gave as `from`.
+fn put_as(ask: &Ask, own: bool, name: Text, bytes: Bytes, from: Putting) -> Fx {
     let size = bytes.expose().len() as u64;
-    let name = ask.name.clone();
     Effects::none().change(
         PutInbox { name, bytes },
         (
@@ -128,11 +133,13 @@ fn put(ask: &Ask, own: bool, bytes: Bytes) -> Fx {
             },
             own,
             size,
+            from,
         ),
-        |(ask, own, size), done| Msg::Put {
+        |(ask, own, size, from), done| Msg::Put {
             ask,
             own,
             size,
+            from,
             kept: done.ok().map(|a| Kept {
                 file: a.file,
                 name: a.name,
@@ -150,6 +157,7 @@ pub(crate) fn put_answer(
     ask: &Ask,
     own: bool,
     size: u64,
+    from: Putting,
     kept: Option<Kept>,
     cx: &Ctx<'_>,
 ) -> Fx {
@@ -173,6 +181,9 @@ pub(crate) fn put_answer(
     if secret {
         crate::left::on(state, cx, &ask.stick, &ask.name);
     }
+    if from != Putting::File {
+        return read_from_picture(state, ask, own, secret, from, &kept);
+    }
     if !own && kept.new && secret {
         if current {
             state.log.push(Logged::NotCopied(ask.name.clone()));
@@ -192,6 +203,7 @@ pub(crate) fn put_answer(
     // secret only on the person's own tick, as for a new file, though the Inbox already held it.
     if current
         && (own || !secret)
+        && !is_picture(&ask.name)
         && state.load_names.contains(&ask.name)
         && !state.load_after.contains(&kept.file)
     {
@@ -208,6 +220,41 @@ pub(crate) fn put_answer(
     if current && psbt && state.sign.as_ref() == Some(&ask.name) {
         state.sign = None;
         return Effects::none().out(Out::Sign(kept.file));
+    }
+    Effects::none()
+}
+
+/// The Inbox's answer to what a picture's codes held, put in Files, for the batch asked last: it
+/// is said with the name the Inbox gave it, and loads at the pull where it is a SeedQR's words
+/// (whichever button copied it, as `main` loaded it) or what Import and load copied.
+fn read_from_picture(
+    state: &mut State,
+    ask: &Ask,
+    own: bool,
+    secret: bool,
+    from: Putting,
+    kept: &Kept,
+) -> Fx {
+    if ask.ticket != state.ticket {
+        return Effects::none();
+    }
+    let load = match from {
+        Putting::Words => {
+            state
+                .log
+                .push(Logged::SeedQr(ask.name.clone(), kept.name.clone()));
+            true
+        }
+        Putting::Read => {
+            state
+                .log
+                .push(Logged::ReadInto(ask.name.clone(), kept.name.clone()));
+            (own || !secret) && state.load_names.contains(&ask.name)
+        }
+        Putting::File => false,
+    };
+    if load && !state.load_after.contains(&kept.file) {
+        state.load_after.push(kept.file);
     }
     Effects::none()
 }
@@ -249,8 +296,12 @@ pub(crate) fn read(
     }
 }
 
-/// A picture's bytes and its codes. A picture holding a SeedQR comes in only on the person's own
-/// tick: another is dropped, left listed.
+/// A picture's bytes and its codes, read as the camera reads them (`main`'s `qr_read`): a SeedQR
+/// comes in as its words, to load when the stick is pulled; any other code goes through the
+/// visit's own scan, where a transfer in parts may span several pictures, and what comes whole is
+/// put in Files named after the picture. The picture itself comes in too, as it came. A picture
+/// whose codes hold a secret comes in only on the person's own tick: another is dropped, with all
+/// its codes made, left listed.
 pub(crate) fn codes(
     state: &mut State,
     ask: &Ask,
@@ -271,28 +322,89 @@ pub(crate) fn codes(
     let own = state.inn_own.contains(&ask.name);
     state.inn.retain(|n| *n != ask.name);
     state.inn_own.retain(|n| *n != ask.name);
-    match codes {
-        Ok(read) => {
-            let secret = read.codes.iter().any(|p| {
-                let payload = p.expose();
-                !faraday_intake::is_compact_text(payload) && seedqr_words(payload).is_some()
-            });
-            // A picture of a seed's code stays on the stick, copied or not: the stick's notice
-            // names it.
-            if secret {
-                crate::left::on(state, cx, &ask.stick, &ask.name);
-            }
-            if secret && !own {
-                state.log.push(Logged::NotCopied(ask.name.clone()));
-                return Effects::none();
-            }
-            put(ask, own, read.picture)
-        }
+    let read = match codes {
+        Ok(read) => read,
         Err(failure) => {
             state
                 .log
                 .push(Logged::NotRead(ask.name.clone(), why(&failure)));
-            Effects::none()
+            return Effects::none();
+        }
+    };
+    let seed = read.codes.iter().any(|p| {
+        let payload = p.expose();
+        !faraday_intake::is_compact_text(payload) && seedqr_words(payload).is_some()
+    });
+    // A picture of a seed's code stays on the stick, copied or not: the stick's notice names it.
+    if seed {
+        crate::left::on(state, cx, &ask.stick, &ask.name);
+    }
+    if seed && !own {
+        state.log.push(Logged::NotCopied(ask.name.clone()));
+        return Effects::none();
+    }
+    if read.codes.is_empty() {
+        state.log.push(Logged::NoCode(ask.name.clone()));
+        return put(ask, own, read.picture);
+    }
+    let stem = stem(&ask.name);
+    let mut made: Vec<(Text, Bytes, Putting)> = Vec::new();
+    let mut secret = false;
+    let mut part = false;
+    for code in &read.codes {
+        let payload = code.expose();
+        // 16 or 32 bytes of text that read as a seed are not read here (`main` asked first).
+        if faraday_intake::is_compact_text(payload) {
+            continue;
+        }
+        if let Some(words) = seedqr_words(payload) {
+            let name = Text::fill("{}-words.txt", &[stem]);
+            made.push((name, Bytes::new(words.as_bytes().to_vec()), Putting::Words));
+            continue;
+        }
+        let in_parts = state.pictures.in_parts();
+        match state.pictures.feed(cx.compute, ScanFor::Any, payload) {
+            Fed::Whole(whole) => {
+                secret |= whole.kind().secret();
+                let name = Text::fill("{}.{}", &[stem, whole.ext()]);
+                made.push((name, Bytes::new(whole.bytes().to_vec()), Putting::Read));
+                // A transfer in parts that has just come together ends the reading: what
+                // follows is another.
+                if in_parts {
+                    break;
+                }
+            }
+            Fed::Waiting => {
+                part = true;
+                if let Some(Note::Progress(p)) = state.pictures.note() {
+                    let line = Logged::Part(ask.name.clone(), p.clone());
+                    state.log.push(line);
+                }
+            }
+            Fed::Refused(_) => {}
         }
     }
+    // A code read whole leaves nothing in the scan; a transfer in parts stays for the next
+    // picture.
+    if !state.pictures.in_parts() {
+        state.pictures = faraday_scan_part::State::new();
+    }
+    if secret && !own {
+        crate::left::on(state, cx, &ask.stick, &ask.name);
+        state.log.push(Logged::NotCopied(ask.name.clone()));
+        return Effects::none();
+    }
+    if made.is_empty() && !part {
+        state.log.push(Logged::Left(ask.name.clone()));
+    }
+    let mut fx = Effects::none();
+    for (name, bytes, from) in made {
+        fx = fx.and(put_as(ask, own, name, bytes, from));
+    }
+    fx.and(put(ask, own, read.picture))
+}
+
+/// A file's name before its extension.
+fn stem(name: &str) -> &str {
+    name.rsplit_once('.').map_or(name, |(s, _)| s)
 }
