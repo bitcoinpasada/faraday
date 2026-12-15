@@ -4,8 +4,9 @@
 //!
 //! Each opener (Add a key, My seed makes my wallet, Check a signer, Spend's sign card, Restore's
 //! slot, Check's backup menu, Convert's source, Check a multisig setup's Setup card) names which key forms it takes and which it shows
-//! first; the rest are under Other forms. The part holds the form being typed and the word grid
-//! under it.
+//! first; the rest are under Other forms. The part holds the form being typed, the word grid under
+//! it for the words forms and the text field (`faraday-text-field`) for the other typed forms, so a
+//! share, a string, a key or a seed is typed, pasted and masked as every field is.
 
 #![cfg_attr(
     not(test),
@@ -13,6 +14,7 @@
 )]
 
 mod opener;
+mod paste;
 mod slot;
 mod state;
 #[cfg(test)]
@@ -25,8 +27,9 @@ pub use opener::{
     ADD_A_KEY, CHECK_A_SIGNER, CHECK_BACKUP, CONVERT_FROM, MULTISIG_SETUP, Opener, Opening,
     RESTORE_SLOT, SEED_MAKES_WALLET, SPEND_SIGN, Way,
 };
+pub use paste::{may_paste, paste};
 pub use slot::{KeyAt, Refusal as SlotRefusal, SlotKey, Wants};
-pub use state::State;
+pub use state::{State, aezeed_rules, field_rules, types_in_field};
 pub use update::{Msg, Press, update};
 
 /// The read view the owner's `present` maps to a kit model.
@@ -51,6 +54,24 @@ impl<'s> Read<'s> {
     #[must_use]
     pub fn other_forms(&self) -> bool {
         self.state.other_forms()
+    }
+
+    /// The text field's view, for the forms typed as text.
+    #[must_use]
+    pub fn field(&self) -> faraday_text_field::Read<'s> {
+        self.state.field().read(0)
+    }
+
+    /// The text field types an LND aezeed's words.
+    #[must_use]
+    pub fn aezeed(&self) -> bool {
+        self.state.aezeed()
+    }
+
+    /// What is typed goes to the text field.
+    #[must_use]
+    pub fn types_in_field(&self) -> bool {
+        self.state.types_in_field()
     }
 
     /// The word grid's view.

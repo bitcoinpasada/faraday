@@ -17,7 +17,7 @@ pub enum Body<'s> {
     /// The start page's model.
     Start(faraday_starter_start::Model<'s>),
     /// The tools page's model.
-    Tools(Model<'s>),
+    Tools(Box<Model<'s>>),
     /// The templates page's model.
     Templates(faraday_print_templates::Model<'s>),
     /// The guide page's model.
