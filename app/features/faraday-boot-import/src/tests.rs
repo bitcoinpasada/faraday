@@ -1116,24 +1116,43 @@ fn what_import_hands_on_says_why_a_vault_was_not_read_for_memory() {
     assert!(b.why.is_none());
 }
 
-/// Invariant: A picture's codes that are not a SeedQR are said to be not read here, never named as a kind they may be.
-/// Regression: A picture holding a PSBT's code was drawn as "Not a PSBT, a descriptor, an xpub or a signed message".
+/// Invariant: A picture's row says what became of its codes: the kind of each that came in, that a transfer is short of its parts, that a secret the scan names is refused, or that a code is of no kind Files takes.
+/// Regression: Every code but a seed's was said to be not read here, so a wallet's picture brought nothing in (`main`'s `import_codes` read each as the camera does).
 /// Owner: app
 #[test]
-fn a_picture_whose_code_is_not_a_seed_does_not_claim_what_it_is() {
-    let view = with(boot(&[("spend.png", 2000), ("slow.txt", 4)]));
-    let mut state = started(&view).0;
-    let s = press(&mut state, &view, Press::Go);
-    for (_, picture, reply) in requests(s.asks) {
-        // The text file's read is never answered, so the list stays up.
-        if picture {
-            let (msg, _) = reply(codes_ok(&[b"cHNidP8BAHECAAAAAQ"]));
-            let _ = deliver(&mut state, &view, msg);
+fn a_pictures_row_says_what_its_codes_gave() {
+    let wallet = faraday_testkit::savings();
+    let part = faraday_codec::ur::Encoder::bytes(wallet.as_bytes(), wallet.len() / 2 + 16)
+        .expect("the encoder")
+        .next_part();
+    let said = |code: &[u8]| {
+        let view = with(boot(&[("spend.png", 2000), ("slow.txt", 4)]));
+        let mut state = started(&view).0;
+        let s = press(&mut state, &view, Press::Go);
+        for (_, picture, reply) in requests(s.asks) {
+            // The text file's read is never answered, so the list stays up.
+            if picture {
+                let (msg, _) = reply(codes_ok(&[code]));
+                let _ = deliver(&mut state, &view, msg);
+            }
         }
-    }
-    let lines = row_lines(&state, &view);
-    let png = lines.iter().find(|l| l.0 == "spend.png").expect("listed");
-    assert_eq!(png.1, "Its codes are not read here");
+        let lines = row_lines(&state, &view);
+        let png = lines.iter().find(|l| l.0 == "spend.png").expect("listed");
+        png.1.clone()
+    };
+    assert_eq!(
+        said(wallet.trim().as_bytes()),
+        "1 QR code · Wallet descriptor"
+    );
+    assert!(said(part.as_bytes()).starts_with("UR: 1 of 2"));
+    assert_eq!(
+        said(b"L1aW4aubDFB7yfras2S1mN3bqg9nwySY8nkoLmJebSLD5BWv3ENZ"),
+        faraday_strings::EN.secret_text_private_key
+    );
+    assert_eq!(
+        said(&[0xff, 0xfe, 0x00, 0x9c, 0x81]),
+        faraday_strings::EN.boot_import_not_a_psbt
+    );
 }
 
 /// Invariant: A file Faraday deletes on the import's stick, or writes over, leaves the list at once and with none left the import ends; once Import is pressed the files are the import's.

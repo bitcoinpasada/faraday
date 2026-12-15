@@ -1,6 +1,6 @@
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{
-    Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, SelfTest, View,
+    Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, ScanFor, SelfTest, View,
 };
 use faraday_pass_field as pass;
 use faraday_port::ask::Memory as AskMemory;
@@ -9,9 +9,10 @@ use faraday_port::event::Key;
 use faraday_port::storage::{Codes, Read, ReadCodes, StickId, StickInfo};
 use faraday_port::values::Medium;
 use faraday_port::{Failure, Text};
+use faraday_scan_part::Fed;
 
-use crate::kind::is_png;
-use crate::state::{Ask, Contents, Held, Import, Said, Staged, State, Why};
+use crate::kind::{is_png, stem};
+use crate::state::{Ask, Contents, Held, Import, Said, Staged, State, Unread, Why};
 use crate::{BootImport, Brought, Declined, Found, Msg, Out, Press, Reading, Short, Unlock};
 
 type Fx = Effects<Msg, Out>;
@@ -526,8 +527,11 @@ fn why(failure: Failure) -> Why {
     }
 }
 
-/// A picture's codes: a seed's digits become its words, 16 or 32 bytes of text that read as a
-/// seed too wait for the person's answer, and every other code is the scanner's (not read here).
+/// A picture's codes, read as the camera reads them (`main`'s `import_codes`): a seed's digits
+/// become its words, 16 or 32 bytes of text that read as a seed too wait for the person's answer,
+/// and every other code goes through a scan of this picture's own, so that a transfer in parts
+/// started elsewhere is not mixed in. A code read whole comes in as the file it holds; one of no
+/// kind Files takes does not, and a secret the scan names is refused.
 fn codes(state: &mut State, reading: &Reading, answer: Result<Codes, Failure>, cx: &Ctx<'_>) -> Fx {
     let Some(at) = waiting(state, reading) else {
         return Effects::none();
@@ -537,9 +541,11 @@ fn codes(state: &mut State, reading: &Reading, answer: Result<Codes, Failure>, c
         match answer {
             Ok(found) => {
                 let from = import.files[at].id;
-                let count = found.codes.len();
-                let mut words = 0;
-                let mut asked = 0;
+                let mut said = Said {
+                    codes: found.codes.len(),
+                    ..Said::default()
+                };
+                let mut scan = faraday_scan_part::State::new();
                 // The picture itself is not kept: what its codes hold is imported.
                 for code in &found.codes {
                     let code = code.expose();
@@ -551,28 +557,32 @@ fn codes(state: &mut State, reading: &Reading, answer: Result<Codes, Failure>, c
                             code: Bytes::new(code.clone()),
                             from,
                         });
-                        asked += 1;
                     } else if let Some(text) = faraday_intake::seedqr_words(code) {
                         import.push_words(
                             &reading.name,
                             from,
                             Bytes::new(text.as_bytes().to_vec()),
                         );
-                        words += 1;
+                        said.kinds.push(FileKind::Words);
+                    } else if let Fed::Whole(whole) = scan.feed(cx.compute, ScanFor::File, code) {
+                        let name = whole.named().cloned().unwrap_or_else(|| {
+                            Text::fill("{}.{}", &[stem(&reading.name), whole.ext()])
+                        });
+                        let kind =
+                            faraday_secrets::classify(cx.compute, name.as_str(), whole.bytes());
+                        if kind == FileKind::Other {
+                            said.why = Some(Unread::NotAPsbt);
+                        } else {
+                            let bytes = Bytes::new(whole.bytes().to_vec());
+                            import.push_code(&name, from, bytes, kind);
+                            said.kinds.push(kind);
+                        }
                     }
                 }
-                import.files[at].state = Staged::Codes(if count == 0 {
-                    Said::NoCode
-                } else if words > 0 {
-                    Said::Seeds {
-                        codes: count,
-                        words,
-                    }
-                } else if asked > 0 {
-                    Said::Asked { codes: count }
-                } else {
-                    Said::NotRead
-                });
+                if said.why.is_none() {
+                    said.why = scan.note().cloned().map(Unread::Noted);
+                }
+                import.files[at].state = Staged::Codes(said);
             }
             Err(failure) => import.files[at].state = Staged::Failed(why(failure)),
         }
@@ -592,17 +602,9 @@ fn answer(state: &mut State, load: bool, cx: &Ctx<'_>) -> Fx {
     {
         import.push_words(&ask.name, ask.from, Bytes::new(text.as_bytes().to_vec()));
         if let Some(at) = import.place(ask.from)
-            && let Staged::Codes(said) = import.files[at].state.clone()
+            && let Staged::Codes(said) = &mut import.files[at].state
         {
-            let codes = match said {
-                Said::Asked { codes } | Said::Seeds { codes, .. } => codes,
-                Said::NoCode | Said::NotRead => 1,
-            };
-            let words = match said {
-                Said::Seeds { words, .. } => words + 1,
-                Said::Asked { .. } | Said::NoCode | Said::NotRead => 1,
-            };
-            import.files[at].state = Staged::Codes(Said::Seeds { codes, words });
+            said.kinds.push(FileKind::Words);
         }
     }
     finish(state, cx)

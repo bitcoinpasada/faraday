@@ -154,8 +154,10 @@ pub enum Msg {
 /// What the visit put in the Inbox for a stick's file.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Putting {
-    /// The file itself, as it came (a picture included).
+    /// The file itself, as it came.
     File,
+    /// A picture as it came, its codes read first: what they hold said whether it comes in.
+    Picture,
     /// A picture's SeedQR, as its words.
     Words,
     /// What a picture's codes held, whole.
@@ -264,6 +266,10 @@ pub enum Press {
     Beside,
     /// Cancel the sheet that asks.
     Cancel,
+    /// Load a picture's code as a key: it comes in as its words.
+    LoadText,
+    /// Leave a picture's code as a file: nothing is loaded.
+    LeaveText,
     /// Show this stick, by its place in the listing.
     Stick(u8),
     /// Select all of In Faraday, or unselect it when every one is selected.

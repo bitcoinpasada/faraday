@@ -95,6 +95,10 @@ pub const ANCHORS: &[Anchor] = &[
         scope: "stick_visit.StickName",
         n: 7,
     },
+    Anchor {
+        scope: "stick_visit.TextSeed",
+        n: 8,
+    },
     sheets::HOLD_OVERWRITE,
     // A scroll for each sheet, numbered from 5 up by the sheet's own number (`sheets::scroll`).
     Anchor {

@@ -80,6 +80,71 @@ pub fn decode_picture(c: &Compute, width: usize, height: usize, luma: &[u8]) -> 
     read(inverse.detect_grids())
 }
 
+/// What [`decode_every`] read of a picture.
+pub struct Every {
+    /// The codes read.
+    pub codes: Vec<Decoded>,
+    /// Whether every code of the picture is among them, as far as the search can tell: false for a
+    /// code whose error correction fails, for a corner square that is in no code (a code cut off or
+    /// covered) and for a search that gave up. A pattern like a corner square inside a code that
+    /// was read is that code's own data and leaves it true; one anywhere else makes it false.
+    pub whole: bool,
+}
+
+/// Costs two thresholdings and searches of the picture. The codes of a still picture of
+/// `width × height` luma pixels, dark on light and light on dark, and whether one may be there
+/// that was not read.
+pub fn decode_every(c: &Compute, width: usize, height: usize, luma: &[u8]) -> Every {
+    if width
+        .checked_mul(height)
+        .is_none_or(|n| n == 0 || n != luma.len())
+    {
+        return Every {
+            codes: Vec::new(),
+            whole: false,
+        };
+    }
+    c.count(Work::QrDecode);
+    let mut codes = Vec::new();
+    let mut whole = true;
+    // Where each code read is, and the points no code may lie at unless one read holds them.
+    let mut read_at: Vec<[rqrr::Point; 4]> = Vec::new();
+    let mut doubts: Vec<rqrr::Point> = Vec::new();
+    for inverse in [false, true] {
+        let mut image = rqrr::PreparedImage::prepare_from_greyscale(width, height, |x, y| {
+            let l = luma[y * width + x];
+            if inverse { 255 - l } else { l }
+        });
+        for grid in image.detect_grids() {
+            let bounds = grid.bounds;
+            let mut found = read(vec![grid]);
+            if found.is_empty() {
+                doubts.extend(bounds);
+            } else {
+                read_at.push(bounds);
+                codes.append(&mut found);
+            }
+        }
+        doubts.extend_from_slice(image.loose_corners());
+        whole &= !image.gave_up();
+    }
+    whole &= doubts
+        .iter()
+        .all(|p| read_at.iter().any(|code| inside(code, *p)));
+    Every { codes, whole }
+}
+
+/// Whether `p` is inside the code whose corners, in order round it, are `code`.
+fn inside(code: &[rqrr::Point; 4], p: rqrr::Point) -> bool {
+    let side = |a: rqrr::Point, b: rqrr::Point| {
+        (i64::from(b.x) - i64::from(a.x)) * (i64::from(p.y) - i64::from(a.y))
+            - (i64::from(b.y) - i64::from(a.y)) * (i64::from(p.x) - i64::from(a.x))
+    };
+    let [a, b, c, d] = *code;
+    let sides = [side(a, b), side(b, c), side(c, d), side(d, a)];
+    sides.iter().all(|s| *s > 0) || sides.iter().all(|s| *s < 0)
+}
+
 /// Every grid the search found whose error correction holds, decoded.
 fn read<G: rqrr::BitGrid>(grids: Vec<rqrr::Grid<G>>) -> Vec<Decoded> {
     let mut out = Vec::new();
@@ -109,6 +174,52 @@ mod tests {
         assert_eq!(found.len(), 1, "one code in the frame");
         assert_eq!(found[0].bytes.as_slice(), expect);
         found[0].kind.clone()
+    }
+
+    /// Invariant: A picture's codes count as every code only when each corner square belongs to a code that was read.
+    /// Regression: A code whose error correction failed, or one cut off at the picture's edge, was passed over in silence.
+    /// Owner: domain
+    #[test]
+    fn a_code_that_does_not_read_is_told() {
+        let c = Compute::unchecked();
+        let m = qr::encode(&c, Payload::Bytes(b"a public code"), Ecc::Low).unwrap();
+        let (w, h, px) = m.to_luma(4, QUIET_ZONE);
+        let every = decode_every(&c, w, h, &px);
+        assert!(every.whole && every.codes.len() == 1);
+        let inverse: Vec<u8> = px.iter().map(|p| 255 - p).collect();
+        let every = decode_every(&c, w, h, &inverse);
+        assert!(every.codes.len() == 1, "light on dark is read too");
+        // The left half alone: two corner squares of three.
+        let mut cut = px.clone();
+        for y in 0..h {
+            cut[y * w + w / 2..(y + 1) * w].fill(255);
+        }
+        assert!(!decode_every(&c, w, h, &cut).whole);
+        // The data blanked, the corner squares and the timing lines left.
+        let mut blank = px;
+        let edge = (QUIET_ZONE + 9) * 4;
+        for y in edge..h {
+            blank[y * w + edge..(y + 1) * w].fill(255);
+        }
+        let every = decode_every(&c, w, h, &blank);
+        assert!(!every.whole && every.codes.is_empty());
+    }
+
+    /// Invariant: A dense code that was read is every code of its picture, whatever its data looks like.
+    /// Regression: A pattern in a wallet code's data that looks like a corner square was taken for a code that was not read.
+    /// Owner: domain
+    #[test]
+    fn a_dense_code_leaves_no_doubt() {
+        let c = Compute::unchecked();
+        for n in 0u32..24 {
+            let text: String = (0u32..60)
+                .map(|i| format!("{:08x}", (i + 60 * n + 1).wrapping_mul(0x9e37_79b1)))
+                .collect();
+            let m = qr::encode(&c, Payload::Bytes(text.as_bytes()), Ecc::Low).unwrap();
+            let (w, h, px) = m.to_luma(4, QUIET_ZONE);
+            let every = decode_every(&c, w, h, &px);
+            assert!(every.whole && every.codes.len() == 1, "code {n}");
+        }
     }
 
     #[test]

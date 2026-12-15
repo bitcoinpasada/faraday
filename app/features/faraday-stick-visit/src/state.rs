@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 
 use faraday_kernel::{AtLock, FileId, Public, Underway, Waiting, plain_at_lock};
 use faraday_port::Failure;
+use faraday_port::bytes::Bytes;
 use faraday_port::storage::{Sha256, StickId};
 use faraday_port::values::Medium;
 use faraday_text::Text;
@@ -108,6 +109,18 @@ pub enum Why {
     Gone,
     /// Any other failure.
     Other,
+}
+
+/// A picture's code waiting for Load or Leave: 16 or 32 bytes of text that also read as a
+/// CompactSeedQR (`main`'s `text_ask`).
+#[derive(AtLock)]
+pub(crate) struct TextAsk {
+    /// The picture: its batch, its stick and its name.
+    #[lock(public)]
+    pub(crate) of: Ask,
+    /// The code's bytes, wiped when answered.
+    #[lock(typed)]
+    pub(crate) code: Bytes,
 }
 
 /// What an answer is for: the batch that asked, the stick and the file. An answer of another
@@ -277,10 +290,10 @@ pub enum Logged {
     SeedQr(Text, Text),
     /// What a picture's codes held, put in Files (the picture's name, the file's name).
     ReadInto(Text, Text),
-    /// A picture's code that was a part of a transfer, and how far the transfer is.
-    Part(Text, faraday_scan_part::Progress),
-    /// A picture whose codes made nothing: it came in as a file.
+    /// A picture whose code was not loaded as a key (**Leave as a file**): it came in as a file.
     Left(Text),
+    /// A picture whose codes made nothing, with what the scan last said of them, if anything.
+    Unread(Text, Option<faraday_scan_part::Note>),
     /// A read that failed.
     NotRead(Text, Why),
     /// A file kept in Files under another name, as Files held a different file under its own
@@ -360,8 +373,9 @@ pub struct Receipt {
     pub by_flow: bool,
 }
 
-/// The stick visit. It holds no secret: file bytes travel in a message and are gone with it, and
-/// names and hashes are public. A lock ends the process; only the write waiting crosses it
+/// The stick visit. File bytes travel in a message and are gone with it, and names and hashes are
+/// public; it holds a secret only in `asks` and `pictures`, a picture's code on its way, which a
+/// lock wipes. A lock ends the process; only the write waiting crosses it
 /// (`carry`).
 #[derive(AtLock)]
 pub struct State {
@@ -514,6 +528,10 @@ pub struct State {
     /// secret on its way until the transfer is whole or the lock wipes it.
     #[lock(typed)]
     pub(crate) pictures: faraday_scan_part::State,
+    /// The pictures' codes waiting for Load or Leave, in turn: the first is the one the sheet
+    /// asks about, over any other sheet of the visit, which is back once the last is answered.
+    #[lock(typed)]
+    pub(crate) asks: Vec<TextAsk>,
 }
 
 impl State {
@@ -554,13 +572,13 @@ impl State {
     /// Enter renames.
     #[must_use]
     pub fn renaming(&self) -> bool {
-        self.sheet == Some(Sheet::Rename) && self.rename.is_some()
+        self.asks.is_empty() && self.sheet == Some(Sheet::Rename) && self.rename.is_some()
     }
 
     /// Whether the stick's own Rename popup is up: the keys typed are its label's.
     #[must_use]
     pub fn naming(&self) -> bool {
-        self.sheet == Some(Sheet::StickName) && self.naming.is_some()
+        self.asks.is_empty() && self.sheet == Some(Sheet::StickName) && self.naming.is_some()
     }
 
     pub(crate) fn new(write_waiting: Option<WriteWait>) -> State {
@@ -587,6 +605,7 @@ impl State {
             load_after: Vec::new(),
             load_waits: Vec::new(),
             pictures: faraday_scan_part::State::new(),
+            asks: Vec::new(),
             sign: None,
             settings: None,
             settings_write: None,

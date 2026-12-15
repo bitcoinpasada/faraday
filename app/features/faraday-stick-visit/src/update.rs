@@ -64,7 +64,10 @@ impl Feature for StickVisit {
             Msg::Codes { ask, codes } => copy::codes(state, &ask, codes, cx),
             Msg::Hashed { ask, sha } => same_ask::hashed(state, &ask, sha, cx),
             Msg::Key(key) => {
-                if state.naming() {
+                if !state.asks.is_empty() {
+                    // The sheet over the page takes no typing.
+                    Effects::none()
+                } else if state.naming() {
                     stick_name::typed(state, key, cx)
                 } else {
                     file_menu::typed(state, key, cx)
@@ -375,6 +378,8 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         Press::KeepBoth => write::answer_taken(state, cx, false),
         Press::Overwrite => write::answer_name(state, true, cx),
         Press::Beside => write::answer_name(state, false, cx),
+        Press::LoadText => copy::text_answer(state, true),
+        Press::LeaveText => copy::text_answer(state, false),
         Press::Cancel => {
             match state.sheet {
                 Some(Sheet::NameTaken) => write::cancel_name(state, cx),

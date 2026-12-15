@@ -111,8 +111,30 @@ fn text_kind(text: &str, printable: bool) -> Kind {
 /// request, a Lightning node's id (a compressed public key in hex) or a Krux encrypted code.
 /// Anything else, text the scanner cannot name included, is none.
 pub fn public_code(c: &faraday_crypto::work::Compute, data: &[u8]) -> bool {
+    public(c, data).is_some()
+}
+
+/// Costs what [`public_code`] costs. Whether a lock keeps a picture that holds this code
+/// (`main`'s `may_be_secret` of what a picture's codes hold): a public code that could be no
+/// seed's, a CompactSeedQR's text that reads as something else too among them, and is not a Krux
+/// encrypted one, which may hold a key.
+pub fn kept_code(c: &faraday_crypto::work::Compute, data: &[u8]) -> bool {
+    public(c, data) == Some(Public::Plain) && faraday_intake::seedqr_words(data).is_none()
+}
+
+/// How a public code is public.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Public {
+    /// A Krux encrypted code.
+    Sealed,
+    /// One that holds nothing secret.
+    Plain,
+}
+
+/// What [`public_code`] says of a code, and how.
+fn public(c: &faraday_crypto::work::Compute, data: &[u8]) -> Option<Public> {
     if faraday_codec::kef::recognize(data).is_some() {
-        return true;
+        return Some(Public::Sealed);
     }
     let kind = crate::classify(c, "", data);
     match public_kind(kind, false, data) {
@@ -122,6 +144,7 @@ pub fn public_code(c: &faraday_crypto::work::Compute, data: &[u8]) -> bool {
         Kind::Text => core::str::from_utf8(data).is_ok_and(node_id),
         _ => false,
     }
+    .then_some(Public::Plain)
 }
 
 /// Whether `text` is a Lightning node's id: a compressed secp256k1 public key, 66 hex digits.

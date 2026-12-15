@@ -9,6 +9,7 @@ use faraday_port::Failure;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::{StickId, StickInfo};
+use faraday_scan_part::Note;
 
 use crate::kind::{free_name, is_settings, stem, stick_kind};
 
@@ -26,17 +27,24 @@ pub(crate) enum Why {
     MemoryUnknown,
 }
 
+/// Why a picture's codes gave nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Unread {
+    /// A code was read whole and is none of the kinds Files takes.
+    NotAPsbt,
+    /// What the scan part last said of them: a transfer short of its parts, a code refused.
+    Noted(Note),
+}
+
 /// What a picture's codes came to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Said {
-    /// The picture held no QR code.
-    NoCode,
-    /// Nothing came of its codes: none is a SeedQR (a words QR, a share or an xprv is not read here: the scanner's).
-    NotRead,
-    /// This many codes, of which the seeds' words are in.
-    Seeds { codes: usize, words: usize },
-    /// This many codes, all waiting for an answer to a question.
-    Asked { codes: usize },
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Said {
+    /// How many codes the picture held.
+    pub(crate) codes: usize,
+    /// What each code that is in reads as, in their order.
+    pub(crate) kinds: Vec<FileKind>,
+    /// Why none is in, where the reading said it.
+    pub(crate) why: Option<Unread>,
 }
 
 /// Where one file of the boot stick stands.
@@ -290,14 +298,20 @@ impl Import {
     /// Adds the words of a seed a picture held, under a name no item has.
     pub(crate) fn push_words(&mut self, picture: &str, from: u32, words: Bytes) {
         let name = format!("{}-words.txt", stem(picture)); // public text: a file name
+        self.push_code(&name, from, words, FileKind::Words);
+    }
+
+    /// Adds what a picture's code held, read whole as `kind`, under `name` or beside an item that
+    /// has it.
+    pub(crate) fn push_code(&mut self, name: &str, from: u32, bytes: Bytes, kind: FileKind) {
         let taken: Vec<&str> = self.items.iter().map(|h| h.name.as_str()).collect();
-        let name = Text::of(&free_name(&taken, &name));
+        let name = Text::of(&free_name(&taken, name));
         self.items.push(Held {
             name,
-            bytes: words,
+            bytes,
             from,
-            words: true,
-            kind: Contents(FileKind::Words),
+            words: kind == FileKind::Words,
+            kind: Contents(kind),
         });
     }
 
