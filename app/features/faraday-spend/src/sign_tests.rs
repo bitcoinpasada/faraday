@@ -59,6 +59,24 @@ fn press(s: &mut Spend, tv: &TestView, p: Press) -> FlowFx<Spend> {
     s.own(Own::Press(p), &tv.ctx())
 }
 
+/// Whether the card's Sign button is drawn offered (`Some(true)`) or off (`Some(false)`); `None`
+/// where none is drawn.
+fn sign_offered(s: &Spend, tv: &TestView) -> Option<bool> {
+    tv.showing(|view, show| {
+        ShowFlow::card(s, view, show)
+            .0
+            .into_iter()
+            .find_map(|block| match block {
+                Block::Buttons(list) => list.into_iter().find_map(|b| match b.offered {
+                    Offered::Yes(FlowPress::Own(Press::SignHere)) => Some(true),
+                    Offered::Refused(FlowPress::Own(Press::SignHere), _) => Some(false),
+                    _ => None,
+                }),
+                _ => None,
+            })
+    })
+}
+
 /// The signings a press asked of the session.
 fn signings(fx: FlowFx<Spend>) -> Vec<faraday_kernel::session::Sign> {
     faraday_app_test::seen(fx)
@@ -155,8 +173,8 @@ fn nothing_is_signed_while_a_blocked_warning_stands() {
     assert!(lost(&s, &tv).contains(&EN.step_review_register.to_string()));
 }
 
-/// Invariant: A danger not held stops Sign here with the hold's words; once held, the session is asked to sign with exactly the kinds held.
-/// Regression: A fee far above the amount is signed without the person holding past it, or the hold is not told to the session and it refuses.
+/// Invariant: A danger not held stops Sign here with the hold's words and its button is drawn off; once held, the button is offered and the session is asked to sign with exactly the kinds held.
+/// Regression: A fee far above the amount is signed without the person holding past it, the hold is not told to the session and it refuses, or Sign with stays live while Review's stop holds (main 85b47d69f).
 /// Owner: app
 #[test]
 fn a_danger_is_signed_only_once_held_and_the_session_is_told_which() {
@@ -167,12 +185,14 @@ fn a_danger_is_signed_only_once_held_and_the_session_is_told_which() {
         p.unsigned_tx.output[1].value = faraday_bip::bitcoin::Amount::from_sat(1_000_000);
     });
     let mut s = reviewed(&tv, bytes);
+    assert_eq!(sign_offered(&s, &tv), Some(false), "Sign with is drawn off");
     let fx = press(&mut s, &tv, Press::SignHere);
     assert!(signings(fx).is_empty());
     assert!(refusals(&s, &tv).contains(&EN.step_review_hold_first.to_string()));
     assert!(StepFlow::open(&mut s, Step::Transaction));
     let _ = press(&mut s, &tv, Press::Hold);
     assert!(StepFlow::open(&mut s, Step::Sign));
+    assert_eq!(sign_offered(&s, &tv), Some(true), "Sign with is offered once held");
     let sent = signings(press(&mut s, &tv, Press::SignHere));
     assert_eq!(sent.len(), 1);
     assert!(
@@ -721,6 +741,71 @@ fn review_is_reopened_by_a_new_warning_and_not_by_the_same_ones() {
     gone.edit_session();
     let fx = sign_here(&mut flow, &gone);
     assert!(signings(fx).is_empty());
+    let o = flow.inner().open().expect("opened");
+    assert!(o.work.reviewed.is_none());
+    assert!(!o.work.done[Step::Transaction.index()]);
+    assert!(o.work.review_owed().is_some());
+}
+
+/// The change output of `kit`'s own unsigned spend: its transaction output and its PSBT map, which
+/// state the wallet's keys at the change place.
+fn change_of(
+    kit: &faraday_testkit::TestWallet,
+) -> (
+    faraday_bip::bitcoin::TxOut,
+    faraday_bip::bitcoin::psbt::Output,
+) {
+    let p = faraday_testkit::read_psbt(&unsigned(kit).expect("a spend")).expect("a PSBT");
+    (p.unsigned_tx.output[1].clone(), p.outputs[1].clone())
+}
+
+/// Invariant: A wallet loaded after Review that receives a second output, a warning of a kind Review already showed for another output, undoes Review, and nothing is signed before the person goes through it again.
+/// Regression: Review compares later inspections by the kinds of warning alone, so a second transfer into one of the person's wallets is signed on a Review that showed only the first; or a wallet loaded after Review adds a warning that is never shown (main b6e21a0f9, b7e59396f).
+/// Owner: app
+#[test]
+fn review_is_reopened_by_a_second_warning_of_a_kind_it_showed() {
+    let (spending, nested, savings, legacy) = (&kits()[1], &kits()[5], &kits()[0], &kits()[6]);
+    // Spending pays into the Nested multisig's change and, from the same amount, Savings' and the
+    // Legacy multisig's, whose change is never verified here: the fee stays as it was, and the
+    // kinds of warning Review shows are the same before and after Savings is loaded.
+    let bytes = tweaked(&unsigned(spending).expect("a spend"), |p| {
+        let (mut first, first_map) = change_of(nested);
+        let (mut second, second_map) = change_of(savings);
+        let (mut third, third_map) = change_of(legacy);
+        let sent = p.unsigned_tx.output[0].value.to_sat();
+        first.value = faraday_bip::bitcoin::Amount::from_sat(sent - 20_000);
+        second.value = faraday_bip::bitcoin::Amount::from_sat(10_000);
+        third.value = faraday_bip::bitcoin::Amount::from_sat(10_000);
+        p.unsigned_tx.output[0] = first;
+        p.outputs[0] = first_map;
+        p.unsigned_tx.output.extend([second, third]);
+        p.outputs.extend([second_map, third_map]);
+    });
+    let with = |wallets: &[&faraday_testkit::TestWallet]| {
+        wallets.iter().fold(
+            TestView::demo().with_key(test_seeds()[0]),
+            |tv, w| tv.with_loaded_wallet((*w).clone()),
+        )
+    };
+    let transfers = |flow: &State| {
+        flow.inner()
+            .open()
+            .expect("opened")
+            .work
+            .inspection
+            .warnings
+            .iter()
+            .filter(|w| w.kind == WarningKind::TransferToOwnWallet)
+            .count()
+    };
+    let mut flow = continued_to_sign(&with(&[spending, nested]), bytes);
+    assert_eq!(transfers(&flow), 1, "Review showed one transfer");
+    assert!(flow.inner().open().expect("opened").work.reviewed.is_some());
+    let mut later = with(&[spending, nested, savings]);
+    later.edit_session();
+    let fx = sign_here(&mut flow, &later);
+    assert!(signings(fx).is_empty());
+    assert_eq!(transfers(&flow), 2, "the second transfer is now said");
     let o = flow.inner().open().expect("opened");
     assert!(o.work.reviewed.is_none());
     assert!(!o.work.done[Step::Transaction.index()]);

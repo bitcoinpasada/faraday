@@ -314,14 +314,18 @@ impl StepFlow for Spend {
                 .and_then(|w| w.not_aged)
                 .map(Refusal::NotAged),
             // The way chosen on Path is signed for by its own keys: with none of them here, Sign
-            // is drawn refused and nothing signs.
+            // is drawn refused and nothing signs. While a check on Transaction stops signing (a
+            // warning with no way past, a danger not held), Sign is drawn refused with its reason
+            // (F136).
             Own::Press(Press::SignHere) => self.open.as_ref().and_then(|o| {
-                let k = o.work.way?;
-                o.work
-                    .ways
-                    .get(k)
-                    .is_some_and(|w| !w.keys.iter().any(|key| key.here))
-                    .then_some(Refusal::NoKeyOfWay(k + 1))
+                let no_key = o.work.way.and_then(|k| {
+                    o.work
+                        .ways
+                        .get(k)
+                        .is_some_and(|w| !w.keys.iter().any(|key| key.here))
+                        .then_some(Refusal::NoKeyOfWay(k + 1))
+                });
+                no_key.or_else(|| review_stop(&o.work.inspection, &o.work.held).map(Refusal::Stopped))
             }),
             // Nothing of a spend leaves before Review for that exact PSBT (WALLETS §4).
             Own::Press(

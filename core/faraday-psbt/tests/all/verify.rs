@@ -492,6 +492,9 @@ fn spoiled(mut sig: Vec<u8>) -> Vec<u8> {
     sig
 }
 
+/// Invariant: A 64-byte witness element whose hash the script leaf pushes is data, not an invalid signature; an element whose hash is not pushed is judged as a signature.
+/// Regression: Every 64-byte script-path witness element is read as a signature, so a hash preimage raises a false danger (main 6f3d8c9bf).
+/// Owner: domain
 /// A witness element whose hash the leaf pushes is data: a preimage of 64
 /// bytes is not called an invalid signature. An element whose hash is not
 /// pushed is judged as a signature, so a bad one is invalid.
@@ -526,6 +529,9 @@ fn a_64_byte_preimage_in_a_finalized_script_path_witness_is_not_an_invalid_signa
     assert!(!verdicts(&psbt).contains(&Verdict::Invalid));
 }
 
+/// Invariant: On a script leaf Faraday does not run, no witness element reads invalid and no blocking or danger card stands, for a preimage of each hash the leaf may push and for an element hashing to nothing.
+/// Regression: A true signature on a leaf that is not miniscript reads Invalid, and Collect refuses a file Bitcoin Core accepts (main 477302144).
+/// Owner: domain
 /// The same for the other hash the leaf may push; a 64-byte element whose
 /// hash is not the push reads as not run too, since the leaf is not run.
 #[test]
@@ -557,6 +563,39 @@ fn a_preimage_is_data_for_each_hash_and_so_is_an_element_hashing_to_nothing_on_a
         "{:?}",
         insp.warnings
     );
+}
+
+/// Invariant: A hash preimage on a script leaf not run is reported as a preimage, on its signature row and on Review's warning, and a signature beside it that could not be checked is not.
+/// Regression: Review and the nonce check say a hash preimage is a signature that was not checked, so a person looks for a signer that never signed (main 9ee972cc8).
+/// Owner: domain
+#[test]
+fn a_preimage_on_a_leaf_not_run_is_reported_as_a_preimage_not_a_signature() {
+    let preimage = vec![0xab; 64];
+    let psbt = leaf_spend(hashlock_leaf(&preimage), |sig| {
+        vec![spoiled(sig), preimage.clone()]
+    });
+    let rows: Vec<(Verdict, bool)> = verify_signatures(&psbt, &ctx(&[], &[]))
+        .into_iter()
+        .flat_map(|i| i.signatures)
+        .map(|s| (s.verdict, s.preimage))
+        .collect();
+    let unchecked = Verdict::Unchecked(Unchecked::UnsupportedScript);
+    assert_eq!(
+        rows,
+        vec![(unchecked.clone(), false), (unchecked, true)],
+        "the signature first, then the preimage"
+    );
+    let insp = leaf_cards(psbt, PsbtSighashType::from_u32(0));
+    let mut flags: Vec<bool> = insp
+        .warnings
+        .iter()
+        .filter_map(|w| match w.detail {
+            Detail::SignatureUnchecked { preimage, .. } => Some(preimage),
+            _ => None,
+        })
+        .collect();
+    flags.sort_unstable();
+    assert_eq!(flags, vec![false, true], "{:?}", insp.warnings);
 }
 
 /// A bad signature beside a 32-byte preimage is invalid.
@@ -1427,6 +1466,9 @@ fn mismatch_levels(psbt: &Psbt) -> Vec<Level> {
         .collect()
 }
 
+/// Invariant: A signature under a sighash its input did not ask for is flagged: NONE or SINGLE where ALL was asked is a danger, one stricter than asked (ALL where ALL|ANYONECANPAY or SINGLE was asked) a caution, and the sighash asked for passes.
+/// Regression: A signature stricter than its input asked for shows a Danger card, so a person is warned off a signature that gives away nothing (main 3723b1218).
+/// Owner: domain
 /// A signer asked for nothing (or for ALL) that answers with a good
 /// SIGHASH_NONE|ANYONECANPAY signature has signed no output: anyone can
 /// redirect the funds, and the review blocks it. One under SINGLE where

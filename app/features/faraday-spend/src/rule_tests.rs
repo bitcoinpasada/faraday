@@ -208,7 +208,7 @@ fn parsed_for(bytes: &[u8]) -> faraday_bip::bitcoin::Psbt {
 }
 
 /// Invariant: An input that states more than twenty distinct key places has no wallet read from it, and an input within the cap still finds its wallet.
-/// Regression: A PSBT whose input states thousands of key places makes the device derive a script for each one before the person sees anything, stalling an offline device on a file from the online side.
+/// Regression: A PSBT whose input states thousands of key places makes the device derive a script for each one before the person sees anything, stalling an offline device on a file from the online side (main 02835fe88).
 /// Owner: app
 #[test]
 fn an_input_with_too_many_key_places_finds_no_wallet() {
@@ -232,4 +232,70 @@ fn an_input_with_too_many_key_places_finds_no_wallet() {
     let (wallet, owed, reviewed) = wallet_of(21 - real);
     assert!(wallet.is_none());
     assert!(owed.is_none() && reviewed);
+}
+
+/// The unsigned spend of `kit` as `inputs` inputs, each spending its own outpoint of the same
+/// output and stating the same twenty distinct key places under keys of no wallet.
+fn with_many_inputs_of_twenty_places(kit: &faraday_testkit::TestWallet, inputs: u32) -> Vec<u8> {
+    use faraday_bip::bitcoin::bip32::{DerivationPath, Fingerprint as Fp};
+    use faraday_bip::bitcoin::secp256k1::{PublicKey, Scalar, Secp256k1};
+    let secp = Secp256k1::new();
+    let generator = PublicKey::from_slice(&[
+        0x02, 0x79, 0xbe, 0x66, 0x7e, 0xf9, 0xdc, 0xbb, 0xac, 0x55, 0xa0, 0x62, 0x95, 0xce, 0x87,
+        0x0b, 0x07, 0x02, 0x9b, 0xfc, 0xdb, 0x2d, 0xce, 0x28, 0xd9, 0x59, 0xf2, 0x81, 0x5b, 0x16,
+        0xf8, 0x17, 0x98,
+    ])
+    .expect("the generator");
+    let mut origins = std::collections::BTreeMap::new();
+    for i in 0..20u32 {
+        let key = generator
+            .mul_tweak(
+                &secp,
+                &Scalar::from_be_bytes([(i + 1) as u8; 32]).expect("a scalar"),
+            )
+            .expect("a key");
+        let path: DerivationPath = format!("m/84'/1'/0'/0/{}", 5000 + i)
+            .parse()
+            .expect("a path");
+        origins.insert(key, (Fp::from([9, 9, 9, 9]), path));
+    }
+    let mut psbt = parsed_for(&unsigned(kit).expect("a spend"));
+    let (tx_in, mut input) = (
+        psbt.unsigned_tx.input[0].clone(),
+        psbt.inputs[0].clone(),
+    );
+    input.bip32_derivation = origins;
+    input.tap_key_origins.clear();
+    // The previous transaction holds only output 0: each input is read by its stated output.
+    input.non_witness_utxo = None;
+    psbt.unsigned_tx.input = (0..inputs)
+        .map(|vout| {
+            let mut one = tx_in.clone();
+            one.previous_output.vout = vout;
+            one
+        })
+        .collect();
+    psbt.inputs = vec![input; inputs as usize];
+    psbt.serialize()
+}
+
+/// Invariant: Opening a spend whose thousand inputs each state twenty key places derives fewer scripts to find their wallets than the places the file states.
+/// Regression: Each input's wallet is looked for at every place it states, so a file of a thousand such inputs makes each spend check derive twenty thousand scripts and the device stalls (main 072d8578f).
+/// Owner: app
+#[test]
+fn a_spend_of_many_inputs_stating_places_derives_a_bounded_number_of_scripts() {
+    let kit = &kits()[1];
+    let tv = TestView::demo()
+        .with_key(faraday_testkit::test_seeds()[0])
+        .with_loaded_wallet(kit.clone());
+    let stated = 1_000 * 20;
+    let bytes = with_many_inputs_of_twenty_places(kit, 1_000);
+    faraday_app_test::forget_counts();
+    let flow = crate::sign_tests::offered_flow(&tv, bytes);
+    assert!(flow.inner().open().is_some(), "the spend opened");
+    let derived = faraday_app_test::counted()
+        .into_iter()
+        .filter(|w| *w == faraday_crypto::work::Work::Address)
+        .count();
+    assert!(derived < stated, "{derived} scripts derived for {stated} places");
 }

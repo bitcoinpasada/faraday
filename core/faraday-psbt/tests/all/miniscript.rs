@@ -449,6 +449,9 @@ fn the_tree_leaf_spend_signs_under_the_leaf_hash() {
     );
 }
 
+/// Invariant: A taproot leaf that checks its key by hash is signed by the device holding the key and left for the coordinator to finalize.
+/// Regression: The signer stops on a taproot pkh leaf, as miniscript's finalizer cannot write one (main 683e73f9e).
+/// Owner: domain
 /// A taproot leaf that checks its key by hash, `and_v(v:pkh(K),older(N))`,
 /// with the delay waited out and the device holding `K`: the device signs
 /// the leaf and leaves the input for the coordinator to finalize, since
