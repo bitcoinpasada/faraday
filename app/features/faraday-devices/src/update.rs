@@ -221,6 +221,8 @@ fn press(state: &mut State, press: Press, stick_in: bool) -> Fx {
             state.inputs_mut().notice_close();
             Effects::none()
         }
+        // The mark of a wireless receiver tells its reminder again, as a toast.
+        Press::ReceiverMark => Effects::none().note(Said::Receiver),
         Press::CloseBootList => {
             state.set_boot(None);
             Effects::none()

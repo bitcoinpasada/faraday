@@ -62,6 +62,7 @@ impl Msg {
             AppPress::More
             | AppPress::PowerMenu
             | AppPress::ModeMenu
+            | AppPress::StartMenu
             | AppPress::Back
             | AppPress::Forward
             | AppPress::Keyboard
@@ -87,6 +88,8 @@ pub enum AppPress {
     PowerMenu,
     /// The mode pill: the mode sheet comes up (`docs/MODES.md` §3).
     ModeMenu,
+    /// Home's Start button: its menu comes up under it (06 §4.5).
+    StartMenu,
     /// The ⋮ menu's Lock: the Lock sheet, which asks first.
     Lock,
     /// The top bar's ⋮: the menu comes up (06 §4.5).

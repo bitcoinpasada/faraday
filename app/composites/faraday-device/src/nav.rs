@@ -6,8 +6,8 @@
 use faraday_kernel::{Nav as Pages, Public, Show, View};
 use faraday_organisms::menu::MenuLine;
 use faraday_organisms::nav::{
-    BackLink, Badge, Dest, ModePill, More, NavModel, RailButton, RailModel, Raise, SidebarModel,
-    TopBarModel, WaysModel,
+    BackLink, Badge, BarTool, Dest, ModePill, More, NavModel, RailButton, RailModel, Raise,
+    SidebarModel, TopBarModel, WaysModel,
 };
 use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Pressed, Shown, Style};
 use faraday_present::SearchPress;
@@ -101,6 +101,8 @@ pub enum FramePress {
     PowerMenu,
     /// The mode pill: the mode sheet comes up.
     ModeMenu,
+    /// Home's Start button: its menu comes up under it.
+    StartMenu,
     /// Lock, which asks first.
     Lock,
     /// Restart: the Power sheet.
@@ -344,9 +346,7 @@ where
             // The small panel's bar has no power button: Lock and Power off are the ⋮'s rows.
             power: (!small)
                 .then(|| power_menu(&d, view, s, menu(faraday_kernel::FrameSheet::PowerMenu))),
-            tools: crate::frame::guide_tool(view, show, spot.0, spot.1, d.lift)
-                .into_iter()
-                .collect(),
+            tools: bar_tools(&d, device, view, show, spot),
             more: if stays {
                 None
             } else {
@@ -379,7 +379,13 @@ where
         // The Pi's Home's head stands in the top app bar's place; its mode pill opens the mode
         // sheet as the bar's does.
         head: (small && home).then(|| {
-            faraday_present::help::head(view, show, suffix, (d.press)(FramePress::ModeMenu))
+            faraday_present::help::head(
+                view,
+                show,
+                suffix,
+                (d.press)(FramePress::ModeMenu),
+                receiver_mark(&d, device, s).map(|tool| (tool.press, tool.tip)),
+            )
         }),
         mode: Some(mode_sheet(
             &d,
@@ -387,8 +393,58 @@ where
             s,
             menu(faraday_kernel::FrameSheet::ModeMenu),
         )),
+        start: Some(start_menu(
+            &d,
+            view,
+            s,
+            menu(faraday_kernel::FrameSheet::StartMenu),
+        )),
         held: None,
     }
+}
+
+/// The bar's tools the frame owns: the ? where the page has a Guide page, and the mark a wireless
+/// receiver leaves on every bar while it is attached.
+fn bar_tools<'s, R, L>(
+    d: &Declares<'_, R, L>,
+    device: &State,
+    view: &View<'_>,
+    show: &Show<'s>,
+    spot: (&'static str, bool),
+) -> Vec<BarTool<'s, R>>
+where
+    R: Pressed,
+    L: Fn(DevicePress) -> R + Copy,
+{
+    let mut tools: Vec<_> = crate::frame::guide_tool(view, show, spot.0, spot.1, d.lift)
+        .into_iter()
+        .collect();
+    if let Some(mut mark) = receiver_mark(d, device, show.strings()) {
+        mark.goes = u8::try_from(tools.len()).unwrap_or(u8::MAX);
+        tools.push(mark);
+    }
+    tools
+}
+
+/// The mark of a wireless receiver other than Logitech's Bolt, while one is attached: a warning
+/// icon named Wireless keyboard, whose press tells the reminder again (`docs/DESIGN.md` §4.1).
+fn receiver_mark<'s, R, L>(
+    d: &Declares<'_, R, L>,
+    device: &State,
+    s: &'static faraday_strings::Strings,
+) -> Option<BarTool<'s, R>>
+where
+    R: Pressed,
+    L: Fn(DevicePress) -> R + Copy,
+{
+    device.devices().check().receiver_marked().then(|| BarTool {
+        icon: Icon::Warning.into(),
+        tip: Shown::plain(s.tip_wireless_keyboard),
+        row: Shown::plain(s.tip_wireless_keyboard),
+        press: (d.lift)(DevicePress::Devices(faraday_devices::Press::ReceiverMark)),
+        lit: false,
+        goes: 0,
+    })
 }
 
 /// The destination lit while `nav`'s page is shown. A page lights its own destination; a tool
@@ -442,7 +498,7 @@ fn ways<'s, R: Pressed, L>(
         start: ButtonModel::new(
             Shown::plain(s.home_ways_start),
             Style::Filled,
-            offered(H::Make),
+            (d.offered)(FramePress::StartMenu),
         ),
         pills_ok: true,
         raise: Some(Raise::Level),
@@ -483,7 +539,9 @@ fn more<'s, R: Pressed, L>(
         }
         last.push(row(s.nav_power_off, FramePress::PowerOff));
     }
-    if last.is_empty() {
+    // A compact window has the ⋮ whatever it holds: a flow's Cancel is its first row (DESIGN §4.1),
+    // and the bar draws it only where a row or an overflowing tool is in it.
+    if last.is_empty() && !faraday_present::compact_window(view) {
         return None;
     }
     Some(More {
@@ -531,6 +589,39 @@ fn power_menu<'s, R: Pressed, L>(
         open,
         first: Vec::new(),
         last: rows,
+        close: (d.press)(FramePress::Back),
+        close_label: Shown::plain(s.nav_close),
+    }
+}
+
+/// Home's Start menu (`docs/HOME.md` §6): New wallet, Restore and Spend from a backup, a popup
+/// under the button at every window size; the way whose flow is on screen is off, with its reason.
+fn start_menu<'s, R: Pressed, L>(
+    d: &Declares<'_, R, L>,
+    view: &View<'s>,
+    s: &'static faraday_strings::Strings,
+    open: bool,
+) -> More<'s, R> {
+    use faraday_home::Press as H;
+    let _ = view;
+    let row = |label: &'static str, p: H| {
+        MenuLine::Item(
+            Shown::plain(label),
+            (d.offered)(FramePress::Device(DevicePress::Home(p))),
+            false,
+        )
+    };
+    let rows = [
+        Some(row(s.home_ways_new_short, H::Make)),
+        Some(row(s.home_ways_restore_short, H::Restore)),
+        faraday_kernel::wired::SPEND_BACKUP.then(|| row(s.home_ways_spend_short, H::SpendBackup)),
+    ];
+    More {
+        press: (d.press)(FramePress::StartMenu),
+        tip: Shown::plain(s.home_ways_start),
+        open,
+        first: Vec::new(),
+        last: rows.into_iter().flatten().collect(),
         close: (d.press)(FramePress::Back),
         close_label: Shown::plain(s.nav_close),
     }

@@ -166,6 +166,12 @@ pub struct More<'s, A> {
     pub close_label: Shown<'s>,
 }
 
+/// Where Home's Start button was drawn: the place its menu stands under (04 K18).
+pub const START_BUTTON: Anchor = Anchor {
+    scope: "faraday-organisms.nav.start",
+    n: 0,
+};
+
 /// Where the power button was drawn: the place its menu stands under (04 K18).
 pub const POWER_BUTTON: Anchor = Anchor {
     scope: "faraday-organisms.nav.power",
@@ -1084,6 +1090,9 @@ pub fn draw_group<A: Pressed>(
                 (x + MENU_GAP, y, start_w - MENU_GAP, SEARCH_BAR_H),
             );
             let b = &ways.start;
+            // The Start menu stands under the button it came from (04 K18).
+            let at = ui.rect(x + MENU_GAP, y, start_w - MENU_GAP, SEARCH_BAR_H);
+            ui.anchor_at(START_BUTTON, at);
             ui.offered(&b.offered, |ui, press, _| {
                 if let Some(a) = press {
                     ui.button_icon_after(

@@ -86,6 +86,7 @@ fn app_press(press: FramePress) -> Option<Press> {
         FramePress::Back => Press::Back,
         FramePress::More => Press::More,
         FramePress::PowerMenu => Press::PowerMenu,
+        FramePress::StartMenu => Press::StartMenu,
         FramePress::ModeMenu => Press::ModeMenu,
         FramePress::Lock => Press::Lock,
         FramePress::Restart => Press::Restart,

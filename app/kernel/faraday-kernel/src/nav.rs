@@ -203,16 +203,18 @@ pub enum FrameSheet {
     PowerMenu,
     /// The mode pill's sheet: the modes the app offers (06 §4.5, `docs/MODES.md` §3).
     ModeMenu,
+    /// Home's Start button's menu: New wallet, Restore, Spend from a backup (06 §4.5).
+    StartMenu,
 }
 
 impl FrameSheet {
-    /// A menu of the top app bar (the ⋮, the power button, the mode pill): the lowest sheets of
+    /// A menu of the top app bar (the ⋮, the power button, the mode pill) or Home's Start button: the lowest sheets of
     /// the stack, one at a time, put away by any press the app routes.
     #[must_use]
     pub fn is_menu(self) -> bool {
         matches!(
             self,
-            FrameSheet::Menu | FrameSheet::PowerMenu | FrameSheet::ModeMenu
+            FrameSheet::Menu | FrameSheet::PowerMenu | FrameSheet::ModeMenu | FrameSheet::StartMenu
         )
     }
 }

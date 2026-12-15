@@ -680,6 +680,8 @@ fn lock_up(state: &State) -> bool {
 pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
     use faraday_home::Out as H;
     match out {
+        // Start's menu stands under its button (06 §4.5).
+        H::Start => Route::Up(Out::Front(Some(faraday_kernel::FrameSheet::StartMenu))),
         H::CreateWallet => Route::Up(Out::Open(Page::Wallets(faraday_wallets_area::Page::Create))),
         H::RestoreWallet => Route::Up(Out::Open(Page::Wallets(
             faraday_wallets_area::Page::Restore,
