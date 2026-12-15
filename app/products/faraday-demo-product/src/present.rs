@@ -129,7 +129,7 @@ pub(crate) fn screen<'s>(
             menu.then_some(&find),
             (owned, owner_title),
             sheet_up,
-            vaults.map_or(0, faraday_vaults::flows_in_progress),
+            faraday_vaults::to_the_frame(vaults, matches!(shown, Page::Vaults(_))),
             view,
             show,
             Press::App,

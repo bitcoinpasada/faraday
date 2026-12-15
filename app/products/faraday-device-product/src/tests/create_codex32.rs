@@ -80,7 +80,7 @@ fn tap(run: &mut Run, press: &Press) {
     run.rest();
 }
 
-fn typing(run: &mut Run, text: &str) {
+pub(super) fn typing(run: &mut Run, text: &str) {
     for c in text.chars() {
         run.input(Input::Key(Key::Char(c)));
     }
@@ -102,10 +102,11 @@ pub(super) fn on_keys_from(mut run: Run) -> Run {
             faraday_home::Press::Make,
         ))),
     );
-    tap(
-        &mut run,
-        &create_press(C::Vault(faraday_present::vault_first::VaultPress::No)),
-    );
+    // With a vault open the vault is not asked first.
+    let no_vault = create_press(C::Vault(faraday_present::vault_first::VaultPress::No));
+    if has(&run, &no_vault) {
+        tap(&mut run, &no_vault);
+    }
     tap(
         &mut run,
         &create_press(C::Kind(NewKind::NativeSegwit.index())),
@@ -138,7 +139,7 @@ pub(super) fn on_the_way_from(mut run: Run, id: &str, way: u8) -> Run {
 
 /// From the strings made: Sheets read, each string typed back as `back` gives it (skipped where
 /// it gives none), and Lock in.
-pub(super) fn locked_in(run: &mut Run, back: &[Option<&str>; 3]) {
+fn locked_in(run: &mut Run, back: &[Option<&str>; 3]) {
     tap(run, &sheet(S::Next));
     tap(run, &sheet(S::Next));
     for string in back {
@@ -285,7 +286,7 @@ fn back_and_cancel_on_the_codex32_cards_return_to_the_keys_card() {
 
 /// Shares A and C of a 2-of-3 set `hand` of the 16-byte seed 5a5a…5a, which no sample uses, as a
 /// person who made the set by hand would have them written.
-const HAND_MADE: [&str; 2] = [
+pub(super) const HAND_MADE: [&str; 2] = [
     "ms12handannnnnnnnnnnnnnnnnnnnnnnnnnz469mdue22sgh",
     "ms12handc7ehtd2yc7ehtd2yc7ehtd2yc7whzczpgggnt640",
 ];
