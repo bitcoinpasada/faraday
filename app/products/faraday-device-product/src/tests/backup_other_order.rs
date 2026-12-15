@@ -11,7 +11,6 @@ use faraday_present::FlowPress;
 use faraday_strings::EN;
 use faraday_vault_contents::Press as Contents;
 
-use super::backup_flow_way_in::drawn;
 use super::coins_moved::{on_testnet, the_card_from_the_vault, wallets};
 use super::{Run, back_up, back_up_continue, contents, go_to, with_vaults_given};
 use crate::{AppPress, Press};
@@ -75,16 +74,27 @@ pub(super) fn templates_and_copy(run: &mut Run) {
     forward(run);
 }
 
-/// The notes said so far shown out, each for its time, so the next is drawn when it is said.
-fn past_the_notes(run: &mut Run) {
-    for _ in 0..6 {
-        run.fixtures.advance(4_000 + 1);
-        run.settle();
+/// Whether the reason is drawn at the step's foot, which this small panel keeps under the list of
+/// items: wheeled down to, then back to the head.
+fn says_why(run: &mut Run) -> bool {
+    let at = run.over_the_page(240, 320);
+    let mut says = false;
+    for _ in 0..48 {
+        run.input(Input::Wheel { at, dx: 0, dy: 40 });
         run.rest();
+        says |= run
+            .texts()
+            .join(" ")
+            .contains(EN.plan_store_other_key_order);
     }
+    for _ in 0..48 {
+        run.input(Input::Wheel { at, dx: 0, dy: -40 });
+    }
+    run.rest();
+    says
 }
 
-/// Invariant: With the checklist made, a vault opened that keeps the wallet's plan for the other key order refuses the vault item's Save into: pressed or by Enter, the reason is drawn and the item stays to do.
+/// Invariant: With the checklist made, a vault opened that keeps the wallet's plan for the other key order refuses the vault item's Save into: pressed or by Enter, the reason is drawn at the step's foot and the item stays to do.
 /// Regression: The save went on into the open vault beside a shares plan kept for the other key order, so the wallet had two plan records that disagree (main 4911dc5c9).
 /// Owner: app
 #[test]
@@ -149,22 +159,14 @@ fn save_into_is_refused_over_a_plan_of_the_other_key_order() {
         run.rest();
     }
     assert!(to_do(&run), "Save into: {:?}", run.texts());
+    assert!(!says_why(&mut run), "nothing is refused before a press");
     // The press, then Enter: each is refused with the reason, and the item stays to do.
-    past_the_notes(&mut run);
     run.touch(&back_up_continue());
     run.rest();
-    assert!(
-        to_do(&run) && drawn(&run, EN.plan_store_other_key_order),
-        "the press saved nothing and says why: {:?}",
-        run.texts()
-    );
-    past_the_notes(&mut run);
-    assert!(!drawn(&run, EN.plan_store_other_key_order));
+    assert!(to_do(&run), "the press saved nothing: {:?}", run.texts());
+    assert!(says_why(&mut run), "the press says why");
     run.input(Input::Key(Key::Enter));
     run.rest();
-    assert!(
-        to_do(&run) && drawn(&run, EN.plan_store_other_key_order),
-        "Enter saved nothing and says why: {:?}",
-        run.texts()
-    );
+    assert!(to_do(&run), "Enter saved nothing: {:?}", run.texts());
+    assert!(says_why(&mut run), "Enter says why");
 }
