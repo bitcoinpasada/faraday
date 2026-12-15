@@ -2305,3 +2305,60 @@ fn showing_the_opened_note_works_nothing_out() {
     );
     assert_eq!(faraday_app_test::counted(), [], "nothing worked out");
 }
+
+/// Invariant: The size the Make card marks for the options chosen is the size of the picture those options make, for every version Faraday writes, with low error correction or not, an id of 8 or 16 bytes and contents of 1 to 120 bytes.
+/// Regression: The size shown did not match the code made for some versions and id lengths, so a person chose a sheet the code did not fit (main 2d753ce8b).
+/// Owner: app
+#[test]
+fn the_size_shown_is_the_size_of_the_code_made() {
+    use crate::rules::{IdChoice, Options, side};
+    let v = view();
+    let cx = v.ctx();
+    let mut checked = 0;
+    for version in faraday_kef::WRITTEN_VERSIONS {
+        for low in [false, true] {
+            for id in [8usize, 16] {
+                for len in [1usize, 16, 32, 49, 120] {
+                    let options = Options {
+                        version,
+                        low,
+                        count: faraday_kef::COUNT_MIN,
+                        id: IdChoice::Random(id),
+                    };
+                    let Some(shown) = side(&options, len) else {
+                        continue;
+                    };
+                    // No two blocks alike, which the ECB versions refuse.
+                    let counted: String = (0..len / 8 + 1).map(|i| format!("{i:08}")).collect();
+                    let spec = faraday_codec::kef::spec_of(version).expect("a written version");
+                    let how = faraday_kef::Sealing {
+                        version,
+                        id: &vec![b'a'; id],
+                        count: faraday_kef::COUNT_MIN,
+                        iv: &vec![9; spec.iv_len()],
+                    };
+                    let Ok(code) = faraday_kef::seal(
+                        cx.compute,
+                        b"one",
+                        &counted.as_bytes()[..len],
+                        &how,
+                        &mut |_| true,
+                    ) else {
+                        continue;
+                    };
+                    let low = low && options.low_offered();
+                    let picture =
+                        faraday_present::kef_code::picture(cx.compute, &code, version, low)
+                            .expect("the code has a picture");
+                    assert_eq!(
+                        picture.size(),
+                        shown,
+                        "version {version}, low {low}, id {id}, text {len}"
+                    );
+                    checked += 1;
+                }
+            }
+        }
+    }
+    assert!(checked > 20, "the sizes were checked: {checked}");
+}

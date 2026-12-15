@@ -1,9 +1,10 @@
 //! A key's making or load asked for with a stick in: the Pull sheet asks for the stick to be
 //! pulled, and the press carries on once it is (FLOWS, "A stick in the way of New key opens the
-//! Pull sheet, not a toast"; Make a new wallet's "Where it opens"; BIP-85's Load as a key). Every
-//! such press passes through here: New key from any page (`update::go`), a making on Make a new
-//! wallet's Keys card (`faraday_create::begins_a_making`) and BIP-85's Load
-//! (`faraday_keys_area::Msg::waits_for_the_stick`), so no feature keeps a gate of its own.
+//! Pull sheet, not a toast"; Make a new wallet's "Where it opens"; BIP-85's Load as a key; Back
+//! up's Krux Scan my copy). Every such press passes through here: New key from any page
+//! (`update::go`), a making on Make a new wallet's Keys card (`faraday_create::begins_a_making`),
+//! BIP-85's Load (`faraday_keys_area::Msg::waits_for_the_stick`) and the Krux code item's Scan my
+//! copy (`faraday_wallets_area::Msg::waits_for_the_stick`), so no feature keeps a gate of its own.
 
 use faraday_kernel::{Ctx, Effects};
 
@@ -14,7 +15,7 @@ use crate::{Msg, Out};
 pub(crate) enum AfterPull {
     /// New key, from Tools, a search or a page that offers it.
     NewKey,
-    /// A making begun on Make a new wallet's Keys card.
+    /// A making begun on Make a new wallet's Keys card, or Back up's Krux Scan my copy.
     Wallets(faraday_wallets_area::Msg),
     /// A key loaded from a keys page: BIP-85's Load as a key.
     Keys(faraday_keys_area::Msg),

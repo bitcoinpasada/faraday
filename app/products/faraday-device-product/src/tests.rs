@@ -35,6 +35,7 @@ mod backup_copy;
 mod backup_copy_scan;
 mod backup_files_make;
 mod backup_item_bodies;
+mod backup_kef_paper;
 mod backup_list_beside;
 mod backup_lock_write;
 mod backup_vault_save;
@@ -3075,8 +3076,13 @@ fn at_back_ups_plan() -> Run {
 
 /// A new wallet made by presses to Back up's plan, on a window of `size` (width, height, dpi).
 fn back_ups_plan_at(size: (u16, u16, u16)) -> Run {
+    back_ups_plan_on(Run::start_at(size.0, size.1, size.2))
+}
+
+/// A new wallet made by presses on `run`, as the product was started, to Back up's plan.
+fn back_ups_plan_on(run: Run) -> Run {
     use faraday_present::FlowPress;
-    let mut run = making_a_wallet_on(with_typed_at(size, ORDINARY));
+    let mut run = making_a_wallet_on(key_typed_on(run, ORDINARY));
     let forward = create_flow(FlowPress::continue_hit());
     // Keys' Make the wallet, Check's It matches, then its Back up now.
     for _ in 0..3 {

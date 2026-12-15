@@ -250,7 +250,9 @@ own checks. Faraday adds only:
   other secret text, go on to the scanner of Add a key.
 - **Text that names nothing** is a note, shown as a secret (DESIGN §4.10).
   It may be a passphrase, and nothing in the bytes says so: the card offers
-  "Use as a passphrase".
+  "Use as a passphrase". The passphrase carried fills the next seed read's fields alone, and is
+  forgotten when a stick is put in, when a scan reads anything but a seed or a Krux code, and at
+  a lock.
 - **Bytes that are not text** are shown as hex and go no further.
 - **A plaintext that parses as KEF** is offered as one, to a depth of 8.
 
@@ -682,7 +684,8 @@ and columns 1 to 5 at 25 × 25:
 
 - **Scan my copy** opens the camera on the drawn copy (`ScanPurpose::CheckKef`), reading it as the
   code's base43 text. Anything else reads "Not this code" on the scanner. Nothing scanned there is
-  loaded or filed. The copy that reads closes the camera and opens one field, wiped and its eye
+  loaded or filed. Pressed with a stick in, it opens the Pull sheet and the camera comes on once
+  the stick is out, as `main`'s every scanner waited (`faraday_backup::waits_for_the_stick`). The copy that reads closes the camera and opens one field, wiped and its eye
   closed, and **Check**, as **Check my code** does, but on the bytes scanned. With a camera listed,
   **Scan my copy** stands where **Check my code** would until the copy is scanned. It opens to the seed: **Checked**, for the code
   and every stick's copy of it, since they are the same bytes. A wrong passphrase reads so and may
