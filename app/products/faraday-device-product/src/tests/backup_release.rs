@@ -4,7 +4,6 @@
 #![cfg(test)]
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use faraday_backup::Press as BackUp;
 use faraday_backup::board::{BoardPress, Ready};
@@ -15,18 +14,18 @@ use faraday_port::bytes::Bytes;
 use faraday_port::event::{Input, Key};
 use faraday_port::storage::{Carry, StickId};
 use faraday_present::FlowPress;
-use faraday_runtime::{Runtime, Workers};
+use faraday_present::Pressed as _;
 use faraday_strings::EN;
 use faraday_text::Text;
 
-use super::backup_flow_way_in::{drawn, kept_by, lock_now};
-use super::new_key_result::on_the_card_from;
+use super::backup_flow_way_in::{backup_flow_page, drawn, kept_by, lock_now};
+use super::new_key_result::on_the_card_with_lines;
 use super::new_key_shares::{fingerprint, not_backed_up};
 use super::{
-    NoWake, Run, back_up, back_up_continue, create_flow, has, key_typed_on, make_a_backup_plan,
+    Run, back_up, back_up_continue, create_flow, has, key_typed_on, make_a_backup_plan,
     making_a_wallet_on,
 };
-use crate::{AppPress, Device, Press};
+use crate::{AppPress, Press};
 
 /// The vault one backup has sealed, as Files keeps it for the write, and its SHA-256.
 const VAULT: &[u8] = b"a vault file";
@@ -79,16 +78,18 @@ fn open_backup(checksum: &str, name: &str, fp: &str, shown: bool) -> String {
 /// A key made by presses, its quiz skipped, then a lock: the key's words, and what the lock kept
 /// with `backups` open in it, each given the key's fingerprint.
 fn locked_with(backups: impl Fn(&str) -> Vec<String>) -> (String, Carry) {
-    // Bytes of no short period, so that no word of the key comes twice.
-    let (mut run, drawn) = on_the_card_from(core::array::from_fn(|i| (i as u8).wrapping_mul(13).wrapping_add(7)));
-    // The card turned from its top to its foot draws a word more than once.
-    let mut words: Vec<String> = Vec::new();
-    for w in drawn {
-        if !words.contains(&w) {
-            words.push(w);
-        }
-    }
-    assert_eq!(words.len(), 12, "the key's words: {words:?}");
+    let (mut run, lines) = on_the_card_with_lines();
+    // Each word stands after its number; the same word may come twice.
+    let words: Vec<&str> = (1..=12)
+        .map(|n| {
+            let n = format!("{n}");
+            lines
+                .windows(2)
+                .find(|w| w[0] == n && w[1].len() > 2 && w[1].chars().all(|c| c.is_ascii_lowercase()))
+                .map(|w| w[1].as_str())
+                .unwrap_or_else(|| panic!("word {n}: {lines:?}"))
+        })
+        .collect();
     let fp = fingerprint(&mut run).expect("the key").to_lowercase();
     lock_now(&mut run);
     let mut carry = kept_by(&run);
@@ -115,13 +116,7 @@ fn key_back(kit: &Path, words: &str, carry: Carry) -> Run {
     fixtures.display_of(480, 640, 286);
     fixtures.randomness([0x5a; 32]);
     fixtures.carrying(carry);
-    let mut run = Run {
-        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
-        fixtures,
-        last: Vec::new(),
-        size: (480, 640),
-    };
-    run.settle();
+    let mut run = Run::start_with(fixtures, 480, 640);
     stick(&mut run, false);
     run.watch_text();
     let mut run = key_typed_on(run, words);
@@ -213,10 +208,15 @@ fn a_backup_written_releases_no_key_another_wallets_backup_keeps() {
             open
         });
         let mut run = key_back(&kit.0, &words, carry);
+        // Home leads with the backup to finish, which opens Wallets; the tab pressed again shows
+        // the flow left on it.
+        run.touch_where(|p| p.kind() == "faraday-home.FinishBackup");
+        run.rest();
         run.touch(&Press::App(AppPress::Open(crate::Page::Device(
-            faraday_device::Page::Wallets(faraday_wallets_area::Page::BackupFlow),
+            faraday_device::Page::WALLETS,
         ))));
         run.rest();
+        assert_eq!(run.page(), backup_flow_page(), "{:?}", run.texts());
         stick(&mut run, true);
         let write = Press::App(AppPress::Device(faraday_device::Press::Wallets(
             faraday_wallets_area::Press::BackupFlow(FlowPress::<Step, Sticks>::continue_hit()),
@@ -231,6 +231,7 @@ fn a_backup_written_releases_no_key_another_wallets_backup_keeps() {
             run.texts()
         );
         stick(&mut run, false);
+        press(&mut run, &write);
         assert!(drawn(&run, EN.backup_flow_done_button), "{:?}", run.texts());
         assert_eq!(
             not_backed_up(&mut run),

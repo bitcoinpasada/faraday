@@ -202,8 +202,7 @@ impl Flow {
             words: SecretText::new(),
             typed: false,
             adding: false,
-            pass: pass::State::pair(pass::Kind::Bip39, pass::Where::SeedCheck)
-                .waiting_for_eye(),
+            pass: pass::State::pair(pass::Kind::Bip39, pass::Where::SeedCheck).waiting_for_eye(),
             problem: None,
             keys,
             keeping: Waiting::default(),

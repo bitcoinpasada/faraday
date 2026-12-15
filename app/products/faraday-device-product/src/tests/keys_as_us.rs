@@ -9,13 +9,16 @@ use faraday_port::event::{Input, Key, KeyBy};
 use faraday_seed_checks::{Field, Press as Seed};
 use faraday_strings::EN;
 
-use super::{
-    Run, at_seed_pass, keys_of, open_keys_page, seed_continue, seed_press, with_typed,
-};
+use super::{Run, at_seed_pass, keys_of, open_keys_page, seed_continue, seed_press, with_typed};
 use crate::{AppPress, Press};
 
+/// The line's first sentence: the rest wraps, and may stand under the keyboard.
+fn sentence() -> &'static str {
+    EN.keys_read_as_us.split_inclusive('.').next().unwrap_or("")
+}
+
 fn says_so(run: &Run) -> bool {
-    run.texts().join(" ").contains(EN.keys_read_as_us)
+    run.texts().join(" ").contains(sentence())
 }
 
 /// Invariant: On Check a seed's passphrase card, characters pressed on the on-screen keyboard bring no line and wait for nothing; one typed on a hardware keyboard brings the line that keys are read as a US keyboard's, and the passphrase typed twice is used only after the eye has shown it once.
@@ -40,6 +43,8 @@ fn a_passphrase_of_hardware_keys_says_so_and_waits_to_be_shown() {
     let account = |run: &mut Run| {
         run.bring_where(seed_continue());
         run.rest();
+        // The card's last choice is under its paths on the small panel.
+        run.scroll_where(seed_press(|p| matches!(p, Seed::Other)));
         run.draws_where(seed_press(|p| matches!(p, Seed::Other)))
     };
     assert!(!account(&mut run), "not used unseen: {:?}", run.texts());
@@ -73,7 +78,7 @@ fn add_a_key_says_hardware_keys_are_read_as_a_us_keyboards() {
     run.input(Input::Key(Key::Char('z')));
     run.rest();
     let drawn = run.texts().join(" ");
-    assert_eq!(drawn.matches(EN.keys_read_as_us).count(), 1, "{drawn}");
+    assert_eq!(drawn.matches(sentence()).count(), 1, "{drawn}");
     run.input(Input::Key(Key::Backspace));
     run.rest();
     assert!(!says_so(&run), "emptied: {:?}", run.texts());

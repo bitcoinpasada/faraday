@@ -174,8 +174,7 @@ fn asked(run: &mut Run, share: &[String]) -> (usize, usize) {
         run.wheel_until(&|_| false, -40);
         lines = run.texts();
     }
-    let at = question(&lines)
-        .unwrap_or_else(|| panic!("the quiz asks: {lines:?}"));
+    let at = question(&lines).unwrap_or_else(|| panic!("the quiz asks: {lines:?}"));
     let place: usize = lines[at]
         .chars()
         .filter(char::is_ascii_digit)
@@ -367,7 +366,7 @@ fn a_second_with(run: &mut Run, answers: usize) {
 }
 
 /// Invariant: While the system's randomness is late the shares wait to be dealt; a right answer on a share's last word is kept while the next share's order waits for its bytes, and that quiz opens by itself when they come.
-/// Regression: The tap that passed a share was dropped when the random bytes came late and had to be made again, or a quiz began in a fixed order; main 311d293ea
+/// Regression: The tap that passed a share was dropped when the random bytes came late and had to be made again, or a quiz began in a fixed order (main 311d293ea).
 /// Owner: app
 #[test]
 fn a_share_passed_stays_passed_while_the_next_quiz_waits_for_randomness() {

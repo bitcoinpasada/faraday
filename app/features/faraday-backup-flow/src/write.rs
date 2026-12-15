@@ -856,11 +856,9 @@ impl BackupFlow {
             let WaitingItem::Held(id) = item else {
                 continue;
             };
-            let ours = session
-                .key(*id)
-                .is_some_and(|k| {
-                    part.held.contains(&text!("{}", k.fingerprint)) && !self.keeps(k.fingerprint)
-                });
+            let ours = session.key(*id).is_some_and(|k| {
+                part.held.contains(&text!("{}", k.fingerprint)) && !self.keeps(k.fingerprint)
+            });
             if ours {
                 fx = fx.change(Release(*id), (), |(), ()| FlowMsg::Own(Own::Released));
             }

@@ -166,8 +166,12 @@ pub fn ways_where<'s, A>(
 
 /// Where the making's pad stands and what its host lends it.
 pub struct PadAt<'v, A> {
-    /// The display is the Pi's panel: dice and flips start on Buttons there, on Typed elsewhere.
+    /// The display is the Pi's panel: the dice pad stands before Typed and Buttons there, and Words
+    /// so far behind a button.
     pub small: bool,
+    /// The window is compact, one column, where the on-screen keyboard would cover the rolls: dice
+    /// and flips start on Buttons there, on Typed elsewhere.
+    pub compact: bool,
     /// The route of the keys typed into the rolls' or flips' box (04 §12.6.7).
     pub keys: KeyFn<A>,
     /// A hide of real risk stands (`Facts::hiding`): the entries, the strip and Words so far are
@@ -191,6 +195,7 @@ impl<'v, A> PadAt<'v, A> {
     pub fn on(view: &View<'v>, keys: KeyFn<A>) -> Self {
         PadAt {
             small: crate::help::small_panel(view),
+            compact: crate::help::compact_window(view),
             keys,
             hidden: view.facts.hiding,
             free: view.facts.no_stick(),
@@ -499,15 +504,15 @@ pub fn pad_with<'s, A: 'static>(
                 .collect(),
         )
     };
-    // Dice and flips are typed into a box or pressed as buttons: Typed on a large window,
-    // Buttons on the Pi's panel, until the person chooses.
+    // Dice and flips are typed into a box or pressed as buttons: Typed on a window of more than
+    // one column, Buttons on a compact one, until the person chooses.
     let rolled = matches!(
         way,
         Way::DiceWords | Way::DiceHashed | Way::DiceSixAsZero | Way::DiceFlips | Way::Coins
     );
-    let typing = rolled && making.typing_or(!at.small);
-    if rolled {
-        blocks.push(Block::Buttons(
+    let typing = rolled && making.typing_or(!at.compact);
+    let choice = rolled.then(|| {
+        Block::Buttons(
             [(s.keygen_typed, true), (s.keygen_buttons, false)]
                 .into_iter()
                 .map(|(label, on)| ButtonModel {
@@ -515,8 +520,16 @@ pub fn pad_with<'s, A: 'static>(
                     ..button(label, Style::Outlined, Press::Typing(on))
                 })
                 .collect(),
-        ));
-    }
+        )
+    });
+    // On the Pi's panel the faces stand before the choice, so that they show without a scroll.
+    let pad_first = at.small && !typing;
+    let (before, after) = if pad_first {
+        (None, choice)
+    } else {
+        (choice, None)
+    };
+    blocks.extend(before);
     const FACES: [&str; 6] = ["1", "2", "3", "4", "5", "6"];
     if typing {
         let caption = if way == Way::Coins {
@@ -607,6 +620,7 @@ pub fn pad_with<'s, A: 'static>(
             Way::Mix => {}
         }
     }
+    blocks.extend(after);
     // Words so far: under the pad, or on the Pi's panel behind its button, which opens them as
     // a page of their own (`words_page`).
     if let Some(w) = working.as_ref() {

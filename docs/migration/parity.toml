@@ -513,11 +513,6 @@ held = "gone: the Krux half: Krux's Contents seals typed text or a held key's se
 commit = "92cf271c2"
 held = "gone: Check a multisig setup on next keeps no place of a loaded wallet; Flow::loaded (app/features/faraday-seed-checks/src/flow.rs) looks the wallet up among the session's wallets by its policy, or its keys in the same template, each time the Result is drawn or Open the wallet pressed, and Open the wallet sends that wallet's WalletId, so a wallet taken out is not found and Add this wallet is offered"
 
-# Check a multisig setup: Add this wallet dropped the Result's ticks when a loaded wallet had its keys in another order; a tick after a removal could act on the wrong wallet.
-[[fix]]
-commit = "f1129cc72"
-held = "gone: the Result on next keeps no ticks (F286's key ticks are not built there, section 09's Open line) and no place of a loaded wallet: Flow::loaded matches a loaded wallet by its policy or its keys in the same template each time, and the wallet is added only through the session's AddWallet and the sheet's hold"
-
 # Change at an address index of 10,000 or more was shown as ordinary verified change.
 [[fix]]
 commit = "251204bc2"
@@ -777,3 +772,18 @@ held = "gone: no page gives the line a place: the passphrase field's molecule an
 [[fix]]
 commit = "4bac34f9b"
 held = "gone: the window's loop over the elevated copy's messages (faraday-os-adapter's windows/win.rs, `write`) ignores `Message::Release(..)` whatever its fields"
+
+# On the small panel the dice-pad keys, "Generate with dice" and the coin, die, typed and buttons choices were smaller than a touch target; a die's pad had the wrong column count.
+[[fix]]
+commit = "83fc831c1"
+held = "gone: faraday-atoms hits.rs grows each target to the touch floor sharing any overlap with the targets before it, the pads are the kit's one Pad block, and a die's pad is four faces to a row for every die (faraday-codex-shares body.rs `pad`)"
+
+# Shift-Tab in Add a key's passphrase with a stick in was not refused and took the line saying why off.
+[[fix]]
+commit = "b93415816"
+held = "gone: Shift-Tab reaches no field: the runtime takes it for the walk of the focus (faraday-runtime frame.rs), so it neither moves typing between the two fields nor clears the line; the passphrase part refuses one all the same"
+
+# On a window 800 high with 24 words, the passphrase row ran under "From a stick" and the pinned Add key row, so Add key could not be reached.
+[[fix]]
+commit = "867cd6738"
+held = "gone: Add a key's action is the last block of its content, under the passphrase, and the menu page template scrolls the whole content (faraday-templates menu_page `draw_content`); nothing on the page is pinned to its foot"

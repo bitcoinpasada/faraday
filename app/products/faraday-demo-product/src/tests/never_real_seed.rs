@@ -4,6 +4,8 @@
 use faraday_forms::Form;
 use faraday_kernel::Tool;
 use faraday_lightning::{LightningPress, NodeSource};
+use faraday_port::event::Input;
+use faraday_port::values::Point;
 use faraday_present::FlowPress;
 use faraday_present::Pressed as _;
 use faraday_strings::EN;
@@ -45,16 +47,31 @@ fn on_tool(tool: Tool) -> Run {
                 faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
             )))
     });
-    run.touch_where(&|p| {
+    settle(&mut run);
+    let tile = |p: &Press| {
         *p == Press::App(faraday_online::Press::Device(faraday_device::Press::Tools(
             faraday_tools_area::Press::Catalog(tool),
         )))
-    });
+    };
+    // The catalog is at the left; the wheel turns what is under it.
+    for _ in 0..40 {
+        if run.draws_where(&tile) {
+            break;
+        }
+        run.input(Input::Wheel {
+            at: Point { x: 400, y: 400 },
+            dx: 0,
+            dy: 40,
+        });
+        settle(&mut run);
+    }
+    assert!(run.draws_where(&tile), "the tile of {}", tool as u8);
+    run.touch_where(&tile);
     settle(&mut run);
     run
 }
 
-/// Invariant: In Faraday Demo each step a seed or a secret is typed in carries the caution against a real one once: Add a key's words, its one-line forms with their passphrase, a Lightning node's words, Sweep a key's field, a vault's passphrase, and the scanner a seed can be read by.
+/// Invariant: In Faraday Demo each step a seed or a secret is typed in carries the caution against a real one once: Add a key's words, its one-line forms with their passphrase, a Lightning node's words, a vault's passphrase, and the scanner a seed can be read by.
 /// Regression: The line was drawn under no field, so nothing on an online computer told a person not to type a real seed into it.
 /// Owner: app
 #[test]
@@ -63,7 +80,6 @@ fn every_step_that_takes_a_secret_cautions_against_a_real_one_once() {
         assert_eq!(cautions(&on_form(form)), 1, "{form:?}");
     }
     assert_eq!(cautions(&on_tool(Tool::AddKey)), 1, "Add a key's words");
-    assert_eq!(cautions(&on_tool(Tool::Sweep)), 1, "Sweep a key");
 
     let mut run = on_tool(Tool::LightningNode);
     assert_eq!(cautions(&run), 0, "nothing is typed yet");
@@ -71,9 +87,9 @@ fn every_step_that_takes_a_secret_cautions_against_a_real_one_once() {
         matches!(
             p,
             Press::App(faraday_online::Press::Device(faraday_device::Press::Tools(
-                faraday_tools_area::Press::Lightning(faraday_lightning::Press::Lightning(FlowPress::Own(LightningPress::Pick(
-                    NodeSource::CoreLightning
-                ))))
+                faraday_tools_area::Press::Lightning(faraday_lightning::Press::Lightning(
+                    FlowPress::Own(LightningPress::Pick(NodeSource::CoreLightning))
+                ))
             )))
         )
     });

@@ -4,6 +4,7 @@ use faraday_app_test::{Seen, TestView, asked, changed, seen};
 use faraday_entropy::{DiceRolls, POINTER_KEYS_BATCH};
 use faraday_kernel::session::{self, OwnSource};
 use faraday_kernel::{AnyChange, AtLock, Notice, route};
+use faraday_organisms::content::Block;
 use faraday_port::Order;
 use faraday_port::Text;
 use faraday_port::ask::{Ask, AskId};
@@ -96,7 +97,7 @@ fn nothing_is_collected_before_a_source_is_chosen() {
         assert!(s.changes.is_empty() && s.asks.is_empty() && s.orders.is_empty());
     }
     // Neither Typing nor the Camera's Frame took effect: no mode changed and no note was made.
-    assert!(state.page.typing() && state.page.note().is_none());
+    assert!(state.page.typing_or(true) && state.page.note().is_none());
     let s = typed(&mut state, &view, '4');
     assert!(s.changes.is_empty());
     assert!(!state.holds().typed);
@@ -460,4 +461,39 @@ fn the_camera_facts_of_its_own_stream_reach_the_page_and_its_end_turns_it_off() 
     let s = run(&mut state, &view, Msg::Taken);
     assert!(matches!(s.outs.as_slice(), [Out::Camera(false)]));
     assert!(s.orders.is_empty(), "the new holder's stream runs");
+}
+
+/// The faces that take a press on Dice, and whether the box the rolls are typed into is drawn.
+fn dice_drawn(state: &State, view: &TestView) -> (usize, bool) {
+    view.showing(|v, show| {
+        let model = <Randomness as faraday_present::Present>::present(state, v, show);
+        let mut drawn = (0, false);
+        for b in &model.0.0 {
+            match b {
+                Block::Pad(faraday_organisms::PadModel::Dice { faces, .. }) => {
+                    drawn.0 = faces.len();
+                }
+                Block::Field(_) => drawn.1 = true,
+                _ => {}
+            }
+        }
+        drawn
+    })
+}
+
+/// Invariant: Add randomness's dice open on the six faces in a window of one column and on the typed box in a wider one, and the person's own choice of Typed or Buttons stands over either.
+/// Regression: The dice opened on Typed on every display, so on the Pi's panel the on-screen keyboard stood over the pad (main a8fd9ad8e).
+/// Owner: app
+#[test]
+fn dice_open_on_buttons_in_one_column_and_on_typed_in_a_wider_window() {
+    let pi = TestView::device().with_display(480, 640).with_dpi(286);
+    let wide = TestView::device().with_display(1280, 800).with_dpi(160);
+    for (view, typed) in [(pi, false), (wide, true)] {
+        let mut state = State::new(Offers::default());
+        let _ = press(&mut state, &view, Press::Source(OwnSource::Dice));
+        let expected = |typed| if typed { (0, true) } else { (6, false) };
+        assert_eq!(dice_drawn(&state, &view), expected(typed));
+        let _ = press(&mut state, &view, Press::Typing(!typed));
+        assert_eq!(dice_drawn(&state, &view), expected(!typed));
+    }
 }

@@ -362,8 +362,8 @@ const BACON_COMPACT: &str = "1142284508a1142284508a1142284508a1142284508a1142284
 /// The Compact SeedQR of "zebra" twenty-four times (word 2047), another seed's.
 const ZEBRA_COMPACT: &str = "ff9ff3fe7fcff9ff3fe7fcff9ff3fe7fcff9ff3fe7fcff9ff3fe7fcff9ff3fe7";
 
-/// Invariant: A drawn Compact SeedQR, whose code is no text, is checked by Scan my copy as a Standard one is: another seed's names the first word that differs and counts as a scan without a match, and the seed's own matches.
-/// Regression: The Compact SeedQR's bytes reached the backup as lossy text or not at all, so a correctly drawn Compact SeedQR never matched and the item could only be passed by Keep the words only.
+/// Invariant: A drawn Compact SeedQR, whose code is no text, is checked by Scan my copy as a Standard one is: another seed's is said to be another seed's, names no word and counts as a scan without a match, and the seed's own matches.
+/// Regression: The Compact SeedQR's bytes reached the backup as lossy text or not at all, so a correctly drawn Compact SeedQR never matched and the item could only be passed by Keep the words only; or another seed's SeedQR was said to be this one with its first word wrong (main e09382590).
 /// Owner: app
 #[test]
 fn a_compact_seedqr_copy_matches_its_scan() {
@@ -375,7 +375,8 @@ fn a_compact_seedqr_copy_matches_its_scan() {
     scanned_code(&mut state, &cx, hex(ZEBRA_COMPACT));
     let (texts, _) = drawn(&state, &cx, false);
     assert!(
-        texts.iter().any(|t| t == "Word 1 differs from the seed"),
+        texts.iter().any(|t| t == EN.read_another_seed)
+            && !texts.iter().any(|t| t == "Word 1 differs from the seed"),
         "{texts:?}"
     );
     assert!(
@@ -395,8 +396,8 @@ fn a_compact_seedqr_copy_matches_its_scan() {
     assert!(state.inner().rows()[1].done);
 }
 
-/// Invariant: A copy item done is done by what the current plan asks: once Change the plan adds a SeedQR copy of a seed whose words were checked, Copy seed by hand is to do again until the SeedQR's scan matches.
-/// Regression: The copy item kept the done mark of the plan it was checked under, so a SeedQR added later was never scanned or checked.
+/// Invariant: A copy item done is done by what the current plan asks: once Change the plan adds a SeedQR copy of a seed whose words were checked, Copy seed by hand is to do again until the SeedQR's scan matches; before it, the words typed back are the whole check, with no scan asked though a camera is listed.
+/// Regression: The copy item kept the done mark of the plan it was checked under, so a SeedQR added later was never scanned or checked; or Check my copy opened the camera for a seed kept as words alone (main e38cf0e17).
 /// Owner: app
 #[test]
 fn a_seedqr_the_plan_adds_after_the_words_matched_is_still_to_check() {
@@ -404,6 +405,7 @@ fn a_seedqr_the_plan_adds_after_the_words_matched_is_still_to_check() {
     let held = held("Spending", true, 0);
     let cx = on(&view, &held);
     let mut state = on_the_copy(&cx);
+    assert!(!drawn(&state, &cx, false).1.contains(&own(Press::CopyScan)));
     let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
     typed(&mut state, &cx, &[WORD; 24].join(" "));
     key(&mut state, &cx, Key::Enter);
@@ -626,7 +628,7 @@ fn a_copy_item_a_new_key_closes_keeps_nothing_of_its_seed() {
     );
 }
 
-/// Invariant: With a camera listed, a SeedQR copy is checked by Scan my copy: a scan of another seed names the first word that differs and counts the scans without a match, and the item is done only once the typed words and the scan have both matched.
+/// Invariant: With a camera listed, a SeedQR copy is checked by Scan my copy: a scan whose words are no seed names the first word that differs and counts the scans without a match, and the item is done only once the typed words and the scan have both matched.
 /// Regression: A seed copied as words and a SeedQR was marked done on its typed words alone, with the drawn SeedQR never checked.
 /// Owner: app
 #[test]
