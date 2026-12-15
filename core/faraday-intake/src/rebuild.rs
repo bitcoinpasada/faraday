@@ -76,8 +76,7 @@ pub fn repeats_a_seed(policy: &WalletPolicy) -> bool {
 fn piece(c: &Compute, text: &str) -> Result<Piece, Refusal> {
     match faraday_codec::pieces::read(text) {
         Err(Refusal::NotAPiece) => {
-            let policy =
-                crate::wallet::read_wallet(c, text).map_err(|_| Refusal::NotAPiece)?;
+            let policy = crate::wallet::read_wallet(c, text).map_err(|_| Refusal::NotAPiece)?;
             let name = crate::wallet::carried_name(text);
             Piece::whole(&policy, text, name.as_deref())
         }

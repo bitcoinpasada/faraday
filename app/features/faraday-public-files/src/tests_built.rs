@@ -47,11 +47,24 @@ fn a_sorted_multisigs_config_gives_the_wallet_back() {
     let inp = inputs(SORTED);
     let m = made(c, &inp, &Built::of(&inp), PublicFile::MultisigConfig);
     assert!(m.toast.is_none(), "{:?}", m.toast);
-    let [config] = text(&m.files, "-multisig-config.txt").try_into().expect("one config");
-    assert!(config.starts_with("# Coldcard Multisig setup file"), "{config}");
-    assert!(config.contains("Policy: 2 of 2\nFormat: P2WSH\n"), "{config}");
+    let [config] = text(&m.files, "-multisig-config.txt")
+        .try_into()
+        .expect("one config");
+    assert!(
+        config.starts_with("# Coldcard Multisig setup file"),
+        "{config}"
+    );
+    assert!(
+        config.contains("Policy: 2 of 2\nFormat: P2WSH\n"),
+        "{config}"
+    );
     let wallet = WalletPolicy::parse_any(c, SORTED).expect("the wallet");
-    assert!(faraday_intake::rebuild::rebuilds(c, Network::Mainnet, &wallet, &[config]));
+    assert!(faraday_intake::rebuild::rebuilds(
+        c,
+        Network::Mainnet,
+        &wallet,
+        &[config]
+    ));
 }
 
 /// Invariant: A `sortedmulti` wallet's split sheets are written as a PDF and a text file each, and any two of them read back give the wallet's own addresses.
@@ -64,13 +77,32 @@ fn split_sheets_are_written_and_give_the_wallet_back() {
     let m = made(c, &inp, &Built::of(&inp), PublicFile::SplitShares);
     assert!(m.toast.is_none(), "{:?}", m.toast);
     let shares = text(&m.files, ".txt");
-    assert_eq!(shares.len(), 2, "{:?}", m.files.iter().map(|f| &f.0).collect::<Vec<_>>());
+    assert_eq!(
+        shares.len(),
+        2,
+        "{:?}",
+        m.files.iter().map(|f| &f.0).collect::<Vec<_>>()
+    );
     let sheets = text(&m.files, ".pdf");
     assert_eq!(sheets.len(), 2);
-    assert!(sheets.iter().all(|s| s.starts_with("faraday-sheet 1\nkind: share\n")));
+    assert!(
+        sheets
+            .iter()
+            .all(|s| s.starts_with("faraday-sheet 1\nkind: share\n"))
+    );
     let wallet = WalletPolicy::parse_any(c, SORTED).expect("the wallet");
-    assert!(faraday_intake::rebuild::rebuilds(c, Network::Mainnet, &wallet, &shares));
-    assert!(!faraday_intake::rebuild::rebuilds(c, Network::Mainnet, &wallet, &shares[..1]));
+    assert!(faraday_intake::rebuild::rebuilds(
+        c,
+        Network::Mainnet,
+        &wallet,
+        &shares
+    ));
+    assert!(!faraday_intake::rebuild::rebuilds(
+        c,
+        Network::Mainnet,
+        &wallet,
+        &shares[..1]
+    ));
 }
 
 /// Invariant: A wallet whose keys keep their order (`multi`) is offered no multisig config and no split sheets, and pressing either writes nothing: they would give another wallet back.
@@ -97,7 +129,10 @@ fn the_backup_sheet_lists_the_keys_and_the_first_addresses() {
     let inp = inputs(SORTED);
     let m = made(c, &inp, &Built::of(&inp), PublicFile::BackupSheet);
     let [sheet] = text(&m.files, "-backup.pdf").try_into().expect("one sheet");
-    assert!(sheet.starts_with("faraday-sheet 1\nkind: wallet\nnetwork: "), "{sheet}");
+    assert!(
+        sheet.starts_with("faraday-sheet 1\nkind: wallet\nnetwork: "),
+        "{sheet}"
+    );
     assert!(sheet.contains("key: 1 6738736c "), "{sheet}");
     assert!(sheet.contains("key: 2 b2b1f0cf "), "{sheet}");
     assert!(sheet.contains("address: 0/0 bc1q"), "{sheet}");

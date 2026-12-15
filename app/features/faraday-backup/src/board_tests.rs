@@ -781,11 +781,7 @@ fn partial_descriptions_are_offered_only_for_a_description_that_splits() {
     )
     .expect("a multi wallet");
     assert_eq!(
-        crate::board::lines::partials(
-            Some(&multi),
-            faraday_intake::rebuild::splits(&multi),
-            false
-        ),
+        crate::board::lines::partials(Some(&multi), faraday_intake::rebuild::splits(&multi), false),
         Some(Some(EN.board_partials_not_offered))
     );
 }

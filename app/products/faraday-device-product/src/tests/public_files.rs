@@ -126,9 +126,8 @@ fn the_wallet_file_and_the_backup_sheet_are_written_by_their_rows() {
         .iter()
         .find(|(n, _)| n.ends_with("-wallet.json"))
         .map(|(_, b)| String::from_utf8(b.clone()).expect("text"));
-    let json = json.unwrap_or_else(|| {
-        panic!("{:?}", outbox.iter().map(|(n, _)| n).collect::<Vec<_>>())
-    });
+    let json =
+        json.unwrap_or_else(|| panic!("{:?}", outbox.iter().map(|(n, _)| n).collect::<Vec<_>>()));
     assert!(json.contains("\"descriptor\": \"wpkh("), "{json}");
     assert!(json.contains("\"blockheight\": 0"), "{json}");
     let pdf = outbox.iter().find(|(n, _)| n.ends_with("-backup.pdf"));

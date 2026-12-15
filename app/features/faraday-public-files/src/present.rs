@@ -59,9 +59,7 @@ fn words(what: PublicFile, s: &'static Strings) -> (&'static str, &'static str) 
         PublicFile::SpecterDiy => (s.public_files_specter_diy, s.public_files_specter_diy_reads),
         PublicFile::Wasabi => (s.public_files_wasabi, s.public_files_wasabi_wallet),
         // Not offered: the sheet's rows are `OFFERED`.
-        PublicFile::DescriptorQr
-        | PublicFile::SpecterDiyQr
-        | PublicFile::SpDescriptor => ("", ""),
+        PublicFile::DescriptorQr | PublicFile::SpecterDiyQr | PublicFile::SpDescriptor => ("", ""),
     }
 }
 

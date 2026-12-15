@@ -58,25 +58,34 @@ pub fn kinds(policy: &faraday_bip::policy::WalletPolicy, order: &Order) -> Vec<P
                 add(&mut v, PublicFile::WalletJson);
             }
             if named(sw::HARDWARE) {
-                add(&mut v, if config {
-                    PublicFile::MultisigConfig
-                } else {
-                    PublicFile::Descriptor
-                });
+                add(
+                    &mut v,
+                    if config {
+                        PublicFile::MultisigConfig
+                    } else {
+                        PublicFile::Descriptor
+                    },
+                );
             }
             if named(sw::NUNCHUK) {
-                add(&mut v, if bsms {
-                    PublicFile::Bsms
-                } else {
-                    PublicFile::Descriptor
-                });
+                add(
+                    &mut v,
+                    if bsms {
+                        PublicFile::Bsms
+                    } else {
+                        PublicFile::Descriptor
+                    },
+                );
             }
             if named(sw::CORE) {
-                add(&mut v, if core {
-                    PublicFile::CoreImport
-                } else {
-                    PublicFile::Descriptor
-                });
+                add(
+                    &mut v,
+                    if core {
+                        PublicFile::CoreImport
+                    } else {
+                        PublicFile::Descriptor
+                    },
+                );
             }
             if named(sw::NOT_SURE) || v.is_empty() {
                 add(&mut v, PublicFile::Descriptor);

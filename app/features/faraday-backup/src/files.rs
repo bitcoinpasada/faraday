@@ -44,10 +44,7 @@ impl BackUp {
 
     /// Why `item`'s Make does not start: the wallet is gone, or the item waits for another.
     pub(crate) fn files_refusal(&self, item: Item, view: &View<'_>) -> Option<Refusal> {
-        if self
-            .index_of(item)
-            .is_none_or(|n| !self.reachable(n))
-        {
+        if self.index_of(item).is_none_or(|n| !self.reachable(n)) {
             return self.open_refusal(item);
         }
         self.wallet()

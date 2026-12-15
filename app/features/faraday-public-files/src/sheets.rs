@@ -17,7 +17,8 @@ const CONFIG_HEAD: &str = "# Coldcard Multisig setup file (created by Faraday)\n
 
 /// The first line of a Taproot multisig's split sheet, which Faraday rebuilds as
 /// `tr(NUMS, sortedmulti_a(…))`: Coldcard's own config has no Taproot format.
-const TAPROOT_HEAD: &str = "# Faraday split backup sheet: Taproot multisig, tr(NUMS, sortedmulti_a)\n";
+const TAPROOT_HEAD: &str =
+    "# Faraday split backup sheet: Taproot multisig, tr(NUMS, sortedmulti_a)\n";
 
 /// A wallet's files as the backup and the restore make them, for the wallet `inp` describes.
 pub struct Built<'a> {

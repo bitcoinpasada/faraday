@@ -72,7 +72,12 @@ fn past_the_vault() -> Run {
 fn kept_names(run: &Run) -> Vec<String> {
     run.fixtures
         .kept()
-        .map(|k| k.outbox.iter().map(|(n, _)| n.as_str().to_owned()).collect())
+        .map(|k| {
+            k.outbox
+                .iter()
+                .map(|(n, _)| n.as_str().to_owned())
+                .collect()
+        })
         .unwrap_or_default()
 }
 
