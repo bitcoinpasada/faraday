@@ -17,7 +17,7 @@ use super::{
     clippy::disallowed_methods,
     reason = "the fixture stick is a folder the test makes and takes away"
 )]
-fn kit(tag: &str, files: &[(&str, Vec<u8>)]) -> Kit {
+pub(super) fn kit(tag: &str, files: &[(&str, Vec<u8>)]) -> Kit {
     let dir = std::env::temp_dir().join(format!(
         "device-product-visit-routes-{tag}-{}",
         std::process::id()
@@ -35,14 +35,14 @@ fn stick() -> StickId {
 }
 
 /// The stick put in, or pulled, and the page at rest.
-fn plug(run: &mut Run, put_in: bool) {
+pub(super) fn plug(run: &mut Run, put_in: bool) {
     run.fixtures.input(&[Scripted::Stick(stick(), put_in)]);
     run.settle();
     run.rest();
 }
 
 /// Files, from wherever the run stands.
-fn open_files(run: &mut Run) {
+pub(super) fn open_files(run: &mut Run) {
     go_to(run, faraday_device::Page::FILES, faraday_home::Place::Files);
     run.rest();
 }

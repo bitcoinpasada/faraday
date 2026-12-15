@@ -209,15 +209,20 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
             )
         }
         // Files still shown: the flow the stick came in during is shown again; with none kept,
-        // the person stays on Files (FLOWS, "Pulling the stick").
-        Msg::Pulled => match state.take_after_visit() {
-            Some(page)
-                if state.frame().nav().shown() == Page::Device(faraday_device::Page::FILES) =>
-            {
-                step(state, Msg::Open(page), cx)
+        // the person stays on Files (FLOWS, "Pulling the stick"), and a vault sealed for the
+        // visit is unlocked, as `main` did.
+        Msg::Pulled(unlock) => {
+            let on_files = state.frame().nav().shown() == Page::Device(faraday_device::Page::FILES);
+            match (state.take_after_visit(), unlock) {
+                (Some(page), _) if on_files => step(state, Msg::Open(page), cx),
+                (None, Some((file, name))) if on_files => Effects::none().out(Top::VaultFile(
+                    file,
+                    name,
+                    faraday_kernel::feature::VaultAsk::Unlock,
+                )),
+                _ => Effects::none(),
             }
-            _ => Effects::none(),
-        },
+        }
         Msg::SetTimeAndBack => {
             let shown = state.frame().nav().shown();
             state.set_time_from(shown);
@@ -443,7 +448,7 @@ fn out(out: faraday_device::Out) -> Route<Msg, Top> {
     match out {
         Out::Open(page) => Route::To(Msg::Open(Page::Device(page))),
         Out::Visit => Route::To(Msg::Visit),
-        Out::Pulled => Route::To(Msg::Pulled),
+        Out::Pulled(unlock) => Route::To(Msg::Pulled(unlock)),
         Out::Vaults => Route::To(Msg::Open(Page::Vaults(faraday_vaults::Page::Vaults))),
         Out::Settings => Route::To(Msg::Open(Page::Settings(faraday_settings::Page::Settings))),
         Out::SettingsAt(at) => Route::Up(Top::SettingsFound(at)),

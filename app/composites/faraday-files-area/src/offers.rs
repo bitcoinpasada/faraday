@@ -20,6 +20,8 @@ pub enum Offer {
     CheckSigner(FileId),
     /// Load the wallet the file describes.
     LoadWallet(FileId),
+    /// Check the wallet file as a multisig setup: Check a multisig setup opens on it.
+    CheckSetup(FileId),
     /// Spend from the wallet file as a backup.
     SpendFromBackup(FileId),
     /// Make a wallet with the account key the file holds.
@@ -75,6 +77,7 @@ impl Offer {
             | Offer::Decode(f)
             | Offer::CheckSigner(f)
             | Offer::LoadWallet(f)
+            | Offer::CheckSetup(f)
             | Offer::SpendFromBackup(f)
             | Offer::UseKey(f)
             | Offer::LoadKey(f)
@@ -115,6 +118,7 @@ impl Offer {
             | Offer::CheckMessage(_)
             | Offer::SignMessage(_)
             | Offer::LoadWallet(_)
+            | Offer::CheckSetup(_)
             | Offer::Unlock(_)
             | Offer::ViewContents(_)
             | Offer::LoadWithKeys(..)
@@ -142,6 +146,7 @@ pub(crate) fn label(offer: Offer, shares: usize) -> Text {
         Offer::Sign(_) => Text::of(EN.inbox_actions_sign),
         Offer::Decode(_) => Text::of(EN.files_decode),
         Offer::CheckSigner(_) => Text::of(EN.catalog_check_a_signer),
+        Offer::CheckSetup(_) => Text::of(EN.files_check_setup),
         Offer::LoadWallet(_) => Text::of(EN.inbox_actions_load_wallet),
         Offer::SpendFromBackup(_) | Offer::SpendFromWords(_) => Text::of(EN.home_ways_spend_short),
         Offer::UseKey(_) => Text::of(EN.read_go_use_key),
@@ -276,20 +281,32 @@ fn vault(view: &View<'_>, id: FileId) -> Vec<Offer> {
 }
 
 /// A wallet file, in `main`'s order. Load the wallet and Add to vault only while its wallet is
-/// not loaded (the wallet decides, not the file's name); Check an address and Back up only for
+/// not loaded (the wallet decides, not the file's name); Check this setup for a file of several
+/// keys; Check an address and Back up only for
 /// a loaded wallet's file; Spend from backup for a file the flow takes as a wallet file, which a
 /// secret one is not.
 fn wallet(plain: bool, found: &Found, id: FileId, vault: Option<Offer>) -> Vec<Offer> {
     let loaded = found.loaded_for(id).is_some();
     let mut list = Vec::new();
+    if !loaded {
+        list.push(Offer::LoadWallet(id));
+        list.extend(vault);
+    }
+    // The setup check takes a file read as a wallet of several keys that holds no secret
+    // (`main`'s `multisig_check::menu_line`), loaded or not.
+    if plain
+        && found
+            .wallets
+            .iter()
+            .any(|w| w.files.contains(&id) && w.keys.len() > 1)
+    {
+        list.push(Offer::CheckSetup(id));
+    }
     if loaded {
         list.push(Offer::CheckAddress(id));
         if plain {
             list.push(Offer::BackUp(id));
         }
-    } else {
-        list.push(Offer::LoadWallet(id));
-        list.extend(vault);
     }
     if plain {
         list.push(Offer::SpendFromBackup(id));

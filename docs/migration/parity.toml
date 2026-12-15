@@ -557,6 +557,21 @@ held = "gone: next's Change fact is the sum of verified change alone (`Whose::Ow
 commit = "fb5f284c0"
 held = "compiler: faraday-session's `State.random` is `#[lock(session)]` and `Random::at_lock` puts back `Random::default()` (seed, pool and count), the AtLock derive refusing a field with no lock mark"
 
+# Stick pill height, padding and text size did not match the mode pill on wide layouts.
+[[fix]]
+commit = "8513c1c6f"
+held = "compiler: the wide layout's stick pills take `MODE_PILL_HEIGHT` and `MODE_PILL_PAD` (faraday-templates screen/pills.rs, the same tokens as the mode pill in faraday-organisms nav.rs) and the stick-pill molecule draws its words in `LABEL_M`, the mode pill's face, so the two cannot differ without a token being given a second value"
+
+# The stick's Delete files button sat at the same height as the foot buttons, so their touch targets overlapped.
+[[fix]]
+commit = "85b325ffb"
+held = "gone: Delete files is one of the Buttons block of the visit's card, placed by the menu page template with the others (faraday-stick-visit present.rs), never at a height of its own, and faraday-atoms hits.rs grows each target to the touch floor sharing any overlap with the targets before it"
+
+# Ticking a file that might be a secret on a stick visit opened the secret sheet, which counted as a secret held.
+[[fix]]
+commit = "74ec847dc"
+held = "gone: a tick on the visit's rows only toggles a name in the visit's own list (faraday-stick-visit ticks.rs); the visit has no secret sheet (its `Sheet` is Taken, NameTaken, WriteOut, Pull, File, Rename, Details and StickName), so nothing a tick does can count as a secret held"
+
 # A wallet file named "Typed words" was dropped with Spend from a backup's typed-words wallet.
 [[fix]]
 commit = "c829da944"
