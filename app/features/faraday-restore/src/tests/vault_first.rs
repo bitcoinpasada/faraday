@@ -168,14 +168,32 @@ fn with_a_seed_loaded_a_vault_on_a_stick_brings_the_warning() {
     assert_eq!(vault_row(&flow, &tv).as_deref(), Some(e.vault_first_none));
 }
 
-/// Invariant: A Restore begun from a wallet's description (Home's scan, a file's Load the wallet) stands past the Vault question, answered "Vault: None", on its Seeds; a wallet whose Vault question has no answer (a vault chosen that has since closed) is not made: Make the wallet is refused until the question is answered.
-/// Regression: A description opened from Home or Files leaves Restore on a question nobody was asked, or Make the wallet adds a wallet whose vault answer is gone.
+/// Invariant: A Restore begun from a wallet's description (Home's scan, a file's Load the wallet) asks the Vault question first as every Restore does, the description kept; its answer goes on to Seeds with the description's slots, and an answer already given is not asked again; a wallet whose Vault question has no answer (a vault chosen that has since closed) is not made: Make the wallet is refused until the question is answered.
+/// Regression: A description read first skipped the Vault question, so the wallet was made with no answer to where it is kept, or Make the wallet adds a wallet whose vault answer is gone (main 0e1315252).
 /// Owner: app
 #[test]
-fn a_restore_begun_from_a_description_is_past_the_vault_question() {
+fn a_restore_begun_from_a_description_asks_the_vault_question_first() {
     let e = &faraday_strings::EN;
     let tv = TestView::device();
     let mut flow = opened(&tv);
+    let _ = seen(route::<Restore>(
+        &mut flow,
+        FlowMsg::Own(Own::Described(SecretText::of(DESCRIPTION))),
+        &tv.ctx(),
+    ));
+    assert_eq!(flow.inner().at, Step::Vault, "the question comes first");
+    assert_eq!(
+        card_of(&flow, &tv).0.first().map(String::as_str),
+        Some(e.vault_first_question)
+    );
+    tap(&mut flow, &tv, Press::Vault(VaultPress::No));
+    assert_eq!(
+        flow.inner().at,
+        Step::Seeds,
+        "its answer goes on to the description's seeds"
+    );
+    assert_eq!(vault_row(&flow, &tv).as_deref(), Some(e.vault_first_none));
+    // A description read after the answer is not asked again.
     let _ = seen(route::<Restore>(
         &mut flow,
         FlowMsg::Own(Own::Described(SecretText::of(DESCRIPTION))),
@@ -186,6 +204,11 @@ fn a_restore_begun_from_a_description_is_past_the_vault_question() {
     let cx = tv.ctx();
     let mut r = Restore::new();
     let _ = StepFlow::own(&mut r, Own::Described(SecretText::of(DESCRIPTION)), &cx);
+    assert!(matches!(
+        StepFlow::forward(&mut r, &cx),
+        Err(Refusal::VaultUnanswered)
+    ));
+    let _ = StepFlow::own(&mut r, Own::Vault(VaultPress::No), &cx);
     for _ in 0..3 {
         let _ = StepFlow::own(&mut r, Own::NotHere, &cx);
     }

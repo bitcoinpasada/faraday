@@ -1160,6 +1160,7 @@ impl ShowFlow for Spend {
                         AddressModel {
                             label: Shown::plain(label),
                             address: Shown::made(address.clone()),
+                            mark: None,
                         },
                         Offered::No,
                     ));

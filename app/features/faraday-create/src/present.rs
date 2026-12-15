@@ -6,8 +6,8 @@ use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_key_making::Press as Making;
 use faraday_organisms::content::{Block, Content, InfoTip};
 use faraday_organisms::{
-    AddressModel, ButtonModel, ChoiceModel, Offered, OptionRow, OptionTip, RevealForm,
-    SegmentedRowModel, Segments, Shown, StepperModel, Style,
+    AddressModel, ButtonModel, CautionModel, CautionSize, ChoiceModel, Offered, OptionRow,
+    OptionTip, RevealForm, SegmentedRowModel, Segments, Shown, StepperModel, Style,
 };
 use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, ShowFlow};
 use faraday_strings::Strings;
@@ -736,7 +736,14 @@ impl MakeWallet {
         }
         // The first addresses under their own label, so a multisig's rows do not read as one
         // address per key; each opens its code.
-        if !made.addresses.is_empty() {
+        if !made.addresses.is_empty() && self.receive_held(view) {
+            // A key made here whose backup is not written: no address stands for it.
+            blocks.push(Block::Heading(Shown::plain(s.first_addresses_heading)));
+            blocks.push(Block::Caution(CautionModel {
+                text: Shown::plain(s.glance_back_up_before),
+                size: CautionSize::Body,
+            }));
+        } else if !made.addresses.is_empty() {
             blocks.push(Block::Heading(Shown::plain(s.first_addresses_heading)));
             let labels = [
                 s.first_addresses_receive_0_0,
@@ -749,6 +756,7 @@ impl MakeWallet {
                     AddressModel {
                         label: Shown::plain(label),
                         address: Shown::plain(address),
+                        mark: None,
                     },
                     self.gate(view, Press::Address(n)),
                 ));

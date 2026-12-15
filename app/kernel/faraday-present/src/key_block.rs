@@ -92,6 +92,7 @@ pub fn entries<'s, A: Clone>(s: &'static Strings, keys: Vec<KeyEntry<A>>) -> Vec
             AddressModel {
                 label: Shown::plain(""),
                 address: Shown::made(k.xpub),
+                mark: None,
             },
             tick,
         ));

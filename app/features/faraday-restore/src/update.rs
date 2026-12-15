@@ -377,7 +377,10 @@ impl Restore {
         pieces.add(piece)?;
         let Some(whole) = pieces.whole() else {
             self.pieces = pieces;
-            self.at = Step::Description;
+            // The Vault question comes first, the description kept; its answer goes on.
+            if self.vault.answer().is_some() {
+                self.at = Step::Description;
+            }
             self.done[Step::Kind.index()] = true;
             return Ok(Read::Taken);
         };
@@ -398,13 +401,18 @@ impl Restore {
         self.problem = None;
         self.account_open = false;
         self.more_kinds = false;
+        // The Vault question is done only once it is answered: a description read first waits
+        // for it, kept, and its answer goes on to Seeds.
+        let asked = self.vault.answer().is_some();
         for s in self.steps_list() {
-            if s.index() < Step::Seeds.index() {
+            if s.index() < Step::Seeds.index() && (asked || s != Step::Vault) {
                 self.done[s.index()] = true;
             }
         }
         self.done[Step::Seeds.index()] = false;
-        self.at = Step::Seeds;
+        if asked {
+            self.at = Step::Seeds;
+        }
         Ok(Read::Taken)
     }
 
@@ -1036,7 +1044,7 @@ impl StepFlow for Restore {
                 if self.vault.answer().is_none() {
                     return Err(Refusal::VaultUnanswered);
                 }
-                self.next(Step::Vault);
+                self.after_vault();
             }
             Step::Kind | Step::Quorum => {
                 self.account_open = false;
@@ -1065,6 +1073,7 @@ impl StepFlow for Restore {
             Some(i) if i > 0 && !(self.made.is_some() && list[i - 1] == Step::Seeds) => {
                 self.at = list[i - 1];
                 self.problem = None;
+                self.failed = None;
                 self.account_open = false;
                 // A wallet waiting for its confirmation is the slots' as they stood: it goes.
                 self.confirm = None;
@@ -1087,6 +1096,7 @@ impl StepFlow for Restore {
         if self.at != s {
             self.at = s;
             self.problem = None;
+            self.failed = None;
             self.account_open = false;
             self.confirm = None;
             self.close_field();
@@ -1167,7 +1177,7 @@ impl Restore {
                 if self.vault.refuses(&v, &cx.view).is_none()
                     && self.vault.take(v, &cx.view) == Taken::Answered
                 {
-                    self.next(Step::Vault);
+                    self.after_vault();
                 }
             }
             Own::Loaded(fp) => return self.loaded(fp, cx),

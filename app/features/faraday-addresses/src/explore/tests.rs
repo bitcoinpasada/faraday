@@ -97,6 +97,9 @@ fn shown(view: &TestView, state: &State) -> Vec<(String, String)> {
                 | crate::explore::present::Item::Address { label, value, .. } => {
                     vec![((*label).to_owned(), value.as_str().replace(' ', ""))]
                 }
+                crate::explore::present::Item::Found { label, address, .. } => {
+                    vec![(label.as_str().to_owned(), address.as_str().to_owned())]
+                }
                 crate::explore::present::Item::Table { lines, .. } => lines
                     .iter()
                     .map(|l| {
@@ -249,6 +252,43 @@ fn a_search_finds_the_address_in_its_chain() {
             .iter()
             .any(|m| !m.change && m.index == 1)
     );
+}
+
+/// Invariant: A found address is handed to the page whole with the bytes of it that are the text searched for, in either case for a bech32 address, so the part that matched is drawn marked.
+/// Regression: A found address's matching part was not marked: the page drew the address as one text, so the person could not see where the text lay in it (main 254930c64).
+/// Owner: app
+#[test]
+fn a_found_address_names_the_part_that_matched() {
+    let view = view();
+    let found = |query: &str| {
+        let mut state = opened(&view);
+        let fx = search_for(&mut state, &view, query);
+        run_all(&mut state, &view, fx);
+        view.showing(|v, s| {
+            Addresses::present_explore(&state, v, s)
+                .items
+                .iter()
+                .filter_map(|i| match i {
+                    crate::explore::present::Item::Found { address, mark, .. } => {
+                        Some((address.as_str().to_owned(), *mark))
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        })
+    };
+    let part = &CHANGE[20..27];
+    let one = found(part);
+    assert_eq!(one.len(), 1);
+    let (address, (from, to)) = &one[0];
+    assert_eq!(address, CHANGE);
+    assert_eq!(&address[*from..*to], part);
+    // Typed in capitals, a bech32 address still marks where it lies.
+    let (address, (from, to)) = &found(&part.to_ascii_uppercase())[0];
+    assert_eq!(address[*from..*to].to_ascii_lowercase(), part);
+    // The whole address marks the whole address.
+    let (address, (from, to)) = &found(CHANGE)[0];
+    assert_eq!((*from, *to), (0, address.len()));
 }
 
 /// Invariant: A chunk of a search that was answered after a letter was typed, a depth chosen, a Stop or a leave moves nothing and asks for nothing.

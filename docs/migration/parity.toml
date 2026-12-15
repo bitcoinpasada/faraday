@@ -606,3 +606,38 @@ held = "compiler: the machine rows are `RowModel`s built by `faraday_present::va
 [[fix]]
 commit = "16506fb24"
 held = "compiler: faraday-public-files' sheets.rs `Built::sheet` returns a silent payments wallet's sheet (its key, account and address) before any key line, and walks the key lines as `slots.iter().zip(policy.keys())`, so no index past the policy's keys can be written"
+
+# A key made in Make a new wallet offered SLIP-39 shares under Other forms beside the way the Backup card chose.
+[[fix]]
+commit = "1e4bf7b55"
+held = "gone: next's New key on a slot is made in the form the Backup card chose, and `backup_forms()` (app/features/faraday-create/src/kind.rs) lists every form made here but SLIP-39, so no slot offers shares; the slot's Other ways draw only the key-making part's randomness sources"
+
+# Restore's Back and Done went to a fixed screen, and a wallet from a loaded key ended on the restore title.
+[[fix]]
+commit = "067eb5949"
+held = "gone: next's Restore leaves by the flow container's own Back::Leave (Ending::Left), which returns to the page the flow was opened from, and its Done card ends by its named exits (Back up, Another wallet, Wallets); a wallet from a loaded key is made by Make a new wallet's begin_from_key, which ends on its own card, so Restore holds no fixed screen to go to"
+
+# A loaded key outside the seed set was miscounted, a tick stayed on a removed key or after a kind change, and a described wallet listed loaded keys it does not use.
+[[fix]]
+commit = "44dfaf28f"
+held = "gone: next's Restore has no set of ticked loaded keys and no Use the ticked keys button: a held key fills the open slot by one press (Own::Loaded) and the keys counted are the seeds taken plus the cosigners' xpubs (`filled`), so there is no tick to stay on a removed key or after a kind change, and a described wallet's slots list only the description's keys; a removed key opens its slot again (`a_key_removed_from_the_session_opens_its_slot`)"
+
+# A wallet restored from a vault was filed as Named, so Spend routed it as Paper.
+[[fix]]
+commit = "7502785d2"
+held = "compiler: where a wallet came from is the explicit `WalletSource` enum (a vault's own wallet is `WalletSource::Vault(name)`, never a name read back), and Spend from a backup routes by an exhaustive match on it (`Route::Vault` for a vault's wallet, app/features/faraday-spend-backup/src/state.rs `route_of`); Restore has no from-a-vault source of its own"
+
+# Restore's Use vaults card drew a Continue although Yes and No move on by themselves, and a closed step with no answer showed Change.
+[[fix]]
+commit = "ab1d7d6ce"
+held = "lint: lint-layers A42 (a feature never names `FlowPress::Forward`: the flow container draws Continue, from the step's `Onward`, which Restore's Vault step gives as `Onward::Hidden`), and a closed row's Change comes from the step's answer, which the Vault step gives only once answered (`Restore::answer`)"
+
+# At 1280 x 800 a wallet card beside a chart's side sheet was squeezed to about 200 dp.
+[[fix]]
+commit = "55a12d5a1"
+held = "gone: the pane container places the wallet card and a pane side by side only where the menu pane holds `FLOW_CARD_MIN` (`panes::fixed` returns None under it and the page is one column, kit/faraday-templates/src/panes.rs), and Wallets declares `Narrow::OneColumn`, so a card is never squeezed beside a side sheet; held by lint-components"
+
+# Removing a wallet, or taking back one made in Create, left an open spend on another wallet.
+[[fix]]
+commit = "a141eebb6"
+held = "gone: next's Spend keeps no place of a wallet: it reads its wallet from the PSBT again on each shared notice (`held.wallet_for`, app/features/faraday-spend/src/held.rs), so with its own wallet gone it stays open on the PSBT and Check lists none, never another wallet's (`checks_addresses_follow_the_spends_wallet`)"

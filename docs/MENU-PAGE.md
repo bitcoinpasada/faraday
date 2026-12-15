@@ -381,7 +381,7 @@ template's), what the page puts above the search row, the row full width
   which opens Make a new wallet on Keys for a single key's native SegWit
   wallet with that key in its slot (`faraday-create`, `Own::FromKey`). On
   the wide layout it is the pair, never stacked: the session pane in
-  Wallets' mode at the left, and a tile of the wallets only in the menu pane, headed "Wallets", its wallets with a chevron each and the
+  Wallets' mode at the left, and a tile of the wallets only in the menu pane, its wallets unheaded (the top bar names the page), with a chevron each and the
   four neutral ways in under them in Home's order (Make a new wallet,
   Restore an existing wallet, Spend from a backup, Add a key: at the list's
   foot where the list fits, pinned at the tile's foot where it scrolls; the

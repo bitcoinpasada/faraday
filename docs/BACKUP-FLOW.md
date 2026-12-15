@@ -1,7 +1,7 @@
 # The backup flow
 
 **Kind:** Spec
-**Open:** Restore's vault question; Make a new wallet asks its vault question first, always, with the warning, but opening a vault on a stick from it, Lock and start again and the resume after a lock are not built (§10.2, §11, F351); the backup flow's cards each ask one thing already; the loaded wallets and sticks a card lists stand inside Your choices under the choices made once F351 is built (`docs/FLOW-CONTAINER.md` §8.1); §18.4's sheets and small-panel page (its Open line); main's text, not yet checked against next's features except §18.4 and §18.5: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** Make a new wallet and Restore ask the vault question first, always, with the warning (Restore also when begun from a description), but opening a vault on a stick from it, Lock and start again and the resume after a lock are not built (§10.2, §11, F351); the backup flow's cards each ask one thing already; the loaded wallets and sticks a card lists stand inside Your choices under the choices made once F351 is built (`docs/FLOW-CONTAINER.md` §8.1); §18.4's sheets and small-panel page (its Open line); main's text, not yet checked against next's features except §15.8, §18.4 and §18.5: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Decided by the owner (`docs/DECISIONS.md` F31; the plan by place F35,
 the backup board F37).
@@ -1208,7 +1208,21 @@ filled, sealed and written (§10.2), in a round of the flow
   open vault the key was made in into the round's vaults, every one or
   none (`vaults::PutEvery` with `EveryKey::From`); a wallet's round
   (its seeds' parts, "{seed} is kept only on paper", **Add the key from
-  its copy**, **Type share D**) is not.
+  its copy**, **Type share D**) is not. The rules of that round, main's
+  fixes carried over to whoever builds it: a passphrase seed kept apart,
+  loaded here with its passphrase and held by no vault, has its words alone
+  saved to the vault added (it is not "kept only on paper"; the match by
+  fingerprint falls back to the seed's name where no passphrase is wanted);
+  a vault that keeps the wallet's plan for the other key order has it
+  replaced by the holder's plan in whole (extras and notes kept), whether or
+  not a wallet is loaded, and the copy is refused only where that record
+  holds shares the holder's description does not read; that refusal runs
+  over every vault added, a locked one included, before any vault asks for a
+  codex32 share or typed words, so nothing is asked and nothing written, and
+  its words say what is so (the vault keeps the plan in another order or
+  with damaged or missing answers) and offer copying into another vault,
+  never telling the person to load the wallet, which the round after the lock
+  cannot do.
 
 A vault already on a stick and not set up before the keys is never
 brought in here (§4.8, §17.21 item 5).
