@@ -44,7 +44,7 @@ fn a_file_that_is_no_psbt_opens_no_spend() {
 }
 
 /// Invariant: No PSBT of BIP-375's vectors, valid or invalid, opens as a spend, and each valid one is refused as a silent payment's.
-/// Regression: Spend opens a silent payment's PSBT, its silent payment output reviewed as a plain script and signed without the ECDH shares the sender needs, or says "not a PSBT" of one.
+/// Regression: Spend opens a silent payment's PSBT, its silent payment output reviewed as a plain script and signed without the ECDH shares the sender needs, or says "not a PSBT" of one (main e8b153851).
 /// Owner: app
 #[test]
 fn no_bip375_psbt_opens_and_a_valid_one_is_refused_as_a_silent_payments() {

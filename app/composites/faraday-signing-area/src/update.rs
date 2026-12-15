@@ -17,7 +17,8 @@ pub enum Refusal {
 
 /// What Spend asks of the composite: Collect's scan is remembered as Spend's, the take-away's
 /// Write goes up as Sign a message's does, Decode it opens Decode on the finished transaction's
-/// file, and the review's Compare opens Check a signer on the fee bump's pair.
+/// file, the review's Compare opens Check a signer on the fee bump's pair, and the register
+/// sheet's ticks go up to the wallets.
 fn spend_out(out: faraday_spend::Out) -> Route<Msg, Out> {
     use faraday_spend::Out as S;
     match out {
@@ -28,6 +29,15 @@ fn spend_out(out: faraday_spend::Out) -> Route<Msg, Out> {
         S::Write(name) => Route::Up(Out::Write(name)),
         S::Decode(id) => Route::To(Msg::DecodeOpen(id)),
         S::Compare(id, bytes, name) => Route::To(Msg::SignerPair(id, bytes, name)),
+        S::Ticked {
+            wallet,
+            from,
+            ticks,
+        } => Route::Up(Out::Ticked {
+            wallet,
+            from,
+            ticks,
+        }),
     }
 }
 

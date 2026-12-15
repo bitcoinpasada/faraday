@@ -446,7 +446,7 @@ fn a_cosigners_copy_scanned_on_collect_is_merged() {
 }
 
 /// Invariant: A scanned copy of another transaction is refused, the refusal naming it "Scanned", and the spend stays as it was: no key reads Verified.
-/// Regression: A scanned PSBT of another transaction is merged, or refused with no word of why.
+/// Regression: A scanned PSBT of another transaction is merged, or refused with no word of why (main 412040f8b).
 /// Owner: app
 #[test]
 fn a_scanned_copy_of_another_transaction_is_refused() {

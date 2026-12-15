@@ -527,3 +527,42 @@ held = "gone: Check a multisig setup on next keeps no place of a loaded wallet; 
 [[fix]]
 commit = "f1129cc72"
 held = "gone: the Result on next keeps no ticks (F286's key ticks are not built there, section 09's Open line) and no place of a loaded wallet: Flow::loaded matches a loaded wallet by its policy or its keys in the same template each time, and the wallet is added only through the session's AddWallet and the sheet's hold"
+# Change at an address index of 10,000 or more was shown as ordinary verified change.
+[[fix]]
+commit = "251204bc2"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's inspect.rs and detail.rs (`ChangeFarIndex`, a Caution), copied from main unchanged, and no release passes with that code changed since its last cross-check; Spend words every `Detail` through one exhaustive match (warnings.rs)"
+
+# A finalized non-taproot input was never compared with the output it spends.
+[[fix]]
+commit = "745d3902b"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's verify.rs, finalize.rs and classify.rs (`witness_mismatch`), copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
+# The signed count counted a master that had not signed.
+[[fix]]
+commit = "d5c68605f"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's verify.rs and finalize.rs and faraday-bip's policy.rs (a master named only for a key of the script or leaf spent), copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
+# A MuSig2 round with no seed made a nonce from all-zero bytes; Sign read stale checks.
+[[fix]]
+commit = "48d98ee1b"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's sign.rs (`NoNonceSeed`), copied from main unchanged, and no release passes with that code changed since its last cross-check; on next Spend's checks are `Work`, worked out again at every session notice before a press is read, so no stale read exists"
+
+# The spend's panel said change was verified when only some was.
+[[fix]]
+commit = "2e42ef107"
+held = "gone: next's Change fact is the sum of verified change alone (`Whose::Own`), an unverified claim of change being among what the spend sends (table.rs, as main's later review_under); no word says all change is verified"
+
+# A lock did not drop the session's seed; the next signing round reused it.
+[[fix]]
+commit = "fb5f284c0"
+held = "compiler: faraday-session's `State.random` is `#[lock(session)]` and `Random::at_lock` puts back `Random::default()` (seed, pool and count), the AtLock derive refusing a field with no lock mark"
+
+# A wallet file named "Typed words" was dropped with Spend from a backup's typed-words wallet.
+[[fix]]
+commit = "c829da944"
+held = "compiler: Spend from a backup tells a typed wallet by `WalletSource::TypedWords | TypedSeeds` (around.rs `typed`), never by its name"
+
+# Of two wallets with one name, Spend from a backup could show the wrong one.
+[[fix]]
+commit = "d672a4def"
+held = "compiler: Spend from a backup keeps the wallet chosen as a `WalletId` handle (state.rs), so two wallets of one name are two handles"

@@ -149,6 +149,16 @@ pub enum Out {
         /// A key that signed: its seed is asked for, and must make the fingerprint.
         seed: bool,
     },
+    /// Spend's register sheet ticked these keys of the wallet it registered: the wallets' key
+    /// checks take them.
+    Ticked {
+        /// The wallet registered.
+        wallet: WalletId,
+        /// The wallet the sheet asked about.
+        from: Box<faraday_bip::policy::WalletPolicy>,
+        /// One flag per key of `from`: whether the person ticked it.
+        ticks: Vec<bool>,
+    },
 }
 
 /// What a press on a child's page sends.

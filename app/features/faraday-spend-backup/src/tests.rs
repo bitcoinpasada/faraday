@@ -424,7 +424,7 @@ fn no_money_walks_the_single_ways_and_lists_each_once() {
 }
 
 /// Invariant: A guess of several keys tries the kind the seeds were shaped as first and then the others in the order native, Taproot, nested, legacy, each kind once, without a passphrase question.
-/// Regression: A guess shaped as nested multisig tries native twice or never tries legacy, or asks a passphrase question of several keys.
+/// Regression: A guess shaped as nested multisig tries native twice or never tries legacy, or asks a passphrase question of several keys (main 5ccb6626b).
 /// Owner: app
 #[test]
 fn a_guess_of_several_keys_tries_its_own_shape_first_then_each_kind_once() {
@@ -813,7 +813,7 @@ fn more_addresses_stop_at_forty_seven() {
 }
 
 /// Invariant: A page past Holding is done only with a wallet ready, Check and Write when the person closed them and Bring with a spend, Away never; from a wallet's card Check is also done once the wallet is checked this power-on and Write once there is a spend.
-/// Regression: A page the person closed stays done after the wallet went, or Away counts as done and the tab ends with the spend still open.
+/// Regression: A page the person closed stays done after the wallet went, or Away counts as done and the tab ends with the spend still open (main 956aa05dc).
 /// Owner: app
 #[test]
 fn a_page_is_done_only_with_what_it_asks() {

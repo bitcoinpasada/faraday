@@ -381,7 +381,7 @@ fn the_take_away_waits_for_a_stick_and_writes_the_transaction_first() {
 }
 
 /// Invariant: Nothing of a finished spend leaves while its Review is owed: Write stands dimmed and Decode it is refused, saying which step to finish first. (A nonce hold leaves no finished transaction at all: `nonce_tests` holds that.)
-/// Regression: An unreviewed transaction is written to a stick or taken apart as finished from Finish's buttons.
+/// Regression: An unreviewed transaction is written to a stick or taken apart as finished from Finish's buttons (main 9804f88c7).
 /// Owner: app
 #[test]
 fn an_owed_review_keeps_the_results_in() {

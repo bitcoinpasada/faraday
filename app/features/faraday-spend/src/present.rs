@@ -65,9 +65,7 @@ impl Worded for Said {
         match self {
             // As `main` said it: a wallet whose keys all vouch is "registered", one with keys not
             // checked says how many.
-            Said::Registered {
-                name, unchecked, ..
-            } => {
+            Said::Registered { name, unchecked } => {
                 let s = show.strings();
                 Line::Filled(match unchecked {
                     0 => Text::fill(s.register_added, &[name.as_str()]),
