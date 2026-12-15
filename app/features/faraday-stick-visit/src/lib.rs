@@ -10,6 +10,7 @@ mod arrive;
 mod copy;
 mod file_menu;
 mod folders;
+mod kept;
 mod left;
 mod model;
 mod msg;
@@ -50,6 +51,7 @@ pub use state::{
     Taken, Then, Unprotected, Why,
 };
 pub use update::Refusal;
+pub use kept::{LOOKED, Looked};
 pub use wait::{WRITE_WAITING, WriteWait};
 pub use words::in_the_way;
 
@@ -60,7 +62,7 @@ pub struct StickVisit;
 /// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
 /// What a lock carries: a "Lock and write", by names and hashes.
-pub const CARRY: &[CarryName] = &[WRITE_WAITING];
+pub const CARRY: &[CarryName] = &[WRITE_WAITING, LOOKED];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[
     Anchor {

@@ -174,15 +174,16 @@ pub(crate) fn release_held(state: &mut State, cx: &Ctx<'_>) -> Fx {
 /// locks first.
 pub(crate) fn arrived(state: &mut State, cx: &Ctx<'_>) -> Fx {
     state.log.clear();
-    // The first look at the boot stick this power-on.
-    let first_look = !state.looked;
-    state.looked = true;
     if !cx.view.facts.clean {
         // The Lock card is what Files draws, and nothing waiting is written.
         state.write_waiting = None;
         state.not_now = false;
         return Effects::none().out(Out::LockFirst);
     }
+    // The first look at the boot stick this power-on: only a clean process takes it, and a lock
+    // carries that it was taken.
+    let first_look = !state.looked;
+    state.looked |= cx.view.facts.sticks.listed.iter().any(|s| s.boot);
     // A boot stick with nothing but the settings file has nothing to offer: its first look is its
     // visit.
     if first_look
@@ -198,7 +199,8 @@ pub(crate) fn arrived(state: &mut State, cx: &Ctx<'_>) -> Fx {
         state.inn_own.clear();
     }
     // The boot stick alone at its first look leaves the page as it is (`main`'s
-    // `import_keeps_home`); the visit is still taken, so the stick's files wait in Files.
+    // `import_keeps_home`); the visit is still taken, so the stick's files wait in Files. After a
+    // lock it is not the first look: Files opens on the stick still in.
     let sticks = &cx.view.facts.sticks.listed;
     let keeps_page = first_look && !sticks.is_empty() && sticks.iter().all(|s| s.boot);
     let shows = if keeps_page {

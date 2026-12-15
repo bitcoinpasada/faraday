@@ -370,7 +370,7 @@ pub struct State {
     /// The sticks present that the visit has been on screen for since they arrived.
     #[lock(public)]
     pub(crate) visited: Vec<StickId>,
-    /// The first stick has been looked at this power-on.
+    /// A clean process has looked at the boot stick this power-on; a lock carries it.
     #[lock(public)]
     pub(crate) looked: bool,
     /// The stick shown, by index.
