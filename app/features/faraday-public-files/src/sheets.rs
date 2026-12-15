@@ -66,11 +66,8 @@ impl<'a> Built<'a> {
                 .fingerprint()
                 .map_or_else(|| String::from("00000000"), |f| format!("{f}"));
             let path = key.path().map_or_else(
-                || String::from("m"),
-                |p| {
-                    let shown = format!("{p}");
-                    format!("m/{}", shown.trim_start_matches("m/").replace('h', "'"))
-                },
+                || faraday_bip::origin::Path::master().to_string(),
+                |p| faraday_bip::origin::Path::from(p).to_string(),
             );
             out.push_str(&format!(
                 "\nDerivation: {path}\n{}: {}\n",
