@@ -338,7 +338,7 @@ impl MakeStick {
     }
 
     /// Back to the disks with none chosen: Choose again and Try again.
-    fn to_disks(&mut self) {
+    fn go_to_disks(&mut self) {
         self.disk = None;
         self.ended = Ended(None);
         self.naming = false;
@@ -390,7 +390,7 @@ impl MakeStick {
             }
             Press::ChooseAgain => {
                 if self.at == Step::Confirm {
-                    self.to_disks();
+                    self.go_to_disks();
                 }
                 Fx::none()
             }
@@ -400,7 +400,7 @@ impl MakeStick {
             },
             Press::TryAgain => {
                 if matches!(self.ended.0, Some(Err(_))) {
-                    self.to_disks();
+                    self.go_to_disks();
                 }
                 Fx::none()
             }

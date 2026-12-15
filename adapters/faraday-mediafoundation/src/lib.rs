@@ -65,7 +65,12 @@ pub fn from_plane(
     stride: usize,
     chroma: Option<(&[u8], usize)>,
 ) -> Option<Frame> {
-    if width == 0 || height < 2 || width % 2 != 0 || height % 2 != 0 || stride < width {
+    if width == 0
+        || height < 2
+        || !width.is_multiple_of(2)
+        || !height.is_multiple_of(2)
+        || stride < width
+    {
         return None;
     }
     Frame::from_nv12(plane, width, height, stride, chroma, MAX_WIDTH)
