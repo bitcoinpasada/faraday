@@ -142,8 +142,10 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   moves when a step changes. The head is no press, except the note and the chip; a press on the
   current step's card does nothing.
 - **A tall card** scrolls within the page area under the top app bar, its head with it, in its own
-  region keyed by the step (`flow::card_scroll`); a step opened starts at its top, since the
-  motion store drops the region of a step no frame drew (04 §8.1, K11). The pane does not scroll
+  region keyed by the step and the face it shows (`flow::card_scroll`; `ShowFlow::face`, where
+  one step shows several screens in turn, as Back up's quick paper backup and then its board); a
+  step or face opened starts at its top, since the motion store drops the region of a step no
+  frame drew (04 §8.1, K11). The pane does not scroll
   with it.
 - **The step's heading**: "Step N of M", or "Step N" while the count is not known (the fill's
   `step_heading`), with the title (`FlowModel` `heading` and `title`). A flow with a page title of

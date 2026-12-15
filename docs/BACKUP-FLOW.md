@@ -1215,7 +1215,10 @@ not. To change them the person finishes this backup's writes and runs
 **Back up** again on the wallet, a backup of its own (owner,
 2026-10-15). While a backup of the wallet is past its lock and not done,
 Back up's checklist and its Lock and write never replace that backup's
-plan.
+plan. Back up begun on the wallet then is told so by the wallet's flow,
+with what its checklist had marked done at Lock and write, which stays
+done (built: Back up's `Out::Begun`, the flow's `Out::MarksKept`, Back
+up's `Own::MarksKept`).
 
 **Taking something out of a vault** is allowed only for what this backup
 itself put into that vault. Refused, with the plan left as it was:
@@ -3036,8 +3039,29 @@ is kept. The checklist has a shares item for a set with fingerprints, one
 per set, done when every share placed has been checked, as the parts item
 is. A kept old share has no check (above).
 
+**As built** (2026-12-15, `faraday-backup` `old.rs`, `old_card.rs`): the
+checklist's card has the other paper forms section's old parts and
+shares: under "Other paper forms", for each seed, the old set's head
+(the seed's name, then "· Seed XOR · old set"), each kept part or share the plan's map
+keeps at a place as its row with **I destroyed it** and **Still kept**,
+the line of where they are kept, "Every old part is still kept…" while
+every part of one old set is kept (a part counts for its own old set
+only), "The old shares still kept rebuild this key." while an old set
+does, and the line for a plan that keeps another set than the key's.
+I destroyed it takes the part or share off the plan wherever it is kept
+and records its drop at each place, so the save takes its notes off with
+it; a change made while the checklist's first save waits for its answer
+is held and sent once the answer comes, as every later change is. Still
+kept leaves the plan as it was and marks the row for this visit only
+(it is not saved, as on `main`). A press names the part or share by its
+seed and fingerprint, or its set's identifier, group and member, so a
+press from a frame drawn before changes nothing.
+
 **Open:** a SLIP-39 share's fingerprint, its kept field and its Check my
-copy are not built.
+copy are not built. A kept part's or share's chart sheet's **I destroyed
+it** (with the open vaults written, and an open Back up's plan dropping
+it) is not built; neither is **Make new parts** on Back up's Seed XOR
+section.
 
 ## 19. The quick paper backup (owner, 2026-11-17)
 
@@ -3047,6 +3071,24 @@ plan Paper only (§17.25), taken without the board, for a single key
 backed up as words; the plan it records is the one the board would have
 made, so everything that reads a plan reads it as it reads Paper only.
 It is built as the sections below say.
+
+**Built** (`faraday-backup` `quick.rs`, `quick_card.rs`): the short path is
+taken from Make a new wallet and Restore's Back up this wallet for a
+wallet of §19.1 with no plan saved (from a wallet's own page it opens on
+the board); Make a copy (Show the SeedQR, Krux code, Blank template and
+its sheet, Make a backup plan, **I wrote them down** refused until the
+seed was shown), Check my copy (Show the seed goes back to Make a copy),
+the Krux code card (no **Not on Paper** on the short path), the end card
+(the first receive address and its code, Show wallet QR, Change the
+plan, Open the wallet); Templates and Envelopes recorded at the match;
+Paper only keeps the words alone; the backup tells `Out::Complete` once
+at the match, and the wallets area hands Make a new wallet its
+`BackedUp` there, so the idle lock returns; leaving keeps the state and
+Begin again reopens the screen left (Check my copy once the copy was
+shown); **Make a backup plan** opens the board from then on.
+**Open:** the checks strip and the wallet chart on the end card, its
+Lock and Power off; the **Continue the backup** labels on Make a new wallet, the key's page
+and Home.
 
 ### 19.1 Which wallets take it
 

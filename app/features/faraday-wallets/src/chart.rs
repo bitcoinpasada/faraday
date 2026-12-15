@@ -87,7 +87,7 @@ pub(crate) fn today(clock: &Clock) -> Text {
 
 /// Whether a thing is a part or share of a set (Seed XOR, SLIP-39), written or kept: its check is
 /// a match and never a mark (F276).
-fn of_a_set(what: What) -> bool {
+pub(crate) fn of_a_set(what: What) -> bool {
     match what {
         What::Written(c) => matches!(c.form, KeyForm::Xor | KeyForm::Slip39),
         What::XorKept(..) | What::Slip39Kept(..) => true,

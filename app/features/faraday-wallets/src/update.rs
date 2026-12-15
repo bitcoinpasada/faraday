@@ -94,6 +94,12 @@ fn kept_holder(view: &View<'_>, c: &Compute, id: WalletId, fp: [u8; 4]) -> Optio
     name
 }
 
+/// Costs a parse of each plan record of each open vault and a map of each plan read, for each
+/// wallet held. Each wallet's backup row is read again from the plans the open vaults keep.
+fn backups(state: &mut State, cx: &Ctx<'_>) {
+    state.backups_read(|policy| crate::backup_row::read(&cx.view, cx.compute, policy));
+}
+
 /// The fingerprints of the keys loaded now.
 fn loaded(view: &View<'_>) -> Vec<Fingerprint> {
     view.session.keys().all().map(|k| k.fingerprint).collect()
@@ -407,9 +413,11 @@ impl Feature for Wallets {
                 session::Changed::WalletCame(id) => {
                     if let Some(w) = cx.view.session.wallet(*id)
                         && state.came(*id, &w.policy, cx.view.session.keys(), cx.compute)
-                        && matches!(w.source, WalletSource::Vault(_))
                     {
-                        read_back(state, *id, &w.policy, &cx.view, cx.compute);
+                        if matches!(w.source, WalletSource::Vault(_)) {
+                            read_back(state, *id, &w.policy, &cx.view, cx.compute);
+                        }
+                        backups(state, cx);
                     }
                 }
                 session::Changed::WalletGone(id) => state.gone(*id),
@@ -422,9 +430,11 @@ impl Feature for Wallets {
                         .into_iter()
                         .collect();
                     state.keys_changed(cx.view.session.keys(), cx.compute, &loaded(&cx.view), &new);
+                    backups(state, cx);
                 }
                 session::Changed::KeyGone(_) => {
                     state.keys_changed(cx.view.session.keys(), cx.compute, &loaded(&cx.view), &[]);
+                    backups(state, cx);
                 }
                 session::Changed::Held(_)
                 | session::Changed::HeldReleased(_)
@@ -440,11 +450,13 @@ impl Feature for Wallets {
             }
             Notice::Hide => faraday_kernel::AtLock::hide(state),
             // Vaults' Save wrote the wallet's record: it keeps the person's ticks of its keys
-            // (`main`'s `vault_save_wallet` wrote `key_ticks`), matched key by key.
+            // (`main`'s `vault_save_wallet` wrote `key_ticks`), matched key by key; the plans the
+            // vault keeps are read again, as at every vault change.
             Notice::Shared(Changed::Vaults(faraday_kernel::vaults::Changed::WalletSaved(
                 _,
                 id,
             ))) => {
+                backups(state, cx);
                 if let Some((policy, ticks)) = state.ticked(*id) {
                     let keep = KeepTicks {
                         policy: policy.clone(),
@@ -454,9 +466,9 @@ impl Feature for Wallets {
                     return Effects::none().change(keep, (), |(), done| Msg::TicksKept(done));
                 }
             }
-            Notice::Shared(Changed::Vaults(_) | Changed::Settings(_))
-            | Notice::Facts(_)
-            | Notice::LockStopped => {}
+            // A vault opened, closed or saved: the plans it keeps are read again.
+            Notice::Shared(Changed::Vaults(_)) => backups(state, cx),
+            Notice::Shared(Changed::Settings(_)) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         Effects::none()
     }

@@ -315,7 +315,7 @@ fn no_malformed_state_panics() {
 }
 
 /// A wallet's backup made and half written: its part holds every kind of line.
-fn wallet_made() -> BackupFlow {
+pub(crate) fn wallet_made() -> BackupFlow {
     let mut f = made();
     f.kind = Kind::Wallet;
     f.setup = true;

@@ -161,7 +161,7 @@ fn a_seed_typed_for_the_slot_fills_it_and_the_wallet_is_made() {
     }
 }
 
-/// Invariant: Done's Back up this wallet opens Back up begun on the wallet restored, its plan up, and Another wallet from these seeds opens Make a new wallet.
+/// Invariant: Done's Back up this wallet opens Back up begun on the wallet restored, a single key's quick paper backup up on Make a copy, and Another wallet from these seeds opens Make a new wallet.
 /// Regression: Done's Back up or Another is dropped, swapped or sent to another page, so the wallet just restored cannot be backed up or a sibling made from its seeds.
 /// Owner: app
 #[test]
@@ -183,9 +183,10 @@ fn dones_back_up_and_another_open_their_pages() {
         assert_eq!(run.page(), at(page), "Done's way on opens its page");
         if then == faraday_restore::Then::BackUp {
             // Back up draws its card only over a wallet it was begun on, and the one held is the
-            // wallet restored.
+            // wallet restored: a single key backed up as words opens on the quick paper backup
+            // (`docs/BACKUP-FLOW.md` §19.8).
             assert!(
-                run.texts().iter().any(|t| t == EN.plan_ready_paper),
+                run.texts().iter().any(|t| t == EN.quick_write_title),
                 "Back up is begun on the wallet restored: {:?}",
                 run.texts()
             );

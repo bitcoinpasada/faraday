@@ -10,6 +10,8 @@ use crate::{Msg, State, Vaults};
 
 mod add_file;
 mod file_asked;
+mod put_every;
+mod sealed_at_lock;
 
 pub(crate) fn start(view: &TestView) -> State {
     let mut carried = faraday_kernel::Carried::empty();

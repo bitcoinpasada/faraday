@@ -13,6 +13,7 @@ use faraday_text::Text;
 use crate::kind::Step;
 use crate::plan::Target;
 use crate::sticks::{Pick, Problem, VaultRead};
+use crate::write::{Sending, Taken};
 
 /// What a stick read is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -170,6 +171,12 @@ pub struct Writing {
     /// The stick's FAT volume serial.
     #[lock(session)]
     pub(crate) serial: Option<u32>,
+    /// The files still to write, the one being written first.
+    #[lock(session)]
+    pub(crate) queue: Vec<Sending>,
+    /// A vault's name taken by a file nothing proves, while the person answers (F203).
+    #[lock(session)]
+    pub(crate) taken: Option<Taken>,
     /// The read or write is under way: a lock loses it.
     #[lock(session)]
     pub(crate) under: Underway,
@@ -223,6 +230,10 @@ pub struct Live {
     /// The checked stick whose sheet is open at Bring in the sticks.
     #[lock(session)]
     pub(crate) stick_sheet: Option<usize>,
+    /// The vault chip chosen on the Sticks and vaults card, to place: the vault, and the stick
+    /// it was chosen on (none: the list of vaults on no stick).
+    #[lock(session)]
+    pub(crate) chip: Option<(usize, Option<usize>)>,
     /// The codex32 string the round's last **Copy the key** stopped on, offered to be typed in
     /// place. A secret.
     #[lock(typed)]
@@ -242,4 +253,6 @@ impl Live {
     }
 }
 
-plain_at_lock!(Purpose, VaultRead, Pick, Problem, Target, Step);
+plain_at_lock!(
+    Purpose, VaultRead, Pick, Problem, Target, Step, Sending, Taken
+);

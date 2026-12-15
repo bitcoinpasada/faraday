@@ -95,6 +95,9 @@ pub struct Slot {
     pub later: bool,
     /// What was written to it, read back and matched.
     pub written: Option<Written>,
+    /// **Use the boot stick** was chosen for it at Bring in the sticks: the boot stick's data
+    /// partition is its stick, read and checked when it is written (`docs/STICK-SETUP.md` §3.3).
+    pub boot: bool,
 }
 
 impl Slot {
@@ -106,6 +109,7 @@ impl Slot {
             bound: None,
             later: false,
             written: None,
+            boot: false,
         }
     }
 }
@@ -169,4 +173,6 @@ pub enum Problem {
     NameTaken(Text),
     /// Pulled before the copy was checked.
     Pulled,
+    /// The stick carries the key's public files and would carry this secret file too.
+    PublicSecret(Text),
 }

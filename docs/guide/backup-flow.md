@@ -11,9 +11,9 @@ This flow plans where a key will be kept, reads its sticks and makes or unlocks 
 
 **Key:** backup-flow.where
 
-Each row is a place: a stick and the vaults it keeps. For a wallet the card is **The plan**, the same board and cards as in Back up.
+Each stick is a place and keeps the vaults laid on it. For a wallet the card is **The plan**, the same board and cards as in Back up.
 
-**A new vault** gives a place a vault of its own. **Also Vault 2** adds a second vault to the place, and **One stick for both** puts both on one stick. **Public files here** marks the place whose stick also carries the public files. **Add a place** adds a place; **Remove** removes one, down to the fewest. **I destroyed this copy** takes a written place off the plan. **An existing vault** uses a vault that is already on a stick. **Continue** is grey while there are fewer than 2 places.
+**Vaults** and **Sticks** set how many of each. Each stick shows the vaults on it. Press a vault, then **Move to Stick 3** or **Copy to Stick 3** on another stick, or **Take off Vault 1** to put it back **On no stick**. **Public files here** marks the stick that also carries the public files. **I destroyed this copy** takes a written stick off the plan. Each vault reads **A new vault** or **An existing vault**, one already on a stick. **Continue** is grey while a vault is on no stick.
 
 ## Bring in the sticks
 

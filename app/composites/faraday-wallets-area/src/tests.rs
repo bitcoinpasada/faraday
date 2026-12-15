@@ -13,6 +13,10 @@ use faraday_text::secret::SecretText;
 
 use crate::{Ask, Asker, Msg, State, Wallets, over};
 
+mod marks_route;
+mod quick_complete;
+mod ticks_wait;
+
 /// Invariant: A message to a child of the wallets area that is not built is answered with nothing, so a press or a stray message never reaches a stub's `todo!()`.
 /// Regression: the composite routed every message to its child, and a message to the spend backup panicked in its stub update.
 /// Owner: app

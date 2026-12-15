@@ -167,6 +167,14 @@ where
         None
     }
 
+    /// Which of its faces step `at` shows, where one step stands for several screens in turn (Back
+    /// up's quick paper backup, then its board): a face of its own is a card of its own, which
+    /// opens at its top as a step opened does (FLOW-CONTAINER §1, a tall card). Most steps have
+    /// one: 0.
+    fn face(&self, _at: Self::Step) -> u16 {
+        0
+    }
+
     /// The step whose row stands for `step` in Your choices: its own where it has a row, another's
     /// where one row stands for several steps (the rows of the others are not drawn, and the
     /// row opens that step).
@@ -725,7 +733,11 @@ where
     };
     let step = Anchor {
         scope: "flow step",
-        n: place.map_or(0, |n| u32::try_from(n).unwrap_or(u32::MAX)),
+        n: place.map_or(0, |n| {
+            u32::try_from(n)
+                .unwrap_or(u32::from(u16::MAX))
+                .min(u32::from(u16::MAX))
+        }) | (u32::from(inner.face(at)) << 16),
     };
     let mut card = inner.card(view, show);
     let ways = inner.ways_on(at, view, show);
