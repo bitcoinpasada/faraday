@@ -1,7 +1,7 @@
 # Starter: Make
 
 **Kind:** Reference
-**Starter page:** `Make`
+**Starter page:** `MakeCards`
 **Key:** starter-make
 
 Make writes a Faraday image onto a disk, and has two cards: a Faraday stick and a Pi card. Each button opens the disks.
