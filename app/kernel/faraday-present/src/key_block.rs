@@ -109,6 +109,7 @@ pub fn entries_marked<'s, A: Clone>(
             AddressModel {
                 label: Shown::plain(""),
                 address: Shown::made(k.xpub),
+                mark: None,
             },
             tick,
         ));

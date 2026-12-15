@@ -1869,6 +1869,62 @@ fn a_chart_note_with_no_keeper_saves_the_plan_with_the_note() {
     assert!(noted && state.open.changed(id));
 }
 
+/// Invariant: a chart note on a wallet whose only plan in the open vault is kept for its keys in the other order is refused as that, and the vault is left as it was.
+/// Regression: A chart press on a plan kept only for the other key order did nothing visible (main c8ec28109).
+/// Owner: app
+#[test]
+fn a_chart_note_on_a_plan_kept_for_the_other_key_order_is_refused() {
+    use faraday_kernel::vaults::{NoteEdit, Plan, PlanChange, PlanNotes, PlanRefusal};
+    use faraday_vault::records::kind;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    let (policy, shape) = plan_wallet();
+    let text = policy.to_descriptor_checksummed().to_string();
+    let bare = text.split('#').next().unwrap_or_default();
+    let inner = bare
+        .strip_prefix("wsh(sortedmulti(2,")
+        .and_then(|t| t.strip_suffix("))"))
+        .unwrap_or_default();
+    let keys: Vec<&str> = inner.split(',').collect();
+    assert_eq!(keys.len(), 3);
+    let swapped = format!("wsh(sortedmulti(2,{},{},{}))", keys[2], keys[1], keys[0]);
+    let other =
+        faraday_bip::policy::WalletPolicy::parse_any(faraday_app_test::test_compute(), &swapped)
+            .expect("the same wallet, its keys in the other order");
+    let mut give = |change: PlanChange, n: u32| {
+        let fx = seen(Vaults::update(
+            &mut state,
+            Msg::Given(
+                ChangeId { generation: 0, n },
+                AnyChange::Vaults(Change::Plan(Plan(Box::new(change)))),
+            ),
+            &cx,
+        ));
+        match &fx.dones[0].1 {
+            Done::Vaults(vaults::Done::Plan(r)) => *r,
+            _ => unreachable!(),
+        }
+    };
+    let saved = give(
+        PlanChange::Save(Box::new(plan_save(&policy, &shape, vec![id]))),
+        1,
+    );
+    assert_eq!(saved, Ok(()));
+    let noted = give(
+        PlanChange::Notes(Box::new(PlanNotes {
+            policy: other,
+            edit: NoteEdit::Holder([1, 2, 3, 4], Text::of("Alice")),
+            plan: None,
+        })),
+        2,
+    );
+    assert_eq!(noted, Err(PlanRefusal::OtherOrder));
+    let kept = state.open.store.records(id).of(kind::PLAN).count();
+    assert_eq!(kept, 1, "nothing was written");
+}
+
 /// Invariant: an open vault holding changes is named as unsealed at once after the edit, not only at the next wall second, so Power off right after a save or a note holds.
 /// Regression: the unsealed vaults were read only on a wall second, a stopped lock or a contents edit, so a Power sheet drawn right after another save named none and took a plain press.
 /// Owner: app

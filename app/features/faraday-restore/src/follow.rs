@@ -124,8 +124,8 @@ impl Restore {
         }
     }
 
-    /// Everything in hand goes: the flow stands on Kind as new, past the Vault question (its
-    /// answer kept, "None" where it had none: the flow begins from a description). What a move
+    /// Everything in hand goes: the flow stands on Kind as new, past the Vault question if it was
+    /// answered (the answer kept), else on the question, which comes first as in every way in. What a move
     /// would carry stays, and so do the file's tickets, so an earlier ask's answer is still
     /// known as late.
     fn begin_again(&mut self) {
@@ -137,6 +137,7 @@ impl Restore {
         self.moved = moved;
         self.reading = reading;
         self.vault = vault;
+        // An answer already given is not asked again; none is asked first, the description kept.
         self.past_vault();
     }
 
@@ -213,8 +214,8 @@ impl Restore {
         let Some(kept) = carried.take::<Kept>(WALLET) else {
             return (flow, FlowFx::<Restore>::none());
         };
-        // A flow carried across a move begins from its description: past the Vault question.
-        flow.past_vault();
+        // A flow carried across a move asks the Vault question first, as every way in does; the
+        // description it carries is read and kept for the answer.
         let fx = FlowFx::<Restore>::none().out(Out::Open);
         let again = match flow.read_description(&kept.descriptor, cx) {
             Ok(Read::Taken) => {

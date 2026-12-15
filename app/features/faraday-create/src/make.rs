@@ -292,6 +292,22 @@ impl MakeWallet {
         true
     }
 
+    /// Whether a key of the wallet made waits for its backup: no receive address of the wallet is
+    /// shown or handed out as a code until it is written.
+    pub(crate) fn receive_held(&self, view: &View<'_>) -> bool {
+        self.draft
+            .made
+            .as_ref()
+            .and_then(|made| view.session.wallet(made.wallet))
+            .is_some_and(|w| {
+                faraday_kernel::session::wallet_need(
+                    w,
+                    view.session.waiting(),
+                    &faraday_kernel::session::held_fingerprints(view.session),
+                ) == Some(faraday_kernel::session::Need::NotBackedUp)
+            })
+    }
+
     /// Check's Path Change: the made wallet is taken back and the card that carries the Account
     /// row opens with its stepper open. The keys stay in their slots; Keys' Continue makes the
     /// wallet again at the account chosen.

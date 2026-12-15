@@ -93,8 +93,21 @@ impl Addresses {
                     AddressModel {
                         label: Shown::plain(*label),
                         address: Shown::plain(value),
+                        mark: None,
                     },
                     Offered::Yes(Press::Explore(ExplorePress::Code(*of))),
+                )),
+                Item::Found {
+                    label,
+                    address,
+                    mark,
+                } => blocks.push(Block::Address(
+                    AddressModel {
+                        label: Shown::made(label.clone()),
+                        address: Shown::made(address.clone()),
+                        mark: Some(*mark),
+                    },
+                    Offered::No,
                 )),
                 Item::Table { lines, none, .. } if lines.is_empty() => {
                     blocks.push(Block::Empty(EmptyModel {
