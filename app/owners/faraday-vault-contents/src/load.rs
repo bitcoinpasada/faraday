@@ -378,7 +378,8 @@ impl Load {
 
 /// A fingerprint written as eight hex digits.
 pub(crate) fn parse_fp(text: &str) -> Option<Fingerprint> {
-    if text.len() != 8 {
+    // Exactly eight hex digits: `from_str_radix` alone takes a leading sign (main 32b90e7c5).
+    if text.len() != 8 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     let mut b = [0u8; 4];

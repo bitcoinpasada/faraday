@@ -544,6 +544,14 @@ fn a_multisig_is_walked_by_what_the_container_draws() {
     let c = cx(&tv, &s);
     // The flow as the runner holds it: every press, the drawn Continue's too, goes through it.
     let mut flow = <MakeWallet as Feature>::start(&mut Carried::empty(), &c).0;
+    // The flow opens on the Vault question: No answers it and moves on to Kind.
+    let _ = route::<MakeWallet>(
+        &mut flow,
+        FlowMsg::Own(Own::from(Press::Vault(
+            faraday_present::vault_first::VaultPress::No,
+        ))),
+        &c,
+    );
     let tap = |flow: &mut faraday_kernel::Flow<MakeWallet>, p: Press| {
         assert!(
             StepFlow::refuses(flow.inner(), &Own::from(p.clone()), &c.view).is_none(),
@@ -1006,6 +1014,88 @@ fn the_same_key_twice_stops_the_make() {
     assert!(!f.running());
 }
 
+/// Invariant: The same key given for two slots under another origin (another fingerprint in its brackets) is still one signer twice: the make stops and nothing is sent to the session.
+/// Regression: A wallet using one key twice (the same key and chain code under another origin) is made, so a quorum of two is signed by one key (main 39896fa44).
+/// Owner: app
+#[test]
+fn the_same_key_under_another_origin_stops_the_make() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::past_vault();
+    multi_keys(&mut f, &c);
+    let first = s.text(0, NewKind::Multi, 0);
+    let (_, after_origin) = first.split_once(']').expect("an origin");
+    let (_, path) = first.split_once('/').expect("a path");
+    let (path, _) = path.split_once(']').expect("an origin");
+    let again = Text::of(&format!("[aaaaaaaa/{path}]{after_origin}"));
+    assert_ne!(first, again);
+    cosigner(&mut f, &c, &first);
+    cosigner(&mut f, &c, &again);
+    assert_eq!(f.draft.filled(), 2);
+    assert!(matches!(
+        forward(&mut f, &c),
+        Err(Refusal::Cosigner(CosignerRefusal::SameKeyTwice))
+    ));
+    assert!(!f.running());
+}
+
+/// Invariant: A key or a wallet description offered for a waiting slot fills it only when its origin is at the kind's derivation and, for a description, it names exactly one key: a key at another kind's path and a description of two keys are refused with their reasons and the slot stays empty.
+/// Regression: A scanned descriptor went into any open slot while Make a new wallet waited for a cosigner's key, or a key filled a slot without its origin at the kind's derivation (main 26c383b64).
+/// Owner: app
+#[test]
+fn an_offered_key_fills_a_slot_only_at_the_kinds_derivation_and_one_key() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::past_vault();
+    multi_keys(&mut f, &c);
+    let off_path = s.text(0, NewKind::Legacy, 0);
+    let fx = seen(StepFlow::own(&mut f, Own::Offered(off_path), &c));
+    assert!(fx.changes.is_empty(), "no key is followed or taken");
+    assert!(matches!(
+        f.failed,
+        Some(Refusal::Cosigner(CosignerRefusal::OtherPath { .. }))
+    ));
+    assert_eq!(f.draft.filled(), 0);
+    let keys = [s.text(0, NewKind::Multi, 0), s.text(1, NewKind::Multi, 0)];
+    let two = NewKind::Multi.descriptor(2, &keys);
+    let fx = seen(StepFlow::own(&mut f, Own::Offered(Text::of(&two)), &c));
+    assert!(fx.changes.is_empty(), "no key is followed or taken");
+    assert!(matches!(
+        f.failed,
+        Some(Refusal::Cosigner(CosignerRefusal::NotOneKey { holds: 2 }))
+    ));
+    assert_eq!(f.draft.filled(), 0);
+    let one = NewKind::Multi.descriptor(1, &keys[..1]);
+    cosigner(&mut f, &c, &Text::of(&one));
+    assert_eq!(
+        f.draft.filled(),
+        1,
+        "a description of one key at the path is taken"
+    );
+}
+
+/// Invariant: A kind change empties the slot of a cosigner's key that is not at the new kind's path; going back to the first kind does not bring the emptied key back.
+/// Regression: Changing a multisig wallet's kind kept a cosigner's key at the old path, so the wallet was made with a key at another script's derivation (main 64075b4e2).
+/// Owner: app
+#[test]
+fn a_kind_change_empties_a_cosigners_key_not_at_the_new_path() {
+    let (tv, s) = (view(), Session::of(&[0]));
+    let c = cx(&tv, &s);
+    let mut f = MakeWallet::past_vault();
+    multi_keys(&mut f, &c);
+    let key = s.text(0, NewKind::Multi, 0);
+    cosigner(&mut f, &c, &key);
+    assert_eq!(f.draft.filled(), 1);
+    while f.at != Step::Kind {
+        let _ = StepFlow::back(&mut f);
+    }
+    let _ = press(&mut f, &c, Press::MoreKinds);
+    let _ = press(&mut f, &c, Press::Kind(NewKind::MultiNested.index()));
+    assert_eq!(f.draft.filled(), 0, "the key is at the old kind's path");
+    let _ = press(&mut f, &c, Press::Kind(NewKind::Multi.index()));
+    assert_eq!(f.draft.filled(), 0, "it does not come back");
+}
+
 /// The held-key rows the Keys step's pick draws: the press each takes (none for a row the pick
 /// refuses) and its line.
 fn drawn_keys(f: &MakeWallet, tv: &TestView, s: &Session) -> Vec<(Option<Press>, String)> {
@@ -1427,6 +1517,12 @@ fn a_lock_takes_the_focus_off_the_passphrase_pair() {
     );
     assert_eq!(focused(&f), 1, "the pressed field is focused");
     AtLock::at_lock(&mut f);
+    // A lock asks the Vault question again.
+    let _ = press(
+        &mut f,
+        &c,
+        Press::Vault(faraday_present::vault_first::VaultPress::No),
+    );
     let _ = press(&mut f, &c, Press::Kind(NewKind::NativeSegwit.index()));
     let _ = press(&mut f, &c, Press::Backup(Form::Words.code()));
     make_words(&mut f, &c, 7);
@@ -2579,7 +2675,7 @@ fn the_held_wallet_is_added_by_the_sheet_that_lists_its_keys() {
 }
 
 /// Invariant: A slot that changes while the wallet confirmation sheet stands (a key of the wallet leaves the session) takes the sheet down, and nothing is added; Cancel takes it down too and adds nothing.
-/// Regression: The sheet stays up after its wallet's keys changed, so Hold to add this wallet adds the wallet the slots no longer show.
+/// Regression: The sheet stays up after its wallet's keys changed, so Hold to add this wallet adds the wallet the slots no longer show, or a key removed from the session still fills a slot (main 083d29bc5).
 /// Owner: app
 #[test]
 fn a_slot_changed_under_the_sheet_takes_it_down_and_adds_nothing() {
@@ -2599,6 +2695,11 @@ fn a_slot_changed_under_the_sheet_takes_it_down_and_adds_nothing() {
         &fc,
     ));
     assert!(dialog(&f, &tv, &fewer).is_none(), "the sheet is gone");
+    assert_eq!(
+        f.inner().draft.filled(),
+        2,
+        "the removed key's slot is empty"
+    );
     let hold = seen(faraday_kernel::route::<MakeWallet>(
         &mut f,
         FlowPress::<Step, Press>::Own(Press::Confirm).into(),

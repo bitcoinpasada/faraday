@@ -161,7 +161,7 @@ fn with_nothing_loaded_the_card_asks_where_the_key_comes_from() {
 }
 
 /// Invariant: A described wallet's Keys asks for Key 1 over the keys held: a key of no slot is drawn dimmed with the slots' words, the description's own key is offered and fills Key 1, and the question goes on to Key 2 with the card naming that key's fingerprint; a key whose fingerprint is a slot's but whose key at the slot's path is not the description's is refused when picked, and the slot stays empty.
-/// Regression: A loaded seed whose fingerprint alone matched a described slot filled it, so the wallet made was not the description's, or a key of no slot was offered.
+/// Regression: A loaded seed whose fingerprint alone matched a described slot filled it, so the wallet made was not the description's, or a key of no slot was offered (main 2ba176adc).
 /// Owner: app
 #[test]
 fn a_described_wallets_keys_take_only_the_descriptions_keys() {

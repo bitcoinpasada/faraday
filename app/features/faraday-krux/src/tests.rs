@@ -216,7 +216,7 @@ fn a_file_is_read_under_its_ticket_and_a_late_answer_is_dropped() {
 }
 
 /// Invariant: Files is not read while a stick is in the way or the self-test has not passed, and Open is refused then.
-/// Regression: A Krux file is read, or a passphrase tried, with a stick in the way.
+/// Regression: A Krux file is read, or a passphrase tried, with a stick in the way (main 1450b6c00, d4d584a61).
 /// Owner: app
 #[test]
 fn files_and_open_wait_for_the_stick_to_be_out() {
@@ -231,7 +231,7 @@ fn files_and_open_wait_for_the_stick_to_be_out() {
 }
 
 /// Invariant: A stick arriving closes the read and empties the passphrase, the text and the code's passphrase.
-/// Regression: A typed secret or an opened code stays in the flow after a stick is plugged in.
+/// Regression: A typed secret or an opened code stays in the flow after a stick is plugged in (main d4d584a61).
 /// Owner: app
 #[test]
 fn a_stick_arriving_empties_what_was_typed_and_closes_the_read() {
@@ -756,12 +756,16 @@ fn a_numbered_word_list_lands_as_its_words() {
 }
 
 /// Invariant: Text that names nothing and holds no secret is shown as a note, and a code opened to text of 16 bytes is still a note.
-/// Regression: Everything an open gives goes to the scanner, so a person's own note is never shown.
+/// Regression: Everything an open gives goes to the scanner, so a person's own note is never shown, or a text of 16 or 32 bytes opens as a seed (main 1450b6c00).
 /// Owner: app
 #[test]
 fn a_plain_note_is_shown_and_a_public_file_goes_to_the_scanner() {
     assert_eq!(landed(b"buy milk on friday"), Some(Landing::Note));
     assert_eq!(landed(b"sixteen bytes ok"), Some(Landing::Note));
+    assert_eq!(
+        landed(b"thirty-two bytes of plain text.."),
+        Some(Landing::Note)
+    );
     let address = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
     assert_eq!(landed(address.as_bytes()), Some(Landing::Scanner));
 }
@@ -995,7 +999,7 @@ fn an_inner_code_starts_fresh_a_held_session_is_not_a_wrong_passphrase_and_hex_c
 }
 
 /// Invariant: A code no passphrase form opened asks again and says it failed, a stick in the way says so, and a code inside a code is offered, then read as a code one level down, or as the bytes it is.
-/// Regression: A wrong passphrase reads as a success, or a code inside a code is shown as bytes.
+/// Regression: A wrong passphrase reads as a success, or a code inside a code is shown as bytes or offers no Open (main 1450b6c00, d4d584a61).
 /// Owner: app
 #[test]
 fn a_failed_open_a_refused_open_and_a_code_inside_a_code() {

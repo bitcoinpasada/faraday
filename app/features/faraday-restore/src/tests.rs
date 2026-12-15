@@ -276,7 +276,7 @@ fn a_slot_takes_a_seed_and_a_filled_wallet_takes_no_more() {
 }
 
 /// Invariant: A key removed from the session opens its slot again, and a key that is still loaded keeps its slot.
-/// Regression: A removed seed still counts as one of Restore's, so the wallet is made from a key that is no longer there.
+/// Regression: A removed seed still counts as one of Restore's, so the wallet is made from a key that is no longer there (main 083d29bc5).
 /// Owner: app
 #[test]
 fn a_key_removed_from_the_session_opens_its_slot() {
