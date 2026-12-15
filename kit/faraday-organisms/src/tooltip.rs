@@ -12,9 +12,9 @@ pub use faraday_atoms::TipKind;
 pub use faraday_atoms::tips::{TipBy, TipModel, Tips};
 use faraday_atoms::{Pressed, Ui};
 use faraday_tokens::dims::{
-    PAD, SHAPE_M, SHAPE_XS, TIP_GAP, TIP_PLAIN_MAX_W,
-    TIP_PLAIN_MIN_H, TIP_PLAIN_PAD_X, TIP_PLAIN_PAD_Y, TIP_PLAIN_TEXT, TIP_RICH_LEVEL,
-    TIP_RICH_MAX_W, TIP_RICH_PAD_X, TIP_RICH_PAD_Y, TIP_RICH_TEXT,
+    PAD, SHAPE_M, SHAPE_XS, TIP_GAP, TIP_PLAIN_MAX_W, TIP_PLAIN_MIN_H, TIP_PLAIN_PAD_X,
+    TIP_PLAIN_PAD_Y, TIP_PLAIN_TEXT, TIP_RICH_LEVEL, TIP_RICH_MAX_W, TIP_RICH_PAD_X,
+    TIP_RICH_PAD_Y, TIP_RICH_TEXT,
 };
 use faraday_tokens::palette::{Paint, Role};
 

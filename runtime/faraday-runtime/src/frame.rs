@@ -2173,11 +2173,7 @@ impl<R: Root> Runtime<R> {
         self.frame.pointer.at = Some(at);
         match phase {
             TouchPhase::Down => {
-                if self
-                    .frame
-                    .tips
-                    .press_down((at.x, at.y), self.clock.now_ms)
-                {
+                if self.frame.tips.press_down((at.x, at.y), self.clock.now_ms) {
                     self.frame.want();
                 }
                 self.frame.pointer.down = true;

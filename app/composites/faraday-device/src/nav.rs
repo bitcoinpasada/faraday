@@ -272,7 +272,8 @@ where
                 scan: ButtonModel::new(
                     Shown::plain(s.home_scan),
                     Style::Tonal,
-                    scan.clone().map_or(Offered::No, |p| (d.offered)(FramePress::Device(p))),
+                    scan.clone()
+                        .map_or(Offered::No, |p| (d.offered)(FramePress::Device(p))),
                 )
                 .icon(Icon::Scan),
                 // What holds the idle lock, a tag at the foot (a key kept nowhere while it is made).
@@ -378,7 +379,9 @@ where
             .filter(|_| {
                 matches!(
                     here,
-                    Some(Place::Check | Place::Wallets | Place::Files | Place::Vaults | Place::Tools)
+                    Some(
+                        Place::Check | Place::Wallets | Place::Files | Place::Vaults | Place::Tools
+                    )
                 )
             })
             .map(|p| FabModel {

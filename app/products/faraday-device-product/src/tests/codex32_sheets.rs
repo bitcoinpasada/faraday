@@ -397,7 +397,10 @@ fn the_eye_masks_the_sheets_and_asks_before_showing_them_again() {
     let drawn = |run: &mut Run| {
         for _ in 0..40 {
             let texts = run.texts();
-            if texts.iter().any(|t| t == "•" || (t.chars().count() == 1 && t.chars().all(char::is_alphabetic))) {
+            if texts
+                .iter()
+                .any(|t| t == "•" || (t.chars().count() == 1 && t.chars().all(char::is_alphabetic)))
+            {
                 break;
             }
             let at = run.over_the_page(240, 320);
@@ -417,12 +420,18 @@ fn the_eye_masks_the_sheets_and_asks_before_showing_them_again() {
         assert!(has(&run, &sheet(S::Eye)), "the eye at {size:?}");
         assert!(eye_says(&mut run, EN.tip_hide), "{size:?}");
         let (letters, bullets) = drawn(&mut run);
-        assert!(letters > 0 && bullets == 0, "the characters show before the eye at {size:?}");
+        assert!(
+            letters > 0 && bullets == 0,
+            "the characters show before the eye at {size:?}"
+        );
         bring(&mut run, &sheet(S::Eye));
         tap(&mut run, &sheet(S::Eye));
         assert!(eye_says(&mut run, EN.tip_show), "{size:?}");
         let (_, bullets) = drawn(&mut run);
-        assert!(bullets > 0, "the characters on the sheet in view are masked at {size:?}");
+        assert!(
+            bullets > 0,
+            "the characters on the sheet in view are masked at {size:?}"
+        );
         bring(&mut run, &sheet(S::Eye));
         tap(&mut run, &sheet(S::Eye));
         assert!(

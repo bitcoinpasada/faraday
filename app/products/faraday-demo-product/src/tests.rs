@@ -16,10 +16,10 @@ use crate::{Demo, DemoOptions, Press};
 mod backup_copy_gone;
 mod backup_flow_tile;
 mod banded_paint;
-mod mode_sheet;
 mod bar_menus;
 mod boot_landing;
 mod canvas_kept;
+mod mode_sheet;
 // Marked again so the layer lint reads it as test-only: it presses Convert's ways in.
 #[cfg(test)]
 mod convert_practice;

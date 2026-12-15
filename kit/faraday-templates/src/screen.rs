@@ -11,8 +11,8 @@ pub use faraday_molecules::stick_pill::StickState;
 pub use pills::{PillsModel, PillsPlace, StripPill};
 pub use selftest::{SelftestFailed, draw_selftest_failed};
 
-use faraday_atoms::fab::FabModel;
 use faraday_atoms::button::ButtonModel;
+use faraday_atoms::fab::FabModel;
 use faraday_atoms::hits::Shape;
 pub use faraday_atoms::ui::Refusal;
 use faraday_atoms::{Anchor, FlowWay, Icon, Pressed, Shown, Ui};
