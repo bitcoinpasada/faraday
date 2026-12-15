@@ -48,7 +48,11 @@ fn pulling_the_stick_unlocks_the_vault_made_for_it() {
     let (mut run, _kit) = with_the_vault("pull-unlock-outbox", true);
     assert!(!has(&run, &unlock()), "no Unlock while the stick is in");
     plug(&mut run, false);
-    assert!(has(&run, &unlock()), "the Unlock card is up: {:?}", run.texts());
+    assert!(
+        has(&run, &unlock()),
+        "the Unlock card is up: {:?}",
+        run.texts()
+    );
     run.typed("test vault");
     run.touch(&unlock());
     let opened = faraday_vaults::ANCHORS[2];
