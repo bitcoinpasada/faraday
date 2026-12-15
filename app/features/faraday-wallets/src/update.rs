@@ -471,7 +471,7 @@ impl Feature for Wallets {
                 id,
             ))) => {
                 backups(state, cx);
-                if let Some((policy, ticks)) = state.ticked(*id) {
+                if let Some((policy, ticks)) = state.ticks_held(*id) {
                     let keep = KeepTicks {
                         policy: policy.clone(),
                         from: policy.clone(),

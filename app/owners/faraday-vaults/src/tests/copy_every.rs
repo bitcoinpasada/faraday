@@ -23,10 +23,15 @@ fn holds_key(state: &mut State, v: VaultId) -> usize {
         Text::of("Test key <test@example.org>"),
         0,
     );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test's key made leaves its guard here, once, as Make's Put into the vault it is made in would (docs/GPG-PAPERKEY.md §6)"
+    )]
+    let record = (&made.key).into_record();
     state
         .open
         .store
-        .insert(v, (&made.key).into_record())
+        .insert(v, record)
         .unwrap_or_else(|| unreachable!())
 }
 

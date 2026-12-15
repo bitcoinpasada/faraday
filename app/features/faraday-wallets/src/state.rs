@@ -213,7 +213,7 @@ impl State {
 
     /// Wallet `id` and the person's ticks of its keys, one per key, where any key is ticked;
     /// `None` for a wallet not held or with no tick.
-    pub(crate) fn ticked(&self, id: WalletId) -> Option<(&WalletPolicy, &[bool])> {
+    pub(crate) fn ticks_held(&self, id: WalletId) -> Option<(&WalletPolicy, &[bool])> {
         self.cards
             .held
             .iter()
