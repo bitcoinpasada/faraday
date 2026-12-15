@@ -64,3 +64,17 @@ fn the_rail_keeps_its_place_under_the_strip_of_pills() {
         );
     }
 }
+
+/// Invariant: The boot stick's pill and the two the flow uses stand on one row over the page at 1024x600, as on `main`, where the strip took the window's width.
+/// Regression: The strip beside the rail took the page's width, which wrapped three pills to a second row where `main` drew one.
+/// Owner: app
+#[test]
+fn three_stick_pills_stand_on_one_row_at_1024_by_600() {
+    let mut run = Run::start_at(1024, 600, 170);
+    run.watch_text();
+    press_the_tile(&mut run);
+    let pills = ["Boot stick · out", "Stick 2 · out", "Stick 3 · out"];
+    let ys = faraday_app_test::ink_text_tops(run.runtime.seen().ink, &pills);
+    assert_eq!(ys.len(), 3, "the three pills are drawn: {:?}", run.texts());
+    assert!(ys.iter().all(|y| *y == ys[0]), "one row: {ys:?}");
+}

@@ -130,6 +130,9 @@ pub struct Ui<'f, A: Pressed> {
     /// The regions this frame scrolls, as the page or sheet that drew them reported them.
     pub(crate) regions: Vec<Scrolled>,
     pub(crate) anchors: Vec<(Anchor, Rect)>,
+    /// Where the menu page's session pane stands this frame, the box `(x, y, w, h)` in units of
+    /// the window ([`Ui::session_pane_box`]).
+    pane_box: Option<(f32, f32, f32, f32)>,
     pub(crate) laid: Vec<(Anchor, Laid, A)>,
     /// What slid in this frame (`Ui::slid_in`), for the runtime to keep the entries of.
     pub(crate) slides: Vec<Anchor>,
@@ -310,6 +313,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             fields: Vec::new(),
             regions: Vec::new(),
             anchors: Vec::new(),
+            pane_box: None,
             laid: Vec::new(),
             page: Anchor { scope: "", n: 0 },
             sheets: Vec::new(),
@@ -667,6 +671,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             fields: Vec::new(),
             regions: Vec::new(),
             anchors: Vec::new(),
+            pane_box: self.pane_box,
             laid: Vec::new(),
             page: self.page,
             sheets: Vec::new(),
@@ -727,6 +732,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             fields,
             regions,
             anchors,
+            pane_box,
             laid,
             sheets,
             slides,
@@ -776,6 +782,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             band: f.band,
         }));
         self.anchors.extend(anchors);
+        self.pane_box = pane_box.or(self.pane_box);
         self.laid
             .extend(laid.into_iter().map(|(id, fact, p)| (id, fact, lift(p))));
         self.sheets.extend(sheets);
@@ -885,6 +892,19 @@ impl<'f, A: Pressed> Ui<'f, A> {
             crate::motion::PANE_MENU
         };
         self.anchors.push((id, at));
+        if !flow {
+            self.pane_box = Some((x + self.ox, y + self.oy, w, h));
+        }
+    }
+
+    /// Where a menu page's session pane stands in this frame, the box `(x, y, w, h)` in units
+    /// from the origin now in force; none where the page drew no pane (a compact window, a page
+    /// without one, a flow's pair). What stands in the pane's place (the scan, `docs/SESSION-PANE.md`)
+    /// reads it after the page was drawn.
+    #[must_use]
+    pub fn session_pane_box(&self) -> Option<(f32, f32, f32, f32)> {
+        self.pane_box
+            .map(|(x, y, w, h)| (x - self.ox, y - self.oy, w, h))
     }
 
     /// A layout fact an update reads.

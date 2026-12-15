@@ -372,10 +372,11 @@ where
         keyboard: None::<Keyboard<'s, R>>,
         pills: stick_pills(device, shown.device(), view, s),
         tip: None,
-        // Scan floats over the foot of a top page on the one-column layouts where no rail holds
-        // it, as Home's does (`docs/LAYOUT.md` §15): the menu page template stands it.
+        // Scan floats over the foot of a top page on the phone-size window, where no rail holds
+        // it, as Home's does; the Pi's menu floats it on Home alone (`docs/LAYOUT.md` §15, as
+        // `main`'s `scan_floats`): the menu page template stands it.
         floating: scan
-            .filter(|_| matches!(window, Nav::Menu | Nav::Bar) && top && !home && !below)
+            .filter(|_| window == Nav::Bar && top && !home && !below)
             .filter(|_| {
                 matches!(
                     here,

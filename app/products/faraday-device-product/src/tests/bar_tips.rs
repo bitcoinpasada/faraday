@@ -65,3 +65,48 @@ fn a_pointer_resting_on_the_bar_names_the_button_after_the_delay() {
         assert_eq!(count(&run, EN.tip_power), before, "Escape puts it away");
     }
 }
+
+/// How many of the bar's tooltips are drawn now.
+fn tips_drawn(run: &Run) -> usize {
+    [
+        EN.tip_back,
+        EN.tip_guide,
+        EN.tip_more,
+        EN.tip_lock,
+        EN.tip_power,
+        EN.tip_power_off,
+        EN.tip_keyboard,
+    ]
+    .iter()
+    .map(|line| count(run, line))
+    .sum()
+}
+
+/// Invariant: Tab walks the controls and the bar's icon button it reaches names itself after the delay, as the pointer resting on it does, and not before; the controls with no tooltip stay silent and Escape puts a shown tooltip away.
+/// Regression: Nothing fed the tooltips from the keyboard's focus, so a person who tabbed through the bar never read what an icon button was (the commit that fixed it).
+/// Owner: app
+#[test]
+fn tab_onto_a_bar_button_names_it_after_the_delay_and_escape_puts_it_away() {
+    for size in [(1024, 600, 170), (1920, 1080, 160)] {
+        let mut run = Run::start_at(size.0, size.1, size.2);
+        run.watch_text();
+        let before = tips_drawn(&run);
+        let mut named = false;
+        for _ in 0..10 {
+            run.input(Input::Key(Key::Tab));
+            run.rest();
+            wait(&mut run, 100);
+            let early = tips_drawn(&run);
+            wait(&mut run, 1000);
+            if tips_drawn(&run) > early {
+                assert_eq!(early, before, "not before the delay at {size:?}");
+                named = true;
+                break;
+            }
+        }
+        assert!(named, "a button of the bar names itself under Tab at {size:?}");
+        run.input(Input::Key(Key::Escape));
+        run.rest();
+        assert_eq!(tips_drawn(&run), before, "Escape puts it away at {size:?}");
+    }
+}

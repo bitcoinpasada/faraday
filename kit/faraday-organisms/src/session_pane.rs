@@ -1039,6 +1039,27 @@ pub fn page_content_h<A: Pressed>(m: &SessionPaneModel<'_, A>, ui: &mut Ui<'_, A
     head + page_groups_h(m, ui, w) + none_h + band_h + PAD / 2.0
 }
 
+/// The scan in the session pane's place, the box `(x, y, w, h)`: the pane's card with the scan
+/// in it, a read card taller than the pane scrolling within it under `scroll`.
+pub fn draw_scan<A: Pressed>(
+    m: &ScanModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w, h): (f32, f32, f32, f32),
+    scroll: Anchor,
+) {
+    card_surface(ui, (x, y, w, h));
+    let clip = ui.rect(x, y, w, h);
+    let mark = ui.presses_mark();
+    let open = ui.region_open(
+        Region::new(scroll, clip)
+            .on(Role::SurfaceContainerLow)
+            .fades_into(Role::SurfaceContainerLow),
+    );
+    let used = scan_content(m, ui, (x, y, w), h);
+    ui.clip_presses_since(mark, clip);
+    ui.region_close(open, (used - h).max(0.0));
+}
+
 /// The pane in a page's mode in the box `(x, y, w, h)`: the heading, the groups scrolling
 /// within where `h` cuts them, and the band at its foot with its own scroll. A scan stands in
 /// its place, a read card taller than the pane scrolling as the groups do.
