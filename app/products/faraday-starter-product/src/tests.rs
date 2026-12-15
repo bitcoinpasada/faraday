@@ -106,7 +106,12 @@ impl Run {
             .filter(|h| is(&h.press))
             .max_by_key(|h| h.layer);
         let Some(hit) = hit else {
-            let kinds: Vec<_> = self.runtime.hits().iter().map(|h| (h.layer, h.press.kind())).collect();
+            let kinds: Vec<_> = self
+                .runtime
+                .hits()
+                .iter()
+                .map(|h| (h.layer, h.press.kind()))
+                .collect();
             panic!("the control is not on the screen: {kinds:?}")
         };
         let at = Point {

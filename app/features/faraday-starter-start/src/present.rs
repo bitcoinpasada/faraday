@@ -3,22 +3,24 @@
 //! computer's maker page. A screen declares: every part is the menu page's blocks.
 
 use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_organisms::Role;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, Head, SheetModel as Sheet};
 use faraday_organisms::{
     ButtonModel, ButtonsModel, CautionModel, CautionSize, Close, Icon, Offered, Shown, Style,
 };
-use faraday_port::system::Os;
 use faraday_port::Text;
+use faraday_port::system::Os;
 use faraday_present::{Present, offer};
-use faraday_organisms::Role;
 use faraday_strings::EN;
 use faraday_templates::menu_page::{Body, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
 use crate::hold::can_continue;
 use crate::state::stick;
-use crate::{Model, Msg, Press, Refusal, RESTART, RestartTo, SCROLL, SheetModel, StarterStart, State};
+use crate::{
+    Model, Msg, Press, RESTART, Refusal, RestartTo, SCROLL, SheetModel, StarterStart, State,
+};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {

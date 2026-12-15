@@ -121,20 +121,20 @@ pub(crate) fn demo_screen<'s>(
         _ => None,
     };
     let mut frame = faraday_online::frame_model(
-            app,
-            menu.then_some(&find),
-            (owned, owner_title),
-            sheet_up,
-            vaults.map_or(0, faraday_vaults::flows_in_progress),
-            view,
-            show,
-            Press::App,
-            |i| {
-                Press::Settings(faraday_settings::Press::ModeAsk(
-                    faraday_settings::ModeAsked::of_index(i),
-                ))
-            },
-        );
+        app,
+        menu.then_some(&find),
+        (owned, owner_title),
+        sheet_up,
+        vaults.map_or(0, faraday_vaults::flows_in_progress),
+        view,
+        show,
+        Press::App,
+        |i| {
+            Press::Settings(faraday_settings::Press::ModeAsk(
+                faraday_settings::ModeAsked::of_index(i),
+            ))
+        },
+    );
     // The Linux Starter's own close stands on the Demo's bar too (F266): the Demo's Power sheet,
     // whose Quit closes the scope and shows the Starter's Home again.
     if faraday_starter::close_offered(view) {

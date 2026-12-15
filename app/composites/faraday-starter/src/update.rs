@@ -32,12 +32,14 @@ fn home_out(out: faraday_starter_home::Out) -> Route<Msg, Out> {
         // and its sheet, once it is built.
         H::Start | H::SecureBootBack if built::START => Route::Up(Out::Open(Page::Start)),
         // The restart asks once, on the Restart sheet over Home.
-        H::Restart(to) if built::START => Route::To(Msg::Start(faraday_starter_start::Msg::Ask(
-            match to {
-                faraday_starter_home::RestartTo::Firmware => faraday_starter_start::RestartTo::Firmware,
+        H::Restart(to) if built::START => {
+            Route::To(Msg::Start(faraday_starter_start::Msg::Ask(match to {
+                faraday_starter_home::RestartTo::Firmware => {
+                    faraday_starter_start::RestartTo::Firmware
+                }
                 faraday_starter_home::RestartTo::Stick => faraday_starter_start::RestartTo::Stick,
-            },
-        ))),
+            })))
+        }
         H::Make | H::Start | H::SecureBootBack | H::Restart(_) => Route::Drop,
         H::Appearance => Route::To(Msg::Show(Page::Appearance)),
         H::About => Route::To(Msg::Show(Page::About)),
@@ -141,13 +143,12 @@ impl Feature for Starter {
             }),
             Msg::Press(Press::Open(page)) => Effects::none().out(Out::Open(page)),
             Msg::Press(Press::Menu) => Effects::none().out(Out::Front(Some(FrameSheet::Menu))),
-            Msg::Press(Press::Uninstall) => Effects::none().out(Out::Open(Page::Install(
-                faraday_install::Page::Install,
-            ))),
+            Msg::Press(Press::Uninstall) => {
+                Effects::none().out(Out::Open(Page::Install(faraday_install::Page::Install)))
+            }
             Msg::Press(Press::RemoveEntry) => {
-                Self::update(state, Msg::Install(faraday_install::Msg::RemoveEntry), cx).out(
-                    Out::Open(Page::Install(faraday_install::Page::Install)),
-                )
+                Self::update(state, Msg::Install(faraday_install::Msg::RemoveEntry), cx)
+                    .out(Out::Open(Page::Install(faraday_install::Page::Install)))
             }
             // Every other press is a child's, and `From<Press>` made it the child's message;
             // Back is the product's frame's, which takes it before it comes here.

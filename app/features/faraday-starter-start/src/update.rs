@@ -65,7 +65,9 @@ impl Feature for StarterStart {
                         };
                         state.restarting = true;
                         let device = disk.device.clone();
-                        gone.ask(RestartFromStick { device }, to, |to, r| Msg::Restarted(to, r))
+                        gone.ask(RestartFromStick { device }, to, |to, r| {
+                            Msg::Restarted(to, r)
+                        })
                     }
                     RestartTo::Firmware => {
                         state.restarting = true;

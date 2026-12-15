@@ -6,7 +6,7 @@
 
 use faraday_kernel::{Show, View};
 use faraday_organisms::menu::MenuLine;
-use faraday_organisms::nav::{BarTool, Badge, Dest, HeadModel, More, NavModel, RailModel};
+use faraday_organisms::nav::{Badge, BarTool, Dest, HeadModel, More, NavModel, RailModel};
 use faraday_organisms::{Icon, NameSuffix, Offered, Pressed, Shown};
 use faraday_port::system::Os;
 use faraday_strings::Strings;

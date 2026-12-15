@@ -44,7 +44,9 @@ fn way_back(p: &Press) -> bool {
 }
 
 fn tools_card(p: &Press) -> bool {
-    outside(faraday_starter::Press::Tool(faraday_starter::Tool::Templates))(p)
+    outside(faraday_starter::Press::Tool(
+        faraday_starter::Tool::Templates,
+    ))(p)
 }
 
 /// This computer, as the system adapter tells it.
