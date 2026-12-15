@@ -237,6 +237,43 @@ impl KeyGen {
         blocks
     }
 
+    /// The result: the key's name and fingerprint (nothing of its secret), and the next steps.
+    /// Done is the container's own button.
+    fn made_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+        let mut blocks = Vec::new();
+        let Some(k) = self.key.and_then(|key| view.session.key(key)) else {
+            return blocks;
+        };
+        // The key's name where it has one; a key with none is called by its fingerprint below.
+        if let Some(name) = faraday_keys::own_name(k.fingerprint, k.name.as_str()) {
+            blocks.push(Block::Fact {
+                label: Shown::plain(s.details_name),
+                value: Shown::made(Text::of(name)),
+                mono: false,
+            });
+        }
+        blocks.push(Block::Fact {
+            label: Shown::plain(s.keygen_fingerprint),
+            value: Shown::made(faraday_organisms::fp_text(k.fingerprint.0)),
+            mono: true,
+        });
+        blocks.push(Block::Buttons(vec![
+            self.button(
+                view,
+                Shown::plain(s.keygen_result_wallet),
+                Style::Filled,
+                Press::Wallet,
+            ),
+            self.button(
+                view,
+                Shown::plain(s.keygen_another),
+                Style::Tonal,
+                Press::Another,
+            ),
+        ]));
+        blocks
+    }
+
     fn quiz_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let making = &self.making;
         let Some(q) = making.quiz_on_screen(view) else {
@@ -335,7 +372,7 @@ impl ShowFlow for KeyGen {
             Step::Enter if self.making.made() => s.keygen_continue,
             Step::Enter => s.keygen_make_the_words,
             Step::Words => s.keygen_i_wrote_them,
-            Step::Quiz if self.making.backed_up() => s.keygen_done,
+            Step::Made => s.keygen_done,
             Step::Quiz => s.keygen_continue,
             _ => s.keygen_continue,
         }
@@ -351,6 +388,7 @@ impl ShowFlow for KeyGen {
             Step::Key => w.keygen_key,
             Step::Words => w.keygen_words,
             Step::Quiz => w.keygen_quiz,
+            Step::Made => w.keygen_result_made,
         })
     }
 
@@ -417,6 +455,7 @@ impl ShowFlow for KeyGen {
             Step::Key => self.key_card(view, s),
             Step::Words => self.words_card(view, s),
             Step::Quiz => self.quiz_card(view, s),
+            Step::Made => self.made_card(view, s),
         })
     }
 }

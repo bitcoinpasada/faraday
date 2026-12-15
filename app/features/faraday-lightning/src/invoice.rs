@@ -9,8 +9,8 @@
 use faraday_codec::{bolt11, bolt12};
 use faraday_kernel::session::ReadFile;
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Message, Notice,
-    Onward, Public, ScanFor, StepFlow, Steps, Ticket, View, Waiting,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Message, Onward,
+    Public, ScanFor, StepFlow, Steps, Ticket, View, Waiting,
 };
 use faraday_port::ask::{Clipboard, Failure};
 use faraday_port::bytes::Bytes;
@@ -210,6 +210,14 @@ impl StepFlow for InvoiceFlow {
         self.at
     }
 
+    /// Each step's section of the Guide; none where the guide has no section for it.
+    fn guide_part(&self, s: InvoiceStep) -> Option<&'static str> {
+        match s {
+            InvoiceStep::Input => Some("invoice.field"),
+            InvoiceStep::Result => None,
+        }
+    }
+
     fn answer(&self, s: InvoiceStep) -> Option<Text> {
         (s == InvoiceStep::Input && self.read.is_some())
             .then(|| Text::of(self.field.secret().as_str()))
@@ -317,10 +325,6 @@ impl StepFlow for InvoiceFlow {
                 }
             }
         }
-        FlowFx::<InvoiceFlow>::none()
-    }
-
-    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<InvoiceFlow> {
         FlowFx::<InvoiceFlow>::none()
     }
 

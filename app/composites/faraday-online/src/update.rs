@@ -71,10 +71,6 @@ impl Feature for Online {
                 state.parts().2.hold_camera(on.then_some(DEVICE));
                 Effects::none()
             }
-            Msg::StoodBeside => {
-                state.parts().2.nav_mut().stood_beside();
-                Effects::none()
-            }
             Msg::SetTimeAndBack => {
                 let shown = state.frame().nav().shown();
                 state.set_time_from(shown);
@@ -361,7 +357,6 @@ pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
         ))),
         D::Front(sheet) => Route::To(Msg::Front(sheet)),
         D::Away(sheet) => Route::To(Msg::Away(sheet)),
-        D::StoodBeside => Route::To(Msg::StoodBeside),
         // Faraday Demo opens no row's details.
         D::Row(_) => Route::Drop,
         D::Top(top) => Route::Up(top),

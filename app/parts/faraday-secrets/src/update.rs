@@ -1,7 +1,8 @@
 //! The sheet's messages (`main`'s `secret_act`, `secret_to_vault`, `secret_hold` and
 //! `secret_cancel`).
 
-use faraday_kernel::session::{Consent, PutOutbox, RemoveFile};
+use faraday_kernel::HoldDone;
+use faraday_kernel::session::{Admit, Consent, PutOutbox, RemoveFile};
 use faraday_kernel::vaults::{Put, PutRefusal};
 use faraday_kernel::{Ctx, Effects, Keep, Message, Never, Plain, Public, SecretOut, Then};
 use faraday_port::bytes::Bytes;
@@ -205,13 +206,20 @@ pub(crate) fn key_record(
     .map(faraday_keys::Held::release)
 }
 
-/// The hold, held to its end: what the sheet asked for is done.
+/// The hold, held to its end: what the sheet asked for is done. A secret goes to the Outbox only
+/// with the person's completed hold (`Ctx::hold`); a press that lends none puts nothing.
 fn hold(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Never> {
     let Some(plain) = state.plain.take() else {
         return Effects::none();
     };
     match plain.then {
-        Then::Secret => unprotected_now(state, cx),
+        Then::Secret => match cx.hold() {
+            Some(held) => unprotected_now(state, cx, &held),
+            None => {
+                state.plain = Some(plain);
+                Effects::none()
+            }
+        },
         other => {
             state.finished = Some(Finished::Held(other));
             Effects::none()
@@ -222,7 +230,7 @@ fn hold(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Never> {
 /// The secret to the Outbox unprotected, past its hold. The secret stays on the sheet until every
 /// write is answered `Ok`; a refusal keeps it there and says so. A file with a name the Outbox
 /// holds is replaced once the new one is in: a share saved before is not there twice.
-fn unprotected_now(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Never> {
+fn unprotected_now(state: &mut State, cx: &Ctx<'_>, held: &HoldDone) -> Effects<Msg, Never> {
     // From the Inbox to another stick: ticked on the visit, written from the Inbox when the
     // person presses Write.
     if state.out.as_ref().is_some_and(|o| o.to_visit) {
@@ -250,16 +258,12 @@ fn unprotected_now(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Never> {
                 .map(|f| f.id),
         );
         // The person held "save without encryption" (F129) for these very bytes.
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "R21a: this is the hold just completed, for the bytes it put"
-        )]
-        let secret = Consent::held(cx.compute, &[bytes.expose().as_slice()]);
+        let consent = Consent::held(cx.compute, held, bytes.expose().as_slice());
         fx = fx.change(
             PutOutbox {
                 name: name.clone(),
                 bytes: Bytes::new(bytes.expose().clone()),
-                secret,
+                admit: Admit::Held(consent),
             },
             earlier,
             |earlier, done| Msg::Outbox(done, earlier),

@@ -184,6 +184,7 @@ impl Convert {
         self.check = None;
         self.found = None;
         self.found_part = None;
+        self.found_scan = None;
     }
 
     /// Drops the result, as leaving its card does; with `keep_target` the target stays, for
@@ -579,6 +580,7 @@ impl Convert {
         if !matches!(key, Key::Enter | Key::Escape) {
             self.found = None;
             self.found_part = None;
+            self.found_scan = None;
         }
         true
     }
@@ -586,6 +588,7 @@ impl Convert {
     fn toggle_check(&mut self) {
         self.found = None;
         self.found_part = None;
+        self.found_scan = None;
         self.check = match (&self.check, &self.held) {
             (None, Some(_)) if self.checkable => Some(Typed::default()),
             _ => None,
@@ -619,6 +622,7 @@ impl Convert {
         check.text.clear();
         self.found = Some(same);
         self.found_part = part;
+        self.found_scan = None;
         if same {
             self.check = None;
         }
@@ -847,17 +851,21 @@ impl Convert {
                     }
                 }
             }
-            // A code's copy is scanned back: the scan's answer is compared in the store.
+            // A code's copy is scanned back: the scanner takes that form of code alone and
+            // names every other kind on its line; the code read is compared in the store.
             Press::Check if self.target.is_some_and(Target::is_code) => {
                 self.found = None;
                 self.found_part = None;
-                return none().out(Out::Scan(faraday_kernel::ScanFor::CheckCopy));
+                self.found_scan = None;
+                let compact = self.target == Some(Target::CompactSeedQr);
+                return none().out(Out::Scan(faraday_kernel::ScanFor::CheckSeedQr { compact }));
             }
             Press::Check => self.toggle_check(),
             Press::Compare => self.compare(),
             Press::CheckClear => {
                 self.found = None;
                 self.found_part = None;
+                self.found_scan = None;
                 if let Some(c) = self.check.as_mut() {
                     c.text.clear();
                 }
@@ -1018,6 +1026,16 @@ impl StepFlow for Convert {
 
     fn at(&self) -> Step {
         self.at
+    }
+
+    /// Each step's section of the Guide.
+    fn guide_part(&self, s: Step) -> Option<&'static str> {
+        Some(match s {
+            Step::From => "convert.from",
+            Step::To => "convert.to",
+            Step::Settings => "convert.settings",
+            Step::Result => "convert.result",
+        })
     }
 
     fn answer(&self, s: Step) -> Option<Answer> {
@@ -1200,6 +1218,7 @@ impl StepFlow for Convert {
                     self.check = None;
                     self.found = None;
                     self.found_part = None;
+                    self.found_scan = None;
                 }
             }
             Notice::Facts(
@@ -1285,13 +1304,12 @@ impl StepFlow for Convert {
             | Own::ScannedCode(_)
             | Own::Forgot => None,
             // A typed key with a stick in goes nowhere: the words, share and passphrase fields
-            // are secret fields and refuse it themselves.
+            // are secret fields and refuse it themselves, and the root sends the page (a
+            // `Private` one) no key for the check, under the frame's one notice.
             Own::ShareLine(_) if view.mode.practice => Some(Refusal::Practice),
-            Own::Words(_) | Own::Pass(_) | Own::ShareLine(_) => None,
+            Own::Words(_) | Own::Pass(_) | Own::ShareLine(_) | Own::Typed(_) => None,
             Own::HoldShare(_) if view.mode.practice => Some(Refusal::Practice),
             Own::HoldShare(_) => None,
-            Own::Typed(key) => (typing(*key) && self.check.is_some() && view.facts.stick_in())
-                .then_some(Refusal::Stick),
             Own::Press(Press::Show) => self.held.is_none().then_some(Refusal::NotOffered),
             Own::Press(_) if waiting => Some(Refusal::Waiting),
             Own::Press(p) => match p {
@@ -1445,12 +1463,4 @@ impl Convert {
             && self.set.is_none()
             && self.target == Some(Target::Codex32)
     }
-}
-
-/// Whether `key` types into a box: refused with a stick in.
-fn typing(key: Key) -> bool {
-    matches!(
-        key,
-        Key::Char(_) | Key::Backspace | Key::Delete | Key::Enter | Key::Tab
-    )
 }

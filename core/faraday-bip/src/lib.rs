@@ -79,6 +79,7 @@ pub mod kana;
 pub mod keys;
 pub mod multisig_config;
 pub mod musig;
+pub mod origin;
 pub mod policy;
 pub mod silent;
 pub mod silent_wallet;

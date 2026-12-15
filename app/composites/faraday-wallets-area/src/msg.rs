@@ -36,8 +36,9 @@ pub enum Msg {
     /// A change to the notes a wallet's plan keeps, from the chart, to be written by the vault
     /// owner.
     Notes(faraday_kernel::WalletId, faraday_wallets::NoteChange),
-    /// The vault owner's answer to it.
-    Noted(Result<(), faraday_kernel::vaults::PlanRefusal>),
+    /// The vault owner's answer to it: whether the change was I moved every coin's date, and
+    /// what the owner answered.
+    Noted(bool, Result<(), faraday_kernel::vaults::PlanRefusal>),
     /// A press on a child's page.
     Press(Press),
     /// A key typed on a page of the area: the page's feature takes it for its field.
@@ -97,6 +98,21 @@ impl Msg {
     #[must_use]
     pub fn seed_read(opening: faraday_seeds::Opening) -> Msg {
         Msg::Seeds(faraday_seeds::Msg::Open(opening))
+    }
+
+    /// Home's Scan read a seed (its words, a SeedQR, a CompactSeedQR): the seed sheet asks how
+    /// it loads.
+    #[must_use]
+    pub fn home_seed(code: faraday_port::bytes::Bytes) -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::Code(faraday_seeds::Scanned::Home, code))
+    }
+
+    /// Home's Scan read a wallet description: Restore begins again on it.
+    #[must_use]
+    pub fn restore_described(text: SecretText) -> Msg {
+        Msg::Restore(faraday_kernel::FlowMsg::Own(
+            faraday_restore::Own::Described(text),
+        ))
     }
 
     /// A passphrase an opened Krux code held, carried to the next seed's passphrase fields.
@@ -252,9 +268,21 @@ pub enum Out {
     /// A take-away's Write: the files of a flow that wait in the Outbox, by name, for the stick's
     /// visit to write (Silent payments' record).
     Write(Vec<faraday_text::Text>),
+    /// Set the time, the page shown kept to come back to: the wallet card's, in I moved every
+    /// coin's place while the clock is not checked (`docs/BACKUP-FLOW.md` §18.4).
+    SetTime,
     /// A page's own Guide button (Make a new wallet's strip's info button): the parent opens the
     /// guide at this section key.
     Guide(&'static str),
+    /// The seed sheet's choice for words none of the session's keys is made of: Add a key, which
+    /// the keys area holds, loads them with the passphrase. Withheld: both are secrets.
+    #[withheld]
+    Typed {
+        /// The seed's words.
+        words: SecretText,
+        /// The passphrase chosen on the sheet, empty for none.
+        passphrase: SecretText,
+    },
 }
 
 /// What a press on a child's page sends.
@@ -300,12 +328,13 @@ impl Press {
         }
     }
 
-    /// A press on a row of the session pane the Wallets page carries in its own: the frame's,
-    /// as the search is.
+    /// A press on a row of the session pane the Wallets page and Backups carry in their own: the
+    /// frame's, as the search is.
     #[must_use]
     pub fn session(&self) -> Option<&faraday_present::SessionPress> {
         match self {
-            Press::Wallets(faraday_wallets::Press::Session(p)) => Some(p),
+            Press::Wallets(faraday_wallets::Press::Session(p))
+            | Press::BackupsList(faraday_backups_list::Press::Session(p)) => Some(p),
             _ => None,
         }
     }

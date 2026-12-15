@@ -27,20 +27,12 @@ pub struct VaultKeyRow {
 /// Why a vault key was not loaded, for the note.
 #[derive(Public, PartialEq, Eq)]
 pub enum NoVaultKey {
-    /// A stick is attached: keys load with none.
-    Stick(Text),
     /// The self-test has not passed.
     SelfTest,
     /// The record is no longer there, or is not the key chosen.
     Gone,
-    /// Not the network of the loaded keys.
-    Network(faraday_bip::keys::Network, faraday_bip::keys::Network),
-    /// The keys refused it as a key (Practice, a published sample on Mainnet).
-    NotAllowed(Text),
-    /// The words make no key.
-    Words(Text),
-    /// Any other refusal of the keys.
-    Other,
+    /// The keys refused it: worded by `faraday_present::refused::refusal_words`, as everywhere.
+    Keys(KeysRefusal),
 }
 
 impl NoVaultKey {
@@ -50,13 +42,7 @@ impl NoVaultKey {
             VaultKeyRefusal::Moving | VaultKeyRefusal::Stopped => return None,
             VaultKeyRefusal::SelfTest => NoVaultKey::SelfTest,
             VaultKeyRefusal::Gone => NoVaultKey::Gone,
-            VaultKeyRefusal::Keys(why) => match why {
-                KeysRefusal::StickAttached(noun) => NoVaultKey::Stick(Text::of(noun)),
-                KeysRefusal::Network { offered, loaded } => NoVaultKey::Network(offered, loaded),
-                KeysRefusal::NotAllowed(t) => NoVaultKey::NotAllowed(t),
-                KeysRefusal::Words(t) => NoVaultKey::Words(t),
-                _ => NoVaultKey::Other,
-            },
+            VaultKeyRefusal::Keys(why) => NoVaultKey::Keys(why),
         })
     }
 }
@@ -82,20 +68,13 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<VaultKeyRow> {
                 .records(read.vault)
                 .get(key.record)
                 .and_then(|r| r.public_text(field::KEY_LABEL))
-                .unwrap_or("")
-                .trim()
-                .to_owned();
-            let f = Text::formatted(format_args!("{fingerprint}"));
-            let label = if label.is_empty() {
-                faraday_strings::EN.vaults_seed
-            } else {
-                label.as_str()
-            };
-            let line = if label.eq_ignore_ascii_case(f.as_str()) {
-                f
-            } else {
-                Text::formatted(format_args!("{} \u{b7} {label}", f.as_str()))
-            };
+                .unwrap_or("");
+            // A record with no name of its own is "Seed", as the vault owner's key list says.
+            let line = faraday_keys::key_line(
+                fingerprint,
+                faraday_keys::own_name(fingerprint, label)
+                    .unwrap_or(faraday_strings::EN.vaults_seed),
+            );
             out.push(VaultKeyRow {
                 vault: read.vault,
                 record: key.record,

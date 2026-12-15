@@ -6,7 +6,7 @@ use crate::feature::{Feature, Notice};
 use crate::lock::{AtLock, Carried, Holds, Loss, Losses};
 use crate::message::{Message, Public};
 use crate::shared::HeldFiles;
-use crate::words::{Drawn, Line, Refused, Worded};
+use crate::words::{Allow, Drawn, Line, Refused, Withheld, Worded};
 
 /// A flow of steps that the step-flow template runs and draws.
 pub trait StepFlow: AtLock + Sized + 'static {
@@ -26,6 +26,13 @@ pub trait StepFlow: AtLock + Sized + 'static {
     /// Whether the flow holds wide content. `Column` is right for every flow that names no wide
     /// step; a flow cannot name one without declaring `Wide`.
     const REACH: Reach<Self::Step> = Reach::Column;
+    /// Who moves between the steps. `Navigation::Own` (the default): the flow writes `back` and
+    /// `open` itself. `Navigation::Runner(go)`: the runner keeps which steps are done, Back goes to
+    /// the step before, a row of Your choices opens only a step done or the first not done, and a
+    /// page left and come back to stands at the first step not done; the flow gives `go`, the
+    /// move itself, and writes neither `back` nor `open`. It overrides `row_refusal` for a row
+    /// that cannot be reached though the runner would open it.
+    const NAVIGATION: Navigation<Self> = Navigation::Own;
 
     // What the runner and present read.
 
@@ -56,10 +63,25 @@ pub trait StepFlow: AtLock + Sized + 'static {
     /// Required, with no default, so a flow that forgets to declare its steps does not compile
     /// (a silent `Hidden` left Krux and Silent payments with no way to their end).
     fn onward(&self, view: &View<'_>) -> Onward<Self::Refusal>;
-    /// Goes back one step, or says the flow is left.
-    fn back(&mut self) -> Back;
-    /// A row of Your choices; false: not reachable.
-    fn open(&mut self, s: Self::Step) -> bool;
+    /// Goes back one step, or says the flow is left. Written by a flow on `Navigation::Own` only;
+    /// on `Navigation::Runner` the runner's Back goes to the step before.
+    fn back(&mut self) -> Back {
+        Back::Leave
+    }
+    /// What going to step `to` (Back, or a row of Your choices) would clear that is kept nowhere
+    /// else (a key being made, entries typed): the runner then asks before it goes (F351 point
+    /// 8, as `cancel` asks at a Cancel) and calls `drop_work` on a yes. None goes without
+    /// asking.
+    fn loses(&self, _to: Self::Step) -> Option<Loss> {
+        None
+    }
+    /// The work `loses` named, put away after the person's yes, before the move.
+    fn drop_work(&mut self) {}
+    /// A row of Your choices; false: not reachable. Written by a flow on `Navigation::Own` only;
+    /// on `Navigation::Runner` the runner opens a step done or the first not done.
+    fn open(&mut self, _s: Self::Step) -> bool {
+        false
+    }
     /// Why a row of Your choices cannot be opened now, before it is pressed: the row is drawn
     /// refused with these words, and a press on it shows them (04 section 5).
     fn row_refusal(&self, _s: Self::Step) -> Option<Self::Refusal> {
@@ -78,8 +100,17 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn begins(_m: &Self::Own) -> bool {
         false
     }
-    /// Takes a notice from the runtime.
-    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Self>;
+    /// Takes a notice from the runtime. The default does nothing with any (A47, as
+    /// `Feature::notice`): the runner hides the flow at `Left` and `Hide` and keeps what it was
+    /// given until a lock (A13).
+    fn notice(&mut self, _n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<Self> {
+        FlowFx::<Self>::none()
+    }
+    /// Which of the kernel's own refusals one of the flow's own messages takes (A26, A32), as
+    /// `Feature::allow`; the flow is busy while `running`. The default takes every message.
+    fn allow(_m: &Self::Own) -> Allow {
+        Allow::ALWAYS
+    }
     /// The person ended the flow (a Cancel, or Back from its first step): empty every typed
     /// secret and passphrase field the flow holds, and what it made. Required, with no default, so
     /// a flow cannot forget it; the runner calls it after `owes`, then `hide`. A page left is not
@@ -111,6 +142,15 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn lost_by_move_in(&self) -> Losses {
         AtLock::lost_by_move(self)
     }
+}
+
+/// Who moves between a flow's steps (`StepFlow::NAVIGATION`).
+pub enum Navigation<F: StepFlow> {
+    /// The flow writes `back` and `open`.
+    Own,
+    /// The runner keeps which steps are done and moves by them; the flow's `go` puts the flow at
+    /// the step, with whatever the move clears (what only a later step held).
+    Runner(fn(&mut F, F::Step)),
 }
 
 /// Whether the open step has a Continue, and whether it is pressable.
@@ -149,6 +189,10 @@ pub enum FlowMsg<S, M> {
     CancelSure,
     /// Decline the cancel.
     CancelNot,
+    /// Confirm the move (a Back, a row of Your choices) that clears work.
+    ClearSure,
+    /// Decline the move that clears work.
+    ClearNot,
     /// Open the sheet of Your choices (one-column windows, FLOW-CONTAINER §4).
     ChoicesOpen,
     /// Shut the sheet of Your choices.
@@ -207,6 +251,8 @@ impl<S: Public, M: Message> Message for FlowMsg<S, M> {
             FlowMsg::Cancel => "flow.Cancel",
             FlowMsg::CancelSure => "flow.CancelSure",
             FlowMsg::CancelNot => "flow.CancelNot",
+            FlowMsg::ClearSure => "flow.ClearSure",
+            FlowMsg::ClearNot => "flow.ClearNot",
             FlowMsg::ChoicesOpen => "flow.ChoicesOpen",
             FlowMsg::ChoicesClose => "flow.ChoicesClose",
             FlowMsg::Own(m) => m.kind(),
@@ -225,6 +271,10 @@ impl<S: Public, M: Message> Message for FlowMsg<S, M> {
             FlowMsg::Cancel => Some(&"Cancel"),
             FlowMsg::CancelSure => Some(&"CancelSure"),
             FlowMsg::CancelNot => Some(&"CancelNot"),
+            // not shown: a code name
+            FlowMsg::ClearSure => Some(&"ClearSure"),
+            // not shown: a code name
+            FlowMsg::ClearNot => Some(&"ClearNot"),
             FlowMsg::ChoicesOpen => Some(&"ChoicesOpen"),
             FlowMsg::ChoicesClose => Some(&"ChoicesClose"),
             FlowMsg::Own(m) => m.public(),
@@ -232,10 +282,20 @@ impl<S: Public, M: Message> Message for FlowMsg<S, M> {
     }
 }
 
+/// A move that waits for the person's yes because it would clear work.
+#[derive(Clone, Copy)]
+enum Move<S> {
+    Back,
+    Open(S),
+}
+
 /// The state of a step flow: the kernel's part and the flow's own.
 pub struct Flow<F: StepFlow> {
     inner: F,
     asking: Option<Loss>,
+    /// A Back or a row asked first, for the work it would clear (`StepFlow::loses`): what is lost
+    /// and the move waiting for the person's yes.
+    clearing: Option<(Loss, Move<F::Step>)>,
     /// The sheet of Your choices is open: every message of the runner's but its opening shuts it
     /// (a row, Back, Cancel); the flow's own messages, which answer jobs, leave it open.
     choices_open: bool,
@@ -247,6 +307,11 @@ pub struct Flow<F: StepFlow> {
     /// and the messages that begin it afresh: the pane's scroll is kept by it, so those start the
     /// pane at its top, and a forward step or a page left and resumed keeps its place.
     pane: u32,
+    /// The steps done, for a flow on `Navigation::Runner`: each with whether it had an answer when
+    /// it was done. A step is done when the flow went on from it; it stops being done once the
+    /// flow clears the answer it had (a change before it that it no longer fits), and the record
+    /// is gone with the flow's end and at a lock.
+    done: Vec<(F::Step, bool)>,
 }
 
 impl<F: StepFlow> Flow<F> {
@@ -279,6 +344,12 @@ impl<F: StepFlow> Flow<F> {
         self.asking
     }
 
+    /// What the move that waits asks the person to let go (a Back or a row that would clear work),
+    /// while it asks.
+    pub fn clearing(&self) -> Option<Loss> {
+        self.clearing.map(|(loss, _)| loss)
+    }
+
     /// Whether the sheet of Your choices is open.
     pub fn choices_open(&self) -> bool {
         self.choices_open
@@ -299,13 +370,96 @@ impl<F: StepFlow> Flow<F> {
         self.shut.contains(&s)
     }
 
+    /// Whether the step is done (a flow on `Navigation::Runner`).
+    #[must_use]
+    pub fn is_done(&self, s: F::Step) -> bool {
+        self.done.iter().any(|(d, _)| *d == s)
+    }
+
+    /// The first step not done, in the flow's order; none where every step is.
+    fn first_open(&self) -> Option<F::Step> {
+        self.inner
+            .steps()
+            .list
+            .into_iter()
+            .find(|s| !self.is_done(*s))
+    }
+
+    /// Whether a row may open the step: a step done or the first not done, never one further on.
+    fn reachable(&self, step: F::Step) -> bool {
+        let steps = self.inner.steps().list;
+        let first = steps.iter().position(|s| !self.is_done(*s));
+        match (steps.iter().position(|s| *s == step), first) {
+            (Some(at), Some(first)) => at <= first,
+            (Some(_), None) => true,
+            (None, _) => false,
+        }
+    }
+
+    /// The steps the flow went on from, since `from` (a place in `steps()`), are done; one whose
+    /// answer is gone is not.
+    fn keep_done(&mut self, from: usize) {
+        if !matches!(F::NAVIGATION, Navigation::Runner(_)) {
+            return;
+        }
+        let steps = self.inner.steps().list;
+        let at = steps.iter().position(|s| *s == self.inner.at());
+        if let Some(at) = at {
+            for s in steps.iter().take(at).skip(from) {
+                if !self.is_done(*s) {
+                    let answered = self.inner.answer(*s).is_some();
+                    self.done.push((*s, answered));
+                }
+            }
+        }
+        let inner = &self.inner;
+        self.done
+            .retain(|(s, answered)| !*answered || inner.answer(*s).is_some());
+    }
+
+    /// Where a step is in `steps()`.
+    fn place_of(&self, step: F::Step) -> Option<usize> {
+        self.inner.steps().list.iter().position(|s| *s == step)
+    }
+
+    /// Where the step the flow stands at is in `steps()`.
+    fn place(&self) -> usize {
+        self.place_of(self.inner.at()).unwrap_or(0)
+    }
+
+    /// A row of Your choices, or the step Back left: the flow's own `open` where it writes it, the
+    /// runner's move (the refusal is `refuses`, which the gate asks first) where it does not.
+    fn open_row(&mut self, step: F::Step, navigation: &Navigation<F>) {
+        match navigation {
+            Navigation::Runner(go) => go(&mut self.inner, step),
+            Navigation::Own => {
+                if !self.inner.open(step) {
+                    self.shut.push(step);
+                }
+            }
+        }
+    }
+
+    /// The step before the one the flow stands at; none at the first.
+    fn before_here(&self) -> Option<F::Step> {
+        let steps = self.inner.steps().list;
+        let at = steps.iter().position(|s| *s == self.inner.at())?;
+        at.checked_sub(1).and_then(|i| steps.get(i).copied())
+    }
+
+    /// A new pane: the template starts its scroll at the top (the one place the count is stepped).
+    fn new_pane(&mut self) {
+        self.pane = self.pane.wrapping_add(1);
+    }
+
     /// The person ended the flow by a cancel or a Back that leaves, with or without a page behind
     /// it: what the flow owes is asked, then its secrets go (A13: the person's own discard).
     fn ended(&mut self) -> FlowFx<F> {
         let owed = self.inner.owes().into_effects();
         self.inner.discard();
         self.inner.hide();
-        self.pane = self.pane.wrapping_add(1);
+        self.new_pane();
+        self.done.clear();
         owed
     }
 }
@@ -321,6 +475,7 @@ impl<F: StepFlow> AtLock for Flow<F> {
 
     fn at_lock(&mut self) {
         self.inner.at_lock();
+        self.done.clear();
     }
 
     fn stick_arrived(&mut self) {
@@ -375,6 +530,12 @@ impl<R: Refused> Refused for FlowRefusal<R> {
     }
 }
 
+/// The kernel's own refusal of one of a flow's own messages (A26, A32), as `withheld` gives it for
+/// the flow's feature: for the flow's `present`, which draws its own presses (`own_offer`).
+pub fn withheld_own<F: StepFlow>(flow: &F, m: &F::Own, view: &View<'_>) -> Option<Withheld> {
+    F::allow(m).withheld(view.mode.practice, || flow.running())
+}
+
 /// A step flow is a feature: the blanket impl whose `update` is the step-flow runner (A29).
 impl<F: StepFlow> Feature for F {
     type State = Flow<F>;
@@ -384,15 +545,19 @@ impl<F: StepFlow> Feature for F {
 
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (Self::State, Effects<Self::Msg, Self::Out>) {
         let (inner, effects) = <F as StepFlow>::start(carried, cx);
-        let flow = Flow {
+        let mut flow = Flow {
             inner,
             asking: None,
+            clearing: None,
             choices_open: false,
             refused: None,
             again: None,
             shut: Vec::new(),
             pane: 0,
+            done: Vec::new(),
         };
+        // A flow that begins past its first step (the only key taken) has those steps done.
+        flow.keep_done(0);
         (flow, effects)
     }
 
@@ -402,10 +567,23 @@ impl<F: StepFlow> Feature for F {
         cx: &Ctx<'_>,
     ) -> Effects<Self::Msg, Self::Out> {
         state.refused = None;
+        // A move that waits for a yes is answered by `ClearSure` or `ClearNot`: any other press
+        // of the runner's ends the ask (the flow's own answers leave it standing).
+        let waiting = match &msg {
+            FlowMsg::ClearSure => state.clearing.take(),
+            FlowMsg::Own(_) => None,
+            _ => {
+                state.clearing = None;
+                None
+            }
+        };
         if !matches!(msg, FlowMsg::ChoicesOpen | FlowMsg::Own(_)) {
             state.choices_open = false;
         }
         let before = state.inner.at();
+        let from = state.place();
+        let navigation = F::NAVIGATION;
+        let mut from_first = false;
         let fx = match msg {
             FlowMsg::ChoicesOpen => {
                 state.choices_open = true;
@@ -422,30 +600,64 @@ impl<F: StepFlow> Feature for F {
                     }
                 }
             }
-            FlowMsg::Back => match state.inner.back() {
-                Back::Stepped => {
-                    state.again = Some(before);
-                    state.pane = state.pane.wrapping_add(1);
-                    Effects::none()
+            FlowMsg::ClearSure => match waiting {
+                Some((_, mv)) => {
+                    state.inner.drop_work();
+                    let msg = match mv {
+                        Move::Back => FlowMsg::Back,
+                        Move::Open(step) => FlowMsg::Open(step),
+                    };
+                    return <F as Feature>::update(state, msg, cx);
                 }
-                Back::Leave => state.ended().out(Ending::Left.into()),
+                None => Effects::none(),
             },
+            FlowMsg::ClearNot => Effects::none(),
+            FlowMsg::Back => {
+                let ask = state.before_here().and_then(|to| state.inner.loses(to));
+                match ask {
+                    Some(loss) => {
+                        state.clearing = Some((loss, Move::Back));
+                        Effects::none()
+                    }
+                    None => match navigation {
+                        Navigation::Runner(go) => match state.before_here() {
+                            Some(step) => {
+                                go(&mut state.inner, step);
+                                state.again = Some(before);
+                                state.new_pane();
+                                Effects::none()
+                            }
+                            None => state.ended().out(Ending::Left.into()),
+                        },
+                        Navigation::Own => match state.inner.back() {
+                            Back::Stepped => {
+                                state.again = Some(before);
+                                state.new_pane();
+                                Effects::none()
+                            }
+                            Back::Leave => state.ended().out(Ending::Left.into()),
+                        },
+                    },
+                }
+            }
             FlowMsg::ForwardAgain => match state.again.take() {
                 Some(step) => {
-                    if !state.inner.open(step) {
-                        state.shut.push(step);
-                    }
+                    state.open_row(step, &navigation);
                     Effects::none()
                 }
                 None => Effects::none(),
             },
-            FlowMsg::Open(step) => {
-                state.again = None;
-                if !state.inner.open(step) {
-                    state.shut.push(step);
+            FlowMsg::Open(step) => match state.inner.loses(step) {
+                Some(loss) => {
+                    state.clearing = Some((loss, Move::Open(step)));
+                    Effects::none()
                 }
-                Effects::none()
-            }
+                None => {
+                    state.again = None;
+                    state.open_row(step, &navigation);
+                    Effects::none()
+                }
+            },
             FlowMsg::Cancel => match state.inner.cancel() {
                 CancelOffer::Now => {
                     let owed = state.ended();
@@ -471,7 +683,9 @@ impl<F: StepFlow> Feature for F {
             FlowMsg::Own(own) => {
                 state.again = None;
                 if F::begins(&own) {
-                    state.pane = state.pane.wrapping_add(1);
+                    state.new_pane();
+                    state.done.clear();
+                    from_first = true;
                 }
                 state.inner.own(own, cx)
             }
@@ -480,6 +694,8 @@ impl<F: StepFlow> Feature for F {
             state.inner.hide();
             state.shut.clear();
         }
+        // The steps the flow went on from are done; one it cleared the answer of is not.
+        state.keep_done(if from_first { 0 } else { from });
         fx
     }
 
@@ -489,14 +705,26 @@ impl<F: StepFlow> Feature for F {
         cx: &Ctx<'_>,
     ) -> Effects<Self::Msg, Self::Out> {
         let before = state.inner.at();
+        let from = state.place();
         let fx = state.inner.notice(notice, cx);
+        state.keep_done(from);
         match notice {
             // A page left takes the flow's secrets off the screen and keeps everything it was
             // given, passphrase fields included, until a lock (A13): Resume finds it as it was.
             Notice::Left => {
                 state.choices_open = false;
+                state.clearing = None;
+                // Come back to the first step not done, where the flow can open it.
+                if let Navigation::Runner(go) = F::NAVIGATION
+                    && !state.inner.running()
+                    && let Some(first) = state.first_open()
+                    && state.inner.row_refusal(first).is_none()
+                    && state.place_of(first).is_some_and(|f| state.place() < f)
+                {
+                    go(&mut state.inner, first);
+                }
                 if state.inner.at() != before {
-                    state.pane = state.pane.wrapping_add(1);
+                    state.new_pane();
                 }
                 state.inner.hide();
             }
@@ -510,11 +738,36 @@ impl<F: StepFlow> Feature for F {
         fx
     }
 
+    fn allow(msg: &Self::Msg) -> Allow {
+        match msg {
+            FlowMsg::Own(m) => F::allow(m),
+            // The runner's own presses: it refuses Back, Open and Cancel while a step runs itself,
+            // and Continue by the step's `onward`.
+            FlowMsg::Forward
+            | FlowMsg::Back
+            | FlowMsg::ForwardAgain
+            | FlowMsg::Open(_)
+            | FlowMsg::Cancel
+            | FlowMsg::CancelSure
+            | FlowMsg::CancelNot
+            | FlowMsg::ClearSure
+            | FlowMsg::ClearNot
+            | FlowMsg::ChoicesOpen
+            | FlowMsg::ChoicesClose => Allow::ALWAYS,
+        }
+    }
+
+    fn busy(state: &Self::State) -> bool {
+        state.inner.running()
+    }
+
     fn refuses(state: &Self::State, msg: &Self::Msg, view: &View<'_>) -> Option<Self::Refusal> {
         let inner = &state.inner;
         match msg {
             FlowMsg::CancelSure
             | FlowMsg::CancelNot
+            | FlowMsg::ClearSure
+            | FlowMsg::ClearNot
             | FlowMsg::ChoicesOpen
             | FlowMsg::ChoicesClose => None,
             FlowMsg::Forward => {
@@ -567,6 +820,9 @@ fn refuse_open<F: StepFlow>(flow: &Flow<F>, step: F::Step) -> Option<FlowRefusal
     }
     if let Some(r) = inner.row_refusal(step) {
         return Some(FlowRefusal::Own(r));
+    }
+    if matches!(F::NAVIGATION, Navigation::Runner(_)) && !flow.reachable(step) {
+        return Some(FlowRefusal::NotOpen);
     }
     let steps = inner.steps().list;
     let target = steps.iter().position(|s| *s == step)?;

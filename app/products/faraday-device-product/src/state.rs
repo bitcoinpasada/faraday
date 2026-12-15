@@ -44,20 +44,7 @@ pub(crate) enum KeyboardUp {
     On(Page),
 }
 
-impl faraday_kernel::AtLock for KeyboardUp {
-    // No passphrase field.
-    fn stick_arrived(&mut self) {}
-
-    fn holds(&self) -> faraday_kernel::Holds {
-        faraday_kernel::Holds::NONE
-    }
-
-    fn hide(&mut self) {}
-
-    fn at_lock(&mut self) {
-        *self = KeyboardUp::Away;
-    }
-}
+faraday_kernel::reset_at_lock!(KeyboardUp => KeyboardUp::Away);
 
 /// The session pane's row that stands open, and the page it was opened on: the frame keeps it,
 /// and its details show only while that page is shown. A lock closes it.
@@ -70,20 +57,7 @@ pub(crate) enum OpenRow {
     On(Page, faraday_kernel::KeyId),
 }
 
-impl faraday_kernel::AtLock for OpenRow {
-    // No passphrase field.
-    fn stick_arrived(&mut self) {}
-
-    fn holds(&self) -> faraday_kernel::Holds {
-        faraday_kernel::Holds::NONE
-    }
-
-    fn hide(&mut self) {}
-
-    fn at_lock(&mut self) {
-        *self = OpenRow::Closed;
-    }
-}
+faraday_kernel::reset_at_lock!(OpenRow => OpenRow::Closed);
 
 impl DeviceApp {
     /// A build of the scope: the device composite and a frame showing Home.

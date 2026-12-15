@@ -26,9 +26,9 @@ use faraday_organisms::nav::{
 use faraday_organisms::snackbar::{self, OnShow, SnackbarModel, Tone};
 use faraday_organisms::tooltip::{self, TipModel};
 use faraday_tokens::dims::{
-    APP_BAR_H, GAP, GAP_SMALL, GUIDE_STRIP_H, KEYBOARD_BUTTON, KEYBOARD_BUTTON_GLYPH,
+    APP_BAR_H, GAP_SMALL, GUIDE_STRIP_H, KEYBOARD_BUTTON, KEYBOARD_BUTTON_GLYPH,
     KEYBOARD_BUTTON_TIP, KEYBOARD_BUTTON_Y, MARGIN_COMPACT, MENU_GAP, NAV_BAR_H, RAIL_W,
-    SEARCH_BAR_H, SEARCH_FIELD_MAX,
+    REFUSED_BAND_PAD, SEARCH_BAR_H, SEARCH_FIELD_MAX,
 };
 use faraday_tokens::palette::{Role, on_selected, selected_or};
 use faraday_tokens::type_roles::TITLE_L;
@@ -95,7 +95,7 @@ pub enum Nav {
     Bar,
     /// Medium and expanded, and a low window that is not compact and short: the rail.
     Rail,
-    /// Large and extra large, not low: the sidebar.
+    /// From `WINDOW_SIDEBAR` (1280 dp) wide, not low: the sidebar.
     Sidebar,
 }
 
@@ -107,7 +107,7 @@ pub fn nav_of(width: u16, height: u16, dpi: u16, by: f32) -> Nav {
     let class = window.class();
     if class == WindowClass::Compact && window.short() {
         Nav::Menu
-    } else if class >= WindowClass::Large && !window.low() {
+    } else if window.has_sidebar() {
         Nav::Sidebar
     } else if class == WindowClass::Compact && !window.low() {
         Nav::Bar
@@ -137,7 +137,10 @@ pub fn guide_fit(width: u16, height: u16, dpi: u16, by: f32) -> GuideFit {
         Nav::Sidebar => SIDEBAR_W,
     };
     let window = Window::of_px(width, height, dpi, by);
-    if crate::panes::holds_guide(window.width - side) {
+    if crate::panes::holds_guide(
+        window.width - side,
+        window.class() == faraday_tokens::dims::WindowClass::ExtraLarge,
+    ) {
         GuideFit::Pane
     } else {
         GuideFit::Strip
@@ -417,9 +420,10 @@ fn stand_guide<'a, R: Pressed>(
     guide: Option<(GuideKind, GuideDraw<'a, R>)>,
     area_w: f32,
     narrow: bool,
+    xl: bool,
 ) -> Option<(GuideKind, GuideDraw<'a, R>)> {
     let (kind, draw) = guide.filter(|_| !narrow)?;
-    if kind == GuideKind::Pane && !crate::panes::holds_guide(area_w) {
+    if kind == GuideKind::Pane && !crate::panes::holds_guide(area_w, xl) {
         return Some((GuideKind::Strip, draw));
     }
     Some((kind, draw))
@@ -519,7 +523,7 @@ pub fn draw<'s, R: Pressed, O>(
         .as_ref()
         .map_or(0.0, |_| status::busy_height(ui) + MENU_GAP);
     let top = if held { 0.0 } else { APP_BAR_H };
-    let guide = stand_guide(guide, area_w, ui.compact || held);
+    let guide = stand_guide(guide, area_w, ui.compact || held, ui.session_pane_xl());
     let pane = guide.filter(|(kind, _)| *kind == GuideKind::Pane);
     let strip_h = guide.map_or(0.0, |(kind, _)| guide_strip_h(kind));
     let page_h = (h - strip - kb_foot - bar_h - busy_h - strip_h - top).max(0.0);
@@ -566,10 +570,10 @@ pub fn draw<'s, R: Pressed, O>(
     if let Some(line) = ui.take_refusal(0) {
         ui.oy = oy + strip;
         let lw = area_w - 2.0 * MARGIN_COMPACT;
-        let lh = status::refused_height(&line, ui, lw);
-        let y = top + page_h - lh - GAP;
-        ui.fill(0.0, y - GAP, area_w, lh + 2.0 * GAP, 0.0, Role::Surface);
-        let band = ui.rect(0.0, y - GAP, area_w, lh + 2.0 * GAP);
+        let bh = status::refused_band_height(&line, ui, lw);
+        let y = top + page_h - bh + REFUSED_BAND_PAD;
+        ui.fill(0.0, y - REFUSED_BAND_PAD, area_w, bh, 0.0, Role::Surface);
+        let band = ui.rect(0.0, y - REFUSED_BAND_PAD, area_w, bh);
         ui.cover_presses(band);
         status::draw_refused(&line, ui, (MARGIN_COMPACT, y, lw));
     }
@@ -618,9 +622,12 @@ pub fn draw<'s, R: Pressed, O>(
         let name = ui.measure_as(TITLE_L, bar.title.as_str());
         let from = MARGIN_COMPACT + back + name + bar.pill_w + MENU_GAP;
         let to = bar.right - taken - GAP_SMALL;
+        // Where the pair stands the first actions are the menu pane's (F350 point 10) and the bar
+        // holds the search alone; on one column they stand beside it.
+        let pair = crate::panes::fixed(area_w, ui.session_pane_xl(), false).is_some();
         nav::draw_group(
             &search.field,
-            search.ways.as_ref(),
+            search.ways.as_ref().filter(|_| !pair),
             ui,
             ((from, to), area_w / 2.0),
             ((APP_BAR_H - SEARCH_BAR_H) / 2.0, SEARCH_FIELD_MAX),
@@ -801,7 +808,7 @@ mod tests {
     use faraday_atoms::ui::testing::{P, at_rest, canvas, frame, ink_text_at};
     use faraday_organisms::nav::Dest;
 
-    /// Invariant: The navigation reads the window at its text size and Display scale: a 1280 × 800 window at 160 dpi has the sidebar at Standard and the rail at Larger, a 1920 × 1080 one keeps the sidebar at Larger, Display scale 200 % on 1280 × 800 takes the rail, and the Pi's 480 × 640 panel at 286 dpi is the menu at every text size.
+    /// Invariant: The navigation reads the window at its text size and Display scale: a 1280 × 800 window at 160 dpi has the sidebar at Standard and the rail at Larger, a 1920 × 1080 one keeps the sidebar at Larger, Display scale 200 % on 1280 × 800 takes the rail, and a 1279 dp window has the rail where 1280 dp has the sidebar, and the Pi's 480 × 640 panel at 286 dpi is the menu at every text size.
     /// Regression: The window's class reads its pixels at a density of one, or leaves the text size out, so Larger text runs past a sidebar's room, or the Pi's panel takes a bar it has no room for.
     /// Owner: kit
     #[test]
@@ -810,6 +817,10 @@ mod tests {
         assert!(matches!(nav_of(1280, 800, 160, 1.4), Nav::Rail));
         assert!(matches!(nav_of(1920, 1080, 160, 1.4), Nav::Sidebar));
         assert!(matches!(nav_of(1280, 800, 160, 2.0), Nav::Rail));
+        // The sidebar starts at 1280 dp: a 1200 to 1279 dp window keeps the rail.
+        assert!(matches!(nav_of(1279, 800, 160, 1.0), Nav::Rail));
+        assert!(matches!(nav_of(1200, 800, 160, 1.0), Nav::Rail));
+        assert!(matches!(nav_of(1280, 800, 160, 1.0), Nav::Sidebar));
         for by in [1.0, 1.2, 1.4] {
             assert!(matches!(nav_of(480, 640, 286, by), Nav::Menu));
         }

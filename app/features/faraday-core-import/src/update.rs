@@ -5,8 +5,8 @@ use faraday_kernel::session::{
     AddRefusal, AddWallet, ConfirmWallet, FileKind, TakeFile, WalletSource,
 };
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Job, JobKind, Notice, Onward,
-    Public, StepFlow, Steps, Ticket, View,
+    Allow, Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Job, JobKind, Notice,
+    Onward, Public, StepFlow, Steps, Ticket, View,
 };
 use faraday_pass_field as pass;
 use faraday_port::Text;
@@ -428,6 +428,14 @@ impl StepFlow for CoreImport {
         self.at
     }
 
+    /// Each step's section of the Guide.
+    fn guide_part(&self, s: Step) -> Option<&'static str> {
+        Some(match s {
+            Step::File => "core-wallet.file",
+            Step::Result => "core-wallet.result",
+        })
+    }
+
     fn answer(&self, s: Step) -> Option<Answer> {
         match s {
             Step::File => (self.chosen.is_some()).then(|| Answer::File(self.name.clone())),
@@ -493,7 +501,10 @@ impl StepFlow for CoreImport {
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<CoreImport> {
         match m {
             Own::Press(p) => {
-                if self.refuses(&Own::Press(p.clone()), &cx.view).is_some() {
+                let own = Own::Press(p.clone());
+                if faraday_kernel::withheld_own(self, &own, &cx.view).is_some()
+                    || self.refuses(&own, &cx.view).is_some()
+                {
                     return FlowFx::<CoreImport>::none();
                 }
                 self.press(p, cx)
@@ -524,18 +535,34 @@ impl StepFlow for CoreImport {
         self.tidy();
     }
 
+    fn allow(m: &Own) -> Allow {
+        match m {
+            // The eye still passes while a read or an add runs; nothing else on the cards does.
+            Own::Press(Press::Pass(pass::Press::Eye)) => Allow::ALWAYS,
+            Own::Press(
+                Press::Pass(_)
+                | Press::File(_)
+                | Press::Take(_)
+                | Press::Confirm
+                | Press::Decline
+                | Press::Another,
+            ) => Allow::NOT_WHILE_BUSY,
+            // The field's keys and the answers the flow waits on.
+            Own::Key(_)
+            | Own::Taken { .. }
+            | Own::Read { .. }
+            | Own::Confirmed { .. }
+            | Own::Added { .. } => Allow::ALWAYS,
+        }
+    }
+
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         let Own::Press(p) = m else {
             return None;
         };
         match p {
-            // The eye still passes while a read or an add runs; the field's box does not.
-            Press::Pass(pass::Press::Eye) => None,
-            Press::Pass(_) => self.running().then_some(Refusal::Busy),
+            Press::Pass(_) | Press::Another | Press::Confirm | Press::Decline => None,
             Press::File(id) => {
-                if self.running() {
-                    return Some(Refusal::Busy);
-                }
                 let wallet_file = view
                     .session
                     .inbox()
@@ -543,16 +570,7 @@ impl StepFlow for CoreImport {
                     .any(|f| f.id == *id && f.kind == FileKind::CoreWallet);
                 (!wallet_file).then_some(Refusal::NoneInFiles)
             }
-            Press::Another | Press::Confirm | Press::Decline => {
-                self.running().then_some(Refusal::Busy)
-            }
-            Press::Take(_) => {
-                if self.running() {
-                    Some(Refusal::Busy)
-                } else {
-                    self.not_whole()
-                }
-            }
+            Press::Take(_) => self.not_whole(),
         }
     }
 

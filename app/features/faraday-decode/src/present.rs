@@ -1,6 +1,6 @@
 use crate::Press;
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{Line, Refused as Refused_, Show, StepFlow, View, Worded};
+use faraday_kernel::{Line, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, FieldModel, Offered, Role, RowModel, Shown, Style,
@@ -14,20 +14,10 @@ use crate::flow::holds_transaction;
 use crate::model::{self, Apart, Row, Tone};
 use crate::state::Shown as OnShow;
 use crate::tx::{AmountsFrom, Decoded, DecodedInput, DecodedOutput, ScriptKind, Source, grouped};
-use crate::{
-    Decode, DecodeFlow, DecodePress, DecodeStep, Model, Refusal, Refused, Said, State, Why,
-};
+use crate::{Decode, DecodeFlow, DecodePress, DecodeStep, Model, Refused, Said, State, Why};
 
 /// A press on the flow's card.
 type Of = FlowPress<DecodeStep, DecodePress>;
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused_ for Refusal {}
 
 impl Worded for Said {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -61,37 +51,9 @@ fn amount(show: &Show<'_>, sats: u64) -> Text {
     btc_text(show.strings(), sats)
 }
 
-/// Satoshis as bitcoin, eight places, in `s`'s words.
-pub(crate) fn btc_text(s: &Strings, sats: u64) -> Text {
-    Text::fill(s.decode_btc, &[faraday_organisms::btc(sats).as_str()])
-}
-
-/// What a sequence number says.
-pub(crate) fn sequence_text(s: &Strings, n: u32) -> Text {
-    let what = if n == 0xffff_ffff {
-        s.decode_final
-    } else if n == 0xffff_fffe {
-        s.decode_locktime_no_rbf
-    } else if n & (1 << 31) == 0 && n & (1 << 22) != 0 {
-        s.decode_relative_time
-    } else if n & (1 << 31) == 0 {
-        s.decode_relative_block
-    } else {
-        s.decode_replace_by_fee
-    };
-    Text::fill(s.decode_sequence_text, &[text!("{n:08x}").as_str(), what])
-}
-
-/// What a locktime says.
-pub(crate) fn locktime_text(s: &Strings, n: u32) -> Text {
-    match n {
-        0 => Text::of(s.decode_0_none),
-        n if n < 500_000_000 => {
-            Text::fill(s.decode_block_height, &[Text::num(u64::from(n)).as_str()])
-        }
-        n => Text::fill(s.decode_unix_time, &[Text::num(u64::from(n)).as_str()]),
-    }
-}
+// Amounts, sequences and locktimes in the words Check a signer and the review's fee bump say
+// them in too.
+pub(crate) use faraday_present::fee_bump::{btc_text, locktime_text, sequence_text};
 
 fn kind_name(show: &Show<'_>, kind: ScriptKind) -> &'static str {
     match kind {

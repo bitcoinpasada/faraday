@@ -206,7 +206,7 @@ impl Keys {
     /// multiplication. The extended public key at `path` below key `i`;
     /// `None` for a longer path, which no wallet has.
     pub fn xpub_at(&self, c: &Compute, i: usize, path: &DerivationPath) -> Option<Xpub> {
-        if path.len() > faraday_bip::keys::MAX_PATH_STEPS {
+        if !faraday_bip::origin::derivable(path) {
             return None;
         }
         Some(self.secrets(i)?.master.derive(c, path).to_xpub(c))

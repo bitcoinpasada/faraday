@@ -342,6 +342,15 @@ fn the_seed_step_refuses_words_of_another_key_and_escape_goes_back() {
         "the wrong seed is named: {:?}",
         run.texts()
     );
+    // The first Escape leaves the words box and the page stays; the next is the way back.
+    run.input(faraday_port::event::Input::Key(
+        faraday_port::event::Key::Escape,
+    ));
+    run.watch_text();
+    assert!(
+        on_page(&run, ENTRY_PAGE),
+        "Escape in the box stays on the page"
+    );
     run.input(faraday_port::event::Input::Key(
         faraday_port::event::Key::Escape,
     ));

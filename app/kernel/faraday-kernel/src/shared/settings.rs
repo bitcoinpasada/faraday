@@ -45,6 +45,11 @@ pub struct Settings {
     /// never holds it. Empty only in a `Settings` no owner has made (the first-start values
     /// below). Empty or `0.0.0` is no version a release can be compared with.
     pub version: &'static str,
+    /// A choice differs from what the boot stick holds (or, with no settings file there, from
+    /// the first-start values): Files' In Faraday lists a Settings row then, and not before
+    /// (`main`'s `settings_changed`). The settings owner works it out after each change; it is
+    /// not a choice, and the file never holds it.
+    pub differs_from_stick: bool,
 }
 
 /// 05 §4.1: the values of a first start, which the settings owner starts from and the runtime
@@ -63,14 +68,14 @@ impl Default for Settings {
                 dark: false,
                 contrast: Contrast::Standard,
                 text: TextSize::Standard,
-                motion: None,
-                speed: MotionSpeed::Relaxed,
+                motion: Motion::On,
             },
             scale_pct: 100,
             rotation: Orientation::Landscape,
             seal_amounts: true,
             nonce_history: false,
             version: "",
+            differs_from_stick: false,
         }
     }
 }
@@ -87,24 +92,8 @@ pub struct Appearance {
     pub contrast: Contrast,
     /// The text size.
     pub text: TextSize,
-    /// `None` until the person chooses.
-    pub motion: Option<MotionStyle>,
-    /// The speed of the motion.
-    pub speed: MotionSpeed,
-}
-
-impl Appearance {
-    /// The motion style in force (`docs/MOTION.md` §3, F222): the one chosen; else Off where the
-    /// picture goes to an external screen (`Display::external`: a Pi's HDMI screen, where a fade
-    /// is drawn in steps); else Smooth motion.
-    #[must_use]
-    pub fn motion_in_force(&self, external_screen: bool) -> MotionStyle {
-        self.motion.unwrap_or(if external_screen {
-            MotionStyle::Off
-        } else {
-            MotionStyle::Smooth
-        })
-    }
+    /// Whether pages, steps and sheets move (`docs/MOTION.md` §3, F352).
+    pub motion: Motion,
 }
 
 /// A theme by its place in the kit's scheme table.
@@ -133,26 +122,14 @@ pub enum TextSize {
     Larger,
 }
 
-/// Off is Reduce motion: nothing slides, glides, coasts or stretches.
+/// The one Motion setting (F352): On by default on every machine and screen. Off is Reduce
+/// motion: nothing slides, glides, coasts, stretches or fades.
 #[derive(Public, Copy, PartialEq, Eq)]
-pub enum MotionStyle {
-    /// A smooth motion.
-    Smooth,
-    /// A cross-fade.
-    Crossfade,
-    /// No motion.
+pub enum Motion {
+    /// Pages and steps fade; sheets and the guide slide in.
+    On,
+    /// Everything changes at once.
     Off,
-}
-
-/// How fast a motion runs.
-#[derive(Public, Copy, PartialEq, Eq)]
-pub enum MotionSpeed {
-    /// A quick motion.
-    Quick,
-    /// A medium motion.
-    Medium,
-    /// A relaxed motion.
-    Relaxed,
 }
 
 /// One choice of `Settings`.

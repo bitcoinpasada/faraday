@@ -1,7 +1,7 @@
 # Scanning: what each scanner takes, and the way over
 
 **Kind:** Spec
-**Open:** §1's table is next's own, and its last paragraphs name the scanners no feature asks yet (Home's, Files' and Tools' Scan a QR code, Restore's seeds card, Add a key's form scans, At a glance's Scan my copy, Restore a GPG key's Scan the public key, Transfer's camera) and the three asked wider than this document gives them (Create's Scan its xpub, What do you have?, the codex32 copy check). The rest is main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** §1's table is next's own, and its last paragraphs name the scanners no feature asks yet (Files' and Tools' Scan a QR code, Restore's seeds card, Add a key's form scans, At a glance's Scan my copy, Restore a GPG key's Scan the public key, Transfer's camera), the three asked wider than this document gives them (Create's Scan its xpub, What do you have?, the codex32 copy check), and Home's Scan, which takes on next only the kinds `Home`'s row lists and names every other on its line with the camera on, where §4.2 and §5.4 give each a destination and a read card; no scan lands on Home with its row marked (F356, §5.4), a scanned wallet description opens Restore rather than loading, and the seed sheet's It is a Seed XOR part closes the sheet and opens nothing (§6); a read card's Add this key with a stick in is dimmed rather than opening the Pull sheet (F357, §5.2). The rest, §6 aside (checked against next), is main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every scanner in Faraday reads every kind of code, and each scanner
 takes only some kinds itself. This document says what each scanner
@@ -29,6 +29,7 @@ binding list: every `ScanFor` and the feature that asks it.
 | `ScanFor` | Asked by (feature: button) | Takes | Title | Ways in under the picture |
 |---|---|---|---|---|
 | `Any` | the Spend tab's **Scan it** and What do you have?'s **Scan the QR codes you have** (`faraday-spend-backup`) | every kind, to §4.2's destination | "Scan a QR code" | Paste (desktop only), Cancel |
+| `Home` | Home's **Scan**, the sidebar's and the rail's (`faraday-device`) | a seed's words, a SeedQR and a CompactSeedQR (its bytes kept as read, as at every scan that loads a seed: `Key`, `AddKey`, `Any`, `Home`), to the seed sheet (§6), whose choice Add a key loads behind its own gates (the self-test passed, no stick in); a wallet description, to Restore begun again on it (F356: loaded, and Home with its row marked); every other kind named on the line, "{kind} · not used here", the camera staying on | "Scan a QR code" | Paste (desktop), Cancel |
 | `File` | nothing asks it | every kind that is no secret | "Scan what you have" | Paste (desktop), Cancel |
 | `Psbt` | Decode a transaction's **Scan** (`faraday-decode`); Spend's **Scan a copy** (`faraday-spend`); the Spend tab's **Scan the PSBT** (`faraday-spend-backup`) | a PSBT | "Scan the PSBT" | Paste (desktop), Cancel |
 | `CheckSent`, `CheckReturned` | Check a signer's **Scan** on the Sent and the Returned card (`faraday-decode`) | a PSBT or a finished transaction | "Scan the PSBT sent", "Scan the PSBT returned" | Paste (desktop), Cancel |
@@ -46,16 +47,16 @@ binding list: every `ScanFor` and the feature that asks it.
 | `Sweep` | the Sweep sheet's **Scan** (`faraday-seeds`) | a WIF private key, then the sweep's PSBT | "Sweep a private key" | Paste (desktop), Cancel |
 | `Entries` | Codes' **Scan a setup code** (`faraday-vaults`) | a TOTP setup code, vault entries | "Scan a setup code" | Cancel |
 | `Paperkey` | a GPG restore's **Scan the paperkey** (`faraday-gpg`) | every code, to the restore to check | "Scan the paperkey" | Cancel |
-| `CheckCopy` | Back up's copy item **Scan my copy** and its Krux code item's **Scan** (`faraday-backup`); Convert a seed's **Check my copy** on a SeedQR or CompactSeedQR (`faraday-convert`) | every kind, compared, never loaded; a code that is no text kept as its bytes | "Scan your copy" | Cancel |
+| `CheckCopy` | Back up's copy item **Scan my copy** and its Krux code item's **Scan** (`faraday-backup`) | every kind, compared, never loaded; a code that is no text kept as its bytes | "Scan your copy" | Cancel |
+| `CheckSeedQr { compact }` | Convert a seed's **Check my copy** on a SeedQR or CompactSeedQR result (`faraday-convert`) | the form of code the result is, compared, never loaded (a CompactSeedQR kept as its bytes); every other kind, the other SeedQR form among them, named on the line, "{kind} · not used here", the camera staying on | "Scan your copy" | Cancel |
 | `Text` | a codex32 item's **Scan my copy** (`faraday-backup`) | every kind, compared as text, never loaded | "Scan your copy" | Cancel |
 | `OtsHeader` | Check a timestamp's **Scan** on the block header (`faraday-ots-check`) | text or bytes no other kind takes: its 80 bytes, kept as read, or their hex | "Scan a block header" | Paste (desktop), Cancel |
 | `OtsFileHash` | Check a timestamp's **Scan** on the file's hash (`faraday-ots-check`) | text no other kind takes: 64 hex characters | "Scan the file's SHA-256" | Paste (desktop), Cancel |
 | `MultisigSetup` | Check a multisig setup's Setup card **Scan** (`faraday-seed-checks`) | a wallet description: a descriptor, a policy or a setup file | "Scan the wallet's setup" | Paste (desktop), Cancel |
 | `SeedCompare` | My seed makes my wallet's **Compare with the wallet app's** (`faraday-seed-checks`) | every kind that is no secret: a key, an address or a wallet, judged by the compare | "Scan a QR code" | Paste (desktop), Cancel |
 
-Scanners `main` had that no feature on next asks yet: Home's **Scan**, Files' and Tools' **Scan
-a QR code** (Tools' press is dropped, and nothing takes `Any`'s answer to §4.2's destinations
-from Home); Restore's seeds card's **Scan** (`Cosigner`); Add a key's **Scan a QR code** on the
+Scanners `main` had that no feature on next asks yet: Files' and Tools' **Scan a QR code**
+(Tools' press is dropped); Restore's seeds card's **Scan** (`Cosigner`); Add a key's **Scan a QR code** on the
 codex32, SLIP-39 and Seed XOR forms (`main`'s `KeyPart`); At a glance's **Scan my copy**;
 Restore a GPG key's **Scan the public key** (`main`'s `GpgPublic`); and Transfer's **Scan with
 the camera** on Faraday Demo (`main`'s `Transfer`). Asked wider than this document gives them:
@@ -65,7 +66,7 @@ asks `Any` where `main`'s `Intake` kept the camera on; the codex32 item's **Scan
 
 A `CheckSent`, `CheckReturned`, `Message`, `CheckMessage`, `ToolText`, `Invoice`, `Sweep`,
 `SeedCompare`, `OtsHeader`, `OtsFileHash` or `MultisigSetup` scan files nothing, and a scan for a
-copy (`CheckCopy`, `Text`) compares and never loads: no copy check waits for the stick to be out.
+copy (`CheckCopy`, `CheckSeedQr`, `Text`) compares and never loads: no copy check waits for the stick to be out.
 
 Ways in that are not the camera: Paste on Faraday Demo
 (`Faraday::pasted`, routed as a scan after `pasted_secret`); a PNG on a
@@ -152,9 +153,9 @@ copy check loading what it compares.
 ### 4.2 Where each kind goes
 
 The destination of each kind, the same from every scanner that hands
-it over. Home's Scan takes every kind straight to its destination, and
-from Home the read card (§5.4) shows what came and the
-destination's action.
+it over. Home's Scan takes every kind and ends on Home with what it
+brought marked, after any step the code needs and any answer it gives
+(F356, §5.4); the ways over below are the other scanners' read card.
 
 | Kind | Destination, and the way over's label |
 |---|---|
@@ -203,6 +204,7 @@ destination's action.
 | Sign a message's Scan, on the Message step | plain text, as the message, never filed | none | every secret kind and every other kind of code on the line, "{kind} · not used here" (16 or 32 bytes of valid UTF-8 that no other kind takes are plain text and the message, unless they are a private key as text); nothing is kept; a code in parts is put together first and what it makes is judged the same way |
 | Convert an xpub's, Descriptor checksum's and Miniscript's Scan | plain text, a wallet description or an account key, put in the field and read as typed text is; never filed | none | every secret kind and every other kind of code on the line, "{kind} · not used here"; nothing is put in the field; a code in parts is put together first and what it makes is judged the same way |
 | Copy checks | the copy, compared, never loaded | none | every other kind on the line; a SeedQR of another seed: "This is another seed's SeedQR" |
+| Convert a seed's Check my copy | the result's form of SeedQR, compared, never loaded: the camera closes and the result says "Your copy matches", the first word that differs ("Word {n} differs from the seed") or "This is another seed's SeedQR", Check my copy offered again | none | every other kind, the other SeedQR form among them, "{kind} · not used here", the camera staying on |
 | Transfer's Receive | every kind, into Downloads (F129 for a secret) | none | — |
 | Restore a GPG key's Scan the public key | a GPG public key, filed as `{name}-{fp8}.asc` and its restore opened (one not restored here filed, the sheet back saying why); a code in parts gathered first, as Home's | none | a seed, a private key, a paperkey or another secret, by the line Home's Scan names it with, nothing filed; every other kind: "Not a public key Faraday reads", nothing filed |
 | A GPG restore's Scan the paperkey | a paperkey's base16 lines or raw form, into the restore's lines, all at once | none: a paperkey is a secret read only here | a paperkey with a line that does not hold: the line's refusal ("CRC on line {n} does not match"); every other kind: "Not a paperkey"; with a stick in, the line asking for it to be removed; nothing filed or kept |
@@ -259,7 +261,7 @@ not take.
   The card shows "Read · A SeedQR" with the warning glyph and the fact
   "Key {fp}", the key's fingerprint without a passphrase; never a word.
   The way over is **Add this key**, which opens the seed sheet (§6);
-  with a stick in it is dimmed with "Remove the stick first", and the
+  with a stick in its press opens the Pull sheet (F357 point 2), and the
   stick is held back while the card holds the code. Where the flow on
   screen has a slot for a key (Restore, Create, a wallet's missing key),
   the seed goes to that slot instead (§4.3).
@@ -357,8 +359,8 @@ At its foot (DESIGN §4.13): the way over, filled, at the end; **Scan
 again**, a text button, at the start; **Cancel** beside it. A named
 kind has no way over. A way over that cannot be taken now is dimmed
 with the line under it that says what would allow it (DESIGN §4.11,
-Dimmed): "Remove the stick first", the one case, while a stick is in
-and the code is a key or a share.
+Dimmed); a stick in is not such a case: **Add this key** and **Add this
+share** stay live and open the Pull sheet (F357 point 2).
 
 ### 5.3 What it keeps
 
@@ -383,16 +385,18 @@ card says so first (§4.5).
 
 ### 5.4 After Home's Scan
 
-Home's Scan takes every kind (§4.3). Where its destination is a page
-the person opens with one press, the card shows with that press in
-place of the toast "scanned-1.psbt is in Files": a finished
-transaction, a wallet description, split sheets, a signed message,
-text, an account key (Make a wallet with it), a GPG public key to
-restore from (Restore from its paperkey), a TOTP code with no vault
-open. A PSBT to sign has no card: its review opens at once. The code is in Files already
-(public kinds) and **Done** replaces **Cancel**. Where Home's Scan goes
-straight on (a seed to the seed sheet, a share to its form, a TOTP code
-into the open vault's form), no card. An address shows the address check's result card, as the address check's own scanner does (§4.2); from the sidebar's Scan in the session pane, after the pane's address card (§4.2).
+Every scan from Home ends on Home with what it brought marked in the session pane (F356; the
+mark is `docs/SESSION-PANE.md` §1's). What comes into the session (a key after the seed sheet, a
+master xprv, a wallet description loaded as a wallet, a PSBT filed with Sign, any other kind filed
+among the files Faraday holds) lands on Home with its row marked "Just scanned"; the row's press
+opens its details, which offer what §4.2's way over offered. A code that needs one more thing
+first (the seed sheet's choice and passphrase, a Krux code's passphrase, a share's form until the
+key is whole) has that step, then the landing. An answer (an address, a signed message, a finished
+transaction, a Lightning invoice) shows as §4.2 gives it, and its Done lands on Home, what was
+filed on the way marked. A TOTP setup code and vault entries go into a vault and a private key
+into Sweep, ending where those end. So Home's Scan shows no card with a way over: §4.2's PSBT row
+("its review opens at once") and the card a press away hold for the other scanners only. A kind
+Home's Scan does not take is named on its line, the camera on.
 
 ### 5.5 The Spend tab's intake
 
@@ -417,10 +421,19 @@ one:
   passphrase**, **Cancel**; from a wallet's or the Spend tab's scanner,
   **Not this one**. For 12, 18 or 24 words, a text button **It is a Seed XOR
   part**, which opens Add a key's Seed XOR form with this part in.
-- After **Use without a passphrase**: Wallets, with the key
-  under Keys without a wallet and **Make a wallet from this key**, **Add
-  another key**, **Restore an existing wallet**; or the wallet that uses
-  it.
+- **Add a passphrase** shows the passphrase and its repeat; each takes the
+  keys typed in it, on the hardware keys or the on-screen keyboard, by its
+  own route, over whatever page the sheet stands on (none with a stick in),
+  and Enter in them is **Use with this passphrase**. A passphrase carried in
+  (a Krux note's **Use as a passphrase**) fills both and raises no keyboard
+  until a field is pressed.
+- After **Use without a passphrase** (or the passphrase, once given): from Home's Scan, Home
+  with the key's row marked (F356, §5.4); from another scanner, the flow that asked. A gate that
+  refuses the key there (the self-test not passed, a stick in, Practice's samples alone, a key
+  that does not load) says so on the sheet, which stays open: the sheet never closes onto a
+  session the key did not reach. From Home's Scan the sheet adds the key itself and closes on
+  the session's answer, with the note Add a key gives ("Key … added"); a key held already
+  counts as reached.
 
 ## 7. Strings
 
@@ -473,7 +486,8 @@ Paste, on the purposes of §1:
   opens Create a vault and the code is gone (the vault's form is empty
   once the vault opens); with a vault locked, **Unlock {vault}** opens
   its form filled.
-- With a stick in, a seed's card dims **Add this key** with "Remove the
-  stick first", and the stick is held back while the card holds it.
+- With a stick in, a seed's card's **Add this key** opens the Pull sheet,
+  goes on once the stick is out, and the stick is held back while the
+  card holds it.
 - A codex32 secret, a codex32 share and an aezeed read in each scanner
   against BIP 93's and LND's published vectors.

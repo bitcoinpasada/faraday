@@ -1,7 +1,7 @@
 # One flow container: the step-flow template
 
 **Kind:** Spec
-**Open:** the pair beside Guide's pane; what a flow gives the pane (the pick; the take-away's refusal reasons); the sheet's fade; the list of loaded wallets the Back up chip's press opens; the flows still drawn as pages and the one Your choices that F351 sets (the pick, the take-away and the scanner standing inside it under the choices made; one question a step, a nested flow's questions as rows under their slot, a made key's folded row, defaults as rows, the asking before a change clears work) are not built, nor the pair as F350 has it (Your choices at the session pane's place and width, the step in the menu pane's place, the divider centred in the old gap with `FLOW_DIVIDER_CLEAR` clear on each side, the fade into one card).
+**Open:** the flows other than Vanity still write their own Back and Open (below, Which steps are done; `lint-layers` counts them per crate, so a new flow cannot choose it); what a flow gives the pane (the take-away's refusal reasons); the sheet's fade; the list of loaded wallets the Back up chip's press opens; the flows still drawn as pages; the one Your choices that F351 sets is built in the container (the pick and the take-away stand inside it under the choices made, a key taken is a row under its slot that a press reopens, a Back or a row that would clear work asks first, the pair stands at the session pane's and the menu pane's places with the divider centred and `FLOW_DIVIDER_CLEAR` clear on each side) and used by Make a new wallet's Keys step alone: every other flow still stacks several questions in a card, the scanner does not yet stand inside Your choices, a nested flow's questions are not yet rows under their slot, defaults are not yet rows, and no flow but Make a new wallet declares what going back would clear (`StepFlow::loses`).
 
 Every step flow (Make a new vault, Make a new wallet, Restore an existing wallet, Spend from a
 backup, Make a new key, Back up's flows, the tools drawn as step flows, and any new flow) is drawn
@@ -58,10 +58,24 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   (Make a new vault's size row stands for Opens on and Unlock cost until Customise, and opens the
   size) is `ShowFlow::row_of`: the step whose row stands for a step, itself by default; the rows
   of the others are not drawn and the row is the open one while any of them is.
+- **Which steps are done, Back and Open** (spec 03 A48): the runner keeps the record for a flow that
+  names `StepFlow::NAVIGATION` as `Navigation::Runner(go)`, and the flow writes neither `back` nor
+  `open`. A step is done once the flow went on from it (its place in `steps()` moved later: a
+  Continue, a press that moves on by itself, a flow that begins past its first steps) and stays done
+  while the answer it had in Your choices stands; a step whose answer the flow clears is not done.
+  Back goes to the step before (from the first step it leaves); a row opens a step done or the first
+  step not done, never one further on (refused, drawn not live); a page left and come back to opens
+  at the first step not done; the record is kept over a page left, and is gone at a Cancel, a Back
+  that leaves and a lock. A flow overrides only where its spec says it differs: `row_refusal` for a
+  row the runner would open that cannot be (Vanity's Search with no find), and `Navigation::Own`
+  with its own `back` and `open` where the whole rule differs. **Open:** every flow but Vanity is
+  still on `Navigation::Own` with its own `back` and `open`; `lint-layers`' NAV ratchet
+  (`tools/lint-layers-nav.json`, counts only fall) counts them per crate, so a new flow cannot choose
+  `Own`, and `Own` goes when the count is zero.
 - **What still fits.** When an earlier answer changes, the flow keeps each later answer that still
   holds and clears the rest. On `next` the answers are the flow's own state, so its `update` is
   where it keeps and clears them; the runner adds no clearing. A row after the current one opens
-  only if the flow's `open` says it can be reached, and one it refuses is remembered (`shut`) and
+  only if the flow's `open` (on `Navigation::Own`; the runner's rule above otherwise) says it can be reached, and one it refuses is remembered (`shut`) and
   drawn not live until the step changes (A29).
 - **Which steps are wide or full width** (`StepFlow::REACH`, `Reach::{Column, Wide(fn(Step) -> Width)}` and the open step's `Width::{Column, Wide, Full}`; §5, §6). A flow that names no wide step takes the default `Column`.
 - **Where Back stops** (`StepFlow::back_stop`): the step after a point that made something the flow
@@ -181,7 +195,7 @@ out and the new one fades in, at the same place; where the card is raised (F331)
 card stays and its content fades out to the card's own fill and in from it. As in Material's own
 fade through, the whole fade runs on Material's full emphasized curve
 (`faraday_tokens::motion::EASE_EMPHASIZED`), the outgoing part taking the first 35% of the eased
-progress (about 105 ms at 300 ms, `STEP_FADE_OUT_MS`) and the incoming the rest; its length, half the Speed setting's time (300 ms by default, F350 point 9),
+progress (about 105 ms at 300 ms, `STEP_FADE_OUT_MS`) and the incoming the rest; its length, 300 ms (F350 point 9),
 is `STEP_FADE_MS` (`kit/faraday-atoms/src/motion.rs`) and `panes::STEP_MS`, stated with how it was
 timed on the Pi (F238, a stated cost says how it was measured). Outside the card's place (the bar's back label, a new row in Your
 choices) the frame is drawn live: it changes at once. The incoming card does not scale up from 92% as
@@ -248,7 +262,10 @@ opening them again. A default (Account 0, a path's standard form, a passphrase's
 from the start, a press opening its question; "a vault you already have on a stick" is Make a new wallet's first question (an existing vault must be in Faraday before the keys are loaded, or at the same time, and before a new key is created, §8.1), not a switch in a card. The step count, "Step 3 of 4", counts only
 the flow's main steps. Going back to change an answer that would clear later work the person did
 (12 to 24 words after dice were rolled) asks first and names what is lost ("This clears the 23 rolls
-you made"); otherwise it goes back. Each flow's questions, in order, are in §8.1.
+you made"); otherwise it goes back. A flow names what going to a step would clear (`StepFlow::loses`,
+the words of a `Loss`) and puts it away on a yes (`drop_work`); the runner then holds the Back or the
+row (`FlowMsg::ClearSure`, `ClearNot`) and the fill draws the dialog, Keep going and Go back, naming the
+loss. Built for Make a new wallet's Keys step (the key being made on its card). Each flow's questions, in order, are in §8.1.
 
 **The pick.** A step that asks for a loaded key, wallet or held file is a pick (`FlowModel::with_pick`,
 `flow::Pick`: the question, then groups of the session pane's pick rows, `session_pane::draw_pick`,
@@ -275,12 +292,14 @@ pick, taking several or opening a row. On next the flow declares the pick (`Show
 next: Lightning's source step, Child keys', Convert's, Vanity's, Silent payments' and Make a new
 wallet's key steps, Krux codes' file and key steps, Sign a message's wallets and Decode's
 transaction step (a flow's own aezeed or set Convert is handed stands at the end of Keys,
-`PickDecl::apart`). *Not built on next:* the pick standing inside Your choices under the choices made:
-the template draws it in the pane **in place of** Your choices (`Instead`), a step's card still holds
-several questions (Make a new wallet's Keys card stacks the account, the vault switch, each slot, the
-length and the dice entry), Restore, Spend from a backup, codex32 and Explore (their cards still list
-the session's items), a flow begun from Check keeping Check's order (06 §4.3), and the wallets and
-files openers.
+`PickDecl::apart`). The template draws the pick inside Your choices, under the rows made
+(`FlowModel::with_pick`), and the take-away there too (`with_take`); where no pane stands the pick
+is the card's first block. Make a new wallet's slot is the pick until answered (`MakeWallet::pick_slot`):
+a key pressed fills it, the list goes, and the key is a row under Keys that a press reopens with the key
+ticked. *Not built on next:* a step's card still holds several questions (Make a new wallet's Keys
+card stacks the account, the vault switch, the length and the dice entry), Restore, Spend from a
+backup, codex32 and Explore (their cards still list the session's items), a flow begun from Check
+keeping Check's order (06 §4.3), and the wallets and files openers.
 
 Explore and Derive is not a step flow. Where the pair fits, its Path page stands as the pair with the
 key as its first question: Your choices holds the key and the path as rows, and the loaded keys stand
@@ -350,8 +369,11 @@ and the session pane's place then stay, the menu pane's right edge ends a `SPACE
 top and foot. The edge moves as the pane comes or goes, over the Speed
 setting's time (`docs/MOTION.md` §3.5). Where the menu pane would keep less, the ? opens Guide as the side sheet over its right. The rectangle the fade treats as the card is the step card alone, not the pair. The
 full-width steps and the steps whose card stands at the navigation's edge (wide content) have their
-own pane or none, and Guide is the side sheet there. *Not built on next:* `flow::wide` places the pair
-with `panes::pair`, never beside Guide's pane, and nothing slides.
+own pane or none, and Guide is the side sheet there. `flow::wide` places the pair as the menu does
+(`panes::fixed`, with Guide's room taken off the right where it stands) and glides it as Guide's pane
+comes or goes (`panes::glided_pair`); the step's column is centred in the menu pane's place
+(`panes::column`), and where the pair does not fit the pane stands at the card's right
+(`panes::pane_at_right`).
 
 **The two sizes named:**
 
@@ -508,7 +530,7 @@ questions are still one card each, and Explore, Save to a vault and Add a key ar
 | Flow | Its questions, one a step, and the row each makes | The pick |
 |---|---|---|
 | Make a new wallet | **Vault**, always asked and first, loaded keys or not: "Use a vault you already have on a stick?" ("Vault: Family" once one is open; "Vault: none" for no; a new vault is set up later by the backup plan). The rule: an existing vault used in the backup must be in Faraday before the keys are loaded, or loaded at the same time as them, and before a new key is created, because a stick's vault cannot be opened while keys are loaded. With nothing loaded a yes opens it here (stick, passphrase) and it stays open for the flow; while keys are loaded a yes on a stick shows a warning that a vault you already have on a stick cannot be opened now, because keys are loaded, so it cannot back the wallet up (its words in `faraday-strings`). Its actions: each existing vault already open in Faraday as an answer; **Continue without it** ("Vault: none"); **Lock and start again**, which confirms first ("This clears the loaded keys and ends this flow"), locks, and opens Files with the stick pane waiting ("Waiting for {stick}", its line saying to insert the stick or card with the vault), and once the stick is in and its vault unlocked Faraday resumes the flow by itself, its first row "Vault: <name>", going on from Kind with nothing else loaded (it resumes by itself after the lock: a stick's vault opens only with nothing loaded; `docs/spec/05-runtime.md` §7.4); Back returns to the question. **Kind** ("Kind: Single key", or a multisig kind); **Quorum**, a multisig only, how many keys sign of how many, one entry ("Quorum: 2 of 3"); **Keys**, one main step, in it for each slot in order, "Where does Key N come from?" ("Key 1: 1a2b3c4d Savings", "Key 2: xpub", "Key 3: someone else later"), "Account: 0" a row at the head of Keys, a press changing it; where the answer is "make a new key here", the loaded keys go for that slot and its questions follow as more steps of the flow, rows under the slot: **Words or Shares** ("Backup: Words" or "Shares", New key's first question; it is no main step), **Length** ("Words: 12"), **Source** ("Source: dice"), **Entry** (the rolls or typed words, "Rolls: 50 of 99", never the words), the words made (a result), **Lock in** (the act, the passphrase a default row "Passphrase: none"); once locked in the slot's rows fold to "Key 1 · 12 words from dice · 1a2b3c4d"; a multisig's next slot lists the loaded keys again, less those used; **It matches** (a result, "It matches"); then the backup plan, which saves into the vault opened first or sets a new one up. Main steps counted: Vault, Kind (Quorum for a multisig), Keys, It matches. Defaults, rows from the start: "Account: 0", and for a kind with BIP-87 "Path: BIP-48" | at a slot's question: the loaded keys (and the open vaults' keys), one in another slot dimmed with that slot; once Make a new key is chosen the list goes for that slot |
-| Make a new key | **Start** ("Start: Make a new key · Codex32"); **Length** ("Words: 12"); **Source** ("Source: dice", the Randomness card); **Entry** (the rolls, flips, cards or characters; "Rolls: 99"); **Key** (the words, and the act Lock in; "Passphrase: none" a default row, a press asking the pair); **Words** (a result); **Quiz** (a result of its own; one entry per question) | none: it makes |
+| Make a new key | **Start** ("Start: Make a new key · Codex32"); **Length** ("Words: 12"); **Source** ("Source: dice", the Randomness card); **Entry** (the rolls, flips, cards or characters; "Rolls: 99"); **Key** (the words, and the act Lock in; "Passphrase: none" a default row, a press asking the pair); **Words** (a result); **Quiz** (a result of its own; one entry per question); **Made** (the end: the key's fingerprint and name, **Make a wallet with this key**, **Another**, **Done**, built on next) | none: it makes |
 | Restore an existing wallet | **Vault**, first and always asked, exactly as Make a new wallet's (same rule, same warning, same actions); **Kind**; **Quorum**, a multisig only ("Quorum: 2 of 3"); **Description** (the wallet's description, scanned or typed, or none: one entry, "Description: scanned"); **Seeds**, one main step, for each key in order "where does Key N come from?" (a loaded key or an open vault's key, Type the words, a codex32 or other form, its xpub; "Key 1: 1a2b3c4d"; no vault answer, the vault was asked first), each typed key's entry a question of its own under the slot, never its words in a row; **Check** ("It matches"); **Done** (a result). Defaults: "Account: 0", "Path: standard" | at a key's question: the loaded keys and held share files (several tick at once), the ticked ones one answer |
 | Spend from a backup | the document's pages in order (`docs/SPEND-FROM-BACKUP.md` §3): **How to spend bitcoin** (the map, no question, Start); **What do you have?** (the wallet, "Wallet: Savings"; a vault in Files, the QR codes, typed words are the question's other answers on the right; page 2 is no page of its own); **Check the money is really there** ("Money: shows"); **Write the payment** (written online; no question); **Bring the transaction here** (Scan, a stick, Files in Files; "Transaction: scanned"); **Read the transaction** (Wallets' Transaction and Txid steps, a result); for a paper multisig **Add the seeds that can sign**, a key a question each ("Where does Key N come from?", as Restore's Seeds); **Sign it** (Wallets' Signers, Sign and Collect, as the wallet needs); **Send it** (Wallets' Finish, a result); **Put everything away** (the act) | at What do you have?: the loaded wallets, their readiness as the line |
 | Make codex32 shares | **Which key** (where a key is loaded: its seed, or a new one; "Key: 1a2b3c4d"); **Length** ("Length: 48 characters"); **Split** ("Split: 2 of 3"; Other asks its two numbers as one entry); **Identifier** ("Identifier: L0VE"); **Entropy** ("Entropy: dice"); **Entry** (the rolls, the full-width step); **Worksheets**, **Strings**, the made cards (results) | the loaded keys |
@@ -528,6 +550,7 @@ questions are still one card each, and Explore, Save to a vault and Add a key ar
 | Save to a vault | **What to save** (keys and wallets, several ticked: "Saving: 2 keys, 1 wallet"); **Which vault** ("Vault: Home") | What to save: the loaded keys and wallets, checkbox rows |
 | Make a new vault | **Size** (a preset named by the machines it opens on, "Size: PCs and every Raspberry Pi" for Light, the default; Customise asks the two after it, `docs/VAULT.md` presets and sizes); **Opens on** ("Opens on: PCs and a Raspberry Pi") and **Unlock cost** ("Unlock cost: ..."), default rows from the start that Size's preset fills, a press asking the question; **Name** ("Name: Home"); **Passphrases** (the vault's passphrase and again, one entry, "Passphrases: 1 set", never the text) | none |
 | Add a key | **Form** ("Form: Words"); **Entry** (the words, a SeedQR scan, codex32 strings); **Key** (the act Lock in; "Passphrase: none" a default row) | the keys it adds are not loaded: none |
+| Check a multisig setup | **Setup** ("Setup: Scanned · 2 of 3 · native SegWit multisig"); **Result** (a result: the sheet's rows, Quorum and Ways where the script states no plain quorum, the first address; its row the checksum, "Result: … · holds"); Check a seed against it's questions after it, not counted (F351 point 7): **Seed** ("Seed: 12 words") and **Passphrase** ("Passphrase: Fingerprint 73c5da0a"), the answer drawn on the Result | none built (From Files and a wallet loaded here are the Setup step's pick, not built) |
 
 Every flow not named here has the rule as its own steps stand: its questions are its steps, and a step
 that holds two answers is split in the order the code draws.

@@ -56,6 +56,12 @@ fn pull_sheet_drawn(run: &Run) -> bool {
     run.texts().join(" ").contains(head.as_str())
 }
 
+/// "Remove the stick to keep working", the frame's one notice of a stick in the way, is drawn.
+fn notice_drawn(run: &Run) -> bool {
+    let line = faraday_text::Text::fill(EN.notices_remove_medium, &[EN.medium_stick_inline]);
+    run.texts().iter().any(|t| t == line.as_str())
+}
+
 /// A press on New key's page.
 fn new_key(p: FlowPress<faraday_keygen::Step, P>) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Keys(
@@ -185,6 +191,7 @@ fn new_key_with_a_stick_in_waits_under_the_pull_sheet() {
         );
         plug(&mut run, false);
         assert!(!pull_sheet_drawn(&run), "{size:?}: the sheet goes");
+        assert!(!notice_drawn(&run), "{size:?}: the notice goes");
         assert!(drawn(&mut run, |p| *p == start), "{size:?}: New key opens");
     }
 }
@@ -266,7 +273,7 @@ fn card_opened(run: &mut Run) {
     run.rest();
 }
 
-/// Invariant: On Make a new wallet's Keys card, the count chosen with a stick in opens the Pull sheet and nothing of the making; once the stick is pulled the count is taken and the making goes on; and a stick put in under the card's hex pad takes no further digit until it is out, at a wide display and on the Pi's panel.
+/// Invariant: On Make a new wallet's Keys card, opened with a stick in and nothing held, the frame's one notice "Remove the stick to keep working" stands until the stick is pulled, the count chosen with a stick in opens the Pull sheet and nothing of the making; once the stick is pulled the count is taken and the making goes on; and a stick put in under the card's hex pad takes no further digit until it is out, at a wide display and on the Pi's panel.
 /// Regression: Make a new wallet's Keys card took dice rolls and showed Words so far with the stick in.
 /// Owner: app
 #[test]
@@ -276,6 +283,11 @@ fn make_a_new_wallets_making_waits_for_the_stick() {
         let mut run = with_a_stick_at_hand(&kit, size);
         plug(&mut run, true);
         card_opened(&mut run);
+        assert!(
+            notice_drawn(&run),
+            "{size:?}: the making's page stands under the notice: {:?}",
+            run.texts()
+        );
         let other_ways = create_press(C::OtherWays);
         run.touch(&create_press(C::Making(M::Words(12))));
         run.rest();
@@ -378,6 +390,30 @@ fn page_texts(run: &Run) -> Vec<String> {
     texts
 }
 
+/// The texts of the whole page, top to foot: on the Pi's panel what is typed into the codex32
+/// cards stands under the done cards, below the window's foot, and a person scrolls to it.
+fn whole_page_texts(run: &mut Run) -> Vec<String> {
+    let at = faraday_port::values::Point {
+        x: i32::from(run.size.0) / 2,
+        y: i32::from(run.size.1) / 2,
+    };
+    for _ in 0..12 {
+        run.input(faraday_port::event::Input::Wheel {
+            at,
+            dx: 0,
+            dy: -120,
+        });
+        run.rest();
+    }
+    let mut all = page_texts(run);
+    for _ in 0..12 {
+        run.input(faraday_port::event::Input::Wheel { at, dx: 0, dy: 40 });
+        run.rest();
+        all.extend(page_texts(run));
+    }
+    all
+}
+
 /// `text` typed on a keyboard, one key at a time.
 fn keyboard(run: &mut Run, text: &str) {
     for c in text.chars() {
@@ -468,6 +504,54 @@ fn add_a_keys_words_and_passphrase_take_no_typing_with_a_stick_in() {
     }
 }
 
+/// Invariant: With a stick in and nothing held, Add a key, a page that takes a secret, stands under the frame's one notice "Remove the stick to keep working", and its word grid and passphrase field take no key typed; once the stick is pulled the notice goes and a letter goes in, at a wide display and on the Pi's panel.
+/// Regression: The notice stood only while the session held something, so a secret page opened with a stick in and nothing held refused every key with nothing saying why.
+/// Owner: app
+#[test]
+fn a_secret_page_opened_with_a_stick_in_stands_under_the_one_notice() {
+    let pass = add_key(|a| matches!(a, faraday_add_key::Press::Passphrase));
+    let first = add_key(|a| {
+        matches!(
+            a,
+            faraday_add_key::Press::Pass(faraday_pass_field::Press::Box(
+                faraday_pass_field::Which::First
+            ))
+        )
+    });
+    for size in SIZES {
+        let kit = Kit::with_an_empty_stick();
+        let mut run = with_a_stick_at_hand(&kit, size);
+        plug_in_and_stay(&mut run);
+        on_add_key(&mut run);
+        assert!(
+            notice_drawn(&run),
+            "{size:?}: the notice stands: {:?}",
+            run.texts()
+        );
+        let held = page_texts(&run);
+        keyboard(&mut run, "leader");
+        assert_eq!(page_texts(&run), held, "{size:?}: the grid takes no key");
+        press_if_drawn(&mut run, &pass);
+        press_if_drawn(&mut run, &first);
+        let boxed = page_texts(&run);
+        keyboard(&mut run, "x");
+        assert_eq!(
+            page_texts(&run),
+            boxed,
+            "{size:?}: the passphrase takes no key"
+        );
+        plug(&mut run, false);
+        assert!(!notice_drawn(&run), "{size:?}: the notice goes");
+        let out = page_texts(&run);
+        keyboard(&mut run, "x");
+        assert_ne!(
+            page_texts(&run),
+            out,
+            "{size:?}: a key goes in once it is out"
+        );
+    }
+}
+
 /// Invariant: With a stick in, Add a key's SLIP-39 line takes no word typed: its "n words" count stays; once the stick is pulled a typed word moves it, at a wide display and on the Pi's panel.
 /// Regression: SLIP-39 shares were typed in with the stick in.
 /// Owner: app
@@ -541,28 +625,28 @@ fn the_codex32_cards_take_no_character_with_a_stick_in() {
         let mut run = with_a_stick_at_hand(&kit, size);
         at_home(&mut run);
         let mut run = on_the_way_from(on_keys_from(run), "name", 1);
-        let before = page_texts(&run);
+        let before = whole_page_texts(&mut run);
         keyboard(&mut run, "qp");
         assert_ne!(
-            page_texts(&run),
+            whole_page_texts(&mut run),
             before,
             "{size:?}: the card takes characters"
         );
         plug_in_and_stay(&mut run);
         assert!(cards(&run), "{size:?}: the cards stay: {:?}", run.texts());
-        let held = page_texts(&run);
+        let held = whole_page_texts(&mut run);
         keyboard(&mut run, "zr");
         assert_eq!(
-            page_texts(&run),
+            whole_page_texts(&mut run),
             held,
             "{size:?}: the card takes no character"
         );
         plug(&mut run, false);
         assert!(cards(&run), "{size:?}: the cards stay once it is out");
-        let out = page_texts(&run);
+        let out = whole_page_texts(&mut run);
         keyboard(&mut run, "z");
         assert_ne!(
-            page_texts(&run),
+            whole_page_texts(&mut run),
             out,
             "{size:?}: a character goes in once it is out"
         );
@@ -583,7 +667,7 @@ fn through_the_check(run: &mut Run, eye: &Press) {
     }
 }
 
-/// Invariant: With a stick in, Explore's Secret eye draws nothing of the key's words, the device check answered or not; before the stick and once it is pulled the same press, through the device check, draws the words' row, at a wide display and on the Pi's panel.
+/// Invariant: With a stick in, Explore's Secret eye draws nothing of the key's words, the device check answered or not, under the frame's notice; before the stick and once it is pulled the same press, through the device check, draws the words' row, at a wide display and on the Pi's panel.
 /// Regression: Explore's eye showed a key's words with the stick in, by its own state and not the device check.
 /// Owner: app
 #[test]
@@ -608,6 +692,11 @@ fn explores_eye_shows_no_words_with_a_stick_in() {
         through_the_check(&mut run, &eye);
         assert!(!words(&mut run), "{size:?}: the eye hides them");
         plug_in_and_stay(&mut run);
+        assert!(
+            notice_drawn(&run),
+            "{size:?}: the notice: {:?}",
+            run.texts()
+        );
         if drawn(&mut run, |p| *p == eye) {
             through_the_check(&mut run, &eye);
         }
@@ -623,4 +712,103 @@ fn explores_eye_shows_no_words_with_a_stick_in() {
             "{size:?}: the eye shows them once it is out"
         );
     }
+}
+
+/// A press on Convert a seed's own controls.
+fn convert(p: faraday_convert::Press) -> Press {
+    Press::App(AppPress::Device(faraday_device::Press::Keys(
+        KeysPress::Convert(FlowPress::Own(p)),
+    )))
+}
+
+/// Convert opened from Tools on the Pi's panel, its Other forms open, with an empty stick at
+/// hand, put in first where `stick_in`.
+fn on_converts_other_forms(kit: &Kit, stick_in: bool) -> Run {
+    let mut run = with_a_stick_at_hand(kit, SIZES[1]);
+    if stick_in {
+        plug_in_and_stay(&mut run);
+    }
+    open_keys_page(&mut run, faraday_kernel::Tool::Convert);
+    let other = convert(faraday_convert::Press::Ways(
+        faraday_ways_in::Press::OtherForms,
+    ));
+    run.scroll_to(&other);
+    run.touch(&other);
+    run.rest();
+    run
+}
+
+/// "Keys load only with no stick attached", the line of a way in refused with a stick in.
+fn keys_load_line() -> faraday_text::Text {
+    faraday_text::Text::fill(EN.stick_keys_keys_load, &[EN.medium_stick_inline])
+}
+
+/// Invariant: On the device, aezeed words typed in Convert's aezeed card are emptied when a stick is put in, and with the stick in a key typed goes nowhere.
+/// Regression: The aezeed's words took typing with a stick attached and stayed in their box when one arrived (main ba111ecdb)
+/// Owner: app
+#[test]
+fn converts_aezeed_words_are_emptied_when_a_stick_arrives() {
+    let kit = Kit::with_an_empty_stick();
+    let mut run = on_converts_other_forms(&kit, false);
+    let aezeed = convert(faraday_convert::Press::Ways(faraday_ways_in::Press::Aezeed));
+    run.scroll_to(&aezeed);
+    run.touch(&aezeed);
+    run.rest();
+    keyboard(&mut run, "above judg");
+    assert!(
+        page_texts(&run).iter().any(|t| t.contains("above judg")),
+        "the card takes the words: {:?}",
+        run.texts()
+    );
+    plug_in_and_stay(&mut run);
+    assert!(
+        !run.texts().iter().any(|t| t.contains("above")),
+        "the words are emptied: {:?}",
+        run.texts()
+    );
+    let held = page_texts(&run);
+    keyboard(&mut run, "e");
+    assert_eq!(
+        page_texts(&run),
+        held,
+        "a key goes nowhere with the stick in"
+    );
+}
+
+/// Invariant: On the device with a stick in, Convert's aezeed way opens no card, so neither its words nor its passphrase takes a key, and the screen says keys load only with no stick attached.
+/// Regression: The aezeed's passphrase took typing with a stick attached, and the screen did not say that keys load only with no stick (main ffe9ed711)
+/// Owner: app
+#[test]
+fn converts_aezeed_way_says_keys_load_only_with_no_stick() {
+    let kit = Kit::with_an_empty_stick();
+    let mut run = on_converts_other_forms(&kit, true);
+    let aezeed = convert(faraday_convert::Press::Ways(faraday_ways_in::Press::Aezeed));
+    run.scroll_to(&aezeed);
+    run.touch(&aezeed);
+    run.rest();
+    let line = keys_load_line();
+    assert!(
+        run.texts().join(" ").contains(line.as_str()),
+        "the way says why: {:?}",
+        run.texts()
+    );
+    let pass = |p: &Press| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Keys(
+                KeysPress::Convert(FlowPress::Own(faraday_convert::Press::Pass(_)))
+            )))
+        )
+    };
+    assert!(
+        !run.draws_where(pass),
+        "no passphrase box with the stick in"
+    );
+    let held = page_texts(&run);
+    keyboard(&mut run, "pw");
+    assert_eq!(
+        page_texts(&run),
+        held,
+        "a key goes nowhere with the stick in"
+    );
 }

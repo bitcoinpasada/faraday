@@ -18,12 +18,13 @@ use faraday_molecules::pass::PassModel;
 use faraday_molecules::qr::QrModel;
 use faraday_molecules::row::RowModel;
 use faraday_molecules::status::ProgressLineModel;
+use faraday_molecules::tabs::{self, Tab, TabKind, TabsModel};
 use faraday_molecules::time_zone::TimeZoneModel;
 use faraday_molecules::words::WordGridModel;
 use faraday_molecules::{flow_text, row, status};
 use faraday_tokens::dims::{
-    BODY_M, BODY_S, FIELD_GAP, FIELD_PAD, GAP, GAP_SMALL, ICON_BUTTON, LIST_PAD, PROGRESS_H,
-    ROW_CHEVRON_ROOM, TOUCH, VIEWFINDER_RATIO,
+    BODY_M, BODY_S, CODEX32_TAB, FIELD_GAP, FIELD_PAD, GAP, GAP_SMALL, ICON_BUTTON, LIST_PAD,
+    PROGRESS_H, ROW_CHEVRON_ROOM, TOUCH,
 };
 use faraday_tokens::palette::Role;
 use faraday_tokens::type_roles::sheet_head;
@@ -96,6 +97,14 @@ pub enum Block<'s, A> {
         value: Shown<'s>,
         /// Whether mono.
         mono: bool,
+    },
+    /// A labelled fact whose value is said in the warning tone: a date that is due (Coins last
+    /// moved past its margin, `docs/BACKUP-FLOW.md` §18.4).
+    Warned {
+        /// The text shown.
+        label: Shown<'s>,
+        /// The fact's value.
+        value: Shown<'s>,
     },
     /// A summary row that opens what it sums up: its label above, its value in the mono face and
     /// wrapped, never cut, a chevron at its end; the whole row takes the press and is a touch
@@ -184,6 +193,35 @@ pub enum Block<'s, A> {
     Part(Organism<'s, A>),
     /// A block with an info button at its end and a rich tooltip on the button.
     Info(Box<Block<'s, A>>, InfoTip<'s, A>),
+    /// A row of secondary tabs that parts what one card shows (`docs/DESIGN.md` §4.2, Tab row):
+    /// each item's press shows it, a check before each one once shown.
+    Tabs(TabsModel<'s, A>),
+    /// Context panels: each stands in the page in the order given, except on the small panel,
+    /// where one stands at a time under a tile row that swaps it (`docs/CODEX32.md` §6.4.7).
+    Panels(PanelsModel<'s, A>),
+    /// Content that stands in a column at the right of the page where the template stands one
+    /// (the pane beside wide work, `Ui::pane_beside`), and here in the page where it does not.
+    Beside(Box<Content<'s, A>>),
+}
+
+/// Context panels: each panel's tile and content, in the tiles' order.
+pub struct PanelsModel<'s, A> {
+    /// Each panel: its tile (its name, whether it is the one shown, its press) and its content.
+    pub panels: Vec<(Tab<'s, A>, Content<'s, A>)>,
+    /// The order the panels stand in where all stand in the page, by their place in `panels`.
+    pub stacked: Vec<usize>,
+}
+
+impl<'s, A> Content<'s, A> {
+    /// The content of the first `Block::Beside` in it, looking into context panels too: what
+    /// the template stands in a column at the right where it stands one.
+    pub fn beside(&self) -> Option<&Content<'s, A>> {
+        self.0.iter().find_map(|b| match b {
+            Block::Beside(c) => Some(&**c),
+            Block::Panels(p) => p.panels.iter().find_map(|(_, c)| c.beside()),
+            _ => None,
+        })
+    }
 }
 
 impl<'s, A> Block<'s, A> {
@@ -211,6 +249,8 @@ impl<'s, A> Block<'s, A> {
 pub enum Organism<'s, A> {
     /// A worksheet of rows to fill in.
     Worksheet(WorksheetModel<'s, A>),
+    /// A codex32 translation worksheet: the strings it is made from, translated, and their sum.
+    Translation(crate::translation::TranslationModel<'s, A>),
     /// A sheet for entering dice rolls.
     DiceSheet(DiceSheetModel<'s, A>),
     /// Boxes of string characters.
@@ -225,7 +265,8 @@ pub enum Organism<'s, A> {
     WaysIn(WaysInModel<'s, A>),
     /// A grid of QR codes.
     QrGrid(QrGridModel<'s, A>),
-    /// The camera's picture, the full width and [`VIEWFINDER_RATIO`] of it tall.
+    /// The camera's picture, the full width and `VIEWFINDER_RATIO` of it tall, or enlarged to the
+    /// room under a full-screen dialog's title.
     Viewfinder(ViewfinderModel<'s, A>),
     /// A held device's target, at its place in the room its count assumed (F202).
     Target(TargetModel<'s, A>),
@@ -283,6 +324,17 @@ fn empty_state<A: Pressed>(
     line + GAP + draw_items(&m.ways, &[], false, ui, (x, y + line + GAP, w))
 }
 
+/// A list's empty state standing alone in a pane: centred vertically in the band `(x, y, w, h)`,
+/// in its column `x`, `w` (DESIGN §4.14).
+pub fn draw_empty_centred<A: Pressed>(
+    m: &EmptyModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w, h): (f32, f32, f32, f32),
+) {
+    let need = ui.measured(|ui| empty_state(m, ui, (0.0, 0.0, w)));
+    empty_state(m, ui, (x, y + ((h - need) / 2.0).max(0.0), w));
+}
+
 /// Draws one block from (x, y), `w` wide. Returns the height it took.
 fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) -> f32 {
     let (x, y, w) = at;
@@ -298,6 +350,9 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
         }),
         Block::Para(m) => flow_text::draw(m, ui, at),
         Block::Fact { label, value, mono } => fact(ui, at, (label, value, *mono)),
+        Block::Warned { label, value } => {
+            faraday_molecules::masked::fact_warned(ui, at, (label, value))
+        }
         Block::Summary {
             label,
             value,
@@ -369,7 +424,49 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
         Block::Address(m, offered) => faraday_molecules::address::draw(m, ui, at, offered),
         Block::Part(o) => part(o, ui, at),
         Block::Info(inner, tip) => info(inner, tip, ui, at),
+        Block::Tabs(m) => tabs::draw(m, ui, (x, y, w, CODEX32_TAB)),
+        Block::Panels(m) => panels(m, ui, at),
+        // Where the template stands a column at the right, it draws this there.
+        Block::Beside(_) if ui.pane_beside().is_some() => 0.0,
+        Block::Beside(c) => draw(c, ui, at),
     }
+}
+
+/// Context panels: on the small panel the tile row and the panel shown under it; elsewhere every
+/// panel in its order. Returns the height.
+fn panels<A: Pressed>(m: &PanelsModel<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) -> f32 {
+    let (x, y, w) = at;
+    if ui.small_panel() {
+        let row = TabsModel {
+            kind: TabKind::Secondary,
+            items: m
+                .panels
+                .iter()
+                .map(|(t, _)| Tab {
+                    label: t.label.clone(),
+                    on: t.on,
+                    done: t.done,
+                    offered: t.offered.clone(),
+                })
+                .collect(),
+        };
+        let mut cy = y + tabs::draw(&row, ui, (x, y, w, CODEX32_TAB)) + GAP;
+        if let Some((_, c)) = m.panels.iter().find(|(t, _)| t.on) {
+            cy += draw(c, ui, (x, cy, w));
+        }
+        return cy - y;
+    }
+    let mut cy = y;
+    for (n, &i) in m.stacked.iter().enumerate() {
+        let Some((_, c)) = m.panels.get(i) else {
+            continue;
+        };
+        if n > 0 {
+            cy += GAP;
+        }
+        cy += draw(c, ui, (x, cy, w));
+    }
+    cy - y
 }
 
 /// A block with its info button: the block `w` less the button's room wide, the button at the
@@ -392,6 +489,7 @@ fn info<A: Pressed>(
 fn part<A: Pressed>(o: &Organism<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) -> f32 {
     match o {
         Organism::Worksheet(m) => crate::worksheet::draw(m, ui, at),
+        Organism::Translation(m) => crate::translation::draw(m, ui, at),
         Organism::Chart(m) => crate::chart::draw(m, ui, at),
         Organism::WalletCard(m) => crate::chart::draw_card(m, ui, at),
         Organism::DiceSheet(m) => crate::dice_sheet::draw(m, ui, at),
@@ -400,8 +498,7 @@ fn part<A: Pressed>(o: &Organism<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)
         Organism::WaysIn(m) => crate::ways_in::draw(m, ui, at),
         Organism::QrGrid(m) => crate::qr_grid::draw(m, ui, at),
         Organism::Viewfinder(m) => {
-            let (x, y, w) = at;
-            let h = w * VIEWFINDER_RATIO;
+            let (x, y, w, h) = crate::viewfinder::boxed(m, ui, at);
             crate::viewfinder::draw(m, ui, (x, y, w, h));
             h
         }

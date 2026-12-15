@@ -111,8 +111,8 @@ Either card also takes a finished transaction (§11.1).
 - **Files**: every PSBT and every finished transaction in Files, From
   the stick and For the stick alike (a PSBT this device signed and wrote
   out is a fair Sent). A row per file: its name, and on its line "{n}
-  signatures · {txid short form}" (DESIGN §4.5), or "Finished · {txid
-  short form}" (§11.3). What the line reads comes from the file's
+  signatures · {txid, whole}" (DESIGN §4.5), or "Finished · {txid,
+  whole}" (§11.3). What the line reads comes from the file's
   `PsbtSeen`, kept on the Inbox item since it came in: a lookup.
 - **Stick**: under **Scan**, **Bring in from {stick}** while a stick is
   attached and no key is open; it goes to Files and returns to the flow
@@ -779,9 +779,9 @@ every finding, verdict and refusal of §5 and §6 stands as it is.
 ### 11.3 The lists
 
 Each card lists every PSBT and every finished transaction in Files, From
-the stick then For the stick. A PSBT's row reads "{n} signatures · {txid
-short form}" (from its `PsbtSeen`), a finished transaction's "Finished ·
-{txid short form}" (its id kept on the state). Empty: "No PSBT or
+the stick then For the stick. A PSBT's row reads "{n} signatures · {txid,
+whole}" (from its `PsbtSeen`), a finished transaction's "Finished ·
+{txid, whole}" (its id kept on the state). Empty: "No PSBT or
 transaction in Files" and **Scan**. The card chosen second lists first
 the files that spend an input of the other card's file, those of its own
 unsigned transaction first, then "Other transactions" and the rest; the

@@ -106,6 +106,9 @@ pub enum Out {
     Code(faraday_kernel::CodeOf, faraday_text::Text),
     /// Make a new wallet, begun from this one.
     NewFrom(WalletId),
+    /// Set the time, shown again on this page once it is left: the card's I moved every coin
+    /// keeps a date only from a checked clock.
+    SetTime,
 }
 
 /// What a press on this feature's page sends.
@@ -168,6 +171,12 @@ pub enum Press {
     ChartSave,
     /// The chart's sheet closes, keeping nothing, as Escape does.
     ChartCancel,
+    /// The card's I moved every coin: today's date kept as the wallet's coins last moved, in the
+    /// open vaults that keep its plan (`docs/BACKUP-FLOW.md` §18.4).
+    Moved(WalletId),
+    /// The card's Set the time, offered in I moved every coin's place while the clock is not
+    /// checked.
+    SetTime,
     /// A field of a wallet's chart opens: a holder's name, a vault's name or a passphrase to be
     /// compared with a key's.
     Chart {

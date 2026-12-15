@@ -392,7 +392,7 @@ class Sources(Base):
         """Invariant: A type that implements `StepFlow` implements neither `Present` nor `Page`.
         Regression: A flow writes its own `Present`, so its model is filled twice.
         Owner: tool"""
-        flow = "struct S;\nimpl StepFlow for S {}\n"
+        flow = "struct S;\nimpl StepFlow for S {\n    const NAVIGATION: N = Navigation::Runner(S::go);\n    fn allow() {}\n}\n"
         self.refused("V12", [app("f", "feature", files={"src/lib.rs": flow + "impl<'a> Present for S {}\n"})])
         self.refused("V12", [app("f", "feature", files={"src/lib.rs": flow + "impl faraday_present::Page for S {}\n"})])
         self.clean([app("f", "feature", files={"src/lib.rs": flow + "impl ShowFlow for S {}\n"})])
@@ -420,6 +420,37 @@ class Sources(Base):
         self.refused("A11", [app("f", "feature", files={"src/lib.rs": alias})])
         an_enum = "pub enum Step { A }\nimpl AtLock for Step {}\n"
         self.clean([app("f", "feature", files={"src/lib.rs": an_enum})])
+
+    def test_a_lock_that_holds_nothing_is_declared(self):
+        """Invariant: A hand `AtLock` that holds nothing, on a struct or an enum, a crate's own macro that writes one, and a `Holds` literal that sets nothing are refused; the kernel's declarations pass.
+        Regression: An enum's hand impl said `Holds::NONE` and an empty `hide`, out of sight of the struct rule, so nothing counted it.
+        Owner: tool"""
+        empty = "pub enum Sheet { Shut }\nimpl AtLock for Sheet {\n    fn holds(&self) -> Holds { Holds::NONE }\n    fn hide(&mut self) {}\n    fn stick_arrived(&mut self) {}\n    fn at_lock(&mut self) { *self = Sheet::Shut; }\n}\n"
+        self.refused("A11", [app("f", "feature", files={"src/lib.rs": empty})])
+        by_macro = "macro_rules! lock { ($t:ty) => { impl AtLock for $t {} }; }\n"
+        self.refused("A11", [app("f", "feature", files={"src/lib.rs": by_macro})])
+        literal = "fn h() -> Holds { Holds { kept: false, typed: false, ..Holds::NONE } }\n"
+        self.refused("A11", [app("f", "feature", files={"src/lib.rs": literal})])
+        holds = "pub enum Sheet { Open(u8), Shut }\nimpl AtLock for Sheet {\n    fn holds(&self) -> Holds { Holds { typed: matches!(self, Sheet::Open(_)), ..Holds::NONE } }\n    fn hide(&mut self) {}\n    fn at_lock(&mut self) { *self = Sheet::Shut; }\n}\n"
+        declared = "pub enum Sheet { Shut }\nfaraday_kernel::reset_at_lock!(Sheet => Sheet::Shut);\n"
+        self.clean([app("f", "feature", files={"src/lib.rs": holds}), app("g", "feature", files={"src/lib.rs": declared})])
+
+
+class Pub(Base):
+    def kernel(self, listed, uses):
+        src = uses + "macro_rules! public_domain { ($($t:ty),*) => {}; }\npublic_domain!(" + listed + ");\n"
+        return app("faraday-kernel", "kernel", deps=["faraday-d"], files={"src/message.rs": src, "src/lib.rs": "mod message;\n"})
+
+    def test_the_public_list_refuses_a_secret(self):
+        """Invariant: A type in the kernel's `public_domain!` list that holds a secret type (directly or through a type of its crate), derives or implements a wipe, or cannot be found is refused; a type of plain data passes.
+        Regression: The domain's public list grew by a type that carried a seed, so the seed was logged with every message carrying it.
+        Owner: tool"""
+        domain = "pub struct Name { text: String }\npub enum Kind { Secret, Sealed }\npub struct Held { seed: Secret<[u8; 64]> }\npub struct Outer { inner: Inner }\nstruct Inner(SecretText);\n#[derive(Clone, Zeroize, ZeroizeOnDrop)]\npub struct Wiped(u8);\npub struct Own(u8);\nimpl Wipe for Own {}\n"
+        d = dom("faraday-d", files={"src/lib.rs": domain})
+        uses = "use faraday_d::{Held, Kind, Name, Outer, Own, Wiped};\nuse faraday_d::Missing;\n"
+        for bad in ("Held", "Outer", "Wiped", "Own", "Missing", "SecretText"):
+            self.refused("PUB", [d, self.kernel(bad, uses)])
+        self.clean([d, self.kernel("Name, Kind", uses)])
 
 
 class K8(Base):
@@ -551,6 +582,41 @@ class V30(Base):
         self.assertTrue(self.v30(src, {"root": 0})[0])
 
 
+class Nav(Base):
+    KERNEL = app("faraday-kernel", "kernel")
+    OWN = "pub struct F;\nimpl StepFlow for F { type Step = S; }\n"
+    RUNNER = "pub struct G;\nimpl StepFlow for G { const NAVIGATION: Navigation<G> = Navigation::Runner(G::go); }\n"
+
+    def nav(self, files, ceiling=None):
+        crates = [self.KERNEL, app("f", "feature", deps=["faraday-kernel"], files=files)]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.NAV_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "NAV"], ll.run.notes
+
+    def test_flow_on_own_navigation_ratchet(self):
+        """Invariant: A step flow that does not name `Navigation::Runner` counts against its crate's ceiling: above it fails, at it passes, below it passes and says to lower it; a flow on the runner counts nothing.
+        Regression: A new flow wrote its own Back and Open while the ceiling stood, or a flow moved to the runner and the ceiling stayed high.
+        Owner: tool"""
+        src = {"src/update.rs": self.OWN + self.RUNNER}
+        self.assertTrue(self.nav(src, {"crates": {}})[0])
+        self.assertEqual(self.nav(src, {"crates": {"f": 1}})[0], [])
+        items, notes = self.nav(src, {"crates": {"f": 2}})
+        self.assertEqual(items, [])
+        self.assertTrue(any("lower it" in n for n in notes))
+
+    def test_only_the_flow_body_is_read(self):
+        """Invariant: `Navigation::Runner` named by another impl does not make a flow that leaves `NAVIGATION` out count as on the runner.
+        Regression: The runner's name anywhere in the file hid a flow on Own.
+        Owner: tool"""
+        src = {"src/update.rs": self.RUNNER + self.OWN}
+        self.assertEqual(self.nav(src, {"crates": {"f": 1}})[0], [])
+        self.assertTrue(self.nav(src, {"crates": {"f": 0}})[0])
+
+
 class Anchors(Base):
     KERNEL = app("faraday-kernel", "kernel")
     OK = (
@@ -647,6 +713,43 @@ class Camera(Base):
         self.assertEqual(self.found("STICK", alone, role="feature")[0], [])
 
 
+class Wipe(Base):
+    def wipe(self, files, ceiling=None):
+        ws = Workspace([dom("faraday-x", files=files)])
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.WIPE_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "WIPE"], ll.run.notes
+
+    def test_hand_wipe_ratchet(self):
+        """Invariant: A hand-written `impl Drop` that zeroizes counts against its crate's ceiling: above it fails, at it passes, below it passes and says to lower it.
+        Regression: A new secret type wrote its own wipe by hand, which can forget a field or the `Drop`, while its crate's count stood still.
+        Owner: tool"""
+        src = {"src/lib.rs": "pub struct K([u8; 32]);\nimpl<T: Zeroize> Drop for K {\n    fn drop(&mut self) { self.0.zeroize(); }\n}\n"}
+        items, _ = self.wipe(src, {"faraday-x": 0})
+        self.assertTrue(items)
+        self.assertIn("src/lib.rs:2", items[0][1])
+        self.assertTrue(self.wipe(src)[0])
+        self.assertEqual(self.wipe(src, {"faraday-x": 1})[0], [])
+        items, notes = self.wipe(src, {"faraday-x": 2})
+        self.assertEqual(items, [])
+        self.assertTrue(any("lower it" in n for n in notes))
+
+    def test_only_a_drop_that_zeroizes_counts(self):
+        """Invariant: A `Drop` that does not zeroize, a `Zeroize` impl without a `Drop`, the derive and a test module's `Drop` are not hand wipes.
+        Regression: The count took every `Drop` (a file closed, a lock released) or the derive's users, so it could not fall to what is left to move.
+        Owner: tool"""
+        src = {"src/lib.rs": (
+            "pub struct F(u8);\nimpl Drop for F { fn drop(&mut self) { close(self.0); } }\n"
+            "pub struct Z(u8);\nimpl Zeroize for Z { fn zeroize(&mut self) { self.0.zeroize(); } }\n"
+            "#[derive(Wipe)]\npub struct W([u8; 32]);\n"
+            "#[cfg(test)]\nmod tests {\n    struct T(u8);\n    impl Drop for T { fn drop(&mut self) { self.0.zeroize(); } }\n}\n"
+        )}
+        self.assertEqual(self.wipe(src, {"faraday-x": 0}), ([], []))
+
+
 class Gate(Base):
     KERNEL = app("faraday-kernel", "kernel")
 
@@ -675,6 +778,92 @@ class Gate(Base):
         self.assertEqual(items, [])
         self.assertTrue(any("GATE f" in n and "lower it" in n for n in notes))
         tested = {"src/update.rs": "#[cfg(test)]\nmod tests {\n    fn f(v: V) -> bool { v.facts.stick_in() }\n}\n"}
+        self.assertEqual(self.found(tested)[0], [])
+
+
+class Waits(Base):
+    KERNEL = app("faraday-kernel", "kernel")
+
+    def found(self, files, ceiling=None, name="f", role="feature"):
+        crates = [self.KERNEL, app(name, role, deps=["faraday-kernel"], files=files)]
+        ws = Workspace(crates)
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.WAIT_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "WAIT"], ll.run.notes
+
+    def test_a_ticket_kept_by_hand_counts_against_the_crates_ceiling(self):
+        """Invariant: A `wrapping_add(1)` counter, a `ticket` or `*_ticket` number field of type `u32`, `u64` or an `Option` of one, and an `Option<AskId>` field each count against the crate's ceiling: with none they are refused, at it they pass, below it they pass and say to lower it; a parameter, a `let`, the kernel's `Ticket`, a field of another name and code in a test module do not count.
+        Regression: A feature kept its own ticket beside the kernel's `Waiting`, forgot it at a reset, and a late answer landed on the wrong screen; no ratchet counted such a ticket.
+        Owner: tool"""
+        hits = {
+            "a counter": "fn f(s: &mut S) { s.round = s.round.wrapping_add(1); }\n",
+            "a ticket field": "pub struct S { ticket: u32, }\n",
+            "a named ticket field": "pub struct S { pub(crate) write_ticket: u64, }\n",
+            "an optional ticket": "pub struct S { ticket: Option<u32>, }\n",
+            "a variant's ticket": "enum M { Read { ticket: u32, done: bool } }\n",
+            "an ask": "pub struct S { stream: Option<AskId>, }\n",
+        }
+        for what, src in hits.items():
+            files = {"src/state.rs": src}
+            self.assertEqual(len(self.found(files)[0]), 1, what)
+            self.assertEqual(self.found(files, {"crates": {"f": 1}})[0], [], what)
+            items, notes = self.found(files, {"crates": {"f": 2}})
+            self.assertEqual(items, [], what)
+            self.assertTrue(any("WAIT f" in n and "lower it" in n for n in notes), what)
+        misses = {
+            "a parameter": "fn f(ticket: u32) -> u32 { ticket }\n",
+            "a let": "fn f() { let ticket: u32 = 0; let _ = ticket; }\n",
+            "the kernel's ticket": "pub struct S { ticket: Ticket, wait: Waiting, }\n",
+            "another name": "pub struct S { count: u32, stream: AskId, }\n",
+            "another step": "fn f(n: u32) -> u32 { n.wrapping_add(2) }\n",
+            "a test": "#[cfg(test)]\nmod tests {\n    fn f(s: &mut S) { s.n = s.n.wrapping_add(1); }\n    struct T { ticket: u32, }\n}\n",
+        }
+        for what, src in misses.items():
+            self.assertEqual(self.found({"src/state.rs": src})[0], [], what)
+
+    def test_the_kernels_own_waiting_is_not_counted(self):
+        """Invariant: The kernel's `handle.rs`, where `Waiting` and `WaitingSet` count, is not a hand ticket; another kernel file that counts is.
+        Regression: The ratchet counted the kernel's own `begin`, so the type that replaces hand tickets held a ceiling of its own.
+        Owner: tool"""
+        count = "fn f(s: &mut S) { s.n = s.n.wrapping_add(1); }\n"
+        kernel = app("faraday-kernel", "kernel", files={"src/handle.rs": count})
+        ws = Workspace([kernel])
+        self.addCleanup(ws.close)
+        _, items = ll.run(ws.meta, ws.root)
+        self.assertEqual([i for i in items if i[0] == "WAIT"], [])
+        kernel = app("faraday-kernel", "kernel", files={"src/flow.rs": count})
+        ws = Workspace([kernel])
+        self.addCleanup(ws.close)
+        _, items = ll.run(ws.meta, ws.root)
+        self.assertEqual(len([i for i in items if i[0] == "WAIT"]), 1)
+
+
+class Allow(Base):
+    def found(self, files, ceiling=None):
+        ws = Workspace([app("f", "feature", files=files)])
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.ALLOW_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "ALLOW"], ll.run.notes
+
+    def test_a_feature_says_which_presses_practice_and_busy_refuse(self):
+        """Invariant: An `impl Feature` or `impl StepFlow` without its own `fn allow` counts against the crate's ceiling: with none it is refused, at it passes, below it passes and says to lower it; one with `fn allow` and one in a test module do not count.
+        Regression: A new press that makes a secret in Practice was left to the feature's own `refuses`, which forgot it, and nothing counted the features that had not said.
+        Owner: tool"""
+        bare = {"src/update.rs": "struct F;\nimpl Feature for F {\n    fn update() {}\n}\nstruct G;\nimpl faraday_kernel::StepFlow for G {}\n"}
+        self.assertEqual(len(self.found(bare)[0]), 2)
+        self.assertEqual(self.found(bare, {"crates": {"f": 2}})[0], [])
+        items, notes = self.found(bare, {"crates": {"f": 3}})
+        self.assertEqual(items, [])
+        self.assertTrue(any("ALLOW f" in n and "lower it" in n for n in notes))
+        marked = {"src/update.rs": "struct F;\nimpl Feature for F {\n    fn allow(m: &Msg) -> Allow { match m { Msg::A => Allow::ALWAYS } }\n}\n"}
+        self.assertEqual(self.found(marked)[0], [])
+        tested = {"src/update.rs": "#[cfg(test)]\nmod tests {\n    struct F;\n    impl Feature for F {}\n}\n"}
         self.assertEqual(self.found(tested)[0], [])
 
 
@@ -887,6 +1076,44 @@ class K9(Base):
         self.assertTrue(any("lower it" in i[2] for i in items))
 
 
+class D5(Base):
+    PATH = 'pub fn p(a: u32) -> String { format!("m/84\'/0\'/{a}\'") }\n'
+    FP = 'pub fn f(fp: u32) -> String { format!("[{fp:08x}]") }\n'
+    WORDING = 'pub const EXPLORE: &str = "m/{}";\n'
+    PLAIN = 'pub const BIP85: &str = "m/83696968\'";\npub fn h(b: u8) -> String { format!("{b:02x}") }\n'
+
+    def d5(self, files, ceiling=None, name="f", layer="domain"):
+        ws = Workspace([Crate(name, layer, files=files)])
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.D5_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "D5"]
+
+    def test_a_path_or_fingerprint_written_by_hand_is_refused(self):
+        """Invariant: A crate that writes a derivation path as `m/{…}` or a value as `{:08x}` in its library code, in a format call or a wording template, is refused over its ceiling; a fixed path, other hex and test code are not counted.
+        Regression: A new `format!("m/…")` or `{fp:08x}` lands beside `faraday_bip::origin` and writes a path or fingerprint another way than the screens do.
+        Owner: tool"""
+        for src in (self.PATH, self.FP, self.WORDING):
+            self.assertTrue(self.d5({"src/lib.rs": src}), src)
+        self.assertEqual(self.d5({"src/lib.rs": self.PLAIN}), [])
+        in_test = "#[cfg(test)]\nmod tests {\n    fn t() -> String { format!(\"m/{}\", 1) }\n}\n"
+        self.assertEqual(self.d5({"src/lib.rs": in_test}), [])
+        self.assertEqual(self.d5({"src/lib.rs": self.PATH}, layer="tool"), [])
+
+    def test_ratchet_is_per_crate(self):
+        """Invariant: A crate's count of hand-written paths and fingerprints above its ceiling fails, one at it passes, and one below it fails until the ceiling is lowered.
+        Regression: A crate moves its paths onto the owner and another adds one while the total stands, or a moved site leaves the ceiling high.
+        Owner: tool"""
+        src = {"src/lib.rs": self.PATH + self.FP}
+        self.assertEqual(len(self.d5(src, {"f": 1})), 2)
+        self.assertEqual(self.d5(src, {"f": 2}), [])
+        self.assertTrue(self.d5(src, {"g": 2}))
+        items = self.d5(src, {"f": 3})
+        self.assertTrue(any("lower it" in i[2] for i in items))
+
+
 class ModuleRule(Base):
     KERNEL = app("faraday-kernel", "kernel")
 
@@ -1044,7 +1271,7 @@ class Domain(Base):
         """Invariant: A call to the domain's one table, an arm of a feature's own enum, an arm that decides and says nothing, and a module that forms no text are not counted.
         Regression: A rule that counted every mention of a domain variant would refuse the owners that decide on a put's answer.
         Owner: tool"""
-        table = "fn w(s: &Strings, why: PutRefusal) -> Text { faraday_present::put_refusal_words(why, None, s) }\n"
+        table = "fn w(s: &Strings, why: PutRefusal) -> Text { faraday_present::vault_put::put_words(s, why, None) }\n"
         self.assertEqual(self.found({"src/present.rs": table})[0], [])
         own = "enum PutRefusal { NoRoom }\nfn w(s: &Strings, why: PutRefusal) -> Text {\n    match why { PutRefusal::NoRoom => Text::of(s.x) }\n}\n"
         self.assertEqual(self.found({"src/present.rs": own})[0], [])
@@ -1063,6 +1290,21 @@ class Domain(Base):
             "        (_, PutRefusal::Holds) => Text::of(s.holds),\n        _ => Text::of(s.other),\n    }\n}\n"
         )
         self.assertEqual(len(self.found({"src/present.rs": src})[0]), 1)
+
+    def test_a_time_stamps_error_and_a_files_kind_are_domain_errors(self):
+        """Invariant: An arm of a feature that words a variant of the time-stamp crate's `Error` or of a stick's `faraday_files::Kind` is counted, as the other domain errors are.
+        Regression: Time-stamp check worded the crate's refusal through its own match, and a stick's failure kind was the next place a page could word one itself.
+        Owner: tool"""
+        ots = (
+            "use faraday_ots::Error;\n"
+            "fn w(e: Error, s: &Strings) -> Text {\n    match e {\n        Error::BadMagic => Text::of(s.bad_magic),\n        _ => Text::of(s.other),\n    }\n}\n"
+        )
+        self.assertEqual(len(self.found({"src/present.rs": ots})[0]), 1)
+        kind = (
+            "use faraday_files::Kind;\n"
+            "fn w(k: Kind, s: &Strings) -> Text {\n    match k {\n        Kind::NoRoom => Text::of(s.no_room),\n        _ => Text::of(s.other),\n    }\n}\n"
+        )
+        self.assertEqual(len(self.found({"src/present.rs": kind})[0]), 1)
 
 
 if __name__ == "__main__":

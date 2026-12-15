@@ -1,5 +1,5 @@
 use faraday_kernel::session::{AddKey, Draw, Hold, KeyInput};
-use faraday_kernel::settings::MotionStyle;
+use faraday_kernel::settings::Motion;
 use faraday_kernel::{
     AtLock, Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, SampleAsk, View,
 };
@@ -220,16 +220,9 @@ impl Feature for CodexShares {
                 let fx = ask_five(state, cx);
                 return if landed { fx.shown() } else { fx };
             }
-            Notice::Facts(
-                FactsChanged::Sticks
-                | FactsChanged::Display
-                | FactsChanged::Cameras
-                | FactsChanged::Downloads
-                | FactsChanged::System,
-            )
-            | Notice::Left
-            | Notice::Shared(_)
-            | Notice::LockStopped => {}
+            // Nothing else: a page left keeps what was given until a lock, and the runtime's hide
+            // takes it off the screen (A13), as the default `notice` does.
+            _ => {}
         }
         Effects::none()
     }
@@ -247,7 +240,6 @@ impl Feature for CodexShares {
                 | Press::Suggest
                 | Press::Way(_)
                 | Press::Tab(_)
-                | Press::TabStep(_)
                 | Press::View(_)
                 | Press::Panel(_)
                 | Press::Cell(_)
@@ -342,8 +334,7 @@ fn ask_five(state: &mut State, cx: &Ctx<'_>) -> Fx {
     )
 }
 
-/// Whether Reduce motion is on: Off chosen, or in force where none was.
+/// Whether Reduce motion is on: the Motion setting is Off.
 fn reduced(cx: &Ctx<'_>) -> bool {
-    let external = cx.view.facts.display.external;
-    cx.view.settings.appearance.motion_in_force(external) == MotionStyle::Off
+    cx.view.settings.appearance.motion == Motion::Off
 }

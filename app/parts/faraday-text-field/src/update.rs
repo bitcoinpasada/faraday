@@ -216,7 +216,8 @@ fn key_in(state: &mut State, key: Key) -> Last {
         | Key::PageUp
         | Key::PageDown
         | Key::SelectAll
-        | Key::Paste => Last::Ignored,
+        | Key::Paste
+        | Key::Help => Last::Ignored,
     }
 }
 

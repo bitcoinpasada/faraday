@@ -133,3 +133,42 @@ fn a_camera_another_app_holds_says_so_in_the_square() {
     assert!(texts.join(" ").contains(EN.scan_camera_in_use), "{texts:?}");
     assert!(run.draws_where(&cancel), "Cancel is kept");
 }
+
+/// Invariant: In Faraday Demo with two cameras listed the scan sheet draws both by name; a press on the other turns the first off and asks for it, so the picture is the other camera's and the first camera's frames are not drawn; with one camera no choice is drawn.
+/// Regression: The Demo on a laptop with two cameras always read the first, and the person with the wrong one first had no way to scan.
+/// Owner: app
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the product test reads the text the page drew"
+)]
+fn the_demo_lets_the_person_choose_between_two_cameras() {
+    let camera = |i: usize| {
+        Press::App(faraday_online::Press::Device(faraday_device::Press::Scan(
+            faraday_scan::Press::Camera(i),
+        )))
+    };
+    let mut run = Run::start_cameras(1024, 600, 170, &["Front", "Back"]);
+    run.touch(&open_scan());
+    run.runtime.record_ink(true);
+    rest(&mut run);
+    let texts = faraday_app_test::ink_texts(run.runtime.seen().ink).join(" ");
+    assert!(texts.contains("Front") && texts.contains("Back"), "{texts}");
+    assert_eq!(run.fixtures.camera_reading(), Some("Front"));
+    let square = square(&run);
+    run.touch(&camera(1));
+    rest(&mut run);
+    assert_eq!(run.fixtures.camera_reading(), Some("Back"));
+    run.fixtures
+        .camera_frame_of("Front", FRAME.0, FRAME.1, &halves(DARK, DARK));
+    run.settle();
+    assert_eq!(sampled(&run, square), [GROUND; 2], "Front sends none now");
+    run.fixtures
+        .camera_frame_of("Back", FRAME.0, FRAME.1, &halves(LIGHT, LIGHT));
+    run.settle();
+    assert_eq!(sampled(&run, square)[0], [LIGHT; 3], "Back's picture");
+    let mut one = Run::start_cameras(1024, 600, 170, &["Only"]);
+    one.touch(&open_scan());
+    rest(&mut one);
+    assert!(!one.draws_where(&|p| *p == camera(0)), "no choice with one");
+}

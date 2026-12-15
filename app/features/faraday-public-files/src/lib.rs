@@ -33,7 +33,6 @@ pub use msg::{Msg, Out, Press};
 pub use pictures::{Codes, Picture, part_line};
 pub use present::Toast;
 pub use state::State;
-pub use update::Refusal;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct PublicFiles;

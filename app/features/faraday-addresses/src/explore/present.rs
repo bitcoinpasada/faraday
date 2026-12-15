@@ -118,7 +118,6 @@ impl<'s> ExploreModel<'s> {
             panes: Panes {
                 left: Left::Session(Mode::Keys),
                 tile: Tile::Card,
-                stacks: false,
                 narrow: Narrow::OneColumn,
                 tile_scroll: super::TILE_SCROLL,
             },

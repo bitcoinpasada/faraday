@@ -289,12 +289,18 @@ impl ShowFlow for Two {
             s
         }
     }
-    fn rows_under(&self, s: Step, _view: &View<'_>, _show: &Show<'_>) -> Vec<crate::flow::KeyLine> {
+    fn rows_under(
+        &self,
+        s: Step,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Vec<crate::flow::KeyLine<Self::Press>> {
         if self.on(KEYS_UNDER_B) && s == Step::B {
             vec![crate::flow::KeyLine {
                 fingerprint: Line::Fixed("0a1b2c3d"),
                 name: Line::Fixed("Spending"),
                 mark: Some(Line::Fixed("Signs here")),
+                press: None,
             }]
         } else {
             Vec::new()

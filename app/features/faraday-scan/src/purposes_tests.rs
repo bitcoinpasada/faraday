@@ -43,7 +43,7 @@ fn read(view: &TestView, ask: ScanFor, code: &[u8]) -> Vec<Out> {
 /// The text a scan sent up to its asker, if it sent any.
 fn up(outs: &[Out]) -> Option<Vec<u8>> {
     outs.iter().find_map(|o| match o {
-        Out::Read(t) => Some(t.as_str().as_bytes().to_vec()),
+        Out::Read(_, t) => Some(t.as_str().as_bytes().to_vec()),
         Out::Code(_, b) => Some(b.expose().to_vec()),
         Out::Camera(_) | Out::Way(_) | Out::TypeWords | Out::Closed | Out::Hide => None,
     })

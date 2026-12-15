@@ -1028,3 +1028,37 @@ fn two_silent_records_over_one_wallets_points_are_two_wallets_with_one_checksum(
     assert_eq!(by_descriptor.id(), honest.id());
     assert_eq!(by_key.id(), honest.id());
 }
+
+/// Invariant: A scan key's origin path with a signed step, a step with a leading zero or a doubled `m/` head is refused; one with no head or a bare `/` reads as the same wallet.
+/// Regression: The scan key's path was trimmed of any run of `m` and `/` and its steps read loosely, so `+0h`, `00h` or `mm//` made a wallet.
+/// Owner: domain
+#[test]
+fn a_scan_key_origin_out_of_the_grammar_is_refused() {
+    use faraday_bip::keys::Fingerprint;
+    use faraday_bip::silent_wallet::from_scan_key;
+    let c = Compute::unchecked();
+    let r = vector_receiver(Network::Mainnet);
+    let descriptor = r
+        .descriptor(Some((Fingerprint([0xde, 0xad, 0xbe, 0xef]), 0)))
+        .unwrap();
+    let key = descriptor
+        .as_str()
+        .strip_prefix("sp(")
+        .unwrap()
+        .strip_suffix(')')
+        .unwrap()
+        .rsplit(']')
+        .next()
+        .unwrap();
+    let wallet = from_scan_key(&c, key, "deadbeef", "m/352h/0h/0h").unwrap();
+    for bad in ["m/352h/+0h/0h", "m/352h/00h/0h", "mm//352h/0h/0h"] {
+        assert!(from_scan_key(&c, key, "deadbeef", bad).is_err(), "{bad}");
+    }
+    for good in ["352h/0h/0h", "/352h/0h/0h", "m/352'/0'/0'"] {
+        assert_eq!(
+            from_scan_key(&c, key, "deadbeef", good).unwrap(),
+            wallet,
+            "{good}"
+        );
+    }
+}

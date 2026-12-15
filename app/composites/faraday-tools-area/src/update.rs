@@ -96,6 +96,7 @@ fn lightning_out(out: faraday_lightning::Out) -> Route<Msg, Out> {
         faraday_lightning::Out::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(gate))),
         faraday_lightning::Out::Secret(secret) => Route::Up(Out::Secret(secret)),
         faraday_lightning::Out::Code(of, text) => Route::Up(Out::Code(of, text)),
+        faraday_lightning::Out::Go(tool) => Route::Up(Out::Go(tool)),
     }
 }
 

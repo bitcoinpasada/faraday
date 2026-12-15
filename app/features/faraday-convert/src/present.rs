@@ -13,6 +13,7 @@ use faraday_strings::Strings;
 use faraday_text::{Text, text};
 
 use crate::set::{self, SetAct};
+use crate::state::Differs;
 use crate::target::{NotOffered, Slip, What};
 use crate::value::place_in;
 use crate::{Answer, Convert, NoAezeed, NoVaultKey, Own, Press, Refusal, Said, Step, Target};
@@ -174,19 +175,9 @@ impl Worded for Said {
 /// What a vault key not loaded says, in the words the vault's own Load uses.
 fn vault_key_words(s: &'static Strings, why: &NoVaultKey) -> Text {
     match why {
-        NoVaultKey::Stick(noun) => Text::fill(s.stick_keys_keys_load, &[noun]),
         NoVaultKey::SelfTest => Text::of(s.vault_load_after_selftest),
         NoVaultKey::Gone => Text::of(s.convert_vault_key_gone),
-        NoVaultKey::Network(offered, loaded) => Text::fill(
-            s.wallet_is_not_the_network,
-            &[
-                faraday_strings::network_name(*offered),
-                faraday_strings::network_name(*loaded),
-            ],
-        ),
-        NoVaultKey::NotAllowed(t) => Text::fill(s.wallet_is_not_a_key, &[t]),
-        NoVaultKey::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
-        NoVaultKey::Other => Text::of(s.convert_vault_key_not_loaded),
+        NoVaultKey::Keys(why) => faraday_present::refused::refusal_words(s, why),
     }
 }
 
@@ -871,7 +862,13 @@ impl Convert {
                     None => Text::of(s.convert_copy_matches),
                 }
             }
-            false => Text::of(s.convert_copy_differs),
+            false => match self.found_scan {
+                Some(Differs::Word(k)) => {
+                    Text::fill(s.copy_check_word_differs, &[&Text::num(k as u64)])
+                }
+                Some(Differs::AnotherSeed) => Text::of(s.read_another_seed),
+                None => Text::of(s.convert_copy_differs),
+            },
         };
         let text = Shown::made(line);
         Some(if self.found == Some(true) {

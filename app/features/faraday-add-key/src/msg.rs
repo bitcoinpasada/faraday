@@ -24,6 +24,16 @@ pub enum Msg {
     /// the words form takes it, which is open work).
     #[withheld]
     Scanned(SecretText),
+    /// The seed sheet's choice for words none of the session's keys is made of (Home's Scan of
+    /// a seed, a Krux code's seed): Add a key loads them as typed with this passphrase, behind
+    /// its own gates (the self-test passed, no stick in the way). Withheld: both are secrets.
+    #[withheld]
+    Typed {
+        /// The seed's words.
+        words: SecretText,
+        /// The passphrase chosen on the sheet, empty for none.
+        passphrase: SecretText,
+    },
     /// Add a key begun: the fields forgotten, the opener and where the key goes taken.
     Begin(Begin),
     /// Add a key opened for itself on the form of this code in the forms registry (New key's

@@ -12,6 +12,7 @@ mod run;
 mod side;
 mod words;
 
+use faraday_kernel::Never;
 use faraday_kernel::session::{FileKind, ReadFile};
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::{
@@ -24,8 +25,8 @@ use faraday_strings::EN;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
+use crate::Out;
 use crate::update::Said;
-use crate::{Out, Refusal};
 use run::Made;
 pub use side::Slot;
 use side::{Origin, Seen, Side};
@@ -49,6 +50,12 @@ pub enum SignerOwn {
     Open,
     /// Files' ⋮ **Check a signer** on this file: the flow opens afresh with it as Returned.
     File(FileId),
+    /// Sign a transaction's **Compare** on a fee bump result (`docs/COMPARE.md` §3.4): the flow
+    /// opens afresh with this file of Files, the original, as Sent and the PSBT under review, as
+    /// the review holds it and named as the spend names it, as Returned. Withheld: it carries
+    /// the PSBT's bytes.
+    #[withheld]
+    Pair(FileId, Bytes, Text),
     /// A file of Files, read for the lists. Withheld: it carries a file's bytes.
     #[withheld]
     Read(FileId, Result<Bytes, KeysRefusal>),
@@ -124,6 +131,8 @@ enum Then {
     Default,
     /// This file as Returned, and Sent found for it.
     Returned(FileId),
+    /// This file as Sent, Returned already put.
+    Sent(FileId),
 }
 
 /// Check a signer's flow. A lock drops all of it.
@@ -277,6 +286,11 @@ impl SignerFlow {
                     self.put_file(cx, Slot::Returned, b);
                 }
             }
+            Then::Sent(id) => {
+                if let Some(a) = self.files.iter().position(|f| f.id == id) {
+                    self.put_file(cx, Slot::Sent, a);
+                }
+            }
             Then::Returned(id) => {
                 if let Some(r) = self.files.iter().position(|f| f.id == id) {
                     self.put_file(cx, Slot::Returned, r);
@@ -389,7 +403,7 @@ impl StepFlow for SignerFlow {
     type Step = SignerStep;
     type Own = SignerOwn;
     type Out = Out;
-    type Refusal = Refusal;
+    type Refusal = Never;
     type Answer = Chosen;
     const JOBS: &'static [JobKind] = &[];
 
@@ -406,6 +420,15 @@ impl StepFlow for SignerFlow {
             (SignerStep::Result, None) => SignerStep::Sent,
             (at, _) => at,
         }
+    }
+
+    /// Each step's section of the Guide.
+    fn guide_part(&self, s: SignerStep) -> Option<&'static str> {
+        Some(match s {
+            SignerStep::Sent => "signer-check.sent",
+            SignerStep::Returned => "signer-check.returned",
+            SignerStep::Result => "signer-check.result",
+        })
     }
 
     fn answer(&self, s: SignerStep) -> Option<Chosen> {
@@ -444,14 +467,14 @@ impl StepFlow for SignerFlow {
 
     /// A card is chosen by its rows or its scan; the Result's Done ends the flow, which stays
     /// kept for the tile to reopen.
-    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+    fn onward(&self, _view: &View<'_>) -> Onward<Never> {
         match self.at() {
             SignerStep::Sent | SignerStep::Returned => Onward::Hidden,
             SignerStep::Result => Onward::Ready,
         }
     }
 
-    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<Fx, Refusal> {
+    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<Fx, Never> {
         Ok(match self.at() {
             SignerStep::Sent | SignerStep::Returned => Fx::none(),
             SignerStep::Result => Fx::none().out(Out::Leave(Ending::Finished)),
@@ -494,6 +517,12 @@ impl StepFlow for SignerFlow {
             SignerOwn::File(id) => {
                 *self = SignerFlow::new();
                 self.read_files(cx, Then::Returned(id))
+            }
+            // The PSBT under review stands on Returned as a scan's does: it is no file of Files.
+            SignerOwn::Pair(id, bytes, name) => {
+                *self = SignerFlow::new();
+                self.returned = Side::of(cx.compute, bytes.expose(), name, Origin::Scanned);
+                self.read_files(cx, Then::Sent(id))
             }
             SignerOwn::Read(id, Ok(bytes)) => self.read(cx, id, Some(bytes.expose())),
             SignerOwn::Read(id, Err(_)) => self.read(cx, id, None),
@@ -565,7 +594,7 @@ impl StepFlow for SignerFlow {
         self.scanning = None;
     }
 
-    fn refuses(&self, _m: &SignerOwn, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(&self, _m: &SignerOwn, _view: &View<'_>) -> Option<Never> {
         None
     }
 

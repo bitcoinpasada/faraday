@@ -200,7 +200,7 @@ several uses, C2 picks the role by the use, as the row says.
 | Today | Used for | Becomes |
 |---|---|---|
 | `BG` | fields, word cells and boxes inset on the page; a few whole-screen fills | surface-container-highest for a field or a box (Material's filled field); surface for a whole screen |
-| `SIDEBAR` | the expanded rail | surface-container-low, a shade apart from the page, as F39 keeps it (owner, 2026-10-24; Material's standard rail is surface) |
+| `SIDEBAR` | the expanded rail | surface, the page's own, at level 0 with no shadow and an outline-variant line at its edge (F353; F39's surface-container-low is gone) |
 | `SURFACE` | the page and a sheet (F39); a card | surface for the page; surface-container-low for a bottom sheet; surface-container-high for a dialog; a card as §7 says |
 | `LINE` | a card's and the sidebar's edge | outline-variant |
 | `INNER` | an idle badge, a step's number, a track, a hover or a press on the page | surface-container-highest (since C1's fix: on outline-variant, text failed at Medium and High contrast); a rule inside a card is drawn in `BORDER` |
@@ -276,7 +276,7 @@ the same.
 | Outlined card (Material's) | surface | on-surface | outline-variant |
 | Filled card | surface-container-highest | on-surface | |
 | Navigation rail | surface | inactive on-surface-variant; active label on-surface | active indicator secondary-container, its icon on-secondary-container |
-| Expanded rail (the sidebar) | surface-container-low | inactive on-surface-variant | active indicator secondary-container, its label on-secondary-container |
+| Expanded rail (the sidebar) | surface | inactive on-surface-variant | active indicator secondary-container, its label on-secondary-container |
 | Navigation bar | surface-container | inactive on-surface-variant; active label on-surface | active indicator secondary-container, its icon on-secondary-container; no divider |
 | Top app bar | surface; surface-container once scrolled under | title on-surface; icons on-surface-variant | no divider |
 | Assist chip | none | on-surface; icon primary | outline |

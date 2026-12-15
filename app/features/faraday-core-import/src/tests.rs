@@ -129,6 +129,21 @@ fn refused(state: &State, view: &Ctx<'_>, p: Press) -> Option<FlowRefusal<Refusa
     <CoreImport as Feature>::refuses(state, &Msg::Own(Own::Press(p)), &view.view)
 }
 
+/// A press as the person makes it, through the one gate: the line it is refused with, if it is.
+fn refused_line(state: &mut State, cx: &Ctx<'_>, p: Press) -> Option<String> {
+    let fx = seen(faraday_kernel::route::<CoreImport>(
+        state,
+        FlowMsg::Own(Own::Press(p)),
+        cx,
+    ));
+    fx.refused.first().map(|n| {
+        faraday_app_test::with_show(|show| match n.words(show) {
+            faraday_kernel::Line::Fixed(t) => t.to_string(),
+            faraday_kernel::Line::Filled(t) => t.as_str().to_string(),
+        })
+    })
+}
+
 fn chosen(cx: &Ctx<'_>) -> State {
     let mut state = started(cx);
     let _ = press(&mut state, cx, Press::File(file()));
@@ -296,7 +311,7 @@ fn a_late_answer_is_dropped() {
     assert_eq!(state.inner().at(), at);
 }
 
-/// Invariant: While a file is read, the controls the File card draws (another file, Read and the passphrase field's box) are refused as busy, and the eye still passes.
+/// Invariant: While a file is read, a press on the controls the File card draws (another file, the passphrase field's box) says to wait and changes nothing; the eye still passes.
 /// Regression: A press on the passphrase field's box during a read was accepted and moved the field's focus mid-read.
 /// Owner: app
 #[test]
@@ -309,16 +324,17 @@ fn nothing_else_is_pressed_while_a_file_is_read() {
     let controls = drawn(&state, &view);
     for label in ["box", "plain-wallet.dat"] {
         let (_, p, _) = controls.iter().find(|(l, _, _)| l == label).expect(label);
-        assert!(
-            matches!(
-                refused(&state, &cx, p.clone()),
-                Some(FlowRefusal::Own(Refusal::Busy))
-            ),
+        assert_eq!(
+            refused_line(&mut state, &cx, p.clone()).as_deref(),
+            Some(faraday_strings::EN.flow_refused_running),
             "{label}"
         );
+        assert!(state.inner().running(), "{label} left the read running");
     }
-    let (_, eye, _) = controls.iter().find(|(l, _, _)| l == "eye").expect("eye");
+    let (_, eye, on) = controls.iter().find(|(l, _, _)| l == "eye").expect("eye");
+    assert!(on, "the eye is offered");
     assert!(refused(&state, &cx, eye.clone()).is_none());
+    assert!(refused_line(&mut state, &cx, eye.clone()).is_none());
     assert!(matches!(
         <CoreImport as Feature>::refuses(&state, &FlowMsg::Forward, &cx.view),
         Some(FlowRefusal::Running)
@@ -346,14 +362,13 @@ fn nothing_else_is_pressed_while_a_wallet_is_added() {
     assert!(busy.len() >= 2, "Another and a Take row are drawn");
     for (label, p, on) in busy {
         assert!(!on, "{label} is drawn refused");
-        assert!(
-            matches!(
-                refused(&state, &cx, p.clone()),
-                Some(FlowRefusal::Own(Refusal::Busy))
-            ),
+        assert_eq!(
+            refused_line(&mut state, &cx, p.clone()).as_deref(),
+            Some(faraday_strings::EN.flow_refused_running),
             "{label}"
         );
     }
+    assert!(state.inner().running(), "the add runs on");
 }
 
 /// Invariant: Enter in the passphrase field reads the chosen file as the Read button does.

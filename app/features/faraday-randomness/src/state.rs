@@ -76,20 +76,7 @@ impl State {
     }
 }
 
-/// A lock puts the camera's stream off: the host's answer of it is not kept.
-impl AtLock for Stream {
-    // No passphrase field.
-    fn stick_arrived(&mut self) {}
-
-    fn holds(&self) -> Holds {
-        Holds::NONE
-    }
-
-    fn hide(&mut self) {}
-
-    fn at_lock(&mut self) {
-        *self = Stream::Off;
-    }
-}
+// A lock puts the camera's stream off: the host's answer of it is not kept.
+faraday_kernel::reset_at_lock!(Stream => Stream::Off);
 
 plain_at_lock!(Part);

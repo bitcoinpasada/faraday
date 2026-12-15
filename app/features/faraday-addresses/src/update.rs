@@ -1,12 +1,8 @@
+use faraday_kernel::Never;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
 
 use crate::explore;
 use crate::{Addresses, Msg, Out, Press, State};
-
-/// Why a message is refused before `update` sees it. None is: a control the page cannot use is
-/// not drawn, and a press that arrives anyway does nothing.
-#[derive(Public)]
-pub enum Refusal {}
 
 /// What a note tells the person.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -21,7 +17,7 @@ impl Feature for Addresses {
     type State = State;
     type Msg = Msg;
     type Out = Out;
-    type Refusal = Refusal;
+    type Refusal = Never;
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Fx) {
         (State::new(), Effects::none())
@@ -58,7 +54,7 @@ impl Feature for Addresses {
         }
     }
 
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Never> {
         None
     }
 }

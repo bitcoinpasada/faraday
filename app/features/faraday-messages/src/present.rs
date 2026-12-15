@@ -13,7 +13,7 @@ use faraday_strings::Strings;
 
 use crate::{
     CheckFlow, CheckPress, CheckRefusal, CheckStep, Format, Messages, Model, Outcome, Page,
-    Refusal, SignAnswer, SignFlow, SignPress, SignRefusal, SignStep, Source, State, Verdict, Why,
+    SignAnswer, SignFlow, SignPress, SignRefusal, SignStep, Source, State, Verdict, Why,
 };
 
 type SignOf = FlowPress<SignStep, SignPress>;
@@ -41,14 +41,6 @@ fn caution<'s, A>(text: Shown<'s>) -> CautionModel<'s> {
         size: CautionSize::Body,
     }
 }
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
 
 impl Worded for SignRefusal {
     fn words(&self, show: &Show<'_>) -> Line {

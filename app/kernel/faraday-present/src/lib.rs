@@ -9,6 +9,7 @@
 pub mod aids;
 pub mod confirm;
 pub mod descriptor_row;
+pub mod fee_bump;
 pub mod file_sheet;
 pub mod flow;
 pub mod help;
@@ -17,9 +18,9 @@ pub mod key_block;
 pub mod lock_read;
 pub mod making;
 pub mod nonce_card;
+pub mod ots_words;
 pub mod pick;
 pub mod psbt_words;
-pub mod put_words;
 pub mod reason_words;
 pub mod refused;
 pub mod reveal;
@@ -28,6 +29,7 @@ pub mod session_press;
 pub mod stages;
 pub mod take_away;
 pub mod vault_keys;
+pub mod vault_put;
 pub mod vault_words;
 mod words;
 
@@ -70,20 +72,24 @@ where
     flow::pick_of(inner, at, view, show)
 }
 pub use help::{
-    Ways, busy, button, compact_window, foot, line, memory_short, mib, offer, pass_field_model,
-    pass_model, pass_model_keyed, plain_hold, refused, small_panel, text_field_model, text_size,
-    ways_model, window_by,
+    Ways, busy, button, compact_window, foot, line, memory_short, mib, offer, own_offer,
+    pass_field_model, pass_model, pass_model_keyed, plain_hold, refused, small_panel,
+    text_field_model, text_size, ways_model, window_by,
 };
+pub use ots_words::ots_error_words;
 pub use pick::{PickDecl, PickTake};
 pub use psbt_words::{psbt_error_words, psbt_reason_words, psbt_unchecked_words};
-pub use put_words::put_refusal_words;
 pub use reason_words::system_reason_words;
 pub use screen::{Drawn, GuideDrawn, NoteOn, ScreenModel, draw, note_on, refused_line, way_back};
 pub use session_press::{SearchPress, SessionPress};
 pub use stages::{Page, Present};
-pub use vault_words::{unlock_why, vault_error, vault_stopped};
+pub use vault_words::{unlock_why, vault_error, vault_export_error, vault_stopped};
 pub use words::{Grid, word_grid};
 
+#[cfg(test)]
+mod gate_tests;
+#[cfg(test)]
+mod key_name_tests;
 #[cfg(test)]
 mod nonce_card_tests;
 #[cfg(test)]

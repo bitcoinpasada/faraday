@@ -42,7 +42,6 @@ pub use msg::{Msg, Out, Press};
 pub use present::page;
 pub use record::{CopyRead, Dated, KefMark, Record, Spot, place_line, worse};
 pub use state::State;
-pub use update::Refusal;
 pub use vault_state::{summary_fits, summary_has_seed, vault_state};
 
 /// Which of the ways in this page offers have their child built: a way in whose child is not
@@ -67,6 +66,11 @@ pub(crate) const SCROLL: Anchor = Anchor {
     scope: "backups_list.Scroll",
     n: 0,
 };
+/// Where the card in the menu pane scrolls where it is taller than the pair.
+pub(crate) const TILE_SCROLL: Anchor = Anchor {
+    scope: "backups_list.Scroll",
+    n: 1,
+};
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[
     Anchor {
@@ -74,4 +78,5 @@ pub const ANCHORS: &[Anchor] = &[
         n: 0,
     },
     SCROLL,
+    TILE_SCROLL,
 ];

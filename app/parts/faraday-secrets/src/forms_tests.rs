@@ -286,7 +286,7 @@ fn half_accented_french_seeds() -> Vec<String> {
 }
 
 /// Invariant: A seed in another list, written without its accents or with only some of them, beside other text in a share sheet or a signed message, makes the file a secret one; ordinary words in a comment keep the sheet public.
-/// Regression: A Spanish or French seed with its accents left off, in a share sheet's comment or below a signed message, is sent as a public file.
+/// Regression: A Spanish or French seed with its accents left off, in a share sheet's comment or below a signed message, is sent as a public file (main 5bd9bcc00, bc4b2a364, d3a1fe6e4).
 /// Owner: app
 #[test]
 fn an_accentless_or_half_accented_seed_beside_other_text_is_a_secret_file() {
@@ -330,7 +330,7 @@ fn an_accentless_or_half_accented_seed_beside_other_text_is_a_secret_file() {
 }
 
 /// Invariant: A GPG public key whose armour header or user ID holds a seed (in English, without its accents or in capitals) is not a public key file; one with neither is.
-/// Regression: A GPG key block carrying a seed in its Comment header is sent as a public key.
+/// Regression: A GPG key block carrying a seed in its Comment header is sent as a public key (main 7ed76a00b).
 /// Owner: app
 #[test]
 fn a_seed_in_a_gpg_header_or_user_id_is_not_a_public_key() {
@@ -523,5 +523,35 @@ fn send_text_refuses_what_the_scanner_calls_a_secret() {
     ] {
         assert_eq!(faraday_scan_part::secret_kind(c, text.as_bytes()), None);
         assert_eq!(check(c, text), TextCheck::Fine, "{text}");
+    }
+}
+
+/// Invariant: A signed message whose body holds seed words, an extended private key, a SLIP-39 share or an authenticator's secret, alone or beside other text, is a secret file; a body of plain words stays a signed message.
+/// Regression: The body under a signed message's address and signature was never read for a secret, so a file holding seed words went out as a public signed message (main a824ef856, b7cff95ac).
+/// Owner: app
+#[test]
+fn a_signed_message_whose_body_holds_a_secret_is_a_secret_file() {
+    const SIGNATURE: &str =
+        "H9L5yLFjti0QTHhPyFrZCT1V/MMnBtXKmoiKDZ78NDBjERki6ZTQZdSMCtkgoNmp17By9ItJr8o7ChX0XxY91nk=";
+    let c = test_compute();
+    let signed =
+        |body: &str| format!("bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu\n{SIGNATURE}\n{body}");
+    assert_eq!(
+        classify(c, "message.txt", signed("I own this address.").as_bytes()),
+        FileKind::Message
+    );
+    for body in [
+        SEED.to_string(),
+        XPRV.to_string(),
+        SLIP39.to_string(),
+        OTPAUTH.to_string(),
+        format!("My backup, do not lose:\n{SEED}"),
+        format!("I own this address.\n# {XPRV}"),
+    ] {
+        assert_ne!(
+            classify(c, "message.txt", signed(&body).as_bytes()),
+            FileKind::Message,
+            "{body}"
+        );
     }
 }

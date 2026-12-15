@@ -355,12 +355,12 @@ fn after_lock_in_the_flow_walks_on_to_the_quiz_and_not_back() {
     ));
     let _ = making(&mut kg, Making::Skip);
     let _ = making(&mut kg, Making::Skip);
-    let end = seen(StepFlow::forward(&mut kg, &v.ctx()).expect("done"));
-    assert!(matches!(
-        end.outs.as_slice(),
-        [Out::Leave(Ending::Finished)]
-    ));
+    // The quiz done opens the result card; Done on it ends the flow.
+    let on = seen(StepFlow::forward(&mut kg, &v.ctx()).expect("the result"));
+    assert!(on.outs.is_empty());
+    assert_eq!(kg.at, Step::Made);
     assert_eq!(StepFlow::back(&mut kg), Back::Stepped);
+    assert_eq!(kg.at, Step::Quiz);
 }
 
 /// The words' block as the card draws it: each row's value as drawn and the press its Show (or
@@ -981,7 +981,7 @@ fn each_step_draws_the_next_main_drew() {
     let _ = making(&mut kg, Making::Skip);
     assert_eq!(next_buttons(&kg), answer);
     let _ = making(&mut kg, Making::Skip);
-    assert_eq!(next_buttons(&kg), [("Done".to_owned(), true)]);
+    assert_eq!(next_buttons(&kg), [("Continue".to_owned(), true)]);
 }
 
 /// Invariant: On Entries the strip's info button sends the Guide out at "How dice make your words" (`keygen.dice`) for dice and coins, the same section the bar's ? opens there, and each other step names its own section.

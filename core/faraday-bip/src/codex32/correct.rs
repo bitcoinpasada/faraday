@@ -57,7 +57,7 @@
 #![cfg_attr(not(test), warn(clippy::disallowed_methods))]
 
 use faraday_crypto::work::Compute;
-use faraday_crypto::{Zeroize, ZeroizeOnDrop};
+use faraday_crypto::{Wipe, Zeroize, ZeroizeOnDrop};
 use subtle::{Choice, ConditionallySelectable, ConstantTimeEq, ConstantTimeGreater};
 
 use super::{
@@ -407,23 +407,11 @@ pub enum Refusal {
 
 /// A string as the decoder reads it: the data part's symbols with the
 /// unreadable boxes at zero, and which they are.
+#[derive(Wipe)]
 struct Damaged {
     data: [u8; MAX_DATA_LEN],
     unreadable: [bool; MAX_DATA_LEN],
     len: usize,
-}
-
-impl Zeroize for Damaged {
-    fn zeroize(&mut self) {
-        self.data.zeroize();
-        self.unreadable.zeroize();
-    }
-}
-
-impl Drop for Damaged {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
 }
 
 impl Damaged {
@@ -521,13 +509,8 @@ pub fn correct(c: &Compute, text: &str, held: Option<&Codex32>) -> Result<Propos
 }
 
 /// The changes found: for each data box, the value added to it.
+#[derive(Wipe)]
 struct Changes([u8; MAX_DATA_LEN]);
-
-impl Drop for Changes {
-    fn drop(&mut self) {
-        self.0.zeroize();
-    }
-}
 
 /// Errors and erasures within `2s + e ≤ 8`, by the BCH decoder.
 fn bch(code: &Code, d: &Damaged, fixed: usize) -> Option<Changes> {

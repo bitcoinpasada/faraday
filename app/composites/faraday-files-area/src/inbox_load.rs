@@ -18,9 +18,7 @@ use faraday_kernel::shared::session::{
     AddKey, AddRefusal, AddWallet, Arrival, Arrived, ConfirmWallet, FileKind, PutInbox, ReadFile,
     WalletSource,
 };
-use faraday_kernel::{
-    AtLock, Ctx, Effects, FileId, Holds, Public, Ticket, View, Waiting, WalletId,
-};
+use faraday_kernel::{AtLock, Ctx, Effects, FileId, Public, Ticket, View, Waiting, WalletId};
 use faraday_port::bytes::Bytes;
 use faraday_present::confirm::WalletConfirm;
 use faraday_silent::account::{Account, AccountAsk};
@@ -148,19 +146,7 @@ enum Plan {
 #[derive(Default)]
 pub(crate) struct HeldBack(Vec<WalletConfirm>);
 
-impl AtLock for HeldBack {
-    fn holds(&self) -> Holds {
-        Holds::NONE
-    }
-
-    fn hide(&mut self) {}
-
-    fn at_lock(&mut self) {
-        self.0.clear();
-    }
-
-    fn stick_arrived(&mut self) {}
-}
+faraday_kernel::reset_at_lock!(HeldBack => HeldBack(Vec::new()));
 
 /// The exports waiting for their account, each with its file. Nothing of it is secret (a silent
 /// payments wallet's scan key sees payments and spends none, as its file does); a lock drops them
@@ -168,19 +154,7 @@ impl AtLock for HeldBack {
 #[derive(Default)]
 pub(crate) struct Asking(Vec<(FileId, AccountAsk)>);
 
-impl AtLock for Asking {
-    fn holds(&self) -> Holds {
-        Holds::NONE
-    }
-
-    fn hide(&mut self) {}
-
-    fn at_lock(&mut self) {
-        self.0.clear();
-    }
-
-    fn stick_arrived(&mut self) {}
-}
+faraday_kernel::reset_at_lock!(Asking => Asking(Vec::new()));
 
 /// The session's `AddWallet` of `policy`, read from the Inbox file `name`, for the load of
 /// `ticket`.

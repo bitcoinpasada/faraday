@@ -123,6 +123,7 @@ impl ShowFlow for BackUp {
             Step::Item(_) if self.open_c32_onward() != C32Onward::Item => s.item_action_continue,
             Step::Item(_) if self.kef_onward() == Some(KefOnward::Make) => s.kef_form_make,
             Step::Item(_) if self.kef_onward() == Some(KefOnward::Check) => s.krux_check,
+            Step::Item(Item::Sticks) => s.backup_flow_lock_and_write,
             Step::Item(item) if self.copy_onward(item) => match self.open_copy() {
                 Some(of) if self.copy().check(of).is_some() => s.item_action_compare,
                 _ => s.item_action_check_my,
@@ -390,7 +391,7 @@ const KEF_TEMPLATE_SIDE: usize = 33;
 fn save_refusal_words(why: faraday_kernel::vaults::BackupRefusal, show: &Show<'_>) -> Text {
     use faraday_kernel::vaults::BackupRefusal;
     match why {
-        BackupRefusal::Put(put) => faraday_present::put_refusal_words(put, None, show.strings()),
+        BackupRefusal::Put(put) => faraday_present::vault_put::put_words(show.strings(), put, None),
         BackupRefusal::Plan(p) => Text::of(plan_refusal_words(p)),
     }
 }
@@ -674,14 +675,15 @@ impl crate::BackUp {
     /// count and copy, codex32's by length and copy, and the Krux code's at the Starter's size
     /// for 12 or 24 words at the default version. The device makes none; Done is the press.
     fn templates_blocks<'s>(&'s self, view: &View<'s>) -> Vec<Block<'s, Press2>> {
+        use faraday_plan::At;
         use faraday_plan::codex32::PaperCopy;
-        use faraday_plan::{At, What};
         let Some(m) = self.mapped() else {
             return Vec::new();
         };
         let num = |n: usize| Text::num(n as u64);
         let mut lines = Vec::new();
-        // The words: one template a place copying a seed, by word count and copy.
+        // The words: one template a place copying a seed's BIP-39 words, by word count and copy.
+        // An Electrum seed's words have no template: the Starter has no Electrum form.
         let mut words: Vec<(usize, Option<&'static str>, usize)> = Vec::new();
         for i in self.shape().here() {
             let places = m
@@ -691,7 +693,7 @@ impl crate::BackUp {
                 .filter(|s| {
                     s.holds
                         .iter()
-                        .any(|(w, _)| *w == What::words(i) || *w == What::seed_qr(i))
+                        .any(|(w, _)| w.templated_words_seed() == Some(i))
                 })
                 .count();
             if places == 0 {

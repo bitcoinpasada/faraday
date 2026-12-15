@@ -42,11 +42,8 @@ pub(crate) fn start(state: &mut State, id: ChangeId, change: WithPassphrase) -> 
     } = change;
     let keys = state.store.keys();
     let job = keys.position_of(key).and_then(|i| {
-        let named = keys.info(i).map(|k| k.label.as_str()).unwrap_or_default();
-        let label = Text::fill(
-            faraday_strings::EN.seed_read_key_passphrase,
-            &[&Text::of(named)],
-        );
+        let named = keys.info(i).map(|k| k.display_name()).unwrap_or_default();
+        let label = Text::fill(faraday_strings::EN.seed_read_key_passphrase, &[&named]);
         keys.passphrase_job(i, passphrase, label.as_str())
     });
     match job {

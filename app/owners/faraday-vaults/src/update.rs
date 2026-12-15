@@ -1,7 +1,8 @@
 use faraday_gpg::Gpg;
+use faraday_kernel::Never;
 use faraday_kernel::vaults::{self, Change};
 use faraday_kernel::{AnyChange, ChangeId, Done, Owner};
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, Route, View, route};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Route, View, route};
 use faraday_keys::vault::VaultId;
 use faraday_totp::Totp;
 use faraday_vault::records::kind;
@@ -15,15 +16,11 @@ use crate::{gpg, history, keys_read, labels, save, signed, ticks};
 
 use crate::{Msg, Out, State, Vaults};
 
-/// Why a message is refused before `update` sees it.
-#[derive(Public)]
-pub enum Refusal {}
-
 impl Feature for Vaults {
     type State = State;
     type Msg = Msg;
     type Out = Out;
-    type Refusal = Refusal;
+    type Refusal = Never;
 
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
         (State::start(carried, cx), Effects::none())
@@ -45,7 +42,7 @@ impl Feature for Vaults {
         fx
     }
 
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Never> {
         None
     }
 
@@ -152,18 +149,21 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 }
             }
             Msg::Cleared(gate) => match state.gates.answer(gate) {
-                Some((Asker::Contents, inner)) => Vaults::update(
+                Some((Asker::Totp, inner)) => Vaults::update(
                     state,
-                    Msg::Contents(faraday_vault_contents::Msg::Cleared(inner)),
+                    Msg::Totp(faraday_totp::Msg::Revealed(
+                        faraday_kernel::reveal::Answer::cleared(inner),
+                    )),
                     cx,
                 ),
-                Some((Asker::Totp, inner)) => {
-                    Vaults::update(state, Msg::Totp(faraday_totp::Msg::Cleared(inner)), cx)
-                }
-                Some((Asker::Gpg, inner)) => {
-                    Vaults::update(state, Msg::Gpg(faraday_gpg::Msg::Cleared(inner)), cx)
-                }
-                Some((Asker::ContentsPart, inner)) => Vaults::update(
+                Some((Asker::Gpg, inner)) => Vaults::update(
+                    state,
+                    Msg::Gpg(faraday_gpg::Msg::Revealed(
+                        faraday_kernel::reveal::Answer::cleared(inner),
+                    )),
+                    cx,
+                ),
+                Some((Asker::Contents | Asker::ContentsPart, inner)) => Vaults::update(
                     state,
                     Msg::Contents(faraday_vault_contents::Msg::Answered(
                         faraday_kernel::reveal::Answer::cleared(inner),
@@ -435,6 +435,8 @@ pub(crate) fn reading<'a>(
             started: v.started,
         },
         compute: cx.compute,
+        // A child's press of a hold held to its end keeps its hold (`Ctx::hold`).
+        hold: cx.hold,
     }
 }
 
@@ -755,6 +757,12 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         // A plan saved, forgotten or noted, written by the seal's own functions on the store.
         AnyChange::Vaults(Change::Plan(plan)) => {
             let result = plan_change(state, *plan.0, cx);
+            // What the plans note (a wallet's coins last moved) is read again at once, not at
+            // the next wall second.
+            if !state.seal.sealing() {
+                state.open.warm(cx.compute);
+                state.open.warm_kept(cx.compute, cx.view.session);
+            }
             Effects::none().done(id, Done::Vaults(vaults::Done::Plan(result)))
         }
         // The nonce check's signatures noted (03 §7.5), answered `()` in every case.

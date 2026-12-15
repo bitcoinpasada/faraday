@@ -26,6 +26,7 @@ fn shape(m: usize, seeds: &[(bool, bool, bool)], vaults: usize, paths: Vec<u64>)
                 here,
                 shares,
                 passphrase,
+                electrum: false,
             })
             .collect(),
         splits: seeds.len() > 1,

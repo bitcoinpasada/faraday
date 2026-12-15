@@ -109,7 +109,11 @@ impl State {
             find: crate::find::Find::new(),
             find_focused: false,
             backup_flow_shown: false,
-            sticks_seen: Vec::new(),
+            // The sticks visited before a lock: one still in is not seen again.
+            sticks_seen: carried
+                .take::<crate::seen::Seen>(crate::seen::SEEN)
+                .map(crate::seen::Seen::ids)
+                .unwrap_or_default(),
             sticks_looked: false,
             list_was_up: false,
             list_left: false,
@@ -146,6 +150,9 @@ impl State {
         match page {
             crate::Page::Wallets(p) => self.wallets.guide_part(p),
             crate::Page::Keys(p) => self.keys.guide_part(p),
+            crate::Page::Signing(p) => self.signing.guide_part(p),
+            crate::Page::Checks(p) => self.checks.guide_part(p),
+            crate::Page::Tools(p) => self.tools.guide_part(p),
             _ => None,
         }
     }

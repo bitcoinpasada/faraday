@@ -22,14 +22,15 @@ pub mod string_boxes;
 pub mod table;
 pub mod target;
 pub mod tooltip;
+pub mod translation;
 pub mod viewfinder;
 pub mod ways_in;
 pub mod word_list;
 pub mod worksheet;
 
 pub use faraday_atoms::{
-    Close, Drawn, Icon, Laid, Offered, Placement, PlainRef, Pressed, Shown, Style, Ui, btc,
-    fp_text, grouped, short, thousands,
+    Close, Drawn, Icon, Laid, Offered, PlainRef, Pressed, Shown, Style, Ui, btc, fp_text, grouped,
+    short, thousands,
 };
 
 pub use crate::table::{TableColumn, TableModel, TableRow};
@@ -54,6 +55,7 @@ pub use faraday_molecules::pass::{PassModel, PassView};
 pub use faraday_molecules::qr::QrModel;
 pub use faraday_molecules::row::RowModel;
 pub use faraday_molecules::status::{BusyModel, ProgressLineModel};
+pub use faraday_molecules::tabs::{Tab, TabKind, TabsModel};
 pub use faraday_molecules::time_zone::{TimeZoneKind, TimeZoneModel};
 pub use faraday_molecules::words::Layout;
 pub use faraday_molecules::words::Pill;
@@ -62,7 +64,7 @@ pub use faraday_molecules::words::Tone;
 pub use faraday_molecules::words::WordCell;
 pub use faraday_molecules::words::{Listed, WordGridModel};
 pub use faraday_tokens::dims::{
-    BODY_M, BODY_S, NO_PICTURE_MS, ROLLER_BOUNCE, ROLLER_DIE, ROLLER_DIE_RADIUS, ROLLER_FIVE_GAP,
-    ROLLER_PAIR_DIE, ROLLER_PIP, ROLLER_PIP_OFFSET, ROLLER_SWAY,
+    BODY_M, BODY_S, NO_PICTURE_MS, POOR_PICTURE_MS, ROLLER_BOUNCE, ROLLER_DIE, ROLLER_DIE_RADIUS,
+    ROLLER_FIVE_GAP, ROLLER_PAIR_DIE, ROLLER_PIP, ROLLER_PIP_OFFSET, ROLLER_SWAY,
 };
 pub use faraday_tokens::palette::{Paint, Role};

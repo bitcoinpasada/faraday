@@ -229,6 +229,13 @@ impl Kind {
 pub fn asked(ask: ScanFor, kind: Kind) -> bool {
     match ask {
         ScanFor::Any | ScanFor::Text => true,
+        // Home's Scan takes the kinds that have a destination on next: a seed in any of its
+        // three forms, to the seed sheet, and a wallet description, to Restore; every other kind
+        // is named on its line (`docs/SCANNING.md` §4.3).
+        ScanFor::Home => matches!(
+            kind,
+            Kind::SeedWords | Kind::SeedQr | Kind::CompactSeedQr | Kind::Wallet
+        ),
         // A scan that files nothing secret never takes one: it is carded with its ways.
         ScanFor::File | ScanFor::Address => !kind.secret(),
         ScanFor::Psbt => kind == Kind::Psbt,
@@ -262,6 +269,15 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         // A backup copy's check compares whatever it reads and never loads it: every read goes
         // to Back up's comparison, which names what is not a SeedQR (`main`'s `copy_scanned`).
         ScanFor::CheckCopy => true,
+        // Convert's Check my copy takes the form of code its result is, and names every other
+        // kind on the line, the other SeedQR form among them (`main`'s `convert_copy_scanned`).
+        ScanFor::CheckSeedQr { compact } => {
+            kind == if compact {
+                Kind::CompactSeedQr
+            } else {
+                Kind::SeedQr
+            }
+        }
         // A tool's field takes any code that is no secret, and judges it as typed text.
         ScanFor::ToolText => !kind.secret(),
         // Decode a Lightning invoice takes an invoice or an offer; the rest is carded.
@@ -283,6 +299,6 @@ pub fn loads_a_key(ask: ScanFor, kind: Kind) -> bool {
     ask == ScanFor::Paperkey
         || matches!(
             ask,
-            ScanFor::Key | ScanFor::AddKey | ScanFor::Any | ScanFor::Krux
+            ScanFor::Key | ScanFor::AddKey | ScanFor::Any | ScanFor::Home | ScanFor::Krux
         ) && kind.route() != Route::Other
 }

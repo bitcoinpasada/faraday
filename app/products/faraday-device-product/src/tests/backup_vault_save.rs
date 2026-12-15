@@ -29,7 +29,11 @@ fn own(p: BackUp) -> Press {
 /// The test vault, open on Vaults' list, its Load sheet declined; then a key typed in, a wallet
 /// made on it, and Back up's plan reached.
 fn at_the_plan_with_a_vault_open() -> Run {
-    let mut run = with_the_vault(WIDE);
+    at_the_plan_from(with_the_vault(WIDE))
+}
+
+/// [`at_the_plan_with_a_vault_open`] from `run`, started with the test vault in the session.
+pub(super) fn at_the_plan_from(mut run: Run) -> Run {
     run.touch(&Press::App(AppPress::Open(crate::Page::Vaults(
         faraday_vaults::Page::Vaults,
     ))));
@@ -155,11 +159,15 @@ fn add_a_passphrase_on_the_plan_opens_create_and_adds_it() {
             .count()
     };
     assert_eq!(boxes(&run), 2, "two pass boxes: {:?}", run.texts());
-    let before: Vec<String> = run
-        .texts()
-        .into_iter()
-        .filter(|t| t.contains("loaded here"))
-        .collect();
+    // The key in the slot is a row under Keys in Your choices, by its fingerprint.
+    let fingerprints = |run: &Run| -> Vec<String> {
+        run.texts()
+            .into_iter()
+            .filter(|t| t.len() == 8 && t.chars().all(|c| c.is_ascii_hexdigit()))
+            .collect()
+    };
+    let before = fingerprints(&run);
+    assert!(!before.is_empty(), "the slot's key: {:?}", run.texts());
     for which in [Which::First, Which::Again] {
         run.touch_where(pass_box(which));
         run.typed("correct horse");
@@ -168,11 +176,7 @@ fn add_a_passphrase_on_the_plan_opens_create_and_adds_it() {
     run.rest();
     run.watch_text();
     assert_eq!(boxes(&run), 0, "the boxes are gone: {:?}", run.texts());
-    let after: Vec<String> = run
-        .texts()
-        .into_iter()
-        .filter(|t| t.contains("loaded here"))
-        .collect();
+    let after = fingerprints(&run);
     assert_ne!(before, after, "the slot reads another key");
 }
 

@@ -85,6 +85,22 @@ impl StepFlow for Spend {
             .unwrap_or(Step::Wallet)
     }
 
+    /// Each step's section of the Guide. Txid is read in the Transaction section, which holds the
+    /// id's text.
+    fn guide_part(&self, s: Step) -> Option<&'static str> {
+        Some(match s {
+            Step::Wallet => "spend.wallet",
+            Step::Path => "spend.path",
+            Step::Check => "spend.check",
+            Step::Transaction | Step::Txid => "spend.transaction",
+            Step::Signers => "spend.signers",
+            Step::Nonces => "spend.nonces",
+            Step::Sign => "spend.sign",
+            Step::Collect => "spend.collect",
+            Step::Finish => "spend.finish",
+        })
+    }
+
     fn answer(&self, s: Step) -> Option<Answer> {
         self.open
             .as_ref()
@@ -136,6 +152,7 @@ impl StepFlow for Spend {
             Some(again) => FlowFx::<Spend>::none().out(Out::Open).and(again),
             None => FlowFx::<Spend>::none(),
         };
+        let fx = fx.and(spend.others_sync(cx));
         (spend, fx)
     }
 
@@ -211,13 +228,13 @@ impl StepFlow for Spend {
         // The nonce check is kept in step first: a spend it holds puts no file out.
         let fx = fx.and(self.nonce_sync(cx));
         // A spend finished and reviewed puts its files in the Outbox at once.
-        fx.and(self.files_out(cx))
+        let fx = fx.and(self.files_out(cx));
+        // The review's fee bump follows the spend and Files (`docs/COMPARE.md` §4.3).
+        fx.and(self.others_sync(cx))
     }
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Spend> {
         match n {
-            // Leaving the page keeps the spend, a flow in progress, with its round.
-            Notice::Left | Notice::Hide | Notice::LockStopped => {}
             // A stick pulled while Write wrote: what still waits was not written, and Write is
             // offered again once a stick is in.
             Notice::Facts(_) => {
@@ -234,13 +251,21 @@ impl StepFlow for Spend {
             )) if cx.view.session.keys().is_empty() => {
                 self.open = None;
                 self.drop_signing();
+                self.others = crate::others::Others::default();
             }
             // A wallet or key came or went: the spend is read again against the session.
             // So did the nonce history: the check is compared again.
+            // So did Files: the review's fee bump follows (`docs/COMPARE.md` §4.3).
             Notice::Shared(_) => {
                 self.refresh(cx);
-                return self.nonce_sync(cx).and(self.files_out(cx));
+                return self
+                    .nonce_sync(cx)
+                    .and(self.files_out(cx))
+                    .and(self.others_sync(cx));
             }
+            // Nothing else: leaving the page keeps the spend, a flow in progress, with its round
+            // (A13), as the default `notice` does.
+            _ => {}
         }
         FlowFx::<Spend>::none()
     }
@@ -302,8 +327,10 @@ impl StepFlow for Spend {
 
     fn cancelled(&mut self) -> Ending {
         self.open = None;
+        self.others = crate::others::Others::default();
         self.drop_signing();
         self.outs.clear();
+        self.waits.forget_all();
         Ending::Cancelled
     }
 }
@@ -382,7 +409,7 @@ impl Spend {
                         .session
                         .outbox()
                         .iter()
-                        .find(|f| f.name.as_str().eq_ignore_ascii_case(name.as_str()))
+                        .find(|f| faraday_fat::same_name(f.name.as_str(), name.as_str()))
                     {
                         Some(f) => FlowFx::<Spend>::none().out(Out::Decode(f.id)),
                         None => FlowFx::<Spend>::none(),
@@ -391,6 +418,11 @@ impl Spend {
                 }
             }
             Own::Press(Press::TxToOutbox) => self.again(cx, crate::outbox::Piece::Tx),
+            Own::Press(Press::Compare(id)) => self.compare(id),
+            Own::OtherRead(id, done) => {
+                self.other_read(cx, id, done.as_ref().ok());
+                FlowFx::<Spend>::none()
+            }
             Own::Press(Press::ToggleTable) => {
                 if let Some(o) = self.open.as_mut() {
                     o.work.table_shown = !o.work.table_shown;
@@ -665,6 +697,7 @@ impl Spend {
         self.drop_signing();
         // What waited for the replaced spend is no file of this one.
         self.outs.clear();
+        self.waits.forget_all();
         self.refresh(cx);
     }
 

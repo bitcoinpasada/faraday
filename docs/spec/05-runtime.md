@@ -168,8 +168,8 @@ pub enum Workers { Threads, Inline }   // Inline: the tour root and runtime test
 ```
 
 `Nothing` is the runtime's feature with no state, no message and no page, the `Outside` of every
-root but the Starter. Its state is the unit type `Empty`, which holds nothing and wipes nothing,
-and its refusal is `NoRefusal`, an enum with no variant, since it has no message to refuse. The assertion that no top state is `Clone` is written in each product crate
+root but the Starter. Its state is the unit type `Empty`, which holds nothing and wipes nothing
+(`plain_at_lock!`), and its refusal is `Never`, since it has no message to refuse. The assertion that no top state is `Clone` is written in each product crate
 over its own types (01 L1), since Rust checks a negative bound only on a concrete type.
 
 **The lock scope** is the part of the model a lock drops and builds again. In the device app and
@@ -368,7 +368,7 @@ Handling one event:
 | `Display`, `Sticks(SticksFact::*)`, `Host(HostFact::Downloads)`, `Camera(CameraFact::Listed)`, `System(SystemFact)` but `WriteProgress` | the field of `Facts` replaced (`Facts::system` for the Starter's system facts), then `Notice::Facts` (`Downloads`, `System` for those two) to every top state |
 | `Time` | `View::clock` set; `Notice::Facts` with `time` once each wall second, which asks for a frame only when its handler returns an effect that reaches the screen (a `Then`, an `Out`, a note, a view order, `Fx::Shown`), when the last frame read the clock, or when a job runs; a frame each tick while the last frame said `Pace::Moving` (§2.5) |
 | `Input::Touch` | the press of the last frame's hit target under it (R9), through `Root::press` |
-| `Input::Key` | the time of the key before it kept in `Clock::prev_key_ms`, whoever takes it (03's `Clock`); then the focused control along the last frame's `reach` order (04 §7.1), then `Root::input` |
+| `Input::Key` | the time of the key before it kept in `Clock::prev_key_ms`, whoever takes it (03's `Clock`); then the focused control along the last frame's `reach` order (04 §7.1), then `Root::input` (the roots take `Key::Help`, F1, there and open or put away the guide; the runtime's own key handling does not read it, so a focused field keeps its typing and still has the help key) |
 | `Input::Scroll`, `Wheel`, `ScrollEnd` | the runtime's motion: the motion store moved against the last frame's `regions` (04 §8.1); no message |
 | `Input::Hover` | the pointer state the next frame reads; no message. A frame is wanted when the pointer comes over another control of the last frame's hits or off the one drawn hovered (none while it moves within one, nor with a button down), drawn at the next tick as motion is |
 | every other `Input` (`Back`, `Forward`, `KeyUp`, `Shift`, `Focus`) | `Root::input` |
@@ -581,7 +581,10 @@ runtime serves it as any other change; there is no `Out` for it, and no top stat
 message.
 
 - **Rule R12.** A change answer whose id is not in the table is dropped and noted, as R11 drops an
-  ask's (A23). Held by the test of R11.
+  ask's (A23). A change whose owner has no state (the Starter's scope closed) is noted and
+  answered at once with the change's `fault` (03 §7.3), so the part that sent it never waits for
+  ever. Held by the test of
+  R11 and a runtime test of a change sent while the Starter's scope is closed.
 - **Rule R13.** When the runtime dispatches to an owner, the `View` it lends has the empty reader
   in that owner's own slot (the kernel's `shared::Empty`, A19), and for the
   settings owner a copy of the settings as they were before the message. An owner reads itself
@@ -864,8 +867,9 @@ belongs to a screen the lock ends. Turned down: waiting for every running job to
 ### 7.3 `Carried`
 
 ```rust
-/// The kernel's (`lock` module): what one build of the scope leaves the next, by name.
-pub struct Carried { inbox: Files, outbox: Files, entries: Vec<(CarryName, Bytes)>, only_copy: bool, idle: bool }
+/// The kernel's (`lock` module): what one build of the scope leaves the next, by name: `Public`
+/// entries alone. The files are not in it (`CarriedFiles`).
+pub struct Carried { entries: Vec<(CarryName, Bytes)>, idle: bool }
 
 /// "<feature>.<entry>", a constant of the feature's crate. Compared by `name` alone.
 #[derive(Public, Copy)]
@@ -881,27 +885,67 @@ pub trait CarryValue: Public + Sized {
 impl Carried {
     pub fn put<V: CarryValue>(&mut self, name: CarryName, value: &V);
     pub fn take<V: CarryValue>(&mut self, name: CarryName) -> Option<V>;   // once; then None
-    /// The session's crate only: a held file, its bytes moved, never copied.
-    pub fn put_file(&mut self, to: FileBox, name: Text, bytes: Bytes);
-    pub fn take_files(&mut self, from: FileBox) -> Files;
-    /// Something carried has no other copy (§7.6). The session's crate only.
-    pub fn mark_only_copy(&mut self);
     /// The runtime's: this lock is the idle timer's (`Lock::idle`); a carry that kept a press a
     /// person made to wait through the lock gives it up. Every constructor starts it false.
     pub fn mark_idle(&mut self);
     pub fn idle(&self) -> bool;
+    /// The runtime's: what the carry and its files map onto, and back.
+    pub fn into_carry(self, files: CarriedFiles) -> Carry;
+    pub fn from_carry(carry: Carry, only_copy: bool) -> (Carried, CarriedFiles);
+}
+
+/// The Inbox's and Outbox's files a lock carries. The runtime holds the one that is kept beside
+/// `Carried` and hands it to the session owner alone; a feature is never given it.
+pub struct CarriedFiles { inbox: Files, outbox: Files, only_copy: bool }
+impl CarriedFiles {
+    /// A held file, its bytes moved, never copied.
+    pub fn put_file(&mut self, to: FileBox, name: Text, bytes: Bytes);
+    pub fn take_files(&mut self, from: FileBox) -> Files;
+    /// Something carried has no other copy (§7.6).
+    pub fn mark_only_copy(&mut self);
+    pub fn only_copy(&self) -> bool;
+}
+
+/// The session owner's (`session` module): the runtime calls these on `Root::Session` alone, in
+/// place of `Feature::start` and `Feature::carry`. The defaults carry no file.
+pub trait FilesOwner: Feature {
+    fn start_with_files(carried: &mut Carried, files: CarriedFiles, cx: &Ctx<'_>) -> (Self::State, Effects<Self::Msg, Self::Out>);
+    fn carry_with_files(state: &mut Self::State, into: &mut Carried, files: &mut CarriedFiles);
 }
 ```
 
 - **Rule R21.** An entry is the encoding of a `Public` value; only the Inbox and Outbox carry
-  bytes that may be secret, and only the session's crate puts them. Held by the compiler
-  (`V: CarryValue`, so `Public`) and `clippy.toml`'s `disallowed-methods` on `put_file` and
-  `mark_only_copy`, allowed in the session's crate.
-- **Rule R21a.** A file that reads as a secret enters the Outbox only with a `Consent` made by a
-  completed hold for those very bytes (it holds their SHA-256): a put without one is refused. A
-  held secret in the Outbox crosses every lock until it is written; a secret file that reaches the
-  Outbox by another path has no consent and is dropped at the lock. A vault's key file, which Faraday draws, needs the hold too (Make a key file, and Create with a key file drawn for the vault): no completed hold, no draw and no put. A secret file Faraday names carries no fingerprint and no wallet name that Faraday adds (`seed-1.txt`, `seedqr-1.png`); this holds for the stick's Save and the Outbox's senders. A name the person gave stays: the vault's key file is `<vault file stem>.keyx`, the stem being the name they gave their vault, which they need to match a key file to its vault. The backup flow's named files are BACKUP-FLOW §6's, kept as they are. Held by the session's put
-  tests and the carry tests, and `clippy.toml`'s `disallowed-methods` on `Consent::held`, allowed in the shared owners (a part that calls it says why).
+  bytes that may be secret, and only the session owner puts them. Held by the compiler
+  (`V: CarryValue`, so `Public`) and by reach: the files are `CarriedFiles`, which the runtime
+  hands only to `Root::Session` (`FilesOwner`, a bound of `Root::Session`); every other part is
+  given `Carried`, which holds no file.
+- **Rule R21a.** A file enters the Outbox only as its put says (`Admit`): `Held`, with a `Consent`
+  for those very bytes (it holds their SHA-256), or `Public`, a `PublicFile` that says what the
+  file is (a PSBT, a transaction, a signed message, a wallet's public file, a wallet's sheet, a
+  PGP public block, Secure Boot's enrolment files, an EFI image, a sealed file, a public code's
+  picture). A public file is let in only when a parse of the whole file says it is what it says,
+  never its header alone, and it does not read as a secret: a PSBT, a transaction, a signed
+  message, a sealed file, a PGP key or signature, and a wallet's file (a wallet or a wallet's share,
+  nothing else the reader names) as the scan part's reader reads them; an EFI image signed over all
+  its bytes by a certificate it carries (`faraday_sb::pe::signer`); an enrolment file read whole as
+  a certificate, signature lists of certificates or a signed update of them
+  (`faraday_sb::efi::is_enrolment_file`); a picture whose every code, decoded, is a public one
+  (`public_code`: a wallet, an account key, an address, a payment request, a node id, a Krux
+  code). A wallet's sheet is put as its text (`PublicFile::Sheet`): the session reads the text for
+  a secret (`sheet_holds_secret`) and puts the PDF it makes from it, so a sheet's PDF holds only
+  text found clean. Anything else is refused (`Refusal::SecretNotHeld`), so a secret of a format
+  no reader names needs the hold. A `Consent` is made only from a `HoldDone`,
+  which the runtime lends (`Ctx::hold`, once) only to the dispatch of the press a hold held to its
+  end sent: not `Clone`, `Public` or `Default`, and its maker `HoldDone::mint` is in the app,
+  adapters, owners and roots' `disallowed-methods` (each `clippy.toml`, `app/owners/clippy.toml`
+  among them). A held secret in the Outbox crosses every lock until it
+  is written, marked by its digest; a carried Outbox file with no mark that reads as a secret is
+  dropped at the start. A vault's key file, which Faraday draws, needs the hold too (Make a key file, and Create with a key file drawn for the vault): no completed hold, no draw and no put. A secret file Faraday names carries no fingerprint and no wallet name that Faraday adds (`seed-1.txt`, `seedqr-1.png`); this holds for the stick's Save and the Outbox's senders. A name the person gave stays: the vault's key file is `<vault file stem>.keyx`, the stem being the name they gave their vault, which they need to match a key file to its vault. The backup flow's named files are BACKUP-FLOW §6's, kept as they are. Held by the session's put
+  tests and the carry tests (`a_secret_of_no_known_format_enters_the_outbox_only_with_its_hold`,
+  `a_public_file_is_let_in_by_what_a_parse_of_it_reads_never_by_its_header`), faraday-sb's
+  `only_the_enrolment_files_and_a_signed_image_read_as_what_they_are`, the
+  device's `outbox_crossing` journey, the types above and `clippy.toml`'s `disallowed-methods` on
+  `HoldDone::mint`.
 - **Rule R22.** A start that cannot read an entry starts as if there were none: `take` removes the entry whether or not it reads, and its `decode` gives `None` or a value that holds nothing (the backup flow's unread entry, which only says that one kept backup was dropped; an empty one is `None`). Every entry no start took is dropped, its bytes wiped, after the last start. A renamed
   or removed feature therefore loses its entry and never misreads one. Held by an update test of
   each feature that carries.
@@ -937,17 +981,18 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 
 | Entry | Put by | Holds | Taken at start by |
 |---|---|---|---|
-| Inbox files | the session | the files of kinds that cannot hold a secret; the others are dropped at the lock (inventory `features/files-inbox.md`) | the session |
-| Outbox files and their secret marks | the session | every file waiting to go to a stick, vaults sealed at this lock among them; a plain secret the person held to take away (F129) stays, its mark carried beside the Outbox as the `session.secret-out` entry, the SHA-256 of each such file and never its name, so a reused name does not keep it; it crosses every later lock until it is written to a stick (inventory `features/lock.md`) | the session |
+| Inbox files | the session | the files of kinds that cannot hold a secret; the others are dropped at the lock (inventory `features/files-inbox.md`); a sheet (`faraday-sheet 1`) and a PDF are carried whatever their text, as `main` carries them | the session |
+| Outbox files and their secret marks | the session | every file waiting to go to a stick, each let in held or as a public file said by kind (R21a), vaults sealed at this lock among them; a plain secret the person held to take away (F129) stays, its mark carried beside the Outbox as the `session.secret-out` entry, the SHA-256 of each such file and never its name, so a reused name does not keep it; it crosses every later lock until it is written to a stick (inventory `features/lock.md`) | the session |
 | held keys, `first`, `session.held-keys` | the session | the identities (a hash of public values) of the keys the session holds for their backup (keygen's `Hold`), a version line then one line of hex each, at most 1024, kept whether the key is here or not; a line that is not 64 hex digits is dropped alone, and an unknown version is read, not dropped (dropping would release the holds). Built: this part of `main`'s `backup-gate` (`features/lock.md`, "Held keys"). Not here: the backup flows' subjects (GPG, Secure Boot, wallet) and the wallet flows' held lists are the backup flow's own entry (`backup_flow.holds`, next row). Not `any_mode`: `main` kept nothing at a lock that changes the mode | the session: a key typed in again with a carried identity is held again, and a lock carries the hold again until `Release` |
 | vault summaries | the vault owner | seal counts, what was sealed or failed, a memory step not raised (`features/vault-seal.md`) | the vault owner; the lock feature's Locked sheet reads them through `vaults::Read` |
 | vault files on sticks, `vaults.on_stick` | the vault owner | the SHA-256 of each vault file the stick visit wrote to or read from a stick, with that stick's label, newest last, at most 256 (`main`'s receipt and `vault-from`) | the vault owner, which reads each open vault's standing from it (`vaults::Read::standings`) |
 | settings, `any_mode` | the settings owner | the person's choices, the clock's offset and whether it was checked (`features/settings-time.md`) | the settings owner |
 | mode, `any_mode` | the settings owner | always written: the mode asked for once the Lock sheet asked for it (`Top::ModeLock`) and was not closed without its Lock (`Top::ModeCancel`), or the mode an empty session moves to (`Top::ModeMove`, given by `Root::mode_moved`'s message); else the mode in use (`main`'s `next_mode.unwrap_or(in_use)`) | `Root::mode` (§7.5) |
-| the backup flow, `backup_flow.kept`, `first`, not `any_mode` (as on `main`) | the backup flow | every backup in progress, the one on screen and each beside it (`main`'s `flows`): the plan, the step, what each stick read and what was written, the sealed copies' SHA-256 and, for a wallet's, its part (`main`'s `WalletFlow`, line for line: checksum, id and name, held fingerprints, shape and seeds, the answers, what each vault was sealed with and held before, the pictures' read-back hashes, the set-up and again state); public values only, never a word, key, passphrase or file. A flow that does not read, or a wallet's that names no wallet once made, is dropped alone, and one notice says so ("A kept backup did not read and was dropped") however many were; an entry that cannot be read (another version, not text) starts as if there were none and says the same notice once (R22; as on `main`), while no entry at all says nothing | the backup flow: the flow shown is the one that was on screen, else the first that reads; the composite lifts the start's notice |
+| the backup flow, `backup_flow.kept`, `first`, not `any_mode` (as on `main`) | the backup flow | every backup in progress, the one on screen and each beside it (`main`'s `flows`): the plan, the step, what each stick read and what was written, the sealed copies' SHA-256 and, for a wallet's, its part (`main`'s `WalletFlow`, line for line: checksum, id and name, held fingerprints, shape and seeds, the answers, what each vault was sealed with and held before, the pictures' read-back hashes, the set-up and again state, and the checklist's marks Back up's Lock and write handed over: the presses, each seed's checks, the vaults saved); public values only, never a word, key, passphrase or file. A flow that does not read, or a wallet's that names no wallet once made, is dropped alone, and one notice says so ("A kept backup did not read and was dropped") however many were; an entry that cannot be read (another version, not text) starts as if there were none and says the same notice once (R22; as on `main`), while no entry at all says nothing | the backup flow: the flow shown is the one that was on screen, else the first that reads; the composite lifts the start's notice |
 | the backup flow's holds, `backup_flow.holds`, `first`, not `any_mode` | the backup flow | each key that waits for its backup (made, not all written): its kind, id (a GPG fingerprint, a Secure Boot owner field, a wallet checksum), name, a wallet's held fingerprints and id (`main`'s `backup-gate`); read line by line so one bad line costs only itself, and carried on at every lock until a flow of the key reads or its copies are all written. A lock that changes the mode carries neither entry, so while a key waits (a flow's, or a hold) the backup flow names it in `AtLock::lost_by_move` and a move refuses (03 §7.4) | the backup flow: kept beside the flow, so a flow entry that does not read does not release what its key waited for. Not built: nothing yet reads a hold for a key's page row or a wallet's held list (the GPG and Secure Boot makers and the wallet flow's start are not on `next`) |
 | write waiting | the stick visit | a "Lock and write": names and hashes, no bytes (`features/files-inbox.md`) | the stick visit |
 | input counts, `any_mode` | the devices feature | kept out, beside presses, wrong letters (`features/devices-inputs.md`) | the devices feature |
+| sticks visited, `device.sticks-seen`, `any_mode` | the device composite | the id of each stick listed that Files was shown for (one id to a line, at most 64), so a stick still in after a lock does not wear the Files badge's dot again; one pulled is forgotten at the next look (a process's first listing of sticks is that look; before it the carried ids stand) | the device composite |
 | what was locked, `power.locked` | the lock feature | whether the idle timer locked and the milliseconds without input it came after (asked: none); the Locked sheet and the idle power-off count on from it until input. The Locked sheet's other lines are read from the Outbox, which the session carries. Only an idle lock writes the entry for the next build to open on the Locked sheet; a lock the person asked for, a mode change's lock and an entry that cannot be read start on no sheet (`main`: `idle_kept`, `idle_locked`) | the lock feature |
 | the wallet offered, `restore.wallet`, `any_mode` | Restore, for a whole description of another network, scanned or from Files' Load the wallet (03 §7.4, A36); the other features that take in a wallet send no `Follow` (03 §7.4's Open line) | after `Followed::Moves` only: the wallet's descriptor with its checksum (public keys and their origins) and the name it carried, as lines of tab-separated fields; an entry that does not read whole is none. The step is not kept: a whole description always opens Seeds | Restore, which shows its page and reads the description again on Seeds |
 | the cosigner offered, `create.cosigner`, `any_mode` | Make a new wallet | after `Followed::Moves` only: the draft's kind, quorum, account and path, its slots (none, later or a cosigner's account key, public), the slot that asked with the key it was offered, and its step; an entry that does not read whole is none | Make a new wallet, which opens at that step and offers the key again |
@@ -976,10 +1021,10 @@ the root's mode, and the item is lost; the person offers it again. Where an only
 sealed vault in the Outbox), the scope is rebuilt in process as `Rebuilt`, in the mode moved to, and
 the feature takes its item as after a kept carry: it reads its entry, not `View::started`. Decision: the item crosses as an
 entry of its feature, not as a file of the Inbox. Reason: an item scanned from a QR code is in no
-file, and only the session's crate puts files (R21). Turned down: putting each offered item in the
+file, and only the session owner puts files (R21). Turned down: putting each offered item in the
 Inbox, which would show a scanned wallet in Files as if the person had saved it.
 
-The session sets `only_copy` in its `carry` whenever a key is held for its backup or the Outbox
+The session sets `only_copy` in its `carry_with_files` whenever a key is held for its backup or the Outbox
 holds a sealed vault, whether sealed at this lock or carried from an earlier one. Held by an
 update test of the session's `carry`, with both cases.
 

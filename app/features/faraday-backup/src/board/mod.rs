@@ -264,9 +264,15 @@ pub fn stays_after_lock(z: Zone, t: Thing) -> bool {
         && !matches!(t, Thing::Vault(_))
 }
 
-/// The forms `t` takes in a zone of kind `k`, the first the one a drop places.
-pub fn forms_in(k: Kind, t: Thing) -> Vec<What> {
+/// The forms `t` takes in a zone of kind `k`, the first the one a drop places. A seed's forms are
+/// its kind's: every place the board offers a seed a form (a drop, a move, a form's toggle, what
+/// a chip is drawn holding) reads them here. An Electrum seed's one copy is its words on paper
+/// (`ew`), never a SeedQR or a file of them, and a vault keeps it as its master seed
+/// (`docs/KEY-FORMS.md` §8.3, §8.4).
+pub fn forms_in(shape: &Shape, k: Kind, t: Thing) -> Vec<What> {
     match (k, t) {
+        (Kind::Paper, Thing::Seed(i)) if shape.is_electrum(i) => vec![What::electrum_words(i)],
+        (Kind::Files | Kind::Public, Thing::Seed(i)) if shape.is_electrum(i) => Vec::new(),
         (Kind::Paper, Thing::Seed(i)) => vec![What::words(i), What::seed_qr(i)],
         (Kind::Paper, Thing::Pass(i)) => vec![What::Passphrase(i)],
         (Kind::Paper, Thing::Whole) => vec![What::Sheet],
@@ -307,8 +313,8 @@ pub fn forms_in(k: Kind, t: Thing) -> Vec<What> {
 }
 
 /// The forms a placed chip has in its zone.
-pub fn forms_of(z: Zone, t: Thing) -> Vec<What> {
-    kind(z).map_or_else(Vec::new, |k| forms_in(k, t))
+pub fn forms_of(shape: &Shape, z: Zone, t: Thing) -> Vec<What> {
+    kind(z).map_or_else(Vec::new, |k| forms_in(shape, k, t))
 }
 
 /// The chip a copy of a form is drawn as.
@@ -349,15 +355,15 @@ pub fn things_of(w: What) -> Vec<Thing> {
 
 /// The forms of `t` that `held` (what a spot holds) keeps, as the zone's forms: a seed kept in a
 /// vault with its passphrase is the seed there, and the passphrase.
-pub fn held_forms(held: &[What], k: Kind, t: Thing) -> Vec<What> {
-    let mut out: Vec<What> = forms_in(k, t)
+pub fn held_forms(shape: &Shape, held: &[What], k: Kind, t: Thing) -> Vec<What> {
+    let mut out: Vec<What> = forms_in(shape, k, t)
         .into_iter()
         .filter(|w| held.contains(w))
         .collect();
     if k == Kind::Vault
         && let Thing::Seed(i) | Thing::Pass(i) = t
         && held.contains(&What::SeedPassphrase(i))
-        && let Some(&first) = forms_in(k, t).first()
+        && let Some(&first) = forms_in(shape, k, t).first()
     {
         out = vec![first];
     }
@@ -446,13 +452,13 @@ pub fn takes(shape: &Shape, z: Zone, t: Thing, locked: bool) -> bool {
         _ if locked => false,
         (Zone::Scanned, _) => false,
         (Zone::SoftStick, t) => t == Thing::Whole,
-        (z, t) => !forms_of(z, t).is_empty(),
+        (z, t) => !forms_of(shape, z, t).is_empty(),
     }
 }
 
 /// The map `m` with `t` from the list kept at `z`: its first form there, or a vault's stick on
 /// the place. A thing kept there already stays as it is.
-pub fn added(m: Vec<Spot>, z: Zone, t: Thing) -> Vec<Spot> {
+pub fn added(shape: &Shape, m: Vec<Spot>, z: Zone, t: Thing) -> Vec<Spot> {
     match (t, z) {
         (Thing::Vault(v), Zone::NewStick(p) | Zone::Empty(p, _)) => {
             let m = faraday_plan::with_vault(m, v);
@@ -468,7 +474,7 @@ pub fn added(m: Vec<Spot>, z: Zone, t: Thing) -> Vec<Spot> {
             None => m,
         },
         (t, z) => {
-            let (Some(at), Some(w)) = (at_of(&m, z), forms_of(z, t).first().copied()) else {
+            let (Some(at), Some(w)) = (at_of(&m, z), forms_of(shape, z, t).first().copied()) else {
                 return m;
             };
             faraday_plan::edited(&m, Edit::Add(at, w), &[])
@@ -479,7 +485,7 @@ pub fn added(m: Vec<Spot>, z: Zone, t: Thing) -> Vec<Spot> {
 /// The map `m` with the chip of `t` at `z` taken off, every form of it there. In a vault, a seed
 /// kept with its passphrase leaves the passphrase kept alone, and the passphrase taken leaves the
 /// seed.
-pub fn taken(m: Vec<Spot>, z: Zone, t: Thing) -> Vec<Spot> {
+pub fn taken(shape: &Shape, m: Vec<Spot>, z: Zone, t: Thing) -> Vec<Spot> {
     let Some(at) = at_of(&m, z) else {
         return m;
     };
@@ -497,7 +503,7 @@ pub fn taken(m: Vec<Spot>, z: Zone, t: Thing) -> Vec<Spot> {
     let Some(k) = kind(z) else {
         return m;
     };
-    held_forms(&held, k, t)
+    held_forms(shape, &held, k, t)
         .into_iter()
         .fold(m, |m, w| faraday_plan::edited(&m, Edit::Drop(at, w), &[]))
 }
@@ -505,35 +511,35 @@ pub fn taken(m: Vec<Spot>, z: Zone, t: Thing) -> Vec<Spot> {
 /// The map `m` with the chip of `t` moved from `from` to `to`: each form it had becomes the form
 /// in the same place among `to`'s (words to a words file, a SeedQR to a SeedQR picture), or
 /// `to`'s first. A vault's stick goes to the place `to` is at.
-pub fn moved(m: Vec<Spot>, from: Zone, t: Thing, to: Zone) -> Vec<Spot> {
+pub fn moved(shape: &Shape, m: Vec<Spot>, from: Zone, t: Thing, to: Zone) -> Vec<Spot> {
     if from == to {
         return m;
     }
     if to == Zone::List {
-        return taken(m, from, t);
+        return taken(shape, m, from, t);
     }
     if let Thing::Vault(v) = t {
         let Some(at) = at_of(&m, from) else {
             return m;
         };
         let m = faraday_plan::without(&m, at, What::VaultStick(v));
-        return added(m, to, t);
+        return added(shape, m, to, t);
     }
     let (Some(fk), Some(tk)) = (kind(from), kind(to)) else {
         return m;
     };
     let had: Vec<usize> = {
         let held = at_of(&m, from).map_or_else(Vec::new, |at| faraday_plan::holds_at(&m, at));
-        let mine = held_forms(&held, fk, t);
-        forms_in(fk, t)
+        let mine = held_forms(shape, &held, fk, t);
+        forms_in(shape, fk, t)
             .iter()
             .enumerate()
             .filter(|(_, w)| mine.contains(w))
             .map(|(k, _)| k)
             .collect()
     };
-    let to_forms = forms_in(tk, t);
-    let m = taken(m, from, t);
+    let to_forms = forms_in(shape, tk, t);
+    let m = taken(shape, m, from, t);
     let Some(at) = at_of(&m, to) else {
         return m;
     };
@@ -556,14 +562,14 @@ pub fn moved(m: Vec<Spot>, from: Zone, t: Thing, to: Zone) -> Vec<Spot> {
 
 /// The map `m` with form `k` of the chip of `t` at `z` turned on or off; the last form on stays
 /// on.
-pub fn form_toggled(m: Vec<Spot>, z: Zone, t: Thing, k: usize) -> Vec<Spot> {
+pub fn form_toggled(shape: &Shape, m: Vec<Spot>, z: Zone, t: Thing, k: usize) -> Vec<Spot> {
     let (Some(at), Some(kd)) = (at_of(&m, z), kind(z)) else {
         return m;
     };
-    let Some(&w) = forms_in(kd, t).get(k) else {
+    let Some(&w) = forms_in(shape, kd, t).get(k) else {
         return m;
     };
-    let held = held_forms(&faraday_plan::holds_at(&m, at), kd, t);
+    let held = held_forms(shape, &faraday_plan::holds_at(&m, at), kd, t);
     if held.contains(&w) {
         if held.len() > 1 {
             faraday_plan::without(&m, at, w)

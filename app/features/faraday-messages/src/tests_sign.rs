@@ -575,7 +575,12 @@ fn the_signed_message_goes_to_the_outbox_and_its_code_and_write_follow_it() {
         let text = faraday_psbt::message::signed_text(SPENDING_0.0, SPENDING_0.1, "Hello World");
         assert_eq!(file.name.as_str(), "message-s2e3h5.txt");
         assert_eq!(file.bytes.expose().as_slice(), text.as_str().as_bytes());
-        assert!(file.secret.is_none());
+        assert_eq!(
+            file.admit,
+            faraday_kernel::session::Admit::Public(
+                faraday_kernel::session::PublicFile::SignedMessage
+            )
+        );
         // Answered: the name the Outbox gave it is the file's.
         let done = session::Done::PutOutboxBeside(Ok(session::Placed {
             file: faraday_kernel::FileId::minted(0),
@@ -598,7 +603,7 @@ fn the_signed_message_goes_to_the_outbox_and_its_code_and_write_follow_it() {
 }
 
 /// Invariant: Where the session refuses the signed message's file (the message reads as a secret) the take-away is not declared at all: no file row, no code, no Write.
-/// Regression: A secret message is offered as a code on the public sheet or as a file to write.
+/// Regression: A secret message is offered as a code on the public sheet or as a file to write (main 2b1a9b266).
 /// Owner: app
 #[test]
 fn a_message_the_session_refuses_as_a_file_has_no_take_away_and_no_code() {

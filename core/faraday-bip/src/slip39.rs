@@ -35,7 +35,7 @@
 #![cfg_attr(not(test), warn(clippy::disallowed_methods))]
 
 use faraday_crypto::work::Compute;
-use faraday_crypto::{Secret, SeedBytes, Zeroize, ZeroizeOnDrop, hmac_sha256, pbkdf2_hmac_sha256};
+use faraday_crypto::{Secret, SeedBytes, Wipe, Zeroize, hmac_sha256, pbkdf2_hmac_sha256};
 
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
@@ -275,6 +275,7 @@ pub fn wordlist_sha256() -> &'static str {
 /// master secret, an encrypted master secret, a group secret and a share
 /// value are all one of these. Erased on drop; it has no `Debug`, no
 /// `Clone` and no text form: a copy is [`duplicate`](Self::duplicate).
+#[derive(Wipe)]
 pub struct SecretBytes {
     buf: [u8; MAX_STRENGTH_BYTES],
     len: u8,
@@ -326,21 +327,6 @@ impl AsRef<[u8]> for SecretBytes {
     }
 }
 
-impl Zeroize for SecretBytes {
-    fn zeroize(&mut self) {
-        self.buf.zeroize();
-        self.len = 0;
-    }
-}
-
-impl Drop for SecretBytes {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
-}
-
-impl ZeroizeOnDrop for SecretBytes {}
-
 // --- GF(256) ---------------------------------------------------------------
 
 // The arithmetic runs the same instructions for every byte: no table is
@@ -373,6 +359,7 @@ fn gf_inv(a: u8) -> u8 {
 
 /// Up to sixteen points of one polynomial over GF(256), one byte at a
 /// time: `x` is the share index, `y` the share value.
+#[derive(Wipe)]
 struct Points {
     x: [u8; MAX_COUNT + 2],
     y: [[u8; MAX_STRENGTH_BYTES]; MAX_COUNT + 2],
@@ -425,24 +412,6 @@ impl Points {
         }
     }
 }
-
-impl Zeroize for Points {
-    fn zeroize(&mut self) {
-        self.x.zeroize();
-        for y in &mut self.y {
-            y.zeroize();
-        }
-        self.n = 0;
-    }
-}
-
-impl Drop for Points {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
-}
-
-impl ZeroizeOnDrop for Points {}
 
 fn digest_of(random_part: &[u8], shared_secret: &[u8]) -> [u8; DIGEST_LENGTH] {
     let full = hmac_sha256(random_part, shared_secret);
@@ -531,6 +500,7 @@ fn checksum(extendable: bool, data: &[u16]) -> [u16; CHECKSUM_WORDS] {
 /// The share value is a secret. `Share` has no `Debug`, no `Clone` and no
 /// text form, and its words and value are erased when it is dropped; a copy
 /// is [`duplicate`](Self::duplicate).
+#[derive(Wipe)]
 pub struct Share {
     indices: [u16; MAX_WORDS],
     word_count: u8,
@@ -562,22 +532,6 @@ impl Default for Share {
         }
     }
 }
-
-impl Zeroize for Share {
-    fn zeroize(&mut self) {
-        self.indices.zeroize();
-        self.word_count = 0;
-        self.value.zeroize();
-    }
-}
-
-impl Drop for Share {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
-}
-
-impl ZeroizeOnDrop for Share {}
 
 impl Share {
     /// A second copy of the share, erased on drop like the first.

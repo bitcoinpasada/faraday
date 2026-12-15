@@ -4,9 +4,10 @@ use core::borrow::Borrow;
 
 use faraday_atoms::MotionStore;
 use faraday_crypto::work::Compute;
+use faraday_kernel::session::FilesOwner;
 use faraday_kernel::{
-    AtLock, Carried, Clock, Ctx, Effects, End, Facts, Feature, Holds, Line, Lock, MOVED, Mode,
-    Moved, Note, Public, Running, Show, Started, Worded, shared, vaults,
+    AtLock, Carried, CarriedFiles, Clock, Ctx, Effects, End, Facts, Feature, HoldLent, Holds, Line,
+    Lock, MOVED, Mode, Moved, Note, Public, Running, Show, Started, Worded, shared, vaults,
 };
 use faraday_port as port;
 
@@ -108,8 +109,32 @@ fn start_one<F: Feature>(
             env.started,
         ),
         compute: env.compute,
+        hold: HoldLent::none(),
     };
     F::start(carried, &cx)
+}
+
+/// The session owner's `start`, handed the files the last build carried (§7.3, R21): the only
+/// part that is.
+fn start_session<F: FilesOwner>(
+    carried: &mut Carried,
+    files: CarriedFiles,
+    lent: Lent<'_>,
+    env: StartEnv<'_>,
+) -> (F::State, Effects<F::Msg, F::Out>) {
+    let cx = Ctx {
+        view: build_view(
+            lent,
+            env.facts,
+            env.mode,
+            env.clock,
+            env.running,
+            env.started,
+        ),
+        compute: env.compute,
+        hold: HoldLent::none(),
+    };
+    F::start_with_files(carried, files, &cx)
 }
 
 /// The settings a part being started reads: the owner's, once built, else the defaults.
@@ -293,10 +318,11 @@ impl<R: Root> Runtime<R> {
         self.drop_held();
         // Step 5.
         let mut carried = Carried::empty();
+        let mut files = CarriedFiles::empty();
         if lock.idle {
             carried.mark_idle();
         }
-        self.carry_all(&mut carried);
+        self.carry_all(&mut carried, &mut files);
         if self.moving {
             carried.put(MOVED, &Moved);
         }
@@ -309,7 +335,7 @@ impl<R: Root> Runtime<R> {
         }
         // Steps 6 and 7.
         self.wipe_and_drop(false);
-        let carry = self.carry_out(carried);
+        let carry = self.carry_out(carried, files);
         if self.facts.facts.abilities.lock_ends_process {
             // Step 8.
             let id = self.ask_own(port::Ask::Keep(carry));
@@ -398,13 +424,13 @@ impl<R: Root> Runtime<R> {
     }
 
     /// Step 5: `Feature::carry` on the settings owner (always) and the scope's top states, in the
-    /// fixed order (§7.4).
-    fn carry_all(&mut self, carried: &mut Carried) {
+    /// fixed order (§7.4). The files go to the session owner alone (R21).
+    fn carry_all(&mut self, carried: &mut Carried, files: &mut CarriedFiles) {
         if let Some(state) = self.tops.settings.as_mut() {
             <R::Settings as Feature>::carry(state, carried);
         }
         if let Some(state) = self.tops.session.as_mut() {
-            <R::Session as Feature>::carry(state, carried);
+            <R::Session as FilesOwner>::carry_with_files(state, carried, files);
         }
         if let Some(state) = self.tops.vaults.as_mut() {
             <R::Vaults as Feature>::carry(state, carried);
@@ -505,9 +531,9 @@ impl<R: Root> Runtime<R> {
         carried: Option<port::storage::Carry>,
         started: Started,
     ) {
-        let mut carried = match carried {
+        let (mut carried, files) = match carried {
             Some(carry) => self.carry_in(carry),
-            None => Carried::empty(),
+            None => (Carried::empty(), CarriedFiles::empty()),
         };
         // The runtime's own entry says this build follows a move; a failed keep wins (§7.5).
         let moved = carried.take::<Moved>(MOVED).is_some();
@@ -545,8 +571,9 @@ impl<R: Root> Runtime<R> {
         let (state, effects) = {
             let readers = &self.readers;
             let settings = settings_of::<R>(&self.tops.settings, fallback);
-            start_one::<R::Session>(
+            start_session::<R::Session>(
                 &mut carried,
+                files,
                 Lent {
                     settings,
                     session: readers,
@@ -733,13 +760,17 @@ impl<R: Root> Runtime<R> {
     }
 
     /// `Carry` from `Carried` (§7.3): `only_copy` is held aside for the whole Keep.
-    pub(crate) fn carry_out(&mut self, carried: Carried) -> port::storage::Carry {
-        self.scope.only_copy = carried.only_copy();
-        carried.into_carry()
+    pub(crate) fn carry_out(
+        &mut self,
+        carried: Carried,
+        files: CarriedFiles,
+    ) -> port::storage::Carry {
+        self.scope.only_copy = files.only_copy();
+        carried.into_carry(files)
     }
 
-    /// `Carried` from `Carry`, with the `only_copy` held aside given back.
-    pub(crate) fn carry_in(&mut self, carry: port::storage::Carry) -> Carried {
+    /// `Carried` and its files from `Carry`, with the `only_copy` held aside given back.
+    pub(crate) fn carry_in(&mut self, carry: port::storage::Carry) -> (Carried, CarriedFiles) {
         Carried::from_carry(carry, std::mem::take(&mut self.scope.only_copy))
     }
 }

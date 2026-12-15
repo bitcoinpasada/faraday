@@ -18,6 +18,7 @@
 use faraday_bip::bitcoin::NetworkKind;
 use faraday_bip::bitcoin::bip32::{ChainCode, ChildNumber, Fingerprint, Xpub};
 use faraday_bip::bitcoin::secp256k1::PublicKey;
+use faraday_bip::origin::{self, KeyOrigin};
 
 use crate::cbor::Value;
 
@@ -138,8 +139,8 @@ pub fn read(ur_type: &str, cbor: &[u8]) -> Result<Option<Read>, Error> {
 /// One extended public key, as an hdkey states it.
 struct Key {
     xpub: Xpub,
-    /// `fingerprint/path` of its origin, when stated.
-    origin: Option<String>,
+    /// Its origin, when stated.
+    origin: Option<KeyOrigin>,
     /// `/0/*` and the like, when stated.
     children: Option<String>,
 }
@@ -148,7 +149,7 @@ impl Key {
     /// `[fingerprint/path]xpub`, or the bare xpub.
     fn origin_text(&self) -> String {
         match &self.origin {
-            Some(o) => format!("[{o}]{}", self.xpub),
+            Some(o) => format!("{o}{}", self.xpub),
             None => self.xpub.to_string(),
         }
     }
@@ -321,7 +322,16 @@ fn hdkey(v: &Value) -> Result<Key, Error> {
         return Err(Error::Path);
     }
     let origin = match (source, origin_path) {
-        (Some(fp), Some(p)) => Some(format!("{fp:08x}{p}")),
+        (Some(fp), Some(p)) => {
+            // `path` wrote the steps it read, each below 2^31, as `/48h/0h`.
+            let steps = p.strip_prefix('/').unwrap_or(&p);
+            let path = if steps.is_empty() {
+                origin::Path::master()
+            } else {
+                origin::Path::parse_steps(steps).map_err(|_| Error::Path)?
+            };
+            Some(KeyOrigin::new(origin::Fingerprint(fp.to_be_bytes()), path))
+        }
         _ => None,
     };
     let children = v.get(7).map(path).transpose()?;
@@ -429,7 +439,8 @@ fn account(v: &Value) -> Result<String, Error> {
         return Err(Error::NoKeyRead);
     }
     lines.sort_by_key(|l| l.0);
-    let mut out = format!("# Account keys of {fp:08x} (ur:crypto-account)\n");
+    let master = origin::Fingerprint((*fp as u32).to_be_bytes());
+    let mut out = format!("# Account keys of {master} (ur:crypto-account)\n");
     for (_, name, key) in lines {
         out.push_str(&format!("# {name}\n{key}\n"));
     }

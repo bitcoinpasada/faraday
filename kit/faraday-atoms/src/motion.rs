@@ -87,8 +87,9 @@ impl MotionStore {
         if (moved - offset).abs() < f32::EPSILON {
             return false;
         }
-        // A jump takes the content where it asks: a coast, a stretch or a glide stops.
+        // A jump takes the content where it asks: a coast, a stretch, a glide or a follow stops.
         self.glides.retain(|(k, _)| *k != id);
+        self.stop_follow(id);
         self.set(
             id,
             Motion::Region {
@@ -121,6 +122,7 @@ impl MotionStore {
         let target = (offset + left + by).clamp(0.0, max.max(0.0));
         let left = target - offset;
         self.glides.retain(|(k, _)| *k != id);
+        self.stop_follow(id);
         if left.abs() < f32::EPSILON {
             return false;
         }
@@ -198,6 +200,7 @@ impl MotionStore {
     /// wheel or a finger moves it: at once, no stretch and no coast. Keeps `now_ms` as the moment
     /// it moved, which shows the bar along its foot. Returns whether the offset changed.
     pub fn pan_across(&mut self, id: ComponentId, by: f32, max: f32, now_ms: u64) -> bool {
+        self.stop_follow(id);
         let key = across_key(id);
         let (offset, followed, _) = self.across_entry(&key);
         let moved = (offset + by).clamp(0.0, max.max(0.0));
@@ -280,6 +283,7 @@ impl MotionStore {
             return self.scroll_region(id, by, max, now_ms);
         }
         self.glides.retain(|(k, _)| *k != id);
+        self.stop_follow(id);
         let recent = !began && last > 0 && now_ms.saturating_sub(last) <= PAN_RECENT_MS;
         let dt = if recent {
             now_ms.saturating_sub(last).max(1)
@@ -477,6 +481,34 @@ impl MotionStore {
         true
     }
 
+    /// A person moved the region `id` (a drag, the wheel, a key): a follow under way stops where
+    /// it is.
+    fn stop_follow(&mut self, id: ComponentId) {
+        let key = follow_key(id);
+        self.entries.retain(|(k, _)| *k != key);
+    }
+
+    /// Puts the region `id` down at `offset` units on the view's own account (a follow): no
+    /// glide, coast or stretch, and the bar not shown.
+    pub fn place_region(&mut self, id: ComponentId, offset: f32) {
+        self.glides.retain(|(k, _)| *k != id);
+        let (_, _, _, bar) = self.region_of(&id);
+        let extent = match self.get(&id) {
+            Some(Motion::Region { extent, .. }) => *extent,
+            _ => f32::MAX,
+        };
+        self.set(
+            id,
+            Motion::Region {
+                offset: offset.clamp(0.0, extent.max(0.0)),
+                velocity: 0.0,
+                stretch: 0.0,
+                extent,
+                bar_shown_ms: bar,
+            },
+        );
+    }
+
     /// Drops a component's entry.
     pub fn remove(&mut self, id: &ComponentId) {
         self.glides.retain(|(k, _)| k != id);
@@ -583,6 +615,20 @@ pub enum Motion {
         /// The time it began to move, in milliseconds.
         began_ms: u64,
     },
+    /// A view that follows the work, under way to where it was asked to go: a part of Material's
+    /// standard curve (`crate::follow`), kept beside the region's own entry.
+    Follow {
+        /// Where the curve starts, across and down.
+        from: (f32, f32),
+        /// Where it ends.
+        to: (f32, f32),
+        /// How far along the curve the move entered it, 0 to 1.
+        t0: f32,
+        /// The speed it took over across its way, units a millisecond.
+        carry: (f32, f32),
+        /// When it began.
+        began_ms: u64,
+    },
     /// A last-frame measure of 04 §7.2's table.
     Laid {
         /// The measure taken in the last frame.
@@ -637,6 +683,20 @@ fn across_key(id: ComponentId) -> ComponentId {
 /// Marks the anchor a region's across entry is kept under; anchors are small numbers.
 const ACROSS_BIT: u32 = 1 << 31;
 
+/// The key a view's follow is kept under: its own with `FOLLOW_BIT` set.
+pub(crate) fn follow_key(id: ComponentId) -> ComponentId {
+    ComponentId(
+        id.0,
+        Anchor {
+            scope: id.1.scope,
+            n: id.1.n | FOLLOW_BIT,
+        },
+    )
+}
+
+/// Marks the anchor a view's follow is kept under; anchors are small numbers.
+const FOLLOW_BIT: u32 = 1 << 29;
+
 /// How quickly a coast slows: its speed falls by e every this many milliseconds.
 const COAST_TAU_MS: f32 = 325.0;
 /// The speed in pixels per millisecond below which a coast stops, and below which a lifted pan
@@ -653,7 +713,7 @@ const RUBBER: f32 = 0.55;
 /// The longest step an advance takes, so a frame the panel missed does not throw the content.
 pub const MAX_STEP_MS: u64 = 50;
 /// How long a step's fade through lasts (04 §8.3): Material's medium 2, the template's `STEP_MS`.
-/// The Motion speed setting does not scale it.
+/// The Motion setting does not scale it (it is On or Off).
 pub const STEP_FADE_MS: u64 = faraday_tokens::motion::MOTION_MEDIUM2;
 /// How much of it the fade out takes: the only time the kept picture of the old card is read
 /// (04 V19, F337).
@@ -693,13 +753,11 @@ pub fn turn_ease(t: f32) -> f32 {
 }
 
 /// How a change of page looks under the Motion setting (`docs/MOTION.md`, `docs/HUB-LAYOUT.md`
-/// §3).
+/// §3, F352).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PageMotion {
     /// The old page goes out to the surface and the new one comes in.
-    Smooth,
-    /// The two frames blend.
-    Crossfade,
+    On,
     /// The change is shown at once.
     Off,
 }
@@ -710,50 +768,28 @@ pub enum PageTurn {
     /// The old page goes out to the surface over the first [`FADE_OUT_SHARE`] of the eased
     /// progress, and the new one comes in over the rest.
     Through,
-    /// The two frames blend, eased.
+    /// The two frames blend, eased (a sheet's blend, which is not eased, and the theme's).
     Crossfade,
 }
 
-/// The Speed setting: how long a change of page takes.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Speed {
-    /// Material's medium 1, 250 ms.
-    Quick,
-    /// Material's medium 4, 400 ms.
-    Medium,
-    /// Material's long 4, 600 ms.
-    Relaxed,
-}
-
-impl Speed {
-    /// How long a change of page takes at this speed, milliseconds.
-    pub fn ms(self) -> u64 {
-        match self {
-            Speed::Quick => faraday_tokens::motion::MOTION_MEDIUM1,
-            Speed::Medium => faraday_tokens::motion::MOTION_MEDIUM4,
-            Speed::Relaxed => faraday_tokens::motion::MOTION_LONG4,
-        }
-    }
-}
+/// How long a change of menu page takes: Material's long 4 (F352 point 3).
+pub const PAGE_TURN_MS: u64 = faraday_tokens::motion::MOTION_LONG4;
 
 /// How much of a fade through's eased progress the old frame takes to go out: Material's 35%,
 /// about the first 48 ms of a step's 300 ms (`STEP_FADE_OUT_MS`).
 pub const FADE_OUT_SHARE: f32 = faraday_tokens::motion::FADE_THROUGH_OUT_SHARE;
 
 /// How long a sheet or dialog takes to blend in or out, milliseconds: Material's short 4, linear,
-/// whatever the Speed (`docs/MOTION.md`).
+/// whatever the Motion setting's page time (`docs/MOTION.md`).
 pub const SHEET_FADE_MS: u64 = faraday_tokens::motion::MOTION_SHORT4;
 
-/// What a change of page does under `motion` and how long it takes at `speed`; `None` for a
-/// change shown at once. The runtime keeps the frames and runs the time (04 §8.3); this is where
-/// the rule is.
-pub fn page_turn(motion: PageMotion, speed: Speed) -> Option<(PageTurn, u64)> {
-    let turn = match motion {
-        PageMotion::Smooth => PageTurn::Through,
-        PageMotion::Crossfade => PageTurn::Crossfade,
-        PageMotion::Off => return None,
-    };
-    Some((turn, speed.ms()))
+/// What a change of page does under `motion` and how long it takes; `None` for a change shown
+/// at once. The runtime keeps the frames and runs the time (04 §8.3); this is where the rule is.
+pub fn page_turn(motion: PageMotion) -> Option<(PageTurn, u64)> {
+    match motion {
+        PageMotion::On => Some((PageTurn::Through, PAGE_TURN_MS)),
+        PageMotion::Off => None,
+    }
 }
 
 /// How a kept frame shows over the frame drawn `e` (0 to 1, eased) of the way through a change
@@ -1266,24 +1302,13 @@ mod tests {
         assert_eq!(seen[5], b);
     }
 
-    /// Invariant: A change of page under Off is shown at once; Smooth goes through the surface and Crossfade blends, both for the Speed's time (Quick 250 ms, Medium 400 ms, Relaxed 600 ms).
-    /// Regression: A person who turned motion off still seeing a fade, or the Speed setting changing nothing.
+    /// Invariant: A change of page under Off is shown at once; under On it goes through the surface over 600 ms.
+    /// Regression: A person who turned motion off still seeing a fade, or the page's fade not running when it is On.
     /// Owner: kit
     #[test]
-    fn a_page_turn_follows_the_motion_and_speed_settings() {
-        assert_eq!(page_turn(PageMotion::Off, Speed::Quick), None);
-        assert_eq!(
-            page_turn(PageMotion::Smooth, Speed::Quick),
-            Some((PageTurn::Through, 250))
-        );
-        assert_eq!(
-            page_turn(PageMotion::Crossfade, Speed::Medium),
-            Some((PageTurn::Crossfade, 400))
-        );
-        assert_eq!(
-            page_turn(PageMotion::Smooth, Speed::Relaxed),
-            Some((PageTurn::Through, 600))
-        );
+    fn a_page_turn_follows_the_motion_setting() {
+        assert_eq!(page_turn(PageMotion::Off), None);
+        assert_eq!(page_turn(PageMotion::On), Some((PageTurn::Through, 600)));
     }
 
     /// Invariant: A fade through shows the old frame whole at its start and gone to the surface at 35% of the eased progress, then the new frame coming in from the surface until it is whole at the end; a cross-fade blends from the old frame to the new.

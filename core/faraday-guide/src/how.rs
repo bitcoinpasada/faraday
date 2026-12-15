@@ -776,7 +776,7 @@ pub static BLOCKS: &[Block] = &[
         code: &[c("core/faraday-bip/src/policy.rs", "WalletPolicy::parse"), c("core/faraday-bip/src/policy.rs", "WalletPolicy::to_descriptor"), c("core/faraday-bip/src/descriptor.rs", "descriptor_checksum")],
         secret: &[p("none: no secret leaves faraday-keys"), p("Only public keys and public text are read; nothing here holds a secret."), p("Nothing secret is held.")],
         limits: &[p("A threshold above the keys, a key repeated, a key with no origin outside a single-key template, and a miniscript that is not sane are refused."), p("A key expression's derivation must be /** or /<0;1>/*."), p("Multisig takes at most 15 keys.")],
-        own_calls: &[p("Only BIP 341's H, or an extended key over H, counts as an unspendable internal key. Conservative, F132."), p("One text is written, with h for hardened. Neutral, F66.")],
+        own_calls: &[p("Only BIP 341's H, or an extended key over H, counts as an unspendable internal key. Conservative, F132."), p("One text is written, with h for hardened. Neutral, F66."), p("A key origin's and a path's steps are read alike by every reader (`faraday_bip::origin`): BIP 380's hardened marks, `'` or `h` and never `H`, and Faraday's stricter digits, with no sign and no leading zero, each step below 2^31. Conservative."), w("no decision")],
         screens: &["faraday-decode", "faraday-core-import", "faraday-wallets", "faraday-files-area", "faraday-restore", "faraday-create", "faraday-calculators", "faraday-addresses", "faraday-silent", "faraday-vault-contents", "faraday-seed-checks", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-device", "faraday-krux", "faraday-messages", "faraday-public-files", "faraday-scan", "faraday-seeds", "faraday-session", "faraday-spend", "faraday-vanity", "faraday-vault-seal", "faraday-vaults", "faraday-ots-check", "faraday-transfer", "faraday-strip"],
         from_step: &[],
     },
@@ -841,7 +841,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("not stated by the library."), p("The account node's private key is lent to the signing closure and erased when it returns.")],
         limits: &[p("Encrypted records are refused by name."), p("A paths line other than /0/*,/1/* or No path restrictions is refused."), p("A record of a version other than BSMS 1.0 is refused.")],
         own_calls: &[p("Upper-case bech32 and No path restrictions are accepted. Neutral."), w("no decision"), p("A descriptor record whose paths line is neither /0/*,/1/* nor No path restrictions is refused. Conservative."), w("no decision")],
-        screens: &["faraday-create", "faraday-files-area", "faraday-restore", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-ots-check", "faraday-transfer"],
+        screens: &["faraday-create", "faraday-files-area", "faraday-restore", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-ots-check", "faraday-transfer", "faraday-seed-checks"],
         from_step: &[],
     },
     Block {
@@ -1577,7 +1577,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("Not stated by the encoder or by rqrr."), p("The module grid, the bit stream and the data and error-correction codewords wipe on drop; a decoded payload is a zeroizing buffer. The caller asks faraday-keys for any secret it encodes.")],
         limits: &[p("One segment per code; the caller picks numeric, alphanumeric or byte mode."), p("The error-correction level is never raised above the one asked for."), p("A frame whose byte count is not width times height yields nothing; a code whose error correction fails is skipped.")],
         own_calls: &[p("The error-correction level is never boosted, so a SeedQR comes out at the level its specification names. Neutral."), w("no decision")],
-        screens: &["faraday-spend", "faraday-spend-backup", "faraday-decode", "faraday-create", "faraday-silent", "faraday-vault-contents", "faraday-calculators", "faraday-convert", "faraday-krux", "faraday-public-files", "faraday-seed-checks", "faraday-seeds", "faraday-print-templates", "faraday-transfer"],
+        screens: &["faraday-spend", "faraday-spend-backup", "faraday-decode", "faraday-create", "faraday-silent", "faraday-vault-contents", "faraday-calculators", "faraday-convert", "faraday-krux", "faraday-public-files", "faraday-seed-checks", "faraday-seeds", "faraday-print-templates", "faraday-transfer", "faraday-session"],
         from_step: &[("faraday-spend", 2)],
     },
     Block {
@@ -2121,7 +2121,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("Not stated by the rsa crate."), p("The keys are returned to the caller, which keeps them in the vault's type 8 record; the seed is the caller's.")],
         limits: &[p("RSA-2048 only, certificates valid 30 years."), p("Faraday never writes an EFI variable: enrolment happens in the firmware's own setup screen."), p("The Windows policy adds Microsoft's KEK and Windows signing CAs, not the third-party CA.")],
         own_calls: &[p("none")],
-        screens: &["faraday-vault-contents", "faraday-secure-boot"],
+        screens: &["faraday-vault-contents", "faraday-secure-boot", "faraday-session"],
         from_step: &[],
     },
     Block {
@@ -2201,7 +2201,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("Not applicable: only public images, certificates and signatures are handled."), p("Nothing secret is held.")],
         limits: &[p("Refuses a file that is not the release's program, an unsigned file, and one whose certificate table is not one signature alone at its end."), p("The elevated writer reads the file again and refuses it unless it still has the SHA-256 that was chosen.")],
         own_calls: &[p("Anything but the release's own bytes with the person's signature is refused by name. Conservative, F133.")],
-        screens: &[],
+        screens: &["faraday-session"],
         from_step: &[],
     },
     Block {

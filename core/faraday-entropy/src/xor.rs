@@ -1,7 +1,7 @@
 //! Seed XOR: Coldcard's split of a seed into parts whose bitwise XOR is the seed.
 
 use crate::{Error, RawEntropy, Strength};
-use faraday_crypto::{Zeroize, ZeroizeOnDrop};
+use faraday_crypto::Wipe;
 
 /// Most parts a Seed XOR split or combine takes.
 pub const MAX_XOR_PARTS: usize = 4;
@@ -17,6 +17,7 @@ pub const MIN_XOR_PARTS: usize = 2;
 /// The accumulator is the same for both directions. Combining is
 /// pushing every part and reading the entropy; splitting is pushing the
 /// random parts and the seed, and reading the last part out.
+#[derive(Wipe)]
 pub struct SeedXor {
     acc: [u8; 32],
     len: u8,
@@ -28,22 +29,6 @@ impl Default for SeedXor {
         Self::new()
     }
 }
-
-impl Zeroize for SeedXor {
-    fn zeroize(&mut self) {
-        self.acc.zeroize();
-        self.len.zeroize();
-        self.parts.zeroize();
-    }
-}
-
-impl Drop for SeedXor {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
-}
-
-impl ZeroizeOnDrop for SeedXor {}
 
 impl SeedXor {
     /// No parts yet.

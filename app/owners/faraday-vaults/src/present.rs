@@ -1,20 +1,11 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Show, View};
 use faraday_organisms::Shown;
 use faraday_organisms::nav::BackLink;
 use faraday_port::values::Anchor;
 use faraday_present::aids::{Aids, Hands};
 use faraday_present::{Present, way_back as way_back_to};
 
-use crate::{Model, Press, Refusal, SheetModel, State, Vaults};
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        // The owner refuses nothing of its own: each refusal is its pages' (`Refusal` is empty).
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
+use crate::{Model, Press, SheetModel, State, Vaults};
 
 impl<'s> Hands<'s, Press> for Model<'s> {
     fn aids(&self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Press> {
@@ -104,6 +95,13 @@ impl Present for Vaults {
             ),
         )
     }
+}
+
+/// The flows in progress under Vaults, for the navigation's second badge: Create a vault while
+/// its form stands, wherever it was begun from.
+#[must_use]
+pub fn flows_in_progress(state: &State) -> usize {
+    usize::from(state.list.begun())
 }
 
 /// Whether the list of vault files is the page `state` shows (not Unlock, Make a new vault, the

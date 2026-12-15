@@ -211,7 +211,11 @@ fn the_seeds_code_is_sealed_in_the_key_store_and_its_files_reach_the_outbox() {
     assert!(put.file.0.as_str().ends_with(".kef"));
     assert_eq!(put.file.1.expose().as_slice(), code().as_slice());
     assert!(put.png.is_some(), "its picture goes too");
-    assert!(put.secret.is_none(), "an encrypted code is no secret file");
+    assert!(
+        put.admit
+            == faraday_kernel::session::Admit::Public(faraday_kernel::session::PublicFile::Sealed),
+        "an encrypted code is no secret file"
+    );
     assert!(
         !state.inner().kef().typed(),
         "the passphrase is wiped once sealed"

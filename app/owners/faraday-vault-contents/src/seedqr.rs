@@ -54,7 +54,10 @@ pub(crate) fn answered(state: &mut State, answer: Answer, cx: &Ctx<'_>) -> Effec
         .and_then(|m| seedqr::encode_seedqr(cx.compute, &m).ok());
     match made {
         Some(code) => state.secrets.code = Some((at, code)),
-        None => state.secrets.forget(),
+        None => {
+            state.secrets.drop_all();
+            state.secrets.seedqr.forget();
+        }
     }
     Effects::none()
 }

@@ -26,11 +26,11 @@
 //! `core/faraday-bip/tests/all/bip85.rs`.
 #![cfg_attr(not(test), warn(clippy::disallowed_methods))]
 
-use faraday_crypto::Zeroize;
 use faraday_crypto::work::Compute;
+use faraday_crypto::{Wipe, Zeroize};
 
 use crate::bip39::{Language, Mnemonic};
-use crate::keys::{ChildNumber, DerivationPath, MasterKey, SecretKey, WifAscii, XprivAscii};
+use crate::keys::{DerivationPath, MasterKey, SecretKey, WifAscii, XprivAscii};
 
 /// BIP-85's own purpose, `83696968'`.
 const PURPOSE: u32 = 83_696_968;
@@ -107,24 +107,20 @@ fn language_code(language: Language) -> u32 {
 }
 
 /// The 64 bytes BIP-85 derives at one path, zeroized on drop.
+#[derive(Wipe)]
 struct Bytes([u8; HMAC_BYTES]);
-
-impl Drop for Bytes {
-    fn drop(&mut self) {
-        self.0.zeroize();
-    }
-}
 
 /// Costs a key derivation (through `MasterKey::derive`).
 /// `HMAC-SHA512("bip-entropy-from-k", k)` over the private key at
 /// `m/83696968'` followed by `steps`, all hardened. The derived private
 /// key is zeroized before this returns.
 fn derive(c: &Compute, master: &MasterKey, steps: &[u32]) -> Bytes {
-    let hardened = |n: u32| ChildNumber::from_hardened_idx(n).expect("an index below 2^31");
     let mut children = alloc::vec::Vec::with_capacity(steps.len() + 1);
-    children.push(hardened(PURPOSE));
-    children.extend(steps.iter().copied().map(hardened));
-    let path = DerivationPath::from(children);
+    children.push(PURPOSE);
+    children.extend_from_slice(steps);
+    let path = DerivationPath::from(
+        crate::origin::Path::hardened(&children).expect("an index below 2^31"),
+    );
     let derived = master.derive(c, &path);
     let mut k = derived.secret_key().secret_bytes();
     let mut hash = faraday_crypto::hmac_sha512(b"bip-entropy-from-k", &k);
@@ -283,6 +279,7 @@ pub fn child_password_base85(
 }
 
 /// Raw entropy from application 128169', zeroized on drop.
+#[derive(Wipe)]
 pub struct HexBytes {
     buf: [u8; HMAC_BYTES],
     len: u8,
@@ -295,14 +292,8 @@ impl HexBytes {
     }
 }
 
-impl Drop for HexBytes {
-    fn drop(&mut self) {
-        self.buf.zeroize();
-        self.len = 0;
-    }
-}
-
 /// A password from application 707764' or 707785', zeroized on drop.
+#[derive(Wipe)]
 pub struct Password {
     buf: [u8; PASSWORD_MAX],
     len: u8,
@@ -312,12 +303,5 @@ impl Password {
     /// The password.
     pub fn as_str(&self) -> &str {
         core::str::from_utf8(&self.buf[..usize::from(self.len)]).expect("both alphabets are ascii")
-    }
-}
-
-impl Drop for Password {
-    fn drop(&mut self) {
-        self.buf.zeroize();
-        self.len = 0;
     }
 }

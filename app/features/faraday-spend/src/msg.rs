@@ -22,6 +22,10 @@ pub enum Own {
     /// The held file's bytes (or why there are none).
     #[withheld]
     Taken(FileId, Result<Bytes, KeyRefusal>),
+    /// A PSBT or finished transaction of Files read for the review's fee bump: what it spends
+    /// (`docs/COMPARE.md` §4.1). Withheld: it carries the file's bytes.
+    #[withheld]
+    OtherRead(FileId, Result<Bytes, KeyRefusal>),
     /// A finished transaction to take as the previous transaction of the inputs that spend it:
     /// its name and bytes (WALLETS 3.3).
     #[withheld]
@@ -64,7 +68,7 @@ pub enum Own {
     /// The Outbox took, or refused, a file: the ticket it was put under.
     Put {
         /// The ticket the file was put under.
-        ticket: u32,
+        ticket: Ticket,
         /// Whether the Outbox took the file.
         ok: bool,
     },
@@ -72,7 +76,7 @@ pub enum Own {
     #[withheld]
     Waiting {
         /// The ticket the read was asked under.
-        ticket: u32,
+        ticket: Ticket,
         /// The file's bytes, or why it could not be read.
         got: Result<Bytes, KeyRefusal>,
     },
@@ -113,6 +117,10 @@ pub enum Out {
     Write(Text),
     /// Finish's Decode it: Decode opens on this file of the Outbox, the finished transaction.
     Decode(FileId),
+    /// The review's **Compare** on a fee bump result: Check a signer opens on this file of Files,
+    /// the original, and the PSBT under review (its bytes, named as the spend names it).
+    #[withheld]
+    Compare(FileId, Bytes, Text),
 }
 
 impl core::convert::From<Ending> for Out {
@@ -166,6 +174,8 @@ pub enum Press {
     DecodeFinished,
     /// The Path step's choice of way `k`, in the wallet's order of its ways.
     Way(u8),
+    /// The review's **Compare** under the fee bump result of this other file of Files.
+    Compare(FileId),
 }
 
 impl core::convert::From<Press> for Own {

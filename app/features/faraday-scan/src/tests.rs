@@ -42,7 +42,7 @@ fn send(state: &mut State, view: &TestView, msg: Msg) -> Vec<Out> {
 
 fn read_text(outs: &[Out]) -> Option<&str> {
     outs.iter().find_map(|o| match o {
-        Out::Read(t) => Some(t.as_str()),
+        Out::Read(_, t) => Some(t.as_str()),
         Out::Camera(_) | Out::Code(..) | Out::Way(_) | Out::TypeWords | Out::Closed | Out::Hide => {
             None
         }
@@ -176,7 +176,11 @@ fn read_text_goes_up_and_the_camera_goes_off() {
     let view = TestView::device();
     let mut s = started(&view);
     let _ = send(&mut s, &view, Msg::Ask(ScanFor::Text));
-    let outs = send(&mut s, &view, Msg::Read(SecretText::of("abc")));
+    let outs = send(
+        &mut s,
+        &view,
+        Msg::Read(faraday_scan_part::Kind::Text, SecretText::of("abc")),
+    );
     assert_eq!(read_text(&outs), Some("abc"));
     assert!(outs.iter().any(|o| matches!(o, Out::Camera(false))));
 }
@@ -955,7 +959,10 @@ fn a_node_id_and_a_silent_address_are_kept_as_pictures_named_for_them() {
             panic!("a write to the Outbox");
         };
         assert_eq!(put.name.as_str(), name);
-        assert!(put.secret.is_none());
+        assert_eq!(
+            put.admit,
+            faraday_kernel::session::Admit::Public(faraday_kernel::session::PublicFile::Picture)
+        );
         assert!(put.bytes.expose().starts_with(b"\x89PNG"));
     }
 }
@@ -1012,7 +1019,10 @@ fn a_wallets_one_code_is_kept_as_a_labelled_png() {
         panic!("a write to the Outbox");
     };
     assert_eq!(put.name.as_str(), "spending-descriptor.png");
-    assert!(put.secret.is_none());
+    assert_eq!(
+        put.admit,
+        faraday_kernel::session::Admit::Public(faraday_kernel::session::PublicFile::Picture)
+    );
     assert!(put.bytes.expose().starts_with(b"\x89PNG"));
     let (msg, _) = reply(Done::Session(session::Done::PutOutbox(Ok(
         faraday_kernel::FileId::minted(0),

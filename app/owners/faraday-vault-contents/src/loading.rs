@@ -596,7 +596,7 @@ pub(crate) fn offer_seeds(state: &mut State, wallet: WalletId, cx: &Ctx<'_>) -> 
                 vault: *id,
                 record: i,
                 vault_name: name.clone(),
-                line: crate::load::key_line(fp, r.public_text(field::KEY_LABEL).unwrap_or("")),
+                line: faraday_keys::key_line(fp, r.public_text(field::KEY_LABEL).unwrap_or("")),
             });
         }
     }

@@ -1,6 +1,6 @@
 use faraday_codec::qr::QrMatrix;
 use faraday_kernel::reveal::Reveal;
-use faraday_kernel::{AtLock, Gate, Holds};
+use faraday_kernel::{AtLock, Holds};
 use faraday_keys::session::Part;
 use faraday_keys::vault::VaultId;
 use faraday_text::Text;
@@ -42,18 +42,6 @@ pub struct Place {
     pub(crate) saving: bool,
     /// What costly work found about the shown vault's records, for the frame.
     pub(crate) found: Found,
-    /// An eye pressed and waiting for the device check to clear it (`devices.rs:~598-643`).
-    pub(crate) waiting: Option<Waiting>,
-    /// The device check has cleared the notes' first lines for this page: until it has, a note's
-    /// row reads "Note" and its length (`device_holds` held the page, `devices.rs:598-643`).
-    pub(crate) notes_ok: bool,
-    /// The gate asked for the notes' first lines, waiting for the device check.
-    pub(crate) waiting_notes: Option<Gate>,
-    /// The gate asked for the form's eye over text filled from a record, waiting for the device
-    /// check.
-    pub(crate) waiting_form: Option<Gate>,
-    /// The gates asked for so far.
-    pub(crate) gates: u32,
 }
 
 impl Default for Place {
@@ -70,11 +58,6 @@ impl Default for Place {
             covered: false,
             saving: false,
             found: Found::default(),
-            waiting: None,
-            notes_ok: false,
-            waiting_notes: None,
-            waiting_form: None,
-            gates: 0,
         }
     }
 }
@@ -89,14 +72,6 @@ impl Place {
     pub(crate) fn forget_query(&mut self) {
         self.query = faraday_text_field::State::new(faraday_text_field::Rules::public());
     }
-}
-
-/// A secret asked for, held until the device check answers for its gate.
-pub(crate) struct Waiting {
-    pub(crate) gate: Gate,
-    pub(crate) vault: VaultId,
-    pub(crate) record: usize,
-    pub(crate) which: Secret,
 }
 
 /// The fingerprint and word count of each key record of one vault at one version of it.
@@ -163,6 +138,17 @@ pub struct Secrets {
     pub(crate) shown: Vec<Shown>,
     /// Show SeedQR's reveal part, keyed by the vault and the key record it is for.
     pub(crate) seedqr: Reveal<(VaultId, usize)>,
+    /// The item's eyes (04 §12.6.6), keyed by the vault, the record and which of its secrets: open
+    /// exactly while that secret is in `shown`. An eye's press asks the device check and the
+    /// secret comes only on the answer to that ask (`main`'s `device_holds`).
+    pub(crate) eyes: Reveal<(VaultId, usize, Secret)>,
+    /// The notes' first lines, one ask for the page: until its answer a note's row reads "Note"
+    /// and its length. Kept while another record is chosen; a hide over the page and another
+    /// vault or kind close it.
+    pub(crate) notes: Reveal<()>,
+    /// The form's eye over text filled from a record (Edit): it opens the form's eye only on the
+    /// answer to its own ask.
+    pub(crate) form: Reveal<()>,
     /// The SeedQR made from that record's words at the answer, held only while the part is open;
     /// wiped as it drops.
     pub(crate) code: Option<((VaultId, usize), QrMatrix)>,
@@ -173,6 +159,9 @@ impl Default for Secrets {
         Secrets {
             shown: Vec::new(),
             seedqr: Reveal::new(0),
+            eyes: Reveal::new(1),
+            notes: Reveal::new(2),
+            form: Reveal::new(3),
             code: None,
         }
     }
@@ -207,18 +196,35 @@ impl Secrets {
             .and_then(|s| s.made.as_ref())
     }
 
-    /// Every one hidden: each text and the SeedQR are wiped as they drop. Show SeedQR's ask stays
-    /// out, for the device check's own sheet hides the page while it asks.
+    /// Every one hidden: each text and the SeedQR are wiped as they drop. The asks out stay, for
+    /// the device check's own sheet hides the page while it asks.
     pub(crate) fn drop_all(&mut self) {
         self.shown.clear();
+        self.eyes.hide();
         self.seedqr.hide();
         self.code = None;
     }
 
-    /// Every one hidden and Show SeedQR's ask dropped: an answer that comes later opens nothing.
+    /// Every one hidden and the asks of the eyes, Show SeedQR and the form dropped: an answer that
+    /// comes later opens nothing. The notes' first lines stay as they are: they are the page's,
+    /// not the record's (with none open, their ask goes too).
     pub(crate) fn forget(&mut self) {
         self.drop_all();
+        self.eyes.forget();
         self.seedqr.forget();
+        self.form.forget();
+        if !self.notes.is_open(()) {
+            self.notes.forget();
+        }
+    }
+
+    /// The eye of `k` shut, its secret wiped as it drops; nothing is asked.
+    pub(crate) fn shut(&mut self, k: (VaultId, usize, Secret)) {
+        self.shown.retain(|s| (s.vault, s.record, s.which) != k);
+        if self.eyes.is_open(k) {
+            // A press on an open key closes it and asks nothing.
+            let _ = self.eyes.press(k);
+        }
     }
 }
 
@@ -238,10 +244,12 @@ impl AtLock for Secrets {
 
     fn hide(&mut self) {
         self.drop_all();
+        self.notes.hide();
     }
 
     fn at_lock(&mut self) {
         self.forget();
+        self.notes.forget();
     }
 }
 
@@ -439,9 +447,6 @@ impl State {
     pub(crate) fn hide_secrets(&mut self) {
         self.secrets.forget();
         self.codes.clear();
-        self.place.waiting = None;
-        self.place.waiting_notes = None;
-        self.place.waiting_form = None;
     }
 
     /// A hide that comes over the page (a sheet, the idle warning, a capture device): every
@@ -450,7 +455,7 @@ impl State {
     pub(crate) fn hide_shown(&mut self) {
         self.secrets.drop_all();
         AtLock::hide(&mut self.codes);
-        self.place.notes_ok = false;
+        self.secrets.notes.hide();
     }
 
     /// Whether a secret is on show, or a passphrase is typed (for a test and the Lock sheet).
@@ -499,7 +504,7 @@ impl State {
         self.forms.close_form(cx);
         self.place.saving = false;
         self.place.aside = false;
-        self.place.waiting_form = None;
+        self.secrets.form.forget();
     }
 
     /// A passphrase typed for a load is on the screen it was asked on: keys go to it only there.

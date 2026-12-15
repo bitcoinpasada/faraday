@@ -498,14 +498,10 @@ impl Restore {
             Press::NothingToCompare,
             false,
         )]));
-        if let Some(why) = self.failed.as_ref() {
-            blocks.push(Block::Refused(Shown::made(refusal_text(why, s))));
-        }
         blocks
     }
 
-    /// The Done card: the wallet's name and the ways on, all secondary (Spend from this wallet
-    /// is not drawn: the Spend tab does not open on a wallet yet).
+    /// The Done card: the wallet's name; its ways on are the template's (`ShowFlow::ways_on`).
     fn done_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         let Some(made) = self.made.as_ref() else {
             return vec![Block::Heading(Shown::plain(s.restore_make_the_wallet))];
@@ -518,16 +514,6 @@ impl Restore {
                 mono: false,
             });
         }
-        blocks.push(Block::Buttons(
-            [
-                (s.restore_back_up_button, Then::BackUp),
-                (s.restore_another_wallet, Then::Another),
-                (s.restore_wallets, Then::Wallets),
-            ]
-            .into_iter()
-            .map(|(label, t)| button(self, view, label, Style::Tonal, Press::Then(t), false))
-            .collect(),
-        ));
         blocks
     }
 
@@ -540,23 +526,10 @@ impl Restore {
             self.account_blocks(view, s)
         };
         blocks.extend(self.path_blocks(view, s));
-        if let Some(why) = self.problem {
-            blocks.push(Block::Refused(Shown::plain(slot_text(why, s))));
-        }
         if let Some(d) = self.described.as_ref() {
             blocks.extend(self.described_slots(d, view, s));
         } else {
             self.seed_slots(view, s, &mut blocks);
-        }
-        // A custom path that is not one says why here, in place of Make the wallet.
-        let path = Refusal::Path;
-        let why = if self.custom.as_ref().is_some_and(|c| c.path.is_none()) {
-            Some(&path)
-        } else {
-            self.failed.as_ref()
-        };
-        if let Some(why) = why {
-            blocks.push(Block::Refused(Shown::made(refusal_text(why, s))));
         }
         blocks
     }
@@ -759,6 +732,44 @@ impl ShowFlow for Restore {
             Answer::Checked(true) => Line::Fixed(s.restore_it_matches),
             Answer::Checked(false) => Line::Fixed(s.restore_nothing_to_compare),
         })
+    }
+
+    /// The Done card's ways on: Back up this wallet, make another, or the Wallets tab; the
+    /// template draws them, all secondary.
+    fn ways_on(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> Vec<(&'static str, Press)> {
+        let s = show.strings();
+        if at != Step::Done || self.made.is_none() {
+            return Vec::new();
+        }
+        vec![
+            (s.restore_back_up_button, Press::Then(Then::BackUp)),
+            (s.restore_another_wallet, Press::Then(Then::Another)),
+            (s.restore_wallets, Press::Then(Then::Wallets)),
+        ]
+    }
+
+    /// What the step could not do: a slot's refusal, a custom path that is not one (it says why in
+    /// place of Make the wallet) or the make's own refusal; the template stands it at the foot.
+    fn failure(&self, _view: &View<'_>, show: &Show<'_>) -> Option<Line> {
+        let s = show.strings();
+        match self.at {
+            Step::Seeds => {
+                if let Some(why) = self.problem {
+                    return Some(Line::Fixed(slot_text(why, s)));
+                }
+                if self.custom.as_ref().is_some_and(|c| c.path.is_none()) {
+                    return Some(Line::Filled(refusal_text(&Refusal::Path, s)));
+                }
+                self.failed
+                    .as_ref()
+                    .map(|why| Line::Filled(refusal_text(why, s)))
+            }
+            Step::Check => self
+                .failed
+                .as_ref()
+                .map(|why| Line::Filled(refusal_text(why, s))),
+            Step::Kind | Step::Quorum | Step::Description | Step::Done => None,
+        }
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, FlowPress<Step, Press>> {

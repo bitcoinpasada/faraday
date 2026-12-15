@@ -1,7 +1,7 @@
 # Home at each layout
 
 **Kind:** Spec
-**Open:** Not built: the pair of F350 on Home (the session pane at the left and a menu pane at its right holding New wallet, Restore, Spend and Tips; the top bar's three first actions go on the wide layout, and so does the card's centring and its raised, wider form), and the Tips page of the guide's button (`docs/guide/tips.md`). `guide_key` (`core/faraday-guide`) needs a place for the Tips page, which the build adds. On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** A locked vault's Unlock with a stick in is drawn dimmed, not opening the Pull sheet (F357). On next also: main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Home is the first page after the self-test and after every lock (bar a boot stick holding a file
 to bring in: its import's list opens Files at the first look, F328), and
@@ -103,9 +103,9 @@ what is loaded gives way to the next, on the one-column Homes. On the
 wide layout and the rail's windows the lead stands in the card (§3), and the
 card's row that only repeats its job (the flow it carries on; the wallet
 whose PSBT or spend it is) is not drawn while it stands. A job that cannot be
-done here yet (a locked vault with the stick still in) shows its button
-disabled and its second line, "Pull the stick to unlock", in the warning
-tone.
+done here yet (a locked vault with the stick still in) keeps its button
+live, and its press opens the Pull sheet, "Pull the stick to unlock" (F357
+point 2).
 
 **On the wide layout and the rail's windows** the lead is the first row of
 the card's Waiting group (§3): the job's icon, its line and the line under it,
@@ -142,12 +142,14 @@ the number is zero.
 
 **Built:** the badges are the product frame's (`faraday-device`'s `badges`, called by both
 products, `docs/spec/04-presentation.md` §12.6): Files' count of the Inbox's files, else its dot
-while a stick listed has not been visited (Files shown with it in; a lock sends the dot back for a
-stick still in); Wallets' count of the wallets with a PSBT waiting or a key held for its backup,
-by the one rule the session pane's rows use (`faraday_kernel::session::wallet_need`); Vaults'
-count of the vaults open; and on the expanded rail the flows in progress under Wallets and Tools.
-**Open:** a spend under way ("Signatures {n} of {m}") is not yet one of the needs Wallets counts,
-and Create a vault is never counted under Vaults: its `begun()` is always false.
+while a stick listed has not been visited (Files shown with it in; the sticks visited are carried
+across a lock, so a stick still in after one wears no dot, `device.sticks-seen`); Wallets' count of
+the wallets with a PSBT waiting, a key held for its backup or a spend of the wallet under way
+(`faraday_kernel::session::needs_something`, `wallets_needing`); Vaults' count of the vaults open;
+and on the expanded rail the flows in progress under Wallets, Vaults (Create a vault while its form
+stands) and Tools. The session pane's wallet rows give "Signatures {n} of {m}" for a spend under
+way: the frame hands the signing area's spend to the session owner (`faraday_session::present_with`),
+which does not hold it.
 
 One card, drawn by the session pane (`docs/SESSION-PANE.md`), 24 dp under the
 search row (`HOME_CARD_GAP`) on the one-column layouts, and on the wide layout the session pane itself: at the left, from just under the top bar to `MARGIN_WIDE` above the window's foot, `SESSION_PANE` wide (F350), where it stands on every page.
@@ -231,7 +233,7 @@ layout has no box: §3's box of list rows is it.
 
 ## 5. The first actions and the search bar
 
-On the wide layout the first actions stand in Home's menu pane (F350 point 10) as a row of the same text pills the top bar had, at the top of the menu pane's centred column, wrapping to a second row where the column is too narrow for the four, always, whether or not anything is loaded: **New wallet**, **Restore**, **Spend** and a fourth, **Tips**, which opens the guide at its Tips page (`docs/guide/tips.md`; an explanation belongs to the guide). They stood in the top bar as pills (F314, F323 point 4); the bar keeps the search alone, which fills what the page's name and the bar's actions leave (`screens/bar_search.rs`), and never scrolls. On the rail's windows (one column) the three stand in the page's row as before, as one **Start** button where the field leaves them no room, a down chevron after its label, which opens a menu of them under it; the row of F314 stays as it was there. On the phone-size window the three stand only while nothing is
+On the wide layout (where the pair stands) the first actions stand in Home's menu pane (F350 point 10) as a row of the same text pills the top bar had, at the top of the menu pane's content, wrapping to a second row where the column is too narrow for the four, always, whether or not anything is loaded: **New wallet**, **Restore**, **Spend** (while its page is wired) and a fourth, **Tips**, which opens the guide at its Tips page (`docs/guide/tips.md`; an explanation belongs to the guide). The menu page template places the row and a nav organism draws it (`MenuPageModel::with_first_actions`, `docs/MENU-PAGE.md` §1); a typed search's results and an open row's details take the pane in its place. They stood in the top bar as pills (F314, F323 point 4); there the bar keeps the search alone, which fills what the page's name and the bar's actions leave (`screens/bar_search.rs`), and never scrolls. Where one column holds the page (the rail's windows below 1112 dp), the three stay beside the search, in the bar or, on a compact window, in the page's row: three pills where the field leaves them room, else one **Start** button, a down chevron after its label, which opens a menu of them under it; the row of F314 stays as it was there, and Tips is not among them. On the phone-size window the three stand only while nothing is
 loaded, under the search bar, as three like buttons with their full heading
 and no small line, always stacked: **Make a new wallet**, **Restore an
 existing wallet** and **Spend from a backup**. The Pi's menu has none.

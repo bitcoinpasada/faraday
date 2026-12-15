@@ -11,7 +11,7 @@
 
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{Consent, Draw, NoRandomness, PutOutbox};
+use faraday_kernel::session::{Admit, Draw, NoRandomness, PublicFile, PutOutbox};
 use faraday_kernel::{AtLock, Ctx, Effects, FileId, Holds, Job, JobKind};
 use faraday_keys::Refusal;
 use faraday_keys::job::{KdbxJob, StretchJob, Stretched};
@@ -114,8 +114,7 @@ impl Why {
             Why::NoRandomness => Text::of(s.no_randomness),
             Why::Changed => Text::of(s.vault_save_changed),
             Why::Wrong => Text::of(s.check_made_failed),
-            Why::Failed(Error::Full { .. }) => Text::of(s.vaults_entry_too_large_kdbx),
-            Why::Failed(e) => faraday_present::vault_error(e, s),
+            Why::Failed(e) => faraday_present::vault_export_error(e, s),
         }
     }
 }
@@ -501,7 +500,7 @@ pub(crate) fn made(state: &mut State, ticket: u32, made: ExportMade) -> Effects<
                 PutOutbox {
                     name,
                     bytes: Bytes::new(file),
-                    secret: Consent::none(),
+                    admit: Admit::Public(PublicFile::Sealed),
                 },
                 ticket,
                 Msg::ExportPut,

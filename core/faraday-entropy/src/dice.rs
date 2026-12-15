@@ -5,7 +5,7 @@ use crate::{
     DICE_SEQUENTIAL, DICE_SKEW_MIN, DICE_WORD_FACES, DICE_WORD_ROLLS, Error, MAX_ROLLS, RawEntropy,
     Strength, Warnings,
 };
-use faraday_crypto::{Zeroize, ZeroizeOnDrop, sha256};
+use faraday_crypto::{Wipe, Zeroize, sha256};
 
 /// How rolls of a six-sided die become a key.
 /// Each is another signer's published
@@ -85,6 +85,7 @@ pub struct DiceStats {
 }
 
 /// Accumulates d6 rolls.
+#[derive(Wipe)]
 pub struct DiceRolls {
     rolls: [u8; MAX_ROLLS],
     len: u8,
@@ -95,21 +96,6 @@ impl Default for DiceRolls {
         Self::new()
     }
 }
-
-impl Zeroize for DiceRolls {
-    fn zeroize(&mut self) {
-        self.rolls.zeroize();
-        self.len.zeroize();
-    }
-}
-
-impl Drop for DiceRolls {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
-}
-
-impl ZeroizeOnDrop for DiceRolls {}
 
 impl DiceRolls {
     /// No rolls yet.

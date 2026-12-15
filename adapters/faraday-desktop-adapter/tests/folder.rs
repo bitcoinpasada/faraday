@@ -3,7 +3,7 @@
 
 use faraday_desktop_adapter::FolderPlace;
 use faraday_files::proto::PIECE;
-use faraday_files::{MAX_READ, Place, read_part, read_whole};
+use faraday_files::{Failed, Kind, MAX_READ, Place, read_part, read_whole};
 use faraday_strings::EN;
 
 fn folder(name: &str) -> std::path::PathBuf {
@@ -36,16 +36,42 @@ fn a_folder_refuses_in_the_apps_words() {
     std::fs::write(dir.join("b.psbt"), b"b").unwrap();
     let mut place = FolderPlace(dir.clone());
     assert_eq!(
-        place.read("gone.psbt", 1024),
+        place.read("gone.psbt", 1024).map_err(Failed::into_words),
         Err(faraday_text::Text::of(EN.fat_not_found))
     );
     assert_eq!(
-        place.rename("a.psbt", "b.psbt"),
+        place.rename("a.psbt", "b.psbt").map_err(Failed::into_words),
         Err(faraday_text::Text::fill(
             EN.files_already_there,
             &["b.psbt"]
         ))
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Invariant: A folder says why it refused by kind, made where the refusal is: a file over the read's limit is too large, a folder the computer will not write to is read-only, a file not there is gone; the storage adapter's failure follows the kind, whatever the words say.
+/// Regression: The failure was recovered from the strings file's words, so rewording a line (or a refusal with no line of its own) turned "too large" or "read-only" into "gone".
+/// Owner: adapter
+#[test]
+fn a_folder_refuses_by_kind_not_by_words() {
+    let dir = std::env::temp_dir().join(format!("faraday-files-kinds-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("big.bin"), b"12345").unwrap();
+    let mut place = FolderPlace(dir.clone());
+    let kind = |r: Result<Vec<u8>, Failed>| r.map_err(|e| e.kind());
+    assert_eq!(kind(place.read("big.bin", 4)), Err(Kind::TooLarge));
+    assert_eq!(kind(place.read("none.bin", 4)), Err(Kind::Gone));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o500)).unwrap();
+        // A process that may write anyway (root) has nothing to refuse.
+        if let Err(e) = place.create("new.bin", b"x") {
+            assert_eq!(e.kind(), Kind::ReadOnly);
+        }
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

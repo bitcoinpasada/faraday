@@ -1,7 +1,7 @@
 # The key boundary: faraday-keys
 
 **Kind:** Spec
-**Open:** its sections about an app screen wait for that feature. Of an Electrum key (`docs/KEY-FORMS.md` §8), loaded by Add a key, not built are Check's backup menu reading its words back through `electrum_copy_matches`, and a test of typing it in Faraday Demo.
+**Open:** its sections about an app screen wait for that feature.
 **Decisions:** F70, F125
 
 F70 decided that one crate, `faraday-keys`, owns every secret in memory,
@@ -66,9 +66,15 @@ boundary is.
   decided once, where input enters the app, and every field is declared public or secret with no
   default: a secret field takes nothing while a stick is attached or listed (`Facts::stick_in`),
   and a public one is the only kind a feature may declare without saying so. A feature does not
-  ask `stick_in()` or `may_load_keys()` for itself, and does not word the refusal itself. **Open:**
-  features still ask for themselves (`lint-layers`' GATE counts every `app/` crate's own `stick_in()`, `may_load_keys()` and `no_stick()`, the shared pieces' included, a ratchet per crate that only falls), and
-  the declaration is not yet a field every input has.
+  ask `stick_in()` or `may_load_keys()` for itself, and does not word the refusal itself: the
+  frame's one notice, "Remove the stick to keep working", stands on a device page that declares
+  itself `Private` whenever a stick is in (`faraday_device::notices`). **Open:** features still
+  ask for themselves where a press that would load a key is refused before its work, a job's
+  answer is dropped or what was typed is let go at a stick's arrival, and the vault owners each
+  keep their own gate (`lint-layers`' GATE counts every `app/` crate's own `stick_in()`,
+  `may_load_keys()` and `no_stick()`, the shared pieces' included, a ratchet per crate that only
+  falls); a vault page declares no typing, so the frame's notice stands there only while the
+  session holds something; and the declaration is not yet a field every input has.
 - **A secret the session needs again is kept until a lock** (owner, 2026-12-09). A vault's
   passphrase is kept in the open vault, in a wiping type and never read back by a screen, for as
   long as the vault is open, so that the vault is sealed again with it; it is wiped when the vault
@@ -426,10 +432,21 @@ impl Keys {
 
 How the boundary was built, step by step, is in `docs/history/KEYS-STEPS.md`. What holds it now:
 
+- **A secret type wipes through the one derive.** `#[derive(Wipe)]`
+  (faraday-crypto, from `faraday-crypto-derive`) writes the type's `Zeroize`
+  over every field (a field that cannot be wiped does not compile), the
+  `Drop` that calls it, the `ZeroizeOnDrop` marker and a `Debug` that prints
+  the type's name alone; `#[wipe(duplicate)]` adds `duplicate`, a copy that
+  wipes as the first does, field by field through `faraday_crypto::Duplicate`.
+  It is the one way: a type does not write the trio by hand. `lint-layers`
+  rule WIPE counts each hand-written `impl Drop` that zeroizes, per crate,
+  against `tools/lint-layers-wipe.json` (counts only fall); the crates that
+  still write it move onto the derive crate by crate. `Pinned` keeps its own
+  `Drop`, which also unlocks and frees its pages.
 - **A secret type derives no `Clone`, `PartialEq` or `Debug` and has no
   `Display`.** A copy is a function of the type (`duplicate`), a comparison
   one that does not branch on the bytes, a `Debug` one that prints a
-  redaction. costs-lint's secret-types check finds a secret type by what it
+  redaction (the derive's). costs-lint's secret-types check finds a secret type by what it
   holds, and rule 3 holds a file that uses one; `clippy.toml` in the
   secret-holding `core/` crates refuses `clone`, `to_string` and `to_owned`
   where a file turns it on (SECRET-LEAKS §6).

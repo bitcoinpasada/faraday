@@ -3,14 +3,15 @@ use faraday_kernel::session::{FileKind, FileView};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{Icon, Offered, Shown};
+use faraday_port::storage::BootMedium;
 use faraday_port::values::Anchor;
 use faraday_present::aids::{Aids, Hands};
 use faraday_present::{Present, offer};
 use faraday_strings::EN;
 use faraday_templates::menu_page::{
-    Body as Section_, Child, Face, Mark, MenuPageModel, OwnPane, Section,
+    Body as Section_, Child, Face, FilesPane, Mark, MenuPageModel, Section,
 };
-use faraday_templates::panes::{Left, Narrow, Panes, Tile};
+use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 use faraday_text::Text;
 
 use crate::sheets;
@@ -19,13 +20,13 @@ use crate::{
     TILE_SCROLL,
 };
 
-/// The panes the Files page declares: In Faraday, its own pane, at the left, the stick's column
-/// at the right, equal in width; on one column their tabs (`docs/HUB-LAYOUT.md` §1).
+/// The panes the Files page declares: the session pane in Files' mode (In Faraday) at the left,
+/// the stick's column in the menu pane at the right, at the places every page has them; on one
+/// column their tabs (`docs/HUB-LAYOUT.md` §1).
 fn panes() -> Panes {
     Panes {
-        left: Left::Own,
-        tile: Tile::Equal,
-        stacks: false,
+        left: Left::Session(Mode::Files),
+        tile: Tile::Card,
         narrow: Narrow::OneColumn,
         tile_scroll: TILE_SCROLL,
     }
@@ -191,8 +192,14 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
             // holds.
             let mut faraday = Vec::new();
             let found = crate::panel::rows(view);
+            // On the small panel with a stick in, the files come first and the summary follows
+            // them (`main`'s fix that the summary sat ahead of the file rows); elsewhere the
+            // summary leads.
+            let stick_in = view.facts.stick_in();
+            let summary_last = stick_in && faraday_present::compact_window(view);
+            let mut summary = None;
             if !found.is_empty() {
-                faraday.push(Section {
+                let section = Section {
                     label: Some(Shown::plain(EN.inbox_panel_found)),
                     body: Section_::Tiles(
                         found
@@ -210,8 +217,17 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
                             })
                             .collect(),
                     ),
-                });
+                };
+                if summary_last {
+                    summary = Some(section);
+                } else {
+                    faraday.push(section);
+                }
             }
+            // What Faraday holds besides files, in `main`'s order after the Inbox summary: a row
+            // for each open vault, then the settings where a choice differs from the boot stick's.
+            vault_rows(state, view, &mut faraday);
+            settings_row(view, &mut faraday);
             // The stick visit's two cards (F328): In Faraday with a stick in or attached, so
             // each file has its tick for the stick beside its ⋮, and On the stick always: its
             // files, or that it cannot be read, or that none is in.
@@ -225,8 +241,9 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
                 label: None,
                 body: Section_::Child(Child::new(content, Press::StickVisit)),
             };
-            if view.facts.stick_in() {
+            if stick_in {
                 faraday.push(card(in_faraday));
+                faraday.extend(summary);
             } else {
                 in_faraday_lists(state, view, &mut faraday);
             }
@@ -244,6 +261,71 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
             files_page(state, view, show, faraday, vec![stick], this_session)
         }
     }
+}
+
+/// A row for each open vault (`main`'s `vault_row`): its name, whether it holds changes a seal
+/// would write, and a press that opens its contents in Vaults, the vault owner's View contents on
+/// the file it was opened from. A vault whose file has left the lists has no press: the vault
+/// owner finds a vault by its file.
+fn vault_rows<'s>(state: &State, view: &View<'s>, faraday: &mut Vec<Section<'s, Press>>) {
+    let session = view.session;
+    let rows: Vec<Face<'s, Press>> = view
+        .vaults
+        .open_names()
+        .iter()
+        .zip(view.vaults.open_sources())
+        .enumerate()
+        .map(|(i, (name, source))| {
+            let listed = session
+                .inbox()
+                .iter()
+                .chain(session.outbox())
+                .any(|f| f.id == *source);
+            let changed = view.vaults.standings().get(i).is_some_and(|s| s.changed);
+            Face {
+                mark: Mark::Beside(Icon::Vault.into()),
+                name: Shown::made(name.clone()),
+                line: Shown::plain(EN.vault_open_button),
+                warn: false,
+                tags: if changed {
+                    vec![Shown::plain(EN.vault_not_sealed)]
+                } else {
+                    Vec::new()
+                },
+                offered: if listed {
+                    gate(state, view, FilesPress::Vault(*source))
+                } else {
+                    Offered::No
+                },
+            }
+        })
+        .collect();
+    if !rows.is_empty() {
+        faraday.push(Section {
+            label: None,
+            body: Section_::Tiles(rows),
+        });
+    }
+}
+
+/// The settings, which are not an Outbox file: a row only once a choice differs from what the
+/// boot stick holds (`main`'s fix that the row showed at the default settings). Its write to a
+/// stick is the visit's, not built, so the row has no press.
+fn settings_row<'s>(view: &View<'s>, faraday: &mut Vec<Section<'s, Press>>) {
+    if !view.settings.differs_from_stick {
+        return;
+    }
+    faraday.push(Section {
+        label: None,
+        body: Section_::Tiles(vec![Face {
+            mark: Mark::Beside(Icon::Settings.into()),
+            name: Shown::plain(faraday_stick_visit::SETTINGS_FILE),
+            line: Shown::plain(EN.visit_settings),
+            warn: false,
+            tags: vec![Shown::plain(EN.visit_public)],
+            offered: Offered::No,
+        }]),
+    });
 }
 
 /// The boot import's list, while it stands in On the stick's place: up, and at its list step.
@@ -291,9 +373,20 @@ fn in_faraday_lists<'s>(state: &State, view: &View<'s>, faraday: &mut Vec<Sectio
     }
 }
 
-/// The Files page: In Faraday as its own pane and On the stick as its sections, placed by the
-/// menu page template side by side, or under their tabs on one column, the one the area keeps
-/// shown.
+/// What the page says across both panes when the medium Faraday started from is not known
+/// (`docs/STICK-IDENTITY.md` §5.2): two sticks of this build are in, or the one it started from
+/// was not found. Said whether or not a stick is listed, and on both tabs of one column.
+fn boot_line(view: &View<'_>) -> Option<Shown<'static>> {
+    match view.facts.sticks.boot_medium {
+        Some(BootMedium::Two) => Some(Shown::plain(EN.files_boot_two)),
+        Some(BootMedium::NotFound) => Some(Shown::plain(EN.files_boot_not_found)),
+        Some(BootMedium::Known) | None => None,
+    }
+}
+
+/// The Files page: In Faraday in the session pane's Files mode and On the stick as the menu
+/// pane's sections, placed by the pane container side by side, or by the menu page template under
+/// their tabs on one column, the one the area keeps shown.
 fn files_page<'s>(
     state: &State,
     view: &View<'s>,
@@ -302,7 +395,7 @@ fn files_page<'s>(
     stick: Vec<Section<'s, Press>>,
     this_session: bool,
 ) -> Body<'s> {
-    let own = OwnPane {
+    let files = FilesPane {
         sections: faraday,
         // In Faraday reads "This session" while the boot import's list stands in On the stick's
         // place (F328 point 1); over the stick's own card, at the import's sheets, it is In
@@ -327,7 +420,9 @@ fn files_page<'s>(
         scroll: OWN_SCROLL,
     };
     Body::Files(Box::new(Model {
-        page: MenuPageModel::new(SCROLL, usize::MAX, stick, panes()).with_own(own),
+        page: MenuPageModel::new(SCROLL, usize::MAX, stick, panes())
+            .with_files(files)
+            .with_line(boot_line(view)),
     }))
 }
 

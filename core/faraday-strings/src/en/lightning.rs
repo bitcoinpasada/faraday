@@ -55,12 +55,8 @@ macro_rules! words_lightning {
     lightning_hide: "Hide",
     /// Text in `body`.
     lightning_show: "Show",
-    /// Text in `body`. `{}`: `v.name`.
-    lightning_save_into: "Save into {}",
     /// Text in `body`: starts the node key again.
     lightning_another: "Another",
-    /// Text in `body`.
-    lightning_out_unprotected: "Out unprotected…",
     /// Text in `body`.
     lightning_cln_type: "Core Lightning · hsm_secret",
     /// Text in `body`.

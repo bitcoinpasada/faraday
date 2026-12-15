@@ -50,6 +50,9 @@ pub struct Runtime<R: Root> {
     pub(crate) started: Started,
     /// The lock under way is an empty session's move (§7.4).
     pub(crate) moving: bool,
+    /// The message being dispatched is the press of a hold held to its end: its `Ctx` lends a
+    /// `HoldDone` (03 §5, 05 R21a).
+    pub(crate) hold_next: bool,
     /// What answered the scope's parts while it locked and was not delivered: given back if the
     /// lock stops, dropped (and wiped as it drops) if it goes on (05 §7.2).
     pub(crate) held: Vec<Addr<R>>,
@@ -140,6 +143,7 @@ impl<R: Root> Runtime<R> {
             mode: None,
             started: Started::Power,
             moving: false,
+            hold_next: false,
             held: Vec::new(),
             stopped: Vec::new(),
             notes: Notes::new(),

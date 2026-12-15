@@ -239,9 +239,29 @@ pub(crate) fn seed_of(
     m.to_seed(c, passphrase.as_bytes()).ok()
 }
 
-/// The fingerprint as eight hex digits.
+/// The fingerprint as its `Display` writes it, eight lower-case hex digits.
 pub fn fp_text(fp: Fingerprint) -> Text {
-    Text::from_utf8_lossy(&fp.to_hex())
+    faraday_text::text!("{fp}")
+}
+
+/// The name a person gave a key, apart from its fingerprint: `label` trimmed, `None` where that is
+/// empty or only the key's own fingerprint in any case (what a key given no name is stored with).
+/// The one rule of a key's name: every place that names a key asks it, and says what stands in
+/// where there is none (the fingerprint, as [`crate::KeyInfo::display_name`] does, or the word its own
+/// surface keeps).
+#[must_use]
+pub fn own_name(fp: Fingerprint, label: &str) -> Option<&str> {
+    let name = label.trim();
+    (!name.is_empty() && !name.as_bytes().eq_ignore_ascii_case(&fp.to_hex())).then_some(name)
+}
+
+/// A key as one line: its fingerprint, then " · " and its name where it has one ([`own_name`]).
+#[must_use]
+pub fn key_line(fp: Fingerprint, label: &str) -> Text {
+    match own_name(fp, label) {
+        Some(name) => Text::formatted(format_args!("{} \u{b7} {name}", fp_text(fp).as_str())),
+        None => fp_text(fp),
+    }
 }
 
 /// Costs a base58 checksum. Whether `text` is a WIF private key: asked to

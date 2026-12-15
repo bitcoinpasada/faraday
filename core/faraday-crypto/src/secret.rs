@@ -1,16 +1,29 @@
 use subtle::ConstantTimeEq;
-use zeroize::{Zeroize, ZeroizeOnDrop};
+use zeroize::Zeroize;
+
+use crate::Wipe;
 
 /// A value that is zeroized when dropped and cannot be printed, cloned or
 /// compared in variable time.
 ///
 /// `Secret` implements none of `Debug`, `Display`, `Clone`, `Copy` or any
-/// serialisation trait, so a secret cannot leave through a formatting
-/// macro or an accidental copy. Plaintext is reached only through
+/// serialisation trait (its derive takes `wipe(no_debug)`), so a secret cannot leave through a
+/// formatting macro or an accidental copy, and a type that holds one cannot derive `Debug` either.
+/// Plaintext is reached only through
 /// [`expose`](Self::expose), [`expose_mut`](Self::expose_mut) or
 /// [`with`](Self::with), which keeps every access point greppable.
 ///
 /// Equality is constant-time and available when `T: AsRef<[u8]>`.
+///
+/// Regression: the derive gave `Secret` a `Debug`, so a type holding one could derive `Debug`.
+/// A secret does not format:
+///
+/// ```compile_fail
+/// let s = faraday_crypto::Secret::new([7u8; 4]);
+/// let _ = format!("{s:?}");
+/// ```
+#[derive(Wipe)]
+#[wipe(no_debug)]
 pub struct Secret<T: Zeroize>(T);
 
 impl<T: Zeroize> Secret<T> {
@@ -43,20 +56,6 @@ impl<T: Zeroize> Secret<T> {
     }
 }
 
-impl<T: Zeroize> Drop for Secret<T> {
-    fn drop(&mut self) {
-        self.0.zeroize();
-    }
-}
-
-impl<T: Zeroize> Zeroize for Secret<T> {
-    fn zeroize(&mut self) {
-        self.0.zeroize();
-    }
-}
-
-impl<T: Zeroize> ZeroizeOnDrop for Secret<T> {}
-
 impl<T: Zeroize + AsRef<[u8]>> PartialEq for Secret<T> {
     /// Constant-time comparison of the byte representations. Two secrets of
     /// different lengths compare unequal; the length itself is not hidden.
@@ -78,6 +77,7 @@ pub const MAX_SEED_LEN: usize = 64;
 /// One type carries both, so a
 /// loaded key has one seed door whatever it was made from. Zeroized on
 /// drop.
+#[derive(Wipe)]
 pub struct SeedBytes {
     buf: [u8; MAX_SEED_LEN],
     len: u8,
@@ -109,23 +109,9 @@ impl AsRef<[u8]> for SeedBytes {
     }
 }
 
-impl Zeroize for SeedBytes {
-    fn zeroize(&mut self) {
-        self.buf.zeroize();
-        self.len = 0;
-    }
-}
-
-impl Drop for SeedBytes {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
-}
-
-impl ZeroizeOnDrop for SeedBytes {}
-
 /// A mnemonic in a fixed form: up to 24 word indices, the word count and
 /// a language tag the application assigns. Zeroized on drop.
+#[derive(Wipe)]
 pub struct MnemonicBytes {
     /// Word indices, `0..2048`; only the first `len` are meaningful.
     pub words: [u16; MAX_MNEMONIC_WORDS],
@@ -134,19 +120,3 @@ pub struct MnemonicBytes {
     /// Wordlist tag, as the application numbers its languages.
     pub language: u8,
 }
-
-impl Zeroize for MnemonicBytes {
-    fn zeroize(&mut self) {
-        self.words.zeroize();
-        self.len = 0;
-        self.language = 0;
-    }
-}
-
-impl Drop for MnemonicBytes {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
-}
-
-impl ZeroizeOnDrop for MnemonicBytes {}

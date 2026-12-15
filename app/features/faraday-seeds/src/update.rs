@@ -1,7 +1,7 @@
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
-    AddKey, AddRefusal, AddWallet, Consent, KeyInput, PassphraseThen, PassphrasedKey, PutOutbox,
+    AddKey, AddRefusal, AddWallet, Admit, KeyInput, PassphraseThen, PassphrasedKey, PutOutbox,
     WalletSource, WithPassphrase,
 };
 use faraday_kernel::{
@@ -108,16 +108,9 @@ impl Feature for Seeds {
                     }
                 }
             }
-            Notice::Facts(
-                FactsChanged::Display
-                | FactsChanged::Cameras
-                | FactsChanged::Time
-                | FactsChanged::Downloads
-                | FactsChanged::System,
-            )
-            | Notice::Left
-            | Notice::Shared(_)
-            | Notice::LockStopped => {}
+            // Nothing else: a page left keeps what was given until a lock, and the runtime's hide
+            // takes it off the screen (A13), as the default `notice` does.
+            _ => {}
         }
         Effects::none()
     }
@@ -158,6 +151,7 @@ fn taken(r: &faraday_keys::Refusal) -> Taken {
         K::Words(t) => Taken::Words(t.clone()),
         K::StickAttached(_) => Taken::Stick,
         K::NotAllowed(_) => Taken::NotAllowed,
+        K::SelfTest => Taken::SelfTest,
         K::Duplicate(_)
         | K::WrongKey { .. }
         | K::NotOfWallet { .. }
@@ -175,8 +169,8 @@ fn taken(r: &faraday_keys::Refusal) -> Taken {
         | K::OtherBytes(_)
         | K::SigningUnavailable
         | K::Moving
-        | K::SelfTest
-        | K::SecretNotHeld => Taken::Other,
+        | K::SecretNotHeld
+        | K::Unfinished => Taken::Other,
     }
 }
 
@@ -252,6 +246,7 @@ fn open(state: &mut State, o: Opening, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let mut sheet = ReadSheet::new(o, plain, adding);
     if let Some(c) = carried {
         let _ = pass::update(&mut sheet.pass, pass::Msg::Fill(c), cx);
+        sheet.typing = false;
     }
     // "Key 2 of Savings": the loaded wallet that has the key.
     sheet.key_of = plain.and_then(|fp| {
@@ -296,13 +291,17 @@ fn press(state: &mut State, p: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::AddPass => {
             if let Some(s) = state.read_mut().sheet.as_mut() {
                 s.adding = true;
+                s.typing = true;
                 s.problem = None;
                 let _ = pass::update(&mut s.pass, pass::Msg::Focus(pass::Which::First), cx);
             }
             Effects::none()
         }
+        // A key typed in a passphrase field, by the route the runtime sends it through.
+        Press::PassKey(t) => typed_pass(state, t.key, t.by.into(), cx),
         Press::Pass(p) => {
             if let Some(s) = state.read_mut().sheet.as_mut() {
+                s.typing = true;
                 let _ = pass::update(&mut s.pass, pass::Msg::Press(p), cx);
                 s.cancel_job();
             }
@@ -346,6 +345,10 @@ fn press(state: &mut State, p: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
             Effects::none()
         }
+        Press::SweepKey(t) if state.sweep().sheet().is_some_and(SweepSheet::typing) => {
+            typed_wif(state, t.key, cx)
+        }
+        Press::SweepKey(_) => Effects::none(),
         Press::SweepScan => match state.sweep_mut().sheet.as_mut() {
             Some(s) => {
                 s.scanning = true;
@@ -590,11 +593,33 @@ fn finish(
             },
         );
     }
+    // Home's Scan: the sheet adds the key itself and stays until the session answers, so a gate
+    // that refuses it (the self-test, a stick, Practice's samples) says so here (SCANNING §6).
+    if let (true, Source::Words(words), None) = (s.home, &s.source, &s.loaded) {
+        let key = KeyInput::Words(SecretText::of(words.as_str()));
+        let passphrase = with_pass.then_some(passphrase);
+        s.job = Some(ticket);
+        s.add_out = true;
+        return Effects::none().change(
+            AddKey { key, passphrase },
+            (ticket, fp),
+            |(ticket, plain), done| Msg::Passphrased {
+                ticket,
+                plain,
+                done: match done {
+                    // A key held already is in the session as the read asked.
+                    Ok(_) | Err(faraday_keys::Refusal::Duplicate(_)) => Passphrased::Key(plain),
+                    Err(e) => Passphrased::Refused(taken(&e)),
+                },
+            },
+        );
+    }
     take_out(state, passphrase, fp)
 }
 
 /// The session's answer to the key added for Use loaded: it is taken into the piece's slot, and
-/// the loaded key it was made of is no longer ticked; a refusal stays on the sheet.
+/// the loaded key it was made of is no longer ticked; to the key Home's Scan read: the sheet
+/// closes with the note Add a key gives. A refusal stays on the sheet.
 fn passphrased(
     state: &mut State,
     ticket: u32,
@@ -610,10 +635,16 @@ fn passphrased(
     }
     s.job = None;
     s.add_out = false;
+    let home = s.home;
     match done {
         Passphrased::Refused(why) => {
             s.problem = Some(ReadProblem::Taken(why));
             Effects::none()
+        }
+        // Home's Scan's key is in the session: the sheet closes with the note Add a key gives.
+        Passphrased::Key(fp) if home => {
+            close(state);
+            Effects::none().note(crate::words::Said::Added(fp))
         }
         Passphrased::Key(fp) => {
             close(state);
@@ -695,7 +726,7 @@ fn added(
 
 fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if state.read().sheet().is_some() {
-        return typed_pass(state, key, cx);
+        return typed_pass(state, key, pass::By::Hardware, cx);
     }
     if state.sweep().sheet().is_some_and(SweepSheet::typing) {
         return typed_wif(state, key, cx);
@@ -704,8 +735,9 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     Effects::none()
 }
 
-/// Keys typed into the sheet's passphrase fields.
-fn typed_pass(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+/// Keys typed into the sheet's passphrase fields, from the hardware keys or the on-screen
+/// keyboard (`by`).
+fn typed_pass(state: &mut State, key: Key, by: pass::By, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(s) = state.read_mut().sheet.as_mut() else {
         return Effects::none();
     };
@@ -721,7 +753,7 @@ fn typed_pass(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Effects::none()
         };
     }
-    let _ = pass::update(&mut s.pass, pass::Msg::Key(key, pass::By::Hardware), cx);
+    let _ = pass::update(&mut s.pass, pass::Msg::Key(key, by), cx);
     match s.pass.last() {
         pass::Last::Enter => return press(state, Press::WithPass, cx),
         pass::Last::Refused(why) => {
@@ -764,7 +796,8 @@ fn typed_wif(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         | Key::PageUp
         | Key::PageDown
         | Key::SelectAll
-        | Key::Paste => return Effects::none(),
+        | Key::Paste
+        | Key::Help => return Effects::none(),
     }
     s.problem = None;
     Effects::none()
@@ -1169,8 +1202,52 @@ fn code(state: &mut State, on: Scanned, bytes: &[u8], cx: &Ctx<'_>) -> Effects<M
             sweep_psbt(state, bytes, cx)
         }
         Scanned::Home if wif => sweep_from_card(state, &SecretText::of(text), cx),
-        Scanned::Home | Scanned::Other if wif => Effects::none().note(SweepProblem::Elsewhere),
-        Scanned::Home | Scanned::Other => Effects::none(),
+        Scanned::Other if wif => Effects::none().note(SweepProblem::Elsewhere),
+        // Home's Scan read a seed: the sheet asks how it loads (`docs/SCANNING.md` §6).
+        Scanned::Home => {
+            let fx = open(state, home_seed(bytes, text), cx);
+            if let Some(s) = state.read_mut().sheet.as_mut() {
+                s.home = true;
+            }
+            fx
+        }
+        Scanned::Other => Effects::none(),
+    }
+}
+
+/// The seed Home's Scan read, as the sheet opens on it: a SeedQR's digits or a CompactSeedQR's
+/// entropy as their words, and seed words as read, in lower case with one space between each.
+/// Words that are no BIP-39 seed open no sheet: they go on to Add a key, which says why.
+fn home_seed(bytes: &[u8], text: &str) -> Opening {
+    let (words, read_as) = match faraday_intake::seedqr_words(bytes) {
+        Some(words) => {
+            let digits = bytes.iter().all(u8::is_ascii_digit);
+            let read_as = if digits {
+                crate::ReadAs::SeedQr
+            } else {
+                crate::ReadAs::Compact
+            };
+            (SecretText::of(words.as_str()), read_as)
+        }
+        None => {
+            let lower = Text::lowercase(text);
+            let mut words = SecretText::new();
+            for (k, word) in lower.split_whitespace().enumerate() {
+                if k > 0 {
+                    words.push(' ');
+                }
+                words.push_str(word);
+            }
+            (words, crate::ReadAs::Words)
+        }
+    };
+    Opening {
+        source: Source::Words(words),
+        wallet: None,
+        spend: None,
+        read_as: Some(read_as),
+        kef: None,
+        code_id: None,
     }
 }
 
@@ -1243,7 +1320,7 @@ pub(crate) fn sweep_sign(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         PutOutbox {
             name: Text::of("sweep-signed.psbt"),
             bytes: faraday_port::bytes::Bytes::new(bytes.clone()),
-            secret: Consent::none(),
+            admit: Admit::Public(faraday_kernel::session::PublicFile::Psbt),
         },
         false,
         |_, done| Msg::Put(done.is_ok()),
@@ -1253,7 +1330,7 @@ pub(crate) fn sweep_sign(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             PutOutbox {
                 name: Text::of("sweep-final.txn"),
                 bytes: faraday_port::bytes::Bytes::new(h.as_bytes().to_vec()),
-                secret: Consent::none(),
+                admit: Admit::Public(faraday_kernel::session::PublicFile::Transaction),
             },
             false,
             |_, done| Msg::Put(done.is_ok()),

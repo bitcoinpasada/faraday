@@ -1,7 +1,7 @@
 use faraday_crypto::work::Compute;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Effects, Ending, FileId, FlowFx, Notice, Onward, Public,
-    ScanFor, StepFlow, Steps, Ticket, View,
+    Back, CancelOffer, Carried, Ctx, Effects, Ending, FileId, FlowFx, Onward, Public, ScanFor,
+    StepFlow, Steps, Ticket, View,
     session::{FileKind, FileView, HeldDigest, HeldHash, HeldIsDigest, TakeFile},
 };
 use faraday_ots::{HashOp, Proof};
@@ -441,6 +441,16 @@ impl StepFlow for OtsCheck {
         self.at
     }
 
+    /// Each step's section of the Guide.
+    fn guide_part(&self, s: Step) -> Option<&'static str> {
+        Some(match s {
+            Step::Proof => "ots-check.proof",
+            Step::File => "ots-check.file",
+            Step::Header => "ots-check.header",
+            Step::Result => "ots-check.result",
+        })
+    }
+
     fn answer(&self, s: Step) -> Option<Answer> {
         match s {
             Step::Proof => self
@@ -711,17 +721,6 @@ impl StepFlow for OtsCheck {
                 Effects::none()
             }
         }
-    }
-
-    fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<OtsCheck> {
-        match n {
-            Notice::Left
-            | Notice::Hide
-            | Notice::Shared(_)
-            | Notice::Facts(_)
-            | Notice::LockStopped => {}
-        }
-        FlowFx::<OtsCheck>::none()
     }
 
     /// The person ended the check: the tool starts afresh.

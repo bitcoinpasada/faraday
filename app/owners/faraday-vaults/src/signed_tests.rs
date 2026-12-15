@@ -341,6 +341,7 @@ fn a_carried_entry_that_cannot_be_read_notes_nothing() {
             },
             false,
         )
+        .0
     };
     let mut cut = carry(bytes[..bytes.len() - 1].to_vec());
     let later = State::start(&mut cut, &cx);

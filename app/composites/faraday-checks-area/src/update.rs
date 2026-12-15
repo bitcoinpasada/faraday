@@ -33,6 +33,7 @@ fn seed_out(out: faraday_seed_checks::Out) -> Route<Msg, Out> {
         })),
         S::Scan(scan) => Route::To(Msg::SeedAsked(scan)),
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
+        S::OpenWallet(id) => Route::Up(Out::OpenWallet(id)),
     }
 }
 

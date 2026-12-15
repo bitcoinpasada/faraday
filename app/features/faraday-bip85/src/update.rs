@@ -2,7 +2,6 @@
 
 use faraday_bip::bip39::Language;
 use faraday_bip::bip85::MAX_INDEX;
-use faraday_kernel::reveal::Reveal as RevealPart;
 use faraday_kernel::session::AddChild;
 use faraday_kernel::vaults::{Put, PutRefusal};
 use faraday_kernel::{
@@ -254,14 +253,15 @@ impl Bip85 {
                 let key = self.key;
                 let ticket = self.ticket.wrapping_add(1);
                 // The ask out is dropped and the count of asks goes on: a late answer opens nothing.
-                self.reveal.forget();
-                let reveal = core::mem::replace(&mut self.reveal, RevealPart::new(0));
-                *self = Bip85::new();
-                self.key = key;
-                self.ticket = ticket;
-                self.reveal = reveal;
-                self.done[0] = key.is_some();
-                self.at = if key.is_some() { Step::App } else { Step::Key };
+                let reveal = self.reveal.take_forgotten();
+                *self = Bip85 {
+                    key,
+                    ticket,
+                    reveal,
+                    done: [key.is_some(), false, false, false],
+                    at: if key.is_some() { Step::App } else { Step::Key },
+                    ..Bip85::new()
+                };
             }
             Press::Save => return self.save(cx),
             Press::Record(record) => match self.asking.take() {
@@ -452,6 +452,16 @@ impl StepFlow for Bip85 {
 
     fn at(&self) -> Step {
         self.at
+    }
+
+    /// Each step's section of the Guide.
+    fn guide_part(&self, s: Step) -> Option<&'static str> {
+        Some(match s {
+            Step::Key => "bip85.key",
+            Step::App => "bip85.app",
+            Step::Index => "bip85.index",
+            Step::Value => "bip85.result",
+        })
     }
 
     fn answer(&self, s: Step) -> Option<Answer> {
@@ -657,9 +667,7 @@ impl StepFlow for Bip85 {
 pub(crate) fn put_refused(why: PutRefusal, view: &View<'_>) -> Toast {
     match why {
         PutRefusal::NoVault => Toast::NoVault,
-        PutRefusal::NoRoom | PutRefusal::Unwritable | PutRefusal::Holds | PutRefusal::AsksFirst => {
-            Toast::Refused(why, crate::state::vault_label(view))
-        }
         PutRefusal::Short(need) => Toast::Short(need, None),
+        why => Toast::Refused(why, faraday_present::vault_put::vault_label(view)),
     }
 }

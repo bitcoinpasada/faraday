@@ -5,9 +5,9 @@
 //! 3 read: see [`debug_scope`] and [`type_scope`].
 //!
 //! A secret type is a `struct` or `enum` whose fields or generics name a
-//! secret type (`tools/secret-names.txt`), that derives `Zeroize` or
-//! `ZeroizeOnDrop`, or that has an `impl Drop`, `Zeroize` or
-//! `ZeroizeOnDrop` in its file. One whose fields name a secret type of
+//! secret type (`tools/secret-names.txt`), that derives `Wipe` (faraday-crypto's
+//! derive, which writes its `Drop`), `Zeroize` or `ZeroizeOnDrop`, or that has an
+//! `impl Drop`, `Zeroize` or `ZeroizeOnDrop` in its file. One whose fields name a secret type of
 //! its own crate (a name the crate defines once) and that has no `Drop`
 //! of its own is secret too, repeated until nothing new is found.
 
@@ -18,6 +18,10 @@ use std::path::Path;
 use syn::visit::{self, Visit};
 
 use crate::walk::{flatten, last_ident, parse, rel, rust_files};
+
+/// faraday-crypto's derive of a secret type: it writes the type's `Zeroize`
+/// and `Drop` (`docs/KEYS.md` §4).
+const WIPE: &str = "Wipe";
 
 /// A refusal: file, line, what.
 pub type Hit = (String, usize, String);
@@ -257,7 +261,7 @@ pub fn debug_scope(r: &str) -> bool {
 /// Where a type that holds a secret is looked for: every source file of
 /// `core/`, `kit/`, `app/`, `runtime/` and the disk, storage, scanner and
 /// grant adapters but tests, examples, benches, the Starter's crates, the
-/// derive crate, tools and fuzz.
+/// derive crates, tools and fuzz.
 pub fn type_scope(r: &str) -> bool {
     (["core/", "kit/", "app/", "runtime/"]
         .iter()
@@ -277,6 +281,7 @@ pub fn type_scope(r: &str) -> bool {
         && !(r.ends_with("/tests.rs") || r.ends_with("_tests.rs") || r.contains("/tests_"))
         && !r.contains("/faraday-starter")
         && !r.starts_with("app/kernel/faraday-kernel-derive/")
+        && !r.starts_with("core/faraday-crypto-derive/")
 }
 
 /// The refusals over the tree under `root`.
@@ -532,9 +537,10 @@ impl Walk<'_> {
         fields: &[&syn::Fields],
     ) {
         let (derives, line) = derives(attrs);
+        let wipe = derives.iter().any(|d| d == WIPE);
         let mut m = Mentions {
             names: self.names,
-            direct: derives.iter().any(|d| d.contains("Zeroize")),
+            direct: wipe || derives.iter().any(|d| d.contains("Zeroize")),
             toks: Vec::new(),
         };
         m.visit_generics(generics);
@@ -547,7 +553,7 @@ impl Walk<'_> {
             name: ident.to_string(),
             derives,
             direct: m.direct,
-            drop: false,
+            drop: wipe,
             toks: m.toks,
         });
     }
@@ -695,6 +701,22 @@ mod tests {
             .len(),
             1
         );
+    }
+
+    /// Invariant: A type that derives `Wipe` is a secret type: it is refused a Clone, and so is a type that holds it.
+    /// Regression: The `Wipe` derive writes the `Drop` the check looks for by hand, so a type moved onto it dropped out of the check and could derive Clone.
+    /// Owner: domain
+    #[test]
+    fn the_wipe_derive_makes_a_type_secret() {
+        let r = refused(CORE, "#[derive(Wipe, Clone)] struct A([u8; 32]);");
+        assert_eq!(r.len(), 1, "{r:?}");
+        assert!(r[0].contains("`A`") && r[0].contains("Clone"));
+        let r = refused(
+            CORE,
+            "#[derive(faraday_crypto::Wipe)] struct Inner([u8; 32]);\n#[derive(Clone)] struct Outer { i: Inner }\n",
+        );
+        assert_eq!(r.len(), 1, "{r:?}");
+        assert!(r[0].contains("`Outer`") && r[0].contains("holds `Inner`"));
     }
 
     /// Invariant: A Display impl of a secret type is refused.

@@ -38,9 +38,11 @@ impl Worded for Toast {
         let s = show.strings();
         match self {
             Toast::NoVault => Line::Fixed(s.silent_no_vault_open),
-            Toast::Refused(why, name) => {
-                Line::Filled(faraday_present::put_refusal_words(*why, name.as_ref(), s))
-            }
+            Toast::Refused(why, name) => Line::Filled(faraday_present::vault_put::put_words(
+                s,
+                *why,
+                name.as_ref(),
+            )),
             Toast::Short(need, free) => {
                 Line::Filled(faraday_present::memory_short(s, *need, *free))
             }
@@ -119,13 +121,7 @@ impl Silent {
         label: Said<'s>,
         press: Press,
     ) -> ButtonModel<'s, Pressing> {
-        ButtonModel {
-            label,
-            style: Style::Text,
-            offered: self.offered(view, press),
-            chosen: false,
-            icon: None,
-        }
+        ButtonModel::new(label, Style::Text, self.offered(view, press))
     }
 
     fn address_card<'s>(
@@ -378,15 +374,26 @@ impl Silent {
                 value: Said::plain(s.silent_a_secret_shows),
                 mono: false,
             },
-            Block::Buttons(vec![
-                self.button(view, Said::plain(s.silent_scan_key), Press::ScanVault),
-                self.button(view, Said::plain(s.silent_scan_key_out), Press::ScanOut),
-                self.button(
-                    view,
-                    Said::plain(s.silent_descriptor_out),
-                    Press::DescriptorOut,
-                ),
-            ]),
+            // Into the open vault, or the way to one where none is open (decision 10), and out:
+            // the scan key, and the descriptor that carries it.
+            Block::Buttons(faraday_present::vault_put::save_out(
+                view,
+                s,
+                faraday_present::vault_put::SaveOut {
+                    save: self.offered(view, Press::ScanVault),
+                    way: self.offered(view, Press::Vault),
+                    outs: vec![
+                        (
+                            faraday_present::vault_put::out_unprotected(s),
+                            self.offered(view, Press::ScanOut),
+                        ),
+                        (
+                            Said::plain(s.silent_descriptor_out),
+                            self.offered(view, Press::DescriptorOut),
+                        ),
+                    ],
+                },
+            )),
         ]
     }
 }

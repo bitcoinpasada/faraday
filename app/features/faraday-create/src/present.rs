@@ -381,30 +381,6 @@ impl MakeWallet {
         blocks
     }
 
-    /// One slot's state, as its fact.
-    fn slot_value(&self, i: usize, src: &Source, view: &View<'_>, s: &'static Strings) -> Text {
-        match src {
-            Source::Empty => Text::of(s.create_not_chosen),
-            Source::Later => Text::of(s.create_someone_else),
-            Source::Here(fp) => {
-                let keys = view.session.keys();
-                let name = keys
-                    .position(*fp)
-                    .and_then(|p| keys.info(p))
-                    .map_or("", |k| k.label.as_str());
-                Text::fill(
-                    s.create_loaded_here,
-                    &[
-                        name,
-                        &faraday_organisms::fp_text(fp.0),
-                        &Text::num(i as u64 + 1),
-                    ],
-                )
-            }
-            Source::Cosigner(text) => Text::of(text.as_str()),
-        }
-    }
-
     fn keys_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
         let d = &self.draft;
         let mut blocks = self.path_blocks(view, s, Step::Keys);
@@ -419,52 +395,21 @@ impl MakeWallet {
                 label: Shown::plain(s.create_use_existing_vault),
             }));
         }
-        for (i, src) in d.slots.iter().enumerate() {
-            blocks.push(Block::Fact {
-                label: Shown::made(Text::fill(
-                    s.create_slot_source,
-                    &[&Text::fill(s.create_key, &[]), &num(i + 1)],
-                )),
-                value: Shown::made(self.slot_value(i, src, view, s)),
-                mono: true,
-            });
-            // Every slot can be opened again or emptied, as `main` drew them.
-            if !d.built() && d.kind.multi() {
-                let k = u8::try_from(i).unwrap_or(u8::MAX);
-                let mut list = Vec::new();
-                if self.pick_slot() != Some(i) {
-                    list.push((
-                        Shown::plain(s.create_change_key),
-                        Style::Text,
-                        Press::SlotPick(k),
-                    ));
-                }
-                if *src != Source::Empty {
-                    list.push((
-                        Shown::plain(s.create_clear),
-                        Style::Text,
-                        Press::SlotClear(k),
-                    ));
-                }
-                if !list.is_empty() {
-                    blocks.push(self.buttons(view, list));
-                }
-            }
+        // A key's answer is a row in Your choices under the Keys row (`rows_under`), and a press
+        // on it opens its question again; the card holds the progress alone.
+        if d.kind.multi() {
+            blocks.push(Block::Heading(Shown::made(Text::fill(
+                s.create_slots_progress,
+                &[
+                    &num(d.filled()),
+                    &num(d.slots.len()),
+                    &num(d.slots.iter().filter(|x| **x == Source::Later).count()),
+                ],
+            ))));
         }
-        blocks.push(Block::Heading(Shown::made(Text::fill(
-            s.create_slots_progress,
-            &[
-                &num(d.filled()),
-                &num(d.slots.len()),
-                &num(d.slots.iter().filter(|x| **x == Source::Later).count()),
-            ],
-        ))));
         if !d.built() {
             blocks.extend(self.slot_pass_blocks(view, s));
             blocks.extend(self.pick_blocks(view, s));
-        }
-        if let Some(why) = self.failed.as_ref() {
-            blocks.push(Block::Refused(Shown::made(why.text(s))));
         }
         blocks
     }
@@ -509,7 +454,6 @@ impl MakeWallet {
     /// The slot whose key is being picked: the only slot a making is drawn on.
     pub(crate) fn pick_slot(&self) -> Option<usize> {
         self.pick_open()
-            .or_else(|| (!self.draft.kind.multi() && !self.draft.built()).then_some(0))
     }
 
     /// The slot being picked: the keys held and the ways in, or the key being made.
@@ -567,6 +511,15 @@ impl MakeWallet {
                 ),
             })
             .collect::<Vec<_>>();
+        // A slot opened again from its row holds a key: Clear empties it.
+        let mut list = list;
+        if d.slots.get(slot).is_some_and(|src| *src != Source::Empty) {
+            list.push((
+                Shown::plain(s.create_clear),
+                Style::Text,
+                Press::SlotClear(slot_n),
+            ));
+        }
         if !list.is_empty() {
             blocks.push(self.buttons(view, list));
         }
@@ -714,11 +667,6 @@ impl MakeWallet {
                 blocks.push(self.buttons(view, foot));
             }
         }
-        if let Some(why) = card.failed.as_ref() {
-            blocks.push(Block::Refused(Shown::made(
-                faraday_present::refused::refusal_words(s, why),
-            )));
-        }
         // A card opened by a press has Change; one in place has none (F282, Where).
         if !card.in_place {
             blocks.push(self.buttons(
@@ -837,9 +785,6 @@ impl MakeWallet {
         if !list.is_empty() {
             blocks.push(self.buttons(view, list));
         }
-        if let Some(why) = self.failed.as_ref() {
-            blocks.push(Block::Refused(Shown::made(why.text(s))));
-        }
         blocks
     }
 }
@@ -876,6 +821,48 @@ impl ShowFlow for MakeWallet {
                 Offer::Free | Offer::Chosen => take,
             }]
         }))
+    }
+
+    /// Each key taken for a slot is a row under Keys in Your choices: its fingerprint, its name
+    /// and the slot's number; a press on it opens that slot's question again, with the key
+    /// ticked (F351 point 4).
+    fn rows_under(
+        &self,
+        step: Step,
+        view: &View<'_>,
+        show: &Show<'_>,
+    ) -> Vec<faraday_present::KeyLine<Press>> {
+        use faraday_present::KeyLine;
+        if step != Step::Keys || self.draft.built() {
+            return Vec::new();
+        }
+        let s = show.strings();
+        let keys = view.session.keys();
+        self.draft
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(i, src)| {
+                let (fingerprint, name) = match src {
+                    Source::Empty => return None,
+                    Source::Later => (Text::of(""), Text::of(s.create_someone_else)),
+                    Source::Here(fp) => (
+                        Text::of(&faraday_organisms::fp_text(fp.0)),
+                        keys.position(*fp)
+                            .and_then(|p| keys.info(p))
+                            .map(|k| k.display_name())
+                            .unwrap_or_default(),
+                    ),
+                    Source::Cosigner(text) => (Text::of(""), Text::of(text.as_str())),
+                };
+                Some(KeyLine {
+                    fingerprint: Line::Filled(fingerprint),
+                    name: Line::Filled(name),
+                    mark: Some(Line::Filled(Text::fill(s.create_slot_mark, &[&num(i + 1)]))),
+                    press: Some(Press::SlotPick(u8::try_from(i).unwrap_or(u8::MAX))),
+                })
+            })
+            .collect()
     }
 
     fn cancel_question(&self, show: &Show<'_>) -> &'static str {
@@ -980,6 +967,23 @@ impl ShowFlow for MakeWallet {
             )),
             Answer::Check(_) => Line::Fixed(s.create_it_matches),
         })
+    }
+
+    /// What the open step could not do: the key made on the Keys card, or the wallet's make; the
+    /// template stands it at the step's foot.
+    fn failure(&self, _view: &View<'_>, show: &Show<'_>) -> Option<Line> {
+        let s = show.strings();
+        let own = || self.failed.as_ref().map(|why| Line::Filled(why.text(s)));
+        match self.at {
+            Step::Keys => self
+                .card
+                .as_ref()
+                .and_then(|c| c.failed.as_ref())
+                .map(|why| Line::Filled(faraday_present::refused::refusal_words(s, why)))
+                .or_else(own),
+            Step::Check => own(),
+            Step::Kind | Step::Quorum | Step::BackupForm => None,
+        }
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, FlowPress<Step, Press>> {

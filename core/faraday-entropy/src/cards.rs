@@ -1,7 +1,7 @@
 //! Playing cards: draws from a shuffled deck, tracked so a card already out is refused.
 
 use crate::{CARDS_IN_ORDER, Error, RawEntropy, Strength, Warnings};
-use faraday_crypto::{Zeroize, ZeroizeOnDrop, sha256};
+use faraday_crypto::{Wipe, Zeroize, sha256};
 
 /// Cards in one deck.
 pub const DECK: usize = 52;
@@ -120,6 +120,7 @@ pub struct CardStats {
 /// are the SHA-256 of their digits. The index is `suit * 13 + rank` with
 /// the suits in [`SUITS`] order and the ranks in [`RANKS`] order, so a
 /// person can reproduce it from a written-down list of cards.
+#[derive(Wipe)]
 pub struct CardDraws {
     cards: [u8; MAX_CARDS],
     len: u8,
@@ -130,21 +131,6 @@ impl Default for CardDraws {
         Self::new()
     }
 }
-
-impl Zeroize for CardDraws {
-    fn zeroize(&mut self) {
-        self.cards.zeroize();
-        self.len.zeroize();
-    }
-}
-
-impl Drop for CardDraws {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
-}
-
-impl ZeroizeOnDrop for CardDraws {}
 
 impl CardDraws {
     /// No draws yet.

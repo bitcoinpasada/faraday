@@ -19,7 +19,6 @@ use faraday_port::values::Anchor;
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
 pub use state::State;
-pub use update::Refusal;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct StarterGuide;

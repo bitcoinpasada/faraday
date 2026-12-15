@@ -289,7 +289,8 @@ pub struct Display {
     pub orientation: Orientation,
     /// The screen may be turned; its native orientation.
     pub rotation_offered: Option<Orientation>,
-    /// The picture goes to an external screen.
+    /// The picture goes to an external screen (no part of the app reads it since F352: Motion is
+    /// On on every screen).
     pub external: bool,
     /// Faraday Demo's preview of a device's size, and the size chosen.
     pub preview: Option<Preview>,
@@ -297,10 +298,12 @@ pub struct Display {
 
 /// Sent by an adapter that can preview. `chosen` is the size shown, in
 /// dp, as `Order::PreviewSize` asks it; `None` is the window's own size.
-pub struct Preview { pub chosen: Option<(u16, u16)> }
+/// `window` is the window's own size in pixels, whatever is chosen: what the
+/// Size menu names for This window (`docs/DESKTOP-HOST.md` §10.1).
+pub struct Preview { pub chosen: Option<(u16, u16)>, pub window: (u16, u16) }
 ```
 
-`Preview` and `Order::PreviewSize` count in dp, as on `main`; every other size in the port is in
+`Preview::chosen` and `Order::PreviewSize` count in dp, as on `main`; every other size in the port is in
 pixels.
 
 **Decision: the display's facts are what some feature reads, and no more.** `main`'s
@@ -339,7 +342,7 @@ pub enum Input {
 }
 ```
 
-`Key` is `main`'s, unchanged (characters, editing keys, Tab and BackTab, SelectAll, Paste).
+`Key` is `main`'s (characters, editing keys, Tab and BackTab, SelectAll, Paste) with `Help` added: the help key (F1), which the window adapter maps from the keyboard's F1 and the stick's adapter from evdev code 59, and which the roots turn into the guide's opening (06 §4.4); no other function key is read.
 `main`'s `Event::Button` (hardware buttons) is dropped: no shell sends it. A held-back device's
 input is not `Input`: it is a `DevicesFact` (§3.6), so a device the person has not let in can
 never press anything (`features/devices-inputs.md`).
@@ -910,7 +913,7 @@ pub struct OsError(pub i32);
 |---|---|
 | `faraday-core`'s `storage_api` (`StorageCommand`, `StorageEvent`, `StickInfo`, `Files`, `OnTaken`, `Carried`) | The port's `storage` module and §4.1, §4.2. The app's side (what to read, refusing a file too large, constant-time comparison of commands in tests) goes to the features that ask |
 | `faraday-storage`: the `Sticks` trait, `Dirs` (folder sticks), `DiskProcess` (the FIFO client), `Boxes`, the host's Downloads, print folder and opening, the memory read | The storage adapter, re-pointed at the port: it takes `Ask::Storage`, `Keep`, `Forget`, `Host`, `Print`, `Memory` and answers them. It depends on the port, `faraday-files`, `faraday-fat` (through the files crate), `faraday-crypto` (SHA-256, in place of `faraday-core`'s `file_menu::sha256`), `faraday-qr` (`MAX_FILE`). Its edge to `faraday-core` is cut |
-| `faraday-disk` (the disk process) and `faraday-grant` | Unchanged adapter processes (S2). The storage adapter speaks to the disk process over `faraday_files::proto`, as on `main`; the response `Failed` carries the failure's kind (`proto::Kind`: `Gone`, `TooLarge`, `NoRoom`, `ReadOnly`, `NotFat`) beside its words, and the adapter maps it one to one to the port's `Failure` of that name (P24) |
+| `faraday-disk` (the disk process) and `faraday-grant` | Unchanged adapter processes (S2). The storage adapter speaks to the disk process over `faraday_files::proto`, as on `main`; the response `Failed` carries the failure's kind (`proto::Kind`: `Gone`, `TooLarge`, `NoRoom`, `ReadOnly`, `NotFat`) beside its words, and the adapter maps it one to one to the port's `Failure` of that name (P24). The kind is made where the refusal is made (`faraday_files::Failed`: a `faraday-fat` error's variant, the operating system's error kind, a size over the limit) and carried by the failure beside its words; the disk process and the desktop adapter's folder places both give it, and no adapter reads a kind back from a line of the strings file |
 | The stick shell's disk-work thread, stick scan every 700 ms, `attached`, hiding sticks not yet handed out | The stick adapter and the storage adapter. The stick adapter sends `SticksFact::Attached` and `BootMedium` (`sticks_watch`): every 700 ms it reads the record of the medium Faraday started from and what `/sys` shows attached, the boot medium left out once the record names it, never the disk process, and tells each at its first look, at a change and again after `Exit::Reset`; off the device it tells neither. The storage adapter sends `Listed` and `Problem`; its worker keeps a stick the grant has not handed over (the disk process lists it with no files) out of `Listed` for 2 s from the start and from each stick that newly shows, unless `Order::Clean(false)` was given, which `DeviceAdapters` hands it, so the app's first look at the boot stick sees its files; a process that is not clean is told of a stick at once. |
 | The stick shell's boxes in its RAM directory, `mode` and `input-counts` files | The storage adapter's carry in the RAM directory, read and removed at start into `Start::carried`; the RAM directory's carry files removed at `Exit::Reset` |
 | Faraday Demo's sticks folder, `BOOTSTICK`, `STICK-2`, the pills, the Downloads and camera listing thread | The desktop adapter (a library the Demo and Starter roots share, section 01 §9): folder sticks over the folder `Place` moved out of `faraday-files` (section 01, §2.1), `Order::ToggleStick`, `HostFact::Downloads`, `CameraFact::Listed`. It holds no carry: a lock does not end the process, so the carry stays in the runtime (§4.2) |

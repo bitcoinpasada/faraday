@@ -112,15 +112,32 @@ impl StepFlow for BackupFlow {
         self.shown()
     }
 
+    /// Each step's section of the Guide: the backup flow's own, and the page of what the flow
+    /// makes where that has one (a restored GPG key, a set of Secure Boot keys), whose steps are
+    /// the same seven.
     fn guide_part(&self, s: Step) -> Option<&'static str> {
-        Some(match s {
-            Step::Where => "backup-flow.where",
-            Step::Sticks => "backup-flow.sticks",
-            Step::Vaults => "backup-flow.vaults",
-            Step::Make => "backup-flow.make",
-            Step::Lock => "backup-flow.lock",
-            Step::Write => "backup-flow.write",
-            Step::Done => "backup-flow.done",
+        Some(match (self.kind, s) {
+            (Kind::Gpg, Step::Where) => "gpg-restore.where",
+            (Kind::Gpg, Step::Sticks) => "gpg-restore.sticks",
+            (Kind::Gpg, Step::Vaults) => "gpg-restore.vaults",
+            (Kind::Gpg, Step::Make) => "gpg-restore.make",
+            (Kind::Gpg, Step::Lock) => "gpg-restore.lock",
+            (Kind::Gpg, Step::Write) => "gpg-restore.write",
+            (Kind::Gpg, Step::Done) => "gpg-restore.done",
+            (Kind::SecureBoot, Step::Where) => "secure-boot-keys.where",
+            (Kind::SecureBoot, Step::Sticks) => "secure-boot-keys.sticks",
+            (Kind::SecureBoot, Step::Vaults) => "secure-boot-keys.vaults",
+            (Kind::SecureBoot, Step::Make) => "secure-boot-keys.make",
+            (Kind::SecureBoot, Step::Lock) => "secure-boot-keys.lock",
+            (Kind::SecureBoot, Step::Write) => "secure-boot-keys.write",
+            (Kind::SecureBoot, Step::Done) => "secure-boot-keys.done",
+            (Kind::Wallet, Step::Where) => "backup-flow.where",
+            (Kind::Wallet, Step::Sticks) => "backup-flow.sticks",
+            (Kind::Wallet, Step::Vaults) => "backup-flow.vaults",
+            (Kind::Wallet, Step::Make) => "backup-flow.make",
+            (Kind::Wallet, Step::Lock) => "backup-flow.lock",
+            (Kind::Wallet, Step::Write) => "backup-flow.write",
+            (Kind::Wallet, Step::Done) => "backup-flow.done",
         })
     }
 
@@ -279,8 +296,20 @@ impl StepFlow for BackupFlow {
         }
     }
 
-    fn own(&mut self, m: Own, _cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+    fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
         let fx = FlowFx::<BackupFlow>::none();
+        // Back up's Lock and write: the wallet's flow takes its checklist and the lock follows at
+        // once, as the flow's own Lock card asks it (no Lock sheet: the checklist was the lists).
+        if let Own::Wallet(handed) = m {
+            if self.live.writing.is_some() {
+                return fx;
+            }
+            return if self.take_wallet(*handed, cx.compute) {
+                fx.out(Out::LockAndWrite)
+            } else {
+                fx.note(Said::PastLock)
+            };
+        }
         // A way in always shows the page; under a write it changes nothing.
         if let Own::Begin(kind) = m {
             if self.live.writing.is_none() {
@@ -325,6 +354,7 @@ impl StepFlow for BackupFlow {
             | Own::LaterCancel
             | Own::UseAnother
             | Own::Begin(_)
+            | Own::Wallet(_)
             | Own::Deleted { .. }
             | Own::Emptied { .. } => Gated::Other,
             Own::AddPlace
@@ -384,7 +414,9 @@ impl StepFlow for BackupFlow {
                 Ok(Dropped::default())
             }
             // Taken above.
-            Own::Begin(_) | Own::Deleted { .. } | Own::Emptied { .. } => Ok(Dropped::default()),
+            Own::Begin(_) | Own::Wallet(_) | Own::Deleted { .. } | Own::Emptied { .. } => {
+                Ok(Dropped::default())
+            }
             Own::UseAnother => {
                 self.use_another();
                 Ok(Dropped::default())

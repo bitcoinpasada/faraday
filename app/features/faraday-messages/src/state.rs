@@ -3,6 +3,18 @@ use faraday_kernel::{AtLock, Flow};
 use crate::{CheckFlow, Page, SignFlow};
 
 impl State {
+    /// The Guide's section of the card Sign a message stands at.
+    #[must_use]
+    pub fn sign_guide_part(&self) -> Option<&'static str> {
+        self.sign.guide_part()
+    }
+
+    /// The Guide's section of the card Check a message stands at.
+    #[must_use]
+    pub fn check_guide_part(&self) -> Option<&'static str> {
+        self.check.guide_part()
+    }
+
     /// Whether Sign a message is in progress: a card done or a message typed.
     #[must_use]
     pub fn sign_begun(&self) -> bool {

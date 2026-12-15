@@ -138,6 +138,25 @@ pub(crate) fn scanned_in(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> 
     Effects::none()
 }
 
+/// The seed sheet's words and passphrase, loaded as Add key on the words form loads typed ones:
+/// Add a key starts afresh for itself, and the self-test and a stick in the way refuse it as
+/// they refuse a typed key. The words already loaded are taken as given.
+pub(crate) fn typed_in(
+    state: &mut State,
+    words: SecretText,
+    passphrase: SecretText,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    if state.adding {
+        return Effects::none();
+    }
+    state.reset(crate::state::Begin::add_a_key());
+    if let Some(refusal) = blocked(state, &cx.view, false) {
+        return Effects::none().note(refusal);
+    }
+    send(state, KeyInput::Words(words), Some(passphrase), true)
+}
+
 /// Costs an HMAC-SHA512, and a BIP-39 parse of English words. Whether scanned `text` is
 /// Electrum's seed words and not BIP-39's: English words at one of Electrum's counts whose seed
 /// version is standard's or segwit's, and that fail BIP-39's checksum (words that pass it are

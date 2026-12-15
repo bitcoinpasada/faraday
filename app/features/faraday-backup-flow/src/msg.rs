@@ -44,6 +44,9 @@ pub enum Own {
     Begin(Kind),
     /// **Use another** on the stick being read.
     UseAnother,
+    /// Back up's **Lock and write**: the wallet's checklist, handed over for the lock
+    /// (`docs/BACKUP-FLOW.md` §10.2). Boxed: the shape and the answers are large.
+    Wallet(Box<crate::Handed>),
     /// A file was deleted from a stick (zeroing's `Deleted`): a slot that wrote it is not
     /// written any more, here and beside.
     Deleted {
@@ -150,4 +153,6 @@ pub enum Said {
     Dropped,
     /// A copy the flow wrote was deleted, or its stick emptied: its stick is to be written again.
     CopyGone,
+    /// Back up's Lock and write, refused: a backup of the wallet is past its lock and not done.
+    PastLock,
 }

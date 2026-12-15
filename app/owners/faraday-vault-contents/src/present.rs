@@ -403,7 +403,7 @@ fn heading<'s>(
 ) -> (Shown<'s>, Text) {
     if r.kind() == kind::NOTE {
         let note = store.lend(at.0, i, field::NOTE, Reveal::VaultLent(Part::Note));
-        let first = if state.place.notes_ok {
+        let first = if state.secrets.notes.is_open(()) {
             note.lines().next().unwrap_or("")
         } else {
             ""
@@ -570,9 +570,6 @@ fn eyes(r: RecordView<'_>, s: &'static Strings) -> Vec<(Secret, &'static str)> {
     out
 }
 
-/// The dots a secret is hidden behind: always the same, whatever the secret's length.
-const DOTS: &str = "••••••••••••••••••••••••";
-
 /// The text of a secret that is on show: a key's words, worked out once and held; any other
 /// field lent from the open vault for this frame. `None` when it is not on show or the field is
 /// gone.
@@ -610,12 +607,13 @@ fn item<'s>(
     };
     // A note's first line heads its page as it heads its row, but not while something is put
     // over the page.
-    let (title, line) =
-        if r.kind() == kind::NOTE && !(state.secrets_allowed(i) && state.place.notes_ok) {
-            (Shown::plain(s.vault_note), Text::new())
-        } else {
-            heading(state, store, (id, store.version(id)), r, i, s)
-        };
+    let (title, line) = if r.kind() == kind::NOTE
+        && !(state.secrets_allowed(i) && state.secrets.notes.is_open(()))
+    {
+        (Shown::plain(s.vault_note), Text::new())
+    } else {
+        heading(state, store, (id, store.version(id)), r, i, s)
+    };
     blocks.push(Block::Heading(title));
     if !line.is_empty() {
         blocks.push(Block::Heading(Shown::made(line)));
@@ -651,29 +649,27 @@ fn item<'s>(
         let text = allowed
             .then(|| on_show(state, store, id, i, r, which))
             .flatten();
-        blocks.push(Block::Fact {
-            label: Shown::plain(label),
-            value: match text {
-                Some(t) => Shown::secret(t),
-                None => Shown::plain(DOTS),
+        // The secret stands masked behind its eye, through the reveal part (DESIGN's Masked
+        // secret): lent only while its eye is open on the answer to its own ask. Where no secret
+        // may be shown (a form, a prompt, saving or signing over the item), the eye takes no press.
+        let offered = if allowed {
+            button(state, view, s.tip_show, Style::Text, Press::Eye(which)).offered
+        } else {
+            Offered::No
+        };
+        blocks.push(faraday_present::reveal::block(
+            &state.secrets.eyes,
+            (id, i, which),
+            vec![(Shown::plain(label), text)],
+            true,
+            RevealForm::Masked {
+                offered,
+                show: Shown::plain(s.tip_show),
+                hide: Shown::plain(s.tip_hide),
             },
-            mono: true,
-        });
-        if allowed {
-            blocks.push(Block::Buttons(vec![button(
-                state,
-                view,
-                if text.is_some() {
-                    s.tip_hide
-                } else {
-                    s.tip_show
-                },
-                Style::Text,
-                Press::Eye(which),
-            )]));
-            if which == Secret::Totp && state.codes.reads() {
-                show_as_qr(state, view, s, blocks);
-            }
+        ));
+        if allowed && which == Secret::Totp && state.codes.reads() {
+            show_as_qr(state, view, s, blocks);
         }
         if which == Secret::Words && allowed && crate::seedqr::offered(state, store.version(id), i)
         {

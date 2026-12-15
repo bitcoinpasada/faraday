@@ -43,7 +43,7 @@ fn button<'s>(label: Shown<'s>, style: Style, p: faraday_secrets::Press) -> Butt
 fn answer<'s>(answer: Option<Answer>) -> Option<Block<'s, Press>> {
     let line = match answer? {
         Answer::NoVaultOpen => Text::of(EN.bip85_no_vault_is_open),
-        Answer::VaultRefused(why) => faraday_present::put_refusal_words(why, None, &EN),
+        Answer::VaultRefused(why) => faraday_present::vault_put::put_words(&EN, why, None),
         Answer::OutboxRefused => return None,
     };
     Some(Block::Heading(Shown::made(line)))

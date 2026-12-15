@@ -7,7 +7,7 @@ use faraday_text::Text;
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct Room {
     /// The page area holds the pane beside a flow's pair at its narrowest
-    /// (`faraday_templates::panes::holds_guide`: 1536 dp of window beside the sidebar).
+    /// (`faraday_templates::panes::holds_guide`: 1776 dp of window beside the sidebar).
     pub extra_large: bool,
     /// The small panel's layout.
     pub compact: bool,
@@ -66,6 +66,10 @@ pub enum Msg {
     /// A glossary word (its place in `faraday_guide::glossary`) from outside the guide: opens
     /// it at the word, or moves an open guide to it.
     OpenWord(Place, u32),
+    /// A page of the guide that is no screen's place (Home's Tips, `docs/guide/tips.md`): opens it
+    /// at the section key, or moves an open guide to it; the page on show stays the place the
+    /// pane or strip follows, so it is not carried back to that page's own section.
+    OpenAt(Place, &'static str),
     /// The page on show or the window changed: an open guide follows it.
     Follow(Place),
     /// A key typed on the contents' Find.

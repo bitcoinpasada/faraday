@@ -11,6 +11,7 @@ use faraday_kernel::Public;
 use faraday_plan::{Answers, Seed, Shape};
 use faraday_text::{Text, text};
 
+use crate::handed::Marked;
 use crate::kept::{clean, hex, hex_array};
 
 /// The most seeds a kept shape may name; more is a corrupt state.
@@ -45,6 +46,8 @@ pub struct WalletPart {
     pub(crate) again: Option<Again>,
     /// What each picture the write step puts on a stick must read back as, by its name.
     pub(crate) readback: Vec<(Text, ReadBack)>,
+    /// What the person marked done on the wallet's checklist before its Lock and write.
+    pub(crate) marks: Marked,
 }
 
 /// What a picture written to a stick must read back as.
@@ -105,6 +108,9 @@ pub struct SeedKept {
     pub(crate) here: bool,
     pub(crate) passphrase: bool,
     pub(crate) shares: bool,
+    /// Loaded from Electrum's seed words: its copy by hand is Electrum's words on paper, never a
+    /// SeedQR or a file of them (`docs/KEY-FORMS.md` §8.4).
+    pub(crate) electrum: bool,
 }
 
 impl ShapeKept {
@@ -135,6 +141,7 @@ impl ShapeKept {
                     here: s.here,
                     shares: s.shares,
                     passphrase: s.passphrase,
+                    electrum: s.electrum,
                 })
                 .collect(),
             splits: self.splits,
@@ -164,6 +171,7 @@ impl WalletPart {
             base: Vec::new(),
             again: None,
             readback: Vec::new(),
+            marks: Marked::default(),
         }
     }
 
@@ -258,11 +266,13 @@ pub(crate) fn encode(out: &mut Text, w: &WalletPart, setup: bool) {
     ));
     for sd in &s.seeds {
         out.push_str(&text!(
-            "wseed\t{}\t{}\t{}\t{}\n",
+            "wseed\t{}\t{}\t{}\t{}{}\n",
             &*clean(&sd.name),
             u8::from(sd.here),
             u8::from(sd.passphrase),
-            u8::from(sd.shares)
+            u8::from(sd.shares),
+            // Only an Electrum seed's line has a field more.
+            if sd.electrum { "\t1" } else { "" }
         ));
     }
     if setup {
@@ -277,6 +287,9 @@ pub(crate) fn encode(out: &mut Text, w: &WalletPart, setup: bool) {
             a.n,
             a.backup
         ));
+    }
+    if w.marks != Marked::default() {
+        out.push_str(&text!("wmarks\t{}\n", &*w.marks.encode()));
     }
     out.push_str(&text!(
         "wans\t{}\n",
@@ -385,9 +398,9 @@ pub(crate) fn read_line(
             s.silent = f.get(7) == Some(&"1");
             true
         }
-        // The last field, whether the key is kept as shares, is missing in a flow kept before it
-        // was written.
-        ["wseed", name, here, pass, ref rest @ ..] if rest.len() <= 1 => {
+        // Whether the key is kept as shares is missing in a flow kept before it was written; the
+        // last field, whether the seed is Electrum's, is written for an Electrum seed alone.
+        ["wseed", name, here, pass, ref rest @ ..] if rest.len() <= 2 => {
             let s = &mut part(wallet).shape;
             if s.seeds.len() >= MAX_SEEDS {
                 return Some(false);
@@ -397,6 +410,7 @@ pub(crate) fn read_line(
                 here: here == "1",
                 passphrase: pass == "1",
                 shares: rest.first() == Some(&"1"),
+                electrum: rest.get(1) == Some(&"1"),
             });
             true
         }
@@ -421,6 +435,13 @@ pub(crate) fn read_line(
             });
             true
         }
+        ["wmarks", ref rest @ ..] => match Marked::read(rest) {
+            Some(marks) => {
+                part(wallet).marks = marks;
+                true
+            }
+            None => false,
+        },
         ["wsetup", on] => {
             part(wallet);
             *setup = on == "1";

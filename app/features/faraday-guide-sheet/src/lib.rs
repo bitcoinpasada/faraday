@@ -18,7 +18,6 @@ use faraday_port::values::Anchor;
 pub use model::{Model, PaneModel, StripModel};
 pub use msg::{Msg, Opens, Out, Place, Press, Room};
 pub use state::State;
-pub use update::Refusal;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct GuideSheet;

@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 
 use faraday_app_test::{TestView, seen, test_compute};
 use faraday_crypto::Zeroizing;
+use faraday_kernel::reveal::Answer;
 use faraday_kernel::{AtLock, Ctx, Edits, Feature, Notice, route, vaults};
 use faraday_keys::gpg::{Made, create};
 use faraday_keys::job::StretchJob;
@@ -141,10 +142,16 @@ fn secrets(h: &Held, state: &State) -> Vec<String> {
             .0
             .0
             .iter()
-            .filter_map(|b| match b {
-                Block::Fact { value, .. } if value.is_secret() => Some(value.as_str().to_owned()),
-                Block::Field(f) if f.text.is_secret() => Some(f.text.as_str().to_owned()),
-                _ => None,
+            .flat_map(|b| match b {
+                Block::Fact { value, .. } if value.is_secret() => vec![value.as_str().to_owned()],
+                Block::Field(f) if f.text.is_secret() => vec![f.text.as_str().to_owned()],
+                // The paperkey behind its eye: drawn only while the reveal part is open.
+                Block::Reveal(m) if m.open() => m
+                    .rows()
+                    .map(|(_, v)| v.to_owned())
+                    .filter(|v| !v.is_empty())
+                    .collect(),
+                _ => Vec::new(),
             })
             .collect()
     })
@@ -174,7 +181,11 @@ fn open_the_eye(h: &Held, state: &mut State) {
     let Some(Out::Reveal(gate)) = out.into_iter().next() else {
         panic!("the eye asks the device check")
     };
-    drop(route::<Gpg>(state, Msg::Cleared(gate), &cx));
+    drop(route::<Gpg>(
+        state,
+        Msg::Revealed(Answer::cleared(gate)),
+        &cx,
+    ));
 }
 
 /// Invariant: a key signs only while it is usable at the clock's time: not revoked, not past its term (the instant the term ends is past it), neither the primary key nor the subkey made after now, and never with no clock.
@@ -299,9 +310,17 @@ fn the_paperkey_shows_only_after_its_own_gate_and_goes_at_every_exit() {
         panic!("asked again")
     };
     assert!(first != second);
-    drop(route::<Gpg>(&mut state, Msg::Cleared(first), &cx));
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Revealed(Answer::cleared(first)),
+        &cx,
+    ));
     assert!(secrets(&h, &state).is_empty(), "a stale gate makes none");
-    drop(route::<Gpg>(&mut state, Msg::Cleared(second), &cx));
+    drop(route::<Gpg>(
+        &mut state,
+        Msg::Revealed(Answer::cleared(second)),
+        &cx,
+    ));
     let shown = secrets(&h, &state);
     assert_eq!(shown.len(), 1, "the paperkey is on the page");
     assert!(shown[0].contains("00 04"), "it is the paperkey's lines");
@@ -848,7 +867,10 @@ fn a_renewed_keys_file_goes_to_the_outbox_unless_its_name_waits() {
             .expose()
             .starts_with(b"-----BEGIN PGP PUBLIC KEY BLOCK-----")
     );
-    assert!(put.secret.is_none());
+    assert_eq!(
+        put.admit,
+        faraday_kernel::session::Admit::Public(faraday_kernel::session::PublicFile::Gpg)
+    );
     // A file of that name waits already, in other letters: nothing is put over it.
     let taken = held_in(
         TestView::device()
@@ -936,7 +958,7 @@ fn offered(outs: Vec<Out>) -> Option<(String, String, faraday_kernel::Keep)> {
 }
 
 /// Invariant: Export the kept revocation is drawn for every key; for a key that keeps one it offers it to the Secret out sheet as `{name}-{FPR}.rev` in GnuPG's layout (nothing added to a vault), never to the Outbox or a public file; for a key that keeps none it first keeps one made at the checked clock and exports it once kept (F32), and with the clock not checked opens Set the time and makes nothing.
-/// Regression: the kept certificate went to the Outbox as a public file, Export was hidden for a key that keeps none, or a revocation was kept at a clock only guessed.
+/// Regression: the kept certificate went to the Outbox as a public file, Export was hidden for a key that keeps none, or a revocation was kept at a clock only guessed (main ca3aaf584).
 /// Owner: app
 #[test]
 fn the_kept_revocation_leaves_only_through_the_secret_sheet() {
@@ -1298,7 +1320,7 @@ fn hold_signing(state: &mut State, h: &Held, bytes: &[&[u8]]) -> faraday_app_tes
 }
 
 /// Invariant: Sign a file's hold reads each ticked file again and signs it only while its bytes are those ticked and no file of the signature's name, in any letter case, waits in the Outbox; a signature is one detached armoured block named `{file}.asc`, and the person is told how many wait or why one did not.
-/// Regression: a file replaced after it was ticked was signed, and a signature written over a waiting file of its name, in any letter case.
+/// Regression: a file replaced after it was ticked was signed, and a signature written over a waiting file of its name, in any letter case (main da6c56035).
 /// Owner: app
 #[test]
 fn the_hold_signs_a_ticked_file_only_while_it_is_unchanged_and_its_signature_is_free() {

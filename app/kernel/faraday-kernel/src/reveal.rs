@@ -117,6 +117,16 @@ impl<K: Copy + Eq> Reveal<K> {
         self.open.clear();
         self.asked = None;
     }
+
+    /// The reveal as [`Reveal::forget`] leaves it, taken out to stand in the state a feature
+    /// builds anew (a reset, a Left that drops the flow), a new one left behind. Its count of asks
+    /// goes on, so the answer to an ask made before the rebuild is no later ask's.
+    #[must_use]
+    pub fn take_forgotten(&mut self) -> Reveal<K> {
+        self.forget();
+        let fresh = Reveal::new(self.slot as u8);
+        core::mem::replace(self, fresh)
+    }
 }
 
 impl<K: Copy + Eq> AtLock for Reveal<K> {

@@ -1,16 +1,8 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Line, Show, View};
 use faraday_organisms::content::Content;
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 
-use crate::{Answer, MakeStick, Press, Refusal, Step};
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        todo!()
-    }
-}
-
-impl Refused for Refusal {}
+use crate::{Answer, MakeStick, Press, Step};
 
 impl ShowFlow for MakeStick {
     type Press = Press;

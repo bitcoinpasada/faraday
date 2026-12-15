@@ -158,6 +158,8 @@ pub enum LightningOwn {
     Save,
     /// The node key out as a file, which the secrets sheet asks for first.
     Out,
+    /// The vaults page, to make or unlock a vault where none is open.
+    Vault,
     /// The vault's answer to the save under this ticket.
     Put(Ticket, Result<(), PutRefusal>),
     /// The node id as a code on the QR sheet.
@@ -540,6 +542,15 @@ impl StepFlow for LightningFlow {
         self.at
     }
 
+    /// Each step's section of the Guide; none where the guide has no section for it.
+    fn guide_part(&self, s: LightningStep) -> Option<&'static str> {
+        match s {
+            LightningStep::Source => Some("lightning.source"),
+            LightningStep::Node => Some("lightning.node"),
+            LightningStep::Words => None,
+        }
+    }
+
     fn answer(&self, s: LightningStep) -> Option<Text> {
         match s {
             LightningStep::Source => self.chosen.as_ref().map(Text::duplicate),
@@ -713,7 +724,9 @@ impl StepFlow for LightningFlow {
                 if self.saving.take(ticket) {
                     let said = match done {
                         Ok(()) => Said::InVault,
-                        Err(why) => Said::Refused(why, vault_label(&cx.view)),
+                        Err(why) => {
+                            Said::Refused(why, faraday_present::vault_put::vault_label(&cx.view))
+                        }
                     };
                     return FlowFx::<LightningFlow>::none().note(said);
                 }
@@ -740,6 +753,12 @@ impl StepFlow for LightningFlow {
                     EN.lightning_whoever_has,
                 );
                 return FlowFx::<LightningFlow>::none().out(Out::Secret(Box::new(out)));
+            }
+            LightningOwn::Vault => {
+                if cx.view.vaults.current().is_none() {
+                    return FlowFx::<LightningFlow>::none()
+                        .out(Out::Go(faraday_kernel::Tool::Vaults));
+                }
             }
             LightningOwn::Code => {
                 let Some(node) = self.node.as_ref() else {
@@ -838,6 +857,7 @@ impl StepFlow for LightningFlow {
             | LightningOwn::Node(..)
             | LightningOwn::Save
             | LightningOwn::Out
+            | LightningOwn::Vault
             | LightningOwn::Put(..)
             | LightningOwn::Words(_)
             | LightningOwn::Pass(_)
@@ -858,16 +878,4 @@ impl StepFlow for LightningFlow {
 /// What a press on the private key's own text reveals: only the node key's reason.
 pub(crate) fn private_hex(node: &Node) -> Option<Text> {
     node.private_hex(Reveal::LightningKey)
-}
-
-/// The open vault's label, for a refused save's line; none where it has none.
-pub(crate) fn vault_label(view: &View<'_>) -> Option<Text> {
-    let id = view.vaults.current()?;
-    view.vaults
-        .open()
-        .records(id)
-        .of(kind::SLOT_LABEL)
-        .find_map(|(_, r)| r.public_text(field::LABEL))
-        .filter(|l| !l.is_empty())
-        .map(Text::of)
 }

@@ -28,7 +28,7 @@ fn the_area_names_the_files_its_made_backup_holds() {
     };
     let view = TestView::device();
     let cx = view.ctx();
-    let state = Wallets::start(&mut Carried::from_carry(carry, false), &cx).0;
+    let state = Wallets::start(&mut Carried::from_carry(carry, false).0, &cx).0;
     let mut held = HeldFiles::none();
     AtLock::held_files(&state, &mut held);
     assert!(held.holds("vault.fvault") && held.holds("a.asc"));

@@ -213,6 +213,10 @@ impl StepFlow for BackUp {
                     }
                     return Ok(self.kef_forward(cx));
                 }
+                // Write to sticks' Continue (and Enter) is Lock and write.
+                if let Some(Item::Sticks) = item {
+                    return self.lock_and_write(cx);
+                }
                 // Save into is a vault item's Continue (and Enter) until it is done.
                 if let Some(Item::Vault(v)) = item
                     && !self.rows().get(n).is_some_and(|r| r.done)
@@ -249,6 +253,8 @@ impl StepFlow for BackUp {
                     Onward::of(self.kef_refusal(view))
                 }
                 Some(item) if self.copy_onward(item) => Onward::Ready,
+                // Lock and write waits for every other item.
+                Some(Item::Sticks) => Onward::of(self.lock_refusal()),
                 // Save into waits for a vault to be open, and for the answer to the last.
                 Some(Item::Vault(_)) if !self.rows().get(n).is_some_and(|r| r.done) => {
                     if self.vault_saving() {

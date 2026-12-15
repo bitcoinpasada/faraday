@@ -4,6 +4,7 @@
 
 use faraday_bip::bitcoin::bip32::{DerivationPath, Xpub};
 use faraday_bip::keys::{Fingerprint, MasterKey, MultisigScriptType, ScriptType};
+use faraday_bip::origin::KeyOrigin;
 use faraday_crypto::work::Compute;
 use faraday_text::{Text, text};
 
@@ -46,16 +47,8 @@ pub fn key_text(c: &Compute, master: &MasterKey, spec: &Spec) -> Result<Text, Te
         Spec::Multisig(t, a) => multisig_account(c, master, *t, *a, false)?,
         Spec::Path(p) => account_at(c, master, p),
     };
-    if key.path.as_ref().is_empty() {
-        return Ok(text!("[{}]{}", key.fingerprint, key.xpub));
-    }
-    let path = text!("{}", key.path);
-    let mut out = text!("[{}/", key.fingerprint);
-    for ch in path.trim_start_matches("m/").chars() {
-        out.push(if ch == '\'' { 'h' } else { ch });
-    }
-    out.push_str(&text!("]{}", key.xpub));
-    Ok(out)
+    let origin = KeyOrigin::new(key.fingerprint, key.path);
+    Ok(text!("{origin}{}", key.xpub))
 }
 
 /// Costs a key derivation. The account key of `master` for a single-key

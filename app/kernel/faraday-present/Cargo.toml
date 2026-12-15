@@ -23,6 +23,7 @@ faraday-nonce-check = { path = "../../parts/faraday-nonce-check" }
 faraday-psbt = { path = "../../../core/faraday-psbt" }
 faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-vault = { path = "../../../core/faraday-vault" }
+faraday-ots = { path = "../../../core/faraday-ots" }
 faraday-codec = { path = "../../../core/faraday-codec" }
 faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-paper = { path = "../../../core/faraday-paper" }
@@ -34,6 +35,7 @@ test-support = []
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
+faraday-testkit = { path = "../../../tools/faraday-testkit" }
 
 [lints]
 workspace = true

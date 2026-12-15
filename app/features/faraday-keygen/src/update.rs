@@ -1,4 +1,3 @@
-use faraday_kernel::reveal::Reveal;
 use faraday_kernel::session::Hold;
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, KeyId, Loss, Notice, Onward,
@@ -55,6 +54,8 @@ impl KeyGen {
             Step::Key => self.making.locked(),
             Step::Words => self.passed.words,
             Step::Quiz => self.making.backed_up(),
+            // The result is the end: nothing is answered on it.
+            Step::Made => false,
         }
     }
 
@@ -260,7 +261,7 @@ impl StepFlow for KeyGen {
             },
             Step::Key => "keygen.key",
             Step::Words => "keygen.words",
-            Step::Quiz => "keygen.quiz",
+            Step::Quiz | Step::Made => "keygen.quiz",
         })
     }
 
@@ -281,6 +282,7 @@ impl StepFlow for KeyGen {
             Step::Quiz => Answer::Quiz {
                 skipped: self.making.skipped(),
             },
+            Step::Made => return None,
         })
     }
 
@@ -331,6 +333,8 @@ impl StepFlow for KeyGen {
                 Some(_) => Onward::Refused(Refusal::QuizOpen),
                 None => Onward::Hidden,
             },
+            // Done, once the quiz is passed or skipped.
+            Step::Made => Onward::Ready,
             Step::Start | Step::Length | Step::Key => Onward::Hidden,
         }
     }
@@ -398,6 +402,14 @@ impl StepFlow for KeyGen {
                     }
                     return Ok(self.making_msg(faraday_key_making::Msg::Press(Making::Answer), cx));
                 }
+                // The quiz is done: the result card shows what was made.
+                self.at = Step::Made;
+                Ok(FlowFx::<KeyGen>::none())
+            }
+            // Done: the key stays in the session; what the flow held of it goes, so New key
+            // opened again begins at its first step.
+            Step::Made => {
+                self.discard();
                 Ok(FlowFx::<KeyGen>::none().out(Out::Leave(Ending::Finished)))
             }
         }
@@ -430,6 +442,11 @@ impl StepFlow for KeyGen {
         true
     }
 
+    /// Another begins New key afresh: the pane starts at the top.
+    fn begins(m: &Own) -> bool {
+        matches!(m, Own::Press(Press::Another))
+    }
+
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<KeyGen> {
         match m {
             Own::Press(Press::Start(i)) => {
@@ -456,6 +473,23 @@ impl StepFlow for KeyGen {
                 } else {
                     FlowFx::<KeyGen>::none()
                 }
+            }
+            // The result card's next steps: a wallet with the key made, or another key.
+            // The key stays in the session; New key is done with it, so a New key opened later
+            // begins on Start.
+            Own::Press(Press::Wallet) => match self.key.and_then(|key| cx.view.session.key(key)) {
+                Some(k) if self.at == Step::Made => {
+                    let out = Out::MakeWallet(k.fingerprint.0);
+                    self.discard();
+                    FlowFx::<KeyGen>::none().out(out)
+                }
+                _ => FlowFx::<KeyGen>::none(),
+            },
+            Own::Press(Press::Another) => {
+                if self.at == Step::Made {
+                    self.discard();
+                }
+                FlowFx::<KeyGen>::none()
             }
             // The presses of the making are made into its messages by `From<Press>`.
             Own::Press(Press::Making(p)) => self.making_msg(faraday_key_making::Msg::Press(p), cx),
@@ -498,7 +532,7 @@ impl StepFlow for KeyGen {
     fn discard(&mut self) {
         self.reveal.forget();
         if !self.adding {
-            let reveal = core::mem::replace(&mut self.reveal, Reveal::new(0));
+            let reveal = self.reveal.take_forgotten();
             *self = KeyGen {
                 reveal,
                 ..KeyGen::new(false)

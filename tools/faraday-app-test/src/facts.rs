@@ -1,6 +1,6 @@
 //! The facts and settings a test starts from, for each product.
 
-use faraday_kernel::settings::{Appearance, Contrast, MotionSpeed, TextSize, ThemeId};
+use faraday_kernel::settings::{Appearance, Contrast, Motion, TextSize, ThemeId};
 use faraday_kernel::{Facts, Holds, SelfTest, Sticks, SystemFacts, shared};
 use faraday_port::event::{Abilities, Machine, SecureBootAtStart};
 use faraday_port::values::{Display, Medium, Orientation};
@@ -19,14 +19,14 @@ pub(crate) fn settings() -> shared::Settings {
             dark: false,
             contrast: Contrast::Standard,
             text: TextSize::Standard,
-            motion: None,
-            speed: MotionSpeed::Relaxed,
+            motion: Motion::On,
         },
         scale_pct: 100,
         rotation: Orientation::Landscape,
         seal_amounts: false,
         nonce_history: false,
         version: "",
+        differs_from_stick: false,
     }
 }
 

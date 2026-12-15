@@ -71,6 +71,10 @@ impl Feature for Device {
         <Checks as Feature>::carry(&mut state.checks, into);
         <Tools as Feature>::carry(&mut state.tools, into);
         <Files as Feature>::carry(&mut state.files, into);
+        into.put(
+            crate::seen::SEEN,
+            &crate::seen::Seen::of(&state.sticks_seen),
+        );
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
@@ -78,7 +82,7 @@ impl Feature for Device {
             Msg::Home(m) => Home::refuses(&state.home, m, view).map(|r| match r {}),
             Msg::Power(m) => Power::refuses(&state.power, m, view).map(|r| match r {}),
             Msg::Guide(m) => GuideSheet::refuses(&state.guide, m, view).map(|r| match r {}),
-            Msg::GuideHome | Msg::GuideAt(_) => None,
+            Msg::GuideHome | Msg::GuideAt(_) | Msg::GuideHelp(..) | Msg::GuideTips => None,
             Msg::Devices(m) => Devices::refuses(&state.devices, m, view).map(Refusal::Devices),
             Msg::Keys(m) => Keys::refuses(&state.keys, m, view).map(Refusal::Keys),
             Msg::Wallets(m) => WalletsArea::refuses(&state.wallets, m, view).map(Refusal::Wallets),
@@ -132,6 +136,30 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             route::<GuideSheet>(&mut state.guide, faraday_guide_sheet::Msg::Open(place), cx)
                 .lift(Msg::Guide, guide_out)
         }
+        // Tips stands on Home: the guide follows Home's page from there, Tips shown as a page of
+        // the guide that Back leaves for the page it was pressed on.
+        Msg::GuideTips => {
+            let home = crate::frame::guide_resolve(crate::frame::home_key(&cx.view));
+            let place = crate::frame::guide_place(&cx.view, home, true);
+            let open = faraday_guide_sheet::Msg::OpenAt(place, crate::frame::TIPS_KEY);
+            route::<GuideSheet>(&mut state.guide, open, cx).lift(Msg::Guide, guide_out)
+        }
+        Msg::GuideHelp(page, key) => {
+            // The key and the place the ? on the bar names for this page: the step's section
+            // where its flow has one, else the page's lead (`crate::frame::page_key`).
+            let (key, free) = match page {
+                Some(page) => (
+                    state
+                        .guide_part(page)
+                        .unwrap_or_else(|| crate::frame::page_key(page, &cx.view)),
+                    !state.keeps_pane(page),
+                ),
+                None => (key, true),
+            };
+            let place = crate::frame::guide_place(&cx.view, crate::frame::guide_resolve(key), free);
+            route::<GuideSheet>(&mut state.guide, faraday_guide_sheet::Msg::Open(place), cx)
+                .lift(Msg::Guide, guide_out)
+        }
         Msg::GuideAt(key) => {
             let place = crate::frame::guide_place(&cx.view, crate::frame::guide_resolve(key), true);
             route::<GuideSheet>(&mut state.guide, faraday_guide_sheet::Msg::Open(place), cx)
@@ -152,7 +180,6 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
         }
         Msg::Press(press) => <Device as Feature>::update(state, Msg::from(press), cx),
-        Msg::StoodBeside => Effects::none().out(Out::StoodBeside),
         // The Lock sheet a stick raised (`LockFirst`) closes at the pull, as `main`'s did; a
         // mode change's sheet is its own question and stays.
         Msg::StickPulled => {
@@ -291,13 +318,24 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     cx,
                 ),
                 // Nothing in the files area asks for a reveal (neither the boot import nor the
-                // stick visit sends one), so no answer is its.
-                Some(Area::Files) => Effects::none(),
+                // stick visit sends one), nor does Home's Scan, so no answer is theirs.
+                Some(Area::Files | Area::Home) => Effects::none(),
                 // The vault owner's reveal goes up by the gate; it asks for a scan only.
                 Some(Area::Vaults(_)) => Effects::none(),
                 None => Effects::none().out(Out::Top(Top::Cleared(gate))),
             }
         }
+        // Home's Scan routes what it read by its kind; any other ask's area takes it as before.
+        Msg::Read(kind, text) if state.waiting.home_scans() => {
+            let _ = state.waiting.scanned();
+            crate::home_scan::read(kind, text.as_str().as_bytes())
+        }
+        Msg::Read(_, text) => <Device as Feature>::update(state, Msg::Scanned(text), cx),
+        Msg::ReadCode(kind, code) if state.waiting.home_scans() => {
+            let _ = state.waiting.scanned();
+            crate::home_scan::read(kind, code.expose())
+        }
+        Msg::ReadCode(_, code) => <Device as Feature>::update(state, Msg::ScannedCode(code), cx),
         Msg::Scanned(text) => match state.waiting.scanned() {
             Some(Area::Keys) => <Device as Feature>::update(
                 state,
@@ -325,8 +363,8 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 cx,
             ),
             // Nothing in the files area asks for a scan (neither the boot import nor the stick
-            // visit sends one), so no answer is its.
-            Some(Area::Files) => Effects::none(),
+            // visit sends one), so no answer is its; Home's comes as `Read`, never as this.
+            Some(Area::Files | Area::Home) => Effects::none(),
             // What the camera read goes up to the vault owner, with the ticket it asked with.
             Some(Area::Vaults(ticket)) => {
                 Effects::none().out(Out::Top(Top::ScanRead(ticket, text)))
@@ -570,7 +608,7 @@ fn dropped_ask(state: &mut State) -> Effects<Msg, Out> {
         }
         // The signing area asks for no reveal, so it has none to drop.
         Some(Area::Tools) => Effects::none().then(Msg::Tools(faraday_tools_area::Msg::Dropped)),
-        Some(Area::Signing | Area::Checks | Area::Files | Area::Vaults(_)) | None => {
+        Some(Area::Signing | Area::Checks | Area::Files | Area::Home | Area::Vaults(_)) | None => {
             Effects::none()
         }
     }
@@ -605,6 +643,8 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
         // quiet: a stale press of Home's Spend from a backup, which is drawn only while wired.
         H::SpendBackup => Route::Drop,
         H::Guide => Route::To(Msg::GuideHome),
+        // Tips: the guide at its Tips page, where the guide opens for any place.
+        H::Tips => Route::To(Msg::GuideTips),
         // The lead's press is Files' Sign offer: Spend opens on the file. An unfinished backup is
         // opened by the Back up flow, which is not built here.
         H::SignPsbt(id) => Route::To(Msg::Offered(faraday_files_area::Offer::Sign(id))),
@@ -644,6 +684,15 @@ pub(crate) fn home_place(view: &faraday_kernel::View<'_>) -> faraday_guide_sheet
             place_free: true,
             narrow: false,
         },
+    }
+}
+
+/// Where a glossary word found in the bar's search opens: in the window as it stands now, on no
+/// page of its own, so the pane stands at the word until the page on show changes.
+pub(crate) fn word_place(view: &faraday_kernel::View<'_>) -> faraday_guide_sheet::Place {
+    faraday_guide_sheet::Place {
+        key: faraday_text::Text::default(),
+        ..crate::frame::guide_place(view, "", true)
     }
 }
 
@@ -757,6 +806,13 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: false })),
         W::Write(names) => write(names),
         W::Guide(key) => Route::To(Msg::GuideAt(key)),
+        // The wallet card's Set the time: the card is shown again once it is left (F63's way).
+        W::SetTime => Route::Up(Out::Top(Top::SetTimeAndBack)),
+        // The seed sheet's words none of the session's keys is made of: Add a key loads them,
+        // behind its own gates.
+        W::Typed { words, passphrase } => Route::To(Msg::Keys(faraday_keys_area::Msg::AddKey(
+            faraday_add_key::Msg::Typed { words, passphrase },
+        ))),
         // Make a new wallet's single key backed up as codex32 shares: the worksheet, which the
         // keys area holds, opens for its slot.
         W::Codex32 => Route::To(Msg::Keys(faraday_keys_area::Msg::Codex32ForWallet)),
@@ -833,7 +889,7 @@ fn session_pressed(press: faraday_present::SessionPress) -> Effects<Msg, Out> {
         }
         // No Explore page is a destination on this build: the keys are listed on Wallets.
         S::AllKeys => Effects::none().out(Out::Open(Page::WALLETS)),
-        S::Search(_) | S::Placed(_) => Effects::none(),
+        S::Search(_) => Effects::none(),
     }
 }
 
@@ -846,6 +902,7 @@ pub(crate) fn checks_out(out: faraday_checks_area::Out) -> Route<Msg, Out> {
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
         C::Scan(scan) => Route::To(Msg::AreaAsked(Area::Checks, Ask::Scan(scan))),
         C::Go(tool) => go(tool),
+        C::OpenWallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
     }
 }
 
@@ -1174,9 +1231,9 @@ fn scan_closed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
     match out {
         faraday_scan::Out::Camera(on) => Route::To(Msg::Camera(crate::CameraChild::Scan, on)),
-        faraday_scan::Out::Read(text) => Route::To(Msg::Scanned(text)),
+        faraday_scan::Out::Read(kind, text) => Route::To(Msg::Read(kind, text)),
         faraday_scan::Out::TypeWords => Route::To(Msg::TypeWords),
-        faraday_scan::Out::Code(_, code) => Route::To(Msg::ScannedCode(code)),
+        faraday_scan::Out::Code(kind, code) => Route::To(Msg::ReadCode(kind, code)),
         faraday_scan::Out::Closed => Route::To(Msg::ScanClosed),
         faraday_scan::Out::Way(gone) => Route::To(Msg::ScanWay(gone)),
         faraday_scan::Out::Hide => Route::Up(Out::Top(faraday_kernel::Top::Hide)),

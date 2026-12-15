@@ -1,4 +1,4 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Public, View};
 use faraday_port::system::{Install as InstallAsk, RemoveBootEntry, Uninstall};
 
 use crate::state::{Doing, Said};
@@ -79,10 +79,6 @@ impl Feature for Install {
                 Effects::none()
             }
         }
-    }
-
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        Effects::none()
     }
 
     /// One change to the computer at a time.

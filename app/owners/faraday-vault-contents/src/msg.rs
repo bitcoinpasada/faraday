@@ -39,10 +39,9 @@ pub enum Msg {
     Cover(bool),
     /// The records changed under the page: what costly work found is made again.
     Refresh,
-    /// The device check cleared the press that would show a secret.
-    Cleared(Gate),
-    /// The device check's answer to Show SeedQR's ask (`Out::RevealPart`): the reveal part opens
-    /// on the answer to its own ask alone.
+    /// The device check's answer to an ask of the page's reveal parts (`Out::Reveal`: an eye, the
+    /// notes' first lines, the form's eye; `Out::RevealPart`: Show SeedQR): the part opens on the
+    /// answer to its own ask alone.
     Answered(faraday_kernel::reveal::Answer),
     /// What this computer has free, MiB, when it says: asked when a Save was refused for want of
     /// memory, to say what is needed against it.
@@ -120,7 +119,7 @@ impl From<Press> for Msg {
 /// What the feature tells its parent.
 #[derive(Message)]
 pub enum Out {
-    /// A press that would show a secret: the device check answers `Cleared` (06 §7).
+    /// A press that would show a secret: the device check answers with `Msg::Answered` (06 §7).
     Reveal(Gate),
     /// Show SeedQR's ask of the reveal part: the device check answers `Answered` (06 §7).
     RevealPart(Gate),

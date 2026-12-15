@@ -8,6 +8,7 @@ use faraday_organisms::{
 use faraday_organisms::{fp_text, thousands};
 use faraday_port::Text;
 use faraday_port::values::Anchor;
+use faraday_present::fee_bump;
 use faraday_present::key_block::{KeyEntry, KeyState};
 use faraday_present::{ChoiceLine, FlowPress, KeyLine, PickDecl, PickTake, ShowFlow, Take};
 use faraday_strings::Strings;
@@ -969,7 +970,7 @@ impl ShowFlow for Spend {
     /// The keys that take part, under Signers, or under Sign where there is no Signers step and
     /// Sign has been reached: each by fingerprint and name, marked "Signs here" while it is to
     /// sign here and "Signed" once it has.
-    fn rows_under(&self, step: Step, view: &View<'_>, show: &Show<'_>) -> Vec<KeyLine> {
+    fn rows_under(&self, step: Step, view: &View<'_>, show: &Show<'_>) -> Vec<KeyLine<Press>> {
         let Some(o) = self.open.as_ref() else {
             return Vec::new();
         };
@@ -1011,6 +1012,7 @@ impl ShowFlow for Spend {
                     fingerprint: Line::Filled(fp_text(fp.0)),
                     name: Line::Filled(name),
                     mark,
+                    press: None,
                 }
             })
             .collect()
@@ -1190,6 +1192,16 @@ impl ShowFlow for Spend {
                     }),
                 ));
                 blocks.extend(Self::txid_blocks(s, w));
+                // Other transactions of Files spending the same inputs, each with its fee bump
+                // result as kept (`docs/COMPARE.md` §4.2).
+                let others = self.others.made();
+                if !others.is_empty() {
+                    blocks.push(fee_bump::heading(s));
+                    for other in others {
+                        let compare = self.offered(view, Press::Compare(other.id));
+                        fee_bump::blocks(s, &other.words, Some(compare), &mut blocks);
+                    }
+                }
                 blocks.extend(Self::warning_blocks(
                     s,
                     i,

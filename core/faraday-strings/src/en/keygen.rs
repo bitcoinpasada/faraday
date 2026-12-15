@@ -58,6 +58,8 @@ macro_rules! words_keygen {
     keygen_result_added: "Key added",
     /// The result card's next step.
     keygen_result_wallet: "Make a wallet with this key",
+    /// The result card's second next step: New key again, from its first step.
+    keygen_another: "Another",
     /// Text in `keygen_done`.
     keygen_shares_inline: "shares",
     /// Text in `keygen_done`.

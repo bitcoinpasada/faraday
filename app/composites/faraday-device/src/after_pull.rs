@@ -5,7 +5,7 @@
 //! wallet's Keys card (`faraday_create::begins_a_making`) and BIP-85's Load
 //! (`faraday_keys_area::Msg::waits_for_the_stick`), so no feature keeps a gate of its own.
 
-use faraday_kernel::{AtLock, Ctx, Effects, Holds};
+use faraday_kernel::{Ctx, Effects};
 
 use crate::{Msg, Out};
 
@@ -22,18 +22,7 @@ pub(crate) enum AfterPull {
 
 // It holds a press that opens a making, never a secret; a lock drops it (the `Option` that
 // holds it goes to none).
-impl AtLock for AfterPull {
-    fn holds(&self) -> Holds {
-        Holds::NONE
-    }
-
-    fn hide(&mut self) {}
-
-    fn at_lock(&mut self) {}
-
-    // No passphrase field.
-    fn stick_arrived(&mut self) {}
-}
+faraday_kernel::plain_at_lock!(AfterPull);
 
 /// New key pressed: its page opens, or with a stick in the Pull sheet comes up and the page
 /// opens once the stick is out.

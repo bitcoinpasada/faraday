@@ -6,7 +6,8 @@ use faraday_present::{FlowPress, Pressed as _};
 use faraday_strings::EN;
 
 use super::{
-    Run, go_to, has, new_key_locked_in, open_keys_page, with_the_key_loaded, with_typed_at,
+    Run, go_to, has, new_key_locked_in, open_keys_page, vaults_list_page, with_the_key_loaded,
+    with_typed_at,
 };
 use crate::{AppPress, Press};
 
@@ -243,4 +244,33 @@ fn a_silent_wallets_entry_opens_its_page() {
         run.draws_where(|p| *p == own(faraday_silent::Press::LabelUp)),
         "the wallet's page is on its Address card"
     );
+}
+
+/// Invariant: With no vault open the scan key card draws the way to one in Save's place and no Save into, both ways out stay, and a press on the way opens the vaults page.
+/// Regression: The card's scan-key button toasted "No vault is open" on a press and nothing led to a vault.
+/// Owner: app
+#[test]
+fn with_no_vault_open_the_scan_key_card_leads_to_the_vaults() {
+    let mut run = at_the_scan_key();
+    let way = own(faraday_silent::Press::Vault);
+    assert!(
+        run.draws_where(|p| *p == way),
+        "the way to a vault is drawn"
+    );
+    assert!(
+        !run.draws_where(|p| *p == own(faraday_silent::Press::ScanVault)),
+        "no Save into with no vault open"
+    );
+    for out in [
+        faraday_silent::Press::ScanOut,
+        faraday_silent::Press::DescriptorOut,
+    ] {
+        assert!(
+            run.draws_where(|p| *p == own(out.clone())),
+            "a way out stays"
+        );
+    }
+    run.touch_where(|p| *p == way);
+    run.rest();
+    assert_eq!(run.page(), vaults_list_page());
 }

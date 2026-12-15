@@ -76,10 +76,8 @@ fn kind_label(s: &'static Strings, k: Kind) -> &'static str {
 
 impl CoreImport {
     fn offered(&self, view: &View<'_>, press: Press) -> Offered<Pressing> {
-        match StepFlow::refuses(self, &crate::Own::from(press.clone()), view) {
-            None => Offered::Yes(FlowPress::Own(press)),
-            Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
-        }
+        let own = crate::Own::from(press.clone());
+        faraday_present::own_offer(self, &own, FlowPress::Own(press), view)
     }
 
     fn file_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {

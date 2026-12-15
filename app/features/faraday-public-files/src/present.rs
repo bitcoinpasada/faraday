@@ -1,4 +1,4 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::{Line, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, Offered, Shown, Style};
@@ -8,7 +8,7 @@ use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};
 use faraday_strings::{EN, Strings};
 
-use crate::{Model, Msg, OFFERED, Press, PublicFile, PublicFiles, Refusal, State};
+use crate::{Model, Msg, OFFERED, Press, PublicFile, PublicFiles, State};
 
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "public_files.Scroll",
@@ -24,6 +24,8 @@ pub enum Toast {
     Said(Text),
     /// The wallet has no file of the kind pressed.
     NoneMade,
+    /// The Outbox made no PDF of the sheet named (its text held a secret, or made none).
+    NoPdf(Text),
 }
 
 impl Worded for Toast {
@@ -36,17 +38,10 @@ impl Worded for Toast {
             )),
             Toast::Said(said) => Line::Filled(said.clone()),
             Toast::NoneMade => Line::Fixed(s.public_files_none_made),
+            Toast::NoPdf(name) => Line::Filled(Text::fill(s.public_made_no_pdf, &[name.as_str()])),
         }
     }
 }
-
-impl Worded for Refusal {
-    fn words(&self, _show: &Show<'_>) -> Line {
-        match *self {}
-    }
-}
-
-impl Refused for Refusal {}
 
 /// A kind's row: what the file is, and who reads it.
 fn words(what: PublicFile, s: &'static Strings) -> (&'static str, &'static str) {

@@ -31,6 +31,7 @@ on next; each moves into `lint` when it passes.
 | `tools/lint-layers.py` | lint | `just lint` | every crate declares its layer, and every edge and every path a layer names is one the layers allow (`docs/spec/01-layers.md`), with the K8, K9 and V30 ratchets (below) |
 | `tools/lint-layers-k8.json` | ratchet | `tools/lint-layers.py` | each K8 rule's ceiling: step flows on the flow template, menu pages on the menu-page template, panes placed by the pane container; a count only falls |
 | `tools/lint-layers-k9.json` | ratchet | `tools/lint-layers.py` | the K9 component rules' ceilings, per rule and crate, with notes; a count above its ceiling fails, one below it fails until the ceiling is lowered |
+| `tools/lint-layers-allow.json` | ratchet | `tools/lint-layers.py` | the ALLOW count per crate: features and step flows that do not yet say in `allow` which presses Practice and a busy wait refuse (`docs/spec/03-application.md` A26, A32); a count only falls |
 | `tools/lint-layers-v30.json` | ratchet | `tools/lint-layers.py` | the V30 count: pages that still route keys outside the one route from the root, held to fall to zero |
 | `tools/rustlex.py` | lint | `tools/lint-layers.py`, `tools/lint-test-headers.py` | a small reader of Rust source: tokens with line numbers, `#[cfg(test)]` items dropped, `use` trees read; not a parser |
 | `tools/lint-test-headers.py` | lint | `just lint` | every test opens with its Invariant, Regression and Owner, the Owner is the crate's layer, and no invariant is named twice (`docs/spec/07-tests.md` §3, §4) |

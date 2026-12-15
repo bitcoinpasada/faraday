@@ -1,4 +1,4 @@
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, Public, View};
 use faraday_port::system::{Protection, ReadBitLocker};
 
 use crate::checks::Card;
@@ -65,11 +65,6 @@ impl Feature for StarterHome {
             Msg::Press(Press::RemoveEntry) => Effects::none().out(Out::RemoveEntry),
             Msg::Press(Press::Demo) => Effects::none().out(Out::Demo),
         }
-    }
-
-    /// Home holds no secret and reads its facts live: every notice leaves it as it is.
-    fn notice(_state: &mut State, _notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        Effects::none()
     }
 
     /// The card's restart waits while something holds it or the rescue is not confirmed; a

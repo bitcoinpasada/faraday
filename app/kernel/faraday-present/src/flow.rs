@@ -110,6 +110,27 @@ where
         None
     }
 
+    /// The next things a person would do from the flow's end card (Back up this wallet, Make
+    /// another, Wallets), each a label and the flow's own press. The template draws them under the
+    /// card's blocks, all secondary, since the container's Done is the step's one primary
+    /// (FLOW-CONTAINER §7); no card draws a way on of its own.
+    fn ways_on(
+        &self,
+        _at: Self::Step,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Vec<(&'static str, <Self as ShowFlow>::Press)> {
+        Vec::new()
+    }
+
+    /// What the open step could not do, in the error role (a make the session refused, a path
+    /// that is not one): the step's own refusal. The template stands it at the step's foot, as it
+    /// does the refusal of a press (§12.6.2), where the runner holds none: a card never draws one.
+    /// A field's own refusal stays under its field (`FieldModel::error`).
+    fn failure(&self, _view: &View<'_>, _show: &Show<'_>) -> Option<Line> {
+        None
+    }
+
     /// The line under the chip, with a primary bar at its left (Sign a transaction's sequence).
     fn note(&self, _view: &View<'_>, _show: &Show<'_>) -> Option<Line> {
         None
@@ -141,6 +162,13 @@ where
         step
     }
 
+    /// Whether `step` counts in the heading's "Step 2 of 3": a question of a flow run inside
+    /// this one (F351 point 7: Check a seed against it's Seed and Passphrase) does not, and reads
+    /// as the main step it stands under.
+    fn counted(&self, _step: Self::Step) -> bool {
+        true
+    }
+
     /// The step the bar's way back from `at` is named after: the step before it in `steps`, where
     /// the flow names no other (Back up's items name the checklist). None: the page's own way back.
     fn before(&self, at: Self::Step, steps: &[Self::Step]) -> Option<Self::Step> {
@@ -148,8 +176,14 @@ where
         steps.get(n.checked_sub(1)?).copied()
     }
 
-    /// Rows under `step`'s own in Your choices (keys under Signers), each opening that step.
-    fn rows_under(&self, _step: Self::Step, _view: &View<'_>, _show: &Show<'_>) -> Vec<KeyLine> {
+    /// Rows under `step`'s own in Your choices (keys under Signers, a made key under its slot), each
+    /// opening that step or sending its own press.
+    fn rows_under(
+        &self,
+        _step: Self::Step,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Vec<KeyLine<Self::Press>> {
         Vec::new()
     }
 
@@ -295,13 +329,16 @@ impl ChoiceLine {
 }
 
 /// A key under a step's row in Your choices: its fingerprint, its name and its mark.
-pub struct KeyLine {
+pub struct KeyLine<P> {
     /// The fingerprint, eight hex digits.
     pub fingerprint: Line,
     /// The name, cut to fit; left out where it could read as the mark.
     pub name: Line,
     /// "Signs here" or "Signed", where the key is one of these.
     pub mark: Option<Line>,
+    /// The flow's own press the row sends (a made key's row reopens its question); none: the row
+    /// opens the step it is under, and takes no press while that step is the open one.
+    pub press: Option<P>,
 }
 
 /// The chip at the card's head: its label, and the flow's own press it sends, none for a chip
@@ -395,6 +432,10 @@ pub enum FlowPress<S, P> {
     CancelSure,
     /// Decline the cancel.
     CancelNot,
+    /// Confirm the move that clears work.
+    ClearSure,
+    /// Decline the move that clears work.
+    ClearNot,
     /// Open the sheet of Your choices from the bar's button.
     ChoicesOpen,
     /// Shut the sheet of Your choices.
@@ -413,6 +454,8 @@ impl<S, M: From<P>, P> From<FlowPress<S, P>> for FlowMsg<S, M> {
             FlowPress::Cancel => FlowMsg::Cancel,
             FlowPress::CancelSure => FlowMsg::CancelSure,
             FlowPress::CancelNot => FlowMsg::CancelNot,
+            FlowPress::ClearSure => FlowMsg::ClearSure,
+            FlowPress::ClearNot => FlowMsg::ClearNot,
             FlowPress::ChoicesOpen => FlowMsg::ChoicesOpen,
             FlowPress::ChoicesClose => FlowMsg::ChoicesClose,
             FlowPress::Own(own) => FlowMsg::Own(own.into()),
@@ -548,6 +591,46 @@ where
     })
 }
 
+/// The dialog a flow asks before it does what loses the person's work: its question over the
+/// line naming the loss, and two buttons, the first (Text) keeping the person where they are, the
+/// second (Filled) going on. Both asks (cancel the flow, go back over work) are this one.
+fn ask_dialog<'s, P: Clone>(
+    (question, line): (&'static str, Text),
+    ((keep, keep_press), (go, go_press)): ((&'static str, P), (&'static str, P)),
+    scroll: u32,
+) -> DialogModel<'s, P> {
+    let button = |label: &'static str, style: Style, press: P| ButtonModel {
+        label: Shown::plain(label),
+        style,
+        offered: Offered::Yes(press),
+        chosen: false,
+        icon: None,
+    };
+    DialogModel {
+        sheet: SheetModel {
+            head: None,
+            body: Content(vec![
+                Block::Headline(Shown::plain(question)),
+                Block::Para(FlowText {
+                    runs: vec![(Shown::made(line), false)],
+                    role: BODY_M,
+                }),
+            ]),
+            foot: ButtonsModel::row(vec![
+                button(keep, Style::Text, keep_press.clone()),
+                button(go, Style::Filled, go_press),
+            ]),
+            beside: Some(keep_press.clone()),
+            close: faraday_organisms::Close::Press(keep_press),
+            scroll: Anchor {
+                scope: "flow asking scroll",
+                n: scroll,
+            },
+        },
+        want: 0.0,
+    }
+}
+
 /// Fills the step-flow template's model from `StepFlow` and `ShowFlow`, once, for every flow.
 #[allow(
     clippy::disallowed_methods,
@@ -566,18 +649,17 @@ where
     let at = inner.at();
     let steps = inner.steps();
     let place = steps.list.iter().position(|s| *s == at);
-    let number = place.map_or(1, |n| n as u64 + 1);
+    // Only the main steps count: a nested question reads as the main step before it.
+    let counted = |list: &[F::Step]| list.iter().filter(|s| inner.counted(**s)).count() as u64;
+    let number = place.map_or(1, |n| counted(steps.list.get(..=n).unwrap_or(&[])).max(1));
+    let total = counted(&steps.list);
     // A flow of one card known to be its only one reads by its title alone, and lists no rows
     // (Units).
     let alone = steps.known && steps.list.len() == 1;
     let heading = if alone {
         Shown::plain("")
     } else {
-        let count = step_heading(
-            strings,
-            number,
-            steps.known.then_some(steps.list.len() as u64),
-        );
+        let count = step_heading(strings, number, steps.known.then_some(total));
         match inner.page_title(show) {
             Some(title) => Shown::made(Text::fill(
                 strings.flow_titled_step,
@@ -601,10 +683,21 @@ where
         scope: "flow step",
         n: place.map_or(0, |n| u32::try_from(n).unwrap_or(u32::MAX)),
     };
+    let mut card = inner.card(view, show);
+    let ways = inner.ways_on(at, view, show);
+    if !ways.is_empty() {
+        card.0.push(Block::Buttons(
+            ways.into_iter()
+                .map(|(label, press)| {
+                    ButtonModel::new(Shown::plain(label), Style::Tonal, own(press))
+                })
+                .collect(),
+        ));
+    }
     let mut model = FlowModel::new(
         heading,
         shown(inner.title(at, show)),
-        inner.card(view, show),
+        card,
         gate(FlowMsg::Back, FlowPress::Back),
         reach::<F>(at),
         step,
@@ -647,11 +740,12 @@ where
                         fingerprint: shown(k.fingerprint),
                         name: shown(k.name),
                         mark: k.mark.map(shown),
-                        // They open the step, and take no press while it is the open one.
-                        offered: if open {
-                            Offered::No
-                        } else {
-                            gate(FlowMsg::Open(s), FlowPress::Open(s))
+                        // Their own press where the flow gives one; else they open the step, and
+                        // take no press while it is the open one.
+                        offered: match k.press {
+                            Some(p) => own(p),
+                            None if open => Offered::No,
+                            None => gate(FlowMsg::Open(s), FlowPress::Open(s)),
                         },
                     })
                     .collect(),
@@ -740,42 +834,27 @@ where
         model = model.with_cancel(gate(FlowMsg::Cancel, FlowPress::Cancel));
     }
     if let Some(loss) = flow.asking() {
-        let question = inner.cancel_question(show);
-        let line = cancel_line(strings, loss);
-        let button = |label: &'static str, style: Style, press: PressOf<F>| ButtonModel {
-            label: Shown::plain(label),
-            style,
-            offered: Offered::Yes(press),
-            chosen: false,
-            icon: None,
-        };
-        model = model.with_asking(Box::new(DialogModel {
-            sheet: SheetModel {
-                head: None,
-                body: Content(vec![
-                    Block::Headline(Shown::plain(question)),
-                    Block::Para(FlowText {
-                        runs: vec![(Shown::made(line), false)],
-                        role: BODY_M,
-                    }),
-                ]),
-                foot: ButtonsModel::row(vec![
-                    button(strings.flow_keep_going, Style::Text, FlowPress::CancelNot),
-                    button(
-                        strings.flow_cancel_the_flow,
-                        Style::Filled,
-                        FlowPress::CancelSure,
-                    ),
-                ]),
-                beside: Some(FlowPress::CancelNot),
-                close: faraday_organisms::Close::Press(FlowPress::CancelNot),
-                scroll: Anchor {
-                    scope: "flow asking scroll",
-                    n: 0,
-                },
-            },
-            want: 0.0,
-        }));
+        model = model.with_asking(Box::new(ask_dialog(
+            (inner.cancel_question(show), cancel_line(strings, loss)),
+            (
+                (strings.flow_keep_going, FlowPress::CancelNot),
+                (strings.flow_cancel_the_flow, FlowPress::CancelSure),
+            ),
+            0,
+        )));
+    } else if let Some(loss) = flow.clearing() {
+        // A Back or a row that would clear work asks first, naming it (F351 point 8).
+        model = model.with_asking(Box::new(ask_dialog(
+            (
+                strings.flow_clears_question,
+                Text::fill(strings.flow_clears_line, &[loss.words(strings)]),
+            ),
+            (
+                (strings.flow_keep_going, FlowPress::ClearNot),
+                (strings.flow_go_back, FlowPress::ClearSure),
+            ),
+            1,
+        )));
     } else if let Some(line) = inner.confirm_line(view, show) {
         // The sheet is modal: the flow refuses every other press while it stands.
         model = model.with_asking(Box::new(crate::confirm::dialog(
@@ -878,6 +957,8 @@ where
     }
     if let Some(refusal) = flow.refused() {
         model = model.with_refused(shown(refusal.words(show)));
+    } else if let Some(line) = inner.failure(view, show) {
+        model = model.with_refused(shown(line));
     }
     // The busy line is the fill's (V27): the first running job of a kind the flow starts.
     if inner.running() || view.running.iter().any(|j| F::JOBS.contains(&j.kind)) {

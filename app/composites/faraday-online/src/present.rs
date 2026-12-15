@@ -227,6 +227,7 @@ pub fn frame_model<'s, R: Pressed>(
     app: &'s OnlineApp,
     find: Option<&FindModel<'s, SearchPress>>,
     sheet_up: bool,
+    vault_flows: usize,
     view: &View<'s>,
     show: &Show<'s>,
     lift: fn(Press) -> R,
@@ -244,7 +245,7 @@ pub fn frame_model<'s, R: Pressed>(
     let small = nav == Nav::Menu;
     // What waits on each destination, filled by the device composite for both products. The
     // flows in progress are the expanded rail's second badge alone.
-    let badges = app.device().badges(view);
+    let badges = app.device().badges(view, vault_flows);
     let wide = nav == Nav::Sidebar;
     let dest_of = |(dest, icon, label): (Dest_, Icon, &'static str)| {
         let press = Press::Open(dest_page(dest));
@@ -312,7 +313,6 @@ pub fn frame_model<'s, R: Pressed>(
         Nav::Sidebar => {
             let sidebar = SidebarModel {
                 w: SIDEBAR_W,
-                raised: true,
                 suffix: NameSuffix::Demo,
                 tabs: all
                     .iter()
@@ -392,7 +392,7 @@ pub fn frame_model<'s, R: Pressed>(
         tip: None,
         // The keyboards held back, a stick in the way (no list of what was plugged in at start is
         // told here).
-        notices: faraday_device::notices(app.device(), view, show, sheet_up)
+        notices: faraday_device::notices(app.device(), device_page(page), view, show, sheet_up)
             .into_iter()
             .map(|(text, stays)| Notice {
                 text: Shown::made(text),
@@ -424,11 +424,7 @@ pub fn frame_model<'s, R: Pressed>(
 pub fn body<'s>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>) -> Option<Body<'s>> {
     match shown(app, view) {
         Page::Device(page) => {
-            let mut body = faraday_device::body(app.device(), page, view, show);
-            // A page stood side by side since Home: Tools and Check stand so too.
-            if app.frame().nav().apart() {
-                body.stand_apart();
-            }
+            let body = faraday_device::body(app.device(), page, view, show);
             Some(Body::Device(Box::new(body)))
         }
         Page::SelfTestFailed => {
@@ -508,5 +504,13 @@ impl<'s> Hands<'s, Press> for Over<'s> {
                 .lifted(|p| Press::Device(faraday_device::Press::Guide(p)))
             }
         }
+    }
+}
+
+/// The device page `page` is, if it is one: the frame's stick notice reads its declaration.
+fn device_page(page: Page) -> Option<faraday_device::Page> {
+    match page {
+        Page::Device(p) => Some(p),
+        _ => None,
     }
 }

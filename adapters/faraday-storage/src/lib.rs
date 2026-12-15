@@ -23,6 +23,7 @@ use faraday_port::storage::{
 use faraday_port::{Adapters, Answer, Ask, AskId, Effect, Event, Failure, Waker};
 use faraday_text::Text;
 
+pub use disk::failure_of;
 pub use serve::unsupported;
 
 use crate::keep::Keeping;

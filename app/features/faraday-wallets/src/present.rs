@@ -19,7 +19,6 @@ fn panes() -> Panes {
     Panes {
         left: Left::Session(Mode::Wallets),
         tile: Tile::Card,
-        stacks: false,
         narrow: Narrow::OneColumn,
         tile_scroll: TILE_SCROLL,
     }
@@ -35,6 +34,8 @@ impl Worded for Refusal {
             Refusal::ElectrumNotLoaded => {
                 Line::Fixed(show.strings().forms_electrum_wallet_not_loaded)
             }
+            Refusal::NoPlan => Line::Fixed(show.strings().wallets_chart_no_plan),
+            Refusal::NoClock => Line::Fixed(show.strings().wallet_coins_no_clock),
         }
     }
 }
@@ -144,11 +145,7 @@ fn loose<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> Vec<Face<'s, Pre
         .into_iter()
         .map(|k| Face {
             mark: Mark::Beside(Icon::Keys.into()),
-            name: Shown::made(if k.label.is_empty() {
-                faraday_organisms::fp_text(k.fingerprint.0)
-            } else {
-                k.label.clone()
-            }),
+            name: Shown::made(k.display_name()),
             line: Shown::plain(s.app_wallet_from_key),
             warn: false,
             tags: Vec::new(),

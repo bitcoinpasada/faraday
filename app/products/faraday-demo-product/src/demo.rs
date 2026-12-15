@@ -1,9 +1,7 @@
 use faraday_bip::keys::Network;
 use faraday_kernel::feature::{ScanText, UnlockAnswer, UnlockName, UnlockText};
 use faraday_kernel::settings::TextSize;
-use faraday_kernel::{
-    Carried, Facts, FrameSheet, Gate, Mode, Modes, Public, ScanFor, Show, Ticket, View,
-};
+use faraday_kernel::{Carried, Facts, Gate, Mode, Modes, Public, ScanFor, Show, Ticket, View};
 use faraday_organisms::Ui;
 use faraday_port::event::{Input, Key};
 use faraday_runtime::{Addr, HostFrame, Nothing, Root, Stream, Tops};
@@ -155,10 +153,8 @@ impl Root for Demo {
         };
         // The idle warning takes the next key and puts itself away, and the key does nothing
         // else.
-        if warning_takes(app.frame().sheets().first(), input) {
-            return Some(Addr::App(Msg::Device(faraday_device::Msg::Power(
-                faraday_power::Msg::Press(faraday_power::Press::Away),
-            ))));
+        if let Some(msg) = faraday_device::frame::warning_keys(app.frame().sheets(), input) {
+            return Some(Addr::App(Msg::Device(msg)));
         }
         // Typing on Set the time goes to its fields, and Back to Settings: while no sheet is up.
         let set_time = no_sheet
@@ -168,6 +164,21 @@ impl Root for Demo {
         // pane beside it.
         if let Some(msg) =
             faraday_device::frame::guide_keys(app.device(), app.frame().sheets(), input)
+        {
+            return Some(Addr::App(Msg::Device(msg)));
+        }
+        // The help key opens the guide where the ? on the bar does: at the open step's section,
+        // else the page's.
+        let help = match shown {
+            Page::Device(page) => Some((Some(page), "")),
+            Page::Transfer => Some((None, "transfer")),
+            Page::Vaults(page) => Some((None, faraday_device::frame::vaults_key(page))),
+            Page::Settings(page) => Some((None, faraday_device::frame::settings_key(page))),
+            Page::SelfTestFailed => None,
+        };
+        if let Some((page, key)) = help
+            && let Some(msg) =
+                faraday_device::frame::help_key(app.frame().sheets(), input, page, key)
         {
             return Some(Addr::App(Msg::Device(msg)));
         }
@@ -419,8 +430,11 @@ impl Root for Demo {
         };
         // The page declares its session pane; the frame fills it with the session owner's.
         if let Some(session) = tops.session() {
-            let pane = <faraday_session::Session as faraday_present::Present>::present(
-                session, view, show,
+            let pane = faraday_session::present_with(
+                session,
+                view,
+                show,
+                app.device().spend_under_way().as_ref(),
             )
             .into_pane();
             screen.body.fill_session(pane);
@@ -518,13 +532,6 @@ fn previewed(view: &View<'_>) -> bool {
 /// A press of the strip's own controls other than More, which a sheet up shields.
 fn strip_own(press: &Press) -> bool {
     matches!(press, Press::App(p) if p.strip_own())
-}
-
-/// Whether the idle warning on top of the frame's stack takes this input: every key, and Back
-/// and Forward. The sheet is the top layer, so no press behind it is met.
-fn warning_takes(top: Option<&FrameSheet>, input: &Input) -> bool {
-    top == Some(&FrameSheet::IdleWarn)
-        && matches!(input, Input::Key(_) | Input::Back | Input::Forward)
 }
 
 /// Whether a key typed on this page of the device app goes to its feature rather than the focus

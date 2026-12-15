@@ -171,7 +171,13 @@ fn a_scan_add_a_key_asked_for_fills_its_line() {
         let outs = settle(state, ask, &cx);
         assert!(matches!(outs.as_slice(), [Out::Camera(true)]));
     };
-    let read = |state: &mut State| settle(state, Msg::Scan(faraday_scan::Msg::Read(text())), &cx);
+    let read = |state: &mut State| {
+        settle(
+            state,
+            Msg::Scan(faraday_scan::Msg::Read(faraday_scan::Kind::Text, text())),
+            &cx,
+        )
+    };
     let mut state = Device::start(&mut Carried::empty(), &cx).0;
     ready(&mut state);
     assert!(!state.keys().add_key().typed());
@@ -220,7 +226,8 @@ fn a_kept_backup_that_does_not_read_is_named_at_the_device_start() {
             )],
         },
         false,
-    );
+    )
+    .0;
     let (_, fx) = Device::start(&mut bad, &cx);
     assert_eq!(seen(fx).notes.len(), 1);
     let (_, fx) = Device::start(&mut Carried::empty(), &cx);
@@ -936,10 +943,19 @@ fn a_secret_offered_opens_the_sheet_and_its_save_goes_to_the_outbox() {
         secret_presses(&state, &cx).contains(&crate::Press::Secrets(faraday_secrets::Press::Hold))
     );
 
-    let mut fx = seen(Device::update(
+    // The hold's press with no hold held to its end (a press sent by anything but the hold) puts
+    // nothing.
+    let fx = seen(Device::update(
         &mut state,
         secrets_press(faraday_secrets::Press::Hold),
         &cx,
+    ));
+    assert!(fx.changes.is_empty());
+    let hold = faraday_app_test::hold_done();
+    let mut fx = seen(Device::update(
+        &mut state,
+        secrets_press(faraday_secrets::Press::Hold),
+        &view.ctx_holding(&hold),
     ));
     assert_eq!(fx.changes.len(), 1);
     let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
@@ -947,7 +963,7 @@ fn a_secret_offered_opens_the_sheet_and_its_save_goes_to_the_outbox() {
         panic!("a write to the Outbox");
     };
     assert_eq!(&*put.name, "seed.txt");
-    assert!(!put.secret.is_none());
+    assert!(matches!(put.admit, faraday_kernel::session::Admit::Held(_)));
     // Until the Outbox answers, the secret stays on the sheet.
     assert!(state.secrets().out().is_some());
     let (msg, _) = reply(faraday_kernel::Done::Session(
@@ -1129,7 +1145,7 @@ fn a_set_is_recorded_when_its_files_are_written_and_not_when_cancelled() {
     let mut fx = seen(Device::update(
         &mut state,
         secrets_press(faraday_secrets::Press::Hold),
-        &cx,
+        &view.ctx_holding(&faraday_app_test::hold_done()),
     ));
     let (_, reply) = faraday_app_test::changed(fx.changes.remove(0));
     let (msg, _) = reply(faraday_kernel::Done::Session(
@@ -1458,7 +1474,8 @@ fn a_backup_under_way_is_what_the_device_would_lose_by_a_move() {
             )],
         },
         false,
-    );
+    )
+    .0;
     let named = |state: &State| {
         AtLock::lost_by_move(state)
             .iter()
@@ -1574,7 +1591,7 @@ fn a_secret_code_the_vault_owner_shows_opens_the_marked_sheet_and_a_lock_takes_i
 }
 
 /// Invariant: One child holds the camera at a time and its facts reach it alone: a scan asked while Add randomness holds the camera takes it (the camera stays on, so nothing goes up and the stick stays held back), a code of another stream does not reach the scan, the scan's own code does and ends it with the camera off, and a late off from Add randomness changes nothing.
-/// Regression: The composite dropped every camera fact and kept no holder, so nothing the camera read reached the scan, and an off from one child let a stick through while another's camera ran.
+/// Regression: The composite dropped every camera fact and kept no holder, so nothing the camera read reached the scan, and an off from one child let a stick through while another's camera ran (main f175411b3).
 /// Owner: app
 #[test]
 fn a_camera_fact_reaches_the_holder_alone_and_a_scan_takes_the_camera() {

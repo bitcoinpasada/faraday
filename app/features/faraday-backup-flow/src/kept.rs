@@ -658,7 +658,7 @@ impl BackupFlow {
                 .plan
                 .used_vaults()
                 .into_iter()
-                .all(|v| self.sealed_of(v).is_some());
+                .all(|v| self.vault_sealed(v));
             if !self.made {
                 return false;
             }

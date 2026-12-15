@@ -570,12 +570,10 @@ impl SpendBackup {
                     let Some(key) = session.keys().find(*fp) else {
                         continue;
                     };
-                    let t = faraday_organisms::fp_text(fp.0);
-                    let label = key.label.trim();
-                    rows.push(if label.is_empty() || label.eq_ignore_ascii_case(&t) {
-                        Text::fill(s.spend_backup_seed_row, &[&t])
-                    } else {
-                        Text::fill(s.spend_backup_seed, &[&t, label])
+                    let t = faraday_keys::fp_text(*fp);
+                    rows.push(match key.own_name() {
+                        Some(name) => Text::fill(s.spend_backup_seed, &[&t, name]),
+                        None => Text::fill(s.spend_backup_seed_row, &[&t]),
                     });
                 }
                 Came::File(id) => {

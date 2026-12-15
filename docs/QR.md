@@ -1,7 +1,7 @@
 # QR transfer and scanning
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features, except §8 item 4's picture, its Enlarge and its camera list, checked against next's scan sheet: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Faraday has one scanner and one QR sender, shared by the Wallets tab
 and the QR transfer tab. The sender's codes are made by `faraday-qr`'s
@@ -489,7 +489,7 @@ Scanner is the design they meet. The scanner has no torch.
    which the board's `cmdline.txt` does. A camera without the mode gives
    the one it has. The pass on a Pi 3B+ over a 1080p frame is reasoned,
    not measured, at about a second.
-4. **Viewfinder.** Corner brackets over the camera's picture: white
+4. **Viewfinder.** Corner brackets over the camera's picture, which is at 4:3 and, on the wide layout, `VIEWFINDER_WIDE` (640 dp) wide where the window holds that with the sheet's title and ways in in view, else as wide as the window leaves (the sheet is `sheet::dialog_picture`); on the small panel it is the sheet's content's width: white
    (`pal::VIEWFINDER`) while looking, green (`pal::VIEWFINDER_READ`)
    while a read QR is in view (the ten preview frames the outline lasts).
    The outline round a found QR follows its corners as the scanner
@@ -502,7 +502,16 @@ Scanner is the design they meet. The scanner has no torch.
    (`OnWarning`, `OnOk`), so one of the two reads over any picture
    (`found_outline`). The state line and the parts bar are drawn inside the
    picture, at its bottom, on a translucent dark band
-   (`pal::VIEWFINDER_BAND` at `VIEWFINDER_BAND_ALPHA`), in white; a line wider than the picture wraps and the band grows to hold it, and the picture comes on the same dark ground (`VIEWFINDER_BAND`) before its first frame. Nothing
+   (`pal::VIEWFINDER_BAND` at `VIEWFINDER_BAND_ALPHA`), in white; a line wider than the picture wraps and the band grows to hold it, and the picture comes on the same dark ground (`VIEWFINDER_BAND`) before its first frame. The bottom brackets
+   stand on the band's top edge, over neither it nor its text. In the sheet a button in the picture's top right corner
+   (`Icon::Enlarge`) takes the picture over the window as Material's
+   full-screen dialog, the picture as tall as the room under the title and as
+   wide as the camera's 4:3 allows (a narrower room fills and crops its sides),
+   with only Put back beside it; Escape and Back put it back, a second Escape
+   ends the scan, and a read or a lock ends it. Where more than one camera is
+   listed the sheet lists them under the picture as Material's single-choice
+   list items, the one read chosen; a press turns the running camera off and
+   asks for the other, and the choice is kept until the next lock. Nothing
    is above the picture but the title. The state line shows "Starting the
    camera" before the first frame, then "Hold the QR in front of the
    camera", then the last thing said. Material's linear progress
@@ -571,4 +580,5 @@ Scanner is the design they meet. The scanner has no torch.
    reading, never out of view for more than ten preview frames, gets the
    line "Hold it square-on, in focus, with its white margin in the
    frame". A read, a pass too fine, or the QR out of view starts the wait
-   again. The scanner reports all of this.
+   again. The scanner reports all of this; only a pass over the whole frame
+   says how fine the code is, so a reduced copy leaves the wait as it is.

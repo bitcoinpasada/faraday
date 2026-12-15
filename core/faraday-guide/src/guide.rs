@@ -10,7 +10,7 @@ use faraday_strings::EN;
 
 /// The included pages, by place: the one list of files. A page is added
 /// by a line here.
-const PAGES: [(&str, &str); 56] = [
+const PAGES: [(&str, &str); 57] = [
     ("glossary", include_str!("../../../docs/guide/glossary.md")),
     ("backup", include_str!("../../../docs/guide/backup.md")),
     (
@@ -131,6 +131,7 @@ const PAGES: [(&str, &str); 56] = [
         "starter-tools",
         include_str!("../../../docs/guide/starter-tools.md"),
     ),
+    ("tips", include_str!("../../../docs/guide/tips.md")),
     ("tools", include_str!("../../../docs/guide/tools.md")),
     ("transfer", include_str!("../../../docs/guide/transfer.md")),
     ("unlock", include_str!("../../../docs/guide/unlock.md")),
@@ -432,6 +433,7 @@ const ORDER: [&[&str]; 10] = [
     &[
         "first-start",
         "home",
+        "tips",
         "mode",
         "randomness",
         "files",

@@ -30,6 +30,7 @@ faraday-wallets-area = { path = "../../composites/faraday-wallets-area" }
 faraday-guide = { path = "../../../core/faraday-guide" }
 faraday-present = { path = "../../kernel/faraday-present", features = ["test-support"] }
 faraday-backup-flow = { path = "../../features/faraday-backup-flow", features = ["test-support"] }
+faraday-backups-list = { path = "../../features/faraday-backups-list" }
 faraday-checks-area = { path = "../../composites/faraday-checks-area" }
 faraday-tools-area = { path = "../../composites/faraday-tools-area" }
 faraday-public-files = { path = "../../features/faraday-public-files" }
@@ -51,6 +52,8 @@ faraday-backup = { path = "../../features/faraday-backup" }
 faraday-plan = { path = "../../../core/faraday-plan" }
 faraday-addresses = { path = "../../features/faraday-addresses" }
 faraday-files-area = { path = "../../composites/faraday-files-area" }
+faraday-files = { path = "../../../core/faraday-files" }
+faraday-codec = { path = "../../../core/faraday-codec" }
 faraday-stick-visit = { path = "../../features/faraday-stick-visit" }
 faraday-zeroing = { path = "../../features/faraday-zeroing" }
 faraday-bip85 = { path = "../../features/faraday-bip85" }

@@ -146,7 +146,7 @@ mod slot {
     }
 
     /// Invariant: A described wallet takes a seed for a slot only when the seed's whole extended key at the slot's path is the slot's key; a seed that has the slot's four-byte fingerprint and another key is refused.
-    /// Regression: A slot matched by fingerprint alone takes a seed made with a wrong passphrase that happens to share it, or a forged fingerprint, as the wallet's key (main's fix 070ceab53).
+    /// Regression: A slot matched by fingerprint alone takes a seed made with a wrong passphrase that happens to share it, or a forged fingerprint, as the wallet's key (main 070ceab53).
     /// Owner: app
     #[test]
     fn a_slot_is_matched_by_its_whole_key_not_its_fingerprint() {

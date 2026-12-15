@@ -807,8 +807,9 @@ def _a9(c, crates, feature_like, r):
 # A11: a struct derives `AtLock`. These keep a hand-written impl, keyed by crate, then by the file
 # (under `src/`) and the type, for the reason given: a `holds` read off a condition across fields, a
 # state rebuilt whole, or a type's own wipe method. A struct leaves the list when it is switched to
-# the derive. Not caught: an impl written by a `macro_rules!` (the token after `for` is `$`), which
-# no struct in the tree uses; a macro that writes one is reviewed as a new macro.
+# the derive. A hand impl that holds nothing (on a struct or an enum) is refused for the kernel's
+# declarations, `plain_at_lock!` and `reset_at_lock!`, as is a crate's own `macro_rules!` that writes
+# an `impl AtLock` and a `Holds { .. }` literal that sets nothing (A44).
 HAND_WRITTEN_AT_LOCK = {
     "faraday_addresses": {
         "explore/shown.rs:Shown": "`holds` reads whether any eye is open (`any()`); `hide` and the lock both drop every secret held (`clear()`, each `Held` wiping as it drops); its fields are secrets of types with no `AtLock` of their own",
@@ -826,10 +827,6 @@ HAND_WRITTEN_AT_LOCK = {
     },
     "faraday_device": {
         "find.rs:Find": "it holds the text field part, whose own `holds` says typed; the one search's words are not secret, so `holds` says session (a lock loses them, the Lock sheet does not name them), which no field mark can say of a part that marks itself typed",
-    },
-    "faraday_files_area": {
-        "inbox_load.rs:Asking": "a list of the exports waiting for their account, each with its `AccountAsk`, faraday-silent's public sheet value with no `AtLock` of its own (a `public` mark would keep it over a lock): nothing in it is secret, so `holds` says none, and the lock drops every export waiting unadded, as it ends any sheet",
-        "inbox_load.rs:HeldBack": "a list of `WalletConfirm`, faraday-present's public sheet value with no `AtLock` of its own (a `public` mark would keep it over a lock): nothing in it is secret, so `holds` says none, and the lock drops every wallet held back unadded, as it ends any sheet",
     },
     "faraday_krux": {
         "rounds.rs:Rounds": "it holds the text field part, whose own `holds` says typed; the Rounds count is public digits, so `holds` never says typed (a stick after boot still gets its visit) and says session while the count is not the default, and the lock puts back the default count (100000) rather than an empty field, which no field mark can say of a part that marks itself typed and wipes at a lock",
@@ -862,7 +859,6 @@ HAND_WRITTEN_AT_LOCK = {
     },
     "faraday_totp": {
         "state.rs:Held": "`holds` is `any()` over the codes held; `hide` and the lock call the type's own methods",
-        "state.rs:Place": "holds nothing and the lock rebuilds it whole (`Place::default()`); its fields are plain data with no `AtLock` leaf",
     },
     "faraday_vanity": {
         "state.rs:Vanity": "`hide` takes the suffix of a find off the screen and keeps the find, and the lock rebuilds the state whole (its find's suffix wipes as it drops) but keeps the ask counter; no field type says either",
@@ -950,6 +946,97 @@ def _impl_rows(toks):
     return out
 
 
+
+def _fn_bodies(toks, lo, hi):
+    """{name: body tokens} of each `fn` directly in the block `toks[lo:hi]`."""
+    out, k = {}, lo
+    while k < hi:
+        if toks[k].kind == "id" and toks[k].text == "fn" and k + 1 < hi:
+            name = toks[k + 1].text
+            b = k + 2
+            while b < hi and toks[b].text not in ("{", ";"):
+                b += 1
+            if b < hi and toks[b].text == "{":
+                close = lex._match_close(toks, b)
+                out[name] = [t.text for t in toks[b + 1 : close]]
+                k = close
+        k += 1
+    return out
+
+
+def _empty_at_lock(toks):
+    """(type, line) of each hand `impl AtLock for T` that holds nothing: `holds` is `Holds::NONE`,
+    `hide` and `stick_arrived` are empty, and `at_lock` is empty or puts back one value."""
+    out = []
+    for i, t in enumerate(toks):
+        if not (t.kind == "id" and t.text == "impl"):
+            continue
+        j = i + 1
+        while j < len(toks) and toks[j].text not in ("{", ";", "for"):
+            j += 1
+        if j >= len(toks) or toks[j].text != "for" or toks[j - 1].text != "AtLock":
+            continue
+        b = j
+        while b < len(toks) and toks[b].text not in ("{", ";"):
+            b += 1
+        if b >= len(toks) or toks[b].text != "{":
+            continue
+        close = lex._match_close(toks, b)
+        fns = _fn_bodies(toks, b + 1, close)
+        holds = fns.get("holds", [])
+        none = holds[-3:] == ["Holds", "::", "NONE"] and all(x in ("faraday_kernel", "crate", "::") for x in holds[:-3])
+        at_lock = fns.get("at_lock", [])
+        resets = not at_lock or (at_lock[:3] == ["*", "self", "="] and ";" not in at_lock[3:-1])
+        if set(fns) <= {"holds", "hide", "stick_arrived", "at_lock"} and none and resets and not fns.get("hide") and not fns.get("stick_arrived"):
+            out.append((toks[j + 1].text, t.line))
+    return out
+
+
+def _macro_at_lock(toks):
+    """The lines of each `macro_rules!` whose body writes `impl … AtLock for`."""
+    out = []
+    for i, t in enumerate(toks):
+        if t.kind == "id" and t.text == "macro_rules" and i + 3 < len(toks) and toks[i + 1].text == "!":
+            o = i + 3
+            if toks[o].text not in ("{", "(", "["):
+                continue
+            close = lex._match_close(toks, o)
+            texts = [x.text for x in toks[o:close]]
+            if any(texts[k] == "AtLock" and texts[k + 1] == "for" for k in range(len(texts) - 1)):
+                out.append(t.line)
+    return out
+
+
+def _empty_holds(toks):
+    """The lines of each `Holds { .. }` literal that sets nothing: every field `false` or
+    `Losses::NONE`, with or without `..Holds::NONE`."""
+    out = []
+    for i, t in enumerate(toks[:-1]):
+        if t.kind == "id" and t.text == "Holds" and toks[i + 1].text == "{" and (i == 0 or toks[i - 1].text not in ("struct", "for", "->")):
+            close = lex._match_close(toks, i + 1)
+            body = [x.text for x in toks[i + 2 : close]]
+            if not body:
+                continue
+            parts, cur, depth = [], [], 0
+            for x in body:
+                depth += x in ("(", "[", "{")
+                depth -= x in (")", "]", "}")
+                if x == "," and depth == 0:
+                    parts.append(cur)
+                    cur = []
+                else:
+                    cur.append(x)
+            if cur:
+                parts.append(cur)
+            def nothing(p):
+                if p[:1] == [".."]:
+                    return p[1:] in (["Holds", "::", "NONE"], ["faraday_kernel", "::", "Holds", "::", "NONE"])
+                return len(p) >= 3 and p[1] == ":" and (p[2:] == ["false"] or p[2:] == ["Losses", "::", "NONE"])
+            if all(nothing(p) for p in parts):
+                out.append(t.line)
+    return out
+
+
 def _owner_rules(c, sfs, r):
     """V12 and A7, over a crate's library code."""
     if c.layer != "app":
@@ -975,6 +1062,13 @@ def _owner_rules(c, sfs, r):
         key = f"{sf.where.split('/src/', 1)[-1]}:{ty}"
         if tr == "AtLock" and ty in structs and key not in allowed:
             r.add("A11", f"{sf.where}:{line}", f"`impl AtLock for {ty}`, a struct: derive `AtLock` and mark each field (an enum may write it by hand); a struct whose lock rule a derive cannot say is named in HAND_WRITTEN_AT_LOCK with why")
+    for sf in sfs:
+        for ty, line in _empty_at_lock(sf.toks):
+            r.add("A11", f"{sf.where}:{line}", f"`impl AtLock for {ty}` holds nothing: declare it with `plain_at_lock!({ty})`, or `reset_at_lock!({ty} => value)` where a lock puts it back to one value (A44)")
+        for line in _macro_at_lock(sf.toks):
+            r.add("A11", f"{sf.where}:{line}", "a `macro_rules!` that writes `impl AtLock`: a lock's wipe is derived, or declared by the kernel's `plain_at_lock!` and `reset_at_lock!` (A44)")
+        for line in _empty_holds(sf.toks):
+            r.add("A11", f"{sf.where}:{line}", "a `Holds { .. }` literal with nothing set: write `Holds::NONE` (A44)")
     locked = {ty for _, tr, ty, _ in rows if tr == "AtLock"}
     for sf in sfs:
         toks = sf.toks
@@ -1200,6 +1294,65 @@ def check_v30(crates, root, r):
         r.notes.append(f"V30: {n} hits, below the ceiling {cap}: lower it in {V30_FILE}")
 
 
+# NAV (03 A48, `docs/FLOW-CONTAINER.md`): a step flow's Back and Open are the runner's. A flow that
+# names `Navigation::Own` (the default, by leaving `NAVIGATION` out) writes its own `back` and
+# `open`; each such `impl StepFlow for` in an app crate's library code is a hit, held per crate by a
+# ratchet in `tools/lint-layers-nav.json` (counts only fall, a new flow is a crate or a count that
+# is not there). A flow on the runner says `const NAVIGATION: ... = Navigation::Runner(go)`.
+NAV_FILE = "tools/lint-layers-nav.json"
+
+
+def _own_flows(toks):
+    """The line of each `impl .. StepFlow for ..` whose body does not name `Navigation::Runner`."""
+    out = []
+    for i, t in enumerate(toks):
+        if t.text != "StepFlow" or i + 1 >= len(toks) or toks[i + 1].text != "for":
+            continue
+        k = i - 1
+        while k >= 0 and toks[k].text not in ("impl", "{", "}", ";"):
+            k -= 1
+        if k < 0 or toks[k].text != "impl":
+            continue
+        j = i + 2
+        while j < len(toks) and toks[j].text != "{":
+            j += 1
+        depth, end = 0, j
+        while end < len(toks):
+            depth += toks[end].text == "{"
+            depth -= toks[end].text == "}"
+            if depth == 0:
+                break
+            end += 1
+        if not any(_seq(toks, m, ("Navigation", "::", "Runner")) for m in range(j, min(end, len(toks)))):
+            out.append(t.line)
+    return out
+
+
+def check_nav(crates, root, r):
+    hits = {}
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if c.layer != "app":
+            continue
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip:
+                continue
+            sf = SourceFile(c, f)
+            for line in _own_flows(sf.rest):
+                hits.setdefault(c.name, []).append(f"{sf.where}:{line}")
+    try:
+        caps = json.loads((Path(root) / NAV_FILE).read_text()).get("crates", {})
+    except (OSError, ValueError):
+        caps = {}
+    for name in sorted(set(hits) | set(caps)):
+        got, cap = hits.get(name, []), caps.get(name, 0)
+        if len(got) > cap:
+            for where in got:
+                r.add("NAV", where, f"a step flow on `Navigation::Own`: its Back and Open are the runner's (`Navigation::Runner(go)`, 03 A48) ({name}: {len(got)} flows, the ceiling in {NAV_FILE} is {cap}; counts only fall)")
+        elif len(got) < cap:
+            r.notes.append(f"NAV {name}: {len(got)} flows, below the ceiling {cap}: lower it in {NAV_FILE}")
+
+
 # AIDS (`docs/MODES.md` §6.3, `docs/DESKTOP-HOST.md` §3): nothing practice-only is drawn in a
 # page. A page hands its Practice aids to the frame through `faraday_present::aids` from its
 # `Present::aids` or its flow's `ShowFlow::aids` (a function `aids` in an `impl … Present` or
@@ -1321,12 +1474,14 @@ K9_RULES = {
     "l": "own-empty-line: a `Block::Heading` whose string is a \"nothing here\" line (a name with `no`, `none` or `nothing` as a word), in an app crate: what a list says while it has nothing in it is the kit's empty state (`Block::List`, `Block::Empty`, `EmptyModel`: a line and the ways that start the list, DESIGN §4.14, K21), which no screen builds itself",
     "m": "own-field: a `FieldModel { .. }` filled in an app crate outside `faraday-present`: a plain typed field is `faraday_present::text_field_model`, built from the text-field part's read view, so its caret, selection, key route and press-to-place are the part's and no screen fills them wrong (a secret typed is `pass_field_model`)",
     "n": "own-button-or-row: a `ButtonModel { .. }` or `RowModel { .. }` struct literal in an app crate: a button is `ButtonModel::new` (with `faraday_present::button` where the one gate offers it) and a row is `RowModel::info`, `pick` or `opens`, so a new screen cannot get a button's offer or a row's kind wrong",
+    "o": "own-refusal-line: a `Block::Refused` in an app crate: a step's refusal is the flow's `ShowFlow::failure`, which the step-flow template stands at the step's foot (04 §12.6.2), so no card draws one; what stays counted is a field's own line, until the content organism draws it from the field's model",
+    "p": "own-put-words: a vault's refusal of a put worded by hand (`PutRefusal::Holds` or `PutRefusal::AsksFirst` named) in an app crate outside `faraday-present`: what a refused put says, the open vault's name and the way to a vault where none is open are `faraday_present::vault_put`'s, so a secret saved into a vault reads one way on every screen",
     "k": "own-paragraph: a `Block::Para` in an app crate outside the guide's own crates: a working screen carries labels, values and actions in one line each (DESIGN §2.1), and what explains is in the guide (`docs/guide/`); a warning is a `Block::Caution` and a fact a `Block::Fact`",
 }  # fmt: skip
 # Shapes of g and h no crate is allowed, whatever its ceiling: a feature that makes its own answer
 # opens its reveal without the device check, and the kit's mask by name is a hand-built mask.
 K9_ZERO = {"g0": "g", "h0": "h"}
-K9_KIND = {"n": "missing component", "a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component", "i": "missing component", "j": "missing component", "k": "missing component", "l": "missing component", "m": "missing component"}
+K9_KIND = {"n": "missing component", "o": "missing component", "p": "missing component", "a": "missing component", "b": "missing component", "c": "not template-owned", "d": "missing component", "e": "missing component", "f": "missing component", "g": "missing component", "h": "missing component", "i": "missing component", "j": "missing component", "k": "missing component", "l": "missing component", "m": "missing component"}
 # What stays outside the rules, each said once. a: fn parameters (a copy passed in, not a held
 # field); the variants of the top-level `msg.rs`'s enums and the fields of the kernel's `shared/`
 # (a message's or a job's copy, moved on from the pass field by `take`); the pass field's own crate and `faraday-present`, which
@@ -1762,6 +1917,28 @@ def _k9_n(c, sfs):
     return out
 
 
+def _k9_o(c, sfs):
+    """Rule o: a `Block::Refused` (any path ending so) in library code."""
+    out = []
+    for sf in sfs:
+        toks = sf.rest
+        for i, t in enumerate(toks):
+            if t.kind == "id" and t.text == "Refused" and i >= 2 and toks[i - 1].text == "::" and toks[i - 2].text == "Block":
+                out.append(("o", f"{sf.where}:{t.line}"))
+    return out
+
+
+def _k9_p(c, sfs):
+    """Rule p: `PutRefusal::Holds` or `PutRefusal::AsksFirst` named: a put's refusal worded by hand."""
+    out = []
+    for sf in sfs:
+        toks = sf.rest
+        for i, t in enumerate(toks):
+            if t.kind == "id" and t.text in ("Holds", "AsksFirst") and i >= 2 and toks[i - 1].text == "::" and toks[i - 2].text == "PutRefusal":
+                out.append(("p", f"{sf.where}:{t.line}"))
+    return out
+
+
 K9_NONE_WORD = re.compile(r"(^|_)(no|none|nothing)(_|$)")
 
 
@@ -1793,8 +1970,10 @@ def _k9_hits(c, sfs):
         out += _k9_k(c, sfs)
         out += _k9_l(c, sfs)
         out += _k9_n(c, sfs)
+        out += _k9_o(c, sfs)
         if c.name != K9_PRESENT_CRATE:
             out += _k9_m(c, sfs)
+            out += _k9_p(c, sfs)
         if c.role in K9_REVEAL_ROLES:
             out += _k9_gh(c, sfs)
         if c.name not in (PASS_FIELD_CRATE, K9_PRESENT_CRATE):
@@ -1863,6 +2042,53 @@ def check_k9(crates, root, r):
         for name, wheres in sorted(hits[z].items()):
             for where in wheres:
                 r.add("K9", where, f"{K9_KIND[k]}: {K9_RULES[k]} (rule {k}, {name}: {len(wheres)} hits of a shape whose ceiling is 0 in every crate)")
+
+
+# ---------------------------------------------------------------------------------------------
+
+# D5 (01 §2.4): a key's fingerprint, origin and derivation path are written by their one owner,
+# `faraday_bip::origin` (`Fingerprint`, `Path`, `KeyOrigin`), and never beside it. A string literal
+# in a crate's library code that writes a path by hand (it starts `m/` and holds a `{`, as
+# `format!("m/{}'/…")` or a wording template does) or a value as eight hex digits (`{:08x}`, the
+# way a fingerprint is written by hand) is a hit outside the owner's file. Each crate's count is a
+# ratchet in `tools/lint-layers-d5.json`, as K9's are: above its ceiling fails, below it fails until
+# the ceiling is lowered in the same change. Tools are not counted.
+D5_FILE = "tools/lint-layers-d5.json"
+D5_OWNER = "core/faraday-bip/src/origin.rs"
+D5_WHY = "a path written `m/{…}` or a value written `{:08x}` by hand: a fingerprint, a key origin and a derivation path are written by `faraday_bip::origin` (`Fingerprint`, `Path`, `KeyOrigin`)"
+
+
+def _d5_hit(text):
+    return (text.startswith("m/") and "{" in text) or bool(re.search(r"\{[A-Za-z0-9_.]*:0?8[xX]\}", text))
+
+
+def check_d5(crates, root, r):
+    hits = {}
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if c.layer == "tool":
+            continue
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip:
+                continue
+            sf = SourceFile(c, f)
+            if sf.where == D5_OWNER:
+                continue
+            for t in sf.toks:
+                if t.kind == "str" and _d5_hit(t.text):
+                    hits.setdefault(c.name, []).append(f"{sf.where}:{t.line}")
+    try:
+        ceiling = json.loads((Path(root) / D5_FILE).read_text())
+    except (OSError, ValueError):
+        ceiling = {}
+    for name in sorted(set(hits) | set(ceiling)):
+        wheres, cap = hits.get(name, []), ceiling.get(name, 0)
+        n = len(wheres)
+        if n > cap:
+            for where in wheres:
+                r.add("D5", where, f"{D5_WHY} ({name}: {n} hits, the ceiling in {D5_FILE} is {cap}; counts only fall)")
+        elif n < cap:
+            r.add("D5", D5_FILE, f"{name}: {n} hits, below the ceiling {cap}: lower it in {D5_FILE} in this change")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -2059,6 +2285,134 @@ def check_gate(crates, root, r):
             r.notes.append(f"GATE {name}: {len(got)} hits, below the ceiling {cap}: lower it in {GATE_FILE}")
 
 
+# WAIT (03 §8.1, A25): a late answer is dropped by the kernel's `Waiting` and `WaitingSet`, which keep the
+# count, refuse an answer of before a reset (`carry`) and end at a lock; a feature that counts its own
+# gives up all three, and a count forgotten at a rebuilt state lets a late answer land on the wrong
+# screen. What counts, in the library code of every crate under `app/` (the file `handle.rs` of the
+# kernel, where `Waiting` counts, excepted; tests are left out):
+#   a) a call `.wrapping_add(1)`: the way a hand ticket, round or ask number is stepped (a counter that is
+#      no ticket, such as a pane or an edit count, is counted too: it falls when it moves onto a kernel
+#      type or is named in the ceilings' reason);
+#   b) a field of a struct or an enum variant named `ticket` or ending `_ticket` whose type is `u32`,
+#      `u64` or an `Option` of one: the number an answer carries back (the kernel's `Ticket` is not one);
+#   c) a field of type `Option<AskId>`: the ask a feature waits on kept by hand beside, or instead of,
+#      `Waiting`.
+# A function's parameter, a `let` and a struct literal are not fields. Each crate has a ceiling in
+# `tools/lint-layers-waits.json`; a crate over its ceiling is refused at each hit, and counts only fall as
+# the features move onto `Waiting` and `WaitingSet`.
+WAIT_FILE = "tools/lint-layers-waits.json"
+WAIT_OWNER = ("faraday-kernel", "src/handle.rs")
+_WAIT_NUMBERS = ("u32", "u64")
+
+
+def _wait_hits(toks):
+    """The lines of the hand tickets in `toks`: (a), (b) and (c) above."""
+    found = []
+    encl = _enclosing(toks)
+    for i, t in enumerate(toks):
+        if _seq(toks, i, (".", "wrapping_add", "(", "1", ")")):
+            found.append(t.line)
+            continue
+        if t.kind != "id" or i + 2 >= len(toks) or toks[i + 1].text != ":" or encl[i] < 0 or toks[encl[i]].text != "{":
+            continue
+        if i > 0 and toks[i - 1].text in ("let", "mut", "|", "&"):
+            continue
+        ty = []
+        for tok in toks[i + 2 : i + 8]:
+            ty.append(tok.text)
+            if tok.text in (",", "}"):
+                break
+        else:
+            continue
+        ty = ty[:-1]
+        counted = (t.text == "ticket" or t.text.endswith("_ticket")) and (
+            ty in (["u32"], ["u64"], ["Option", "<", "u32", ">"], ["Option", "<", "u64", ">"])
+        )
+        if counted or ty == ["Option", "<", "AskId", ">"]:
+            found.append(t.line)
+    return found
+
+
+def check_waits(crates, root, r):
+    hits = {}
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if not c.rel.startswith("app/"):
+            continue
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip:
+                continue
+            sf = SourceFile(c, f)
+            if (c.name, "src/" + sf.where.split("/src/", 1)[-1]) == WAIT_OWNER:
+                continue
+            for line in _wait_hits(sf.rest):
+                hits.setdefault(c.name, []).append(f"{sf.where}:{line}")
+    try:
+        caps = json.loads((Path(root) / WAIT_FILE).read_text()).get("crates", {})
+    except (OSError, ValueError):
+        caps = {}
+    for name in sorted(set(hits) | set(caps)):
+        got, cap = hits.get(name, []), caps.get(name, 0)
+        if len(got) > cap:
+            for where in got:
+                r.add("WAIT", where, f"a ticket or ask number kept by hand: use `Waiting` or `WaitingSet` ({name}: {len(got)} hits, the ceiling in {WAIT_FILE} is {cap}; counts only fall)")
+        elif len(got) < cap:
+            r.notes.append(f"WAIT {name}: {len(got)} hits, below the ceiling {cap}: lower it in {WAIT_FILE}")
+
+
+# WIPE (`docs/KEYS.md` §4): a secret type wipes through faraday-crypto's derive, `#[derive(Wipe)]`,
+# which writes its `Zeroize`, its `Drop` and a `Debug` that prints the name alone, so a new type
+# cannot forget one of them. A hand-written `impl Drop for` whose body names `zeroize` or `Zeroize`
+# is a hit outside test code. Today's are held by a ratchet per crate in `tools/lint-layers-wipe.json`,
+# and counts only fall as the types move onto the derive. Not caught: a hand `Drop` that wipes
+# through a function of another name.
+WIPE_FILE = "tools/lint-layers-wipe.json"
+WIPE_WORDS = ("zeroize", "Zeroize")
+
+
+def _hand_wipes(toks):
+    """The lines of each `impl … Drop for …` whose body names `zeroize` or `Zeroize`."""
+    out = []
+    for i, t in enumerate(toks):
+        if t.kind != "id" or t.text != "impl":
+            continue
+        j, depth, drop = i + 1, 0, False
+        while j < len(toks) and not (toks[j].text in ("{", ";") and depth == 0):
+            tj = toks[j]
+            depth += (tj.text == "<") - (tj.text == ">")
+            if depth == 0 and tj.kind == "id" and tj.text == "Drop" and j + 1 < len(toks) and toks[j + 1].text == "for":
+                drop = True
+            j += 1
+        if not drop or j >= len(toks) or toks[j].text != "{":
+            continue
+        close = lex._match_close(toks, j)
+        if any(toks[k].text in WIPE_WORDS for k in range(j + 1, close)):
+            out.append(t.line)
+    return out
+
+
+def check_wipe(crates, root, r):
+    hits = {}
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip:
+                continue
+            sf = SourceFile(c, f)
+            hits.setdefault(c.name, []).extend(f"{sf.where}:{line}" for line in _hand_wipes(sf.toks))
+    try:
+        ceiling = json.loads((Path(root) / WIPE_FILE).read_text())
+    except (OSError, ValueError):
+        ceiling = {}
+    for name in sorted(set(hits) | {k for k in ceiling if k != "notes"}):
+        got, cap = hits.get(name, []), ceiling.get(name, 0)
+        if len(got) > cap:
+            for where in got:
+                r.add("WIPE", where, f"a hand-written `Drop` that zeroizes: derive `faraday_crypto::Wipe` instead ({name}: {len(got)} hits, the ceiling in {WIPE_FILE} is {cap}; counts only fall)")
+        elif len(got) < cap:
+            r.notes.append(f"WIPE {name}: {len(got)} hits, below the ceiling {cap}: lower it in {WIPE_FILE}")
+
+
 # ANCH (04 §2, V17, V19; 09 §4.2): every anchor a screen draws is declared once, and no two crates
 # share one. An `Anchor` is a scope and a number; a kept scroll, a fade and a laid fact key on it, so two
 # crates that draw the same anchor share one's kept state, and an anchor the crate's `ANCHORS` does not
@@ -2208,6 +2562,213 @@ def check_anchors(crates, root, r):
             r.add("ANCH", first[1], f"anchor scope {scope} is used by {' and '.join(sorted(who))}: one scope belongs to one crate")
 
 
+# PUB (03 §3.1, A14, A45): the kernel's `public_domain!` is the explicit list of the domain's types
+# that are `Public` without a mirror. Adding one is a security-relevant edit: each listed type is
+# resolved through the kernel file's `use`s to its definition in its domain crate, and refused when
+# it (or a type of its own crate it holds, three deep) names a secret type of
+# `tools/secret-names.txt` in a field's type, derives `Wipe`, `Zeroize` or `ZeroizeOnDrop`, or
+# implements `Wipe` or `ZeroizeOnDrop`; a type the lint cannot find is refused too. The compiler refuses a
+# `ZeroizeOnDrop` type at the list itself.
+SECRET_NAMES = HERE / "secret-names.txt"
+PUB_WIPES = {"Wipe", "Zeroize", "ZeroizeOnDrop"}
+
+
+def _secret_names():
+    try:
+        lines = SECRET_NAMES.read_text().splitlines()
+    except OSError:
+        return []
+    return [x.strip() for x in lines if x.strip() and not x.startswith("#")]
+
+
+def _is_secret_name(name, names):
+    return any(name == n or (n.endswith("*") and name.startswith(n[:-1]) and len(name) > len(n) - 1) for n in names)
+
+
+def _listed_public(toks):
+    """The names `public_domain!( .. )` lists, with their lines."""
+    for i in range(len(toks) - 2):
+        if toks[i].text == "public_domain" and toks[i + 1].text == "!" and toks[i + 2].text == "(":
+            if i > 0 and toks[i - 1].text == "macro_rules":
+                continue
+            close = lex._match_close(toks, i + 2)
+            return [(t.text, t.line) for t in toks[i + 3 : close] if t.kind == "id"]
+    return []
+
+
+def _type_words(kind, body):
+    """The names in type position of a definition's body: not a variant's name, not a field's, not
+    an attribute's."""
+    out, depth, i = [], 0, 0
+    while i < len(body):
+        t = body[i]
+        if t.text == "#" and i + 1 < len(body) and body[i + 1].text == "[":
+            i = lex._match_close(body, i + 1) + 1
+            continue
+        if t.text in ("(", "[", "{", "<"):
+            depth += 1
+        elif t.text in (")", "]", "}", ">"):
+            depth -= 1
+        elif t.kind == "id" and t.text not in ("pub", "crate", "super", "self", "in", "dyn", "impl", "mut", "const"):
+            named = i + 1 < len(body) and body[i + 1].text == ":"
+            variant = kind == "enum" and depth == 0
+            if not named and not variant:
+                out.append(t.text)
+        i += 1
+    return out
+
+
+def _definitions(c, name):
+    """(attribute words, type words) of each `struct`, `enum` or `type` named `name` in `c`, whether
+    the crate implements a wipe for that name, and the paths a `use … as name` there stands for."""
+    defs, wipes, via = [], False, []
+    for f in source_files(c):
+        toks = lex.drop_test_items(read_toks(f))
+        uses, _ = lex.split_uses(toks)
+        for u in uses:
+            if u.name == name and u.path and u.path[-1] != "*":
+                via.append(tuple(u.path))
+        for i in range(len(toks) - 1):
+            t = toks[i]
+            if t.kind == "id" and t.text in ("struct", "enum", "type") and toks[i + 1].text == name:
+                a = i
+                while a > 0 and toks[a - 1].text in ("pub", "(", ")", "crate", "super"):
+                    a -= 1
+                attrs = []
+                while a > 1 and toks[a - 1].text == "]":
+                    o, depth = a - 1, 0
+                    while o > 0:
+                        depth += toks[o].text == "]"
+                        depth -= toks[o].text == "["
+                        if depth == 0:
+                            break
+                        o -= 1
+                    attrs += [x.text for x in toks[o:a]]
+                    a = o - 1 if o > 0 and toks[o - 1].text == "#" else o
+                j = i + 2
+                while j < len(toks) and toks[j].text not in ("{", "(", ";", "="):
+                    j += 1
+                if j < len(toks) and toks[j].text in ("{", "("):
+                    body = toks[j + 1 : lex._match_close(toks, j)]
+                elif j < len(toks) and toks[j].text == "=":
+                    k = j
+                    while k < len(toks) and toks[k].text != ";":
+                        k += 1
+                    body = toks[j + 1 : k]
+                else:
+                    body = []
+                defs.append((attrs, _type_words(t.text, body)))
+            if t.kind == "id" and t.text == "for" and toks[i + 1].text == name and i > 0 and toks[i - 1].text in ("Wipe", "ZeroizeOnDrop"):
+                wipes = True
+    return defs, wipes, via
+
+
+def _public_why(crates, c, name, names, seen, depth=0):
+    """Why the type `name` of crate `c` may not be `Public`, or None."""
+    if (c.name, name) in seen or depth > 3:
+        return None
+    seen.add((c.name, name))
+    defs, wipes, via = _definitions(c, name)
+    if wipes:
+        return f"`{name}` implements a wipe"
+    if not defs:
+        by_ident = {x.ident: x for x in crates.values()}
+        for path in via:
+            owner = by_ident.get(path[0], c)
+            if path[0] in by_ident or path[0] not in ("std", "core", "alloc"):
+                return _public_why(crates, owner, path[-1], names, seen, depth)
+        return None if depth else f"no `struct`, `enum` or `type` `{name}` in {c.name}"
+    for attrs, words in defs:
+        if "derive" in attrs and any(a in PUB_WIPES for a in attrs):
+            return f"`{name}` derives a wipe"
+        for word in words:
+            if _is_secret_name(word, names):
+                return f"`{name}` holds `{word}`, a secret type"
+        for word in dict.fromkeys(words):
+            if word[:1].isupper() and word != name:
+                why = _public_why(crates, c, word, names, seen, depth + 1)
+                if why:
+                    return f"`{name}` holds {why}"
+    return None
+
+
+def check_public(crates, root, r):
+    kernel = next((c for c in crates.values() if c.name == "faraday-kernel"), None)
+    if kernel is None:
+        return
+    names = _secret_names()
+    by_ident = {c.ident: c for c in crates.values()}
+    for f in source_files(kernel):
+        sf = SourceFile(kernel, f)
+        listed = _listed_public(sf.toks)
+        for name, line in listed:
+            if _is_secret_name(name, names):
+                r.add("PUB", f"{sf.where}:{line}", f"`{name}` is a secret type: no secret is `Public` (A14)")
+                continue
+            path = sf.amap.get(name)
+            owner = by_ident.get(path[0]) if path else None
+            if owner is None:
+                r.add("PUB", f"{sf.where}:{line}", f"`{name}` in `public_domain!` is not imported from a domain crate of the workspace: the list names each type by its `use`, so the lint can read it (A14)")
+                continue
+            why = _public_why(crates, owner, path[-1], names, set())
+            if why:
+                r.add("PUB", f"{sf.where}:{line}", f"`{name}` may not be `Public`: {why} (A14; adding to `public_domain!` is a security-relevant edit)")
+
+
+# ALLOW (03 A26, A32): a feature marks which of its presses Practice and a busy wait refuse, in
+# `Feature::allow` (or `StepFlow::allow`), and the kernel refuses them with the one line. The
+# default takes every message, so each `impl Feature` or `impl StepFlow` of the app without its own
+# `fn allow` is counted against the crate's ceiling in `tools/lint-layers-allow.json` (counts only
+# fall), until every feature says it.
+ALLOW_FILE = "tools/lint-layers-allow.json"
+
+
+def _unmarked_impls(toks):
+    """The lines of each `impl Feature for` or `impl StepFlow for` block without a `fn allow`."""
+    out = []
+    for i, t in enumerate(toks):
+        if not (t.kind == "id" and t.text == "impl"):
+            continue
+        j = i + 1
+        while j < len(toks) and toks[j].text not in ("{", ";", "for"):
+            j += 1
+        if j >= len(toks) or toks[j].text != "for" or toks[j - 1].text not in ("Feature", "StepFlow"):
+            continue
+        b = j
+        while b < len(toks) and toks[b].text not in ("{", ";"):
+            b += 1
+        if b >= len(toks) or toks[b].text != "{":
+            continue
+        if "allow" not in _fn_bodies(toks, b + 1, lex._match_close(toks, b)):
+            out.append(t.line)
+    return out
+
+
+def check_allow(crates, root, r):
+    hits = {}
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if not c.rel.startswith("app/") or c.role == "kernel":
+            continue
+        skip = test_only_files(c)
+        for f in source_files(c):
+            if f in skip:
+                continue
+            sf = SourceFile(c, f)
+            for line in _unmarked_impls(sf.toks):
+                hits.setdefault(c.name, []).append(f"{sf.where}:{line}")
+    try:
+        caps = json.loads((Path(root) / ALLOW_FILE).read_text()).get("crates", {})
+    except (OSError, ValueError):
+        caps = {}
+    for name in sorted(set(hits) | set(caps)):
+        got, cap = hits.get(name, []), caps.get(name, 0)
+        if len(got) > cap:
+            for where in got:
+                r.add("ALLOW", where, f"a feature that does not say which presses Practice and a busy wait refuse: write `fn allow`, a match over its messages ({name}: {len(got)} unmarked, the ceiling in {ALLOW_FILE} is {cap}; counts only fall)")
+        elif len(got) < cap:
+            r.notes.append(f"ALLOW {name}: {len(got)} unmarked, below the ceiling {cap}: lower it in {ALLOW_FILE}")
+
+
 # DOMAIN (A45): a refusal whose type is a domain's is worded by that domain's one table in
 # `faraday-present`, never by an arm of a feature's own. An arm counts when its pattern names a
 # variant of a domain error type below (through whatever `use ... as` name the file gave it) and its
@@ -2216,7 +2777,7 @@ def check_anchors(crates, root, r):
 # tables. Held by a ratchet per crate in `tools/lint-layers-domain.json` (counts only fall).
 DOMAIN_FILE = "tools/lint-layers-domain.json"
 DOMAIN_TYPES = (
-    (("faraday_kernel", "vaults", "PutRefusal"), "a vault's put refusal: `faraday_present::put_refusal_words`"),
+    (("faraday_kernel", "vaults", "PutRefusal"), "a vault's put refusal: `faraday_present::vault_put::put_words`"),
     (("faraday_psbt", "Error"), "a PSBT's refusal: `faraday_present::psbt_error_words`"),
     (("faraday_psbt", "Reason"), "a PSBT input's reason: `faraday_present::psbt_reason_words`"),
     (("faraday_psbt", "musig", "Error"), "a PSBT's MuSig reason: `faraday_present::psbt_reason_words`"),
@@ -2225,6 +2786,8 @@ DOMAIN_TYPES = (
     (("faraday_keys", "Refusal"), "a key's refusal: `faraday_present::refused::refusal_words`"),
     (("faraday_vault", "file", "Error"), "a vault file's error: `faraday_present::vault_error`"),
     (("faraday_vault", "kdbx", "Error"), "a vault file's error: `faraday_present::vault_error`"),
+    (("faraday_ots", "Error"), "a time-stamp's refusal: `faraday_present::ots_error_words`"),
+    (("faraday_files", "Kind"), "a stick's or file's failure: its words are the `faraday_files::Failed`'s own, said where it was made"),
 )  # fmt: skip
 DOMAIN_NOT_READ = ("faraday-present", "faraday-kernel")
 DOMAIN_FORMS_NO_TEXT = ("update", "state", "msg")
@@ -2358,13 +2921,19 @@ def run(meta, root):
     check_sources(crates, root, r)
     check_k8(crates, root, r)
     check_v30(crates, root, r)
+    check_nav(crates, root, r)
     check_anchors(crates, root, r)
     check_aids(crates, root, r)
     check_v28(crates, root, r)
     check_cam(crates, root, r)
     check_stick(crates, root, r)
     check_gate(crates, root, r)
+    check_public(crates, root, r)
+    check_allow(crates, root, r)
     check_k9(crates, root, r)
+    check_d5(crates, root, r)
+    check_waits(crates, root, r)
+    check_wipe(crates, root, r)
     check_domain(crates, root, r)
     run.notes = r.notes
     return crates, r.items

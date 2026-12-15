@@ -1,3 +1,4 @@
+use faraday_kernel::Never;
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Onward, Public, StepFlow, Steps, View,
 };
@@ -8,10 +9,6 @@ use crate::{MakeStick, Out, Own};
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Step {}
 
-/// Why a step or a message is refused.
-#[derive(Public)]
-pub enum Refusal {}
-
 /// The value an answered step shows in Your choices.
 #[derive(Public)]
 pub struct Answer;
@@ -20,7 +17,7 @@ impl StepFlow for MakeStick {
     type Step = Step;
     type Own = Own;
     type Out = Out;
-    type Refusal = Refusal;
+    type Refusal = Never;
     type Answer = Answer;
     const JOBS: &'static [faraday_kernel::JobKind] = &[];
 
@@ -56,11 +53,11 @@ impl StepFlow for MakeStick {
         todo!()
     }
 
-    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+    fn onward(&self, _view: &View<'_>) -> Onward<Never> {
         Onward::Hidden
     }
 
-    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<MakeStick>, Refusal> {
+    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<MakeStick>, Never> {
         todo!()
     }
 
@@ -83,7 +80,7 @@ impl StepFlow for MakeStick {
     /// The person ended the flow: it holds no typed secret.
     fn discard(&mut self) {}
 
-    fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(&self, _m: &Own, _view: &View<'_>) -> Option<Never> {
         todo!()
     }
 

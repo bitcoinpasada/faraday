@@ -41,6 +41,13 @@ pub enum Refusal {
     PlanNotSaved(faraday_kernel::vaults::PlanRefusal),
 }
 
+/// What the area says of a change that went through.
+#[derive(Public)]
+pub enum Told {
+    /// I moved every coin's date was kept in the open vaults (`docs/BACKUP-FLOW.md` §18.4).
+    CoinsMoved,
+}
+
 /// What a child that is built does; a child that is not built does nothing.
 fn when<M: Message, O: Message>(built: bool, fx: impl FnOnce() -> Effects<M, O>) -> Effects<M, O> {
     if built { fx() } else { Effects::none() }
@@ -118,8 +125,10 @@ impl Feature for Wallets {
             Msg::Notes(wallet, change) => notes(state, wallet, change, cx),
             // A note no vault kept is said, a vault that refused it as well: the chart offers a
             // holder's name only with a vault open, so it is not dropped quietly.
-            Msg::Noted(Err(why)) => Effects::none().note(Refusal::PlanNotSaved(why)),
-            Msg::Noted(Ok(())) => Effects::none(),
+            Msg::Noted(_, Err(why)) => Effects::none().note(Refusal::PlanNotSaved(why)),
+            // The coins' date kept: said, as a check's is not.
+            Msg::Noted(true, Ok(())) => Effects::none().note(Told::CoinsMoved),
+            Msg::Noted(false, Ok(())) => Effects::none(),
             Msg::CreateFrom(id) if built::CREATE => Effects::none()
                 .then(Msg::Create(faraday_kernel::FlowMsg::Own(
                     faraday_create::Own::From(id),
@@ -392,7 +401,7 @@ impl Feature for Wallets {
             | Msg::BackupsList(_)
             | Msg::SpendBackup(_)
             | Msg::Notes(..)
-            | Msg::Noted(_)
+            | Msg::Noted(..)
             | Msg::CreateFrom(_)
             | Msg::SlotTook(_)
             | Msg::Codex32Made(_)
@@ -488,7 +497,9 @@ fn notes(
         N::Check { things, date } => NoteEdit::Check { things, date },
         N::Holder(fp, name) => NoteEdit::Holder(fp, name),
         N::VaultName(v, name) => NoteEdit::VaultName(v, name),
+        N::Moved(date) => NoteEdit::Moved(date),
     };
+    let moved = matches!(edit, NoteEdit::Moved(_));
     // The plan the chart shows, for a wallet no open vault keeps one of: its Backups record's.
     let id = w.policy.id().to_hex();
     let plan = state
@@ -505,7 +516,7 @@ fn notes(
         edit,
         plan,
     }));
-    Effects::none().change(Plan(Box::new(change)), false, |_, done| Msg::Noted(done))
+    Effects::none().change(Plan(Box::new(change)), moved, Msg::Noted)
 }
 
 /// The device check's answer, given to the child that asked; a child that does not show a secret
@@ -668,6 +679,7 @@ pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
         W::BackUp(_) => Route::Drop,
         W::NewFrom(wallet) => Route::To(Msg::CreateFrom(wallet)),
         W::Code(of, text) => Route::Up(Out::Code(of, text)),
+        W::SetTime => Route::Up(Out::SetTime),
     }
 }
 
@@ -736,11 +748,12 @@ fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
     match out {
         S::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Seeds, scan))),
         S::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Seeds, gate))),
+        // Words none of the session's keys is made of go to Add a key, which loads them.
+        S::Typed { words, passphrase } => Route::Up(Out::Typed { words, passphrase }),
         // The rest is for the screen that opened the sheet (Restore, Spend, Create, child
         // seeds), none of which is built to take it yet.
         S::Closed
         | S::Skipped
-        | S::Typed { .. }
         | S::Xor(_)
         | S::Kef(_)
         | S::Chosen(_)
@@ -800,6 +813,7 @@ fn silent_out(out: faraday_silent::Out) -> Route<Msg, Out> {
         S::Secret(secret) => Route::Up(Out::Secret(secret)),
         S::Code(of, text) => Route::Up(Out::Code(of, text)),
         S::Write(names) => Route::Up(Out::Write(names)),
+        S::Go(tool) => Route::Up(Out::Go(tool)),
     }
 }
 
@@ -823,6 +837,36 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
         )),
         // quiet: Create is not built, so its way in is not offered.
         B::AddPassphrase(_) => Route::Drop,
+        // Write to sticks' Lock and write: the wallet's backup flow takes the checklist and asks
+        // the lock (`docs/BACKUP-FLOW.md` §10.2).
+        B::LockAndWrite(h) => Route::To(Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
+            faraday_backup_flow::Own::Wallet(Box::new(handed(*h))),
+        ))),
+    }
+}
+
+/// Back up's checklist as the backup flow takes it: the same values, the marks gathered.
+fn handed(h: faraday_backup::Handover) -> faraday_backup_flow::Handed {
+    faraday_backup_flow::Handed {
+        shape: h.shape,
+        answers: h.answers,
+        checksum: h.checksum,
+        id: h.id,
+        name: h.name,
+        held: h.held,
+        marks: faraday_backup_flow::Marked {
+            printed: h.printed,
+            shown: h.shown,
+            envelopes: h.envelopes,
+            typed: h.typed,
+            scanned: h.scanned,
+            phrased: h.phrased,
+            kef: h.kef,
+            parts: h.parts,
+            strings: h.strings,
+            skipped: h.skipped,
+            vaults: h.vaults,
+        },
     }
 }
 

@@ -130,9 +130,11 @@ impl StepFlow for NewVault {
         self.busy()
     }
 
-    /// A form is not resumed: leaving it gives it up (VAULT §8).
+    /// Create a vault is in progress while its form stands (the Vaults destination's count of
+    /// flows in progress). It is not resumed: leaving it gives the form up (VAULT §8), so it
+    /// is counted only while it is open and is no row to resume.
     fn begun(&self) -> bool {
-        false
+        self.creating()
     }
 
     fn cancel(&self) -> CancelOffer {

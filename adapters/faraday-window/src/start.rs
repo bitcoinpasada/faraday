@@ -61,7 +61,7 @@ mod tests {
     /// Owner: adapter
     #[test]
     fn the_start_states_the_demos_abilities() {
-        let display = crate::view::display((800, 600), 1.0, None, Some(Preview { chosen: None }));
+        let display = crate::view::display((800, 600), 1.0, None, Some(Preview::of(None)));
         let time = Time {
             now_ms: 0,
             unix_secs: 1,

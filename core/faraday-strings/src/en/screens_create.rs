@@ -40,8 +40,6 @@ macro_rules! words_screens_create {
     create_locked_line: "Locked in",
     /// Text in `create_body`.
     create_not_chosen: "Not chosen",
-    /// Text in `create_body`. `{}`: `fpt`, `name`.
-    create_loaded_here: "{} · {} · loaded here",
     /// Text in `create_body`. `{}`: `&t[1..9.min(t.len())]`.
     create_a_cosigner_s: "{} · a cosigner's xpub",
     /// Text in `create_body`.
@@ -116,6 +114,8 @@ macro_rules! words_screens_create {
     create_lock_button: "Lock in",
     /// Text in `create_body`.
     create_key: "Key",
+    /// The mark of a key's row under Keys in Your choices. `{}`: the slot's number.
+    create_slot_mark: "Key {}",
     /// The pick's question in the pane at the left of Keys.
     create_which_key: "Which key for this slot?",
     /// A key's line in the pick when it stands in another slot. `{}`: that slot's number.

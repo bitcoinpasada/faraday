@@ -62,6 +62,8 @@ impl Pending {
 pub(crate) enum Item<R: Root> {
     /// A message of a `Then`, a press, a fact or a key.
     Msg(Addr<R>),
+    /// The press of a hold held to its end: its dispatch lends the feature a `HoldDone`.
+    Held(Addr<R>),
     /// A message that answers something: a change's `given`, the asker's message of a `Done` or
     /// of an answer. Past the bound it is carried into the next event (R8).
     Owed(Addr<R>),
@@ -142,7 +144,7 @@ impl<R: Root> Queue<R> {
     /// outside the scope stays.
     pub(crate) fn drop_scope(&mut self) {
         let outside = |item: &Item<R>| match item {
-            Item::Msg(addr) | Item::Owed(addr) => !in_scope::<R>(addr.part()),
+            Item::Msg(addr) | Item::Held(addr) | Item::Owed(addr) => !in_scope::<R>(addr.part()),
             Item::Notice(part, _) => !in_scope::<R>(*part),
             Item::Wind | Item::Move(_) => false,
         };
@@ -208,6 +210,11 @@ impl<R: Root> Runtime<R> {
             let reached = self.queue.reached;
             match item {
                 Item::Msg(addr) | Item::Owed(addr) => self.dispatch(addr),
+                Item::Held(addr) => {
+                    self.hold_next = true;
+                    self.dispatch(addr);
+                    self.hold_next = false;
+                }
                 Item::Notice(part, pending) => self.dispatch_notice(part, pending),
                 Item::Wind => self.lock_next(),
                 Item::Move(mode) => self.begin_move(mode),

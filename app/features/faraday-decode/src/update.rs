@@ -1,13 +1,9 @@
+use faraday_kernel::Never;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, FileId, Notice, Public, Route, View, route};
 
 use crate::tx::{self, Read, Refused, Source};
 use crate::typed::Why;
 use crate::{Decode, DecodeFlow, Msg, NonceFlow, Out, SignerFlow, State};
-
-/// Why a message is refused before `update` sees it. None is: what Decode cannot do it says
-/// with a note (`Said`).
-#[derive(Public)]
-pub enum Refusal {}
 
 /// What a note tells the person.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -26,7 +22,7 @@ impl Feature for Decode {
     type State = State;
     type Msg = Msg;
     type Out = Out;
-    type Refusal = Refusal;
+    type Refusal = Never;
 
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
         let (flow, _) = <DecodeFlow as Feature>::start(carried, cx);
@@ -68,7 +64,7 @@ impl Feature for Decode {
     }
 
     /// The flow's own refusals are noted by `route` on the flow, so none is the feature's.
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Never> {
         None
     }
 }

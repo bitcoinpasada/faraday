@@ -25,7 +25,7 @@
 //! Rolls are secret while a character is being made: [`BookletChar`]
 //! erases them on drop.
 
-use faraday_crypto::{Zeroize, ZeroizeOnDrop};
+use faraday_crypto::{Wipe, Zeroize};
 
 /// Dice on the worksheet, die 1 to die 5.
 pub const BOOKLET_DICE: usize = 5;
@@ -121,6 +121,7 @@ pub fn character(
 /// The rolls of one character in progress, erased on drop. Entered in
 /// the booklet's order: die 1 to die 5 for the first roll, then die 1 to
 /// die 5 for the second.
+#[derive(Wipe)]
 pub struct BookletChar {
     /// Entered values 1 to `faces`, 0 for a place not yet filled: first
     /// roll in places 0 to 4, second in 5 to 9.
@@ -128,20 +129,6 @@ pub struct BookletChar {
     /// The dice's faces, 2 to 20.
     faces: u8,
 }
-
-impl Zeroize for BookletChar {
-    fn zeroize(&mut self) {
-        self.rolls.zeroize();
-    }
-}
-
-impl Drop for BookletChar {
-    fn drop(&mut self) {
-        self.zeroize();
-    }
-}
-
-impl ZeroizeOnDrop for BookletChar {}
 
 impl Default for BookletChar {
     fn default() -> Self {

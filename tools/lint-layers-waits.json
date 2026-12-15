@@ -1,0 +1,21 @@
+{
+  "crates": {
+    "faraday-bip85": 4,
+    "faraday-boot-import": 1,
+    "faraday-codex-shares": 2,
+    "faraday-kernel": 3,
+    "faraday-key-making": 1,
+    "faraday-messages": 4,
+    "faraday-scan": 1,
+    "faraday-secure-boot": 4,
+    "faraday-seeds": 5,
+    "faraday-settings": 1,
+    "faraday-stick-visit": 11,
+    "faraday-strip": 1,
+    "faraday-vault-contents": 7,
+    "faraday-vault-list": 2,
+    "faraday-vault-unlock": 2,
+    "faraday-wallets": 2,
+    "faraday-zeroing": 9
+  }
+}

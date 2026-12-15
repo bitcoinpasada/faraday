@@ -10,6 +10,7 @@ mod edit;
 mod figures;
 mod flow;
 mod gone;
+mod handed;
 mod holds;
 mod kept;
 mod kind;
@@ -43,6 +44,7 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use flow::{BackupFlow, Dropped};
+pub use handed::{Handed, Marked};
 pub use holds::{HOLDS, Hold, Holds};
 pub use kept::{KEPT, Kept};
 pub use kind::{Kind, MIN_PLACES, Step};

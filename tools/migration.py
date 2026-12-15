@@ -385,16 +385,17 @@ def fix_rows(root):
 
 
 def regression_hashes(root):
-    """The hashes that a Regression line of some Rust file ends with, as `(main <hash>)`."""
+    """The hashes that a Regression line of some Rust file ends with, as `(main <hash>)` or, for
+    one test of several fixes, `(main <hash>, <hash>)`, before the sentence's full stop or none."""
     found = set()
-    pat = re.compile(r"Regression:.*\(main ([0-9a-f]{7,40})\)\s*$")
+    pat = re.compile(r"Regression:.*\(main ([0-9a-f]{7,40}(?:, [0-9a-f]{7,40})*)\)\.?\s*$")
     for p in Path(root).rglob("*.rs"):
         if any(part in ("target", ".git", "out") for part in p.parts):
             continue
         for line in p.read_text(errors="replace").splitlines():
             m = pat.search(line.lstrip("/! *"))
             if m:
-                found.add(m.group(1))
+                found.update(m.group(1).split(", "))
     return found
 
 

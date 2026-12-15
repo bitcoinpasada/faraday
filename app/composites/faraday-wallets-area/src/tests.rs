@@ -894,7 +894,8 @@ fn a_carried_backup_that_does_not_read_is_named_once_by_the_area() {
             )],
         },
         false,
-    );
+    )
+    .0;
     let (_, fx) = Wallets::start(&mut bad, &cx);
     assert_eq!(seen(fx).notes.len(), 1);
     let (_, fx) = Wallets::start(&mut carried, &cx);
@@ -915,6 +916,7 @@ fn kept_again(code: u8) -> Carried {
         },
         false,
     )
+    .0
 }
 
 /// Invariant: A wallet's backup in progress that Make a new wallet or Restore began comes back after a lock for every kind number Make a new wallet writes, and only for those.

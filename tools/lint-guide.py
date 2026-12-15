@@ -296,6 +296,36 @@ def check_keys(root, errors):
             errors.append(f"{KEYS_SRC}: place `{place}` has no page in docs/guide/")
 
 
+PART_KEY = re.compile(r'"([a-z][a-z0-9-]*\.[a-z0-9-]+)"')
+
+
+def check_part_keys(root, errors):
+    """Every section a flow's `fn guide_part` names is a `**Key:**` of docs/guide/. A key the
+    guide does not hold is no failure at run time (the guide opens the place's lead section
+    instead), so a misspelt one is only found here."""
+    written, _ = page_keys(root)
+    for folder, _, names in os.walk(os.path.join(root, "app")):
+        for name in sorted(names):
+            if not name.endswith(".rs"):
+                continue
+            path = os.path.join(folder, name)
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+            for m in re.finditer(r"fn guide_part\(", text):
+                start = text.find("{", m.end())
+                depth, i = 0, start
+                while i < len(text):
+                    depth += {"{": 1, "}": -1}.get(text[i], 0)
+                    i += 1
+                    if depth == 0:
+                        break
+                line = text.count("\n", 0, m.start()) + 1
+                for key in PART_KEY.findall(text[start:i]):
+                    if key not in written:
+                        rel = os.path.relpath(path, root)
+                        errors.append(f"{rel}:{line}: guide_part names `{key}`, which no page of docs/guide/ has")
+
+
 def enum_variants(path):
     """[(variant, inner crate or None)] of `pub enum Page` in `path`, or None."""
     if not os.path.exists(path):
@@ -484,6 +514,7 @@ def run(root):
     check_lengths(root, files, errors)
     check_words(root, files, errors)
     check_keys(root, errors)
+    check_part_keys(root, errors)
     check_starter_pages(root, errors)
     return count, errors
 
@@ -531,6 +562,15 @@ def self_test():
         put("docs/guide/a.md", "# A\n\n**Words:** seed, vault\n")
         _, errors = run(root)
         assert len(errors) == 1 and "`vault`" in errors[0], errors
+        put("docs/guide/a.md", "# A\n\n**Key:** a\n\n## S\n\n**Key:** a.s\n")
+        part = 'impl X {\n    fn guide_part(&self, s: u8) -> Option<&\'static str> {\n        Some("%s")\n    }\n}\n'
+        put("app/f/src/lib.rs", part % "a.s")
+        _, errors = run(root)
+        assert not errors, errors
+        put("app/f/src/lib.rs", part % "a.t")
+        _, errors = run(root)
+        assert len(errors) == 1 and "`a.t`" in errors[0], errors
+        os.remove(os.path.join(root, "app/f/src/lib.rs"))
         put("docs/guide/a.md", "# A\n")
     print("lint-guide self-test: ok")
 

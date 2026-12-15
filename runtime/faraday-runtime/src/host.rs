@@ -182,6 +182,14 @@ impl Placed {
         if host.pace == faraday_port::values::Pace::Moving {
             out.pace = host.pace;
         }
+        // The ink record, where it is on, holds what the host drew after the app's (its boxes are
+        // the window's pixels, the app's the frame's).
+        if let Some(drawn) = host.ink {
+            match &mut out.ink {
+                Some(ink) => ink.0.extend(drawn.0),
+                None => out.ink = Some(drawn),
+            }
+        }
         (seen, zone)
     }
 

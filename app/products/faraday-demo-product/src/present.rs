@@ -110,6 +110,7 @@ pub(crate) fn screen<'s>(
             app,
             menu.then_some(&find),
             sheet_up,
+            vaults.map_or(0, faraday_vaults::flows_in_progress),
             view,
             show,
             Press::App,

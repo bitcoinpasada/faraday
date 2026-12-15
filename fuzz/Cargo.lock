@@ -338,6 +338,7 @@ dependencies = [
  "argon2",
  "base16ct",
  "blake2",
+ "faraday-crypto-derive",
  "faraday-text",
  "hmac",
  "pbkdf2",
@@ -345,6 +346,10 @@ dependencies = [
  "subtle",
  "zeroize",
 ]
+
+[[package]]
+name = "faraday-crypto-derive"
+version = "0.0.0"
 
 [[package]]
 name = "faraday-entropy"

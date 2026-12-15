@@ -36,7 +36,7 @@ impl Worded for Unsaved {
                 s.wallet_silent_differs,
                 &[&faraday_organisms::fp_text(fp)],
             )),
-            Unsaved::Put(why) => Line::Filled(faraday_present::put_refusal_words(why, None, s)),
+            Unsaved::Put(why) => Line::Filled(faraday_present::vault_put::put_words(s, why, None)),
         }
     }
 }
