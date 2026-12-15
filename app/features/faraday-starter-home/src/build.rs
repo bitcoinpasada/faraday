@@ -31,7 +31,7 @@ pub fn update_offered(view: &faraday_kernel::View<'_>) -> bool {
         return false;
     };
     let older = faraday_paper::build::version_number(installed.version.as_str());
-    number().is_some_and(|this| older.is_some_and(|old| this > old))
+    number().is_some_and(|this| older.is_none_or(|old| this > old))
 }
 
 /// Whether the Faraday stick boot entry is offered for removal (§3.1c): a firmware entry was

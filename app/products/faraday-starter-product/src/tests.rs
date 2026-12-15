@@ -5,7 +5,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use faraday_fixture_adapters::{Fixtures, Scripted};
-use faraday_port::event::{Event, Key};
+use faraday_organisms::Pressed;
+use faraday_port::event::{Event, Key, SystemFact};
 use faraday_port::values::Point;
 use faraday_port::{Adapters, Waker};
 use faraday_runtime::{Runtime, Workers};
@@ -13,6 +14,7 @@ use faraday_runtime::{Runtime, Workers};
 use crate::{Press, Starter, StarterOptions};
 
 mod demo_scope;
+mod frame_bar;
 mod frame_keys;
 mod mode;
 
@@ -42,6 +44,16 @@ impl Run {
         let mut fixtures = Fixtures::starter(Path::new(""));
         fixtures.sticks_refused();
         Run::start_with(fixtures)
+    }
+
+    /// Started on a window of `width` by `height` pixels at `dpi`.
+    fn start_at(width: u16, height: u16, dpi: u16) -> Run {
+        let mut fixtures = Fixtures::starter(Path::new(""));
+        fixtures.display_of(width, height, dpi);
+        let runtime = Runtime::new(Starter::new(options()), Arc::new(NoWake), Workers::Inline);
+        let mut run = Run { runtime, fixtures };
+        run.settle();
+        run
     }
 
     fn start_with(mut fixtures: Fixtures) -> Run {
@@ -93,13 +105,20 @@ impl Run {
             .filter(|h| is(&h.press))
             .max_by_key(|h| h.layer);
         let Some(hit) = hit else {
-            panic!("the control is not on the screen")
+            let kinds: Vec<_> = self.runtime.hits().iter().map(|h| (h.layer, h.press.kind())).collect();
+            panic!("the control is not on the screen: {kinds:?}")
         };
         let at = Point {
             x: hit.rect.x + hit.rect.w / 2,
             y: hit.rect.y + hit.rect.h / 2,
         };
         self.fixtures.input(&[Scripted::Touch(at)]);
+        self.settle();
+    }
+
+    /// The Starter's operating system tells a fact, as the system adapter does.
+    fn tell(&mut self, fact: SystemFact) {
+        self.fixtures.input(&[Scripted::System(fact)]);
         self.settle();
     }
 

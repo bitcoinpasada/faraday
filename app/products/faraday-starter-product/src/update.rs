@@ -45,7 +45,13 @@ impl Feature for Outside {
                 .lift(Msg::Starter, starter_out),
             // The top app bar's back arrow is the frame's, as the Back key is.
             Msg::Press(faraday_starter::Press::Back) => Self::update(state, Msg::Back, cx),
-            Msg::Press(press) => Self::update(state, Msg::Starter(press.into()), cx),
+            // The window's close button is the window's own close.
+            Msg::Press(faraday_starter::Press::Close) => Self::update(state, Msg::Close, cx),
+            // A press the app routes puts the ⋮'s menu away before it acts (06 §4.5).
+            Msg::Press(press) => {
+                state.frame.take_menus();
+                Self::update(state, Msg::Starter(press.into()), cx)
+            }
             // Faraday Demo opens as the lock scope once its sticks are prepared (06 §2): the
             // scope is built by the runtime on `Top::Open`.
             Msg::Open(Page::Demo) if !state.demo => {

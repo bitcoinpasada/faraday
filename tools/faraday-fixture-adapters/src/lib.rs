@@ -19,7 +19,7 @@ use faraday_port::bytes::{Entropy, EntropyBytes, EntropySource};
 use faraday_port::camera;
 use faraday_port::devices::{Edid, UsbDevice};
 use faraday_port::event::{
-    Abilities, CameraFact, DevicesFact, Input, Key, Machine, SecureBootAtStart, SticksFact, Time,
+    Abilities, CameraFact, DevicesFact, Input, Key, Machine, SecureBootAtStart, SticksFact, SystemFact, Time,
     Watched,
 };
 use faraday_port::event::{Event, Start, TouchPhase};
@@ -728,6 +728,7 @@ impl Fixtures {
                         return Some(seen);
                     }
                 }
+                Scripted::System(fact) => return Some(Event::System(fact)),
             }
         }
         None
@@ -1071,6 +1072,9 @@ pub enum Scripted {
     },
     /// One scan pass of the running stream saw a code, read or not.
     CameraSeen(bool),
+    /// The Starter's operating system tells a fact (this computer, what is installed, the boot
+    /// entry), as the system adapter does.
+    System(SystemFact),
 }
 
 /// A camera's grey frame of a QR code of `payload`, four pixels a module inside its quiet zone.

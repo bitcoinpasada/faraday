@@ -297,6 +297,7 @@ impl<'s, R> FrameModel<'s, R> {
                 cancel: None,
                 choices: None,
                 leave: None,
+                close: None,
             },
             busy: None,
             search: None,
@@ -634,7 +635,13 @@ pub fn draw<'s, R: Pressed, O>(
     let taken = frame.pills.as_ref().map_or(0.0, |p| pills::bar_room(p, ui));
     if let (false, Some(head)) = (held, &frame.head) {
         nav::fill_behind(bar, ui, (0.0, area_w, APP_BAR_H));
-        nav::draw_head(head, ui, (nav::HEAD_Y, area_w));
+        // Where the bar's actions share the bar with the head, the name ends before them.
+        let head_w = if head.bar {
+            nav::draw_actions(bar, ui, area_w, taken) + MARGIN_COMPACT
+        } else {
+            area_w
+        };
+        nav::draw_head(head, ui, (nav::HEAD_Y, head_w));
     } else if !held {
         nav::draw_top_less(bar, ui, area_w, taken);
     }
@@ -672,6 +679,7 @@ pub fn draw<'s, R: Pressed, O>(
         pills::draw(p, ui, w);
     }
 
+    let first = ui.layer;
     bar_menus(ui, (w, h), (ox, oy), (bar, frame.mode.as_ref()));
     // On the small panel the keyboard takes the foot under the sheets too: a dialog with a field
     // of its own stands above it, its actions within reach (04 §12.6.7).
@@ -686,6 +694,13 @@ pub fn draw<'s, R: Pressed, O>(
         ui.layer += 1;
         ui.refusal_shows(ui.layer, *id);
         draw_over(sheet, ui);
+    }
+    // The window's own close stays pressable over a menu or a sheet, as a title bar's does
+    // (F266): their scrim cleared its hit, so it is drawn again over them.
+    if !held && ui.layer > first {
+        ui.ox = ox + side_w;
+        ui.oy = oy + strip;
+        nav::draw_close(bar, ui, area_w, true);
     }
     // A sheet with a field of its own: the keyboard button stays within reach, over it.
     if let Some(b) = &frame.keyboard_button {
@@ -926,6 +941,7 @@ mod tests {
                 cancel: None,
                 choices: None,
                 leave: None,
+                close: None,
             },
             busy: None,
             search: None,
