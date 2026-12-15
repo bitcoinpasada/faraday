@@ -712,8 +712,11 @@ where
     };
     let step = Anchor {
         scope: "flow step",
-        n: place.map_or(0, |n| u32::try_from(n).unwrap_or(u32::from(u16::MAX)).min(u32::from(u16::MAX)))
-            | (u32::from(inner.face(at)) << 16),
+        n: place.map_or(0, |n| {
+            u32::try_from(n)
+                .unwrap_or(u32::from(u16::MAX))
+                .min(u32::from(u16::MAX))
+        }) | (u32::from(inner.face(at)) << 16),
     };
     let mut card = inner.card(view, show);
     let ways = inner.ways_on(at, view, show);

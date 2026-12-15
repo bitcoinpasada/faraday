@@ -4,9 +4,9 @@
 
 use faraday_app_test::TestView;
 
+use crate::Refusal;
 use crate::tests::on;
 use crate::tests_plan::{held_of, saved_answers, shelf_twice, wallets};
-use crate::Refusal;
 
 /// Invariant: With two copies of the wallet's plan that differ, Lock and write is refused with "The open vaults keep different copies of this plan" ahead of the items left; with two copies alike it waits only for the other items.
 /// Regression: The sticks were written from the first copy read while another vault kept a different plan, so the backup on the sticks and the plan in a vault disagreed.

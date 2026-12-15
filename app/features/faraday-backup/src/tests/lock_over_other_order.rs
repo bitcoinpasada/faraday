@@ -5,9 +5,9 @@ use faraday_app_test::TestView;
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{Notice, StepFlow, vaults};
 
+use crate::Refusal;
 use crate::tests::{checklist, on};
 use crate::tests_plan::{held_of, saved_answers, shelf, wallets};
-use crate::Refusal;
 
 /// Invariant: A vault opened after the checklist was made, keeping the wallet's plan for the other key order, refuses Lock and write, drawn and pressed, ahead of every other reason, so no stick is written and no vault given a second plan.
 /// Regression: The lock did not check the vaults for the swapped-key refusal, so a backup went on over a shares plan kept for the other key order (main 4911dc5c9).

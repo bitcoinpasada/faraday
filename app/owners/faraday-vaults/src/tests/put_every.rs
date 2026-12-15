@@ -103,7 +103,10 @@ fn a_vault_with_no_room_leaves_the_key_in_none() {
     // Under a ceiling below its bound, b is counted exactly (the bound errs high).
     state.open.store.lower_limit(1);
     let held = state.open.store.records(b).counted(cx.compute);
-    assert!(held.is_some_and(|n| n != usize::MAX), "b can be written as it is");
+    assert!(
+        held.is_some_and(|n| n != usize::MAX),
+        "b can be written as it is"
+    );
     state.open.store.lower_limit(held.unwrap_or_default() + 16);
     let before = state.open.store.records(a).len();
     let (answer, fx) = put_every(&mut state, &cx, 1, vec![a, b]);
@@ -191,4 +194,3 @@ fn a_make_during_a_lock_leaves_the_key_in_none() {
     ));
     assert_eq!((keys_in(&state, a), keys_in(&state, b)), (0, 0));
 }
-
