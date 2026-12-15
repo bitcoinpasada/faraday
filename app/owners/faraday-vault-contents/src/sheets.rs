@@ -814,7 +814,11 @@ fn rekey_sheet<'s>(
             size: CautionSize::Body,
         })
     };
-    let Some(crate::rekey::Up { vault: id, dialog: up }) = state.rekey.up.as_ref() else {
+    let Some(crate::rekey::Up {
+        vault: id,
+        dialog: up,
+    }) = state.rekey.up.as_ref()
+    else {
         return dialog(Vec::new(), Vec::new(), Press::RekeyCancel, false);
     };
     match up {
