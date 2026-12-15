@@ -570,6 +570,7 @@ fn out_of(fx: Fx) -> Vec<Offer> {
             | Out::Resume
             | Out::PullGivenUp
             | Out::SettingsText
+            | Out::SettingsWritten
             | Out::Unlock(..)
             | Out::Lock
             | Out::Deleted { .. }

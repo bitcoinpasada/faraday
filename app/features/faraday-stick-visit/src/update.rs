@@ -288,7 +288,9 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         }
         Press::Settings => {
             // The row stands only while a choice differs from the boot stick's file.
-            state.settings = !state.settings && cx.view.settings.differs_from_stick;
+            if cx.view.settings.differs_from_stick {
+                state.settings = Some(!state.settings_on(&cx.view));
+            }
             Effects::none()
         }
         Press::InAll => {
@@ -448,13 +450,13 @@ fn out_all(state: &mut State, cx: &faraday_kernel::Ctx<'_>) {
     let settings = cx.view.settings.differs_from_stick;
     let every = out.iter().all(|n| state.out.contains(n))
         && inbox.iter().all(|n| state.from_inbox.contains(n))
-        && (!settings || state.settings);
+        && (!settings || state.settings_on(&cx.view));
     if every {
         state.out.clear();
         state.from_inbox.retain(|n| !inbox.contains(n));
-        state.settings = false;
+        state.settings = Some(false);
     } else {
-        state.settings = settings;
+        state.settings = Some(settings);
         for n in out {
             if !state.out.contains(&n) {
                 state.out.push(n);

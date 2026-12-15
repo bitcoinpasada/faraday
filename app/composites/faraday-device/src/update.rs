@@ -1125,6 +1125,7 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
         // The visit's Write with the settings row ticked: the settings owner holds the text, so
         // the ask goes up to the runtime, whose root answers as `Msg::SettingsText`.
         F::SettingsText => Route::Up(Out::Top(Top::SettingsText)),
+        F::SettingsWritten => Route::Up(Out::Top(Top::SettingsWritten)),
         // The last stick went: the Lock sheet it raised closes, and the parent goes back to the
         // flow the visit began on. `main` also unlocked a vault sealed for the visit; no fact
         // tells which vault file is open (the Open line of the manifest).

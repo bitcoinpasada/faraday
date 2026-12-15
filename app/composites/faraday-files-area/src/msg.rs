@@ -168,6 +168,9 @@ pub enum Out {
     /// parent asks the settings owner, and the text comes back as
     /// `Msg::StickVisit(faraday_stick_visit::Msg::Settings(text))`.
     SettingsText,
+    /// The visit wrote the settings file over the boot stick's: the settings owner is told the
+    /// stick now holds the settings as they are.
+    SettingsWritten,
     /// The Pull sheet stood when the last stick went: the parent sends again the press it held.
     Resume,
     /// The Pull sheet was cancelled: the parent drops the press it held.

@@ -119,6 +119,8 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         // Write with the settings file's row ticked: the settings owner holds the text, so the
         // parent asks it and answers through `Msg::StickVisit`.
         V::Settings => Route::Up(Out::SettingsText),
+        // The boot stick holds the settings file as written: the settings owner is told.
+        V::SettingsWritten => Route::Up(Out::SettingsWritten),
         V::Lock => Route::Up(Out::Lock),
         V::Resume => Route::Up(Out::Resume),
         V::PullGivenUp => Route::Up(Out::PullGivenUp),

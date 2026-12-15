@@ -257,6 +257,9 @@ pub struct NameTaken {
     pub inbox: bool,
     /// The free name Save beside writes it under.
     pub beside: Text,
+    /// The name of the other vault the file on the stick is, where the session has seen both it
+    /// and the bytes sent as copies of two different vaults (`main`'s `vault_taken_other`).
+    pub other: Option<Text>,
 }
 
 plain_at_lock!(Logged);
@@ -419,10 +422,11 @@ pub struct State {
     /// holds it, the parent opens its review (`Out::Sign`).
     #[lock(public)]
     pub(crate) sign: Option<Text>,
-    /// The settings file's row is ticked to be written (its row stands while a choice differs
-    /// from the boot stick's file).
+    /// The settings file's row as the person set it, or none for its default: ticked on the boot
+    /// stick, unticked on another (its row stands while a choice differs from the boot stick's
+    /// file; `main`'s `visit_settings_on`).
     #[lock(public)]
-    pub(crate) settings: bool,
+    pub(crate) settings: Option<bool>,
     /// The settings file's write asked of the parent by the last Write (`Out::Settings`): the
     /// write's ticket, the stick shown then and the file's name.
     #[lock(public)]
@@ -497,6 +501,20 @@ pub struct State {
 }
 
 impl State {
+    /// Whether the settings file's row is ticked: never while no choice differs from the boot
+    /// stick's file; otherwise as the person set it, or by default on the boot stick (`main`'s
+    /// `visit_settings_on`).
+    pub(crate) fn settings_on(&self, view: &faraday_kernel::View<'_>) -> bool {
+        view.settings.differs_from_stick
+            && self.settings.unwrap_or_else(|| {
+                view.facts
+                    .sticks
+                    .listed
+                    .get(self.shown)
+                    .is_some_and(|s| s.boot)
+            })
+    }
+
     /// The file of a stick the visit's popup or menu is for, the popup's first: what a parent
     /// that knows which files are in use refuses a press for.
     #[must_use]
@@ -542,7 +560,7 @@ impl State {
             load_after: Vec::new(),
             load_waits: Vec::new(),
             sign: None,
-            settings: false,
+            settings: None,
             settings_write: None,
             reading: Vec::new(),
             from_inbox: Vec::new(),

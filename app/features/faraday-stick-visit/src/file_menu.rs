@@ -98,9 +98,15 @@ pub(crate) fn go(state: &mut State, cx: &Ctx<'_>) -> Fx {
         stick: r.stick.clone(),
         from: r.from.clone(),
         to: to.clone(),
-        // The copies of each open vault are the vault owner's to say, and no view gives them
-        // here: the disk process then answers Taken where it would have said the same vault.
-        vaults: Vec::new(),
+        // The copies of each vault this session has seen, so that a vault renamed onto another
+        // copy of itself is answered as the same vault, not as a name taken.
+        vaults: cx
+            .view
+            .vaults
+            .copy_lists()
+            .into_iter()
+            .map(|list| list.into_iter().map(Sha256).collect())
+            .collect(),
     };
     Effects::none().ask(ask, (r.stick, r.from, to), |(stick, from, to), done| {
         Msg::Renamed {

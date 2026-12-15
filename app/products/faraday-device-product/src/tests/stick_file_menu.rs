@@ -182,3 +182,38 @@ fn the_boot_import_list_stands_in_on_the_sticks_place() {
     );
     assert!(!drawn(&run, faraday_strings::EN.home_box_heading));
 }
+
+/// Invariant: A settings file written to the boot stick from Files with the settings row ticked is on the stick as the person chose, and the row stops standing: no choice then differs from the boot stick's file, until another is made.
+/// Regression: The settings owner was never told the boot stick held its file once written, so the row stood after the write and offered to write the same file again (main's `settings_on_stick_known`).
+/// Owner: app
+#[test]
+fn the_settings_row_ends_once_written_to_the_boot_stick() {
+    let kit = kit("settings-written", "boot", &[("note.txt", b"words")]);
+    let mut run = Run::start_kit(&kit.0, 1280, 800, 160);
+    run.watch_text();
+    open_files(&mut run);
+    run.touch_where(|p: &Press| p.kind() == "faraday-boot-import.Later");
+    run.rest();
+    let row = visit(|p| matches!(p, Visit::Settings));
+    open_files(&mut run);
+    assert!(!run.runtime.hits().iter().any(|h| row(&h.press)));
+
+    super::files_in_faraday_rows::to_settings(&mut run);
+    let mut chosen = super::first_appearance();
+    chosen.motion = faraday_kernel::settings::Motion::Off;
+    super::chose_appearance(&mut run, chosen);
+    run.rest();
+    open_files(&mut run);
+    assert!(
+        run.runtime.hits().iter().any(|h| row(&h.press)),
+        "a choice differs: the row, ticked of itself on the boot stick: {:?}",
+        run.texts()
+    );
+    run.touch_where(visit(|p| matches!(p, Visit::Write)));
+    run.rest();
+    assert!(
+        !run.runtime.hits().iter().any(|h| row(&h.press)),
+        "written: the row stands no longer: {:?}",
+        run.texts()
+    );
+}

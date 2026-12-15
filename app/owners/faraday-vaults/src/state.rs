@@ -1052,6 +1052,26 @@ impl vaults::Read for State {
         self.summaries.copies_of(sha)
     }
 
+    fn vault_of_copy(&self, sha: &[u8; 32]) -> Option<([u8; 32], Text)> {
+        self.summaries
+            .all()
+            .iter()
+            .find(|s| s.copies.contains(sha))
+            .map(|s| {
+                let name = if s.name.is_empty() { &s.file } else { &s.name };
+                (s.id, name.clone())
+            })
+    }
+
+    fn copy_lists(&self) -> Vec<Vec<[u8; 32]>> {
+        self.summaries
+            .all()
+            .iter()
+            .filter(|s| !s.copies.is_empty())
+            .map(|s| s.copies.clone())
+            .collect()
+    }
+
     fn nonces(&self) -> Nonces {
         self.nonces.clone()
     }
