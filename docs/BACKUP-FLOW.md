@@ -1196,6 +1196,9 @@ filled, sealed and written (§10.2), in a round of the flow
   plan keeps there, and the copy goes on (`docs/CODEX32.md` §9.5).
 - Then the flow goes on to its lock and writes those vaults' sticks
   again. A lock during the round resumes on its Vaults card (§9).
+- The checklist's items done by their files (the sheets or shares, the
+  public files, the seeds' files) at Lock and write are kept with the
+  person's marks: Back up opened again after the lock reads them done.
 - The plan such a change is read against is the one the flow keeps
   across the lock: the shape Lock and write handed over (each seed with
   whether it is here, has a passphrase, is kept as shares, and is
