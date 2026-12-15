@@ -3639,7 +3639,7 @@ mod export_tests {
             s.export.prompt.as_ref().map(|p| {
                 [
                     faraday_pass_field::Which::First,
-                    faraday_pass_field::Which::Second,
+                    faraday_pass_field::Which::Again,
                 ]
                 .into_iter()
                 .map(|w| p.pass.read(w, true, &cx.view).count())
