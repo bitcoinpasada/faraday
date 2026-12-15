@@ -961,7 +961,7 @@ fn offered(outs: Vec<Out>) -> Option<(String, String, faraday_kernel::Keep)> {
 }
 
 /// Invariant: Export the kept revocation is drawn for every key; for a key that keeps one it offers it to the Secret out sheet as `{name}-{FPR}.rev` in GnuPG's layout (nothing added to a vault), never to the Outbox or a public file; for a key that keeps none it first keeps one made at the checked clock and exports it once kept (F32), and with the clock not checked opens Set the time and makes nothing.
-/// Regression: the kept certificate went to the Outbox as a public file, Export was hidden for a key that keeps none, or a revocation was kept at a clock only guessed.
+/// Regression: the kept certificate went to the Outbox as a public file, Export was hidden for a key that keeps none, or a revocation was kept at a clock only guessed (main ca3aaf584).
 /// Owner: app
 #[test]
 fn the_kept_revocation_leaves_only_through_the_secret_sheet() {
@@ -1323,7 +1323,7 @@ fn hold_signing(state: &mut State, h: &Held, bytes: &[&[u8]]) -> faraday_app_tes
 }
 
 /// Invariant: Sign a file's hold reads each ticked file again and signs it only while its bytes are those ticked and no file of the signature's name, in any letter case, waits in the Outbox; a signature is one detached armoured block named `{file}.asc`, and the person is told how many wait or why one did not.
-/// Regression: a file replaced after it was ticked was signed, and a signature written over a waiting file of its name, in any letter case.
+/// Regression: a file replaced after it was ticked was signed, and a signature written over a waiting file of its name, in any letter case (main da6c56035).
 /// Owner: app
 #[test]
 fn the_hold_signs_a_ticked_file_only_while_it_is_unchanged_and_its_signature_is_free() {

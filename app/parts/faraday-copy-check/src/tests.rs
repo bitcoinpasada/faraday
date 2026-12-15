@@ -21,7 +21,7 @@ fn typed(c: &mut WordCheck, text: &str, v: &TestView) {
 }
 
 /// Invariant: A Standard SeedQR of 48 or 96 digits and a Compact one of 16 or 32 bytes give the words' numbers, a copy of another length or with a number past the list gives none, and a copy whose last word is wrong still reads.
-/// Regression: A SeedQR copied by hand with one word wrong is refused as unreadable, so the person is not told which word differs.
+/// Regression: A SeedQR copied by hand with one word wrong is refused as unreadable, so the person is not told which word differs (main 450d7f150).
 /// Owner: app
 #[test]
 fn a_drawn_seedqr_gives_its_words_numbers() {

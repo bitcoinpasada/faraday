@@ -35,6 +35,11 @@ pub(super) fn press_lock(run: &mut Run) {
 /// The next process, started from what the last one's lock kept, on the small panel, with the
 /// ink record on.
 pub(super) fn after_the_lock(run: &Run) -> Run {
+    after_the_lock_with(run, None)
+}
+
+/// [`after_the_lock`], the next process given `random` as its randomness where it is some.
+pub(super) fn after_the_lock_with(run: &Run, random: Option<[u8; 32]>) -> Run {
     let kept = run.fixtures.kept().expect("the lock kept the carry");
     let again = |files: &Files| -> Files {
         files
@@ -49,6 +54,9 @@ pub(super) fn after_the_lock(run: &Run) -> Run {
     };
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(480, 640, 286);
+    if let Some(random) = random {
+        fixtures.randomness(random);
+    }
     fixtures.carrying(Carry {
         inbox: again(&kept.inbox),
         outbox: again(&kept.outbox),

@@ -1,4 +1,4 @@
-use faraday_kernel::session::WalletView;
+use faraday_kernel::session::{SpendUnder, WalletView};
 use faraday_kernel::{Show, Tool, View};
 use faraday_organisms::row_details::{FactsModel, OfferModel, RowDetailsModel};
 use faraday_organisms::session_pane::{Group, Kind, SessionPaneModel, SessionRow};
@@ -16,38 +16,50 @@ impl Present for Session {
     /// session holds is here: the flows in progress, the jobs and the vaults' marks are the
     /// frame's to add.
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
-        let s = show.strings();
-        let pane = SessionPaneModel::empty(
-            Shown::plain(s.home_box_heading),
-            Shown::plain(s.session_nothing_loaded),
-            false,
-        );
-        let mut groups = Vec::new();
-        let keys = key_rows(state, show);
-        let wallet_rows = wallet_rows(state, view, show);
-        let waiting = waiting_rows(state, show, view.facts.medium);
-        for (kind, label, rows) in [
-            (Kind::Keys, s.session_group_keys, keys),
-            (Kind::Wallets, s.session_group_wallets, wallet_rows),
-            (Kind::Waiting, s.session_group_waiting, waiting),
-        ] {
-            if !rows.is_empty() {
-                groups.push(Group {
-                    kind,
-                    band: kind == Kind::Waiting,
-                    label: Shown::plain(label),
-                    rows,
-                });
-            }
-        }
-        let mut pane = pane.holding(groups);
-        // The small panel's and the phone's box of what is loaded, from the same state.
-        if compact_window(view) {
-            let (rows, keys, all) = compact_rows(state, show, view.facts.medium);
-            pane = pane.compact(rows, keys, all);
-        }
-        Model { pane }
+        present_with(state, view, show, None)
     }
+}
+
+/// The session pane as [`Present::present`] builds it, with the spend under way that the frame
+/// holds (the signing area's): the session does not hold it, and a wallet's row gives its
+/// "Signatures {n} of {m}" while it is under way.
+pub fn present_with<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    show: &Show<'s>,
+    spend: Option<&SpendUnder>,
+) -> Model<'s> {
+    let s = show.strings();
+    let pane = SessionPaneModel::empty(
+        Shown::plain(s.home_box_heading),
+        Shown::plain(s.session_nothing_loaded),
+        false,
+    );
+    let mut groups = Vec::new();
+    let keys = key_rows(state, show);
+    let wallet_rows = wallet_rows(state, view, show, spend);
+    let waiting = waiting_rows(state, show, view.facts.medium);
+    for (kind, label, rows) in [
+        (Kind::Keys, s.session_group_keys, keys),
+        (Kind::Wallets, s.session_group_wallets, wallet_rows),
+        (Kind::Waiting, s.session_group_waiting, waiting),
+    ] {
+        if !rows.is_empty() {
+            groups.push(Group {
+                kind,
+                band: kind == Kind::Waiting,
+                label: Shown::plain(label),
+                rows,
+            });
+        }
+    }
+    let mut pane = pane.holding(groups);
+    // The small panel's and the phone's box of what is loaded, from the same state.
+    if compact_window(view) {
+        let (rows, keys, all) = compact_rows(state, show, view.facts.medium, spend);
+        pane = pane.compact(rows, keys, all);
+    }
+    Model { pane }
 }
 
 /// The compact box's rows, keys and All keys row.
@@ -66,6 +78,7 @@ fn compact_rows<'s>(
     state: &'s State,
     show: &Show<'s>,
     medium: faraday_port::values::Medium,
+    spend: Option<&SpendUnder>,
 ) -> CompactRows<'s> {
     use faraday_kernel::session::{Read, WaitingItem};
     let s = show.strings();
@@ -98,11 +111,11 @@ fn compact_rows<'s>(
     let held = faraday_kernel::session::held_fingerprints(state);
     let waiting = state.waiting();
     rows.extend(state.wallets.views().iter().filter_map(|w| {
-        wallet_need(w, waiting, &held, s).map(|line| {
+        need_line(w, waiting, &held, spend, s).map(|line| {
             plain(
                 Icon::Warning,
                 Shown::made(named(w, show)),
-                Shown::plain(line),
+                line,
                 Press::Wallet(w.id),
             )
         })
@@ -163,6 +176,27 @@ fn wallet_need(
         Need::Psbt => s.home_card_a_psbt_to_sign,
         Need::NotBackedUp => s.home_card_not_backed_up,
     })
+}
+
+/// What a wallet needs, as the line its row gives it: "Signatures {n} of {m}" while a spend of it
+/// is under way, else its [`wallet_need`]'s.
+fn need_line(
+    w: &WalletView,
+    waiting: &[faraday_kernel::session::WaitingItem],
+    held: &[faraday_bip::keys::Fingerprint],
+    spend: Option<&SpendUnder>,
+    s: &'static faraday_strings::Strings,
+) -> Option<Shown<'static>> {
+    if let Some(u) = spend.filter(|u| u.wallet == Some(w.id)) {
+        return Some(Shown::made(Text::fill(
+            s.home_card_signatures,
+            &[
+                &faraday_text::text!("{}", u.signed),
+                &faraday_text::text!("{}", u.of),
+            ],
+        )));
+    }
+    wallet_need(w, waiting, held, s).map(Shown::plain)
 }
 
 /// Whether a wallet uses the key.
@@ -281,11 +315,12 @@ fn named<'s>(w: &'s WalletView, show: &Show<'s>) -> Text {
 /// of its keys held until its backup is written (`main`'s `wallet_card`); any other has its
 /// shape. Its source is never shown there. A wallet with too few of its keys here to sign
 /// carries Add a key ([`add_key`]). Backups stands last while a key is held for its backup. A
-/// spend under way is not the session's to say.
+/// spend under way is the frame's to hand in (`spend`): its wallet's line is its signatures.
 fn wallet_rows<'s>(
     state: &'s State,
     view: &View<'s>,
     show: &Show<'s>,
+    spend: Option<&SpendUnder>,
 ) -> Vec<SessionRow<'s, Press>> {
     use faraday_kernel::session::Read;
     let s = show.strings();
@@ -305,8 +340,8 @@ fn wallet_rows<'s>(
         .views()
         .iter()
         .map(|w| {
-            let (icon, line) = match wallet_need(w, waiting, &held, s) {
-                Some(need) => (Icon::Warning, Shown::plain(need)),
+            let (icon, line) = match need_line(w, waiting, &held, spend, s) {
+                Some(need) => (Icon::Warning, need),
                 None => (
                     Icon::Wallet,
                     Shown::made(faraday_kernel::session::shape(&w.policy, s)),

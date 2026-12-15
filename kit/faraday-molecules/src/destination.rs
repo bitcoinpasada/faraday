@@ -37,7 +37,8 @@ pub struct DestinationModel<'s, A> {
     pub current: bool,
     /// What waits there, on its icon.
     pub badge: Badge,
-    /// How many flows in progress stand there, on its icon too.
+    /// How many flows in progress stand there: the expanded rail's row draws them as its own
+    /// badge (`destination_row`); the icon here draws none (F311, DESIGN §4.8).
     pub flows: usize,
     /// What a count past 999 is written as ("999+").
     pub many: Shown<'s>,
@@ -104,31 +105,6 @@ pub fn badge<A: Pressed>(
     }
 }
 
-/// The mark of the flows in progress on the icon: a pill in the primary colour at the corner,
-/// beside the destination's own badge where it has one.
-fn flow_pill<A: Pressed>(
-    m: &DestinationModel<'_, A>,
-    ui: &mut Ui<'_, A>,
-    (gx, gy, gs): (f32, f32, f32),
-) {
-    if m.flows == 0 {
-        return;
-    }
-    let corner = gx + gs / 2.0;
-    let x = match m.badge {
-        Badge::None | Badge::Count(0) => corner,
-        Badge::Dot => gx + gs + BADGE_SMALL / 2.0 + GAP_SMALL,
-        Badge::Count(n) => corner + count_width(ui, &count_label(&m.many, n)) + GAP_SMALL,
-    };
-    let at = (x, gy - BADGE_LARGE / 2.0);
-    count_pill(
-        ui,
-        at,
-        &count_label(&m.many, m.flows),
-        (Role::Primary.paint(), Role::OnPrimary.paint()),
-    );
-}
-
 /// The height a destination's pill and label take together, its label's line at the text size.
 fn content<A: Pressed>(ui: &Ui<'_, A>) -> f32 {
     NAV_PILL_H + NAV_LABEL_GAP + ui.line_as(LABEL_M)
@@ -170,7 +146,6 @@ pub fn draw<A: Pressed>(
     let glyph = (ix + inset, top + inset, NAV_ICON);
     ui.showing(&m.many, |ui| {
         badge(ui, glyph, (m.badge, &m.many));
-        flow_pill(m, ui, glyph);
     });
     // Material's label medium, the current destination's heavier.
     let role = if m.current {
