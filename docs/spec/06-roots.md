@@ -87,7 +87,8 @@ Quit, Power off and Restart), and each composite on the way lifts it into the to
 | `Open` | never | never | sent by the Starter's composite after `SystemAsk::PrepareDemoSticks` answered `Ok`: the scope built |
 
 The window's close (`CloseAsked`) in the Starter is the Starter's own end (`End(Quit)` from the
-Starter's composite, outside the scope), which ends the process.
+Starter's composite, outside the scope), which ends the process; while Faraday Demo is shown it
+is the Demo's Power sheet, whose Quit closes the scope and shows the Starter's Home (F126).
 
 The device root learns the end from the stick adapter: once it has carried an `Order::Exit` (or
 the panic chord was held), `Stick::ended()` is `Some(status)` and the root's process exits with
@@ -627,7 +628,7 @@ Input does not pass through `Root::fact`:
 | `Input::Scroll`, `Wheel`, `ScrollEnd` | the runtime's motion; no message (section 04) |
 | `Input::Key` | section 04's reach order (the focused hit, then the frame's keys), then `Root::input` |
 | `Input::Back`, `Forward` | `Root::input`, to the shown frame's `Nav` (§4.3) |
-| `CloseAsked` | `Root::close_asked`: Faraday Demo's power feature (Quit); the Starter's make-stick first (refused while a stick is written), then the Starter's end |
+| `CloseAsked` | `Root::close_asked`: Faraday Demo's power feature (Quit); the Starter's: while its Demo is shown the Demo's Power sheet (F126), else make-stick first (refused while a stick is written), then the Starter's end |
 
 ### 6.2 The camera's holder
 

@@ -38,3 +38,19 @@ fn sticks_that_could_not_be_prepared_leave_the_starter_on_home() {
     assert!(!run.demo_shown());
     assert!(run.on_screen_where(demo_card));
 }
+
+/// Invariant: The window's close while the Demo is shown ends the Demo and shows the Starter's Home; from Home it ends the Starter.
+/// Regression: The window's close ends the Starter while the Demo is shown, so a person who closes the Demo loses the Starter with it.
+/// Owner: app
+#[test]
+fn the_window_close_over_the_demo_returns_to_home() {
+    let mut run = Run::start();
+    run.touch_where(demo_card);
+    assert!(run.demo_shown());
+    run.close();
+    assert!(!run.fixtures.ended());
+    assert!(!run.demo_shown());
+    assert!(run.on_screen_where(demo_card));
+    run.close();
+    assert!(run.fixtures.ended());
+}

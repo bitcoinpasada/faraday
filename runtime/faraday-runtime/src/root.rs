@@ -190,8 +190,8 @@ pub trait Root: Sized + 'static {
     fn follows(&self, _tops: &Tops<'_, Self>, _view: &View<'_>) -> Vec<Addr<Self>> {
         Vec::new()
     }
-    /// The window's close button, as a message (desktop roots).
-    fn close_asked(&self) -> Option<Addr<Self>>;
+    /// The window's close button, as a message (desktop roots), told the top states as the keys are.
+    fn close_asked(&self, tops: &Tops<'_, Self>) -> Option<Addr<Self>>;
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,
     /// presented from the top state that holds it (an owner's page from `tops`).
     fn frame(
