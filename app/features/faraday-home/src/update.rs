@@ -27,6 +27,7 @@ impl Feature for Home {
             Msg::Press(Press::Guide) => Effects::none().out(Out::Guide),
             Msg::Press(Press::Lock) => Effects::none().out(Out::Lock),
             Msg::Press(Press::PowerOff) => Effects::none().out(Out::PowerOff),
+            Msg::Press(Press::Scan) => Effects::none().out(Out::Scan),
             Msg::FlowShown(going) => {
                 state.flow_shown(going, true);
                 Effects::none()

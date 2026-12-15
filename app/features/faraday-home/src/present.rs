@@ -3,7 +3,7 @@ use faraday_kernel::{Show, View, wired};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::lead::LeadModel;
 use faraday_organisms::nav::{FirstActionsModel, Raise, WaysModel};
-use faraday_organisms::{ButtonModel, Icon, Offered, Shown, Style};
+use faraday_organisms::{ButtonModel, FabModel, Icon, Offered, Shown, Style};
 use faraday_present::{Present, offer};
 use faraday_templates::menu_page::{Body, Face, Mark, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
@@ -63,18 +63,34 @@ impl Present for Home {
         )
         .with_lead(lead);
         // The Pi's Home draws no search row (`docs/HOME.md` §1): its head, the box, the lead, the
-        // places and the foot. The phone's row has its first actions under it; the others'
-        // search is in the bar, with the three first actions beside it where one column holds
-        // them, and the four are the menu pane's where the pair stands.
+        // places, one full-width row each, and the foot. The phone's row has its first actions
+        // under it; the others' search is in the bar, with the three first actions beside it
+        // where one column holds them, and the four are the menu pane's where the pair stands.
+        // Scan floats on the Pi's and the phone's, where there is no rail to hold it
+        // (`docs/LAYOUT.md` §15), and stands while the adapter lists a camera.
         let page = if small {
-            page.with_fixed_columns(2)
+            page.with_floating(scan(state, view, s))
         } else if phone {
-            page.with_search(None)
+            page.with_floating(scan(state, view, s)).with_search(None)
         } else {
             page.with_first_actions(first_row(state, view, s))
                 .with_search(Some(ways(state, view, s)))
         };
         Model { page }
+    }
+}
+
+/// The floating Scan: the camera's read goes where `docs/SCANNING.md` §4.2 sends it. Drawn only
+/// while the adapter lists a camera, as the navigation's Scan stands.
+fn scan<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> FabModel<'s, Press> {
+    FabModel {
+        icon: Icon::Scan,
+        label: Shown::plain(s.compact_scan),
+        offered: if view.facts.cameras.is_empty() {
+            Offered::No
+        } else {
+            gate(state, view, Press::Scan)
+        },
     }
 }
 
