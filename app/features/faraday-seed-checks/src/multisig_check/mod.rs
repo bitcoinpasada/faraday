@@ -39,29 +39,12 @@ pub fn is_setup(policy: Option<&WalletPolicy>) -> bool {
     policy.is_some_and(|p| p.keys().len() > 1)
 }
 
-/// Costs what `faraday_intake::secret_text` costs, once for the text and once for each piece of
-/// it the length of a WIF key. Whether the setup's text holds a secret: a seed's words, an
-/// extended private key, a WIF key among its keys, or another wallet's file with a secret beside
-/// its public keys. A setup that does is refused.
+/// Costs what `faraday_intake::holds_secret` costs. Whether the setup's text holds a secret
+/// (the intake's one reading of text that should hold public keys alone): a setup that does is
+/// refused.
 #[must_use]
 pub fn holds_secret(c: &Compute, text: &str) -> bool {
-    holds_private_key(text)
-        || faraday_intake::secret_text(c, text).is_some()
-        || faraday_intake::wallet::holds_secret(text)
-        || text
-            .split(|ch: char| !ch.is_ascii_alphanumeric())
-            .filter(|t| matches!(t.len(), 51 | 52))
-            .any(|t| faraday_intake::secret_text(c, t).is_some())
-}
-
-/// Whether the text holds an extended private key: a setup that does is refused.
-#[must_use]
-pub fn holds_private_key(text: &str) -> bool {
-    const HEADS: [&str; 10] = [
-        "xprv", "yprv", "zprv", "tprv", "uprv", "vprv", "Yprv", "Zprv", "Uprv", "Vprv",
-    ];
-    text.split(|c: char| !c.is_ascii_alphanumeric())
-        .any(|t| t.len() > 100 && HEADS.iter().any(|h| t.starts_with(h)))
+    faraday_intake::holds_secret(c, text)
 }
 
 /// The line a setup's text is refused with before it is read, if it is: a private key in it.
