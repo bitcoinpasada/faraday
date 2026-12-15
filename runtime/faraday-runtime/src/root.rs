@@ -157,6 +157,12 @@ pub trait Root: Sized + 'static {
     fn settings_text(&self, _tops: &Tops<'_, Self>) -> Option<Addr<Self>> {
         None
     }
+    /// The stick visit wrote the settings file over the boot stick's (`Top::SettingsWritten`): the
+    /// message that tells the settings owner the boot stick holds the settings as they are.
+    /// Default `None`: nothing is told.
+    fn settings_written(&self) -> Option<Addr<Self>> {
+        None
+    }
     /// A vault file's line in Files asks the vault owner for the vault on that file
     /// (`Top::VaultFile`): the messages that show the vault pages and give the vault owner the
     /// ask, in order. Default none: the ask is dropped.

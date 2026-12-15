@@ -311,6 +311,10 @@ pub enum Top {
     /// `Root::settings_text`'s message to the app, built from the settings owner's state; with no
     /// such message nothing is written.
     SettingsText,
+    /// The Files area's stick visit wrote the settings file over the boot stick's: the runtime
+    /// gives `Root::settings_written`'s message to the settings owner, which then holds that the
+    /// boot stick has the settings as they are; with no such message nothing is told.
+    SettingsWritten,
     /// A vault file's line in Files (Unlock, View contents, Load wallet with keys) asks the vault
     /// owner for the vault on that file: the file the Inbox holds, the name Files shows it under,
     /// and what is asked. The runtime gives each message of `Root::vault_file` in turn, the app's

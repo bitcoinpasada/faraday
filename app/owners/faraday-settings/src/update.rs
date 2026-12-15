@@ -160,6 +160,10 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 Effects::none()
             }
         }
+        Msg::OnStick => {
+            state.on_stick_known();
+            Effects::none()
+        }
         Msg::Given(id, change) => given(state, id, change, &cx.view),
         Msg::Found(part) => {
             state.set_found(Some(part));
@@ -684,6 +688,24 @@ mod tests {
         );
         assert!(seen(stray).outs.is_empty());
         assert_eq!(state3.settings().scale_pct, 100);
+    }
+
+    /// Invariant: Once told the stick visit wrote the settings file over the boot stick's, the owner holds that the boot stick has the settings as they are, so no choice differs from it until another is made; a choice made after differs again.
+    /// Regression: The owner was never told the boot stick held its file once written, so the settings row stood in Files after the write (`main`'s `settings_on_stick_known`).
+    /// Owner: app
+    #[test]
+    fn the_settings_written_to_the_boot_stick_no_longer_differ_from_it() {
+        let view = TestView::device().with_sticks(vec![stick("boot", true, &[])]);
+        let (mut state, fx) = Settings::start(&mut Carried::empty(), &view.ctx());
+        let _ = seen(fx);
+        state.settings_mut().scale_pct = 150;
+        state.mark_differs();
+        assert!(state.settings().differs_from_stick);
+        let _ = route::<Settings>(&mut state, Msg::OnStick, &view.ctx());
+        assert!(!state.settings().differs_from_stick);
+        state.settings_mut().scale_pct = 75;
+        state.mark_differs();
+        assert!(state.settings().differs_from_stick);
     }
 
     /// Invariant: An owner that outlives the scope (the Starter's) refuses the mode now in use, not the one it started in, and a mode change that took effect leaves no asked mode behind.

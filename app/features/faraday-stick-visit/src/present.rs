@@ -149,7 +149,7 @@ pub(crate) fn faraday(
                 view,
                 (&Text::of(crate::SETTINGS_FILE), Text::of(s.visit_settings)),
                 Some((s.visit_public, Role::OnSurfaceVariant.paint())),
-                state.settings,
+                state.settings_on(view),
                 Some(Press::Settings),
             ),
             more: None,
@@ -262,7 +262,7 @@ pub(crate) fn faraday(
                 .iter()
                 .filter(|f| state.from_inbox.contains(&f.name))
                 .count()
-            + usize::from(settings && state.settings);
+            + usize::from(settings && state.settings_on(view));
         let word = if n == 1 { s.visit_file } else { s.visit_files };
         let label = Text::fill(s.visit_write, &[&Text::num(n as u64), word]);
         let every = outbox
@@ -274,7 +274,7 @@ pub(crate) fn faraday(
                 .iter()
                 .filter(|f| !f.secret && !held.contains(&f.name))
                 .all(|f| state.from_inbox.contains(&f.name))
-            && (!settings || state.settings);
+            && (!settings || state.settings_on(view));
         let all = if every {
             s.visit_unselect_all
         } else {
