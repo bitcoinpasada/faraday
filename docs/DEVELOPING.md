@@ -203,6 +203,7 @@ failure does not fail the run (`continue-on-error`); its log is the list.
 
 ```
 just test [count:k/n]  every workspace test (or one nextest partition of them), then the vendored QR reader's (rqrr is not a workspace member)
+just test-quick [-p crate …]   the tests run on every change: all but the slow walks through screens .config/nextest.toml names
 just test-doc       the doc tests: the documentation's examples and its compile_fail blocks, which nextest does not run
 just test-i686      the parsers of untrusted input as 32-bit programs: faraday-sb, -fat, -files, -disk, -codec, -psbt, -bip and rqrr
 ```

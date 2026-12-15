@@ -236,6 +236,9 @@ impl Waker for NoWake {
     fn wake(&self) {}
 }
 
+/// Where the controls drawn stand, and how far each region is scrolled.
+type Stands = (Vec<(i32, i32)>, Vec<(faraday_port::values::Anchor, f32)>);
+
 /// The device's runtime on a 480 by 640 display at 286 dpi, which is the small panel: Home is
 /// the Pi's menu.
 struct Run {
@@ -391,7 +394,7 @@ impl Run {
     }
 
     /// Where the controls drawn stand, and how far each region is scrolled.
-    fn stands(&self) -> (Vec<(i32, i32)>, Vec<(faraday_port::values::Anchor, f32)>) {
+    fn stands(&self) -> Stands {
         let hits = self.runtime.hits().iter();
         let rects = hits.map(|h| (h.rect.x, h.rect.y)).collect();
         (rects, self.runtime.seen().scrolled)
