@@ -68,6 +68,11 @@ pub(crate) const SCROLL: Anchor = Anchor {
     scope: "vault_contents.Contents",
     n: 1,
 };
+/// Where a record's own page stands, apart from its list's, which keeps its place under it.
+pub(crate) const ITEM_SCROLL: Anchor = Anchor {
+    scope: "vault_contents.Contents",
+    n: 2,
+};
 /// Where each page and sheet remembers its scroll.
 pub const ANCHORS: &[Anchor] = &[
     LOAD_SHEET,
@@ -82,5 +87,6 @@ pub const ANCHORS: &[Anchor] = &[
     KEY_SHEET,
     REKEY_SHEET,
     SCROLL,
+    ITEM_SCROLL,
     sheets::SCROLL,
 ];

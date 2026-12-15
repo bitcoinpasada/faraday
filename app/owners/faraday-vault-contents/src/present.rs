@@ -125,7 +125,7 @@ impl Present for VaultContents {
                 line: Shown::plain(s.vault_no_vault_is_open),
                 ways: Vec::new(),
             }));
-            return Model(Content(blocks), None);
+            return Model(Content(blocks), None, crate::SCROLL);
         };
         let p = &state.place;
         if p.each.len() > 1 {
@@ -149,7 +149,7 @@ impl Present for VaultContents {
         blocks.push(Block::Heading(Shown::made(vault_name(state, view, id))));
         if let Some(form) = state.forms.form.as_ref().filter(|f| f.vault == id) {
             form_page::page(state, view, form, s, &mut blocks);
-            return Model(Content(blocks), None);
+            return Model(Content(blocks), None, crate::SCROLL);
         }
         head(state, view, id, s, &mut blocks);
         match p.item {
@@ -160,7 +160,12 @@ impl Present for VaultContents {
         let open = p.item.is_none()
             && kinds::searchable(p.category)
             && (p.typing || !p.query_text().is_empty());
-        Model(Content(blocks), open.then_some(Press::SearchAway))
+        let scroll = if p.item.is_some() {
+            crate::ITEM_SCROLL
+        } else {
+            crate::SCROLL
+        };
+        Model(Content(blocks), open.then_some(Press::SearchAway), scroll)
     }
 }
 

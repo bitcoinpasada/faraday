@@ -213,6 +213,16 @@ pub struct PanelsModel<'s, A> {
 }
 
 impl<'s, A> Content<'s, A> {
+    /// Whether it holds a field typed into (a plain field, an address field or a passphrase), so
+    /// that the on-screen keyboard rises for it and what holds it stands above the keyboard.
+    pub fn takes_typing(&self) -> bool {
+        self.0.iter().any(|b| match b {
+            Block::Field(_) | Block::AddressField(_) | Block::Pass(_) => true,
+            Block::Beside(c) => c.takes_typing(),
+            _ => false,
+        })
+    }
+
     /// The content of the first `Block::Beside` in it, looking into context panels too: what
     /// the template stands in a column at the right where it stands one.
     pub fn beside(&self) -> Option<&Content<'s, A>> {

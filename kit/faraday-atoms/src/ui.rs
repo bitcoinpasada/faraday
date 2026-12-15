@@ -400,7 +400,8 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// The on-screen keyboard stands over the page with its top at `y` units, set before the page
     /// is drawn on the wide layout (a region whose view runs under it scrolls that much further),
     /// and before the sheets on the small panel, where it takes the foot: the runtime keeps the
-    /// field it types into above it, and a dialog stands above it ([`Ui::above_keyboard`]). The
+    /// field it types into above it, and a dialog with a field stands above it
+    /// ([`Ui::above_keyboard`]). The
     /// screen template's only.
     pub fn keyboard_stands_at(&mut self, y: f32) {
         self.keyboard_top = Some(self.rect(0.0, y, 0.0, 0.0).y);

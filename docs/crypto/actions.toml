@@ -8308,6 +8308,7 @@ screens = [
   "faraday-vault-contents",
   "faraday-backup-flow",
   "faraday-session",
+  "faraday-vault-seal",
 ]
 functions = [
   "core/faraday-vault/src/file.rs::open",
@@ -8327,10 +8328,6 @@ reason = "the vault module serves every vault screen; a press on this screen unl
 [[action.screens_not]]
 screen = "faraday-vault-list"
 reason = "the vault module serves every vault screen; a press on this screen unlocks no vault; it lists them"
-
-[[action.screens_not]]
-screen = "faraday-vault-seal"
-reason = "it reads the SHA-256 of the file a vault was opened from, so that its seal replaces that copy alone; it opens no vault"
 
 [action.implementation]
 crate = "core/faraday-vault"

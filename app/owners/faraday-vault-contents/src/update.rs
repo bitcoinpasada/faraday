@@ -431,10 +431,10 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             if let Some((vault, record)) = choose(state, i, cx) {
                 return Effects::none().out(Out::OpenGpg(vault, record));
             }
-            // A record's page opens at its top, however far its list was scrolled: the two
-            // share the page's scroll.
+            // A record's page opens at its top, whichever record was open last; its list keeps
+            // its own place under it.
             if state.place.item == Some(i) {
-                return Effects::none().view(faraday_kernel::ViewOrder::Top(crate::SCROLL));
+                return Effects::none().view(faraday_kernel::ViewOrder::Top(crate::ITEM_SCROLL));
             }
         }
         Press::ItemBack => {
