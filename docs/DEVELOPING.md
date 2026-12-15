@@ -1,7 +1,7 @@
 # Developing Faraday
 
 **Kind:** Spec
-**Open:** the recipe that builds and runs the Starter here and Faraday Demo's dev build, which are added to `build/build.just` as they are ported; nobody has built the Starter's files from this tree yet; Faraday Demo's tours; the Pi image has its recipes, and nobody has built them from this tree yet.
+**Open:** Faraday Demo's dev build, which the recipe refuses until `roots/faraday-demo` has the handwriting feature (F326); Faraday Demo's tours, since its product cannot be built over the fixtures; nobody has built the Starters (`build/builds.toml` marks them `untried`) or the Pi image from this tree yet.
 
 How anyone builds, checks and tries Faraday. This file holds the stick and Pi
 images, Faraday Demo for Linux and Windows, staging a release and the check so
@@ -161,8 +161,8 @@ still on main is checked by the tests its actions name on main, which
 `check.py` finds at main's frozen commit (MG10); `lint-release` refuses any
 such row. `lint-secrets`, `lint-strings` and `costs-lint` run in `lint`; what next's tree still
 breaks is held at a count, which only falls: heap text where a secret type is named for each crate
-(`tools/lint-secrets.json`), the compute tokens two adapters mint for each crate
-(`tools/costs-lint.json`) and the strings no code reads for each strings file
+(`tools/lint-secrets.json`), the compute tokens minted outside COMPUTE.md's sites for each crate
+(`tools/costs-lint.json`, which holds none now) and the strings no code reads for each strings file
 (`tools/strings-unused.counts`). `lint-carried` holds the checks of next's tree that fail until what
 they read is ported or the code is changed, such as the fuzz crates (each fuzz folder has only its
 corpus yet).
@@ -369,6 +369,6 @@ compiled into the Starter (F126) and staged nowhere.
 `out/linux/faraday-starter` and `out/windows/faraday-starter.exe`, built
 against that `IMAGES`, as `Faraday-Starter-VERSION-Linux.tar.gz` and
 `Faraday-Starter-VERSION-Windows.exe`, and refuses a Starter that does not
-carry the list. The Starters are not built on next yet (`build/builds.toml`
-marks them planned), so only the first pass runs today, and the Pi image is
+carry the list. The Starters are not built from this tree yet (`build/builds.toml`
+marks them `untried`), so only the first pass runs today, and the Pi image is
 staged once it is marked built.

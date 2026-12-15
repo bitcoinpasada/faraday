@@ -1,6 +1,7 @@
 //! One ask of the sticks, taken to the `Sticks` that has them and answered with its own answer
 //! variant (P9).
 
+use faraday_crypto::work::Compute;
 use faraday_port::Failure;
 use faraday_port::host::{HostAnswer, HostAsk};
 use faraday_port::storage::{
@@ -11,11 +12,11 @@ use faraday_port::storage::{
 use crate::Sticks;
 
 /// Takes `ask` to `sticks` and answers it.
-pub fn serve(sticks: &mut dyn Sticks, ask: StorageAsk) -> StorageAnswer {
+pub fn serve(sticks: &mut dyn Sticks, c: &Compute, ask: StorageAsk) -> StorageAnswer {
     match ask {
         StorageAsk::Read { stick, name } => StorageAnswer::Read(sticks.read(Read { stick, name })),
         StorageAsk::ReadCodes { stick, name } => {
-            StorageAnswer::Codes(sticks.read_codes(ReadCodes { stick, name }))
+            StorageAnswer::Codes(sticks.read_codes(c, ReadCodes { stick, name }))
         }
         StorageAsk::Write {
             stick,
@@ -25,15 +26,18 @@ pub fn serve(sticks: &mut dyn Sticks, ask: StorageAsk) -> StorageAnswer {
             replace,
             renamed,
             on_taken,
-        } => StorageAnswer::Written(sticks.write(Write {
-            stick,
-            name,
-            bytes,
-            copies,
-            replace,
-            renamed,
-            on_taken,
-        })),
+        } => StorageAnswer::Written(sticks.write(
+            c,
+            Write {
+                stick,
+                name,
+                bytes,
+                copies,
+                replace,
+                renamed,
+                on_taken,
+            },
+        )),
         StorageAsk::Wipe { stick, name } => StorageAnswer::Wiped(sticks.wipe(Wipe { stick, name })),
         StorageAsk::Space { stick } => StorageAnswer::Space(sticks.space(Space { stick })),
         StorageAsk::ZeroFree { stick, from } => {
@@ -47,12 +51,15 @@ pub fn serve(sticks: &mut dyn Sticks, ask: StorageAsk) -> StorageAnswer {
             from,
             to,
             vaults,
-        } => StorageAnswer::Renamed(sticks.rename(Rename {
-            stick,
-            from,
-            to,
-            vaults,
-        })),
+        } => StorageAnswer::Renamed(sticks.rename(
+            c,
+            Rename {
+                stick,
+                from,
+                to,
+                vaults,
+            },
+        )),
         StorageAsk::Name { stick, label } => {
             StorageAnswer::Named(sticks.name(Name { stick, label }))
         }

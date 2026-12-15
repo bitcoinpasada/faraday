@@ -424,9 +424,11 @@ children (A21).
 
 - **Rule R10.** `Compute` is minted in shipped code at exactly these places: once in
   `Runtime::new`, on the root's thread, for every `Ctx` of event handling; and once on each pool
-  thread as it starts (§5.1). This makes R2 exact. Held by `costs-lint`, which lists the two mint
-  sites by path and refuses any other in a shipped crate, and by `clippy.toml`'s
-  `disallowed-methods` on `Compute::new`, allowed at those two sites under `#[expect(..., reason)]`.
+  thread as it starts (§5.1); and once as it starts on the thread of an adapter or a helper
+  process that draws nothing (docs/COMPUTE.md §3, the sites listed in 09 §5.2). This makes R2
+  exact. Held by `costs-lint`, which lists the mint sites by path and refuses any other in a
+  shipped crate, and by `clippy.toml`'s `disallowed-methods` on `Compute::new`, allowed at those
+  sites under `#[expect(..., reason)]`.
 
 `Compute` stays `!Send`, so the root thread's token never reaches a job.
 
@@ -1301,4 +1303,4 @@ pub struct KeptImage<'a> { pub id: ComponentId, pub taken_at: u64, pub secret: b
 - Section 07: the runtime tests named here (a test root that records calls, a job that blocks
   until stopped, a test allocator that sees wiped bytes, a test root with one scope and one outside
   part) and where they live.
-- Section 09: the runtime crate's name and the two mint sites `costs-lint` lists.
+- Section 09: the runtime crate's name and the mint sites `costs-lint` lists.
