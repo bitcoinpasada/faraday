@@ -169,4 +169,6 @@ pub enum Problem {
     NameTaken(Text),
     /// Pulled before the copy was checked.
     Pulled,
+    /// The stick carries the key's public files and would carry this secret file too.
+    PublicSecret(Text),
 }

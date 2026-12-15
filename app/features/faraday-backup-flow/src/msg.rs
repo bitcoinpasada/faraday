@@ -1,4 +1,5 @@
 use faraday_kernel::{Ending, FlowMsg, Gate, Message, ScanFor, WalletId};
+use faraday_port::bytes::Bytes;
 use faraday_port::storage::StickId;
 use faraday_present::Pressed;
 use faraday_text::Text;
@@ -77,6 +78,97 @@ pub enum Own {
         /// The stick's FAT volume serial, if it has one.
         serial: Option<u32>,
     },
+    /// What the stick read at Write said of its room.
+    Room {
+        /// The stick's id.
+        stick: Text,
+        /// Its free bytes, or why it has none to give.
+        room: RoomRead,
+    },
+    /// A file's bytes taken from the Outbox for its write; `None` where the session no longer
+    /// holds it.
+    #[withheld]
+    Took {
+        /// The stick's id.
+        stick: Text,
+        /// The file's name.
+        name: Text,
+        /// Its bytes.
+        bytes: Option<Bytes>,
+    },
+    /// The write job's answer: the bytes taken, with their SHA-256.
+    #[withheld]
+    Hashed {
+        /// The stick's id.
+        stick: Text,
+        /// The file's name.
+        name: Text,
+        /// Its bytes.
+        bytes: Bytes,
+        /// Their SHA-256.
+        sha: [u8; 32],
+    },
+    /// The stick's answer to a file's write.
+    Wrote {
+        /// The stick's id.
+        stick: Text,
+        /// The file's name, as sent.
+        name: Text,
+        /// What the stick did.
+        how: Wrote,
+    },
+    /// A file read back off the stick after its write; `None` where it did not read.
+    #[withheld]
+    ReadBack {
+        /// The stick's id.
+        stick: Text,
+        /// The name it was written as.
+        name: Text,
+        /// Its bytes.
+        bytes: Option<Bytes>,
+    },
+    /// The read back job's answer: whether the file read back is the one written.
+    BackChecked {
+        /// The stick's id.
+        stick: Text,
+        /// The name it was written as.
+        name: Text,
+        /// It is.
+        same: bool,
+    },
+    /// **Save as {name}** on a vault's name taken by a file nothing proves (F203).
+    SaveBeside,
+}
+
+/// What a stick did with a file's write.
+#[derive(faraday_kernel::Public, PartialEq, Eq)]
+pub enum Wrote {
+    /// Written, under this name.
+    As(Text),
+    /// Not written: its name is taken by a file nothing proves is the vault's.
+    Taken {
+        /// The name of the file on the stick.
+        on_stick: Text,
+        /// That file's SHA-256.
+        sha: [u8; 32],
+    },
+    /// Not written: the stick cannot be written.
+    ReadOnly,
+    /// Not written.
+    Failed,
+}
+
+/// What a stick said of its room when it was read at Write.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
+pub enum RoomRead {
+    /// Its free bytes.
+    Free(u64),
+    /// It is not FAT32.
+    NotFat,
+    /// It cannot be written.
+    ReadOnly,
+    /// It could not be read.
+    Unreadable,
 }
 
 /// What the flow tells its parent.
@@ -141,6 +233,10 @@ pub enum Press {
     LaterCancel,
     /// **Change the plan** under a card.
     ChangePlan,
+    /// **Use another {stick}** on the stick refused at Write.
+    UseAnother,
+    /// **Save as {name}** on a vault's name taken (F203).
+    SaveBeside,
 }
 
 impl core::convert::From<Press> for Own {
@@ -159,6 +255,8 @@ impl core::convert::From<Press> for Own {
             Press::PutOff => Own::PutOff,
             Press::LaterCancel => Own::LaterCancel,
             Press::ChangePlan => Own::ChangePlan,
+            Press::UseAnother => Own::UseAnother,
+            Press::SaveBeside => Own::SaveBeside,
         }
     }
 }

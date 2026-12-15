@@ -1,6 +1,6 @@
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Loss, Losses, Notice, Onward, Public,
-    StepFlow, Steps, View,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Loss, Losses, Notice,
+    Onward, Public, StepFlow, Steps, View,
 };
 
 use crate::edit::{self, Gated};
@@ -87,7 +87,7 @@ impl StepFlow for BackupFlow {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
-    const JOBS: &'static [faraday_kernel::JobKind] = &[];
+    const JOBS: &'static [faraday_kernel::JobKind] = crate::JOBS;
 
     fn held_in(&self, into: &mut faraday_kernel::shared::HeldFiles) {
         self.held_files_of(into);
@@ -169,9 +169,14 @@ impl StepFlow for BackupFlow {
         None
     }
 
-    /// A write under way: Back, Open and Cancel wait for it (pulling the stick is the way out).
+    /// A write under way: Back, Open and Cancel wait for it (pulling the stick is the way out),
+    /// but not while a vault's name taken waits for the person: **Overwrite** is the step's hold
+    /// and going back is the way out of it (F203).
     fn running(&self) -> bool {
-        self.live.writing.is_some()
+        self.live
+            .writing
+            .as_ref()
+            .is_some_and(|w| w.taken.is_none())
     }
 
     fn begun(&self) -> bool {
@@ -191,7 +196,7 @@ impl StepFlow for BackupFlow {
     /// carried (or none that reads) is a flow at Where as a GPG key's. A flow that did not read
     /// is dropped, and one notice says so. A begun flow that was on screen, not left, opens on its
     /// step (BACKUP-FLOW §5, "After a lock").
-    fn start(carried: &mut Carried, _cx: &Ctx<'_>) -> (BackupFlow, FlowFx<BackupFlow>) {
+    fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (BackupFlow, FlowFx<BackupFlow>) {
         let (flow, dropped) = carried.take::<Kept>(KEPT).map_or((None, 0), |k| k.flow());
         let mut fx = if dropped > 0 {
             FlowFx::<BackupFlow>::none().note(Said::Dropped)
@@ -205,7 +210,9 @@ impl StepFlow for BackupFlow {
         if let Some(holds) = carried.take::<Holds>(HOLDS) {
             flow.take_holds(holds);
         }
-        (flow, fx)
+        // A stick already in when the flow comes back at Write is read as one put in.
+        let read = flow.sticks_at_write(cx);
+        (flow, fx.and(read))
     }
 
     fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
@@ -227,6 +234,20 @@ impl StepFlow for BackupFlow {
             Step::Lock => Onward::Hidden,
             // Practice makes no GPG or Secure Boot key: Make is drawn dimmed (A32, DEMO §4).
             Step::Make if makes_none(self.kind, view) => Onward::Refused(Refusal::Practice),
+            // Write: every stick written moves on; a vault's name taken waits for **Overwrite**,
+            // and a stick checked for **This is {stick}** or its hold; else a stick is waited for.
+            Step::Write if self.step == Step::Write && self.all_written() => Onward::Ready,
+            Step::Write if self.step != Step::Write => Onward::Hidden,
+            Step::Write
+                if self
+                    .live
+                    .writing
+                    .as_ref()
+                    .is_some_and(|w| w.taken.is_some())
+                    || self.awaiting().is_some() =>
+            {
+                Onward::Ready
+            }
             // Not wired to the session yet: drawn refused.
             Step::Vaults | Step::Make | Step::Write => Onward::Refused(Refusal::Waiting),
             Step::Done if self.all_written() => Onward::Ready,
@@ -261,8 +282,26 @@ impl StepFlow for BackupFlow {
             Step::Done => Ok(fx.out(Ending::Finished.into())),
             // Practice makes no GPG or Secure Boot key (A32): Make does nothing.
             Step::Make if makes_none(self.kind, &cx.view) => Err(Refusal::Practice),
-            // The vault, make and write cards are the vault feature's, the key making's and the
-            // writing's: until they move the flow on, Continue waits.
+            Step::Write if self.step != Step::Write => Err(Refusal::Waiting),
+            Step::Write if self.all_written() => {
+                self.step = Step::Done;
+                self.live.enter();
+                self.live.ignored.clear();
+                self.open_card(Step::Done);
+                Ok(fx)
+            }
+            Step::Write
+                if self
+                    .live
+                    .writing
+                    .as_ref()
+                    .is_some_and(|w| w.taken.is_some()) =>
+            {
+                Ok(self.overwrite(cx))
+            }
+            Step::Write if self.awaiting().is_some() => Ok(self.confirm_stick(cx)),
+            // The vault and make cards are the vault feature's and the key making's: until they
+            // move the flow on, Continue waits; Write waits for a stick.
             Step::Vaults | Step::Make | Step::Write => Err(Refusal::Waiting),
         }
     }
@@ -270,6 +309,10 @@ impl StepFlow for BackupFlow {
     fn back(&mut self) -> Back {
         // Back and Escape over Check it later's dialog put it away and stay.
         if self.live.later_ask.take().is_some() {
+            return Back::Stepped;
+        }
+        // Back from a vault's name taken: no more of the stick's files are written (F203).
+        if self.back_from_taken() {
             return Back::Stepped;
         }
         let list = self.steps_list();
@@ -297,6 +340,24 @@ impl StepFlow for BackupFlow {
     }
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+        // The Write step's stick: its read, its files' writes and the answers to them.
+        let m = match m {
+            Own::Room { stick, room } => return self.room(&stick, room, cx),
+            Own::Took { stick, name, bytes } => return self.took(stick, name, bytes),
+            Own::Hashed {
+                stick,
+                name,
+                bytes,
+                sha,
+            } => return self.hashed(stick, name, bytes, sha, cx),
+            Own::Wrote { stick, name, how } => return self.wrote(stick, name, how, cx),
+            Own::ReadBack { stick, name, bytes } => return self.read_back(stick, name, bytes, cx),
+            Own::BackChecked { stick, name, same } => {
+                return self.back_checked(stick, name, same, cx);
+            }
+            Own::SaveBeside => return self.save_beside(cx),
+            other => other,
+        };
         let fx = FlowFx::<BackupFlow>::none();
         // Back up's Lock and write: the wallet's flow takes its checklist and the lock follows at
         // once, as the flow's own Lock card asks it (no Lock sheet: the checklist was the lists).
@@ -368,7 +429,14 @@ impl StepFlow for BackupFlow {
             | Own::Wallet(_)
             | Own::BackUpBegun { .. }
             | Own::Deleted { .. }
-            | Own::Emptied { .. } => Gated::Other,
+            | Own::Emptied { .. }
+            | Own::Room { .. }
+            | Own::Took { .. }
+            | Own::Hashed { .. }
+            | Own::Wrote { .. }
+            | Own::ReadBack { .. }
+            | Own::BackChecked { .. }
+            | Own::SaveBeside => Gated::Other,
             Own::AddPlace
             | Own::RemovePlace(_)
             | Own::Destroyed(_)
@@ -430,7 +498,14 @@ impl StepFlow for BackupFlow {
             | Own::Wallet(_)
             | Own::BackUpBegun { .. }
             | Own::Deleted { .. }
-            | Own::Emptied { .. } => Ok(Dropped::default()),
+            | Own::Emptied { .. }
+            | Own::Room { .. }
+            | Own::Took { .. }
+            | Own::Hashed { .. }
+            | Own::Wrote { .. }
+            | Own::ReadBack { .. }
+            | Own::BackChecked { .. }
+            | Own::SaveBeside => Ok(Dropped::default()),
             Own::UseAnother => {
                 self.use_another();
                 Ok(Dropped::default())
@@ -444,9 +519,13 @@ impl StepFlow for BackupFlow {
 
     /// A page left keeps the flow and what was typed until a lock (A13); a lock no longer opens
     /// the flow (its way in resumes it).
-    fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
-        if matches!(n, Notice::Left) {
-            self.on_screen = false;
+    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+        match n {
+            Notice::Left => self.on_screen = false,
+            // The sticks changed: at Write, the stick put in is read, or a stick pulled stops
+            // its write (BACKUP-FLOW §4.6).
+            Notice::Facts(FactsChanged::Sticks) => return self.sticks_at_write(cx),
+            _ => {}
         }
         FlowFx::<BackupFlow>::none()
     }

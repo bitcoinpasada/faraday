@@ -9,7 +9,9 @@ use faraday_text::{Text, text};
 
 use crate::edit;
 use crate::kind::Kind;
+use crate::live::Purpose;
 use crate::plan::Target;
+use crate::sticks::Problem;
 use crate::{Answer, BackupFlow, Press, Refusal, Said, Step};
 use faraday_present::lock_read::Wiped;
 
@@ -442,15 +444,131 @@ impl BackupFlow {
         blocks
     }
 
-    /// The Write card: a row for each stick and what was written to it; the write itself is the
-    /// stick visit's.
+    /// What a stick refused, or a write stopped, says: `label` is the stick's.
+    fn problem_line(&self, s: &Strings, medium: Medium, p: &Problem, label: &str) -> Text {
+        let m = Words::of(s, medium).noun();
+        match p {
+            Problem::Boot => Text::fill(s.backup_flow_boot_part, &[m]),
+            Problem::NotFat => Text::fill(s.backup_flow_not_fat, &[m, m]),
+            Problem::ReadOnly => Text::fill(s.backup_flow_read_only, &[m]),
+            Problem::NoRoom(need, free) => Text::fill(
+                s.backup_flow_no_room,
+                &[&size_text(s, *need), &size_text(s, *free)],
+            ),
+            Problem::NoVault(v) => Text::fill(s.backup_flow_no_vault, &[&vault_name(s, *v)]),
+            Problem::TwoCopies(v, a, b) => {
+                Text::fill(s.backup_flow_two_copies, &[label, &vault_name(s, *v), a, b])
+            }
+            Problem::NotRead(t) => Text::fill(
+                s.backup_flow_not_read,
+                &[m, &self.target_name(s, medium, t)],
+            ),
+            Problem::HasFirst => Text::fill(s.backup_flow_has_first, &[m]),
+            Problem::HasFilesOf(t) | Problem::BoundTo(t) => Text::fill(
+                s.backup_flow_other_files,
+                &[m, &self.target_name(s, medium, t)],
+            ),
+            Problem::NotChecked => Text::fill(s.backup_flow_not_checked, &[label]),
+            Problem::NoReadBack(n) => Text::fill(s.backup_flow_no_read_back, &[n, label]),
+            Problem::NameTaken(n) => Text::fill(s.backup_flow_name_taken, &[n]),
+            Problem::Pulled => Text::of(s.backup_flow_pulled),
+            Problem::PublicSecret(n) => {
+                let public = self
+                    .public_slot()
+                    .and_then(|k| self.slots.get(k))
+                    .map(|slot| self.target_name(s, medium, &slot.target))
+                    .unwrap_or_default();
+                Text::fill(s.backup_flow_public_secret, &[n, &public])
+            }
+            Problem::Unreadable | Problem::Memory(_) => {
+                Text::fill(s.backup_flow_unreadable, &[m, m])
+            }
+        }
+    }
+
+    /// The Write card (BACKUP-FLOW §4.6): the stick asked for and the files it takes, what its
+    /// read or write found, and a row for each stick with what was written to it.
     fn write_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
+        let medium = view.facts.medium;
+        let m = Words::of(s, medium).noun();
+        let mut blocks = Vec::new();
+        let slot = self
+            .write_slot()
+            .filter(|_| self.step == Step::Write && !self.all_written());
+        if let Some(k) = slot
+            && let Some(at) = self.slots.get(k)
+        {
+            let name = self.target_name(s, medium, &at.target);
+            blocks.push(Block::Heading(Shown::made(Text::fill(
+                s.backup_flow_insert,
+                &[&name],
+            ))));
+            if let Ok(sends) = self.sends(k, view) {
+                blocks.push(Block::Rows(
+                    sends
+                        .iter()
+                        .map(|f| {
+                            RowModel::info(
+                                Shown::made(f.name.clone()),
+                                Shown::made(size_text(s, f.len)),
+                            )
+                        })
+                        .collect(),
+                ));
+            }
+        }
+        let reading = self.live.reading.as_ref();
+        let label = reading.map(|r| r.label.clone()).unwrap_or_default();
+        if self.live.crowd {
+            blocks.push(lost(Text::fill(s.backup_flow_one_at_a_time, &[m])));
+        }
+        let problem = reading
+            .and_then(|r| r.problem.as_ref())
+            .or(self.live.problem.as_ref());
+        if let Some(p) = problem {
+            blocks.push(lost(self.problem_line(s, medium, p, &label)));
+            if reading.is_some_and(|r| r.problem.is_some()) {
+                blocks.push(Block::Buttons(vec![button(
+                    Shown::made(Text::fill(s.backup_flow_use_another, &[m])),
+                    Style::Outlined,
+                    Offered::Yes(own(Press::UseAnother)),
+                    false,
+                )]));
+            }
+        }
+        if let Some(w) = &self.live.writing {
+            match (&w.taken, w.queue.first()) {
+                (Some(t), _) => {
+                    blocks.push(lost(Text::of(s.vault_taken_unknown)));
+                    blocks.push(Block::Buttons(vec![button(
+                        Shown::made(Text::fill(s.vault_taken_beside, &[&t.beside])),
+                        Style::Outlined,
+                        Offered::Yes(own(Press::SaveBeside)),
+                        false,
+                    )]));
+                }
+                (None, Some(f)) => blocks.push(Block::Heading(Shown::made(Text::fill(
+                    s.backup_flow_writing,
+                    &[&f.name],
+                )))),
+                (None, None) => {}
+            }
+        } else if let Some(r) = reading.filter(|r| r.bound) {
+            blocks.push(Block::Good(CautionModel {
+                text: Shown::made(Text::fill(s.backup_flow_written, &[&r.label])),
+                size: CautionSize::Body,
+            }));
+            blocks.push(Block::Heading(Shown::made(Text::fill(
+                s.backup_flow_pull,
+                &[m],
+            ))));
+        }
         let rows = self
             .slots
             .iter()
             .map(|slot| {
                 RowModel::info(
-                    Shown::made(self.target_name(s, view.facts.medium, &slot.target)),
+                    Shown::made(self.target_name(s, medium, &slot.target)),
                     match &slot.written {
                         Some(w) => {
                             Shown::made(Text::fill(s.backup_flow_written_place, &[&w.label]))
@@ -460,7 +578,8 @@ impl BackupFlow {
                 )
             })
             .collect();
-        vec![Block::Rows(rows)]
+        blocks.push(Block::Rows(rows));
+        blocks
     }
 
     fn done_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
@@ -507,6 +626,51 @@ impl ShowFlow for BackupFlow {
             Step::Lock => s.backup_flow_lock_and_write,
             Step::Done => s.backup_flow_done_button,
         }
+    }
+
+    /// At Write: **Hold: overwrite {file}** on a vault's name taken (F203); **This is {stick}**
+    /// or a second copy's hold on the stick read.
+    fn onward_text(&self, at: Step, view: &View<'_>, show: &Show<'_>) -> Option<Text> {
+        if at != Step::Write || self.step != Step::Write {
+            return None;
+        }
+        let s = show.strings();
+        let medium = view.facts.medium;
+        let m = Words::of(s, medium).noun();
+        if let Some(t) = self.live.writing.as_ref().and_then(|w| w.taken.as_ref()) {
+            return Some(Text::fill(s.vault_taken_overwrite, &[&t.on_stick]));
+        }
+        let hold = self.awaiting()?;
+        let r = self.live.reading.as_ref()?;
+        let copy = self
+            .vaults_of(r.slot)
+            .iter()
+            .map(|&v| self.copy_number(v, r.slot))
+            .max()
+            .unwrap_or(0);
+        let name = self
+            .slots
+            .get(r.slot)
+            .map(|k| self.target_name(s, medium, &k.target))
+            .unwrap_or_default();
+        Some(match (hold, r.purpose) {
+            (true, Purpose::Bind) => Text::fill(s.backup_flow_hold_confirm_place, &[&name]),
+            (true, Purpose::Check) if copy > 1 => Text::fill(s.backup_flow_hold_another, &[m]),
+            (true, Purpose::Check) => Text::fill(s.backup_flow_hold_second, &[m]),
+            (false, _) => Text::fill(s.backup_flow_confirm_place, &[&name]),
+        })
+    }
+
+    /// Overwrite, and a stick's second or later copy, are held.
+    fn onward_held(&self, at: Step, _view: &View<'_>, _show: &Show<'_>) -> bool {
+        at == Step::Write
+            && self.step == Step::Write
+            && (self
+                .live
+                .writing
+                .as_ref()
+                .is_some_and(|w| w.taken.is_some())
+                || self.awaiting() == Some(true))
     }
 
     fn title(&self, s: Step, show: &Show<'_>) -> Line {
@@ -595,6 +759,14 @@ impl ShowFlow for BackupFlow {
     fn page_title(&self, show: &Show<'_>) -> Option<&'static str> {
         Some(kind_name(show.strings(), self.kind))
     }
+}
+
+/// A line in the error tone.
+fn lost<'s>(text: Text) -> Block<'s, P> {
+    Block::Lost(CautionModel {
+        text: Shown::made(text),
+        size: CautionSize::Body,
+    })
 }
 
 /// A size as Faraday writes one: decimal units, one decimal from KB up.

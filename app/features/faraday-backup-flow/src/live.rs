@@ -13,6 +13,7 @@ use faraday_text::Text;
 use crate::kind::Step;
 use crate::plan::Target;
 use crate::sticks::{Pick, Problem, VaultRead};
+use crate::write::{Sending, Taken};
 
 /// What a stick read is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -170,6 +171,12 @@ pub struct Writing {
     /// The stick's FAT volume serial.
     #[lock(session)]
     pub(crate) serial: Option<u32>,
+    /// The files still to write, the one being written first.
+    #[lock(session)]
+    pub(crate) queue: Vec<Sending>,
+    /// A vault's name taken by a file nothing proves, while the person answers (F203).
+    #[lock(session)]
+    pub(crate) taken: Option<Taken>,
     /// The read or write is under way: a lock loses it.
     #[lock(session)]
     pub(crate) under: Underway,
@@ -242,4 +249,6 @@ impl Live {
     }
 }
 
-plain_at_lock!(Purpose, VaultRead, Pick, Problem, Target, Step);
+plain_at_lock!(
+    Purpose, VaultRead, Pick, Problem, Target, Step, Sending, Taken
+);

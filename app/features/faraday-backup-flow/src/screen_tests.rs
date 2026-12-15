@@ -90,9 +90,12 @@ fn every_live_press_on_the_where_card_changes_the_plan() {
                 Press::Want(a) => format!("want{a}"),
                 Press::VaultExisting(a) => format!("existing{a}"),
                 // Not drawn on Where: the sticks' and the other cards' presses.
-                Press::AskLater(_) | Press::PutOff | Press::LaterCancel | Press::ChangePlan => {
-                    "not of Where".to_string()
-                }
+                Press::AskLater(_)
+                | Press::PutOff
+                | Press::LaterCancel
+                | Press::ChangePlan
+                | Press::UseAnother
+                | Press::SaveBeside => "not of Where".to_string(),
             };
             assert!(
                 f.plan != before,
