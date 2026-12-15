@@ -1881,7 +1881,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("The header's and every block's HMAC are compared in constant time (`verify_slice`); Argon2, SHA-2 and ChaCha20 state nothing more."), p("The keys are Secret values wiped on drop; the decrypted and inflated body are Zeroizing buffers; the passphrase's NFC form is wiped on drop.")],
         limits: &[p("Refuses a file longer than the largest vault takes, and one whose version, cipher, KDF or cost is not one the reader takes, before any derivation; a file of another length is not refused."), p("Refuses a file in which any block's HMAC or the header's does not verify."), p("A wrong passphrase and a file that needs a key file as well give the same refusal."), p("KDBX 3.1, AES-KDF, Twofish and an empty passphrase are named and refused.")],
         own_calls: &[p("A file a KeePass app saved with other settings is opened and changed like any vault, and its next seal writes it in Faraday's one shape; it is held read only only for a `faraday.format` other than the one this build writes or a Meta that reads ambiguously (F190). Conservative, F190.")],
-        screens: &["faraday-vault-unlock", "faraday-vault-contents", "faraday-backup-flow", "faraday-session"],
+        screens: &["faraday-vault-unlock", "faraday-vault-contents", "faraday-backup-flow", "faraday-session", "faraday-vault-seal"],
         from_step: &[],
     },
     Block {
