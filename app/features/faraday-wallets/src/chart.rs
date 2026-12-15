@@ -120,4 +120,7 @@ pub enum NoteChange {
     Holder([u8; 4], Text),
     /// The plan's vault's name; empty takes it away.
     VaultName(usize, Text),
+    /// Every coin of the wallet moved on this date, from a checked clock: the plan's one
+    /// `moved` note, replacing an earlier one (`docs/BACKUP-FLOW.md` §18.4).
+    Moved(Text),
 }

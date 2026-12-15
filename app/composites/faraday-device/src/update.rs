@@ -806,6 +806,8 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: false })),
         W::Write(names) => write(names),
         W::Guide(key) => Route::To(Msg::GuideAt(key)),
+        // The wallet card's Set the time: the card is shown again once it is left (F63's way).
+        W::SetTime => Route::Up(Out::Top(Top::SetTimeAndBack)),
         // The seed sheet's words none of the session's keys is made of: Add a key loads them,
         // behind its own gates.
         W::Typed { words, passphrase } => Route::To(Msg::Keys(faraday_keys_area::Msg::AddKey(

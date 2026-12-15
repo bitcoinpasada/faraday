@@ -6,7 +6,7 @@ use faraday_present::aids::{Aids, Hands};
 use faraday_strings::EN;
 
 use crate::state::built;
-use crate::{Body, Over, Page, Press, Refusal, State};
+use crate::{Body, Over, Page, Press, Refusal, State, Told};
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -35,6 +35,14 @@ impl Worded for Refusal {
 }
 
 impl Refused for Refusal {}
+
+impl Worded for Told {
+    fn words(&self, show: &Show<'_>) -> Line {
+        match self {
+            Told::CoinsMoved => Line::Fixed(show.strings().chart_edit_moved),
+        }
+    }
+}
 
 /// The ways in the Wallets pages offer: each only where the child it opens is built.
 fn ways() -> faraday_wallets::Ways {

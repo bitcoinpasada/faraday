@@ -59,7 +59,7 @@ fn paying(values: &[u64]) -> Transaction {
 }
 
 /// Invariant: Outputs over the most money there is, one or in total, are refused without a panic or a wrapped sum.
-/// Regression: An output total that overflowed a u64 panicked or showed a small fee (fix 50cce374a).
+/// Regression: An output total that overflowed a u64 panicked or showed a small fee (main 50cce374a).
 /// Owner: app
 #[test]
 fn outputs_over_the_most_money_are_refused() {
@@ -80,7 +80,7 @@ fn outputs_over_the_most_money_are_refused() {
 }
 
 /// Invariant: Input amounts over the most money, one or in total, are refused.
-/// Regression: Stated input amounts were summed unchecked and the total wrapped (fix 50cce374a).
+/// Regression: Stated input amounts were summed unchecked and the total wrapped (main 50cce374a).
 /// Owner: app
 #[test]
 fn inputs_over_the_most_money_are_refused() {
@@ -137,7 +137,7 @@ fn a_fee_is_stated_only_from_every_input_amount() {
 }
 
 /// Invariant: Amounts come only from a PSBT whose unsigned transaction is exactly this one, and PSBTs stating different amounts give none.
-/// Regression: Another transaction's PSBT, or the first of two disagreeing ones, supplied the amounts (fix a7742cd3b).
+/// Regression: Another transaction's PSBT, or the first of two disagreeing ones, supplied the amounts (main a7742cd3b).
 /// Owner: app
 #[test]
 fn amounts_come_only_from_the_same_unsigned_transaction() {

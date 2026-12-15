@@ -219,7 +219,7 @@ fn sign_runs_every_rule_before_the_key() {
 }
 
 /// Invariant: Sign a message is offered for the single-key wallets whose key is loaded and not waiting for its backup, and begins on the first of them or on the wallet asked for.
-/// Regression: A wallet waiting for its backup, a multisig or one with no key here is pre-selected.
+/// Regression: A wallet waiting for its backup, a multisig or one with no key here is pre-selected (main 4f5e3bdd8).
 /// Owner: app
 #[test]
 fn sign_begins_on_an_offered_wallet() {

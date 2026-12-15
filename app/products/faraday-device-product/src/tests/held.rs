@@ -762,3 +762,67 @@ fn keep_working_over_the_sheet_starts_the_enter_wait_again() {
     run.key(Key::Enter);
     assert_eq!(run.decided(7), Some(true));
 }
+
+/// A held keyboard announced and used.
+fn held_keyboard(run: &mut Run, id: u32) {
+    device_fact(
+        run,
+        F::NewInput {
+            id: InputId(id),
+            name: faraday_text::Text::of("Keyboard"),
+            keyboard: true,
+            pointer: false,
+            touch: false,
+        },
+    );
+    device_fact(run, F::Used { id: InputId(id) });
+    run.rest();
+}
+
+/// Held keyboard `id` types `n` letters that are never in a code.
+fn types_wrong(run: &mut Run, id: u32, n: usize) {
+    for _ in 0..n {
+        device_fact(
+            run,
+            F::Typed {
+                id: InputId(id),
+                ch: 'z',
+            },
+        );
+    }
+    run.rest();
+}
+
+/// Invariant: Wrong letters from keyboards unplugged short of their last try count for the session: once three kept-out keyboards' worth have been typed, the keyboard typing is kept out and a new one is kept out as it arrives, with no code.
+/// Regression: A keyboard unplugged before its last try took its wrong letters with it, so new keyboards got fresh codes for ever (main d96707c2f).
+/// Owner: app
+#[test]
+fn wrong_letters_of_keyboards_unplugged_before_their_last_try_still_count() {
+    let short = faraday_devices::CODE_LEN * faraday_devices::CODE_TRIES - 1;
+    let mut run = Run::start_random(WIDE.0, WIDE.1, WIDE.2);
+    let mut typed = 0;
+    let mut id = 1;
+    while typed + short < faraday_devices::WRONG_LETTERS_LIMIT {
+        held_keyboard(&mut run, id);
+        types_wrong(&mut run, id, short);
+        assert_eq!(run.decided(id), None, "keyboard {id} is held, a try left");
+        device_fact(&mut run, F::Gone { id: InputId(id) });
+        run.rest();
+        typed += short;
+        id += 1;
+    }
+    held_keyboard(&mut run, id);
+    types_wrong(&mut run, id, faraday_devices::WRONG_LETTERS_LIMIT - typed);
+    assert_eq!(
+        run.decided(id),
+        Some(false),
+        "keyboard {id} is kept out at the session's last wrong letter"
+    );
+    let next = id + 1;
+    held_keyboard(&mut run, next);
+    assert_eq!(
+        run.decided(next),
+        Some(false),
+        "a keyboard arriving after is kept out at once"
+    );
+}

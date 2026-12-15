@@ -126,7 +126,7 @@ fn a_changed_vault_asks_for_randomness_and_waits() {
 }
 
 /// Invariant: a seed that has not arrived refuses; no job is made and nothing is sealed with zeros. A lock the person asked for stops with the vault open and its changes (the owner's call of 2026-11-30); an idle lock lets it go and goes on.
-/// Regression: the session's seed was 32 zero bytes until the shell's first answer, and a seal nonce was drawn from it (`main`'s fix a3c29e5c9).
+/// Regression: the session's seed was 32 zero bytes until the shell's first answer, and a seal nonce was drawn from it (main a3c29e5c9).
 /// Owner: app
 #[test]
 fn no_seed_refuses_and_seals_nothing() {

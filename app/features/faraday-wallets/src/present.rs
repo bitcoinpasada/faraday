@@ -34,6 +34,8 @@ impl Worded for Refusal {
             Refusal::ElectrumNotLoaded => {
                 Line::Fixed(show.strings().forms_electrum_wallet_not_loaded)
             }
+            Refusal::NoPlan => Line::Fixed(show.strings().wallets_chart_no_plan),
+            Refusal::NoClock => Line::Fixed(show.strings().wallet_coins_no_clock),
         }
     }
 }

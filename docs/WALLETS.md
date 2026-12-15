@@ -1,7 +1,7 @@
 # The Wallets tab
 
 **Kind:** Spec
-**Open:** the checksum row's rule (§3.5, "The checksum row is the setup's own checksum where it gave one") is built in the sheet every flow and Files place (`faraday-present`'s `confirm`: `given_checksum`, `WalletConfirm::with_given`), and Make a new wallet's and Read a Bitcoin Core wallet's sheets, which are given no checksum, follow it; the Inbox's loader and Add this wallet on Check a multisig setup's Result do not yet pass the text they read, so a checksum a setup gave that held still reads "worked out here, none given" there; Restore draws no sheet (a wallet it holds back is confirmed by its Continue, its keys not shown); Sign a transaction's register sheet draws its own rows, its checksum worked out as the rule has it for a transaction; the questions of Make a new wallet one a step and the Account a row of Your choices (F351, `docs/FLOW-CONTAINER.md` §8.1), the vault question asked first but its stick and its lock not built; main's text, not yet checked against next's features (the Make a new wallet part on one question a step, Your choices and Back is checked): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the checksum row's rule (§3.5, "The checksum row is the setup's own checksum where it gave one") is built in the sheet every flow and Files place (`faraday-present`'s `confirm`: `given_checksum`, `WalletConfirm::with_given`), and Make a new wallet's and Read a Bitcoin Core wallet's sheets, which are given no checksum, follow it; the Inbox's loader and Add this wallet on Check a multisig setup's Result do not yet pass the text they read, so a checksum a setup gave that held still reads "worked out here, none given" there; Restore draws no sheet (a wallet it holds back is confirmed by its Continue, its keys not shown); Sign a transaction's register sheet draws its own rows, its checksum worked out as the rule has it for a transaction; the questions of Make a new wallet one a step and the Account a row of Your choices (F351, `docs/FLOW-CONTAINER.md` §8.1); the Spend paths page on a small panel and on the chart's wallet sheet (`docs/BACKUP-FLOW.md` §18.4), the vault question asked first but its stick and its lock not built; main's text, not yet checked against next's features (the Make a new wallet part on one question a step, Your choices and Back is checked): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The Wallets tab does every piece of cryptography and
 every format with `core/`'s library crates (`faraday-psbt`, `faraday-bip`), and
@@ -1372,11 +1372,14 @@ read-only board). Before F53 the presets
   §18.4); on a small panel a **Spend paths** row opens it as its own
   page, and the chart's wallet sheet shows the same rows. The card and
   that sheet offer **I moved every coin**, which dates a vault note
-  ("Coins moved today"; "Open a vault to keep this" with none open, and
-  **Set the time** in its place with the clock not checked), and a
+  ("Coins moved today"; offered only for a wallet whose plan an open
+  vault keeps, and **Set the time** in its place with the clock not
+  checked), and a
   **Coins last moved** row reads "300 days ago · the wait ends at about
   365 days" (without "about" for a wait in 512-second units), in the
-  warning tone once the age reaches the margin.
+  warning tone once the age reaches the margin. On next the card's group
+  and its button are built; the small panel's page and the chart's
+  wallet sheet are not (`docs/BACKUP-FLOW.md` §18.4's Open line).
 - **The chart's sheets** (decision 44). A press on a node of the chart,
   on the card or in an open vault, or a line in a backup node's sheet,
   opens a sheet (DESIGN §4.16): its title, what it is and where

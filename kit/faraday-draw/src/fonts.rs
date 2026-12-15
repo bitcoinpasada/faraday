@@ -659,6 +659,21 @@ mod tests {
         assert!(scan.outline.advance > 0 && !scan.outline.commands.is_empty());
     }
 
+    /// Invariant: Every symbol of the codex32 booklet's second alphabet, which a translation worksheet writes at the start of a row, is drawn from a real outline in every text face.
+    /// Regression: The text faces lacked ℵ, the Greek letters, μ, €, ⊕, † and ‡, so those symbols drew as `?` or nothing on the worksheets (main eb8082390)
+    /// Owner: kit
+    #[test]
+    fn every_codex32_symbol_is_drawn_in_every_text_face() {
+        for face in text_faces() {
+            let o = Outlines::parse(face.family, face.data).expect("parse");
+            for &c in faraday_bip::codex32::SYMBOL_GLYPHS.iter() {
+                let g = o.glyph(c).unwrap_or_else(|| panic!("no glyph for {c:?}"));
+                assert!(g.outline.advance > 0, "{c:?} has no advance");
+                assert!(!g.outline.commands.is_empty(), "{c:?} has no outline");
+            }
+        }
+    }
+
     /// Invariant: A filled glyph has ink where the letter has strokes and none outside its box.
     /// Regression: A filled glyph is blank or offset from its box.
     /// Owner: kit

@@ -391,6 +391,30 @@ fn page_texts(run: &Run) -> Vec<String> {
     texts
 }
 
+/// The texts of the whole page, top to foot: on the Pi's panel what is typed into the codex32
+/// cards stands under the done cards, below the window's foot, and a person scrolls to it.
+fn whole_page_texts(run: &mut Run) -> Vec<String> {
+    let at = faraday_port::values::Point {
+        x: i32::from(run.size.0) / 2,
+        y: i32::from(run.size.1) / 2,
+    };
+    for _ in 0..12 {
+        run.input(faraday_port::event::Input::Wheel {
+            at,
+            dx: 0,
+            dy: -120,
+        });
+        run.rest();
+    }
+    let mut all = page_texts(run);
+    for _ in 0..12 {
+        run.input(faraday_port::event::Input::Wheel { at, dx: 0, dy: 40 });
+        run.rest();
+        all.extend(page_texts(run));
+    }
+    all
+}
+
 /// `text` typed on a keyboard, one key at a time.
 fn keyboard(run: &mut Run, text: &str) {
     for c in text.chars() {
@@ -602,28 +626,28 @@ fn the_codex32_cards_take_no_character_with_a_stick_in() {
         let mut run = with_a_stick_at_hand(&kit, size);
         at_home(&mut run);
         let mut run = on_the_way_from(on_keys_from(run), "name", 1);
-        let before = page_texts(&run);
+        let before = whole_page_texts(&mut run);
         keyboard(&mut run, "qp");
         assert_ne!(
-            page_texts(&run),
+            whole_page_texts(&mut run),
             before,
             "{size:?}: the card takes characters"
         );
         plug_in_and_stay(&mut run);
         assert!(cards(&run), "{size:?}: the cards stay: {:?}", run.texts());
-        let held = page_texts(&run);
+        let held = whole_page_texts(&mut run);
         keyboard(&mut run, "zr");
         assert_eq!(
-            page_texts(&run),
+            whole_page_texts(&mut run),
             held,
             "{size:?}: the card takes no character"
         );
         plug(&mut run, false);
         assert!(cards(&run), "{size:?}: the cards stay once it is out");
-        let out = page_texts(&run);
+        let out = whole_page_texts(&mut run);
         keyboard(&mut run, "z");
         assert_ne!(
-            page_texts(&run),
+            whole_page_texts(&mut run),
             out,
             "{size:?}: a character goes in once it is out"
         );

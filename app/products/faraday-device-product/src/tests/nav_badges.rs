@@ -511,3 +511,33 @@ fn a_spend_under_way_is_a_number_on_wallets_until_it_is_finished() {
         "the spend is signed to its Finish: it needs nothing more"
     );
 }
+
+/// Invariant: While a spend of a wallet is under way the session pane's row of that wallet reads "Signatures {n} of {m}", and does not before it is begun.
+/// Regression: The pane's wallet rows called the need rule alone, so a spend left for another page showed on the badge's 1 and nowhere in the pane.
+/// Owner: app
+#[test]
+fn a_spend_under_way_is_the_signatures_line_of_its_wallets_row_in_the_pane() {
+    let mut run = with_a_wallet_and_a_psbt_at(SIDEBAR);
+    run.touch(&home());
+    run.rest();
+    let signatures = |run: &Run| run.texts().iter().any(|t| t.starts_with("Signatures "));
+    assert!(!signatures(&run), "no spend begun: {:?}", run.texts());
+    go_to(
+        &mut run,
+        faraday_device::Page::FILES,
+        faraday_home::Place::Files,
+    );
+    run.rest();
+    run.touch_where(files_press(|f| matches!(f, FilesPress::Menu(_))));
+    run.touch_where(files_press(|f| {
+        matches!(f, FilesPress::Offer(Offer::Sign(_)))
+    }));
+    run.rest();
+    run.touch(&home());
+    run.rest();
+    assert!(
+        signatures(&run),
+        "the wallet's row gives its signatures: {:?}",
+        run.texts()
+    );
+}
