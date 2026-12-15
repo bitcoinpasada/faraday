@@ -252,6 +252,16 @@ pub struct Live {
     /// Why the last make or copy wrote nothing.
     #[lock(public)]
     pub(crate) make_why: Option<MakeWhy>,
+    /// The public files made with Secure Boot keys, while the vaults are asked to take the keys:
+    /// put in the Outbox once every vault holds them, dropped if one refused.
+    #[lock(public)]
+    pub(crate) public_made: Vec<(Text, Vec<u8>)>,
+    /// Those files, each asked of the Outbox: one live ask per file, by its place among them.
+    #[lock(session)]
+    pub(crate) public_puts: faraday_kernel::WaitingSet<usize>,
+    /// The names of those files, by the same place, until each is answered.
+    #[lock(session)]
+    pub(crate) public_asked: Vec<Text>,
     /// Two sticks are in.
     #[lock(session)]
     pub(crate) crowd: bool,

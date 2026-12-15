@@ -7,6 +7,9 @@ use std::path::{Path, PathBuf};
 use faraday_port::Text;
 use faraday_port::system::Os;
 
+/// The settings file's name, in the Starter's own folder.
+pub(crate) const SETTINGS_FILE: &str = "settings.txt";
+
 /// The most of the settings file read: it holds one short line.
 const SETTINGS_CAP: u64 = 256;
 
@@ -76,4 +79,18 @@ pub(crate) fn read_settings(file: &Path) -> Option<Text> {
     let text = String::from_utf8(bytes).ok()?;
     let text = text.trim();
     (!text.is_empty()).then(|| Text::of(text))
+}
+
+/// Removes the settings file, then its folder where that leaves it empty. A file already gone is
+/// not an error. The staging file of a write left by a crash goes with it.
+pub(crate) fn remove_settings(path: &Path) -> std::io::Result<()> {
+    let folder = path.parent().unwrap_or(Path::new("."));
+    let _ = std::fs::remove_file(folder.join(format!(".{SETTINGS_FILE}.new")));
+    match std::fs::remove_file(path) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    let _ = std::fs::remove_dir(folder);
+    Ok(())
 }

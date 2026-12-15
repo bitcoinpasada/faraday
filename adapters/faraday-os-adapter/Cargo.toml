@@ -13,6 +13,22 @@ faraday-fat = { path = "../../core/faraday-fat" }
 faraday-payload = { path = "../../core/faraday-payload" }
 faraday-sb = { path = "../../core/faraday-sb" }
 faraday-text = { path = "../../core/faraday-text" }
+# The build ID's rules (a stick's release against this Starter's), the EDID rules of the
+# screens of concern, and the fixed names the install and the boot entry carry.
+faraday-paper = { path = "../../core/faraday-paper" }
+faraday-strings = { path = "../../core/faraday-strings" }
+# The boot partition's and a boot file's checksums, the writer's randomness (docs/deps).
+sha2.workspace = true
+getrandom.workspace = true
+
+# udisks2 over D-Bus, never as root (docs/deps/rustbus.md): the Linux stick writer's disks.
+[target.'cfg(target_os = "linux")'.dependencies]
+rustbus = "=0.19.3"
+
+# The tests sign boot files to hand the adapter (`pe::sign`, faraday-sb's `sign-any`); the adapter
+# itself never signs (F134, tools/lint-keys-tests.sh).
+[dev-dependencies]
+faraday-sb = { path = "../../core/faraday-sb", features = ["sign-any"] }
 
 [build-dependencies]
 faraday-payload = { path = "../../core/faraday-payload" }

@@ -4,6 +4,17 @@
 
 use faraday_port::event::Scheme;
 
+/// The desktop portal's `org.freedesktop.appearance` `color-scheme`: 1 asks for dark, 2 for light,
+/// 0 (no preference) and anything else for neither.
+#[cfg_attr(windows, allow(dead_code, reason = "read on Linux, tested everywhere"))]
+pub(crate) fn of_portal(value: u32) -> Option<Scheme> {
+    match value {
+        1 => Some(Scheme::Dark),
+        2 => Some(Scheme::Light),
+        _ => None,
+    }
+}
+
 /// GNOME's `color-scheme` as `gsettings get` prints it (`'prefer-dark'`, with its quotes):
 /// `None` for `'default'` or anything else, which leaves the theme's name to say.
 #[cfg_attr(windows, allow(dead_code, reason = "read on Linux, tested everywhere"))]

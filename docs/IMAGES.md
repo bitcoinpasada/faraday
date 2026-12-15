@@ -567,7 +567,7 @@ The Starter: no images, finding and checking them, the offers.
 Built: the Starter carries no payload; the release's image list
 (`IMAGES`, named by `FARADAY_STARTER_IMAGES` at build) is embedded and
 is all a found file is checked against; the finder
-(`faraday/shells/starter/src/finder.rs`): Downloads
+(`adapters/faraday-os-adapter/src/finder.rs`): Downloads
 and dropped files are looked at, and each file whose name is on the
 list is hashed off the window's thread and found, named as not
 matching, or named as another release's with the version needed; the

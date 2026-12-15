@@ -16,6 +16,15 @@ pub(crate) mod built {
     pub(crate) const VANITY: bool = true;
 }
 
+/// What New key opens on once the entries it holds are let go.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
+pub(crate) enum Reopens {
+    /// Make a new wallet's codex32 slot.
+    Codex32Slot,
+    /// Make SLIP-39 shares, from its own tile.
+    Shares,
+}
+
 /// The area's state.
 #[derive(AtLock)]
 pub struct State {
@@ -43,11 +52,10 @@ pub struct State {
     /// Add randomness holds the camera (06 §6.2): the camera's facts go to it while it does.
     #[lock(public)]
     pub(crate) camera: bool,
-    /// Make a new wallet's codex32 slot asked for New key while New key held entries of its
-    /// own: the flow's Cancel asks, and its Discard opens New key for the slot (`main`'s
-    /// `keygen_reopen_asks`).
+    /// New key was asked for another way while it held entries of its own: the flow's Cancel
+    /// asks, and its Discard opens New key that way (`main`'s `keygen_reopen_asks`).
     #[lock(public)]
-    pub(crate) slot_waits: bool,
+    pub(crate) reopens: Option<Reopens>,
 }
 
 impl State {
@@ -83,6 +91,12 @@ impl State {
         &self.convert
     }
 
+    /// The Secure Boot keys sheet's state.
+    #[must_use]
+    pub fn secure_boot(&self) -> &faraday_secure_boot::State {
+        &self.secure_boot
+    }
+
     /// The codex32 worksheet's state.
     #[must_use]
     pub fn codex_shares(&self) -> &faraday_codex_shares::State {
@@ -94,12 +108,7 @@ impl State {
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> State {
         State {
             keygen: <faraday_keygen::KeyGen as Feature>::start(carried, cx).0,
-            // No drawn press opens Add randomness yet, so its Camera is not offered; its frames
-            // are routed by the holder's record (`camera`).
-            randomness: faraday_randomness::State::new(faraday_randomness::Offers {
-                no_camera: true,
-                ..Default::default()
-            }),
+            randomness: <faraday_randomness::Randomness as Feature>::start(carried, cx).0,
             codex_shares: <faraday_codex_shares::CodexShares as Feature>::start(carried, cx).0,
             add_key: <faraday_add_key::AddKey as Feature>::start(carried, cx).0,
             krux: <faraday_krux::Krux as Feature>::start(carried, cx).0,
@@ -109,7 +118,7 @@ impl State {
             secure_boot: <faraday_secure_boot::SecureBoot as Feature>::start(carried, cx).0,
             asked: Asked::default(),
             camera: false,
-            slot_waits: false,
+            reopens: None,
         }
     }
 }

@@ -51,6 +51,17 @@ impl BackUp {
             .is_some_and(|m| faraday_plan::kef_paper_on(m, i))
     }
 
+    /// Whether seed `i`'s code is checked by scanning its drawn copy first: it is made, on Paper,
+    /// not yet scanned and a camera is listed. Then **Scan my copy** stands where Check my code
+    /// would, and a copy that reads as the code asks its passphrase (`main`'s `KefAct::Check`
+    /// refused on Paper with a camera).
+    pub(crate) fn kef_scans_first(&self, i: usize, view: &View<'_>) -> bool {
+        self.kef().code(i).is_some()
+            && self.kef_on_paper(i)
+            && !self.kef().scanned(i)
+            && !view.facts.cameras.is_empty()
+    }
+
     /// What the Continue does on the open item, when it is a Krux code's.
     pub(crate) fn kef_onward(&self) -> Option<KefOnward> {
         let i = self.open_kef()?;
@@ -351,6 +362,13 @@ impl BackUp {
             c.scanned = true;
         }
         if kef.check != Check::Checked {
+            // The passphrase is asked afresh, on a field wiped and with its eye closed, as Check
+            // my code's own answer leaves it.
+            kef.check_pass = faraday_pass_field::State::new(
+                faraday_pass_field::Kind::KefMake,
+                faraday_pass_field::Where::KefCheck,
+            );
+            kef.compare.forget();
             kef.check = Check::Asking;
         }
         self.kef_mark(i, camera);
@@ -401,6 +419,9 @@ impl BackUp {
             KefMsg::Saved { ticket, got } => return self.kef_saved(ticket, got),
             KefMsg::Compared { ticket, got } => self.kef_compared(ticket, got, camera),
             KefMsg::Scanned(text) => self.kef_scanned(text.as_str().as_bytes(), camera),
+            // On Paper with a camera the drawn copy is scanned first, and its scan asks the
+            // passphrase.
+            KefMsg::Check if self.kef_scans_first(i, &cx.view) => {}
             KefMsg::Check => {
                 let kef = self.kef_mut();
                 if kef.code(i).is_some() && kef.check == Check::Idle {
@@ -436,7 +457,7 @@ impl BackUp {
             }
             // Only a code on Paper has a drawn copy to scan, and only with a camera listed.
             KefMsg::Scan => {
-                if camera && self.kef_on_paper(i) && self.kef().code(i).is_some() {
+                if self.kef_scans_first(i, &cx.view) {
                     return none.out(Out::Scan(ScanFor::CheckCopy));
                 }
             }

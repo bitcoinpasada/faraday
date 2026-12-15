@@ -37,6 +37,8 @@ pub enum Press {
     Clear,
     /// Done with the entries: makes the words.
     Finish,
+    /// Roll again: forgets every entry and starts the source over, after its cautions.
+    Again,
     /// Asks this device's generator for its bytes.
     Draw,
     /// Shows or hides the words.
@@ -58,6 +60,12 @@ pub enum Press {
     List(Option<u16>),
     /// Words so far opened as its own page (the Pi's panel), or closed.
     WordsPage(bool),
+    /// Steps the shares needed of a key made as SLIP-39 shares.
+    Needed(i8),
+    /// Steps the shares dealt.
+    Dealt(i8),
+    /// Turns to the share before or after the one on screen.
+    Share(i8),
     /// The strip's info button: the Guide opens where the dice's rules are. The step that offers
     /// it takes it; the making keeps nothing.
     Guide,
@@ -79,6 +87,7 @@ impl fmt::Debug for Press {
             Press::Undo => "Undo",
             Press::Clear => "Clear",
             Press::Finish => "Finish",
+            Press::Again => "Again",
             Press::Draw => "Draw",
             Press::Show => "Show",
             Press::Pick(_) => "Pick",
@@ -90,6 +99,9 @@ impl fmt::Debug for Press {
             Press::List(_) => "List",
             Press::WordsPage(_) => "WordsPage",
             Press::Guide => "Guide",
+            Press::Needed(_) => "Needed",
+            Press::Dealt(_) => "Dealt",
+            Press::Share(_) => "Share",
         };
         f.write_str(name)
     }
@@ -113,6 +125,10 @@ pub enum Msg {
     /// The session's randomness for the quiz's order, drawn when the words were done with.
     #[withheld]
     QuizSeed(Result<Bytes, NoRandomness>),
+    /// The session's randomness for the split of a key made as SLIP-39 shares: its identifier and
+    /// the shares' random parts.
+    #[withheld]
+    Split(Result<Bytes, NoRandomness>),
 }
 
 impl From<Press> for Msg {
@@ -133,6 +149,9 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
         if matches!(msg, Msg::Drawn(_)) {
             state.device_dropped();
         }
+        if matches!(msg, Msg::Split(_)) {
+            state.split_refused();
+        }
         return Effects::none();
     }
     match msg {
@@ -143,6 +162,21 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
                 // One pooled answer as it is, or mixed with the person's own as "faraday device
                 // own" (OWN-RANDOMNESS §2.3).
                 return Effects::none().change(DrawDevice, false, |_, drew| Msg::Drawn(drew));
+            }
+        }
+        Msg::Press(Press::Finish) => {
+            if state.locked() {
+                return Effects::none();
+            }
+            if state.finish_now() == crate::Finished::Deal {
+                return deal(state);
+            }
+        }
+        // The answer that passes a share's quiz asks for the next share's order.
+        Msg::Press(Press::Answer) => {
+            let _ = state.quiz_confirm();
+            if state.next_share_waits() {
+                return ask_order(state);
             }
         }
         Msg::Press(press) => press_on(state, press),
@@ -167,6 +201,10 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
             faraday_crypto::Zeroize::zeroize(&mut taken);
         }
         Msg::Drawn(Err(_)) => state.device_refused(),
+        Msg::Split(Ok(bytes)) => state.split_answered(cx.compute, bytes.expose()),
+        Msg::Split(Err(_)) => state.split_refused(),
+        // Bytes nobody waits for begin nothing: a quiz under way is never begun again by them.
+        Msg::QuizSeed(_) if !state.order_answered() => {}
         Msg::QuizSeed(Ok(bytes)) => state.begin_quiz(bytes.expose()),
         // Without randomness no quiz begins, never one in a fixed order (`main` 311d293ea): the
         // owner stays on the words and the note says why.
@@ -186,7 +224,7 @@ fn taken_with_a_stick(msg: &Msg) -> bool {
             Press::List(None) | Press::WordsPage(false) | Press::SkipNot | Press::Guide
         ),
         Msg::Pass(_) | Msg::QuizSeed(_) => true,
-        Msg::Typed(_) | Msg::Drawn(_) => false,
+        Msg::Typed(_) | Msg::Drawn(_) | Msg::Split(_) => false,
     }
 }
 
@@ -200,7 +238,6 @@ fn press_on(state: &mut State, press: Press) {
                 | Press::List(_)
                 | Press::WordsPage(_)
                 | Press::Pick(_)
-                | Press::Answer
                 | Press::Retry
                 | Press::Skip
                 | Press::SkipNot
@@ -224,30 +261,48 @@ fn press_on(state: &mut State, press: Press) {
         Press::Hex(c) => state.hex_digit(c),
         Press::Undo => state.undo(),
         Press::Clear => state.clear_active(),
-        Press::Finish => {
-            let _ = state.finish_now();
-        }
-        // Asked above, where the effect is.
-        Press::Draw => {}
+        Press::Again => state.clear_entries(),
+        // Handled above, where the effect is.
+        Press::Draw | Press::Finish | Press::Answer => {}
         Press::Show => state.show(!state.shown()),
         Press::Pick(slot) => state.quiz_pick(usize::from(slot)),
-        Press::Answer => {
-            let _ = state.quiz_confirm();
-        }
         Press::Retry => state.quiz_retry(),
         Press::Skip => state.skip(),
         Press::SkipNot => state.skip_not(),
         Press::Typing(on) => state.set_typing(on),
         Press::List(i) => state.list(i),
+        Press::Needed(by) => state.step_split(false, by),
+        Press::Dealt(by) => state.step_split(true, by),
+        Press::Share(by) => state.turn_share(by),
         Press::WordsPage(open) => state.set_words_page(open),
         // The step that offers the button sends the Guide out.
         Press::Guide => {}
     }
 }
 
+/// The change that draws the randomness the split of a key made as SLIP-39 shares takes, once the
+/// entries are in ([`crate::Finished::Deal`]): nothing while an ask is open or the shares are
+/// dealt.
+pub fn deal(state: &mut State) -> Effects<Msg, Never> {
+    match state.asks_split() {
+        Some(n) => Effects::none().change(
+            Draw {
+                what: "slip39 split",
+                n,
+            },
+            false,
+            |_, drew| Msg::Split(drew),
+        ),
+        None => Effects::none(),
+    }
+}
+
 /// The change that draws the randomness the quiz's order is shuffled by, for the owner to send
-/// when the words are done with.
-pub fn quiz_seed() -> Effects<Msg, Never> {
+/// when the words are done with: nothing while an ask is open.
+pub fn ask_order(state: &mut State) -> Effects<Msg, Never> {
+    if !state.asks_order() {
+        return Effects::none();
+    }
     Effects::none().change(
         Draw {
             what: "quiz",

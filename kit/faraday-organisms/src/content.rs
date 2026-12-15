@@ -6,6 +6,7 @@ use faraday_atoms::hold::HoldModel;
 use faraday_atoms::stepper::StepperModel;
 use faraday_atoms::switch::SwitchModel;
 use faraday_atoms::{Offered, Pressed, Shown, Ui};
+use faraday_molecules::action_row::ActionRowModel;
 use faraday_molecules::address::AddressModel;
 use faraday_molecules::appearance::{AppearanceModel, SegmentedRowModel};
 use faraday_molecules::buttons::draw_items;
@@ -117,6 +118,9 @@ pub enum Block<'s, A> {
         /// What a press on the row does.
         offered: Offered<A>,
     },
+    /// A two-line list item with a text button at its end: a state and the one way to change it
+    /// (the Randomness row, `docs/DESIGN.md` §4.1).
+    Action(ActionRowModel<'s, A>),
     /// Home's lead on the one-column Homes: one row, the job's icon and line, a chevron, the whole
     /// row the press (`docs/HOME.md` §2). The menu page places it.
     Lead(LeadModel<'s, A>),
@@ -371,6 +375,7 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
             value,
             offered,
         } => summary(ui, at, (label, value, offered)),
+        Block::Action(m) => faraday_molecules::action_row::draw(m, ui, at),
         Block::Lead(m) => crate::lead::draw(m, ui, at),
         Block::Rows(rows) => {
             let mut cy = y;

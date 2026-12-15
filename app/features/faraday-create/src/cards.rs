@@ -38,6 +38,7 @@ impl MakeWallet {
                 | MakingPress::Undo
                 | MakingPress::Clear
                 | MakingPress::Finish
+                | MakingPress::Again
                 | MakingPress::Draw
                 | MakingPress::Typing(_)
                 | MakingPress::List(_)
@@ -48,10 +49,14 @@ impl MakeWallet {
                 | MakingPress::Answer
                 | MakingPress::Retry
                 | MakingPress::Skip
-                | MakingPress::SkipNot => false,
+                | MakingPress::SkipNot
+                // A slot's key is made as words.
+                | MakingPress::Needed(_)
+                | MakingPress::Dealt(_)
+                | MakingPress::Share(_) => false,
             },
             MakingMsg::Typed(_) | MakingMsg::Pass(_) | MakingMsg::Drawn(_) => true,
-            MakingMsg::QuizSeed(_) => false,
+            MakingMsg::QuizSeed(_) | MakingMsg::Split(_) => false,
         }
     }
 

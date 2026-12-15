@@ -171,6 +171,12 @@ impl Feature for Starter {
                 };
                 Self::update(state, Msg::Make(msg), cx)
             }
+            Msg::Forward => match state.make.again() {
+                Some(step) if step != Step::Confirm => {
+                    Self::update(state, Msg::Make(FlowMsg::ForwardAgain), cx)
+                }
+                _ => Effects::none(),
+            },
             Msg::Closing => Self::update(state, Msg::Make(FlowMsg::Own(Own::CloseAsked)), cx),
             Msg::Press(Press::Begin(making)) => Self::update(state, Msg::Begin(making), cx),
             Msg::Show(page) => show(state, page, cx),

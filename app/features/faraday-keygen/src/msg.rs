@@ -26,6 +26,9 @@ pub enum Own {
     Held,
     /// The device check's answer to a reveal ask.
     Reveal(faraday_kernel::reveal::Answer),
+    /// New key opened on Make SLIP-39 shares (Tools' own tile): the flow begins again with its
+    /// Start answered.
+    Shares,
     /// New key opened for Make a new wallet's single key backed up as codex32 shares (true), or
     /// that slot's making ended (false): the flow begins again, its Start answered by the Backup
     /// card, offering that one way of making a key and the ways of adding a key already held
@@ -66,8 +69,11 @@ pub enum Press {
     Start(u8),
     /// Other forms opened or closed on the Start card.
     Others,
-    /// Lock in, on the Key card: adds the key the words make.
+    /// Lock in, on the Key card: adds the key the words make. For SLIP-39 shares the quiz's last
+    /// Continue sends the same.
     Lock,
+    /// Show the words, on the quiz after a wrong answer: back to the words asked.
+    Review,
     /// Make a wallet with this key, on the result card.
     Wallet,
     /// Another key, on the result card: New key begins again at its first step.

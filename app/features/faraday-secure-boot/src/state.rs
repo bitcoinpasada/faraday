@@ -1,4 +1,4 @@
-use faraday_kernel::{AtLock, FileId, Public};
+use faraday_kernel::{AtLock, FileId, Public, Ticket};
 use faraday_keys::vault::VaultId;
 use faraday_port::Text;
 
@@ -13,6 +13,18 @@ pub struct Subject {
     pub vault: VaultId,
     /// The owner GUID.
     pub owner: [u8; 16],
+}
+
+/// How far the keys' backup is written, where a backup flow made them (`main`'s `BackupRow`):
+/// none for keys unlocked from a stick, which sign at once.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct Backup {
+    /// The sticks written.
+    pub written: usize,
+    /// The sticks the plan gives the keys.
+    pub places: usize,
+    /// Every place is written: the keys no longer wait.
+    pub all: bool,
 }
 
 /// Which page of the sheet is on show (`main`'s `sb_images` and `sb_sign`).
@@ -31,9 +43,9 @@ pub enum Page {
 #[derive(Public)]
 pub(crate) enum Making {
     /// The draw is asked.
-    Draw { by: u32, owner: Text, now: u64 },
+    Draw { by: Ticket, owner: Text, now: u64 },
     /// The keys are being made on the pool.
-    Pool { by: u32 },
+    Pool { by: Ticket },
 }
 
 /// What an answer of the sheet in flight is for. One at a time: while one waits, the sheet takes
@@ -123,11 +135,15 @@ pub struct State {
     /// What the record shows, read when the sheet opened and when the vault changed.
     #[lock(public)]
     pub(crate) shown: Option<Shown>,
+    /// The page the sheet is over is not shown: the sheet is off the screen until it is.
+    #[lock(public)]
+    pub(crate) away: bool,
     #[lock(public)]
     pub(crate) page: Page,
-    /// The key waits for its backup: signing and enrolment open the backup first.
+    /// How far the keys' backup is written, as the sheet opened: while it waits, signing and
+    /// enrolment open the backup first.
     #[lock(public)]
-    pub(crate) waits: bool,
+    pub(crate) backup: Option<Backup>,
     /// Enrolment under the owner's keys alone (`main`'s `sb_own_only`).
     #[lock(public)]
     pub(crate) own_only: bool,
@@ -152,8 +168,9 @@ impl State {
         State {
             subject: None,
             shown: None,
+            away: false,
             page: Page::Keys,
-            waits: false,
+            backup: None,
             own_only: false,
             picked: None,
             checked: None,
@@ -163,10 +180,21 @@ impl State {
         }
     }
 
+    /// The keys wait for their backup: made in a flow and not yet written to every place.
+    pub(crate) fn waits(&self) -> bool {
+        self.backup.is_some_and(|b| !b.all)
+    }
+
     /// Whether the sheet is up: the keys-area composite draws it only then.
     #[must_use]
     pub fn up(&self) -> bool {
-        self.subject.is_some()
+        self.subject.is_some() && !self.away
+    }
+
+    /// Whether the sheet is off the screen with the page it was up over, to come back with it.
+    #[must_use]
+    pub fn away(&self) -> bool {
+        self.subject.is_some() && self.away
     }
 
     /// The page on show.
@@ -224,8 +252,9 @@ impl State {
     pub(crate) fn close(&mut self) {
         self.subject = None;
         self.shown = None;
+        self.away = false;
         self.page = Page::Keys;
-        self.waits = false;
+        self.backup = None;
         self.picked = None;
         self.checked = None;
         self.pending = None;

@@ -341,7 +341,7 @@ fn the_message_choice_line_marks_hidden_characters() {
 }
 
 /// Invariant: The Signature card shows the whole message with each hidden or direction character marked before Sign is pressed, and a signature made later does not change it.
-/// Regression: The card shows no message until a signature arrives, or draws it raw, so a person signs a statement other than the one they read.
+/// Regression: The card shows no message until a signature arrives, or draws it raw, so a person signs a statement other than the one they read (main 38a890f28).
 /// Owner: app
 #[test]
 fn the_signature_card_marks_the_message_before_signing() {

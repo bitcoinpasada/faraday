@@ -1017,6 +1017,9 @@ fn a_nonce_no_session_holds_is_replaced_and_earlier_signatures_dropped() {
     assert_ne!(ours.value, stale, "a new nonce, not the one it replaced");
 }
 
+/// Invariant: A version 2 file carrying an older nonce of this device's takes the new one written by round 1, drops the partial signatures made against the old one, and still refuses a changed nonce of another signer.
+/// Regression: A version 2 MuSig2 file with an older nonce of this device's is not written back with the new nonce (main f97886762).
+/// Owner: domain
 /// The same round over a version 2 file: the nonce of this device's the
 /// file carries is replaced by the new one and the partial signatures
 /// made against the old one go, while a changed nonce of the other signer

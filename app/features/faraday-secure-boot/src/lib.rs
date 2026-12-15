@@ -35,7 +35,7 @@ pub use model::Model;
 pub use msg::{Msg, Out, Part, Press};
 pub use release::Judged;
 pub use said::Said;
-pub use state::{Page, State, Subject};
+pub use state::{Backup, Page, State, Subject};
 pub use update::Refusal;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.

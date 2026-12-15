@@ -765,8 +765,13 @@ impl BackupFlow {
                     .collect(),
             ));
         }
+        if self.step == Step::Make && !self.adding && self.kind == Kind::SecureBoot && !self.made {
+            blocks.push(self.entry_field(Entry::Name, s.vaults_owner_name));
+        }
         let why = self.live.make_why.as_ref().map(|why| match why {
             MakeWhy::NoRandomness => Text::of(s.no_randomness),
+            MakeWhy::Clock => Text::of(s.secureboot_this_computer),
+            MakeWhy::KeyFailed => Text::of(s.secureboot_error_key),
             MakeWhy::NoCopy => Text::of(s.backup_flow_unlock_first),
             MakeWhy::Refused(r) => faraday_present::vault_put::put_words(
                 s,
