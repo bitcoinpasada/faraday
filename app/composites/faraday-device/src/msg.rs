@@ -60,6 +60,10 @@ pub enum Msg {
         faraday_kernel::Ticket,
         faraday_kernel::feature::UnlockAnswer,
     ),
+    /// The settings owner's file text, the answer to the stick visit's Write with the settings
+    /// row ticked (`Top::SettingsText`): it goes to the visit, which writes it once, only while
+    /// the Write that asked waits for it.
+    SettingsText(Text),
     /// A press on a child's page.
     Press(Press),
     /// A press on a row of the session pane, or on an offer of an open row's details, from any
@@ -168,6 +172,12 @@ impl Msg {
     #[must_use]
     pub fn secrets_left() -> Msg {
         Msg::SecretsLeft
+    }
+
+    /// The settings file's text, for the stick visit's Write with the settings row ticked.
+    #[must_use]
+    pub fn settings_text(text: &str) -> Msg {
+        Msg::SettingsText(Text::of(text))
     }
 
     /// The page that offered the secret kept off the screen is shown again: its sheet is up again.

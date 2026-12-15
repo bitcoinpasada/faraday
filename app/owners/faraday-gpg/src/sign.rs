@@ -2,8 +2,10 @@
 //! files of the Inbox the key may sign, listed by their hash, ticked by name and hash, and signed
 //! one detached signature each into the Outbox after the hold. A file's bytes are read from the
 //! session by its handle (`ReadFile`), hashed and let go; only its hash and, for a small text,
-//! the text stay on the page, and go with it at a lock.
+//! the text stay on the page, and go with it at a lock. Each signature written stays on the page
+//! too, so that **Show as QR** shows it as one code (`docs/QR.md` §4).
 
+use faraday_codec::qr::QrMatrix;
 use faraday_kernel::session::FileView;
 use faraday_kernel::{FileId, Ticket};
 use faraday_keys::vault::VaultId;
@@ -21,6 +23,14 @@ pub(crate) struct Listed {
     pub(crate) text: Option<Text>,
 }
 
+/// A signature the signing put in the Outbox, as its code shows it: all of it public.
+pub(crate) struct Written {
+    /// The file it signs.
+    pub(crate) file: Text,
+    /// The armoured signature: the bytes of `{file}.asc`.
+    pub(crate) armored: Text,
+}
+
 /// The signing under way after the hold: each ticked file is read again, so that a file whose
 /// bytes changed since it was ticked is not signed.
 pub(crate) struct Run {
@@ -30,6 +40,9 @@ pub(crate) struct Run {
     pub(crate) waiting: Vec<(Text, [u8; 32])>,
     /// The signatures offered to the Outbox and not answered.
     pub(crate) placing: usize,
+    /// Each signature offered to the Outbox, by the place its answer names; taken out when it is
+    /// answered.
+    pub(crate) offered: Vec<Option<Written>>,
     pub(crate) written: usize,
     /// The first thing that stopped a file from being signed.
     pub(crate) failure: Option<Told>,
@@ -64,6 +77,12 @@ pub(crate) struct Page {
     /// The default ticks (the only file ticked) are made once the listing is whole.
     pub(crate) defaults: bool,
     pub(crate) run: Option<Run>,
+    /// The signatures the last signing put in the Outbox, in the order they went in; the next
+    /// signing replaces them.
+    pub(crate) written: Vec<Written>,
+    /// The code of the signature at this place of `written`, while it is shown (F32: a
+    /// signature's code follows its file). Made in `update`, with the compute.
+    pub(crate) code: Option<(usize, QrMatrix)>,
 }
 
 impl Page {
@@ -87,6 +106,8 @@ impl Page {
             shown: Vec::new(),
             sheet: false,
             run: None,
+            written: Vec::new(),
+            code: None,
         }
     }
 

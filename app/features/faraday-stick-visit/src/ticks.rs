@@ -127,3 +127,12 @@ pub(crate) fn held_on_stick(
         .map(|f| f.name.clone())
         .collect()
 }
+
+/// The one PSBT ticked alone to come in, by its name (`main`'s `visit_sign_file`): Import and
+/// load is Import and sign then. Any other ticks, or none, give none.
+pub(crate) fn sign_one(inn: &[Text]) -> Option<&Text> {
+    match inn {
+        [one] if Text::ascii_lowercase(one).ends_with(".psbt") => Some(one),
+        _ => None,
+    }
+}
