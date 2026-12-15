@@ -1140,10 +1140,7 @@ impl StepFlow for Restore {
                 m,
                 Own::Which(_) | Own::WhichNot | Own::File(_) | Own::Described(_)
             );
-        if (self.asking || self.following) && !answer
-            || sheet && !answer
-            || self.not_drawn(m)
-        {
+        if (self.asking || self.following) && !answer || sheet && !answer || self.not_drawn(m) {
             return Some(Refusal::NotOffered);
         }
         // The Vault part says which of its answers stand now.
