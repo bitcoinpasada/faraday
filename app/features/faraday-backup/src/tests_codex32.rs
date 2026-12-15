@@ -71,6 +71,7 @@ pub(crate) fn held_with(key_seed: [u8; 16], facts: SetFacts) -> Held {
             source: WalletSource::Made,
             checked: true,
             network: Network::Mainnet,
+            ticks: Vec::new(),
         }],
     )
 }

@@ -533,8 +533,8 @@ several keys that is not registered here is blocked: the Transaction
 card's warnings say "input 0 spends from a wallet of several keys that
 is not registered here; register the wallet to sign". Where the PSBT
 carries the cosigners' extended keys, **Register this wallet** under it
-opens the wallet confirmation sheet (F254) as the flow's card, in the
-Transaction card's place (on `main` a dialog over the page): the shape
+opens the wallet confirmation sheet (F254) as a dialog over the
+Transaction card, as on `main`: the shape
 ("2 of 3, P2WSH, sorted"), **Name** (the PSBT's file name, "Savings
 Unsigned" for `savings-unsigned.psbt`), then each cosigner's
 fingerprint · path, its whole extended key in groups of four and "Yours"

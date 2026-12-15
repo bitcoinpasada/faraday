@@ -70,6 +70,7 @@ pub(crate) fn held_of(policy: &WalletPolicy) -> Held {
             source: WalletSource::Made,
             checked: true,
             network: Network::Testnet,
+            ticks: Vec::new(),
         }],
     )
 }

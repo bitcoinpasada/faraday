@@ -456,6 +456,14 @@ impl Spend {
                 FlowFx::<Spend>::none()
             }
             Own::Press(Press::RegisterHold) => self.register_hold(cx),
+            // The tick is the wallet's: the wallets' key checks toggle it, and Review reads it
+            // back from the wallet.
+            Own::Press(Press::ReviewTick(key)) => {
+                match self.open.as_ref().and_then(|o| o.work.spend.wallet_id) {
+                    Some(wallet) => FlowFx::<Spend>::none().out(Out::TickKey { wallet, key }),
+                    None => FlowFx::<Spend>::none(),
+                }
+            }
             // Only a transaction that proves an input's output is kept; nothing of a part file.
             Own::Previous { name, bytes } => {
                 self.merge(&name, &bytes, cx, true);
