@@ -225,7 +225,11 @@ fn cards<'s>(state: &State, view: &View<'s>) -> Vec<Content<'s, Press>> {
             (state, view),
         )]),
     ])];
-    if let Some(installed) = system.installed.as_ref().filter(|_| build::update_offered(view)) {
+    if let Some(installed) = system
+        .installed
+        .as_ref()
+        .filter(|_| build::update_offered(view))
+    {
         cards.push(Content(vec![
             Block::Heading(Shown::plain(EN.starter_row_update)),
             fact(EN.starter_installed_version, installed.version.clone()),

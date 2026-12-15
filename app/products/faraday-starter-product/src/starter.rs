@@ -1,6 +1,6 @@
 use faraday_bip::keys::Network;
-use faraday_kernel::settings::TextSize;
 use faraday_kernel::feature::{ScanText, UnlockAnswer, UnlockName, UnlockText};
+use faraday_kernel::settings::TextSize;
 use faraday_kernel::{Carried, Facts, Gate, Mode, Modes, Public, ScanFor, Show, Ticket, View};
 use faraday_online::OnlineApp;
 use faraday_organisms::Ui;

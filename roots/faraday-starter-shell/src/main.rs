@@ -36,7 +36,11 @@ fn main() -> ExitCode {
         }
     };
     let waker = adapters.window.waker();
-    let mut rt = Runtime::new(Starter::new(this_computer(product)), waker, Workers::Threads);
+    let mut rt = Runtime::new(
+        Starter::new(this_computer(product)),
+        waker,
+        Workers::Threads,
+    );
     run(&mut rt, adapters)
 }
 
@@ -208,7 +212,7 @@ fn pass<R: Root, A: Shows>(rt: &mut Runtime<R>, adapters: &mut A) -> Option<Exit
 #[cfg(test)]
 mod tests {
     use super::*;
-        use faraday_fixture_adapters::Fixtures;
+    use faraday_fixture_adapters::Fixtures;
     use faraday_port::Waker;
     use faraday_port::event::{Input, Time, TouchPhase};
     use faraday_port::values::{Display, Orientation, Pace, Point, Preview};
