@@ -16,6 +16,7 @@ use crate::{Press, Starter, StarterOptions};
 mod demo_scope;
 mod frame_bar;
 mod frame_keys;
+mod make_stick;
 mod mode;
 mod restart_sheet;
 

@@ -2743,6 +2743,7 @@ dependencies = [
  "faraday-guide-sheet",
  "faraday-kernel",
  "faraday-keys-area",
+ "faraday-make-stick",
  "faraday-online",
  "faraday-organisms",
  "faraday-port",

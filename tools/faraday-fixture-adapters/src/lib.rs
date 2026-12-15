@@ -28,7 +28,7 @@ use faraday_port::storage::{
     BootMedium, Carry, OnTaken, Room, Sha256, StickId, StickInfo, StorageAnswer, StorageAsk,
     Unrenamed, Wiped, Written, Zeroing,
 };
-use faraday_port::system::{Reason, SystemAnswer, SystemAsk, Version};
+use faraday_port::system::{ImageFinding, Reason, SystemAnswer, SystemAsk, Version, WriteStage};
 use faraday_port::values::{Display, Medium, Orientation, Point, Preview};
 use faraday_port::{Adapters, Ask, Effect, Exit, Order};
 use faraday_text::Text;
@@ -103,6 +103,12 @@ pub struct Fixtures {
     from_card: bool,
     /// The Demo's sticks cannot be prepared, so `SystemAsk::PrepareDemoSticks` is refused.
     sticks_refused: bool,
+    /// The images the finder answers with: none unless a test says so.
+    images: Vec<ImageFinding>,
+    /// A stick write is held: its answer comes when the test ends it.
+    write_held: bool,
+    /// The held write's ask.
+    held_write: Option<faraday_port::AskId>,
     /// Secure Boot as the firmware left it at start: on, unless a test says otherwise.
     secure_boot: SecureBootAtStart,
     /// The computer's maker, family and model as the firmware reports them.
@@ -190,6 +196,9 @@ impl Fixtures {
             said: Vec::new(),
             from_card: false,
             sticks_refused: false,
+            images: Vec::new(),
+            write_held: false,
+            held_write: None,
             secure_boot: SecureBootAtStart::On,
             maker: None,
         }
@@ -224,6 +233,45 @@ impl Fixtures {
     /// refusal, where it is otherwise answered with the sticks made.
     pub fn sticks_refused(&mut self) {
         self.sticks_refused = true;
+    }
+
+    /// The finder answers with `images`, where it answers with none otherwise.
+    pub fn images_found(&mut self, images: Vec<ImageFinding>) {
+        self.images = images;
+    }
+
+    /// A stick write is not answered when asked: the test tells its progress and ends it
+    /// ([`Fixtures::write_ends`]).
+    pub fn write_held(&mut self) {
+        self.write_held = true;
+    }
+
+    /// Whether a held stick write is asked and not yet answered.
+    #[must_use]
+    pub fn write_asked(&self) -> bool {
+        self.held_write.is_some()
+    }
+
+    /// The held stick write reports how far it has gone, as the operating system's adapter does.
+    pub fn write_progress(&mut self, stage: WriteStage, done: u64, total: u64) {
+        if let Some(ask) = self.held_write {
+            self.events.push_back(Event::System(SystemFact::WriteProgress {
+                ask,
+                stage,
+                done,
+                total,
+            }));
+        }
+    }
+
+    /// The held stick write ends with `result`.
+    pub fn write_ends(&mut self, result: Result<(), Reason>) {
+        if let Some(ask) = self.held_write.take() {
+            self.events.push_back(Event::Answer(
+                ask,
+                Answer::System(SystemAnswer::WriteStick(result)),
+            ));
+        }
     }
 
     /// Every `Ask::Entropy` is answered with `bytes`, from the operating system's random call;
@@ -775,7 +823,7 @@ impl Fixtures {
                     Answer::Settings(Err(Failure::Unsupported))
                 }
             }
-            Ask::System(ask) => Answer::System(system(ask, self.sticks_refused)),
+            Ask::System(ask) => Answer::System(system(ask, self.sticks_refused, &self.images)),
         }
     }
 
@@ -906,7 +954,7 @@ fn beside(name: &str) -> String {
 }
 
 /// Every system ask is answered as not carried: the fixtures have no operating system to act on.
-fn system(ask: SystemAsk, sticks_refused: bool) -> SystemAnswer {
+fn system(ask: SystemAsk, sticks_refused: bool, images: &[ImageFinding]) -> SystemAnswer {
     let no = || Reason::NotCarried;
     match ask {
         SystemAsk::WriteStick(_) => SystemAnswer::WriteStick(Err(no())),
@@ -955,7 +1003,7 @@ fn system(ask: SystemAsk, sticks_refused: bool) -> SystemAnswer {
             path,
             result: Err(no()),
         },
-        SystemAsk::FindImages { .. } => SystemAnswer::ImagesFound(Vec::new()),
+        SystemAsk::FindImages { .. } => SystemAnswer::ImagesFound(images.to_vec()),
         SystemAsk::CheckAgain => SystemAnswer::CheckedAgain,
         SystemAsk::PrepareDemoSticks => {
             SystemAnswer::PrepareDemoSticks(if sticks_refused { Err(no()) } else { Ok(()) })
@@ -971,6 +1019,9 @@ impl Adapters for Fixtures {
             Effect::Ask(id, Ask::Camera(on)) => {
                 let answer = self.camera_on(id, on.camera);
                 self.events.push_back(Event::Answer(id, answer));
+            }
+            Effect::Ask(id, Ask::System(SystemAsk::WriteStick(_))) if self.write_held => {
+                self.held_write = Some(id);
             }
             Effect::Ask(id, ask) => {
                 let answer = self.answer(ask);

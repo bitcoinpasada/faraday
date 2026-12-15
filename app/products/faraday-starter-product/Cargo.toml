@@ -32,6 +32,7 @@ faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-fixture-adapters = { path = "../../../tools/faraday-fixture-adapters" }
 faraday-starter-home = { path = "../../features/faraday-starter-home" }
 faraday-starter-start = { path = "../../features/faraday-starter-start" }
+faraday-make-stick = { path = "../../features/faraday-make-stick" }
 
 [lints]
 workspace = true

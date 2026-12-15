@@ -6,7 +6,7 @@ use faraday_kernel::{AtLock, Carried, Ctx, Feature};
 /// and sets its line to `true` (09 §4.6).
 pub(crate) mod built {
     /// Make a Faraday stick (the make-stick flow).
-    pub(crate) const MAKE: bool = false;
+    pub(crate) const MAKE: bool = true;
     /// Start this computer from the stick.
     pub(crate) const START: bool = true;
     /// The Starter's own Transfer instance (06-roots §3.2).
@@ -31,6 +31,20 @@ pub struct State {
     pub(crate) guide: faraday_starter_guide::State,
     #[lock(kept)]
     pub(crate) scan: faraday_scan::State,
+    #[lock(kept)]
+    pub(crate) make: faraday_make_stick::State,
+}
+
+/// The state as started and what each child asked at its start.
+pub(crate) struct Started {
+    /// The state.
+    pub(crate) state: State,
+    /// Home's.
+    pub(crate) home: faraday_kernel::Effects<faraday_starter_home::Msg, faraday_starter_home::Out>,
+    /// Install's.
+    pub(crate) install: faraday_kernel::Effects<faraday_install::Msg, faraday_install::Out>,
+    /// Make a stick's: the finder asked.
+    pub(crate) make: faraday_kernel::Effects<faraday_make_stick::Msg, faraday_make_stick::Out>,
 }
 
 impl State {
@@ -40,13 +54,10 @@ impl State {
     pub(crate) fn start(
         carried: &mut Carried,
         cx: &Ctx<'_>,
-    ) -> (
-        State,
-        faraday_kernel::Effects<faraday_starter_home::Msg, faraday_starter_home::Out>,
-        faraday_kernel::Effects<faraday_install::Msg, faraday_install::Out>,
-    ) {
+    ) -> Started {
         let (home, home_fx) = <faraday_starter_home::StarterHome as Feature>::start(carried, cx);
         let (install, install_fx) = <faraday_install::Install as Feature>::start(carried, cx);
+        let (make, make_fx) = <faraday_make_stick::MakeStick as Feature>::start(carried, cx);
         let state = State {
             home,
             install,
@@ -58,7 +69,19 @@ impl State {
             templates: <faraday_print_templates::PrintTemplates as Feature>::start(carried, cx).0,
             guide: <faraday_starter_guide::StarterGuide as Feature>::start(carried, cx).0,
             scan: <faraday_scan::Scan as Feature>::start(carried, cx).0,
+            make,
         };
-        (state, home_fx, install_fx)
+        Started {
+            state,
+            home: home_fx,
+            install: install_fx,
+            make: make_fx,
+        }
+    }
+
+    /// Whether a stick or a card is being written: the window's close waits for it.
+    #[must_use]
+    pub fn writing(&self) -> bool {
+        faraday_kernel::StepFlow::running(self.make.inner())
     }
 }
