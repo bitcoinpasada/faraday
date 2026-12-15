@@ -108,6 +108,11 @@ pub enum Msg {
     /// The check of step `n` opened the export again, or did not.
     #[withheld]
     ExportChecked(u32, Box<faraday_keys::job::Stretched>),
+    /// What this computer has free, MiB, when it says: asked for the Memory step pressed.
+    StepRoom(Option<u32>),
+    /// What came of the memory step of this vault the page handed up (`Out::Rekey`): sent by the
+    /// vault composite, which made it.
+    Rekeyed(VaultId, crate::rekey::Rekeyed),
 }
 
 impl From<Press> for Msg {
@@ -166,6 +171,11 @@ pub enum Out {
     /// takes it out again if the vault is let go unsealed.
     #[withheld]
     KeyPending(VaultId, FileId),
+    /// Change passphrase's Save or a Memory step, for the vault composite to make: a new
+    /// passphrase seals the vault at once and closes it, for its one unlock with it (F301). It
+    /// may hold a typed passphrase, so it is withheld.
+    #[withheld]
+    Rekey(VaultId, Box<crate::rekey::Rekey>),
 }
 
 /// A secret of a record, behind an eye.
@@ -331,4 +341,16 @@ pub enum Press {
     ExportGo,
     /// The prompt's Cancel, or the check's Skip.
     ExportCancel,
+    /// **Change passphrase**: its dialog.
+    ChangePassphrase,
+    /// **Memory**: its dialog.
+    MemoryAsk,
+    /// Change passphrase's own boxes and eye.
+    RekeyPass(faraday_pass_field::Press),
+    /// Change passphrase's Save.
+    RekeySave,
+    /// Change passphrase's or Memory's Cancel.
+    RekeyCancel,
+    /// Memory: the file's step at this place, for the next seal.
+    MemoryStep(usize),
 }

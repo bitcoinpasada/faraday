@@ -200,11 +200,32 @@ fn head<'s>(
             Style::Text,
             Press::Rename,
         )];
-        // The ⋮: Key file, where the vault may be changed and is not being sealed.
+        // Change passphrase, Memory and the ⋮ (Key file), where the vault may be changed and is
+        // not being sealed: the seal's passphrase, memory step and key file (`docs/VAULT.md` §8).
         if !store.is_locked(id) {
+            actions.push(button(
+                state,
+                view,
+                s.vault_change_passphrase,
+                Style::Text,
+                Press::ChangePassphrase,
+            ));
+            actions.push(button(
+                state,
+                view,
+                s.vault_memory,
+                Style::Text,
+                Press::MemoryAsk,
+            ));
             actions.push(button(state, view, s.tip_more, Style::Text, Press::More));
         }
         blocks.push(Block::Buttons(actions));
+    }
+    // A memory step taken says when it takes effect.
+    if matches!(state.rekey.said, Some(crate::rekey::Rekeyed::Stepped(true)))
+        && state.rekey.up.is_none()
+    {
+        blocks.push(Block::Heading(Shown::plain(s.vault_memory_next_seal)));
     }
     if let Some(why) = store.read_only(id) {
         let line = match why {

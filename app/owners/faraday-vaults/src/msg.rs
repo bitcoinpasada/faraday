@@ -116,6 +116,13 @@ pub enum Msg {
         faraday_keys::vault::VaultId,
         Box<faraday_vault_contents::KeyEdit>,
     ),
+    /// Change passphrase's Save or a Memory step the contents page asked for: made here, where
+    /// the store is.
+    #[withheld]
+    Rekey(
+        faraday_keys::vault::VaultId,
+        Box<faraday_vault_contents::Rekey>,
+    ),
     /// The `.keyx` of an open vault's made key file is in the Outbox as this file.
     #[withheld]
     KeyPending(faraday_keys::vault::VaultId, FileId),

@@ -28,6 +28,7 @@ mod msg;
 mod on_stick;
 mod page;
 mod present;
+mod rekey;
 mod save;
 #[cfg(test)]
 mod save_tests;

@@ -792,6 +792,10 @@ pub struct State {
     /// the seal.
     #[lock(session)]
     pub(crate) amounts: Amounts,
+    /// The vault being sealed alone for a new passphrase, until its seal ends: sealed, its Unlock
+    /// opens for the one unlock with the new passphrase (F301).
+    #[lock(public)]
+    pub(crate) rekeying: Option<VaultId>,
 }
 
 impl State {
@@ -816,6 +820,7 @@ impl State {
             scan_by: None,
             nonces: Nonces::default(),
             amounts: crate::signed::start(carried, cx.view.settings.seal_amounts),
+            rekeying: None,
         }
     }
 }

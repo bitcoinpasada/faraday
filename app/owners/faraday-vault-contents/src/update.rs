@@ -14,6 +14,7 @@ use crate::key_file;
 use crate::kinds;
 use crate::loading;
 use crate::msg::Secret;
+use crate::rekey;
 use crate::state::{Found, Shown};
 use crate::stick;
 use crate::{Msg, Out, Press, State, VaultContents};
@@ -142,6 +143,8 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     key_file::applied(state, ticket, done, cx)
                 };
             }
+            Msg::StepRoom(free) => return rekey::room(state, free, cx),
+            Msg::Rekeyed(id, done) => rekey::answered(state, id, done),
             Msg::Edited(id, done) => {
                 let fx = match copy::answered(state, id, &done, cx) {
                     Some(fx) => fx,
@@ -170,6 +173,8 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
                 state.copy.drop_sheets();
                 state.stick.close();
                 state.key.more = None;
+                // Change passphrase or Memory put away: Cancel, what was typed dropped.
+                state.rekey.close();
                 state.loads.drop_prompt();
                 state.export.hide();
                 // Notes is the page up: its first lines wait for the device check again.
@@ -247,6 +252,7 @@ fn leave(state: &mut State) {
     state.copy.sent = None;
     // The key file's ⋮ menu and a put asked for: no secret is held there.
     state.key.drop_all();
+    state.rekey.close();
     state.place.saving = false;
     state.secrets.notes.hide();
     // A form kept stays put over the item, so no secret of the record shows beside it on return.
@@ -298,6 +304,9 @@ fn closed(state: &mut State, id: VaultId) {
         state.stick.close();
     }
     state.key.drop_vault(id);
+    if state.rekey.up.as_ref().is_some_and(|(v, _)| *v == id) {
+        state.rekey.close();
+    }
     state.hide_secrets();
     state.loads.drop_prompt();
     if state.forms.form.as_ref().is_some_and(|f| f.vault == id) {
@@ -379,6 +388,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     state.copy.wait = None;
     match press {
         Press::Tab(i) => {
+            state.rekey.close();
             if i < state.place.each.len() {
                 shown(state, i);
                 find(state, cx);
@@ -467,6 +477,12 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::ExportKdbx => export::open(state, cx),
         Press::ExportGo => return export::go(state, cx),
         Press::ExportCancel => export::cancel(state),
+        Press::ChangePassphrase => rekey::ask_passphrase(state, cx),
+        Press::MemoryAsk => rekey::ask_memory(state, cx),
+        Press::RekeyPass(p) => rekey::pass(state, p, cx),
+        Press::RekeySave => return rekey::save(state, cx),
+        Press::RekeyCancel => state.rekey.close(),
+        Press::MemoryStep(k) => return rekey::step(state, k),
         // The typed passphrase of the export is the prompt's; any other is a load's.
         Press::Pass(p) if state.export.prompt.is_some() => export::pass(state, p, cx),
         Press::Add
@@ -665,6 +681,10 @@ fn revealed(
 
 /// A key typed in the search box. Every change to the query drops the chosen item.
 fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    // Change passphrase or Memory up over the page takes every key.
+    if state.is_up() && state.rekey.up.is_some() {
+        return rekey::typed(state, key, cx);
+    }
     // A form up over the page takes every key.
     if state.is_up() && state.forms.form.is_some() {
         return editing::typed(state, key, cx);

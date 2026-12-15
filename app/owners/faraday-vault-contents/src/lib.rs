@@ -24,6 +24,7 @@ mod model;
 mod msg;
 mod page;
 mod present;
+mod rekey;
 mod said;
 mod seedqr;
 mod sheets;
@@ -44,10 +45,11 @@ pub use key_file::{KeyApplied, KeyEdit, KeyRefused, apply_key_file};
 pub use model::Model;
 pub use msg::{Msg, Out, Press, Secret};
 pub use present::{shown_vault_name, way_back};
+pub use rekey::{Rekey, Rekeyed};
 pub use said::{KeyWhy, Said, Why};
 pub use sheets::{
-    COPY_SHEET, DELETE_HOLD, KEY_HOLD, KEY_SHEET, LOAD_SHEET, PASS_SHEET, SAVE_ALSO_SHEET,
-    SAVE_HOLD, SAVE_SHEET, TRIM_SHEET, sheet,
+    COPY_SHEET, DELETE_HOLD, KEY_HOLD, KEY_SHEET, LOAD_SHEET, PASS_SHEET, REKEY_SHEET,
+    SAVE_ALSO_SHEET, SAVE_HOLD, SAVE_SHEET, TRIM_SHEET, sheet,
 };
 pub use state::{Place, Secrets, State};
 pub use update::Refusal;
@@ -78,6 +80,7 @@ pub const ANCHORS: &[Anchor] = &[
     SAVE_HOLD,
     KEY_HOLD,
     KEY_SHEET,
+    REKEY_SHEET,
     SCROLL,
     sheets::SCROLL,
 ];

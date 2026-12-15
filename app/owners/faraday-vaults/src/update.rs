@@ -275,6 +275,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::AddEntry => add_entry(state, cx),
             Msg::Edit(id, edit) => edit_vault(state, id, *edit, cx),
             Msg::KeyFile(ticket, id, edit) => key_file(state, ticket, id, *edit, cx),
+            Msg::Rekey(id, rekey) => crate::rekey::asked(state, id, *rekey, cx),
             Msg::KeysRead(vault, version, keys) => {
                 keys_read::answered(state, vault, version, keys, cx)
             }
@@ -302,6 +303,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     .and(fx.lift(Msg::Seal, seal_out))
                     .and(history::told(state, before))
                     .and(told_closed(state, gone, closed))
+                    .and(crate::rekey::settle(state, cx))
             }
             Msg::Gpg(m) => {
                 let reader = Reader {
@@ -1407,6 +1409,7 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
             Route::To(Msg::KeyFile(ticket, id, edit))
         }
         faraday_vault_contents::Out::KeyPending(id, file) => Route::To(Msg::KeyPending(id, file)),
+        faraday_vault_contents::Out::Rekey(id, rekey) => Route::To(Msg::Rekey(id, rekey)),
         // A copy or a move waits for a vault: its unlock, or a vault made for it.
         faraday_vault_contents::Out::KeyFileUsed(name) => Route::To(Msg::KeyFileUsed(name)),
         faraday_vault_contents::Out::Unlock(file, name) => Route::To(Msg::OpenFile(file, name)),

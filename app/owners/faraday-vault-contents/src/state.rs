@@ -392,6 +392,10 @@ pub struct State {
     /// A lock wipes both.
     #[lock(kept)]
     pub(crate) export: Exports,
+    /// Change passphrase and Memory: the dialog up, and a passphrase typed in it, which a lock
+    /// wipes.
+    #[lock(kept)]
+    pub(crate) rekey: crate::rekey::Rekeys,
 }
 
 impl State {
@@ -406,6 +410,7 @@ impl State {
             stick: Stick::default(),
             key: KeyFiles::default(),
             export: Exports::default(),
+            rekey: crate::rekey::Rekeys::default(),
         }
     }
 
@@ -463,6 +468,7 @@ impl State {
         self.secrets.any()
             || self.codes.any()
             || AtLock::holds(&self.loads).typed
+            || AtLock::holds(&self.rekey).typed
             || AtLock::holds(&self.forms).typed
             || AtLock::holds(&self.copy).typed
             || AtLock::holds(&self.export).typed
@@ -480,6 +486,11 @@ impl State {
 
     /// Whether the Load sheet, or the sheet of seeds kept with no passphrase, is up.
     pub fn sheet_is_up(&self) -> bool {
+        self.other_sheet_up() || self.rekey.up.is_some()
+    }
+
+    /// A sheet other than Change passphrase's or Memory's is up.
+    pub(crate) fn other_sheet_up(&self) -> bool {
         self.loads.sheet.is_some()
             || self.loads.pass_seeds.is_some()
             || self.forms.trim.is_some()

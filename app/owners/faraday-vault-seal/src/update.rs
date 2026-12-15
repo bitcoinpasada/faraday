@@ -78,7 +78,16 @@ pub fn drive(
         Msg::Press(press) => match press {},
         Msg::Drawn(answer) => run::drawn(state, store, answer, cx),
         Msg::Sealed(done) => run::sealed(state, store, *done, cx),
-        Msg::Put(result) => run::put(state, store, result.is_ok(), cx),
+        Msg::Put(result) => {
+            let file = result.as_ref().ok().copied();
+            let sealing = state
+                .run
+                .as_ref()
+                .and_then(|r| r.running.as_ref())
+                .map(|t| t.id);
+            state.written = sealing.zip(file);
+            run::put(state, store, file.is_some(), cx)
+        }
     })
 }
 
