@@ -898,6 +898,7 @@ dependencies = [
  "faraday-codec",
  "faraday-crypto",
  "faraday-forms",
+ "faraday-intake",
  "faraday-kernel",
  "faraday-key-making",
  "faraday-keys",
@@ -1054,7 +1055,6 @@ version = "0.0.0"
 dependencies = [
  "faraday-bip",
  "faraday-crypto",
- "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",

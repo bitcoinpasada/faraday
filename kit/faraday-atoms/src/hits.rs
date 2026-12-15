@@ -31,6 +31,9 @@ pub struct Hit<R> {
     /// Whether a clip or a surface drawn over it cut the control itself short: a control cut
     /// off by what covers it cannot be larger, so the touch-target walk leaves it out.
     pub cut: bool,
+    /// Whether it is a key of the on-screen keyboard, which cannot be larger than the panel
+    /// leaves it (ten across on the small panel): the touch-target walk leaves it out there.
+    pub key: bool,
 }
 
 /// The hit a press at pixel (x, y) takes: of the top layer drawn, the last drawn first, the one
@@ -187,8 +190,8 @@ impl<A: Pressed> Ui<'_, A> {
     /// Hover and focus layers and the ring, no pressed layer, for one of
     /// [`Unpressed`]'s cases.
     pub fn press_unpressed(&mut self, shape: Shape, ink: Paint, why: Unpressed, action: A) {
-        // Both cases are the same drawing; the variant names the case.
-        let _ = why;
+        // Both cases are the same drawing; the variant names the case, and marks a key's hit.
+        let before = self.hits.len();
         self.press_custom(shape.rect(), action, |ui, action| {
             let opacity = if ui.is_focused(action) {
                 Some(STATE_FOCUS)
@@ -203,6 +206,12 @@ impl<A: Pressed> Ui<'_, A> {
             }
             ui.focus_ring(shape.at(), action);
         });
+        if why == Unpressed::Keyboard
+            && self.hits.len() > before
+            && let Some(hit) = self.hits.last_mut()
+        {
+            hit.key = true;
+        }
     }
 
     /// No layer, for one of [`Plain`]'s cases.
@@ -500,6 +509,7 @@ impl<A: Pressed> Ui<'_, A> {
                 layer,
                 beside: self.around,
                 cut: rect != whole,
+                key: false,
             });
             let at = self.hits.len() - 1;
             let before: Vec<usize> = (0..at).collect();
@@ -552,6 +562,7 @@ impl<A: Pressed> Ui<'_, A> {
                 layer,
                 beside: self.around,
                 cut: rect != whole,
+                key: false,
             });
             if !self.around {
                 self.reach_for(at, clip);
