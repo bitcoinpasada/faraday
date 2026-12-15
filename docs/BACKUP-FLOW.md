@@ -1198,7 +1198,12 @@ filled, sealed and written (§10.2), in a round of the flow
   Electrum seed's copy stays its words on paper (`docs/KEY-FORMS.md`
   §8.4). **Open:** on next nothing after the lock reads the kept shape
   yet but the check that its answers read for it; a change of the plan
-  there is not taken from the board.
+  there is not taken from the board. **Copy the key** is built for a
+  GPG key's and Secure Boot keys' round: their record is copied from an
+  open vault the key was made in into the round's vaults, every one or
+  none (`vaults::PutEvery` with `EveryKey::From`); a wallet's round
+  (its seeds' parts, "{seed} is kept only on paper", **Add the key from
+  its copy**, **Type share D**) is not.
 
 A vault already on a stick and not set up before the keys is never
 brought in here (§4.8, §17.21 item 5).

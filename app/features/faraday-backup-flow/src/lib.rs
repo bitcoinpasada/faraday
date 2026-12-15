@@ -17,6 +17,7 @@ mod kind;
 mod layout;
 mod live;
 mod lock_list;
+mod make;
 mod model;
 mod msg;
 mod plan;
@@ -26,6 +27,7 @@ mod seed_names;
 mod state;
 mod sticks;
 mod update;
+mod vaults_step;
 mod wallet;
 mod write;
 
@@ -50,6 +52,7 @@ pub use handed::{Handed, Marked};
 pub use holds::{HOLDS, Hold, Holds};
 pub use kept::{KEPT, Kept};
 pub use kind::{Kind, MIN_PLACES, Step};
+pub use make::{Entry, MAKE, MakeWhy};
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press, RoomRead, Said, Wrote};
 pub use plan::{Plan, PublicOn, Target, Tidied, VaultPlan, stick_target, target_stick};
@@ -61,7 +64,7 @@ pub use wallet::{Again, ReadBack, SeedKept, ShapeKept, WalletPart};
 pub use write::{READ_BACK, Sending, Taken, Taking, WRITE};
 
 /// The jobs this feature runs.
-pub const JOBS: &[JobKind] = &[WRITE, READ_BACK];
+pub const JOBS: &[JobKind] = &[WRITE, READ_BACK, MAKE];
 /// The values this feature carries across a lock.
 pub const CARRY: &[CarryName] = &[HOLDS, KEPT];
 /// Each page (06 §4.2).
