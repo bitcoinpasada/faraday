@@ -393,7 +393,7 @@ fn the_question_follows_what_came_in() {
 }
 
 /// Invariant: A guess of one key walks native SegWit, asks about a passphrase, then Taproot, nested SegWit and legacy, each way listed once as having no money, and ends with none left after the last; every way is of the key it began from.
-/// Regression: The walk skips the passphrase question, lists a way twice when its answer comes again after a cancelled hold, or ends before legacy.
+/// Regression: The walk skips the passphrase question, lists a way twice when its answer comes again after a cancelled hold, or ends before legacy (main fa6f2f592).
 /// Owner: app
 #[test]
 fn no_money_walks_the_single_ways_and_lists_each_once() {
@@ -426,7 +426,7 @@ fn no_money_walks_the_single_ways_and_lists_each_once() {
 }
 
 /// Invariant: A guess of several keys tries the kind the seeds were shaped as first and then the others in the order native, Taproot, nested, legacy, each kind once, without a passphrase question.
-/// Regression: A guess shaped as nested multisig tries native twice or never tries legacy, or asks a passphrase question of several keys (main 5ccb6626b).
+/// Regression: A guess shaped as nested multisig tries native twice or never tries legacy, or asks a passphrase question of several keys (main 5ccb6626b, 1da1e56aa).
 /// Owner: app
 #[test]
 fn a_guess_of_several_keys_tries_its_own_shape_first_then_each_kind_once() {

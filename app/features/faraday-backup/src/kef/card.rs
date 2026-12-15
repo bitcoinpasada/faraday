@@ -106,7 +106,7 @@ impl BackUp {
             ))));
             let mut row = Vec::new();
             // With no camera listed the copy is not waited for, and no scan is offered.
-            if !kef.scanned(i) && !view.facts.cameras.is_empty() {
+            if self.kef_scans_first(i, view) {
                 row.push(button(s.kef_scan_my_copy, Style::Tonal, Press::KefScan));
             }
             // The quick paper backup keeps the code on Paper: Make a backup plan changes it.
@@ -121,7 +121,7 @@ impl BackUp {
                 blocks.push(Block::Buttons(row));
             }
         }
-        blocks.extend(self.kef_check_blocks(view, s));
+        blocks.extend(self.kef_check_blocks(i, view, s));
         if let Some(said) = kef.said {
             blocks.push(caution(said_words(said, s)));
         }
@@ -138,11 +138,14 @@ impl BackUp {
     /// Check my code: the passphrase asked once more, and what came of opening the code with it.
     fn kef_check_blocks<'s>(
         &'s self,
+        i: usize,
         view: &View<'_>,
         s: &'static Strings,
     ) -> Vec<Block<'s, Pressed>> {
         let kef = self.kef();
         match kef.check() {
+            // On Paper with a camera, Scan my copy stands in its place.
+            Check::Idle if self.kef_scans_first(i, view) => Vec::new(),
             Check::Idle => vec![Block::Buttons(vec![button(
                 s.kef_check_my_code,
                 Style::Tonal,

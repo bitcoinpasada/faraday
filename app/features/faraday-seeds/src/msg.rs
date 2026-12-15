@@ -82,6 +82,9 @@ pub enum Msg {
     /// A passphrase opened Krux code carries to the next seed's fields.
     #[withheld]
     Carry(SecretText),
+    /// A scan read something that is no seed and no Krux code: a passphrase carried is
+    /// forgotten, so it fills no later, unrelated seed's fields (`main` e867840c5).
+    Forget,
     /// A private key read by Home's Scan or a read card: the Sweep sheet opens on it.
     #[withheld]
     SweepKey(SecretText),

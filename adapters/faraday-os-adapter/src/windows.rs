@@ -211,14 +211,72 @@ pub(crate) fn restart_into_firmware() -> Result<(), Reason> {
     elevated(&system32("shutdown.exe")?, "/r /fw /t 0")
 }
 
-/// Restarts into Windows' advanced startup, whose Use a device starts the stick
-/// (`shutdown /r /o /t 0`); no elevation.
-pub(crate) fn restart_from_stick() -> Result<(), Reason> {
-    let mut command = Command::new(system32("shutdown.exe")?);
-    command
-        .args(["/r", "/o", "/t", "0"])
-        .creation_flags(CREATE_NO_WINDOW);
-    crate::tool::status(command).map_err(|detail| Reason::Restart(Text::of(&detail)))
+/// What differs between this computer and a test's: nothing on Windows yet.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Host;
+
+impl Host {
+    /// The installed Starter: not read on Windows yet.
+    pub(crate) fn installed(&self) -> Option<faraday_port::system::Installed> {
+        None
+    }
+
+    /// Install is not carried on Windows yet.
+    pub(crate) fn install(&self) -> Result<Text, Reason> {
+        Err(Reason::NotCarried)
+    }
+
+    /// Uninstall is not carried on Windows yet.
+    pub(crate) fn uninstall(&self) -> Result<faraday_port::system::Uninstalled, Reason> {
+        Err(Reason::NotCarried)
+    }
+
+    /// Removing the boot entry is not carried on Windows yet.
+    pub(crate) fn remove_boot_entry(&self) -> Result<(), Reason> {
+        Err(Reason::NotCarried)
+    }
+
+    /// Windows has no boot entry of Faraday's.
+    pub(crate) fn boot_entry(&self) -> bool {
+        false
+    }
+
+    /// Restarts into Windows' advanced startup, whose Use a device starts the stick
+    /// (`shutdown /r /o /t 0`); no elevation.
+    pub(crate) fn restart_from_stick(&self, _device: &Text) -> Result<(), Reason> {
+        let mut command = Command::new(system32("shutdown.exe")?);
+        command
+            .args(["/r", "/o", "/t", "0"])
+            .creation_flags(CREATE_NO_WINDOW);
+        crate::tool::status(command).map_err(|detail| Reason::Restart(Text::of(&detail)))
+    }
+}
+
+/// No disk is followed on Windows yet: no stick can be written.
+pub(crate) fn follow_disks(
+    tell: &mut dyn FnMut(faraday_port::event::SystemFact) -> bool,
+    _forget: &std::sync::mpsc::Receiver<Text>,
+) {
+    tell(faraday_port::event::SystemFact::NoWriter);
+}
+
+/// Writing a stick is not carried on Windows yet.
+pub(crate) fn write(
+    _order: &faraday_port::system::WriteOrder,
+    _job: &crate::writer::Job,
+    _send: &mut dyn FnMut(faraday_port::system::WriteStage, u64, u64),
+) -> Result<(), Reason> {
+    Err(Reason::NotCarried)
+}
+
+/// A boot partition is not read on Windows yet.
+pub(crate) fn read_boot_partition(_disk: &Text, _serial: &Text, _size: u64) -> Option<Vec<u8>> {
+    None
+}
+
+/// Nothing is of concern on Windows yet.
+pub(crate) fn concerns() -> Vec<faraday_port::system::Concern> {
+    Vec::new()
 }
 
 /// A program of System32, from `SystemRoot`, never from the search path.

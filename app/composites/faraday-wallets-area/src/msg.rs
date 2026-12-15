@@ -133,6 +133,19 @@ impl Msg {
         }
     }
 
+    /// Whether this is a scan of Back up's that waits under the Pull sheet while a stick is in
+    /// (`faraday_backup::waits_for_the_stick`).
+    #[must_use]
+    pub fn waits_for_the_stick(&self) -> bool {
+        match self {
+            Msg::Backup(m) => faraday_backup::waits_for_the_stick(m),
+            Msg::Press(Press::Backup(p)) => {
+                faraday_backup::waits_for_the_stick(&faraday_backup::Msg::from(p.clone()))
+            }
+            _ => false,
+        }
+    }
+
     /// A seed was read elsewhere (a Krux code a keys page opened): the seed sheet asks how it
     /// loads.
     #[must_use]
@@ -151,6 +164,13 @@ impl Msg {
     #[must_use]
     pub fn carry(passphrase: SecretText) -> Msg {
         Msg::Seeds(faraday_seeds::Msg::Carry(passphrase))
+    }
+
+    /// A scan read something that is no seed and no Krux code: a passphrase carried is
+    /// forgotten.
+    #[must_use]
+    pub fn forget_carried() -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::Forget)
     }
 
     /// A private key taken from a read card by its Sweep way: the Sweep sheet opens on it, over

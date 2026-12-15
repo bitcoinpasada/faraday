@@ -55,6 +55,10 @@ impl Feature for Seeds {
                 state.read_mut().carried = Some(c);
                 Effects::none()
             }
+            Msg::Forget => {
+                state.read_mut().carried = None;
+                Effects::none()
+            }
             Msg::SweepKey(text) => sweep_from_card(state, &text, cx),
             Msg::SpendSeed(wallet, bytes) => spend_seed(state, wallet, bytes.expose(), cx),
             Msg::Code(on, bytes) => code(state, on, bytes.expose().as_slice(), cx),
