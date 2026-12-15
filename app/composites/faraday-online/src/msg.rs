@@ -72,9 +72,12 @@ impl Msg {
             Press::Lock => Msg::Device(faraday_device::Msg::Power(faraday_power::Msg::Lock {
                 asks_first: true,
             })),
-            Press::More | Press::PowerMenu | Press::ModeMenu | Press::Back | Press::Forward => {
-                Msg::Press(press)
-            }
+            Press::More
+            | Press::PowerMenu
+            | Press::ModeMenu
+            | Press::StartMenu
+            | Press::Back
+            | Press::Forward => Msg::Press(press),
         }
     }
 }
@@ -101,6 +104,8 @@ pub enum Press {
     PowerMenu,
     /// The mode pill: the mode sheet comes up (`docs/MODES.md` §3).
     ModeMenu,
+    /// Home's Start button: its menu comes up under it (06 §4.5).
+    StartMenu,
     /// The ⋮ menu's Lock: the Lock sheet, which asks first.
     Lock,
     /// The top bar's ⋮: the menu comes up (06 §4.5).

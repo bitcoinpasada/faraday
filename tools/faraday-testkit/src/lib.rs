@@ -388,6 +388,20 @@ pub fn files_plan_vault() -> Result<Vec<u8>, KitError> {
     Ok(vault::files_plan_vault()?)
 }
 
+/// A vault under the test vault's passphrase holding test key 1, the Savings wallet and a backup
+/// plan kept for it: a split sheet at each of three places, and the files Coldcard and Nunchuk
+/// read, as QR pictures, on the stick of files.
+pub fn shares_plan_vault() -> Result<Vec<u8>, KitError> {
+    Ok(vault::shares_plan_vault()?)
+}
+
+/// Two vaults under the test vault's passphrase: one holds test key 1 and the Savings wallet with
+/// its first and last keys swapped, the other only a split backup plan kept for the wallet in its
+/// own key order.
+pub fn other_order_vaults() -> Result<[Vec<u8>; 2], KitError> {
+    Ok(vault::other_order_vaults()?)
+}
+
 /// A vault under the test vault's passphrase, empty, that Faraday opens read-only (a newer
 /// format): no Save is offered for it and a lock closes it as it is.
 pub fn read_only_vault() -> Result<Vec<u8>, KitError> {

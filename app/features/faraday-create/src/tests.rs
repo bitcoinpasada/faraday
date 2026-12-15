@@ -1155,6 +1155,10 @@ fn drawn_presses(f: &MakeWallet, tv: &TestView, s: &Session) -> Vec<Press> {
     let c = cx(tv, s);
     faraday_app_test::with_show(|show| {
         let mut out = Vec::new();
+        // A question the flow waits on stands over the card: its answers are drawn.
+        if let Some(q) = faraday_present::ShowFlow::question(f, &c.view, show) {
+            out.extend(q.answers.into_iter().map(|(_, p)| p));
+        }
         // A key taken for a slot is a row of Your choices; its press reopens the slot.
         for line in faraday_present::ShowFlow::rows_under(f, StepFlow::at(f), &c.view, show) {
             out.extend(line.press);

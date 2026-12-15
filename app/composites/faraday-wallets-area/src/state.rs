@@ -164,3 +164,11 @@ impl State {
         self.seeds.sweep().away()
     }
 }
+
+impl State {
+    /// Whether the scan in flight is Spend from a backup's: its codes are routed by their kind.
+    #[must_use]
+    pub fn spend_scans(&self) -> bool {
+        self.asked.spend_scans()
+    }
+}

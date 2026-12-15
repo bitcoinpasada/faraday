@@ -23,6 +23,15 @@ fn stick(medium: faraday_port::values::Medium, show: &Show<'_>) -> Line {
     ))
 }
 
+/// "{fingerprint} is not one of {wallet}'s keys": why the sheet asks for a passphrase.
+#[must_use]
+pub fn not_a_key(fp: faraday_bip::keys::Fingerprint, wallet: &Text) -> Text {
+    Text::fill(
+        faraday_strings::EN.scan_key_is_not_one,
+        &[&fp.to_string().to_uppercase(), wallet],
+    )
+}
+
 impl Worded for ReadProblem {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();

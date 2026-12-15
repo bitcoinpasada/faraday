@@ -186,6 +186,9 @@ pub enum Block<'s, A> {
     Address(AddressModel<'s>, Offered<A>),
     /// Each with its `Style` and `Offered`.
     Buttons(Vec<ButtonModel<'s, A>>),
+    /// Buttons each as wide as its label, wrapping onto a new row where the next does not fit: a
+    /// page's head of several actions.
+    Wrapped(Vec<ButtonModel<'s, A>>),
     /// A press-and-hold control.
     Hold(HoldModel<'s, A>),
     /// A line of work that is not a job, with the share of it done (a stick being wiped). A job's
@@ -282,6 +285,9 @@ pub enum Organism<'s, A> {
     /// The camera's picture, the full width and `VIEWFINDER_RATIO` of it tall, or enlarged to the
     /// room under a full-screen dialog's title.
     Viewfinder(ViewfinderModel<'s, A>),
+    /// A code another device scans off this screen, centred, as wide as [`crate::sheet::dialog_code`]
+    /// found room for.
+    ScanCode(&'s faraday_codec::qr::QrMatrix, f32),
     /// A held device's target, at its place in the room its count assumed (F202).
     Target(TargetModel<'s, A>),
     /// The count of a key's entries, the last one and the bar.
@@ -420,6 +426,7 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
             ui.wrap_as((x, y, w), BODY_S, Role::Error, s.as_str())
         }),
         Block::Buttons(items) => draw_items(items, &[], false, ui, at),
+        Block::Wrapped(items) => faraday_molecules::buttons::draw_wrapped(items, ui, at),
         Block::Progress(m) => status::draw_progress_line(m, ui, at),
         Block::Hold(m) => faraday_atoms::hold::draw(m, ui, at),
         Block::Field(m) => faraday_atoms::field::draw(m, ui, at),
@@ -516,6 +523,11 @@ fn part<A: Pressed>(o: &Organism<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)
             let (x, y, w, h) = crate::viewfinder::boxed(m, ui, at);
             crate::viewfinder::draw(m, ui, (x, y, w, h));
             h
+        }
+        Organism::ScanCode(code, side) => {
+            let (x, y, w) = at;
+            faraday_molecules::qr::code(ui, code, (x + (w - side) / 2.0, y), *side);
+            *side
         }
         Organism::Target(m) => crate::target::draw(m, ui, at),
         Organism::DiceCount(m) => crate::dice_work::draw_count(m, ui, at),

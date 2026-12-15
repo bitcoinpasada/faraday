@@ -92,6 +92,8 @@ pub struct FrameOut<R: Pressed> {
     /// A caret was drawn, shown or in the off half of its blink: nothing kept of this frame
     /// stands for the next while it blinks.
     pub caret: bool,
+    /// When what was drawn changes by itself next, on the runtime's clock (`Ui::turns_at`).
+    pub turns_at: Option<u64>,
     /// A secret was drawn (04 §11).
     pub secret: bool,
     /// Rest or Moving: motion wants another frame.

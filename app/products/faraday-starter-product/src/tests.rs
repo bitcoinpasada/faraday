@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use faraday_fixture_adapters::{Fixtures, Scripted};
 use faraday_organisms::Pressed;
-use faraday_port::event::{Event, Input, Key, SystemFact};
+use faraday_port::event::{Event, Input, Key, SystemFact, TouchPhase};
 use faraday_port::values::Point;
 use faraday_port::{Adapters, Waker};
 use faraday_runtime::{Runtime, Workers};
@@ -16,6 +16,7 @@ use crate::{Press, Starter, StarterOptions};
 mod demo_scope;
 mod frame_bar;
 mod frame_keys;
+mod let_through;
 // Marked again so the layer lint reads it as test-only: it finds the make flow's Continue.
 #[cfg(test)]
 mod make_stick;
@@ -122,6 +123,38 @@ impl Run {
             y: hit.rect.y + hit.rect.h / 2,
         };
         self.fixtures.input(&[Scripted::Touch(at)]);
+        self.settle();
+    }
+
+    /// Holds the control of the top layer that sends a press that `is` down until its hold is
+    /// full, then lets go.
+    fn hold_where(&mut self, is: impl Fn(&Press) -> bool) {
+        let hit = self
+            .runtime
+            .hits()
+            .iter()
+            .filter(|h| is(&h.press))
+            .max_by_key(|h| h.layer)
+            .map(|h| h.rect);
+        let Some(rect) = hit else {
+            panic!("the hold is not on the screen")
+        };
+        let at = Point {
+            x: rect.x + rect.w / 2,
+            y: rect.y + rect.h / 2,
+        };
+        let touch = |phase| Event::Input(Input::Touch { at, phase });
+        for effect in self.runtime.event(touch(TouchPhase::Down)) {
+            self.fixtures.carry(effect);
+        }
+        for _ in 0..30 {
+            self.fixtures.advance(100);
+            self.settle();
+        }
+        for effect in self.runtime.event(touch(TouchPhase::Up)) {
+            self.fixtures.carry(effect);
+        }
+        self.fixtures.advance(0);
         self.settle();
     }
 

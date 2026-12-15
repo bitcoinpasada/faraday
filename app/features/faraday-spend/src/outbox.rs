@@ -580,7 +580,7 @@ impl Spend {
     }
 
     /// The finished spend's results still waiting in the Outbox, the finished transaction first:
-    /// the take-away's Write sends the first, and Decode it reads the transaction's.
+    /// the take-away's Write sends them, and Decode it reads the transaction's.
     pub(crate) fn waiting_results(&self, cx: &Ctx<'_>) -> Vec<(Piece, Text)> {
         let Some(o) = self.open.as_ref() else {
             return Vec::new();
@@ -608,29 +608,47 @@ impl Spend {
         }
     }
 
-    /// The take-away's Write: the first result waiting in the Outbox, the finished transaction
-    /// first, goes to the stick, and Write stands Writing until it has left the Outbox. A press
-    /// while one is being written sends nothing.
+    /// The take-away's Write: every result waiting in the Outbox goes to the stick (`main`'s
+    /// `spend_outbox_names`), the finished transaction first, and Write stands Writing until each
+    /// has left the Outbox. A press while one is writing does nothing.
     pub(crate) fn write(&mut self, cx: &Ctx<'_>) -> FlowFx<Spend> {
         let outbox = cx.view.session.outbox();
+        let waiting = self.waiting_results(cx);
         let Some(o) = self.open.as_mut() else {
             return FlowFx::<Spend>::none();
         };
-        let writes = |p| o.work.write_of(outbox, p);
         if [Piece::Tx, Piece::Signed]
             .into_iter()
-            .any(|p| writes(p) == Some(FileWrite::Writing))
+            .any(|p| o.work.write_of(outbox, p) == Some(FileWrite::Writing))
         {
             return FlowFx::<Spend>::none();
         }
-        match self.waiting_results(cx).into_iter().next() {
-            Some((_, name)) => {
-                if let Some(o) = self.open.as_mut() {
-                    o.work.writing(name.clone());
-                }
-                FlowFx::<Spend>::none().out(Out::Write(name))
+        let names: Vec<Text> = waiting.into_iter().map(|(_, name)| name).collect();
+        for name in &names {
+            o.work.writing(name.clone());
+        }
+        if names.is_empty() {
+            return FlowFx::<Spend>::none();
+        }
+        FlowFx::<Spend>::none().out(Out::Write(names))
+    }
+
+    /// Show as QR of the spend's PSBT (`main`'s `QrSigned` and `QrPart`): its bytes as they go to
+    /// a file, in base64. A version 2 PSBT that cannot take the signatures back is said, and shows
+    /// nothing.
+    pub(crate) fn psbt_code(&mut self, of: faraday_kernel::CodeOf) -> FlowFx<Spend> {
+        let Some(o) = self.open.as_mut() else {
+            return FlowFx::<Spend>::none();
+        };
+        match o.work.spend.out_bytes() {
+            Ok(bytes) => FlowFx::<Spend>::none().out(Out::Code(
+                of,
+                Text::of(&faraday_bip::base64::encode(&bytes)),
+            )),
+            Err(_) => {
+                o.work.error = Some(Problem::V2NotWritten);
+                FlowFx::<Spend>::none()
             }
-            None => FlowFx::<Spend>::none(),
         }
     }
 

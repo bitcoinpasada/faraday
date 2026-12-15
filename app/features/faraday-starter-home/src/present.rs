@@ -131,11 +131,33 @@ fn computer<'s>(state: &State, view: &View<'s>) -> Section<'s, Press> {
             })
             .collect(),
     ));
-    for line in f.hold_lines() {
+    let held = f.hold_lines();
+    for (line, id) in &held {
         blocks.push(Block::Lost(CautionModel {
-            text: Shown::made(line),
+            text: Shown::made(line.clone()),
             size: CautionSize::Body,
         }));
+        if let Some(id) = id {
+            blocks.push(Block::Buttons(vec![press_button(
+                EN.starter_continue_anyway,
+                Style::Text,
+                Press::ContinueAnyway(id.clone()),
+                (state, view),
+            )]));
+        }
+    }
+    if !held.is_empty() {
+        blocks.push(Block::Buttons(vec![press_button(
+            EN.starter_check_again,
+            Style::Tonal,
+            Press::CheckAgain,
+            (state, view),
+        )]));
+        blocks.push(Block::Rows(vec![RowModel::opens(
+            Shown::plain(EN.starter_start_screens),
+            Shown::plain(""),
+            gate(state, view, Press::Guide(Text::of("screens-that-record"))),
+        )]));
     }
     if let Some(line) = f.receiver_line() {
         blocks.push(Block::Caution(CautionModel {

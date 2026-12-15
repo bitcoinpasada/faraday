@@ -158,6 +158,8 @@ pub struct Ui<'f, A: Pressed> {
     pub caret_on: bool,
     /// A caret was drawn this frame, shown or in the off half of its blink.
     pub caret_drawn: bool,
+    /// When what this frame drew changes by itself next, on the runtime's clock ([`Ui::turns_at`]).
+    pub(crate) turns_at: Option<u64>,
     /// The foot of the caret drawn this frame, units down the window.
     pub caret_foot: Option<f32>,
     /// The field typing goes to, as drawn this frame: its box, line and caret, in pixels.
@@ -316,6 +318,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             note_up: false,
             caret_on: true,
             caret_drawn: false,
+            turns_at: None,
             caret_foot: None,
             focus_box: None,
             focus_in: Vec::new(),
@@ -536,6 +539,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             moved: self.keeps.moved,
             slid: self.keeps.slid,
             caret: self.caret_drawn,
+            turns_at: self.turns_at,
             secret: self.secret,
             pace: if self.moving {
                 Pace::Moving
@@ -648,6 +652,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             note_up: self.note_up,
             caret_on: self.caret_on,
             caret_drawn: false,
+            turns_at: None,
             caret_foot: None,
             focus_box: None,
             focus_in: Vec::new(),
@@ -699,6 +704,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             secret,
             moving,
             caret_drawn,
+            turns_at,
             caret_foot,
             focus_box,
             focus_in,
@@ -748,6 +754,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.secret |= secret;
         self.moving |= moving;
         self.caret_drawn |= caret_drawn;
+        self.turns_at = self.turns_at.into_iter().chain(turns_at).min();
         self.caret_foot = caret_foot.or(self.caret_foot);
         if focus_box.is_some() {
             self.focus_in = focus_in;
@@ -1012,6 +1019,13 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// to draw its pressed state (`main`'s `is_pressed`).
     pub fn is_pressed(&self, press: &A) -> bool {
         (self.press_down)(press)
+    }
+
+    /// What is drawn changes by itself at `at_ms` on the frame's clock (the next code of an
+    /// animated one): the runtime draws a frame then, and none before for it. The earliest asked
+    /// for stands.
+    pub fn turns_at(&mut self, at_ms: u64) {
+        self.turns_at = self.turns_at.into_iter().chain([at_ms]).min();
     }
 
     /// The runtime's only: sets the frame's time, milliseconds on its clock, once before the

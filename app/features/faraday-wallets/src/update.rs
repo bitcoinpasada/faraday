@@ -239,7 +239,7 @@ fn name_key(
 fn acted(wallet: WalletId, act: Act, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     use faraday_kernel::Tool;
     match act {
-        Act::Spend => Effects::none().out(Out::Go(Tool::Sign)),
+        Act::Spend => Effects::none().out(Out::SpendFrom(wallet)),
         Act::AddKey => Effects::none().out(Out::AddKey),
         Act::BackUp => Effects::none().out(Out::BackUp(wallet)),
         Act::CheckAddress => Effects::none().out(Out::Go(Tool::CheckAddress)),
