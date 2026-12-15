@@ -96,7 +96,7 @@ fn the_name_taken_sheet_names_another_vault_the_session_knows() {
     knows.elsewhere.push(other.0);
     let said = name_taken_says(knows, other);
     let en = &faraday_strings::EN;
-    let named = faraday_text::Text::fill(en.vault_taken_other, &[&"Other"]);
+    let named = faraday_text::Text::fill(en.vault_taken_other, &["Other"]);
     assert!(said.join(" ").contains(named.as_str()), "{said:?}");
 
     let said = name_taken_says(Knows::of(&[vault_bytes(1)]), Sha256([8; 32]));
