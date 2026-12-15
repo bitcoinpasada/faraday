@@ -1,4 +1,5 @@
-use faraday_kernel::AtLock;
+use faraday_codec::qr::QrMatrix;
+use faraday_kernel::{AtLock, Holds, Wiped};
 
 use crate::{Locked, Which};
 
@@ -42,6 +43,10 @@ pub struct State {
     /// The idle time the idle lock began after: what the lock carries.
     #[lock(public)]
     idle_at_lock: Option<u64>,
+    /// The code of the Secure Boot guide's address, made once when the Power sheet first shows
+    /// the reminder (`main`'s `public_qr`). Public: the address is the website's.
+    #[lock(kept)]
+    guide_code: Wiped<Option<QrMatrix>>,
 }
 
 impl State {
@@ -58,6 +63,7 @@ impl State {
             locked: None,
             carried_ms: 0,
             idle_at_lock: None,
+            guide_code: Wiped::new(None, |_| Holds::NONE, |q| *q = None),
         }
     }
 
@@ -70,6 +76,16 @@ impl State {
         };
         state.locked = Some(locked);
         state
+    }
+
+    /// The code of the Secure Boot guide's address, once made.
+    pub(crate) fn guide_code(&self) -> Option<&QrMatrix> {
+        self.guide_code.as_ref()
+    }
+
+    /// Keeps the code of the Secure Boot guide's address.
+    pub(crate) fn set_guide_code(&mut self, code: Option<QrMatrix>) {
+        *self.guide_code = code;
     }
 
     /// The sheet on show, if one is.

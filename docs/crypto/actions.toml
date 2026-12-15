@@ -6631,6 +6631,7 @@ screens = [
   "faraday-transfer",
   "faraday-session",
   "faraday-gpg",
+  "faraday-power",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [

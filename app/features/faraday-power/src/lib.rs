@@ -13,6 +13,7 @@ mod msg;
 mod page;
 mod present;
 mod rules;
+mod secure_boot;
 mod state;
 mod update;
 

@@ -9,6 +9,7 @@ use faraday_port::values::Anchor;
 use faraday_present::Present;
 use faraday_present::aids::{Aids, Hands};
 use faraday_randomness::Randomness;
+use faraday_secure_boot::SecureBoot;
 use faraday_vanity::Vanity;
 
 use crate::state::built;
@@ -60,14 +61,20 @@ pub fn anchor(page: Page) -> Anchor {
 }
 
 /// The sheets over the page, each with its anchor, the lowest first. The codex32 worksheet is up
-/// from its begin until it is done, left or locked; the Secure Boot keys flow names no anchor and
-/// no way to tell it is up, so none comes up until it does.
+/// from its begin until it is done, left or locked; the Secure Boot keys sheet while its record is
+/// open.
 pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
     let mut sheets = Vec::new();
     if built::CODEX_SHARES && state.codex_shares.open() {
         sheets.push((
             faraday_codex_shares::ANCHORS[0],
             Over::CodexShares(CodexShares::present(&state.codex_shares, view, show)),
+        ));
+    }
+    if state.secure_boot.up() {
+        sheets.push((
+            faraday_secure_boot::ANCHORS[0],
+            Over::SecureBoot(SecureBoot::present(&state.secure_boot, view, show)),
         ));
     }
     sheets

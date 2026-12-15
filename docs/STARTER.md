@@ -1968,7 +1968,8 @@ The address is the only one the Starter contains.
 ### 7.5 The stick reminds
 
 (owner, 2026-10-12, D8; made the step's backstop by F33, 2026-10-14.
-Built, with F33's changes: `faraday-core/tests/all/secure_boot_reminder.rs`.)
+Built, with F33's changes: `faraday-power`'s `secure_boot.rs`, held by
+`app/products/faraday-device-product/src/tests/secure_boot_reminder.rs`.)
 
 **The line.** At power-off, a PC stick that started with Secure Boot
 off, or whose Secure Boot state was not read, leads its power-off sheet

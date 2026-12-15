@@ -920,7 +920,7 @@ fn an_image_whose_section_table_lies_past_its_headers_is_refused() {
 }
 
 /// Invariant: Check on an image whose 65,535 sections each list the whole file comes back at once, refused, without hashing the file once per section.
-/// Regression: Each section is hashed before the overlap is found, so Check stands still for minutes.
+/// Regression: Each section is hashed before the overlap is found, so Check stands still for minutes (main e5b23ba54)
 /// Owner: domain
 /// Check on an image whose 65,535 sections each list the whole file
 /// after its headers comes back at once (it is refused), rather than

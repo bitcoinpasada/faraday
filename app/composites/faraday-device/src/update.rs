@@ -816,6 +816,14 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::Seed(opening) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::seed_read(*opening))),
         K::Carry(note) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::carry(note))),
         K::Write(names) => write(names),
+        // Back up first on the Secure Boot keys sheet: the backup flow of Secure Boot keys
+        // resumes where it stands, and opens its page (`main`'s `flow_resume_selected`).
+        K::BackUpSecureBoot => Route::To(Msg::Wallets(
+            faraday_wallets_area::Msg::back_up_secure_boot(),
+        )),
+        // The sheet's enrolment hold with no clock set: the sheet is shown again once Set the
+        // time is left, and the person holds again (F63's way).
+        K::SetTime => Route::Up(Out::Top(Top::SetTimeAndBack)),
     }
 }
 
