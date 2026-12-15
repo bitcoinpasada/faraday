@@ -443,6 +443,7 @@ impl Root for Demo {
                 view,
                 show,
                 app.device().spend_under_way().as_ref(),
+                app.device().landed(),
             )
             .into_pane();
             screen.body.fill_session(pane);

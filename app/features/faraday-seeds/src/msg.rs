@@ -198,6 +198,9 @@ pub enum Out {
     /// A wallet of several keys waits for the sheet that shows its keys.
     #[withheld]
     Unconfirmed(Box<Confirm>),
+    /// The sheet added the key Home's Scan read, or found it held: it is in the session, and the
+    /// scan lands on its row (F356).
+    Landed(Fingerprint),
     /// The Sweep sheet closed, its key erased.
     Swept,
 }

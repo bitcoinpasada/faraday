@@ -1,4 +1,4 @@
-use faraday_kernel::session::{SpendUnder, WalletView};
+use faraday_kernel::session::{Landed, Landing, SpendUnder, WalletView};
 use faraday_kernel::{Show, Tool, View};
 use faraday_organisms::row_details::{FactsModel, OfferModel, RowDetailsModel};
 use faraday_organisms::session_pane::{Group, Kind, SessionPaneModel, SessionRow};
@@ -16,18 +16,21 @@ impl Present for Session {
     /// session holds is here: the flows in progress, the jobs and the vaults' marks are the
     /// frame's to add.
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
-        present_with(state, view, show, None)
+        present_with(state, view, show, None, None)
     }
 }
 
 /// The session pane as [`Present::present`] builds it, with the spend under way that the frame
 /// holds (the signing area's): the session does not hold it, and a wallet's row gives its
-/// "Signatures {n} of {m}" while it is under way.
+/// "Signatures {n} of {m}" while it is under way. `landed` is what a scan brought in, which the
+/// frame holds too: the row it names, in every list the pane draws, is marked Just scanned
+/// (`docs/SESSION-PANE.md` §1).
 pub fn present_with<'s>(
     state: &'s State,
     view: &View<'s>,
     show: &Show<'s>,
     spend: Option<&SpendUnder>,
+    landed: Option<Landing>,
 ) -> Model<'s> {
     let s = show.strings();
     let pane = SessionPaneModel::empty(
@@ -39,6 +42,14 @@ pub fn present_with<'s>(
     let keys = key_rows(state, show);
     let wallet_rows = wallet_rows(state, view, show, spend);
     let waiting = waiting_rows(state, show, view.facts.medium);
+    let marked = |rows: Vec<SessionRow<'s, Press>>| {
+        let mut rows = rows;
+        for r in &mut rows {
+            mark(r, s, landed, landed_by(state, r));
+        }
+        rows
+    };
+    let (keys, wallet_rows, waiting) = (marked(keys), marked(wallet_rows), marked(waiting));
     for (kind, label, rows) in [
         (Kind::Keys, s.session_group_keys, keys),
         (Kind::Wallets, s.session_group_wallets, wallet_rows),
@@ -57,9 +68,52 @@ pub fn present_with<'s>(
     // The small panel's and the phone's box of what is loaded, from the same state.
     if compact_window(view) {
         let (rows, keys, all) = compact_rows(state, show, view.facts.medium, spend);
+        let mark_each = |rows: Vec<SessionRow<'s, Press>>| {
+            let mut rows = rows;
+            for r in &mut rows {
+                mark(r, s, landed, landed_by(state, r));
+            }
+            rows
+        };
+        let (rows, keys) = (mark_each(rows), mark_each(keys));
         pane = pane.compact(rows, keys, all);
     }
     Model { pane }
+}
+
+/// The row a landing can name, from the row's press (a key's, a wallet's) or, for a PSBT waiting,
+/// its Sign button's.
+fn landed_by(state: &State, r: &SessionRow<'_, Press>) -> Option<Landed> {
+    let of_key = |id: &faraday_kernel::KeyId| {
+        state
+            .store
+            .infos()
+            .find(|(k, _)| k == id)
+            .map(|(_, k)| Landed::Key(k.fingerprint))
+    };
+    match (&r.press, &r.button) {
+        (Press::Key(id), _) => of_key(id),
+        (Press::MakeWallet(fp), _) => Some(Landed::Key(faraday_bip::keys::Fingerprint(*fp))),
+        (Press::Wallet(id), _) => Some(Landed::Wallet(*id)),
+        (_, Some((_, Offered::Yes(Press::Sign(id))))) => Some(Landed::File(*id)),
+        _ => None,
+    }
+}
+
+/// The row of what a scan brought in: marked Just scanned, its trailing text, where `named` is
+/// the row the landing names (`docs/SESSION-PANE.md` §1). Only one row of the landing is.
+fn mark<'s>(
+    r: &mut SessionRow<'s, Press>,
+    s: &'static faraday_strings::Strings,
+    landed: Option<Landing>,
+    named: Option<Landed>,
+) {
+    let Some(landing) = landed.filter(|l| named == Some(l.what)) else {
+        return;
+    };
+    r.scanned = Some(landing.serial);
+    r.trailing = Shown::plain(s.session_mark_just_scanned);
+    r.accent = false;
 }
 
 /// The compact box's rows, keys and All keys row.
@@ -221,6 +275,7 @@ fn row<'s>(icon: Icon, head: Shown<'s>, sub: Shown<'s>, press: Press) -> Session
         button: None,
         wrap: true,
         selected: false,
+        scanned: None,
         open: None,
         home: false,
     }

@@ -456,6 +456,7 @@ impl Root for Device {
                 view,
                 show,
                 app.device().spend_under_way().as_ref(),
+                app.device().landed(),
             )
             .into_pane();
             if let Some(key) = app.open_row() {
