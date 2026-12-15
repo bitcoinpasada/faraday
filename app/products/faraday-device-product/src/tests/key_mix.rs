@@ -5,7 +5,6 @@
 use faraday_create::{NewKind, Press as C};
 use faraday_key_making::{Press as M, Way};
 use faraday_keygen::Press as P;
-use faraday_port::event::Input;
 use faraday_present::FlowPress;
 
 use super::{KeysPress, Run, create_press, open_keys_page};
@@ -106,23 +105,11 @@ fn drawn(run: &mut Run, is: impl Fn(&Press) -> bool) -> bool {
 /// Each frame's lines, joined and padded with spaces, as the wheel takes the page from its top
 /// to its foot in short steps.
 fn scrolled_through(run: &mut Run) -> Vec<String> {
-    run.wheel_until(&|_| false, -40);
     let mut frames = Vec::new();
-    for _ in 0..120 {
+    run.down_the_page(8, |run| {
         frames.push(format!(" {} ", run.texts().join(" ")));
-        // On the wide display the steps' pane stands at the left: the wheel turns over both.
-        for x in [240, 900] {
-            run.input(Input::Wheel {
-                at: run.over_the_page(x, 320),
-                dx: 0,
-                dy: 8,
-            });
-        }
-        for _ in 0..4 {
-            run.fixtures.advance(100);
-            run.settle();
-        }
-    }
+        false
+    });
     frames
 }
 

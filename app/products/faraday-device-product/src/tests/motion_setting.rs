@@ -29,13 +29,14 @@ fn shown(run: &mut Run, what: &dyn Fn(&mut Run)) -> Shown {
 
 /// [`shown`], looking `ms` in.
 fn shown_at(run: &mut Run, what: &dyn Fn(&mut Run), ms: u64) -> Shown {
+    run.paint();
     assert!(!run.runtime.seen().turning, "at rest before the press");
     what(run);
-    let first = run.last.clone();
+    let first = run.last().to_vec();
     let began = run.runtime.seen().turning;
     run.fixtures.advance(ms);
     run.settle();
-    let mid = run.last.clone();
+    let mid = run.last().to_vec();
     let part_way = run.runtime.seen().turning;
     let end = after_a_turn(run);
     assert!(!run.runtime.seen().turning, "at rest after 800 ms");

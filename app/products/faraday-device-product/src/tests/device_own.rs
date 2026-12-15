@@ -42,19 +42,12 @@ impl Run {
         let mut fixtures = faraday_fixture_adapters::Fixtures::device(std::path::Path::new(""));
         fixtures.display_of(1280, 800, 160);
         fixtures.randomness(ANSWER);
-        let runtime = faraday_runtime::Runtime::new(
+        let _runtime = faraday_runtime::Runtime::new(
             crate::Device,
             Arc::new(NoWake),
             faraday_runtime::Workers::Inline,
         );
-        let mut run = Run {
-            runtime,
-            fixtures,
-            last: Vec::new(),
-            size: (1280, 800),
-        };
-        run.settle();
-        run
+        Run::start_with(fixtures, 1280, 800)
     }
 }
 

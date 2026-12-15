@@ -6,6 +6,41 @@
 # fails the run.
 retries = 1
 
+# `just test-quick`: the tests run on every change. The slow walks through screens
+# named here, which hold how a screen looks and moves, are left to the whole check
+# (`just test`). A test of money, keys, addresses, secrets, sticks, a lock or what
+# comes before a signature is never named here; a new test runs in both.
+[profile.quick]
+default-filter = '''not (
+    (package(faraday-device-product) & (test(/^tests::(banded_paint|create_dice_working|dice_working|fade_steps|files_pane|frame_rows|guide_beside)::/)
+      | test(/^tests::(guide_step|home_landing|home_session|key_flow_picks|motion_cost|motion_setting|nested_scroll)::/)
+      | test(/^tests::(pane_shape|step_flow_runner|viewfinder|viewfinder_size)::/)
+      | test(/^tests::menu_page_presses_do_something_/)
+      | test(/::(a_copy_kept_at_one_place_is_dated_at_its_match)$/)
+      | test(/::(a_key_ticked_on_review_is_the_wallets_tick_and_a_second_touch_unticks_it)$/)
+      | test(/::(a_mix_of_coins_and_cards_asks_for_dice_or_the_device)$/)
+      | test(/::(a_slip39_set_typed_share_by_share_gives_the_share_at_a_number)$/)
+      | test(/::(a_wide_worksheet_is_reached_by_dragging)$/)
+      | test(/::(back_and_cancel_on_the_codex32_cards_return_to_the_keys_card|larger_is_kept_across_a_lock)$/)
+      | test(/::(lightnings_source_step_is_a_pick_of_the_loaded_keys|reviews_table_shows_and_hides_by_touch)$/)
+      | test(/::(set_the_time_from_the_sign_sheet_comes_back_to_it_with_the_files_ticked)$/)
+      | test(/::(show_the_descriptor_opens_the_wallets_code)$/)
+      | test(/::(the_codex32_cards_make_the_wallets_key_from_rolls_on_the_pad)$/)
+      | test(/::(the_corner_button_enlarges_the_picture_and_every_way_back_puts_it_in_place)$/)
+      | test(/::(the_dice_sheet_stands_beside_the_worksheet_on_a_wide_window)$/)
+      | test(/::(the_idle_warning_takes_a_key_back_or_forward_and_goes|the_mode_pill_opens_the_mode_sheet)$/)
+      | test(/::(the_phones_home_stacks_the_first_actions_and_gives_way_to_the_box)$/)
+      | test(/::(the_settings_row_shows_only_once_a_choice_differs)$/)
+      | test(/::(the_shares_and_the_chosen_form_go_out_as_pictures_with_the_account_keys)$/)
+      | test(/::(the_small_panels_tiles_swap_the_context_panel|two_open_vaults_give_no_marks)$/)
+      | test(/::(which_copy_was_this_dates_the_copy_named)$/)
+      | test(/::(your_choices_stays_at_keys_with_the_pick_inside_it_and_the_key_taken_is_a_row)$/)))
+  | (package(faraday-demo-product) & (test(/^tests::(home_landing|idle_warning|motion_setting|multisig_samples|samples_picks)::/)
+      | test(/::(a_pages_aid_stands_in_the_strip_only_while_its_page_is_on_show)$/)
+      | test(/::(the_demos_signed_psbt_reads_back_off_its_codes)$/)))
+  | (package(faraday-draw) & test(/::paths_across_band_edges_and_below_the_first_band_are_painted_whole$/))
+)'''
+
 # Tests that assert a wall-clock limit run one at a time: beside other tests
 # on a loaded machine their time is not the code's.
 [test-groups]

@@ -122,12 +122,13 @@ fn a_page_scrolled_to_its_end_at_rest_draws_nothing_as_the_seconds_turn() {
         faraday_device::Press::Home(faraday_home::Press::Place(faraday_home::Place::Tools)),
     )));
     run.rest();
-    let before = run.last.clone();
+    run.paint();
+    let before = run.last().to_vec();
     let at = faraday_port::values::Point { x: 240, y: 320 };
     for _ in 0..40 {
         run.input(faraday_port::event::Input::Wheel { at, dx: 0, dy: 120 });
     }
-    assert_ne!(before, run.last, "the page scrolled");
+    assert_ne!(before, run.last(), "the page scrolled");
     with_randomness(&mut run);
     // The scrollbar's own fade ends within a few seconds of the last turn.
     frames_over(&mut run, 3 * 20);
