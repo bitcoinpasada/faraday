@@ -6,12 +6,14 @@
 //! box. The sticks' files, and everything a person reads or saves, go
 //! through the disk process (`faraday-storage`).
 //!
-//! Nothing here is `unsafe`, nothing here is a dependency, and no file's
-//! contents ever reach a diagnostic.
+//! Nothing here is `unsafe`, a whole write is the storage adapter's one atomic write, and no
+//! file's contents ever reach a diagnostic.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
+
+use faraday_storage::atomic::write_replacing;
 
 /// What `--timings` writes on a dev card.
 pub const TIMINGS: &str = "faraday-timings.txt";
@@ -38,24 +40,11 @@ impl Files {
     /// over the one before it: the dev
     /// boot report, where the image runs no disk process.
     pub fn write_named(&self, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
-        self.write_whole(name, &format!("{name}.tmp"), bytes)
-    }
-
-    fn write_whole(&self, name: &str, temp: &str, bytes: &[u8]) -> Result<PathBuf, String> {
         self.mounted()?;
-        let temp = self.dir.join(temp);
         let path = self.dir.join(name);
-        let mut file =
+        write_replacing(&path, bytes)
             // not shown: the stick shell's console, log and timing report; no screen shows it
-            File::create(&temp).map_err(|e| format!("cannot create {}: {e}", temp.display()))?;
-        file.write_all(bytes)
-            // not shown: the stick shell's console, log and timing report; no screen shows it
-            .map_err(|e| format!("cannot write {}: {e}", temp.display()))?;
-        file.sync_all()
-            // not shown: the stick shell's console, log and timing report; no screen shows it
-            .map_err(|e| format!("cannot flush {}: {e}", temp.display()))?;
-        // not shown: the stick shell's console, log and timing report; no screen shows it
-        fs::rename(&temp, &path).map_err(|e| format!("cannot rename {}: {e}", path.display()))?;
+            .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
         Ok(path)
     }
 
@@ -91,5 +80,48 @@ impl Files {
         } else {
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("faraday-files-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn names(dir: &std::path::Path) -> Vec<String> {
+        let mut v: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        v.sort();
+        v
+    }
+
+    /// Invariant: the dev boot report replaces the one before it whole, and a report that cannot be placed leaves the old one and no staging file.
+    /// Regression: the report staged under a fixed `.tmp` name and left it behind when the rename failed.
+    /// Owner: adapter
+    #[test]
+    fn a_report_replaces_the_last_whole_and_a_failed_one_leaves_no_file() {
+        let dir = temp("report");
+        let files = Files::new(dir.clone(), false);
+        files.write_named(BOOT_REPORT, b"first report").unwrap();
+        files.write_named(BOOT_REPORT, b"second").unwrap();
+        assert_eq!(std::fs::read(dir.join(BOOT_REPORT)).unwrap(), b"second");
+        assert_eq!(names(&dir), vec![BOOT_REPORT.to_string()]);
+        // A folder under the name: the rename fails after the bytes were staged.
+        std::fs::create_dir_all(dir.join("blocked")).unwrap();
+        assert!(files.write_named("blocked", b"x").is_err());
+        assert_eq!(
+            names(&dir),
+            vec!["blocked".to_string(), BOOT_REPORT.to_string()]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
