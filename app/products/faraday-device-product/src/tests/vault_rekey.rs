@@ -24,7 +24,7 @@ fn unlock_page() -> (&'static str, u32) {
     (a.scope, a.n)
 }
 
-fn unlock() -> impl Fn(&Press) -> bool {
+pub(super) fn unlock() -> impl Fn(&Press) -> bool {
     |p| {
         matches!(
             p,
@@ -91,7 +91,7 @@ impl Run {
 
 /// Change passphrase opened, the new passphrase typed twice and saved by `save` (the button or
 /// Enter).
-fn changed(run: &mut Run, by_enter: bool) {
+pub(super) fn changed(run: &mut Run, by_enter: bool) {
     run.touch_where(contents(|c| matches!(c, Contents::ChangePassphrase)));
     assert!(run.rekey_up(), "the dialog is up");
     run.rekey_type(Which::First, "a new passphrase");

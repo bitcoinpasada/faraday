@@ -87,6 +87,7 @@ mod explore_keys;
 mod explore_wheel;
 mod fade_steps;
 mod files_check_setup;
+mod files_delete;
 mod files_foot;
 mod files_in_faraday_rows;
 mod files_pane;

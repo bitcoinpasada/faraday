@@ -317,6 +317,12 @@ impl Files {
         list.gives[at].signed()
     }
 
+    /// How many keys the wallet the file `id` describes has; `None` for any other file.
+    pub(crate) fn keys_of(&self, id: FileId) -> Option<usize> {
+        let (list, at) = lists(self, id)?;
+        list.gives[at].wallet_keys()
+    }
+
     /// What the Inbox's files give together, as of the last `refresh`.
     pub(crate) fn found(&self) -> &Found {
         &self.found
@@ -400,12 +406,27 @@ impl Files {
             if !secret && reads_as_secret(c, name.as_str(), bytes.expose(), kind, false) {
                 continue;
             }
-            let id = files.add(FileBox::Outbox, name, bytes, kind);
+            let id = files.add_outbox(c, name, bytes, kind);
             if secret && let Some(at) = files.outbox.place(id) {
                 files.outbox.views[at].secret = true;
             }
         }
         files
+    }
+
+    /// Costs a `read_wallet` for a wallet's file. A file added to the Outbox, with the wallet one that
+    /// holds no secret describes, which its menu asks; no other file there is read for what it gives.
+    fn add_outbox(&mut self, c: &Compute, name: Text, bytes: Bytes, kind: FileKind) -> FileId {
+        let gives = if kind == FileKind::Wallet {
+            found::read(c, name.as_str(), bytes.expose(), kind)
+        } else {
+            Gives::default()
+        };
+        let id = self.add(FileBox::Outbox, name, bytes, kind);
+        if let Some(at) = self.outbox.place(id) {
+            self.outbox.gives[at] = gives;
+        }
+        id
     }
 
     pub(crate) fn add(&mut self, to: FileBox, name: Text, bytes: Bytes, kind: FileKind) -> FileId {
@@ -510,7 +531,7 @@ impl Files {
             replaced = Some(self.outbox.views[at].id);
             self.outbox.remove(at);
         }
-        let file = self.add(FileBox::Outbox, name.clone(), bytes, kind);
+        let file = self.add_outbox(c, name.clone(), bytes, kind);
         if secret && let Some(at) = self.outbox.place(file) {
             self.outbox.views[at].secret = true;
         }
@@ -551,7 +572,7 @@ impl Files {
                 changed: false,
             });
         }
-        let file = self.add(FileBox::Outbox, name.clone(), bytes, kind);
+        let file = self.add_outbox(c, name.clone(), bytes, kind);
         let at = self.outbox.place(file);
         if secret && let Some(at) = at {
             self.outbox.views[at].secret = true;
@@ -600,7 +621,7 @@ impl Files {
             self.outbox.remove(at);
             id
         });
-        let file = self.add(FileBox::Outbox, taken, bytes, kind);
+        let file = self.add_outbox(c, taken, bytes, kind);
         if secret && let Some(at) = self.outbox.place(file) {
             self.outbox.views[at].secret = true;
         }
@@ -677,7 +698,7 @@ impl Files {
                 continue;
             }
             let kind = classify(c, name.as_str(), bytes.expose());
-            let file = self.add(FileBox::Outbox, name.clone(), bytes, kind);
+            let file = self.add_outbox(c, name.clone(), bytes, kind);
             let at = self.outbox.place(file);
             if secret && let Some(at) = at {
                 self.outbox.views[at].secret = true;

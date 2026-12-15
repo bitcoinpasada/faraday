@@ -553,11 +553,18 @@ impl State {
     /// `Receipt::wrote`): a vault so written is the one a pull unlocks.
     #[must_use]
     pub fn wrote(&self, name: &str) -> bool {
-        self.receipt.as_ref().is_some_and(|r| {
-            r.files
-                .iter()
-                .any(|f| f.failed.is_none() && faraday_fat::same_name(&f.name, name))
-        })
+        self.wrote_as(name).is_some()
+    }
+
+    /// The label of the stick the last write wrote the file named `name` to, read back matching,
+    /// and the SHA-256 of the bytes it wrote.
+    #[must_use]
+    pub fn wrote_as(&self, name: &str) -> Option<(&Text, &Sha256)> {
+        let r = self.receipt.as_ref()?;
+        r.files
+            .iter()
+            .find(|f| f.failed.is_none() && faraday_fat::same_name(&f.name, name))
+            .map(|f| (&r.label, &f.sha))
     }
 
     /// The file of a stick the visit's popup or menu is for, the popup's first: what a parent
