@@ -205,7 +205,7 @@ impl Strings {
             whole.push(c.to_ascii_lowercase());
         }
         if whole.len() != usize::from(form.length)
-            || faraday_bip::codex32::Codex32::parse(whole.as_str()).is_err()
+            || faraday_intake::codex32::read(whole.as_str()).is_none()
         {
             self.found = Some(Found::Differs(Differs::NotAString));
             return None;
@@ -324,7 +324,7 @@ impl Strings {
 
 /// The share index of codex32 string `s`, as its value.
 fn index_of_string(s: &str) -> Option<usize> {
-    faraday_plan::codex32::index_of(*s.as_bytes().get(8)?)
+    faraday_intake::codex32::index_of(s)
 }
 
 impl AtLock for Strings {

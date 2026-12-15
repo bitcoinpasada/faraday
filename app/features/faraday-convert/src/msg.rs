@@ -72,15 +72,16 @@ pub enum Own {
     },
     /// The session dropped the source held.
     Forgot,
-    /// A key or a press on the aezeed's words. Withheld: it carries typed characters.
+    /// A key or a press on the text field of the ways in, which types the aezeed's words or a
+    /// SLIP-39 share. Withheld: it carries typed characters.
     #[withheld]
-    Words(faraday_text_field::Msg),
+    Field(faraday_text_field::Msg),
+    /// The clipboard's answer to a paste into the ways-in field. Withheld: it is a secret's copy.
+    #[withheld]
+    Pasted(Ticket, Result<SecretText, faraday_port::Failure>),
     /// A key or a press on the aezeed's passphrase. Withheld.
     #[withheld]
     Pass(faraday_pass_field::Msg),
-    /// A key or a press on the SLIP-39 share being typed. Withheld.
-    #[withheld]
-    ShareLine(faraday_text_field::Msg),
     /// Check my copy's scan read this text: a SeedQR's digits. Withheld: it is the secret's copy.
     #[withheld]
     Scanned(SecretText),
@@ -161,19 +162,13 @@ pub enum Press {
     Save,
     /// Start again on the same key.
     Another,
-    /// The aezeed's words' box: typing goes to it.
-    Words(faraday_text_field::Press),
     /// The aezeed's passphrase's box or eye.
     Pass(faraday_pass_field::Press),
-    /// The share's box: typing goes to it.
-    Share(faraday_text_field::Press),
-    /// A key typed in the aezeed's words' box, from the route the runtime sends keys through
-    /// (04 §12.6.7).
-    WordsKey(faraday_port::event::Typed),
     /// A key typed in the aezeed's passphrase's box, by the same route.
     PassKey(faraday_port::event::Typed),
-    /// A key typed in the share's box, by the same route.
-    ShareKey(faraday_port::event::Typed),
+    /// A key typed in the ways-in field (the aezeed's words or the share), from the route the
+    /// runtime sends keys through (04 §12.6.7).
+    FieldKey(faraday_port::event::Typed),
     /// Practice's **Use a sample**, from the host strip: the sample cipher seed's words in the
     /// aezeed's box.
     Sample,
@@ -192,13 +187,13 @@ pub enum Press {
 impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
         match press {
-            Press::Words(p) => Own::Words(faraday_text_field::Msg::Press(p)),
+            Press::Ways(faraday_ways_in::Press::Field(p)) => {
+                Own::Field(faraday_text_field::Msg::Press(p))
+            }
             Press::Pass(p) => Own::Pass(faraday_pass_field::Msg::Press(p)),
-            Press::Share(p) => Own::ShareLine(faraday_text_field::Msg::Press(p)),
             // A typed key can be a secret: it becomes the part's withheld message.
-            Press::WordsKey(t) => Own::Words(faraday_text_field::Msg::Key(t.key)),
+            Press::FieldKey(t) => Own::Field(faraday_text_field::Msg::Key(t.key)),
             Press::PassKey(t) => Own::Pass(faraday_pass_field::Msg::Key(t.key, t.by.into())),
-            Press::ShareKey(t) => Own::ShareLine(faraday_text_field::Msg::Key(t.key)),
             press => Own::Press(press),
         }
     }

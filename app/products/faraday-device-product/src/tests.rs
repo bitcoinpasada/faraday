@@ -90,6 +90,7 @@ mod held;
 mod home_actions;
 mod home_scan;
 mod home_session;
+mod home_sign_lead;
 mod idle_warning;
 mod inbox_loader;
 mod invoice_no_paste;
@@ -98,6 +99,7 @@ mod invoice_no_paste;
 mod dice_working;
 #[cfg(test)]
 mod kept_lists;
+mod kept_until_lock;
 #[cfg(test)]
 mod key_flow_picks;
 #[cfg(test)]
@@ -117,6 +119,7 @@ mod multisig_result;
 mod multisig_setup;
 mod nav_badges;
 mod nav_flat;
+mod nav_flows;
 mod nested_scroll;
 // Marked again so the layer lint reads it as test-only: it finds New key's Continue.
 #[cfg(test)]
@@ -174,6 +177,9 @@ mod vaults_marks;
 mod vaults_page;
 mod wallet_card;
 mod wallet_sheet;
+// Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
+#[cfg(test)]
+mod ways_in_field;
 
 struct NoWake;
 
@@ -1067,11 +1073,11 @@ fn on_the_gpg_keys_page(run: &mut Run) {
     run.touch_where(contents(|c| matches!(c, Contents::Item(_))));
 }
 
-/// Invariant: A GPG key's kept revocation, exported on its page in a vault, is offered on the Secret out sheet; Escape over the sheet is its Cancel and the key's page stays; leaving the key's page for another page by the navigation while the sheet is up (the mouse's Forward: the sheet covers the bar, the sidebar and Home) closes the sheet, nothing of the certificate is kept as an image, and the sheet does not come back with the page.
-/// Regression: The product closed the Secret out sheet only when a device page was left, so the revocation certificate offered on a vault page stayed on its sheet over the next page until a lock; or the runtime or the product dropped the vault owner's offer and the certificate never reached the sheet.
+/// Invariant: A GPG key's kept revocation, exported on its page in a vault, is offered on the Secret out sheet; Escape over the sheet is its Cancel and the key's page stays; leaving the key's page for another page by the navigation while the sheet is up (the mouse's Forward: the sheet covers the bar, the sidebar and Home) takes the sheet off the screen, nothing of the certificate is kept as an image, and the sheet is up again when the page is shown again (A13: kept until a lock).
+/// Regression: The product closed the Secret out sheet only when a device page was left, so the revocation certificate offered on a vault page stayed on its sheet over the next page until a lock; or the runtime or the product dropped the vault owner's offer and the certificate never reached the sheet; or leaving the page wiped the certificate on the sheet, so the person exported it again.
 /// Owner: app
 #[test]
-fn a_gpg_revocation_goes_to_the_secret_sheet_and_leaves_with_its_page() {
+fn a_gpg_revocation_goes_to_the_secret_sheet_and_is_kept_with_its_page() {
     let file = faraday_testkit::gpg_vault().unwrap_or_default();
     // A phone-size window: its bar's menu reaches Settings, which the small panel's does not.
     let mut run = with_a_vault(file, (540, 1200, 210));
@@ -1104,10 +1110,10 @@ fn a_gpg_revocation_goes_to_the_secret_sheet_and_leaves_with_its_page() {
     assert_eq!(run.page(), settings_page());
     assert!(!secret_sheet_up(&run), "the sheet left with its page");
     assert!(run.runtime.seen().kept.iter().all(|k| !k.secret));
-    // Back on the vault page: no sheet comes back with it.
+    // Back on the vault pages: the sheet is up again with them.
     run.input(Input::Back);
     run.rest();
-    assert!(!secret_sheet_up(&run));
+    assert!(secret_sheet_up(&run), "the sheet is up again with its page");
 }
 
 /// Invariant: An open vault's contents page scrolls by the wheel, so the last of a long list is brought into view.

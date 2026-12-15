@@ -175,7 +175,8 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
                 state.key.more = None;
                 // Change passphrase or Memory put away: Cancel, what was typed dropped.
                 state.rekey.close();
-                state.loads.drop_prompt();
+                // A passphrase typed for a load stays, its eye closed (A13).
+                faraday_kernel::AtLock::hide(&mut state.loads);
                 state.export.hide();
                 // Notes is the page up: its first lines wait for the device check again.
                 if state.is_up() && state.place.category == 3 && state.place.item.is_none() {
@@ -241,10 +242,10 @@ fn refused(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
 /// screen, until a lock (A13).
 fn leave(state: &mut State) {
     state.hide_secrets();
-    // What was asked on the record left goes with it, as at any change of record: the Load
-    // sheet, a passphrase typed for a load (typing goes to it while it stands, so it may not
-    // outlive its page) and a load under way.
-    state.loads.drop_all();
+    // What was asked on the record left goes with it: the Load sheet, the sheet of seeds with no
+    // passphrase and a load under way. A passphrase typed for a key's load is kept, off the
+    // screen, until a lock (A13): keys go to it only on that key's own page (`prompt_shown`).
+    state.loads.leave();
     state.forms.trim = None;
     // The record waiting at its dialog (wiped) and the wait for an unlock or a creation go: the
     // person presses the row again. The Hide that follows closes the sheets.
@@ -284,7 +285,7 @@ fn opened(state: &mut State, id: VaultId, name: Text) {
 /// The `at`th vault's page is up, at its first kind, with nothing chosen.
 fn shown(state: &mut State, at: usize) {
     state.hide_secrets();
-    state.loads.drop_prompt();
+    state.loads.put_aside();
     state.drop_form(None);
     state.forms.trim = None;
     state.secrets.notes.hide();
@@ -308,7 +309,12 @@ fn closed(state: &mut State, id: VaultId) {
         state.rekey.close();
     }
     state.hide_secrets();
-    state.loads.drop_prompt();
+    // A passphrase typed for a key of the vault closed goes with it; one for another vault's key
+    // is kept (A13).
+    if state.loads.prompt.as_ref().is_some_and(|p| p.vault == id) {
+        state.loads.prompt = None;
+    }
+    state.loads.put_aside();
     if state.forms.form.as_ref().is_some_and(|f| f.vault == id) {
         state.drop_form(None);
     }
@@ -398,7 +404,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             if k < kinds::KINDS.len() {
                 state.drop_form(Some(cx));
                 state.hide_secrets();
-                state.loads.drop_prompt();
+                state.loads.put_aside();
                 state.place.category = k;
                 state.place.item = None;
                 state.place.typing = false;
@@ -415,7 +421,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::ItemBack => {
             state.drop_form(Some(cx));
             state.hide_secrets();
-            state.loads.drop_prompt();
+            state.loads.put_aside();
             state.place.item = None;
         }
         Press::Eye(which) => return eye(state, which),
@@ -446,7 +452,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.place.forget_query();
             state.place.item = None;
             state.hide_secrets();
-            state.loads.drop_prompt();
+            state.loads.put_aside();
         }
         Press::Back => leave(state),
         Press::CopyTo => copy::open(state, false, cx),
@@ -549,7 +555,7 @@ fn choose(state: &mut State, i: usize, cx: &Ctx<'_>) -> Option<(VaultId, usize)>
     }
     // Another record's page: nothing of the last is kept on show.
     state.hide_secrets();
-    state.loads.drop_prompt();
+    state.loads.put_aside();
     state.drop_form(Some(cx));
     state.place.item = Some(i);
     state.place.typing = false;

@@ -280,7 +280,7 @@ pub(crate) fn open(state: &mut State, cx: &Ctx<'_>) {
         || state.forms.form.is_some()
         || state.sheet_is_up()
         || state.place.covered
-        || state.loads.prompt.is_some()
+        || state.prompt_shown()
     {
         return;
     }

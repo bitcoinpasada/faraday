@@ -72,9 +72,7 @@ impl Worker {
     }
 
     pub fn wake_with(&mut self, waker: Arc<dyn Waker>) {
-        if let Ok(mut slot) = self.waker.lock() {
-            *slot = Some(waker);
-        }
+        *crate::sync::lock(&self.waker) = Some(waker);
     }
 
     pub fn send(&self, id: AskId, ask: StorageAsk) {
@@ -97,9 +95,7 @@ fn run(
 ) {
     let say = |event: Event| -> bool {
         let sent = out.send(event).is_ok();
-        if let Ok(slot) = waker.lock()
-            && let Some(w) = slot.as_ref()
-        {
+        if let Some(w) = crate::sync::lock(waker).as_ref() {
             w.wake();
         }
         sent

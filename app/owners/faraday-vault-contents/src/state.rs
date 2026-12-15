@@ -294,8 +294,8 @@ pub(crate) struct Loads {
 
 impl Loads {
     /// The passphrase typed on a key's page is dropped, with what was typed in it (`main`'s
-    /// `drop_prompt`): leaving the record it was asked on gives it up. The sheet of seeds' own
-    /// prompt stays.
+    /// `drop_prompt`): the records it names by place may have moved (a save, a copy). The sheet
+    /// of seeds' own prompt stays.
     pub(crate) fn drop_prompt(&mut self) {
         if self.prompt.as_ref().is_some_and(|p| !p.for_wallet) {
             self.prompt = None;
@@ -323,7 +323,23 @@ impl Loads {
         }
     }
 
-    /// The page is left: nothing of a load is kept, a job's answer will find none to answer.
+    /// Another record, kind or vault is shown: a passphrase typed for a key's load stays, with
+    /// what was typed in it, its eye closed; keys go to it only on that key's page again (A13).
+    pub(crate) fn put_aside(&mut self) {
+        AtLock::hide(self);
+    }
+
+    /// The page is left: the sheets and a load under way go (a job's answer will find none to
+    /// answer); a passphrase typed for a key's load is kept, its eye closed, until a lock (A13).
+    /// The sheet of seeds' own passphrase goes with its sheet.
+    pub(crate) fn leave(&mut self) {
+        let prompt = self.prompt.take().filter(|p| !p.for_wallet);
+        self.drop_all();
+        self.prompt = prompt;
+        AtLock::hide(self);
+    }
+
+    /// Nothing of a load is kept, a job's answer will find none to answer.
     pub(crate) fn drop_all(&mut self) {
         let n = self.n;
         *self = Loads::default();
@@ -537,7 +553,7 @@ impl State {
             && !self.place.aside
             && !self.place.covered
             && !self.sheet_is_up()
-            && self.loads.prompt.is_none()
+            && !self.prompt_shown()
             && self.export.prompt.is_none()
     }
 }

@@ -8,7 +8,7 @@ use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 
 use crate::Convert;
-use crate::state::{Differs, Entry, pass_box, share_box, words_box};
+use crate::state::{Differs, Entry, pass_box};
 use crate::update::Step;
 use crate::value::Value;
 
@@ -18,8 +18,9 @@ impl Convert {
         if self.entry != Some(entry) {
             self.close_entry();
             self.entry = Some(entry);
+            self.open_field();
         }
-        self.other_forms = false;
+        self.ways.put_away_other_forms();
     }
 
     /// Every step change goes through here: leaving From closes the entry cards and forgets what
@@ -37,25 +38,82 @@ impl Convert {
         self.forget_typed();
     }
 
-    /// What both cards hold is forgotten; the card open stays.
+    /// What both cards hold is forgotten; the card open stays, its field empty.
     pub(crate) fn forget_typed(&mut self) {
-        self.words = words_box();
+        self.ways = faraday_ways_in::State::new(false);
+        self.open_field();
         self.typed_words = false;
         self.pass = pass_box();
         self.pass_focus = false;
-        self.share = share_box();
     }
 
-    /// A key or a press on the aezeed's words: Enter reads them. Escape is the runtime's: it
-    /// leaves the field and keeps what is typed.
-    pub(crate) fn words_msg(
+    /// The ways-in part's text field types what the card open takes: the aezeed's words, or a
+    /// SLIP-39 share (the form of the table of forms Convert takes beyond a loaded key).
+    fn open_field(&mut self) {
+        match self.entry {
+            Some(Entry::Aezeed) => self.ways.open_aezeed(),
+            Some(Entry::Set) => self.ways.choose_form(faraday_forms::Form::Slip39),
+            None => {}
+        }
+    }
+
+    /// A key or a press on the ways-in part's field: the aezeed's words or the share, by the card
+    /// open.
+    pub(crate) fn field_msg(
         &mut self,
         m: faraday_text_field::Msg,
         cx: &Ctx<'_>,
     ) -> FlowFx<Convert> {
-        if self.entry != Some(Entry::Aezeed) {
+        // Ctrl+V asks the clipboard where the host has one and the mode takes a paste.
+        if matches!(m, faraday_text_field::Msg::Key(Key::Paste)) {
+            return self.paste(cx);
+        }
+        match self.entry {
+            Some(Entry::Aezeed) => self.words_msg(m, cx),
+            Some(Entry::Set) => self.share_msg(m, cx),
+            None => FlowFx::<Convert>::none(),
+        }
+    }
+
+    /// Ctrl+V in the field: the clipboard is asked for.
+    fn paste(&mut self, cx: &Ctx<'_>) -> FlowFx<Convert> {
+        if self.entry.is_none() || !faraday_ways_in::may_paste(&cx.view) {
             return FlowFx::<Convert>::none();
         }
+        let ticket = self.pasting.begin();
+        FlowFx::<Convert>::none().ask(faraday_port::ask::Clipboard, ticket, |ticket, answer| {
+            faraday_kernel::FlowMsg::Own(crate::Own::Pasted(ticket, answer))
+        })
+    }
+
+    /// The clipboard's answer: its text goes in the field as typed, where the card's field takes
+    /// it, and the aid of a sample is gone for the visit.
+    pub(crate) fn pasted(
+        &mut self,
+        ticket: faraday_kernel::Ticket,
+        answer: Result<SecretText, faraday_port::Failure>,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<Convert> {
+        if !self.pasting.take(ticket) || self.entry.is_none() {
+            return FlowFx::<Convert>::none();
+        }
+        if let Ok(text) = answer
+            && faraday_ways_in::paste(&mut self.ways, &text, cx)
+        {
+            self.typed_words = true;
+            self.pass_focus = false;
+        }
+        FlowFx::<Convert>::none()
+    }
+
+    /// Sends `m` to the part's field.
+    fn type_in(&mut self, m: faraday_text_field::Msg, cx: &Ctx<'_>) {
+        let _ = faraday_ways_in::update(&mut self.ways, faraday_ways_in::Msg::Field(m), cx);
+    }
+
+    /// A key or a press on the aezeed's words: Enter reads them. Escape is the runtime's: it
+    /// leaves the field and keeps what is typed.
+    fn words_msg(&mut self, m: faraday_text_field::Msg, cx: &Ctx<'_>) -> FlowFx<Convert> {
         if matches!(m, faraday_text_field::Msg::Key(_)) {
             self.typed_words = true;
         }
@@ -63,11 +121,9 @@ impl Convert {
             faraday_text_field::Msg::Key(Key::Enter) => return self.read(),
             faraday_text_field::Msg::Press(_) => {
                 self.pass_focus = false;
-                let _ = faraday_text_field::update(&mut self.words, m, cx);
+                self.type_in(m, cx);
             }
-            m => {
-                let _ = faraday_text_field::update(&mut self.words, m, cx);
-            }
+            m => self.type_in(m, cx),
         }
         FlowFx::<Convert>::none()
     }
@@ -78,7 +134,7 @@ impl Convert {
         self.entry == Some(Entry::Aezeed)
             && view.mode.practice
             && !self.typed_words
-            && self.words.is_empty()
+            && self.ways.field().is_empty()
             && view.mode.samples.is_some_and(|s| {
                 s.texts
                     .iter()
@@ -100,7 +156,7 @@ impl Convert {
         };
         let words = text.parts.first().copied().unwrap_or("");
         let fill = faraday_text_field::Msg::Fill(SecretText::of(words));
-        let _ = faraday_text_field::update(&mut self.words, fill, cx);
+        self.type_in(fill, cx);
         self.pass_focus = false;
     }
 
@@ -153,33 +209,20 @@ impl Convert {
 
     /// A key or a press on the share: Tab completes the word it can only be, Enter gives the
     /// share.
-    pub(crate) fn share_msg(
-        &mut self,
-        m: faraday_text_field::Msg,
-        cx: &Ctx<'_>,
-    ) -> FlowFx<Convert> {
-        if self.entry != Some(Entry::Set) {
-            return FlowFx::<Convert>::none();
-        }
+    fn share_msg(&mut self, m: faraday_text_field::Msg, cx: &Ctx<'_>) -> FlowFx<Convert> {
         match m {
             faraday_text_field::Msg::Key(Key::Enter) => return self.use_share(),
             faraday_text_field::Msg::Key(Key::Tab) => {
-                let typed = self.share.secret();
+                let typed = self.ways.field().secret();
                 if let Some(word) = faraday_word_grid::slip39_completion(typed.as_str()) {
                     let cut = typed.as_str().rfind(' ').map_or(0, |i| i + 1);
                     let mut whole = SecretText::of(&typed.as_str()[..cut]);
                     whole.push_str(&word);
                     whole.push(' ');
-                    let _ = faraday_text_field::update(
-                        &mut self.share,
-                        faraday_text_field::Msg::Fill(whole),
-                        cx,
-                    );
+                    self.type_in(faraday_text_field::Msg::Fill(whole), cx);
                 }
             }
-            m => {
-                let _ = faraday_text_field::update(&mut self.share, m, cx);
-            }
+            m => self.type_in(m, cx),
         }
         FlowFx::<Convert>::none()
     }
@@ -187,20 +230,20 @@ impl Convert {
     /// The words and passphrase typed are given to the session to read; the boxes keep them
     /// until it answers.
     pub(crate) fn read(&mut self) -> FlowFx<Convert> {
-        if self.entry != Some(Entry::Aezeed) || self.words.is_empty() {
+        if self.entry != Some(Entry::Aezeed) || self.ways.field().is_empty() {
             return FlowFx::<Convert>::none();
         }
-        let words = SecretText::of(self.words.secret().as_str());
+        let words = SecretText::of(self.ways.field().secret().as_str());
         let passphrase = self.pass.job_copy();
         self.read_aezeed(words, passphrase)
     }
 
     /// The share typed is given to the session to hold; the box keeps it until it answers.
     pub(crate) fn use_share(&mut self) -> FlowFx<Convert> {
-        if self.entry != Some(Entry::Set) || self.share.is_empty() {
+        if self.entry != Some(Entry::Set) || self.ways.field().is_empty() {
             return FlowFx::<Convert>::none();
         }
-        let share = SecretText::of(self.share.secret().as_str().trim());
+        let share = SecretText::of(self.ways.field().secret().as_str().trim());
         self.hold_share(share)
     }
 
