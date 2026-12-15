@@ -231,6 +231,7 @@ impl Vanity {
                     AddressModel {
                         label: Said::plain(""),
                         address: Said::made(Text::of(f.address.as_str())),
+                        mark: None,
                     },
                     self.offered(view, Press::Code),
                 ));

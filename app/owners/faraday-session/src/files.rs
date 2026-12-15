@@ -15,7 +15,8 @@ use faraday_keys::{Keys, Refusal};
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::Sha256;
 use faraday_secrets::{
-    Exposure, Whole, classify, exposure, may_be_secret, picture_files, public_code, sheet_holds_secret,
+    Exposure, Whole, classify, exposure, may_be_secret, picture_files, public_code,
+    sheet_holds_secret,
 };
 use faraday_text::Text;
 

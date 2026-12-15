@@ -85,13 +85,26 @@ pub(super) fn restore(p: faraday_restore::Press) -> Press {
     )))
 }
 
-/// Restore stands on its Seeds card with a slot for each of the description's three keys: Not
-/// here, drawn only under a description's empty slot, fills them one by one and is drawn no more.
+/// Restore asks its Vault question first, the description kept (F351 point 11); No answers it and
+/// the flow goes on to the description's Seeds.
+pub(super) fn answer_the_vault_question(run: &mut Run) {
+    let question = restore(faraday_restore::Press::Vault(
+        faraday_present::vault_first::VaultPress::No,
+    ));
+    assert!(has(run, &question), "the Vault question comes first");
+    run.touch(&question);
+    run.rest();
+}
+
+/// Restore stands on its Vault question, answered No, and then on its Seeds card with a slot for
+/// each of the description's three keys: Not here, drawn only under a description's empty slot,
+/// fills them one by one and is drawn no more.
 pub(super) fn on_the_descriptions_slots(run: &mut Run) {
     for _ in 0..5 {
         run.rest();
     }
     assert_eq!(run.page(), restore_page(), "Restore is open");
+    answer_the_vault_question(run);
     let not_here = restore(faraday_restore::Press::NotHere);
     for slot in 1..=3 {
         run.scroll_to(&not_here);
@@ -106,7 +119,7 @@ pub(super) fn on_the_descriptions_slots(run: &mut Run) {
     assert!(!has(run, &not_here), "the description has three keys");
 }
 
-/// Invariant: A wallet description in Files is offered Load the wallet on the row of what the files give and in its file's menu, and either press opens Restore on its Seeds card with a slot for each of the description's three keys, which Not here fills one by one.
+/// Invariant: A wallet description in Files is offered Load the wallet on the row of what the files give and in its file's menu, and either press opens Restore on its Vault question, whose answer goes on to its Seeds card with a slot for each of the description's three keys, which Not here fills one by one.
 /// Regression: Load the wallet was drawn as a press that did nothing, or Restore opened on its Kind card with nothing of the file read, so the person had to scan a description that was already in Files.
 /// Owner: app
 #[test]
@@ -141,7 +154,7 @@ fn again(kept: &Carry) -> Carry {
     }
 }
 
-/// Invariant: On a Mainnet device with nothing held, Files' Load the wallet on a whole Testnet description moves the session: the lock ends the process with the mode Testnet kept, and the next process opens Restore on the description's one slot.
+/// Invariant: On a Mainnet device with nothing held, Files' Load the wallet on a whole Testnet description moves the session: the lock ends the process with the mode Testnet kept, and the next process opens Restore on its Vault question and then the description's one slot.
 /// Regression: Restore refused every wallet of another network, or the move dropped the wallet, or the next process took the carried description in but never showed Restore, so the person ended on Home in Testnet with their wallet gone (rule A36).
 /// Owner: app
 #[test]
@@ -165,6 +178,7 @@ fn load_the_wallet_of_another_network_moves_and_reopens_restore() {
         run.rest();
     }
     assert_eq!(run.page(), restore_page(), "Restore is open");
+    answer_the_vault_question(&mut run);
     let not_here = restore(faraday_restore::Press::NotHere);
     run.scroll_to(&not_here);
     assert!(has(&run, &not_here), "the description's slot is open");

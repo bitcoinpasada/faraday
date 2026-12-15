@@ -289,6 +289,7 @@ fn check_result<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Bl
             AddressModel {
                 label: Shown::plain(s.mscheck_first_receive),
                 address: Shown::made(value),
+                mark: None,
             },
             gate(f, view, Press::FirstCode),
         ));

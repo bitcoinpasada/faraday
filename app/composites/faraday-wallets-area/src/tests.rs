@@ -848,6 +848,36 @@ fn a_note_the_chart_makes_goes_to_the_vault_owner() {
     assert_eq!(seen(Wallets::update(&mut state, msg, &cx)).changes.len(), 1);
 }
 
+/// Invariant: A note the chart makes that no open vault could keep, because the plan kept there has the wallet's keys in the other order, is said to the person, as is any plan refusal; it is not dropped quietly.
+/// Regression: A chart press on a plan kept only for the other key order did nothing visible (main c8ec28109).
+/// Owner: app
+#[test]
+fn a_note_a_vault_refuses_for_the_other_key_order_is_said() {
+    use faraday_kernel::Route;
+    use faraday_kernel::shared::{Done, vaults};
+    use faraday_kernel::vaults::PlanRefusal;
+    let view = TestView::device();
+    let held = spending();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    cx.view.mode.network = Network::Testnet;
+    let out = crate::update::wallets_out(faraday_wallets::Out::Notes(
+        WalletId::minted(0),
+        faraday_wallets::NoteChange::Holder([1, 2, 3, 4], Text::of("Alice")),
+    ));
+    let Route::To(msg) = out else {
+        panic!("the note is routed to the area")
+    };
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let mut asked = seen(Wallets::update(&mut state, msg, &cx));
+    let answer = faraday_app_test::done(
+        asked.changes.remove(0),
+        Done::Vaults(vaults::Done::Plan(Err(PlanRefusal::OtherOrder))),
+    );
+    let said = seen(Wallets::update(&mut state, answer, &cx));
+    assert_eq!(said.notes.len(), 1, "the refusal is said");
+}
+
 /// Invariant: A message for Silent payments reaches it: a loaded key pressed moves the flow to its Address card.
 /// Regression: The composite left Silent marked as not built, so a press on its page was dropped and the page stayed on the Key card.
 /// Owner: app

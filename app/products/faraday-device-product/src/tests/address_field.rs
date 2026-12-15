@@ -33,7 +33,7 @@ fn rows(run: &Run) -> Vec<String> {
 }
 
 /// Invariant: A typed address is drawn in groups of four, wrapped between groups onto as many lines as it needs, and a press on a line places the caret by the characters typed, so the next character typed goes in there.
-/// Regression: The field drew the typed text as one clipped line, or counted the drawn spaces as characters, so a long address was cut off and a press put the caret in the wrong place.
+/// Regression: The field drew the typed text as one clipped line, or counted the drawn spaces as characters, so a long address was cut off and a press put the caret in the wrong place (main 4967b2d3e).
 /// Owner: app
 #[test]
 fn a_typed_address_is_grouped_wrapped_and_pressed_by_typed_characters() {

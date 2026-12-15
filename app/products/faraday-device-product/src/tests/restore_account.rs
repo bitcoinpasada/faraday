@@ -9,7 +9,7 @@ use faraday_present::account::Account;
 use faraday_strings::EN;
 
 use super::inbox_loader::{card_is_silent, drawn, export, wallets_listed};
-use super::restore_load_wallet::{on_files_with, restore, restore_page};
+use super::restore_load_wallet::{answer_the_vault_question, on_files_with, restore, restore_page};
 use super::{AppPress, Press, Run, files_press, has, key};
 
 const SMALL: (u16, u16, u16) = (480, 640, 286);
@@ -72,6 +72,7 @@ fn load_the_wallet_on_a_coldcard_export_of_two_accounts_asks_which_loads() {
         assert!(!drawn(&run, EN.wallet_account_head), "the sheet is gone");
         match account {
             Account::SingleSig => {
+                answer_the_vault_question(&mut run);
                 assert!(on_the_single_sig_slot(&mut run), "{:?}", run.texts());
                 assert_eq!(wallets_listed(&mut run), 0, "Restore waits for its seed");
             }
@@ -108,6 +109,7 @@ fn load_the_wallet_on_a_coldcard_export_of_two_accounts_asks_which_loads() {
 fn load_the_wallet_on_a_coldcard_export_of_one_account_asks_nothing() {
     let mut run = load_the_wallet(&export(false));
     assert!(!drawn(&run, EN.wallet_account_head), "{:?}", run.texts());
+    answer_the_vault_question(&mut run);
     assert!(on_the_single_sig_slot(&mut run), "{:?}", run.texts());
 
     let damaged = export(true).replace("m/352'/0'/0'", "m/352'/1'/0'");

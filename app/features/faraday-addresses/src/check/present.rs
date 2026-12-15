@@ -69,6 +69,7 @@ fn answer_blocks(c: Card, s: &Strings) -> Vec<Block<'static, Of>> {
                     AddressModel {
                         label: Shown::plain(f.label),
                         address: Shown::made(line),
+                        mark: None,
                     },
                     Offered::No,
                 ));

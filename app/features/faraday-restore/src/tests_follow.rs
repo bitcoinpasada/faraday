@@ -89,7 +89,7 @@ fn a_whole_description_of_another_network_asks_to_follow_and_a_move_carries_it()
     }
 }
 
-/// Invariant: The build after a move shows Restore's page with the carried description read on the session's network: its slots open on Seeds under the name it carried; an entry that does not read whole starts a new flow and shows nothing.
+/// Invariant: The build after a move shows Restore's page with the carried description read on the session's network: the Vault question asked first, then its slots open on Seeds under the name it carried; an entry that does not read whole starts a new flow and shows nothing.
 /// Regression: The carried description was taken in but the page never shown, so the person ended on Home in the new mode with their wallet gone; or a torn entry brought back half a wallet.
 /// Owner: app
 #[test]
@@ -110,6 +110,14 @@ fn a_carried_description_reopens_restore_on_its_slots() {
     let fx = seen(fx);
     assert!(matches!(fx.outs.as_slice(), [Out::Open]));
     assert!(fx.notes.is_empty());
+    // The Vault question comes first, the description kept; its answer opens the slots.
+    assert_eq!(flow.inner().at, Step::Vault);
+    let mut flow = flow;
+    let _ = say(
+        &mut flow,
+        &tv,
+        Own::Vault(faraday_present::vault_first::VaultPress::No),
+    );
     assert_eq!(flow.inner().at, Step::Seeds);
     let d = flow.inner().described.as_ref().expect("the description");
     assert_eq!(d.name.as_ref().map(Text::as_str), Some("Spending"));
