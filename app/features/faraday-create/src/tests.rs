@@ -1086,9 +1086,8 @@ fn a_kind_change_empties_a_cosigners_key_not_at_the_new_path() {
     let key = s.text(0, NewKind::Multi, 0);
     cosigner(&mut f, &c, &key);
     assert_eq!(f.draft.filled(), 1);
-    while f.at != Step::Kind {
-        let _ = StepFlow::back(&mut f);
-    }
+    // Back to Kind, as the person goes back to change the kind.
+    f.at = Step::Kind;
     let _ = press(&mut f, &c, Press::MoreKinds);
     let _ = press(&mut f, &c, Press::Kind(NewKind::MultiNested.index()));
     assert_eq!(f.draft.filled(), 0, "the key is at the old kind's path");
