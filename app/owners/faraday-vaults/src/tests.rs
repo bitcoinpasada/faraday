@@ -9,6 +9,7 @@ use faraday_vault::Record;
 use crate::{Msg, State, Vaults};
 
 mod add_file;
+mod copy_every;
 mod file_asked;
 mod flow_unlock;
 mod put_every;

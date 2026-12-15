@@ -388,14 +388,28 @@ pub struct BackupSave {
     pub plan: Option<PlanSave>,
 }
 
-/// A backup flow's **Make** (`docs/BACKUP-FLOW.md` §4.4): the key made once, written into every
-/// vault given in one action, or into none. Each vault is checked and written in turn; a refusal
-/// in any takes back what was written in those before it.
+/// A backup flow's **Make** (`docs/BACKUP-FLOW.md` §4.4) and its **Copy the key** (§15.8): the
+/// key written into every vault given in one action, or into none. Each vault is checked and
+/// written in turn; a refusal in any takes back what was written in those before it.
 pub struct PutEvery {
     /// The open vaults the key goes into, each once.
     pub vaults: Vec<VaultId>,
-    /// The key made: each vault takes a copy of it.
-    pub key: faraday_keys::vault::MadeKey,
+    /// The key: each vault takes a copy of it.
+    pub key: EveryKey,
+}
+
+/// The key a [`PutEvery`] writes.
+pub enum EveryKey {
+    /// A key made here (Make): each vault takes a copy of it.
+    Made(faraday_keys::vault::MadeKey),
+    /// A GPG key's or Secure Boot keys' record already in an open vault (Copy the key): each
+    /// vault takes a copy the vault owner makes, so the secrets never reach the caller.
+    From {
+        /// The open vault that holds the key.
+        vault: VaultId,
+        /// The record's place in that vault.
+        record: usize,
+    },
 }
 
 /// A backup flow's **Unlock {vault}** (`docs/BACKUP-FLOW.md` §4.3): the vault file the flow

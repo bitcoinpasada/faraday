@@ -6,7 +6,7 @@
 //! a print would show them.
 
 use faraday_kernel::feature::UnlockAnswer;
-use faraday_kernel::{AtLock, Underway, plain_at_lock};
+use faraday_kernel::{AtLock, Underway, Waiting, plain_at_lock};
 use faraday_keys::vault::VaultId;
 use faraday_pass_field as pass;
 use faraday_port::bytes::Bytes;
@@ -14,6 +14,7 @@ use faraday_port::storage::StickMake;
 use faraday_text::Text;
 
 use crate::kind::Step;
+use crate::make::{Asked, Entered, Entry, MakeWhy};
 use crate::plan::Target;
 use crate::sticks::{Pick, Problem, VaultRead};
 use crate::write::{Sending, Taken};
@@ -230,9 +231,27 @@ pub struct Live {
     /// The vault being made, while its form shows.
     #[lock(session)]
     pub(crate) creating: Option<usize>,
-    /// The key is being made.
+    /// The GPG key's name, as typed on the Make card.
+    #[lock(typed)]
+    pub(crate) name: Entered,
+    /// The GPG key's email, as typed on the Make card.
+    #[lock(typed)]
+    pub(crate) email: Entered,
+    /// The field of the Make card typing goes to.
     #[lock(session)]
-    pub(crate) making: bool,
+    pub(crate) entry: Option<Entry>,
+    /// The GPG key's term chosen, in years (0 is never); none is the default.
+    #[lock(session)]
+    pub(crate) term: Option<u32>,
+    /// The answer the Make card waits on: the draw, the make job or the vaults' write.
+    #[lock(session)]
+    pub(crate) wait: Waiting,
+    /// The key being made or copied, while the Make card waits on it.
+    #[lock(session)]
+    pub(crate) asked: Option<Asked>,
+    /// Why the last make or copy wrote nothing.
+    #[lock(public)]
+    pub(crate) make_why: Option<MakeWhy>,
     /// Two sticks are in.
     #[lock(session)]
     pub(crate) crowd: bool,

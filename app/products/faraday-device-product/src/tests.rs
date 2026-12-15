@@ -6,6 +6,8 @@ mod address_field;
 mod at_rest;
 mod backup_copy_gone;
 #[cfg(test)]
+mod backup_flow_make;
+#[cfg(test)]
 mod backup_flow_way_in;
 #[cfg(test)]
 mod backup_vaults_unlock;

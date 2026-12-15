@@ -30,6 +30,8 @@ pub enum Refusal {
     Practice,
     /// A vault the plan uses is not open yet: every vault is unlocked first.
     UnlockFirst,
+    /// A GPG key needs a name or an email.
+    NameFirst,
 }
 
 /// The value an answered step shows in Your choices: counts only.
@@ -257,8 +259,14 @@ impl StepFlow for BackupFlow {
             // one looked at again has none.
             Step::Vaults if self.step != Step::Vaults => Onward::Hidden,
             Step::Vaults => Onward::of((!self.vaults_open()).then_some(Refusal::UnlockFirst)),
-            // Not wired to the session yet: drawn refused.
-            Step::Make | Step::Write => Onward::Refused(Refusal::Waiting),
+            // A wallet's keys are made by Make a new wallet: its Make card waits.
+            Step::Make if self.kind.is_wallet() => Onward::Refused(Refusal::Waiting),
+            // The Make card of the step makes the key, or copies it in the round; one looked at
+            // again has none.
+            Step::Make if self.step != Step::Make => Onward::Hidden,
+            Step::Make => Onward::of(self.make_refusal()),
+            // Else Write waits for a stick.
+            Step::Write => Onward::Refused(Refusal::Waiting),
             Step::Done if self.all_written() => Onward::Ready,
             Step::Done => Onward::Hidden,
         }
@@ -322,8 +330,11 @@ impl StepFlow for BackupFlow {
                 self.open_card(self.step);
                 Ok(fx)
             }
-            // The make card is the key making's: until it moves the flow on, Continue waits;
-            // Write waits for a stick.
+            // **Make the key**, or the round's **Copy the key**: the key goes into every vault of
+            // the plan, all or none, and the flow goes on to the lock once it is in.
+            Step::Make if !self.kind.is_wallet() => self.make(cx),
+            // A wallet's keys are made by Make a new wallet: until they move the flow on, Continue
+            // waits; Write waits for a stick.
             Step::Make | Step::Write => Err(Refusal::Waiting),
         }
     }
@@ -461,7 +472,13 @@ impl StepFlow for BackupFlow {
             | Own::SaveBeside
             | Own::Pass(_)
             | Own::Key(_)
-            | Own::Unlocked(..) => Gated::Other,
+            | Own::Unlocked(..)
+            | Own::Entry(..)
+            | Own::EntryKey(_)
+            | Own::Term(_)
+            | Own::Drew(..)
+            | Own::Made(..)
+            | Own::Put(..) => Gated::Other,
             Own::UseFile(..)
             | Own::Open(_)
             | Own::Unlock(_)
@@ -559,9 +576,25 @@ impl StepFlow for BackupFlow {
                 self.unlocked(v, answer, &cx.view);
                 Ok(Dropped::default())
             }
+            Own::Entry(e, at) => {
+                self.entry(e, at, cx);
+                Ok(Dropped::default())
+            }
+            Own::Term(years) => {
+                self.choose_term(years);
+                Ok(Dropped::default())
+            }
+            Own::Put(ticket, put) => {
+                self.put_answer(ticket, put);
+                Ok(Dropped::default())
+            }
             // Each answers with the unlock it asks the vault owner for, where it asks one.
             Own::Unlock(v) => return self.unlock(v, cx),
             Own::Key(key) => return self.pass_key(key, cx),
+            // Each answers with the next ask of the key's making, where there is one.
+            Own::EntryKey(key) => return self.entry_key(key, cx),
+            Own::Drew(ticket, drew) => return self.drew(ticket, drew),
+            Own::Made(ticket, made) => return self.made_key(ticket, *made),
         };
         match dropped.ok().and_then(dropped_out) {
             Some(out) => fx.out(out),

@@ -288,7 +288,7 @@ fn a_made_key_keeps_the_where_presses_that_would_lose_it_refused() {
     assert!(!lost.contains(&Press::RemovePlace(1)));
 }
 
-/// Invariant: The Vaults card draws its Continue refused, as the flow refuses it, until every vault the plan uses is open, and the Make and Write cards until the features that make the key and write move the flow on.
+/// Invariant: The Vaults and Make cards draw their Continue refused, as the flow refuses it, until every vault the plan uses is open, and the Write card until the writing moves the flow on.
 /// Regression: A Continue drawn live on a card whose press only answers a refusal.
 /// Owner: app
 #[test]
@@ -302,7 +302,7 @@ fn the_cards_that_wait_for_another_feature_draw_continue_refused() {
             Some(Offered::Refused(FlowPress::Forward(_), _))
         ));
         let refused = f.forward(&cx);
-        if step == Step::Vaults {
+        if step == Step::Vaults || step == Step::Make {
             assert!(matches!(refused, Err(Refusal::UnlockFirst)));
         } else {
             assert!(matches!(refused, Err(Refusal::Waiting)));

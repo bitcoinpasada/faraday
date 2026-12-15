@@ -3,7 +3,8 @@ use faraday_kernel::medium::Words;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, KeyFn, Offered, RowModel, Shown, Style, Typing,
+    ButtonModel, CautionModel, CautionSize, KeyFn, Offered, PublicField, RowModel, Shown, Style,
+    Typing,
 };
 use faraday_pass_field::Which;
 use faraday_port::values::Medium;
@@ -14,6 +15,7 @@ use faraday_text::{Text, text};
 use crate::edit;
 use crate::kind::Kind;
 use crate::live::Purpose;
+use crate::make::{Entry, MakeWhy};
 use crate::plan::Target;
 use crate::sticks::Problem;
 use crate::{Answer, BackupFlow, Press, Refusal, Said, Step};
@@ -32,6 +34,7 @@ impl Worded for Refusal {
             Refusal::KeyLost => Line::Fixed(s.backup_flow_key_would_be_lost),
             Refusal::Practice => Line::Fixed(s.practice_refused),
             Refusal::UnlockFirst => Line::Fixed(s.backup_flow_unlock_first),
+            Refusal::NameFirst => Line::Fixed(s.gpg_a_key_needs_a_name),
         }
     }
 }
@@ -500,17 +503,92 @@ impl BackupFlow {
         blocks
     }
 
-    /// The key as made or not, with the make button refused until the key making moves the flow.
-    fn make_card<'s>(&self, s: &Strings) -> Vec<Block<'s, P>> {
+    /// The key as made or not (BACKUP-FLOW §4.4): made, the vaults it is in; at the step, a GPG
+    /// key's name, email and term, or, in the round for a vault added after the key was made,
+    /// that the new vault takes the key from one that holds it; why the last make or copy wrote
+    /// nothing under it.
+    fn make_card<'s>(&'s self, s: &Strings) -> Vec<Block<'s, P>> {
+        let making = self.live.asked.is_some() && !self.adding;
         let value = match &self.subject {
             Some(sub) => sub.name.clone(),
+            None if making => Text::of(s.backup_flow_making),
             None => Text::of(s.backup_flow_not_made),
         };
-        vec![Block::Fact {
+        let mut blocks = vec![Block::Fact {
             label: Shown::plain(kind_name(s, self.kind)),
             value: Shown::made(value),
             mono: false,
-        }]
+        }];
+        if self.made {
+            for &v in &self.made_in {
+                blocks.push(Block::Fact {
+                    label: Shown::made(Text::fill(
+                        s.backup_flow_in_vault,
+                        &[vault_name(s, v).as_str()],
+                    )),
+                    value: Shown::made(Text::fill(s.backup_flow_made, &[kind_name(s, self.kind)])),
+                    mono: false,
+                });
+            }
+        }
+        if self.step == Step::Make && self.adding {
+            blocks.push(Block::Heading(Shown::plain(s.backup_flow_copy_across)));
+        } else if self.step == Step::Make && self.kind == Kind::Gpg && !self.made {
+            blocks.push(self.entry_field(Entry::Name, s.backup_flow_name));
+            blocks.push(self.entry_field(Entry::Email, s.vaults_email));
+            blocks.push(Block::Heading(Shown::plain(s.gpg_expires)));
+            let terms = [
+                (s.vault_1_year, 1),
+                (s.vault_2_years, 2),
+                (s.vault_3_years, 3),
+                (s.vault_5_years, 5),
+                (s.vault_never, 0),
+            ];
+            blocks.push(Block::Buttons(
+                terms
+                    .into_iter()
+                    .map(|(label, years)| {
+                        button(
+                            Shown::plain(label),
+                            Style::Tonal,
+                            Offered::Yes(own(Press::Term(years))),
+                            self.term() == years,
+                        )
+                    })
+                    .collect(),
+            ));
+        }
+        let why = self.live.make_why.as_ref().map(|why| match why {
+            MakeWhy::NoRandomness => Text::of(s.no_randomness),
+            MakeWhy::NoCopy => Text::of(s.backup_flow_unlock_first),
+            MakeWhy::Refused(r) => faraday_present::vault_put::put_words(
+                s,
+                r.why,
+                Some(&r.vault).filter(|n| !n.is_empty()),
+            ),
+        });
+        if let Some(line) = why {
+            blocks.push(Block::Lost(CautionModel {
+                text: Shown::made(line),
+                size: CautionSize::Body,
+            }));
+        }
+        blocks
+    }
+
+    /// The Make card's name or email field: a press puts typing in it, and its keys come by its
+    /// own route.
+    fn entry_field<'s>(&'s self, e: Entry, label: &'static str) -> Block<'s, P> {
+        Block::Field(faraday_present::text_field_model(
+            &self.field(e).read(0),
+            Some(Shown::plain(label)),
+            self.live.entry == Some(e),
+            Offered::Yes(own(Press::Entry(e))),
+            move |p| FlowPress::Own(Press::EntryAt(e, p)),
+            KeyFn::new(Typing::Public(PublicField::Name), |t| {
+                FlowPress::Own(Press::EntryKey(t))
+            }),
+        ))
     }
 
     fn lock_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
@@ -736,6 +814,7 @@ impl ShowFlow for BackupFlow {
             Step::Sticks if !view.facts.clean => s.backup_flow_lock_then_sticks,
             Step::Sticks => s.backup_flow_continue_make,
             Step::Make if self.kind.is_wallet() => s.backup_flow_make_the_keys,
+            Step::Make if self.adding => s.backup_flow_copy_key,
             Step::Make => s.backup_flow_make_the_key,
             Step::Lock => s.backup_flow_lock_and_write,
             Step::Done => s.backup_flow_done_button,

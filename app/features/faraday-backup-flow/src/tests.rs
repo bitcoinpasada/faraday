@@ -15,6 +15,7 @@ use crate::seed_names::{seed_stick_file_of, seed_stick_name};
 
 mod boot_part_stick;
 mod has_the_first_copy;
+mod make_put;
 mod marks_back;
 mod name_taken_back;
 mod name_taken_overwrite;

@@ -1,5 +1,7 @@
 use faraday_kernel::feature::UnlockAnswer;
-use faraday_kernel::{Ending, FileId, FlowMsg, Gate, Message, ScanFor, WalletId};
+use faraday_kernel::session::NoRandomness;
+use faraday_kernel::vaults::PutEveryRefused;
+use faraday_kernel::{Ending, FileId, FlowMsg, Gate, Message, ScanFor, Ticket, WalletId};
 use faraday_keys::vault::VaultId;
 use faraday_pass_field as pass;
 use faraday_port::bytes::Bytes;
@@ -8,7 +10,7 @@ use faraday_port::storage::StickId;
 use faraday_present::Pressed;
 use faraday_text::Text;
 
-use crate::{Kind, Step};
+use crate::{Entry, Kind, Step};
 
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
@@ -66,6 +68,25 @@ pub enum Own {
     Key(Typed),
     /// The vault owner's answer to vault `v`'s unlock: the vault opened, or why it stays locked.
     Unlocked(usize, Result<VaultId, UnlockAnswer>),
+    /// A press on the GPG key's name or email on the Make card: typing goes to it, its caret
+    /// where the press placed it (the text field's press), else at its end.
+    Entry(Entry, Option<faraday_text_field::Press>),
+    /// A key typed in the Make card's name or email, from the field's own route.
+    #[withheld]
+    EntryKey(Typed),
+    /// The GPG key's term chosen on the Make card, in years; 0 is never.
+    Term(u32),
+    /// The session's answer to the draw for the key the Make card asked (its ticket): the bytes
+    /// the key is made from, or why there are none. Withheld: the bytes are the key's.
+    #[withheld]
+    Drew(Ticket, Result<Bytes, NoRandomness>),
+    /// The make job's key, for the Make card's ask (its ticket). Withheld and boxed: the key's
+    /// record holds its secret parts.
+    #[withheld]
+    Made(Ticket, Box<faraday_keys::gpg::Made>),
+    /// The vault owner's answer to the key's write into the plan's vaults, all or none (its
+    /// ticket): written into every one, or the vault that refused and why.
+    Put(Ticket, Result<(), PutEveryRefused>),
     /// Back up's **Lock and write**: the wallet's checklist, handed over for the lock
     /// (`docs/BACKUP-FLOW.md` §10.2). Boxed: the shape and the answers are large.
     Wallet(Box<crate::Handed>),
@@ -205,6 +226,8 @@ pub enum Out {
     Reveal(Gate),
     /// Lock, and write on the other side of it: the Lock card's one press.
     LockAndWrite,
+    /// The Make card needs the time checked this power-on: Set the time is shown.
+    SetTime,
     /// Vaults no place keeps any more, by salt: the session closes each open one that holds only
     /// this flow's key.
     Dropped(Vec<[u8; 32]>),
@@ -270,6 +293,14 @@ pub enum Press {
     NoPassphrase(usize),
     /// A key typed in the passphrase field, by the field's own route.
     PassKey(Typed),
+    /// The GPG key's name or email on the Make card.
+    Entry(Entry),
+    /// A press on the Make card's name or email placing its caret, by the text field's press.
+    EntryAt(Entry, faraday_text_field::Press),
+    /// A key typed in the Make card's name or email, by the field's own route.
+    EntryKey(Typed),
+    /// A term on the Make card, in years; 0 is **Never**.
+    Term(u32),
 }
 
 impl core::convert::From<Press> for Own {
@@ -296,6 +327,10 @@ impl core::convert::From<Press> for Own {
             Press::Unlock(v) => Own::Unlock(v),
             Press::NoPassphrase(v) => Own::NoPassphrase(v),
             Press::PassKey(t) => Own::Key(t),
+            Press::Entry(e) => Own::Entry(e, None),
+            Press::EntryAt(e, p) => Own::Entry(e, Some(p)),
+            Press::EntryKey(t) => Own::EntryKey(t),
+            Press::Term(y) => Own::Term(y),
         }
     }
 }
