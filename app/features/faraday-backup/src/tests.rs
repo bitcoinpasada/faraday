@@ -426,6 +426,27 @@ fn a_plan_that_keeps_a_seed_nowhere_makes_no_checklist() {
     assert_eq!(flow.at(), Step::Plan);
 }
 
+/// Invariant: A wallet of several keys whose description is kept nowhere is not made into a checklist, and the plan names why.
+/// Regression: A 2-of-3 wallet with no copy of its description and no share of it was offered Make the checklist, and the plan gave no reason (main 6007cfeb7).
+/// Owner: app
+#[test]
+fn a_plan_that_keeps_the_description_nowhere_makes_no_checklist() {
+    let view = TestView::device();
+    let held = held("Savings", true, 0);
+    let cx = on(&view, &held);
+    let mut flow = begun(&cx);
+    assert!(flow.refuses(&Own::Checklist, &cx.view).is_none());
+    let mut answers = flow.answers().clone();
+    answers.wallet = [false; 4];
+    flow.set_answers(answers, &cx);
+    assert!(matches!(
+        flow.refuses(&Own::Checklist, &cx.view),
+        Some(Refusal::KeptNowhere(_))
+    ));
+    assert!(matches!(flow.forward(&cx), Err(Refusal::KeptNowhere(_))));
+    assert_eq!(flow.at(), Step::Plan);
+}
+
 /// Invariant: A backup of a wallet that is not loaded is refused, and a wallet that goes ends the backup in progress.
 /// Regression: Back up of a wallet taken off the session read its keys out of range.
 /// Owner: app
@@ -540,7 +561,9 @@ fn a_key_that_goes_closes_the_open_item_and_a_stale_press_marks_nothing() {
         let cx = on(&view, &held);
         let mut flow = begun(&cx);
         let mut answers = flow.answers().clone();
-        answers.wallet = [false; 4];
+        // The description goes to watch-only software alone: a wallet of several keys with it
+        // kept nowhere has no checklist.
+        answers.wallet = [false, false, true, false];
         flow.set_answers(answers, &cx);
         assert!(flow.forward(&cx).is_ok());
         let _ = flow.own(Own::Next(Item::Templates), &cx);
@@ -765,7 +788,9 @@ fn a_press_to_go_on_from_an_item_that_now_waits_is_refused() {
         let cx = on(&view, &held);
         let mut flow = begun(&cx);
         let mut answers = flow.answers().clone();
-        answers.wallet = [false; 4];
+        // The description goes to watch-only software alone: a wallet of several keys with it
+        // kept nowhere has no checklist.
+        answers.wallet = [false, false, true, false];
         flow.set_answers(answers, &cx);
         assert!(flow.forward(&cx).is_ok());
         flow
@@ -781,6 +806,8 @@ fn a_press_to_go_on_from_an_item_that_now_waits_is_refused() {
         let _ = flow.own(Own::Copied { seed }, &cx);
         let _ = flow.own(Own::Next(Item::Copy(seed)), &cx);
     }
+    let _ = flow.own(Own::ShowDescriptor, &cx);
+    let _ = flow.own(Own::Next(Item::ShowDescriptor), &cx);
     assert_eq!(
         flow.open_row().map(|n| items(&flow)[n]),
         Some(Item::Envelopes)

@@ -82,6 +82,7 @@ mod electrum_words;
 // Marked again so the layer lint reads it as test-only: it presses Convert's entry cards.
 #[cfg(test)]
 mod escape_in_field;
+mod explore_back;
 mod explore_keys;
 mod explore_wheel;
 mod fade_steps;

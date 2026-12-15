@@ -276,8 +276,9 @@ pub fn page<'s>(
                 let listed = Some(if held.is_empty() {
                     none()
                 } else {
+                    // The wallets lead the tile unlabelled: the top bar names the page Wallets.
                     Section {
-                        label: Some(Shown::plain(s.start_wallets)),
+                        label: None,
                         body: Body::Tiles(wallets(state, view, s)),
                     }
                 });

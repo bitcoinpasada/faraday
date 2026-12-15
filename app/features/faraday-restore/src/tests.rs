@@ -464,6 +464,252 @@ fn make_the_wallet_gives_each_kinds_published_first_address() {
     }
 }
 
+/// Invariant: Check shows no address of the wallet made while one of its keys, made here, waits for its backup, and says to back up first; once the backup is written the addresses stand.
+/// Regression: Restore's Check showed a receive address of a wallet holding a key made here before its backup was done (main f50c4cf01).
+/// Owner: app
+#[test]
+fn check_shows_no_address_while_a_key_made_here_waits_for_its_backup() {
+    for held in [false, true] {
+        let kit = faraday_testkit::kits()
+            .into_iter()
+            .find(|k| k.name == "Spending")
+            .expect("the single-key kit");
+        let [a, _, _] = test_seeds();
+        let mut tv = TestView::device().with_key(a);
+        if held {
+            tv = tv.with_held_key();
+        }
+        let tv = tv.with_loaded_wallet(kit);
+        let (fp, id) = (
+            tv.ctx()
+                .view
+                .session
+                .keys()
+                .all()
+                .next()
+                .map(|k| k.fingerprint),
+            tv.ctx().view.session.wallets()[0].id,
+        );
+        let mut flow = at_seeds(&tv);
+        let _ = say(&mut flow, &tv, Own::Took(fp.expect("the key is loaded")));
+        let mut asked = seen(route::<Restore>(&mut flow, FlowMsg::Forward, &tv.ctx()));
+        let (_, reply) = faraday_app_test::changed(asked.changes.remove(0));
+        let (msg, _) = reply(faraday_kernel::shared::Done::Session(
+            session::Done::AddWallet(Ok(id)),
+        ));
+        let _ = seen(route::<Restore>(&mut flow, msg, &tv.ctx()));
+        assert_eq!(flow.inner().at, Step::Check);
+        let (addresses, cautioned) = tv.showing(|view, show| {
+            let (mut addresses, mut cautioned) = (0, false);
+            for block in ShowFlow::card(flow.inner(), view, show).0 {
+                match block {
+                    Block::Address(..) => addresses += 1,
+                    Block::Caution(m) => {
+                        cautioned |= m.text.as_str() == faraday_strings::EN.glance_back_up_before;
+                    }
+                    _ => {}
+                }
+            }
+            (addresses, cautioned)
+        });
+        assert_eq!((addresses > 0, cautioned), (!held, held), "held: {held}");
+    }
+}
+
+/// Invariant: A Taproot multisig rebuilt from two of its share sheets, which carry its name, is made under that name.
+/// Regression: A Taproot multisig rebuilt from share sheets came back as "Restored wallet" (main 690835427).
+/// Owner: app
+#[test]
+fn a_taproot_wallet_rebuilt_from_share_sheets_keeps_its_name() {
+    let tv = TestView::device();
+    let mut flow = started(&tv);
+    let sheet = |which: &[usize]| {
+        share(which)
+            .replace("P2WSH", "P2TR")
+            .replace("Name: T", "Name: Family trust")
+    };
+    let _ = scanned(&mut flow, &tv, &sheet(&[0, 1]));
+    assert_eq!(flow.inner().at, Step::Description, "two of three keys wait");
+    let _ = scanned(&mut flow, &tv, &sheet(&[1, 2]));
+    assert_eq!(flow.inner().at, Step::Seeds, "the keys are all in hand");
+    for _ in 0..3 {
+        let _ = press(&mut flow, &tv, "Not here", 0);
+    }
+    let mut asked = seen(route::<Restore>(&mut flow, FlowMsg::Forward, &tv.ctx()));
+    let faraday_kernel::shared::AnyChange::Session(session::Change::AddWallet(add)) =
+        faraday_app_test::changed(
+            asked
+                .changes
+                .pop()
+                .expect("Make the wallet asks the session"),
+        )
+        .0
+    else {
+        panic!("the ask is a wallet added");
+    };
+    assert_eq!(add.name.as_ref().map(|n| n.as_str()), Some("Family trust"));
+}
+
+/// Invariant: A seed taken for a described wallet whose keys share its fingerprint (the same seed at two accounts) reads as the key of every one of those slots, Not here or empty, and Make is not refused for them.
+/// Regression: A seed loaded in Restore cleared Not here only on the first slot of its fingerprint (main 9288d196a).
+/// Owner: app
+#[test]
+fn a_seed_fills_every_slot_of_its_fingerprint() {
+    let tv = TestView::device();
+    let mut flow = started(&tv);
+    // The third key is the first key's seed at another account: the same fingerprint.
+    let _ = scanned(&mut flow, &tv, &DESCRIPTION.replace("3596be95", "bf459b98"));
+    assert_eq!(described_slots(&flow), Some(3));
+    for _ in 0..3 {
+        let _ = press(&mut flow, &tv, "Not here", 0);
+    }
+    assert!(
+        row_heads(&flow, &tv)
+            .iter()
+            .all(|r| r.ends_with("Not here"))
+    );
+    let fp = faraday_bip::keys::Fingerprint([0xbf, 0x45, 0x9b, 0x98]);
+    let _ = say(&mut flow, &tv, Own::Took(fp));
+    let heads = row_heads(&flow, &tv);
+    assert!(
+        !heads[0].ends_with("Not here") && !heads[2].ends_with("Not here"),
+        "both slots of the seed read as its key: {heads:?}"
+    );
+    assert!(heads[1].ends_with("Not here"), "{heads:?}");
+    assert!(matches!(
+        StepFlow::onward(flow.inner(), &tv.ctx().view),
+        faraday_kernel::Onward::Ready
+    ));
+}
+
+/// Invariant: A wallet made from typed seeds takes no seed after it: a key that comes in once the wallet is made is none of its seeds, and its keys stay as they were.
+/// Regression: A loose key could still be added to a finished wallet of Restore (main 0e1315252).
+/// Owner: app
+#[test]
+fn a_key_that_comes_in_after_the_wallet_is_made_is_none_of_its_seeds() {
+    let kit = faraday_testkit::kits()
+        .into_iter()
+        .find(|k| k.name == "Spending")
+        .expect("the single-key kit");
+    let [a, b, _] = test_seeds();
+    let tv = TestView::device()
+        .with_key(a)
+        .with_key(b)
+        .with_loaded_wallet(kit);
+    let fps: Vec<Fingerprint> = tv
+        .ctx()
+        .view
+        .session
+        .keys()
+        .all()
+        .map(|k| k.fingerprint)
+        .collect();
+    let id = tv.ctx().view.session.wallets()[0].id;
+    let mut flow = at_seeds(&tv);
+    let _ = say(&mut flow, &tv, Own::Took(fps[0]));
+    let mut asked = seen(route::<Restore>(&mut flow, FlowMsg::Forward, &tv.ctx()));
+    let (_, reply) = faraday_app_test::changed(asked.changes.remove(0));
+    let (msg, _) = reply(faraday_kernel::shared::Done::Session(
+        session::Done::AddWallet(Ok(id)),
+    ));
+    let _ = seen(route::<Restore>(&mut flow, msg, &tv.ctx()));
+    assert_eq!(flow.inner().at, Step::Check);
+    let before = flow.inner().filled();
+    let _ = say(&mut flow, &tv, Own::Took(fps[1]));
+    assert_eq!(
+        flow.inner().filled(),
+        before,
+        "no loose key joins the wallet"
+    );
+}
+
+/// Invariant: A wallet from typed seeds that waits for the person's confirmation shows no reason of an earlier refusal beside it, and the confirmation's answer finishes it as Make's own does, on Check.
+/// Regression: Create showed a reason beside the confirmation sheet while its wallet waited for the hold; a Restore from typed seeds was not finished as Make would be (main e4347e8d4).
+/// Owner: app
+#[test]
+fn a_wallet_waiting_for_its_confirmation_shows_no_old_reason_and_ends_on_check() {
+    let [a, _, _] = test_seeds();
+    let tv = TestView::device().with_key(a);
+    let fp = tv
+        .ctx()
+        .view
+        .session
+        .keys()
+        .all()
+        .map(|k| k.fingerprint)
+        .next()
+        .expect("the key is loaded");
+    let mut flow = at_seeds(&tv);
+    let _ = say(&mut flow, &tv, Own::Took(fp));
+    let answer = |flow: &mut State, given: session::Done| {
+        let mut asked = seen(route::<Restore>(flow, FlowMsg::Forward, &tv.ctx()));
+        let (change, reply) = faraday_app_test::changed(asked.changes.remove(0));
+        let (msg, _) = reply(faraday_kernel::shared::Done::Session(given));
+        let _ = seen(route::<Restore>(flow, msg, &tv.ctx()));
+        change
+    };
+    let _ = answer(
+        &mut flow,
+        session::Done::AddWallet(Err(session::AddRefusal::Refused(
+            faraday_keys::Refusal::Words(faraday_text::Text::of("x")),
+        ))),
+    );
+    assert_eq!(refusals(&flow, &tv).len(), 1, "the refusal is shown");
+    // The same wallet again, held back for its sheet: the old reason goes.
+    let mut asked = seen(route::<Restore>(&mut flow, FlowMsg::Forward, &tv.ctx()));
+    let (change, reply) = faraday_app_test::changed(asked.changes.remove(0));
+    let faraday_kernel::shared::AnyChange::Session(session::Change::AddWallet(add)) = change else {
+        panic!("the ask is a wallet added");
+    };
+    let held = session::Confirm {
+        policy: add.policy,
+        name: None,
+        source: session::WalletSource::TypedSeeds,
+    };
+    let (msg, _) = reply(faraday_kernel::shared::Done::Session(
+        session::Done::AddWallet(Err(session::AddRefusal::Unconfirmed(held))),
+    ));
+    let _ = seen(route::<Restore>(&mut flow, msg, &tv.ctx()));
+    assert!(
+        refusals(&flow, &tv).is_empty(),
+        "no reason beside the sheet"
+    );
+    assert_eq!(flow.inner().at, Step::Seeds, "it waits for the hold");
+}
+
+/// Invariant: A refusal of Make the wallet is about the wallet as it stood: going back a step, or opening another from Your choices, takes it away, and the Seeds step drawn again shows no refusal for a wallet that was not made.
+/// Regression: A key refusal stayed on screen after the slot count changed or another step opened (main fcfa15964).
+/// Owner: app
+#[test]
+fn a_refusal_of_make_goes_when_another_step_opens() {
+    let [a, _, _] = test_seeds();
+    let tv = TestView::device().with_key(a);
+    let fp = tv
+        .ctx()
+        .view
+        .session
+        .keys()
+        .all()
+        .map(|k| k.fingerprint)
+        .next()
+        .expect("the key is loaded");
+    let mut flow = at_seeds(&tv);
+    let _ = say(&mut flow, &tv, Own::Took(fp));
+    let mut asked = seen(route::<Restore>(&mut flow, FlowMsg::Forward, &tv.ctx()));
+    let (_, reply) = faraday_app_test::changed(asked.changes.remove(0));
+    let (msg, _) = reply(faraday_kernel::shared::Done::Session(
+        session::Done::AddWallet(Err(session::AddRefusal::Refused(
+            faraday_keys::Refusal::Words(faraday_text::Text::of("x")),
+        ))),
+    ));
+    let _ = seen(route::<Restore>(&mut flow, msg, &tv.ctx()));
+    assert_eq!(refusals(&flow, &tv).len(), 1, "the session's refusal shows");
+    let _ = seen(route::<Restore>(&mut flow, FlowMsg::Back, &tv.ctx()));
+    let _ = press(&mut flow, &tv, "I have the seed", 0);
+    assert_eq!(flow.inner().at, Step::Seeds);
+    assert!(refusals(&flow, &tv).is_empty());
+}
+
 // ---- a description ----
 
 /// Three seeds and the 2-of-3 `wsh(sortedmulti)` wallet of their keys at m/48'/0'/1'/2': the
