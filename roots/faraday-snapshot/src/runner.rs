@@ -12,6 +12,7 @@ use faraday_draw::canvas::InkKind;
 use faraday_fixture_adapters::{Fixtures, Scripted};
 use faraday_port::{Adapters, Waker};
 use faraday_runtime::{Mark, Root, Runtime, Workers};
+use faraday_starter_product::{Starter, StarterOptions};
 
 use crate::targets::{self, SIZES, Short};
 use crate::{png, screens, tours};
@@ -384,9 +385,16 @@ fn build(
         Product::Demo => Err(String::from(
             "Faraday Demo's model cannot be built over the fixtures yet: its product value has no public constructor",
         )),
-        Product::Starter => Err(String::from(
-            "the Starter's model cannot be built over the fixtures yet: its product value has no public constructor",
-        )),
+        // The Starter as its shell starts it with no option: Home shown, the Demo not built.
+        Product::Starter => Ok(Box::new(Played::new(
+            Starter::new(StarterOptions {
+                uninstall: false,
+                image: None,
+            }),
+            Fixtures::starter(kit),
+            size,
+            dpi,
+        ))),
     }
 }
 
@@ -565,6 +573,10 @@ pub fn run(command: &Command) -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tests/starter.rs"]
+mod starter_tests;
 
 #[cfg(test)]
 mod tests {

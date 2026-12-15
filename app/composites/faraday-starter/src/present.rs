@@ -80,6 +80,24 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
     }
 }
 
+/// The anchor of the page the frame's navigation shows: the child's own, as [`body`] presents
+/// it, so a page whose child is not built is Home's.
+#[must_use]
+pub fn anchor(page: Page) -> Anchor {
+    match page {
+        Page::Install(_) => faraday_install::ANCHORS[0],
+        Page::Appearance => faraday_starter_appearance::ANCHORS[0],
+        Page::About => faraday_starter_appearance::ANCHORS[1],
+        Page::Templates(_) => faraday_print_templates::ANCHORS[0],
+        Page::Guide => faraday_starter_guide::ANCHORS[0],
+        Page::Start => faraday_starter_start::ANCHORS[0],
+        Page::Tools => TOOLS,
+        Page::Home | Page::Make(_) | Page::Transfer | Page::Demo => {
+            faraday_starter_home::ANCHORS[0]
+        }
+    }
+}
+
 /// The sheets over the page, each with its anchor, the lowest first: none of the area's own
 /// until the start feature's restart sheet and the scan's are built.
 pub fn over<'s>(_state: &'s State, _view: &View<'s>, _show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
