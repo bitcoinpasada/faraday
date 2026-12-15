@@ -125,6 +125,9 @@ pub struct Sheet {
     pub(crate) signed: Option<Signed>,
     /// The key's addresses with their codes, worked out when the key was read.
     pub(crate) codes: Vec<(ScriptType, Text, Option<QrMatrix>)>,
+    /// The page it was up over is left: the sheet is off the screen and takes no press or key,
+    /// and what was typed or read is kept until a lock (A13).
+    pub(crate) away: bool,
 }
 
 impl Sheet {
@@ -139,6 +142,7 @@ impl Sheet {
             review: None,
             signed: None,
             codes: Vec::new(),
+            away: false,
         }
     }
 
@@ -212,10 +216,34 @@ pub struct Sweep {
 }
 
 impl Sweep {
-    /// The sheet, while it is open.
+    /// The sheet, while it is open, on the screen or kept off it.
     #[must_use]
     pub fn sheet(&self) -> Option<&Sheet> {
         self.sheet.as_ref()
+    }
+
+    /// The sheet, while it is up on the screen: open and not kept off it.
+    #[must_use]
+    pub fn up(&self) -> Option<&Sheet> {
+        self.sheet.as_ref().filter(|s| !s.away)
+    }
+
+    /// Whether the sheet is kept off the screen, its page left (A13).
+    #[must_use]
+    pub fn away(&self) -> bool {
+        self.sheet.as_ref().is_some_and(|s| s.away)
+    }
+
+    /// The page under the sheet is left (`true`): it goes off the screen with what was typed or
+    /// read, and its Scan stops waiting, so a late code reaches nothing; or that page is shown
+    /// again (`false`) and the sheet is up as it was.
+    pub(crate) fn set_away(&mut self, away: bool) {
+        if let Some(s) = self.sheet.as_mut() {
+            s.away = away;
+            if away {
+                s.scanning = false;
+            }
+        }
     }
 }
 
@@ -238,12 +266,9 @@ impl AtLock for Sweep {
         }
     }
 
-    /// The typed key goes off the screen; what was read stays until the sheet closes.
-    fn hide(&mut self) {
-        if let Some(s) = self.sheet.as_mut() {
-            s.typed.clear();
-        }
-    }
+    /// Nothing of the sheet is on show in a form a hide takes away: the key typed is drawn as
+    /// dots and the rest is public. What was typed or read stays until Done, Back or a lock (A13).
+    fn hide(&mut self) {}
 
     fn at_lock(&mut self) {
         self.sheet = None;

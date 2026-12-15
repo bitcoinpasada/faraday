@@ -1,5 +1,6 @@
-//! The Sweep sheet a carded private key's Sweep way opens over another page ends with that page,
-//! however it is left. The camera is not routed on the device yet (`Device::fact` drops its
+//! The Sweep sheet a carded private key's Sweep way opens over another page goes off the screen
+//! with that page, however it is left, and is up again with its key when the page is shown again;
+//! Back over it erases the key, as a lock does. The camera is not routed on the device yet (`Device::fact` drops its
 //! stream, and the fixtures have no camera), so the runtime cannot read a code: the app is driven
 //! as the runtime drives it, by its messages, the scan's stream and code and its read card's
 //! Sweep way sent as the scan feature's messages. Back is `AppPress::Back`, which is what the
@@ -87,11 +88,11 @@ fn back_over_a_carded_keys_sweep_sheet_closes_it_and_erases_the_key() {
     assert_eq!(state.frame().nav().shown(), entry, "the page stays");
 }
 
-/// Invariant: Leaving the page under a carded key's Sweep sheet for Home, or for another page by the sidebar, closes the sheet and erases the key.
-/// Regression: Only the left page's own area was told, so the wallets area kept the Sweep sheet and its private key over the next page until a lock.
+/// Invariant: Leaving the page under a carded key's Sweep sheet for Home, or for another page by the sidebar, takes the sheet off the screen and keeps its key; going back to the page puts the sheet up again with the key; a lock erases it.
+/// Regression: The page left erased the key read, so the person read it again (A13); or the sheet and its private key stayed up over the next page; or the lock left the key (fe2344bf5).
 /// Owner: app
 #[test]
-fn leaving_the_page_under_a_carded_keys_sweep_sheet_erases_the_key() {
+fn leaving_the_page_under_a_carded_keys_sweep_sheet_keeps_the_key_until_a_lock() {
     let view = TestView::device().with_selftest_passed();
     for to in [
         faraday_device::Page::Home,
@@ -99,12 +100,26 @@ fn leaving_the_page_under_a_carded_keys_sweep_sheet_erases_the_key() {
         faraday_device::Page::WALLETS,
     ] {
         let mut state = swept_over_add_a_key(&view);
+        let entry = state.frame().nav().shown();
         send(
             &mut state,
             Msg::from(AppPress::Open(Page::Device(to))),
             &view,
         );
         assert_eq!(state.frame().nav().shown(), Page::Device(to));
-        assert!(gone(&state), "the sheet and its key are gone");
+        assert!(!state.device().sweep_open(), "the sheet is off the screen");
+        assert!(AtLock::holds(state.device()).typed, "the key is kept");
+        send(&mut state, Msg::Press(AppPress::Back), &view);
+        assert_eq!(state.frame().nav().shown(), entry, "back on the page");
+        assert!(state.device().sweep_open(), "the sheet is up again");
+        assert!(AtLock::holds(state.device()).typed);
+        // Away once more, then a lock.
+        send(
+            &mut state,
+            Msg::from(AppPress::Open(Page::Device(to))),
+            &view,
+        );
+        AtLock::at_lock(&mut state);
+        assert!(gone(&state), "a lock erases the key");
     }
 }

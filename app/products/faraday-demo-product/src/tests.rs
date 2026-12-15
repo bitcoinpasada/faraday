@@ -51,6 +51,7 @@ mod scan_button;
 mod scan_camera;
 mod scan_stick;
 mod stick_secrets;
+mod sweep_kept;
 #[cfg(test)]
 mod vault_aids;
 mod viewfinder;
