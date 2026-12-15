@@ -603,6 +603,21 @@ held = "compiler: the machine rows are `RowModel`s built by `faraday_present::va
 commit = "16506fb24"
 held = "compiler: faraday-public-files' sheets.rs `Built::sheet` returns a silent payments wallet's sheet (its key, account and address) before any key line, and walks the key lines as `slots.iter().zip(policy.keys())`, so no index past the policy's keys can be written"
 
+# A GPG or Secure Boot key made in a flow could be saved from other screens as a plain entry; leaving a key flow at Make left its form open on Vault contents.
+[[fix]]
+commit = "2a279ad6c"
+held = "gone: the Name, Email and Owner fields are the backup flow's own (faraday-backup-flow's `Entry` on its Make card), no vault form makes a GPG or Secure Boot entry, and a key made new reaches a vault only as a `MadeKey` in the flow's `vaults::PutEvery`"
+
+# The mouse forward button did nothing after Back; Back from Mode cleared the chosen disk; Back from Confirm could be reopened by Forward.
+[[fix]]
+commit = "ce10d1c41"
+held = "gone: next's Back over the make flow is the flow's own step back (FlowMsg::Back, app/composites/faraday-starter/src/update.rs), which keeps what the person chose, and the disk is chosen by its row and re-checked against the disks listed at the Write press (MakeStick::order, tested by a_disk_changed_after_confirm_is_not_written), so a Confirm reopened by Forward holds no confirmation of its own to be stale"
+
+# Keep data showed the image size as written while only the boot partition reached the stick.
+[[fix]]
+commit = "0bd375106"
+held = "gone: the flow works out no total: it shows the stage, the bytes done and the total the adapter's WriteProgress gives (faraday_make_stick::Own::Progress), so what counts as written is the stick writer's"
+
 # A PSBT of about 3200 inputs took seconds to inspect and Collect, and the first frame after a Collect stopped.
 [[fix]]
 commit = "08bffb5cc"
@@ -647,16 +662,6 @@ held = "gone: Restore names a wallet rebuilt from its sheets by the sheets' own 
 [[fix]]
 commit = "fde37a810"
 held = "gone: a wording fix of one string; next's spend_backup_lock_faraday (core/faraday-strings src/en/spend_backup.rs) came over with main's fixed words, and a test does not assert words (07 §3.2)"
-
-# The mouse forward button did nothing after Back; Back from Mode cleared the chosen disk; Back from Confirm could be reopened by Forward.
-[[fix]]
-commit = "ce10d1c41"
-held = "gone: next's Back over the make flow is the flow's own step back (FlowMsg::Back, app/composites/faraday-starter/src/update.rs), which keeps what the person chose, and the disk is chosen by its row and re-checked against the disks listed at the Write press (MakeStick::order, tested by a_disk_changed_after_confirm_is_not_written), so a Confirm reopened by Forward holds no confirmation of its own to be stale"
-
-# Keep data showed the image size as written while only the boot partition reached the stick.
-[[fix]]
-commit = "0bd375106"
-held = "gone: the flow works out no total: it shows the stage, the bytes done and the total the adapter's WriteProgress gives (faraday_make_stick::Own::Progress), so what counts as written is the stick writer's"
 
 # A seed's Krux code checked while kept on a stick alone read Checked after the backup was opened again and the code put on Paper with a camera attached.
 [[fix]]

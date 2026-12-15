@@ -121,7 +121,7 @@ fn make(
     let mut fx = step(
         state,
         Msg::Make {
-            by,
+            by: tk(by),
             owner: Text::of(owner),
         },
         cx,
@@ -146,8 +146,18 @@ fn make(
     let Some(Out::Made(back, made)) = made.outs.into_iter().next() else {
         panic!("the keys' answer")
     };
-    assert_eq!(back, by);
+    assert!(back == tk(by));
     *made
+}
+
+/// The backup flow's `n`th mark for an ask, as its `Waiting` gives it.
+fn tk(n: u32) -> faraday_kernel::Ticket {
+    let mut wait = faraday_kernel::Waiting::default();
+    let mut t = wait.begin();
+    for _ in 1..n {
+        t = wait.begin();
+    }
+    t
 }
 
 struct Shelf(OpenVaults, VaultId);
@@ -192,7 +202,13 @@ const RELEASE: [(&str, FileKind); 3] = [
 /// The sheet up over the keys.
 fn opened(cx: &Ctx<'_>, subject: &Subject, waits: bool) -> State {
     let mut state = started();
-    let _ = step(&mut state, Msg::Open(subject.clone(), waits), cx);
+    // Keys that wait were made in a backup flow and written to none of their places.
+    let backup = waits.then_some(crate::Backup {
+        written: 0,
+        places: 1,
+        all: false,
+    });
+    let _ = step(&mut state, Msg::Open(subject.clone(), backup), cx);
     assert!(state.up());
     state
 }
@@ -243,7 +259,7 @@ fn making_keys_asks_for_the_time_before_it_draws() {
     let fx = step(
         &mut state,
         Msg::Make {
-            by: 4,
+            by: tk(4),
             owner: Text::of("Ann"),
         },
         &cx,
@@ -253,7 +269,7 @@ fn making_keys_asks_for_the_time_before_it_draws() {
     let Out::Made(by, made) = &fx.outs[1] else {
         panic!("the flow is told")
     };
-    assert_eq!(*by, 4);
+    assert!(*by == tk(4));
     assert!(matches!(**made, Err(MakeRefusal::TimeAsked)));
 }
 
@@ -265,7 +281,7 @@ fn practice_refuses_making_keys() {
     let view = TestView::demo();
     let state = started();
     let msg = Msg::Make {
-        by: 1,
+        by: tk(1),
         owner: Text::of("Ann"),
     };
     let mut state = state;
@@ -327,7 +343,7 @@ fn a_late_answer_makes_no_keys() {
     let mut first = step(
         &mut state,
         Msg::Make {
-            by: 1,
+            by: tk(1),
             owner: Text::of("Old"),
         },
         &cx,
@@ -336,7 +352,7 @@ fn a_late_answer_makes_no_keys() {
     let second = step(
         &mut state,
         Msg::Make {
-            by: 2,
+            by: tk(2),
             owner: Text::of("New"),
         },
         &cx,
@@ -375,7 +391,7 @@ fn a_make_is_answered_though_the_sheet_goes_down() {
         let mut fx = step(
             &mut state,
             Msg::Make {
-                by: 7,
+                by: tk(7),
                 owner: Text::of("Ann"),
             },
             &cx,
@@ -395,7 +411,7 @@ fn a_make_is_answered_though_the_sheet_goes_down() {
         let (_, msg) = work(on.jobs.into_iter().next().expect("the keys are made"));
         let _ = <SecureBoot as Feature>::notice(&mut state, &faraday_kernel::Notice::Left, &cx);
         let done = step(&mut state, msg, &cx);
-        assert!(matches!(done.outs[..], [Out::Made(7, _)]));
+        assert!(matches!(done.outs[..], [Out::Made(t, _)] if t == tk(7)));
     }
 }
 
@@ -410,7 +426,7 @@ fn the_sheet_holds_no_secret_while_it_works() {
     let mut fx = step(
         &mut state,
         Msg::Make {
-            by: 1,
+            by: tk(1),
             owner: Text::of("Ann"),
         },
         &cx,
@@ -427,7 +443,7 @@ fn the_sheet_holds_no_secret_while_it_works() {
     assert_eq!(state.holds(), Holds::NONE);
 }
 
-/// Invariant: Enrolment files and signing wait for the key's backup: a key not yet fully written opens its backup instead, and nothing is drawn.
+/// Invariant: Enrolment files and signing wait for the key's backup: a key not yet fully written opens its backup instead, the sheet going down, and nothing is drawn.
 /// Regression: The hold wrote enrolment files, or signed, for a key whose only copy was not yet on any stick (no check of the wait).
 /// Owner: app
 #[test]
@@ -442,6 +458,8 @@ fn a_key_that_waits_for_its_backup_opens_the_backup() {
     assert!(!shown.contains(&Press::Pick(image())));
     let fx = press(&mut state, Press::BackUp, &cx);
     assert!(fx.changes.is_empty() && matches!(fx.outs[..], [Out::BackUp]));
+    // The backup flow's page opens in its place: the sheet does not stay over it.
+    assert!(!state.up());
 }
 
 /// Invariant: Enrolment asks Set the time first when the person has not set it, and writes nothing.
@@ -949,7 +967,7 @@ fn a_make_is_answered_and_the_next_taken_after_a_lock_stops() {
     let mut fx = step(
         &mut state,
         Msg::Make {
-            by: 3,
+            by: tk(3),
             owner: Text::of("Ann"),
         },
         &cx,
@@ -968,12 +986,12 @@ fn a_make_is_answered_and_the_next_taken_after_a_lock_stops() {
     ));
     assert!(matches!(
         stopped.outs[..],
-        [Out::Made(3, ref made)] if matches!(**made, Err(MakeRefusal::Stopped))
+        [Out::Made(t, ref made)] if t == tk(3) && matches!(**made, Err(MakeRefusal::Stopped))
     ));
     let again = step(
         &mut state,
         Msg::Make {
-            by: 4,
+            by: tk(4),
             owner: Text::of("Ann"),
         },
         &cx,

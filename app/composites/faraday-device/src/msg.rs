@@ -122,6 +122,9 @@ pub enum Msg {
     /// code holds; the code sheet opens over the page, marked Secret.
     #[withheld]
     SecretCode(Text, SecretText),
+    /// A Secure Boot record of an open vault was chosen (`Top::SecureBoot`): the keys area's
+    /// Secure Boot keys sheet comes over its page, told how far the keys' backup is written.
+    SecureBoot(faraday_kernel::feature::SecureBootRecord),
     /// The scan of a seed ended with Type the words instead: the area that asked for it is told.
     TypeWords,
     /// The scan feature read a whole code that is no UTF-8 (a binary PSBT): the area that asked
@@ -171,6 +174,25 @@ impl Msg {
             Page::Files(_) => Some(Msg::Files(faraday_files_area::Msg::Left)),
             Page::Checks(C::Check) | Page::Tools(T::Catalog) | Page::Home => None,
         }
+    }
+
+    /// The vault page under the Secure Boot keys sheet was left: the sheet goes off the screen.
+    #[must_use]
+    pub fn secure_boot_left() -> Msg {
+        Msg::Keys(faraday_keys_area::Msg::secure_boot_left())
+    }
+
+    /// The vault page under the Secure Boot keys sheet is shown again: the sheet is up again.
+    #[must_use]
+    pub fn secure_boot_back() -> Msg {
+        Msg::Keys(faraday_keys_area::Msg::secure_boot_back())
+    }
+
+    /// Back over the Secure Boot keys sheet, or another page opened while it was away: it goes
+    /// down.
+    #[must_use]
+    pub fn secure_boot_close() -> Msg {
+        Msg::Keys(faraday_keys_area::Msg::secure_boot_close())
     }
 
     /// A page of the device was left: the Secret out sheet over it goes off the screen, its

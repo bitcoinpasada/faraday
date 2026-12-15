@@ -58,6 +58,8 @@ faraday-codec = { path = "../../../core/faraday-codec" }
 faraday-stick-visit = { path = "../../features/faraday-stick-visit" }
 faraday-zeroing = { path = "../../features/faraday-zeroing" }
 faraday-bip85 = { path = "../../features/faraday-bip85" }
+faraday-randomness = { path = "../../features/faraday-randomness" }
+faraday-secure-boot = { path = "../../features/faraday-secure-boot" }
 faraday-scan = { path = "../../features/faraday-scan" }
 faraday-pass-field = { path = "../../parts/faraday-pass-field" }
 faraday-ways-in = { path = "../../parts/faraday-ways-in" }

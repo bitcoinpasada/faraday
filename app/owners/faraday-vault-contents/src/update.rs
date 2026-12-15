@@ -89,6 +89,9 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 find(state, cx);
                 return fx;
             }
+            Msg::OpenAside(id, name) => {
+                let _ = tab(state, id, name);
+            }
             Msg::Made(vault_id) => copy::made(state, vault_id),
             // The screen the item waited at ended with no vault: nothing is copied later, from
             // an unlock or a creation made for another reason.
@@ -281,8 +284,14 @@ fn leave(state: &mut State) {
 
 /// A vault was kept: its tab, and its page.
 fn opened(state: &mut State, id: VaultId, name: Text) {
+    let at = tab(state, id, name);
+    shown(state, at);
+}
+
+/// The vault's tab among the open ones, added where it has none: its place.
+fn tab(state: &mut State, id: VaultId, name: Text) -> usize {
     let p = &mut state.place;
-    let at = match p.each.iter().position(|e| e.0 == id) {
+    match p.each.iter().position(|e| e.0 == id) {
         Some(at) => {
             p.each[at].1 = name;
             at
@@ -291,8 +300,7 @@ fn opened(state: &mut State, id: VaultId, name: Text) {
             p.each.push((id, name));
             p.each.len() - 1
         }
-    };
-    shown(state, at);
+    }
 }
 
 /// The `at`th vault's page is up, at its first kind, with nothing chosen.
@@ -431,6 +439,9 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::Item(i) => {
             if let Some((vault, record)) = choose(state, i, cx) {
                 return Effects::none().out(Out::OpenGpg(vault, record));
+            }
+            if let Some((vault, owner)) = secure_boot_chosen(state, i, cx) {
+                return Effects::none().out(Out::OpenSecureBoot(vault, owner));
             }
             // A record's page opens at its top, whichever record was open last; its list keeps
             // its own place under it.
@@ -594,6 +605,23 @@ fn choose(state: &mut State, i: usize, cx: &Ctx<'_>) -> Option<(VaultId, usize)>
         .get(i)
         .is_some_and(|r| r.kind() == faraday_vault::records::kind::GPG);
     is_key.then_some((id, i))
+}
+
+/// The vault and owner GUID of the Secure Boot record whose page `choose` just opened at `i`, for
+/// the sheet that comes over it (`main`'s `secure_boot_rows`, drawn on the record's page).
+fn secure_boot_chosen(state: &State, i: usize, cx: &Ctx<'_>) -> Option<(VaultId, [u8; 16])> {
+    let id = state.current()?;
+    if state.place.item != Some(i) {
+        return None;
+    }
+    let store = cx.view.vaults.open();
+    let records = store.records(id);
+    let r = records.get(i)?;
+    if r.kind() != faraday_vault::records::kind::SECURE_BOOT {
+        return None;
+    }
+    let owner = r.public(faraday_keys::vault::sb_field::OWNER)?;
+    Some((id, owner.try_into().ok()?))
 }
 
 /// The eye of one secret: hidden at once where it is on show; otherwise the press waits for the

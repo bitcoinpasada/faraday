@@ -101,6 +101,24 @@ pub enum Msg {
 }
 
 impl Msg {
+    /// The vault page under the Secure Boot keys sheet was left: the sheet goes off the screen.
+    #[must_use]
+    pub fn secure_boot_left() -> Msg {
+        Msg::SecureBoot(faraday_secure_boot::Msg::Away)
+    }
+
+    /// That page is shown again: the sheet is up again.
+    #[must_use]
+    pub fn secure_boot_back() -> Msg {
+        Msg::SecureBoot(faraday_secure_boot::Msg::Again)
+    }
+
+    /// The Secure Boot keys sheet goes down.
+    #[must_use]
+    pub fn secure_boot_close() -> Msg {
+        Msg::SecureBoot(faraday_secure_boot::Msg::Close)
+    }
+
     /// Whether this loads a key that waits under the Pull sheet while a stick is in: BIP-85's
     /// Load as a key (`faraday_bip85::loads_a_key`).
     #[must_use]
@@ -212,6 +230,13 @@ pub enum Out {
     /// The Secure Boot keys sheet asks for Set the time before it makes enrolment files: the
     /// settings owner's page opens, and the sheet's page is shown again when it is done.
     SetTime,
+    /// The backup flow's Make of Secure Boot keys came to this, for the flow's ask: the keys, or
+    /// why none. Withheld and boxed: the record holds the private keys.
+    #[withheld]
+    SecureBootMade(
+        faraday_kernel::Ticket,
+        Box<Result<faraday_secure_boot::Built, faraday_secure_boot::MakeRefusal>>,
+    ),
 }
 
 /// What a press on a child's page sends.

@@ -19,7 +19,7 @@ invoice 3
 keygen 116
 lightning 9
 medium 16
-own_randomness 2
+own_randomness 0
 paper 1
 plan 2
 psbt_refusal 23
@@ -50,5 +50,5 @@ tools 3
 transfer 13
 vanity 3
 vault 130
-vm_names 59
+vm_names 55
 wallet 15

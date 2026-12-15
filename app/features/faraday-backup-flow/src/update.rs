@@ -483,7 +483,9 @@ impl StepFlow for BackupFlow {
             | Own::Term(_)
             | Own::Drew(..)
             | Own::Made(..)
-            | Own::Put(..) => Gated::Other,
+            | Own::Put(..)
+            | Own::KeysMade(..)
+            | Own::PublicPut(..) => Gated::Other,
             Own::Vaults(_)
             | Own::Sticks(_)
             | Own::Chip(..)
@@ -611,8 +613,8 @@ impl StepFlow for BackupFlow {
                 self.choose_term(years);
                 Ok(Dropped::default())
             }
-            Own::Put(ticket, put) => {
-                self.put_answer(ticket, put);
+            Own::PublicPut(ticket, done) => {
+                self.public_put(ticket, done);
                 Ok(Dropped::default())
             }
             // Each answers with the unlock it asks the vault owner for, where it asks one.
@@ -622,6 +624,8 @@ impl StepFlow for BackupFlow {
             Own::EntryKey(key) => return self.entry_key(key, cx),
             Own::Drew(ticket, drew) => return self.drew(ticket, drew),
             Own::Made(ticket, made) => return self.made_key(ticket, *made),
+            Own::Put(ticket, put) => return self.put_answered(ticket, put),
+            Own::KeysMade(ticket, made) => return self.keys_made(ticket, *made),
         };
         match dropped.ok().and_then(dropped_out) {
             Some(out) => fx.out(out),

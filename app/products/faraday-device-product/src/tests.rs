@@ -169,6 +169,8 @@ mod scan_askers;
 mod scan_button;
 mod secret_sheets;
 mod secret_text_forms;
+#[cfg(test)]
+mod secure_boot_keys;
 mod secure_boot_reminder;
 mod seed_compare;
 mod signer_check;

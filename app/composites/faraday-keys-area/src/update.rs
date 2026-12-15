@@ -771,14 +771,17 @@ fn create_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
 }
 
 /// A page of the area other than Entry was left: every built child but Add a key hears it, as
-/// `notice` tells them (03 A13). Add a key heard its own page left when it was.
+/// `notice` tells them (03 A13). Add a key heard its own page left when it was, and the Secure Boot
+/// keys sheet is over a vault's page, not one of these: it waits for the person to be back from
+/// Add randomness, and the root takes it down where they go elsewhere.
 fn left_but_entry(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     state.asked.left();
     tell(state, &Notice::Left, cx, false)
 }
 
-/// The notice to each child that is built, in order (03 A21); to Add a key only where `add_key`.
-fn tell(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>, add_key: bool) -> Effects<Msg, Out> {
+/// The notice to each child that is built, in order (03 A21); to Add a key and the Secure Boot keys
+/// sheet only where `all`.
+fn tell(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>, all: bool) -> Effects<Msg, Out> {
     when(built::KEYGEN, || {
         <KeyGen as Feature>::notice(&mut state.keygen, notice, cx).lift(Msg::KeyGen, keygen_out)
     })
@@ -790,7 +793,7 @@ fn tell(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>, add_key: bool) -> 
         <CodexShares as Feature>::notice(&mut state.codex_shares, notice, cx)
             .lift(Msg::CodexShares, codex_shares_out)
     }))
-    .and(when(built::ADD_KEY && add_key, || {
+    .and(when(built::ADD_KEY && all, || {
         <AddKey as Feature>::notice(&mut state.add_key, notice, cx).lift(Msg::AddKey, add_key_out)
     }))
     .and(when(built::KRUX, || {
@@ -805,10 +808,10 @@ fn tell(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>, add_key: bool) -> 
     .and(when(built::VANITY, || {
         <Vanity as Feature>::notice(&mut state.vanity, notice, cx).lift(Msg::Vanity, vanity_out)
     }))
-    .and(
+    .and(when(all, || {
         <SecureBoot as Feature>::notice(&mut state.secure_boot, notice, cx)
-            .lift(Msg::SecureBoot, secure_boot_out),
-    )
+            .lift(Msg::SecureBoot, secure_boot_out)
+    }))
 }
 
 /// What the Krux codes flow asks of the composite: its ending, scan and reveal go up.
@@ -884,14 +887,14 @@ fn vanity_out(out: faraday_vanity::Out) -> Route<Msg, Out> {
 }
 
 /// What the Secure Boot keys feature asks of the composite: Back up first goes up to the backup
-/// flow of Secure Boot keys, and Set the time up to the settings owner's page. The keys the backup
-/// flow's Make asked for have no flow to go to yet: no message of the backup flow takes them, and
-/// it asks for none (its Make is not built), so the answer is dropped.
+/// flow of Secure Boot keys, Set the time up to the settings owner's page, Add randomness to its
+/// page here, and the keys the backup flow's Make asked for back to that flow.
 fn secure_boot_out(out: faraday_secure_boot::Out) -> Route<Msg, Out> {
     match out {
         faraday_secure_boot::Out::BackUp => Route::Up(Out::BackUpSecureBoot),
         faraday_secure_boot::Out::SetTime => Route::Up(Out::SetTime),
-        // quiet: no Make is asked: the backup flow's Make is not built, so no answer comes.
-        faraday_secure_boot::Out::Made(..) => Route::Drop,
+        faraday_secure_boot::Out::Randomness => Route::Up(Out::Open(Page::Randomness)),
+        // The backup flow's Make asked for the keys: the answer goes back to it.
+        faraday_secure_boot::Out::Made(by, made) => Route::Up(Out::SecureBootMade(by, made)),
     }
 }

@@ -83,6 +83,12 @@ impl State {
         &self.convert
     }
 
+    /// The Secure Boot keys sheet's state.
+    #[must_use]
+    pub fn secure_boot(&self) -> &faraday_secure_boot::State {
+        &self.secure_boot
+    }
+
     /// The codex32 worksheet's state.
     #[must_use]
     pub fn codex_shares(&self) -> &faraday_codex_shares::State {
@@ -94,12 +100,7 @@ impl State {
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> State {
         State {
             keygen: <faraday_keygen::KeyGen as Feature>::start(carried, cx).0,
-            // No drawn press opens Add randomness yet, so its Camera is not offered; its frames
-            // are routed by the holder's record (`camera`).
-            randomness: faraday_randomness::State::new(faraday_randomness::Offers {
-                no_camera: true,
-                ..Default::default()
-            }),
+            randomness: <faraday_randomness::Randomness as Feature>::start(carried, cx).0,
             codex_shares: <faraday_codex_shares::CodexShares as Feature>::start(carried, cx).0,
             add_key: <faraday_add_key::AddKey as Feature>::start(carried, cx).0,
             krux: <faraday_krux::Krux as Feature>::start(carried, cx).0,

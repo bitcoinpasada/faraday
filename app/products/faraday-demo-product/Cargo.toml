@@ -30,6 +30,8 @@ faraday-strip = { path = "../../features/faraday-strip" }
 faraday-addresses = { path = "../../features/faraday-addresses" }
 faraday-backup-flow = { path = "../../features/faraday-backup-flow", features = ["test-support"] }
 faraday-guide-sheet = { path = "../../features/faraday-guide-sheet" }
+faraday-randomness = { path = "../../features/faraday-randomness" }
+faraday-secure-boot = { path = "../../features/faraday-secure-boot" }
 faraday-restore = { path = "../../features/faraday-restore" }
 faraday-scan = { path = "../../features/faraday-scan" }
 faraday-wallets-area = { path = "../../composites/faraday-wallets-area" }
