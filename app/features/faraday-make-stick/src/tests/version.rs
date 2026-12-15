@@ -107,7 +107,10 @@ fn a_keep_data_write_that_stopped_part_way_is_written_again() {
 }
 
 /// A device's context whose computer lists these disks, as the view's facts do after a write.
-fn with_listed<R>(disks: Vec<faraday_port::system::Disk>, f: impl FnOnce(&faraday_kernel::Ctx<'_>) -> R) -> R {
+fn with_listed<R>(
+    disks: Vec<faraday_port::system::Disk>,
+    f: impl FnOnce(&faraday_kernel::Ctx<'_>) -> R,
+) -> R {
     let view = faraday_app_test::TestView::device().with_disks(disks);
     let cx = view.ctx();
     f(&cx)
@@ -160,7 +163,12 @@ fn a_version_read_asked_before_the_write_is_dropped_after_it() {
             assert!(f.forward(cx).is_ok());
             assert_eq!(f.at, Step::Writing);
             let _ = f.own(Own::Written(result), cx);
-            answer(&mut f, "old", Ok((Some(Text::of("6.6.84-faraday-0.1.0+x")), None)), cx);
+            answer(
+                &mut f,
+                "old",
+                Ok((Some(Text::of("6.6.84-faraday-0.1.0+x")), None)),
+                cx,
+            );
             assert_eq!(shown_read(&f), Some(false));
         });
     }
