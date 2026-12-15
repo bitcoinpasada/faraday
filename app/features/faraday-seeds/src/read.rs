@@ -305,10 +305,13 @@ impl AtLock for Read {
         }
     }
 
+    /// The sheet's passphrase fields empty, and a carried passphrase goes: it waited for a seed
+    /// read with no stick in (`main` e867840c5).
     fn stick_arrived(&mut self) {
         if let Some(s) = self.sheet.as_mut() {
             AtLock::stick_arrived(&mut s.pass);
         }
+        self.carried = None;
     }
 
     /// The sheet's words, its passphrase pair and any carried passphrase are dropped.

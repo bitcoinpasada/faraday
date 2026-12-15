@@ -27,7 +27,7 @@ use crate::tests::{Pressing, Run, Seen, drawn, held, on, press_bar, press_drawn}
 use crate::{BackUp, From, KefMsg, Out, Own, Press, Step};
 
 /// A camera listed, so a drawn copy on Paper is scanned.
-fn camera() -> faraday_port::camera::CameraInfo {
+pub(crate) fn camera() -> faraday_port::camera::CameraInfo {
     faraday_port::camera::CameraInfo {
         id: faraday_port::camera::CameraId(faraday_port::Text::of("cam")),
         name: faraday_port::Text::of("Camera"),
@@ -59,12 +59,12 @@ pub(crate) fn asked(mut fx: Seen) -> (Change, impl FnOnce(Done) -> FlowMsg<Step,
 
 /// A paper-only plan with seed 0's Krux code on the first place's Paper, made into the
 /// checklist, and every item before the code's marked done: the code's row is the one to open.
-fn on_the_code(cx: &Ctx<'_>) -> Run {
+pub(crate) fn on_the_code(cx: &Ctx<'_>) -> Run {
     on_the_code_at(cx, Zone::Paper(0))
 }
 
 /// As [`on_the_code`], with seed 0's Krux code put in `zone` instead of on Paper.
-fn on_the_code_at(cx: &Ctx<'_>, zone: Zone) -> Run {
+pub(crate) fn on_the_code_at(cx: &Ctx<'_>, zone: Zone) -> Run {
     let (mut state, _) = <BackUp as Feature>::start(&mut Carried::empty(), cx);
     let _ = route(
         &mut state,
@@ -173,13 +173,13 @@ fn refused_with(state: &mut Run, cx: &Ctx<'_>, why: &str) {
 }
 
 /// The code made, Check my code pressed.
-fn open_check(state: &mut Run, cx: &Ctx<'_>) {
+pub(crate) fn open_check(state: &mut Run, cx: &Ctx<'_>) {
     let check = button(state, cx, EN.kef_check_my_code, Press::KefCheck);
     let _ = press_drawn(state, cx, false, check);
 }
 
 /// The code made, Check my code pressed and its passphrase typed.
-fn checking(state: &mut Run, cx: &Ctx<'_>, pass: &str) {
+pub(crate) fn checking(state: &mut Run, cx: &Ctx<'_>, pass: &str) {
     open_check(state, cx);
     let _ = kef(
         state,
@@ -246,7 +246,7 @@ fn the_seeds_code_is_sealed_in_the_key_store_and_its_files_reach_the_outbox() {
     assert!(texts.iter().any(|t| t == EN.item_title_not_checked));
 }
 
-/// Invariant: Check my code opens the code under the passphrase typed again and compares it with the seed inside the key store; Checked with the code on Paper still waits for the drawn copy, Scan my copy asks the camera for a Krux code, and the copy that reads as these bytes ends the item, while another reads Not this code.
+/// Invariant: On Paper with a camera listed, Scan my copy stands where Check my code would and asks the camera for a Krux code; a copy that is not this code reads Not this code, and one that reads as these bytes asks the passphrase, which opens the code inside the key store and compares it with the seed: a code of another seed reads so, and Checked ends the item.
 /// Regression: The item was done before the code was checked, Checked was said for a code of another seed, or a drawn copy that is not this code passed.
 /// Owner: app
 #[test]
@@ -257,34 +257,6 @@ fn check_my_code_and_the_scanned_copy_end_the_item() {
     let mut state = on_the_code(&cx);
     let (_, answer) = sealing(&mut state, &cx);
     let _ = route(&mut state, &cx, answer(Done::SealKef(Ok(code()))));
-    let check = button(&state, &cx, EN.kef_check_my_code, Press::KefCheck);
-    let _ = press_drawn(&mut state, &cx, false, check);
-    let _ = kef(
-        &mut state,
-        &cx,
-        KefMsg::CheckPass(PassMsg::FillFirst(SecretText::of("correct horse"))),
-    );
-    // The Continue compares: a code of another seed reads so and the item stays.
-    let (compare, answer) = asked(press_drawn(
-        &mut state,
-        &cx,
-        false,
-        Pressing::continue_hit(),
-    ));
-    let Change::CheckKef(compare) = compare else {
-        panic!("the code is compared in the key store")
-    };
-    assert_eq!(compare.key, KeyId::minted(0));
-    let _ = route(&mut state, &cx, answer(Done::CheckKef(Ok(false))));
-    let (texts, _) = drawn(&state, &cx, false);
-    assert!(texts.iter().any(|t| t == EN.check_made_other_seed));
-    let (_, answer) = asked(press_drawn(
-        &mut state,
-        &cx,
-        false,
-        Pressing::continue_hit(),
-    ));
-    let _ = route(&mut state, &cx, answer(Done::CheckKef(Ok(true))));
     let done = |state: &Run| {
         state
             .inner()
@@ -292,7 +264,8 @@ fn check_my_code_and_the_scanned_copy_end_the_item() {
             .iter()
             .any(|r| r.item == Item::KefCode(0) && r.done)
     };
-    assert!(!done(&state), "the drawn copy on Paper is still to scan");
+    let (texts, _) = drawn(&state, &cx, false);
+    assert!(!texts.iter().any(|t| t == EN.kef_check_my_code));
     let scan = button(&state, &cx, EN.kef_scan_my_copy, Press::KefScan);
     let fx = press_drawn(&mut state, &cx, false, scan);
     assert!(matches!(
@@ -313,27 +286,29 @@ fn check_my_code_and_the_scanned_copy_end_the_item() {
         &cx,
         FlowMsg::Own(Own::StringScanned(SecretText::of(&text))),
     );
-    assert!(done(&state), "checked and its drawn copy scanned");
-}
-
-/// Invariant: Not on Paper takes the code off Paper, so a checked code with no drawn copy left ends the item; Scan my copy is drawn only while the code is on Paper.
-/// Regression: Not on Paper left the item waiting for a scan of a copy no longer planned.
-/// Owner: app
-#[test]
-fn not_on_paper_ends_a_checked_item_without_a_scan() {
-    let view = TestView::device().with_cameras(vec![camera()]);
-    let held = held("Spending", true, 0).with_first_key();
-    let cx = on(&view, &held);
-    let mut state = on_the_code(&cx);
-    let (_, answer) = sealing(&mut state, &cx);
-    let _ = route(&mut state, &cx, answer(Done::SealKef(Ok(code()))));
-    let check = button(&state, &cx, EN.kef_check_my_code, Press::KefCheck);
-    let _ = press_drawn(&mut state, &cx, false, check);
+    assert!(!done(&state), "the passphrase is still to check");
+    let (texts, _) = drawn(&state, &cx, false);
+    assert!(texts.iter().any(|t| t == EN.kef_check_pass));
     let _ = kef(
         &mut state,
         &cx,
         KefMsg::CheckPass(PassMsg::FillFirst(SecretText::of("correct horse"))),
     );
+    // The Continue compares: a code of another seed reads so and the item stays.
+    let (compare, answer) = asked(press_drawn(
+        &mut state,
+        &cx,
+        false,
+        Pressing::continue_hit(),
+    ));
+    let Change::CheckKef(compare) = compare else {
+        panic!("the code is compared in the key store")
+    };
+    assert_eq!(compare.key, KeyId::minted(0));
+    let _ = route(&mut state, &cx, answer(Done::CheckKef(Ok(false))));
+    let (texts, _) = drawn(&state, &cx, false);
+    assert!(texts.iter().any(|t| t == EN.check_made_other_seed));
+    assert!(!done(&state));
     let (_, answer) = asked(press_drawn(
         &mut state,
         &cx,
@@ -341,21 +316,24 @@ fn not_on_paper_ends_a_checked_item_without_a_scan() {
         Pressing::continue_hit(),
     ));
     let _ = route(&mut state, &cx, answer(Done::CheckKef(Ok(true))));
+    assert!(done(&state), "its drawn copy scanned and the code checked");
+}
+
+/// Invariant: Not on Paper takes the code off Paper, so no drawn copy is waited for; Scan my copy is drawn only while the code is on Paper.
+/// Regression: Not on Paper left the item waiting for a scan of a copy no longer planned.
+/// Owner: app
+#[test]
+fn not_on_paper_takes_the_drawn_copy_and_its_scan_away() {
+    let view = TestView::device().with_cameras(vec![camera()]);
+    let held = held("Spending", true, 0).with_first_key();
+    let cx = on(&view, &held);
+    let mut state = on_the_code(&cx);
+    let (_, answer) = sealing(&mut state, &cx);
+    let _ = route(&mut state, &cx, answer(Done::SealKef(Ok(code()))));
+    let _ = button(&state, &cx, EN.kef_scan_my_copy, Press::KefScan);
     let off = button(&state, &cx, EN.kef_not_on_paper, Press::KefNotOnPaper);
     let _ = press_drawn(&mut state, &cx, false, off);
-    assert!(
-        !state
-            .inner()
-            .rows()
-            .iter()
-            .any(|r| r.item == Item::KefCode(0))
-            || state
-                .inner()
-                .rows()
-                .iter()
-                .any(|r| r.item == Item::KefCode(0) && r.done),
-        "no copy on Paper waits for a scan"
-    );
+    assert!(!state.inner().kef_on_paper(0), "the code is off Paper");
     let (_, hits) = drawn(&state, &cx, false);
     assert!(!hits.contains(&Pressing::Own(Press::KefScan)));
 }

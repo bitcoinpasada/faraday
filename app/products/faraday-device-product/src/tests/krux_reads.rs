@@ -235,3 +235,80 @@ fn a_note_used_as_a_passphrase_fills_the_next_seed_sheet() {
         run.texts()
     );
 }
+
+/// A PSBT of an unsigned payment, as its base64 text (`tools/vectors/psbt/`): a public code.
+const PSBT: &str = include_str!("../../../../../tools/vectors/psbt/bump-core-original.psbt");
+
+/// On a laptop's window (its rail draws Scan), a note and a seed's code in the Inbox, the note
+/// opened and its Use as a passphrase pressed: the passphrase is carried to the next seed's fields.
+fn carrying(test: &str) -> (Run, Kit) {
+    let (mut run, kit) = at_krux_on(
+        test,
+        &[
+            ("a-note.kef", code(b"my passphrase", "an id")),
+            ("b-seed.kef", code(&ENTROPY, "an id")),
+        ],
+        (1280, 800, 96),
+    );
+    open(&mut run, 0);
+    run.touch_where(krux(|k| *k == KruxPress::UsePassphrase));
+    run.rest();
+    (run, kit)
+}
+
+/// The seed's code opened on the Krux tool: its sheet asks for the passphrase afresh, Add a
+/// passphrase drawn and Use with this passphrase not.
+fn the_seed_sheet_asks_afresh(run: &mut Run) {
+    open_keys_page(run, faraday_kernel::Tool::KruxCode);
+    open(run, 1);
+    assert!(
+        run.draws_where(seed_sheet(|s| *s == faraday_seeds::Press::AddPass)),
+        "the seed sheet asks for a passphrase: {:?}",
+        run.texts()
+    );
+    assert!(
+        !run.draws_where(seed_sheet(|s| *s == faraday_seeds::Press::WithPass)),
+        "nothing carried fills its fields"
+    );
+}
+
+/// Invariant: A note used as a passphrase is forgotten once a stick is put in: after the stick is put in and pulled, the next seed's sheet asks for its passphrase with empty fields.
+/// Regression: A stick plugged in and pulled left the carried passphrase held, and it filled the next, unrelated seed read (main e867840c5).
+/// Owner: app
+#[test]
+fn a_stick_put_in_forgets_a_note_carried_as_a_passphrase() {
+    let (mut run, _kit) = carrying("carry-stick");
+    let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
+    for put_in in [true, false] {
+        run.fixtures
+            .input(&[Scripted::Stick(stick.clone(), put_in)]);
+        run.settle();
+        run.rest();
+        let away = Press::App(AppPress::Device(faraday_device::Press::Power(
+            faraday_power::Press::Away,
+        )));
+        if run.draws_where(|p| *p == away) {
+            run.touch(&away);
+            run.rest();
+        }
+    }
+    the_seed_sheet_asks_afresh(&mut run);
+}
+
+/// Invariant: A note used as a passphrase is forgotten once a scan reads something that is no seed and no Krux code (a PSBT on Home's Scan): the next seed's sheet asks for its passphrase with empty fields.
+/// Regression: A carried passphrase outlived scans of other codes and filled the passphrase of the next, unrelated seed read (main e867840c5).
+/// Owner: app
+#[test]
+fn a_scan_of_another_code_forgets_a_note_carried_as_a_passphrase() {
+    let (mut run, _kit) = carrying("carry-scan");
+    run.fixtures.camera(&["Camera"]);
+    run.settle();
+    run.touch(&super::home_scan::open_scan());
+    run.rest();
+    assert!(run.fixtures.camera_running(), "Home's Scan is on");
+    run.fixtures.camera_code(PSBT.trim().as_bytes());
+    run.settle();
+    run.rest();
+    assert!(!run.fixtures.camera_running(), "the PSBT ended the scan");
+    the_seed_sheet_asks_afresh(&mut run);
+}
