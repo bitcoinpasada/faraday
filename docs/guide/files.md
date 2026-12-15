@@ -66,7 +66,7 @@ The Raspberry Pi reads sticks alike; its screens say "SD card" for "stick".
 
 **Key:** files.open-vaults
 
-An open vault has a row in the **In Faraday** list, tagged **Not sealed** while it holds changes; pressing the row opens the vault in Vaults. The ⋮ menu of the vault's file holds **Load wallet with keys**, which loads the vault's wallets together with their seeds; with several it reads **Load 2 wallets with keys**, and with none left to load the menu offers nothing. Choosing which wallets, and listing each seed and wallet, are done in Vaults. The settings have a row there too, once a choice in Settings differs from what the boot stick holds.
+An open vault has a row in the **In Faraday** list, tagged **Not sealed** while it holds changes; pressing the row opens the vault in Vaults. The ⋮ menu of the vault's file holds **Load wallet with keys**, which loads the vault's wallets together with their seeds; with several it reads **Load 2 wallets with keys**, and with none left to load the menu offers nothing. Choosing which wallets, and listing each seed and wallet, are done in Vaults. The settings have a row there too, once a choice in Settings differs from what the boot stick holds; with a stick in, tick it and **Write** puts the settings file on the stick.
 
 ## What the Inbox gives
 

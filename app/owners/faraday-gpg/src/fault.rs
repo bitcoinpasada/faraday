@@ -1,5 +1,5 @@
-//! Why a paperkey or a public key was not taken, as public facts the page words
-//! (`docs/GPG-PAPERKEY.md` §4.4). `faraday-pgp`'s and `faraday-keys`' refusals are theirs and are
+//! Why a paperkey or a public key was not taken, or a key made was not, as public facts the page
+//! words (`docs/GPG-PAPERKEY.md` §4.4). `faraday-pgp`'s and `faraday-keys`' refusals are theirs and are
 //! not `Public`, so each is read once into this.
 
 use faraday_kernel::Public;
@@ -65,6 +65,12 @@ pub enum Fault {
     NoVault,
     /// The vault owner did not keep the key in this vault, and why.
     NotKept(PutRefusal, VaultId),
+    /// Make a key: the name and the email are both empty (F32: GnuPG refuses an empty user ID).
+    NoName,
+    /// Make a key: the session gave no randomness for the seeds.
+    NoRandomness,
+    /// Make a key: a stick came in, or the self-test is not passed, before the seeds came.
+    RemoveFirst,
 }
 
 impl Fault {

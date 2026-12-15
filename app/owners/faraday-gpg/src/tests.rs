@@ -1,5 +1,5 @@
 //! GPG keys: when a key signs, the paperkey behind its eye, and a key restored from its
-//! paperkey.
+//! paperkey; Make a key and a signature's code are in their own files under `tests/`.
 
 use std::sync::OnceLock;
 
@@ -21,6 +21,9 @@ use faraday_vault::Cost;
 
 use crate::rules::{self, Unusable};
 use crate::{Fault, Gpg, Msg, Out, Press, Refusal, State};
+
+mod codes;
+mod make;
 
 const THEN: u32 = 1_700_000_000;
 const DAY: u32 = 86_400;
