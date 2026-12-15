@@ -5,10 +5,10 @@ use faraday_kernel::{
 use faraday_paper::build::{Fit, compare};
 use faraday_port::Text;
 use faraday_port::event::Key;
-use faraday_strings::EN;
 use faraday_port::system::{
     CheckBootFile, Disk, FindImages, ListBootFiles, Mode, ReadVersion, WriteOrder, WriteStick,
 };
+use faraday_strings::EN;
 use faraday_text_field::{Msg as FieldMsg, Rules, State as Field};
 
 use crate::found::{self, Image};
@@ -157,9 +157,11 @@ impl MakeStick {
     pub fn card(&self, making: Making) -> Card {
         match making {
             Making::Stick => {
-                let stick = self.seen.disks.iter().find(|d| {
-                    d.bus == faraday_port::system::Bus::Usb && d.faraday.is_some()
-                });
+                let stick = self
+                    .seen
+                    .disks
+                    .iter()
+                    .find(|d| d.bus == faraday_port::system::Bus::Usb && d.faraday.is_some());
                 let version = stick.and_then(|d| d.faraday.as_ref()).map(|f| {
                     if f.read {
                         faraday_paper::build::version(f.release.as_ref().map(Text::as_str))
@@ -183,9 +185,10 @@ impl MakeStick {
                 match list.first() {
                     Some(image) => Card {
                         line: match image.build() {
-                            Some(build) => {
-                                Text::fill(EN.starter_card_version, &[&faraday_paper::build::describe(build)])
-                            }
+                            Some(build) => Text::fill(
+                                EN.starter_card_version,
+                                &[&faraday_paper::build::describe(build)],
+                            ),
                             None => Text::of(EN.starter_card_pi_none),
                         },
                         ready: true,

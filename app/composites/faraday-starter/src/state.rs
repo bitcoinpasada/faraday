@@ -51,10 +51,7 @@ impl State {
     /// Every built child started from what the last build carried; what a child's start asks
     /// (Home's BitLocker read, Install's page where `--uninstall` was given) is returned beside
     /// it.
-    pub(crate) fn start(
-        carried: &mut Carried,
-        cx: &Ctx<'_>,
-    ) -> Started {
+    pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> Started {
         let (home, home_fx) = <faraday_starter_home::StarterHome as Feature>::start(carried, cx);
         let (install, install_fx) = <faraday_install::Install as Feature>::start(carried, cx);
         let (make, make_fx) = <faraday_make_stick::MakeStick as Feature>::start(carried, cx);

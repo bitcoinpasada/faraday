@@ -239,9 +239,9 @@ impl Root for Starter {
             // The write's progress goes to the make flow, whichever page is shown.
             Stream::System(SystemFact::WriteProgress {
                 stage, done, total, ..
-            }) => Some(Addr::Outside(Msg::Starter(faraday_starter::Msg::write_progress(
-                stage, done, total,
-            )))),
+            }) => Some(Addr::Outside(Msg::Starter(
+                faraday_starter::Msg::write_progress(stage, done, total),
+            ))),
             Stream::Host(_) | Stream::System(_) => None,
         }
     }

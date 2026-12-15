@@ -30,7 +30,12 @@ pub enum Own {
     /// The adapter's read of a stick's version, for Keep data ticked on a stick whose listing did
     /// not carry it: the disk, its serial and size, and the release on its boot partition with
     /// that partition's SHA-256, or why not.
-    VersionRead(Text, Text, u64, Result<(Option<Text>, Option<Text>), Reason>),
+    VersionRead(
+        Text,
+        Text,
+        u64,
+        Result<(Option<Text>, Option<Text>), Reason>,
+    ),
     /// The window was asked to close: while a write runs it closes when the write ends.
     CloseAsked,
     /// How far the write has gone: its stage, bytes done and in all (`SystemFact::WriteProgress`,

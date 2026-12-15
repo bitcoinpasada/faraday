@@ -261,9 +261,13 @@ impl Feature for Starter {
                 faraday_print_templates::PrintTemplates::refuses(&state.templates, m, view)
                     .map(Refusal::Templates)
             }
-            Msg::Make(m) => <MakeStick as Feature>::refuses(&state.make, m, view).map(Refusal::Make),
+            Msg::Make(m) => {
+                <MakeStick as Feature>::refuses(&state.make, m, view).map(Refusal::Make)
+            }
             // The Pi card's button waits for its image.
-            Msg::Press(Press::Begin(Making::PiCard)) if !state.make.inner().card(Making::PiCard).ready => {
+            Msg::Press(Press::Begin(Making::PiCard))
+                if !state.make.inner().card(Making::PiCard).ready =>
+            {
                 Some(Refusal::Make(faraday_kernel::FlowRefusal::Own(
                     faraday_make_stick::Refusal::NoImage(Making::PiCard),
                 )))

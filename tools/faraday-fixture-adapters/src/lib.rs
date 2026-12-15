@@ -255,12 +255,13 @@ impl Fixtures {
     /// The held stick write reports how far it has gone, as the operating system's adapter does.
     pub fn write_progress(&mut self, stage: WriteStage, done: u64, total: u64) {
         if let Some(ask) = self.held_write {
-            self.events.push_back(Event::System(SystemFact::WriteProgress {
-                ask,
-                stage,
-                done,
-                total,
-            }));
+            self.events
+                .push_back(Event::System(SystemFact::WriteProgress {
+                    ask,
+                    stage,
+                    done,
+                    total,
+                }));
         }
     }
 

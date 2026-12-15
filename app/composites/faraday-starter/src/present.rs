@@ -75,11 +75,9 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
         )),
         Page::Tools => Body::Tools(Box::new(tools(state, view))),
         Page::MakeCards => Body::Cards(Box::new(cards(state, view))),
-        Page::Make(_) => Body::Make(Box::new(<faraday_make_stick::MakeStick as Present>::present(
-            &state.make,
-            view,
-            show,
-        ))),
+        Page::Make(_) => Body::Make(Box::new(
+            <faraday_make_stick::MakeStick as Present>::present(&state.make, view, show),
+        )),
         // The Demo is its own lock scope, drawn by its own `Nav`; the unbuilt children show Home.
         Page::Home | Page::Transfer | Page::Demo => Body::Home(
             <faraday_starter_home::StarterHome as Present>::present(&state.home, view, show),
@@ -101,9 +99,7 @@ pub fn anchor(page: Page) -> Anchor {
         Page::Tools => TOOLS,
         Page::MakeCards => MAKE,
         Page::Make(_) => faraday_make_stick::ANCHORS[0],
-        Page::Home | Page::Transfer | Page::Demo => {
-            faraday_starter_home::ANCHORS[0]
-        }
+        Page::Home | Page::Transfer | Page::Demo => faraday_starter_home::ANCHORS[0],
     }
 }
 

@@ -1,14 +1,12 @@
 //! Making a stick in the Starter, as a person does it: the Make destination, its card, a disk's
 //! row, Continue to the write, the window's close and Back while it runs.
 
+use faraday_fixture_adapters::Fixtures;
 use faraday_make_stick::{Making, Press as Own};
 use faraday_port::Text;
 use faraday_port::event::{Key, SystemFact};
-use faraday_port::system::{
-    Bus, Disk, FoundImage, ImageFinding, Reason, Volume, WriteStage,
-};
+use faraday_port::system::{Bus, Disk, FoundImage, ImageFinding, Reason, Volume, WriteStage};
 use faraday_present::FlowPress;
-use faraday_fixture_adapters::Fixtures;
 use faraday_starter::Page;
 use std::path::Path;
 

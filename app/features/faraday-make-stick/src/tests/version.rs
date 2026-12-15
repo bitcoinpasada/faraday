@@ -29,12 +29,7 @@ fn answer(
     cx: &faraday_kernel::Ctx<'_>,
 ) {
     let _ = f.own(
-        Own::VersionRead(
-            Text::of(id),
-            Text::fill("SERIAL-{}", &[id]),
-            32 * GB,
-            read,
-        ),
+        Own::VersionRead(Text::of(id), Text::fill("SERIAL-{}", &[id]), 32 * GB, read),
         cx,
     );
 }

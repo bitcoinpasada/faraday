@@ -42,9 +42,9 @@ impl Msg {
     /// How far the write has gone, from the system's stream (`SystemFact::WriteProgress`).
     #[must_use]
     pub fn write_progress(stage: faraday_port::system::WriteStage, done: u64, total: u64) -> Msg {
-        Msg::Make(faraday_kernel::FlowMsg::Own(faraday_make_stick::Own::Progress(
-            stage, done, total,
-        )))
+        Msg::Make(faraday_kernel::FlowMsg::Own(
+            faraday_make_stick::Own::Progress(stage, done, total),
+        ))
     }
 }
 
