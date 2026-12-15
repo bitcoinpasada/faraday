@@ -69,9 +69,6 @@ pub struct SpendBackup {
     /// A split sheet's bytes on their way.
     #[lock(session)]
     pub(crate) sheet_asked: Waiting,
-    /// The stray seed whose passphrase the seeds sheet asks: the key it makes takes its place.
-    #[lock(public)]
-    pub(crate) stray: Option<Fingerprint>,
     /// The walk-through is shown although something is loaded already.
     #[lock(public)]
     walkthrough: bool,
@@ -180,7 +177,6 @@ impl SpendBackup {
             confirm: None,
             sheets: crate::Sheets::default(),
             sheet_asked: Waiting::default(),
-            stray: None,
             walkthrough: false,
             start_over_asked: false,
             from_card: false,

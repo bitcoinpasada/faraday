@@ -528,6 +528,56 @@ fn a_seed_not_in_the_wallet_is_named_by_its_fingerprint_in_lower_case() {
     assert!(line.contains(&hex), "{line} names {hex}");
 }
 
+/// Invariant: Where Add its passphrase was pressed for a seed that is not one of the wallet's keys and its sheet went with nothing typed, a different seed that comes in leaves the first one named as not of the wallet. The key its own passphrase makes takes its place, and it is named no more.
+/// Regression: The next seed of any kind was taken as made from the first one, so a seed that is none of the wallet's keys was no longer said.
+/// Owner: app
+#[test]
+fn only_the_key_of_its_own_passphrase_takes_a_strays_place() {
+    let (mut held, mut s, stray) = with_a_stray();
+    SpendBackup::card(&mut s, Page::Holding);
+    let c = test_compute();
+    let other = held
+        .keys
+        .add_words(c, &(["zoo"; 11].join(" ") + " wrong"), "other", None)
+        .unwrap_or_else(|e| panic!("the seed loads: {e:?}"));
+    let seed = test_seeds()[0];
+    let made = held
+        .keys
+        .add_words(c, seed.words, seed.name, None)
+        .unwrap_or_else(|e| panic!("the seed loads: {e:?}"));
+    held.held.push((KeyId::minted(7), made));
+    let tv = TestView::device().with_selftest_passed();
+    let mut cx = tv.ctx();
+    cx.view.session = &held;
+    let named = |s: &SpendBackup, fp: Fingerprint| {
+        let hex: String = fp.0.iter().map(|b| format!("{b:02x}")).collect();
+        said_in(s, &cx)
+            .iter()
+            .any(|t| t.contains("is not one of") && t.contains(&hex))
+    };
+    assert!(named(&s, stray));
+
+    let _ = seen(StepFlow::own(&mut s, Own::StrayPass(stray), &cx));
+    let came = Own::Came {
+        seed: other,
+        scanned: true,
+    };
+    let _ = seen(StepFlow::own(&mut s, came, &cx));
+    SpendBackup::card(&mut s, Page::Holding);
+    assert!(named(&s, stray), "the first seed is still said");
+    assert!(named(&s, other));
+
+    let _ = seen(StepFlow::own(&mut s, Own::StrayPass(stray), &cx));
+    let made = Own::CameAs {
+        key: KeyId::minted(7),
+        from: Some(stray),
+    };
+    let _ = seen(StepFlow::own(&mut s, made, &cx));
+    SpendBackup::card(&mut s, Page::Holding);
+    assert!(!named(&s, stray), "its key is here");
+    assert!(named(&s, other));
+}
+
 /// Invariant: The passphrase question's Yes asks the passphrase sheet only while a guess is asking; with none it does nothing. No goes on to Taproot, and Again drops the guess and opens the camera (Scan more) or, with a seed held, the passphrase sheet that replaces it (Type a passphrase).
 /// Regression: A stale Yes, with no guess or after No, opened a passphrase sheet that added a key for no guess, or Again left a wallet guessed from seeds chosen after its guess was dropped, or opened the wrong thing.
 /// Owner: app

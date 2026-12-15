@@ -742,8 +742,16 @@ fn added(
     s.add_out = false;
     match done {
         Added::Key(key) => {
+            let stray = (s.spend == Some(crate::read::ForSpendBackup::Stray))
+                .then_some(s.loaded)
+                .flatten();
             close(state);
-            Effects::none().out(Out::WalletKey { wallet, n, key })
+            Effects::none().out(Out::WalletKey {
+                wallet,
+                n,
+                key,
+                stray,
+            })
         }
         Added::Duplicate => {
             s.problem = Some(ReadProblem::KeyAlready(n + 1));

@@ -129,8 +129,13 @@ pub enum Own {
         /// The intake scanner read it.
         scanned: bool,
     },
-    /// The seeds sheet loaded a seed as this key of the described wallet.
-    CameAs(KeyId),
+    /// The seeds sheet loaded a key of the described wallet.
+    CameAs {
+        /// The key loaded.
+        key: KeyId,
+        /// The stray seed it was made from with a passphrase, whose place it takes.
+        from: Option<Fingerprint>,
+    },
     /// What the intake scanner read is no seed.
     NotASeed,
     /// The session marked the wallet checked, or no longer holds it.

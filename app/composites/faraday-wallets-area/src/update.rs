@@ -888,7 +888,9 @@ fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
         }),
         S::NotASeed => spend_own(faraday_spend_backup::Own::NotASeed),
         S::Skipped => Route::To(Msg::Asked(Ask::Scan(Asker::SpendBackup, ScanFor::Any))),
-        S::WalletKey { key, .. } => spend_own(faraday_spend_backup::Own::CameAs(key)),
+        S::WalletKey { key, stray, .. } => {
+            spend_own(faraday_spend_backup::Own::CameAs { key, from: stray })
+        }
         S::Chosen(faraday_seeds::Chosen {
             passphrase,
             loaded: Some(plain),

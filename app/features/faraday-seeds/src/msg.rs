@@ -200,6 +200,9 @@ pub enum Out {
         n: usize,
         /// The key loaded.
         key: KeyId,
+        /// The loaded seed it was made from, where the sheet asked a stray seed's passphrase for
+        /// Spend from a backup.
+        stray: Option<Fingerprint>,
     },
     /// The wallet the seeds make was made.
     Made(WalletId),

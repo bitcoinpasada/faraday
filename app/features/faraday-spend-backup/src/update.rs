@@ -171,14 +171,11 @@ impl SpendBackup {
     }
 
     /// A seed asked for here is in the session (`main`'s `spend_backup_seed_took`,
-    /// `spend_backup_key_added`): the stray one's key takes its place, a described wallet's key
-    /// fills its slot, and with no description it waits for the next question. The camera comes
+    /// `spend_backup_key_added`): a described wallet's key fills its slot, and with no description
+    /// it waits for the next question. The camera comes
     /// back after a scanned one while the wallet is not open with the keys it needs.
     fn seed_came(&mut self, seed: Fingerprint, scanned: bool, cx: &Ctx<'_>) -> FlowFx<SpendBackup> {
         self.error = None;
-        if let Some(plain) = self.stray.take().filter(|plain| *plain != seed) {
-            self.made_with(seed, plain);
-        }
         self.came_in(Came::Seed(seed));
         self.by_words();
         self.onto_the_money(cx);
@@ -444,7 +441,6 @@ impl StepFlow for SpendBackup {
             }
             // A stray seed of the described wallet is asked for (`main` drew nothing else).
             Own::StrayPass(fp) if strays(self, &cx.view).contains(&fp) => {
-                self.stray = Some(fp);
                 fx.out(Out::Ask(Ask::Passphrase(fp)))
             }
             Own::StrayPass(_) => fx,
@@ -534,9 +530,15 @@ impl StepFlow for SpendBackup {
             }
             Own::Confirmed { ticket, done } => self.confirmed(ticket, done, cx),
             Own::Came { seed, scanned } => self.seed_came(seed, scanned, cx),
-            Own::CameAs(key) => match cx.view.session.key(key).map(|k| k.fingerprint) {
-                // Only the intake scanner and a stray seed's passphrase load one this way.
-                Some(fp) => self.seed_came(fp, self.stray.is_none(), cx),
+            Own::CameAs { key, from } => match cx.view.session.key(key).map(|k| k.fingerprint) {
+                // Only the intake scanner and a stray seed's passphrase load one this way: the key
+                // made from the stray takes its place, and no other key does.
+                Some(fp) => {
+                    if let Some(plain) = from {
+                        self.made_with(fp, plain);
+                    }
+                    self.seed_came(fp, from.is_none(), cx)
+                }
                 None => fx,
             },
             Own::NotASeed => {
@@ -630,7 +632,7 @@ impl StepFlow for SpendBackup {
             | Own::Decline
             | Own::Confirmed { .. }
             | Own::Came { .. }
-            | Own::CameAs(_)
+            | Own::CameAs { .. }
             | Own::NotASeed
             | Own::More(_)
             | Own::MoreAddresses
