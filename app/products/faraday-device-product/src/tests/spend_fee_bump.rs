@@ -3,15 +3,13 @@
 //! step, its lines, and its Compare, which opens Check a signer on the pair.
 
 use std::path::Path;
-use std::sync::Arc;
 
 use faraday_fixture_adapters::Fixtures;
 use faraday_present::FlowPress as F;
-use faraday_runtime::{Runtime, Workers};
 use faraday_strings::EN;
 
-use super::{NoWake, Run, SEED_WORDS, key_typed_on, spend_press};
-use crate::{AppPress, Device, Press};
+use super::{Run, SEED_WORDS, key_typed_on, spend_press};
+use crate::{AppPress, Press};
 
 /// A fee bump's original as Bitcoin Core made it, the same signed and finished, and Core's
 /// replacement of it (`tools/vectors/psbt/`): the change's key is BIP-39's "abandon … about".
@@ -45,13 +43,7 @@ fn started(kit: &Path, carry: faraday_port::storage::Carry) -> Run {
     let mut fixtures = Fixtures::device(kit);
     fixtures.display_of(SMALL.0, SMALL.1, SMALL.2);
     fixtures.carrying(carry);
-    let mut run = Run {
-        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
-        fixtures,
-        last: Vec::new(),
-        size: (SMALL.0, SMALL.1),
-    };
-    run.settle();
+    let mut run = Run::start_with(fixtures, SMALL.0, SMALL.1);
     // The stick's list opens Files at the start: Home, where the person begins.
     let home = Press::App(AppPress::Open(crate::Page::Device(
         faraday_device::Page::Home,

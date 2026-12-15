@@ -17,9 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use faraday_port::event::SystemFact;
-use faraday_port::system::{
-    Computer, Reason, Source, SystemAnswer, SystemAsk, Version, WriteOrder,
-};
+use faraday_port::system::{Computer, Reason, Source, SystemAnswer, SystemAsk, WriteOrder};
 use faraday_port::{Answer, AskId, Event, Text, Waker};
 
 use crate::finder::{self, Finder};
@@ -114,8 +112,7 @@ fn begin(shared: &Shared, tell: &Tell) {
     if !tell.fact(SystemFact::BootEntry(host.boot_entry())) {
         return;
     }
-    #[cfg(not(windows))]
-    if !tell.fact(SystemFact::OtherEncryption(None)) {
+    if !tell.fact(SystemFact::OtherEncryption(os::other_encryption())) {
         return;
     }
     let names = finder::image_names(finder::built_in_list().as_ref());
@@ -224,13 +221,12 @@ fn answer(
             SystemAnswer::RestartIntoFirmware(os::restart_into_firmware())
         }
         SystemAsk::CheckAgain => SystemAnswer::CheckedAgain,
-        // BitLocker is not read (F33); its suspension and key (F49) need the elevated copy.
-        SystemAsk::ReadBitLocker => SystemAnswer::ReadBitLocker(None),
-        SystemAsk::BitLocker(step) => SystemAnswer::BitLocker {
-            step,
-            result: Err(no()),
-        },
-        SystemAsk::ReadRecoveryKey => SystemAnswer::RecoveryKey(Err(no())),
+        SystemAsk::ReadBitLocker => SystemAnswer::ReadBitLocker(os::bitlocker()),
+        SystemAsk::BitLocker(step) => {
+            let (result, now) = os::bitlocker_step(step);
+            SystemAnswer::BitLocker { step, result, now }
+        }
+        SystemAsk::ReadRecoveryKey => SystemAnswer::RecoveryKey(os::recovery_key()),
         SystemAsk::WriteStick(order) => {
             return (
                 SystemAnswer::WriteStick(write(shared, tell, forget, id, &order)),
@@ -261,16 +257,28 @@ fn answer(
         }
         // Linux reads a stick's version while listing the disks; Windows' elevated copy reads it.
         SystemAsk::ReadVersion {
-            disk, serial, size, ..
-        } => SystemAnswer::VersionRead {
             disk,
             serial,
             size,
-            version: Version {
-                result: Err(unsupported()),
-                signed: None,
-            },
-        },
+            source,
+        } => {
+            // The release to judge the partition by, with the size of a developer's image, which
+            // the elevated copy cannot work out. With none the stick is read all the same.
+            let judge = source.and_then(|source| {
+                let size = match job(shared, &source)? {
+                    Job::Image(i) => Some(i.sum.size),
+                    Job::Found { .. } => None,
+                };
+                Some((source, size))
+            });
+            let version = os::asked_version(&disk, &serial, size, judge);
+            SystemAnswer::VersionRead {
+                disk,
+                serial,
+                size,
+                version,
+            }
+        }
         SystemAsk::ListBootFiles => SystemAnswer::BootFiles {
             folder: Text::formatted(format_args!("{}", shared.env.downloads.display())),
             files: signed::list(&shared.env.downloads),
@@ -316,16 +324,6 @@ fn answer(
         SystemAsk::PrepareDemoSticks => SystemAnswer::PrepareDemoSticks(Err(no())),
     };
     (answer, Vec::new())
-}
-
-/// Why a version is not read by an ask: Linux reads it while listing the disks; Windows' elevated
-/// copy is not carried.
-fn unsupported() -> Reason {
-    if cfg!(windows) {
-        Reason::NotCarried
-    } else {
-        Reason::Unsupported
-    }
 }
 
 /// Writes the stick, telling the progress as the ask's; the disk's version is read again after.

@@ -139,6 +139,10 @@ impl Canvas {
         if count == 0 {
             return;
         }
+        #[cfg(feature = "test-support")]
+        if self.unpainted {
+            return;
+        }
         let pixels = count * self.pixmap.width() as usize;
         let (most, run) = (self.bands.0, self.bands.2);
         let n = most.min(pixels / ROW_BAND_PIXELS).clamp(1, count);

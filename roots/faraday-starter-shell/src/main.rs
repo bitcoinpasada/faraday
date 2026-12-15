@@ -1,6 +1,9 @@
 //! The Starter's root: the command line, the window, desktop, storage and operating-system
 //! adapters, and the loop of 02 §1 (09 §7).
 
+// A window program on Windows: no console opens beside it.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 mod look;
 mod options;
 
@@ -21,6 +24,11 @@ fn main() -> ExitCode {
     if let Err(code) = faraday_window::system32::system32_only() {
         eprintln!("cannot restrict library loading (error {code})");
         return ExitCode::FAILURE;
+    }
+    // Windows' elevated copy answers before anything else is made (`docs/STARTER.md` §2).
+    let given: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = faraday_os_adapter::early(&given) {
+        return code;
     }
     let options::Options {
         product,
@@ -54,7 +62,10 @@ fn main() -> ExitCode {
         waker,
         Workers::Threads,
     );
-    run(&mut rt, adapters)
+    let code = run(&mut rt, adapters);
+    // The window is closed: what an uninstall left for now (`docs/STARTER.md` §5.2).
+    faraday_os_adapter::exiting();
+    code
 }
 
 /// The options with what this computer says of its look: the text size the installed Starter's
@@ -87,7 +98,8 @@ fn adapters(
     let window = Window::open(window)
         // not shown: a line on the console of the desktop shell, no screen shows it
         .map_err(|failure| format!("the window did not open: {failure:?}"))?;
-    let mut desktop = Desktop::new(Text::of(sticks), downloads.map(Text::of), window.waker())
+    let downloads = downloads.map_or_else(System::downloads, Text::of);
+    let mut desktop = Desktop::new(Text::of(sticks), Some(downloads.clone()), window.waker())
         .print_into(Text::of(&print_folder()));
     if let Some(file) = System::settings_file() {
         desktop = desktop.keep_settings_in(file);
@@ -95,7 +107,7 @@ fn adapters(
     let system = System::with(
         window.waker(),
         Setup {
-            downloads: downloads.map(Text::of),
+            downloads: Some(downloads),
             image: image.cloned(),
         },
     );

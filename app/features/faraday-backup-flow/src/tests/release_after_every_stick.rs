@@ -60,9 +60,12 @@ fn the_held_key_is_released_only_when_every_stick_is_written() {
         seen(f.release_written(&cx)).changes.is_empty(),
         "one stick of two written releases nothing"
     );
+    let other = cx.view.session.key(held[1]).expect("the key").fingerprint;
+    assert!(f.keeps(fp) && !f.keeps(other), "this key alone is kept");
     f.slots[1].written = Some(written());
     let changes = seen(f.release_written(&cx)).changes;
     assert_eq!(changes.len(), 1, "only the wallet's key is released");
+    assert!(!f.keeps(fp), "every stick written keeps none");
     let (change, _) = changed(changes.into_iter().next().expect("one change"));
     assert!(matches!(
         change,

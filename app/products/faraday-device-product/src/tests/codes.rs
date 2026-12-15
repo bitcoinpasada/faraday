@@ -2,14 +2,12 @@
 //! sheet marked Secret.
 
 use std::path::Path;
-use std::sync::Arc;
 
 use faraday_fixture_adapters::Fixtures;
 use faraday_present::Pressed as _;
-use faraday_runtime::{Runtime, Workers};
 
-use super::{Contents, NoWake, Run, contents, open_the_vault};
-use crate::{AppPress, Device, Press};
+use super::{Contents, Run, contents, open_the_vault};
+use crate::{AppPress, Press};
 
 fn scan_press(is: impl Fn(&faraday_scan::Press) -> bool) -> impl Fn(&Press) -> bool {
     move |p| matches!(p, Press::App(AppPress::Device(faraday_device::Press::Scan(s))) if is(s))
@@ -33,13 +31,7 @@ pub(super) fn at_the_codes(width: u16, height: u16, dpi: u16) -> Run {
         )],
         kept: Vec::new(),
     });
-    let mut run = Run {
-        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
-        fixtures,
-        last: Vec::new(),
-        size: (width, height),
-    };
-    run.settle();
+    let mut run = Run::start_with(fixtures, width, height);
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Vaults),
     ))));

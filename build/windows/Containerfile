@@ -1,5 +1,5 @@
-# The build container for the Windows programs: Faraday Demo, and the
-# Starter once its root is built (docs/STARTER.md §2). The
+# The build container for the Windows programs: Faraday Demo and the
+# Starter (docs/STARTER.md §2). The
 # x86_64-pc-windows-gnu target, cross-compiled on Linux and linked by LLD
 # (the rust-lld of the pinned Rust tarball, reached as mingw-w64's
 # ld.lld) against mingw-w64's libraries. Nothing in it runs Windows code.

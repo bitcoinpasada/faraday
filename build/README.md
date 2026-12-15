@@ -25,8 +25,9 @@ is `docs/DEVELOPING.md`.
   `resources.rs` is the code a Windows root's `build.rs` includes to set
   the `.exe`'s icon, version, manifest and load configuration.
 
-The Starter's root has no body yet, so neither `linux/` nor `windows/`
-builds it; both take its package and binary as arguments once it does.
+Both build Faraday Demo unless told otherwise; the Starter is the package
+`faraday-starter-shell` and the binary `faraday-starter`, given as arguments
+(`builds.toml`).
 
 Every container pins its base image by digest and refuses a Rust toolchain
 other than the one in `rust-toolchain.toml`. Output is under `out/`.

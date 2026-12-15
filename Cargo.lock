@@ -2068,6 +2068,7 @@ dependencies = [
  "rustbus",
  "sha2",
  "windows-sys 0.52.0",
+ "zeroize",
 ]
 
 [[package]]

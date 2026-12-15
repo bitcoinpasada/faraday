@@ -76,13 +76,16 @@ impl BackUp {
     }
 
     /// Why the Continue on the open Krux code item is refused, the reason the container draws at
-    /// its foot: Make the code wants no stick in and the passphrase typed twice alike, one Faraday
-    /// writes a code under; Check wants no stick in and the passphrase typed.
+    /// its foot: Make the code wants the passphrase typed twice alike, one Faraday writes a code
+    /// under; Check wants the passphrase typed. With a stick in neither has a reason yet: its press
+    /// opens the Pull sheet, and is made again once the stick is out.
     pub(crate) fn kef_refusal(&self, view: &View<'_>) -> Option<Refusal> {
         let kef = self.kef();
+        if self.kef_waits(view) {
+            return None;
+        }
         match self.kef_onward()? {
             KefOnward::Item => None,
-            KefOnward::Make | KefOnward::Check if view.facts.stick_in() => Some(Refusal::KefStick),
             KefOnward::Make if kef.pass.differ() => Some(Refusal::KefPassphrasesDiffer),
             KefOnward::Make
                 if !kef.pass.ready()
@@ -95,8 +98,23 @@ impl BackUp {
         }
     }
 
-    /// The Continue on the open Krux code item: Make the code, or Compare.
+    /// Whether the open Krux code item's Continue makes or checks the code: what takes the
+    /// passphrase, so it needs the stick out.
+    pub(crate) fn kef_needs_no_stick(&self) -> bool {
+        matches!(self.kef_onward(), Some(KefOnward::Make | KefOnward::Check))
+    }
+
+    /// Whether that Continue waits for a stick to be pulled.
+    fn kef_waits(&self, view: &View<'_>) -> bool {
+        self.kef_needs_no_stick() && view.facts.stick_in()
+    }
+
+    /// The Continue on the open Krux code item: Make the code, or Compare. With a stick in it does
+    /// nothing here: the device holds the press under the Pull sheet.
     pub(crate) fn kef_forward(&mut self, cx: &Ctx<'_>) -> FlowFx<BackUp> {
+        if self.kef_waits(&cx.view) {
+            return FlowFx::<BackUp>::none();
+        }
         match self.kef_onward() {
             Some(KefOnward::Make) => self.kef_make(),
             Some(KefOnward::Check) => self.kef_compare(cx),
@@ -488,9 +506,12 @@ impl BackUp {
     }
 
     /// A stick arrived: the typed passphrases are wiped and the jobs dropped, as the Krux tool
-    /// does (`main`'s `pass_field::stick_arrived`).
+    /// does (`main`'s `pass_field::stick_arrived`). With nothing typed and no job out there is
+    /// nothing to drop, so Check my code opened with the stick in stands as the stick goes.
     pub(crate) fn kef_stick(&mut self) {
-        self.kef_mut().put_away();
+        if self.kef().typed() || self.kef().working() {
+            self.kef_mut().put_away();
+        }
     }
 
     /// Whether `item` is the open Krux code item's.

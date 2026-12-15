@@ -6,6 +6,7 @@ use faraday_kernel::{
 use faraday_key_making::{Finished, LockRefusal, Press as Making, QuizState};
 
 use crate::start::Start;
+use crate::state::Ended;
 use crate::state::Shows;
 use crate::steps::{Answer, Step};
 use crate::why::Why;
@@ -56,6 +57,8 @@ impl KeyGen {
     /// Whether the step's answer stands.
     fn answered(&self, s: Step) -> bool {
         match s {
+            // Nothing stands on the cards any more, and every one of them was answered.
+            _ if self.ended.is_some() => s != Step::Made,
             Step::Start => self.start.is_some(),
             Step::Length => self.passed.length,
             Step::Source => self.passed.source && self.making.mix_refusal().is_none(),
@@ -67,6 +70,28 @@ impl KeyGen {
             // The result is the end: nothing is answered on it.
             Step::Made => false,
         }
+    }
+
+    /// What Your choices reads of the making, on the cards before the result.
+    fn making_counts(&self) -> Ended {
+        Ended {
+            entered: self.making.progress(),
+            cautions: u8::try_from(self.making.cautions().len()).unwrap_or(u8::MAX),
+            shares: self
+                .making
+                .share_at()
+                .map(|(_, n)| u8::try_from(n).unwrap_or(u8::MAX)),
+            skipped: self.making.skipped(),
+        }
+    }
+
+    /// The result card opens: every secret of the making goes (`main`'s `keygen_done`), and the
+    /// counts Your choices reads stay.
+    fn end(&mut self) {
+        self.ended = Some(self.making_counts());
+        self.making.finish();
+        self.reveal.hide();
+        self.at = Step::Made;
     }
 
     /// Moves on from Start with the choice made.
@@ -230,6 +255,7 @@ impl KeyGen {
         }
         let shape = (self.making.words(), self.making.split());
         let before = self.making.words();
+        let made = self.making.made();
         let words = match &msg {
             // A share's length is one value among three: Continue takes them (F103).
             M::Press(Making::Words(n))
@@ -249,6 +275,11 @@ impl KeyGen {
             .lift(|m| FlowMsg::Own(Own::Making(m)), |never| match never {});
         if self.making.shares() && shape != (self.making.words(), self.making.split()) {
             self.passed = crate::state::Passed::default();
+        }
+        if made && !self.making.made() {
+            // What the check and the writing down were of is gone: other words or shares come.
+            self.passed.check = false;
+            self.passed.words = false;
         }
         if let Some(n) = words {
             // A press on a count moves on, the one already chosen too (F103); a different count
@@ -333,6 +364,7 @@ impl StepFlow for KeyGen {
         if !self.answered(s) {
             return None;
         }
+        let counts = || self.ended.unwrap_or_else(|| self.making_counts());
         Some(match s {
             Step::Start => Answer::Start(self.start?.index()),
             Step::Length => {
@@ -344,26 +376,28 @@ impl StepFlow for KeyGen {
             }
             Step::Source => Answer::Source(self.making.way().index()),
             Step::Enter => {
-                let (have, need) = self.making.progress();
+                let (have, need) = counts().entered;
                 Answer::Entered { have, need }
             }
-            Step::Check => {
-                Answer::Cautions(u8::try_from(self.making.cautions().len()).unwrap_or(u8::MAX))
-            }
+            Step::Check => Answer::Cautions(counts().cautions),
             Step::Key => Answer::Key,
-            Step::Words => match self.making.share_at() {
-                Some((_, n)) => Answer::Shares(u8::try_from(n).unwrap_or(u8::MAX)),
+            Step::Words => match counts().shares {
+                Some(n) => Answer::Shares(n),
                 None => Answer::Words,
             },
             Step::Quiz => Answer::Quiz {
-                skipped: self.making.skipped(),
+                skipped: counts().skipped,
             },
             Step::Made => return None,
         })
     }
 
-    /// After Lock in Back may open the step after Key and never one before.
+    /// After Lock in Back may open the step after Key and never one before; on the result card
+    /// none opens.
     fn back_stop(&self) -> Option<Step> {
+        if self.ended.is_some() {
+            return Some(Step::Quiz);
+        }
         self.making.locked().then_some(self.adds_at())
     }
 
@@ -400,7 +434,7 @@ impl StepFlow for KeyGen {
             // Nothing is pressed while the split's bytes, or a quiz's order's, are awaited.
             Step::Enter if making.split_asked() => Onward::Hidden,
             Step::Quiz if making.order_asked() => Onward::Hidden,
-            Step::Enter if making.made() || making.ready() => Onward::Ready,
+            Step::Enter if making.made() || making.ready() || making.split_waits() => Onward::Ready,
             Step::Enter => Onward::Hidden,
             // A share's card goes on to the next share, the last one's to the quiz.
             Step::Words => Onward::Ready,
@@ -525,7 +559,7 @@ impl StepFlow for KeyGen {
                     return self.add_shares(cx);
                 }
                 // The quiz is done: the result card shows what was made.
-                self.at = Step::Made;
+                self.end();
                 Ok(FlowFx::<KeyGen>::none())
             }
             // Done: the key stays in the session; what the flow held of it goes, so New key
@@ -561,7 +595,7 @@ impl StepFlow for KeyGen {
         let at = self.position(s);
         let earlier = order.iter().take(at).all(|e| self.answered(*e));
         let behind = self.making.locked() && at <= self.position(self.adds_at());
-        if !order.contains(&s) || !earlier || behind {
+        if !order.contains(&s) || !earlier || behind || self.ended.is_some() {
             return false;
         }
         self.making.set_words_page(false);
@@ -759,7 +793,7 @@ impl KeyGen {
         let checked = self.making.shares() && self.making.quiz_passed();
         self.making.lock();
         if self.making.shares() {
-            self.at = Step::Made;
+            self.end();
             if checked {
                 return FlowFx::<KeyGen>::none();
             }

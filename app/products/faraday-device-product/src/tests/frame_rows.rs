@@ -9,7 +9,7 @@ use super::{Input, Run, settings_row};
 /// The panel, given only the rows each frame said, shows the frame drawn.
 fn shows_whole(run: &Run, step: &str) {
     assert!(
-        run.fixtures.panel() == run.last.as_slice(),
+        run.fixtures.panel() == run.last(),
         "{step}: the panel shows the frame drawn"
     );
 }
@@ -29,6 +29,7 @@ fn ticks(run: &mut Run, step: &str) {
 #[test]
 fn the_panel_given_only_the_rows_said_shows_every_frame_whole() {
     let mut run = Run::start_at(1024, 600, 170);
+    run.paint();
     shows_whole(&run, "the start");
     run.touch(&settings_row());
     shows_whole(&run, "Settings pressed");
