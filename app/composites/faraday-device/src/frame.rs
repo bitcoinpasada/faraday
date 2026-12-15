@@ -72,8 +72,12 @@ pub fn sheets<'s>(
             )),
             // The ⋮ menu is the product's: the screen template draws it from the bar's model.
             FrameSheet::Menu => {}
-            // The other kinds' sheets are not built.
-            _ => todo!(),
+            // The Starter's own sheets (06 §4.4): its product draws them over its own pages, and
+            // nothing puts one on a device frame's stack.
+            FrameSheet::Restart
+            | FrameSheet::Uninstall
+            | FrameSheet::LetThrough
+            | FrameSheet::How => {}
         }
     }
     out

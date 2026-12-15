@@ -2,17 +2,22 @@
 //! (STARTER §3.2 Which stick?, §4.2, §5.3; STICK-IDENTITY §6). Pure: the disks are the
 //! operating-system adapter's facts, and the write is its ask.
 
+use faraday_kernel::Public;
 use faraday_port::Text;
 use faraday_port::system::{Bus, Disk, InUse};
-use faraday_strings::{EN, fill};
+use faraday_strings::EN;
 
 /// The smallest disk a stick's image fits: 193 MiB and 20 KiB (F80).
 pub const STICK_MIN_BYTES: u64 = 193 * 1024 * 1024 + 20 * 1024;
 /// The smallest card a Pi card's image fits: 196 MiB (F80).
 pub const CARD_MIN_BYTES: u64 = 196 * 1024 * 1024;
+/// A disk larger than this looks unlike a stick: 128 GB (`STICK_MAX_BYTES`, STARTER §4.2).
+pub const STICK_MAX_BYTES: u64 = 128_000_000_000;
+/// How fast Clear the whole stick first is taken to write zeros: 8 MB/s (STARTER §3.2).
+const CLEAR_BYTES_PER_MIN: u64 = 8_000_000 * 60;
 
 /// What is being made.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Public, Copy, PartialEq, Eq)]
 pub enum Making {
     /// A Faraday stick, for a PC.
     Stick,
@@ -31,7 +36,7 @@ impl Making {
 }
 
 /// Why a listed disk is shown but cannot be chosen.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub enum Refused {
     /// A partition of it is mounted where the computer uses it: the place.
     Mounted(Text),
@@ -49,19 +54,19 @@ pub enum Refused {
 
 impl Refused {
     /// The line under the disk's row.
-    pub fn words(&self) -> String {
+    pub fn words(&self) -> Text {
         let s = &EN;
         match self {
-            Refused::Mounted(place) => fill(s.starter_refused_mounted, &[place.as_str()]),
-            Refused::Swap => s.starter_refused_swap.to_owned(),
-            Refused::Held => s.starter_refused_held.to_owned(),
-            Refused::Unchecked => s.starter_refused_unchecked.to_owned(),
-            Refused::System => s.starter_refused_system.to_owned(),
+            Refused::Mounted(place) => Text::fill(s.starter_refused_mounted, &[place.as_str()]),
+            Refused::Swap => Text::of(s.starter_refused_swap),
+            Refused::Held => Text::of(s.starter_refused_held),
+            Refused::Unchecked => Text::of(s.starter_refused_unchecked),
+            Refused::System => Text::of(s.starter_refused_system),
             Refused::TooSmall(least) => {
-                let mb = least.div_ceil(1_000_000);
-                fill(
+                let mb = Text::num(least.div_ceil(1_000_000));
+                Text::fill(
                     s.starter_refused_small,
-                    &[&fill(s.starter_size_mb, &[&mb.to_string()])],
+                    &[&Text::fill(s.starter_size_mb, &[&mb])],
                 )
             }
         }
@@ -89,13 +94,70 @@ pub fn refused(disk: &Disk, making: Making) -> Option<Refused> {
     None
 }
 
-/// The disks Make a stick shows, in the adapter's order, each with why it is refused.
+/// The disks Make a stick shows, each with why it is refused: Faraday sticks first, then the
+/// others by size, the smallest first (STARTER §3.2 Which stick?).
 pub fn offered(disks: &[Disk], making: Making) -> Vec<(&Disk, Option<Refused>)> {
-    disks
+    let mut list: Vec<(&Disk, Option<Refused>)> = disks
         .iter()
         .filter(|d| listed(d, making))
         .map(|d| (d, refused(d, making)))
-        .collect()
+        .collect();
+    list.sort_by_key(|(d, _)| (d.faraday.is_none(), d.size));
+    list
+}
+
+/// The disk `id` as Make a stick offers it: listed, with why it is refused.
+pub fn find<'d>(
+    disks: &'d [Disk],
+    id: &str,
+    making: Making,
+) -> Option<(&'d Disk, Option<Refused>)> {
+    disks
+        .iter()
+        .find(|d| d.id.as_str() == id && listed(d, making))
+        .map(|d| (d, refused(d, making)))
+}
+
+/// Why a listed disk looks unlike a stick (STARTER §4.2): it is still offered, and Confirm's Write
+/// is then a hold that names it.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Unlike {
+    /// The system says it is fixed.
+    Fixed,
+    /// It is larger than 128 GB.
+    Large,
+    /// It holds an encrypted volume or a file system a stick does not use.
+    Foreign,
+}
+
+/// The file systems a stick uses: FAT, exFAT, NTFS and UDF, as the adapters name them.
+const STICK_FS: [&str; 8] = [
+    "vfat", "fat", "fat12", "fat16", "fat32", "exfat", "ntfs", "udf",
+];
+
+/// Why the disk looks unlike a stick, the first reason that holds; none for a stick. A Faraday
+/// stick is never foreign.
+pub fn unlike(disk: &Disk) -> Option<Unlike> {
+    if disk.fixed {
+        return Some(Unlike::Fixed);
+    }
+    if disk.size > STICK_MAX_BYTES {
+        return Some(Unlike::Large);
+    }
+    let foreign = disk.volumes.iter().any(|v| {
+        v.encrypted
+            || (!v.fs.is_empty()
+                && !STICK_FS
+                    .iter()
+                    .any(|f| v.fs.as_str().eq_ignore_ascii_case(f)))
+    });
+    (foreign && disk.faraday.is_none()).then_some(Unlike::Foreign)
+}
+
+/// About how many minutes Clear the whole stick first adds: the stick's size over 8 MB/s,
+/// rounded up (32 GB: 67).
+pub fn clear_minutes(size: u64) -> u64 {
+    size.div_ceil(CLEAR_BYTES_PER_MIN)
 }
 
 /// Whether what the adapter says of a disk's use refuses it. Mounted where the desktop mounts
@@ -106,7 +168,7 @@ fn in_use(use_: Option<&InUse>) -> Option<Refused> {
         InUse::Mounted(place) => {
             let p = place.as_str();
             let removable = p.starts_with("/run/media/") || p.starts_with("/media/");
-            (!removable).then(|| Refused::Mounted(place.clone()))
+            (!removable).then(|| Refused::Mounted(place.duplicate()))
         }
         InUse::Swap => Some(Refused::Swap),
         InUse::Held => Some(Refused::Held),
@@ -116,7 +178,7 @@ fn in_use(use_: Option<&InUse>) -> Option<Refused> {
 }
 
 /// Why a Name typed on Confirm is refused.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Public, Copy, PartialEq, Eq)]
 pub enum NameRefused {
     /// Longer than 11 characters.
     Long,
@@ -156,12 +218,25 @@ impl NameRefused {
     }
 }
 
-/// A label as the line under the Name field shows it ("Written as MY STICK").
-pub fn shown(label: &[u8; 11]) -> String {
-    label
-        .iter()
-        .map(|b| char::from(*b))
-        .collect::<String>()
-        .trim_end()
-        .to_owned()
+/// A label as the line under the Name field shows it ("Written as MY STICK"), the spaces FAT
+/// pads it with taken off.
+pub fn shown(label: &[u8; 11]) -> Text {
+    let mut t = Text::with_room(11);
+    for b in label {
+        t.push(char::from(*b));
+    }
+    while t.as_str().ends_with(' ') {
+        let _ = t.pop();
+    }
+    t
+}
+
+/// A disk's maker and model, as its row and Your choices name it; empty where it reports
+/// neither.
+pub fn label(disk: &Disk) -> Text {
+    let parts: Vec<&str> = [disk.vendor.as_str(), disk.model.as_str()]
+        .into_iter()
+        .filter(|p| !p.is_empty())
+        .collect();
+    Text::joined(&parts, " ")
 }

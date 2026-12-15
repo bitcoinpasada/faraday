@@ -92,6 +92,8 @@ pub enum Press {
     Scan(faraday_scan::Press),
     /// A card's button on the Tools destination.
     Tool(Tool),
+    /// The top app bar's back arrow: the product's frame takes it, as it takes the Back key.
+    Back,
 }
 
 /// The Tools destination's cards (`docs/STARTER.md` §3.1d): Transfer and Blank templates.

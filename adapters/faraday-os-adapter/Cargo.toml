@@ -17,7 +17,23 @@ faraday-text = { path = "../../core/faraday-text" }
 [build-dependencies]
 faraday-payload = { path = "../../core/faraday-payload" }
 
+# The Win32 calls of the Starter's facts and restarts (src/windows.rs, docs/deps/windows-sys.md):
+# the release winit already brings in, pinned; the features add no crate.
+[target.'cfg(windows)'.dependencies.windows-sys]
+version = "=0.52.0"
+features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+]
+
 [lints.rust]
+# Not `workspace = true`: on Windows the Win32 calls of src/windows.rs need `unsafe` (that module
+# alone). `deny`, not `forbid`, so that module alone can allow it.
 unsafe_code = "deny"
 missing_docs = "warn"
 

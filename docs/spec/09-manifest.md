@@ -947,7 +947,7 @@ Its normal edges: the feature base, its eleven direct children's crates. Dev: ap
 | `faraday-starter-appearance` | `app/features/` | feature, `online` | Appearance and About of `starter-app.md` | none |
 | `faraday-print-templates` | `app/features/` | feature, `online` | templates of `starter-app.md` | paper, forms (what a BIP-39 key is written as on paper) |
 | `faraday-starter-guide` | `app/features/` | feature, `online` | the Starter's guide of `starter-app.md` | guide |
-| `faraday-make-stick` | `app/features/` | feature, `online` | `starter-make-stick.md` | boot, crypto, fat, files, payload, sb |
+| `faraday-make-stick` | `app/features/` | feature, `online` | `starter-make-stick.md` | boot, crypto, fat, files, paper, payload, sb, text-field |
 | `faraday-starter-start` | `app/features/` | feature, `online` | `starter-start.md` | codec, crypto, guide |
 
 **Built:** `faraday-strip`: the stick pills' marks (the strip's component draws a pill marked `Mark::Asked` with an outline and a primary layer that pulses `HOST_PULSES` times and holds, and one marked `Mark::Flash` flashing every `HOST_FLASH_MS`, both steady under Reduce motion, asking a frame only while one runs; the strip marks the boot stick's pill to flash while `Facts::asks_stick_out`); the Samples sheet (the rows as the session stands, Select all, a tick that a loaded row does not take, Load ticked reading the ticked wallets in a job and sending each to the session as `AddKept` and each key as `AddKey`, one note counting what loaded, the first wallet shown by `Out::Show`), refused off Practice and on Mainnet, with a stick in, before the self-test, with nothing ticked and while a load runs; the Size menu's `PreviewSize` order (the window's `Display` carries the size chosen, the strip's label and its checked row read it, so a lock that builds the strip again keeps them; the preview's frame is the runtime's and `Demo`'s `Root::host`, DESKTOP-HOST §10), the stick pills (a folder not plugged in has its pill, pressing one sends `ToggleStick`), the screen's aids in their section after Size (`faraday_present::aids`: a page or sheet declares them with `Present::aids` (none by default), a step flow with `ShowFlow::aids`, each composite hands those of every page it holds with `Hands` (an arm with no page hands `Aids::of_no_page`, and lint AIDS refuses `Aids::none()` there), and `faraday_online::over` reads the top sheet's, else the page's, each frame; Add a key's Use faraday, codex32's Use a sample, Check a signer's Load sample PSBT pair and Spend from a backup's Load sample PSBT hand theirs), the aids and More taking presses over a sheet while the strip's own controls do not, the codex32 sample answered by the strip (`SampleAsk::Codex32` routed to it, BIP 93's second vector's shares sent to the worksheet, which puts them in), the strip's shedding when the window is narrow (the later sticks fold into "Sticks · N" after the boot stick, Size reads "Size" alone, the sticks stand as one pill, then the mode's name goes and the pill reads "Sticks"; the aids read short, then go into More from the last, the step's main press last of all), and its sideways scroll by two arrows, the wheel and a finger where the row is still wider, in `faraday-organisms-online`; the menus (`HOST_MENU_W` wide, `HOST_MENU_ROW` rows, in over medium 1 and out over short 3, scrolling inside the room above the strip, closed by Escape and by a press outside; the strip keeps the last menu's rows to fade them out), the focus border round the app's frame in This window (over `HOST_FOCUS_FADE_MS`, from `Input::Focus` and the pointer's place) and the drop edge of a file dragged over the window (`HostFact::Hovered`); the strip's look as the host's (DESKTOP-HOST §2): `HOST_STRIP_H` along the window's foot in the app's inverse surface with the page drawn in the window less the strip (`Ui::above_foot`; the Demo frame), 48 dp controls, the scheme of the opposite mode for what stands on it, the arrows and the mode's name in inverse on-surface, an open menu's control filled, a dot on each stick pill (green in, outline out).
@@ -1081,10 +1081,10 @@ of the app's.
 | `faraday-stick-adapter` | | framebuffer, evdev and touch, held-back input, the arrow, turns, sticks attached, the clean marker, the read-only root, the dev reports, the camera's lens and its capture thread (`ReadMode::Reduced`) | port, storage, camera, v4l2, scanner, crypto, boot, paper, text, tokens | leak-scan | `shells/stick/src/` but `main.rs`'s loop |
 | `faraday-desktop-adapter` | `online` | sticks as folders (the folder `Place` from `faraday-files`), `ToggleStick`, Downloads, opening, the print folder, the camera list | port, storage, files, fat, crypto, strings, text | codec (the folder `Place`'s moved test builds a vault file's head) | `shells/demo`'s adapter part, `faraday-storage`'s `Dirs` |
 | `faraday-window` | `online` | the window, mouse, touch, keys, clipboard, `MovesWindow`, OS randomness, the lens (`ReadMode::Full`) | port, text, camera, scanner, tokens, paper, storage (its locks and the screen's EDID), v4l2 (Linux), mediafoundation (Windows) | none | `shells/window`, ~~core~~, ~~host~~ |
-| `faraday-os-adapter` | `online` | `SystemAsk`, `SystemFact`, `settings.txt`, the colour scheme, writing a stick (02 §4.10) | port, boot, crypto, fat, payload, sb, text; build: payload | sb | `shells/starter/src/` but `main.rs` |
+| `faraday-os-adapter` | `online` | `SystemAsk`, `SystemFact`, `settings.txt`, the colour scheme, writing a stick (02 §4.10) | port, boot, crypto, fat, payload, sb, text, windows-sys (Windows); build: payload | sb | `shells/starter/src/` but `main.rs` |
 | `faraday-camera` | | frames, NV12, scaling, the list | none | none | `shells/camera` |
 | `faraday-v4l2` | | V4L2 capture, and the two ioctls the stick adapter calls (`wait_vblank`, `grab_input`) | camera | none | `shells/v4l2` |
-| `faraday-mediafoundation` | `online` | Media Foundation capture | camera | none | `shells/mediafoundation` |
+| `faraday-mediafoundation` | `online` | Media Foundation capture (one C file, `src/camera.c`) | camera; build: cc (Windows) | none | `shells/mediafoundation` |
 | `faraday-scanner` | | reading codes from frames on its own thread | tokens | codec, crypto | `faraday-scanner`, ~~draw~~ |
 
 **Built:** the camera on Linux: `faraday-camera` (the frame, NV12, the shrink, the list of `/dev/video*`
@@ -1104,11 +1104,25 @@ refuses the ask `Unavailable` and sends no list, and its Start says no camera; a
 it, and the stick, whose device opens on the capture thread so that the loop that draws never waits
 for it, answers `Started` and then ends the stream with it.
 
-**Open:** `faraday-mediafoundation`: Media Foundation capture is not ported (the crate is the port's
-types and `todo!()` bodies, with `main`'s one C file and its unsafe Rust declarations still to copy),
-so Faraday Demo on Windows has no camera: it lists none at its `Start` (its Scan is not offered) and a
-scan a page asks for would run into a `todo!()`. The stick's capture and
-the scanner are tried against stand-in captures in the tests, and the V4L2 path against a real device
+**Built, not run on Windows:** `faraday-mediafoundation` captures through one C file, `src/camera.c`,
+built by `cc` for a Windows target only, behind a two-function C ABI that Rust calls from its `ffi`
+module alone: it lists the video capture devices and reads NV12 frames at the device's own size
+nearest 1280 by 720 on a thread of its own, kept at most 1280 pixels across, at most 10 a second, a
+frame NV12 cannot hold refused, and the failures (refused, held by another app, none or gone) told
+apart; Faraday Demo on Windows
+lists its cameras at `Start`. What it does with an answer is tested on Linux; the C file and its calls
+were written from Microsoft's headers and have run nowhere yet. Off Windows the crate builds without
+the C file and a capture ends at once with `NotFound`.
+
+**Open:** `faraday-os-adapter` answers every `SystemAsk`, tells the computer's facts (maker, model,
+UEFI, ARM, Secure Boot, the Camera row) at its start and before each `CheckAgain`'s answer, and
+restarts into the firmware's setup (`systemctl` on Linux, an elevated `shutdown /r /fw` on Windows);
+the root reads the settings and the colour scheme through `System::settings`, `System::settings_file`
+and `System::scheme`. It writes no stick yet (it tells `NoWriter`), and answers `Reason::NotCarried`
+to installing, BitLocker's steps and key, a stick's version and its boot file's check, finds no image
+and no boot file, and reads no BitLocker; its Windows module has run nowhere yet.
+
+The stick's capture and the scanner are tried against stand-in captures in the tests, and the V4L2 path against a real device
 only by `faraday-v4l2`'s test of the kernel's `vivid` driver, which skips where that driver is not
 loaded.
 
@@ -1184,7 +1198,10 @@ impl Window { pub fn open(o: WindowOptions) -> Result<Self, Failure>;
               pub fn wait(&mut self); }
 // faraday-os-adapter
 pub struct System { /* */ }
-impl System { pub fn new(waker: Arc<dyn Waker>) -> Self; }
+impl System { pub fn new(waker: Arc<dyn Waker>) -> Self;
+              pub fn settings() -> Option<Text>;
+              pub fn settings_file() -> Option<Text>;
+              pub fn scheme() -> Option<Scheme>; }
 ```
 
 Each adapter implements `port::Adapters` for what it carries and answers `Unsupported` for the
@@ -1299,8 +1316,9 @@ This answers section 08's questions.
   ...` take the other products, into `out/tours/demo/` and `out/tours/starter/`; `just tours`
   renders every tour of every product at each size, for a change to the kit's templates. The
   touch-target walk stays `just lint-touch-targets` and is a command of `lint`. Built: the recipes are
-  in the root `justfile`; `product=demo` and `product=starter` name their products, whose models the tour root
-  cannot yet build, so those two end with the runner's message. `CLAUDE.md`'s example is `just tour 480x640
+  in the root `justfile`; `product=starter` renders the Starter as its shell starts it with no option (Home
+  shown, its Demo not built); `product=demo` names Faraday Demo, whose model the tour root cannot yet build, so
+  it ends with the runner's message. `CLAUDE.md`'s example is `just tour 480x640
   spend`, and its one-module test run is `cargo nextest run -p faraday-decode -E
   'test(/^update::/)'`.
 - **The top level:** §1.1 is the list `README.md`'s "Repository layout" and `lint-tree`'s `TOP`
