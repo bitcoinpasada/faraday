@@ -339,10 +339,7 @@ fn field_errors(s: &Spend, tv: &TestView) -> Vec<String> {
 
 /// The register sheet opened by its press, the first key nothing vouches for ticked, and the
 /// hold pressed: the session's reply to the wallet it asks to add.
-fn held(
-    s: &mut Spend,
-    tv: &TestView,
-) -> faraday_kernel::ChangeReply<crate::Msg> {
+fn held(s: &mut Spend, tv: &TestView) -> faraday_kernel::ChangeReply<crate::Msg> {
     let _ = press(s, tv, Press::RegisterOpen);
     let _ = press(s, tv, Press::RegisterTick(0));
     let mut sent = changes(press(s, tv, Press::RegisterHold));

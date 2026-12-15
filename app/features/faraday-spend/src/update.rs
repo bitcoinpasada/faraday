@@ -211,7 +211,11 @@ impl StepFlow for Spend {
     /// Back over the register sheet closes the sheet and keeps Spend, as `main`'s Back closed a
     /// sheet; otherwise Back leaves Spend.
     fn back(&mut self) -> Back {
-        if self.open.as_ref().is_some_and(|o| o.work.register.is_some()) {
+        if self
+            .open
+            .as_ref()
+            .is_some_and(|o| o.work.register.is_some())
+        {
             self.register_cancel();
             return Back::Stepped;
         }
