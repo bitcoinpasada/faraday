@@ -11,7 +11,8 @@ use super::stick_visit_routes::{kit, open_files, plug};
 use super::{AppPress, Kit, Press, Run, files_press_visit};
 
 /// The twelve words of the seed every test here loads.
-const WORDS: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+const WORDS: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
 /// The same seed as a SeedQR's digits: each word's number, four digits.
 fn seedqr_digits() -> Vec<u8> {

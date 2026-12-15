@@ -4,10 +4,10 @@
 use faraday_intake::seedqr_words;
 use faraday_kernel::session::{Arrival, FileKind, PutInbox, RemoveFile};
 use faraday_kernel::{Ctx, Effects, ScanFor};
-use faraday_scan_part::{Fed, Note};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::{Codes, Read, ReadCodes};
+use faraday_scan_part::{Fed, Note};
 use faraday_text::Text;
 
 use crate::arrive::Fx;

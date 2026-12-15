@@ -106,7 +106,10 @@ pub(crate) fn logged(show: &Show<'_>, m: Medium, line: &Logged) -> (Text, bool) 
             true,
         ),
         Logged::ReadInto(name, got) => (Text::fill(s.qr_read_read_into_files, &[name, got]), true),
-        Logged::Part(name, p) => (text!("{}: {}", name.as_str(), progress(s, p).as_str()), true),
+        Logged::Part(name, p) => (
+            text!("{}: {}", name.as_str(), progress(s, p).as_str()),
+            true,
+        ),
         Logged::Left(name) => (Text::fill(s.qr_read_text_left, &[name]), true),
         Logged::NotRead(name, w) => (text!("{}: {}", name.as_str(), why(s, *w)), false),
         Logged::KeptAs(name, kept) => (Text::fill(s.storage_event_kept_as, &[name, kept]), true),
