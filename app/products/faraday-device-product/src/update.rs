@@ -684,7 +684,7 @@ mod tests {
         assert!(!sheet.open() && !sheet.make().entered_any() && sheet.make().seq_len() == 0);
     }
 
-    /// Invariant: Back on a later card of the codex32 worksheet shows the card before with the rolls still there; on the first card it leaves New key's page and nothing of the worksheet is held.
+    /// Invariant: Back on a later card of the codex32 worksheet shows the card before with the rolls still there; on the first card it drops the worksheet, nothing of it held, and New key's Start shows; Back again leaves New key's page.
     /// Regression: Back on any card leaves the page and drops the worksheet with the person's rolls.
     /// Owner: app
     #[test]
@@ -707,9 +707,12 @@ mod tests {
         let sheet = state.device().keys().codex_shares();
         assert_eq!(sheet.make().open(), Some(Card::Scheme));
         assert!(sheet.make().seq_len() > 0);
+        // The first card's Back drops the worksheet and shows New key's Start; the next leaves.
         send(&mut state, Msg::Press(AppPress::Back), &view);
         let sheet = state.device().keys().codex_shares();
         assert!(!sheet.open() && !sheet.make().entered_any() && sheet.make().seq_len() == 0);
+        assert_eq!(state.frame().nav().shown(), new_key);
+        send(&mut state, Msg::Press(AppPress::Back), &view);
         assert_ne!(state.frame().nav().shown(), new_key);
     }
 

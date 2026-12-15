@@ -320,7 +320,7 @@ fn shares_made_by_hand_are_typed_for_the_slot_and_make_the_wallet() {
     }
 }
 
-/// Invariant: A string typed into Add a key's codex32 form carries its set's identifier: the codex32 cards opened again from Make a new wallet refuse that identifier, saying Add a key's strings use it, and keep the Identifier card open.
+/// Invariant: A string typed into Add a key's codex32 form carries its set's identifier: the codex32 cards opened again for Make a new wallet's slot from New key's Start refuse that identifier, saying Add a key's strings use it, and keep the Identifier card open.
 /// Regression: Make codex32 shares took an identifier another set on the device already carried (`main`'s d3498f6d9), here the strings typed into Add a key.
 /// Owner: app
 #[test]
@@ -332,10 +332,13 @@ fn an_identifier_typed_in_add_a_key_is_refused_on_the_cards() {
     )));
     typing(&mut run, HAND_MADE[0]);
     tap(&mut run, &part);
+    // Back from the form: New key's Start under it, whose Make codex32 shares opens the cards.
     run.input(Input::Back);
     run.rest();
-    assert!(offers_new_key(&mut run), "on the Keys card again");
-    tap(&mut run, &new_key());
+    let codex32 = start(faraday_keygen::Start::Make(faraday_forms::Form::Codex32));
+    run.scroll_to(&codex32);
+    assert!(has(&run, &codex32), "New key's Start: {:?}", run.texts());
+    tap(&mut run, &codex32);
     tap(&mut run, &sheet(S::Next));
     typing(&mut run, "hand");
     tap(&mut run, &sheet(S::Next));
