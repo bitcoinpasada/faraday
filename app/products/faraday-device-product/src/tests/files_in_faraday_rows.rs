@@ -135,6 +135,10 @@ fn to_settings(run: &mut Run) {
     let place = Press::App(super::AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Settings),
     )));
+    // Home's rows are one column: Settings may stand below the fold, where a person scrolls to it.
+    if run.page() == page(faraday_home::ANCHORS[0]) {
+        run.scroll_to(&place);
+    }
     if run.draws_where(|p| *p == place) {
         run.touch(&place);
     } else {
