@@ -1,0 +1,240 @@
+//! Back up's seeds' files and public files, by the presses a person makes, for a plan a vault
+//! kept from before the places kept files (`docs/WALLETS.md` §13, `docs/BACKUP-FLOW.md` §10.2):
+//! the seed's **Make** offers its words file on the Secret out sheet, whose hold puts it in the
+//! Outbox; the public files' **Make them** puts the software's files there; and the plan reaches
+//! Write to sticks' Lock and write, which keeps them for the sticks.
+
+#![cfg(test)]
+
+use faraday_backup::Press as BackUp;
+use faraday_plan::Item;
+use faraday_port::event::{Input, Key};
+use faraday_present::FlowPress;
+use faraday_strings::EN;
+use faraday_vault_contents::Press as Contents;
+
+use super::backup_files_make::kept_names;
+use super::backup_flow_way_in::{after_the_lock, backup_flow_page, drawn};
+use super::coins_moved::{on_testnet, the_card_from_the_vault, wallets};
+use super::{Run, back_up, back_up_continue, contents, go_to, has, with_a_vault_given};
+use crate::{AppPress, Press};
+
+fn own(p: BackUp) -> Press {
+    back_up(FlowPress::Own(p))
+}
+
+fn forward(run: &mut Run) {
+    let forward = back_up_continue();
+    run.scroll_to(&forward);
+    run.touch(&forward);
+    run.rest();
+}
+
+fn secrets(p: faraday_secrets::Press) -> Press {
+    Press::App(AppPress::Device(faraday_device::Press::Secrets(p)))
+}
+
+/// The Spending wallet's card, from the vault that keeps its plan, and its Back up begun there:
+/// the board of the kept plan, then its checklist.
+fn at_the_checklist() -> Run {
+    let mut run = on_testnet(
+        with_a_vault_given(
+            faraday_testkit::files_plan_vault().unwrap_or_default(),
+            (1366, 768, 96),
+            None,
+        ),
+        Some([7; 32]),
+    );
+    the_card_from_the_vault(&mut run);
+    begin_back_up(&mut run);
+    run
+}
+
+/// Back up begun from the wallet's card, past the board of the kept plan to its checklist.
+fn begin_back_up(run: &mut Run) {
+    let back_up = wallets(|w| {
+        matches!(
+            w,
+            faraday_wallets::Press::Act {
+                act: faraday_wallets::Act::BackUp,
+                ..
+            }
+        )
+    });
+    run.wheel_until(&back_up, 40);
+    run.touch_where(back_up);
+    run.rest();
+    // The board of the kept plan: Make the checklist.
+    forward(run);
+}
+
+/// Invariant: On the device, a plan kept by a vault with the seed's words file and the public files on the stick of files lists both on Back up's checklist; the seeds' Make opens the Secret out sheet with the seed's warning, which Escape puts away with nothing made, whose Save without encryption and hold put the words file in the Outbox and mark the item done; Make them marks the public files done; the plan then reaches Write to sticks, whose Lock and write keeps both for the sticks.
+/// Regression: The seeds' files had no Make and never read done, so a plan holding them never reached Lock and write.
+/// Owner: app
+#[test]
+fn a_plan_with_seed_files_and_public_files_reaches_lock_and_write() {
+    let mut run = at_the_checklist();
+    let seeds = own(BackUp::Open(Item::SeedFiles));
+    assert!(
+        has(&run, &seeds),
+        "the seeds' files item: {:?}",
+        run.texts()
+    );
+    assert!(
+        drawn(&run, EN.item_title_not_made),
+        "its row says Not made: {:?}",
+        run.texts()
+    );
+    run.scroll_to(&seeds);
+    run.touch(&seeds);
+    run.rest();
+    assert!(
+        drawn(&run, EN.item_action_make),
+        "its Make: {:?}",
+        run.texts()
+    );
+    // Make: the seed's file on the Secret out sheet. Escape puts it away, nothing made.
+    forward(&mut run);
+    assert!(
+        drawn(&run, EN.secrets_seed_warning),
+        "the sheet says what the seed gives: {:?}",
+        run.texts()
+    );
+    run.input(Input::Key(Key::Escape));
+    run.rest();
+    assert!(
+        !drawn(&run, EN.secrets_seed_warning) && drawn(&run, EN.item_action_make),
+        "the sheet is put away and the item is still to make: {:?}",
+        run.texts()
+    );
+    // Make again.
+    forward(&mut run);
+    assert!(
+        drawn(&run, EN.secrets_seed_warning),
+        "Make opens the sheet again: {:?}",
+        run.texts()
+    );
+    let unprotected = secrets(faraday_secrets::Press::Unprotected);
+    run.scroll_to(&unprotected);
+    run.touch(&unprotected);
+    run.rest();
+    run.hold(&secrets(faraday_secrets::Press::Hold));
+    assert!(
+        !drawn(&run, EN.item_action_make) && drawn(&run, EN.item_action_continue),
+        "the item is done: {:?}",
+        run.texts()
+    );
+    // On to the public files: Make them, then each item left settled.
+    forward(&mut run);
+    assert!(
+        drawn(&run, EN.item_action_make_them),
+        "the public files' Make them: {:?}",
+        run.texts()
+    );
+    for _ in 0..6 {
+        if drawn(&run, EN.backup_flow_lock_and_write) {
+            break;
+        }
+        forward(&mut run);
+    }
+    assert!(
+        drawn(&run, EN.backup_flow_lock_and_write),
+        "Write to sticks: {:?}",
+        run.texts()
+    );
+    forward(&mut run);
+    let names = kept_names(&run);
+    assert!(
+        names.iter().any(|n| n.ends_with("-words.txt")),
+        "the seed's words file waits for the stick: {names:?}"
+    );
+    assert!(names.len() >= 2, "and the public files: {names:?}");
+    let next = after_the_lock(&run);
+    assert_eq!(next.page(), backup_flow_page(), "the backup flow opens");
+}
+
+/// After the lock, the vault unlocked again from Vaults and what it holds loaded; Back on the
+/// wallet's backup flow, which Wallets opens on, to Wallets start, and the wallet's card.
+fn the_card_past_the_flow(run: &mut Run) {
+    run.touch(&Press::App(AppPress::Open(crate::Page::Vaults(
+        faraday_vaults::Page::Vaults,
+    ))));
+    run.rest();
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::List(
+                faraday_vault_list::Press::Open(_)
+            ))
+        )
+    });
+    run.typed("test vault");
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    run.rest();
+    run.touch_where(contents(|c| matches!(c, Contents::LoadTicked)));
+    run.rest();
+    let start = faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart);
+    go_to(run, start, faraday_home::Place::Wallets);
+    run.rest();
+    run.touch(&Press::App(AppPress::Device(
+        faraday_device::Press::Wallets(faraday_wallets_area::Press::BackupFlow(FlowPress::Back)),
+    )));
+    run.rest();
+    go_to(run, start, faraday_home::Place::Wallets);
+    run.rest();
+    run.touch_where(wallets(|w| matches!(w, faraday_wallets::Press::Open(_))));
+    run.rest();
+}
+
+/// Invariant: After Write to sticks' Lock and write, the vault unlocked again and Back up begun on the wallet once more, the seeds' files and the public files the lock kept for the sticks read done: neither offers its Make again.
+/// Regression: The wallet's backup flow carried the person's marks across the lock but not the items done by their files, so coming back to Back up showed the public files to make again.
+/// Owner: app
+#[test]
+fn the_files_items_stay_done_across_the_lock() {
+    let mut run = at_the_checklist();
+    let seeds = own(BackUp::Open(Item::SeedFiles));
+    run.scroll_to(&seeds);
+    run.touch(&seeds);
+    run.rest();
+    forward(&mut run);
+    let unprotected = secrets(faraday_secrets::Press::Unprotected);
+    run.scroll_to(&unprotected);
+    run.touch(&unprotected);
+    run.rest();
+    run.hold(&secrets(faraday_secrets::Press::Hold));
+    for _ in 0..8 {
+        if drawn(&run, EN.backup_flow_lock_and_write) {
+            break;
+        }
+        forward(&mut run);
+    }
+    forward(&mut run);
+    let mut next = after_the_lock(&run);
+    the_card_past_the_flow(&mut next);
+    begin_back_up(&mut next);
+    let open = own(BackUp::Open(Item::SeedFiles));
+    next.scroll_to(&open);
+    next.touch(&open);
+    next.rest();
+    assert!(
+        drawn(&next, EN.item_action_continue) && !drawn(&next, EN.item_action_make),
+        "the seeds' files are done: {:?}",
+        next.texts()
+    );
+    // Continue: on to the public files, done too.
+    forward(&mut next);
+    assert!(
+        drawn(&next, EN.item_title_the_public)
+            && drawn(&next, EN.item_action_continue)
+            && !drawn(&next, EN.item_action_make_them),
+        "the public files are done: {:?}",
+        next.texts()
+    );
+}

@@ -34,6 +34,7 @@ fn begun_and_the_carried_marks_are_routed_between_back_up_and_its_flow() {
         strings: vec![(1, 0), (1, 1)],
         skipped: vec![(1, 1)],
         vaults: vec![0, 1],
+        files: vec![faraday_plan::Item::Sheets, faraday_plan::Item::SeedFiles],
     };
     let back = backup_flow_out(faraday_backup_flow::Out::MarksKept {
         wallet: WalletId::minted(2),
@@ -59,6 +60,7 @@ fn begun_and_the_carried_marks_are_routed_between_back_up_and_its_flow() {
             strings: vec![(1, 0), (1, 1)],
             skipped: vec![(1, 1)],
             vaults: vec![0, 1],
+            files: vec![faraday_plan::Item::Sheets, faraday_plan::Item::SeedFiles],
         }
     );
 }
