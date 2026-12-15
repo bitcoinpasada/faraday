@@ -113,7 +113,7 @@ impl Feature for Keys {
                     .lift(Msg::SecureBoot, secure_boot_out)
             }),
             Msg::OpenCodex32 => when(built::CODEX_SHARES, || {
-                let begin = codex_begin(state, cx);
+                let begin = codex_begin(cx);
                 route::<CodexShares>(
                     &mut state.codex_shares,
                     faraday_codex_shares::Msg::Begin(begin),
@@ -131,7 +131,7 @@ impl Feature for Keys {
                 let begin = faraday_codex_shares::Begin {
                     shares_only: true,
                     for_wallet: true,
-                    ..codex_begin(state, cx)
+                    ..codex_begin(cx)
                 };
                 route::<CodexShares>(
                     &mut state.codex_shares,
@@ -610,21 +610,11 @@ fn randomness_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
 }
 
 /// What the worksheet is told as it begins: the identifiers the sets of the keys held carry, each
-/// with its key, and that of the strings typed into Add a key's codex32 form. The plan in hand and
-/// the open vaults' records are not read here (the worksheet is not told of them).
-fn codex_begin(state: &State, cx: &Ctx<'_>) -> faraday_codex_shares::Begin {
+/// with its key. The strings typed into Add a key's form, the plan in hand and the open vaults'
+/// records are not read here (the worksheet is not told of them).
+fn codex_begin(cx: &Ctx<'_>) -> faraday_codex_shares::Begin {
     let keys = cx.view.session.keys();
     let mut taken = Vec::new();
-    // The strings typed into Add a key's codex32 form are a set of their own (`main`'s fix of the
-    // identifier taken).
-    if built::ADD_KEY
-        && let Some(id) = state.add_key.parts().codex32_identifier()
-    {
-        taken.push(faraday_codex_shares::Taken {
-            id: id.map(|b| b.to_ascii_lowercase()),
-            place: faraday_codex_shares::Place::AddAKey,
-        });
-    }
     for i in 0..keys.len() {
         let Some(info) = keys.info(i) else { continue };
         if let Some(set) = &info.codex32 {

@@ -7,7 +7,6 @@
 use faraday_codex_shares::Press as S;
 use faraday_create::{NewKind, Press as C};
 use faraday_port::event::{Input, Key};
-use faraday_strings::EN;
 
 use super::{KeysPress, PublishedPress, Run, caution_up, create_press, has, published};
 use crate::{AppPress, Press};
@@ -318,39 +317,6 @@ fn shares_made_by_hand_are_typed_for_the_slot_and_make_the_wallet() {
             run.texts()
         );
     }
-}
-
-/// Invariant: A string typed into Add a key's codex32 form carries its set's identifier: the codex32 cards opened again for Make a new wallet's slot from New key's Start refuse that identifier, saying Add a key's strings use it, and keep the Identifier card open.
-/// Regression: Make codex32 shares took an identifier another set on the device already carried (`main`'s d3498f6d9), here the strings typed into Add a key.
-/// Owner: app
-#[test]
-fn an_identifier_typed_in_add_a_key_is_refused_on_the_cards() {
-    let size = SIZES[0];
-    let mut run = on_the_way(size, "hand", 2);
-    let part = Press::App(AppPress::Device(faraday_device::Press::Keys(
-        KeysPress::AddKey(faraday_add_key::Press::Part),
-    )));
-    typing(&mut run, HAND_MADE[0]);
-    tap(&mut run, &part);
-    // Back from the form: New key's Start under it, whose Make codex32 shares opens the cards.
-    run.input(Input::Back);
-    run.rest();
-    let codex32 = start(faraday_keygen::Start::Make(faraday_forms::Form::Codex32));
-    run.scroll_to(&codex32);
-    assert!(has(&run, &codex32), "New key's Start: {:?}", run.texts());
-    tap(&mut run, &codex32);
-    tap(&mut run, &sheet(S::Next));
-    typing(&mut run, "hand");
-    tap(&mut run, &sheet(S::Next));
-    assert!(
-        shows(&run, EN.codex32_used_in_add_a_key),
-        "the identifier is refused: {:?}",
-        run.texts()
-    );
-    assert!(
-        !has(&run, &sheet(S::Way(2))),
-        "the Identifier card stays open"
-    );
 }
 
 /// Invariant: A lock part way through the codex32 cards opened from Make a new wallet, characters of a share typed on the Enter card, carries none of them: the stick's Lock sheet locks, no file the lock keeps holds the typed characters, the next process starts on Home, and Make a new wallet's New key there opens the cards fresh on their first card. On the Pi's panel.
