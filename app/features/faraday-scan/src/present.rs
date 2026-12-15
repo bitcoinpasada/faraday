@@ -129,29 +129,46 @@ fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
     } else {
         made
     };
-    QrSheet {
-        title: match q.title() {
-            Title::Made(t) => t.clone(),
-            Title::Of(of) => match of {
-                CodeOf::Address => Text::of(EN.explore_address),
-                CodeOf::PublicKey => Text::of(EN.explore_public_key),
-                CodeOf::ExtendedKey => Text::of(EN.explore_extended_key),
-                CodeOf::Message => Text::of(EN.message_signed_message),
-                // "Savings · wallet descriptor": the wallet's name while the session holds it.
-                CodeOf::NodeId(_) => Text::of(EN.code_view_node_id),
-                CodeOf::Transaction => Text::of(EN.decode_card_transaction),
-                CodeOf::SilentAddress(fp) => Text::fill(
-                    EN.silent_silent_payment,
-                    &[faraday_organisms::fp_text(*fp).as_str()],
-                ),
-                CodeOf::SilentRecord(_) => Text::of(EN.silent_silent_payments_record),
-                CodeOf::SilentDns(_) => Text::of(EN.silent_silent_payments_dns_record),
-                CodeOf::Descriptor(id) => view.session.wallet(*id).map_or_else(
-                    || Text::of(EN.descriptor_row_descriptor),
-                    |w| Text::fill(EN.code_view_wallet_descriptor, &[w.name.as_str()]),
-                ),
-            },
+    let title = match q.title() {
+        Title::Made(t) => t.clone(),
+        Title::Of(of) => match of {
+            CodeOf::Address => Text::of(EN.explore_address),
+            CodeOf::PublicKey => Text::of(EN.explore_public_key),
+            CodeOf::ExtendedKey => Text::of(EN.explore_extended_key),
+            CodeOf::Message => Text::of(EN.message_signed_message),
+            // "Savings · wallet descriptor": the wallet's name while the session holds it.
+            CodeOf::NodeId(_) => Text::of(EN.code_view_node_id),
+            CodeOf::Transaction => Text::of(EN.decode_card_transaction),
+            CodeOf::FinishedTransaction => Text::of(EN.act_finished_tx),
+            CodeOf::SignedPsbt => Text::of(EN.act_signed_psbt),
+            CodeOf::NextPsbt => Text::of(EN.act_psbt_for_the_next),
+            CodeOf::SilentAddress(fp) => Text::fill(
+                EN.silent_silent_payment,
+                &[faraday_organisms::fp_text(*fp).as_str()],
+            ),
+            CodeOf::SilentRecord(_) => Text::of(EN.silent_silent_payments_record),
+            CodeOf::SilentDns(_) => Text::of(EN.silent_silent_payments_dns_record),
+            CodeOf::Descriptor(id) => view.session.wallet(*id).map_or_else(
+                || Text::of(EN.descriptor_row_descriptor),
+                |w| Text::fill(EN.code_view_wallet_descriptor, &[w.name.as_str()]),
+            ),
         },
+    };
+    let counted = if q.count() > 1 {
+        Text::fill(
+            EN.qr_sheet_frame_count,
+            &[
+                &title,
+                &Text::num(at as u64 + 1),
+                &Text::num(q.count() as u64),
+            ],
+        )
+    } else {
+        title.clone()
+    };
+    QrSheet {
+        title,
+        counted,
         subtitle,
         caution: q.caution(),
         tag: if q.secret() {
@@ -160,6 +177,7 @@ fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
             EN.qr_public_safe_to_scan
         },
         code: q.code(at),
+        next_at: q.next_at(view.clock.now_ms),
         whole: q.whole(),
         rows,
         // One static code of public content is kept as a picture with its label (`main`'s

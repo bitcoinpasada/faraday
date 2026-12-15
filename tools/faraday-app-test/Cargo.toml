@@ -14,7 +14,9 @@ faraday-session = { path = "../../app/owners/faraday-session" }
 faraday-settings = { path = "../../app/owners/faraday-settings" }
 faraday-vaults = { path = "../../app/owners/faraday-vaults" }
 faraday-testkit = { path = "../faraday-testkit" }
+faraday-codec = { path = "../../core/faraday-codec" }
 faraday-crypto = { path = "../../core/faraday-crypto" }
+faraday-qr = { path = "../../core/faraday-qr" }
 faraday-keys = { path = "../../core/faraday-keys" }
 faraday-bip = { path = "../../core/faraday-bip" }
 faraday-psbt = { path = "../../core/faraday-psbt" }
