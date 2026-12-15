@@ -334,6 +334,8 @@ helpers = [
   { file = "app/features/faraday-secure-boot/src/present.rs", name = "hold" },
   { file = "app/kernel/faraday-present/src/help.rs", name = "plain_hold", anywhere = true },
   { file = "app/kernel/faraday-present/src/confirm.rs", name = "dialog" },
+  # Spend's register sheet, declared as a `RegisterLine` and drawn by `confirm::register_dialog`.
+  { file = "app/kernel/faraday-present/src/flow.rs", name = "RegisterLine", anywhere = true, open = "{", after = "hold:" },
 ]
 
 [[hold_source]]

@@ -343,6 +343,16 @@ where
     /// not stand. The flow refuses every other press while it stands.
     fn confirm_line(&self, view: &View<'_>, show: &Show<'_>)
         -> Option<ConfirmLine<'_, <Self as ShowFlow>::Press>> { None }
+    /// The register sheet the flow has open (Spend's Register this wallet, `main`'s
+    /// `register::sheet`): the wallet's shape, its two readings where the spend cannot tell
+    /// them apart, the name (the text-field part's read), the refusal of the last hold, and the
+    /// keys with the press that ticks each and the checksum, each worded by the flow, with its
+    /// presses for each. The fill draws it as the wallet confirmation sheet
+    /// (`confirm::register_dialog`: the field, the key block's entries, the compare line, Hold to
+    /// register, Cancel as its action and close) and places it as the flow's dialog where
+    /// Cancel's question and a confirmation sheet do not stand.
+    fn register_line(&self, view: &View<'_>, show: &Show<'_>)
+        -> Option<RegisterLine<'_, <Self as ShowFlow>::Press>> { None }
 }
 
 /// In the presentation kernel (`vault_keys`). The open vaults' key rows: each key record of an
@@ -1415,7 +1425,7 @@ is built and finds none on a screen the walk does not reach.
 | Fingerprints and amounts (DESIGN §4.4, §4.5) | the kit's atoms: `fp_text`, `btc`, beside `grouped` and `short` | the value | `lint-layers` K9 rule f (01 §6.4) refuses a feature's own `fp_text`, `btc`, `.to_btc()` or eight-place format, ceiling zero | yes |
 | A passphrase field, a list of key forms, a way in (KEYS §2, KEY-FORMS) | the pass-field part, the forms registry, the ways-in organism | the field's place; the forms asked for | `lint-layers` K9 (01 §6.4): a passphrase held or its field built outside the part, a hand list of two or more forms, a way-in row or model filled outside the part; ceilings per crate in `tools/lint-layers-k9.json` | the parts; not the rules |
 | A working screen's text (DESIGN §2.1: labels, not prose) | the content organism's `Block::Fact`, `Block::Caution` and the guide (`docs/guide/`) | the strings | `lint-layers` K9 rule k (01 §6.4) counts a `Block::Para` in an app crate outside the guide's own, ceilings per crate in `tools/lint-layers-k9.json`, falling only | no |
-| The wallet confirmation sheet (F254, F132) and the open vaults' key rows (WALLETS §14) | `faraday-present`'s `confirm` (placed by the step-flow fill as the flow's dialog) and `vault_keys` | `ShowFlow::confirm_line`; for the rows, each row's press as the flow's gate offers it | `lint-layers` K9 rules i (the sheet's hold named outside `faraday-present`) and j (`.vault_keys()` read outside it), ceilings per crate in `tools/lint-layers-k9.json` (01 §6.4) | Make a new wallet; not Core import's sheet, Spend's register offer or Convert's key list |
+| The wallet confirmation sheet (F254, F132) and the open vaults' key rows (WALLETS §14) | `faraday-present`'s `confirm` (placed by the step-flow fill as the flow's dialog) and `vault_keys` | `ShowFlow::confirm_line`, and Spend's register sheet `ShowFlow::register_line`; for the rows, each row's press as the flow's gate offers it | `lint-layers` K9 rules i (the sheet's hold named outside `faraday-present`) and j (`.vault_keys()` read outside it), ceilings per crate in `tools/lint-layers-k9.json` (01 §6.4) | Make a new wallet, Spend's register sheet; not Core import's sheet or Convert's key list |
 | A wallet's key block (DESIGN §4, F286): each key's number, fingerprint and path, its state, its extended key whole, the count not checked | `faraday-present`'s `key_block` (Spend's Review and register sheet) | each key's facts and the press that ticks it | review only: no type or lint stops a page building key rows, and the confirmation sheet still builds its own | no |
 | The panes a page has, one supporting pane at a time | the pane container | a declaration of which panes and how they stand, and Files' session-pane content as sections where it declares `Mode::Files` | the pane arithmetic is the template's own (`pub(crate)`), and `lint-layers` refuses it outside; `Parts` is the templates' own and takes no closure | the declaration on Home, Tools, Check, Files, Wallets and Settings; Files' sections (§12.4) |
 | Guide's pane beside a page | the Guide feature presents it, the product frame gives it to `ScreenModel::guide`, the screen template places it (`panes::guide_place`) and the pane container and the flow template stand the page left of it | nothing | no `with_*` call of a template's model takes it, and `Parts` has no closure for it | no |
