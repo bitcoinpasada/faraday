@@ -36,6 +36,7 @@ impl Worded for Refusal {
             Refusal::BootOnly => Line::Fixed(s.starter_mode_boot_only),
             Refusal::NoBootFile => Line::Fixed(s.starter_boot_signed_sub),
             Refusal::Checking => Line::Fixed(s.starter_boot_checking),
+            Refusal::Reading => Line::Fixed(s.starter_mode_reading),
             Refusal::Name(why) => Line::Fixed(why.words()),
             Refusal::NotConfirmed(Making::Stick) => Line::Fixed(s.starter_not_confirmed_stick),
             Refusal::NotConfirmed(Making::PiCard) => Line::Fixed(s.starter_not_confirmed_card),
@@ -301,7 +302,11 @@ impl MakeStick {
         if self.keep_offered() {
             rows.push(OptionRow {
                 name: Shown::plain(s.starter_mode_keep),
-                line: Shown::plain(s.starter_mode_keep_sub),
+                line: Shown::plain(if self.reading.is_some() {
+                    s.starter_mode_reading
+                } else {
+                    s.starter_mode_keep_sub
+                }),
                 on: self.write == Write::Keep,
                 press: FlowPress::Own(Press::Write(Write::Keep)),
                 tip: None,
@@ -327,6 +332,12 @@ impl MakeStick {
             more: None,
             enabled: true,
         })];
+        // Why the stick's version could not be read: Keep data is unticked then.
+        if let Some(why) = &self.unread.0
+            && self.write != Write::Keep
+        {
+            blocks.push(caution(Shown::made(system_reason_words(why, s))));
+        }
         // Keep data's fact; the same build is the Continue's own refusal.
         if self.write == Write::Keep && self.keep_fit() != Some(Fit::Same) {
             blocks.push(caution(Shown::plain(s.starter_mode_keep_fact)));
@@ -600,6 +611,9 @@ impl MakeStick {
             line: Shown::made(Text::fill(line, &[&of])),
             done: share(p),
         })];
+        if self.closing {
+            blocks.push(Block::Heading(Shown::plain(s.starter_close_after_write)));
+        }
         if p.stage == Stage::Clearing && p.total > 0 {
             let left = pick::clear_minutes(p.total.saturating_sub(p.done));
             blocks.push(Block::Heading(Shown::made(Text::fill(
