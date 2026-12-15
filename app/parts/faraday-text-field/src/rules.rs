@@ -12,12 +12,16 @@ pub enum Chars {
     Latin,
     /// A number: the ASCII digits 0 to 9 and nothing else.
     Digits,
+    /// A string of the codex32 alphabet's kind: ASCII letters, which go in as lower case, and the
+    /// digits 0 to 9, no space.
+    Alnum,
 }
 
 /// Why a key was refused.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Refused {
-    /// A Latin word field takes ASCII letters and space only.
+    /// A Latin word field takes ASCII letters and space only; a letters-and-digits field takes
+    /// those and no space.
     Letters,
     /// A number field takes the digits 0 to 9 only.
     Digits,
@@ -86,6 +90,15 @@ impl Rules {
         }
     }
 
+    /// ASCII letters and the digits 0 to 9, no space.
+    #[must_use]
+    pub const fn alnum(self) -> Rules {
+        Rules {
+            chars: Chars::Alnum,
+            ..self
+        }
+    }
+
     /// With a cap of `most` bytes.
     #[must_use]
     pub const fn capped(self, most: usize) -> Rules {
@@ -117,6 +130,9 @@ impl Rules {
             Chars::Latin => Err(Refused::Letters),
             Chars::Digits if c.is_ascii_digit() => Ok(Some(c)),
             Chars::Digits => Err(Refused::Digits),
+            Chars::Alnum if c.is_ascii_alphabetic() => Ok(Some(c.to_ascii_lowercase())),
+            Chars::Alnum if c.is_ascii_digit() => Ok(Some(c)),
+            Chars::Alnum => Err(Refused::Letters),
         }
     }
 }

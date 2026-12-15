@@ -54,6 +54,9 @@ mod stick_secrets;
 mod vault_aids;
 mod viewfinder;
 mod wallet_card;
+// Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
+#[cfg(test)]
+mod ways_in_paste;
 
 struct NoWake;
 
