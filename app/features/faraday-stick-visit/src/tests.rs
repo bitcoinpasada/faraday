@@ -18,8 +18,6 @@ use crate::wait::WriteWait;
 use crate::{Msg, Origin, Out, Press, Sent, State, StickVisit, Wrote};
 
 #[cfg(test)]
-mod vault_lines;
-#[cfg(test)]
 mod import_and_sign;
 #[cfg(test)]
 mod load_after_selftest;
@@ -27,6 +25,8 @@ mod load_after_selftest;
 mod secret_notice;
 #[cfg(test)]
 mod settings_file;
+#[cfg(test)]
+mod vault_lines;
 
 fn stick(id: &str, boot: bool, files: &[(&str, u64)]) -> StickInfo {
     StickInfo {

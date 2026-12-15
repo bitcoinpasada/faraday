@@ -483,7 +483,10 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
             // What the sheet says of the file is said only where the session has seen both the
             // bytes sent and the file as copies of two different vaults.
             let vaults = &cx.view.vaults;
-            let other = match (vaults.vault_of_copy(&flight.sha.0), vaults.vault_of_copy(&sha.0)) {
+            let other = match (
+                vaults.vault_of_copy(&flight.sha.0),
+                vaults.vault_of_copy(&sha.0),
+            ) {
                 (Some((ours, _)), Some((theirs, name))) if ours != theirs => Some(name),
                 _ => None,
             };

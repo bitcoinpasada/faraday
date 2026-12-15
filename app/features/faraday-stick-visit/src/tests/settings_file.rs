@@ -186,9 +186,7 @@ fn a_settings_file_written_to_the_boot_stick_ends_its_row() {
             let msg = if fails {
                 let (_, reply) = asked(ask);
                 reply(faraday_port::Answer::Storage(
-                    faraday_port::storage::StorageAnswer::Written(Err(
-                        faraday_port::Failure::Gone,
-                    )),
+                    faraday_port::storage::StorageAnswer::Written(Err(faraday_port::Failure::Gone)),
                 ))
                 .0
             } else {
