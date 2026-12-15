@@ -3686,7 +3686,13 @@ mod export_tests {
         let mut state = prompt_with(&h, 0, (PASS, PASS));
         press(&h, &mut state, Press::Item(other));
         press(&h, &mut state, Press::ExportKdbx);
-        assert!(state.export.prompt.as_ref().is_some_and(|p| p.record == other));
+        assert!(
+            state
+                .export
+                .prompt
+                .as_ref()
+                .is_some_and(|p| p.record == other)
+        );
         assert_eq!(typed(&state), Some(0));
         // The vault closed: its entry's passphrase goes with it.
         let mut state = prompt_with(&h, 0, (PASS, PASS));

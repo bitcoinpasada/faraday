@@ -9,9 +9,7 @@ use faraday_strings::EN;
 use faraday_vault_contents::Press as Contents;
 
 use super::silent::{at_the_address_in, own};
-use super::{
-    ORDINARY, Run, at_the_keys_page, at_vaults, contents, open_the_vault, with_typed_at,
-};
+use super::{ORDINARY, Run, at_the_keys_page, at_vaults, contents, open_the_vault, with_typed_at};
 use crate::{AppPress, Page, Press};
 
 /// What the passphrase typed is: never drawn while its eye is shut.
@@ -117,7 +115,10 @@ fn an_export_passphrase_is_kept_while_its_entry_is_left() {
     run.watch_text();
     let export = contents(|c| matches!(c, Contents::ExportKdbx));
     run.scroll_where(&export);
-    assert!(run.draws_where(&export), "the entry offers Export for KeePass");
+    assert!(
+        run.draws_where(&export),
+        "the entry offers Export for KeePass"
+    );
     run.touch_where(&export);
     run.rest();
     let cancel = contents(|c| matches!(c, Contents::ExportCancel));
@@ -133,7 +134,10 @@ fn an_export_passphrase_is_kept_while_its_entry_is_left() {
     assert!(!run.draws_where(&cancel) && !shows(&mut run, PASS));
     back_to_the_record(&mut run, 2);
     run.scroll_where(&cancel);
-    assert!(run.draws_where(&cancel), "the prompt is up again on its entry");
+    assert!(
+        run.draws_where(&cancel),
+        "the prompt is up again on its entry"
+    );
     assert!(!shows(&mut run, PASS), "masked as it was");
     let eye = contents(|c| matches!(c, Contents::Pass(faraday_pass_field::Press::Eye)));
     run.scroll_where(&eye);

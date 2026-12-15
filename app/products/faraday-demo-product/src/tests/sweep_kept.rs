@@ -69,7 +69,9 @@ fn swept_on_testnet() -> Run {
         faraday_settings::ModeAsked::Testnet,
     )));
     settle(&mut run);
-    run.touch(&device(faraday_device::Press::Power(faraday_power::Press::Lock)));
+    run.touch(&device(faraday_device::Press::Power(
+        faraday_power::Press::Lock,
+    )));
     settle(&mut run);
     run.runtime.record_ink(true);
     run.touch_where(&|p| {
@@ -127,9 +129,15 @@ fn swept_on_testnet() -> Run {
     assert!(run.fixtures.camera_running(), "the camera's stream runs");
     run.fixtures.camera_sees_qr(WIF.as_bytes());
     settle(&mut run);
-    run.touch(&device(faraday_device::Press::Scan(faraday_scan::Press::Go(0))));
+    run.touch(&device(faraday_device::Press::Scan(
+        faraday_scan::Press::Go(0),
+    )));
     settle(&mut run);
-    assert!(sheet_up(&run), "the Sweep way opens the sheet: {:?}", texts(&run));
+    assert!(
+        sheet_up(&run),
+        "the Sweep way opens the sheet: {:?}",
+        texts(&run)
+    );
     run
 }
 
@@ -171,5 +179,9 @@ fn the_sweep_sheet_is_kept_while_its_page_is_left() {
         run.input(Input::Back);
         settle(&mut run);
     }
-    assert!(!sheet_up(&run), "the lock ended the sheet: {:?}", texts(&run));
+    assert!(
+        !sheet_up(&run),
+        "the lock ended the sheet: {:?}",
+        texts(&run)
+    );
 }
