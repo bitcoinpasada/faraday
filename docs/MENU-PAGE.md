@@ -1,7 +1,7 @@
 # One menu page template
 
 **Kind:** Spec
-**Open:** Check's way back, the compact list's Mode row (the mode it is on, opening the mode sheet, which waits for the mode sheet), the Wallets and Vaults pairs with every way in, are not built; Settings' cards stand in at most two columns where F350 point 6 has as many as the pane holds (`draw_cards` is built for two); Files declares the session pane's content as data (`with_files(FilesPane)`), from which the template makes the closure the pane container draws, and an open row's details still come through the page's model (`with_details`, `fill_details`).
+**Open:** Check's way back, the Wallets and Vaults pairs with every way in, are not built; Settings' cards stand in at most two columns where F350 point 6 has as many as the pane holds (`draw_cards` is built for two); Files declares the session pane's content as data (`with_files(FilesPane)`), from which the template makes the closure the pane container draws, and an open row's details still come through the page's model (`with_details`, `fill_details`).
 
 The menu pages are the pages a person picks a place or a tool from:
 Home (`faraday-home`), Tools (`faraday-tools-area`, the sidebar's Tools),
@@ -330,7 +330,7 @@ template's), what the page puts above the search row, the row full width
   opened is its card alone on the page, the top app bar naming it, Back
   returning to the list where it was scrolled. This is the template's path
   for a page of cards on a compact window; from medium up §6 holds. The
-  page gives each card's name and press, the card open and its close
+  page gives each card's name, the value shown muted at its row's end where it has one (Settings' Mode row: the mode in use, whose press opens the frame's mode sheet), and its press, the card open and its close
   (`MenuPageModel::with_card_list`, `CardList`); the template draws the
   list as one-line list items with a chevron, or the open card alone under
   its own scroll with no search row over it, and records the close as
@@ -439,8 +439,10 @@ template's), what the page puts above the search row, the row full width
   where the session holds more than one. A page whose card differs from its
   one-column layout (Backups: the list of wallets or a chosen one's detail in
   the card, the detail alone with Previous and Next on one column) hands
-  `draw_beside_by` both contents and the press of the card's way out (the detail's
-  Back, which Back and Escape press), which it records where the pair stands.
+  `draw_beside_by` both contents and the card's way out (the detail's
+  Back, which Back and Escape press, and the names the bar's Back chevron reads, "Back to
+  Backups"), which it records where the pair stands: the bar's chevron closes the detail as the
+  detail's own Back does.
 
 Tokens (`kit/faraday-tokens/src/dims.rs`): `MENU_GAP`, `MENU_ROW_DIVIDERS`, `CATALOG_TILE_MIN`, the one tile minimum, and `CATALOG_TILE_MAX`, its most (560 dp), the grid sharing the width between them and standing centred. The menu page has no cap and no number of columns (F350 point 4: `MENU_PAGE_W`, `READING_MENU_W`, `MENU_CARD_COLUMNS`, `MENU_TILE_MAX` and `MENU_TILE_WIDE_MAX` are gone). `PLAIN_PAGE_W` is the width of a plain page that is not a menu page (the codex32 worksheet), where F350 changes nothing and F114's reading and wide widths stand.
 

@@ -22,13 +22,7 @@ use crate::{AppPress, Device, Page, Press};
 
 /// Power, from the bar where it is drawn, else from the ⋮ menu.
 fn press_power(run: &mut Run) {
-    let power = Press::App(AppPress::Power);
-    if !has(run, &power) {
-        run.touch(&Press::App(AppPress::More));
-        run.rest();
-    }
-    run.touch(&power);
-    run.rest();
+    super::press_power_off(run);
 }
 
 /// What the sheet draws under its "Kept" heading, up to the next heading, its wrapped lines

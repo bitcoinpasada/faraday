@@ -79,6 +79,7 @@ fn press(rt: &mut Runtime<Device>, fixtures: &mut Fixtures, kind: &str) {
 fn power_off_from_the_bar_ends_the_run() {
     let (mut rt, mut fixtures) = started();
     assert_eq!(rt.seen().page.scope, "home.Home");
+    press(&mut rt, &mut fixtures, "faraday-device-product.PowerMenu");
     press(&mut rt, &mut fixtures, "faraday-device-product.Power");
     press(&mut rt, &mut fixtures, "faraday-power.PowerOff");
     assert!(fixtures.ended());
@@ -92,6 +93,7 @@ fn power_off_from_the_bar_ends_the_run() {
 #[test]
 fn restart_from_the_bar_ends_the_run_with_the_restart_order() {
     let (mut rt, mut fixtures) = started();
+    press(&mut rt, &mut fixtures, "faraday-device-product.PowerMenu");
     press(&mut rt, &mut fixtures, "faraday-device-product.Power");
     press(&mut rt, &mut fixtures, "faraday-power.Restart");
     assert!(exited(&fixtures, |e| matches!(e, Exit::RestartComputer)));

@@ -23,4 +23,16 @@ impl State {
     pub fn spending(&self) -> Option<faraday_kernel::session::SpendUnder> {
         self.spend.inner().under_way()
     }
+
+    /// Costs a PSBT's parse. The spend under way, when `bytes` read as another device's copy of
+    /// its transaction (Home's Scan of a PSBT adds it to the signatures).
+    #[must_use]
+    pub fn spend_copy(
+        &self,
+        cx: &faraday_kernel::Ctx<'_>,
+        bytes: &[u8],
+    ) -> Option<faraday_kernel::session::SpendUnder> {
+        let spend = self.spend.inner();
+        spend.holds_copy(cx, bytes).then(|| spend.under_way())?
+    }
 }

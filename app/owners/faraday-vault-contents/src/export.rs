@@ -7,7 +7,8 @@
 //! The passphrase is held only by `pass_field`. The stretch (two Argon2id runs at the first
 //! memory step) is costly work on a job; the randomness for the file and its entries is one
 //! `Draw` of the session, never collected passively. The file written is held (wiping) only
-//! until the check ends: it is dropped at Skip, at Cancel, when the page is left and at a lock.
+//! until the check ends: it is dropped at Skip, at Cancel and at a lock. A prompt off its entry's
+//! page is kept, its eye shut, until a lock (A13): it is drawn and takes keys only there.
 
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
@@ -114,8 +115,7 @@ impl Why {
             Why::NoRandomness => Text::of(s.no_randomness),
             Why::Changed => Text::of(s.vault_save_changed),
             Why::Wrong => Text::of(s.check_made_failed),
-            Why::Failed(Error::Full { .. }) => Text::of(s.vaults_entry_too_large_kdbx),
-            Why::Failed(e) => faraday_present::vault_error(e, s),
+            Why::Failed(e) => faraday_present::vault_export_error(e, s),
         }
     }
 }
@@ -212,6 +212,24 @@ impl Exports {
         self.ticket = ticket;
     }
 
+    /// What waits for an answer for a prompt not on show is let go, as `main` made the job
+    /// stale: the answer finds no step and nothing is written. A write already begun stays.
+    fn let_go(&mut self) {
+        let writing = matches!(self.wait.as_ref().map(|w| &w.stage), Some(Stage::Put(_)));
+        if !writing {
+            self.wait = None;
+        }
+    }
+
+    /// The records of vault `id` moved, or it closed: a prompt that names one of them by its
+    /// place goes, with what was typed and the file it holds.
+    pub(crate) fn drop_vault(&mut self, id: faraday_keys::vault::VaultId) {
+        if self.prompt.as_ref().is_some_and(|p| p.vault == id) {
+            self.prompt = None;
+            self.let_go();
+        }
+    }
+
     /// The eye of the passphrase closes; what was typed stays.
     pub(crate) fn hide(&mut self) {
         if let Some(p) = self.prompt.as_mut() {
@@ -249,24 +267,13 @@ impl AtLock for Exports {
     }
 }
 
-/// After every message and notice: the prompt belongs to the entry's own page, and goes when the
-/// page is left, another record is chosen or the vault is closed. The file it holds goes with it.
+/// After every message and notice: the prompt is on show only on its entry's own page. Off it,
+/// it is kept with what was typed, its eye shut, until a lock (A13), and a step waiting for an
+/// answer is let go: the person presses Seal and export, or Check, again on coming back.
 pub(crate) fn settle(state: &mut State) {
-    let here = state.is_up()
-        && state.export.prompt.as_ref().is_some_and(|p| {
-            state.current() == Some(p.vault) && state.place.item == Some(p.record)
-        });
-    if !here {
-        state.export.prompt = None;
-        // What waits for an answer for the prompt that went is let go, as `main` made the job
-        // stale: the answer finds no step and nothing is written. A write already begun stays.
-        let writing = matches!(
-            state.export.wait.as_ref().map(|w| &w.stage),
-            Some(Stage::Put(_))
-        );
-        if !writing {
-            state.export.wait = None;
-        }
+    if state.export.prompt.is_some() && !state.export_shown() {
+        state.export.hide();
+        state.export.let_go();
     }
 }
 
@@ -275,8 +282,10 @@ pub(crate) fn open(state: &mut State, cx: &Ctx<'_>) {
     let (Some(vault), Some(record)) = (state.shown(), state.place.item) else {
         return;
     };
+    // A prompt kept off another entry's page is replaced (one prompt at a time); a step under
+    // way is let end first.
     if state.export.busy()
-        || state.export.prompt.is_some()
+        || state.export_shown()
         || state.forms.form.is_some()
         || state.sheet_is_up()
         || state.place.covered

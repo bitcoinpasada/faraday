@@ -86,23 +86,7 @@ fn problem_text(p: &Problem, s: &'static Strings) -> Text {
 
 /// What a refusal of the key store says: the check's refusals, and a refused compare's.
 pub(crate) fn keys_text(r: &faraday_keys::Refusal, s: &'static Strings) -> Text {
-    match r {
-        faraday_keys::Refusal::Duplicate(fp) => Text::fill(
-            s.wallet_is_already_loaded,
-            &[&Text::formatted(format_args!("{fp}"))],
-        ),
-        faraday_keys::Refusal::Words(t) => Text::fill(s.wallet_not_a_valid, &[t]),
-        faraday_keys::Refusal::StickAttached(noun) => Text::fill(s.stick_keys_keys_load, &[*noun]),
-        faraday_keys::Refusal::NotAllowed(fp) => Text::fill(s.wallet_is_not_a_key, &[fp]),
-        faraday_keys::Refusal::Network { offered, loaded } => Text::fill(
-            s.wallet_is_not_the_network,
-            &[
-                faraday_strings::network_name(*offered),
-                faraday_strings::network_name(*loaded),
-            ],
-        ),
-        _ => Text::of(s.seed_check_not_valid),
-    }
+    faraday_present::refused::refusal_words(s, r)
 }
 
 /// A press as the card offers it: refused where the one gate refuses it.

@@ -306,6 +306,11 @@ pub enum Top {
     /// `Root::unlock_answered`'s message to the Files area, which takes it only for the ask it
     /// has out.
     UnlockAnswered(crate::Ticket, UnlockAnswer),
+    /// The Files area's stick visit writes the settings file and asks for its text, which the
+    /// settings owner holds as a function of the person's choices: the runtime gives
+    /// `Root::settings_text`'s message to the app, built from the settings owner's state; with no
+    /// such message nothing is written.
+    SettingsText,
     /// A vault file's line in Files (Unlock, View contents, Load wallet with keys) asks the vault
     /// owner for the vault on that file: the file the Inbox holds, the name Files shows it under,
     /// and what is asked. The runtime gives each message of `Root::vault_file` in turn, the app's

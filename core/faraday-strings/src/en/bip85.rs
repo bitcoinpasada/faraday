@@ -99,7 +99,6 @@ macro_rules! words_bip85 {
     /// Note when the vault's record chosen under From is gone or is another key.
     convert_vault_key_gone: "The key is no longer in the vault",
     /// Note when the keys refused a vault's key for a reason with no words of its own.
-    convert_vault_key_not_loaded: "The key was not loaded",
     /// Result's button.
     convert_check: "Check my copy",
     /// Note on the scanner of Check my copy for a CompactSeedQR, when a

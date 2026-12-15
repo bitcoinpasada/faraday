@@ -8,7 +8,15 @@ publish = false
 [dependencies]
 faraday-camera = { path = "../faraday-camera" }
 
+# Compiles src/camera.c for a Windows target only (build.rs, docs/deps/cc.md); already in the
+# graph through secp256k1-sys.
+[build-dependencies]
+cc = "1.4"
+
 [lints.rust]
+# Not `workspace = true`: on Windows the two calls into camera.c and the callbacks it makes need
+# `unsafe` (the `ffi` module of lib.rs alone). `deny`, not `forbid`, so that module alone can
+# allow it.
 unsafe_code = "deny"
 missing_docs = "warn"
 

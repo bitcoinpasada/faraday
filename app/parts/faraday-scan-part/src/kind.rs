@@ -229,12 +229,13 @@ impl Kind {
 pub fn asked(ask: ScanFor, kind: Kind) -> bool {
     match ask {
         ScanFor::Any | ScanFor::Text => true,
-        // Home's Scan takes the kinds that have a destination on next: a seed in any of its
-        // three forms, to the seed sheet, and a wallet description, to Restore; every other kind
-        // is named on its line (`docs/SCANNING.md` §4.3).
+        // Home's Scan takes the kinds that have a destination on next: a seed in any of its three
+        // forms, to the seed sheet; a wallet description, loaded as a wallet; a PSBT, filed or
+        // added to the spend under way. Each lands on Home with its row marked (F356). Every other
+        // kind is named on its line (`docs/SCANNING.md` §4.3).
         ScanFor::Home => matches!(
             kind,
-            Kind::SeedWords | Kind::SeedQr | Kind::CompactSeedQr | Kind::Wallet
+            Kind::SeedWords | Kind::SeedQr | Kind::CompactSeedQr | Kind::Wallet | Kind::Psbt
         ),
         // A scan that files nothing secret never takes one: it is carded with its ways.
         ScanFor::File | ScanFor::Address => !kind.secret(),

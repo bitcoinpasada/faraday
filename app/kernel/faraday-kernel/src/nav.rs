@@ -197,8 +197,24 @@ pub enum FrameSheet {
     LetThrough,
     /// The sheet that tells how.
     How,
-    /// The top app bar's ⋮ menu: the lowest of the stack (06 §4.5).
+    /// The top app bar's ⋮ menu: among the lowest of the stack (06 §4.5).
     Menu,
+    /// The top app bar's power button's menu: Lock, Restart, Power off (06 §4.5, F304).
+    PowerMenu,
+    /// The mode pill's sheet: the modes the app offers (06 §4.5, `docs/MODES.md` §3).
+    ModeMenu,
+}
+
+impl FrameSheet {
+    /// A menu of the top app bar (the ⋮, the power button, the mode pill): the lowest sheets of
+    /// the stack, one at a time, put away by any press the app routes.
+    #[must_use]
+    pub fn is_menu(self) -> bool {
+        matches!(
+            self,
+            FrameSheet::Menu | FrameSheet::PowerMenu | FrameSheet::ModeMenu
+        )
+    }
 }
 
 /// Which child holds the camera, recorded by each composite from its children's outs.
@@ -254,6 +270,31 @@ impl<P: Copy + Eq + Public> Frame<P> {
                 }
             }
         }
+    }
+
+    /// The sheet taken out of the stack, whatever is over it; the others keep their places.
+    pub fn take_out(&mut self, sheet: FrameSheet) {
+        self.sheets.retain(|s| *s != sheet);
+    }
+
+    /// Every menu of the top app bar put away (a press the app routes does it before it acts,
+    /// 06 §4.5 S17); the other sheets keep their places.
+    pub fn take_menus(&mut self) {
+        self.sheets.retain(|s| !s.is_menu());
+    }
+
+    /// A menu left on top of the stack after what stood over it went is put away: a menu hidden
+    /// under another sheet does not come back.
+    pub fn unhide_menu(&mut self) {
+        if self.sheets.first().is_some_and(|s| s.is_menu()) {
+            self.sheets.remove(0);
+        }
+    }
+
+    /// The menu of the top app bar standing, if one does.
+    #[must_use]
+    pub fn menu(&self) -> Option<FrameSheet> {
+        self.sheets.iter().copied().find(|s| s.is_menu())
     }
 
     /// Which child holds the camera, if one does.

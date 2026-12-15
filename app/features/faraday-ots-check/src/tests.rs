@@ -106,7 +106,7 @@ fn a_file_that_is_no_proof_is_refused_and_the_old_proof_goes() {
     let mut f = OtsCheck::new();
     all_three(&mut f, &cx, FILE);
     give(&mut f, &cx, Which::Proof, PROOF_ID, b"not a proof");
-    assert_eq!(f.refused[0], Some(Why::BadMagic));
+    assert_eq!(f.refused[0], Some(Why::Proof(faraday_ots::Error::BadMagic)));
     assert!(f.proof.is_none());
     assert!(f.result().is_none());
 }

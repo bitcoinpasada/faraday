@@ -1,31 +1,52 @@
 //! Home's Scan: what it read goes where its kind goes (`docs/SCANNING.md` §4.2), the kind the
-//! one classifier gave it at the read (§4.6), so nothing is read twice.
+//! one classifier gave it at the read (§4.6), so nothing is read twice. Each kind that comes into
+//! the session ends on Home with its row marked (F356, §5.4).
 
-use faraday_kernel::Effects;
+use faraday_kernel::{Ctx, Effects};
 use faraday_port::bytes::Bytes;
 use faraday_scan::Kind;
-use faraday_text::secret::SecretText;
+use faraday_text::Text;
 
-use crate::{Msg, Out, Page};
+use crate::{Msg, Out, State};
 
-/// A code Home's Scan took, as read: a seed opens the seed sheet over the page, and a wallet
-/// description opens Restore on it. The scan takes no other kind (`faraday_scan_part::asked`
-/// for `ScanFor::Home` names the rest on its line), so nothing else comes here.
-pub(crate) fn read(kind: Kind, code: &[u8]) -> Effects<Msg, Out> {
+/// A code Home's Scan took, as read. A seed opens the seed sheet over the page, and lands on its
+/// key once the sheet has added it. A wallet description is loaded as a wallet (its confirmation
+/// sheet first where the session asks for one) and landed on. A PSBT is filed, or where it is
+/// another device's copy of the spend under way, added to that spend; both are landed on. The
+/// scan takes no other kind (`faraday_scan_part::asked` for `ScanFor::Home` names the rest on its
+/// line), so nothing else comes here.
+pub(crate) fn read(state: &State, kind: Kind, code: &[u8], cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match kind {
         Kind::SeedWords | Kind::SeedQr | Kind::CompactSeedQr => Effects::none().then(Msg::Wallets(
             faraday_wallets_area::Msg::home_seed(Bytes::new(code.to_vec())),
         )),
         Kind::Wallet => match core::str::from_utf8(code) {
-            Ok(text) => Effects::none()
-                .then(Msg::Wallets(faraday_wallets_area::Msg::restore_described(
-                    SecretText::of(text.trim()),
-                )))
-                .out(Out::Open(Page::Wallets(
-                    faraday_wallets_area::Page::Restore,
-                ))),
+            Ok(text) => Effects::none().then(Msg::Files(faraday_files_area::Msg::Described(
+                Text::of(text.trim()),
+            ))),
             Err(_) => Effects::none(),
         },
+        Kind::Psbt => psbt(state, code, cx),
         _ => Effects::none(),
+    }
+}
+
+/// A PSBT: another device's copy of the spend under way is added to its signatures, and the
+/// spend's row is the one landed on; any other is filed, and its Waiting row is.
+fn psbt(state: &State, code: &[u8], cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let bytes = Bytes::new(code.to_vec());
+    match state.signing.spend_copy(cx, code) {
+        Some(under) => {
+            let fx =
+                Effects::none().then(Msg::Signing(faraday_signing_area::Msg::spend_copy(bytes)));
+            match under.wallet {
+                Some(wallet) => {
+                    fx.then(Msg::Landed(faraday_kernel::session::Landed::Wallet(wallet)))
+                }
+                // A spend of no loaded wallet has no row: Home is shown, nothing marked.
+                None => fx.out(Out::Open(crate::Page::Home)),
+            }
+        }
+        None => Effects::none().then(Msg::Files(faraday_files_area::Msg::TakeScanned(bytes))),
     }
 }

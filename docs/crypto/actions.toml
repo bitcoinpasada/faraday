@@ -6630,6 +6630,7 @@ screens = [
   "faraday-print-templates",
   "faraday-transfer",
   "faraday-session",
+  "faraday-gpg",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
@@ -7147,6 +7148,7 @@ functions = [
   "app/composites/faraday-files-area/src/update.rs::read",
   "app/features/faraday-stick-visit/src/copy.rs::read",
   "app/features/faraday-stick-visit/src/write.rs::took",
+  "app/features/faraday-stick-visit/src/write.rs::settings_text",
   "app/owners/faraday-gpg/src/update.rs::listed",
   "core/faraday-files/src/lib.rs::finish_vault_writes",
   "core/faraday-files/src/lib.rs::read",
@@ -9177,15 +9179,15 @@ code = [
 
 [[action.screens_not]]
 screen = "faraday-vault-list"
-reason = "the vault module serves every vault screen; a press on this screen does not make a GPG key; the key is made in the backup flow"
+reason = "the vault module serves every vault screen; a press on this screen does not make a GPG key; the key is made on the GPG page (`faraday-gpg`) and in the backup flow"
 
 [[action.screens_not]]
 screen = "faraday-vault-unlock"
-reason = "the vault module serves every vault screen; a press on this screen does not make a GPG key; the key is made in the backup flow"
+reason = "the vault module serves every vault screen; a press on this screen does not make a GPG key; the key is made on the GPG page (`faraday-gpg`) and in the backup flow"
 
 [[action.screens_not]]
 screen = "faraday-vault-list"
-reason = "the vault module serves every vault screen; a press on this screen does not make a GPG key; the key is made in the backup flow"
+reason = "the vault module serves every vault screen; a press on this screen does not make a GPG key; the key is made on the GPG page (`faraday-gpg`) and in the backup flow"
 
 [action.implementation]
 crate = "core/faraday-pgp"

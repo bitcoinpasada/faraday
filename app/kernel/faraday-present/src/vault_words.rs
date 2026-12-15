@@ -33,6 +33,15 @@ pub fn vault_stopped(e: &Error, free: Option<u32>, s: &Strings) -> Text {
     }
 }
 
+/// [`vault_error`] for one entry written out as a KeePass file: a vault too full is an entry too
+/// large for the export.
+pub fn vault_export_error(e: &Error, s: &Strings) -> Text {
+    match e {
+        Error::Full { .. } => Text::of(s.vaults_entry_too_large_kdbx),
+        _ => vault_error(e, s),
+    }
+}
+
 /// Why an unlock stopped with the vault locked, `noun` naming the medium the machine started
 /// from where a stick is in the way (`main`'s `unlock_error`). A wrong passphrase is not a
 /// refusal: the page that asked says it in its own words.

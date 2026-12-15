@@ -127,7 +127,8 @@ impl Feature for Starter {
             Msg::Press(Press::Tool(Tool::Transfer)) => when(built::TRANSFER, || {
                 Effects::none().out(Out::Open(Page::Transfer))
             }),
-            // Every other press is a child's, and `From<Press>` made it the child's message.
+            // Every other press is a child's, and `From<Press>` made it the child's message;
+            // Back is the product's frame's, which takes it before it comes here.
             Msg::Press(_) => Effects::none(),
         }
     }

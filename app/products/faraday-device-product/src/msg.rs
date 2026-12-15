@@ -52,13 +52,15 @@ impl Msg {
         match press {
             AppPress::Device(p) => Msg::Device(p.into()),
             AppPress::Open(page) => Msg::Open(page),
-            AppPress::Power => Msg::Device(faraday_device::Msg::Power(faraday_power::Msg::Show(
-                faraday_power::Which::Power,
-            ))),
+            AppPress::Power | AppPress::Restart => Msg::Device(faraday_device::Msg::Power(
+                faraday_power::Msg::Show(faraday_power::Which::Power),
+            )),
             AppPress::Lock => Msg::Device(faraday_device::Msg::Power(faraday_power::Msg::Lock {
                 asks_first: true,
             })),
             AppPress::More
+            | AppPress::PowerMenu
+            | AppPress::ModeMenu
             | AppPress::Back
             | AppPress::Forward
             | AppPress::Keyboard
@@ -76,8 +78,14 @@ pub enum AppPress {
     Device(faraday_device::Press),
     /// Opens a page.
     Open(Page),
-    /// The top bar's Power control and the ⋮ menu's Power off: the Power sheet.
+    /// The power button's menu's Power off and the ⋮ menu's: the Power sheet.
     Power,
+    /// The power button's menu's Restart: the Power sheet, which offers both.
+    Restart,
+    /// The top bar's power button: its menu comes up (Lock, Restart, Power off; F304).
+    PowerMenu,
+    /// The mode pill: the mode sheet comes up (`docs/MODES.md` §3).
+    ModeMenu,
     /// The ⋮ menu's Lock: the Lock sheet, which asks first.
     Lock,
     /// The top bar's ⋮: the menu comes up (06 §4.5).
