@@ -183,6 +183,16 @@ impl State {
             .is_some_and(|h| h.checks.tick(key))
     }
 
+    /// The person's tick of key `key` of wallet `id`; `None` for a wallet not held or a key it
+    /// has not.
+    pub(crate) fn ticked(&self, id: WalletId, key: usize) -> Option<bool> {
+        self.cards
+            .held
+            .iter()
+            .find(|h| h.id == id)
+            .and_then(|h| h.checks.ticks().get(key).copied())
+    }
+
     /// Whether the ticks of a register sheet that asked about `from` fit wallet `id`
     /// ([`crate::keycheck::ticks_fit`]); false for a wallet not held.
     pub(crate) fn ticks_fit(&self, id: WalletId, from: &WalletPolicy, ticks: &[bool]) -> bool {
