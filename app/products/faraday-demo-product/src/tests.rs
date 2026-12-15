@@ -541,20 +541,23 @@ fn the_demos_codes_open_without_set_the_time() {
     )));
 }
 
-/// Invariant: Faraday Demo on the small panel shows the Pi's Home: its head carries the mode pill (the Demo starts in Practice), which opens Settings.
+/// Invariant: Faraday Demo on the small panel shows the Pi's Home: its head carries the mode pill (the Demo starts in Practice), which opens the mode sheet over Home and does not leave the page.
 /// Regression: The Demo's frame left the Pi's head and foot to the device product, so the small window's Home had no mode pill.
 /// Owner: app
 #[test]
 fn the_demos_small_home_has_the_head_pill() {
-    let device = |p: faraday_device::Press| Press::App(faraday_online::Press::Device(p));
-    let pill = device(faraday_device::Press::Find(
-        faraday_present::SearchPress::Setting(faraday_present::help::MODE_CARD),
-    ));
+    let pill = Press::App(faraday_online::Press::ModeMenu);
+    let asks = |p: &Press| matches!(p, Press::Settings(faraday_settings::Press::ModeAsk(_)));
     let mut run = Run::start_at(480, 640, 286);
-    assert!(run.on_screen(&pill), "the Practice pill stands in the head");
+    assert!(
+        run.draws_where(&|p| *p == pill),
+        "the Practice pill stands in the head"
+    );
+    assert!(!run.draws_where(&asks), "the modes are not rows before");
     let home = run.page();
     run.touch(&pill);
-    assert_ne!(run.page(), home, "the pill opens Settings");
+    assert!(run.draws_where(&asks), "the pill opens the mode sheet");
+    assert_eq!(run.page(), home, "the sheet stands over Home");
 }
 
 /// Invariant: Faraday Demo draws its page in the window less the 64 dp strip: every control of the page stands above the strip's top, the strip's controls stand in it, and the window's foot rows are the strip's one colour with the page's colour right above them.

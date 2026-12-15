@@ -7135,9 +7135,7 @@ fn the_pis_vaults_tile_counts_a_locked_vault_file() {
 /// Owner: app
 #[test]
 fn the_pis_head_has_no_mode_pill_on_mainnet() {
-    let pill = Press::App(AppPress::Device(faraday_device::Press::Find(
-        faraday_present::SearchPress::Setting(faraday_present::help::MODE_CARD),
-    )));
+    let pill = Press::App(AppPress::ModeMenu);
     assert!(!has(&Run::start(), &pill));
 }
 

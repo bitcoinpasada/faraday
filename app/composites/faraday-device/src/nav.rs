@@ -265,13 +265,12 @@ where
                     .collect(),
                 many: many(),
                 // Scan, enabled while a camera is listed, dimmed with none.
-                scan: ButtonModel {
-                    label: Shown::plain(s.home_scan),
-                    style: Style::Tonal,
-                    offered: scan.map_or(Offered::No, |p| (d.offered)(FramePress::Device(p))),
-                    chosen: false,
-                    icon: Some(Icon::Scan),
-                },
+                scan: ButtonModel::new(
+                    Shown::plain(s.home_scan),
+                    Style::Tonal,
+                    scan.map_or(Offered::No, |p| (d.offered)(FramePress::Device(p))),
+                )
+                .icon(Icon::Scan),
                 // What holds the idle lock, a tag at the foot (a key kept nowhere while it is made).
                 lock_held: view
                     .facts
@@ -426,12 +425,8 @@ fn ways<'s, R: Pressed, L>(
     let _ = view;
     let offered = |p: H| (d.offered)(FramePress::Device(DevicePress::Home(p)));
     // The bar's pills are text only (F323).
-    let button = |label: &'static str, p: H| ButtonModel {
-        label: Shown::plain(label),
-        style: Style::Tonal,
-        offered: offered(p),
-        chosen: false,
-        icon: None,
+    let button = |label: &'static str, p: H| {
+        ButtonModel::new(Shown::plain(label), Style::Tonal, offered(p))
     };
     WaysModel {
         pills: [
@@ -444,13 +439,7 @@ fn ways<'s, R: Pressed, L>(
         .into_iter()
         .flatten()
         .collect(),
-        start: ButtonModel {
-            label: Shown::plain(s.home_ways_start),
-            style: Style::Filled,
-            offered: offered(H::Make),
-            chosen: false,
-            icon: None,
-        },
+        start: ButtonModel::new(Shown::plain(s.home_ways_start), Style::Filled, offered(H::Make)),
         pills_ok: true,
         raise: Some(Raise::Level),
     }
