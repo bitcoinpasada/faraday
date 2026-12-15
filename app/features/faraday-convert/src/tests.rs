@@ -2209,7 +2209,7 @@ mod entry_cards {
             drawn(&c, &v).contains(&(Press::Read, false)),
             "nothing typed"
         );
-        let _ = type_in(&mut c, &v, Press::WordsKey, LND);
+        let _ = type_in(&mut c, &v, Press::FieldKey, LND);
         let _ = press(
             &mut c,
             &v,
@@ -2229,13 +2229,17 @@ mod entry_cards {
         assert!(drawn(&c, &v).contains(&(Press::Read, true)));
         let ask = asked(press(&mut c, &v, Press::Read));
         aezeed_answered(&mut c, &v, ask, Err(AezeedRefusal::NotInList(3)));
-        assert_eq!(c.words.secret().as_str(), LND, "a refusal keeps the words");
+        assert_eq!(
+            c.ways.field().secret().as_str(),
+            LND,
+            "a refusal keeps the words"
+        );
         assert!(c.entry == Some(Entry::Aezeed) && c.at == Step::From);
         // The answer that holds it forgets what was typed.
         let ask = asked(press(&mut c, &v, Press::Read));
         let fp = Fingerprint([1, 2, 3, 4]);
         aezeed_answered(&mut c, &v, ask, Ok(fp));
-        assert!(c.entry.is_none() && c.words.is_empty() && c.pass.is_empty());
+        assert!(c.entry.is_none() && c.ways.field().is_empty() && c.pass.is_empty());
         assert_eq!((c.key, c.aezeed, c.at), (Some(fp), true, Step::To));
     }
 
@@ -2257,10 +2261,10 @@ mod entry_cards {
         let mut c = Convert::new(None);
         let _ = press(&mut c, &v, way);
         assert!(c.entry == Some(Entry::Set));
-        let _ = type_in(&mut c, &v, Press::ShareKey, &SHARE[..SHARE.len() - 1]);
-        let _ = press(&mut c, &v, Press::ShareKey(hw(Key::Tab)));
-        assert_eq!(c.share.secret().as_str(), format!("{SHARE} "));
-        let ask = asked(press(&mut c, &v, Press::ShareKey(hw(Key::Enter))));
+        let _ = type_in(&mut c, &v, Press::FieldKey, &SHARE[..SHARE.len() - 1]);
+        let _ = press(&mut c, &v, Press::FieldKey(hw(Key::Tab)));
+        assert_eq!(c.ways.field().secret().as_str(), format!("{SHARE} "));
+        let ask = asked(press(&mut c, &v, Press::FieldKey(hw(Key::Enter))));
         let (any, _) = faraday_app_test::changed(ask);
         let AnyChange::Session(Change::HoldShare(hold)) = any else {
             panic!("the flow asks the session to hold the share");
@@ -2274,7 +2278,7 @@ mod entry_cards {
             Answer::Session(Done::HoldShare(Ok::<(), ShareRefusal>(()))),
         );
         let _ = StepFlow::own(&mut c, own_of(msg), &v.ctx());
-        assert!(c.set.is_some() && c.share.is_empty());
+        assert!(c.set.is_some() && c.ways.field().is_empty());
         assert!(
             c.entry == Some(Entry::Set),
             "the card stays for the next share"
@@ -2282,7 +2286,7 @@ mod entry_cards {
     }
 
     /// Invariant: With a stick in, the aezeed way is refused and a key typed in an entry card goes nowhere (its words field is a secret field); a stick arriving closes the card open and forgets what it holds, and a lock empties its boxes.
-    /// Regression: A stick arriving left typed aezeed words in the flow, or a key was typed into a card with a stick in.
+    /// Regression: A stick arriving left typed aezeed words in the flow, or a key was typed into a card with a stick in (main ba111ecdb).
     /// Owner: app
     #[test]
     fn a_stick_closes_the_entry_cards_and_forgets_what_they_hold() {
@@ -2290,22 +2294,26 @@ mod entry_cards {
         let stick = view(&[TWELVE]).with_stick_attached();
         let mut c = Convert::new(None);
         let _ = press(&mut c, &v, Press::Ways(faraday_ways_in::Press::Aezeed));
-        let _ = type_in(&mut c, &v, Press::WordsKey, "above");
-        let _ = type_in(&mut c, &stick, Press::WordsKey, "j");
-        let _ = press(&mut c, &stick, Press::WordsKey(hw(Key::Backspace)));
-        assert_eq!(c.words.secret().as_str(), "above", "nothing typed goes in");
+        let _ = type_in(&mut c, &v, Press::FieldKey, "above");
+        let _ = type_in(&mut c, &stick, Press::FieldKey, "j");
+        let _ = press(&mut c, &stick, Press::FieldKey(hw(Key::Backspace)));
+        assert_eq!(
+            c.ways.field().secret().as_str(),
+            "above",
+            "nothing typed goes in"
+        );
         assert_eq!(
             refused(&c, &stick, Press::Ways(faraday_ways_in::Press::Aezeed)),
             Some(Refusal::Stick)
         );
         let _ = StepFlow::notice(&mut c, &Notice::Facts(FactsChanged::Sticks), &stick.ctx());
-        assert!(c.entry.is_none() && c.words.is_empty());
+        assert!(c.entry.is_none() && c.ways.field().is_empty());
         // A lock empties both boxes.
         let _ = press(&mut c, &v, Press::Ways(faraday_ways_in::Press::Aezeed));
-        let _ = type_in(&mut c, &v, Press::WordsKey, "above");
+        let _ = type_in(&mut c, &v, Press::FieldKey, "above");
         let _ = type_in(&mut c, &v, Press::PassKey, "pw");
         AtLock::at_lock(&mut c);
-        assert!(c.words.is_empty() && c.pass.is_empty());
+        assert!(c.ways.field().is_empty() && c.pass.is_empty());
     }
 
     /// Invariant: Leaving From for To closes the entry card open and forgets what was typed in it, by the held aezeed's row, by Continue and by Your choices' To row, from the aezeed's card and from the set's: From shown again holds both boxes empty.
@@ -2331,14 +2339,14 @@ mod entry_cards {
         let cards: [Card; 2] = [
             (
                 Press::Ways(faraday_ways_in::Press::Aezeed),
-                Press::WordsKey,
+                Press::FieldKey,
                 "above judge",
             ),
             (
                 Press::Ways(faraday_ways_in::Press::Form(
                     faraday_forms::Form::Slip39.code(),
                 )),
-                Press::ShareKey,
+                Press::FieldKey,
                 "shadow pistol",
             ),
         ];
@@ -2348,14 +2356,14 @@ mod entry_cards {
                 // A flow that holds the aezeed, back on From.
                 let mut c = Convert::new(None);
                 let _ = press(&mut c, &v, Press::Ways(faraday_ways_in::Press::Aezeed));
-                let _ = type_in(&mut c, &v, Press::WordsKey, LND);
+                let _ = type_in(&mut c, &v, Press::FieldKey, LND);
                 let ask = asked(press(&mut c, &v, Press::Read));
                 aezeed_answered(&mut c, &v, ask, Ok(fp));
                 assert!(matches!(StepFlow::back(&mut c), Back::Stepped));
                 assert_eq!(c.at, Step::From);
                 let _ = press(&mut c, &v, way.clone());
                 let _ = type_in(&mut c, &v, *to, text);
-                assert!(!(c.words.is_empty() && c.share.is_empty()), "typed");
+                assert!(!c.ways.field().is_empty(), "typed");
                 match way_out {
                     0 => {
                         assert!(drawn(&c, &v).contains(&(Press::Held, true)));
@@ -2368,7 +2376,7 @@ mod entry_cards {
                 }
                 assert_eq!(c.at, Step::To);
                 assert!(matches!(StepFlow::back(&mut c), Back::Stepped));
-                assert!(c.entry.is_none() && c.words.is_empty() && c.share.is_empty());
+                assert!(c.entry.is_none() && c.ways.field().is_empty());
             }
         }
     }

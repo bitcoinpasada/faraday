@@ -32,6 +32,11 @@ pub struct DeviceApp {
     /// it.
     #[lock(public)]
     after_set_time: Option<Page>,
+    /// The page the Secret out sheet was up over when it was left: the sheet, kept off the screen
+    /// with its secret, is up again when this page is shown again (A13). A lock builds the app
+    /// again without it.
+    #[lock(public)]
+    secrets_page: Option<Page>,
 }
 
 /// Where the wide window's keyboard stands up: on this page only. A lock puts it away.
@@ -71,6 +76,7 @@ impl DeviceApp {
             keyboard_up: KeyboardUp::default(),
             after_visit: None,
             after_set_time: None,
+            secrets_page: None,
         }
     }
 
@@ -107,6 +113,22 @@ impl DeviceApp {
             return false;
         }
         matches!(self.after_set_time.take(), Some(p @ Page::Vaults(_)) if p != shown)
+    }
+
+    /// The page shown changed from `left`: where the Secret out sheet was up over `left`, it goes
+    /// off the screen with its secret kept, and is up again when `left` is shown again (A13). The
+    /// device composite's message, if one is due.
+    pub(crate) fn secrets_page_changed(&mut self, left: Page) -> Option<faraday_device::Msg> {
+        let shown = self.frame.nav().shown();
+        if self.device.secrets_open() {
+            self.secrets_page = Some(left);
+            return Some(faraday_device::Msg::secrets_left());
+        }
+        if self.device.secrets_away() && self.secrets_page == Some(shown) {
+            self.secrets_page = None;
+            return Some(faraday_device::Msg::secrets_back());
+        }
+        None
     }
 
     /// Files is no longer shown: the page kept at the visit is forgotten (`main`'s

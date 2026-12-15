@@ -102,6 +102,7 @@ impl Feature for Feat {
                 | Press::Keep
                 | Press::Replace
                 | Press::Words(_)
+                | Press::Line(_)
                 | Press::Candidate(_)
                 | Press::WordsAt(_),
             )

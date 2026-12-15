@@ -4,8 +4,8 @@ use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_keys::KeyInfo;
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, Look, Offered, QrModel,
-    RevealForm, RowModel, Shown, StepperModel, Style,
+    ButtonModel, CautionModel, CautionSize, FieldModel, Look, Offered, QrModel, RevealForm,
+    RowModel, Shown, StepperModel, Style,
 };
 use faraday_present::aids::Aids;
 use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, ShowFlow};
@@ -327,7 +327,7 @@ impl Convert {
                 to: |p| FlowPress::Own(Press::Ways(p)),
                 drawn: |_| true,
                 chosen: None,
-                open: self.other_forms,
+                open: faraday_ways_in::Read::of(&self.ways).other_forms(),
                 look: Look::Tonal,
             },
         ))));
@@ -339,28 +339,50 @@ impl Convert {
         blocks
     }
 
+    /// The ways-in part's text field, drawn for the card open (the aezeed's words or one share):
+    /// private, its caret, selection and keys the part's; `tab` is Tab's own where the word typed
+    /// can become one word only.
+    fn field_model<'s>(
+        &'s self,
+        view: &View<'s>,
+        label: Shown<'s>,
+        focused: bool,
+        tab: bool,
+    ) -> FieldModel<'s, Pressing> {
+        faraday_present::text_field_model(
+            &faraday_ways_in::Read::of(&self.ways).field(),
+            Some(label),
+            focused,
+            self.offered(
+                view,
+                Press::Ways(faraday_ways_in::Press::Field(
+                    faraday_text_field::Press::Field,
+                )),
+            ),
+            |p| FlowPress::Own(Press::Ways(faraday_ways_in::Press::Field(p))),
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                FlowPress::Own(Press::FieldKey(t))
+            })
+            .tab(tab),
+        )
+    }
+
     /// The aezeed's entry: its words, its passphrase through the pass field, and Read it.
     fn aezeed_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        let r = self.words.read(0);
-        let e = r.window_edit();
-        let typed = self.words.secret().as_str().split_whitespace().count();
+        let typed = self
+            .ways
+            .field()
+            .secret()
+            .as_str()
+            .split_whitespace()
+            .count();
         let mut blocks = vec![
-            Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
-                    FlowPress::Own(Press::WordsKey(t))
-                })
-                .placed(words_placed),
-                label: Some(Shown::plain(s.convert_lnd_aezeed)),
-                text: Shown::made(Text::of(r.window())),
-                focused: !self.pass_focus,
-                error: None,
-                offered: self.offered(view, Press::Words(faraday_text_field::Press::Field)),
-                edit: Some(FieldEdit {
-                    first: r.first(),
-                    caret: e.caret,
-                    anchor: e.anchor,
-                }),
-            }),
+            Block::Field(self.field_model(
+                view,
+                Shown::plain(s.convert_lnd_aezeed),
+                !self.pass_focus,
+                false,
+            )),
             Block::Heading(Shown::made(Text::fill(
                 s.lightning_an_aezeed,
                 &[&Text::num(typed as u64)],
@@ -386,28 +408,11 @@ impl Convert {
 
     /// The SLIP-39 set's entry: one share typed, Tab completing its words, and Use this share.
     fn share_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
-        let r = self.share.read(0);
-        let e = r.window_edit();
         // Tab is the box's own while the last word typed can become one word only.
-        let tab = faraday_word_grid::slip39_completion(self.share.secret().as_str()).is_some();
+        let tab =
+            faraday_word_grid::slip39_completion(self.ways.field().secret().as_str()).is_some();
         vec![
-            Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
-                    FlowPress::Own(Press::ShareKey(t))
-                })
-                .tab(tab)
-                .placed(share_placed),
-                label: Some(Shown::plain(s.convert_set_field)),
-                text: Shown::made(Text::of(r.window())),
-                focused: true,
-                error: None,
-                offered: self.offered(view, Press::Share(faraday_text_field::Press::Field)),
-                edit: Some(FieldEdit {
-                    first: r.first(),
-                    caret: e.caret,
-                    anchor: e.anchor,
-                }),
-            }),
+            Block::Field(self.field_model(view, Shown::plain(s.convert_set_field), true, tab)),
             Block::Buttons(vec![self.button(
                 view,
                 Shown::plain(s.convert_set_hold),
@@ -1231,18 +1236,4 @@ impl ShowFlow for Convert {
             Step::Result => self.result_card(view, s),
         })
     }
-}
-
-/// The press that puts the aezeed words' caret where a press on them landed.
-fn words_placed(p: faraday_organisms::Place) -> Pressing {
-    FlowPress::Own(Press::Words(faraday_text_field::Press::placed(
-        p.to, p.double, p.drag,
-    )))
-}
-
-/// The press that puts the share's caret where a press on it landed.
-fn share_placed(p: faraday_organisms::Place) -> Pressing {
-    FlowPress::Own(Press::Share(faraday_text_field::Press::placed(
-        p.to, p.double, p.drag,
-    )))
 }

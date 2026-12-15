@@ -1014,11 +1014,11 @@ fn a_closed_or_locked_sheet_leaves_no_secret_in_the_composite() {
     assert!(secret_presses(&state, &cx).is_empty());
 }
 
-/// Invariant: Leaving the page that offered a secret closes the Secret out sheet and leaves nothing of the secret in the device composite.
-/// Regression: The composite's own notice of a left page did not wipe the sheet's state (the app's own path to it is `Msg::SecretsLeft`, tested in the device product).
+/// Invariant: Leaving the page that offered a secret takes the Secret out sheet off the screen (nothing of it drawn or pressed) and keeps its secret until a lock, which wipes it.
+/// Regression: The composite's own notice of a left page wiped the sheet's secret, so the person coming back had to make it again (A13); or the sheet stayed drawn over the next page (the app's own path to it is `Msg::SecretsLeft`, tested in the device product).
 /// Owner: app
 #[test]
-fn leaving_the_page_closes_the_secret_sheet() {
+fn leaving_the_page_keeps_the_secret_off_the_screen_until_a_lock() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Device::start(&mut Carried::empty(), &cx).0;
@@ -1033,9 +1033,11 @@ fn leaving_the_page_closes_the_secret_sheet() {
         &faraday_kernel::Notice::Left,
         &cx,
     ));
-    assert!(state.secrets().out().is_none() && state.secrets().plain().is_none());
-    assert!(!AtLock::holds(&state).typed);
-    assert!(secret_presses(&state, &cx).is_empty());
+    assert!(state.secrets().out().is_some() && state.secrets_away());
+    assert!(!state.secrets_open() && secret_presses(&state, &cx).is_empty());
+    assert!(AtLock::holds(&state).typed);
+    AtLock::at_lock(&mut state);
+    assert!(state.secrets().out().is_none() && !AtLock::holds(&state).typed);
 }
 
 /// Invariant: An ask for the hold with no secret waiting opens the plain sheet, and Cancel closes it.
@@ -1109,7 +1111,8 @@ fn a_set_is_recorded_when_its_files_are_written_and_not_when_cancelled() {
         crate::recording::Recording::Nothing
     ));
 
-    // A page left closes the sheet and drops the facts it waited with.
+    // A page left takes the sheet off the screen and keeps the facts it waits with, until a lock
+    // (A13).
     let route =
         crate::update::keys_out(faraday_keys_area::Out::Secret(Box::new(secret_of_a_set())));
     let faraday_kernel::Route::To(offer) = route else {
@@ -1125,9 +1128,10 @@ fn a_set_is_recorded_when_its_files_are_written_and_not_when_cancelled() {
         &faraday_kernel::Notice::Left,
         &cx,
     ));
+    assert!(state.secrets_away());
     assert!(matches!(
         state.recording,
-        crate::recording::Recording::Nothing
+        crate::recording::Recording::Set(_)
     ));
 
     // Written: the Outbox's answer ends the sheet and sends the record.

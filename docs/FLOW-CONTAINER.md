@@ -160,7 +160,7 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   after the current one opens it when the flow can reach it, so the person goes straight forward to
   where they were. Where changing an answer would clear later work the person did (rolls, typed words), the row's press and Back ask first, naming what is lost (F351 point 8; the flow's own question, `ShowFlow::question`); where nothing is lost they go back at once. A running step takes no press on a row and no Back, and after a point the flow
   cannot take back the rows before it take no press: the runner refuses them (A29) and the fill
-  draws them refused from the one gate (V11). A secret shown on a step is hidden when the step is
+  draws them refused from the one gate (V11). The frame follows the running step: the top app bar has no ⋮ and no press that opens another page, Back with no sheet to put away or Forward is taken, and the refusal at the foot says to wait (`faraday_device::State::must_stay`, 06 §4.5). A secret shown on a step is hidden when the step is
   left, by any way out (Back, Next, a row, the sheet, a choice that moves on by itself): the runner
   calls the flow's `hide` whenever `at()` changed and at `Notice::Left` and `Notice::Hide` (A29),
   and a step reopens with its eye off and what was typed kept. Cancel still leaves the flow

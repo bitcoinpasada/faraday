@@ -1234,6 +1234,13 @@ Owner, 2026-11-23 and 2026-11-24.
   wallet, pressed while one is being made, goes back to it (§4). Typing a
   search does not leave it (§4). Leaving puts every height back (§3).
 
+Built: the tab's press (a flow in progress under Wallets: Make a new wallet,
+Restore, Back up, Spend from a backup, Spend, Sign a message; flow, menu, flow)
+and the tab lit for a flow opened from Tools or Check or begun from another
+page (06 §4.3); the step of a key being made leaves nowhere (06 §4.5). Not
+built: a tool or check keeping its place as a flow in progress (the Open line
+above) and the Tools tab's own flows.
+
 ## 17. Starting with files on the boot stick
 
 Owner, 2026-11-23 and 2026-11-24. F130 stands: names and sizes until Import.
