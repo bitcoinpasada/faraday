@@ -12,12 +12,12 @@ use faraday_paper::build::Fit;
 use faraday_port::Text;
 use faraday_port::system::{Computer, Disk};
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow, system_reason_words};
-use faraday_strings::Strings;
+use faraday_strings::{EN, Strings};
 
 use crate::found::{self, Image, Missing};
 use crate::pick::{self, Making, STICK_MAX_BYTES, Unlike};
 use crate::state::{Progress, Stage};
-use crate::{Answer, Boot, MakeStick, Own, Press, Refusal, Step, Write};
+use crate::{Answer, Boot, Card, MakeStick, Own, Press, Refusal, Step, Write};
 
 type Pressing = FlowPress<Step, Press>;
 type Blocks<'s> = Vec<Block<'s, Pressing>>;
@@ -671,6 +671,59 @@ fn image_line(s: &Strings, i: &Image<'_>) -> Text {
             &[found::folder(&f.path), &f.build_id],
         ),
         Image::Given(_) => Text::of(s.starter_dev_image),
+    }
+}
+
+impl MakeStick {
+    /// What Make's page says of what `making` needs: for a stick, the Faraday stick attached
+    /// now (its version) or none; for a card, the Pi image found (its build) or none. `ready` is
+    /// whether the stick is attached or the image found.
+    pub fn card(&self, making: Making) -> Card {
+        match making {
+            Making::Stick => {
+                let stick = self
+                    .seen
+                    .disks
+                    .iter()
+                    .find(|d| d.bus == faraday_port::system::Bus::Usb && d.faraday.is_some());
+                let version = stick.and_then(|d| d.faraday.as_ref()).map(|f| {
+                    if f.read {
+                        faraday_paper::build::version(f.release.as_ref().map(Text::as_str))
+                    } else {
+                        EN.starter_version_not_read.to_string()
+                    }
+                });
+                match version {
+                    Some(v) => Card {
+                        line: Text::fill(EN.starter_state_stick, &[&v]),
+                        ready: true,
+                    },
+                    None => Card {
+                        line: Text::of(EN.starter_state_no_stick),
+                        ready: false,
+                    },
+                }
+            }
+            Making::PiCard => {
+                let list = found::offered(&self.images.findings, self.seen.given.as_ref(), making);
+                match list.first() {
+                    Some(image) => Card {
+                        line: match image.build() {
+                            Some(build) => Text::fill(
+                                EN.starter_card_version,
+                                &[&faraday_paper::build::describe(build)],
+                            ),
+                            None => Text::of(EN.starter_card_pi_none),
+                        },
+                        ready: true,
+                    },
+                    None => Card {
+                        line: Text::of(EN.starter_card_pi_none),
+                        ready: false,
+                    },
+                }
+            }
+        }
     }
 }
 

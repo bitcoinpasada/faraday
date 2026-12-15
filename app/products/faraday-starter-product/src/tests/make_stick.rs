@@ -17,11 +17,8 @@ fn outside(p: faraday_starter::Press) -> impl Fn(&Press) -> bool {
     move |q| *q == Press::Outside(p.clone())
 }
 
-fn continue_hit(p: &Press) -> bool {
-    matches!(
-        p,
-        Press::Outside(faraday_starter::Press::Make(FlowPress::Forward(_)))
-    )
+fn go_on(p: &Press) -> bool {
+    *p == Press::Outside(faraday_starter::Press::Make(FlowPress::continue_hit()))
 }
 
 fn flow(own: Own) -> impl Fn(&Press) -> bool {
@@ -88,8 +85,8 @@ fn to_what(run: &mut Run) {
 /// Through Continue twice: What to write?, then Confirm's Write.
 fn to_writing(run: &mut Run) {
     to_what(run);
-    run.touch_where(continue_hit);
-    run.touch_where(continue_hit);
+    run.touch_where(go_on);
+    run.touch_where(go_on);
 }
 
 /// Invariant: The rail's Make shows a card for the stick and one for the Pi card; the stick card begins the flow, a disk's row chooses the stick and Continue goes through What to write? and Confirm to the write, which the operating system is asked for once.
@@ -103,15 +100,15 @@ fn the_make_card_walks_to_the_write() {
     assert!(run.on_screen_where(begin(Making::PiCard)));
     run.touch_where(begin(Making::Stick));
     assert!(run.on_screen_where(flow(Own::Disk(Text::of("usb-1")))));
-    assert!(!run.on_screen_where(continue_hit));
+    assert!(!run.on_screen_where(go_on));
     run.touch_where(flow(Own::Disk(Text::of("usb-1"))));
-    assert!(run.on_screen_where(continue_hit));
-    run.touch_where(continue_hit);
+    assert!(run.on_screen_where(go_on));
+    run.touch_where(go_on);
     assert!(!run.fixtures.write_asked());
-    run.touch_where(continue_hit);
+    run.touch_where(go_on);
     assert!(run.fixtures.write_asked());
     // The write runs: nothing to continue to, and Back is refused.
-    assert!(!run.on_screen_where(continue_hit));
+    assert!(!run.on_screen_where(go_on));
 }
 
 /// Invariant: Enter does what Continue does on What to write?, and the Back key goes a step back through the flow, leaving it at its first step for the page it was begun from.

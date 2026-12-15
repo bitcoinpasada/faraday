@@ -131,13 +131,12 @@ fn cards<'s>(state: &State, view: &View<'s>) -> Model<'s> {
         Content(vec![
             Block::Heading(Shown::plain(heading)),
             Block::Heading(Shown::made(made.line)),
-            Block::Buttons(vec![ButtonModel {
-                label: Shown::plain(open),
+            Block::Buttons(vec![faraday_present::button::<Press, Starter>(
+                Shown::plain(open),
                 style,
-                offered: gate(state, view, Press::Begin(making)),
-                chosen: false,
-                icon: None,
-            }]),
+                (state, &Msg::Press(Press::Begin(making)), Press::Begin(making)),
+                view,
+            )]),
         ])
     };
     let attached = state.make.inner().card(Making::Stick).ready;
