@@ -29,6 +29,8 @@ use crate::tab::{Came, Open, Page, Question, Route};
 use crate::update::Refusal;
 use crate::{Ask, Msg, Out, Own, Press, State, Step, Why};
 
+mod pick;
+
 const SLIP39: &str = "duckling enlarge academic academic agency result length solution fridge kidney coal piece deal husband erode duke ajar critical decision keyboard";
 const CODEX32: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
 
@@ -422,7 +424,7 @@ fn no_money_walks_the_single_ways_and_lists_each_once() {
 }
 
 /// Invariant: A guess of several keys tries the kind the seeds were shaped as first and then the others in the order native, Taproot, nested, legacy, each kind once, without a passphrase question.
-/// Regression: A guess shaped as nested multisig tries native twice or never tries legacy, or asks a passphrase question of several keys.
+/// Regression: A guess shaped as nested multisig tries native twice or never tries legacy, or asks a passphrase question of several keys (main 5ccb6626b).
 /// Owner: app
 #[test]
 fn a_guess_of_several_keys_tries_its_own_shape_first_then_each_kind_once() {
@@ -811,7 +813,7 @@ fn more_addresses_stop_at_forty_seven() {
 }
 
 /// Invariant: A page past Holding is done only with a wallet ready, Check and Write when the person closed them and Bring with a spend, Away never; from a wallet's card Check is also done once the wallet is checked this power-on and Write once there is a spend.
-/// Regression: A page the person closed stays done after the wallet went, or Away counts as done and the tab ends with the spend still open.
+/// Regression: A page the person closed stays done after the wallet went, or Away counts as done and the tab ends with the spend still open (main 956aa05dc).
 /// Owner: app
 #[test]
 fn a_page_is_done_only_with_what_it_asks() {
@@ -984,6 +986,30 @@ fn rows_in(flow: &SpendBackup, cx: &Ctx<'_>) -> Vec<DrawnRow> {
             }
         }
         out
+    })
+}
+
+/// The rows of the open step's pick in Your choices: head, line and press where offered.
+fn picked(flow: &SpendBackup, cx: &Ctx<'_>) -> Vec<DrawnRow> {
+    with_show(|show| {
+        let Some(pick) = faraday_present::pick_of(flow, flow.at(), &cx.view, show) else {
+            return Vec::new();
+        };
+        pick.groups()
+            .iter()
+            .flat_map(|g| g.rows())
+            .map(|r| {
+                let press = match r.offered() {
+                    Offered::Yes(p) => Some(p.clone()),
+                    Offered::Refused(..) | Offered::No => None,
+                };
+                (
+                    r.head().as_str().to_owned(),
+                    r.line().as_str().to_owned(),
+                    press,
+                )
+            })
+            .collect()
     })
 }
 
@@ -1587,8 +1613,8 @@ fn no_money_takes_the_address_list_back_to_three() {
     assert_eq!(facts(&s), 6);
 }
 
-/// Invariant: What do you have? lists the wallets the session holds, each with how many of its keys are here, and a press on one chooses it and opens Check the money.
-/// Regression: The wallets of the session were not drawn on the card, or choosing one left the person on What do you have?.
+/// Invariant: What do you have? asks for the wallet in Your choices: the wallets the session holds stand under its question, each with how many of its keys are here, and a press on one chooses it and opens Check the money.
+/// Regression: The wallets of the session were not offered, or choosing one left the person on What do you have?.
 /// Owner: app
 #[test]
 fn what_do_you_have_lists_the_wallets_and_choosing_one_opens_check_the_money() {
@@ -1599,7 +1625,7 @@ fn what_do_you_have_lists_the_wallets_and_choosing_one_opens_check_the_money() {
     cx.view.session = &held;
     let mut flow = <SpendBackup as Feature>::start(&mut Carried::empty(), &cx).0;
     let _ = press_in(&mut flow, &cx, "Start");
-    let rows = rows_in(flow.inner(), &cx);
+    let rows = picked(flow.inner(), &cx);
     let [(_, supporting, Some(press))] = rows.as_slice() else {
         panic!("one wallet, offered");
     };

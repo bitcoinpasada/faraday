@@ -838,7 +838,7 @@ mod tests {
     }
 
     /// Invariant: a frame taller or wider than the limit is shrunk to it, and the usual sizes pass whole.
-    /// Regression: a 1920 by 8700 mode reached the scanner whole and cost it seconds a frame.
+    /// Regression: a 1920 by 8700 mode reached the scanner whole and cost it seconds a frame (main 74cd78c7d).
     /// Owner: adapter
     /// A camera that reports a tall frame comes out no larger than the
     /// limit on either side, and the usual sizes pass whole.
@@ -923,7 +923,7 @@ mod tests {
     }
 
     /// Invariant: at full HD a camera that offers YU12 is opened in it, on the first ask.
-    /// Regression: the planar formats came after packed ones, and a Pi's camera gave no 1080p frames.
+    /// Regression: the planar formats came after packed ones, and a Pi's camera gave no 1080p frames (main 9b1ba5f88).
     /// Owner: adapter
     #[test]
     fn full_hd_opens_in_yu12_when_the_camera_offers_it() {

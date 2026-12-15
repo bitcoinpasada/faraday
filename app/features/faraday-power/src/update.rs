@@ -4,9 +4,9 @@ use faraday_kernel::{
     Carried, Ctx, Effects, End, FactsChanged, Feature, Lock, Notice, Started, Top, View,
 };
 
-use crate::idle;
 use crate::rules::{lock_loses, lock_short};
 use crate::{LOCKED, Locked, Msg, Out, Power, Press, State, Which};
+use crate::{idle, secure_boot};
 
 /// The highest number a mode asked for has (`Top::ModeLock`).
 const MODES: u8 = 4;
@@ -43,9 +43,11 @@ fn leave(view: &View<'_>) -> End {
 }
 
 /// Whether leaving loses nothing and offers nothing to ask: no file waits in the Outbox, no key
-/// is held until its backup is written, and Restart is not offered (Faraday Demo).
+/// is held until its backup is written, Restart is not offered (Faraday Demo), and the sheet has no
+/// Secure Boot reminder to give.
 fn nothing_waits(view: &View<'_>) -> bool {
     !view.facts.abilities.restart_computer
+        && !secure_boot::reminder(view)
         && view.facts.holds.asks_first.is_empty()
         && view.session.outbox().is_empty()
         && !view
@@ -188,8 +190,15 @@ impl Feature for Power {
         match msg {
             // Power off asks only where something waits or Restart is offered (`main`'s
             // `PowerAsk`, `state.rs:2532`): else the app ends at once. A vault with changes asks
-            // through `asks_first`; open: the Secure Boot reminder, and the sheet's vault row and hold.
+            // through `asks_first`, and the Secure Boot reminder asks too; open: the sheet's vault
+            // row and hold.
             Msg::Show(Which::Power) if nothing_waits(&cx.view) => end(state, leave(&cx.view)),
+            Msg::Show(Which::Power) => {
+                if state.guide_code().is_none() {
+                    state.set_guide_code(secure_boot::guide_code(cx));
+                }
+                show(state, Which::Power)
+            }
             Msg::Show(which) => show(state, which),
             Msg::Lock { asks_first: true } if lock_asks(&cx.view) => {
                 // A plain Lock sheet replaces the mode change's.

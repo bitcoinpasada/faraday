@@ -164,7 +164,7 @@ fn a_wallet_is_picked_only_when_it_can_sign() {
 }
 
 /// Invariant: Sign is refused with no wallet, no message or a key that waits for its backup, and a nested SegWit wallet is moved off BIP-322 at the pick, where the Format press is refused; a press that passes every rule asks the session owner, and never shows a signature before the answer.
-/// Regression: Sign goes on with a held key or an empty message, a nested SegWit wallet is left on BIP-322, or a signature is reported that was not made.
+/// Regression: Sign goes on with a held key or an empty message, a nested SegWit wallet is left on BIP-322, or a signature is reported that was not made (main 711e31f9c).
 /// Owner: app
 #[test]
 fn sign_runs_every_rule_before_the_key() {

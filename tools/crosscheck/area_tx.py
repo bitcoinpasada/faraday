@@ -12,7 +12,10 @@ the signature hashes, Core's functional-test framework (`core/test_framework/`):
 - Random transactions of 1 to 5 inputs and 0 to 5 outputs, with and
   without witnesses, read by Faraday (`faraday_psbt::transaction::read_raw`)
   to their txid, wtxid, weight and bytes, and by btclib and by Core's
-  `decoderawtransaction`; cut or lengthened ones refused.
+  `decoderawtransaction`; cut or lengthened ones refused. Each, and each
+  of BIP-341's transactions, typed into Decode
+  (`faraday_decode::crosscheck::view`, on regtest) to the txid, wtxid and
+  each output's address it shows, against `decoderawtransaction`.
 - Every input of each signed by every kind of hash Faraday asks for:
   legacy (the six standard hash types, a random 32-bit one, and the
   SIGHASH_SINGLE case with no output, which hashes to one), BIP-143 for
@@ -215,8 +218,8 @@ class Tx(Area):
         'framework first'
     )
     vectors = (
-        "Core's 500 legacy sighashes, BIP-143's thirteen, BIP-341's key-path sighashes "
-        '(`tools/vectors/sighash/`)'
+        "Core's 500 legacy sighashes, BIP-143's thirteen, BIP-341's key-path sighashes, "
+        'with its transactions read and decoded (`tools/vectors/sighash/`)'
     )
     corpus = (
         'random transactions with and without witnesses (txid, wtxid, weight, bytes) read by '
@@ -340,6 +343,9 @@ class Tx(Area):
                              ("ok", {"sighash": inp["intermediary"]["sigHash"]}),
                              prevouts=prevouts)
             self.read_tx(tx.serialize())
+            # BIP-341's transactions pay P2PKH, P2SH, P2WPKH, P2WSH and P2TR outputs: Decode's
+            # addresses for each kind, judged by Core.
+            self.decode_tx(tx.serialize())
 
     def random_script(self):
         rng = self.rng

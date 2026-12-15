@@ -1161,6 +1161,7 @@ mod tests {
         (r, out)
     }
 
+    // Regression: A numeric group above its range decodes as other digits. (main 5e5913398).
     #[test]
     fn numeric_groups_above_their_range_are_refused() {
         // 3 digits in 10 bits, 2 in 7, 1 in 4: the largest valid value of
@@ -1176,6 +1177,7 @@ mod tests {
         }
     }
 
+    // Regression: An alphanumeric pair above its range decodes as other characters. (main 5e5913398).
     #[test]
     fn alphanumeric_groups_above_their_range_are_refused() {
         // A pair in 11 bits (largest 44 * 45 + 44 = 2024, the

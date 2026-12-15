@@ -66,6 +66,8 @@ pub(super) fn at_the_gpg_keys_with_files(files: Vec<(&str, Vec<u8>)>) -> Run {
     });
     run.touch_drawn(&contents(|c| matches!(c, Contents::LoadNotNow)));
     run.touch_where(contents(|c| matches!(c, Contents::Kind(4))));
+    // The keys stand under the vault's head (Rename, Change passphrase, Memory): down to them.
+    run.scroll_where(contents(|c| matches!(c, Contents::Item(_))));
     run
 }
 

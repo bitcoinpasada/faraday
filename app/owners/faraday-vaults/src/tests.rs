@@ -146,6 +146,39 @@ fn a_made_vault_is_unlocked_once() {
     assert_eq!(state.summaries.all()[0].copies, vec![[5; 32]]);
 }
 
+/// Invariant: a vault made with a key file hands that key file's key to Unlock with it, so the one unlock that follows Create opens with the passphrase alone, and a vault made without one hands none.
+/// Regression: The vault just made lost the key file it was made with, so the first unlock straight after Create read "wrong passphrase" (main c5bcd5b03).
+/// Owner: app
+#[test]
+fn a_vault_made_with_a_key_file_unlocks_once_with_it() {
+    use faraday_kernel::FileId;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let made = |parts| faraday_vault_list::Made {
+        name: Text::of("a.kdbx"),
+        file: FileId::minted(1),
+        id: [1; 16],
+        sha: [5; 32],
+        parts,
+    };
+    let mut state = start(&view);
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::Made(Box::new(made(
+            faraday_keys::UnlockParts::read(Some(&[7; 32])).ok(),
+        ))),
+        &cx,
+    ));
+    assert!(state.unlock.holds_made_parts());
+    let mut plain = start(&view);
+    let _ = seen(Vaults::update(
+        &mut plain,
+        Msg::Made(Box::new(made(None))),
+        &cx,
+    ));
+    assert!(!plain.unlock.holds_made_parts());
+}
+
 /// Invariant: the same vault from a second copy is refused naming the one open, and only the first stays open.
 /// Regression: a second copy of an open vault was kept beside the first, with its records and key held twice.
 /// Owner: app

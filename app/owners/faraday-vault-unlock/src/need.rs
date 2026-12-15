@@ -72,3 +72,18 @@ pub fn refusal(free: Option<u32>, memory_mib: u32, len: usize) -> Option<crate::
         _ => None,
     }
 }
+
+/// Why this computer, with `free` MiB free (`None` where it does not say), would not unlock a vault
+/// of `memory_mib` unlock memory and a file of `len` bytes, as the unlock tells it: what Memory on
+/// an open vault refuses a step for, so that no vault is sealed at a step this computer could not
+/// open again. `None` when it would.
+pub fn step_refusal(
+    free: Option<u32>,
+    memory_mib: u32,
+    len: usize,
+) -> Option<faraday_kernel::feature::UnlockWhy> {
+    match refusal(free, memory_mib, len)?.answer() {
+        faraday_kernel::feature::UnlockAnswer::Refused(why) => Some(why),
+        _ => None,
+    }
+}

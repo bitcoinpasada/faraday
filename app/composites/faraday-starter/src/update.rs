@@ -91,8 +91,12 @@ impl Feature for Starter {
     type Refusal = Refusal;
 
     fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        let (state, home) = State::start(carried, cx);
-        (state, home.lift(Msg::Home, home_out))
+        let (state, home, install) = State::start(carried, cx);
+        (
+            state,
+            home.lift(Msg::Home, home_out)
+                .and(install.lift(Msg::Install, install_out)),
+        )
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {

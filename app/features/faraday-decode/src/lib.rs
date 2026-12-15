@@ -5,6 +5,8 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+#[cfg(feature = "crosscheck")]
+pub mod crosscheck;
 mod flow;
 mod model;
 mod msg;

@@ -17,6 +17,7 @@ mod msg;
 mod multisig_check;
 mod path;
 mod present;
+mod setup_pick;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind, Public};

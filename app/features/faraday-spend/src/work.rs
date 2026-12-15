@@ -62,6 +62,9 @@ pub struct Work {
     /// The keys Signers and Collect list, a row each: the loaded wallet's keys in its order,
     /// else the keys taking part. Worked out with `held_keys`.
     pub(crate) listed_keys: Vec<Fingerprint>,
+    /// The keys this session holds for their backup (the session's waiting keys), worked out with
+    /// `held_keys`: while any key the spend uses is one, no key is marked "Signs here".
+    pub(crate) backup_owed: Vec<Fingerprint>,
     /// The ways of a wallet with several, read against the transaction, as the Path step lists
     /// them: worked out in `refresh` when the session's keys or wallets change, read while
     /// drawing.
@@ -138,6 +141,7 @@ impl Work {
             held_keys: Vec::new(),
             key_names: Vec::new(),
             listed_keys: Vec::new(),
+            backup_owed: Vec::new(),
             ways: Vec::new(),
             ways_for: None,
             way: None,
@@ -499,17 +503,38 @@ impl Work {
     }
 
     /// Whether the key `fp` signs here: the spend is not complete and no warning stops Sign, the
-    /// key is one the spend uses with inputs it can sign, none of the keys the spend uses owes its
-    /// backup (`waiting`), and the key has not signed here.
+    /// key is held here and is one the spend uses with inputs it can sign, none of the keys the
+    /// spend uses owes its backup (`waiting`), and the key has not signed here.
     #[must_use]
     pub fn signs_here(&self, fp: Fingerprint, waiting: &[Fingerprint]) -> bool {
         let keys = &self.inspection.participating_keys;
         !self.complete
             && !crate::review::sign_is_stopped(&self.inspection)
+            && self.held_keys.contains(&fp)
             && self.to_sign.contains(&fp)
             && !self.spend.signed_here.contains(&fp)
             && keys.contains(&fp)
             && !keys.iter().any(|k| waiting.contains(k))
+    }
+
+    /// Whether a verified signature of the key `fp` is in the file: one counted on every open
+    /// input, or one this device made that leaves the key nothing more to sign.
+    pub(crate) fn signed_in_file(&self, fp: Fingerprint) -> bool {
+        self.signers.contains(&fp)
+            || (self.spend.signed_here.contains(&fp) && !self.to_sign.contains(&fp))
+    }
+
+    /// The outputs verified as change of the wallet spent, in output order: each one's place on
+    /// the change chain and its address. Other outputs of the person's own (a receive address, a
+    /// transfer) and an unverified claim of change are not change.
+    pub(crate) fn verified_change(&self) -> impl Iterator<Item = (u32, &str)> {
+        self.table.outputs.iter().filter_map(|row| match row.whose {
+            crate::table::Whose::Own {
+                change: true,
+                index,
+            } => Some((index, row.address.as_str())),
+            _ => None,
+        })
     }
 
     #[must_use]

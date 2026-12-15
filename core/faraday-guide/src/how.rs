@@ -325,7 +325,7 @@ static AREA_TX: Area = Area {
     area: "tx",
     code: &[p("faraday_psbt::transaction::read_raw, the Decode view's txid, wtxid and output addresses, bitcoin's SighashCache as faraday_psbt::sign calls it")],
     second: &[p("btclib's Tx.parse and sig_hash (btclib/); Bitcoin Core v31.1's decoderawtransaction on regtest (core_node.py) for the transactions; Core's messages.py and script.py (core/) for the signature hashes; the refusal of a transaction with no inputs is ours."), p("Checked first: Its vendored files and the btclib wheels are hashed against references.sha256 before any run, and a published vector's answer is required of the reference as well as of Faraday; each published signature hash is checked against the framework first.")],
-    vectors: &[p("Core's 500 legacy sighashes, BIP-143's thirteen, BIP-341's key-path sighashes (tools/vectors/sighash/).")],
+    vectors: &[p("Core's 500 legacy sighashes, BIP-143's thirteen, BIP-341's key-path sighashes, with its transactions read and decoded (tools/vectors/sighash/).")],
     random: &[p("Random transactions with and without witnesses (txid, wtxid, weight, bytes) read by btclib and Core's decoderawtransaction, cut or lengthened, and shown by Faraday's Decode view (txid, wtxid, each output's address, none where Core gives none) against Core's; every input hashed as legacy, BIP-143 P2WPKH and P2WSH, BIP-341 key and script path under every hash type, by btclib and the framework.")],
     differences: &[p("Decode refuses a transaction whose outputs total over 21,000,000 BTC, as Core does not in decoderawtransaction; the corpus asks Decode only of transactions within that total."), p("Legacy sighash: bitcoin hashes the script code as given, Core and btclib remove every OP_CODESEPARATOR first. Faraday's legacy spends (P2PKH, P2SH multisig) have none."), p("Core's decoderawtransaction reads bytes whose marker 00 01 it takes as a count of no inputs and one output, a legacy transaction of no inputs; Faraday refuses a transaction with no inputs, and the area counts a case where btclib reads inputs of such bytes as this difference."), p("BIP-341's refusals (SIGHASH_SINGLE without an output, a hash type it does not list) are btclib's: the framework hashes those anyway and is not asked.")],
     when: &[p("Before every release, with a new seed and about ten times the cases.")],
@@ -1577,7 +1577,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("Not stated by the encoder or by rqrr."), p("The module grid, the bit stream and the data and error-correction codewords wipe on drop; a decoded payload is a zeroizing buffer. The caller asks faraday-keys for any secret it encodes.")],
         limits: &[p("One segment per code; the caller picks numeric, alphanumeric or byte mode."), p("The error-correction level is never raised above the one asked for."), p("A frame whose byte count is not width times height yields nothing; a code whose error correction fails is skipped.")],
         own_calls: &[p("The error-correction level is never boosted, so a SeedQR comes out at the level its specification names. Neutral."), w("no decision")],
-        screens: &["faraday-spend", "faraday-spend-backup", "faraday-decode", "faraday-create", "faraday-silent", "faraday-vault-contents", "faraday-calculators", "faraday-convert", "faraday-krux", "faraday-public-files", "faraday-seed-checks", "faraday-seeds", "faraday-print-templates", "faraday-transfer", "faraday-session", "faraday-gpg"],
+        screens: &["faraday-spend", "faraday-spend-backup", "faraday-decode", "faraday-create", "faraday-silent", "faraday-vault-contents", "faraday-calculators", "faraday-convert", "faraday-krux", "faraday-public-files", "faraday-seed-checks", "faraday-seeds", "faraday-print-templates", "faraday-transfer", "faraday-session", "faraday-gpg", "faraday-power"],
         from_step: &[("faraday-spend", 2)],
     },
     Block {
@@ -1881,7 +1881,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("The header's and every block's HMAC are compared in constant time (`verify_slice`); Argon2, SHA-2 and ChaCha20 state nothing more."), p("The keys are Secret values wiped on drop; the decrypted and inflated body are Zeroizing buffers; the passphrase's NFC form is wiped on drop.")],
         limits: &[p("Refuses a file longer than the largest vault takes, and one whose version, cipher, KDF or cost is not one the reader takes, before any derivation; a file of another length is not refused."), p("Refuses a file in which any block's HMAC or the header's does not verify."), p("A wrong passphrase and a file that needs a key file as well give the same refusal."), p("KDBX 3.1, AES-KDF, Twofish and an empty passphrase are named and refused.")],
         own_calls: &[p("A file a KeePass app saved with other settings is opened and changed like any vault, and its next seal writes it in Faraday's one shape; it is held read only only for a `faraday.format` other than the one this build writes or a Meta that reads ambiguously (F190). Conservative, F190.")],
-        screens: &["faraday-vault-unlock", "faraday-vault-contents", "faraday-backup-flow", "faraday-session"],
+        screens: &["faraday-vault-unlock", "faraday-vault-contents", "faraday-backup-flow", "faraday-session", "faraday-vault-seal"],
         from_step: &[],
     },
     Block {
@@ -1929,7 +1929,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("Not stated by the argon2, hmac or chacha20 crates."), p("The plaintext is a Zeroizing buffer, sized before it is grown so a refusal as too small leaves no copy; the keys are Secret values wiped on drop.")],
         limits: &[p("Refuses changes that do not fit the largest size, and names the bytes over and the next size."), p("Refuses a change the file cannot write, and keeps the vault open with its changes."), p("A vault held read only (a `faraday.format` other than the one this build writes, or a Meta or custom data that reads ambiguously) refuses every change and every seal (`Error::ReadOnly`); a KeePass app's other settings do not hold it read only."), p("Nothing is sealed before the session's answer has arrived.")],
         own_calls: &[p("Each seal counts itself and stamps the sealing computer's clock in the file's custom data, so an older copy can be told from a newer one (F190). Neutral, F190.")],
-        screens: &["faraday-vault-contents", "faraday-backup-flow", "faraday-vault-seal", "faraday-vaults"],
+        screens: &["faraday-vault-contents", "faraday-backup-flow", "faraday-vault-seal", "faraday-vaults", "faraday-session"],
         from_step: &[],
     },
     Block {

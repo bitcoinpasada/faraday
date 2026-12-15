@@ -268,6 +268,11 @@ held = "gone: next draws no secret step from state for a fade: a step's state is
 commit = "e51ba530b"
 held = "lint: lint-themes.sh (THEMES §11.3): the checksum squares are drawn in the `checksum` custom colour's container and on-container roles, which tools/themes/gen.mjs builds from the booklet's hue with the reference's material-color-utilities, as every role pair a badge, step number or pill takes, and the palette's table is held byte for byte to that generator"
 
+# At Larger text the codex32 entry drew text over other text: the input panel did not grow with its lines.
+[[fix]]
+commit = "51b51666c"
+held = "gone: next's codex32 entry has no input panel of its own height: the pad's keys, Undo and the codex32 keys are blocks of the card's content (`Block::Pad`, `Block::Buttons` in faraday-codex-shares' body.rs), which the content organism stacks one under another, each as tall as it measures at the text size chosen"
+
 # In the codex32 Demo only card, Previous, Next and Play moved with the step's text.
 [[fix]]
 commit = "988c3cf21"
@@ -457,3 +462,107 @@ held = "compiler: the key-file key is faraday_keys::UnlockParts, opaque outside 
 [[fix]]
 commit = "c01bac0e2"
 held = "gone: neither shape exists on next: the Inbox has no Load over a set of ticked wallets (the Found panel's row loads its own file, and Import and load loads only the Inbox files the visit brought from the files the person ticked on the stick, `faraday-files-area`'s `inbox_load.rs` planning from those ids alone, so no skip set is read), and a seed row's Make a wallet is not routed (`Offer::routed`), so no potential-wallet sheet takes a passphrase to pause on"
+
+# rqrr's `hypot` linked libm, about 51,600 extra instructions per start.
+[[fix]]
+commit = "0550cd996"
+held = "gone: the arm of a corner square is measured with a square root in third_party/rqrr/src/identify/grid.rs (`len`), a file next has as main's, and no next code calls `hypot`"
+
+# A code seen at an angle lost its length check in rqrr.
+[[fix]]
+commit = "543b2dc6f"
+held = "gone: third_party/rqrr/src/identify/grid.rs measures each arm from both corner squares and averages them, the file being main's, and no next code measures an arm another way"
+
+# The V4L2 camera did not ask for 1280 x 720 and cut frames past 1280 wide.
+[[fix]]
+commit = "b3fddbb4c"
+held = "gone: superseded on next by the ladder 1920 x 1080, 1280 x 720, 640 x 480 (faraday-stick-adapter camera.rs `LADDER`, tested by a_camera_that_streams_only_smaller_reaches_the_scanner), which asks 1280 x 720 as its second size, and frames up to 1920 wide pass whole (faraday-v4l2's test a_tall_frame_is_shrunk_to_the_limit)"
+
+# A slow camera showed a false "no picture" at 6 s.
+[[fix]]
+commit = "89c183297"
+held = "compiler: the const assertion in faraday-stick-adapter camera.rs, which fails the build of its tests when the ladder's waits (2.5 s at each size but the last, plus a second to open) pass dims::NO_PICTURE_MS"
+
+# A SeedQR or CompactSeedQR that also passes the Krux test opened the Krux sheet at a form's own Scan.
+[[fix]]
+commit = "7cf4bfa99"
+held = "gone: the scan part tells a secret first (faraday-scan-part state.rs `secret_of`, a seed's kind) and files a Krux code only as a public kind after it, so a code that is a seed is a seed on every scan but a Krux scan, which names a seed as not a Krux code"
+
+# A stick put in during Restore gave no account of what holds a secret and no Lock.
+[[fix]]
+commit = "66737c616"
+held = "gone: Restore holds no secret of its own (its seeds are the keys area's, the fingerprints it keeps are public, `AtLock::holds` reports only the field's typed text), and the stick visit's account of what holds a secret and its Lock are the kernel's, asked of every flow's `holds` alike (faraday-device's and faraday-files-area's visit tests), so no Restore screen words a stick"
+
+# Restore from a vault loaded a seed with a stick attached or before the self-test passed.
+[[fix]]
+commit = "8d1fbefa3"
+held = "gone: Restore opens no vault in the flow (the Vault step's Open a vault on a stick is drawn dimmed, tests/vault_first.rs), and a seed reaches Restore only as a key the session holds, loaded by Add a key or the vault's Load sheet, which refuse with a stick in the way and before the self-test"
+
+# Restore could tick more keys than free slots.
+[[fix]]
+commit = "c813939cc"
+held = "gone: Keys has no ticks: its pick asks one slot at a time and a press fills that slot, a key already filling a slot is drawn dimmed and not offered (tests/pick.rs keys_asks_where_each_key_comes_from_over_the_keys_held), so no tick can pass the free slots"
+
+# Files' Restore from shares merged every share file that ended on Wallets, or toasted.
+[[fix]]
+commit = "f863cb34f"
+held = "gone: Files offers no Restore from shares on next and no merge of every share file exists; the Description card's pool of shares to tick is not built (Restore's Open line in spec 09-manifest.md names it), so nothing ends on Wallets or a toast, and the row returns when the pool is built"
+
+# A fingerprint with a leading plus was accepted by some paths.
+[[fix]]
+commit = "32b90e7c5"
+held = "gone: a fingerprint is a four-byte type everywhere next takes one (Create and the slots' checks hold `Fingerprint`, never its text); the one parse of fingerprint text, faraday-vault-contents `parse_fp`, reads text the page worked out itself and now takes exactly eight hex digits"
+
+# The Krux tool and a vault's wallet item could emit a silent record whose address was held or mismatched (the Krux half).
+[[fix]]
+commit = "97d73414f"
+held = "gone: the Krux half: Krux's Contents seals typed text or a held key's seed and its pick lists keys and files, never a wallet, so it has no wallet whose silent record it could emit; the vault item's half is held by the test naming this commit in faraday-vault-contents"
+
+# A Check a multisig setup Result said "Open the wallet" / "loaded" for a wallet taken out since, pointing at whatever sat at that place.
+[[fix]]
+commit = "92cf271c2"
+held = "gone: Check a multisig setup on next keeps no place of a loaded wallet; Flow::loaded (app/features/faraday-seed-checks/src/flow.rs) looks the wallet up among the session's wallets by its policy, or its keys in the same template, each time the Result is drawn or Open the wallet pressed, and Open the wallet sends that wallet's WalletId, so a wallet taken out is not found and Add this wallet is offered"
+
+# Check a multisig setup: Add this wallet dropped the Result's ticks when a loaded wallet had its keys in another order; a tick after a removal could act on the wrong wallet.
+[[fix]]
+commit = "f1129cc72"
+held = "gone: the Result on next keeps no ticks (F286's key ticks are not built there, section 09's Open line) and no place of a loaded wallet: Flow::loaded matches a loaded wallet by its policy or its keys in the same template each time, and the wallet is added only through the session's AddWallet and the sheet's hold"
+# Change at an address index of 10,000 or more was shown as ordinary verified change.
+[[fix]]
+commit = "251204bc2"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's inspect.rs and detail.rs (`ChangeFarIndex`, a Caution), copied from main unchanged, and no release passes with that code changed since its last cross-check; Spend words every `Detail` through one exhaustive match (warnings.rs)"
+
+# A finalized non-taproot input was never compared with the output it spends.
+[[fix]]
+commit = "745d3902b"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's verify.rs, finalize.rs and classify.rs (`witness_mismatch`), copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
+# The signed count counted a master that had not signed.
+[[fix]]
+commit = "d5c68605f"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's verify.rs and finalize.rs and faraday-bip's policy.rs (a master named only for a key of the script or leaf spent), copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
+# A MuSig2 round with no seed made a nonce from all-zero bytes; Sign read stale checks.
+[[fix]]
+commit = "48d98ee1b"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-psbt's sign.rs (`NoNonceSeed`), copied from main unchanged, and no release passes with that code changed since its last cross-check; on next Spend's checks are `Work`, worked out again at every session notice before a press is read, so no stale read exists"
+
+# The spend's panel said change was verified when only some was.
+[[fix]]
+commit = "2e42ef107"
+held = "gone: next's Change fact is the sum of verified change alone (`Whose::Own`), an unverified claim of change being among what the spend sends (table.rs, as main's later review_under); no word says all change is verified"
+
+# A lock did not drop the session's seed; the next signing round reused it.
+[[fix]]
+commit = "fb5f284c0"
+held = "compiler: faraday-session's `State.random` is `#[lock(session)]` and `Random::at_lock` puts back `Random::default()` (seed, pool and count), the AtLock derive refusing a field with no lock mark"
+
+# A wallet file named "Typed words" was dropped with Spend from a backup's typed-words wallet.
+[[fix]]
+commit = "c829da944"
+held = "compiler: Spend from a backup tells a typed wallet by `WalletSource::TypedWords | TypedSeeds` (around.rs `typed`), never by its name"
+
+# Of two wallets with one name, Spend from a backup could show the wrong one.
+[[fix]]
+commit = "d672a4def"
+held = "compiler: Spend from a backup keeps the wallet chosen as a `WalletId` handle (state.rs), so two wallets of one name are two handles"

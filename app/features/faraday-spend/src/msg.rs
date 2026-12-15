@@ -121,6 +121,16 @@ pub enum Out {
     /// the original, and the PSBT under review (its bytes, named as the spend names it).
     #[withheld]
     Compare(FileId, Bytes, Text),
+    /// The register sheet's ticks of the wallet it just registered: the wallets' key checks take
+    /// them (`main`'s `merge_key_ticks`).
+    Ticked {
+        /// The wallet registered.
+        wallet: WalletId,
+        /// The wallet the sheet asked about.
+        from: Box<faraday_bip::policy::WalletPolicy>,
+        /// One flag per key of `from`: whether the person ticked it.
+        ticks: Vec<bool>,
+    },
 }
 
 impl core::convert::From<Ending> for Out {

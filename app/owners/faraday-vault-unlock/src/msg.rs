@@ -62,6 +62,11 @@ pub enum Msg {
     Refused(Problem),
     /// The vault area kept the opened vault: nothing of the unlock is remembered.
     Kept,
+    /// The vault area holds the opened copy unread, older than one seen (VAULT §11): the page asks
+    /// **Open this copy?**, and nothing of the passphrase or the file read is kept meanwhile.
+    Older(crate::state::Older),
+    /// The copy held was let go by the vault area (a lock): the question goes, with the pick.
+    OlderEnded,
 }
 
 impl From<Press> for Msg {
@@ -95,6 +100,9 @@ pub enum Out {
     /// A try that came by the boot import ended with the vault still locked, or was refused
     /// before it began: the import is told why, in the words the page says it in.
     NotOpened(FileId, faraday_kernel::feature::UnlockAnswer),
+    /// **Open this copy?** was answered: `true` for **Open**, `false` for **Keep locked** (or
+    /// Escape, Back, a press beside the dialog, or the page left), which closes the copy unread.
+    Older(bool),
 }
 
 /// What a press on this feature's page sends.
@@ -111,4 +119,8 @@ pub enum Press {
     Unlock,
     /// Leave Unlock.
     Back,
+    /// **Open this copy?**'s **Open**: the older copy is opened.
+    OlderOpen,
+    /// **Open this copy?**'s **Keep locked**: the copy closes unread.
+    OlderKeep,
 }

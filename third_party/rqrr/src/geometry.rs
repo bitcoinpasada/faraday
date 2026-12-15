@@ -243,6 +243,7 @@ mod tests {
         }
     }
 
+    // Regression: A line ending at the largest or smallest i32 overflows the scan's step past its last point. (main 1e0d0545d).
     #[test]
     fn test_bresenham_ends_at_i32_edge() {
         let p = |x, y| Point { x, y };
@@ -379,6 +380,7 @@ mod tests {
         );
     }
 
+    // Regression: A scan span of 2^30 is not refused. (main 5e5913398).
     #[test]
     fn scan_of_a_span_the_counters_cannot_hold_is_refused() {
         let p = |x, y| Point { x, y };

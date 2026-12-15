@@ -296,3 +296,10 @@ path = "fuzz_targets/address_text.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "readings"
+path = "fuzz_targets/readings.rs"
+test = false
+doc = false
+bench = false

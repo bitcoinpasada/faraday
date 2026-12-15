@@ -156,8 +156,8 @@ impl core::convert::From<Ending> for Out {
 /// What a press on one of the flow's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
-    /// A file of Files, by its place among the Krux codes on offer: it is read.
-    File(u8),
+    /// A file of Files, by its id: it is read, if Files still holds it as a kind a code may be.
+    File(faraday_kernel::FileId),
     /// Open: the passphrase is tried.
     Open,
     /// Scan a Krux code.

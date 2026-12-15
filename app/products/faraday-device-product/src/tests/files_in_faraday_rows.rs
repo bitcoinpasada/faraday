@@ -124,7 +124,7 @@ fn an_open_vaults_row_in_faraday_opens_its_contents() {
 
 /// Settings, by its way in as Home draws it (the bar's, or the ⋮ menu's on a small panel): Back
 /// from the page to Home first.
-fn to_settings(run: &mut Run) {
+pub(super) fn to_settings(run: &mut Run) {
     for _ in 0..3 {
         if run.page() == page(faraday_home::ANCHORS[0]) {
             break;

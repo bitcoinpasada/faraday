@@ -31,13 +31,7 @@ fn button<'s>(
     style: Style,
     press: Press,
 ) -> ButtonModel<'s, Press> {
-    ButtonModel {
-        label: Shown::plain(label),
-        style,
-        offered: gate(state, view, press),
-        chosen: false,
-        icon: None,
-    }
+    ButtonModel::new(Shown::plain(label), style, gate(state, view, press))
 }
 
 impl Present for VaultUnlock {
@@ -75,14 +69,13 @@ impl Present for VaultUnlock {
             .inbox()
             .iter()
             .filter(|f| f.kind != FileKind::Vault)
-            .map(|f| RowModel {
-                headline: Shown::made(f.name.clone()),
-                supporting: Shown::plain(""),
-                trailing: None,
-                offered: gate(state, view, Press::KeyPick(f.id, f.name.clone())),
-                chosen: chosen == Some(f.id),
-                whole: false,
-                chevron: false,
+            .map(|f| {
+                RowModel::pick(
+                    Shown::made(f.name.clone()),
+                    Shown::plain(""),
+                    gate(state, view, Press::KeyPick(f.id, f.name.clone())),
+                )
+                .chosen(chosen == Some(f.id))
             })
             .collect();
         blocks.push(Block::Heading(Shown::plain(s.vault_choose_key_file)));

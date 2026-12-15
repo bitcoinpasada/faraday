@@ -208,7 +208,17 @@ impl StepFlow for Spend {
         Ok(FlowFx::<Spend>::none())
     }
 
+    /// Back over the register sheet closes the sheet and keeps Spend, as `main`'s Back closed a
+    /// sheet; otherwise Back leaves Spend.
     fn back(&mut self) -> Back {
+        if self
+            .open
+            .as_ref()
+            .is_some_and(|o| o.work.register.is_some())
+        {
+            self.register_cancel();
+            return Back::Stepped;
+        }
         Back::Leave
     }
 
@@ -643,6 +653,16 @@ impl Spend {
             .filter_map(|id| session.key(id))
             .filter(|k| o.work.held_keys.contains(&k.fingerprint))
             .map(|k| (k.fingerprint, k.name.clone()))
+            .collect();
+        // The keys held for their backup, which Your choices' marks read: a key made here signs
+        // nothing until its backup is done.
+        o.work.backup_owed = session
+            .waiting()
+            .iter()
+            .filter_map(|w| match w {
+                WaitingItem::Held(id) => session.key(*id).map(|k| k.fingerprint),
+                WaitingItem::Psbt(_) => None,
+            })
             .collect();
     }
 

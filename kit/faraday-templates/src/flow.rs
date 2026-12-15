@@ -74,15 +74,19 @@ pub struct ChoiceRow<'s, A> {
 }
 
 /// A row under a step's own row in Your choices: a key by its fingerprint, then its name, then
-/// its mark.
+/// its mark; or, where it holds an address, its name over the address.
 pub struct SubRow<'s, A> {
     /// The key's fingerprint, whole, in the mono face.
     pub fingerprint: Shown<'s>,
     /// The key's name, in the body face: what is cut to fit. Left out where it could read as the
-    /// mark.
+    /// mark. Over an address, what the address is ("Change 1/0").
     pub name: Shown<'s>,
     /// The mark ("Signs here", "Signed"), whole, in the primary role.
     pub mark: Option<Shown<'s>>,
+    /// An address, drawn whole in the narrow form under the name, the row growing in height and
+    /// never cut (a verified change output under Sign a transaction's Transaction); the
+    /// fingerprint and the mark are not drawn beside one.
+    pub address: Option<Shown<'s>>,
     /// A press opens the step the row is under, and none while that step is the open one.
     pub offered: Offered<A>,
 }
@@ -144,6 +148,12 @@ impl<'s, A> Pick<'s, A> {
     #[must_use]
     pub fn groups(&self) -> &[PickGroup<'s, A>] {
         &self.groups
+    }
+
+    /// The question the pick asks over its rows.
+    #[must_use]
+    pub fn question(&self) -> &Shown<'s> {
+        &self.question
     }
 }
 
@@ -889,8 +899,11 @@ fn choice_row<A: Pressed>(
 
 /// A key under a step's row: its fingerprint in the mono face, whole; its name in the body face,
 /// which is what is cut to fit; its mark whole at the row's end in the primary role. A name that
-/// could read as the mark is left out.
+/// could read as the mark is left out. A row that holds an address is `address_sub`'s.
 fn sub_row<A: Pressed>(sub: &SubRow<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f32, f32)) -> f32 {
+    if let Some(address) = &sub.address {
+        return address_sub(sub, address, ui, (x, y, w));
+    }
     ui.offered(&sub.offered, |ui, press, dimmed| {
         if let Some(action) = press {
             ui.press(
@@ -934,6 +947,52 @@ fn sub_row<A: Pressed>(sub: &SubRow<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32,
         }
     });
     CHOICES_ROW
+}
+
+/// An address under a step's row: what it is in the body face, cut to fit, and under it the
+/// address whole in the narrow form (DESIGN §4.5), the row growing in height and never cut, as an
+/// address answer of a step's own row is drawn. Returns the height.
+fn address_sub<A: Pressed>(
+    sub: &SubRow<'_, A>,
+    address: &Shown<'_>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+) -> f32 {
+    let lh = ui.line_as(BODY_S);
+    let pad = ((CHOICES_ROW - 2.0 * lh) / 2.0).max(GAP_SMALL);
+    let at = x + GAP;
+    let room = w - GAP;
+    let wide = ui.showing(address, |ui| {
+        address::narrow_height(address.as_str(), ui, room)
+    });
+    let height = CHOICES_ROW.max(2.0 * pad + lh + wide);
+    ui.offered(&sub.offered, |ui, press, dimmed| {
+        if let Some(action) = press {
+            ui.press(
+                Shape::new(x - GAP, y, w + 2.0 * GAP, height, 0.0),
+                Role::OnSurface.paint(),
+                action,
+            );
+        }
+        let full = if dimmed {
+            Role::OnSurfaceVariant
+        } else {
+            Role::OnSurface
+        };
+        ui.showing(&sub.name, |ui| {
+            let label = ui.fit_as(BODY_S, sub.name.as_str(), room);
+            ui.text_as(at, y + pad, BODY_S, Role::OnSurfaceVariant, &label);
+        });
+        ui.showing(address, |ui| {
+            address::draw_narrow(
+                address.as_str(),
+                ui,
+                (at, y + pad + lh, room),
+                (full, Role::OnSurfaceVariant),
+            );
+        });
+    });
+    height
 }
 
 /// The pane: Your choices (the lead row, the heads, then a row for each step), and inside it,
@@ -1907,6 +1966,7 @@ mod tests {
             fingerprint: Shown::plain("0a1b2c3d"),
             name: Shown::plain(name),
             mark: Some(Shown::plain("Signs here")),
+            address: None,
             offered,
         };
         let seen = |name: &'static str, offered: Offered<P>| {

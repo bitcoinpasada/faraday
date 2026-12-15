@@ -617,7 +617,7 @@ mod tests {
     }
 
     /// Invariant: a camera that streams only at 640 by 480 is asked for each larger size first and then used at that one.
-    /// Regression: a camera without a 1080p mode was left with no picture, and the scan sheet said the camera sends none.
+    /// Regression: a camera without a 1080p mode was left with no picture, and the scan sheet said the camera sends none (main 65214c1db, 77b01a7b7).
     /// Owner: adapter
     #[test]
     fn a_camera_that_streams_only_smaller_reaches_the_scanner() {
@@ -669,7 +669,7 @@ mod tests {
     }
 
     /// Invariant: the last size of the ladder waits for a first frame until the stop, with no limit.
-    /// Regression: a camera that is slow to start was closed and the scanner left dead.
+    /// Regression: a camera that is slow to start was closed and the scanner left dead (main 77b01a7b7).
     /// Owner: adapter
     #[test]
     fn the_last_size_waits_until_a_stop() {
@@ -687,7 +687,7 @@ mod tests {
     }
 
     /// Invariant: a size with a limit gives up when the limit passes.
-    /// Regression: a size that gave nothing held the scan sheet for ever.
+    /// Regression: a size that gave nothing held the scan sheet for ever (main 65214c1db).
     /// Owner: adapter
     #[test]
     fn a_size_with_a_limit_gives_up_when_it_passes() {

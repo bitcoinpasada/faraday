@@ -673,6 +673,11 @@ pub fn draw<'s, R: Pressed, O>(
     }
 
     bar_menus(ui, (w, h), (ox, oy), (bar, frame.mode.as_ref()));
+    // On the small panel the keyboard takes the foot under the sheets too: a dialog with a field
+    // of its own stands above it, its actions within reach (04 §12.6.7).
+    if osk.is_some() && ui.compact && !over.is_empty() {
+        ui.keyboard_stands_at(h - kb_h);
+    }
     // The sheets, the lowest first: each frosts what is under it and takes the presses alone.
     for (id, sheet) in over {
         ui.clear_hits();

@@ -156,21 +156,28 @@ fn the_hold_registers_and_confirms_the_wallet_at_once() {
     let told = faraday_app_test::seen(s.own(Own::Confirmed(Ok(WalletId::minted(0))), &tv.ctx()));
     assert!(s.open().expect("opened").work.register.is_none());
     assert_eq!(told.notes.len(), 1);
+    // The key ticked on the sheet goes to the wallets' key checks, against the wallet asked.
+    match &told.outs[..] {
+        [crate::Out::Ticked { wallet, ticks, .. }] => {
+            assert_eq!(*wallet, WalletId::minted(0));
+            assert_eq!(ticks, &[true, false, false]);
+        }
+        other => panic!("the ticks expected: {}", other.len()),
+    }
     // No key of the wallet is loaded: nothing offers the sheet, so no hold can register it.
     let none = TestView::demo();
     let s = offered(&none, "savings-unsigned.psbt");
     assert!(!drawn(&s, &none).contains(&Press::RegisterOpen));
 }
 
-/// Invariant: What is said of a registered wallet counts the keys nothing vouches for, as the wallets' keycheck says it, and the person's ticks go out with it for the wallets' own key checks.
-/// Regression: A wallet registered with two keys not compared is said to be simply registered, or the ticks the person made on the sheet are lost.
+/// Invariant: What is said of a registered wallet counts the keys nothing vouches for, as the wallets' keycheck says it.
+/// Regression: A wallet registered with two keys not compared is said to be simply registered.
 /// Owner: app
 #[test]
 fn a_registered_wallet_says_how_many_keys_are_not_checked() {
     let said = |unchecked| Said::Registered {
         name: faraday_port::Text::of("Savings"),
         unchecked,
-        ticks: vec![false, true, false],
     };
     let words = |s: &Said| {
         faraday_app_test::with_show(|show| match s.words(show) {
@@ -314,4 +321,86 @@ fn the_register_sheets_name_takes_a_caret_a_delete_and_a_press() {
     let _ = s.own(Own::Press(Press::RegisterName(at_start)), &tv.ctx());
     typed(&mut s, &tv, Key::Char('Z'));
     assert_eq!(field_text(&s, &tv), "ZSavings Unsignd");
+}
+
+/// The errors the card's fields draw.
+fn field_errors(s: &Spend, tv: &TestView) -> Vec<String> {
+    tv.showing(|view, show| {
+        ShowFlow::card(s, view, show)
+            .0
+            .into_iter()
+            .filter_map(|block| match block {
+                Block::Field(f) => f.error.map(|e| e.as_str().to_string()),
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// The register sheet opened by its press, the first key nothing vouches for ticked, and the
+/// hold pressed: the session's reply to the wallet it asks to add.
+fn held(s: &mut Spend, tv: &TestView) -> faraday_kernel::ChangeReply<crate::Msg> {
+    let _ = press(s, tv, Press::RegisterOpen);
+    let _ = press(s, tv, Press::RegisterTick(0));
+    let mut sent = changes(press(s, tv, Press::RegisterHold));
+    assert_eq!(sent.len(), 1, "one wallet to add expected");
+    sent.remove(0).1
+}
+
+/// Invariant: A wallet the session refuses to add leaves the register sheet open with the refusal said on it and the hold offered again; nothing is said as registered and no tick goes to the wallets.
+/// Regression: A refused register closed the sheet as if the wallet were in, or said nothing of why.
+/// Owner: app
+#[test]
+fn a_refused_register_stays_on_the_sheet_and_says_why() {
+    let tv = TestView::demo().with_key(test_seeds()[0]);
+    let mut s = offered(&tv, "savings-unsigned.psbt");
+    let reply = held(&mut s, &tv);
+    let taken = faraday_port::Text::of("Savings Unsigned");
+    let (msg, _) = reply(faraday_kernel::shared::Done::Session(Done::AddWallet(Err(
+        AddRefusal::Refused(faraday_keys::Refusal::NameTaken(taken.clone())),
+    ))));
+    let faraday_kernel::FlowMsg::Own(own) = msg else {
+        panic!("an own message");
+    };
+    let told = faraday_app_test::seen(s.own(own, &tv.ctx()));
+    assert!(told.notes.is_empty());
+    assert!(told.outs.is_empty());
+    let said = faraday_port::Text::fill(
+        faraday_strings::EN.wallet_file_name_taken,
+        &[taken.as_str()],
+    );
+    assert_eq!(field_errors(&s, &tv), [said.as_str().to_string()]);
+    assert!(drawn(&s, &tv).contains(&Press::RegisterHold));
+}
+
+/// Invariant: A lock while the register sheet is open leaves nothing of it: the session's answer to a hold made before the lock says nothing and sends no tick, and the same PSBT opened again shows Register with the sheet closed.
+/// Regression: The sheet, its name or its ticks outlived a lock, or a late answer sent the wallets ticks the person made before it.
+/// Owner: app
+#[test]
+fn a_lock_leaves_nothing_of_the_register_sheet() {
+    use faraday_kernel::AtLock as _;
+    let tv = TestView::demo().with_key(test_seeds()[0]);
+    let mut s = offered(&tv, "savings-unsigned.psbt");
+    let reply = held(&mut s, &tv);
+    s.at_lock();
+    let (msg, _) = reply(faraday_kernel::shared::Done::Session(Done::AddWallet(Ok(
+        WalletId::minted(0),
+    ))));
+    let faraday_kernel::FlowMsg::Own(own) = msg else {
+        panic!("an own message");
+    };
+    let told = faraday_app_test::seen(s.own(own, &tv.ctx()));
+    assert!(told.notes.is_empty());
+    assert!(told.outs.is_empty());
+    let _ = s.own(
+        Own::Offer {
+            name: faraday_port::Text::of("savings-unsigned.psbt"),
+            bytes: Bytes::new(registrable(&kits()[0]).expect("a PSBT with its cosigners' keys")),
+        },
+        &tv.ctx(),
+    );
+    assert!(StepFlow::open(&mut s, crate::Step::Transaction));
+    let on_card = drawn(&s, &tv);
+    assert!(on_card.contains(&Press::RegisterOpen));
+    assert!(!on_card.contains(&Press::RegisterHold));
 }

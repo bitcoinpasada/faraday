@@ -8,7 +8,7 @@ use super::Run;
 use crate::{AppPress, Press};
 
 /// Invariant: On the device, which has no clipboard, Decode a Lightning invoice's Input card draws Scan and no Paste.
-/// Regression: Paste was drawn on the device, where the clipboard's ask can only fail.
+/// Regression: Paste was drawn on the device, where the clipboard's ask can only fail (main 6c935d371).
 /// Owner: app
 #[test]
 fn the_device_draws_no_paste() {

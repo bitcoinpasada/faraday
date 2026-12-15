@@ -224,16 +224,24 @@ fn a_changed_vault_is_sealed_put_and_closed() {
         id: work.id,
         name: work.name,
     };
-    let Next::Put { name, bytes } = run::sealed(&mut state, &mut store, done, &cx) else {
+    let opened = store.opened_digest(target.id);
+    let Next::Put {
+        name,
+        bytes,
+        copies,
+    } = run::sealed(&mut state, &mut store, done, &cx)
+    else {
         unreachable!("a put");
     };
     assert_eq!(name.as_str(), "a.kdbx");
+    // Only the file the vault was opened from may be replaced.
+    assert_eq!(copies, opened.into_iter().collect::<Vec<_>>());
     // The vault is still open until the Outbox answers.
     assert!(store.vault_id(target.id).is_some());
     let file = bytes.expose().clone();
     let reopened = StretchJob::open(file.clone(), SecretText::of("new")).run(test_compute());
     assert!(OpenVaults::default().adopt(reopened).is_ok());
-    let next = run::put(&mut state, &mut store, true, &cx);
+    let next = run::put(&mut state, &mut store, Some(Text::of("a.kdbx")), &cx);
     assert!(matches!(next, Next::Finish(_)));
     assert!(store.vault_id(target.id).is_none());
     assert_eq!(
@@ -279,7 +287,7 @@ fn a_refused_put_lets_a_lock_go_on_and_keeps_a_vault_the_card_locked() {
             name: work.name,
         };
         let _ = run::sealed(&mut state, &mut store, done, &cx);
-        let next = run::put(&mut state, &mut store, false, &cx);
+        let next = run::put(&mut state, &mut store, None, &cx);
         if lock {
             assert!(matches!(next, Next::Stop(id, s) if id == close() && s.why == Why::Failed));
             assert!(store.vault_id(target.id).is_some() && store.rekeyed(target.id));
@@ -335,16 +343,6 @@ fn a_lock_without_saving_closes_everything_unwritten() {
     assert!(matches!(next, Next::Finish(_)));
     assert_eq!(state.outcomes()[0].how, How::Closed);
     assert_eq!(state.outcomes()[1].how, How::Lost(Why::NoSeed));
-}
-
-/// Invariant: a seal's file never takes the name of a file already held, and a copy beside it is numbered; a free name is kept.
-/// Regression: a seal replaced a file of another vault in the Outbox.
-/// Owner: app
-#[test]
-fn a_seal_never_takes_a_name_in_use() {
-    let taken = vec!["a.kdbx".to_string(), "a-2.kdbx".to_string()];
-    assert_eq!(run::free_among(&taken, "A.kdbx").as_str(), "A-3.kdbx");
-    assert_eq!(run::free_among(&taken, "b.kdbx").as_str(), "b.kdbx");
 }
 
 /// Invariant: what a lock did with each vault is carried and read back once in the next build; an entry that does not read (a count of 0, a cut name) is dropped, never half read.
@@ -462,7 +460,7 @@ fn five_changed_vaults_are_sealed_in_turn_and_close_answered_once() {
             run::sealed(&mut state, &mut store, done, &cx),
             Next::Put { .. }
         ));
-        next = run::put(&mut state, &mut store, true, &cx);
+        next = run::put(&mut state, &mut store, Some(Text::of("a.kdbx")), &cx);
         if matches!(next, Next::Finish(_)) {
             finished += 1;
         }
@@ -499,6 +497,7 @@ fn the_draw_and_the_put_are_asked_through_the_kernel() {
     let fx = faraday_app_test::seen(crate::update::effects(Next::Put {
         name: Text::of("a.kdbx"),
         bytes: Bytes::new(vec![1, 2, 3]),
+        copies: vec![[9; 32]],
     }));
     let (change, _) = faraday_app_test::changed(
         fx.changes
@@ -507,7 +506,7 @@ fn the_draw_and_the_put_are_asked_through_the_kernel() {
             .unwrap_or_else(|| unreachable!()),
     );
     assert!(
-        matches!(change, AnyChange::Session(Change::PutOutbox(p)) if p.name.as_str() == "a.kdbx" && p.admit == faraday_kernel::session::Admit::Public(faraday_kernel::session::PublicFile::Sealed) && p.bytes.expose() == &vec![1, 2, 3])
+        matches!(change, AnyChange::Session(Change::PutOutboxOver(p)) if p.name.as_str() == "a.kdbx" && p.copies == vec![[9; 32]] && p.admit == faraday_kernel::session::Admit::Public(faraday_kernel::session::PublicFile::Sealed) && p.bytes.expose() == &vec![1, 2, 3])
     );
 }
 
@@ -743,7 +742,7 @@ fn a_vault_sealed_before_the_failing_one_is_closed_and_the_failing_one_stays_ope
     ));
     // The Outbox has the first file: the second vault is next, and its seal fails.
     assert!(matches!(
-        run::put(&mut state, &mut store, true, &cx),
+        run::put(&mut state, &mut store, Some(Text::of("a.kdbx")), &cx),
         Next::Draw(_)
     ));
     let next = run::drawn(&mut state, &mut store, Err(NoRandomness::System), &cx);
@@ -869,7 +868,7 @@ fn a_lock_without_saving_lets_a_named_vault_go_only_where_its_seal_fails() {
         Next::Put { .. }
     ));
     assert!(matches!(
-        run::put(&mut state, &mut store, true, &cx),
+        run::put(&mut state, &mut store, Some(Text::of("a.kdbx")), &cx),
         Next::Draw(_)
     ));
     // It does not cover the second: that one goes, and the lock goes on.

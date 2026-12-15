@@ -441,3 +441,26 @@ fn a_coldcard_export_of_one_account_loads_with_no_sheet_and_a_damaged_one_is_ref
     assert!(said, "{:?}", run.texts());
     assert_eq!(wallets_listed(&mut run), 0);
 }
+
+/// Invariant: A descriptor file brought in with its checksum comes up on the confirmation sheet with that checksum and "holds", never "worked out here, none given".
+/// Regression: The Inbox's loader made the sheet without the checksum the file gave, so the sheet read a checksum the setup gave as worked out here.
+/// Owner: app
+#[test]
+fn a_descriptor_file_with_its_checksum_reads_holds_on_its_sheet() {
+    let wallet = savings();
+    let (_, sum) = wallet
+        .rsplit_once('#')
+        .expect("the file gives its checksum");
+    let kit = kit("given", &[("savings.txt", wallet.as_bytes())]);
+    let run = imported_at(&kit, WIDE);
+    assert!(drawn(&run, EN.wallet_confirm_head), "{:?}", run.texts());
+    let holds = faraday_strings::fill(EN.mscheck_checksum_holds, &[sum]);
+    assert!(drawn(&run, &holds), "{:?}", run.texts());
+    assert!(
+        !run.texts()
+            .iter()
+            .any(|t| t.contains(super::multisig_pick::worked_out())),
+        "{:?}",
+        run.texts()
+    );
+}

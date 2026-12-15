@@ -10,6 +10,8 @@ use faraday_testkit::{kits, spend, unsigned};
 
 use crate::{Cause, Own, Press, Problem, Spend};
 
+mod your_choices;
+
 fn offered(cx: &Ctx<'_>, bytes: Vec<u8>) -> Spend {
     offered_as(cx, "spend.psbt", bytes)
 }
@@ -42,7 +44,7 @@ fn a_file_that_is_no_psbt_opens_no_spend() {
 }
 
 /// Invariant: No PSBT of BIP-375's vectors, valid or invalid, opens as a spend, and each valid one is refused as a silent payment's.
-/// Regression: Spend opens a silent payment's PSBT, its silent payment output reviewed as a plain script and signed without the ECDH shares the sender needs, or says "not a PSBT" of one.
+/// Regression: Spend opens a silent payment's PSBT, its silent payment output reviewed as a plain script and signed without the ECDH shares the sender needs, or says "not a PSBT" of one (main e8b153851).
 /// Owner: app
 #[test]
 fn no_bip375_psbt_opens_and_a_valid_one_is_refused_as_a_silent_payments() {
@@ -159,7 +161,7 @@ fn review_is_owed_again_after_the_psbt_changes() {
 }
 
 /// Invariant: A file for another transaction is refused and the spend stays as it was.
-/// Regression: Another transaction's PSBT is merged and its signatures read as this transaction's.
+/// Regression: Another transaction's PSBT is merged and its signatures read as this transaction's (main 412040f8b).
 /// Owner: app
 #[test]
 fn a_file_for_another_transaction_is_refused() {

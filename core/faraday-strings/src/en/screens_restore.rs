@@ -79,16 +79,15 @@ macro_rules! words_screens_restore {
     restore_seeds_change: "Change",
     /// Button in `restore_seeds`.
     restore_seeds_not_here: "Not here",
-    /// Text in `restore_seeds`.
-    restore_seeds_here: "Here",
     /// Text in `restore_seeds`. `{}`: `label`.
     restore_seeds_here_n: "Here · {}",
-    /// Row in `restore_seeds`.
-    restore_seeds_empty: "Empty",
     /// Text in `restore_seeds`.
     restore_seeds_its_xpub: "Its xpub",
     /// Text in `restore_seeds`.
     restore_seeds_make: "Make the wallet",
+    /// The question Restore's Keys step asks of its open slot, over its pick in Your choices and
+    /// on its card. `{}`: the slot, counted from 1.
+    restore_where_from: "Where does Key {} come from?",
     // ----- the quorum's buttons (faraday-restore) -----
     /// Button on Restore's Quorum card: one fewer signature or key.
     restore_fewer: "Fewer",

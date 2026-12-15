@@ -5,6 +5,7 @@ use faraday_kernel::{
     View,
 };
 use faraday_key_making::Way;
+use faraday_present::vault_first::Taken;
 
 use crate::draft::Source;
 use crate::kept::{COSIGNER, Offered};
@@ -28,15 +29,15 @@ impl MakeWallet {
         }
     }
 
-    /// The steps a kind lists: Kind, then Quorum for a multisig or Backup form for a single key,
-    /// then Keys and Check.
+    /// The steps a kind lists: Vault (asked first, F351 point 10), Kind, then Quorum for a
+    /// multisig or Backup form for a single key, then Keys and Check.
     fn list(&self) -> Vec<Step> {
         let second = if self.draft.kind.multi() {
             Step::Quorum
         } else {
             Step::BackupForm
         };
-        vec![Step::Kind, second, Step::Keys, Step::Check]
+        vec![Step::Vault, Step::Kind, second, Step::Keys, Step::Check]
     }
 
     /// The step after `s` in this kind's list.
@@ -50,9 +51,10 @@ impl MakeWallet {
     }
 
     /// Whether the step's answer stands. Kind, Quorum and the backup form carry a default:
-    /// Quorum's stands as an answer.
+    /// Quorum's stands as an answer. The Vault question has none.
     fn answered(&self, s: Step) -> bool {
         match s {
+            Step::Vault => self.draft.vault.answer().is_some(),
             Step::Kind => !self.draft.unchosen,
             Step::Quorum => true,
             Step::BackupForm => self.draft.backup.is_some(),
@@ -89,6 +91,10 @@ impl MakeWallet {
     fn refuses_press(&self, p: &Press, view: &View<'_>) -> Option<Refusal> {
         let multi = self.draft.kind.multi();
         match p {
+            // The Vault part says which of its answers stand now.
+            Press::Vault(v) => self
+                .on(Step::Vault)
+                .or_else(|| self.draft.vault.refuses(v, view).map(Refusal::Vault)),
             Press::Kind(i) => self
                 .on(Step::Kind)
                 .or_else(|| NewKind::at(*i).is_none().then_some(Refusal::NotOffered)),
@@ -221,23 +227,6 @@ impl MakeWallet {
                     _ => Some(Refusal::NotOffered),
                 })
             }
-            Press::ExistingVault(on) => {
-                if self.draft.built() {
-                    Some(Refusal::Made)
-                } else if self.draft.vault == Some(*on) {
-                    Some(Refusal::NotOffered)
-                } else if *on && self.draft.slots.iter().any(|s| *s != Source::Empty)
-                    || view.vaults.current().is_some()
-                {
-                    // Fixed once a key exists, the wallet is made or a vault is open.
-                    Some(Refusal::VaultFixed)
-                } else if *on {
-                    // Bringing in the stick in this flow (BACKUP-FLOW §10.2 step 1) is not built.
-                    Some(Refusal::NotBuilt)
-                } else {
-                    None
-                }
-            }
             Press::TakeBack => {
                 if self.at != Step::Check || !self.can_take_back(view) {
                     Some(Refusal::NotOffered)
@@ -318,6 +307,12 @@ impl MakeWallet {
     /// A press of the flow's own.
     fn press(&mut self, p: Press, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
         match p {
+            // An answer moves on to Kind by itself; the warning keeps the step.
+            Press::Vault(v) => {
+                if self.draft.vault.take(v, &cx.view) == Taken::Answered {
+                    self.at = self.after(Step::Vault);
+                }
+            }
             Press::Kind(i) => {
                 if let Some(kind) = NewKind::at(i) {
                     // Another kind drops what the card was making (F282, Leaving); the kind
@@ -435,7 +430,6 @@ impl MakeWallet {
                     cx,
                 );
             }
-            Press::ExistingVault(on) => self.draft.vault = on.then_some(true),
             Press::TakeBack => return self.take_back(&cx.view),
             Press::MoveMoney => {
                 if let Some(from) = self.draft.moving {
@@ -538,6 +532,7 @@ impl StepFlow for MakeWallet {
 
     fn guide_part(&self, s: Step) -> Option<&'static str> {
         Some(match s {
+            Step::Vault => "create.vault",
             Step::Kind => "create.kind",
             Step::Quorum => "create.quorum",
             Step::BackupForm => "create.backup-form",
@@ -569,6 +564,7 @@ impl StepFlow for MakeWallet {
         }
         let d = &self.draft;
         Some(match s {
+            Step::Vault => Answer::Vault(d.vault.answer()?.clone()),
             Step::Kind => Answer::Kind(d.kind),
             Step::Quorum => Answer::Quorum { m: d.m, n: d.n },
             Step::BackupForm => Answer::Backup(d.backup?),
@@ -654,13 +650,13 @@ impl StepFlow for MakeWallet {
         (flow, fx.and(again))
     }
 
-    /// Quorum holds several values, so it has Continue. Kind and the backup form are one choice
-    /// each and move on by themselves. Keys is the act of making the wallet and Check's is the
-    /// person's answer that it matches: each has its own word. While the make waits on its
+    /// Quorum holds several values, so it has Continue. Vault, Kind and the backup form are one
+    /// choice each and move on by themselves. Keys is the act of making the wallet and Check's is
+    /// the person's answer that it matches: each has its own word. While the make waits on its
     /// confirm sheet, the sheet's hold adds the wallet and Continue is not offered (F254).
     fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
         match self.at {
-            Step::Kind | Step::BackupForm => Onward::Hidden,
+            Step::Vault | Step::Kind | Step::BackupForm => Onward::Hidden,
             Step::Quorum => Onward::Ready,
             Step::Keys if self.confirm.is_some() => Onward::Hidden,
             Step::Keys => Onward::of(self.keys_unready(view)),
@@ -671,6 +667,13 @@ impl StepFlow for MakeWallet {
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<MakeWallet>, Refusal> {
         match self.at {
+            Step::Vault => {
+                if self.draft.vault.answer().is_none() {
+                    return Err(Refusal::VaultUnanswered);
+                }
+                self.at = self.after(Step::Vault);
+                Ok(FlowFx::<MakeWallet>::none())
+            }
             Step::Kind => {
                 if self.draft.unchosen {
                     return Err(Refusal::NoKind);
@@ -725,6 +728,10 @@ impl StepFlow for MakeWallet {
         // screen.
         self.reveal.hide();
         self.shut_words_page();
+        // Back from the Vault question's warning returns to the question (F351 point 10).
+        if self.at == Step::Vault && self.draft.vault.unwarn() {
+            return Back::Stepped;
+        }
         let list = self.list();
         match list.iter().position(|s| *s == self.at) {
             Some(n) if n > 0 => {
@@ -848,7 +855,7 @@ impl StepFlow for MakeWallet {
     }
 
     /// Cancel ends the creation, as `main`'s flow end did: the words and entries are wiped and
-    /// the state is a fresh one, so nothing stays begun and reopening starts on Kind.
+    /// the state is a fresh one, so nothing stays begun and reopening starts on the Vault question.
     fn cancelled(&mut self) -> Ending {
         AtLock::at_lock(self);
         Ending::Cancelled
@@ -945,6 +952,7 @@ impl MakeWallet {
     /// sheet lists; a making on a slot that is no longer the one drawn is put away, wiped; the
     /// making stands in place on the slot that holds it (F282, Where).
     fn settle(&mut self, view: &View<'_>) {
+        self.draft.vault.settle(view);
         self.void_stale_load();
         self.close_card_off_pick();
         self.place_card(view);

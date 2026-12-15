@@ -12,7 +12,8 @@ mod present;
 pub mod state;
 mod update;
 
-use faraday_kernel::{CarryName, JobKind, Public};
+use faraday_kernel::{Carried, CarryName, CarryValue, JobKind, Public};
+use faraday_port::bytes::Bytes;
 use faraday_port::values::Anchor;
 
 pub use model::Model;
@@ -33,7 +34,31 @@ pub enum Page {
 /// The feature runs no job.
 pub const JOBS: &[JobKind] = &[];
 /// The feature carries nothing across a lock.
-pub const CARRY: &[CarryName] = &[];
+pub const CARRY: &[CarryName] = &[ASKED];
+
+/// "install.asked": the Windows uninstall entry's command (`--uninstall`, `docs/STARTER.md`
+/// §5.2) opens the window on Installed with Uninstall asked once. The product's root puts it in
+/// the first build's carry; Install takes it at its start.
+pub const ASKED: CarryName = CarryName::new("install.asked", true, false);
+
+/// What the entry holds: nothing but that it is there.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct Asked;
+
+impl CarryValue for Asked {
+    fn encode(&self) -> Bytes {
+        Bytes::new(vec![1])
+    }
+
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        (bytes == [1]).then_some(Asked)
+    }
+}
+
+/// `--uninstall`: the first build opens on Installed with Uninstall asked once.
+pub fn ask_uninstall(carried: &mut Carried) {
+    carried.put(ASKED, &Asked);
+}
 /// Where the page's scroll stands.
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "install.Install",

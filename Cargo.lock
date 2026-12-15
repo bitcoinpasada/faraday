@@ -1163,6 +1163,7 @@ dependencies = [
  "faraday-codec",
  "faraday-core-wallet",
  "faraday-crypto",
+ "faraday-decode",
  "faraday-draw",
  "faraday-entropy",
  "faraday-intake",
@@ -2158,6 +2159,8 @@ name = "faraday-power"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-codec",
+ "faraday-guide",
  "faraday-kernel",
  "faraday-organisms",
  "faraday-port",
@@ -2769,6 +2772,7 @@ dependencies = [
  "faraday-storage",
  "faraday-testkit",
  "faraday-window",
+ "png",
 ]
 
 [[package]]

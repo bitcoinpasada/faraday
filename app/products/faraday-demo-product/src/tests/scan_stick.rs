@@ -113,7 +113,7 @@ fn scanning_with_the_stick_in(kit: &Kit) -> Run {
 }
 
 /// Invariant: In Faraday Demo, with Home's Scan open, the camera on and the boot stick in, a SeedQR read says "Remove the stick first"; a press on the boot stick's pill pulls the stick, the scanner stays open with its camera on and the line goes, and the next read of the SeedQR opens the seed sheet.
-/// Regression: Over a sheet the strip's stick pills took no press, so the scanner's own instruction to remove the stick could not be met in the Demo.
+/// Regression: Over a sheet the strip's stick pills took no press, so the scanner's own instruction to remove the stick could not be met in the Demo (main 24e47f389).
 /// Owner: app
 #[test]
 fn the_boot_pill_pulls_the_stick_while_the_scanner_asks_for_it_out() {

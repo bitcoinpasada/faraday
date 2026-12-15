@@ -109,7 +109,11 @@ pub(crate) fn sheet<'s>(
         }
         Sheet::NameTaken => {
             let t = state.names.front()?;
-            let mut body = vec![Block::Heading(Shown::plain(s.vault_taken_unknown))];
+            let says = match &t.other {
+                Some(name) => Shown::made(Text::fill(s.vault_taken_other, &[name])),
+                None => Shown::plain(s.vault_taken_unknown),
+            };
+            let mut body = vec![Block::Heading(says)];
             // Overwrite is offered only where the file on the stick could be read.
             if t.sha.is_some() {
                 body.push(Block::Hold(HoldModel {

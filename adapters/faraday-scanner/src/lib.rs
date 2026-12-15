@@ -448,7 +448,7 @@ mod tests {
     use faraday_codec::qr::{self, Ecc, Payload, QUIET_ZONE};
 
     /// Invariant: Grid points far outside the frame give a side length and a corner clamped to the frame, with no integer wrapping.
-    /// Regression: A side is measured and a corner placed in unchecked 32-bit arithmetic, which wraps for points at the edge of the range.
+    /// Regression: A side is measured and a corner placed in unchecked 32-bit arithmetic, which wraps for points at the edge of the range (main b59f02fc7).
     /// Owner: adapter
     #[test]
     fn far_off_grid_points_give_a_length_and_a_clamped_corner_without_a_wrap() {
@@ -495,7 +495,7 @@ mod tests {
     }
 
     /// Invariant: Closing the scan during a crafted frame whose search takes all its budget waits for no more than that budget.
-    /// Regression: The search does not count its work against the frame's budget, so closing the sheet waits on a crafted frame for seconds.
+    /// Regression: The search does not count its work against the frame's budget, so closing the sheet waits on a crafted frame for seconds (main 74cd78c7d).
     /// Owner: adapter
     /// A frame whose search takes all of its budget (`rqrr`'s `PATCHES.md`):
     /// closing the sheet on it waits for that much and no longer.
@@ -616,7 +616,7 @@ mod tests {
     }
 
     /// Invariant: A dense code of version 25 or more reads at three pixels a module in the whole frame.
-    /// Regression: The scanner reads only a reduced copy, so a dense code at a small module size is never read.
+    /// Regression: The scanner reads only a reduced copy, so a dense code at a small module size is never read (main 221fdbd22).
     /// Owner: adapter
     #[test]
     fn a_dense_code_reads_at_full_frame() {
@@ -629,7 +629,7 @@ mod tests {
     }
 
     /// Invariant: A code printed light on dark reads in both read modes.
-    /// Regression: The scanner looks for codes in one polarity only.
+    /// Regression: The scanner looks for codes in one polarity only (main 221fdbd22).
     /// Owner: adapter
     #[test]
     fn a_light_on_dark_code_reads() {

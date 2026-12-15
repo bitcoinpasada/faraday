@@ -185,6 +185,7 @@ fn name_taken_draws_overwrite_only_with_the_hash() {
             id: faraday_kernel::FileId::minted(1),
             inbox: false,
             beside: Text::of("v-2.kdbx"),
+            other: None,
         });
         let presses = drawn(&state, &v, (1400, 3000));
         assert_eq!(presses.contains(&Press::Overwrite), hold);

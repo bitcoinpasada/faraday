@@ -94,9 +94,21 @@ fn seed_sheet(is: impl Fn(&faraday_seeds::Press) -> bool) -> impl Fn(&Press) -> 
     }
 }
 
-/// The Inbox's code at `n` read, its passphrase typed, and Open pressed.
-fn open(run: &mut Run, n: u8) {
-    run.touch_where(krux(|k| *k == KruxPress::File(n)));
+/// The Inbox's code at `n` read, its passphrase typed, and Open pressed: the `n`th file the Read
+/// step's pick draws, whose row names it by its id.
+fn open(run: &mut Run, n: usize) {
+    let mut ids: Vec<faraday_kernel::FileId> = Vec::new();
+    for h in run.runtime.hits() {
+        if let Press::App(AppPress::Device(faraday_device::Press::Keys(KeysPress::Krux(
+            FlowPress::Own(KruxPress::File(id)),
+        )))) = &h.press
+            && !ids.contains(id)
+        {
+            ids.push(*id);
+        }
+    }
+    let id = *ids.get(n).expect("the pick draws the code's row");
+    run.touch_where(krux(|k| *k == KruxPress::File(id)));
     run.rest();
     run.touch_where(krux(|k| {
         matches!(
@@ -135,13 +147,13 @@ fn a_krux_code_of_a_seed_opens_the_seed_sheet() {
     assert!(!run.draws_where(seed_sheet(|_| true)), "the sheet is gone");
     assert_eq!(run.page(), page, "the person stays on the Krux tool");
     assert!(
-        run.draws_where(krux(|k| *k == KruxPress::File(0))),
+        run.draws_where(krux(|k| matches!(k, KruxPress::File(_)))),
         "the read ended: the code is offered again"
     );
 }
 
 /// Invariant: A note of exactly 16 bytes offers Read as a seed beside Use as a passphrase, and Read as a seed sends those bytes to the seed sheet with the code's id; a note of another length offers only Use as a passphrase.
-/// Regression: A real seed that happens to read as text is shown as a garbled note with no way to load it, or every note offers Read as a seed.
+/// Regression: A real seed that happens to read as text is shown as a garbled note with no way to load it, or every note offers Read as a seed (main 765c9e129).
 /// Owner: app
 #[test]
 fn a_note_of_sixteen_bytes_may_be_read_as_a_seed() {
@@ -167,6 +179,30 @@ fn a_note_of_sixteen_bytes_may_be_read_as_a_seed() {
     open(&mut run, 1);
     assert!(run.draws_where(krux(|k| *k == KruxPress::UsePassphrase)));
     assert!(!run.draws_where(krux(|k| *k == KruxPress::ReadAsSeed)));
+}
+
+/// Invariant: A note of exactly 32 bytes offers Read as a seed beside Use as a passphrase, and Read as a seed sends those bytes to the seed sheet with the code's id.
+/// Regression: A note of 16 or 32 bytes that is a seed's entropy offers no way to load it, so a 24-word seed's code can only be used as a passphrase (main 765c9e129).
+/// Owner: app
+#[test]
+fn a_note_of_thirty_two_bytes_may_be_read_as_a_seed() {
+    let (mut run, _kit) = at_krux(
+        "note32",
+        &[(
+            "a-thirty-two.kef",
+            code(b"0123456789abcdef0123456789abcdef", "an id"),
+        )],
+    );
+    open(&mut run, 0);
+    assert!(run.draws_where(krux(|k| *k == KruxPress::UsePassphrase)));
+    assert!(run.draws_where(krux(|k| *k == KruxPress::ReadAsSeed)));
+    run.touch_where(krux(|k| *k == KruxPress::ReadAsSeed));
+    run.rest();
+    assert!(
+        shows(&run, &fill(EN.kef_id_line, &["an id"])),
+        "the seed sheet is up with the code's id: {:?}",
+        run.texts()
+    );
 }
 
 /// Invariant: A note's Use as a passphrase ends the read and fills the next seed's passphrase fields: the seed sheet opens with them shown, and Use with this passphrase closes it with no typing.

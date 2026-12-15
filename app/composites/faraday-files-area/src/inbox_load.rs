@@ -21,7 +21,7 @@ use faraday_kernel::shared::session::{
 use faraday_kernel::{AtLock, Ctx, Effects, FileId, Public, Ticket, View, Waiting, WalletId};
 use faraday_port::bytes::Bytes;
 use faraday_present::account::{Account, AccountAsk, Wallet};
-use faraday_present::confirm::WalletConfirm;
+use faraday_present::confirm::{WalletConfirm, given_checksum};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
@@ -132,6 +132,9 @@ pub(crate) struct Load {
     /// What each file read holds, in the order read.
     #[lock(public)]
     parts: Vec<Part>,
+    /// The checksum the wallet's text gave, which held (`given_checksum`): its sheet shows it.
+    #[lock(public)]
+    given: Option<Text>,
     #[lock(typed)]
     read: Vec<SecretText>,
     /// A wallet description Home's Scan read, loaded with no file behind it: its row is what the
@@ -452,6 +455,7 @@ impl Loader {
                     left: files,
                     parts: Vec::new(),
                     read: Vec::new(),
+                    given: None,
                     scanned: false,
                 },
                 Plan::Wallet(id, name) => Load {
@@ -461,6 +465,7 @@ impl Loader {
                     left: Vec::new(),
                     parts: Vec::new(),
                     read: Vec::new(),
+                    given: None,
                     scanned: false,
                 },
             };
@@ -501,6 +506,7 @@ impl Loader {
         if let Some(file) = load.wallet {
             let name = load.name.clone();
             let text = Text::from_utf8_lossy(bytes.expose());
+            load.given = given_checksum(text.as_str());
             // A Coldcard export of a single-sig and a silent payments account waits for the
             // account sheet; one of them refused refuses the file, with its line.
             return match faraday_present::account::read(cx.compute, &name, &text) {
@@ -576,9 +582,10 @@ impl Loader {
                 Effects::none()
             }
             Err(AddRefusal::Unconfirmed(confirm)) => {
-                self.held_back
-                    .0
-                    .push((WalletConfirm::of(cx, confirm), load.scanned));
+                self.held_back.0.push((
+                    WalletConfirm::of(cx, confirm).with_given(load.given),
+                    load.scanned,
+                ));
                 Effects::none()
             }
             Err(AddRefusal::Refused(why)) => {
@@ -603,6 +610,7 @@ impl Loader {
                     left: Vec::new(),
                     parts: Vec::new(),
                     read: Vec::new(),
+                    given: given_checksum(text.as_str()),
                     scanned: true,
                 });
                 Effects::none().change(
@@ -680,6 +688,7 @@ impl Loader {
             left: Vec::new(),
             parts: Vec::new(),
             read: Vec::new(),
+            given: None,
             scanned: false,
         });
         add_wallet(ask.chosen(account), name, ticket)

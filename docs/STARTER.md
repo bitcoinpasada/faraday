@@ -1,7 +1,7 @@
 # The Starter
 
 **Kind:** Spec
-**Open:** the owner's look at Home and navigation on Linux and Windows (§3.1d); keeping Secure Boot on (§7.7, D9, not built yet); the boot-partition check of a Pi card (§10.4); panel profiles (§9.3); the flows, Make, Tools and Guide as panes (§3.1d); paused by the owner, with nothing built for them: the Pi 4 and Pi 5 (§9.4). On next also: the Starter's shell still holds `todo!()` (Make a stick's flow is built as a feature but the Starter's composite does not yet host it, so Home's Make a stick row opens nothing, and nothing routes the write's progress to it or takes its Start; its disk calls are the adapter's `WriteStick`, which answers "not carried" until the adapter has a stick writer), so the Starter is not yet built as a program (its product renders through the tour root); its navigation rail and bar, its top app bar's ⋮ and close button, and its Demo held under its bar are not built; the text is main's, not yet checked against next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the owner's look at Home and navigation on Linux and Windows (§3.1d); keeping Secure Boot on (§7.7, D9, not built yet); the boot-partition check of a Pi card (§10.4); panel profiles (§9.3); the flows, Make, Tools and Guide as panes (§3.1d); paused by the owner, with nothing built for them: the Pi 4 and Pi 5 (§9.4). On next also: the Starter's shell is built as a program (`roots/faraday-starter-shell`: command line, window, the loop, the routing of asks to the desktop and the system adapters), but its disk calls are the adapter's, which answer "not carried" until the adapter has a stick writer, an installer and a boot entry (so Update, Uninstall and Remove entry cannot show on a real computer yet); Make a stick's flow is built as a feature but the composite does not yet host it, so Home's Make a stick row opens nothing, and nothing routes the write's progress to it or takes its Start; its navigation rail and bar, its top app bar's ⋮ and close button, its Demo held under its bar and its Restart, Let through, How and Guide sheets are not built; the text is main's, not yet checked against next, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Decided by the owner (`docs/DECISIONS.md` F11; F33 removed the
 BitLocker step, F49 offers BitLocker's suspension, Resume and the key
@@ -1534,6 +1534,8 @@ installed has no menu entry, so a Wayland taskbar shows a generic icon
 for it until it is installed. Faraday Demo's own window is named
 `app.faradayoffline.FaradayDemo` and carries the same icon.
 
+The first build starts with the saved text size and the computer's dark scheme: the shell reads the settings file and the scheme itself and hands them to the product (`faraday_settings::start_look`); only a computer that says dark gives Dark, and the colour stays Cobalt.
+
 The settings file holds one line, `text=standard`, `text=large` or
 `text=larger` (`faraday/shells/starter/src/settings.rs`). It is written
 only while a Starter is installed: when a size is chosen on About, and
@@ -1550,6 +1552,8 @@ that does not is left alone, and Install says it is in the way.
 
 Faraday Demo is not installed (F126, §5.3): Install, update and
 Uninstall remove the one an earlier Starter installed.
+
+The command line is `faraday-starter [--image FILE] [--downloads DIR] [--sticks DIR] [--size WxH] [--timings] [--uninstall]`, `--version` and `--help`. `--sticks` is where Faraday Demo's folder sticks are (default `~/faraday-sticks`). `--uninstall`, which the Windows uninstall entry runs, opens the Install page with Uninstall asked (the ask is drawn only with an installed copy); an unknown flag exits with status 2.
 
 ### 5.3 The desktop app from the Starter
 
@@ -1968,7 +1972,8 @@ The address is the only one the Starter contains.
 ### 7.5 The stick reminds
 
 (owner, 2026-10-12, D8; made the step's backstop by F33, 2026-10-14.
-Built, with F33's changes: `faraday-core/tests/all/secure_boot_reminder.rs`.)
+Built, with F33's changes: `faraday-power`'s `secure_boot.rs`, held by
+`app/products/faraday-device-product/src/tests/secure_boot_reminder.rs`.)
 
 **The line.** At power-off, a PC stick that started with Secure Boot
 off, or whose Secure Boot state was not read, leads its power-off sheet

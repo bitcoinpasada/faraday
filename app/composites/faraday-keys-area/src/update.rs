@@ -58,22 +58,29 @@ impl Feature for Keys {
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             // The bar's way back is New key's flow's: over the codex32 worksheet it goes a card
-            // back, and from the worksheet's first card it leaves New key's page.
+            // back, and from the worksheet's first card back to New key's Start, whose card the
+            // worksheet's are the next of (`main`'s New key).
             Msg::KeyGen(faraday_kernel::FlowMsg::Back)
                 if built::CODEX_SHARES && state.codex_shares.card_before().is_some() =>
             {
                 Self::update(state, Msg::sheet_back(), cx)
             }
-            // From the worksheet's first card Back leaves New key's page: the person's discard of
-            // the worksheet (A13), which a page left otherwise keeps.
+            // From the worksheet's first card Back is the person's discard of the worksheet
+            // (A13), which a page left otherwise keeps; New key's Start shows again.
             Msg::KeyGen(faraday_kernel::FlowMsg::Back)
                 if built::CODEX_SHARES && state.codex_shares.open() =>
             {
-                state.codex_shares.discard();
-                Self::update(state, Msg::KeyGen(faraday_kernel::FlowMsg::Back), cx)
+                Self::update(state, Msg::SheetDiscard, cx)
             }
             Msg::KeyGen(m) => when(built::KEYGEN, || {
-                route::<KeyGen>(&mut state.keygen, m, cx).lift(Msg::KeyGen, keygen_out)
+                // Opened for a wallet's codex32 slot, its Make codex32 shares begins the worksheet
+                // for the slot again.
+                let out = if state.keygen.inner().codex32_slot() {
+                    keygen_slot_out
+                } else {
+                    keygen_out
+                };
+                route::<KeyGen>(&mut state.keygen, m, cx).lift(Msg::KeyGen, out)
             }),
             Msg::Randomness(m) => when(built::RANDOMNESS, || {
                 route::<Randomness>(&mut state.randomness, m, cx)
@@ -101,10 +108,8 @@ impl Feature for Keys {
             Msg::Vanity(m) => when(built::VANITY, || {
                 route::<Vanity>(&mut state.vanity, m, cx).lift(Msg::Vanity, vanity_out)
             }),
-            Msg::SecureBoot(m) => when(built::SECURE_BOOT, || {
-                route::<SecureBoot>(&mut state.secure_boot, m, cx)
-                    .lift(Msg::SecureBoot, secure_boot_out)
-            }),
+            Msg::SecureBoot(m) => route::<SecureBoot>(&mut state.secure_boot, m, cx)
+                .lift(Msg::SecureBoot, secure_boot_out),
             Msg::OpenCodex32 => when(built::CODEX_SHARES, || {
                 let begin = codex_begin(cx);
                 route::<CodexShares>(
@@ -115,6 +120,12 @@ impl Feature for Keys {
                 .lift(Msg::CodexShares, codex_shares_out)
             }),
             Msg::Codex32ForWallet => when(built::CODEX_SHARES, || {
+                // New key under the cards is opened for the slot: its Start answered Make codex32
+                // shares, the one way the Backup card leaves (`main`'s New key, F240).
+                let slot = when(built::KEYGEN, || {
+                    let own = FlowMsg::Own(faraday_keygen::Own::Codex32Slot(true));
+                    route::<KeyGen>(&mut state.keygen, own, cx).lift(Msg::KeyGen, keygen_slot_out)
+                });
                 let begin = faraday_codex_shares::Begin {
                     shares_only: true,
                     for_wallet: true,
@@ -126,6 +137,7 @@ impl Feature for Keys {
                     cx,
                 )
                 .lift(Msg::CodexShares, codex_shares_out)
+                .and(slot)
                 .out(Out::Open(Page::KeyGen))
             }),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
@@ -342,9 +354,7 @@ impl Feature for Keys {
         if built::VANITY {
             <Vanity as Feature>::carry(&mut state.vanity, into);
         }
-        if built::SECURE_BOOT {
-            <SecureBoot as Feature>::carry(&mut state.secure_boot, into);
-        }
+        <SecureBoot as Feature>::carry(&mut state.secure_boot, into);
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
@@ -371,7 +381,7 @@ impl Feature for Keys {
             Msg::Vanity(m) if built::VANITY => {
                 Vanity::refuses(&state.vanity, m, view).map(Refusal::Vanity)
             }
-            Msg::SecureBoot(m) if built::SECURE_BOOT => {
+            Msg::SecureBoot(m) => {
                 SecureBoot::refuses(&state.secure_boot, m, view).map(Refusal::SecureBoot)
             }
             Msg::KeyGen(_)
@@ -382,7 +392,6 @@ impl Feature for Keys {
             | Msg::Bip85(_)
             | Msg::Convert(_)
             | Msg::Vanity(_)
-            | Msg::SecureBoot(_)
             | Msg::Press(_)
             | Msg::Key(..)
             | Msg::Asked(_)
@@ -572,6 +581,15 @@ pub(crate) fn keygen_out(out: faraday_keygen::Out) -> Route<Msg, Out> {
     }
 }
 
+/// What New key opened for a wallet's codex32 slot asks: its Make codex32 shares begins the
+/// worksheet for the slot; the rest as New key on its own.
+fn keygen_slot_out(out: faraday_keygen::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_keygen::Out::Codex32 => Route::To(Msg::Codex32ForWallet),
+        other => keygen_out(other),
+    }
+}
+
 /// What randomness asks of the composite: the camera is recorded and goes up, and leaving ends
 /// the page. The
 /// dice entry's words are Create a vault's, which this composite does not hold: nothing here
@@ -730,10 +748,10 @@ fn tell(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>, add_key: bool) -> 
     .and(when(built::VANITY, || {
         <Vanity as Feature>::notice(&mut state.vanity, notice, cx).lift(Msg::Vanity, vanity_out)
     }))
-    .and(when(built::SECURE_BOOT, || {
+    .and(
         <SecureBoot as Feature>::notice(&mut state.secure_boot, notice, cx)
-            .lift(Msg::SecureBoot, secure_boot_out)
-    }))
+            .lift(Msg::SecureBoot, secure_boot_out),
+    )
 }
 
 /// What the Krux codes flow asks of the composite: its ending, scan and reveal go up.
@@ -808,13 +826,15 @@ fn vanity_out(out: faraday_vanity::Out) -> Route<Msg, Out> {
     }
 }
 
-/// What the Secure Boot keys feature asks of the composite. It is not yet routed: the composite
-/// does not show the sheet (`built::SECURE_BOOT`), so each ask is dropped until it does.
+/// What the Secure Boot keys feature asks of the composite: Back up first goes up to the backup
+/// flow of Secure Boot keys, and Set the time up to the settings owner's page. The keys the backup
+/// flow's Make asked for have no flow to go to yet: no message of the backup flow takes them, and
+/// it asks for none (its Make is not built), so the answer is dropped.
 fn secure_boot_out(out: faraday_secure_boot::Out) -> Route<Msg, Out> {
     match out {
-        // quiet: no press: the sheet is not shown while the feature is not built.
-        faraday_secure_boot::Out::Made(..)
-        | faraday_secure_boot::Out::BackUp
-        | faraday_secure_boot::Out::SetTime => Route::Drop,
+        faraday_secure_boot::Out::BackUp => Route::Up(Out::BackUpSecureBoot),
+        faraday_secure_boot::Out::SetTime => Route::Up(Out::SetTime),
+        // quiet: no Make is asked: the backup flow's Make is not built, so no answer comes.
+        faraday_secure_boot::Out::Made(..) => Route::Drop,
     }
 }

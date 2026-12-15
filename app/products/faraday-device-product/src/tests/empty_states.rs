@@ -27,7 +27,7 @@ fn open_check(run: &mut Run, tool: faraday_kernel::Tool) {
     run.watch_text();
 }
 
-/// Invariant: Decode with no transaction in Files shows the line that none waits and, under it, ways that work: Open Files opens the Files page and Back returns to the same empty state.
+/// Invariant: Decode with no transaction in Files shows the line that none waits, its pick's own, and ways that work: Open Files opens the Files page and Back returns to the same empty state.
 /// Regression: A list with nothing in it drew no line or none of its ways, so the page was blank or its buttons were left out.
 /// Owner: app
 #[test]

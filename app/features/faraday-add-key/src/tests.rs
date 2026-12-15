@@ -392,7 +392,7 @@ mod slot {
     }
 
     /// Invariant: Restore's open slot refuses a key that is none of the wallet's slots before anything is sent, keeps the words typed, and sends the key that fills a slot, asking the passphrase once.
-    /// Regression: Add a key sends any seed typed for a Restore slot, so a wrong seed or a mistyped passphrase loads a key of another wallet before Restore can refuse it.
+    /// Regression: Add a key sends any seed typed for a Restore slot, so a wrong seed or a mistyped passphrase loads a key of another wallet before Restore can refuse it, or a refused key's words are cleared with no reason shown (main 8ee16fe78).
     /// Owner: app
     #[test]
     fn a_wrong_key_typed_for_a_slot_is_refused_and_the_right_one_sent() {

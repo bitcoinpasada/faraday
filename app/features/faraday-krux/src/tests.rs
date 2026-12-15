@@ -15,6 +15,8 @@ use faraday_pass_field::Msg as PassMsg;
 use faraday_present::ShowFlow;
 use faraday_text::secret::SecretText;
 
+mod on_the_pick;
+
 fn unhex(s: &str) -> Vec<u8> {
     (0..s.len() / 2)
         .map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap_or(0))
@@ -145,6 +147,11 @@ fn view() -> TestView {
         .with_inbox_file("code.kef", FileKind::KruxCode)
 }
 
+/// The id of the code `view` holds in Files: its first file.
+fn code_file() -> faraday_kernel::FileId {
+    faraday_kernel::FileId::minted(100)
+}
+
 type Seen = faraday_app_test::Seen<FlowMsg<Step, Own>, Out>;
 
 fn press(k: &mut Krux, v: &TestView, p: Press) -> Seen {
@@ -194,28 +201,28 @@ fn answered(fx: Seen, bytes: Vec<u8>) -> Own {
 fn a_file_is_read_under_its_ticket_and_a_late_answer_is_dropped() {
     let v = view();
     let mut k = Krux::new();
-    let first = press(&mut k, &v, Press::File(0));
+    let first = press(&mut k, &v, Press::File(code_file()));
     let stale = answered(first, unhex(CODE_20));
     // A Back and a new ask: the first ticket is no longer the live one.
     k.file.forget();
-    let second = press(&mut k, &v, Press::File(0));
+    let second = press(&mut k, &v, Press::File(code_file()));
     let _ = StepFlow::own(&mut k, stale, &v.ctx());
     assert!(k.read().is_none() && !k.not_code);
     let _ = StepFlow::own(&mut k, answered(second, b"not a code".to_vec()), &v.ctx());
     assert!(k.read().is_none() && k.not_code);
-    let third = press(&mut k, &v, Press::File(0));
+    let third = press(&mut k, &v, Press::File(code_file()));
     let _ = StepFlow::own(&mut k, answered(third, unhex(CODE_20)), &v.ctx());
     assert!(k.read().is_some() && !k.not_code);
 }
 
 /// Invariant: Files is not read while a stick is in the way or the self-test has not passed, and Open is refused then.
-/// Regression: A Krux file is read, or a passphrase tried, with a stick in the way.
+/// Regression: A Krux file is read, or a passphrase tried, with a stick in the way (main 1450b6c00, d4d584a61).
 /// Owner: app
 #[test]
 fn files_and_open_wait_for_the_stick_to_be_out() {
     let v = view().with_stick_attached();
     let mut k = Krux::new();
-    let fx = press(&mut k, &v, Press::File(0));
+    let fx = press(&mut k, &v, Press::File(code_file()));
     assert!(fx.changes.is_empty() && !k.running());
     assert!(matches!(
         StepFlow::refuses(&k, &Own::from(Press::Open), &v.ctx().view),
@@ -224,13 +231,13 @@ fn files_and_open_wait_for_the_stick_to_be_out() {
 }
 
 /// Invariant: A stick arriving closes the read and empties the passphrase, the text and the code's passphrase.
-/// Regression: A typed secret or an opened code stays in the flow after a stick is plugged in.
+/// Regression: A typed secret or an opened code stays in the flow after a stick is plugged in (main d4d584a61).
 /// Owner: app
 #[test]
 fn a_stick_arriving_empties_what_was_typed_and_closes_the_read() {
     let v = view();
     let mut k = Krux::new();
-    let first = press(&mut k, &v, Press::File(0));
+    let first = press(&mut k, &v, Press::File(code_file()));
     let _ = StepFlow::own(&mut k, answered(first, unhex(CODE_20)), &v.ctx());
     fill(&mut k, &v, Slot::Read, "a passphrase");
     k.at = Step::Contents;
@@ -256,7 +263,7 @@ fn a_stick_arriving_empties_what_was_typed_and_closes_the_read() {
 fn a_lock_empties_every_secret_the_flow_holds() {
     let v = view();
     let mut k = Krux::new();
-    let first = press(&mut k, &v, Press::File(0));
+    let first = press(&mut k, &v, Press::File(code_file()));
     let _ = StepFlow::own(&mut k, answered(first, unhex(CODE_20)), &v.ctx());
     fill(&mut k, &v, Slot::Read, "a passphrase");
     if let Some(r) = k.read.as_mut() {
@@ -471,7 +478,7 @@ fn pass_focused(k: &Krux, v: &TestView) -> bool {
 
 fn on_a_read(v: &TestView) -> Krux {
     let mut k = Krux::new();
-    let first = press(&mut k, v, Press::File(0));
+    let first = press(&mut k, v, Press::File(code_file()));
     let _ = StepFlow::own(&mut k, answered(first, unhex(CODE_20)), &v.ctx());
     k
 }
@@ -488,7 +495,7 @@ fn the_files_card_lists_the_codes_and_waits_for_the_stick() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].0, "code.kef");
     assert_eq!(rows[0].1, strings.kef_open_as);
-    assert!(matches!(rows[0].2, Some(Press::File(0))));
+    assert!(matches!(rows[0].2, Some(Press::File(id)) if id == code_file()));
     let stuck = view().with_stick_attached();
     let rows = picked(&k, &stuck);
     assert_eq!(rows[0].0, "code.kef");
@@ -497,7 +504,7 @@ fn the_files_card_lists_the_codes_and_waits_for_the_stick() {
         rows[0].2.is_none(),
         "with a stick in the way it takes no press"
     );
-    let first = press(&mut k, &v, Press::File(0));
+    let first = press(&mut k, &v, Press::File(code_file()));
     let _ = StepFlow::own(&mut k, answered(first, b"not a code".to_vec()), &v.ctx());
     assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.kef_read_not_code.to_string())));
 }
@@ -749,12 +756,16 @@ fn a_numbered_word_list_lands_as_its_words() {
 }
 
 /// Invariant: Text that names nothing and holds no secret is shown as a note, and a code opened to text of 16 bytes is still a note.
-/// Regression: Everything an open gives goes to the scanner, so a person's own note is never shown.
+/// Regression: Everything an open gives goes to the scanner, so a person's own note is never shown, or a text of 16 or 32 bytes opens as a seed (main 1450b6c00).
 /// Owner: app
 #[test]
 fn a_plain_note_is_shown_and_a_public_file_goes_to_the_scanner() {
     assert_eq!(landed(b"buy milk on friday"), Some(Landing::Note));
     assert_eq!(landed(b"sixteen bytes ok"), Some(Landing::Note));
+    assert_eq!(
+        landed(b"thirty-two bytes of plain text.."),
+        Some(Landing::Note)
+    );
     let address = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
     assert_eq!(landed(address.as_bytes()), Some(Landing::Scanner));
 }
@@ -942,7 +953,7 @@ fn an_open_answered_after_a_stick_or_a_lock_is_dropped_and_after_a_leave_lands()
             _ => k.at_lock(),
         }
         let late = answer(opened(b"buy milk"));
-        let first = press(&mut k, &v, Press::File(0));
+        let first = press(&mut k, &v, Press::File(code_file()));
         let _ = give(&mut k, &v, answered(first, unhex(CODE_20)));
         let (_, _new) = asked(press(&mut k, &v, Press::Open));
         let _ = give(&mut k, &v, late);
@@ -988,7 +999,7 @@ fn an_inner_code_starts_fresh_a_held_session_is_not_a_wrong_passphrase_and_hex_c
 }
 
 /// Invariant: A code no passphrase form opened asks again and says it failed, a stick in the way says so, and a code inside a code is offered, then read as a code one level down, or as the bytes it is.
-/// Regression: A wrong passphrase reads as a success, or a code inside a code is shown as bytes.
+/// Regression: A wrong passphrase reads as a success, or a code inside a code is shown as bytes or offers no Open (main 1450b6c00, d4d584a61).
 /// Owner: app
 #[test]
 fn a_failed_open_a_refused_open_and_a_code_inside_a_code() {
@@ -1489,14 +1500,14 @@ fn a_key_that_is_not_loaded_is_not_picked() {
 }
 
 /// Invariant: The first code read in a session asks the session for the short timed run once, and its answer puts the time the count takes on the read card ("about 4 s" for 10,000 rounds at 20 s per 50,000); a second read asks nothing.
-/// Regression: The estimate is never asked, is asked on every read, or the card keeps the rounds alone.
+/// Regression: The estimate is never asked, is asked on every read, or the card keeps the rounds alone (main 81674fbc6).
 /// Owner: app
 #[test]
 fn the_read_card_gives_the_time_the_count_takes() {
     let strings = &faraday_strings::EN;
     let v = view();
     let mut k = Krux::new();
-    let first = press(&mut k, &v, Press::File(0));
+    let first = press(&mut k, &v, Press::File(code_file()));
     let (_, taken) = asked(first);
     let fx = give(
         &mut k,
@@ -1517,7 +1528,7 @@ fn the_read_card_gives_the_time_the_count_takes() {
     assert!(drawn(&k, &v).contains(&Drawn::Heading(line.as_str().to_string())));
     // A second read does not ask again.
     let _ = press(&mut k, &v, Press::CancelRead);
-    let (_, taken) = asked(press(&mut k, &v, Press::File(0)));
+    let (_, taken) = asked(press(&mut k, &v, Press::File(code_file())));
     let fx = give(
         &mut k,
         &v,
@@ -1534,7 +1545,7 @@ fn flow_working(v: &TestView) -> faraday_kernel::Flow<Krux> {
     let (mut flow, _) = <Krux as Feature>::start(&mut carried, &ctx);
     let first = seen(<Krux as Feature>::update(
         &mut flow,
-        FlowMsg::Own(Own::from(Press::File(0))),
+        FlowMsg::Own(Own::from(Press::File(code_file()))),
         &ctx,
     ));
     let own = answered(first, unhex(CODE_20));

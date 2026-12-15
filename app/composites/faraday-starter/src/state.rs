@@ -35,18 +35,21 @@ pub struct State {
 
 impl State {
     /// Every built child started from what the last build carried; what a child's start asks
-    /// (Home's BitLocker read) is returned beside it.
+    /// (Home's BitLocker read, Install's page where `--uninstall` was given) is returned beside
+    /// it.
     pub(crate) fn start(
         carried: &mut Carried,
         cx: &Ctx<'_>,
     ) -> (
         State,
         faraday_kernel::Effects<faraday_starter_home::Msg, faraday_starter_home::Out>,
+        faraday_kernel::Effects<faraday_install::Msg, faraday_install::Out>,
     ) {
         let (home, home_fx) = <faraday_starter_home::StarterHome as Feature>::start(carried, cx);
+        let (install, install_fx) = <faraday_install::Install as Feature>::start(carried, cx);
         let state = State {
             home,
-            install: <faraday_install::Install as Feature>::start(carried, cx).0,
+            install,
             appearance: <faraday_starter_appearance::StarterAppearance as Feature>::start(
                 carried, cx,
             )
@@ -56,6 +59,6 @@ impl State {
             guide: <faraday_starter_guide::StarterGuide as Feature>::start(carried, cx).0,
             scan: <faraday_scan::Scan as Feature>::start(carried, cx).0,
         };
-        (state, home_fx)
+        (state, home_fx, install_fx)
     }
 }

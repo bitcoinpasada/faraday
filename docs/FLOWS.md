@@ -1,7 +1,7 @@
 # Flows
 
 **Kind:** Spec
-**Open:** F358's endings: Done still goes to where the flow was opened from or to what it made, and no flow called by another is told apart; F357's endings: no row is marked where a key, wallet, PSBT or file arriving lands (but Home's Scan's: a seed, a wallet description or a PSBT it reads lands on Home with its row marked Just scanned, F356), the stick is asked out by the Pull sheet only for New key, a wallet's making and BIP-85's Load (Unlock, Add a key, the scans and a read card's way over still dim or say a line), a refusal of work under way comes as a toast, and a key typed or scanned in from Tools (Add a key, Home's Scan) or made as codex32 shares (its own Made card) ends with no Make a wallet or Another, and the result card of a key made here shows no name (`main` called it "Key {n}"; next's key add gives it none); the one Your choices and the one question a step of F351 (the Keys card of Make a new wallet and the other cards below that stack choices already made, defaults and several questions are still as `main` draws them: `docs/FLOW-CONTAINER.md` §8.1 lists each flow's questions, one a step); main's text, not yet checked against next's features (except New key's result card): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** F358's endings: Done still goes to where the flow was opened from or to what it made, and no flow called by another is told apart; F357's endings: no row is marked where a key, wallet, PSBT or file arriving lands (but Home's Scan's: a seed, a wallet description or a PSBT it reads lands on Home with its row marked Just scanned, F356), the stick is asked out by the Pull sheet only for New key, a wallet's making and BIP-85's Load (Unlock, Add a key, the scans and a read card's way over still dim or say a line), a refusal of work under way comes as a toast, and a key typed or scanned in from Tools (Add a key, Home's Scan) or made as codex32 shares (its own Made card) ends with no Make a wallet or Another, and the result card of a key made here shows no name (`main` called it "Key {n}"; next's key add gives it none); the one Your choices and the one question a step of F351 (the Keys card of Make a new wallet and the other cards below that stack choices already made, defaults and several questions are still as `main` draws them: `docs/FLOW-CONTAINER.md` §8.1 lists each flow's questions, one a step); main's text, not yet checked against next's features (except New key's result card, Check a multisig setup and the stick visit's settings row): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every flow, where it starts, and where it leaves the person.
 
@@ -887,8 +887,8 @@ off** (**Hold to quit** in the desktop app) and **Hold to restart**, each
 filling while held; with nothing to lose they are plain presses → off. On a PC stick that started with Secure Boot
 off, or with its state not read, the sheet leads, under its title and
 before Kept, with "Turn Secure Boot back on in the BIOS before starting
-Windows." in the warning tone, and the QR code of this computer's guide
-under it (`docs/DECISIONS.md` F33, `docs/STARTER.md` §7.5). It asks for
+Windows." in the warning tone, the computer's usual BIOS key where its
+maker has a guide page, and the QR code of this computer's guide under it (`docs/DECISIONS.md` F33, `docs/STARTER.md` §7.5). It asks for
 no press of its own: Power off is the press. Not on the Pi, not on
 Faraday Demo; a Mac follows the `mac-intel` guide. The sheet also offers
 **Restart** (below, Restart; F42).
@@ -2406,8 +2406,13 @@ Nothing is added to the session unless the person asks, and then only
 through that sheet. The sheet is skipped for a wallet whose every key is
 a key loaded here at its path, for a wallet of the person's own vault
 and for Load samples (`docs/WALLETS.md` §3.5); several held at once get
-one sheet each, "{i} of {n}", and Cancel drops only the wallet shown. Built. Its screen is
-`docs/DESIGN.md` §5, A multisig setup.
+one sheet each, "{i} of {n}", and Cancel drops only the wallet shown. Built, checked
+against next, but for what section 09 of `docs/spec/` lists open for it: the key marks and
+ticks of F286 and the line under them, "Yours · your single-key account", the `tr()` key path
+line, a repeated key's line, the first address's QR sheet, the "{name} added" note, Files'
+**Check this setup**, Practice's samples, and the sheet that asks for a stick to be pulled before
+Check a seed against it's words (decisions 8 and 9); the code paths under "What it is built from" are
+main's. Its screen is `docs/DESIGN.md` §5, A multisig setup.
 
 | From | What opens it |
 |---|---|
@@ -2435,9 +2440,14 @@ keys is read and shown whole without making anything.
    - **A wallet loaded here**, where a wallet of several keys is
      loaded: its wallets by name and shape, to be checked again against
      a device (a loaded wallet was confirmed when it came in);
-   - **Paste**, on Faraday Demo only, as the scanner's Paste: the text
-     goes through the pasted-text classifier (`docs/SCANNING.md` §4.6)
-     and, where it is a wallet description, to the same reader.
+   - **Paste**, on Faraday Demo only: the Scan's scanner's own Paste;
+     the text goes through the pasted-text classifier (`docs/SCANNING.md`
+     §4.6) and, where it is a wallet description, to the same reader.
+
+   From Files and A wallet loaded here are the step's pick (`ShowFlow::pick`),
+   under "Choose a setup", with "No multisig setup to check" where neither
+   has a row; a file's setup is named by the file, a loaded wallet's by the
+   wallet.
 
    A setup read has its name and shape as the Setup row of Your choices,
    and works out the Result on that press.
@@ -2679,8 +2689,7 @@ Restore's and My seed makes my wallet's are reused):
 - `mscheck_setup`: "Setup"; `mscheck_result`: "Result";
 - `mscheck_scan`: "Scan"; `mscheck_scan_title`: "Scan the wallet's
   setup"; `mscheck_choose_setup`: "Choose a setup";
-  `mscheck_nothing_waits`: "No multisig setup to check"; `mscheck_loaded`: "A
-  wallet loaded here"; `mscheck_paste`: "Paste"; `mscheck_scanned`:
+  `mscheck_nothing_waits`: "No multisig setup to check"; `mscheck_scanned`:
   "Scanned";
 - `mscheck_refused_one_key`: "One key:
   not a multisig setup";
