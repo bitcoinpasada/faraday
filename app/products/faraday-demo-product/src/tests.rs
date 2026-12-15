@@ -144,12 +144,27 @@ impl Run {
         }
     }
 
+    /// Waits as a person waits for a pane or a sheet that slides in to stand still, where the
+    /// control they mean is not yet on the window (the slide takes 600 ms; F352 point 3).
+    fn after_the_slide(&mut self) {
+        for _ in 0..8 {
+            if !self.runtime.seen().sliding {
+                return;
+            }
+            self.fixtures.advance(100);
+            self.settle();
+        }
+    }
+
     fn on_screen(&self, press: &Press) -> bool {
         self.runtime.hits().iter().any(|h| h.press == *press)
     }
 
     /// Touches the control of the top layer that sends `press`.
     fn touch(&mut self, press: &Press) {
+        if !self.on_screen(press) {
+            self.after_the_slide();
+        }
         let hit = self
             .runtime
             .hits()
@@ -806,6 +821,9 @@ impl Run {
     /// Touches the control of the top layer whose press `is`, turning the wheel over the page
     /// until it is drawn.
     fn touch_where(&mut self, is: &dyn Fn(&Press) -> bool) {
+        if !self.draws_where(is) {
+            self.after_the_slide();
+        }
         for _ in 0..40 {
             if self.draws_where(is) {
                 break;
@@ -1099,6 +1117,7 @@ fn guide(is: impl Fn(&faraday_guide_sheet::Press) -> bool) -> impl Fn(&Press) ->
 fn the_demos_question_mark_opens_the_pane_and_its_close_puts_it_away() {
     let mut run = Run::start_at(1920, 1080, 160);
     let touch_where = |run: &mut Run, is: &dyn Fn(&Press) -> bool| {
+        run.after_the_slide();
         let hit = run
             .runtime
             .hits()
@@ -1111,6 +1130,7 @@ fn the_demos_question_mark_opens_the_pane_and_its_close_puts_it_away() {
         };
         run.fixtures.input(&[Scripted::Touch(at)]);
         run.settle();
+        run.after_the_slide();
     };
     let drawn =
         |run: &Run, is: &dyn Fn(&Press) -> bool| run.runtime.hits().iter().any(|h| is(&h.press));

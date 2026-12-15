@@ -540,7 +540,15 @@ pub fn draw<'s, R: Pressed, O>(
     ui.stand_guide(pane.is_some());
     body(ui);
     ui.stand_guide(false);
-    draw_guide(ui, pane, crate::panes::guide_place((0.0, area_w, page_h)));
+    // Guide's pane slides in from the area's right edge as the menu pane's edge moves left with
+    // it (F352 point 3); closed, it leaves its slide to begin again.
+    let (gx, gy, gw, gh) = crate::panes::guide_place((0.0, area_w, page_h));
+    let came = if pane.is_some() {
+        ui.slid_in(faraday_atoms::motion::GUIDE_SLIDE)
+    } else {
+        1.0
+    };
+    draw_guide(ui, pane, (gx + (1.0 - came) * (area_w - gx), gy, gw, gh));
     ui.c.pop_clip();
     // A step flow drawn hands its Back and Cancel to the bar, and the mouse's forward button to
     // the step Back left (`docs/FLOW-CONTAINER.md` §2).

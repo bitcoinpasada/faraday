@@ -1,7 +1,7 @@
 # Scrolling, motion and appearance
 
 **Kind:** Spec
-**Open:** the owner's check on real hardware (the stick's panels and the desktop app's compositor-paced frames). On next also: main's text, not yet checked against next's kit except what it says of the Motion setting (§3, the Motion paragraph), the times of a change of page and of a step, and the codex32 worksheets' follow (§3.5): the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Not built: F352's slides, the guide's pane beside the panes and a bottom sheet (the scanner on the Pi and on small windows) sliding in over 600 ms under On (next draws both at rest, and the side sheet's `Ui` has no frame time to slide it by).
+**Open:** the owner's check on real hardware (the stick's panels and the desktop app's compositor-paced frames). On next also: main's text, not yet checked against next's kit except what it says of the Motion setting (§3, the Motion paragraph), the times of a change of page and of a step, the slides of the guide's pane and of a bottom sheet (§3, the Motion list), and the codex32 worksheets' follow (§3.5): the pages it describes are built on next only in part (the Starter's pages are not), and what it cites of main's `faraday-core` resolves at main's frozen commit. Built since: the guide's pane beside the panes and a bottom sheet (the guide's sheet and every sheet and dialog on the small panel) slide in over 600 ms under On (`Ui::slid_in`, F352 point 3). Not built: their slide out (the pane goes at once while the menu pane's edge glides back; a sheet blends out in 200 ms), and the guide's side sheet (F350 points 8 and 9: a window that cannot hold the pane stands the strip at the foot).
 
 The owner's ask: scrolling should feel like any modern native app, the
 interface should gain the shadows, fades and transparency a modern app
@@ -360,14 +360,19 @@ extent; a motion left from another screen or sheet is stopped.
     blends over 200 ms (`motion::FADE_MS`), linear, the page staying visible under it, and Off shows it at
     once (owner, 2026-11-23). The guide's tab fades the same way. The
     guide's pane, on a window that holds it beside the menu pane (the menu pane keeps
-    `FLOW_CARD_MIN`, 1776 dp of window with the sidebar), slides in from just off the window's
-    right edge over 600 ms on the emphasized curve while the menu pane's right
-    edge moves left with it, the `SPACER` between them constant and the menu pane's centred
+    `FLOW_CARD_MIN`, 1776 dp of window with the sidebar), slides in from the page area's right
+    edge over 600 ms on the emphasized curve (`motion::SLIDE_MS`; the screen template places it by
+    `Ui::slid_in`, from the motion store's frame time) while the menu pane's right
+    edge moves left with it (the container's glide, over the same time), the `SPACER` between them
+    constant and the menu pane's centred
     column moving half as far as the edge; the session pane and the search stay where they are
-    (owner, 2026-12-09, replacing the pair's glide of 2026-11-24). Closing is the reverse. Where the
-    menu pane would keep less the guide is a side sheet over its right, sliding in from the window's
-    right edge over the same time: the one sheet that slides, the other sheets keeping their
-    200 ms blend. Under Off they are there and gone at once. The
+    (owner, 2026-12-09, replacing the pair's glide of 2026-11-24). Closing is not the reverse yet:
+    the pane goes at once and the menu pane's edge glides back. A sheet or dialog on the small panel
+    (the Pi and small windows; a bottom sheet) comes up from the foot of its frame over the same
+    time (`sheet::framed_by`, by `Ui::slid_in`) on top of the 200 ms blend the runtime gives
+    every sheet; it stays 200 ms on a wide window. Where the menu pane would keep less the guide is,
+    by the owner's plan, a side sheet over its right, sliding in from the window's right edge: not
+    built (next stands the strip at the foot there). Under Off they are there and gone at once. The
     one movement of a pane is this edge's; nothing else glides. A page that showed a secret
     is kept as a fade's source like any other, in a wiping buffer, and emptied when the fade ends or is cut short
     (F350 point 13, `docs/SECRET-LEAKS.md` §5);
