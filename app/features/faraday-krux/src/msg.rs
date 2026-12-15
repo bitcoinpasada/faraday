@@ -111,6 +111,9 @@ pub enum Out {
     /// may be a passphrase.
     #[withheld]
     Carry(SecretText),
+    /// A code opened to something that is no seed and no note: a note carried is forgotten, as
+    /// `main` forgot it when the code opened.
+    Forget,
     /// The take-away's Write: the files of the code that wait in the Outbox, by name, for the
     /// stick's visit to write.
     Write(Vec<faraday_text::Text>),

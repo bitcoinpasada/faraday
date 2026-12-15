@@ -71,7 +71,6 @@ impl Worded for Refusal {
                 EN.backup_vault_not_saved,
                 &[r.vault.as_str(), save_refusal_words(r.why, _show).as_str()],
             )),
-            Refusal::KefStick => Line::Fixed(EN.read_need_no_stick),
             Refusal::KefPassphrasesDiffer => Line::Fixed(EN.pass_pair_differ),
             Refusal::KefPassphrase => Line::Fixed(EN.kef_refuse_passphrase),
             Refusal::KefCheckEmpty => Line::Fixed(EN.seed_read_type_passphrase),

@@ -133,19 +133,6 @@ impl Msg {
         }
     }
 
-    /// Whether this is a scan of Back up's that waits under the Pull sheet while a stick is in
-    /// (`faraday_backup::waits_for_the_stick`).
-    #[must_use]
-    pub fn waits_for_the_stick(&self) -> bool {
-        match self {
-            Msg::Backup(m) => faraday_backup::waits_for_the_stick(m),
-            Msg::Press(Press::Backup(p)) => {
-                faraday_backup::waits_for_the_stick(&faraday_backup::Msg::from(p.clone()))
-            }
-            _ => false,
-        }
-    }
-
     /// A seed was read elsewhere (a Krux code a keys page opened): the seed sheet asks how it
     /// loads.
     #[must_use]

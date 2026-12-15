@@ -112,6 +112,7 @@ mod home_pi_menu;
 mod home_scan;
 mod home_session;
 mod home_sign_lead;
+mod idle_locked;
 mod idle_warning;
 mod inbox_loader;
 mod invoice_no_paste;

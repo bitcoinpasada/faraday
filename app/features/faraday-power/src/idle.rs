@@ -29,15 +29,23 @@ pub(crate) fn lock_at(lock_min: u16) -> Option<(u64, u64)> {
 /// input, and the idle time the lock before this build carried until input comes (`main`'s
 /// `Idle::ms`).
 pub(crate) fn idle_ms(state: &State, view: &View<'_>) -> u64 {
-    let now = view.clock.now_ms;
-    let since = state.since().unwrap_or(now);
+    let since = state.since().unwrap_or(view.clock.now_ms);
     let carried = if view.clock.last_input_ms > since {
         0
     } else {
         state.carried_ms()
     };
+    here_ms(state, view).saturating_add(carried)
+}
+
+/// The milliseconds without input in this build alone: what the warning and the idle lock count.
+/// The time a lock carried counts toward the power-off only, or what this build comes to hold
+/// with no one there (a stick's files listed at the start) would lock it again at once, and the
+/// next build too.
+fn here_ms(state: &State, view: &View<'_>) -> u64 {
+    let now = view.clock.now_ms;
+    let since = state.since().unwrap_or(now);
     now.saturating_sub(since.max(view.clock.last_input_ms))
-        .saturating_add(carried)
 }
 
 /// The idle time the power-off comes after, where the device will power off by itself: offline,
@@ -71,7 +79,7 @@ pub(crate) fn tick(state: &mut State, cx: &Ctx<'_>) -> Fx {
     if view.clock.last_input_ms > since {
         state.set_carried_ms(0);
     }
-    let idle = idle_ms(state, view);
+    let (idle, here) = (idle_ms(state, view), here_ms(state, view));
     let at = lock_at(view.settings.idle_lock_min);
     // Input starts every one-time step over (no warning comes sooner than this).
     if idle < FRESH_MS {
@@ -84,7 +92,7 @@ pub(crate) fn tick(state: &mut State, cx: &Ctx<'_>) -> Fx {
     if held {
         // Words on show are put away once at the warning time; the flow and its key stay.
         if let Some((warn, _)) = at
-            && idle >= warn
+            && here >= warn
             && !state.masked()
         {
             state.set_masked(true);
@@ -93,12 +101,12 @@ pub(crate) fn tick(state: &mut State, cx: &Ctx<'_>) -> Fx {
         return Effects::none();
     }
     if let Some((warn, lock_ms)) = at
-        && idle >= warn
+        && here >= warn
         && lockable
         && !state.ending()
     {
-        if idle < lock_ms {
-            return warn_up(state, idle);
+        if here < lock_ms {
+            return warn_up(state, here);
         }
         // No one is there to ask: the lock goes ahead, and an open vault's changes with no seed
         // to seal them are lost, as the warning before it said. It is no mode change: the sheet
