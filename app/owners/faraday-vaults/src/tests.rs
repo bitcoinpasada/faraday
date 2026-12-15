@@ -15,6 +15,7 @@ mod flow_unlock;
 mod hand_tick;
 mod put_every;
 mod sealed_at_lock;
+mod stick_gate;
 
 pub(crate) fn start(view: &TestView) -> State {
     let mut carried = faraday_kernel::Carried::empty();

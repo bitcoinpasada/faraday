@@ -1083,7 +1083,6 @@ fn export_prompt<'s>(
     } else {
         s.vault_export_for_keepass
     })));
-    let typing = true;
     let fields: &[Which] = if check {
         &[Which::First]
     } else {
@@ -1096,7 +1095,7 @@ fn export_prompt<'s>(
             (Which::First, false) => s.vault_passphrase,
         })));
         blocks.push(Block::Pass(pass_model(
-            p.pass.read(*which, typing, view),
+            p.pass.read(*which, true, view),
             Press::Pass,
         )));
     }
@@ -1111,7 +1110,7 @@ fn export_prompt<'s>(
         Some(Working::Opening) => blocks.push(Block::Heading(Shown::plain(s.working_vault_open))),
         None => {
             // Go is on when the two passphrases agree; at the check, when one is typed.
-            let ready = typing && !p.pass.differ() && (!check || !p.pass.is_empty());
+            let ready = !p.pass.differ() && (!check || !p.pass.is_empty());
             blocks.push(Block::Buttons(vec![
                 ButtonModel {
                     label: Shown::plain(if check {

@@ -17,7 +17,6 @@ use faraday_pass_field as pass;
 use faraday_port::ask::Memory;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
-use faraday_present::FlowPress;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_vault::Cost;
@@ -411,14 +410,16 @@ fn stick_came(cx: &Ctx<'_>) -> bool {
 /// the sheet it is held again.
 #[must_use]
 pub fn waits_for_the_stick(state: &State, msg: &Msg) -> bool {
-    let Msg::Press(Press::Flow(press)) = msg else {
-        return false;
-    };
-    match press {
-        FlowPress::Own(CreatePress::Dice(_) | CreatePress::GoHold) => true,
-        FlowPress::Forward(_) | FlowPress::ForwardAgain => {
+    match msg {
+        Msg::Flow(FlowMsg::Own(Own::Press(CreatePress::Dice(_)))) => true,
+        // What Create refuses for itself (a passphrase not typed) it says first.
+        Msg::Flow(
+            FlowMsg::Forward | FlowMsg::ForwardAgain | FlowMsg::Own(Own::Press(CreatePress::GoHold)),
+        ) => {
             let flow = state.inner();
-            faraday_kernel::StepFlow::at(flow) == Step::Phrases && flow.creating() && flow.refusal().is_none()
+            faraday_kernel::StepFlow::at(flow) == Step::Phrases
+                && flow.creating()
+                && flow.refusal().is_none()
         }
         _ => false,
     }

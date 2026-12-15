@@ -548,12 +548,12 @@ fn self_tested(view: &View<'_>) -> bool {
     matches!(view.facts.selftest, faraday_kernel::SelfTest::Passed)
 }
 
-/// Whether `msg` needs every stick out, so waits under the Pull sheet with one in: a key restored
-/// or made, by its button or by Enter in the form. One refused for another reason says it first.
+/// Whether `msg` needs every stick out, so waits under the Pull sheet with one in: a paperkey's
+/// scan, and a key restored or made, by its button or by Enter in the form. One refused for another reason says it first.
 #[must_use]
 pub fn waits_for_the_stick(state: &State, msg: &Msg, view: &View<'_>) -> bool {
     let needs = match msg {
-        Msg::Make(_) | Msg::Press(Press::Restore | Press::MakeKey) => true,
+        Msg::Make(_) | Msg::Press(Press::Scan | Press::Restore | Press::MakeKey) => true,
         Msg::Press(Press::NameKey(t) | Press::EmailKey(t)) => {
             matches!(t.key, Key::Enter) && state.making.is_some()
         }

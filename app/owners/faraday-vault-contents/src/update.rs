@@ -60,8 +60,8 @@ impl Feature for VaultContents {
         fx
     }
 
-    /// Loading a key is allowed only once the self-test has passed and never with a stick in the
-    /// way (`main`'s `may_load_keys`): the buttons that load are drawn as refused.
+    /// Loading a key is allowed only once the self-test has passed: before it the buttons that load
+    /// are drawn as refused. With a stick in they are pressed, and wait (`waits_for_the_stick`).
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         refused(state, msg, view)
     }
@@ -201,8 +201,8 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
     }
 }
 
-/// Loading a key is allowed only once the self-test has passed and never with a stick in the
-/// way (`main`'s `may_load_keys`): the buttons that load are drawn as refused.
+/// Loading a key is allowed only once the self-test has passed: before it the buttons that load
+/// are drawn as refused. With a stick in they are pressed, and wait (`waits_for_the_stick`).
 fn refused(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
     {
         // Change passphrase's Save, by its button or by Enter in its boxes, is refused at the

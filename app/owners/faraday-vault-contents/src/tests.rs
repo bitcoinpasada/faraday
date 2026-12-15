@@ -1471,11 +1471,11 @@ fn a_seeds_sheet_with_nothing_missing_refuses_every_key() {
     assert_eq!(fx.notes.len(), 1);
 }
 
-/// Invariant: every press that loads is refused, as drawn, before the self-test has passed and while a stick is in the way, the passphrase presses included, and the stick's refusal says it.
+/// Invariant: every press that loads, the passphrase presses included, is refused, as drawn, before the self-test has passed, and with a stick in the way is not refused but waits for it to go.
 /// Regression: Load with a passphrase, or its Load, is offered with a stick in, or before the self-test.
 /// Owner: app
 #[test]
-fn every_load_press_is_refused_before_the_self_test_and_with_a_stick() {
+fn every_load_press_is_refused_before_the_self_test_and_waits_for_a_stick() {
     let loads = [
         Press::LoadTicked,
         Press::Load,
@@ -1763,7 +1763,7 @@ fn at_last(h: &Held) -> usize {
         .saturating_sub(1)
 }
 
-/// Invariant: with a stick in the way, Edit and Add of an entry or a note are refused as drawn, with the stick's words, and Rename, which types no secret, is not; a stick that comes while a form is up gives the form up, so it is never saved half empty over the record.
+/// Invariant: with a stick in the way, Edit and Add of an entry or a note wait for it to go, and Rename, which types no secret, does not; a stick that comes while a form is up gives the form up, so it is never saved half empty over the record.
 /// Regression: an entry's password was typed or edited with a stick attached, or kept typed when one came (main 69e9c543f).
 /// Owner: app
 #[test]

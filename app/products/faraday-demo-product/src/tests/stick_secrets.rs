@@ -54,13 +54,27 @@ fn stick() -> faraday_port::storage::StickId {
 }
 
 /// The Demo with the kit's stick at hand, not plugged in, on a display of `size`.
+fn demo_with_a_stick_at_hand(kit: &Kit, size: (u16, u16, u16)) -> Run {
+    demo_carrying(kit, size, Vec::new())
+}
+
+/// As `demo_with_a_stick_at_hand`, with `outbox` in Files.
 #[expect(
     clippy::disallowed_methods,
     reason = "the test reads the text the page drew"
 )]
-fn demo_with_a_stick_at_hand(kit: &Kit, size: (u16, u16, u16)) -> Run {
+fn demo_carrying(
+    kit: &Kit,
+    size: (u16, u16, u16),
+    outbox: Vec<(faraday_port::Text, faraday_port::bytes::Bytes)>,
+) -> Run {
     let mut fixtures = Fixtures::demo(&kit.0);
     fixtures.display_of(size.0, size.1, size.2);
+    fixtures.carrying(faraday_port::storage::Carry {
+        inbox: Vec::new(),
+        outbox,
+        kept: Vec::new(),
+    });
     let demo = Demo::new(DemoOptions {
         text: None,
         transfer: false,
@@ -320,4 +334,42 @@ fn a_secret_page_opened_with_a_stick_in_stands_under_the_one_notice_in_the_demo(
             "{size:?}: a letter goes in once it is out"
         );
     }
+}
+
+/// Invariant: In Faraday Demo, Unlock pressed with a stick in opens the Pull sheet; once the stick is pulled the sheet goes and the press carries on, so Unlock, its box still empty, asks for the passphrase.
+/// Regression: The Demo asked no Pull sheet for a vault page's press, so the press was refused or lost and the person pressed it again.
+/// Owner: app
+#[test]
+fn unlock_pressed_with_a_stick_in_waits_under_the_pull_sheet_in_the_demo() {
+    let kit = Kit::with_an_empty_stick((1024, 600, 170));
+    let mut run = demo_carrying(
+        &kit,
+        (1024, 600, 170),
+        vec![(
+            faraday_port::Text::of("test.kdbx"),
+            faraday_port::bytes::Bytes::new(faraday_testkit::test_vault().unwrap_or_default()),
+        )],
+    );
+    plug(&mut run, true);
+    run.touch(&Press::App(faraday_online::Press::Open(
+        faraday_online::Page::Vaults(faraday_kernel::vaults::Page::Vaults),
+    )));
+    rest(&mut run);
+    // The one vault waits on its Unlock page: it came up as the stick left at hand was out.
+    run.touch(&Press::Vaults(faraday_vaults::Press::Unlock(
+        faraday_vault_unlock::Press::Unlock,
+    )));
+    let sheet = faraday_port::Text::fill(
+        EN.pull_medium_to_reason,
+        &[EN.medium_stick_inline, EN.pull_default_reason],
+    );
+    let up = |run: &mut Run| drawn_now(run).join(" ").contains(sheet.as_str());
+    assert!(up(&mut run), "the Pull sheet: {:?}", drawn_now(&mut run));
+    plug(&mut run, false);
+    assert!(!up(&mut run), "it goes with the stick");
+    let texts = drawn_now(&mut run);
+    assert!(
+        texts.iter().any(|t| t == EN.vaults_type_the_passphrase),
+        "the press carried on: {texts:?}"
+    );
 }

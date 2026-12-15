@@ -824,7 +824,6 @@ fn rekey_sheet<'s>(
     };
     match up {
         Dialog::Pass(pass) => {
-            let typing = true;
             let mut body = vec![Block::Headline(Shown::plain(s.vault_change_passphrase))];
             for (which, label) in [
                 (Which::First, s.vault_new_passphrase),
@@ -832,7 +831,7 @@ fn rekey_sheet<'s>(
             ] {
                 body.push(Block::Heading(Shown::plain(label)));
                 body.push(Block::Pass(faraday_present::pass_model_keyed(
-                    pass.read(which, typing, view),
+                    pass.read(which, true, view),
                     Press::RekeyPass,
                     faraday_organisms::KeyFn::new(
                         faraday_organisms::Typing::Private,
@@ -849,7 +848,7 @@ fn rekey_sheet<'s>(
                 s.vault_save,
                 Style::Filled,
                 Press::RekeySave,
-                typing,
+                true,
             );
             dialog(body, vec![cancel, save], Press::RekeyCancel, true)
         }
