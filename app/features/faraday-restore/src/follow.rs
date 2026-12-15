@@ -124,15 +124,20 @@ impl Restore {
         }
     }
 
-    /// Everything in hand goes: the flow stands on Kind as new. What a move would carry stays,
-    /// and so do the file's tickets, so an earlier ask's answer is still known as late.
+    /// Everything in hand goes: the flow stands on Kind as new, past the Vault question (its
+    /// answer kept, "None" where it had none: the flow begins from a description). What a move
+    /// would carry stays, and so do the file's tickets, so an earlier ask's answer is still
+    /// known as late.
     fn begin_again(&mut self) {
         let moved = self.moved.take();
         let reading = core::mem::take(&mut self.reading);
+        let vault = core::mem::take(&mut self.vault);
         self.close_field();
         *self = Restore::new();
         self.moved = moved;
         self.reading = reading;
+        self.vault = vault;
+        self.past_vault();
     }
 
     /// A whole description of another network: the session follows its network first. Restore
@@ -208,6 +213,8 @@ impl Restore {
         let Some(kept) = carried.take::<Kept>(WALLET) else {
             return (flow, FlowFx::<Restore>::none());
         };
+        // A flow carried across a move begins from its description: past the Vault question.
+        flow.past_vault();
         let fx = FlowFx::<Restore>::none().out(Out::Open);
         let again = match flow.read_description(&kept.descriptor, cx) {
             Ok(Read::Taken) => {

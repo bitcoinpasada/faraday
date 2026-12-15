@@ -260,7 +260,7 @@ fn words_that_are_no_seed_go_to_add_a_key() {
 }
 
 /// Invariant: The words of a seed read wait in the sheet, never drawn, until a choice loads them, and a lock drops them with every typed passphrase.
-/// Regression: A lock left the words of a seed read, or a passphrase carried to the next seed, in the app's state.
+/// Regression: A lock left the words of a seed read, or a passphrase carried to the next seed, in the app's state (main 1450b6c00).
 /// Owner: app
 #[test]
 fn the_words_wait_in_the_sheet_and_a_lock_drops_them() {

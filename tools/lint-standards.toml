@@ -361,12 +361,6 @@ case = "Hold to sign, the Sweep sheet: a WIF key's coins signed to an output no 
 
 [[hold]]
 where = "app"
-hold = "faraday-core-import Press::Confirm"
-decision = "F254"
-case = "Hold to add this wallet: a wallet of several keys, one of which no loaded key gives, or a tr() wallet whose key path another key spends"
-
-[[hold]]
-where = "app"
 hold = "faraday-device PublishedPress::Hold"
 decision = "F136"
 case = "Hold to keep this key: a seed Faraday Demo wrote on an online computer, on Mainnet"

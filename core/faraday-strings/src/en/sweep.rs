@@ -492,8 +492,6 @@ macro_rules! words_sweep {
     kef_read_not_code: "That file is not a Krux code",
     /// The scanner for a Krux code read something that is not one.
     kef_read_scan_not_code: "That is not a Krux code",
-    /// Contents: no loaded key has 12 or 24 English words.
-    kef_tool_no_key: "No loaded key has 12 or 24 English words.",
     /// Contents: why one loaded key is dimmed.
     kef_tool_not_this_key: "Not 12 or 24 English words",
     /// Contents, closed: a key's words. `{}`: the key's name, then its fingerprint.
@@ -546,18 +544,15 @@ macro_rules! words_sweep {
     mscheck_scan: "Scan",
     /// The scanner's title in Check a multisig setup.
     mscheck_scan_title: "Scan the wallet's setup",
-    /// Check a multisig setup: the heading over the files of Files to choose from.
+    /// Check a multisig setup: the question of the Setup card's pick, over the wallets loaded
+    /// here and the files of Files to choose from.
     mscheck_choose_setup: "Choose a setup",
-    /// Check a multisig setup: the line when no setup waits.
+    /// Check a multisig setup: the line of the Setup card's pick when no setup waits.
     mscheck_nothing_waits: "No multisig setup to check",
-    /// Check a multisig setup: the heading over the wallets loaded here.
-    mscheck_loaded: "A wallet loaded here",
     /// Check a multisig setup: the name of a setup read from a code.
     mscheck_scanned: "Scanned",
     /// The source of a setup taken from Paste.
     mscheck_pasted: "Pasted",
-    /// Faraday Demo's Paste on the Setup card.
-    mscheck_paste: "Paste",
     /// Check a multisig setup: the line for a wallet of one key.
     mscheck_refused_one_key: "One key: not a multisig setup",
     /// Check a multisig setup: the line for a descriptor that holds a private key.
@@ -656,8 +651,6 @@ macro_rules! words_sweep {
     mscheck_this_seed: "This seed",
     /// Check a multisig setup: leaves the screen.
     mscheck_done: "Done",
-    /// Check a multisig setup: the Result before a setup is read.
-    mscheck_result_waits: "Not checked yet",
     /// The scanner's tile that hands over a sample wallet setup.
     scan_sample_setup: "Load sample setup",
     /// The scanner's tile that hands over a sample block header.

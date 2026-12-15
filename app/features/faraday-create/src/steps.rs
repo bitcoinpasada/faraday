@@ -1,18 +1,21 @@
 //! Make a new wallet's steps and the answers Your choices shows (`main`'s `cstep` and the
 //! cards `create_steps` lists).
 //!
-//! The cards a flow lists are Kind, Quorum (a multisig) or Backup form (a single key), Keys and
-//! Check. `main`'s other card numbers (Where, Sticks, Vaults, How many) are never reached: no
-//! kind makes `into_vaults()` true.
+//! The cards a flow lists are Vault (asked first, F351 point 10), Kind, Quorum (a multisig) or
+//! Backup form (a single key), Keys and Check. `main`'s other card numbers (Where, Sticks, Vaults,
+//! How many) are never reached: no kind makes `into_vaults()` true.
 
 use faraday_kernel::{Public, WalletId};
 
 use crate::kind::NewKind;
 use faraday_forms::Form;
+use faraday_present::vault_first::VaultAnswer;
 
 /// The flow's steps, in order.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Step {
+    /// Use a vault you already have on a stick? Asked first, loaded keys or not (F351 point 10).
+    Vault,
     /// Which kind: single key, multisig and the address types behind More kinds.
     Kind,
     /// A multisig's m and n, its path and its account.
@@ -29,6 +32,8 @@ pub enum Step {
 /// handle.
 #[derive(Public)]
 pub enum Answer {
+    /// The Vault question's answer: none, or a vault open in Faraday.
+    Vault(VaultAnswer),
     /// The kind chosen.
     Kind(NewKind),
     /// m of n, and the account where the creation is not at account 0.

@@ -34,7 +34,7 @@ type WaysOf<'s, P> = (
 /// the fill hands it, what it takes; and its ways in. It has no order field and names no row
 /// type: the fill builds the rows in the pane's order.
 pub struct PickDecl<'s, P> {
-    question: &'static str,
+    question: Line,
     /// The words a declared group with nothing in it shows in its rows' place.
     none: Option<&'static str>,
     keys: Option<AskKey<'s, P>>,
@@ -50,6 +50,13 @@ impl<'s, P> PickDecl<'s, P> {
     /// A pick under its question, taking nothing yet.
     #[must_use]
     pub fn new(question: &'static str) -> Self {
+        PickDecl::asking(Line::Fixed(question))
+    }
+
+    /// A pick under a question filled for the item it asks about ("Where does Key 2 come
+    /// from?"), taking nothing yet.
+    #[must_use]
+    pub fn asking(question: Line) -> Self {
         PickDecl {
             question,
             none: None,
@@ -361,10 +368,14 @@ pub(crate) fn build<'s, P: Pressed, A: Pressed>(
         };
         (Shown::plain(head), m.map(wrap))
     });
+    let question = match decl.question {
+        Line::Fixed(words) => Shown::plain(words),
+        Line::Filled(words) => Shown::made(words),
+    };
     #[allow(
         clippy::disallowed_methods,
         reason = "V32: the fill is the one builder of a step's pick"
     )]
-    let pick = Pick::new(Shown::plain(decl.question), groups, ways);
+    let pick = Pick::new(question, groups, ways);
     pick
 }

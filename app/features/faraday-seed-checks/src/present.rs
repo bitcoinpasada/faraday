@@ -153,7 +153,7 @@ fn summary(f: &Flow, k: u8, s: &'static Strings) -> Text {
     match k {
         step::SETUP => f.setup.as_ref().map_or_else(Text::default, |x| {
             let shape = faraday_kernel::session::kind_line(&x.policy, s);
-            Text::formatted(format_args!("{} · {}", s.mscheck_scanned, shape.as_str()))
+            Text::formatted(format_args!("{} · {}", x.source.as_str(), shape.as_str()))
         }),
         step::SEED => match f.facts {
             Some(Facts { words: Some(n), .. }) => {
@@ -302,9 +302,37 @@ fn check_result<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Bl
     blocks
 }
 
+/// Check a multisig setup's Setup card's pick: the wallets of several keys loaded here, then the
+/// files of Files read as a wallet, each with its shape, a file of one key refused with its line
+/// (FLOWS, Check a multisig setup). With neither, the pick says there is no setup to check.
+fn setup_pick<'s>(view: &View<'s>, s: &'static Strings) -> PickDecl<'s, Press> {
+    let session = view.session;
+    let several = crate::setup_pick::several;
+    let (wallets, files) = crate::setup_pick::waiting(session);
+    let mut decl = PickDecl::new(s.mscheck_choose_setup);
+    if wallets {
+        decl = decl
+            .wallets(move |w| several(w).then(|| PickTake::of(false, Press::SetupWallet(w.id))));
+    }
+    if files || !wallets {
+        decl = decl.none(s.mscheck_nothing_waits).files(move |f| {
+            if !crate::setup_pick::offered(f.kind, f.secret) {
+                return None;
+            }
+            let found = crate::setup_pick::file_wallet(session, f.id)?;
+            let take = PickTake::of(false, Press::SetupFile(f.id)).line(found.shape.clone());
+            Some(if found.keys.len() < 2 {
+                take.refused(Text::of(s.mscheck_refused_one_key))
+            } else {
+                take
+            })
+        });
+    }
+    decl
+}
+
 /// Check a multisig setup's Setup card: its Scan, drawn by the ways in. From Files and the wallets
-/// loaded here are a step's pick, which the fill lists and which is not built (04 §12.6.10): no
-/// flow lists the session's files or wallets itself.
+/// loaded here are the step's pick ([`setup_pick`]), which the fill lists.
 fn setup_card<'s>() -> Vec<Block<'s, Pressing>> {
     vec![Block::Part(Organism::WaysIn(faraday_present::ways_model(
         &faraday_present::Ways {
@@ -745,13 +773,18 @@ impl ShowFlow for Flow {
     }
 
     /// The Result's From Files, while it is open: the held files a compare takes (a wallet, a
-    /// key or plain text, none that holds a secret), each a row the fill draws.
+    /// key or plain text, none that holds a secret), each a row the fill draws. Check a multisig
+    /// setup's Setup card: the files of Files read as a wallet and the wallets of several keys
+    /// loaded here.
     fn pick<'s>(
         &'s self,
         at: Step,
-        _view: &View<'s>,
+        view: &View<'s>,
         show: &Show<'s>,
     ) -> Option<PickDecl<'s, Press>> {
+        if self.for_check {
+            return (at == Step::Setup).then(|| setup_pick(view, show.strings()));
+        }
         let open = self.compare.as_ref().is_some_and(|c| c.files);
         if at != Step::Result || self.for_check || !open {
             return None;

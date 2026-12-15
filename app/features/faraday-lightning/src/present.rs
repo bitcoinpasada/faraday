@@ -2,6 +2,7 @@ use crate::Press;
 use faraday_bip::bip39::Language;
 use faraday_codec::bolt11::{self, Fallback};
 use faraday_codec::bolt12;
+use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
@@ -751,18 +752,42 @@ impl LightningFlow {
     }
 }
 
+impl LightningFlow {
+    /// Core Lightning's words step's pick: each file of Files an `hsm_secret` may be (the plain
+    /// or encrypted bytes Files reads as another kind, or its words as text or words), as Use and
+    /// its name, the one chosen ticked; with none, "No hsm_secret in Files". The gate refuses a
+    /// file while a stick is in the way, and the row says so.
+    fn hsm_file_pick<'s>(&'s self, show: &Show<'s>) -> PickDecl<'s, LightningPress> {
+        let s = show.strings();
+        let chosen = self.file().map(|(id, _)| id);
+        // The step's title asks the question.
+        PickDecl::new("")
+            .none(s.lightning_no_hsm_file)
+            .files(move |f| {
+                matches!(f.kind, FileKind::Other | FileKind::Text | FileKind::Words).then(|| {
+                    PickTake::of(chosen == Some(f.id), LightningPress::File(f.id))
+                        .head(Text::fill(s.lightning_use_file, &[f.name.as_str()]))
+                })
+            })
+    }
+}
+
 impl ShowFlow for LightningFlow {
     type Press = LightningPress;
 
     /// The source step's pick: two rows for each loaded key, its ldk-node and its Core
     /// Lightning node, the one chosen ticked. Both nodes are made from BIP-39 words, Core
-    /// Lightning's from English ones: a key without them stays, with why.
+    /// Lightning's from English ones: a key without them stays, with why. Core Lightning's words
+    /// step takes an `hsm_secret` of Files instead of words typed (`hsm_file_pick`).
     fn pick<'s>(
         &'s self,
         at: LightningStep,
         view: &View<'s>,
         show: &Show<'s>,
     ) -> Option<PickDecl<'s, LightningPress>> {
+        if at == LightningStep::Words && self.source() == Some(NodeSource::CoreLightning) {
+            return Some(self.hsm_file_pick(show));
+        }
         if at != LightningStep::Source {
             return None;
         }

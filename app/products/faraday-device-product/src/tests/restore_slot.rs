@@ -26,9 +26,20 @@ pub(super) fn words_way() -> Press {
     )))
 }
 
+/// Restore opened as [`opened`] opens it, its Vault question answered No: on Kind.
+fn open_restore(run: &mut Run) {
+    opened(run);
+    let no = restore(faraday_restore::Press::Vault(
+        faraday_present::vault_first::VaultPress::No,
+    ));
+    assert!(has(run, &no), "Restore asks the vault first");
+    run.touch(&no);
+    run.rest();
+}
+
 /// Home's Restore where Home draws it (the wide window's bar), else Restore's tile on the Tools
 /// catalog.
-fn open_restore(run: &mut Run) {
+pub(super) fn opened(run: &mut Run) {
     let home = home_press(faraday_home::Press::Restore);
     if has(run, &home) {
         run.touch(&home);
@@ -101,6 +112,8 @@ fn a_seed_typed_for_the_slot_fills_it_and_the_wallet_is_made() {
     for size in [(480, 640, 286), (1600, 700, 160)] {
         let mut run = at_the_slot(size);
         assert_eq!(run.page(), RESTORE);
+        // The ways in stand under the pick and the path rows: scrolled to, as a person does.
+        run.scroll_to(&words_way());
         assert!(
             has(&run, &words_way()),
             "the open slot draws Type the words"
@@ -194,6 +207,7 @@ fn back_or_escape_from_the_slots_add_a_key_returns_to_the_open_slot() {
         run.input(out);
         run.rest();
         assert_eq!(run.page(), RESTORE, "leaving Add a key returns to Restore");
+        run.scroll_to(&words_way());
         assert!(has(&run, &words_way()), "the slot is still open");
     }
     run.touch(&words_way());
@@ -484,6 +498,7 @@ fn the_typed_path_is_left_by_back_or_escape_and_a_bad_one_refuses_make() {
         assert_eq!(run.page(), RESTORE, "{out:?} stays on Restore");
         assert!(!has(&run, &take), "{out:?} closes the field");
         assert!(!has(&run, &clear), "{out:?} takes nothing");
+        run.scroll_to(&words_way());
         assert!(has(&run, &words_way()), "the slot is still open");
     }
     // With the slot filled Make the wallet would be offered; the path that is none stands for it.

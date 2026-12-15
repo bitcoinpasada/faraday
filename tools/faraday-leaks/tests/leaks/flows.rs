@@ -837,7 +837,15 @@ fn seed_sheet(
 /// The Inbox's Krux code at `n` read, its passphrase typed, and Open pressed.
 fn open_krux(run: &mut Run, n: u8) {
     use faraday_krux::{Press as K, Slot};
-    run.touch_where(krux(|k| *k == K::File(n)));
+    // The pick lists the codes in the Inbox's order: the `n`th file row is pressed.
+    let seen = std::cell::Cell::new(0u8);
+    run.touch_where(krux(|k| {
+        let here = seen.get();
+        if matches!(k, K::File(_)) {
+            seen.set(here + 1);
+        }
+        matches!(k, K::File(_)) && here == n
+    }));
     run.rest();
     run.touch_where(krux(|k| {
         matches!(k, K::Pass(Slot::Read, faraday_pass_field::Press::Box(_)))

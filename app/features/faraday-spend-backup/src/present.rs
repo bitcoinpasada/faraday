@@ -6,7 +6,7 @@ use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, ProgressLineModel, RowModel, Shown, Style,
 };
 use faraday_present::aids::Aids;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
+use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
@@ -167,6 +167,44 @@ impl ShowFlow for SpendBackup {
             aids.offer(b.label, Shown::plain(s.samples_aid_short), b.offered);
         }
         aids
+    }
+
+    /// What do you have? asks for the wallet: each loaded wallet stands in Your choices, its
+    /// shape and how many of its keys are here as its line, and a press opens it (pages 3 and 7
+    /// of `docs/SPEND-FROM-BACKUP.md`). Cost: a walk of each wallet's keys against the session's,
+    /// a handful of comparisons.
+    fn pick<'s>(
+        &'s self,
+        at: Step,
+        _view: &View<'s>,
+        show: &Show<'s>,
+    ) -> Option<PickDecl<'s, Press>> {
+        if at != Step::Holding {
+            return None;
+        }
+        let s = show.strings();
+        Some(
+            PickDecl::new(s.spend_backup_spend_from_label)
+                .none(s.wallets_none_loaded)
+                .wallets_in(move |w, view, show| {
+                    let s = show.strings();
+                    let found = slots(w, view.session.keys());
+                    let here = found.iter().filter(|f| f.held).count();
+                    let line = Text::fill(
+                        s.spend_backup_of_keys_here,
+                        &[
+                            faraday_kernel::session::shape(&w.policy, s).as_str(),
+                            &Text::num(here as u64),
+                            &Text::num(found.len() as u64),
+                        ],
+                    );
+                    [
+                        PickTake::of(self.wallet() == Some(w.id), Press::Choose(w.id))
+                            .opens()
+                            .line(line),
+                    ]
+                }),
+        )
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, Pressed> {
@@ -513,39 +551,6 @@ impl SpendBackup {
             }
             // The shape of several seeds is the seeds piece's own form: not drawn here.
             Question::Shape => {}
-        }
-        let wallets = session.wallets();
-        {
-            blocks.push(say(s.spend_backup_spend_from_label));
-            blocks.push(Block::List {
-                rows: wallets
-                    .iter()
-                    .map(|w| {
-                        let found = slots(w, session.keys());
-                        let here = found.iter().filter(|f| f.held).count();
-                        RowModel {
-                            headline: Shown::made(Text::of(w.name.as_str())),
-                            supporting: Shown::made(Text::fill(
-                                s.spend_backup_of_keys_here,
-                                &[
-                                    w.name.as_str(),
-                                    &Text::num(here as u64),
-                                    &Text::num(found.len() as u64),
-                                ],
-                            )),
-                            trailing: None,
-                            offered: Offered::Yes(FlowPress::Own(Press::Choose(w.id))),
-                            chosen: self.wallet() == Some(w.id),
-                            whole: false,
-                            chevron: true,
-                        }
-                    })
-                    .collect(),
-                empty: EmptyModel {
-                    line: Shown::plain(s.wallets_none_loaded),
-                    ways: Vec::new(),
-                },
-            });
         }
         let _ = starting;
         if !self.came().is_empty() || self.route().is_some() {
