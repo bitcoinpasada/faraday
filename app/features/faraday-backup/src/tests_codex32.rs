@@ -1076,7 +1076,7 @@ fn a_rebuild_that_drops_the_item_leaves_no_string_shown() {
 }
 
 /// Invariant: Make share, drawn once the strings are typed in, is drawn refused with the one reason where a vault keeps the wallet's plan for the other key order, and the press the screen draws on it is refused; with no such plan it is offered.
-/// Regression: Make share was refused only through the checklist's gate, so the key order's refusal was never drawn on the card and the press went through over the other order's plan.
+/// Regression: Make share was refused only through the checklist's gate, so the key order's refusal was never drawn on the card and the press went through over the other order's plan (main 5e729c7e7).
 /// Owner: app
 #[test]
 fn make_share_is_drawn_refused_over_a_plan_of_the_other_key_order() {

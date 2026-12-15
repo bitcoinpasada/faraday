@@ -502,7 +502,7 @@ impl BackupFlow {
             return none;
         }
         let Some(next) = w.queue.first() else {
-            return self.settle(cx);
+            return self.settle_written(cx);
         };
         let Some(file) = cx
             .view
@@ -791,7 +791,7 @@ impl BackupFlow {
 
     /// Every file written and read back: the stick counts, with the time only a checked clock
     /// gives, and waits to be pulled. A stick named after Bring in the sticks is bound to its slot.
-    fn settle(&mut self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+    fn settle_written(&mut self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
         let Some(w) = self.live.writing.take() else {
             return FlowFx::<BackupFlow>::none();
         };

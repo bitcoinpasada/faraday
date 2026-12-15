@@ -172,7 +172,7 @@ fn back_up_begins_from_the_plan_a_vault_saved() {
 }
 
 /// Invariant: A vault keeping the wallet's plan for the same keys in another order, whose shares the wallet does not read, refuses Make the checklist, so the plan and its shares are not lost.
-/// Regression: Make went ahead and the plan written over the other order's lost the shares only that plan held.
+/// Regression: Make went ahead and the plan written over the other order's lost the shares only that plan held (main 5e729c7e7).
 /// Owner: app
 #[test]
 fn a_plan_of_the_other_key_order_refuses_a_make() {
