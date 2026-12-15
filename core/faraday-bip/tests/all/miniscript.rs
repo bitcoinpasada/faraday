@@ -190,6 +190,9 @@ fn a_miniscript_key_without_both_chains_is_refused() {
     );
 }
 
+/// Invariant: A miniscript wallet whose script is not sane (a spend that needs no signature, mixed delays in one branch, a key named twice) is refused, in wsh and in a taproot leaf.
+/// Regression: A miniscript wallet that is not sane is read and signed for, where Bitcoin Core refuses it (main 683e73f9e).
+/// Owner: domain
 /// A miniscript wallet whose script is not sane is refused, as Bitcoin
 /// Core refuses it: one with a spend that needs no signature, one with a
 /// block delay and a time delay in one branch, in `wsh` and in a taproot

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use faraday_fixture_adapters::{Fixtures, Scripted};
 use faraday_organisms::Pressed;
-use faraday_port::event::{Event, Key, SystemFact};
+use faraday_port::event::{Event, Input, Key, SystemFact};
 use faraday_port::values::Point;
 use faraday_port::{Adapters, Waker};
 use faraday_runtime::{Runtime, Workers};
@@ -140,6 +140,14 @@ impl Run {
     /// The window's close, as its adapter reports it.
     fn close(&mut self) {
         for effect in self.runtime.event(Event::CloseAsked) {
+            self.fixtures.carry(effect);
+        }
+        self.settle();
+    }
+
+    /// The mouse's forward button, as the window's adapter reports it.
+    fn forward(&mut self) {
+        for effect in self.runtime.event(Event::Input(Input::Forward)) {
             self.fixtures.carry(effect);
         }
         self.settle();

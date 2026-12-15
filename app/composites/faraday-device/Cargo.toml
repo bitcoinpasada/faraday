@@ -31,6 +31,7 @@ faraday-files-area = { path = "../faraday-files-area" }
 faraday-add-key = { path = "../../features/faraday-add-key" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-backup-flow = { path = "../../features/faraday-backup-flow" }
+faraday-secure-boot = { path = "../../features/faraday-secure-boot" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }

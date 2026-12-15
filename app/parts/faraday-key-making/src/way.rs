@@ -96,6 +96,12 @@ impl Way {
         }
     }
 
+    /// Whether a key made as SLIP-39 shares (`shares`) takes it: a share's words are no list of the
+    /// entries' own, so dice that name words are not offered there.
+    pub fn offered(self, shares: bool) -> bool {
+        !(shares && self == Way::DiceWords)
+    }
+
     /// The group it is listed in.
     pub fn group(self) -> Group {
         match self {

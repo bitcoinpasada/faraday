@@ -373,6 +373,10 @@ fn back(state: &mut OnlineApp, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         None if state.device().secrets_open() => {
             Effects::none().then(Msg::Device(faraday_device::Msg::secrets_cancel()))
         }
+        // Back over the Secure Boot keys sheet takes it down: the record's page stays.
+        None if state.device().secure_boot_open() => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::secure_boot_close()))
+        }
         // Back from the worksheet's first card is the person's discard of the worksheet (A13),
         // which a page left otherwise keeps: New key's Start, whose next cards the worksheet's
         // are, shows again (`main`'s New key).
@@ -422,10 +426,23 @@ fn left_settings(left: Option<Page>, state: &mut OnlineApp) -> Effects<Msg, Out>
         },
         _ => Effects::none(),
     };
+    // So does the Secure Boot keys sheet, up again when its vault page is.
+    let sheet_waits = state.device().secure_boot_open();
+    let secure_boot = match left {
+        Some(page) if page != shown => match state.secure_boot_page_changed(page) {
+            Some((msg, true)) => Effects::none().then(Msg::Device(msg)).out(Top::VaultsLeft),
+            Some((msg, false)) => Effects::none().then(Msg::Device(msg)),
+            None => Effects::none(),
+        },
+        _ => Effects::none(),
+    };
     let fx = match left {
         Some(Page::Settings(_)) if !matches!(shown, Page::Settings(_)) => {
             Effects::none().out(Top::SettingsLeft)
         }
+        // The record's page under the Secure Boot keys sheet stays as it is until the person is
+        // back, or leaves for another page (`secure_boot_page_changed`).
+        Some(Page::Vaults(_)) if sheet_waits => Effects::none(),
         Some(Page::Vaults(_)) if !matches!(shown, Page::Vaults(_)) => {
             Effects::none().out(Top::VaultsLeft)
         }
@@ -438,7 +455,7 @@ fn left_settings(left: Option<Page>, state: &mut OnlineApp) -> Effects<Msg, Out>
         }
         _ => Effects::none(),
     };
-    fx.and(sweep).and(secrets).and(kept)
+    fx.and(sweep).and(secrets).and(secure_boot).and(kept)
 }
 
 /// What the device composite tells the app: a page to show or a sheet to put up is the app's own

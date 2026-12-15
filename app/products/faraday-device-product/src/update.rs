@@ -39,6 +39,13 @@ impl Feature for App {
             if let Some(msg) = state.sweep_page_changed(shown) {
                 effects = effects.then(Msg::Device(msg));
             }
+            // And the Secure Boot keys sheet, up again when its vault page is.
+            if let Some((msg, vaults_left)) = state.secure_boot_page_changed(shown) {
+                effects = effects.then(Msg::Device(msg));
+                if vaults_left {
+                    effects = effects.out(Top::VaultsLeft);
+                }
+            }
             state.put_keyboard_away();
             state.forget_after_visit();
             // Settings left for another page than the one that asked for Set the time: the sign
@@ -408,6 +415,10 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         None if state.device().sweep_open() => {
             Effects::none().then(Msg::Device(faraday_device::Msg::sweep_close()))
         }
+        // Back over the Secure Boot keys sheet takes it down: the record's page stays.
+        None if state.device().secure_boot_open() => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::secure_boot_close()))
+        }
         // Back from the worksheet's first card is the person's discard of the worksheet (A13),
         // which a page left otherwise keeps: New key's Start, whose next cards the worksheet's
         // are, shows again (`main`'s New key).
@@ -442,6 +453,9 @@ fn left_page(left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
         Some(Page::Settings(_)) if !matches!(shown, Page::Settings(_)) => {
             Effects::none().out(Top::SettingsLeft)
         }
+        // The record's page under the Secure Boot keys sheet stays as it is until the person is
+        // back, or leaves for another page (`secure_boot_page_changed`).
+        Some(Page::Vaults(_)) if state.device().secure_boot_open() => Effects::none(),
         Some(Page::Vaults(_)) if !matches!(shown, Page::Vaults(_)) => {
             Effects::none().out(Top::VaultsLeft)
         }

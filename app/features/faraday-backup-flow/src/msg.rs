@@ -89,6 +89,15 @@ pub enum Own {
     /// The vault owner's answer to the key's write into the plan's vaults, all or none (its
     /// ticket): written into every one, or the vault that refused and why.
     Put(Ticket, Result<(), PutEveryRefused>),
+    /// The Secure Boot feature's keys for the Make card's ask (its ticket), or why none were
+    /// made. Withheld and boxed: the record holds the private keys.
+    #[withheld]
+    KeysMade(Ticket, Box<Result<crate::MadeKeys, crate::KeysNotMade>>),
+    /// The Outbox's answer to a public file made with the keys (its ticket names which).
+    PublicPut(
+        Ticket,
+        Result<faraday_kernel::FileId, faraday_keys::Refusal>,
+    ),
     /// Back up's **Lock and write**: the wallet's checklist, handed over for the lock
     /// (`docs/BACKUP-FLOW.md` §10.2). Boxed: the shape and the answers are large.
     Wallet(Box<crate::Handed>),
@@ -246,6 +255,14 @@ pub enum Out {
     LockAndWrite,
     /// The Make card needs the time checked this power-on: Set the time is shown.
     SetTime,
+    /// The Make card asks the Secure Boot feature for an owner's keys: `by` is the ask, which
+    /// the answer (`Own::KeysMade`) carries back; the owner is as typed.
+    MakeSecureBoot {
+        /// The Make card's ask.
+        by: Ticket,
+        /// The owner as typed.
+        owner: Text,
+    },
     /// Vaults no place keeps any more, by salt: the session closes each open one that holds only
     /// this flow's key.
     Dropped(Vec<[u8; 32]>),

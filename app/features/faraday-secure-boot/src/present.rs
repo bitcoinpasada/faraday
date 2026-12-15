@@ -6,12 +6,12 @@ use faraday_organisms::{
     Offered, OptionRow, RowModel, Shown, Style,
 };
 use faraday_port::Text;
-use faraday_present::{Present, offer};
+use faraday_present::{Present, offer, randomness_row};
 use faraday_strings::EN;
 
 use crate::facts::is_image;
 use crate::said::judged_line;
-use crate::state::Page;
+use crate::state::{Backup, Page};
 use crate::{ENROL, Model, Msg, Press, Refusal, SIGN, SecureBoot, State, scroll};
 
 impl Worded for Refusal {
@@ -99,14 +99,12 @@ fn keys<'s>(state: &'s State, view: &View<'s>) -> DialogModel<'s, Press> {
             value: Shown::plain(&shown.owner),
             mono: true,
         });
-        blocks.push(Block::Fact {
-            label: Shown::plain(EN.vault_pk_kek_db),
-            value: Shown::plain(&shown.names[0]),
-            mono: false,
-        });
-        for name in &shown.names[1..] {
+        for (label, name) in [EN.vault_pk, EN.vault_kek, EN.vault_db]
+            .into_iter()
+            .zip(&shown.names)
+        {
             blocks.push(Block::Fact {
-                label: Shown::plain(""),
+                label: Shown::plain(label),
                 value: Shown::plain(name),
                 mono: false,
             });
@@ -136,8 +134,11 @@ fn keys<'s>(state: &'s State, view: &View<'s>) -> DialogModel<'s, Press> {
         }),
         size: CautionSize::Body,
     }));
+    if let Some(backup) = state.backup {
+        blocks.extend(backup_row(state, view, backup));
+    }
     let mut foot = Vec::new();
-    if state.waits {
+    if state.waits() {
         foot.push(button(
             state,
             view,
@@ -146,6 +147,7 @@ fn keys<'s>(state: &'s State, view: &View<'s>) -> DialogModel<'s, Press> {
             Press::BackUp,
         ));
     } else {
+        blocks.push(randomness(state, view));
         // Neither list holds Microsoft's third-party certificates, so writing the files is a
         // hold.
         blocks.push(hold(
@@ -173,6 +175,48 @@ fn keys<'s>(state: &'s State, view: &View<'s>) -> DialogModel<'s, Press> {
     dialog(blocks, foot, scroll(0))
 }
 
+/// The Backup row of keys made in the backup flow (`docs/BACKUP-FLOW.md` §8, `main`'s
+/// `backup_row`): how many places are written, and **Continue the backup** until every one is.
+fn backup_row<'s>(state: &State, view: &View<'_>, backup: Backup) -> Vec<Block<'s, Press>> {
+    let label = Shown::plain(EN.backup_flow_row);
+    if backup.all {
+        return vec![Block::Fact {
+            label,
+            value: Shown::plain(EN.backup_flow_row_all),
+            mono: false,
+        }];
+    }
+    let value = if backup.written == 0 {
+        Shown::plain(EN.backup_flow_row_none)
+    } else {
+        Shown::made(Text::fill(
+            EN.backup_flow_row_some,
+            &[
+                &Text::num(backup.written as u64),
+                &Text::num(backup.places as u64),
+            ],
+        ))
+    };
+    vec![
+        Block::Warned { label, value },
+        Block::Buttons(vec![button(
+            state,
+            view,
+            EN.backup_flow_continue,
+            Style::Tonal,
+            Press::BackUp,
+        )]),
+    ]
+}
+
+/// The Randomness row above a hold whose signatures are blinded by the system's randomness
+/// (`docs/OWN-RANDOMNESS.md` §8.1, rows 9 and 10).
+fn randomness<'s>(state: &State, view: &View<'_>) -> Block<'s, Press> {
+    let press = Press::Randomness;
+    let offered = offer::<Press, SecureBoot>(state, &Msg::Press(press.clone()), press, view);
+    randomness_row(view, offered)
+}
+
 /// Sign or check: each EFI image of the Inbox with Sign and Check, the last check's line.
 fn images<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> DialogModel<'s, Press> {
     let mut blocks = vec![Block::Headline(Shown::plain(EN.vault_sign_or_check))];
@@ -190,12 +234,12 @@ fn images<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> DialogModel
         }));
     }
     for f in &files {
-        let sign_label = if state.waits {
+        let sign_label = if state.waits() {
             EN.backup_flow_first
         } else {
             EN.vault_sign
         };
-        let sign = if state.waits {
+        let sign = if state.waits() {
             Press::BackUp
         } else {
             Press::Pick(f.id)
@@ -243,6 +287,7 @@ fn sign<'s>(state: &'s State, view: &View<'s>) -> DialogModel<'s, Press> {
         };
         if judged.passed() {
             blocks.push(Block::Heading(line));
+            blocks.push(randomness(state, view));
             blocks.push(hold(state, view, EN.vault_hold_to_sign, SIGN, Press::Sign));
         } else {
             blocks.push(Block::Lost(CautionModel {

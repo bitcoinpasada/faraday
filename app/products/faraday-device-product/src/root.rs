@@ -349,6 +349,14 @@ impl Root for Device {
         ))))
     }
 
+    /// A Secure Boot record of an open vault was chosen: the device's Secure Boot keys sheet comes
+    /// over its page.
+    fn secure_boot(&self, record: faraday_kernel::feature::SecureBootRecord) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::SecureBoot(
+            record,
+        ))))
+    }
+
     /// What the camera read for the vault owner's ask.
     fn scan_read(&self, ticket: Ticket, text: ScanText) -> Option<Addr<Self>> {
         Some(Addr::Vaults(faraday_vaults::Msg::Scanned(ticket, text)))

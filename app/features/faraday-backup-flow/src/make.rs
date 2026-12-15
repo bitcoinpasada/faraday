@@ -4,12 +4,14 @@
 //! for a vault added after the key was made, **Copy the key**: the record an open vault holds is
 //! copied into the round's vaults, all or none.
 //!
-//! A Secure Boot key is made by the Secure Boot feature (its make job); its answer does not reach
-//! the flow yet, so the flow's Make waits for it.
+//! Secure Boot keys are made by the Secure Boot feature (its make job): the Make card asks it for
+//! the owner typed (`Out::MakeSecureBoot`), and its answer (`Own::KeysMade`) is written into every
+//! vault of the plan as a GPG key is, its enrolment files then put in the Outbox, public, for the
+//! last stick (`main`'s `flow_make_work` and `flow_save_built`).
 
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{Draw, NoRandomness};
+use faraday_kernel::session::{Admit, Draw, NoRandomness, PublicFile, PutOutbox};
 use faraday_kernel::vaults::{EveryKey, PutEvery, PutEveryRefused};
 use faraday_kernel::{AtLock, Ctx, FlowFx, FlowMsg, JobKind, Public, Ticket, plain_at_lock};
 use faraday_keys::gpg;
@@ -59,6 +61,40 @@ pub enum MakeWhy {
     Refused(PutEveryRefused),
     /// No open vault holds the key the round copies.
     NoCopy,
+    /// The clock is not known: no Secure Boot keys were made (`secureboot_this_computer`).
+    Clock,
+    /// The Secure Boot keys could not be made (`secureboot_error_key`).
+    KeyFailed,
+}
+
+/// Secure Boot keys made by the Secure Boot feature for the Make card: the record every vault of
+/// the plan takes, the owner GUID that names them, the owner as typed (or the GUID) and the
+/// enrolment files for the Outbox, which are public. Never `Clone` and never printed: the record
+/// holds the private keys, and wipes when it drops.
+pub struct MadeKeys {
+    /// The record every vault of the plan takes.
+    pub record: faraday_keys::vault::MadeKey,
+    /// The owner GUID.
+    pub subject: Vec<u8>,
+    /// The owner as typed, or the GUID when none was.
+    pub name: Text,
+    /// The enrolment files, each with its name.
+    pub public: Vec<(Text, Vec<u8>)>,
+}
+
+/// Why the Secure Boot feature made no keys for the Make card.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum KeysNotMade {
+    /// The time was not yet asked: Set the time is open, and the person presses Make again.
+    TimeAsked,
+    /// The clock is not known.
+    Clock,
+    /// The system gave none of the randomness.
+    NoRandomness,
+    /// A lock stopped before the keys came.
+    Stopped,
+    /// The keys could not be made.
+    Failed,
 }
 
 /// The key being made or copied, while the Make card waits on it (`Live::wait`): what it is made
@@ -86,7 +122,7 @@ struct Input {
     expiry: u32,
 }
 
-plain_at_lock!(Entry, MakeWhy, Asked);
+plain_at_lock!(Entry, MakeWhy, Asked, KeysNotMade);
 
 /// The GPG key's name or email as typed on the Make card: a text field, empty until typed in.
 #[derive(AtLock)]
@@ -123,7 +159,7 @@ pub(crate) fn hex(bytes: &[u8]) -> Text {
 }
 
 /// `id`, a subject's hex, names `bytes`: the same digits, of either case, a dash skipped.
-fn names(id: &str, bytes: &[u8]) -> bool {
+pub(crate) fn names(id: &str, bytes: &[u8]) -> bool {
     let digits: Vec<char> = id.chars().filter(|c| *c != '-').collect();
     let want = hex(bytes);
     digits.len() == want.len()
@@ -220,10 +256,10 @@ impl BackupFlow {
             {
                 Some(Refusal::NameFirst)
             }
-            Kind::Gpg => None,
-            // Secure Boot keys are made by the Secure Boot feature; a wallet's by Make a new
-            // wallet.
-            Kind::SecureBoot | Kind::Wallet => Some(Refusal::Waiting),
+            // Secure Boot keys need no owner: with none typed they are named by their GUID.
+            Kind::Gpg | Kind::SecureBoot => None,
+            // A wallet's keys are made by Make a new wallet.
+            Kind::Wallet => Some(Refusal::Waiting),
         }
     }
 
@@ -243,6 +279,9 @@ impl BackupFlow {
         let Some(now) = cx.view.clock.checked() else {
             return Ok(FlowFx::<BackupFlow>::none().out(Out::SetTime));
         };
+        if self.kind == Kind::SecureBoot {
+            return Ok(self.ask_keys(now));
+        }
         let years = self.term();
         let ticket = self.live.wait.begin();
         self.live.make_why = None;
@@ -261,6 +300,124 @@ impl BackupFlow {
             ticket,
             |t, drew| FlowMsg::Own(Own::Drew(t, drew)),
         ))
+    }
+
+    /// Secure Boot keys asked of the Secure Boot feature for the owner typed, made at `now`.
+    fn ask_keys(&mut self, now: u64) -> FlowFx<BackupFlow> {
+        let ticket = self.live.wait.begin();
+        let owner = Text::of(self.entry_text(Entry::Name));
+        self.live.make_why = None;
+        self.live.asked = Some(Asked {
+            now: u32::try_from(now).unwrap_or(u32::MAX),
+            user_id: owner.clone(),
+            expiry: 0,
+            into: self.plan.used_vaults(),
+            subject: None,
+        });
+        FlowFx::<BackupFlow>::none().out(Out::MakeSecureBoot { by: ticket, owner })
+    }
+
+    /// The Secure Boot feature's answer to the Make card's ask: the keys go into every vault of
+    /// the plan, all or none, as a GPG key does; none made says why under the card.
+    pub(crate) fn keys_made(
+        &mut self,
+        ticket: Ticket,
+        made: Result<MadeKeys, KeysNotMade>,
+    ) -> FlowFx<BackupFlow> {
+        let none = FlowFx::<BackupFlow>::none();
+        let Some(into) = self.answered(ticket).map(|a| a.into.clone()) else {
+            return none;
+        };
+        let made = match made {
+            Ok(made) => made,
+            Err(why) => {
+                self.live.asked = None;
+                self.live.make_why = match why {
+                    KeysNotMade::TimeAsked | KeysNotMade::Stopped => None,
+                    KeysNotMade::Clock => Some(MakeWhy::Clock),
+                    KeysNotMade::NoRandomness => Some(MakeWhy::NoRandomness),
+                    KeysNotMade::Failed => Some(MakeWhy::KeyFailed),
+                };
+                return none;
+            }
+        };
+        let Some(vaults) = self.open_ids(&into) else {
+            self.live.asked = None;
+            self.live.make_why = Some(MakeWhy::Refused(PutEveryRefused {
+                vault: Text::new(),
+                why: faraday_kernel::vaults::PutRefusal::NoVault,
+            }));
+            return none;
+        };
+        if let Some(asked) = self.live.asked.as_mut() {
+            asked.subject = Some(Subject {
+                id: hex(&made.subject),
+                name: made.name,
+            });
+        }
+        self.live.public_made = made.public;
+        let ticket = self.live.wait.begin();
+        none.change(
+            PutEvery {
+                vaults,
+                key: EveryKey::Made(made.record),
+            },
+            ticket,
+            |t, put| FlowMsg::Own(Own::Put(t, put)),
+        )
+    }
+
+    /// The vault owner's answer to the key's write, then the public files made with Secure Boot
+    /// keys asked of the Outbox, each on its own (`main`'s `flow_save_built`).
+    pub(crate) fn put_answered(
+        &mut self,
+        ticket: Ticket,
+        put: Result<(), PutEveryRefused>,
+    ) -> FlowFx<BackupFlow> {
+        let wrote = put.is_ok();
+        let was_live = self.live.wait.live();
+        self.put_answer(ticket, put);
+        let mut fx = FlowFx::<BackupFlow>::none();
+        // A late answer of an ask given up leaves the ask as it was and puts nothing.
+        if !was_live || self.live.wait.live() {
+            return fx;
+        }
+        let public = core::mem::take(&mut self.live.public_made);
+        if !wrote {
+            return fx;
+        }
+        self.live.public_asked = public.iter().map(|(name, _)| name.clone()).collect();
+        for (at, (name, bytes)) in public.into_iter().enumerate() {
+            let ticket = self.live.public_puts.begin(at);
+            fx = fx.change(
+                PutOutbox {
+                    name,
+                    bytes: Bytes::new(bytes),
+                    admit: Admit::Public(PublicFile::Enrolment),
+                },
+                ticket,
+                |t, done| FlowMsg::Own(Own::PublicPut(t, done)),
+            );
+        }
+        fx
+    }
+
+    /// The Outbox's answer to a public file made with the keys: put, it is one of the key's
+    /// public files, written on the last stick.
+    pub(crate) fn public_put(
+        &mut self,
+        ticket: Ticket,
+        done: Result<faraday_kernel::FileId, faraday_keys::Refusal>,
+    ) {
+        let Some(at) = self.live.public_puts.take(ticket) else {
+            return;
+        };
+        let Some(name) = self.live.public_asked.get(at).cloned() else {
+            return;
+        };
+        if done.is_ok() && !self.public.iter().any(|n| n.as_str() == name.as_str()) {
+            self.public.push(name);
+        }
     }
 
     /// The key's ask, where `ticket` is the answer the Make card waits on: taken, so a late

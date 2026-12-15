@@ -265,6 +265,10 @@ pub struct MakeStick {
     /// The disk whose version is being read: the read asked and not answered.
     #[lock(public)]
     pub(crate) reading: Option<Text>,
+    /// The disk whose read was still under way when the write was ordered: that answer saw the
+    /// stick as it was before, and is dropped.
+    #[lock(public)]
+    pub(crate) stale: Option<Text>,
     /// Why the last read failed.
     #[lock(shown)]
     pub(crate) unread: Unread,
@@ -296,6 +300,7 @@ impl MakeStick {
             ended: Ended(None),
             versions: Versions(Vec::new()),
             reading: None,
+            stale: None,
             unread: Unread(None),
             closing: false,
         }

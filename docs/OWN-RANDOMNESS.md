@@ -1,7 +1,7 @@
 # Your own randomness, and the kernel's at boot
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features except §8.1's rows 8 to 10 and §8.2's row as the Secure Boot keys sheet draws it: the row stands above that sheet's two holds (rows 9 and 10) and at no other press of §8.1 yet; the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Two things. (a) A person may add randomness of their own, camera noise,
 dice rolls, coin flips or cards on every shell and pointer moves and
@@ -524,15 +524,15 @@ Built from the code at fa72a199: every caller of `Faraday::fresh`,
 | # | Screen and press | What it draws | What it makes | Code |
 |---|---|---|---|---|
 | 1 | New key, This device (alone or in a mix): **Make the words** | a pooled answer as it is, `device_own` with `acc` | the key's entropy | `faraday-key-making` `update.rs` (`Press::Draw`, `DrawDevice`); `faraday-session` `random.rs` (`Mix::Device`) |
-| 2 | New key, SLIP-39 shares: **Next** on the Enter step, which deals the shares | `fresh_bytes("slip39 split")` | the split's random shares | `keygen/mod.rs` (`keygen_act`) |
+| 2 | New key, SLIP-39 shares: **Next** on the Enter step, which deals the shares | `fresh_bytes("slip39 split")` | the set's identifier and the split's random shares | `faraday-key-making` `update.rs` (`deal`) |
 | 3 | New key, codex32: **Suggest** beside the identifier | `fresh("codex32 identifier")` | the set's identifier | `keygen/mod.rs` (`keygen_codex32`) |
 | 4 | Faraday Demo in Practice only: the dice roller on New key's dice pad, on Create a vault's Generate with dice, and on the Krux code form's Generate with dice | `fresh("faraday dice roller")` | simulated dice values, marked as this computer's | `keygen/mod.rs` (`keygen_roller_tick`, `keygen_tick`), `vault/dice.rs` (`tick`), `dice_entry/mod.rs` (`DiceEntry::tick`), `kef_form/mod.rs` (`with_dice`) |
 | 5 | Vaults, Create a vault: **Create** | `fresh("vault create")` | the vault's keys | `vault/mod.rs` (`vault_create`) |
 | 6 | Vaults, a vault, Export for KeePass: **Seal and export** | `fresh_bytes("vault id")`, `fresh_bytes("vault seal")`, `fresh_bytes("vault entries")` | the vault's identifier, the seal's salt, IV and inner key, the entry's and its group's UUIDs (F154) | `vault/mod.rs` (`vault_kdbx`) |
 | 7 | A backup flow of a GPG key, its Make step: **Make the key** | `fresh("gpg primary")`, `fresh("gpg subkey")` | the primary key and the subkey | `backup_flow/steps.rs`, `vault/mod.rs` (`gpg_build`) |
-| 8 | A backup flow of Secure Boot keys, its Make step: **Make the keys** | `fresh("secure boot")`, `fresh("secure boot enrolment")` | PK, KEK and db, their GUIDs, the enrolment files' blinding | `secure_boot/mod.rs` (`sb_build`) |
-| 9 | Vaults, a Secure Boot record: **Enrolment files** | `fresh("secure boot enrolment")` | the signing's blinding | `secure_boot/mod.rs` (`sb_enrol`) |
-| 10 | Vaults, a Secure Boot record, an image picked: **Hold to sign** | `fresh("secure boot signing")` | the signing's blinding | `secure_boot/mod.rs` (`sb_sign`) |
+| 8 | A backup flow of Secure Boot keys, its Make step: **Make the keys** | 64 bytes drawn as "secure boot": the keys' seed, then the blinding's | PK, KEK and db, their GUIDs, the enrolment files' blinding | `faraday-secure-boot` `update.rs` (`make_keys`), `make.rs` |
+| 9 | Vaults, a Secure Boot record: **Enrolment files** | `fresh("secure boot enrolment")` | the signing's blinding | `faraday-secure-boot` `update.rs` (`enrol`) |
+| 10 | Vaults, a Secure Boot record, an image picked: **Hold to sign** | `fresh("secure boot signing")` | the signing's blinding | `faraday-secure-boot` `update.rs` (`judged`) |
 | 11 | A wallet's paper backup: **Seed XOR, 2 parts** or **3 parts** | `fresh_bytes("seed xor")` | the random parts | `wallet_backup.rs` (`paper_xor`) |
 | 12 | A codex32 set's **Rotate the set**: **Make the new set** | `fresh_bytes("codex32 rotation")` | the new set's random shares | `backups/mod.rs` (`c32_make_new`) |
 | 13 | Spend, the Sign step: **Sign here**, when the PSBT opens a MuSig2 round | `sign_seed` | the round's secret nonces | `lib.rs` (`sign_here`) |

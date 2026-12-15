@@ -255,6 +255,12 @@ macro_rules! words_vault {
     vault_owner_keys: "Owner keys",
     /// Text in `item_heading`: the Secure Boot keys a record holds.
     vault_pk_kek_db: "PK, KEK, db",
+    /// The label of a Secure Boot record's platform key's name.
+    vault_pk: "PK",
+    /// The label of a Secure Boot record's key exchange key's name.
+    vault_kek: "KEK",
+    /// The label of a Secure Boot record's signature database key's name.
+    vault_db: "db",
     /// Text in `item_heading`.
     vault_record: "Record",
     /// Text in `contents`.

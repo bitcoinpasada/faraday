@@ -17,7 +17,6 @@ fn offered() -> State {
     State::new(Offers {
         pointer_keys: false,
         roller: true,
-        ..Offers::default()
     })
 }
 
