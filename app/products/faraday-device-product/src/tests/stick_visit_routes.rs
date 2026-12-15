@@ -8,8 +8,7 @@ use faraday_stick_visit::Press as Visit;
 use faraday_text::Text;
 
 use super::{
-    AppPress, Kit, ORDINARY, Page, Press, Run, chose_appearance, files_press, files_press_visit,
-    go_to, key_typed_on, receive_address, vanity_press, vanity_searched, vanity_searched_on,
+    AppPress, Kit, Page, Press, Run, chose_appearance, files_press, files_press_visit, go_to,
     with_text,
 };
 
