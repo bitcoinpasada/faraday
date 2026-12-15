@@ -2,8 +2,9 @@
 //! `form_add_part`, `form_recover` and the key handlers of its state).
 
 use faraday_bip::bip39::Language;
+use faraday_bip::keys::Fingerprint;
 use faraday_forms::Form;
-use faraday_kernel::session::{AddKey, KeyInput};
+use faraday_kernel::session::{AddKey, KeyInput, Release, WaitingItem};
 use faraday_kernel::{Ctx, Effects, KeyId};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_pass_field as pass;
@@ -599,8 +600,7 @@ pub(crate) fn added(
         }
         // Words already loaded are taken as given by a Restore slot, Spend from a backup,
         // Wallets, Check a signer and Make a new wallet's slot, and by Add a key itself: the screen goes on as for a key just loaded. A key of
-        // any other form that is loaded already is refused with its text (`main`'s `form_key`);
-        // a SLIP-39 key made here and released by its shares is not built, so it is refused too.
+        // any other form that is loaded already is refused with its text (`main`'s `form_key`).
         Err(KeysRefusal::Duplicate(fingerprint))
             if as_given
                 && matches!(
@@ -619,9 +619,36 @@ pub(crate) fn added(
                 key: None,
             }))
         }
+        // A SLIP-39 key made here waits for its backup where the quiz was skipped: a quorum of its
+        // shares typed back with the same fingerprint is that copy checked, and it is released.
+        Err(KeysRefusal::Duplicate(fingerprint))
+            if state.form() == Form::Slip39
+                && let Some(held) = waiting(cx, fingerprint) =>
+        {
+            state.reset(begun);
+            Effects::none()
+                .change(Release(held), (), |(), ()| Msg::Released)
+                .note(Said::Added(fingerprint))
+                .out(Out::Added(Added {
+                    fingerprint,
+                    key: None,
+                }))
+        }
         Err(e) => {
             state.problem = Some(Problem::Keys(e));
             Effects::none()
         }
     }
+}
+
+/// The key of `fingerprint`, where the session holds it until its backup is done.
+fn waiting(cx: &Ctx<'_>, fingerprint: Fingerprint) -> Option<KeyId> {
+    let session = cx.view.session;
+    session.waiting().iter().find_map(|item| match item {
+        WaitingItem::Held(id) => session
+            .key(*id)
+            .is_some_and(|k| k.fingerprint == fingerprint)
+            .then_some(*id),
+        _ => None,
+    })
 }

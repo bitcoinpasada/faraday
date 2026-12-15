@@ -27,7 +27,7 @@ pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};
 pub use start::Start;
 pub use state::{KeyGen, State};
-pub use steps::{Answer, MADE, Step};
+pub use steps::{Answer, MADE, SHARES, Step};
 pub use update::Refusal;
 pub use why::Why;
 

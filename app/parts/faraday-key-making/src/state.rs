@@ -11,7 +11,8 @@ use faraday_kernel::{AtLock, Holds, Public};
 use faraday_pass_field::Kind;
 use faraday_text::secret::SecretText;
 
-use crate::quiz::{Quiz, QuizState};
+use crate::quiz::{Quiz, QuizState, WordList};
+use crate::shares::{SHARE_COUNTS, Sharing};
 use crate::way::{MEMBERS, Way};
 
 /// The word counts on offer, in the order the Length card lists them.
@@ -54,6 +55,9 @@ pub enum Finished {
     Next,
     /// The words are made.
     Made,
+    /// The master secret of a key made as shares is in: the owner asks for the split's bytes
+    /// ([`crate::deal`]), and the shares are made when they come.
+    Deal,
     /// A stick is in: nothing was made.
     Stick,
 }
@@ -80,6 +84,9 @@ pub struct State {
     mnemonic: Option<Mnemonic>,
     shown: bool,
     quiz: Option<Quiz>,
+    /// The bytes of a quiz's order were asked for and have not come: one ask is open at a time, so
+    /// a late answer never begins a quiz again.
+    order_asked: bool,
     skip_ask: bool,
     skipped: bool,
     /// The passphrase and its repeat, when the key asks one.
@@ -102,6 +109,9 @@ pub struct State {
     words_page: bool,
     /// How many times Words so far's page was opened: each opening starts at its top.
     page_opened: u32,
+    /// The key is made as SLIP-39 shares rather than words: the shape of the split, the master
+    /// secret and the shares. None for BIP-39 words.
+    sharing: Option<Sharing>,
 }
 
 impl State {
@@ -125,6 +135,7 @@ impl State {
             mnemonic: None,
             shown: false,
             quiz: None,
+            order_asked: false,
             skip_ask: false,
             skipped: false,
             pass: faraday_pass_field::State::pair(Kind::Bip39, at).waiting_for_eye(),
@@ -137,6 +148,7 @@ impl State {
             listed: None,
             words_page: false,
             page_opened: 0,
+            sharing: None,
         }
     }
 
@@ -145,6 +157,129 @@ impl State {
     /// How many words the key will have.
     pub fn words(&self) -> usize {
         self.words
+    }
+
+    /// The key is made as SLIP-39 shares rather than BIP-39 words.
+    pub fn shares(&self) -> bool {
+        self.sharing.is_some()
+    }
+
+    /// Switches between words and SLIP-39 shares, forgetting what was entered. A share's length
+    /// starts at its first count, 20 words, 2 of 3; its words are a fixed scheme, so dice are
+    /// hashed there, and back on words they name the words again.
+    pub fn set_shares(&mut self, on: bool) {
+        if on == self.shares() {
+            return;
+        }
+        self.sharing = on.then(Sharing::new);
+        self.words = usize::from(self.counts()[0]);
+        if on {
+            self.way = Way::DiceHashed;
+        } else if self.way == Way::DiceHashed {
+            self.way = Way::DiceWords;
+        }
+        self.clear_entries();
+    }
+
+    /// The word counts the Length card offers: BIP-39's, or a SLIP-39 share's.
+    pub fn counts(&self) -> &'static [u8] {
+        if self.shares() {
+            &SHARE_COUNTS
+        } else {
+            &COUNTS
+        }
+    }
+
+    /// The shares that restore the key and the shares dealt; none for BIP-39 words.
+    pub fn split(&self) -> Option<(u8, u8)> {
+        self.sharing.as_ref().map(Sharing::shape)
+    }
+
+    /// Steps the shares needed (`dealt` false) or dealt, forgetting what was entered.
+    pub(crate) fn step_split(&mut self, dealt: bool, by: i8) {
+        let moved = self.sharing.as_mut().is_some_and(|s| {
+            if dealt {
+                s.step_dealt(by)
+            } else {
+                s.step_needed(by)
+            }
+        });
+        if moved {
+            self.clear_entries();
+        }
+    }
+
+    /// The share on screen and how many there are, once they are dealt.
+    pub fn share_at(&self) -> Option<(usize, usize)> {
+        let s = self.sharing.as_ref().filter(|s| !s.dealt().is_empty())?;
+        Some((s.at(), s.dealt().len()))
+    }
+
+    /// The share the quiz is on and how many there are, once they are dealt.
+    pub fn share_quizzed(&self) -> Option<(usize, usize)> {
+        let s = self.sharing.as_ref().filter(|s| !s.dealt().is_empty())?;
+        Some((s.quizzed, s.dealt().len()))
+    }
+
+    /// Turns to the share before or after the one on screen, hidden until shown.
+    pub(crate) fn turn_share(&mut self, by: i8) {
+        if self.sharing.as_mut().is_some_and(|s| s.turn(by)) {
+            self.shown = false;
+        }
+    }
+
+    /// The key the shares restore, once they are dealt. Public.
+    pub fn share_fingerprint(&self) -> Option<faraday_bip::keys::Fingerprint> {
+        self.sharing.as_ref().and_then(Sharing::fingerprint)
+    }
+
+    /// The master secret the shares are of, for the session to load: never lent to a screen.
+    pub(crate) fn secret(&self) -> Option<&[u8]> {
+        self.sharing.as_ref().and_then(Sharing::secret)
+    }
+
+    /// The entries are in and the words, or the secret of the shares, made from them: no entry is
+    /// taken until one is taken back.
+    fn entries_taken(&self) -> bool {
+        self.mnemonic.is_some() || self.secret().is_some()
+    }
+
+    /// The bytes the split of the secret takes, when they are to be asked for now: the secret is
+    /// in, no share is dealt and no ask is open.
+    pub(crate) fn asks_split(&mut self) -> Option<usize> {
+        let s = self.sharing.as_mut()?;
+        if s.asked || !s.dealt().is_empty() {
+            return None;
+        }
+        let n = s.random_len()?;
+        s.asked = true;
+        self.note = None;
+        Some(n)
+    }
+
+    /// Costs what `Sharing::deal` costs. The split's bytes are in: the shares are dealt. Not
+    /// taken where none were asked for (the entries changed since).
+    pub(crate) fn split_answered(&mut self, c: &faraday_crypto::work::Compute, random: &[u8]) {
+        let Some(s) = self.sharing.as_mut().filter(|s| s.asked) else {
+            return;
+        };
+        s.asked = false;
+        if !s.deal(c, random) {
+            self.note = Some(Note::NoRandomness);
+        }
+    }
+
+    /// No bytes for the split: nothing is dealt, and the same press asks again.
+    pub(crate) fn split_refused(&mut self) {
+        if let Some(s) = self.sharing.as_mut().filter(|s| s.asked) {
+            s.asked = false;
+            self.note = Some(Note::NoRandomness);
+        }
+    }
+
+    /// The split's bytes are asked for and not in.
+    pub fn split_asked(&self) -> bool {
+        self.sharing.as_ref().is_some_and(|s| s.asked)
     }
 
     /// The option chosen on the Randomness card.
@@ -181,6 +316,34 @@ impl State {
         MEMBERS.iter().copied().zip(self.mix)
     }
 
+    /// The dice rolls in.
+    pub(crate) fn dice(&self) -> &DiceRolls {
+        &self.dice
+    }
+
+    /// The flips in.
+    pub(crate) fn coins(&self) -> &CoinFlips {
+        &self.coins
+    }
+
+    /// The cards in.
+    pub(crate) fn cards(&self) -> &CardDraws {
+        &self.cards
+    }
+
+    /// The sources the mix has taken, each with the first bytes of its SHA-256.
+    pub(crate) fn mix_commitments(&self) -> Vec<(Source, [u8; 8])> {
+        self.mix_list()
+            .into_iter()
+            .zip(self.mixed.commitments())
+            .map(|(source, c)| {
+                let mut start = [0u8; 8];
+                start.iter_mut().zip(c.iter()).for_each(|(to, b)| *to = *b);
+                (source, start)
+            })
+            .collect()
+    }
+
     /// The sources the mix takes, in order.
     fn mix_list(&self) -> Vec<Source> {
         self.members()
@@ -201,7 +364,7 @@ impl State {
     pub fn mix_begun(&self) -> bool {
         self.mix_at > 0
             || !self.mixed.is_empty()
-            || self.mnemonic.is_some()
+            || self.entries_taken()
             || !self.dice.is_empty()
             || !self.coins.is_empty()
             || !self.cards.is_empty()
@@ -253,6 +416,13 @@ impl State {
 
     /// The strength the word count names.
     pub fn strength(&self) -> Strength {
+        if self.shares() {
+            return if self.words == usize::from(SHARE_COUNTS[0]) {
+                Strength::Bits128
+            } else {
+                Strength::Bits256
+            };
+        }
         Strength::for_words(self.words).unwrap_or(Strength::Bits256)
     }
 
@@ -353,6 +523,11 @@ impl State {
     /// words are to show too.
     #[must_use]
     pub fn words_behind_eye(&self) -> bool {
+        // A share's words come from the split's own randomness too, and one share is shown at a
+        // time.
+        if self.shares() {
+            return true;
+        }
         match self.way {
             Way::Device => true,
             Way::Mix => self.members().any(|(s, on)| on && s == Source::Device),
@@ -360,9 +535,9 @@ impl State {
         }
     }
 
-    /// The words are made.
+    /// The words are made, or the shares dealt.
     pub fn made(&self) -> bool {
-        self.mnemonic.is_some()
+        self.mnemonic.is_some() || self.share_at().is_some()
     }
 
     /// The words are on screen.
@@ -419,13 +594,40 @@ impl State {
         self.skipped
     }
 
-    /// The words were checked by the quiz or the person said twice to go without it.
+    /// The words were checked by the quiz (each share's, for a key made as shares) or the person
+    /// said twice to go without it.
     pub fn backed_up(&self) -> bool {
-        self.skipped
-            || self
-                .quiz
-                .as_ref()
-                .is_some_and(|q| q.state() == QuizState::Passed)
+        self.skipped || self.quiz_passed()
+    }
+
+    /// The quiz is passed: for a key made as shares, the last share's too.
+    pub fn quiz_passed(&self) -> bool {
+        let last = self.share_quizzed().is_none_or(|(at, of)| at + 1 >= of);
+        last && self
+            .quiz
+            .as_ref()
+            .is_some_and(|q| q.state() == QuizState::Passed)
+    }
+
+    /// A share's quiz is passed and the next one's has not begun: its order's bytes are awaited,
+    /// or are to be asked for again where the last ask gave none.
+    pub fn next_share_waits(&self) -> bool {
+        self.sharing.as_ref().is_some_and(|s| s.next_waits)
+    }
+
+    /// The bytes of a quiz's order are asked for and not in.
+    pub fn order_asked(&self) -> bool {
+        self.order_asked
+    }
+
+    /// Marks the order's bytes asked for: false where an ask is open already.
+    pub(crate) fn asks_order(&mut self) -> bool {
+        !core::mem::replace(&mut self.order_asked, true)
+    }
+
+    /// The order's answer is in: false where none was asked for, and it is not taken.
+    pub(crate) fn order_answered(&mut self) -> bool {
+        core::mem::replace(&mut self.order_asked, false)
     }
 
     /// This device's generator was asked for bytes and has not answered.
@@ -434,7 +636,12 @@ impl State {
     }
 
     /// The word the words made name at `place`, for the Words card and the quiz.
+    /// For a key made as shares, the word of the share on screen.
     pub fn word(&self, place: usize, _: faraday_kernel::NoStick<'_>) -> Option<&'static str> {
+        if let Some(s) = self.sharing.as_ref() {
+            let i = s.dealt().get(s.at())?.indices().get(place)?;
+            return Some(faraday_bip::slip39::word(*i));
+        }
         let m = self.mnemonic.as_ref()?;
         m.indices().get(place).map(|&i| m.language().word(i))
     }
@@ -464,6 +671,9 @@ impl State {
     /// where the person can work each out by hand as it comes in (Coins, Dice read as flips, Dice
     /// that name words); a hashed source names none.
     pub fn words_so_far(&self) -> Vec<&'static str> {
+        if self.shares() {
+            return Vec::new();
+        }
         let flips = matches!(self.way, Way::Coins | Way::DiceFlips);
         if !flips && self.way != Way::DiceWords {
             return Vec::new();
@@ -502,7 +712,7 @@ impl State {
             || !self.hex.is_empty()
             || !self.mixed.is_empty()
             || self.device.is_enough(self.strength())
-            || self.mnemonic.is_some()
+            || self.entries_taken()
             || self.pass.holds_any()
     }
 
@@ -573,13 +783,16 @@ impl State {
 
     /// Chooses an option, forgetting what was entered.
     pub fn choose(&mut self, way: Way) {
+        if !way.offered(self.shares()) {
+            return;
+        }
         self.way = way;
         self.clear_entries();
     }
 
     /// Chooses the word count, forgetting what was entered. A count not on offer is left out.
     pub fn set_words(&mut self, words: usize) {
-        if !COUNTS.iter().any(|&c| usize::from(c) == words) || words == self.words {
+        if !self.counts().iter().any(|&c| usize::from(c) == words) || words == self.words {
             return;
         }
         self.words = words;
@@ -597,11 +810,7 @@ impl State {
         self.mixed.clear();
         self.mix_at = 0;
         self.rank = None;
-        self.mnemonic = None;
-        self.shown = false;
-        self.quiz = None;
-        self.skip_ask = false;
-        self.skipped = false;
+        self.forget_made();
         self.note = None;
         self.entered.clear();
         self.rerolled = None;
@@ -612,8 +821,12 @@ impl State {
     /// Drops the words made and what stands on them: the entries they came from changed.
     fn forget_made(&mut self) {
         self.mnemonic = None;
+        if let Some(s) = self.sharing.as_mut() {
+            s.forget();
+        }
         self.shown = false;
         self.quiz = None;
+        self.order_asked = false;
         self.skip_ask = false;
         self.skipped = false;
     }
@@ -687,7 +900,7 @@ impl State {
 
     /// A roll of 1 to 6. In Dice's Flip mode this is read as a flip, as Coins reads a die.
     pub fn roll(&mut self, face: u8) {
-        if self.source() != Source::Dice || self.mnemonic.is_some() {
+        if self.source() != Source::Dice || self.entries_taken() {
             return;
         }
         if self.by_die() {
@@ -711,7 +924,7 @@ impl State {
 
     /// A flip: heads or tails.
     pub fn flip(&mut self, heads: bool) {
-        if !self.flip_active() || self.mnemonic.is_some() {
+        if !self.flip_active() || self.entries_taken() {
             return;
         }
         self.note = None;
@@ -723,7 +936,7 @@ impl State {
 
     /// A die's face read as a flip: 1, 2 or 3 is tails (0), 4, 5 or 6 heads (1).
     pub fn die_flip(&mut self, face: u8) {
-        if !self.flip_active() || self.mnemonic.is_some() {
+        if !self.flip_active() || self.entries_taken() {
             return;
         }
         if !(1..=6).contains(&face) {
@@ -776,7 +989,7 @@ impl State {
 
     /// A card's rank, then its suit, makes a draw.
     pub fn card(&mut self, rank: Option<u8>, suit: Option<u8>) {
-        if self.source() != Source::Cards || self.mnemonic.is_some() {
+        if self.source() != Source::Cards || self.entries_taken() {
             return;
         }
         if let Some(r) = rank {
@@ -804,7 +1017,7 @@ impl State {
     /// A hex digit.
     pub fn hex_digit(&mut self, c: char) {
         let (have, need) = self.progress();
-        if self.source() == Source::Hex && have < need && self.mnemonic.is_none() {
+        if self.source() == Source::Hex && have < need && !self.entries_taken() {
             self.hex.push(c.to_ascii_lowercase());
         }
     }
@@ -812,7 +1025,7 @@ impl State {
     /// A press asks the generator for its bytes: true when the ask is to be made (the source is
     /// the generator, the words are not made and no ask is open). The answer is awaited.
     pub(crate) fn asks_device(&mut self) -> bool {
-        if self.source() != Source::Device || self.mnemonic.is_some() || self.device_asked {
+        if self.source() != Source::Device || self.entries_taken() || self.device_asked {
             return false;
         }
         self.device_asked = true;
@@ -853,8 +1066,12 @@ impl State {
     /// Done with the source entered: the words, or for a mix its commitment is taken and the next
     /// source is entered. Entries still to come make nothing and say how many are in.
     pub(crate) fn finish_now(&mut self) -> Finished {
-        if self.mnemonic.is_some() {
+        if self.made() {
             return Finished::Made;
+        }
+        // The secret is in and its shares are not: the split's bytes are asked for again.
+        if self.secret().is_some() {
+            return Finished::Deal;
         }
         if !self.ready() {
             let (have, need) = self.progress();
@@ -898,6 +1115,11 @@ impl State {
 
     /// The words the entropy names.
     fn words_from(&mut self, entropy: &[u8]) -> Finished {
+        // The entropy of a key made as shares is its master secret.
+        if let Some(s) = self.sharing.as_mut() {
+            s.set_secret(entropy);
+            return Finished::Deal;
+        }
         match faraday_keys::words::from_entropy(Language::English, entropy) {
             Ok(m) => {
                 self.mnemonic = Some(m);
@@ -943,7 +1165,7 @@ impl State {
 
     /// Shows or hides the words made.
     pub fn show(&mut self, on: bool) {
-        self.shown = on && self.mnemonic.is_some();
+        self.shown = on && self.made();
     }
 
     /// The key was added to the session: nothing about it changes after this, and the passphrase
@@ -957,11 +1179,25 @@ impl State {
     // ----- the quiz -----
 
     /// Begins the quiz over the words made, in an order `fresh` (session randomness) shuffles.
+    /// For a key made as shares, over the first share, or over the next one when the one before it
+    /// is passed.
     pub fn begin_quiz(&mut self, fresh: &[u8]) {
-        let Some(m) = self.mnemonic.as_ref() else {
+        let seed = Quiz::seed(fresh);
+        let quiz = if let Some(s) = self.sharing.as_mut() {
+            let at = if s.next_waits { s.quizzed + 1 } else { 0 };
+            let Some(share) = s.dealt().get(at) else {
+                return;
+            };
+            let quiz = Quiz::new(share.indices(), WordList::Slip39, seed);
+            s.quizzed = at;
+            s.next_waits = false;
+            quiz
+        } else if let Some(m) = self.mnemonic.as_ref() {
+            Quiz::new(m.indices(), WordList::Bip39(m.language()), seed)
+        } else {
             return;
         };
-        self.quiz = Some(Quiz::new(m.indices(), m.language(), Quiz::seed(fresh)));
+        self.quiz = Some(quiz);
         self.skip_ask = false;
         self.note = None;
     }
@@ -980,16 +1216,30 @@ impl State {
 
     /// Answers the quiz with the choice checked.
     pub fn quiz_confirm(&mut self) -> bool {
-        let (Some(q), Some(m)) = (self.quiz.as_mut(), self.mnemonic.as_ref()) else {
+        let Some(asked) = quizzed(self.sharing.as_ref(), self.mnemonic.as_ref()) else {
             return false;
         };
-        q.confirm(m.indices(), m.language())
+        let Some(q) = self.quiz.as_mut() else {
+            return false;
+        };
+        let right = q.confirm(asked);
+        // A share's quiz passed: the next share's begins once its bytes are in.
+        if right
+            && q.state() == QuizState::Passed
+            && let Some(s) = self.sharing.as_mut()
+            && s.quizzed + 1 < s.dealt().len()
+        {
+            s.next_waits = true;
+        }
+        right
     }
 
     /// Asks the word again after a wrong answer.
     pub fn quiz_retry(&mut self) {
-        if let (Some(q), Some(m)) = (self.quiz.as_mut(), self.mnemonic.as_ref()) {
-            q.retry(m.indices(), m.language());
+        if let Some(asked) = quizzed(self.sharing.as_ref(), self.mnemonic.as_ref())
+            && let Some(q) = self.quiz.as_mut()
+        {
+            q.retry(asked);
         }
     }
 
@@ -1005,9 +1255,25 @@ impl State {
         }
     }
 
+    /// Turns the share on screen to the one the quiz asks, hidden until shown.
+    pub fn turn_to_quizzed(&mut self) {
+        if let Some(s) = self.sharing.as_mut() {
+            s.turn_to_quizzed();
+        }
+        self.shown = false;
+    }
+
     /// Takes back a Skip asked.
     pub fn skip_not(&mut self) {
         self.skip_ask = false;
+    }
+}
+
+/// The words the quiz asks: the share's it is on, or the key's.
+fn quizzed<'a>(sharing: Option<&'a Sharing>, words: Option<&'a Mnemonic>) -> Option<&'a [u16]> {
+    match sharing {
+        Some(s) => s.dealt().get(s.quizzed).map(|share| share.indices()),
+        None => words.map(Mnemonic::indices),
     }
 }
 

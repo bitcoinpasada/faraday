@@ -524,7 +524,7 @@ Built from the code at fa72a199: every caller of `Faraday::fresh`,
 | # | Screen and press | What it draws | What it makes | Code |
 |---|---|---|---|---|
 | 1 | New key, This device (alone or in a mix): **Make the words** | a pooled answer as it is, `device_own` with `acc` | the key's entropy | `faraday-key-making` `update.rs` (`Press::Draw`, `DrawDevice`); `faraday-session` `random.rs` (`Mix::Device`) |
-| 2 | New key, SLIP-39 shares: **Next** on the Enter step, which deals the shares | `fresh_bytes("slip39 split")` | the split's random shares | `keygen/mod.rs` (`keygen_act`) |
+| 2 | New key, SLIP-39 shares: **Next** on the Enter step, which deals the shares | `fresh_bytes("slip39 split")` | the set's identifier and the split's random shares | `faraday-key-making` `update.rs` (`deal`) |
 | 3 | New key, codex32: **Suggest** beside the identifier | `fresh("codex32 identifier")` | the set's identifier | `keygen/mod.rs` (`keygen_codex32`) |
 | 4 | Faraday Demo in Practice only: the dice roller on New key's dice pad, on Create a vault's Generate with dice, and on the Krux code form's Generate with dice | `fresh("faraday dice roller")` | simulated dice values, marked as this computer's | `keygen/mod.rs` (`keygen_roller_tick`, `keygen_tick`), `vault/dice.rs` (`tick`), `dice_entry/mod.rs` (`DiceEntry::tick`), `kef_form/mod.rs` (`with_dice`) |
 | 5 | Vaults, Create a vault: **Create** | `fresh("vault create")` | the vault's keys | `vault/mod.rs` (`vault_create`) |

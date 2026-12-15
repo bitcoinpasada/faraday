@@ -200,6 +200,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             away.out(Out::Pulled(unlock))
         }
         Msg::NewKey => crate::after_pull::new_key(state, cx),
+        Msg::NewShares => crate::after_pull::new_shares(state, cx),
         Msg::Resume => crate::after_pull::resume(state),
         // The Pull sheet's Cancel: the press it held is dropped, so no later Pull sheet resumes it.
         Msg::PullGivenUp => {
@@ -1105,6 +1106,7 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
         T::Check => Page::Checks(faraday_checks_area::Page::Check),
         // New key opens through the one place that holds it under the Pull sheet with a stick in.
         T::NewKey => return Route::To(Msg::NewKey),
+        T::NewShares => return Route::To(Msg::NewShares),
         T::AddKey => Page::Keys(faraday_keys_area::Page::Entry),
         T::KruxCode => Page::Keys(faraday_keys_area::Page::KefTool),
         T::Bip85 => Page::Keys(faraday_keys_area::Page::Bip85),
@@ -1135,7 +1137,6 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
         // for each, so the guard above has dropped them; these arms only keep the match complete
         // (a test holds that every wired tool has an arm above).
         T::SeedQr
-        | T::NewShares
         | T::RestoreSlip39
         | T::Sweep
         | T::Codex32
