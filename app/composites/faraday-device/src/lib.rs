@@ -15,6 +15,7 @@ mod home_scan;
 mod landed;
 mod model;
 mod msg;
+pub mod nav;
 mod page;
 mod present;
 mod published;

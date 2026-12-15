@@ -34,6 +34,7 @@ mod backup_list_beside;
 mod backup_lock_write;
 mod backup_vault_save;
 mod backups_pair;
+mod bar_menus;
 mod boot_landing;
 mod codes;
 mod coins_moved;
@@ -288,7 +289,12 @@ impl Run {
             return;
         }
         for part in faraday_settings::CARDS {
-            let opens = |p: &Press| *p == open(part);
+            // The list's Mode row opens the mode sheet, whose rows are the Mode card's controls.
+            let opens = |p: &Press| {
+                *p == open(part)
+                    || (part == faraday_settings::Part::Mode
+                        && *p == Press::Settings(faraday_settings::Press::ModeSheet))
+            };
             self.wheel_until(&opens, -40);
             self.wheel_until(&opens, 40);
             if !drawn(self, &opens) {
@@ -461,7 +467,7 @@ fn the_vaults_place_draws_the_vault_list() {
     assert_eq!(run.page(), (home.scope, home.n));
 }
 
-/// Invariant: On the small panel Settings is a list of its cards: a card opens alone, Back closes it to the list, and the next Back leaves Settings.
+/// Invariant: On the small panel Settings is a list of its cards: a card opens alone, Back closes it to the list, and the next Back leaves Settings; the list's Mode row opens the mode sheet instead of a card.
 /// Regression: Every card stacked one under another on the panel, or Back leaving Settings with a card open so the list is never seen again.
 /// Owner: app
 #[test]
@@ -469,19 +475,31 @@ fn the_small_panels_settings_lists_its_cards_and_back_closes_the_open_one() {
     use faraday_settings::Part;
     let mut run = at_settings();
     let open = |part| Press::Settings(faraday_settings::Press::OpenCard(part));
+    let sheet = Press::Settings(faraday_settings::Press::ModeSheet);
     let ask = Press::Settings(faraday_settings::Press::ModeAsk(
         faraday_settings::ModeAsked::Testnet,
     ));
-    assert!(has(&run, &open(Part::Mode)), "the list names the Mode card");
+    assert!(
+        has(&run, &sheet),
+        "the list's Mode row opens the mode sheet"
+    );
+    assert!(
+        has(&run, &open(Part::Appearance)),
+        "the list names the cards"
+    );
     assert!(!has(&run, &ask), "no card's controls stand on the list");
-    run.touch(&open(Part::Mode));
-    run.wheel_until(&|p| *p == ask, 40);
-    assert!(has(&run, &ask), "the Mode card is open");
-    assert!(!has(&run, &open(Part::Appearance)), "the card stands alone");
+    // The Mode row opens the frame's mode sheet, and Back puts it away.
+    run.touch(&sheet);
+    assert_eq!(run.sheets(), 1, "the mode sheet stands");
+    assert!(has(&run, &ask), "the sheet's rows are the modes");
+    run.input(Input::Back);
+    assert_eq!(run.sheets(), 0);
+    run.touch(&open(Part::Appearance));
+    assert!(!has(&run, &open(Part::Display)), "the card stands alone");
     run.input(Input::Back);
     assert_eq!(run.page(), settings_page());
     assert!(
-        has(&run, &open(Part::Mode)),
+        has(&run, &open(Part::Appearance)),
         "Back closes the card to the list"
     );
     run.input(Input::Back);
@@ -777,6 +795,20 @@ fn an_idle_empty_device_powers_off() {
 
 fn has(run: &Run, press: &Press) -> bool {
     run.runtime.hits().iter().any(|h| h.press == *press)
+}
+
+/// Power off, reached as a person reaches it: through the power button's menu where the bar has
+/// the button, else through the ⋮ menu (the small panel's last row).
+fn press_power_off(run: &mut Run) {
+    let (button, power) = (Press::App(AppPress::PowerMenu), Press::App(AppPress::Power));
+    if has(run, &button) {
+        run.touch(&button);
+    } else if !has(run, &power) {
+        run.touch(&Press::App(AppPress::More));
+    }
+    run.rest();
+    run.touch(&power);
+    run.rest();
 }
 
 /// Presses a step flow's Cancel where it stands: on the bar, or on the compact layouts the ⋮'s
@@ -6295,13 +6327,8 @@ fn larger_screen_faults(size: (u16, u16, u16)) -> Vec<String> {
     // Off Home the small panel's bar has the ⋮ menu, whose last row is Power; the wide bar has
     // Power itself.
     let under = |run: &Run| run.runtime.seen().ink.cloned();
-    let power = Press::App(AppPress::Power);
     let before = under(&run);
-    if !has(&run, &power) {
-        run.touch(&Press::App(AppPress::More));
-    }
-    run.touch(&power);
-    run.rest();
+    press_power_off(&mut run);
     assert_eq!(run.sheets(), 1, "the Power sheet is up");
     note_larger_faults(&run, "Power sheet", before.as_ref(), &mut faults);
     run.input(Input::Back);
@@ -7125,9 +7152,7 @@ fn the_pis_vaults_tile_counts_a_locked_vault_file() {
 /// Owner: app
 #[test]
 fn the_pis_head_has_no_mode_pill_on_mainnet() {
-    let pill = Press::App(AppPress::Device(faraday_device::Press::Find(
-        faraday_present::SearchPress::Setting(faraday_present::help::MODE_CARD),
-    )));
+    let pill = Press::App(AppPress::ModeMenu);
     assert!(!has(&Run::start(), &pill));
 }
 

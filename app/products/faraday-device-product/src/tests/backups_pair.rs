@@ -169,3 +169,34 @@ fn on_one_column_backups_shows_the_detail_alone() {
     );
     assert!(!run.draws_where(|p| *p == backups(B::Close)));
 }
+
+/// Invariant: Beside the session pane the bar's Back chevron over a wallet's detail is the detail's own Back, named after the list ("Back to Backups"): it returns the list and the page stays; with the list standing it goes where it did, to Wallets.
+/// Regression: The chevron was the app's Back and left the page with the detail open, while the detail's own Back button, Escape and the Back gesture returned the list.
+/// Owner: app
+#[test]
+fn the_bars_back_chevron_returns_a_wallets_detail_to_the_list() {
+    let mut run = at_the_backups_page(WIDE);
+    let in_bar = |run: &Run| {
+        run.runtime
+            .hits()
+            .iter()
+            .find(|h| h.press == backups(B::Close) && h.rect.y < 64)
+            .map(|h| faraday_port::values::Point {
+                x: h.rect.x + h.rect.w / 2,
+                y: h.rect.y + h.rect.h / 2,
+            })
+    };
+    assert!(in_bar(&run).is_none(), "the list has no detail to close");
+    run.touch_where(is_choose);
+    run.rest();
+    let at = in_bar(&run).expect("the chevron closes the detail");
+    run.fixtures
+        .input(&[faraday_fixture_adapters::Scripted::Touch(at)]);
+    run.settle();
+    assert!(on_the_backups_page(&run), "the page stays");
+    assert!(run.draws_where(is_choose), "the list is back");
+    assert!(
+        in_bar(&run).is_none(),
+        "and the chevron goes to Wallets again"
+    );
+}

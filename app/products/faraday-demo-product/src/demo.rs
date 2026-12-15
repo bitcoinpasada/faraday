@@ -109,6 +109,10 @@ impl Root for Demo {
             Press::Settings(faraday_settings::Press::RemoveEvery) => Addr::App(Msg::Device(
                 faraday_device::Msg::Power(faraday_power::Msg::RemoveKeys),
             )),
+            // The compact list's Mode row opens the frame's mode sheet.
+            Press::Settings(faraday_settings::Press::ModeSheet) => {
+                Addr::App(Msg::Press(faraday_online::Press::ModeMenu))
+            }
             Press::Settings(faraday_settings::Press::PowerAsk) => Addr::App(Msg::Device(
                 faraday_device::Msg::Power(faraday_power::Msg::Show(faraday_power::Which::Power)),
             )),

@@ -1120,13 +1120,14 @@ K8_RULES = {
     "d": "a flow's `present` iterates the session's keys, wallets or held files (`keys()`, `key_ids()`, `wallets()`, `inbox()`): the session pane draws what the session holds, and the fill lists a step's pick",
     "e": "a `FlowPress::Forward` button built outside the flow container",
     "f": "a page calls a `ui` drawing method itself (only `ui.within`): it draws something itself instead of with a component",
-    "g": "a destination badge or the navigation's model built outside the product frame (`Badge::Count`, `Badge::Dot`, a `NavModel {` or `Dest {` literal): the frame fills what waits from the session and the flows' `begun()`",
+    "g": "a destination badge or the navigation's model built outside the device composite's one fill (`Badge::Count`, `Badge::Dot`, a `NavModel {` or `Dest {` literal): its `nav` module fills the destinations, what waits on them from the session and the flows' `begun()`, the rail, the sidebar and the bar, and the products declare",
 }  # fmt: skip
 # The two kinds the owner counts apart (2026-12-02), each its own ratchet to zero: "missing component"
 # (a screen draws something itself) and "not template-owned" (a screen places or fills a shared part).
 K8_KIND = {k: "not template-owned" for k in "abcdeg"} | {"f": "missing component"}
-# The product frames: the two products' own frames and the device composite's badges, which both call.
-K8_FRAME = {"faraday-device-product", "faraday-demo-product", "faraday-online"}
+# The one owner of the navigation's fill (04 §12.6): the device composite's badges and nav modules,
+# which both products call and declare for; no product frame builds a badge, a `NavModel` or a `Dest`.
+K8_FRAME_MODULES = ("badges", "nav")
 
 
 def _seq(toks, i, texts):
@@ -1139,7 +1140,7 @@ def _k8_hits(c, sfs, flow_crate):
     owner = c.name == "faraday-session"
     for sf in sfs:
         toks = sf.rest
-        frame = c.name in K8_FRAME or (c.name == "faraday-device" and module_of(c, sf.f) == "badges")
+        frame = c.name == "faraday-device" and module_of(c, sf.f) in K8_FRAME_MODULES
         for p, line in sf.named:
             if any(lex.has_seq(p, ("panes", n)) and p[-1] == n for n in K8_PANES):
                 out.append(("a", f"{sf.where}:{line}"))
