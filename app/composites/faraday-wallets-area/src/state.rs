@@ -136,6 +136,13 @@ impl State {
     /// Whether the Sweep sheet is up, over whatever page is shown.
     #[must_use]
     pub fn sweep_open(&self) -> bool {
-        self.seeds.sweep().sheet().is_some()
+        self.seeds.sweep().up().is_some()
+    }
+
+    /// Whether the Sweep sheet is kept off the screen: the page it was up over was left, and
+    /// what it holds waits for that page or a lock (03 A13).
+    #[must_use]
+    pub fn sweep_away(&self) -> bool {
+        self.seeds.sweep().away()
     }
 }

@@ -750,6 +750,49 @@ class Wipe(Base):
         self.assertEqual(self.wipe(src, {"faraday-x": 0}), ([], []))
 
 
+class Intake(Base):
+    def found(self, files, ceiling=None, layer="app"):
+        crate = app("f", "feature", files=files) if layer == "app" else dom("f", files=files)
+        ws = Workspace([crate])
+        self.addCleanup(ws.close)
+        if ceiling is not None:
+            (Path(ws.root) / "tools").mkdir()
+            (Path(ws.root) / ll.INTAKE_FILE).write_text(json.dumps(ceiling))
+        _, items = ll.run(ws.meta, ws.root)
+        return [i for i in items if i[0] == "INTAKE"], ll.run.notes
+
+    def test_a_reader_named_in_an_app_crate_counts_against_its_ceiling(self):
+        """Invariant: A codec or bip reader named in an app crate, by its whole path, through an imported type or module, or imported itself, counts against the crate's ceiling: above it fails, at it passes, below it passes and says to lower it.
+        Regression: A feature read a codex32 header, a CompactSeedQR or a link itself, beside the intake's reading, and nothing counted it.
+        Owner: tool"""
+        src = {"src/lib.rs": (
+            "use faraday_bip::codex32::Codex32;\nuse faraday_codec::classify::is_compact_seedqr;\nuse faraday_codec::bip21;\n"
+            "fn a(t: &str) -> bool { Codex32::parse(t).is_ok() }\n"
+            "fn b(t: &str) -> bool { bip21::parse(t).is_ok() }\n"
+            "fn c(t: &[u8]) -> bool { faraday_codec::kef::recognize(t).is_some() }\n"
+        )}
+        items, _ = self.found(src, {"crates": {"f": 3}})
+        self.assertEqual(len(items), 4)
+        self.assertTrue(self.found(src)[0])
+        self.assertEqual(self.found(src, {"crates": {"f": 4}})[0], [])
+        items, notes = self.found(src, {"crates": {"f": 5}})
+        self.assertEqual(items, [])
+        self.assertTrue(any("lower it" in n for n in notes))
+
+    def test_the_intake_a_writer_and_test_code_do_not_count(self):
+        """Invariant: A call to faraday-intake, a codec writer (an encode), a domain crate's own reading and a test module's reading are not counted.
+        Regression: The count took the intake's own callers or encoders, so it could not fall to what is left to move.
+        Owner: tool"""
+        src = {"src/lib.rs": (
+            "fn a(t: &[u8]) -> bool { faraday_intake::compact_seedqr(t).is_some() }\n"
+            "fn b(t: &[u8]) -> Vec<u8> { faraday_codec::qr::encode(t) }\n"
+            "#[cfg(test)]\nmod tests {\n    fn c(t: &str) -> bool { faraday_bip::codex32::Codex32::parse(t).is_ok() }\n}\n"
+        )}
+        self.assertEqual(self.found(src, {"crates": {}}), ([], []))
+        reader = {"src/lib.rs": "fn a(t: &str) -> bool { faraday_bip::codex32::Codex32::parse(t).is_ok() }\n"}
+        self.assertEqual(self.found(reader, {"crates": {}}, layer="domain")[0], [])
+
+
 class Gate(Base):
     KERNEL = app("faraday-kernel", "kernel")
 

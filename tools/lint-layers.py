@@ -2413,6 +2413,67 @@ def check_wipe(crates, root, r):
             r.notes.append(f"WIPE {name}: {len(got)} hits, below the ceiling {cap}: lower it in {WIPE_FILE}")
 
 
+# INTAKE (docs/AUDIT.md, faraday-intake: "Reads every scan, paste and file first"): what a scan, a
+# paste or a file is, is decided once, in faraday-intake, so two features cannot read the same bytes
+# two ways and an audit reads one crate. A crate under `app/` that names a reader of faraday-codec or
+# faraday-bip itself (a classifier, a parser of what arrives: the paths in INTAKE_READERS, called or
+# imported, outside test code; a wallet policy built from a description the app made is no reading
+# of what arrived) is counted against its ceiling in `tools/lint-layers-intake.json`, and
+# counts only fall as the readings move into the intake. Not caught: a reader reached through
+# another crate's re-export or wrapper, and `str::parse` into a type of `bitcoin`.
+INTAKE_FILE = "tools/lint-layers-intake.json"
+INTAKE_READERS = {
+    "faraday_codec": [
+        ("classify", "classify"), ("classify", "is_compact_seedqr"), ("classify", "looks_like_entries"),
+        ("seedqr", "from_digits"), ("seedqr", "from_entropy"),
+        ("kef", "recognize"), ("kef", "base43_decode"), ("kef", "base32_decode"), ("kef", "base64_decode"),
+        ("vault_file", "is_vault_file"), ("vault_file", "is_older_kdbx"), ("vault_file", "kdbx_major"),
+        ("otpauth", "is_otpauth"), ("ur", "is_ur"), ("ur", "decode_single"),
+        ("bip21", "parse"), ("bolt11", "decode"), ("bolt12", "decode"), ("pieces", "read"),
+        ("address_text", "find"),
+    ],
+    "faraday_bip": [
+        ("codex32", "Codex32", "parse"), ("bip39", "Mnemonic", "parse"), ("slip39", "Share", "parse"),
+        ("base64", "decode"), ("base64", "starts_like_psbt"), ("base58", "decode"), ("base58", "decode_check"),
+        ("slip132", "key_facts"), ("slip132", "network_kind"),
+        ("policy", "PolicyKey", "parse"), ("address", "is_address_prefix"),
+    ],
+}
+
+
+def _intake_reader(p):
+    """Whether a resolved path names a reader of `INTAKE_READERS`: its crate, and its last segments."""
+    if not p or p[0] not in INTAKE_READERS:
+        return False
+    return any(len(p) > len(tail) and tuple(p[-len(tail):]) == tail for tail in INTAKE_READERS[p[0]])
+
+
+def check_intake(crates, root, r):
+    hits = {}
+    for c in sorted(crates.values(), key=lambda x: x.name):
+        if not c.rel.startswith("app/"):
+            continue
+        skip = test_only_files(c)
+        # A test module's own children (`src/tests/*.rs` under `#[cfg(test)] mod tests;`) are test code too.
+        under = [s.parent / s.stem for s in skip]
+        for f in source_files(c):
+            if f in skip or any(d in f.parents for d in under):
+                continue
+            sf = SourceFile(c, f)
+            hits.setdefault(c.name, []).extend(f"{sf.where}:{line}" for _, line in sf.hits_pred(_intake_reader))
+    try:
+        caps = json.loads((Path(root) / INTAKE_FILE).read_text()).get("crates", {})
+    except (OSError, ValueError):
+        caps = {}
+    for name in sorted(set(hits) | set(caps)):
+        got, cap = hits.get(name, []), caps.get(name, 0)
+        if len(got) > cap:
+            for where in got:
+                r.add("INTAKE", where, f"a scan, paste or file read by a feature: ask faraday-intake, the one classifier ({name}: {len(got)} hits, the ceiling in {INTAKE_FILE} is {cap}; counts only fall)")
+        elif len(got) < cap:
+            r.notes.append(f"INTAKE {name}: {len(got)} hits, below the ceiling {cap}: lower it in {INTAKE_FILE}")
+
+
 # ANCH (04 §2, V17, V19; 09 §4.2): every anchor a screen draws is declared once, and no two crates
 # share one. An `Anchor` is a scope and a number; a kept scroll, a fade and a laid fact key on it, so two
 # crates that draw the same anchor share one's kept state, and an anchor the crate's `ANCHORS` does not
@@ -2935,6 +2996,7 @@ def run(meta, root):
     check_waits(crates, root, r)
     check_wipe(crates, root, r)
     check_domain(crates, root, r)
+    check_intake(crates, root, r)
     run.notes = r.notes
     return crates, r.items
 

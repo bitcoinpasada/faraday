@@ -560,6 +560,7 @@ pub(crate) fn answered(
             if *left {
                 // The records of the original moved up: nothing that named one by its place stays.
                 state.loads.drop_vault(id);
+                state.export.drop_vault(id);
                 state.hide_secrets();
                 if state.current() == Some(id) {
                     state.place.item = None;

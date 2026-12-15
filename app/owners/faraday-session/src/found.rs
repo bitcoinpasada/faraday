@@ -109,7 +109,8 @@ fn shape(policy: &WalletPolicy) -> Text {
 /// (`fingerprint_of_words`), and base58 decodes for a key file. What the file gives, read once.
 pub(crate) fn read(c: &Compute, name: &str, bytes: &[u8], kind: FileKind) -> Gives {
     if kind == FileKind::Psbt {
-        let signed = faraday_psbt::Psbt::parse_bytes(c, bytes).ok().map(|psbt| {
+        // The one reading of a PSBT that came in: binary or base64, version 0 or 2.
+        let signed = faraday_psbt::Psbt::read(c, bytes).map(|psbt| {
             psbt.inner()
                 .inputs
                 .iter()

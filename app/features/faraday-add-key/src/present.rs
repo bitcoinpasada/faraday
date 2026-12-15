@@ -200,6 +200,28 @@ fn button<'s>(
     }
 }
 
+/// The line of a form typed as text, drawn from the ways-in part's text field: private, with the
+/// field's own caret, selection and keys. Tab is the line's own where the word typed can become
+/// one word only.
+fn line_field<'s>(state: &'s State, view: &View<'s>) -> faraday_organisms::FieldModel<'s, Press> {
+    let read = faraday_ways_in::Read::of(&state.ways);
+    faraday_present::text_field_model(
+        &read.field(),
+        Some(Shown::plain(state.form().name())),
+        !state.on_passphrase,
+        gate(
+            state,
+            view,
+            Press::Ways(faraday_ways_in::Press::Field(
+                faraday_text_field::Press::Field,
+            )),
+        ),
+        |p| Press::Ways(faraday_ways_in::Press::Field(p)),
+        faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::Line)
+            .tab(crate::add::tab_ready(state)),
+    )
+}
+
 impl Present for AddKey {
     type Model<'s> = Model<'s>;
 
@@ -244,7 +266,7 @@ impl Present for AddKey {
             let words = if matches!(form, Form::Words | Form::Electrum) {
                 state.ways.grid().filled()
             } else {
-                state.line.split_whitespace().count()
+                state.line().split_whitespace().count()
             };
             blocks.push(Block::Heading(Shown::made(Text::fill(
                 s.entry_status_words,
@@ -286,6 +308,9 @@ impl Present for AddKey {
         if let Some(p) = &state.problem {
             blocks.push(Block::Refused(Shown::made(problem_text(p, s))));
         }
+        if state.ways.types_in_field() {
+            blocks.push(Block::Field(line_field(state, view)));
+        }
         if matches!(form, Form::Words | Form::Electrum) {
             let count = |n: u8| {
                 gate(
@@ -315,10 +340,10 @@ impl Present for AddKey {
             Form::Words | Form::Slip39 | Form::Xor | Form::Electrum
         ) {
             let which = faraday_pass_field::Which::First;
-            // The words form's grid has the keys until the passphrase is pressed: the
-            // passphrase is pressable all the while but drawn focused only where it has them.
-            let grid_has_keys =
-                matches!(form, Form::Words | Form::Electrum) && !state.on_passphrase;
+            // The words form's grid and a form's line have the keys until the passphrase is
+            // pressed: the passphrase is pressable all the while but drawn focused only where it
+            // has them.
+            let grid_has_keys = !state.on_passphrase;
             pass = Some(state.pass.read(which, true, view));
             let mut first = pass_model(state.pass.read(which, true, view), Press::Pass);
             first.focused &= !grid_has_keys;

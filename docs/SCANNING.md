@@ -97,7 +97,7 @@ of key forms (`docs/KEY-FORMS.md` §3.3), not listed by each scanner.
 |---|---|---|
 | A seed's words | 12 to 24 English BIP-39 words, checksum holding (`faraday_intake::seed_in_code`) | yes |
 | SeedQR | 48 or 96 digits | yes |
-| CompactSeedQR | 16 or 32 bytes that no text kind takes, valid UTF-8 or not, as SeedSigner and Krux read them (`faraday_codec::classify::is_compact_seedqr`, the one rule the classifier and the seed readers share); 16 or 32 bytes of text that is an address, a descriptor, another kind above or an `otpauth://` or `title:` entry stay text | yes |
+| CompactSeedQR | 16 or 32 bytes that no text kind takes, valid UTF-8 or not, as SeedSigner and Krux read them (`faraday_codec::classify::is_compact_seedqr`, the one rule the classifier and the seed readers share, asked through `faraday_intake::compact_seedqr`, which also says whether the bytes are text); 16 or 32 bytes of text that is an address, a descriptor, another kind above or an `otpauth://` or `title:` entry stay text | yes |
 | Words that fail their checksum | 12 to 24 words of a BIP-39 list, checksum failing, that are no kind below: a mistyped seed | yes |
 | Electrum seed words | 12 words of the English list whose BIP-39 checksum fails and that are a standard or segwit Electrum seed by its seed version (`faraday_bip::electrum::seed_type`) | yes |
 | LND aezeed | 24 words of the English list whose BIP-39 checksum fails and whose own version byte and CRC-32C hold | yes |

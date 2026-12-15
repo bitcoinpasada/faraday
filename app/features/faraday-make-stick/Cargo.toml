@@ -18,6 +18,8 @@ faraday-fat = { path = "../../../core/faraday-fat" }
 faraday-files = { path = "../../../core/faraday-files" }
 faraday-payload = { path = "../../../core/faraday-payload" }
 faraday-sb = { path = "../../../core/faraday-sb" }
+faraday-paper = { path = "../../../core/faraday-paper" }
+faraday-text-field = { path = "../../parts/faraday-text-field" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }

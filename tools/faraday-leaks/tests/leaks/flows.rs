@@ -734,6 +734,34 @@ fn vault_entry_totp_eye() {
     harness::nothing_live("the entry's one-time code secret after a lock");
 }
 
+/// Invariant: The passphrase typed in an entry's Export for KeePass, kept while the person leaves the vault pages for Home, is not live in any block after a lock.
+/// Regression: The passphrase kept off its entry's page (A13) outlived the lock in the export's prompt.
+/// Owner: app
+#[test]
+fn vault_export_passphrase_kept() {
+    let mut run = Run::tall_with_vault();
+    unlocked(&mut run);
+    run.touch_where(contents(|c| matches!(c, Contents::Kind(2))));
+    run.touch_where(contents(|c| matches!(c, Contents::Item(_))));
+    run.rest();
+    run.bring_where(contents(|c| matches!(c, Contents::ExportKdbx)));
+    run.rest();
+    assert!(
+        run.draws_where(contents(|c| matches!(c, Contents::ExportCancel))),
+        "the export's prompt is not up: the flow does not reach it"
+    );
+    const PASS: &str = "Quixotic-Export-Phrase";
+    run.typed(PASS);
+    harness::watch(&[PASS.as_bytes()]);
+    harness::home(&mut run);
+    assert!(
+        !run.draws_where(contents(|c| matches!(c, Contents::ExportCancel))),
+        "Home draws none of the prompt"
+    );
+    harness::lock(&mut run);
+    harness::nothing_live("the export's passphrase after a lock");
+}
+
 /// A press of the GPG key page a vault opens.
 fn gpg(
     is: impl Fn(&faraday_gpg::Press) -> bool,

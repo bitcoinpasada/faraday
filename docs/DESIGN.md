@@ -399,6 +399,8 @@ floating action button under the pointer and a dragged chip
 | Navigation bar (Starter, compact) | 80 units across the window's foot: the same four destinations, evenly spaced, drawn as the rail draws them. Not drawn on a page inside a task. | As the rail. |
 | Top app bar (Starter) | 64 units across the page: the wordmark on Home, a destination's name on the others, a back arrow and the page's name on a page inside a task; at the right end Install or Update while it applies (secondary) and the ⋮ menu (Uninstall while installed, Remove the boot entry while offered; not drawn when it holds nothing); on Linux, last, the window's close button (not built; `docs/STARTER.md` §3.1d). It stays while the page scrolls under it. | The back arrow lands on the destination it was opened from, as it was seen (F77). The close button does what the window's own close does. |
 
+A flow keeps the tab it was opened from lit (a tool opened from Tools or Check lights that tab, whichever area holds it). A press on a tab goes to the flow in progress under it; pressed on that flow it opens the tab's menu, and pressed once more it returns (WORKSPACE §16). While a step must not be left (a key being made) the top app bar has no ⋮ and nothing on the navigation leads away: each press says why at the foot.
+
 ### 4.2 Choice
 
 | Kind | Rendering | Behaviour |

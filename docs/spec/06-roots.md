@@ -1,7 +1,7 @@
 # The composition roots: the device app, Faraday Demo and the Starter
 
 **Kind:** Spec
-**Open:** the Starter's root and product, and what this section's own **Open:** lines name. The device's and Faraday Demo's roots are built.
+**Open:** the Starter's root (its shell); in its product, the navigation rail and bar, the ⋮ menu and the close button of its top app bar, its Demo held under its bar, and its own sheets (Restart, Uninstall, Let through, How); and what this section's own **Open:** lines name. The device's and Faraday Demo's roots are built; the Starter's product is built for its state, its frame's keys, facts and close, its mode and its Demo opened and closed as its lock scope.
 
 This section fixes the three products and the tour root: for each, the root binary, the product
 crate that holds its model, the features and composites it holds (every inventory feature is
@@ -363,7 +363,7 @@ writing its own, three copies of the same rules.
   a lock.
 - **Reaching another feature.** A feature never opens another's page: it sends what it wants
   (`home::Out::CreateWallet`, a variant without fields; `Out::Go(Tool)`) and the composite that holds both routes it (A6).
-- Built: Home's lead (the first job whose flow is not shown above it; Make a new wallet last on the small panel), the small panel's places (the Pi's Home, chosen by the physical size of `view.facts.display`, with no bottom bar) and the wide Home's first actions beside the search, which are the top bar's alone (`app/features/faraday-home`; the wide Home's page pane is blank: its jobs and wallets are the session pane's); its presses reach Wallets, Check, Files, Tools, the Guide, Vaults and Settings through `Out::Place` and `Out::Guide`. The search is one for the five menu pages (Home, Tools, Check, Wallets start and Settings): its words are held by the device composite (`faraday-device`, `find.rs`), typed in the bar's field by the key route (and by the root's fallback before the field is pressed) and shown in the page's row on the small panel; its results (the tools whose names match, Settings' cards, the glossary words) are the menu page template's `Results`, and a press on one opens it (the tool's page, Settings, the guide at the word). Built: the Pi's head (the mark, the name with its word and, off mainnet, the mode pill, which opens Settings at its Mode card), Lock and Power off at its foot, the places two to a line, the phone's stacked first actions and the lead as one row. Not built: the head with the mode pill's own sheet, the Scan button of the Pi's Home (it has no press in the device app), and the jobs of a spend under way, an import put off, a stick's receipt, a locked vault file and a stick waiting.
+- Built: Home's lead (the first job whose flow is not shown above it; Make a new wallet last on the small panel), the small panel's places (the Pi's Home, chosen by the physical size of `view.facts.display`, with no bottom bar) and the wide Home's first actions beside the search, which are the top bar's alone (`app/features/faraday-home`; the wide Home's page pane is blank: its jobs and wallets are the session pane's); its presses reach Wallets, Check, Files, Tools, the Guide, Vaults and Settings through `Out::Place` and `Out::Guide`. The search is one for the five menu pages (Home, Tools, Check, Wallets start and Settings): its words are held by the device composite (`faraday-device`, `find.rs`), typed in the bar's field by the key route (and by the root's fallback before the field is pressed) and shown in the page's row on the small panel; its results (the tools whose names match, Settings' cards, the glossary words) are the menu page template's `Results`, and a press on one opens it (the tool's page, Settings, the guide at the word). Built: the Pi's head (the mark, the name with its word and, off mainnet, the mode pill, which opens Settings at its Mode card), Lock and Power off at its foot, the places one full-width row each, the floating Scan (a press of Home, `Out::Scan`, which asks the camera as the navigation's Scan does, drawn while the adapter lists a camera; the phone-size window's Home has it too), the phone's stacked first actions and the lead as one row. Not built: the head with the mode pill's own sheet, and the jobs of a spend under way, an import put off, a stick's receipt, a locked vault file and a stick waiting.
 - **An owner's page.** A press that begins an owner's page (Unlock this file, a Settings section)
   is the app's: its `Nav` shows the owner's page and, where the page begins with something given
   (the file to unlock), the app sends the owner a change (03 §7.3). Presses on an owner's page are
@@ -373,6 +373,17 @@ writing its own, three copies of the same rules.
   Demo and the Starter's Demo: the same and Transfer (shown when `mode.online`, which is always).
   The Starter: Home, Make, Tools, Guide. A destination pressed while a flow of it is begun resumes
   the flow (inventory `features/screen-frame.md`).
+  Built (the device product and Faraday Demo's frame): a press on Wallets goes to the flow in progress
+  under it, the one last left (`faraday_device::State::flow_of`, Make a new wallet, Restore, a
+  wallet's Back up, Spend from a backup, Spend and Sign a message); pressed while that flow is on
+  screen it opens the tab's menu, the flow kept, and pressed once more returns to the flow
+  (WORKSPACE §16). A flow ended by its own Back or Cancel is no longer returned to. The tab lit is
+  the page's own destination; a tool opened from Tools or Check lights that tab whichever area
+  holds the tool (`lit`, over `Nav::begun_of`), and a flow with no destination of its own (New key,
+  Add a key, Spend, Sign a message) lights the one of the page it was begun from. Not built: the
+  Tools tab's flows (the GPG and Secure Boot backup flows stand on the wallets area's Back up page,
+  so their press goes to the Wallets tab's), and a tool or check left before its end kept as a flow
+  in progress.
 - **Back.** Back goes first to the top layer's close, whatever sheet, dialog, menu or view it is
   (a frame sheet, a feature's sheet, a flow's Cancel dialog: section 04 §12.6.5, V29), then to the
   shown page's feature (a step flow's `FlowMsg::Back`); a flow that ends (its first step's Back,
@@ -468,7 +479,7 @@ comes up by itself while it is open (the Lock sheet, IdleWarn, NewInput, Devices
 - The Settings row's press is the destination's own, `AppPress::Open`: the tour root and a person
   meet it alone, since only the menu's layer takes presses while it is open (04 §7.1).
 
-Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::Menu` lowest in the stack, a press putting the menu away first, Back only putting it away, a page change putting it away and a menu hidden under another sheet not coming back; the ⋮ with Settings on the navigation bar's windows (`screen::bar_window`: compact and not short) and Lock (while something is held) and Power off on the small panel off Home; no power button on the small panel's bar.
+Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::Menu` lowest in the stack, a press putting the menu away first, Back only putting it away, a page change putting it away and a menu hidden under another sheet not coming back; the ⋮ with Settings on the navigation bar's windows (`screen::bar_window`: compact and not short) and Lock (while something is held) and Power off on the small panel off Home; no power button on the small panel's bar. A step that must not be left is the flow's own running step (`StepFlow::running`, which the runner already refuses Back, Open and Cancel on): `faraday_device::State::must_stay` answers for the page shown, New key's while its generator is asked or its key is being added; the frame then draws no ⋮ (`TopBarModel::more` is `None`) and refuses every press that opens another page, Back with no sheet to put away, Forward and the ⋮ (`faraday_device::Refusal::Stays`, "Wait until this step is done" at the foot), in the device product and Faraday Demo alike. Not built: the other flows' steps declare nothing yet (a stick being written is the backup flow's Write step, in the wallets area).
 
 **Open:** the ⋮'s Cancel, Add randomness and the bar's tools that did not fit, whose features are not built.
 

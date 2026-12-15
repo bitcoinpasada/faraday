@@ -72,11 +72,29 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
             view,
             show,
         )),
-        Page::Tools => Body::Tools(tools(state, view)),
+        Page::Tools => Body::Tools(Box::new(tools(state, view))),
         // The Demo is its own lock scope, drawn by its own `Nav`; the unbuilt children show Home.
         Page::Home | Page::Make(_) | Page::Transfer | Page::Demo => Body::Home(
             <faraday_starter_home::StarterHome as Present>::present(&state.home, view, show),
         ),
+    }
+}
+
+/// The anchor of the page the frame's navigation shows: the child's own, as [`body`] presents
+/// it, so a page whose child is not built is Home's.
+#[must_use]
+pub fn anchor(page: Page) -> Anchor {
+    match page {
+        Page::Install(_) => faraday_install::ANCHORS[0],
+        Page::Appearance => faraday_starter_appearance::ANCHORS[0],
+        Page::About => faraday_starter_appearance::ANCHORS[1],
+        Page::Templates(_) => faraday_print_templates::ANCHORS[0],
+        Page::Guide => faraday_starter_guide::ANCHORS[0],
+        Page::Start => faraday_starter_start::ANCHORS[0],
+        Page::Tools => TOOLS,
+        Page::Home | Page::Make(_) | Page::Transfer | Page::Demo => {
+            faraday_starter_home::ANCHORS[0]
+        }
     }
 }
 

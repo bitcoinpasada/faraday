@@ -28,7 +28,7 @@ pub(super) fn at_the_address() -> Run {
 }
 
 /// The same on `run`, which has the key.
-fn at_the_address_in(mut run: Run) -> Run {
+pub(super) fn at_the_address_in(mut run: Run) -> Run {
     run.watch_text();
     open_keys_page(&mut run, faraday_kernel::Tool::Silent);
     run.touch_where(|p| {

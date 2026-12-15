@@ -763,6 +763,7 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-text-field",
  "faraday-vault",
  "faraday-ways-in",
  "faraday-word-grid",
@@ -774,8 +775,8 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
- "faraday-codec",
  "faraday-crypto",
+ "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
@@ -1282,6 +1283,7 @@ dependencies = [
  "faraday-templates",
  "faraday-testkit",
  "faraday-text",
+ "faraday-text-field",
  "faraday-tools-area",
  "faraday-totp",
  "faraday-vault-contents",
@@ -1528,7 +1530,6 @@ dependencies = [
  "faraday-present",
  "faraday-public-files",
  "faraday-qr",
- "faraday-silent",
  "faraday-stick-visit",
  "faraday-strings",
  "faraday-templates",
@@ -1917,18 +1918,21 @@ dependencies = [
  "faraday-files",
  "faraday-kernel",
  "faraday-organisms",
+ "faraday-paper",
  "faraday-payload",
  "faraday-port",
  "faraday-present",
  "faraday-sb",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text-field",
 ]
 
 [[package]]
 name = "faraday-mediafoundation"
 version = "0.0.0"
 dependencies = [
+ "cc",
  "faraday-camera",
 ]
 
@@ -2042,6 +2046,7 @@ dependencies = [
  "faraday-port",
  "faraday-sb",
  "faraday-text",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2170,6 +2175,7 @@ dependencies = [
  "faraday-codec",
  "faraday-crypto",
  "faraday-forms",
+ "faraday-intake",
  "faraday-kernel",
  "faraday-key-making",
  "faraday-keys",
@@ -2574,7 +2580,6 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-crypto",
- "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
@@ -2727,17 +2732,22 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-device",
+ "faraday-devices",
  "faraday-fixture-adapters",
+ "faraday-guide-sheet",
  "faraday-kernel",
+ "faraday-keys-area",
  "faraday-online",
  "faraday-organisms",
  "faraday-port",
  "faraday-power",
  "faraday-present",
  "faraday-runtime",
+ "faraday-samples",
  "faraday-session",
  "faraday-settings",
  "faraday-starter",
+ "faraday-starter-home",
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
@@ -3236,8 +3246,10 @@ version = "0.0.0"
 dependencies = [
  "faraday-camera",
  "faraday-mediafoundation",
+ "faraday-paper",
  "faraday-port",
  "faraday-scanner",
+ "faraday-storage",
  "faraday-text",
  "faraday-tokens",
  "faraday-v4l2",
