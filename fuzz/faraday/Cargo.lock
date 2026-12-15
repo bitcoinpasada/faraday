@@ -652,6 +652,7 @@ dependencies = [
 name = "faraday-gpg"
 version = "0.0.0"
 dependencies = [
+ "faraday-codec",
  "faraday-crypto",
  "faraday-kernel",
  "faraday-keys",

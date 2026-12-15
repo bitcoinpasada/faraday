@@ -402,3 +402,8 @@ held = "gone: F347: a screen left keeps what was typed there until the lock, whi
 [[fix]]
 commit = "4c460e32b"
 held = "gone: the boot import reads its pictures through its own asks of its own stick, answered by its round (faraday-boot-import update.rs waiting), and a stick visit's picture reads are the visit's own, so no shared scan carries another stick's same-named picture to it"
+
+# Inbox Load loaded wallets the person had unticked; a passphrase whose key was already loaded made the wrong potential wallet.
+[[fix]]
+commit = "c01bac0e2"
+held = "gone: neither shape exists on next: the Inbox has no Load over a set of ticked wallets (the Found panel's row loads its own file, and Import and load loads only the Inbox files the visit brought from the files the person ticked on the stick, `faraday-files-area`'s `inbox_load.rs` planning from those ids alone, so no skip set is read), and a seed row's Make a wallet is not routed (`Offer::routed`), so no potential-wallet sheet takes a passphrase to pause on"

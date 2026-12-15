@@ -16,7 +16,7 @@ use faraday_port as port;
 use crate::facts::{Lent, as_was, build_view};
 use crate::pool::{Answered, JobId, Lane, Queued};
 use crate::queue::{Item, Part, Pending};
-use crate::root::{Addr, Root, has_outside};
+use crate::root::{Addr, Root, Tops, has_outside};
 use crate::runtime::{Phase, Runtime};
 
 /// A kept reply, turned into the message of the top state that asked.
@@ -498,6 +498,12 @@ impl<R: Root> Runtime<R> {
             }
             Top::UnlockAnswered(ticket, answer) => {
                 if let Some(addr) = self.root.unlock_answered(ticket, answer) {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
+            Top::SettingsText => {
+                let addr = Tops::lend(&self.tops).and_then(|tops| self.root.settings_text(&tops));
+                if let Some(addr) = addr {
                     self.queue.push(Item::Msg(addr));
                 }
             }

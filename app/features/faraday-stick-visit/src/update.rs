@@ -4,7 +4,7 @@ use faraday_port::storage::StickId;
 use faraday_text::Text;
 
 use crate::arrive::{self, Fx};
-use crate::state::{Origin, Sheet, Unprotected};
+use crate::state::{Origin, Sheet};
 use crate::wait::{WRITE_WAITING, WriteWait};
 use crate::{
     Msg, Out, Press, State, StickVisit, copy, file_menu, pills, same_ask, stick_name, ticks, write,
@@ -98,19 +98,12 @@ impl Feature for StickVisit {
                 label,
                 names,
             } => {
-                match state.unprotected.iter_mut().find(|u| u.stick == stick) {
-                    Some(u) => u.add(label, names),
-                    None => {
-                        let mut u = Unprotected {
-                            stick,
-                            label: Text::of(""),
-                            names: Vec::new(),
-                        };
-                        u.add(label, names);
-                        state.unprotected.push(u);
-                    }
-                }
+                crate::left::note(state, &stick, label, names);
                 Effects::none()
+            }
+            Msg::Settings(text) => write::settings_text(state, &text, cx),
+            Msg::SettingsWritten { ask, sha, how } => {
+                write::settings_written(state, &ask, &sha, how, cx)
             }
             Msg::Said(line) => {
                 state.log.push(line);
@@ -148,13 +141,17 @@ impl Feature for StickVisit {
                     .retain(|n| outbox.iter().any(|f| faraday_fat::same_name(&f.name, n)));
                 Effects::none()
             }
+            // Every fact (the clock's tick once a second among them) is a moment the loads kept
+            // for the self-test may go on.
             Notice::Facts(changed) => match changed {
-                FactsChanged::Sticks => arrive::sticks_changed(state, cx),
+                FactsChanged::Sticks => {
+                    arrive::sticks_changed(state, cx).and(arrive::load_waiting(state, cx))
+                }
                 FactsChanged::Display
                 | FactsChanged::Cameras
                 | FactsChanged::Time
                 | FactsChanged::Downloads
-                | FactsChanged::System => Effects::none(),
+                | FactsChanged::System => arrive::load_waiting(state, cx),
             },
             // A lock that stopped at the seal: the write kept for it is undone.
             Notice::LockStopped => {
@@ -202,6 +199,8 @@ impl Feature for StickVisit {
             | Msg::Deleted { .. }
             | Msg::Unprotected { .. }
             | Msg::Said(..)
+            | Msg::Settings(_)
+            | Msg::SettingsWritten { .. }
             | Msg::Removed { .. } => None,
         }
     }
@@ -221,10 +220,7 @@ impl Feature for StickVisit {
 /// when that is the stick shown, it is no longer chosen to copy or ticked by the person (`main`
 /// kept a tick of the same name on another stick).
 fn deleted(state: &mut State, stick: &StickId, name: &Text, cx: &Ctx<'_>) -> Fx {
-    for u in state.unprotected.iter_mut().filter(|u| u.stick == *stick) {
-        u.names.retain(|n| n != name);
-    }
-    state.unprotected.retain(|u| !u.names.is_empty());
+    crate::left::gone(state, stick, name);
     let shown = cx.view.facts.sticks.listed.get(state.shown);
     if shown.is_none_or(|s| s.id == *stick) {
         state.inn.retain(|n| n != name);
@@ -288,6 +284,11 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         }
         Press::OutAll => {
             out_all(state, cx);
+            Effects::none()
+        }
+        Press::Settings => {
+            // The row stands only while a choice differs from the boot stick's file.
+            state.settings = !state.settings && cx.view.settings.differs_from_stick;
             Effects::none()
         }
         Press::InAll => {
@@ -362,14 +363,10 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         Press::Details => file_menu::open_details(state, cx),
         Press::Copy => {
             state.load_names.clear();
+            state.sign = None;
             copy::copy(state, cx)
         }
-        Press::CopyLoad => {
-            let names = state.inn.clone();
-            let fx = copy::copy(state, cx);
-            state.load_names = names;
-            fx
-        }
+        Press::CopyLoad => copy::copy_load(state, cx),
         Press::Write => write::ask(state, cx, None),
         Press::Replace => write::answer_taken(state, cx, true),
         Press::KeepBoth => write::answer_taken(state, cx, false),
@@ -426,8 +423,9 @@ fn toggle(list: &mut Vec<faraday_text::Text>, name: &faraday_text::Text) {
     }
 }
 
-/// Select all of In Faraday: every Outbox file but an unprotected secret, and every Inbox file
-/// that is no secret and not on the stick already; or none, where all of those are chosen.
+/// Select all of In Faraday: the settings file where its row stands, every Outbox file but an
+/// unprotected secret, and every Inbox file that is no secret and not on the stick already; or
+/// none, where all of those are chosen.
 fn out_all(state: &mut State, cx: &faraday_kernel::Ctx<'_>) {
     let held = ticks::held_on_stick(state, &cx.view);
     let out: Vec<faraday_text::Text> = cx
@@ -447,12 +445,16 @@ fn out_all(state: &mut State, cx: &faraday_kernel::Ctx<'_>) {
         .filter(|f| !f.secret && !held.contains(&f.name))
         .map(|f| f.name.clone())
         .collect();
+    let settings = cx.view.settings.differs_from_stick;
     let every = out.iter().all(|n| state.out.contains(n))
-        && inbox.iter().all(|n| state.from_inbox.contains(n));
+        && inbox.iter().all(|n| state.from_inbox.contains(n))
+        && (!settings || state.settings);
     if every {
         state.out.clear();
         state.from_inbox.retain(|n| !inbox.contains(n));
+        state.settings = false;
     } else {
+        state.settings = settings;
         for n in out {
             if !state.out.contains(&n) {
                 state.out.push(n);

@@ -1,4 +1,6 @@
-use faraday_kernel::session::{Admit, PublicFile, PutOutbox};
+use faraday_codec::qr::{Ecc, Payload, encode};
+use faraday_crypto::Zeroizing;
+use faraday_kernel::session::{Admit, Draw, NoRandomness, PublicFile, PutOutbox};
 use faraday_kernel::shared::session::ReadFile;
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::vaults::{GpgChange, GpgEdit, GpgRefusal, Put, PutRefusal};
@@ -14,11 +16,12 @@ use faraday_port::event::Key;
 use faraday_vault::records::kind;
 
 use crate::fault::Fault;
+use crate::make::{self, DRAW_LEN, Making, On};
 use crate::msg::Which;
 use crate::restore::Live;
 use crate::rules::{self, Unusable};
 use crate::sheet::Sheet;
-use crate::sign::{self, Page, Run};
+use crate::sign::{self, Page, Run, Written};
 use crate::state::{Paperkey, Revoking};
 use crate::told::Told;
 use crate::{Gpg, Msg, Out, Press, State};
@@ -42,6 +45,13 @@ pub enum Refusal {
     TimeConflict,
     /// The key was revoked at this time: it renews nothing.
     Revoked(u32),
+    /// Practice and the Demo make no key: they keep no real secret.
+    MakesNoKey,
+    /// Make the key with neither a name nor an email: GnuPG refuses an empty user ID (F32).
+    NoName,
+    /// The key shown was made here and waits for its backup: it neither signs, renews nor shows
+    /// its paperkey until the backup flow has written it (F32).
+    WaitsForBackup,
 }
 
 impl Feature for Gpg {
@@ -112,8 +122,14 @@ impl Feature for Gpg {
             Msg::Placed(_) => Effects::none(),
             Msg::Listed(ticket, id, read) => listed(state, ticket, id, read, cx),
             Msg::Read(ticket, name, hash, read) => signed_read(state, ticket, name, hash, read, cx),
-            Msg::Put(ticket, went) => put(state, ticket, went, cx),
+            Msg::Put(ticket, at, went) => put(state, ticket, at, went, cx),
             Msg::TimeBack => time_back(state),
+            Msg::Make(names) => {
+                open_make(state, names);
+                Effects::none()
+            }
+            Msg::Drew(ticket, drew) => drew_for_key(state, ticket, drew, cx),
+            Msg::Stored(ticket, done) => stored(state, ticket, done, cx),
         }
     }
 
@@ -136,6 +152,10 @@ impl Feature for Gpg {
                 // its answer is dropped, and the lines stay for the next press.
                 state.keeps.forget();
                 state.keeping = None;
+                // Make a key's form stays, as a restore's lines do; the randomness asked for it
+                // is given up, so no key is made while the page is not shown. A save asked goes
+                // on: its answer tells the key made apart.
+                state.draws.forget();
                 if !(away && set_aside(state)) {
                     end_sign(state);
                     state.shown = None;
@@ -188,10 +208,20 @@ impl Feature for Gpg {
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         match msg {
-            Msg::Press(Press::Eye) => state.shown.is_none().then_some(Refusal::NoKey),
+            Msg::Press(Press::Eye) => {
+                if state.shown.is_none() {
+                    Some(Refusal::NoKey)
+                } else if waits_for_backup(state, view) {
+                    Some(Refusal::WaitsForBackup)
+                } else {
+                    None
+                }
+            }
             Msg::Press(Press::Sign) => {
                 if state.shown.is_none() {
                     Some(Refusal::NoKey)
+                } else if waits_for_backup(state, view) {
+                    Some(Refusal::WaitsForBackup)
                 } else if view.clock.known().is_none() {
                     Some(Refusal::NoClock)
                 } else {
@@ -253,7 +283,7 @@ impl Feature for Gpg {
             Msg::Press(Press::Next | Press::Again(_) | Press::Restore) => {
                 if state.restore.is_none() {
                     Some(Refusal::NoRestore)
-                } else if matches!(msg, Msg::Press(Press::Restore)) && !view.facts.may_load_keys() {
+                } else if matches!(msg, Msg::Press(Press::Restore)) && !keys_may_load(view) {
                     Some(Refusal::RemoveFirst)
                 } else {
                     None
@@ -261,6 +291,14 @@ impl Feature for Gpg {
             }
             Msg::Begin(..) | Msg::Choose(..) | Msg::Press(Press::Pick(_)) => {
                 view.mode.practice.then_some(Refusal::Practice)
+            }
+            Msg::Make(_) => make_refusal(None, view),
+            Msg::Press(Press::MakeKey) => make_refusal(state.making.as_ref(), view),
+            // Enter in the name or the email makes the key as the button does.
+            Msg::Press(Press::NameKey(t) | Press::EmailKey(t))
+                if matches!(t.key, Key::Enter) && state.making.is_some() =>
+            {
+                make_refusal(state.making.as_ref(), view)
             }
             Msg::Press(
                 Press::Back
@@ -277,7 +315,16 @@ impl Feature for Gpg {
                 | Press::Key(_)
                 | Press::Line
                 | Press::LineKey(_)
-                | Press::LineAt(_),
+                | Press::LineAt(_)
+                | Press::Name
+                | Press::NameKey(_)
+                | Press::NameAt(_)
+                | Press::Email
+                | Press::EmailKey(_)
+                | Press::EmailAt(_)
+                | Press::MakeTerm(_)
+                | Press::MakeCancel
+                | Press::SignatureCode(_),
             ) => None,
             Msg::Show(..)
             | Msg::Revealed(_)
@@ -292,7 +339,9 @@ impl Feature for Gpg {
             | Msg::Sheet(_)
             | Msg::Peeked(..)
             | Msg::Kept(..)
-            | Msg::TimeBack => None,
+            | Msg::TimeBack
+            | Msg::Drew(..)
+            | Msg::Stored(..) => None,
         }
     }
 }
@@ -337,6 +386,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             end_restore(state);
             close_sheet(state);
             state.kept = None;
+            end_make(state);
             if was_key {
                 Effects::none().out(Out::Back)
             } else {
@@ -463,7 +513,299 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
             Effects::none()
         }
+        Press::Name => focus(state, On::Name),
+        Press::Email => focus(state, On::Email),
+        Press::NameKey(t) => typed_making(state, On::Name, t.key, cx),
+        Press::EmailKey(t) => typed_making(state, On::Email, t.key, cx),
+        Press::NameAt(p) => placed(state, On::Name, p, cx),
+        Press::EmailAt(p) => placed(state, On::Email, p, cx),
+        Press::MakeTerm(years) => {
+            if let Some(form) = state.making.as_mut() {
+                form.years = years;
+            }
+            Effects::none()
+        }
+        Press::MakeKey => make_key(state, cx),
+        Press::MakeCancel => {
+            end_make(state);
+            Effects::none()
+        }
+        Press::SignatureCode(k) => {
+            signature_code(state, k as usize, cx);
+            Effects::none()
+        }
     }
+}
+
+/// The stick gate (`docs/KEYS.md`, SECURITY-MODEL): a key is restored or made only where the
+/// self-test passed and no stick is in the way. The one place this feature asks it.
+fn keys_may_load(view: &View<'_>) -> bool {
+    view.facts.may_load_keys()
+}
+
+/// Why **Make a key** or **Make the key** is refused: in Practice and the Demo, which make no
+/// key; with a stick in the way; and, for the form `form`, with neither a name nor an email.
+fn make_refusal(form: Option<&Making>, view: &View<'_>) -> Option<Refusal> {
+    if view.mode.practice {
+        Some(Refusal::MakesNoKey)
+    } else if !keys_may_load(view) {
+        Some(Refusal::RemoveFirst)
+    } else if form.is_some_and(|f| f.user_id().is_empty()) {
+        Some(Refusal::NoName)
+    } else {
+        None
+    }
+}
+
+/// Costs two Ed25519 public keys, and only while a key made here waits. The key shown was made
+/// here since the last lock and waits for its backup (F32).
+fn waits_for_backup(state: &State, view: &View<'_>) -> bool {
+    if state.unbacked.is_empty() {
+        return false;
+    }
+    shown_key(state, view)
+        .and_then(|(_, _, r)| gpg_facts(r))
+        .is_some_and(|f| state.unbacked.contains(&f.fingerprint))
+}
+
+/// **Make a key** opens its form, empty, with GnuPG's term: the key shown, its signing page and a
+/// restore are put away, as the page shows one of them at a time.
+fn open_make(state: &mut State, names: Vec<(VaultId, faraday_port::Text)>) {
+    *state.paperkey = None;
+    state.reveal.forget();
+    end_sign(state);
+    state.shown = None;
+    state.term = None;
+    state.revoking = None;
+    end_restore(state);
+    close_sheet(state);
+    state.kept = None;
+    end_make(state);
+    state.making = Some(Making::new(names));
+}
+
+/// The form goes, its fields wiped as they drop, and the randomness asked for it is given up: an
+/// answer to it makes nothing.
+fn end_make(state: &mut State) {
+    state.making = None;
+    state.draws.forget();
+}
+
+fn focus(state: &mut State, on: On) -> Effects<Msg, Out> {
+    if let Some(form) = state.making.as_mut() {
+        form.on = on;
+    }
+    Effects::none()
+}
+
+/// A key typed in the form's field `on`; Enter makes the key as the button does.
+fn typed_making(state: &mut State, on: On, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let enter = state
+        .making
+        .as_mut()
+        .is_some_and(|form| form.key(on, key, cx));
+    if enter {
+        make_key(state, cx)
+    } else {
+        Effects::none()
+    }
+}
+
+/// A press on the words of the form's field `on`: typing goes to it, the caret where it landed.
+fn placed(
+    state: &mut State,
+    on: On,
+    press: faraday_text_field::Press,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    if let Some(form) = state.making.as_mut() {
+        form.on = on;
+        let _ =
+            faraday_text_field::update(form.field(on), faraday_text_field::Msg::Press(press), cx);
+    }
+    Effects::none()
+}
+
+/// **Make the key**: with the clock checked this power-on, the session is asked for the two
+/// seeds' randomness, and the key is made when it answers (`drew_for_key`). With the clock not
+/// checked, Set the time opens instead and the form stays: the key's dates are the clock's.
+/// Nothing while a draw or a save is out, in Practice, with a stick in the way, or with an empty
+/// user ID, which is said under the button.
+fn make_key(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if state.draws.live() || state.makes.live() {
+        return Effects::none();
+    }
+    let Some(form) = state.making.as_mut() else {
+        return Effects::none();
+    };
+    if cx.view.mode.practice || !keys_may_load(&cx.view) {
+        return Effects::none();
+    }
+    if form.user_id().is_empty() {
+        form.fault = Some(Fault::NoName);
+        return Effects::none();
+    }
+    if cx.view.clock.checked().is_none() {
+        return Effects::none().out(Out::SetTime);
+    }
+    form.fault = None;
+    let ticket = state.draws.begin();
+    Effects::none().change(
+        Draw {
+            what: "gpg key",
+            n: DRAW_LEN,
+        },
+        ticket,
+        Msg::Drew,
+    )
+}
+
+/// Costs what `gpg::create` costs: two Ed25519 public keys and the self-signatures, the subkey's
+/// binding and back signature and the kept revocation, each an Ed25519 signature. The session's
+/// randomness came for the key being made: the key is made of it at the checked clock's time,
+/// with the form's user ID and term, and asked of the vault owner to be kept in the vault shown,
+/// else the first open one. The seeds live only in this call: they go into the key made and the
+/// key goes to the vault owner. An answer of an ask given up (Cancel, the page left, a lock) makes
+/// nothing, and so does one that comes with a stick in the way or in Practice.
+fn drew_for_key(
+    state: &mut State,
+    ticket: faraday_kernel::Ticket,
+    drew: Result<Bytes, NoRandomness>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    if !state.draws.take(ticket) {
+        return Effects::none();
+    }
+    let Some(form) = state.making.as_mut() else {
+        return Effects::none();
+    };
+    if cx.view.mode.practice {
+        return Effects::none();
+    }
+    if !keys_may_load(&cx.view) {
+        form.fault = Some(Fault::RemoveFirst);
+        return Effects::none();
+    }
+    let bytes = match drew {
+        Ok(bytes) if bytes.expose().len() >= DRAW_LEN => bytes,
+        _ => {
+            form.fault = Some(Fault::NoRandomness);
+            return Effects::none();
+        }
+    };
+    let Some(now) = cx.view.clock.checked().and_then(|t| rules::clock(Some(t))) else {
+        return Effects::none().out(Out::SetTime);
+    };
+    let user_id = form.user_id();
+    if user_id.is_empty() {
+        form.fault = Some(Fault::NoName);
+        return Effects::none();
+    }
+    let store = cx.view.vaults.open();
+    let Some(vault) = cx
+        .view
+        .vaults
+        .current()
+        .filter(|v| store.ids().any(|id| id == *v))
+        .or_else(|| store.ids().next())
+    else {
+        form.fault = Some(Fault::NoVault);
+        return Effects::none();
+    };
+    let seeds = bytes.expose();
+    let mut primary = Zeroizing::new([0u8; 32]);
+    primary.copy_from_slice(&seeds[..32]);
+    let mut subkey = Zeroizing::new([0u8; 32]);
+    subkey.copy_from_slice(&seeds[32..DRAW_LEN]);
+    let made = faraday_keys::gpg::create(&primary, &subkey, now, user_id, make::expiry(form.years));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the key made leaves its guard here, once, for the vault owner's Put into the vault it is made in: the copy each vault takes of a key made (docs/GPG-PAPERKEY.md §6)"
+    )]
+    let record = (&made.key).into_record();
+    let ticket = state.makes.begin();
+    state.storing = Some((vault, made.facts.fingerprint));
+    Effects::none().change(
+        Put {
+            vault: Some(vault),
+            record,
+            also: false,
+        },
+        ticket,
+        Msg::Stored,
+    )
+}
+
+/// The vault owner answered the save of the key made. Kept: the form goes, the key's page shows
+/// the key, the person is told where it is kept, and the key waits for its backup (F32). Not
+/// kept: the form stays with why under its button; nothing of the key is held, and the next
+/// press makes another. An answer of another ticket is dropped.
+fn stored(
+    state: &mut State,
+    ticket: faraday_kernel::Ticket,
+    done: Result<(), PutRefusal>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    if !state.makes.take(ticket) {
+        return Effects::none();
+    }
+    let Some((vault, fingerprint)) = state.storing.take() else {
+        return Effects::none();
+    };
+    match done {
+        Ok(()) => {
+            if !state.unbacked.contains(&fingerprint) {
+                state.unbacked.push(fingerprint);
+            }
+            let name = state
+                .making
+                .as_ref()
+                .and_then(|m| m.names.iter().find(|(v, _)| *v == vault))
+                .map(|(_, n)| n.clone())
+                .unwrap_or_default();
+            end_make(state);
+            let store = cx.view.vaults.open();
+            let at = store.records(vault).of(kind::GPG).find_map(|(at, r)| {
+                gpg_facts(r)
+                    .filter(|f| f.fingerprint == fingerprint)
+                    .map(|_| at)
+            });
+            if let Some(at) = at {
+                show(state, vault, at, cx);
+            }
+            Effects::none().note(Told::Made(name))
+        }
+        Err(why) => {
+            if let Some(form) = state.making.as_mut() {
+                form.fault = Some(Fault::NotKept(why, vault));
+            }
+            Effects::none()
+        }
+    }
+}
+
+/// Costs a QR encoding. **Show as QR** for the signature at place `k` of the last signing: its
+/// armoured text as one code on the page, or the code put away where it is the one shown.
+fn signature_code(state: &mut State, k: usize, cx: &Ctx<'_>) {
+    let Some(page) = state.sign.as_mut() else {
+        return;
+    };
+    if page.code.as_ref().is_some_and(|(at, _)| *at == k) {
+        page.code = None;
+        return;
+    }
+    page.code = page
+        .written
+        .get(k)
+        .and_then(|w| {
+            encode(
+                cx.compute,
+                Payload::Bytes(w.armored.as_str().as_bytes()),
+                Ecc::Low,
+            )
+            .ok()
+        })
+        .map(|code| (k, code));
 }
 
 /// The record shown and what it says of itself, as the open vaults hold it now.
@@ -482,6 +824,9 @@ fn renew_refusal(state: &State, view: &View<'_>) -> Option<Refusal> {
     let Some((_, _, r)) = shown_key(state, view) else {
         return Some(Refusal::NoKey);
     };
+    if waits_for_backup(state, view) {
+        return Some(Refusal::WaitsForBackup);
+    }
     view.clock.checked()?;
     let Some(_) = state.term else {
         return Some(Refusal::ChooseTerm);
@@ -833,12 +1178,16 @@ fn sign_hold(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return Effects::none();
     };
     page.sheet = false;
+    // The signatures of the signing before, and the code of one, go: this signing's replace them.
+    page.written.clear();
+    page.code = None;
     let ticked = std::mem::take(&mut page.ticks);
     let mut run = Run {
         ticket,
         now,
         waiting: Vec::new(),
         placing: 0,
+        offered: Vec::new(),
         written: 0,
         failure: None,
     };
@@ -913,13 +1262,19 @@ fn signed_read(
                     .gpg_sign_armored(vault, record, bytes.expose(), run.now)
             {
                 run.placing += 1;
+                let at = u32::try_from(run.offered.len()).unwrap_or(u32::MAX);
                 let put = PutOutbox {
                     name: out,
                     bytes: Bytes::new(sig.as_str().as_bytes().to_vec()),
                     admit: Admit::Public(PublicFile::Gpg),
                 };
-                fx = Effects::none()
-                    .change(put, ticket, |ticket, done| Msg::Put(ticket, done.is_ok()));
+                run.offered.push(Some(Written {
+                    file: name.clone(),
+                    armored: sig,
+                }));
+                fx = Effects::none().change(put, (ticket, at), |(ticket, at), done| {
+                    Msg::Put(ticket, at, done.is_ok())
+                });
             }
         }
         _ if !unchanged => {
@@ -935,19 +1290,27 @@ fn signed_read(
     fx
 }
 
-/// A signature was offered to the Outbox: counted once it went in.
-fn put(state: &mut State, ticket: Ticket, went: bool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let Some(run) = state
-        .sign
+/// The signature offered at place `at` was answered: counted once it went in, and kept on the page
+/// for its code.
+fn put(state: &mut State, ticket: Ticket, at: u32, went: bool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(page) = state.sign.as_mut() else {
+        return Effects::none();
+    };
+    let Some(run) = page
+        .run
         .as_mut()
-        .and_then(|p| p.run.as_mut())
         .filter(|r| r.ticket == ticket && r.placing > 0)
     else {
         return Effects::none();
     };
     run.placing -= 1;
     run.written += usize::from(went);
-    if run.done() {
+    let offered = run.offered.get_mut(at as usize).and_then(Option::take);
+    let done = run.done();
+    if let Some(signature) = offered.filter(|_| went) {
+        page.written.push(signature);
+    }
+    if done {
         return finish(state, cx);
     }
     Effects::none()

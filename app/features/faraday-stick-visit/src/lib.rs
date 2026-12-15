@@ -10,6 +10,7 @@ mod arrive;
 mod copy;
 mod file_menu;
 mod folders;
+mod left;
 mod model;
 mod msg;
 mod names;
