@@ -44,10 +44,11 @@ pub fn handle(name: &str, req: &Value) -> Answer {
 fn decode(req: &Value) -> Answer {
     use faraday_decode::crosscheck::{NotViewed, view};
     let c = faraday_crypto::work::Compute::unchecked();
-    let shown = view(&c, text(req, "raw"), faraday_bip::keys::Network::Regtest).map_err(|e| match e {
-        NotViewed::NotATransaction => "not a transaction".to_string(),
-        NotViewed::Refused(r) => format!("refused: {r:?}"),
-    })?;
+    let shown =
+        view(&c, text(req, "raw"), faraday_bip::keys::Network::Regtest).map_err(|e| match e {
+            NotViewed::NotATransaction => "not a transaction".to_string(),
+            NotViewed::Refused(r) => format!("refused: {r:?}"),
+        })?;
     Ok(json!({"txid": shown.txid, "wtxid": shown.wtxid, "addresses": shown.addresses}))
 }
 

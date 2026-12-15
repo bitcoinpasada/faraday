@@ -560,7 +560,12 @@ fn chain(levels: usize) -> Vec<u8> {
     for k in 1..=levels {
         let name = format!("v{k}");
         let sql = format!("CREATE VIEW v{k} AS SELECT {k}");
-        let texts = [&b"view"[..], name.as_bytes(), name.as_bytes(), sql.as_bytes()];
+        let texts = [
+            &b"view"[..],
+            name.as_bytes(),
+            name.as_bytes(),
+            sql.as_bytes(),
+        ];
         // type, name, tbl_name, root page 0 (serial type 8), sql.
         let mut record = vec![6u8];
         for t in &texts[..3] {
