@@ -39,7 +39,7 @@ pub(crate) fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<
                 return Effects::none();
             }
             state.hide_secrets();
-            state.loads.drop_prompt();
+            state.loads.put_aside();
             state.place.category = k;
             state.place.item = None;
             state.place.typing = false;

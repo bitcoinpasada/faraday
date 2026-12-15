@@ -27,6 +27,11 @@ pub struct OnlineApp {
     /// it.
     #[lock(public)]
     after_set_time: Option<Page>,
+    /// The page the Secret out sheet was up over when it was left: the sheet, kept off the screen
+    /// with its secret, is up again when this page is shown again (A13). A lock builds the app
+    /// again without it.
+    #[lock(public)]
+    secrets_page: Option<Page>,
 }
 
 impl OnlineApp {
@@ -44,6 +49,7 @@ impl OnlineApp {
             },
             frame: Frame::new(Page::Device(faraday_device::Page::Home)),
             after_set_time: None,
+            secrets_page: None,
         };
         let effects = device_fx
             .lift(Msg::Device, crate::update::device_out)
@@ -83,6 +89,22 @@ impl OnlineApp {
     /// The page Set the time was asked from, taken.
     pub(crate) fn take_after_set_time(&mut self) -> Option<Page> {
         self.after_set_time.take()
+    }
+
+    /// The page shown changed from `left`: where the Secret out sheet was up over `left`, it goes
+    /// off the screen with its secret kept, and is up again when `left` is shown again (A13). The
+    /// device composite's message, if one is due.
+    pub(crate) fn secrets_page_changed(&mut self, left: Page) -> Option<faraday_device::Msg> {
+        let shown = self.frame.nav().shown();
+        if self.online.device.secrets_open() {
+            self.secrets_page = Some(left);
+            return Some(faraday_device::Msg::secrets_left());
+        }
+        if self.online.device.secrets_away() && self.secrets_page == Some(shown) {
+            self.secrets_page = None;
+            return Some(faraday_device::Msg::secrets_back());
+        }
+        None
     }
 
     /// Settings is no longer shown: the page kept for Set the time is forgotten. True where that

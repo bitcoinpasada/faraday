@@ -30,6 +30,11 @@ impl Feature for App {
         let shown = state.frame().nav().shown();
         let mut effects = step(state, msg, cx);
         if state.frame().nav().shown() != shown {
+            // The Secret out sheet goes with the page it was up over, its secret kept, and is up
+            // again when that page is (A13).
+            if let Some(msg) = state.secrets_page_changed(shown) {
+                effects = effects.then(Msg::Device(msg));
+            }
             state.put_keyboard_away();
             state.forget_after_visit();
             // Settings left for another page than the one that asked for Set the time: the sign
@@ -322,15 +327,10 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
 /// not, the owner is told (A13), so what its screen held goes and the frame and the owner stay
 /// in step (06 §4.4). The device composite's pages hold nothing a feature's screen needs yet.
 fn left_settings(left: Option<Page>, state: &DeviceApp) -> Effects<Msg, Top> {
-    let fx = left_page(left, state);
     // Any page left for another (a device page, or a vault page whose GPG key offered its
-    // revocation): the Secret out sheet it offered goes with it, secret and all.
-    let fx = match left {
-        Some(page) if page != state.frame().nav().shown() => {
-            fx.then(Msg::Device(faraday_device::Msg::secrets_left()))
-        }
-        _ => fx,
-    };
+    // revocation) puts the Secret out sheet it offered off the screen: `App::update` does it, as
+    // the page shown changes.
+    let fx = left_page(left, state);
     sweep_left(fx, left, state)
 }
 
@@ -565,11 +565,11 @@ mod tests {
         assert!(state.device().secrets_open());
     }
 
-    /// Invariant: Back over the open Secret out sheet closes it and wipes the secret, and the page under it stays; the next Back leaves the page. Leaving the page for another by the app's navigation also closes the sheet and holds nothing of the secret.
-    /// Regression: The product sent the composite nothing when a page was left and Back went past the sheet, so the sheet and the seed in it stayed drawn over the next page until a lock.
+    /// Invariant: Back over the open Secret out sheet closes it and wipes the secret (the person's discard), and the page under it stays; the next Back leaves the page. Leaving the page for another by the app's navigation takes the sheet off the screen and keeps its secret: the sheet is up again when the page is shown again, and a lock wipes it.
+    /// Regression: The sheet and its seed stayed drawn over the next page; or leaving the page wiped the secret, so the person coming back had to make it again (A13).
     /// Owner: app
     #[test]
-    fn back_and_leaving_the_page_close_the_secret_sheet() {
+    fn back_closes_the_secret_sheet_and_leaving_the_page_keeps_it() {
         let view = TestView::device();
         let mut state = started(&view);
         offered(&mut state, &view);
@@ -586,6 +586,15 @@ mod tests {
             &view,
         );
         assert!(!state.device().secrets_open());
+        assert!(faraday_kernel::AtLock::holds(state.device()).typed);
+        send(&mut state, Msg::Open(page), &view);
+        assert!(state.device().secrets_open(), "up again on its page");
+        send(
+            &mut state,
+            Msg::Open(Page::Device(faraday_device::Page::Home)),
+            &view,
+        );
+        faraday_kernel::AtLock::at_lock(&mut state);
         assert!(!faraday_kernel::AtLock::holds(state.device()).typed);
     }
 
