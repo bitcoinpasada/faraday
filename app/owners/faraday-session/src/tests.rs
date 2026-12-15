@@ -6031,7 +6031,7 @@ mod kef {
     }
 
     /// Invariant: A code Faraday seals from a loaded key under the default id is byte for byte the code Krux seals for the same words (the id is the fingerprint's 8 lower-case hex characters), and Faraday opens the code Krux sealed.
-    /// Regression: The owner wrote the fingerprint as its 4 raw bytes, so a code from a key did not read in Krux and Krux's did not match.
+    /// Regression: The owner wrote the fingerprint as its 4 raw bytes, so a code from a key did not read in Krux and Krux's did not match (main 44e9cc139).
     /// Owner: app
     #[test]
     fn a_code_from_a_key_is_the_code_krux_seals_for_its_words() {

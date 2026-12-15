@@ -213,7 +213,7 @@ fn a_bbqr_transfer_is_put_together_and_refuses_what_does_not_belong() {
 }
 
 /// Invariant: Specter's numbered parts are put together in whatever order they come and read as written, and a part of another set is refused.
-/// Regression: A numbered transfer loses a part's trailing space, or mixes two sets.
+/// Regression: A numbered transfer loses a part's trailing space, or mixes two sets (main 3c1f1d940).
 /// Owner: app
 #[test]
 fn numbered_parts_are_put_together() {
@@ -229,7 +229,7 @@ fn numbered_parts_are_put_together() {
 }
 
 /// Invariant: A UR in parts is read to its end and comes out whole; a part of another message starts that message in place of the one being read, and a text that starts as a UR and is no part of one is refused and leaves the message being read as it was.
-/// Regression: A new UR animation keeps the previous one's parts, or a stray text empties the one being read.
+/// Regression: A new UR animation keeps the previous one's parts, or a stray text empties the one being read (main 6b7c05050).
 /// Owner: app
 #[test]
 fn a_ur_in_parts_is_read_and_a_new_message_replaces_the_old() {
@@ -286,7 +286,7 @@ fn around() -> Around {
 }
 
 /// Invariant: The read card names the ways over for what was read: a seed loads, a share goes to its form with a line saying which share, a private key sweeps, a setup code goes into the open vault or makes one first, text can be kept, noted in an open vault and signed as a message, and text is masked behind an eye.
-/// Regression: A card offers a way that does not take what was read, or shows unrecognised text unmasked.
+/// Regression: A card offers a way that does not take what was read, or shows unrecognised text unmasked (main 87ac43fd0).
 /// Owner: app
 #[test]
 fn the_card_offers_the_ways_that_take_what_was_read() {
@@ -330,7 +330,7 @@ fn code(text: &str) -> Bytes {
 }
 
 /// Invariant: A way over that loads a key is not taken while a stick is in: the card stays and says nothing; with the stick out it is taken and the code goes with it. Scan again is refused while a stick is in.
-/// Regression: A seed is loaded or the camera turned on while a stick is attached.
+/// Regression: A seed is loaded or the camera turned on while a stick is attached (main 12f84b7ea, 3c1f1d940).
 /// Owner: app
 #[test]
 fn a_key_is_not_loaded_nor_the_camera_turned_on_with_a_stick_in() {
@@ -382,7 +382,7 @@ fn the_eye_masks_and_scan_again_wipes_the_card() {
 }
 
 /// Invariant: A lock drops the scan whole: the card and the code on it, the last single code, the parts of a transfer under way and the line, and the scan holds nothing after it.
-/// Regression: A seed read by the scanner is still in the app's state after a lock.
+/// Regression: A seed read by the scanner is still in the app's state after a lock (main f50a487bb).
 /// Owner: app
 #[test]
 fn a_lock_drops_what_the_scan_holds() {
@@ -411,7 +411,7 @@ fn a_lock_drops_what_the_scan_holds() {
 }
 
 /// Invariant: A scan begun afresh starts a new UR animation from nothing; a code seen too fine for three passes of the whole frame says so, and a reduced copy that does not read it does not count.
-/// Regression: A new animation keeps the last one's parts, or a reduced copy says "too fine" for a code the camera can read.
+/// Regression: A new animation keeps the last one's parts, or a reduced copy says "too fine" for a code the camera can read (main f50a487bb, 6b7c05050).
 /// Owner: app
 #[test]
 fn a_new_scan_starts_afresh_and_a_code_too_fine_is_said() {
@@ -696,7 +696,7 @@ fn the_check_scan_takes_a_signed_message_and_names_every_secret_kind() {
 const XPRV_CHILD: &str = "xprv9uHRZZhk6KAJC1avXpDAp4MDc3sQKNxDiPvvkX8Br5ngLNv1TxvUxt4cV1rGL5hj6KCesnDYUhd7oWgT11eZG7XnxHrnYeSvkzY7d2bhkJ7";
 
 /// Invariant: A scanned extended private key, a master key or one below it, is read as the xprv form whole and goes to that form, which loads or refuses it, from a key scan and Home's Scan alike, and its card loads it only when it is one bare key; a scanned code of 64 to 128 hex digits is text on those scans, never the hex seed form and never a key loaded.
-/// Regression: A scanned xprv is loaded by the seed path or refused before its form can name why, or 64 hex digits (a transaction id, a file hash) are taken as a master seed.
+/// Regression: A scanned xprv is loaded by the seed path or refused before its form can name why, or 64 hex digits (a transaction id, a file hash) are taken as a master seed (main 5d815e0ec).
 /// Owner: app
 #[test]
 fn a_scanned_xprv_goes_to_its_form_and_hex_is_never_a_seed() {

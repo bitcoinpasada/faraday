@@ -49,7 +49,7 @@ fn claims(w: u32, h: u32) -> Vec<u8> {
 }
 
 /// Invariant: A picture said to be wider or taller than 4096 pixels is refused from its header, before its pixels are decoded.
-/// Regression: The PNG reader decodes a picture's pixels before it checks the size its header claims, so one picture can take hundreds of megabytes (main 5d453340c).
+/// Regression: The PNG reader decodes a picture's pixels before it checks the size its header claims, so one picture can take hundreds of megabytes (main 5d453340c, e83379073).
 /// Owner: domain
 #[test]
 fn a_picture_larger_than_the_limit_is_refused_from_its_header() {

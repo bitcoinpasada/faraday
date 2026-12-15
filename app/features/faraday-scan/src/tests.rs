@@ -428,7 +428,7 @@ fn aid_presses(s: &State, view: &TestView) -> Vec<Press> {
 }
 
 /// Invariant: Paste is drawn on a scan only where the shell has a clipboard and the scan is not a copy check (Check my copy compares what the camera reads); every other ask draws it.
-/// Regression: Paste is drawn on the copy check's scan, or on a shell with no clipboard, where `main` drew none. The vault entry's, Krux code's and GPG paperkey's scans, where `main` drew none, draw it until the asker says which scan it is (the manifest's Open line).
+/// Regression: Paste is drawn on the copy check's scan, or on a shell with no clipboard, where `main` drew none. The vault entry's, Krux code's and GPG paperkey's scans, where `main` drew none, draw it until the asker says which scan it is (the manifest's Open line) (main 6c935d371).
 /// Owner: app
 #[test]
 fn paste_is_drawn_only_where_main_drew_it() {

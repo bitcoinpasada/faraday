@@ -209,7 +209,7 @@ fn a_file_is_read_under_its_ticket_and_a_late_answer_is_dropped() {
 }
 
 /// Invariant: Files is not read while a stick is in the way or the self-test has not passed, and Open is refused then.
-/// Regression: A Krux file is read, or a passphrase tried, with a stick in the way.
+/// Regression: A Krux file is read, or a passphrase tried, with a stick in the way (main d4d584a61).
 /// Owner: app
 #[test]
 fn files_and_open_wait_for_the_stick_to_be_out() {
@@ -224,7 +224,7 @@ fn files_and_open_wait_for_the_stick_to_be_out() {
 }
 
 /// Invariant: A stick arriving closes the read and empties the passphrase, the text and the code's passphrase.
-/// Regression: A typed secret or an opened code stays in the flow after a stick is plugged in.
+/// Regression: A typed secret or an opened code stays in the flow after a stick is plugged in (main d4d584a61).
 /// Owner: app
 #[test]
 fn a_stick_arriving_empties_what_was_typed_and_closes_the_read() {
@@ -1489,7 +1489,7 @@ fn a_key_that_is_not_loaded_is_not_picked() {
 }
 
 /// Invariant: The first code read in a session asks the session for the short timed run once, and its answer puts the time the count takes on the read card ("about 4 s" for 10,000 rounds at 20 s per 50,000); a second read asks nothing.
-/// Regression: The estimate is never asked, is asked on every read, or the card keeps the rounds alone.
+/// Regression: The estimate is never asked, is asked on every read, or the card keeps the rounds alone (main 81674fbc6).
 /// Owner: app
 #[test]
 fn the_read_card_gives_the_time_the_count_takes() {

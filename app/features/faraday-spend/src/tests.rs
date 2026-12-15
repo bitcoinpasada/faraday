@@ -159,7 +159,7 @@ fn review_is_owed_again_after_the_psbt_changes() {
 }
 
 /// Invariant: A file for another transaction is refused and the spend stays as it was.
-/// Regression: Another transaction's PSBT is merged and its signatures read as this transaction's.
+/// Regression: Another transaction's PSBT is merged and its signatures read as this transaction's (main 412040f8b).
 /// Owner: app
 #[test]
 fn a_file_for_another_transaction_is_refused() {
