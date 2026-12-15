@@ -1,7 +1,7 @@
 # KEF: Krux's encrypted code, read in full and written in two versions
 
 **Kind:** Spec
-**Open:** the Make card of the Krux codes tool stacks the passphrase, the options and the act (F351, `docs/FLOW-CONTAINER.md` §8.1); On `next` the Krux codes tool (`app/features/faraday-krux`) reads codes and seals them in Tools; not built are its Generate with dice, Check my code and saving the code to the Outbox, the Contents pick of a wallet, typed rounds and label (section 09's `faraday-krux` row lists the rest), the seed's Krux item of the backup checklist with its stick files and the code on Paper (§15.1, which waits for the backup flow's stick writes), and the Krux code forms of Add a key and of My seed makes my wallet.
+**Open:** the Make card of the Krux codes tool stacks the passphrase, the options and the act (F351, `docs/FLOW-CONTAINER.md` §8.1); On `next` the Krux codes tool (`app/features/faraday-krux`) reads codes and seals them in Tools; not built are its Generate with dice, Check my code and saving the code to the Outbox, the Contents pick of a wallet, typed rounds and label (section 09's `faraday-krux` row lists the rest), of the seed's Krux item of the backup checklist (§15.1) its stick files (which wait for the backup flow's stick writes), the foot's **Not on Paper** after three scans without a match, and a code closed before its check read back from its `.kef` file with the grid at its mark (the item keeps the code in the session and the grid opens at its first block; its check on Paper, by the camera listed, is built as §15.1 says), and the Krux code forms of Add a key and of My seed makes my wallet.
 
 KEF (Krux Encryption Format) is an envelope for encrypted bytes: a label,
 a version, a PBKDF2 count and an AES payload. It is one project's
@@ -682,8 +682,9 @@ and columns 1 to 5 at 25 × 25:
 
 - **Scan my copy** opens the camera on the drawn copy (`ScanPurpose::CheckKef`), reading it as the
   code's base43 text. Anything else reads "Not this code" on the scanner. Nothing scanned there is
-  loaded or filed. The copy that reads closes the camera and opens one field and **Check**, as
-  **Check my code** does, but on the bytes scanned. It opens to the seed: **Checked**, for the code
+  loaded or filed. The copy that reads closes the camera and opens one field, wiped and its eye
+  closed, and **Check**, as **Check my code** does, but on the bytes scanned. With a camera listed,
+  **Scan my copy** stands where **Check my code** would until the copy is scanned. It opens to the seed: **Checked**, for the code
   and every stick's copy of it, since they are the same bytes. A wrong passphrase reads so and may
   be tried again. As a SeedQR's, the scan is one per seed, not one per place.
 - **Not on Paper**, a ghost button on the item, takes the seed's Krux code on Paper off every place
@@ -693,6 +694,9 @@ and columns 1 to 5 at 25 × 25:
 - **With no camera** there is nothing to type back: a drawn code has no words. The card offers
   **Check my code** on the code's own bytes and a label **Drawn copy**: **Not scanned**. That ends
   the item, since a code counts for nothing and must not hold the lock. No **Scan my copy** shows.
+- **Put on Paper after its check.** A code checked while it was not on Paper is to check again
+  once Change the plan puts it on Paper while a camera is listed: its drawn copy is yet to be
+  scanned. With no camera it stays checked, and a camera listed later changes nothing.
 - **In Practice** the scanner offers the code made as its sample (`samples/put.rs`).
 
 Closed before it is checked, the item keeps the code: open again, it reads it from its `.kef` file

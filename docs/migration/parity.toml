@@ -581,3 +581,13 @@ held = "gone: next's Vaults card offers each file as a Use {file} for {vault} bu
 [[fix]]
 commit = "7b6a4c779"
 held = "gone: next's layout step has no New / Existing segmented choice with an Already on ... label: each vault offers one button, A new vault or An existing vault (app/features/faraday-backup-flow/src/present.rs), drawn by the buttons molecule, which breaks a label wider than the row onto more lines"
+
+# A seed's Krux code checked while kept on a stick alone read Checked after the backup was opened again and the code put on Paper with a camera attached.
+[[fix]]
+commit = "2c1b52674"
+held = "gone: next keeps the backup's marks in the session, never in a record read back, and past the lock Paper takes nothing (faraday-backup board `takes` and `movable`), so a code is put on Paper only before the lock, where Back up's set_answers makes a code moved onto Paper with a camera listed to check again (tests/kef_paper.rs, main 8e4ad5d5a)"
+
+# The Krux backup's Scan my copy did not wait for the stick to be out, as main's every camera scan did.
+[[fix]]
+commit = "9eabb721a"
+held = "gone: on next only a scan that loads a key waits for the stick (faraday-scan-part `loads_a_key`); a copy check (`CheckCopy`, `CheckSeedQr`, `Text`) compares and never loads, and no copy check waits for the stick (docs/SCANNING.md §1)"
