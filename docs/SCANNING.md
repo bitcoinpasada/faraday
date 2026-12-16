@@ -66,8 +66,9 @@ asks `Any` where `main`'s `Intake` kept the camera on; the codex32 item's **Scan
 
 A `CheckSent`, `CheckReturned`, `Message`, `CheckMessage`, `ToolText`, `Invoice`, `Sweep`,
 `SeedCompare`, `OtsHeader`, `OtsFileHash` or `MultisigSetup` scan files nothing, and a scan for a
-copy (`CheckCopy`, `CheckSeedQr`, `Text`) compares and never loads: no copy check waits for the stick to be out,
-but Back up's Krux **Scan my copy**, which opens the Pull sheet with a stick in as `main`'s did (`docs/KEF.md` §15.1).
+copy (`CheckCopy`, `CheckSeedQr`, `Text`) compares and never loads, but Back up's every **Scan my copy** (the codex32 strings', the
+SeedQR's and the Krux code's) opens the Pull sheet with a stick in, as `main`'s did
+(`faraday_backup::waits_for_the_stick`).
 
 Ways in that are not the camera: Paste on Faraday Demo
 (`Faraday::pasted`, routed as a scan after `pasted_secret`); a PNG on a

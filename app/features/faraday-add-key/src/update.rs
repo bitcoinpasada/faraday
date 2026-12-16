@@ -62,7 +62,6 @@ impl Feature for Feat {
             }
             Msg::Pasted(ticket, answer) => crate::sample::pasted(state, ticket, answer, cx),
             Msg::Added(done) => added(state, done, cx),
-            Msg::Released => Effects::none(),
         }
     }
 
@@ -114,8 +113,7 @@ impl Feature for Feat {
             | Msg::Pasted(..)
             | Msg::Form(_)
             | Msg::FormKept(_)
-            | Msg::Added(_)
-            | Msg::Released => None,
+            | Msg::Added(_) => None,
         }
     }
 }

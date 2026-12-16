@@ -3,15 +3,13 @@
 //! findings, and Swap, each by a drawn press.
 
 use std::path::Path;
-use std::sync::Arc;
 
 use faraday_fixture_adapters::Fixtures;
 use faraday_present::Pressed as _;
-use faraday_runtime::{Runtime, Workers};
 use faraday_strings::EN;
 
-use super::{NoWake, Run};
-use crate::{AppPress, Device, Press};
+use super::Run;
+use crate::{AppPress, Press};
 
 /// The PSBT sent to Bitcoin Core, and Core's return with its signature (`tools/vectors/psbt/`).
 const SENT: &str = include_str!("../../../../../tools/vectors/psbt/signer-core-sent.psbt");
@@ -44,15 +42,7 @@ fn with_files(
         outbox: files(outbox),
         kept: Vec::new(),
     });
-    let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
-    let mut run = Run {
-        runtime,
-        fixtures,
-        last: Vec::new(),
-        size: (width, height),
-    };
-    run.settle();
-    run
+    Run::start_with(fixtures, width, height)
 }
 
 /// The small panel, whose Home is the menu of places.
@@ -306,14 +296,7 @@ fn on_testnet(mut run: Run) -> Run {
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(SMALL.0, SMALL.1, SMALL.2);
     fixtures.carrying(carry);
-    let mut next = Run {
-        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
-        fixtures,
-        last: Vec::new(),
-        size: (SMALL.0, SMALL.1),
-    };
-    next.settle();
-    next
+    Run::start_with(fixtures, SMALL.0, SMALL.1)
 }
 
 /// Invariant: Words that make another fingerprint than the one Load the seed names are refused with "Fingerprint {x}: not {fp}" and load nothing; Escape goes back to the Result, which still offers the seed step.

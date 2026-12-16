@@ -366,6 +366,8 @@ impl AtLock for Forms {
         }
     }
 
+    /// The passphrase fields empty; a kept entry's other fields stay as they were edited, as in
+    /// `main`, which only took the typing off them: they hold what is in the vault.
     fn stick_arrived(&mut self) {
         if let Some(f) = self.form.as_mut() {
             for x in &mut f.fields {

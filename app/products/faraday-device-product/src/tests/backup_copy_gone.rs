@@ -6,16 +6,14 @@
 //! lock after its writes would leave it.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use faraday_fixture_adapters::Fixtures;
 use faraday_port::storage::Carry;
-use faraday_runtime::{Runtime, Workers};
 use faraday_strings::EN;
 
 use super::backup_flow_way_in::{backup_flow_page, press_the_tile};
-use super::{NoWake, Run, files_press_visit};
-use crate::{AppPress, Device, Page, Press};
+use super::{Run, files_press_visit};
+use crate::{AppPress, Page, Press};
 
 /// The file the backup wrote to the stick.
 const COPY: &str = "copy.asc";
@@ -62,13 +60,7 @@ fn done_backup(kit: &Path) -> Run {
         outbox: Vec::new(),
         kept: vec![(name, body)],
     });
-    let mut run = Run {
-        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
-        fixtures,
-        last: Vec::new(),
-        size: (480, 640),
-    };
-    run.settle();
+    let mut run = Run::start_with(fixtures, 480, 640);
     run.watch_text();
     run
 }

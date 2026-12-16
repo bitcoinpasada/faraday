@@ -40,6 +40,7 @@ mod home_pi_menu;
 mod home_scan;
 mod host;
 mod hover;
+mod idle_locked;
 mod idle_warning;
 mod invoice_paste;
 mod medium_words;

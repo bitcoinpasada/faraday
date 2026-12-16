@@ -505,6 +505,9 @@ pub(crate) struct Painted<R: Root> {
     /// A whole frame is recorded as a call list and painted in those bands
     /// (`bands::records`): the device app on the Pi.
     pub(crate) records: bool,
+    /// A frame is recorded and not painted (`Runtime::leave_unpainted`): a check's.
+    #[cfg(feature = "test-support")]
+    pub(crate) unpainted: bool,
     /// The most bands a pass over the last frame's pixels ran in, as the canvas ran it: what
     /// `Runtime::seen` tells a check.
     painted_in: usize,
@@ -625,6 +628,8 @@ impl<R: Root> Painted<R> {
             held_plane: None,
             canvases: 0,
             bands: crate::bands::for_machine(),
+            #[cfg(feature = "test-support")]
+            unpainted: false,
             records: crate::bands::records(
                 R::BANDS_ON_ARM,
                 crate::bands::ARM,
@@ -1922,6 +1927,11 @@ impl<R: Root> Runtime<R> {
         // On the Pi the frame is recorded and painted in those bands as a call reads the pixels
         // and at its end (`bands::records`).
         canvas.record_calls(frame.records);
+        #[cfg(feature = "test-support")]
+        {
+            canvas.leave_unpainted(frame.unpainted);
+            canvas.record_calls(frame.records || frame.unpainted);
+        }
         // The kit's `Theme` is mapped from `Settings::appearance` (04 §12.2).
         let theme = theme_of(&settings.appearance);
         // The press under the pointer and the press a button or a finger is down on, from the

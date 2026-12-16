@@ -29,7 +29,7 @@ mod update;
 mod words;
 
 pub use card::{Around, Card, Fact, Gone, VaultWay, Way};
-pub use files::{LineForm, TEXT_MAX, classify, line_form, sheet_holds_secret};
+pub use files::{LineForm, TEXT_MAX, classify, line_form, sheet_holds_secret, text_holds_secret};
 pub use key_file::{read_key, read_keys};
 pub use kind::{Kind, Piece, Route, asked, loads_a_key};
 pub use parts::{Progress, Which};

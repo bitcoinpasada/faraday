@@ -3,7 +3,7 @@
 //! set from the moment it is checked; the line being typed is transient input, wiped when it is
 //! handed in and at a lock.
 
-use faraday_kernel::Ctx;
+use faraday_kernel::{AtLock, Ctx, Holds, Wiped};
 use faraday_keys::gpg::{Restore, Restored};
 use faraday_pgp::{Certificate, fingerprint_text};
 use faraday_port::Text;
@@ -28,24 +28,35 @@ fn digits(typed: &str) -> usize {
 }
 
 /// One restore under way. Never `Clone`, never printed: the lines are secret.
+#[derive(AtLock)]
 pub(crate) struct Live {
     /// The key it restores.
+    #[lock(public)]
     pub(crate) fingerprint: [u8; 20],
     /// The key's first user ID.
+    #[lock(public)]
     pub(crate) user_id: Text,
-    set: Restore,
+    /// The lines checked: they stay as a stick arrives, where the line being typed goes.
+    #[lock(kept)]
+    set: Wiped<Restore>,
     /// The line being typed.
+    #[lock(typed)]
     pub(crate) typed: Field,
     /// Why the line typed was not taken.
+    #[lock(public)]
     pub(crate) error: Option<Fault>,
     /// Why the key was not restored.
+    #[lock(public)]
     pub(crate) refused: Option<Fault>,
     /// The fingerprint line 1 names, in groups of four, once it is checked: public.
+    #[lock(public)]
     pub(crate) named: Option<Text>,
     /// The camera was asked for this restore's paperkey code and has not answered. Part of the
     /// restore, so that it ends with it: Left, a new restore and a lock drop the ask.
+    #[lock(public)]
     pub(crate) scanning: bool,
     /// The signatures by other keys the key made set aside, said once it is kept.
+    #[lock(public)]
     pub(crate) set_aside: usize,
 }
 
@@ -60,7 +71,11 @@ impl Live {
                 .first()
                 .map(Text::duplicate)
                 .unwrap_or_default(),
-            set: Restore::new(cert),
+            set: Wiped::new(
+                Restore::new(cert),
+                |s| Holds::secret(s.checked() > 0),
+                Restore::wipe,
+            ),
             typed: fresh(),
             error: None,
             refused: None,

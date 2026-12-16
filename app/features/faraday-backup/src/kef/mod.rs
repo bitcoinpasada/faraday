@@ -169,7 +169,6 @@ impl Kef {
     }
 
     /// Whether either passphrase field holds anything typed.
-    #[cfg(test)]
     pub(crate) fn typed(&self) -> bool {
         self.pass.holds_any() || self.check_pass.holds_any()
     }

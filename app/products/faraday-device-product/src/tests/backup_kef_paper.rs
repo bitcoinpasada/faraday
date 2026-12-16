@@ -55,11 +55,41 @@ fn plug(run: &mut Run, put_in: bool) {
     }
 }
 
+/// The Pull sheet's head is drawn.
+fn pull_sheet(run: &Run) -> bool {
+    let head = faraday_text::Text::fill(
+        EN.pull_medium_to_reason,
+        &[EN.medium_stick_inline, EN.pull_default_reason],
+    );
+    run.texts().join(" ").contains(head.as_str())
+}
+
+/// The passphrase typed twice and Make the code pressed, on the Krux code item; the code is made.
+fn make_the_code(run: &mut Run) {
+    press(run, &own(B::KefPass(PassPress::Box(Which::First))));
+    run.typed(PASS);
+    press(run, &own(B::KefPass(PassPress::Box(Which::Again))));
+    run.typed(PASS);
+    // The IV is drawn from the machine's randomness.
+    run.fixtures.randomness([7; 32]);
+    press(run, &back_up_continue());
+    // The code is sealed by the key store's worker, then put in the Outbox.
+    let made = |run: &Run| has(run, &own(B::KefCheck)) || has(run, &own(B::KefScan));
+    for _ in 0..40 {
+        if made(run) {
+            break;
+        }
+        run.settle();
+        run.rest();
+    }
+    assert!(made(run), "the code is made: {:?}", run.texts());
+}
+
 /// A new wallet made by presses on `run` and its Back up's plan made the standard way with seed
 /// 0's Krux code on Paper too; the checklist walked by its presses (the templates printed, the
-/// words typed back) to the Krux code item, the code made. Returns the lines reading Done (Your
+/// words typed back) to the Krux code item. Returns the lines reading Done (Your
 /// choices' rows beside the item) as the item opened.
-fn at_the_code_made(run: Run) -> (Run, usize) {
+fn at_the_passphrase(run: Run) -> (Run, usize) {
     let mut run = back_ups_plan_on(run);
     for p in [
         BoardPress::Plan(Ready::PaperOnly),
@@ -96,23 +126,13 @@ fn at_the_code_made(run: Run) -> (Run, usize) {
         "Your choices reads the items done: {:?}",
         run.texts()
     );
-    press(&mut run, &first);
-    run.typed(PASS);
-    press(&mut run, &own(B::KefPass(PassPress::Box(Which::Again))));
-    run.typed(PASS);
-    // The IV is drawn from the machine's randomness.
-    run.fixtures.randomness([7; 32]);
-    press(&mut run, &back_up_continue());
-    // The code is sealed by the key store's worker, then put in the Outbox.
-    let made = |run: &Run| has(run, &own(B::KefCheck)) || has(run, &own(B::KefScan));
-    for _ in 0..40 {
-        if made(&run) {
-            break;
-        }
-        run.settle();
-        run.rest();
-    }
-    assert!(made(&run), "the code is made: {:?}", run.texts());
+    (run, before)
+}
+
+/// [`at_the_passphrase`], the code made.
+fn at_the_code_made(run: Run) -> (Run, usize) {
+    let (mut run, before) = at_the_passphrase(run);
+    make_the_code(&mut run);
     (run, before)
 }
 
@@ -181,6 +201,42 @@ fn with_a_camera_scan_my_copy_waits_for_the_stick_to_be_out() {
     assert!(
         run.fixtures.camera_running(),
         "the camera is on once the stick is out: {:?}",
+        run.texts()
+    );
+}
+
+/// Invariant: Make the code on a seed's Krux code item, and Check my code's Check, pressed with a stick in open the Pull sheet; once the stick is out the sheet is gone, the press is made again, and the code is made and checked as with no stick.
+/// Regression: With a stick in they were refused by a line at the foot, where every other press that needs the stick out asks for it by the Pull sheet (F357 point 2).
+/// Owner: app
+#[test]
+fn the_krux_codes_make_and_check_wait_for_the_stick_to_be_out() {
+    let kit = Kit::with_an_empty_stick();
+    let mut run = Run::start_kit(&kit.0, 1366, 768, 96);
+    plug(&mut run, false);
+    let (mut run, _) = at_the_passphrase(run);
+    let waits = |run: &mut Run, open: Option<B>| {
+        plug(run, true);
+        if let Some(open) = open {
+            press(run, &own(open));
+        }
+        press(run, &back_up_continue());
+        assert!(pull_sheet(run), "the Pull sheet: {:?}", run.texts());
+        plug(run, false);
+        assert!(!pull_sheet(run), "it goes with the stick");
+    };
+    waits(&mut run, None);
+    assert!(
+        run.texts().iter().any(|t| t == EN.kef_refuse_passphrase),
+        "Make, made again, asks for the passphrase the stick emptied: {:?}",
+        run.texts()
+    );
+    make_the_code(&mut run);
+    waits(&mut run, Some(B::KefCheck));
+    assert!(
+        run.texts()
+            .iter()
+            .any(|t| t == EN.seed_read_type_passphrase),
+        "Check, made again, asks for the passphrase: {:?}",
         run.texts()
     );
 }

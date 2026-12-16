@@ -76,20 +76,7 @@ fn making(m: M) -> Press {
 
 /// Every text line the page draws, scrolled from its top to its foot.
 fn all_texts(run: &mut Run) -> Vec<String> {
-    run.wheel_until(&|_| false, -40);
-    let mut seen = run.texts();
-    for _ in 0..80 {
-        for x in [240, 900] {
-            run.input(faraday_port::event::Input::Wheel {
-                at: run.over_the_page(x, 320),
-                dx: 0,
-                dy: 8,
-            });
-        }
-        run.rest();
-        seen.extend(run.texts());
-    }
-    seen
+    run.page_lines()
 }
 
 /// The count of entries drawn: the "n of m unit" line's n, read across the lines it wraps on.
@@ -553,7 +540,7 @@ fn a_secret_page_opened_with_a_stick_in_stands_under_the_one_notice() {
     }
 }
 
-/// Invariant: With a stick in, Add a key's SLIP-39 line takes no word typed: its "n words" count stays; once the stick is pulled a typed word moves it, at a wide display and on the Pi's panel.
+/// Invariant: With a stick in, Add a key's SLIP-39 line takes no word typed: the line is emptied as the stick arrives and stays so; once the stick is pulled a typed word counts as its first, at a wide display and on the Pi's panel.
 /// Regression: SLIP-39 shares were typed in with the stick in.
 /// Owner: app
 #[test]
@@ -591,14 +578,14 @@ fn the_slip39_line_takes_no_word_with_a_stick_in() {
         plug_in_and_stay(&mut run);
         keyboard(&mut run, "acne ");
         assert!(
-            !shows(&run, "3"),
+            !shows(&run, "3") && !shows(&run, "1"),
             "{size:?}: no word is taken: {:?}",
             run.texts()
         );
         plug(&mut run, false);
         keyboard(&mut run, "acne ");
         assert!(
-            shows(&run, "3"),
+            shows(&run, "1"),
             "{size:?}: a word goes in once it is out: {:?}",
             run.texts()
         );

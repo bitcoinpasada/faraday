@@ -801,11 +801,9 @@ impl StepFlow for LightningFlow {
             Notice::Hide => self.hide_private(),
             // A page left drops the reveal's ask out.
             Notice::Left => self.reveal.forget(),
-            // A stick arriving: no keys load, and the words, the file and the node go. The
-            // passphrase field empties through `AtLock::stick_arrived`, told once by the runtime.
+            // A stick arriving: no keys load, and the file and the node go. The words and the
+            // passphrase empty through `AtLock::stick_arrived`, told once by the runtime.
             Notice::Facts(FactsChanged::Sticks) if cx.view.facts.stick_in() => {
-                let _ =
-                    faraday_text_field::update(&mut self.words, faraday_text_field::Msg::Clear, cx);
                 self.file = None;
                 self.file_name = None;
                 self.file_asks = false;

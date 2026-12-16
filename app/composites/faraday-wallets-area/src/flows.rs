@@ -1,7 +1,10 @@
 //! The flows in progress the area holds, for the destinations' counts (`docs/FLOWS.md`, "Flows
 //! in progress"): which tab each stands under, and which are one flow.
 
-use crate::State;
+use faraday_kernel::session::Release;
+use faraday_kernel::{Ctx, Effects, KeyId};
+
+use crate::{Msg, Out, State};
 
 /// How many flows in progress the wallets area holds, by the tab each stands under.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -32,6 +35,21 @@ impl State {
         subject: &[u8],
     ) -> Option<faraday_backup_flow::KeyBackup> {
         self.backup_flow.inner().key_backup(kind, subject)
+    }
+
+    /// A quorum of key `key`'s shares is typed back: its own wait ends, and never the one of a
+    /// wallet's backup, which lasts until every stick is written (`main`'s `release_made` beside
+    /// its `flow_held`).
+    pub(crate) fn checked(&self, key: KeyId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        let kept = cx
+            .view
+            .session
+            .key(key)
+            .is_none_or(|k| self.backup_flow.inner().keeps(k.fingerprint));
+        if kept {
+            return Effects::none();
+        }
+        Effects::none().change(Release(key), (), |(), ()| Msg::Released)
     }
 
     /// The flows in progress here, by tab.

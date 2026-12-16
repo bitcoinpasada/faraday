@@ -357,8 +357,10 @@ fn after_lock_in_the_flow_walks_on_to_the_quiz_and_not_back() {
     let on = seen(StepFlow::forward(&mut kg, &v.ctx()).expect("the result"));
     assert!(on.outs.is_empty());
     assert_eq!(kg.at, Step::Made);
-    assert_eq!(StepFlow::back(&mut kg), Back::Stepped);
-    assert_eq!(kg.at, Step::Quiz);
+    // The words went as it opened, so no card before it does.
+    assert!(!kg.making().made());
+    assert!(StepFlow::back_stop(&kg) == Some(Step::Quiz));
+    assert!(!StepFlow::open(&mut kg, Step::Words) && !StepFlow::open(&mut kg, Step::Quiz));
 }
 
 /// The words' block as the card draws it: each row's value as drawn and the press its Show (or

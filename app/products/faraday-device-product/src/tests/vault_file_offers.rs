@@ -4,15 +4,13 @@
 #![cfg(test)]
 
 use std::path::Path;
-use std::sync::Arc;
 
 use faraday_files_area::{FilesPress, Offer};
 use faraday_fixture_adapters::Fixtures;
 use faraday_port::event::Input;
-use faraday_runtime::{Runtime, Workers};
 
-use super::{Contents, NoWake, Run, contents, files_press, go_to};
-use crate::{Device, Press};
+use super::{Contents, Run, contents, files_press, go_to};
+use crate::Press;
 
 /// The product on the small panel with the test vault in the Inbox as `test.kdbx`, as a stick
 /// brings it, and no stick in.
@@ -27,15 +25,7 @@ fn with_the_vault_in() -> Run {
         outbox: Vec::new(),
         kept: Vec::new(),
     });
-    let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
-    let mut run = Run {
-        runtime,
-        fixtures,
-        last: Vec::new(),
-        size: (480, 640),
-    };
-    run.settle();
-    run
+    Run::start_with(fixtures, 480, 640)
 }
 
 /// Files, its vault file's menu open.
