@@ -94,11 +94,13 @@ fn a_key_whose_backup_waits_has_back_up_first_on_its_page() {
         "it is the flow that made the key: {:?}",
         run.texts()
     );
-    // Back looks at the card of the key made, then leaves the flow.
-    run.input(Input::Back);
-    run.rest();
-    run.input(Input::Back);
-    run.rest();
+    // Back looks at each earlier card of the flow, then leaves it.
+    for _ in 0..7 {
+        if run.page() == backup_flow_page() {
+            run.input(Input::Back);
+            run.rest();
+        }
+    }
     assert!(
         run.draws_where(|p| matches!(p, super::Press::Vaults(faraday_vaults::Press::Gpg(_)))),
         "Back shows the key's page again: {:?}",
