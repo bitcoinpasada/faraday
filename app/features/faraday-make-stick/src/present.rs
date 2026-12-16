@@ -697,10 +697,16 @@ impl MakeStick {
                     Some(v) => Card {
                         line: Text::fill(EN.starter_state_stick, &[&v]),
                         ready: true,
+                        boot: self.boot_check(),
+                        check: self.can_check(),
+                        failure: self.check_failure(),
                     },
                     None => Card {
                         line: Text::of(EN.starter_state_no_stick),
                         ready: false,
+                        boot: None,
+                        check: false,
+                        failure: None,
                     },
                 }
             }
@@ -716,10 +722,16 @@ impl MakeStick {
                             None => Text::of(EN.starter_card_pi_none),
                         },
                         ready: true,
+                        boot: None,
+                        check: false,
+                        failure: None,
                     },
                     None => Card {
                         line: Text::of(EN.starter_card_pi_none),
                         ready: false,
+                        boot: None,
+                        check: false,
+                        failure: None,
                     },
                 }
             }

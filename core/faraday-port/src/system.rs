@@ -155,6 +155,43 @@ pub struct FaradayStick {
     pub boot_sha256: Option<Text>,
 }
 
+/// What the boot partition of a Faraday stick is, against the release the Starter carries
+/// (`docs/STARTER.md` §10.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BootCheck {
+    /// Exactly the release's boot partition.
+    Matches,
+    /// The release's, except the boot file the person signed (§4.5).
+    MatchesSigned,
+    /// Not the release's: an older or changed boot partition, or one left by a write that did not
+    /// end (§4.4).
+    Differs,
+}
+
+/// Judges `stick`'s boot partition against the listed image's boot sum `want`, whatever the
+/// image's kind. `None` when nothing can be said: no sum listed, the stick's partition not read,
+/// or it differs and `signed` (whether it is the release's with a signed boot file, the
+/// adapter's second read) is not answered yet.
+#[must_use]
+pub fn boot_check(
+    stick: &FaradayStick,
+    want: Option<&str>,
+    signed: Option<bool>,
+) -> Option<BootCheck> {
+    let read = stick.boot_sha256.as_ref()?;
+    let want = want?;
+    if read.as_str().eq_ignore_ascii_case(want) {
+        return Some(BootCheck::Matches);
+    }
+    signed.map(|signed| {
+        if signed {
+            BootCheck::MatchesSigned
+        } else {
+            BootCheck::Differs
+        }
+    })
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 /// A disk the Starter sees.
 pub struct Disk {
