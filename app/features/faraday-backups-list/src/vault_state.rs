@@ -7,9 +7,9 @@ use faraday_strings::EN;
 use faraday_text::{Text, text};
 
 use crate::facts::{Facts, Summary};
-use faraday_kernel::vaults::Currency;
 use crate::lines::{Tone, lower_first, on_stick};
 use crate::record::Record;
+use faraday_kernel::vaults::Currency;
 
 /// Whether locked vault summary `s` is the vault that does a plan's vault: each of `own` (told
 /// by [`summary_has_seed`]) is held, each of `others` (seeds only another vault is to hold) is
