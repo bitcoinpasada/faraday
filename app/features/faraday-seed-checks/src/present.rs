@@ -386,7 +386,8 @@ fn setup_card<'s>(view: &View<'_>, show: &Show<'_>) -> Vec<Block<'s, Pressing>> 
         },
     )))];
     if crate::setup_pick::waiting(view.session) == (false, false) {
-        let stick = faraday_present::stick_way::bring_in(view, show, FlowPress::Own(Press::SetupStick));
+        let stick =
+            faraday_present::stick_way::bring_in(view, show, FlowPress::Own(Press::SetupStick));
         blocks.extend(stick.map(|way| Block::Buttons(vec![way])));
     }
     blocks

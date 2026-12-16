@@ -12,19 +12,21 @@
 //! file go into `PutInbox` at once and are read back by their handle when a key or wallet loads;
 //! what a seed's files read is held, wiping, only until its one `AddKey`.
 
+use faraday_bip::keys::Fingerprint;
 use faraday_boot_import::{Brought, Unlock};
 use faraday_kernel::feature::{UnlockAnswer, UnlockWhy};
 use faraday_kernel::shared::session::{
     AddKey, AddRefusal, AddWallet, Arrival, Arrived, ConfirmWallet, FileKind, Landed, PutInbox,
     ReadFile, WalletSource,
 };
-use faraday_kernel::{AtLock, Ctx, Effects, FileId, KeyId, Public, Ticket, View, Waiting, WalletId};
+use faraday_kernel::{
+    AtLock, Ctx, Effects, FileId, KeyId, Public, Ticket, View, Waiting, WalletId,
+};
 use faraday_port::bytes::Bytes;
 use faraday_present::account::{Account, AccountAsk, Wallet};
 use faraday_present::confirm::{WalletConfirm, given_checksum};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
-use faraday_bip::keys::Fingerprint;
 
 use crate::for_key::not_the_slots;
 use crate::together_load::{Part, held, key_of, parts_of};

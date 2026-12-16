@@ -568,11 +568,9 @@ impl StepFlow for CoreImport {
             return None;
         };
         match p {
-            Press::Pass(_)
-            | Press::Stick
-            | Press::Another
-            | Press::Confirm
-            | Press::Decline => None,
+            Press::Pass(_) | Press::Stick | Press::Another | Press::Confirm | Press::Decline => {
+                None
+            }
             Press::File(id) => {
                 let wallet_file = view
                     .session

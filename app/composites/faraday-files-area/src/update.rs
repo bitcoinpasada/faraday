@@ -381,11 +381,7 @@ impl Feature for Files {
             }
             Msg::ForKey(key_for) => {
                 state.key_for = key_for;
-                Self::update(
-                    state,
-                    Msg::StickVisit(faraday_stick_visit::Msg::ForKey),
-                    cx,
-                )
+                Self::update(state, Msg::StickVisit(faraday_stick_visit::Msg::ForKey), cx)
             }
             Msg::VisitLoad(load) => state.loader.visit_loaded(&load, &cx.view),
             Msg::Unlock(unlock) => state.loader.unlock(unlock),

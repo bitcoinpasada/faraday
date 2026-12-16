@@ -1145,7 +1145,8 @@ impl ShowFlow for Spend {
         let s = show.strings();
         let Some(o) = self.open.as_ref() else {
             let mut blocks = vec![Block::Headline(Shown::plain(s.spend_no_transaction))];
-            let stick = faraday_present::stick_way::bring_in(view, show, FlowPress::Own(Press::Stick));
+            let stick =
+                faraday_present::stick_way::bring_in(view, show, FlowPress::Own(Press::Stick));
             blocks.extend(stick.map(|way| Block::Buttons(vec![way])));
             return Content(blocks);
         };

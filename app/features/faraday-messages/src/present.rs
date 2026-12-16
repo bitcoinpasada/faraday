@@ -520,7 +520,11 @@ impl CheckFlow {
             Style::Outlined,
             CheckPress::Files,
         ));
-        ways.extend(faraday_present::stick_way::bring_in(view, show, FlowPress::Own(CheckPress::Stick)));
+        ways.extend(faraday_present::stick_way::bring_in(
+            view,
+            show,
+            FlowPress::Own(CheckPress::Stick),
+        ));
         let mut blocks = Vec::new();
         if crate::check::holds_message(view) {
             blocks.push(Block::Buttons(ways));

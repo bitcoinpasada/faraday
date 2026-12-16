@@ -826,7 +826,9 @@ impl Restore {
             Own::UseTyped | Own::Field(_) => {
                 self.at != Step::Seeds || self.made.is_some() || self.typing.is_none()
             }
-            Own::Stick | Own::Lock | Own::Scan => !matches!(self.at, Step::Kind | Step::Description) || self.made.is_some(),
+            Own::Stick | Own::Lock | Own::Scan => {
+                !matches!(self.at, Step::Kind | Step::Description) || self.made.is_some()
+            }
             // A scan's text: a description on Kind or Description, a cosigner's key on Seeds.
             Own::Scanned(_) => {
                 self.made.is_some()

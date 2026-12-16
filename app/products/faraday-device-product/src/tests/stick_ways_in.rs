@@ -9,7 +9,8 @@ use super::stick_visit_routes::{kit, plug};
 use super::{AppPress, Press, Run, files_press_visit};
 
 /// Twelve words that read as a seed, as a key file holds them.
-const WORDS: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+const WORDS: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
 /// Whether `press` is Add a key's Import a key file.
 fn import_a_key_file(press: &Press) -> bool {

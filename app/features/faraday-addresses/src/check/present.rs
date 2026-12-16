@@ -150,7 +150,11 @@ impl Check {
                 CheckPress::Paste,
             ));
         }
-        ways.extend(faraday_present::stick_way::bring_in(view, show, FlowPress::Own(CheckPress::Stick)));
+        ways.extend(faraday_present::stick_way::bring_in(
+            view,
+            show,
+            FlowPress::Own(CheckPress::Stick),
+        ));
         blocks.push(Block::Buttons(ways));
         let files: Vec<RowModel<'s, Of>> = view
             .session

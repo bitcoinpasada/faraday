@@ -265,11 +265,7 @@ impl Restore {
     }
 
     /// The Description card: the wallet from the seeds alone.
-    fn description_card<'s>(
-        &self,
-        view: &View<'_>,
-        show: &Show<'_>,
-    ) -> Vec<Block<'s, Pressed>> {
+    fn description_card<'s>(&self, view: &View<'_>, show: &Show<'_>) -> Vec<Block<'s, Pressed>> {
         let s = show.strings();
         let (label, style) = if self.kind.multi() {
             (s.restore_description_i, Style::Tonal)

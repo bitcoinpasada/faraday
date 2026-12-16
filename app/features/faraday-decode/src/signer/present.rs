@@ -96,7 +96,12 @@ impl SignerFlow {
     /// The card that chooses a side: the files spending an input of the other card's first, then
     /// "Other transactions" and the rest; **Scan** and **Open Files**. With no file, the empty
     /// line over the same ways in.
-    fn choose_card<'s>(&'s self, slot: Slot, view: &View<'_>, show: &Show<'s>) -> Vec<Block<'s, Of>> {
+    fn choose_card<'s>(
+        &'s self,
+        slot: Slot,
+        view: &View<'_>,
+        show: &Show<'s>,
+    ) -> Vec<Block<'s, Of>> {
         let s = show.strings();
         let other = self.side(match slot {
             Slot::Sent => Slot::Returned,
@@ -115,7 +120,11 @@ impl SignerFlow {
                 SignerPress::Files,
             ),
         ];
-        ways.extend(faraday_present::stick_way::bring_in(view, show, FlowPress::Own(SignerPress::Stick)));
+        ways.extend(faraday_present::stick_way::bring_in(
+            view,
+            show,
+            FlowPress::Own(SignerPress::Stick),
+        ));
         if files.is_empty() && !self.reading() {
             return vec![Block::Empty(EmptyModel {
                 line: Shown::plain(s.compare_no_files),

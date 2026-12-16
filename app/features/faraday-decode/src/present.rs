@@ -351,7 +351,11 @@ impl DecodeFlow {
             button(s.compact_scan, Style::Outlined, DecodePress::Scan),
             button(s.parts_open_files, Style::Outlined, DecodePress::Files),
         ];
-        ways.extend(faraday_present::stick_way::bring_in(view, show, FlowPress::Own(DecodePress::Stick)));
+        ways.extend(faraday_present::stick_way::bring_in(
+            view,
+            show,
+            FlowPress::Own(DecodePress::Stick),
+        ));
         vec![Block::Buttons(ways)]
     }
 

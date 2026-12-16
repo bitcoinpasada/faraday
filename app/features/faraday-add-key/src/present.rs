@@ -399,7 +399,11 @@ impl Present for AddKey {
         }
         // Scan a SeedQR is not built: its answer has no message yet.
         blocks.push(Block::Buttons(row));
-        blocks.push(faraday_present::stick_way::key_file(view, show, Press::Stick));
+        blocks.push(faraday_present::stick_way::key_file(
+            view,
+            show,
+            Press::Stick,
+        ));
         Model(
             Content(blocks),
             pass,

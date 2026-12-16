@@ -135,9 +135,7 @@ impl Feature for Online {
                     fx
                 }
             }
-            Msg::KeyStands
-                if matches!(state.frame().nav().shown(), Page::Device(p) if p.picks_a_key()) =>
-            {
+            Msg::KeyStands if matches!(state.frame().nav().shown(), Page::Device(p) if p.picks_a_key()) => {
                 Effects::none()
             }
             Msg::KeyStands => {
@@ -151,13 +149,11 @@ impl Feature for Online {
                     state.frame().nav().shown() == Page::Device(faraday_device::Page::FILES);
                 match (state.take_after_visit(), unlock) {
                     (Some(page), _) => Self::update(state, Msg::Open(page), cx),
-                    (None, Some((file, name))) if on_files => {
-                        Effects::none().out(Top::VaultFile(
-                            file,
-                            name,
-                            faraday_kernel::feature::VaultAsk::Unlock,
-                        ))
-                    }
+                    (None, Some((file, name))) if on_files => Effects::none().out(Top::VaultFile(
+                        file,
+                        name,
+                        faraday_kernel::feature::VaultAsk::Unlock,
+                    )),
                     _ => Effects::none(),
                 }
             }
