@@ -13,7 +13,7 @@ use faraday_strings::EN;
 use faraday_templates::menu_page::{Body, Face, Mark, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
-use crate::checks::{Card, Facts, Item as Listed, Summary, Tone};
+use crate::checks::{BootLine, Card, Facts, Item as Listed, Summary, Tone};
 use crate::{Item, Model, Msg, Press, Refusal, SCROLL, StarterHome, State, TILE_SCROLL, build};
 
 impl Worded for Refusal {
@@ -227,9 +227,21 @@ fn checklist<'s>(state: &State, view: &View<'s>, f: &Facts<'_>) -> Section<'s, P
             .chosen(next == Some(row.item))
         })
         .collect();
+    let mut blocks = vec![Block::Rows(rows)];
+    // Make a Faraday stick's boot partition against the release: its line under the rows.
+    if let Some(line) = state.boot {
+        let text = CautionModel {
+            text: Shown::plain(line.words()),
+            size: CautionSize::Body,
+        };
+        blocks.push(match line {
+            BootLine::Differs => Block::Lost(text),
+            BootLine::Matches | BootLine::MatchesSigned => Block::Good(text),
+        });
+    }
     Section {
         label: Some(Shown::plain(EN.starter_checklist)),
-        body: Body::Block(Content(vec![Block::Rows(rows)])),
+        body: Body::Block(Content(blocks)),
     }
 }
 

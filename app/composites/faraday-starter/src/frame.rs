@@ -8,6 +8,7 @@ use faraday_kernel::{Show, View};
 use faraday_organisms::menu::MenuLine;
 use faraday_organisms::nav::{BarTool, HeadModel, More};
 use faraday_organisms::{Icon, NameSuffix, Offered, Pressed, Shown};
+use faraday_port::Text;
 use faraday_port::system::Os;
 use faraday_strings::Strings;
 use faraday_templates::screen::{Destination, FrameModel};
@@ -25,6 +26,9 @@ pub struct Fill {
     pub behind: Option<Page>,
     /// The frame's sheet stack holds the ⋮'s menu.
     pub menu: bool,
+    /// The guide's section the Guide icon on the bar opens, on a page that offers it
+    /// ([`crate::guide_key`]).
+    pub guide: Option<&'static str>,
 }
 
 /// The four places the rail or the bar goes to, in order (§3.1d): Home, Make while it is built,
@@ -148,6 +152,7 @@ pub fn frame<'s, R: Pressed>(
         shown,
         behind,
         menu,
+        guide,
     } = fill;
     let mut frame = FrameModel::alone(Shown::plain(s.nav_badge_many));
     // The rail on a medium or expanded window, the bar on a compact one (§3.1d): no sidebar and
@@ -179,6 +184,16 @@ pub fn frame<'s, R: Pressed>(
             lift(Press::Back),
             show,
         ));
+    }
+    if let Some(key) = guide {
+        bar.tools.push(BarTool {
+            icon: Icon::Help.into(),
+            tip: Shown::plain(s.tip_guide),
+            row: Shown::plain(s.bar_menu_guide),
+            press: lift(Press::Help(Text::of(key))),
+            lit: false,
+            goes: 0,
+        });
     }
     if close_offered(view) {
         bar.close = Some((Shown::plain(s.starter_tip_close), lift(Press::Close)));

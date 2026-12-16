@@ -37,11 +37,11 @@ pub enum Body<'s> {
 /// The sheets over a page.
 pub enum Over<'s> {
     /// The scan sheet's model.
-    Scan(faraday_scan::Model<'s>),
+    Scan(Box<faraday_scan::Model<'s>>),
     /// The install sheet's model.
-    Install(faraday_install::Model<'s>),
+    Install(Box<faraday_install::Model<'s>>),
     /// The Restart sheet's model.
     Start(faraday_starter_start::SheetModel<'s>),
-    /// The guide sheet's model.
-    Guide(faraday_starter_guide::Model<'s>),
+    /// The reading sheet's model: one guide's text.
+    Guide(Box<faraday_starter_guide::SheetModel<'s>>),
 }

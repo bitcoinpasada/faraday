@@ -150,7 +150,10 @@ fn lock_held(view: &View<'_>) -> bool {
 /// and the sheet under it is remembered; every secret on show goes off the screen once
 /// (`state.rs:2606`).
 fn warn_up(state: &mut State, idle: u64) -> Fx {
-    if matches!(state.sheet(), Some(Which::LockAsk | Which::Locked)) {
+    if matches!(
+        state.sheet(),
+        Some(Which::LockAsk | Which::Stick { .. } | Which::Locked)
+    ) {
         return Effects::none();
     }
     // Already up: what a page showed since the last input goes off the screen once more.

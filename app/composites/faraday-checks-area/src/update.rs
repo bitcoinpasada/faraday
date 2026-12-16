@@ -31,6 +31,7 @@ fn seed_out(out: faraday_seed_checks::Out) -> Route<Msg, Out> {
             faraday_seed_checks::Page::MultisigCheck => Page::MultisigCheck,
         })),
         S::Scan(scan) => Route::To(Msg::SeedAsked(scan)),
+        S::Files => Route::Up(Out::Files),
         S::Stick => Route::Up(Out::Visit),
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
         S::OpenWallet(id) => Route::Up(Out::OpenWallet(id)),

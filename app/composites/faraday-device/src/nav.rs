@@ -9,7 +9,7 @@ use faraday_organisms::nav::{
     BackLink, Badge, BarTool, Dest, ModePill, More, NavModel, RailButton, RailModel, Raise,
     SidebarModel, TopBarModel, WaysModel,
 };
-use faraday_organisms::{ButtonModel, Icon, NameSuffix, Offered, Pressed, Shown, Style};
+use faraday_organisms::{ButtonModel, FabModel, Icon, NameSuffix, Offered, Pressed, Shown, Style};
 use faraday_present::SearchPress;
 use faraday_templates::menu_page::FindModel;
 use faraday_templates::screen::{
@@ -258,7 +258,7 @@ where
                 // Lock and Power off are the top app bar's power button's menu (F304).
                 foot: Vec::new(),
                 // With no camera listed, no button.
-                button: scan.map(|p| RailButton {
+                button: scan.clone().map(|p| RailButton {
                     icon: Icon::Scan,
                     label: Shown::plain(s.home_scan),
                     press: (d.press)(FramePress::Device(p)),
@@ -282,7 +282,8 @@ where
                 scan: ButtonModel::new(
                     Shown::plain(s.home_scan),
                     Style::Tonal,
-                    scan.map_or(Offered::No, |p| (d.offered)(FramePress::Device(p))),
+                    scan.clone()
+                        .map_or(Offered::No, |p| (d.offered)(FramePress::Device(p))),
                 )
                 .icon(Icon::Scan),
                 // What holds the idle lock, a tag at the foot (a key kept nowhere while it is made).
@@ -318,6 +319,9 @@ where
             name => faraday_present::way_back(Shown::plain(name), press, show),
         }
     };
+    // A page that gives its own way back (a vault's GPG keys, a key's details) is below its
+    // destination's list, which alone floats Scan.
+    let below = owned.is_some();
     let back = owned.or_else(|| {
         if home || (top && !small) {
             return None;
@@ -378,6 +382,31 @@ where
         keyboard: None::<Keyboard<'s, R>>,
         pills: stick_pills(device, shown.device(), view, s),
         tip: None,
+        // Whether the page stood the session pane, for the sidebar's Scan to stand in its place
+        // (`docs/SESSION-PANE.md`).
+        room: Some((
+            faraday_scan::PANE_ROOM,
+            (d.lift)(DevicePress::Scan(faraday_scan::Press::Room(true))),
+            (d.lift)(DevicePress::Scan(faraday_scan::Press::Room(false))),
+        )),
+        // Scan floats over the foot of a top page on the phone-size window, where no rail holds
+        // it, as Home's does; the Pi's menu floats it on Home alone (`docs/LAYOUT.md` §15, as
+        // `main`'s `scan_floats`): the menu page template stands it.
+        floating: scan
+            .filter(|_| window == Nav::Bar && top && !home && !below)
+            .filter(|_| {
+                matches!(
+                    here,
+                    Some(
+                        Place::Check | Place::Wallets | Place::Files | Place::Vaults | Place::Tools
+                    )
+                )
+            })
+            .map(|p| FabModel {
+                icon: Icon::Scan,
+                label: Shown::plain(s.compact_scan),
+                offered: Offered::Yes((d.press)(FramePress::Device(p))),
+            }),
         // What was plugged in at start, the keyboards held back, a stick in the way.
         notices: crate::notices(device, private, view, show, sheet_up)
             .into_iter()
@@ -506,16 +535,11 @@ fn ways<'s, R: Pressed, L>(
     let button =
         |label: &'static str, p: H| ButtonModel::new(Shown::plain(label), Style::Tonal, offered(p));
     WaysModel {
-        pills: [
-            Some(button(s.home_ways_new_short, H::Make)),
-            Some(button(s.home_ways_restore_short, H::Restore)),
-            // A way whose page is not wired is not drawn (`faraday_kernel::wired`).
-            faraday_kernel::wired::SPEND_BACKUP
-                .then(|| button(s.home_ways_spend_short, H::SpendBackup)),
-        ]
-        .into_iter()
-        .flatten()
-        .collect(),
+        pills: vec![
+            button(s.home_ways_new_short, H::Make),
+            button(s.home_ways_restore_short, H::Restore),
+            button(s.home_ways_spend_short, H::SpendBackup),
+        ],
         start: ButtonModel::new(
             Shown::plain(s.home_ways_start),
             Style::Filled,
@@ -729,17 +753,17 @@ fn start_menu<'s, R: Pressed, L>(
             )
         }
     };
-    let rows = [
-        Some(row(s.home_ways_new_short, H::Make)),
-        Some(row(s.home_ways_restore_short, H::Restore)),
-        faraday_kernel::wired::SPEND_BACKUP.then(|| row(s.home_ways_spend_short, H::SpendBackup)),
+    let rows = vec![
+        row(s.home_ways_new_short, H::Make),
+        row(s.home_ways_restore_short, H::Restore),
+        row(s.home_ways_spend_short, H::SpendBackup),
     ];
     More {
         press: (d.press)(FramePress::StartMenu),
         tip: Shown::plain(s.home_ways_start),
         open,
         first: Vec::new(),
-        last: rows.into_iter().flatten().collect(),
+        last: rows,
         close: (d.press)(FramePress::Back),
         close_label: Shown::plain(s.nav_close),
     }
@@ -793,16 +817,18 @@ fn mode_sheet<'s, R: Pressed, L>(
     let rows = (0..=4u8)
         .filter(|&i| view.mode.offered.has(i))
         .map(|i| {
-            let label = if i == 0 {
-                s.mode_demo_pill
+            let offered = (d.offered)(FramePress::Mode(i));
+            // Practice names the network it stands on, muted, as `main` shows it.
+            if i == 0 {
+                MenuLine::Valued(
+                    Shown::plain(s.mode_demo),
+                    Shown::plain(s.wallet_testnet),
+                    offered,
+                    i == in_use,
+                )
             } else {
-                mode_name(s, i)
-            };
-            MenuLine::Item(
-                Shown::plain(label),
-                (d.offered)(FramePress::Mode(i)),
-                i == in_use,
-            )
+                MenuLine::Item(Shown::plain(mode_name(s, i)), offered, i == in_use)
+            }
         })
         .collect();
     More {

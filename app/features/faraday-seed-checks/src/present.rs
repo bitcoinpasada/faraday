@@ -381,9 +381,9 @@ fn setup_pick<'s>(view: &View<'s>, s: &'static Strings) -> PickDecl<'s, Press> {
     decl
 }
 
-/// Check a multisig setup's Setup card: its Scan, drawn by the ways in, and Bring in from a stick
-/// where no setup waits. From Files and the wallets
-/// loaded here are the step's pick ([`setup_pick`]), which the fill lists.
+/// Check a multisig setup's Setup card: its Scan, drawn by the ways in, and Open Files and
+/// Bring in from a stick where no setup waits. From Files and the wallets loaded here are the
+/// step's pick ([`setup_pick`]), which the fill lists.
 fn setup_card<'s>(view: &View<'_>, show: &Show<'_>) -> Vec<Block<'s, Pressing>> {
     let mut blocks = vec![Block::Part(Organism::WaysIn(faraday_present::ways_model(
         &faraday_present::Ways {
@@ -396,9 +396,12 @@ fn setup_card<'s>(view: &View<'_>, show: &Show<'_>) -> Vec<Block<'s, Pressing>> 
         },
     )))];
     if crate::setup_pick::waiting(view.session) == (false, false) {
-        let stick =
-            faraday_present::stick_way::bring_in(view, show, FlowPress::Own(Press::SetupStick));
-        blocks.extend(stick.map(|way| Block::Buttons(vec![way])));
+        blocks.push(Block::Buttons(faraday_present::stick_way::files(
+            view,
+            show,
+            FlowPress::Own(Press::SetupFiles),
+            FlowPress::Own(Press::SetupStick),
+        )));
     }
     blocks
 }

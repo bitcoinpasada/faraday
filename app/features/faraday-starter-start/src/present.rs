@@ -216,11 +216,15 @@ fn page_blocks<'s>(state: &'s State, view: &View<'s>, c: &Computer) -> Vec<Block
         }));
     }
     if let Some(id) = phone::guide(view) {
-        let label = if windows {
+        let general = if windows {
             EN.starter_start_windows
         } else {
             EN.starter_start_linux
         };
+        // A maker's page is titled as the page is.
+        let label = faraday_guide::start::page(id)
+            .filter(|_| id.starts_with("maker-"))
+            .map_or(general, |page| page.title);
         blocks.push(Block::Rows(vec![RowModel::opens(
             Shown::plain(label),
             Shown::plain(""),

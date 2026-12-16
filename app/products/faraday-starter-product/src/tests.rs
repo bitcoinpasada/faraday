@@ -13,9 +13,11 @@ use faraday_runtime::{Runtime, Workers};
 
 use crate::{Press, Starter, StarterOptions};
 
+mod check_stick;
 mod demo_scope;
 mod frame_bar;
 mod frame_keys;
+mod guides;
 mod let_through;
 // Marked again so the layer lint reads it as test-only: it finds the make flow's Continue.
 #[cfg(test)]
