@@ -723,7 +723,7 @@ fn seed_read(f: &mut Flow, code: &[u8], cx: &Ctx<'_>) -> FlowFx<Flow> {
         } else {
             take_words(f, words.as_str());
         }
-    } else if faraday_codec::kef::recognize(code).is_some() {
+    } else if faraday_intake::is_krux(code) {
         // A Krux code: its sheet asks the passphrase, and the seed comes back as words.
         let code = faraday_kernel::KruxFrom::Code(faraday_port::bytes::Bytes::new(code.to_vec()));
         return FlowFx::<Flow>::none().out(Out::Krux(code));

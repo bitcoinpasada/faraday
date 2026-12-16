@@ -52,12 +52,20 @@ fn opened_with(run: &mut Run, passphrase: &str) {
     tap(run, sheet(|k| *k == KruxPress::Open));
 }
 
-fn way(form: Option<Form>) -> impl Fn(&Press) -> bool {
-    seed(move |p| match (p, form) {
-        (SeedPress::Ways(faraday_ways_in::Press::Form(c)), Some(f)) => *c == f.code(),
-        (SeedPress::Ways(faraday_ways_in::Press::Scan), None) => true,
-        _ => false,
-    })
+/// What the Seed card's way in `p` presses is called here.
+fn named(p: &SeedPress) -> &'static str {
+    let SeedPress::Ways(way) = p else { return "" };
+    match way {
+        faraday_ways_in::Press::Scan => "scan",
+        faraday_ways_in::Press::OtherForms => "other forms",
+        faraday_ways_in::Press::Form(c) if *c == Form::Krux.code() => "krux",
+        _ => "",
+    }
+}
+
+/// Presses the Seed card's way in of that name.
+fn way(run: &mut Run, name: &str) {
+    tap(run, seed(|p| named(p) == name));
 }
 
 /// Invariant: On My seed makes my wallet's Seed card a Krux code read by the card's own scanner, or by its Krux code form's Scan, asks its passphrase on a sheet over the card: a wrong one is said and asked again, Cancel leaves the card with nothing taken, and the right one brings the seed's words to the Passphrase card, whose key is the seed's.
@@ -68,7 +76,7 @@ fn the_seed_card_takes_the_seed_of_a_krux_code() {
     let mut run = Run::start_cameras(480, 640, 286, &["Camera"]);
     run.watch_text();
     at_the_seed_card(&mut run);
-    tap(&mut run, way(None));
+    way(&mut run, "scan");
     run.fixtures.camera_sees_qr(&code());
     run.rest();
     assert!(!run.fixtures.camera_running(), "the code is read");
@@ -80,11 +88,8 @@ fn the_seed_card_takes_the_seed_of_a_krux_code() {
     );
     tap(&mut run, sheet(|k| *k == KruxPress::CancelRead));
     assert!(!run.draws_where(sheet(|_| true)), "the sheet is gone");
-    tap(
-        &mut run,
-        seed(|p| matches!(p, SeedPress::Ways(faraday_ways_in::Press::OtherForms))),
-    );
-    tap(&mut run, way(Some(Form::Krux)));
+    way(&mut run, "other forms");
+    way(&mut run, "krux");
     tap(&mut run, seed(|p| *p == SeedPress::KruxScan));
     assert!(run.fixtures.camera_running(), "Scan a Krux code");
     run.fixtures.camera_sees_qr(&code());

@@ -233,7 +233,7 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         // Spend from a backup's intake takes what its card names and can act on: a seed in any of
         // its three forms or in a Krux code, a SLIP-39 share or a codex32 string, a wallet's
         // description or a split sheet of one, and a PSBT. The other kinds are named on the scanner's line.
-        ScanFor::Any => matches!(
+        ScanFor::Any | ScanFor::Description => matches!(
             kind,
             Kind::Kef
                 | Kind::SeedWords
@@ -322,6 +322,7 @@ pub fn loads_a_key(ask: ScanFor, kind: Kind) -> bool {
             ScanFor::Key
                 | ScanFor::AddKey
                 | ScanFor::Any
+                | ScanFor::Description
                 | ScanFor::Home
                 | ScanFor::HomeForSlot
                 | ScanFor::Krux

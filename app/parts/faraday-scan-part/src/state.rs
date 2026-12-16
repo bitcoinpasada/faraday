@@ -165,7 +165,9 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         | ScanFor::SeedCompare => Secrets::Named,
         // A tool's field takes text, and 16 or 32 bytes of it are text, as the message's are.
         ScanFor::Message | ScanFor::CheckMessage | ScanFor::ToolText => Secrets::Message,
-        ScanFor::Any | ScanFor::Home | ScanFor::HomeForSlot => Secrets::Routed,
+        ScanFor::Any | ScanFor::Description | ScanFor::Home | ScanFor::HomeForSlot => {
+            Secrets::Routed
+        }
         ScanFor::Sweep => Secrets::Sweep,
         ScanFor::Key
         | ScanFor::AddKey
@@ -431,6 +433,7 @@ impl State {
                     ScanFor::Key
                         | ScanFor::AddKey
                         | ScanFor::Any
+                        | ScanFor::Description
                         | ScanFor::Home
                         | ScanFor::HomeForSlot
                 ) && faraday_intake::compact_seedqr(code).is_some()
@@ -538,7 +541,12 @@ impl State {
         }
         let seeds = matches!(
             ask,
-            ScanFor::Key | ScanFor::AddKey | ScanFor::Any | ScanFor::Home | ScanFor::HomeForSlot
+            ScanFor::Key
+                | ScanFor::AddKey
+                | ScanFor::Any
+                | ScanFor::Description
+                | ScanFor::Home
+                | ScanFor::HomeForSlot
         );
         if let Some(why) = pasted_secret(c, t, seeds, ask == ScanFor::Sweep) {
             return self.refuse(Why::Pasted(why));

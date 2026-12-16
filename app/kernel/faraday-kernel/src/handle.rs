@@ -226,6 +226,9 @@ pub enum ScanFor {
     File,
     /// Anything the scanner can read.
     Any,
+    /// What do you have?'s Scan the descriptor: the tab's own scanner, titled for what the
+    /// question asks for; it takes what `Any` takes.
+    Description,
     /// Home's Scan: a seed in any form and a wallet description, each to where it goes
     /// (`docs/SCANNING.md` §4.2); every other kind is named on the scanner's line.
     Home,

@@ -571,3 +571,27 @@ fn a_words_file_in_files_is_spent_from_by_its_menu() {
     run.rest();
     assert!(said(&mut run).replace(' ', "").contains(ADDRESS));
 }
+
+/// Invariant: Where What do you have? asks for the wallet's description, its Scan the descriptor opens the tab's scanner named for what it asks for, and the tab still takes a seed read there.
+/// Regression: The scanner opened from that question was titled for anything (main db0b428b9), or took the descriptor alone.
+/// Owner: app
+#[test]
+fn the_descriptors_scanner_says_what_it_asks_for() {
+    let mut run = Run::start_cameras(480, 640, 286, &["Camera"]);
+    from_tools(&mut run);
+    seed_read(&mut run, SEEDQR);
+    seed_read(&mut run, SEEDQR_TOO);
+    if run.fixtures.camera_running() {
+        run.input(Input::Key(Key::Escape));
+        run.rest();
+    }
+    run.bring_where(own(B::ScanDescription));
+    run.rest();
+    assert!(run.fixtures.camera_running(), "the scanner is on");
+    let texts = run.texts().join(" ");
+    assert!(texts.contains(EN.scan_title_description), "{texts}");
+    assert!(!texts.contains(EN.scan_scan_a_qr_code), "{texts}");
+    run.fixtures.camera_sees_qr(SEEDQR.as_bytes());
+    run.rest();
+    assert!(!run.fixtures.camera_running(), "the seed is read");
+}

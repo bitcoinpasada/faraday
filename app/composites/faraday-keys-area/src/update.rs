@@ -996,6 +996,7 @@ fn krux_out(out: faraday_krux::Out) -> Route<Msg, Out> {
 fn krux_sheet_out(out: faraday_krux::Out) -> Route<Msg, Out> {
     use faraday_krux::Out as K;
     match out {
+        // quiet: the sheet has no step to leave; its Cancel closes it.
         K::Leave(_) => Route::Drop,
         K::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::KruxSheet, scan))),
         K::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::KruxSheet, gate))),

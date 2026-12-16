@@ -595,7 +595,7 @@ impl SpendBackup {
                         view,
                         s.spend_backup_scan_the_description,
                         Style::Filled,
-                        Press::Scan,
+                        Press::ScanDescription,
                     ),
                     button(
                         self,

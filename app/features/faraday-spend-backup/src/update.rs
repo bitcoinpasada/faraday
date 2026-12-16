@@ -463,6 +463,7 @@ impl StepFlow for SpendBackup {
                 fx
             }
             Own::Scan => fx.out(Out::Scan(faraday_kernel::ScanFor::Any)),
+            Own::ScanDescription => fx.out(Out::Scan(faraday_kernel::ScanFor::Description)),
             Own::ScanPsbt => fx.out(Out::Scan(faraday_kernel::ScanFor::Psbt)),
             Own::PowerOff => fx.out(Out::Ask(Ask::PowerOff)),
             Own::TypeWords => fx.out(Out::Ask(Ask::TypeWords)),
@@ -700,6 +701,7 @@ impl StepFlow for SpendBackup {
             Own::Stick => stick_refusal(view),
             Own::Begin { .. }
             | Own::Scan
+            | Own::ScanDescription
             | Own::ScanPsbt
             | Own::PowerOff
             | Own::TypeWords

@@ -116,7 +116,7 @@ impl<'s> Hands<'s, Press> for Over<'s> {
         match self {
             Over::CodexShares(m) => <CodexShares as faraday_present::Present>::aids(m, view, show)
                 .lifted(Press::CodexShares),
-            Over::Krux(_) => Aids::none(),
+            Over::Krux(m) => Aids::of_no_page(&**m),
             Over::SecureBoot(m) => {
                 <faraday_secure_boot::SecureBoot as faraday_present::Present>::aids(m, view, show)
                     .lifted(Press::SecureBoot)
