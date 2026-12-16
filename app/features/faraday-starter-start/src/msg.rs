@@ -1,7 +1,7 @@
 use faraday_kernel::{FrameSheet, Message, Public};
 use faraday_port::Text;
 use faraday_port::ask::Failure;
-use faraday_port::system::{BitLocker, Reason};
+use faraday_port::system::{BitLocker, Reason, RecoveryKey};
 use faraday_present::Pressed;
 
 #[derive(Message)]
@@ -28,9 +28,16 @@ pub enum Msg {
     /// BitLocker on the system drive as Windows reads it.
     #[withheld]
     BitLocker(Option<BitLocker>),
-    /// The notes sheet was printed, or was not.
+    /// The BitLocker step ended: whether it was done, and the drive then, none where it could not
+    /// be read.
     #[withheld]
-    Printed(Result<Text, Failure>),
+    BitLockerDone(Result<(), Reason>, Option<BitLocker>),
+    /// The system drive's recovery keys, for the sheet, or why they were not read.
+    #[withheld]
+    RecoveryKey(Result<Vec<RecoveryKey>, Reason>),
+    /// The notes sheet was opened to print, or was not, and whether it carries the recovery key.
+    #[withheld]
+    Printed(bool, Result<Text, Failure>),
     /// The person confirmed on Home that they have the other encryption product's rescue disk or
     /// password: the page asks no more.
     Rescued,
@@ -83,6 +90,12 @@ pub enum Press {
     RestartFirmware,
     /// Print the sheet to take to the computer.
     Print,
+    /// Include the BitLocker recovery key on the sheet, on or off.
+    IncludeKey,
+    /// Temporarily suspend BitLocker (§6.2).
+    Suspend,
+    /// Resume BitLocker.
+    Resume,
     /// I have its rescue disk or password (§6.4).
     Rescue,
     /// Restart, on the sheet: the restart is asked of the computer.

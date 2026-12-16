@@ -24,6 +24,7 @@ fn found(label: &str, files: Vec<FileId>, loaded: bool) -> Found {
         }],
         xpubs: Vec::new(),
         waiting: Vec::new(),
+        to_sign: Vec::new(),
     }
 }
 

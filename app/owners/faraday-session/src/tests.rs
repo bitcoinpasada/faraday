@@ -6865,6 +6865,43 @@ fn a_carried_wallet_file_still_gives_its_wallet_after_the_restart() {
     assert_eq!(next.found().loaded_for(file), loaded);
 }
 
+/// Invariant: A PSBT of the Inbox is one to sign only while a loaded wallet can sign it and a key held is left to: not before its wallet is loaded, and not once the one key held has signed it, though its wallet stays loaded.
+/// Regression: Files offered Sign for every PSBT, one no loaded wallet can sign and one signed already among them. 0ff5ce3f8
+/// Owner: app
+#[test]
+fn a_psbt_is_one_to_sign_while_its_wallet_is_loaded_and_a_key_held_is_left_to_sign_it() {
+    const UNSIGNED: &str = include_str!("../../../../tools/vectors/psbt/wallet-2of3.psbt");
+    const ZOO_SIGNED: &str = include_str!("../../../../tools/vectors/psbt/signer-core-signed.psbt");
+    const ZOO: &str = "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong";
+    let view = TestView::device_on(Network::Regtest).with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let zoo = Change::AddKey(AddKey {
+        key: KeyInput::Words(SecretText::of(ZOO)),
+        passphrase: None,
+    });
+    let _ = give(&mut state, &cx, 1, zoo);
+    let unsigned = arrive(&mut state, &cx, 2, "spend.psbt", UNSIGNED.as_bytes()).file;
+    let signed = arrive(&mut state, &cx, 3, "signed.psbt", ZOO_SIGNED.as_bytes()).file;
+    assert!(
+        state.found().to_sign.is_empty(),
+        "no loaded wallet can sign either"
+    );
+    let policy = WalletPolicy::parse(faraday_app_test::test_compute(), TWO_OF_THREE_POLICY);
+    let policy = policy.unwrap_or_else(|_| panic!("the 2 of 3 does not read"));
+    let kept = session::AddKept {
+        policy,
+        name: None,
+        source: WalletSource::Made,
+    };
+    let _ = give(&mut state, &cx, 4, Change::AddKept(kept));
+    assert_eq!(state.wallets.views().len(), 1, "the wallet is loaded");
+    assert_eq!(state.found().to_sign, vec![unsigned]);
+    // The key that signs second comes: the copy the first one signed is one to sign too.
+    let _ = add_words(&mut state, &cx, 5);
+    assert_eq!(state.found().to_sign, vec![unsigned, signed]);
+}
+
 /// Invariant: What the Inbox finds follows the session: a wallet file read before its wallet is loaded says it is loaded once it is, and a words file's seed is loaded once its key is.
 /// Regression: Found was worked out when a file arrived and not again when a wallet or a key arrived later, so Load stayed on offer for a wallet the session held.
 /// Owner: app

@@ -175,6 +175,7 @@ mod no_randomness;
 mod nonce_page;
 mod one_text;
 mod outbox_crossing;
+mod pane_presses;
 mod pane_shape;
 mod plain_fields;
 mod public_codes;

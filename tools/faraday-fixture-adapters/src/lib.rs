@@ -28,7 +28,10 @@ use faraday_port::storage::{
     BootMedium, Carry, Codes, OnTaken, Room, Sha256, StickId, StickInfo, StorageAnswer, StorageAsk,
     Unrenamed, Wiped, Written, Zeroing,
 };
-use faraday_port::system::{ImageFinding, Reason, SystemAnswer, SystemAsk, Version, WriteStage};
+use faraday_port::system::{
+    BitLocker, BitLockerStep, ImageFinding, Reason, RecoveryKey, SystemAnswer, SystemAsk, Version,
+    WriteStage,
+};
 use faraday_port::values::{Display, Medium, Orientation, Point, Preview};
 use faraday_port::{Adapters, Ask, Effect, Exit, Order};
 use faraday_text::Text;
@@ -111,6 +114,13 @@ pub struct Fixtures {
     write_held: bool,
     /// The held write's ask.
     held_write: Option<faraday_port::AskId>,
+    /// BitLocker on the system drive as Windows reads it: none unless a test says so, and then
+    /// each ask the elevated copy answers waits for the test to end it.
+    bitlocker: Option<BitLocker>,
+    /// The BitLocker step the elevated copy was asked for and has not ended.
+    held_step: Option<(faraday_port::AskId, BitLockerStep)>,
+    /// The recovery key's read the elevated copy was asked for and has not ended.
+    held_key: Option<faraday_port::AskId>,
     /// Secure Boot as the firmware left it at start: on, unless a test says otherwise.
     secure_boot: SecureBootAtStart,
     /// The computer's maker, family and model as the firmware reports them.
@@ -202,6 +212,9 @@ impl Fixtures {
             images: Vec::new(),
             write_held: false,
             held_write: None,
+            bitlocker: None,
+            held_step: None,
+            held_key: None,
             secure_boot: SecureBootAtStart::On,
             maker: None,
         }
@@ -274,6 +287,54 @@ impl Fixtures {
             self.events.push_back(Event::Answer(
                 ask,
                 Answer::System(SystemAnswer::WriteStick(result)),
+            ));
+        }
+    }
+
+    /// BitLocker on the system drive reads as `drive`. A step and the recovery key's read are then
+    /// not answered when asked: the test ends them, as the person ends the elevation prompt
+    /// ([`Fixtures::bitlocker_step_ends`], [`Fixtures::recovery_key_read`]).
+    pub fn bitlocker_is(&mut self, drive: BitLocker) {
+        self.bitlocker = Some(drive);
+    }
+
+    /// The BitLocker step asked and not yet ended, if any.
+    #[must_use]
+    pub fn bitlocker_step_asked(&self) -> Option<BitLockerStep> {
+        self.held_step.map(|(_, step)| step)
+    }
+
+    /// The BitLocker step ends with `result`, the drive then as `now`. Windows gives a read without
+    /// elevation no count, so a later `ReadBitLocker` answers the same drive without it.
+    pub fn bitlocker_step_ends(&mut self, result: Result<(), Reason>, now: BitLocker) {
+        if let Some((ask, step)) = self.held_step.take() {
+            self.bitlocker = Some(BitLocker {
+                starts_left: None,
+                ..now.clone()
+            });
+            self.events.push_back(Event::Answer(
+                ask,
+                Answer::System(SystemAnswer::BitLocker {
+                    step,
+                    result,
+                    now: Some(now),
+                }),
+            ));
+        }
+    }
+
+    /// Whether the recovery key's read is asked and not yet ended.
+    #[must_use]
+    pub fn recovery_key_asked(&self) -> bool {
+        self.held_key.is_some()
+    }
+
+    /// The recovery key's read ends with `keys`.
+    pub fn recovery_key_read(&mut self, keys: Result<Vec<RecoveryKey>, Reason>) {
+        if let Some(ask) = self.held_key.take() {
+            self.events.push_back(Event::Answer(
+                ask,
+                Answer::System(SystemAnswer::RecoveryKey(keys)),
             ));
         }
     }
@@ -1048,6 +1109,21 @@ impl Adapters for Fixtures {
             }
             Effect::Ask(id, Ask::System(SystemAsk::WriteStick(_))) if self.write_held => {
                 self.held_write = Some(id);
+            }
+            Effect::Ask(id, Ask::System(SystemAsk::ReadBitLocker)) => {
+                let read = SystemAnswer::ReadBitLocker(self.bitlocker.clone());
+                self.events
+                    .push_back(Event::Answer(id, Answer::System(read)));
+            }
+            Effect::Ask(id, Ask::System(SystemAsk::BitLocker(step)))
+                if self.bitlocker.is_some() =>
+            {
+                self.held_step = Some((id, step));
+            }
+            Effect::Ask(id, Ask::System(SystemAsk::ReadRecoveryKey))
+                if self.bitlocker.is_some() =>
+            {
+                self.held_key = Some(id);
             }
             Effect::Ask(id, ask) => {
                 let answer = self.answer(ask);
