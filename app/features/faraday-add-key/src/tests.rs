@@ -10,7 +10,7 @@ use faraday_forms::Form;
 use faraday_pass_field as pass;
 use faraday_text::secret::SecretText;
 
-use crate::{AddKey, Msg, Press, Refusal, State};
+use crate::{AddKey, Msg, Out, Press, Refusal, State};
 
 fn type_text(state: &mut State, text: &str) {
     let view = TestView::device();
@@ -733,8 +733,8 @@ fn drawn(view: &TestView, state: &State) -> Vec<Press> {
     })
 }
 
-/// Invariant: Add a key draws its ways in through the shared ways-in organism: the forms its opener shows first, then Other forms, which opens in place on the rest of the registry's forms, each by its form's code; the Krux code form, whose screen is not built, is never drawn.
-/// Regression: Add a key keeps a hand list of its ways, so a form the registry gains is missing from it, Other forms opens as nowhere else, or a way that cannot be finished is drawn.
+/// Invariant: Add a key draws its ways in through the shared ways-in organism: the forms its opener shows first, then Other forms, which opens in place on the rest of the registry's forms, each by its form's code, Krux code among them; its form has Scan a Krux code, whose press asks for a code to be scanned, and no field and no Add key.
+/// Regression: Add a key keeps a hand list of its ways, so a form the registry gains is missing from it, Other forms opens as nowhere else, or the Krux code form offers typing it cannot take.
 /// Owner: app
 #[test]
 fn add_a_key_draws_the_registrys_forms_through_the_ways_in_organism() {
@@ -743,12 +743,8 @@ fn add_a_key_draws_the_registrys_forms_through_the_ways_in_organism() {
     let form = |f: Form| Press::Ways(faraday_ways_in::Press::Form(f.code()));
     let opener = faraday_ways_in::Opening::AddAKey.opener();
     let first: Vec<Form> = opener.up_front_forms().collect();
-    let others: Vec<Form> = opener
-        .other_forms()
-        .into_iter()
-        .filter(|f| *f != Form::Krux)
-        .collect();
-    assert!(!others.is_empty());
+    let others: Vec<Form> = opener.other_forms().into_iter().collect();
+    assert!(others.contains(&Form::Krux));
     let shut = drawn(&view, &s);
     for f in &first {
         assert!(shut.contains(&form(*f)), "{f:?} is drawn first");
@@ -767,7 +763,18 @@ fn add_a_key_draws_the_registrys_forms_through_the_ways_in_organism() {
         );
     }
     assert!(!open.contains(&other));
-    assert!(!shut.contains(&form(Form::Krux)) && !open.contains(&form(Form::Krux)));
+    let _ = press(&mut s, form(Form::Krux), &view);
+    let krux = drawn(&view, &s);
+    assert!(krux.contains(&Press::KruxScan) && !krux.contains(&Press::Add));
+    let asked = seen(AddKey::update(
+        &mut s,
+        Msg::Press(Press::KruxScan),
+        &view.ctx(),
+    ));
+    assert!(matches!(
+        asked.outs.as_slice(),
+        [Out::Krux(faraday_kernel::KruxFrom::Scan)]
+    ));
 }
 
 /// The lines of text Add a key draws for `state` on a wide panel.

@@ -92,9 +92,9 @@ impl Asked {
         }
     }
 
-    /// Whether the scan in flight is Add a key's own.
-    pub(crate) fn add_key_scans(&self) -> bool {
-        self.scan == Some(Asker::AddKey)
+    /// Whether the scan in flight is for a key: Add a key's own, or New key's Scan a SeedQR.
+    pub(crate) fn key_scans(&self) -> bool {
+        matches!(self.scan, Some(Asker::AddKey | Asker::KeyGen))
     }
 
     /// The child whose scan this text answers, once.

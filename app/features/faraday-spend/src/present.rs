@@ -15,7 +15,7 @@ use faraday_present::{
     AddressLine, ChoiceLine, FlowPress, KeyLine, PickDecl, PickTake, ShowFlow, Take,
 };
 use faraday_strings::Strings;
-use faraday_ways_in::{Opening, Way};
+use faraday_ways_in::Opening;
 
 use faraday_present::vault_keys::{locked, passphrase_seeds};
 
@@ -477,8 +477,7 @@ impl Spend {
         let ways = faraday_present::ways_model(&faraday_present::Ways {
             opening,
             to: |p| FlowPress::Own(Press::Ways(p)),
-            // The Krux code form is read, not typed: no way is drawn that cannot be finished.
-            drawn: |way| !matches!(way, Way::Form(faraday_forms::Form::Krux)),
+            drawn: |_| true,
             chosen: None,
             open: w.forms_open,
             look: Look::Tonal,

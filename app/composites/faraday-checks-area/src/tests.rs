@@ -128,8 +128,8 @@ fn check_a_signed_message_needs_a_message_to_check() {
     assert!(Checks::refuses(&state, &msg, &cx.view).is_none());
 }
 
-/// Invariant: Check a backup opens a menu of the forms whose tool is wired: SeedQR and codex32 first and SLIP-39, Seed XOR and Krux under Other forms, and nothing else; with no form first wired, the other forms are the menu's rows with no Other forms above them; a form closes the menu and opens its tool.
-/// Regression: The menu offered Words, an xprv or a hex seed, or a form's press left the menu open.
+/// Invariant: Check a backup opens a menu of the forms read back here: SeedQR and codex32 first and SLIP-39, Seed XOR and Krux under Other forms, and nothing else; with no form first wired, the other forms are the menu's rows with no Other forms above them; a form closes the menu and opens Add a key on that form.
+/// Regression: The menu offered Words, an xprv or a hex seed, a form's press left the menu open, or Krux code opened the Krux tool instead of Add a key on that form.
 /// Owner: app
 #[test]
 fn the_backup_menu_offers_only_the_forms_main_lists() {
@@ -162,7 +162,7 @@ fn the_backup_menu_offers_only_the_forms_main_lists() {
     }
     assert!(shown.contains(&way(Backup::Krux)));
     let outs = send(&mut state, &cx, way(Backup::Krux));
-    assert!(matches!(outs.as_slice(), [Out::Go(Tool::KruxCode)]));
+    assert!(matches!(outs.as_slice(), [Out::AddKey(code)] if *code == Form::Krux.code()));
     assert!(menu_drawn(&state, &cx).is_empty());
 }
 

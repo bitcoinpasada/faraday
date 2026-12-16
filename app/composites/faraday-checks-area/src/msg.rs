@@ -94,6 +94,8 @@ pub enum Out {
     Krux(faraday_kernel::KruxFrom),
     /// Go to this tool.
     Go(Tool),
+    /// Add a key on the form of this code, which reads a backup in that form back.
+    AddKey(u8),
     /// Open this wallet's page: Check a multisig setup's Open the wallet.
     OpenWallet(faraday_kernel::WalletId),
     /// A public value to show as a code on the QR sheet: what it is, and its text.

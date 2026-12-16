@@ -138,6 +138,27 @@ fn a_codex32_slots_start_takes_a_key_you_have_for_the_slot() {
     }
 }
 
+/// Invariant: New key's Start for Make a new wallet's single key offers Krux code, which opens Add a key's Krux code form; the key of the code scanned there fills the slot, as words typed there do.
+/// Regression: The form forgot what Add a key was begun for, so the code's key was loaded and Make a new wallet still asked for one; or the row opened a form with no way to a code (main 30d954098).
+/// Owner: app
+#[test]
+fn a_slots_start_takes_the_key_of_a_krux_code() {
+    let mut run = on_keys_from(Run::start_cameras(480, 640, 286, &["Camera"]));
+    tap(&mut run, &new_key());
+    run.input(Input::Back);
+    run.rest();
+    let krux = start(Start::Type(Form::Krux));
+    assert!(offers(&mut run, &krux), "Krux code");
+    tap(&mut run, &krux);
+    super::krux_sheet::scanned_on_the_form(&mut run);
+    let descriptor = create_press(faraday_create::Press::Descriptor);
+    assert!(
+        offers(&mut run, &descriptor),
+        "the wallet is made, on its Check: {:?}",
+        run.texts()
+    );
+}
+
 /// New key from Tools making BIP-39 words by coin flips, five flips typed in, then Make a new
 /// wallet's Keys card for a single key backed up as codex32 shares, and its New key pressed.
 fn slot_over_entries(size: (u16, u16, u16)) -> Run {

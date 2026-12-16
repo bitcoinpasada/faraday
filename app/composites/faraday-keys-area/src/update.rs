@@ -426,27 +426,18 @@ impl Feature for Keys {
                 let part = Msg::AddKey(faraday_add_key::Msg::Part(part));
                 fx.and(Self::update(state, part, cx))
             }),
-            Msg::PartScanned(code, part) => match state.asked.scanned() {
-                Some(Asker::AddKey) => when(built::ADD_KEY, || {
-                    let part = Msg::AddKey(faraday_add_key::Msg::PartOf(code, part));
-                    Self::update(state, part, cx)
-                }),
-                _ => Effects::none(),
-            },
-            Msg::SeedScanned(code) => match state.asked.scanned() {
-                Some(Asker::AddKey) => when(built::ADD_KEY, || {
-                    let seed = Msg::AddKey(faraday_add_key::Msg::SeedCode(code));
-                    Self::update(state, seed, cx)
-                }),
-                _ => Effects::none(),
-            },
-            Msg::KruxScanned(code) => match state.asked.scanned() {
-                Some(Asker::AddKey) => {
-                    let from = faraday_kernel::KruxFrom::Code(code);
-                    Self::update(state, Msg::OpenKrux(crate::KruxFor::AddKey, from), cx)
-                }
-                _ => Effects::none(),
-            },
+            Msg::PartScanned(code, part) => {
+                let part = Msg::AddKey(faraday_add_key::Msg::PartOf(code, part));
+                scanned_key(state, part, cx)
+            }
+            Msg::SeedScanned(code) => {
+                let seed = Msg::AddKey(faraday_add_key::Msg::SeedCode(code));
+                scanned_key(state, seed, cx)
+            }
+            Msg::KruxScanned(code) => {
+                let from = faraday_kernel::KruxFrom::Code(code);
+                scanned_key(state, Msg::OpenKrux(crate::KruxFor::AddKey, from), cx)
+            }
             Msg::Codex32ByHand => Self::update(
                 state,
                 Msg::SlotHeld(Some(faraday_forms::Form::Codex32.code())),
@@ -770,6 +761,20 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
     }
 }
 
+/// What a scan for a key read, as the message that takes it in Add a key. New key's Scan a SeedQR
+/// opens Add a key first, as each of its ways of adding a key already held does. An answer no
+/// scan for a key waits for is dropped.
+fn scanned_key(state: &mut State, to: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match state.asked.scanned() {
+        Some(Asker::AddKey) => Keys::update(state, to, cx),
+        Some(Asker::KeyGen) => {
+            let opened = Keys::update(state, Msg::AddKeyForTool, cx);
+            opened.and(Keys::update(state, to, cx))
+        }
+        _ => Effects::none(),
+    }
+}
+
 /// The scan's text, given to the child that asked.
 fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match who {
@@ -799,8 +804,8 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
             )
             .lift(Msg::Convert, convert_out)
         }),
-        // New key hands a scanned key to Add a key through its own out, which is open work, and
-        // the other flows take no scanned text.
+        // A key New key's scan read goes to Add a key by its kind (`scanned_key`), and the other
+        // flows take no scanned text.
         Asker::KeyGen | Asker::Bip85 | Asker::Vanity | Asker::SecureBoot | Asker::CodexShares => {
             Effects::none()
         }

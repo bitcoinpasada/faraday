@@ -171,8 +171,8 @@ impl State {
     }
 
     /// Whether the scan in flight is Add a key's own.
-    pub(crate) fn add_key_scans(&self) -> bool {
-        self.waiting.keys_scan() && self.keys.add_key_scans()
+    pub(crate) fn key_scans(&self) -> bool {
+        self.waiting.keys_scan() && self.keys.key_scans()
     }
 
     /// Whether the scan in flight is a key slot's of Make a new wallet.

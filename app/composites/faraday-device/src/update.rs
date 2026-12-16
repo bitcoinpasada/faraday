@@ -1332,6 +1332,7 @@ pub(crate) fn checks_out(out: faraday_checks_area::Out) -> Route<Msg, Out> {
             from,
         ))),
         C::Go(tool) => go(tool),
+        C::AddKey(form) => Route::To(Msg::Keys(faraday_keys_area::Msg::OpenAddKey(form))),
         C::OpenWallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
         C::Code(of, text) => code(of, text),
         C::Sample(sample) => Route::Up(Out::Sample(sample)),

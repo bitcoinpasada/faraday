@@ -140,13 +140,13 @@ pub enum Msg {
     /// `Out::SlotKey`.
     #[withheld]
     SlotPart(u8, u8, SecretText),
-    /// Add a key's own Scan read a part of a key, with its form's code.
+    /// Add a key's own Scan, or New key's, read a part of a key, with its form's code.
     #[withheld]
     PartScanned(u8, SecretText),
-    /// Add a key's own Scan read a whole seed, as the camera gave it.
+    /// Add a key's own Scan, or New key's, read a whole seed, as the camera gave it.
     #[withheld]
     SeedScanned(faraday_port::bytes::Bytes),
-    /// Add a key's own Scan read a Krux code, whole: its sheet asks the passphrase.
+    /// Add a key's own Scan, or New key's, read a Krux code, whole: its sheet asks the passphrase.
     #[withheld]
     KruxScanned(faraday_port::bytes::Bytes),
     /// Check a signer asks for a key by its fingerprint: Add a key opens for it, on the ways in

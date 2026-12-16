@@ -185,7 +185,10 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
         Press::Ways(way) => match Backup::pressed(&way) {
             Some(form) => {
                 state.set_menu(Menu::Shut);
-                Effects::none().out(Out::Go(form.tool()))
+                Effects::none().out(match form.form() {
+                    Some(f) => Out::AddKey(f.code()),
+                    None => Out::Go(form.tool()),
+                })
             }
             None => Effects::none(),
         },
