@@ -5045,9 +5045,10 @@ fn menu_page_presses_do_something_wide_settings_part_4() {
 /// on the small panel.
 /// A control that does nothing on what a tile opens with nothing typed: the Sweep sheet's field
 /// takes the keys and shows only its caret, as the one search's does, and its Use waits for a key;
-/// the codex32 worksheet's card pressed is the card already shown.
+/// the codex32 worksheet opens with its choices made, so a press of one chooses what is chosen.
 fn is_sweep_sheet(press: &Press) -> bool {
-    press.kind().starts_with("faraday-seeds.Sweep") || press.kind() == "faraday-codex-shares.Card"
+    press.kind().starts_with("faraday-seeds.Sweep")
+        || press.kind().starts_with("faraday-codex-shares.")
 }
 
 fn is_search_focus(press: &Press) -> bool {
