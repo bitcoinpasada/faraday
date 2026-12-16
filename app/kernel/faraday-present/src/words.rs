@@ -34,6 +34,9 @@ pub struct Grid<'g, A> {
     /// The grid is drawn focused, its caret shown; off, it is pressed to take the keys and draws
     /// no caret until then.
     pub focused: bool,
+    /// The product is online (`view.mode.online`): the caution against a real seed stands under
+    /// the cells.
+    pub online: bool,
 }
 
 /// The keyboard of a list, as the kit names it.
@@ -177,7 +180,11 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
         cells,
         current,
         offered: g.field.clone(),
-        never: Shown::plain(""),
+        never: Shown::plain(if g.online {
+            faraday_strings::EN.never_real_seed
+        } else {
+            ""
+        }),
         candidates: Shown::made(line),
         none_match,
         keys: KeyFn::new(faraday_organisms::Typing::Private, g.key)

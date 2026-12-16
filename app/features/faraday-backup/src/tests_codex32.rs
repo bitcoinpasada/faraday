@@ -34,6 +34,8 @@ pub(crate) const SEED: [u8; 16] = [
 ];
 pub(crate) const SHARE_A: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
 pub(crate) const SHARE_C: &str = "ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn";
+/// The set's share `d`, which vector 2 gives as derived from the other two.
+const SHARE_D: &str = "ms12namedll4f8jlh4e5vdvuldlfxu2jhdnlsm97xvenrxeg";
 /// Another set's share (BIP 93's vector 4's identifier is `cash`): the header is not this set's.
 const OF_ANOTHER_SET: &str = "ms13cashsllhdmn9m42vcsamx24zrxgs3qqjzqud4m0d6nln";
 
@@ -147,6 +149,7 @@ fn done(flow: &BackUp) -> bool {
 /// Index values of the strings placed: `a` and `c`.
 pub(crate) const A: usize = 29;
 pub(crate) const C: usize = 24;
+const D: usize = 13;
 
 /// Invariant: The vector's strings are valid codex32 strings of one set, the seed's own.
 /// Regression: A mistyped constant would make every test below pass for the wrong reason.
@@ -325,6 +328,60 @@ fn skip_asks_first_and_the_second_press_skips() {
     assert!(done(&flow));
     let _ = flow.own(Own::StringList, &cx);
     assert!(lines(&flow, &cx).iter().any(|l| l == EN.c32_skipped));
+}
+
+/// Invariant: Each string reads Not checked until it is dealt with, Skipped once skipped and Checked once proved, a skipped one typed back later too, and the strings proved before another item was opened still prove the one typed after.
+/// Regression: A string typed back, skipped or made here read with another's status, and strings proved before another item was opened no longer counted, so the last string of a set proved nothing alone (main dd51f1b9c).
+/// Owner: app
+#[test]
+fn each_string_reads_as_it_is_and_its_proof_outlives_another_item() {
+    let view = TestView::device();
+    let held = held_with(
+        SEED,
+        SetFacts {
+            threshold: 2,
+            identifier: *b"name",
+            length: 48,
+            unknown: 0,
+            strings: vec![
+                (b'a', State::Made),
+                (b'c', State::Made),
+                (b'd', State::Made),
+            ],
+        },
+    );
+    let cx = on(&view, &held);
+    let mut flow = on_codex(&cx);
+    let set = flow.rows()[1].item;
+    // How many strings read Not checked, Skipped and Checked on the list.
+    let read = |flow: &mut BackUp| {
+        let _ = flow.own(Own::StringList, &cx);
+        let said = lines(flow, &cx);
+        [EN.c32_not_checked, EN.c32_skipped, EN.c32_checked]
+            .map(|state| said.iter().filter(|l| *l == state).count())
+    };
+    let back = |flow: &mut BackUp| {
+        let _ = flow.own(Own::Open(Item::Templates), &cx);
+        let _ = flow.own(Own::Open(set), &cx);
+        assert_eq!(flow.open_codex(), Some(0));
+    };
+    let type_back = |flow: &mut BackUp, j: usize, string: &str| {
+        let _ = flow.own(Own::OpenString(j), &cx);
+        type_in(flow, &cx, string);
+        let _ = flow.own(Own::StringNext, &cx);
+    };
+    assert_eq!(read(&mut flow), [3, 0, 0]);
+    let _ = flow.own(Own::OpenString(D), &cx);
+    let _ = flow.own(Own::StringSkip, &cx);
+    let _ = flow.own(Own::StringSkip, &cx);
+    assert_eq!(read(&mut flow), [2, 1, 0]);
+    back(&mut flow);
+    type_back(&mut flow, A, SHARE_A);
+    type_back(&mut flow, C, SHARE_C);
+    assert_eq!(read(&mut flow), [0, 1, 2]);
+    back(&mut flow);
+    type_back(&mut flow, D, SHARE_D);
+    assert_eq!(read(&mut flow), [0, 0, 3]);
 }
 
 /// Invariant: A lock wipes every string the item holds, made or typed back, and the backup with them.

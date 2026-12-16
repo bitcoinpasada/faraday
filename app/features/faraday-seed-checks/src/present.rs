@@ -437,6 +437,7 @@ fn typing_blocks<'s>(
             pick: |n| FlowPress::Own(Press::Candidate(n)),
             place: |to| FlowPress::Own(Press::WordsAt(to)),
             focused: true,
+            online: view.mode.online,
             field: if f.typing {
                 Offered::Yes(FlowPress::Own(Press::WordsField))
             } else {
