@@ -90,7 +90,7 @@ fn the_wheel_takes_the_held_wallets_sheet_to_its_hold_on_the_small_panel() {
 /// Owner: app
 #[test]
 fn a_key_ticked_on_the_sheet_stays_ticked_in_the_made_wallet() {
-    let mut run = held_for_its_sheet(1920, 1080, 160);
+    let mut run = held_for_its_sheet(1920, 1500, 160);
     let count = |run: &Run, want: &str| run.texts().iter().filter(|t| *t == want).count();
     assert_eq!(count(&run, EN.keycheck_unchecked), 3, "{:?}", run.texts());
     run.touch(&create_press(C::Tick(1)));
