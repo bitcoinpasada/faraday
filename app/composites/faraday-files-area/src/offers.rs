@@ -125,11 +125,12 @@ impl Offer {
             | Offer::AddToVault(_)
             | Offer::Lock(_)
             | Offer::LoadTogether(_) => true,
-            Offer::SpendFromBackup(_)
-            | Offer::UseKey(_)
+            Offer::SpendFromBackup(_) | Offer::SpendFromWords(_) => {
+                faraday_kernel::wired::SPEND_BACKUP
+            }
+            Offer::UseKey(_)
             | Offer::LoadKey(_)
             | Offer::Restore(_)
-            | Offer::SpendFromWords(_)
             | Offer::CheckBackup(_)
             | Offer::RestoreShares
             | Offer::OpenCode(_)

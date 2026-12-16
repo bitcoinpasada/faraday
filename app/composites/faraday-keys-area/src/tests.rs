@@ -1001,6 +1001,55 @@ fn add_a_key_for_spend_from_a_backup_sends_its_key_back_to_the_tab() {
     assert!(matches!(outs.as_slice(), [Out::SpendTook(a)] if a.fingerprint == loaded));
 }
 
+/// Invariant: A part of a key Spend from a backup's scanner read is in Add a key's form for it: a first share waits there for the rest and the one that completes the key sends it, and a whole codex32 string is sent at once. The key goes back to the tab.
+/// Regression: The scanner dropped a share or a codex32 string without a word, so a backup written as one could only be typed.
+/// Owner: app
+#[test]
+fn a_part_read_for_spend_from_a_backup_is_in_its_form_and_its_key_goes_back() {
+    const A: &str = "shadow pistol academic always adequate wildlife fancy gross oasis cylinder mustang wrist rescue view short owner flip making coding armed";
+    const B: &str = "shadow pistol academic acid actress prayer class unknown daughter sweater depict flip twice unkind craft early superior advocate guest smoking";
+    const WHOLE: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
+    use faraday_forms::Form;
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_key(faraday_testkit::test_seeds()[0]);
+    let cx = view.ctx();
+    let loaded = cx.view.session.keys().first().map(|k| k.fingerprint);
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let part = |form: Form, text: &str| Msg::SpendPart(form.code(), SecretText::of(text));
+    let sent = |state: &mut State, msg: Msg| {
+        let fx = seen(Keys::update(state, msg, &cx));
+        fx.changes.len()
+    };
+    assert_eq!(sent(&mut state, part(Form::Slip39, &A.to_uppercase())), 0);
+    for c in B.chars() {
+        assert_eq!(
+            sent(
+                &mut state,
+                Msg::AddKey(faraday_add_key::Msg::Key(Key::Char(c)))
+            ),
+            0
+        );
+    }
+    let enter = || Msg::AddKey(faraday_add_key::Msg::Key(Key::Enter));
+    let mut adds = sent(&mut state, enter());
+    if adds == 0 {
+        // The set is whole: Enter on the empty line puts the key together.
+        adds = sent(&mut state, enter());
+    }
+    assert_eq!(adds, 1, "the second share makes the key");
+
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    assert_eq!(sent(&mut state, part(Form::Codex32, WHOLE)), 1);
+    let done = faraday_add_key::Msg::Added(Ok(faraday_kernel::KeyId::minted(0)));
+    let outs = seen(Keys::update(&mut state, Msg::AddKey(done), &cx)).outs;
+    assert!(
+        matches!(outs.as_slice(), [Out::SpendTook(a)] if Some(a.fingerprint) == loaded),
+        "{}",
+        outs.len()
+    );
+}
+
 /// A shelf holding one open vault, for a view that shows a made Secure Boot record.
 struct Shelf(
     faraday_keys::vault::OpenVaults,

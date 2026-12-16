@@ -12,12 +12,11 @@ use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 use faraday_text_field as field;
-use faraday_ways_in as ways;
+use faraday_ways_in::{self as ways, Took};
 use faraday_word_grid as grid;
 
-use crate::parts::Added as PartAdded;
 use crate::present::Said;
-use crate::state::{Back, Clash, Problem, State, XprvRead};
+use crate::state::{Back, Problem, State, XprvRead};
 use crate::update::blocked;
 use crate::{Added, Msg, Out, Press};
 
@@ -118,7 +117,7 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
         }
         Press::Replace => {
             let ready = match state.clash.take() {
-                Some(clash) => state.parts.replace(clash.into_string()),
+                Some(clash) => state.parts.replace(clash),
                 None => false,
             };
             if ready {
@@ -149,6 +148,16 @@ pub(crate) fn scanned_in(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> 
         read_xprv(state, cx);
     }
     Effects::none()
+}
+
+/// A part read by a scanner for the form chosen: the line takes it, and it is added as Add this
+/// share adds it (`main`'s `set_typed`, then `form_add_part`).
+pub(crate) fn part_in(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if !matches!(state.form(), Form::Slip39 | Form::Codex32) || state.adding {
+        return Effects::none();
+    }
+    fill_line(state, text.as_str().trim(), cx);
+    press_in(state, Press::Part, cx)
 }
 
 /// The seed sheet's words and passphrase, loaded as Add key on the words form loads typed ones:
@@ -392,37 +401,20 @@ fn line_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 /// string just completed the key (it is the key already).
 fn add_part(state: &mut State, cx: &Ctx<'_>) -> bool {
     let form = state.form();
-    let text = faraday_text::Text::lowercase(state.line().trim());
-    let result: Result<bool, Problem> = match form {
-        Form::Slip39 => state.parts.add_slip39(&text).map(|()| false),
-        Form::Xor => state.parts.add_xor(cx, &text).map(|()| false),
-        Form::Codex32 => {
-            // Read as typed: BIP 93 refuses mixed case.
-            let given = faraday_text::Text::of(state.line().trim());
-            state.already = false;
-            match state.parts.add_codex32(&given) {
-                Ok(PartAdded::New) => Ok(state.parts.ready(Form::Codex32)),
-                Ok(PartAdded::Already) => {
-                    state.already = true;
-                    Ok(false)
-                }
-                Ok(PartAdded::Clash(string)) => {
-                    state.clash = Some(Clash::new(string));
-                    Ok(false)
-                }
-                Err(e) => Err(e),
-            }
-        }
-        Form::Words | Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => Ok(false),
-    };
-    match result {
-        Ok(done) => {
+    let took = state.parts.take(form, state.ways.field().secret(), cx);
+    state.already = matches!(took, Ok(Took::Already));
+    match took {
+        Ok(took) => {
             clear_line(state, cx);
             state.problem = None;
-            done
+            let whole = matches!(took, Took::Whole);
+            if let Took::Clash(clash) = took {
+                state.clash = Some(clash);
+            }
+            whole
         }
-        Err(problem) => {
-            state.problem = Some(problem);
+        Err(why) => {
+            state.problem = Some(Problem::Part(why));
             false
         }
     }
@@ -514,7 +506,7 @@ fn recover(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             // SLIP-39's words are its own list's: the session parses each as a share.
             let shares: Vec<SecretText> = state
                 .parts
-                .slip39
+                .slip39()
                 .iter()
                 .map(|s| {
                     let mut text = SecretText::new();
@@ -533,28 +525,20 @@ fn recover(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Form::Codex32 => {
             let strings: Vec<SecretText> = state
                 .parts
-                .codex32
+                .codex32()
                 .iter()
                 .map(|s| SecretText::of(s.encode().as_str()))
                 .collect();
             send(state, KeyInput::Shares(strings), None, false)
         }
-        Form::Xor => match state.parts.xor.entropy() {
-            Ok(entropy) => {
-                match faraday_keys::words::from_entropy(Language::English, entropy.as_bytes()) {
-                    Ok(m) => {
-                        let words = joined(Language::English, m.indices());
-                        let pass = state.pass.job_copy();
-                        send(state, KeyInput::Words(words), Some(pass), false)
-                    }
-                    Err(e) => {
-                        state.problem = Some(Problem::NotWords(e));
-                        Effects::none()
-                    }
-                }
+        Form::Xor => match state.parts.xor_words() {
+            Ok(m) => {
+                let words = joined(Language::English, m.indices());
+                let pass = state.pass.job_copy();
+                send(state, KeyInput::Words(words), Some(pass), false)
             }
-            Err(_) => {
-                state.problem = Some(Problem::XorNeeds);
+            Err(why) => {
+                state.problem = Some(Problem::Part(why));
                 Effects::none()
             }
         },

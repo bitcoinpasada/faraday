@@ -33,9 +33,21 @@ impl BackupFlow {
         vp.file.as_ref().or(vp.trying.as_ref())
     }
 
+    /// The vault owner's handle of vault `v`, while it is open: found by the identifier the plan
+    /// knows it by (`main`'s `flow_open_index`), so a vault taken out of the plan is never found
+    /// for the one that took its number.
+    pub(crate) fn open_id(&self, v: usize) -> Option<VaultId> {
+        let salt = self.plan.vaults.get(v)?.salt?;
+        self.live
+            .opened
+            .iter()
+            .find(|(s, _)| *s == salt)
+            .map(|(_, id)| *id)
+    }
+
     /// Vault `v` is open, as the vault owner answered its unlock.
     pub(crate) fn vault_open(&self, v: usize) -> bool {
-        self.live.opened.iter().any(|(w, _)| *w == v)
+        self.open_id(v).is_some()
     }
 
     /// Every vault the plan uses is open: the Vaults card goes on.
@@ -187,16 +199,18 @@ impl BackupFlow {
                 return;
             }
         };
-        let identifier = view.vaults.open().vault_id(id);
+        // Closed again since: there is nothing open to take.
+        let Some(identifier) = view.vaults.open().vault_id(id) else {
+            return;
+        };
         let known = self.plan.vaults.get(v).and_then(|vp| vp.salt);
-        let other = self.live.opened.iter().any(|(w, o)| *w != v && *o == id)
-            || self
-                .plan
-                .vaults
-                .iter()
-                .enumerate()
-                .any(|(w, vp)| w != v && identifier.is_some() && vp.salt == identifier);
-        let differs = known.is_some() && identifier.is_some() && known != identifier;
+        let other = self
+            .plan
+            .vaults
+            .iter()
+            .enumerate()
+            .any(|(w, vp)| w != v && vp.salt == Some(identifier));
+        let differs = known.is_some_and(|k| k != identifier);
         let file = self.vault_file(v).cloned().unwrap_or_default();
         if other || differs {
             if let Some(vp) = self.plan.vaults.get_mut(v) {
@@ -210,12 +224,10 @@ impl BackupFlow {
         if let Some(vp) = self.plan.vaults.get_mut(v) {
             vp.file = Some(file);
             vp.trying = None;
-            if identifier.is_some() {
-                vp.salt = identifier;
-            }
+            vp.salt = Some(identifier);
         }
-        self.live.opened.retain(|(w, _)| *w != v);
-        self.live.opened.push((v, id));
+        self.live.opened.retain(|(s, _)| *s != identifier);
+        self.live.opened.push((identifier, id));
         self.live.opening = None;
         self.live.pass = None;
         self.live.vault_why = None;

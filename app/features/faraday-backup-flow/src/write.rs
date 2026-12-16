@@ -108,7 +108,7 @@ pub(crate) fn beside_name(name: &str, listing: &[(Text, u64)]) -> Text {
 }
 
 /// The length of the Outbox file `name`, where the session holds it.
-fn outbox_len(name: &str, view: &View<'_>) -> u64 {
+pub(crate) fn outbox_len(name: &str, view: &View<'_>) -> u64 {
     view.session
         .outbox()
         .iter()
