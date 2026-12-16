@@ -44,9 +44,10 @@ pub(crate) fn offer(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Effects<Msg
     Effects::none()
 }
 
-/// The pass field takes typing: no stick is in the way.
-pub(crate) fn takes_typing(view: &faraday_kernel::View<'_>) -> bool {
-    !view.facts.stick_in()
+/// No stick is in and the self-test has passed. A press that needs it waits under the Pull sheet
+/// (`waits_for_the_stick`); this is the backstop behind it, and what a stick's arrival is read by.
+pub(crate) fn may_load(view: &faraday_kernel::View<'_>) -> bool {
+    view.facts.may_load_keys()
 }
 
 /// A press of the sheet or of a record's own Load.
@@ -79,7 +80,7 @@ pub(crate) fn pressed(state: &mut State, press: crate::Press, cx: &Ctx<'_>) -> E
             }
         }
         P::LoadTicked => {
-            if !cx.view.facts.may_load_keys() || state.loads.run.is_some() {
+            if !may_load(&cx.view) || state.loads.run.is_some() {
                 return Effects::none();
             }
             let Some(load) = state.loads.sheet.as_ref() else {
@@ -165,7 +166,7 @@ impl Start {
 /// records `set` names of the vault: its keys are stretched in a job, and its wallets come in
 /// once the keys are in (no job for wallets alone).
 fn start(state: &mut State, cx: &Ctx<'_>, set: &BTreeSet<usize>, how: Start) -> Effects<Msg, Out> {
-    if !cx.view.facts.may_load_keys() || state.loads.run.is_some() {
+    if !may_load(&cx.view) || state.loads.run.is_some() {
         return Effects::none();
     }
     let Some(id) = vault_of(state, how.sheet) else {
@@ -463,7 +464,7 @@ pub(crate) fn open_wallet(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> 
 
 /// "Load with a passphrase" on a key's page: a field to type its passphrase in.
 fn prompt_selected(state: &mut State, cx: &Ctx<'_>) {
-    if !cx.view.facts.may_load_keys() {
+    if !may_load(&cx.view) {
         return;
     }
     let Some((vault, record, kind::KEY)) = selected(state, cx) else {
@@ -494,7 +495,7 @@ fn prompt_selected(state: &mut State, cx: &Ctx<'_>) {
 /// Load with the passphrase typed: the key it gives loads only where the load allows it; the
 /// passphrase is taken at the press and never kept.
 fn load_with_passphrase(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    if !cx.view.facts.may_load_keys() || state.loads.run.is_some() {
+    if !may_load(&cx.view) || state.loads.run.is_some() {
         return Effects::none();
     }
     let Some(prompt) = state.loads.prompt.take() else {

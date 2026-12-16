@@ -67,6 +67,7 @@ mod spend_codes;
 mod stick_secrets;
 #[cfg(test)]
 mod vault_aids;
+mod vault_dice;
 mod viewfinder;
 mod wallet_card;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.

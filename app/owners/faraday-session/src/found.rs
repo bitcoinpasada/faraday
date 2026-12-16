@@ -20,7 +20,7 @@ use faraday_text::Text;
 use crate::together::Together;
 use crate::wallets::same_wallet;
 
-/// What one Inbox file gave when it came in: public facts only, never its bytes or a word of it.
+/// What one file gave when it came in: public facts only, never its bytes or a word of it.
 #[derive(Default)]
 pub(crate) struct Gives {
     wallet: Option<GivenWallet>,
@@ -34,6 +34,11 @@ impl Gives {
     /// How many signatures the PSBT holds, the most on any one input; `None` for any other file.
     pub(crate) fn signed(&self) -> Option<usize> {
         self.signed
+    }
+
+    /// How many keys the wallet the file describes has; `None` for a file that describes none.
+    pub(crate) fn wallet_keys(&self) -> Option<usize> {
+        self.wallet.as_ref().map(|w| w.keys.len())
     }
 }
 

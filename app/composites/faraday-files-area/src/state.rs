@@ -44,6 +44,10 @@ pub(crate) struct Menus {
     pub(crate) rename: Option<Renaming>,
     #[lock(session)]
     pub(crate) details: Option<Detailing>,
+    /// The file whose menu was opened last, where the stick holds it as it is: its bytes are those
+    /// the last write wrote under its name, as the session answered.
+    #[lock(public)]
+    pub(crate) as_written: Option<FileId>,
     /// The Outbox file whose Delete sheet is up: the hold asks the session to remove it.
     #[lock(public)]
     pub(crate) deleting: Option<FileId>,
@@ -65,6 +69,7 @@ impl Menus {
             menu: None,
             rename: None,
             details: None,
+            as_written: None,
             deleting: None,
             adding: None,
             waiting: Waiting::default(),

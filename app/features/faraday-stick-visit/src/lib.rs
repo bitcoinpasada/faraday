@@ -10,6 +10,7 @@ mod arrive;
 mod copy;
 mod file_menu;
 mod folders;
+mod kept;
 mod left;
 mod model;
 mod msg;
@@ -39,8 +40,9 @@ use faraday_port::values::Anchor;
 
 pub use arrive::{SETTINGS_FILE, identity, is_settings};
 pub use folders::{BOOT_FOLDER, FIRST_BACKUP, backup_folder, folder_number};
+pub use kept::{LOOKED, Looked};
 pub use model::Model;
-pub use msg::{Kept, Msg, Out, Press, Wrote};
+pub use msg::{Kept, Msg, Out, Press, Putting, Wrote};
 pub use names::{NameRefusal, checked, free_name, split};
 pub use pills::{MAX_STICK_PILLS, Pill, PillsFor, Wanted, pills, pressed};
 pub use present::on_the_stick;
@@ -60,7 +62,7 @@ pub struct StickVisit;
 /// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
 /// What a lock carries: a "Lock and write", by names and hashes.
-pub const CARRY: &[CarryName] = &[WRITE_WAITING];
+pub const CARRY: &[CarryName] = &[WRITE_WAITING, LOOKED];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[
     Anchor {
@@ -94,6 +96,10 @@ pub const ANCHORS: &[Anchor] = &[
     Anchor {
         scope: "stick_visit.StickName",
         n: 7,
+    },
+    Anchor {
+        scope: "stick_visit.TextSeed",
+        n: 8,
     },
     sheets::HOLD_OVERWRITE,
     // A scroll for each sheet, numbered from 5 up by the sheet's own number (`sheets::scroll`).

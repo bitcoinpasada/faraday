@@ -50,6 +50,19 @@ pub(crate) fn sheet<'s>(
 ) -> Option<(Anchor, DialogModel<'s, Press>)> {
     let s: &'static Strings = show.strings();
     let m = view.facts.medium;
+    if let Some(ask) = state.asks.first() {
+        let gate = |p: Press| offer::<Press, StickVisit>(state, &Msg::Press(p.clone()), p, view);
+        return Some((
+            crate::ANCHORS[8],
+            faraday_present::file_sheet::text_seed(
+                ask.of.name.as_str(),
+                gate(Press::LeaveText),
+                gate(Press::LoadText),
+                Press::LeaveText,
+                scroll(8),
+            ),
+        ));
+    }
     let which = state.sheet?;
     let head = |icon: Icon, tone: HeadTone, title: Text| Head {
         icon: icon.into(),

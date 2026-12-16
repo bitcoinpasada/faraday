@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 
 use faraday_kernel::{AtLock, FileId, Public, Underway, Waiting, plain_at_lock};
 use faraday_port::Failure;
+use faraday_port::bytes::Bytes;
 use faraday_port::storage::{Sha256, StickId};
 use faraday_port::values::Medium;
 use faraday_text::Text;
@@ -108,6 +109,18 @@ pub enum Why {
     Gone,
     /// Any other failure.
     Other,
+}
+
+/// A picture's code waiting for Load or Leave: 16 or 32 bytes of text that also read as a
+/// CompactSeedQR (`main`'s `text_ask`).
+#[derive(AtLock)]
+pub(crate) struct TextAsk {
+    /// The picture: its batch, its stick and its name.
+    #[lock(public)]
+    pub(crate) of: Ask,
+    /// The code's bytes, wiped when answered.
+    #[lock(typed)]
+    pub(crate) code: Bytes,
 }
 
 /// What an answer is for: the batch that asked, the stick and the file. An answer of another
@@ -270,6 +283,17 @@ plain_at_lock!(Logged);
 pub enum Logged {
     /// A file read as a secret that the person did not tick: not copied.
     NotCopied(Text),
+    /// A picture copied in whose codes could not be read: it came in as a file.
+    NoCode(Text),
+    /// A picture's SeedQR, copied in as its words (the picture's name, the words file's name):
+    /// its key loads when the stick is pulled.
+    SeedQr(Text, Text),
+    /// What a picture's codes held, put in Files (the picture's name, the file's name).
+    ReadInto(Text, Text),
+    /// A picture whose code was not loaded as a key (**Leave as a file**): it came in as a file.
+    Left(Text),
+    /// A picture whose codes made nothing, with what the scan last said of them, if anything.
+    Unread(Text, Option<faraday_scan_part::Note>),
     /// A read that failed.
     NotRead(Text, Why),
     /// A file kept in Files under another name, as Files held a different file under its own
@@ -349,8 +373,9 @@ pub struct Receipt {
     pub by_flow: bool,
 }
 
-/// The stick visit. It holds no secret: file bytes travel in a message and are gone with it, and
-/// names and hashes are public. A lock ends the process; only the write waiting crosses it
+/// The stick visit. File bytes travel in a message and are gone with it, and names and hashes are
+/// public; it holds a secret only in `asks` and `pictures`, a picture's code on its way, which a
+/// lock wipes. A lock ends the process; only the write waiting crosses it
 /// (`carry`).
 #[derive(AtLock)]
 pub struct State {
@@ -370,7 +395,7 @@ pub struct State {
     /// The sticks present that the visit has been on screen for since they arrived.
     #[lock(public)]
     pub(crate) visited: Vec<StickId>,
-    /// The first stick has been looked at this power-on.
+    /// A clean process has looked at the boot stick this power-on; a lock carries it.
     #[lock(public)]
     pub(crate) looked: bool,
     /// The stick shown, by index.
@@ -498,6 +523,15 @@ pub struct State {
     /// The lock was "Lock and write": the stick it names is written at once when it comes.
     #[lock(public)]
     pub(crate) write_waiting: Option<WriteWait>,
+    /// The scan the pictures copied in are read through, as the camera reads (`main`'s
+    /// `pictures_scan`): a transfer in parts may span several pictures, and a part read is a
+    /// secret on its way until the transfer is whole or the lock wipes it.
+    #[lock(typed)]
+    pub(crate) pictures: faraday_scan_part::State,
+    /// The pictures' codes waiting for Load or Leave, in turn: the first is the one the sheet
+    /// asks about, over any other sheet of the visit, which is back once the last is answered.
+    #[lock(typed)]
+    pub(crate) asks: Vec<TextAsk>,
 }
 
 impl State {
@@ -519,11 +553,18 @@ impl State {
     /// `Receipt::wrote`): a vault so written is the one a pull unlocks.
     #[must_use]
     pub fn wrote(&self, name: &str) -> bool {
-        self.receipt.as_ref().is_some_and(|r| {
-            r.files
-                .iter()
-                .any(|f| f.failed.is_none() && faraday_fat::same_name(&f.name, name))
-        })
+        self.wrote_as(name).is_some()
+    }
+
+    /// The label of the stick the last write wrote the file named `name` to, read back matching,
+    /// and the SHA-256 of the bytes it wrote.
+    #[must_use]
+    pub fn wrote_as(&self, name: &str) -> Option<(&Text, &Sha256)> {
+        let r = self.receipt.as_ref()?;
+        r.files
+            .iter()
+            .find(|f| f.failed.is_none() && faraday_fat::same_name(&f.name, name))
+            .map(|f| (&r.label, &f.sha))
     }
 
     /// The file of a stick the visit's popup or menu is for, the popup's first: what a parent
@@ -538,13 +579,13 @@ impl State {
     /// Enter renames.
     #[must_use]
     pub fn renaming(&self) -> bool {
-        self.sheet == Some(Sheet::Rename) && self.rename.is_some()
+        self.asks.is_empty() && self.sheet == Some(Sheet::Rename) && self.rename.is_some()
     }
 
     /// Whether the stick's own Rename popup is up: the keys typed are its label's.
     #[must_use]
     pub fn naming(&self) -> bool {
-        self.sheet == Some(Sheet::StickName) && self.naming.is_some()
+        self.asks.is_empty() && self.sheet == Some(Sheet::StickName) && self.naming.is_some()
     }
 
     pub(crate) fn new(write_waiting: Option<WriteWait>) -> State {
@@ -570,6 +611,8 @@ impl State {
             load_names: Vec::new(),
             load_after: Vec::new(),
             load_waits: Vec::new(),
+            pictures: faraday_scan_part::State::new(),
+            asks: Vec::new(),
             sign: None,
             settings: None,
             settings_write: None,

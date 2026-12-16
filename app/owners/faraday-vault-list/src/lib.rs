@@ -30,6 +30,7 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use cost::{CUSTOM, LIGHT_MIB, PRESETS, SIZES, need_mib};
+pub use dice::Rolling;
 pub use flow::{Answer, CreateRefusal};
 pub use form::{Card, CreateForm, Focus, KeyChoice, Step};
 pub use key_sheet::{KEY_SHEET, sheet};
@@ -40,7 +41,7 @@ pub use name::{LABEL_MAX, NAME_MAX, free_vault_name, vault_stem};
 pub use problem::Problem;
 pub use state::{NewVault, State};
 pub use strength::Strength;
-pub use update::Refusal;
+pub use update::{Refusal, waits_for_the_stick};
 
 /// Practice's own passphrase, which the dice entry puts in place of rolled words there.
 pub const PUBLIC_PASSPHRASE: &str = "faraday";

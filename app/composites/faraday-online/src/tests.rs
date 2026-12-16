@@ -101,7 +101,7 @@ fn the_frame_carries_the_line_of_a_job_no_flow_starts() {
                 None,
                 (None, None),
                 false,
-                0,
+                (0, None),
                 v,
                 show,
                 |p| p,

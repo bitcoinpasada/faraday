@@ -4,6 +4,7 @@ use faraday_port::storage::StickId;
 use faraday_text::Text;
 
 use crate::arrive::{self, Fx};
+use crate::kept::{LOOKED, Looked};
 use crate::state::{Origin, Sheet};
 use crate::wait::{WRITE_WAITING, WriteWait};
 use crate::{
@@ -36,7 +37,9 @@ impl Feature for StickVisit {
 
     fn start(carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
         let waiting = carried.take::<WriteWait>(WRITE_WAITING);
-        (State::new(waiting), Effects::none())
+        let mut state = State::new(waiting);
+        state.looked = carried.take::<Looked>(LOOKED).is_some();
+        (state, Effects::none())
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -64,7 +67,10 @@ impl Feature for StickVisit {
             Msg::Codes { ask, codes } => copy::codes(state, &ask, codes, cx),
             Msg::Hashed { ask, sha } => same_ask::hashed(state, &ask, sha, cx),
             Msg::Key(key) => {
-                if state.naming() {
+                if !state.asks.is_empty() {
+                    // The sheet over the page takes no typing.
+                    Effects::none()
+                } else if state.naming() {
                     stick_name::typed(state, key, cx)
                 } else {
                     file_menu::typed(state, key, cx)
@@ -85,8 +91,9 @@ impl Feature for StickVisit {
                 ask,
                 own,
                 size,
+                from,
                 kept,
-            } => copy::put_answer(state, &ask, own, size, kept, cx),
+            } => copy::put_answer(state, &ask, own, size, from, kept, cx),
             Msg::Marked => Effects::none(),
             Msg::Removed { keys } => Effects::none().note(Refusal::Removed {
                 medium: cx.view.facts.medium,
@@ -212,6 +219,9 @@ impl Feature for StickVisit {
         let wait = state.lock_to_write.take();
         if let Some(wait) = wait.filter(|_| !into.idle()) {
             into.put(WRITE_WAITING, &wait);
+        }
+        if state.looked {
+            into.put(LOOKED, &Looked);
         }
     }
 }
@@ -374,6 +384,8 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         Press::KeepBoth => write::answer_taken(state, cx, false),
         Press::Overwrite => write::answer_name(state, true, cx),
         Press::Beside => write::answer_name(state, false, cx),
+        Press::LoadText => copy::text_answer(state, true),
+        Press::LeaveText => copy::text_answer(state, false),
         Press::Cancel => {
             match state.sheet {
                 Some(Sheet::NameTaken) => write::cancel_name(state, cx),

@@ -351,7 +351,7 @@ pub(crate) fn cancel(state: &mut State) {
 
 /// The press of Seal and export, or of Check.
 pub(crate) fn go(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    if state.export.busy() || !crate::loading::takes_typing(&cx.view) {
+    if state.export.busy() || !crate::loading::may_load(&cx.view) {
         return Effects::none();
     }
     let Some(p) = state.export.prompt.as_mut() else {

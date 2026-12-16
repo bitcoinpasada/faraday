@@ -315,6 +315,13 @@ pub enum Top {
     /// gives `Root::settings_written`'s message to the settings owner, which then holds that the
     /// boot stick has the settings as they are; with no such message nothing is told.
     SettingsWritten,
+    /// An owner's press needs the stick out: the runtime gives `Root::pull_asked`'s message to the
+    /// app, whose one Pull sheet stands until the last stick is out (F357 point 2). The owner
+    /// holds the press.
+    PullAsked,
+    /// The stick is out that `PullAsked` asked out: the runtime gives `Root::stick_out`'s message
+    /// to the owner, whose held press carries on.
+    StickOut,
     /// A vault file's line in Files (Unlock, View contents, Load wallet with keys) asks the vault
     /// owner for the vault on that file: the file the Inbox holds, the name Files shows it under,
     /// and what is asked. The runtime gives each message of `Root::vault_file` in turn, the app's

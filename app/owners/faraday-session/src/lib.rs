@@ -64,6 +64,6 @@ pub const JOBS: &[JobKind] = &[
     vault_key::VAULT_KEY,
 ];
 /// What the feature carries through a lock.
-pub const CARRY: &[CarryName] = &[files::SECRET_OUT];
+pub const CARRY: &[CarryName] = &[files::SECRET_OUT, files::PUBLIC_PICTURES];
 /// Where each page and sheet remembers its scroll.
 pub const ANCHORS: &[Anchor] = &[];
