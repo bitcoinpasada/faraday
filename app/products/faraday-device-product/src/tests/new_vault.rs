@@ -412,9 +412,7 @@ fn back_on_the_passphrase_with_the_eye_open(run: &mut Run) {
     }
     assert_eq!(run.sheets(), 0, "no sheet is up: {:?}", run.texts());
     assert!(
-        run.texts()
-            .iter()
-            .any(|t| t == EN.vault_name_and_passphrases),
+        run.draws_where(|p| *p == passphrase_box(Which::First)),
         "the page is still the passphrase step: {:?}",
         run.texts()
     );
