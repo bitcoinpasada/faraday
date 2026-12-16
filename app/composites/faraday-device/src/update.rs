@@ -537,6 +537,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 None => Effects::none(),
             },
         },
+        Msg::VaultLeads(lead) => vault_leads(lead, &cx.view),
         Msg::SecureBoot(faraday_kernel::feature::SecureBootRecord { vault, owner }) => {
             let backup = state
                 .wallets
@@ -1134,6 +1135,33 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
             wallet,
             key,
         })),
+    }
+}
+
+/// A record's page in an open vault leads to what it loaded: a wallet's page or its backup, or
+/// Explore or Convert a seed on a key.
+fn vault_leads(
+    lead: faraday_kernel::feature::VaultLead,
+    view: &faraday_kernel::View<'_>,
+) -> Effects<Msg, Out> {
+    use faraday_kernel::feature::VaultLead as L;
+    use faraday_wallets_area::{Msg as W, Page as P};
+    match lead {
+        L::Wallet(id) => Effects::none().then(Msg::Wallets(W::open_wallet(id))),
+        L::BackUp(id) => Effects::none().then(Msg::Wallets(W::back_up(id))),
+        L::Explore(fp) => {
+            let place = view.session.keys().position_of(fp);
+            match place.and_then(|i| u8::try_from(i).ok()) {
+                Some(place) => Effects::none()
+                    .then(Msg::Wallets(W::explore_key(place)))
+                    .then(Msg::Wallets(W::Show(P::Explore))),
+                None => Effects::none(),
+            }
+        }
+        L::Convert(fp) => Effects::none().then(Msg::Keys(faraday_keys_area::Msg::OpenOn(
+            faraday_kernel::Tool::Convert,
+            fp,
+        ))),
     }
 }
 

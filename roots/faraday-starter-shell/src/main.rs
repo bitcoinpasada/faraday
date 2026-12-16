@@ -91,8 +91,9 @@ fn adapters(
         // not shown: a line on the console of the desktop shell, no screen shows it
         .map_err(|failure| format!("the window did not open: {failure:?}"))?;
     let downloads = downloads.map_or_else(System::downloads, Text::of);
-    let mut desktop =
-        Desktop::new(Text::of(sticks), Some(downloads.clone()), window.waker()).print_in_viewer();
+    let mut desktop = Desktop::new(Text::of(sticks), Some(downloads.clone()), window.waker())
+        .print_in_viewer()
+        .free_memory_by(faraday_os_adapter::free_memory_mib);
     if let Some(file) = System::settings_file() {
         desktop = desktop.keep_settings_in(file);
     }

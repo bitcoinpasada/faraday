@@ -166,6 +166,11 @@ fn an_older_copy_is_asked_about_and_keep_locked_leaves_it_unread() {
         run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
     }
     assert_eq!(run.page(), anchor(2), "Open opens the older copy");
+    let texts = run.texts();
+    assert!(
+        texts.iter().any(|t| t.contains(lead.trim_end())),
+        "the open vault's head goes on saying it is the older copy: {texts:?}"
+    );
 }
 
 /// Invariant: under Open this copy? Escape is Keep locked: the copy closes unread and asks again when opened; Enter does not open it, and the dialog is all that takes a press.

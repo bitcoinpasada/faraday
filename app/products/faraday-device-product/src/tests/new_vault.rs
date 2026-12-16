@@ -30,7 +30,7 @@ fn passphrase_box(which: Which) -> Press {
 
 impl Run {
     /// The device's runtime on a `width` by `height` display, the session's randomness given,
-    /// with Make a new vault opened from the vault list by its drawn New vault.
+    /// with Make a new vault open, as Vaults pressed with no vault file in Files opens it.
     pub(super) fn at_new_vault(width: u16, height: u16, dpi: u16) -> Run {
         Run::at_new_vault_on(std::path::Path::new(""), width, height, dpi)
     }
@@ -57,7 +57,6 @@ impl Run {
                 faraday_home::Press::Place(faraday_home::Place::Vaults),
             ))));
         }
-        run.touch(&list(ListPress::Create));
         run.watch_text();
         run
     }
@@ -70,6 +69,8 @@ impl Run {
                 faraday_port::event::Key::Char(c),
             ));
         }
+        // The small panel's keyboard rises, and the page follows the box above it.
+        self.rest();
     }
 
     fn shows(&self, line: &str) -> bool {
@@ -128,7 +129,7 @@ fn create_vault_refuses_in_order() {
     });
 }
 
-/// Invariant: Cancel on Make a new vault with a passphrase typed asks first, and once confirmed the flow is left for the vault list with nothing of the form kept: New vault opens a blank one.
+/// Invariant: Cancel on Make a new vault with a passphrase typed asks first, and once confirmed the flow is left for the page Vaults was pressed on with nothing of the form kept: Vaults opens a blank one.
 /// Regression: Create a vault had its own Cancel, off the container, which asked nothing before a typed passphrase was lost.
 /// Owner: app
 #[test]
@@ -142,8 +143,13 @@ fn cancel_asks_then_leaves_nothing_kept() {
     let sure = flow(FlowPress::CancelSure);
     assert!(run.draws_where(|p| *p == sure));
     run.touch(&sure);
-    assert!(run.draws_where(|p| *p == list(ListPress::Create)));
-    run.touch(&list(ListPress::Create));
+    run.rest();
+    let home = faraday_home::ANCHORS[0];
+    assert_eq!(run.page(), (home.scope, home.n));
+    run.touch(&Press::App(AppPress::Open(crate::Page::Vaults(
+        faraday_vaults::Page::Vaults,
+    ))));
+    run.rest();
     run.touch(&flow(FlowPress::continue_hit()));
     run.rest();
     assert!(run.shows(EN.vaults_every_passphrase));
@@ -281,6 +287,13 @@ fn left_by(width: u16, height: u16, dpi: u16, is: impl Fn(&Press) -> bool) {
         run.shows(TYPED),
         "the passphrase typed is drawn behind its open eye"
     );
+    // The small panel's keyboard covers the places at the foot: Escape in the box puts it away.
+    if !run.draws_where(&is) {
+        run.input(faraday_port::event::Input::Key(
+            faraday_port::event::Key::Escape,
+        ));
+        run.rest();
+    }
     let hit = run
         .runtime
         .hits()
@@ -312,9 +325,7 @@ fn left_by(width: u16, height: u16, dpi: u16, is: impl Fn(&Press) -> bool) {
     }
     run.rest();
     assert!(
-        run.texts()
-            .iter()
-            .any(|t| t == EN.vault_name_and_passphrases),
+        run.draws_where(|p| *p == passphrase_box(Which::First)),
         "the flow is resumed on its passphrase step: {:?}",
         run.texts()
     );
@@ -372,9 +383,14 @@ fn zebrapass_shown_on_make_a_new_vault(kit: &super::Kit) -> Run {
     let mut run = Run::at_new_vault_on(&kit.0, 480, 640, 286);
     run.fixtures.input(&[Scripted::Stick(stick, false)]);
     run.settle();
+    run.rest();
     run.touch(&flow(FlowPress::Own(CreatePress::Pass(0, PassPress::Eye))));
     run.type_into(Which::First, "zebrapass");
-    assert!(run.shows("zebrapass"), "the passphrase typed is drawn");
+    assert!(
+        run.shows("zebrapass"),
+        "the passphrase typed is drawn: {:?}",
+        run.texts()
+    );
     run
 }
 
@@ -396,9 +412,7 @@ fn back_on_the_passphrase_with_the_eye_open(run: &mut Run) {
     }
     assert_eq!(run.sheets(), 0, "no sheet is up: {:?}", run.texts());
     assert!(
-        run.texts()
-            .iter()
-            .any(|t| t == EN.vault_name_and_passphrases),
+        run.draws_where(|p| *p == passphrase_box(Which::First)),
         "the page is still the passphrase step: {:?}",
         run.texts()
     );

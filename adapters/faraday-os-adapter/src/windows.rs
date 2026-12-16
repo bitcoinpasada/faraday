@@ -39,6 +39,6 @@ mod sys;
 mod win;
 
 #[cfg(windows)]
-pub(crate) use sys::open_read_keeping_access_date;
+pub(crate) use sys::{free_memory_mib, open_read_keeping_access_date};
 #[cfg(windows)]
 pub(crate) use win::*;

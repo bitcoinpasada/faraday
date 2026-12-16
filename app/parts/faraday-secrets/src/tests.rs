@@ -598,7 +598,7 @@ fn an_electrum_extension_is_saved_only_by_its_choice() {
 }
 
 /// Invariant: what the sheet says the open vault holds of the key on it is what that vault's records keep: nothing of a key it lacks, the key alone where a record keeps no passphrase or extension, and the whole key once a record keeps it; a secret that is no key is never said to be held.
-/// Regression: the sheet offered to save a key the vault already held, or, with its passphrase or extension still to be kept, offered nothing (main 04fe34ba7) (main 0cd32bb13).
+/// Regression: the sheet offered to save a key the vault already held, or, with its passphrase or extension still to be kept, offered nothing (main 04fe34ba7, 0cd32bb13).
 /// Owner: app
 #[test]
 fn the_sheet_knows_what_the_vault_holds_of_its_key() {

@@ -112,11 +112,17 @@ pub(crate) fn read(
             )
         }
         FileKind::Words => {
-            let words = faraday_intake::file_words(body);
-            let Some(seed) = Language::ALL
-                .iter()
-                .find_map(|l| faraday_keys::words::parse(cx.compute, *l, words.as_str()).ok())
-            else {
+            // The whole file is tried first, so no part of a seed is ever taken for it. Files calls
+            // a file that is not a seed as a whole seed words only for a signed message's body.
+            let seed_of = |text: &str| {
+                let words = faraday_intake::file_words(text);
+                Language::ALL
+                    .iter()
+                    .find_map(|l| faraday_keys::words::parse(cx.compute, *l, words.as_str()).ok())
+            };
+            let Some(seed) = seed_of(body).or_else(|| {
+                faraday_psbt::message::parse_signed(body).and_then(|m| seed_of(m.message.as_str()))
+            }) else {
                 return Effects::none().note(Added::NotASeed(name));
             };
             let mut record = Record::new(kind::KEY)

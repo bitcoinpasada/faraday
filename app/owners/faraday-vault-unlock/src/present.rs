@@ -4,7 +4,7 @@ use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, RowModel, Shown, Style};
 use faraday_pass_field::Which;
-use faraday_present::{Present, offer, pass_model};
+use faraday_present::{Present, offer, pass_model_keyed};
 use faraday_text::Text;
 
 use crate::words::problem_line;
@@ -54,9 +54,10 @@ impl Present for VaultUnlock {
             blocks.push(Block::Heading(Shown::plain(s.vault_type_the_passphrase)));
         }
         let typing = crate::state::may_load(view) && !state.busy();
-        blocks.push(Block::Pass(pass_model(
+        blocks.push(Block::Pass(pass_model_keyed(
             state.pass.read(Which::First, typing, view),
             Press::Pass,
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::PassKey),
         )));
         let field = (
             state.pass.read(Which::First, typing, view),
@@ -97,13 +98,24 @@ impl Present for VaultUnlock {
         if state.busy() {
             blocks.push(Block::Heading(Shown::plain(s.working_vault_open)));
         } else {
-            blocks.push(Block::Buttons(vec![button(
+            let mut buttons = vec![button(
                 state,
                 view,
                 s.vault_unlock,
                 Style::Filled,
                 Press::Unlock,
-            )]));
+            )];
+            // A flow waits for the vault: Cancel goes back to it, as the bar's way back does.
+            if pick.waits {
+                buttons.push(button(
+                    state,
+                    view,
+                    s.vault_cancel,
+                    Style::Tonal,
+                    Press::Back,
+                ));
+            }
+            blocks.push(Block::Buttons(buttons));
         }
         Model(Content(blocks), Some(field))
     }

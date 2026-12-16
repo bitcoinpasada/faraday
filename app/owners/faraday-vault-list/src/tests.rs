@@ -432,8 +432,8 @@ fn a_lock_clears_the_passphrase_of_a_make() {
     assert!(!state.holds().typed);
 }
 
-/// Invariant: a vault is never made before the session's randomness has arrived: Create says so, draws nothing and holds no passphrase.
-/// Regression: a vault was made from a seed and a key file drawn before the system's randomness came.
+/// Invariant: a vault is never made before the session's randomness has arrived: Create says so, draws nothing and holds no passphrase. What Create would refuse anyway is refused first, with its own reason.
+/// Regression: a vault was made from a seed and a key file drawn before the system's randomness came; Create with a passphrase missing waited for randomness before it was refused (main f36d75418).
 /// Owner: app
 #[test]
 fn a_vault_is_not_made_before_the_randomness() {
@@ -442,6 +442,11 @@ fn a_vault_is_not_made_before_the_randomness() {
     let cx = view.ctx();
     let mut state = NewVault::new();
     let _ = seen(up(&mut state, Msg::Begin(None), &cx));
+    assert!(crate::update::begin_make(&mut state, Some(4000), &cx).is_none());
+    assert_eq!(
+        state.form().and_then(|f| f.error),
+        Some(Problem::EveryPassphrase)
+    );
     typed(state.create.form.as_mut().unwrap(), "abc", "abc");
     assert!(crate::update::begin_make(&mut state, Some(4000), &cx).is_none());
     assert_eq!(
@@ -452,7 +457,7 @@ fn a_vault_is_not_made_before_the_randomness() {
 }
 
 /// Invariant: a custom memory that is not one of the file's steps is refused, never written as another.
-/// Regression: a memory between two steps was written as the step below it, and the vault was cheaper than stated.
+/// Regression: a memory between two steps was written as the step below it, and the vault was cheaper than stated (main 9bdbb8827).
 /// Owner: app
 #[test]
 fn a_memory_off_the_file_s_steps_is_refused() {

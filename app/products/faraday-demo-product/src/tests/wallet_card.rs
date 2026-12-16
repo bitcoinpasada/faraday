@@ -6,7 +6,7 @@
 use faraday_fixture_adapters::Scripted;
 use faraday_port::event::{Input, Key};
 
-use super::{Run, contents};
+use super::Run;
 use crate::Press;
 
 impl Run {
@@ -157,10 +157,7 @@ fn from_a_vault(file: Vec<u8>) -> Run {
             ))
         )
     });
-    // Load ticked, with every record the sheet ticks at first.
-    run.touch_where(&contents(|c| {
-        matches!(c, faraday_vault_contents::Press::LoadTicked)
-    }));
+    // A vault of one wallet and its seeds loads them with nothing asked.
     run.rest();
     run.touch_where(&|p| {
         *p == Press::App(faraday_online::Press::Open(faraday_online::Page::Device(

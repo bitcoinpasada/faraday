@@ -753,10 +753,23 @@ fn vault_export_passphrase_kept() {
     const PASS: &str = "Quixotic-Export-Phrase";
     run.typed(PASS);
     harness::watch(&[PASS.as_bytes()]);
+    // The on-screen keyboard covers Home: Escape in the box puts it away and leaves the prompt up.
+    run.input(faraday_port::event::Input::Key(
+        faraday_port::event::Key::Escape,
+    ));
+    run.rest();
+    assert!(
+        run.draws_where(contents(|c| matches!(c, Contents::ExportCancel))),
+        "Escape leaves the box, not the export's prompt"
+    );
     harness::home(&mut run);
     assert!(
         !run.draws_where(contents(|c| matches!(c, Contents::ExportCancel))),
         "Home draws none of the prompt"
+    );
+    assert!(
+        harness::copies() > 0,
+        "the prompt kept no passphrase: the lock has nothing to drop"
     );
     harness::lock(&mut run);
     harness::nothing_live("the export's passphrase after a lock");
