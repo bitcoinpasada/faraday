@@ -204,9 +204,10 @@ impl Run {
         faraday_app_test::ink_texts(self.runtime.seen().ink)
     }
 
-    /// Whether the window says `line`, on one line or wrapped.
-    fn says(&self, line: &str) -> bool {
-        self.texts().join(" ").contains(line)
+    /// Whether the window says `line` filled with `with`, on one line or wrapped.
+    fn says(&self, line: &str, with: &str) -> bool {
+        let line = faraday_port::Text::fill(line, &[with]);
+        self.texts().join(" ").contains(line.as_str())
     }
 
     /// Whether a page of Faraday Demo is the one shown, which the Starter's own pages are not.

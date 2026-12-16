@@ -6,6 +6,7 @@ use faraday_fixture_adapters::{Fixtures, Scripted};
 use faraday_port::Text;
 use faraday_port::event::Key;
 use faraday_starter::Page;
+use faraday_strings::EN;
 
 use super::Run;
 use crate::Press;
@@ -58,7 +59,7 @@ fn a_typed_text_is_shown_as_a_code_and_back_returns_to_tools() {
     run.touch_where(scan(faraday_scan::Press::QrDone));
     run.fixtures.clipboard("see you at the bakery");
     run.touch_where(transfer(faraday_transfer::Press::Paste));
-    assert!(run.says("see you at the bakery"), "{:?}", run.texts());
+    assert!(run.says("{}", "see you at the bakery"), "{:?}", run.texts());
     run.touch_where(back_arrow());
     assert!(run.on_screen_where(card()));
     run.touch_where(card());
@@ -114,7 +115,11 @@ fn a_file_pressed_or_dropped_is_shown_as_codes() {
     assert!(run.on_screen_where(transfer(faraday_transfer::Press::Receive)));
     run.touch_where(transfer(faraday_transfer::Press::Send(1)));
     assert!(!run.on_screen_where(&done));
-    assert!(run.says("empty.txt is empty"), "{:?}", run.texts());
+    assert!(
+        run.says(EN.transfer_is_empty, "empty.txt"),
+        "{:?}",
+        run.texts()
+    );
 }
 
 /// Invariant: Receive saves each whole file the camera reads once, under a name of its own where its name is taken, says where, and goes on reading until Escape, which turns the camera off; a received seed is saved only past the hold, and Cancel there saves nothing.
@@ -134,7 +139,7 @@ fn receive_saves_each_file_once_and_a_secret_only_past_its_hold() {
         Some(&b"lunch at noon"[..])
     );
     assert!(
-        run.says("Saved /downloads/received-1 (2).txt"),
+        run.says(EN.transfer_saved, "/downloads/received-1 (2).txt"),
         "{:?}",
         run.texts()
     );
@@ -162,7 +167,7 @@ fn receive_saves_each_file_once_and_a_secret_only_past_its_hold() {
     run.touch_where(scan(faraday_scan::Press::Cancel));
     assert!(!run.fixtures.camera_running());
     assert!(
-        run.says("Saved /downloads/received-3.txt: this file holds a secret"),
+        run.says(EN.transfer_saved_secret, "/downloads/received-3.txt"),
         "{:?}",
         run.texts()
     );
