@@ -84,7 +84,7 @@ fn press_check(f: &mut MakeStick, cx: &Ctx<'_>) {
 }
 
 /// Invariant: A judgement of a stick's boot partition belongs to the release it was asked against: the line shows while that release is the one listed, and another release in its place shows none and offers the check again.
-/// Regression: On Linux the check answer was not filed under the release asked for, so another release's answer showed under this one (c2dab4804).
+/// Regression: On Linux the check answer was not filed under the release asked for, so another release's answer showed under this one, and a Windows stick's answer was not tied to its release (c2dab4804, 0e7f27169).
 /// Owner: app
 #[test]
 fn a_judgement_is_filed_under_the_release_it_was_asked_for() {
@@ -107,7 +107,7 @@ fn a_judgement_is_filed_under_the_release_it_was_asked_for() {
 }
 
 /// Invariant: A stick that Check this stick cannot judge against the release says so on the card and is not offered the check again, and a check that failed says why on the card alone, never on the Keep data page.
-/// Regression: A stick that could not be judged was offered the check again, and a failed check's reason was said on the Keep data page (c2dab4804).
+/// Regression: A stick that could not be judged was offered the check again, and a failed check did not say why (c2dab4804, 0e7f27169).
 /// Owner: app
 #[test]
 fn a_stick_that_cannot_be_judged_says_so_and_is_not_offered_again() {
