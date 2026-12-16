@@ -574,8 +574,11 @@ and matched. A write made on the stick visit page does not count
 - **The key's page** gains the row **Backup**: "Not written", "Written
   to {n} of {m} places", "Written to every place", with **Continue the
   backup** until done. A key unlocked from a stick has no row.
+- **A Bitcoin key's details** open the backup of a wallet that uses it, by
+  **Back up this key** (`WALLETS.md` §13).
 - **While a waiting kind's writes are not done**, its waiting actions
-  (§3) read **Back up first** and open the flow on its step.
+  (§3) read **Back up first** and open the flow that made that key, on its
+  step.
 - **Once every place the plan gives the key is written**, they are
   themselves again, from the unlock **Done** leads to.
 - The gate reads the flow's state only; the vault carries no mark of

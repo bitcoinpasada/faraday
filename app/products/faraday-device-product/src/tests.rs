@@ -31,6 +31,7 @@ use faraday_device::PublishedPress;
 
 use crate::{AppPress, Device, Page, Press};
 
+mod back_up_this_key;
 mod backup_board;
 mod backup_copy;
 mod backup_copy_scan;
@@ -2659,6 +2660,7 @@ fn the_failed_self_test_page_draws_its_check_and_exit() {
         clean: true,
         holds: now.facts.holds,
         held_files: faraday_kernel::shared::HeldFiles::none(),
+        backups: faraday_kernel::shared::Backups::none(),
         lost_by_move: faraday_kernel::Losses::NONE,
         flow_shown: false,
         hiding: false,

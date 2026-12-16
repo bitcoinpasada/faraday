@@ -124,6 +124,8 @@ pub enum Msg {
     /// keeps it only on paper and its other items are done: the session releases it, unless a
     /// wallet's backup here keeps it until its last stick is written.
     Checked(faraday_kernel::KeyId),
+    /// **Back up this key** on a key's details: Back up opens on the wallet picked for the key.
+    BackUpKey(faraday_kernel::KeyId),
     /// The session released such a key.
     Released,
     /// Back up's quick paper backup, begun from Make a new wallet, is complete at its match
@@ -296,6 +298,15 @@ impl Msg {
     ) -> Msg {
         Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
             faraday_backup_flow::Own::KeysMade(by, Box::new(made)),
+        ))
+    }
+
+    /// A key's page asks for its backup: the flow that made the key of `kind` known by `id` (a GPG
+    /// fingerprint, a Secure Boot owner GUID) is shown on its step, and its page opens.
+    #[must_use]
+    pub fn resume_backup(kind: faraday_backup_flow::Kind, id: &[u8]) -> Msg {
+        Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
+            faraday_backup_flow::Own::Resume(kind, id.to_vec()),
         ))
     }
 

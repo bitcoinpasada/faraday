@@ -12,7 +12,7 @@ use super::{Run, back_up, back_up_continue, session_press, understood};
 use crate::{AppPress, Press};
 
 /// The last of the segwit words, drawn by Show the seed.
-const LAST: &str = "silver";
+pub(super) const LAST: &str = "silver";
 
 /// An extension of the person's own, typed on Add a key's Electrum form.
 const EXTENSION: &str = "Électrum pass";
@@ -52,8 +52,8 @@ pub(super) fn seek(run: &mut Run, is: &dyn Fn(&Press) -> bool) -> bool {
 }
 
 /// Electrum's segwit words loaded with `extension` on the wide window, their wallet loaded from
-/// the key's details, and its Back up begun from the wallet's card on its page: the checklist made
-/// and walked by its own presses to the copy item.
+/// the key's details, and its Back up begun from the wallet's card on its page: the checklist
+/// made and walked to the copy item.
 fn at_the_copy(extension: &str) -> Run {
     let mut run = on_the_electrum_form(Run::start_at(1280, 800, 96));
     add(&mut run, SEGWIT, extension);
@@ -68,6 +68,13 @@ fn at_the_copy(extension: &str) -> Run {
     );
     run.touch_where(backs_up);
     run.rest();
+    to_the_copy(&mut run);
+    run
+}
+
+/// A backup just begun on its plan: the checklist made and walked by its own presses to the copy
+/// item.
+pub(super) fn to_the_copy(run: &mut Run) {
     let forward = back_up_continue();
     let show = back_up(FlowPress::Own(faraday_backup::Press::CopyShow));
     // Make the checklist.
@@ -75,22 +82,22 @@ fn at_the_copy(extension: &str) -> Run {
     run.touch(&forward);
     for _ in 0..6 {
         run.rest();
-        if seek(&mut run, &|p| *p == show) {
-            return run;
+        if seek(run, &|p| *p == show) {
+            return;
         }
-        if seek(&mut run, &a_row) {
+        if seek(run, &a_row) {
             // The checklist: the one row that opens, the item before the copy.
             run.touch_where(a_row);
         } else {
             // That item's own Done, which goes on to the next.
-            seek(&mut run, &|p| *p == forward);
+            seek(run, &|p| *p == forward);
             run.touch(&forward);
         }
     }
     panic!("the checklist reaches the copy item: {:?}", run.texts());
 }
 
-fn typed(run: &mut Run, text: &str) {
+pub(super) fn typed(run: &mut Run, text: &str) {
     for c in text.chars() {
         run.input(Input::Key(Key::Char(c)));
     }
@@ -98,9 +105,13 @@ fn typed(run: &mut Run, text: &str) {
 }
 
 /// Check my copy, the open item's Continue, and `text` typed into it.
-fn check(run: &mut Run, text: &str) {
+pub(super) fn check(run: &mut Run, text: &str) {
     let forward = back_up_continue();
-    assert!(seek(run, &|p| *p == forward), "Check my copy is drawn");
+    assert!(
+        seek(run, &|p| *p == forward),
+        "Check my copy is drawn: {:?}",
+        run.texts()
+    );
     run.touch(&forward);
     run.rest();
     typed(run, text);
