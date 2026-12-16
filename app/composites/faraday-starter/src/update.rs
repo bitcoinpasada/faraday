@@ -207,11 +207,17 @@ impl Feature for Starter {
             Msg::Closing => Self::update(state, Msg::Make(FlowMsg::Own(Own::CloseAsked)), cx),
             Msg::Press(Press::Begin(making)) => Self::update(state, Msg::Begin(making), cx),
             Msg::Show(page) => show(state, page, cx),
-            // The Start page opens: its BitLocker read is made again (§6.2).
-            Msg::ShowStart => {
+            Msg::ShowStart => Effects::none().out(Out::Open(Page::Start)),
+            // The Start page's BitLocker read is made again each time it is shown (§6.2).
+            Msg::StartShown => {
                 Self::update(state, Msg::Start(faraday_starter_start::Msg::Opened), cx)
-                    .out(Out::Open(Page::Start))
             }
+            Msg::StartLeft => <faraday_starter_start::StarterStart as Feature>::notice(
+                &mut state.start,
+                &Notice::Left,
+                cx,
+            )
+            .lift(Msg::Start, start_out),
             // A page's link to a guide: the reading sheet opens over the page, at the guide the
             // link names where there is one.
             Msg::ShowGuide(place) => Self::update(

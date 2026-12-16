@@ -3,16 +3,17 @@ use faraday_kernel::{
 };
 use faraday_port::Text;
 use faraday_port::ask::PrintJob;
-use faraday_port::bytes::Bytes;
 use faraday_port::system::{
-    CheckAgain, ConcernKind, ReadBitLocker, RestartFromStick, RestartIntoFirmware,
+    BitLocker, BitLockerDo, BitLockerStep, CheckAgain, ConcernKind, ReadBitLocker, ReadRecoveryKey,
+    Reason, RecoveryKey, RestartFromStick, RestartIntoFirmware,
 };
 
+use crate::bitlocker::KeyRead;
 use crate::hold::Hold;
 use crate::notes::{self, Notes};
 use crate::phone;
-use crate::state::{Drive, stick};
-use crate::words::reason_text;
+use crate::state::stick;
+use crate::words::{print_failed_text, reason_text};
 use crate::{Msg, Out, Press, RestartTo, StarterStart, State};
 
 /// Why a press is refused before `update` sees it.
@@ -28,6 +29,8 @@ pub enum Refusal {
     Busy,
     /// The notes sheet was sent to print and has not answered.
     Printing,
+    /// The elevation prompt is open, for a BitLocker step or the recovery key's read.
+    Permission,
 }
 
 /// The item of concern a Let through sheet can ask about: attached, not a virtual machine and not
@@ -45,6 +48,49 @@ fn askable(state: &State, id: &Text, view: &View<'_>) -> bool {
 /// BitLocker is read again.
 fn read_bitlocker(fx: Effects<Msg, Out>) -> Effects<Msg, Out> {
     fx.ask(ReadBitLocker, (), |(), b| Msg::BitLocker(b))
+}
+
+/// BitLocker's step, where the drive is as it needs it: one elevation prompt (§6.2).
+fn step(state: &mut State, step: BitLockerStep, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if !state.step_open(step, &cx.view) {
+        return Effects::none();
+    }
+    state.stepping = true;
+    state.step_failed = None;
+    Effects::none().ask(BitLockerDo(step), (), |(), (done, now)| {
+        Msg::BitLockerDone(done, now)
+    })
+}
+
+/// Costs a picture drawn (`faraday_paper::pdf::notes`). Makes the sheet and has it opened to
+/// print, with the recovery keys given on it (F49).
+fn print(state: &mut State, keys: &[RecoveryKey], cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let computer = cx.view.facts.system.computer.as_ref();
+    let Some(notes) = computer.and_then(Notes::for_computer) else {
+        return Effects::none();
+    };
+    let Some(pdf) = notes.pdf(cx.compute, keys) else {
+        state.print_failed = Some(reason_text(&Reason::Adapter));
+        return Effects::none();
+    };
+    state.print_failed = None;
+    state.printing = true;
+    let with_key = !keys.is_empty();
+    Effects::none().ask(
+        PrintJob {
+            name: Text::of(notes::FILE_NAME),
+            pdf,
+            holds_secret: with_key,
+        },
+        with_key,
+        Msg::Printed,
+    )
+}
+
+/// BitLocker's state now is taken, and Home is told whether it is on.
+fn drive_read(state: &mut State, read: Option<BitLocker>) -> Effects<Msg, Out> {
+    state.drive_read(read);
+    Effects::none().out(Out::BitLockerOn(state.protected()))
 }
 
 impl Feature for StarterStart {
@@ -65,9 +111,14 @@ impl Feature for StarterStart {
                 sheet: None,
                 rescue_confirmed: false,
                 printing: false,
-                print_failed: false,
+                print_failed: None,
                 asking: None,
-                bitlocker: None,
+                drive: None,
+                stepping: false,
+                step_failed: None,
+                include_key: false,
+                key_read: KeyRead::No,
+                key_printed: false,
                 phone: Wiped::new(None, |_| Holds::NONE, |q| *q = None),
             },
             read_bitlocker(Effects::none()),
@@ -89,35 +140,49 @@ impl Feature for StarterStart {
                 state.rescue_confirmed = true;
                 Effects::none()
             }
-            // Costs a picture drawn (`faraday_paper::pdf::notes`); the sheet holds nothing secret.
+            // With the recovery key on it, the sheet is made when the elevated copy has read it.
             Msg::Press(Press::Print) => {
-                let Some(notes) = cx
-                    .view
-                    .facts
-                    .system
-                    .computer
-                    .as_ref()
-                    .and_then(Notes::for_computer)
-                else {
-                    return Effects::none();
-                };
-                state.print_failed = false;
-                state.printing = true;
-                let pdf = notes.pdf(cx.compute);
-                Effects::none().ask(
-                    PrintJob {
-                        name: Text::of(notes::FILE_NAME),
-                        pdf: Bytes::new(pdf),
-                        holds_secret: false,
-                    },
-                    (),
-                    |(), r| Msg::Printed(r),
-                )
+                if state.include_key && state.bitlocker_offered(&cx.view).is_some() {
+                    state.key_read = KeyRead::Wanted;
+                    state.print_failed = None;
+                    Effects::none().ask(ReadRecoveryKey, (), |(), r| Msg::RecoveryKey(r))
+                } else {
+                    print(state, &[], cx)
+                }
             }
-            Msg::Printed(r) => {
-                state.printing = false;
-                state.print_failed = r.is_err();
+            Msg::Press(Press::IncludeKey) => {
+                state.include_key = !state.include_key;
                 Effects::none()
+            }
+            // The keys are dropped, and wiped, at the end of this step, printed or not.
+            Msg::RecoveryKey(read) => {
+                let wanted = state.key_read == KeyRead::Wanted && state.include_key;
+                state.key_read = KeyRead::No;
+                match read {
+                    Ok(_) if !wanted => Effects::none(),
+                    Ok(keys) if keys.is_empty() => {
+                        state.print_failed = Some(reason_text(&Reason::NoRecoveryKey));
+                        Effects::none()
+                    }
+                    Ok(keys) => print(state, &keys, cx),
+                    Err(why) => {
+                        state.print_failed = Some(reason_text(&why));
+                        Effects::none()
+                    }
+                }
+            }
+            Msg::Printed(with_key, r) => {
+                state.printing = false;
+                state.key_printed |= with_key && r.is_ok();
+                state.print_failed = r.err().map(|why| print_failed_text(&why, with_key));
+                Effects::none()
+            }
+            Msg::Press(Press::Suspend) => step(state, BitLockerStep::Suspend, cx),
+            Msg::Press(Press::Resume) => step(state, BitLockerStep::Resume, cx),
+            Msg::BitLockerDone(done, now) => {
+                state.stepping = false;
+                state.step_failed = done.err().map(|why| reason_text(&why));
+                drive_read(state, now)
             }
             Msg::Ask(to) => {
                 state.sheet = Some(to);
@@ -142,11 +207,10 @@ impl Feature for StarterStart {
                 }
                 read_bitlocker(Effects::none())
             }
-            Msg::BitLocker(b) => {
-                state.bitlocker = Drive::of(b.as_ref());
-                let on = state.bitlocker == Some(Drive::On);
-                Effects::none().out(Out::BitLockerOn(on))
-            }
+            // A read that ends while a step is under way saw the drive as it was before: the step's
+            // own answer says how it is.
+            Msg::BitLocker(_) if state.stepping => Effects::none(),
+            Msg::BitLocker(b) => drive_read(state, b),
             Msg::AskLetThrough(id) | Msg::Press(Press::LetThroughAsk(id)) => {
                 if askable(state, &id, &cx.view) {
                     state.asking = Some(id);
@@ -253,6 +317,8 @@ impl Feature for StarterStart {
                 Some(Refusal::Held)
             }
             Press::Print if state.printing => Some(Refusal::Printing),
+            Press::Print if state.key_read != KeyRead::No => Some(Refusal::Permission),
+            Press::Suspend | Press::Resume if state.stepping => Some(Refusal::Permission),
             Press::Restart if stick(view).is_none() => Some(Refusal::NoStick),
             Press::RestartNow if state.sheet == Some(RestartTo::Stick) && stick(view).is_none() => {
                 Some(Refusal::NoStick)
@@ -264,6 +330,9 @@ impl Feature for StarterStart {
             Press::Restart
             | Press::RestartFirmware
             | Press::Print
+            | Press::IncludeKey
+            | Press::Suspend
+            | Press::Resume
             | Press::Rescue
             | Press::RestartNow
             | Press::CancelRestart
@@ -277,11 +346,19 @@ impl Feature for StarterStart {
     }
 
     /// The Let through sheet goes when its item is gone, and the Restart sheet when something
-    /// now holds the restart, so neither stands over what it no longer answers (§3.1a).
+    /// now holds the restart, so neither stands over what it no longer answers (§3.1a). The page
+    /// left, the recovery key still being read for its sheet is dropped when it comes.
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-        let Notice::Facts(FactsChanged::System) = notice else {
-            return Effects::none();
-        };
+        match notice {
+            Notice::Facts(FactsChanged::System) => {}
+            Notice::Left => {
+                if state.key_read == KeyRead::Wanted {
+                    state.key_read = KeyRead::Dropped;
+                }
+                return Effects::none();
+            }
+            _ => return Effects::none(),
+        }
         let mut fx = Effects::none();
         if let Some(id) = &state.asking
             && !askable(state, id, &cx.view)

@@ -8,15 +8,16 @@ use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, Head, SheetModel as Sheet};
 use faraday_organisms::{
     ButtonModel, ButtonsModel, CautionModel, CautionSize, Close, HoldModel, HoldTone, Icon,
-    Offered, QrModel, RowModel, Shown, Style,
+    Offered, QrModel, RowModel, Shown, Style, SwitchModel,
 };
 use faraday_port::Text;
-use faraday_port::system::{Computer, ConcernKind, Os};
+use faraday_port::system::{Computer, ConcernKind, Os, SUSPEND_STARTS};
 use faraday_present::{Present, offer};
 use faraday_strings::{EN, fill};
 use faraday_templates::menu_page::{Body, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
+use crate::bitlocker::{Guard, KeyRead};
 use crate::boot_menu;
 use crate::hold::can_continue;
 use crate::notes;
@@ -35,6 +36,7 @@ impl Worded for Refusal {
             Refusal::VirtualMachine => EN.starter_start_vm_never,
             Refusal::Busy => EN.starter_start_busy,
             Refusal::Printing => EN.starter_tpl_busy,
+            Refusal::Permission => EN.starter_waiting_permission,
         })
     }
 }
@@ -115,9 +117,9 @@ fn notes_blocks<'s>(state: &State, view: &View<'_>, notes: &notes::Notes) -> Vec
             })
             .collect(),
     ));
-    if state.print_failed {
+    if let Some(why) = &state.print_failed {
         blocks.push(Block::Lost(CautionModel {
-            text: Shown::plain(EN.starter_tpl_not_saved),
+            text: Shown::made(why.clone()),
             size: CautionSize::Body,
         }));
     }
@@ -128,6 +130,89 @@ fn notes_blocks<'s>(state: &State, view: &View<'_>, notes: &notes::Notes) -> Vec
         Style::Tonal,
         Press::Print,
     )]));
+    // With Print, on Windows with BitLocker on or suspended: the recovery key goes on the sheet
+    // only where the person turns this on (F49).
+    if state.bitlocker_offered(view).is_some() {
+        blocks.push(Block::Switch(SwitchModel {
+            on: state.include_key,
+            offered: gate(state, view, Press::IncludeKey),
+            label: Shown::plain(EN.starter_notes_include_key),
+        }));
+        if state.key_read != KeyRead::No {
+            blocks.push(line(EN.starter_waiting_permission));
+        }
+    }
+    blocks
+}
+
+/// BitLocker on the system drive (§6, F49), on Windows with it on, suspended or not read: its
+/// state as Windows reads it, the one step it allows, never required, and, while the restart would
+/// be held, the line that Windows may ask for the recovery key. Not read shows its state and that
+/// line only.
+fn bitlocker_blocks<'s>(state: &State, view: &View<'_>) -> Vec<Block<'s, Press>> {
+    let offered = state.bitlocker_offered(view);
+    if offered.is_none() && !state.bitlocker_unread(view) {
+        return Vec::new();
+    }
+    let row = match state.drive.as_ref().filter(|d| !d.letter.is_empty()) {
+        Some(d) => Text::fill(EN.starter_bitlocker_row, &[d.letter.as_str()]),
+        None => Text::of(EN.starter_bitlocker_row_system),
+    };
+    let reads = match offered {
+        None => Text::of(EN.starter_bitlocker_not_read),
+        Some(d) if d.guard == Guard::On => Text::of(EN.starter_bitlocker_enabled),
+        Some(d) => match d.starts_left {
+            Some(0) => Text::of(EN.starter_bitlocker_suspended_until),
+            Some(1) => Text::of(EN.starter_bitlocker_suspended_once),
+            Some(n) => Text::fill(
+                EN.starter_bitlocker_suspended_times,
+                &[&Text::num(u64::from(n))],
+            ),
+            None => Text::of(EN.starter_bitlocker_suspended),
+        },
+    };
+    let mut blocks = vec![Block::Rows(vec![RowModel::info(
+        Shown::made(row),
+        Shown::made(reads),
+    )])];
+    if offered.is_some() {
+        if let Some(why) = &state.step_failed {
+            blocks.push(Block::Lost(CautionModel {
+                text: Shown::made(why.clone()),
+                size: CautionSize::Body,
+            }));
+        }
+        let (label, press) = if state.protected() {
+            (EN.starter_bitlocker_suspend, Press::Suspend)
+        } else {
+            (EN.starter_bitlocker_resume, Press::Resume)
+        };
+        blocks.push(Block::Buttons(vec![button(
+            state,
+            view,
+            label,
+            Style::Tonal,
+            press,
+        )]));
+        if state.stepping {
+            blocks.push(line(EN.starter_waiting_permission));
+        } else if state.protected() {
+            blocks.push(Block::Fact {
+                label: Shown::made(Text::fill(
+                    EN.starter_bitlocker_suspend_note,
+                    &[&Text::num(u64::from(SUSPEND_STARTS))],
+                )),
+                value: Shown::plain(""),
+                mono: false,
+            });
+        }
+    }
+    if !state.stepping && state.restart_needs_key(view) {
+        blocks.push(Block::Caution(CautionModel {
+            text: Shown::plain(EN.starter_bitlocker_restart_warning),
+            size: CautionSize::Body,
+        }));
+    }
     blocks
 }
 
@@ -256,6 +341,7 @@ fn page_blocks<'s>(state: &'s State, view: &View<'s>, c: &Computer) -> Vec<Block
     if let Some(notes) = notes::Notes::for_computer(c) {
         blocks.extend(notes_blocks(state, view, &notes));
     }
+    blocks.extend(bitlocker_blocks(state, view));
     let primary = if !open && holds.is_empty() {
         Style::Filled
     } else {
