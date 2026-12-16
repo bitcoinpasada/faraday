@@ -29,21 +29,20 @@ fn rises(run: &mut Run, field: impl Fn(&Press) -> bool, osk: impl Fn(&Press) -> 
     run.rest();
 }
 
-/// Invariant: On the Pi's panel a press on Sweep a key's field, Add a passphrase on a seed sheet, and a press on Check a seed's account path, left with Escape, each bring the on-screen keyboard up, and its keys type into that field.
+/// Invariant: On the Pi's panel Sweep a key's field when its sheet opens, Add a passphrase on a seed sheet, and a press on Check a seed's account path, left with Escape, each bring the on-screen keyboard up, and its keys type into that field.
 /// Regression: The press left the keyboard down, so on a panel with no other keyboard nothing could be typed there (main 23e467c86, 77649ed0e, e3e249aaf).
 /// Owner: app
 #[test]
 fn a_press_on_a_field_brings_the_keyboard_up_on_the_pi() {
-    // The Sweep tile opens the sheet; a press on its field brings the keyboard up.
+    // The Sweep tile opens the sheet with its field taking the keys: the keyboard is up with it.
     let mut run = Run::start_cameras(480, 640, 286, &["Camera"]);
     run.watch_text();
     open_keys_page(&mut run, Tool::Sweep);
     run.rest();
-    rises(
-        &mut run,
-        seed_sheet(|s| *s == Sheet::SweepField),
-        seed_sheet(|s| matches!(s, Sheet::SweepKey(t) if five(t))),
-    );
+    let osk = seed_sheet(|s| matches!(s, Sheet::SweepKey(t) if five(t)));
+    assert!(run.draws_where(&osk), "up with the field: {:?}", run.texts());
+    run.touch_where(&osk);
+    run.rest();
     assert!(
         run.texts().iter().any(|t| t == "\u{2022}"),
         "the key is in the field: {:?}",
