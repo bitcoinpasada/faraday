@@ -26,6 +26,7 @@ mod page;
 mod present;
 mod rekey;
 mod said;
+mod seals;
 mod seedqr;
 mod sheets;
 mod state;

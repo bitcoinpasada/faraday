@@ -1446,6 +1446,7 @@ fn older_answered(state: &mut State, open: bool, cx: &Ctx<'_>) -> Effects<Msg, O
     let Some(held) = state.open.held.take() else {
         return Effects::none();
     };
+    let (mine, seen) = held_counts(state, &held);
     let crate::state::HeldCopy {
         vault,
         prior,
@@ -1453,8 +1454,15 @@ fn older_answered(state: &mut State, open: bool, cx: &Ctx<'_>) -> Effects<Msg, O
     } = held;
     let from = vault.source;
     if open {
+        let id = vault.id;
         state.open.each.push(vault);
-        return opened_vault(state, from, key_file, cx);
+        let fx = opened_vault(state, from, key_file, cx);
+        // Its head goes on saying what was asked.
+        return fx.and(Vaults::update(
+            state,
+            Msg::Contents(faraday_vault_contents::Msg::Older(id, mine, seen)),
+            cx,
+        ));
     }
     state.open.store.close(vault.id);
     state.summaries.put_back(&vault.vault_id, prior);

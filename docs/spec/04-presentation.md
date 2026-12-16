@@ -1692,8 +1692,10 @@ runtime, on the last frame), the on-screen keyboard's keys (the screen template,
 `Ui::typing_field`), its kind (the runtime lends the last frame's) and the field a tapped key
 goes to. Where that field is not the one the page has focused, the field's own press goes before
 the key, typed or tapped on a drawn key (`FrameOut::keyboard`), so the keys follow the ring; a
-tap on a drawn key never moves the ring, and a field touched takes the typing from the ring. An
-update moves the focus with `Fx::View(ViewOrder::Focus(anchor))`.
+tap on a drawn key never moves the ring, and a field touched takes the typing from the ring. Where
+a key, typed or tapped, takes the page on to another field (Enter in the first of two passphrase
+boxes), the ring on the field it was typed in goes on with it, so the ring, the caret and the
+typing are on one field. An update moves the focus with `Fx::View(ViewOrder::Focus(anchor))`.
 
 A key goes, in order:
 
@@ -1713,7 +1715,8 @@ A key goes, in order:
    lines, Enter where the field has one action, Tab where the field takes it now (a word
    finished), select all, paste: the `keys` of the field typing goes to.
 4. Tab and Shift+Tab: the focus moves along `reach` (§7.1), on from the ring's control or from
-   the field drawn focused (a passphrase's eye, then its repeat box).
+   the field drawn focused (a passphrase's eye, then its repeat box); a control drawn twice with
+   one press (the eye of both boxes) is in the walk once.
 5. Any other key: `Root::input` (the frame's keys).
 
 - **Rule V30.** No feature, composite or area routes keys by page or step: the root sends a key

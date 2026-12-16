@@ -55,6 +55,7 @@ mod update;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use faraday_vault_contents::Press as ContentsPress;
 pub use faraday_vault_list::Press as ListPress;
 pub use model::{Model, SheetModel};
 pub use msg::{Msg, Out, Press};

@@ -2950,6 +2950,71 @@ fn draw_lines(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     draw_routed(ui, true);
 }
 
+thread_local! {
+    /// The field of `draw_two_fields` its page has focused.
+    static FOCUS: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// Two routed fields, the one `FOCUS` names drawn focused.
+fn draw_two_fields(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    for (field, y) in [(true, 10.0), (false, 60.0)] {
+        let keys = faraday_atoms::KeyFn::new(faraday_atoms::Typing::Private, |_| Press(true));
+        let m = faraday_atoms::field::FieldModel {
+            keys,
+            label: None,
+            text: faraday_atoms::Shown::plain("abcde"),
+            focused: FOCUS.get() == field,
+            error: None,
+            offered: faraday_atoms::Offered::Yes(Press(field)),
+            edit: None,
+        };
+        faraday_atoms::field::draw(&m, ui, (10.0, y, 200.0));
+    }
+}
+
+/// Invariant: With the focus ring on a field, a key its page answers by focusing another field takes the ring to that one; a key that leaves the page's focus where it was leaves the ring too.
+/// Regression: The ring stayed on the field Enter had left and typing follows the ring, so a passphrase typed next went into the field before it.
+/// Owner: runtime
+#[test]
+fn a_key_that_moves_the_pages_focus_takes_the_ring_along() {
+    use port::event::Key;
+    FOCUS.set(true);
+    let mut runtime = drawing(draw_two_fields);
+    at(&mut runtime, 1_000);
+    runtime.frame.pointer.focused = Some(Press(true));
+    key(&mut runtime, Key::Char('a'), true);
+    at(&mut runtime, 1_050);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(true)));
+    // The frame the key asks for is drawn with the page's answer.
+    FOCUS.set(false);
+    key(&mut runtime, Key::Enter, true);
+    at(&mut runtime, 1_100);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(false)));
+}
+
+/// One control drawn twice, then another.
+fn draw_one_twice(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    ui.press_box(10.0, 10.0, 150.0, 40.0, Press(true));
+    ui.press_box(10.0, 60.0, 150.0, 40.0, Press(true));
+    ui.press_box(10.0, 110.0, 150.0, 40.0, Press(false));
+}
+
+/// Invariant: Tab goes past a control drawn in two places to the one after it.
+/// Regression: The walk went on from the control's first place each time, so Tab never left the eye two passphrase boxes share.
+/// Owner: runtime
+#[test]
+fn tab_goes_past_a_control_drawn_twice() {
+    use port::event::Key;
+    let mut runtime = drawing(draw_one_twice);
+    at(&mut runtime, 1_000);
+    key(&mut runtime, Key::Tab, true);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(true)));
+    key(&mut runtime, Key::Tab, true);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(false)));
+}
+
 /// A field of "abcde" whose owner keeps the caret (`placed`), or one that keeps none.
 fn draw_field(ui: &mut Ui<'_, Press>, placed: bool) {
     ui.set_page(PAGE);

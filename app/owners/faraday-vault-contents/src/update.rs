@@ -100,7 +100,12 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     find(state, cx);
                 }
             }
+            Msg::Older(id, mine, seen) => {
+                state.place.older.retain(|o| o.0 != id);
+                state.place.older.push((id, mine, seen));
+            }
             Msg::Closed(id) => {
+                state.place.older.retain(|o| o.0 != id);
                 copy::closed(state, id);
                 closed(state, id);
                 find(state, cx);
@@ -413,11 +418,22 @@ fn find(state: &mut State, cx: &Ctx<'_>) {
         }
         keys.push((i, Text::formatted(format_args!("{fp}")), words, master));
     }
+    // Two Ed25519 public keys each, so once for each version of the vault.
+    let gpg = store
+        .records(id)
+        .of(kind::GPG)
+        .filter_map(|(i, r)| {
+            let facts = faraday_keys::vault::gpg_facts(r)?;
+            let end = u64::from(facts.created) + u64::from(facts.expiry);
+            Some((i, (facts.expiry > 0).then_some(end)))
+        })
+        .collect();
     state.place.found = Found {
         vault: Some((id, version)),
         keys,
         with_wallet,
         seedqr,
+        gpg,
     };
 }
 
@@ -468,6 +484,8 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::Eye(which) => return eye(state, which),
         Press::SeedQr => return crate::seedqr::press(state, cx),
         Press::SetTime => return Effects::none().out(Out::SetTime),
+        // The app's Lock: the product's root sends the press to the power feature.
+        Press::Lock => {}
         Press::OpenCodes => return Effects::none().out(Out::OpenCodes),
         Press::RestoreGpg => return Effects::none().out(Out::RestoreGpg),
         Press::Search => {

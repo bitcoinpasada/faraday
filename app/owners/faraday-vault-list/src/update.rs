@@ -349,6 +349,25 @@ fn used(
     Effects::none()
 }
 
+/// Typing goes on to passphrase `i`'s first box, or its second (`again`): the form's focus and the
+/// passphrase part's own, as a press on the box puts them, so the box is drawn focused.
+fn go_to_box(state: &mut NewVault, i: usize, again: bool, cx: &Ctx<'_>) {
+    state.create.focus = Some(Focus::Phrase(i, again));
+    if let Some(field) = state
+        .create
+        .form
+        .as_mut()
+        .and_then(|form| form.phrases.get_mut(i))
+    {
+        let which = if again {
+            pass::Which::Again
+        } else {
+            pass::Which::First
+        };
+        let _ = pass::update(field, pass::Msg::Press(pass::Press::Box(which)), cx);
+    }
+}
+
 /// A key typed: on the name, or on a passphrase's box, which takes it by its own rule. Enter on
 /// the second box of the last passphrase presses Create vault (`vault/mod.rs:2844-2850`).
 fn typed(state: &mut NewVault, key: Key, by: pass::By, cx: &Ctx<'_>) -> FlowFx<NewVault> {
@@ -367,9 +386,7 @@ fn typed(state: &mut NewVault, key: Key, by: pass::By, cx: &Ctx<'_>) -> FlowFx<N
     };
     match state.create.focus {
         Some(Focus::Name) => match key {
-            Key::Tab | Key::Enter => {
-                state.create.focus = Some(Focus::Phrase(0, false));
-            }
+            Key::Tab | Key::Enter => go_to_box(state, 0, false, cx),
             key => {
                 let _ = faraday_text_field::update(
                     &mut form.name,
@@ -385,15 +402,11 @@ fn typed(state: &mut NewVault, key: Key, by: pass::By, cx: &Ctx<'_>) -> FlowFx<N
                 return Effects::none().then(FlowMsg::Forward);
             }
             if matches!(key, Key::Tab | Key::Enter) {
-                state.create.focus = Some(if second {
-                    if last {
-                        Focus::Phrase(i, true)
-                    } else {
-                        Focus::Phrase(i + 1, false)
-                    }
-                } else {
-                    Focus::Phrase(i, true)
-                });
+                let (i, again) = match (second, last) {
+                    (true, false) => (i + 1, false),
+                    _ => (i, true),
+                };
+                go_to_box(state, i, again, cx);
                 return Effects::none();
             }
             if let Some(field) = form.phrases.get_mut(i) {

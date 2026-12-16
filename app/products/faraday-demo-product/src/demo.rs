@@ -102,13 +102,14 @@ impl Root for Demo {
 
     fn press(press: Press) -> Addr<Self> {
         match press {
-            // An open vault card's Lock is the app's Lock, which asks first on its Lock sheet and
+            // An open vault's Lock, its card's and its page's, is the app's Lock, which asks first on its Lock sheet and
             // seals every open vault, as Files' Lock on its file does.
-            Press::Vaults(faraday_vaults::Press::List(faraday_vaults::ListPress::Lock(_))) => {
-                Addr::App(Msg::Device(faraday_device::Msg::Power(
-                    faraday_power::Msg::Lock { asks_first: true },
-                )))
-            }
+            Press::Vaults(
+                faraday_vaults::Press::List(faraday_vaults::ListPress::Lock(_))
+                | faraday_vaults::Press::Contents(faraday_vaults::ContentsPress::Lock),
+            ) => Addr::App(Msg::Device(faraday_device::Msg::Power(
+                faraday_power::Msg::Lock { asks_first: true },
+            ))),
             // Settings' Lock, Remove every key and Power off buttons are the power feature's.
             Press::Settings(faraday_settings::Press::Lock) => Addr::App(Msg::Device(
                 faraday_device::Msg::Power(faraday_power::Msg::Lock { asks_first: true }),

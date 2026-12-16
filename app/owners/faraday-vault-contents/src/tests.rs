@@ -3976,3 +3976,36 @@ fn a_silent_record_held_or_contradicted_is_not_saved_to_a_stick() {
     let (state, fx) = silent_save(0, 0, false);
     assert!(state.stick.save.is_some() && fx.notes.is_empty());
 }
+
+/// Invariant: A GPG key's row in an open vault says the day the key ends, in the person's zone, or that it does not expire.
+/// Regression: The row read "GPG key" alone, so a key about to end looked like any other until its page was opened.
+/// Owner: app
+#[test]
+fn a_gpg_keys_row_says_when_it_ends() {
+    use faraday_keys::vault::gpg_field;
+    let key = |expiry: u32| {
+        // 2023-11-14, 22:13 UTC.
+        let made = 1_700_000_000_u32.to_le_bytes();
+        Record::new(kind::GPG)
+            .with(gpg_field::PRIMARY, &[0x51; 32])
+            .with(gpg_field::CREATED, &made)
+            .with(gpg_field::SUBKEY, &[0x52; 32])
+            .with(gpg_field::SUBKEY_CREATED, &made)
+            .with(gpg_field::USER_ID, b"Ann <ann@example.org>")
+            .with(gpg_field::EXPIRY, &expiry.to_le_bytes())
+    };
+    let rows = |expiry: u32| {
+        let h = held_with(Some(key(expiry)), None);
+        let mut state = open(&h);
+        press(&h, &mut state, Press::Kind(4));
+        page_text(&h, &state)
+    };
+    // Ten days on.
+    let ends = rows(864_000);
+    assert!(ends.contains("2023-11-24"), "{ends}");
+    let never = rows(0);
+    assert!(
+        never.contains(faraday_strings::EN.vault_ed25519_does),
+        "{never}"
+    );
+}

@@ -181,7 +181,8 @@ pub(crate) fn vault_name(state: &State, view: &View<'_>, id: VaultId) -> Text {
         .unwrap_or_default()
 }
 
-/// Rename, where the vault may be changed; and why the vault is read-only, and how many of its
+/// How often the vault was sealed and when last; Rename, where the vault may be changed, and Lock;
+/// and why the vault is read-only, and how many of its
 /// items this device could not read.
 fn head<'s>(
     state: &State,
@@ -191,7 +192,25 @@ fn head<'s>(
     blocks: &mut Vec<Block<'s, Press>>,
 ) {
     let store = view.vaults.open();
-    if store.read_only(id).is_none() && state.place.item.is_none() {
+    // On the vault's own page alone: a record's page is the record's.
+    if let Some((_, seals)) = store.seal_state(id)
+        && state.place.item.is_none()
+    {
+        let zone = view.settings.zone_min.unwrap_or(0);
+        blocks.push(Block::Heading(Shown::made(crate::seals::line(
+            seals, zone, s,
+        ))));
+    }
+    if let Some((_, mine, seen)) = state.place.older.iter().find(|o| o.0 == id) {
+        blocks.push(Block::Caution(CautionModel {
+            text: Shown::made(faraday_present::vault_words::older_copy(*mine, *seen, s)),
+            size: CautionSize::Body,
+        }));
+    }
+    let lock = button(state, view, s.vault_lock, Style::Filled, Press::Lock);
+    if store.read_only(id).is_some() && state.place.item.is_none() {
+        blocks.push(Block::Buttons(vec![lock]));
+    } else if state.place.item.is_none() {
         let mut actions = vec![button(
             state,
             view,
@@ -218,6 +237,7 @@ fn head<'s>(
             ));
             actions.push(button(state, view, s.tip_more, Style::Text, Press::More));
         }
+        actions.push(lock);
         // Each as wide as its label, wrapping, as a share of the row is narrower than "Change
         // passphrase" on the small panel (`main`'s `wrap_buttons`).
         blocks.push(Block::Wrapped(actions));
@@ -310,7 +330,7 @@ fn list<'s>(
         .into_iter()
         .filter_map(|i| {
             let r = store.records(id).get(i)?;
-            let (title, line) = heading(state, store, (id, store.version(id)), r, i, s);
+            let (title, line) = heading(state, (view, store), (id, store.version(id)), r, i, s);
             Some(row(state, view, title, line, Press::Item(i), false))
         })
         .collect();
@@ -398,7 +418,7 @@ fn add_rows<'s>(
 /// Every other kind's is from public fields.
 fn heading<'s>(
     state: &State,
-    store: &'s OpenVaults,
+    (view, store): (&View<'s>, &'s OpenVaults),
     at: (VaultId, u64),
     r: RecordView<'_>,
     i: usize,
@@ -424,7 +444,7 @@ fn heading<'s>(
             t => (Shown::secret(t), line),
         };
     }
-    let (title, line) = public_heading(state, at, r, i, s);
+    let (title, line) = public_heading(state, at, r, i, (view.settings.zone_min.unwrap_or(0), s));
     (Shown::made(title), line)
 }
 
@@ -434,7 +454,7 @@ fn public_heading(
     (id, version): (VaultId, u64),
     r: RecordView<'_>,
     i: usize,
-    s: &'static Strings,
+    (zone, s): (i16, &'static Strings),
 ) -> (Text, Text) {
     match r.kind() {
         kind::KEY => {
@@ -525,10 +545,34 @@ fn public_heading(
         }
         kind::GPG => (
             Text::of(kinds::public_title(r).unwrap_or(s.vault_gpg_key)),
-            Text::of(s.vault_gpg_key),
+            gpg_line(state, (id, version), i, zone, s),
         ),
         kind::SECURE_BOOT => (Text::of(s.vault_secure_boot), Text::of("")),
         _ => (Text::of(s.vault_record), Text::of("")),
+    }
+}
+
+/// What a GPG key's row says under its user ID: its kind, and the day it ends in the person's zone
+/// or that it does not (`main`'s `item_heading_of`); "GPG key" for a record with no signing subkey.
+fn gpg_line(
+    state: &State,
+    at: (VaultId, u64),
+    i: usize,
+    zone_min: i16,
+    s: &'static Strings,
+) -> Text {
+    let found = &state.place.found;
+    let known = found.gpg.iter().find(|g| g.0 == i);
+    match known.filter(|_| found.vault == Some(at)) {
+        Some((_, Some(end))) => {
+            let local = end.saturating_add_signed(i64::from(zone_min) * 60);
+            Text::fill(
+                s.vault_ed25519_expires,
+                &[faraday_pgp::utc_date(local).as_str()],
+            )
+        }
+        Some((_, None)) => Text::of(s.vault_ed25519_does),
+        None => Text::of(s.vault_gpg_key),
     }
 }
 
@@ -615,7 +659,7 @@ fn item<'s>(
     {
         (Shown::plain(s.vault_note), Text::new())
     } else {
-        heading(state, store, (id, store.version(id)), r, i, s)
+        heading(state, (view, store), (id, store.version(id)), r, i, s)
     };
     blocks.push(Block::Heading(title));
     if !line.is_empty() {
