@@ -221,8 +221,14 @@ pub trait Root: Sized + 'static {
     ) -> Option<Addr<Self>> {
         None
     }
-    /// Vault contents' Add of a key its backup flow makes (`Top::KeyFlow`): the message that
-    /// begins or resumes the flow. Default `None`: nothing begins.
+    /// The vault owner shows a public text as a code (`Top::PublicCode`): the message that opens
+    /// the app's code sheet with it. Default `None`: nothing opens.
+    fn public_code(&self, _code: faraday_kernel::PublicCode) -> Option<Addr<Self>> {
+        None
+    }
+    /// Vault contents' Add of a key its backup flow makes, or the backup of one asked on its page
+    /// (`Top::KeyFlow`): the message that begins or resumes the flow. Default `None`: nothing
+    /// begins.
     fn key_flow(&self, _flow: faraday_kernel::feature::KeyFlow) -> Option<Addr<Self>> {
         None
     }

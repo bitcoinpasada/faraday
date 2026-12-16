@@ -155,12 +155,19 @@ impl BackupFlow {
         f
     }
 
-    /// A way in to a flow of `kind`: the flow shown if it is of that kind, else one beside of that
-    /// kind swapped in, else a new one (in place of a shown flow not begun, or with the shown one
-    /// moved beside). The flow shown is on screen.
+    /// Whether `kind`'s way in resumes this flow: a GPG key's only until its key is made (`main`'s
+    /// `resumable`), as one that made its key is opened from that key's page. The Secure Boot keys
+    /// tile still opens a flow whose keys are made.
+    fn resumable(&self, kind: Kind) -> bool {
+        self.kind == kind && !(self.made && kind == Kind::Gpg)
+    }
+
+    /// A way in to a flow of `kind`: the flow shown if that way in resumes it, else one
+    /// beside it resumes swapped in, else a new one (in place of a shown flow not begun,
+    /// or with the shown one moved beside). The flow shown is on screen.
     pub(crate) fn begin(&mut self, kind: Kind) {
-        if self.kind != kind {
-            let fresh = match self.beside.iter().position(|f| f.kind == kind) {
+        if !self.resumable(kind) {
+            let fresh = match self.beside.iter().position(|f| f.resumable(kind)) {
                 Some(at) => self.beside.remove(at),
                 None => BackupFlow::new(kind),
             };

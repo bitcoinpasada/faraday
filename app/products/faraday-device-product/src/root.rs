@@ -394,6 +394,13 @@ impl Root for Device {
         ))))
     }
 
+    /// A public text of the vault owner's (a GPG public key): the code sheet opens with it.
+    fn public_code(&self, code: faraday_kernel::PublicCode) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::public_code(
+            code,
+        ))))
+    }
+
     /// Vault contents' Add of a key its backup flow makes: the wallets area's flow begins or
     /// resumes.
     fn key_flow(&self, flow: faraday_kernel::feature::KeyFlow) -> Option<Addr<Self>> {

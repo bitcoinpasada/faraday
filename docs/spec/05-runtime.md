@@ -79,6 +79,8 @@ pub trait Root: Sized + 'static {
     fn vaults_back(&self, alone: bool) -> Option<Addr<Self>> { None }
     /// A record's page in an open vault leads outside it (`Top::VaultLeads`). Default `None`.
     fn vault_leads(&self, lead: VaultLead) -> Option<Addr<Self>> { None }
+    /// The vault owner shows a public text as a code (`Top::PublicCode`). Default `None`.
+    fn public_code(&self, code: PublicCode) -> Option<Addr<Self>> { None }
     /// A vault page asks for Set the time (`Top::SetTime`), in order. Default none.
     fn set_time_asked(&self) -> Vec<Addr<Self>> { Vec::new() }
     /// GPG's sign sheet asks for Set the time and to be shown again when it is done

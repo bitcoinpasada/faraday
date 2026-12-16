@@ -478,6 +478,10 @@ impl<R: Root> Runtime<R> {
                 let told = self.root.secret_code(title, text);
                 self.tell(told);
             }
+            Top::PublicCode(code) => {
+                let told = self.root.public_code(*code);
+                self.tell(told);
+            }
             Top::SecureBoot(record) => {
                 let told = self.root.secure_boot(record);
                 self.tell(told);
