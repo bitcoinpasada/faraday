@@ -5,6 +5,7 @@
 use faraday_kernel::{Ctx, Effects};
 use faraday_port::bytes::Bytes;
 use faraday_scan::Kind;
+use faraday_strings::EN;
 use faraday_text::Text;
 
 use crate::{Msg, Out, State};
@@ -12,8 +13,8 @@ use crate::{Msg, Out, State};
 /// A code Home's Scan took, as read. A seed opens the seed sheet over the page, and lands on its
 /// key once the sheet has added it. A wallet description is loaded as a wallet (its confirmation
 /// sheet first where the session asks for one) and landed on. A PSBT is filed, or where it is
-/// another device's copy of the spend under way, added to that spend; both are landed on. The
-/// scan takes no other kind (`faraday_scan_part::asked` for `ScanFor::Home` names the rest on its
+/// another device's copy of the spend under way, added to that spend; both are landed on. A GPG file
+/// is filed and landed on. The scan takes no other kind (`faraday_scan_part::asked` for `ScanFor::Home` names the rest on its
 /// line), so nothing else comes here.
 pub(crate) fn read(state: &State, kind: Kind, code: &[u8], cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match kind {
@@ -27,7 +28,23 @@ pub(crate) fn read(state: &State, kind: Kind, code: &[u8], cx: &Ctx<'_>) -> Effe
             Err(_) => Effects::none(),
         },
         Kind::Psbt => psbt(state, code, cx),
+        Kind::Gpg => Effects::none().then(Msg::Files(faraday_files_area::Msg::TakeScanned(
+            gpg_name(code),
+            Bytes::new(code.to_vec()),
+        ))),
         _ => Effects::none(),
+    }
+}
+
+/// The name a GPG file scanned is filed under: a key Faraday restores under its own,
+/// `{name}-{fp8}.asc`, so two keys never clash; any other under one name.
+fn gpg_name(code: &[u8]) -> Text {
+    match faraday_pgp::Certificate::read(code) {
+        Ok(cert) => {
+            let id = cert.user_ids().first().map_or("", |u| u.as_str());
+            faraday_pgp::public_file_name(id, &cert.fingerprint())
+        }
+        Err(_) => Text::of(EN.scan_gpg_file),
     }
 }
 
@@ -47,7 +64,10 @@ fn psbt(state: &State, code: &[u8], cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 None => fx.out(Out::Open(crate::Page::Home)),
             }
         }
-        None => Effects::none().then(Msg::Files(faraday_files_area::Msg::TakeScanned(bytes))),
+        None => Effects::none().then(Msg::Files(faraday_files_area::Msg::TakeScanned(
+            Text::of(EN.scan_psbt_file),
+            bytes,
+        ))),
     }
 }
 

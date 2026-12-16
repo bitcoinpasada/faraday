@@ -107,6 +107,7 @@ mod files_in_faraday_rows;
 mod files_pane;
 mod files_stick;
 mod frame_rows;
+mod gpg_make;
 mod gpg_restore;
 mod gpg_scan;
 mod gpg_sign_time;

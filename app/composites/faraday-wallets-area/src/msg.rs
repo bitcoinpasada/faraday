@@ -289,6 +289,15 @@ impl Msg {
         ))
     }
 
+    /// The GPG key tile with no vault open, or a key's flow in progress: the backup flow of GPG
+    /// keys begins, or the one in progress resumes, and the flow opens its page.
+    #[must_use]
+    pub fn back_up_gpg() -> Msg {
+        Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
+            faraday_backup_flow::Own::Begin(faraday_backup_flow::Kind::Gpg),
+        ))
+    }
+
     /// The Secure Boot keys tile: the backup flow of Secure Boot keys begins, or the one in
     /// progress resumes, and the flow opens its page; in Practice only its Make is refused.
     #[must_use]

@@ -192,6 +192,11 @@ pub trait Root: Sized + 'static {
     ) -> Option<Addr<Self>> {
         None
     }
+    /// Vault contents' Add of a key its backup flow makes (`Top::KeyFlow`): the message that
+    /// begins or resumes the flow. Default `None`: nothing begins.
+    fn key_flow(&self, _flow: faraday_kernel::feature::KeyFlow) -> Option<Addr<Self>> {
+        None
+    }
     /// The messages that keep the app in step with what stands now (the window, the page and
     /// the step on show) after an event's messages are all dispatched and before the frame is
     /// drawn (an open guide follows the page, 06 section 4.4). Worked out from the states and

@@ -200,6 +200,13 @@ impl State {
         }
     }
 
+    /// Each GPG key a backup flow here made, with how far its backup is written: the root tells
+    /// the vault owner, whose key's page says it.
+    #[must_use]
+    pub fn gpg_backups(&self) -> Vec<faraday_kernel::vaults::GpgBackup> {
+        self.wallets.gpg_backups()
+    }
+
     /// The page a flow on `page` leaves to when nothing is before it: Tools for a GPG key's or
     /// Secure Boot keys' backup flow, which a lock's restart opens with only the unseen Home
     /// behind it; none for any other page.

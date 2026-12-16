@@ -223,6 +223,18 @@ impl Msg {
         Msg::SecretsBack
     }
 
+    /// Vault contents' Add of a key its backup flow makes: the flow begins, or the one in progress
+    /// resumes, and opens its page.
+    #[must_use]
+    pub fn key_flow(flow: faraday_kernel::feature::KeyFlow) -> Msg {
+        use faraday_kernel::feature::KeyFlow;
+        use faraday_wallets_area::Msg as Area;
+        Msg::Wallets(match flow {
+            KeyFlow::Gpg => Area::back_up_gpg(),
+            KeyFlow::SecureBoot => Area::back_up_secure_boot(),
+        })
+    }
+
     /// A secret offered to the Secret out sheet.
     #[must_use]
     pub fn secrets_offer(secret: faraday_kernel::SecretOut) -> Msg {

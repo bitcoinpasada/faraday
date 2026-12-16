@@ -371,7 +371,6 @@ fn add_rows<'s>(
     let empty = (0..kinds::KINDS.len()).all(|k| kinds::count(store, id, k) == 0);
     if empty {
         let mut each: Vec<_> = (0..kinds::KINDS.len())
-            .filter(|k| !matches!(k, 4 | 5))
             .map(|k| button(state, view, label(k), Style::Tonal, Press::AddKind(k)))
             .collect();
         // A GPG key comes back from its paperkey into an empty vault too.
@@ -386,15 +385,13 @@ fn add_rows<'s>(
         return;
     }
     let k = state.place.category;
-    if !matches!(k, 4 | 5) {
-        blocks.push(Block::Buttons(vec![button(
-            state,
-            view,
-            label(k),
-            Style::Tonal,
-            Press::Add,
-        )]));
-    }
+    blocks.push(Block::Buttons(vec![button(
+        state,
+        view,
+        label(k),
+        Style::Tonal,
+        Press::Add,
+    )]));
     // A GPG key comes back from its paperkey (`docs/GPG-PAPERKEY.md` §4.1).
     if k == 4 {
         blocks.push(Block::Buttons(vec![button(

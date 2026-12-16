@@ -498,6 +498,19 @@ pub struct FlowUnlock {
     pub passphrase: faraday_text::secret::SecretText,
 }
 
+/// How far the backup of a GPG key a backup flow made is written (`docs/BACKUP-FLOW.md` §8).
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct GpgBackup {
+    /// The key, by its fingerprint.
+    pub fingerprint: [u8; 20],
+    /// The places written.
+    pub written: usize,
+    /// The places the plan gives it.
+    pub places: usize,
+    /// Every place is written: the key no longer waits.
+    pub all: bool,
+}
+
 /// Why a [`PutEvery`] wrote nothing, with the name the vault that refused shows: the flow names
 /// it.
 #[derive(Public, PartialEq, Eq)]

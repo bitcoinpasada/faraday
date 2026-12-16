@@ -158,6 +158,18 @@ impl Msg {
     }
 }
 
+impl Msg {
+    /// The GPG keys the app's backup flow made and how far each is written, where that is not
+    /// what `state` was last told (`Root::follows`).
+    #[must_use]
+    pub fn gpg_backups(
+        state: &crate::State,
+        now: Vec<faraday_kernel::vaults::GpgBackup>,
+    ) -> Option<Msg> {
+        (state.gpg.backups() != now).then(|| Msg::Gpg(faraday_gpg::Msg::Backups(now)))
+    }
+}
+
 impl From<Press> for Msg {
     /// The other children's pages press nothing yet; the ticket that fills one routes its press
     /// here as the list's is.

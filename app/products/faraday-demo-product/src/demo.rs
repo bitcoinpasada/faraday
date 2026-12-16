@@ -252,6 +252,10 @@ impl Root for Demo {
         faraday_device::frame::guide_follow(app.device(), app.frame().sheets(), view, key, free)
             .map(|m| Addr::App(Msg::Device(m)))
             .into_iter()
+            .chain(tops.vaults().and_then(|vaults| {
+                faraday_vaults::Msg::gpg_backups(vaults, app.device().gpg_backups())
+                    .map(Addr::Vaults)
+            }))
             .collect()
     }
 
@@ -349,6 +353,12 @@ impl Root for Demo {
         Some(Addr::App(Msg::Device(faraday_device::Msg::SecureBoot(
             record,
         ))))
+    }
+
+    /// Vault contents' Add of a key its backup flow makes: the wallets area's flow begins or
+    /// resumes.
+    fn key_flow(&self, flow: faraday_kernel::feature::KeyFlow) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::key_flow(flow))))
     }
 
     /// What the camera read for the vault owner's ask.

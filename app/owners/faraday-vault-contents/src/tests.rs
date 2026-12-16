@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::bip39::Language;
 use faraday_crypto::Zeroizing;
+use faraday_kernel::feature::KeyFlow;
 use faraday_kernel::reveal::Answer;
 use faraday_kernel::{AtLock, Edits, Feature, Gate, Notice, vaults};
 use faraday_keys::job::StretchJob;
@@ -1988,6 +1989,24 @@ fn form_of(k: u8, at: Option<usize>, fields: &[(u8, &str)]) -> Edit {
             .iter()
             .map(|(n, t)| (*n, Zeroizing::new(t.as_bytes().to_vec())))
             .collect(),
+    }
+}
+
+/// Invariant: Add in the GPG keys and in Secure Boot, by the kind's button or an empty vault's, asks for that kind's backup flow and opens no form here.
+/// Regression: both kinds offered no Add, so neither key could be made from the vault it is to be kept in; or a form made a key no flow had placed (main 2a279ad6c).
+/// Owner: app
+#[test]
+fn add_of_a_key_its_flow_makes_asks_for_the_flow() {
+    let h = held();
+    for (k, flow) in [(4, KeyFlow::Gpg), (5, KeyFlow::SecureBoot)] {
+        let mut state = open(&h);
+        press(&h, &mut state, Press::Kind(k));
+        for add in [Press::Add, Press::AddKind(k)] {
+            let cx = h.view.ctx();
+            let outs = seen(VaultContents::update(&mut state, Msg::Press(add), &cx)).outs;
+            assert!(matches!(outs.as_slice(), [Out::KeyFlow(f)] if *f == flow));
+            assert!(state.forms.form.is_none());
+        }
     }
 }
 

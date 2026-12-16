@@ -491,6 +491,11 @@ impl<R: Root> Runtime<R> {
                     self.queue.push(Item::Msg(addr));
                 }
             }
+            Top::KeyFlow(flow) => {
+                if let Some(addr) = self.root.key_flow(flow) {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
             Top::SecretOffered(secret) => {
                 if let Some(addr) = self.root.secret_offered(secret) {
                     self.queue.push(Item::Msg(addr));

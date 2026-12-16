@@ -1688,6 +1688,8 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         }
         // A GPG key restored from its paperkey: the GPG page's sheet of Files' public keys.
         faraday_vault_contents::Out::RestoreGpg => Route::To(Msg::RestoreGpg),
+        // Make a GPG key, Make Secure Boot keys: the app's backup flow makes them.
+        faraday_vault_contents::Out::KeyFlow(flow) => Route::Up(Out::KeyFlow(flow)),
         // Set the time is the settings owner's page: the root opens it (`Top::SetTime`).
         faraday_vault_contents::Out::SetTime => Route::Up(Out::SetTime),
         // A secret as a code: the code sheet is the app's, drawn over the page.
@@ -1790,6 +1792,8 @@ fn gpg_out(out: faraday_gpg::Out) -> Route<Msg, Out> {
         // The paperkey's code is read by the camera: the composite asks with a ticket of its own.
         faraday_gpg::Out::Scan(scan) => Route::To(Msg::ScanAsked(Asker::Gpg, scan)),
         // A revocation certificate goes to the app's Secret out sheet.
+        // The backup flow of GPG keys resumes where it stands, as Add of one begins it.
+        faraday_gpg::Out::Backup => Route::Up(Out::KeyFlow(faraday_kernel::feature::KeyFlow::Gpg)),
         faraday_gpg::Out::Secret(secret) => Route::Up(Out::SecretOffered(secret)),
     }
 }

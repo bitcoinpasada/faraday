@@ -261,6 +261,36 @@ fn a_psbt_scanned_on_home_is_filed_and_its_waiting_row_marked() {
     }
 }
 
+/// Invariant: A GPG public key read on Home's Scan is filed under its user ID's name and the last eight digits of its fingerprint, and Home is shown.
+/// Regression: Home's Scan named the key on its line and kept nothing, or filed every key under one name, where two keys clash (main a9e168e4d).
+/// Owner: app
+#[test]
+fn a_gpg_key_scanned_on_home_is_filed_under_its_own_name() {
+    let (cert, _) = faraday_testkit::gpg_to_restore().expect("the key to restore");
+    let key = faraday_pgp::Certificate::read(&cert).expect("a key Faraday restores");
+    let digits: String = faraday_pgp::fingerprint_text(&key.fingerprint())
+        .as_str()
+        .split(' ')
+        .collect();
+    let named = format!("-{}.asc", &digits[32..]);
+    let mut run = scanning_at(PANE[0]);
+    run.fixtures.camera_sees_qr(&cert);
+    run.rest();
+    assert!(!run.fixtures.camera_running(), "the read ended the scan");
+    assert_eq!(run.page(), home_page(), "Home");
+    super::go_to(
+        &mut run,
+        faraday_device::Page::FILES,
+        faraday_home::Place::Files,
+    );
+    run.rest();
+    assert!(
+        run.texts().iter().any(|t| t.contains(&named)),
+        "the key is in Files as {named}: {:?}",
+        run.texts()
+    );
+}
+
 /// The wallet's row on Home: the line under its name says "Signatures n of m" while a spend of it
 /// is under way.
 fn signatures_line(run: &Run) -> Option<String> {

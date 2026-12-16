@@ -1,7 +1,9 @@
+use faraday_codec::qr::QrMatrix;
 use faraday_kernel::reveal::Reveal;
-use faraday_kernel::{AtLock, Holds, Public, Waiting, Wiped};
+use faraday_kernel::vaults::GpgBackup;
+use faraday_kernel::{AtLock, Holds, Public, View, Waiting, Wiped};
 use faraday_keys::Held;
-use faraday_keys::vault::VaultId;
+use faraday_keys::vault::{VaultId, gpg_facts};
 use faraday_port::Text;
 
 use crate::fault::Fault;
@@ -128,6 +130,14 @@ pub struct State {
     /// forgets them (`docs/spec/09-manifest.md`, the GPG row's Open).
     #[lock(public)]
     pub(crate) unbacked: Vec<[u8; 20]>,
+    /// The backups of the keys the app's backup flow made, as the root last told them
+    /// (`Msg::Backups`): a key whose backup is not written everywhere neither signs nor renews.
+    #[lock(public)]
+    pub(crate) backups: Vec<GpgBackup>,
+    /// The key shown's public key as one code, while it is shown. Made in `update`, with the
+    /// compute.
+    #[lock(kept)]
+    pub(crate) public_code: Wiped<Option<QrMatrix>>,
 }
 
 impl State {
@@ -156,6 +166,8 @@ impl State {
             makes: Waiting::default(),
             storing: None,
             unbacked: Vec::new(),
+            backups: Vec::new(),
+            public_code: Wiped::new(None, |_| Holds::NONE, |c| *c = None),
         }
     }
 
@@ -163,6 +175,22 @@ impl State {
     /// (F63): the page's next leaving is that trip, not an end.
     pub fn away_for_time(&self) -> bool {
         self.away
+    }
+
+    /// The backups of the keys the app's backup flow made, as last told.
+    pub fn backups(&self) -> &[GpgBackup] {
+        &self.backups
+    }
+
+    /// The backup of the key shown, where a backup flow made it.
+    pub(crate) fn backup(&self, view: &View<'_>) -> Option<GpgBackup> {
+        if self.backups.is_empty() {
+            return None;
+        }
+        let (vault, record) = self.shown?;
+        let f = gpg_facts(view.vaults.open().records(vault).get(record)?)?;
+        let is = |b: &&GpgBackup| b.fingerprint == f.fingerprint;
+        self.backups.iter().find(is).copied()
     }
 
     /// The key shown, by its vault and place in it.

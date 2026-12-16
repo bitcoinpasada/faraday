@@ -331,6 +331,10 @@ pub enum Top {
     /// the record's owner GUID. The runtime gives `Root::secure_boot`'s message to the app, whose
     /// keys area holds the Secure Boot keys sheet; with no such message no sheet opens.
     SecureBoot(SecureBootRecord),
+    /// Vault contents' Add of a key the backup flow makes (a GPG key, Secure Boot keys): the
+    /// runtime gives `Root::key_flow`'s message to the app, whose backup flow begins, or the one
+    /// in progress resumes; with no such message nothing begins.
+    KeyFlow(KeyFlow),
     /// The Starter only: build the lock scope, after `PrepareDemoSticks` answers `Ok`.
     Open,
 }
@@ -343,6 +347,15 @@ pub struct SecureBootRecord {
     pub vault: faraday_keys::vault::VaultId,
     /// The owner GUID.
     pub owner: [u8; 16],
+}
+
+/// A key made only by its backup flow, as `Top::KeyFlow` names it.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum KeyFlow {
+    /// A GPG key.
+    Gpg,
+    /// Secure Boot keys.
+    SecureBoot,
 }
 
 /// `seal: false` is "lock without saving".

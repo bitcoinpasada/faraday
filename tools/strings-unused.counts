@@ -14,7 +14,7 @@ decode 5
 explore 9
 forms 24
 glance 129
-gpg 11
+gpg 10
 invoice 3
 keygen 81
 lightning 9
@@ -33,7 +33,7 @@ screens_home 26
 screens_parts 11
 screens_restore 17
 screens_settings 6
-screens_sheets 40
+screens_sheets 39
 screens_sidebar 21
 screens_spend 25
 screens_visit 22
@@ -44,11 +44,11 @@ sources 13
 spend_backup 114
 starter 40
 stick 4
-stick_files 17
+stick_files 16
 sweep 45
 tools 3
 transfer 13
 vanity 3
-vault 128
+vault 127
 vm_names 51
 wallet 15

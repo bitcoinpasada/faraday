@@ -136,27 +136,6 @@ pub fn clock_reading(unix: u64, zone_min: Option<i16>) -> Text {
     }
 }
 
-/// The name a key's public file is filed under, `{stem}.asc`: the user ID's name part, lower
-/// case with dashes, and the fingerprint's last eight digits (`main`'s `file_stem`).
-pub fn file_stem(user_id: &str, fp: &[u8; 20]) -> Text {
-    let name = user_id.split('<').next().unwrap_or(user_id).trim();
-    let name: Text = name
-        .chars()
-        .flat_map(char::to_lowercase)
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect();
-    let name = name.trim_matches('-');
-    let tail = upper_hex(&fp[16..]);
-    if name.is_empty() {
-        tail
-    } else {
-        let mut out = Text::of(name);
-        out.push('-');
-        out.push_str(&tail);
-        out
-    }
-}
-
 /// The name a revocation certificate goes out under, `{name}-{FPR}.rev`: GnuPG's name for
 /// `openpgp-revocs.d/<FPR>.rev` with the user ID's name before it (`main`'s `rev_name`).
 pub fn rev_name(user_id: &str, fp: &[u8; 20]) -> Text {

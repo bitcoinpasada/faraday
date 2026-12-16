@@ -7,6 +7,8 @@ macro_rules! words_scan {
             $($acc)*
     /// The name a PSBT Home's Scan read is filed under in the Inbox.
     scan_psbt_file: "scanned.psbt",
+    /// The name a GPG file Home's Scan read is filed under where it is no key Faraday restores.
+    scan_gpg_file: "scanned.asc",
     /// The read card's field while the eye is shut: the text is not shown.
     read_text_masked: "••••••••",
     /// The read card's line for an account key: `{}` its master's fingerprint, `{}` the path.

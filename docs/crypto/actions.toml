@@ -9514,6 +9514,7 @@ standards = [
 ]
 screens = [
   "faraday-backup-flow",
+  "faraday-device",
   "faraday-gpg",
 ]
 functions = [
