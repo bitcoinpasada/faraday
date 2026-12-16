@@ -862,8 +862,7 @@ fn a_renewed_keys_file_goes_to_the_outbox_unless_its_name_waits() {
     assert_eq!(state.term, None, "the choice is spent");
     assert!(fx.notes.is_empty(), "nothing is said before it is in");
     let put = fx.changes.pop().expect("the file is offered");
-    let (AnyChange::Session(SessionChange::PutOutbox(put)), reply) =
-        faraday_app_test::changed(put)
+    let (AnyChange::Session(SessionChange::PutOutbox(put)), reply) = faraday_app_test::changed(put)
     else {
         panic!("a file for the Outbox")
     };

@@ -22,10 +22,7 @@ pub(crate) fn public_key(facts: &GpgFacts, file: &Text, text: Text) -> PublicCod
         name: Text::formatted(format_args!("{stem}.png")),
         lines: vec![
             facts.user_ids.first().cloned().unwrap_or_default(),
-            Text::fill(
-                EN.gpg_fingerprint,
-                &[&fingerprint_text(&facts.fingerprint)],
-            ),
+            Text::fill(EN.gpg_fingerprint, &[&fingerprint_text(&facts.fingerprint)]),
             Text::of(EN.gpg_public_checks_signatures),
         ],
     }
