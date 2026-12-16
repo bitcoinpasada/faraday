@@ -282,18 +282,23 @@ impl Draft {
             .or_else(|| self.slots.iter().position(|s| *s == Source::Empty))
     }
 
-    /// The slot a cosigner's key goes in, while a multisig is being made: the one opened to pick
-    /// when it takes a cosigner, else one marked for later, else the first with no key.
-    pub(crate) fn waiting_slot(&self) -> Option<u8> {
-        if self.built() || !self.kind.multi() {
-            return None;
-        }
-        self.pick
-            .map(usize::from)
-            .filter(|&k| matches!(self.slots.get(k), Some(Source::Empty | Source::Later)))
-            .or_else(|| self.slots.iter().position(|s| *s == Source::Later))
-            .or_else(|| self.slots.iter().position(|s| *s == Source::Empty))
-            .and_then(|i| u8::try_from(i).ok())
+    /// Whether slot `slot` takes a cosigner's key: a multisig's slot, empty or left for later,
+    /// while the wallet is not made.
+    pub(crate) fn takes_cosigner(&self, slot: u8) -> bool {
+        !self.built()
+            && self.kind.multi()
+            && matches!(
+                self.slots.get(usize::from(slot)),
+                Some(Source::Empty | Source::Later)
+            )
+    }
+
+    /// Whether slot `slot` holds a key.
+    pub(crate) fn holds_key(&self, slot: u8) -> bool {
+        matches!(
+            self.slots.get(usize::from(slot)),
+            Some(Source::Here(_) | Source::Cosigner(_))
+        )
     }
 
     /// The slot, when another slot already holds the key `fp`: a key held in one slot is not

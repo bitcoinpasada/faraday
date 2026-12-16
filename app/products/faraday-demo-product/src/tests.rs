@@ -58,6 +58,7 @@ mod pull_unlock;
 mod samples_picks;
 mod scan_button;
 mod scan_camera;
+mod scan_slot;
 mod scan_stick;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]

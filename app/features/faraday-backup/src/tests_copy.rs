@@ -260,6 +260,26 @@ fn check_my_copy(view: TestView) {
     );
 }
 
+/// Invariant: Check my copy, where the seed's words are typed back, carries the caution against a real one once on an online product, and not on the device.
+/// Regression: The line was drawn under no field that takes a secret (main 24a4901f7).
+/// Owner: app
+#[test]
+fn check_my_copy_cautions_on_an_online_product_alone() {
+    for (view, times) in [(TestView::demo(), 1), (TestView::device(), 0)] {
+        let held = held("Spending", true, 0);
+        let cx = on(&view, &held);
+        let mut state = on_the_copy(&cx);
+        show(&mut state, &cx);
+        let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+        let (texts, _) = drawn(&state, &cx, false);
+        assert_eq!(
+            texts.join(" ").matches(EN.never_real_seed).count(),
+            times,
+            "{texts:?}"
+        );
+    }
+}
+
 /// Invariant: Where the plan copies the seed as a SeedQR, the copy item offers Standard and Compact SeedQR and draws the grid to copy only once the device check answers Show the SeedQR, masked till then; Hide the SeedQR, leaving the item and a lock each take the grid away.
 /// Regression: The SeedQR, which is the seed, was drawn before the device check, or stayed in the backup's state after it was hidden, the item left or the device locked.
 /// Owner: app

@@ -2166,8 +2166,11 @@ impl<R: Root> Runtime<R> {
     }
 
     fn note_press(&mut self, press: &R::Press) {
-        // Any press reaches a field again: the one Escape left is typed in once more.
-        self.frame.pointer.left = None;
+        // Any press reaches a field again: the one Escape left is typed in once more, and is drawn
+        // so though its page, which kept its focus, has nothing new to draw.
+        if self.frame.pointer.left.take().is_some() {
+            self.frame.want();
+        }
         if faraday_atoms::Pressed::hides(press) {
             self.marks.push(Mark::Hides);
         }

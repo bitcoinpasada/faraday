@@ -101,7 +101,7 @@ impl faraday_kernel::vaults::Read for Named {
     }
 }
 
-/// Invariant: Make a new wallet opens on the Vault question, "Use a vault you already have on a stick?", before Kind: with nothing loaded, Open a vault on a stick is drawn dimmed and pressed says not yet (opening it in the flow is not built), No answers "Vault: None" and moves on to Kind; Back from Kind returns to the question.
+/// Invariant: Make a new wallet opens on the Vault question, "Use a vault you already have on a stick?", before Kind: with nothing loaded, Open a vault on a stick asks the parent for Vaults and keeps the question, No answers "Vault: None" and moves on to Kind; Back from Kind returns to the question.
 /// Regression: The flow opens on Kind with the vault left to a switch on the Keys card, so a vault already on a stick is asked about only once keys exist, when its stick can no longer be opened (F351 point 10).
 /// Owner: app
 #[test]
@@ -129,7 +129,7 @@ fn make_a_new_wallet_asks_the_vault_first() {
             == vec![
                 (
                     e.vault_first_on_stick.to_string(),
-                    "dimmed",
+                    "live",
                     Press::Vault(VaultPress::Stick)
                 ),
                 (
@@ -138,8 +138,12 @@ fn make_a_new_wallet_asks_the_vault_first() {
                     Press::Vault(VaultPress::No)
                 ),
             ],
-        "Open a vault on a stick dimmed, No live"
+        "Open a vault on a stick and No live"
     );
+    let stick = FlowPress::Own(Press::Vault(VaultPress::Stick));
+    let fx = send(&mut run, &c, stick);
+    assert!(matches!(fx.outs.as_slice(), [Out::Vaults]));
+    assert_eq!(run.inner().at, Step::Vault, "the question stays");
     tap(&mut run, &tv, &s, Press::Vault(VaultPress::No));
     let f = run.inner();
     assert_eq!(f.at, Step::Kind);

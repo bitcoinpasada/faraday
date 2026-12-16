@@ -33,10 +33,10 @@ binding list: every `ScanFor` and the feature that asks it.
 | `File` | nothing asks it | every kind that is no secret | "Scan what you have" | Paste (desktop), Cancel |
 | `Psbt` | Decode a transaction's **Scan** (`faraday-decode`); Spend's **Scan a copy** (`faraday-spend`); the Spend tab's **Scan the PSBT** (`faraday-spend-backup`) | a PSBT | "Scan the PSBT" | Paste (desktop), Cancel |
 | `CheckSent`, `CheckReturned` | Check a signer's **Scan** on the Sent and the Returned card (`faraday-decode`) | a PSBT or a finished transaction | "Scan the PSBT sent", "Scan the PSBT returned" | Paste (desktop), Cancel |
-| `Key` | New key's Start, **Scan a SeedQR** (`faraday-keygen`); a wallet's **Scan a key** (`faraday-wallets`); My seed makes my wallet's and Check a multisig setup's Seed card **Scan** (`faraday-seed-checks`); Create's **Scan its xpub** (`faraday-create`) | what a seed form routes (`Kind::route`) | "Scan a SeedQR" | Type the words instead, Paste (desktop), Cancel |
+| `Key` | New key's Start, **Scan a SeedQR** (`faraday-keygen`); a wallet's **Scan a key** (`faraday-wallets`); My seed makes my wallet's and Check a multisig setup's Seed card **Scan** (`faraday-seed-checks`) | what a seed form routes (`Kind::route`) | "Scan a SeedQR" | Type the words instead, Paste (desktop), Cancel |
 | `AddKey` | Add a key's **Scan a SeedQR** (`faraday-add-key`) | as `Key`, and Electrum's seed words | "Scan a SeedQR" | Type the words instead, Paste (desktop), Cancel |
 | `Wallet` | Restore's **Scan it** (`faraday-restore`) | a wallet description, split sheets, an account key | "Scan the descriptor" | Paste (desktop), Cancel |
-| `Xpub(n)` | Restore's **Scan** on key slot `n` (`faraday-restore`) | an account key or a wallet description | "Scan Key {n}'s xpub" | Paste (desktop), Cancel |
+| `Xpub(n)` | Restore's **Scan** on key slot `n` (`faraday-restore`); Make a new wallet's **Scan its xpub** on key slot `n`, whose answer goes to that slot alone (`faraday-create`) | an account key or a wallet description | "Scan Key {n}'s xpub" | Paste (desktop), Cancel |
 | `Cosigner` | nothing asks it | an account key | "Scan a cosigner's key" | Paste (desktop), Cancel |
 | `Address` | Check an address's **Scan** (`faraday-addresses`) | every kind that is no secret | "Scan an address" | Paste (desktop), Cancel |
 | `Message` | Sign a message's **Scan** (`faraday-messages`) | plain text, as the message | "Scan the message" | Paste (desktop), Cancel |
@@ -60,7 +60,7 @@ Scanners `main` had that no feature on next asks yet: Files' and Tools' **Scan a
 codex32, SLIP-39 and Seed XOR forms (`main`'s `KeyPart`); At a glance's **Scan my copy**;
 Restore a GPG key's **Scan the public key** (`main`'s `GpgPublic`); and Transfer's **Scan with
 the camera** on Faraday Demo (`main`'s `Transfer`). Asked wider than this document gives them:
-Create's **Scan its xpub** asks `Key` where `Xpub(n)` takes its account key; What do you have?
+What do you have?
 asks `Any` where `main`'s `Intake` kept the camera on; the codex32 item's **Scan my copy** asks
 `Text` where `CheckCopy` would serve.
 

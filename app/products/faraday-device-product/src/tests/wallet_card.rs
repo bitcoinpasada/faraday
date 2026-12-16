@@ -18,7 +18,7 @@ fn card(p: impl Fn(&faraday_wallets::Press) -> bool) -> impl Fn(&Press) -> bool 
     }
 }
 
-fn act(which: faraday_wallets::Act) -> impl Fn(&Press) -> bool {
+pub(super) fn act(which: faraday_wallets::Act) -> impl Fn(&Press) -> bool {
     card(move |c| matches!(c, faraday_wallets::Press::Act { act, .. } if *act == which))
 }
 

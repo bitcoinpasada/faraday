@@ -112,6 +112,10 @@ pub struct State {
     pub(crate) menus: Menus,
     #[lock(session)]
     pub(crate) loader: crate::inbox_load::Loader,
+    /// What the Add a key a stick's visit began from was begun for, for the key file the pull
+    /// loads.
+    #[lock(public)]
+    pub(crate) key_for: crate::msg::KeyFor,
     /// The Found panel's load of a seed several files make together, while one runs.
     #[lock(session)]
     pub(crate) together: crate::together_load::TogetherLoad,
@@ -136,6 +140,7 @@ impl State {
             menus: Menus::new(),
             loader: Default::default(),
             together: Default::default(),
+            key_for: crate::msg::KeyFor::default(),
             stick_tab: sticks_in(&cx.view) > 0,
             sticks: sticks_in(&cx.view),
         }
