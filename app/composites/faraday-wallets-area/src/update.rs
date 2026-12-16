@@ -154,7 +154,7 @@ impl Feature for Wallets {
             Msg::SpendFrom(from) if built::SPEND_BACKUP => {
                 route::<faraday_spend_backup::SpendBackup>(
                     &mut state.spend_backup,
-                    faraday_kernel::FlowMsg::Own(faraday_spend_backup::Own::Begin { from }),
+                    faraday_kernel::FlowMsg::Own(faraday_spend_backup::Own::SpendFrom(from)),
                     cx,
                 )
                 .lift(Msg::SpendBackup, spend_backup_out)
@@ -1257,6 +1257,9 @@ fn spend_backup_out(out: faraday_spend_backup::Out) -> Route<Msg, Out> {
         }
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
         S::GiveUp => Route::Up(Out::SpendGone(None)),
+        S::CarryOn => Route::Up(Out::Go(faraday_kernel::Tool::Sign)),
+        S::OpenWallet(wallet) => Route::To(Msg::open_wallet(wallet)),
+        S::Restore => Route::Up(Out::Open(Page::Restore)),
         // After a lock that found it on screen, its page shows.
         S::Open => Route::Up(Out::Open(Page::SpendBackup)),
         S::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::SpendBackup, gate))),

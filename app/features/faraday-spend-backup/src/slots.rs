@@ -2,6 +2,7 @@
 //! `held_toward_quorum`).
 
 use faraday_bip::keys::Fingerprint;
+use faraday_kernel::View;
 use faraday_kernel::session::WalletView;
 use faraday_keys::Keys;
 
@@ -74,4 +75,24 @@ pub fn held_toward_quorum(slots: &[Slot], m: usize, stated: bool) -> usize {
         fps.len()
     };
     count.min(m)
+}
+
+/// Whether the keys held make the signatures the wallet needs.
+pub(crate) fn can_sign(w: &WalletView, keys: &Keys) -> bool {
+    let (m, stated) = crate::needed(w);
+    held_toward_quorum(&slots(w, keys), m, stated) >= m
+}
+
+/// The loaded keys no loaded wallet uses (`main`'s `lonely_keys`).
+pub(crate) fn lonely(view: &View<'_>) -> Vec<Fingerprint> {
+    let keys = view.session.keys();
+    let wallets = view.session.wallets();
+    let used = |fp| {
+        let has = |w: &WalletView| found(&slots(w, keys), fp) != Found::None;
+        wallets.iter().any(has)
+    };
+    keys.all()
+        .map(|k| k.fingerprint)
+        .filter(|fp| !used(*fp))
+        .collect()
 }

@@ -1,7 +1,7 @@
 # The Spend tab
 
 **Kind:** Spec
-**Open:** the one Your choices and one question a page of F351 (page 3 stacks its ways, `docs/FLOW-CONTAINER.md` §8.1); main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the one Your choices and one question a page of F351 (page 3 stacks its ways, `docs/FLOW-CONTAINER.md` §8.1); on next, a vault's Unlock and list on page 3, with what follows a vault's load (§6), and page 8 are not built; but for what the tab keeps over a lock (§2), what is loaded leading it (§2) and Spend from this wallet (§7), main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Built in `faraday-core/src/spend_backup/mod.rs` (state and logic),
 `spend_backup/screen.rs` and `spend_backup/text.rs`, tested in `tests/all/spend_backup.rs`;
@@ -67,13 +67,20 @@ Faraday's own parts: the vault, the stick rule and the lock cycle
   a wallet loaded, a spend loaded, signed, finished, written), not stored.
   So it is right after a lock, after work done on another tab, and after a
   stick visit.
+- Opened with a key or a wallet loaded and no way in taken, the tab leads with what is loaded in
+  place of page 1: the spend open and **Continue signing**; in Your choices each wallet, one whose
+  keys here can sign spent from by its row (§7) and another opened on its page, each key no loaded
+  wallet uses, whose row is **Spend as a single-key wallet**, and beside such a key the wallet files
+  of Files, which open; **Restore its wallet** for such a key; and **Walk through from the start**,
+  which opens page 1.
 - What the tab stores is the route what came in set, the page open
   (a page or the spend), the pages closed, the wallet chosen (by its
   id, a hash of the whole descriptor, as names and checksums repeat), whether the walk began from a
   card and the names of the files that came in on page 3. That is not
   secret; it is kept across a lock (`spend_backup.kept`,
   `docs/spec/05-runtime.md` §7.4), so a lock for a stick visit or for idleness returns the
-  person to the same page after Unlock, with those files still listed.
+  person to the same page, with those files still listed; where they hold the description of one
+  wallet and the session holds none, it opens again by itself.
   Seeds come back by a
   vault or not at all. A page 4 kept from before maps to page 3.
 
@@ -523,7 +530,8 @@ merged) and the spend moves on, the same file twice changes nothing,
 and another transaction is refused with a toast naming Cancel, the
 file staying in Files and the spend kept. With no spend under way
 Home's Scan only puts the file in Files. Another wallet's spend gives
-way to this one, its PSBT staying in Files. **It is loaded** does not mark the wallet checked: it says
+way to this one, its PSBT staying in Files, once the question Start over asks is answered where a
+step of it is done. **It is loaded** does not mark the wallet checked: it says
 Sparrow has the wallet, not that the addresses were compared. On a
 small panel the shortcut is its line and **Scan it**. What the tab
 keeps across a lock includes that it was entered from the card.
