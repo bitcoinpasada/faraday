@@ -9,7 +9,7 @@ codex32 113
 common 216
 compact 64
 compare 0
-create 3
+create 1
 decode 5
 explore 9
 forms 24
@@ -38,10 +38,10 @@ screens_sidebar 21
 screens_spend 25
 screens_visit 22
 screens_wallets 38
-seeds 18
+seeds 4
 silent 14
 sources 13
-spend_backup 115
+spend_backup 114
 starter 46
 stick 4
 stick_files 17
@@ -50,5 +50,5 @@ tools 3
 transfer 13
 vanity 3
 vault 128
-vm_names 52
+vm_names 51
 wallet 15

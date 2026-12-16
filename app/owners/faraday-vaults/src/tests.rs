@@ -14,6 +14,7 @@ mod dice_entry;
 mod file_asked;
 mod flow_unlock;
 mod hand_tick;
+mod let_go;
 mod put_every;
 mod sealed_at_lock;
 mod stick_gate;

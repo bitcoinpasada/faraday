@@ -2433,6 +2433,7 @@ functions = [
   "core/faraday-bip/src/core_import.rs::import_descriptors_pair",
   "app/features/faraday-seeds/src/update.rs::descriptor",
   "core/faraday-bip/src/policy.rs::WalletPolicy::same_text",
+  "app/features/faraday-spend-backup/src/several.rs::read_path",
 ]
 code = [
   "core/faraday-bip/src/policy.rs::WalletPolicy::parse",
@@ -2855,6 +2856,7 @@ screens = [
   "faraday-seed-checks",
   "faraday-stick-visit",
   "faraday-public-files",
+  "faraday-spend-backup",
 ]
 functions = [
   "core/faraday-bip/src/bsms.rs::SignerRecord::parse",
@@ -3125,6 +3127,7 @@ screens = [
   "faraday-ots-check",
   "faraday-transfer",
   "faraday-stick-visit",
+  "faraday-spend-backup",
 ]
 functions = [
   "core/faraday-bip/src/slip132.rs::version_bytes",
@@ -3218,6 +3221,7 @@ screens = [
   "faraday-ots-check",
   "faraday-transfer",
   "faraday-stick-visit",
+  "faraday-spend-backup",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
@@ -4618,6 +4622,7 @@ screens = [
   "faraday-ots-check",
   "faraday-transfer",
   "faraday-stick-visit",
+  "faraday-spend-backup",
 ]
 functions = [
   "core/faraday-bip/src/aezeed.rs::decode",
@@ -4802,6 +4807,7 @@ screens = [
   "faraday-transfer",
   "faraday-seed-checks",
   "faraday-stick-visit",
+  "faraday-spend-backup",
 ]
 functions = [
   "core/faraday-bip/src/electrum.rs::seed_type",
@@ -6178,6 +6184,8 @@ functions = [
   "core/faraday-psbt/src/verify.rs::script_row_verdicts",
   "core/faraday-psbt/src/verify.rs::tap_entry_commits",
   "core/faraday-psbt/src/finalize.rs::input_finishes",
+  "core/faraday-psbt/src/verify.rs::input_place",
+  "core/faraday-psbt/src/verify.rs::PsbtSeen::of",
   "core/faraday-psbt/src/verify.rs::spent_output_of",
   "core/faraday-psbt/src/verify.rs::spent_outputs",
   "app/features/faraday-spend/src/txid.rs::says",
@@ -6552,6 +6560,7 @@ screens = [
   "faraday-ots-check",
   "faraday-transfer",
   "faraday-stick-visit",
+  "faraday-spend-backup",
 ]
 functions = [
   "app/features/faraday-decode/src/flow.rs::DecodeFlow::transaction_hex",
@@ -8052,6 +8061,7 @@ screens = [
   "faraday-ots-check",
   "faraday-transfer",
   "faraday-stick-visit",
+  "faraday-spend-backup",
 ]
 functions = [
   "app/owners/faraday-session/src/compare.rs::refusal",

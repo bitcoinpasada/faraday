@@ -2,7 +2,7 @@ use faraday_bip::keys::{Fingerprint, Network};
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
     AddKey, AddRefusal, AddWallet, Admit, KeyInput, PassphraseThen, PassphrasedKey, PutOutbox,
-    WalletSource, WithPassphrase,
+    ReadFile, WalletSource, WithPassphrase,
 };
 use faraday_kernel::{
     Carried, Ctx, Effects, FactsChanged, Feature, Job, JobKind, Notice, Public, ScanFor, View,
@@ -61,6 +61,15 @@ impl Feature for Seeds {
             }
             Msg::SweepKey(text) => sweep_from_card(state, &text, cx),
             Msg::SpendSeed(wallet, bytes) => spend_seed(state, wallet, bytes.expose(), cx),
+            Msg::SpendWords(file) => Effects::none().change(ReadFile(file), (), |(), done| {
+                Msg::SpendWordsRead(done.ok())
+            }),
+            Msg::SpendWordsRead(Some(bytes)) => spend_words(bytes.expose(), cx),
+            Msg::SpendWordsRead(None) => Effects::none().out(Out::NotASeed),
+            Msg::SpendWordsAdded(fp, Ok(())) => Effects::none()
+                .note(crate::words::Said::Added(fp))
+                .out(Out::CameFromFile(fp)),
+            Msg::SpendWordsAdded(_, Err(why)) => Effects::none().out(Out::NotLoaded(why)),
             Msg::Code(on, bytes) => code(state, on, bytes.expose().as_slice(), cx),
             Msg::Back => {
                 if let Some(s) = state.sweep_mut().sheet.as_mut() {
@@ -1287,6 +1296,33 @@ fn spend_seed(
         return fx.and(choose(state, false, cx));
     }
     fx
+}
+
+/// Costs a fingerprint. The seed of a words file Files gave Spend from a backup is added as it
+/// stands (`main`'s `load_key_for`); one held already is in.
+fn spend_words(bytes: &[u8], cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let text = Text::from_utf8_lossy(bytes);
+    let words = faraday_intake::file_words(&text);
+    let Some(fp) = fingerprint_of(cx.compute, &words, "") else {
+        return Effects::none().out(Out::NotASeed);
+    };
+    let key = KeyInput::Words(SecretText::of(&words));
+    Effects::none().change(
+        AddKey {
+            key,
+            passphrase: None,
+        },
+        fp,
+        |fp, done| {
+            Msg::SpendWordsAdded(
+                fp,
+                match done {
+                    Ok(_) | Err(faraday_keys::Refusal::Duplicate(_)) => Ok(()),
+                    Err(why) => Err(Box::new(why)),
+                },
+            )
+        },
+    )
 }
 
 /// The seed Home's Scan read, as the sheet opens on it: a SeedQR's digits or a CompactSeedQR's

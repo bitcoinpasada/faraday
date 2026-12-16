@@ -332,7 +332,7 @@ fn made_keys_come_named_with_their_enrolment_files() {
     );
 }
 
-/// Invariant: The answer to a draw or to the keys made carries the ask it came for: a late one, or one for another ask, makes no keys and says nothing, and a second Make waits until the first is answered.
+/// Invariant: The answer to a draw or to the keys made carries the ask it came for: a late one, or one for another ask, makes no keys and says nothing, and a second Make takes the place of one given up, whose draw then makes none.
 /// Regression: Any answer was taken as the one in flight, so a late draw made keys for an owner the person had since replaced (no ticket compared).
 /// Owner: app
 #[test]
@@ -349,7 +349,7 @@ fn a_late_answer_makes_no_keys() {
         &cx,
     );
     let (_, old) = next(&mut first);
-    let second = step(
+    let mut second = step(
         &mut state,
         Msg::Make {
             by: tk(2),
@@ -357,13 +357,19 @@ fn a_late_answer_makes_no_keys() {
         },
         &cx,
     );
-    assert!(second.changes.is_empty() && second.outs.is_empty());
-    assert_eq!(second.refused.len(), 1);
+    assert!(second.refused.is_empty());
+    let (_, new) = next(&mut second);
+    let late = step(
+        &mut state,
+        answered(old, session::Done::Draw(Ok(bytes(&[1; 64])))),
+        &cx,
+    );
+    assert!(late.jobs.is_empty() && late.outs.is_empty());
     let other = step(&mut state, Msg::Drew(99, Ok(bytes(&[1; 64]))), &cx);
     assert!(other.jobs.is_empty() && other.outs.is_empty());
     let on = step(
         &mut state,
-        answered(old, session::Done::Draw(Ok(bytes(&[2; 64])))),
+        answered(new, session::Done::Draw(Ok(bytes(&[2; 64])))),
         &cx,
     );
     assert_eq!(on.jobs.len(), 1);

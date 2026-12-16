@@ -7,6 +7,7 @@ use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::WalletView;
 use faraday_kernel::{Ctx, WalletId};
 use faraday_keys::Keys;
+use faraday_psbt::verify::input_place;
 use faraday_psbt::{Context, Inspection, KeyRef, OwnWallet, Psbt};
 
 use crate::table::Pays;
@@ -15,10 +16,6 @@ use crate::table::Pays;
 /// far reach it, no further input has a wallet, so a PSBT stuffed with inputs that each state
 /// many places cannot make a check derive in proportion to its size.
 pub(crate) const MAX_PSBT_PLACES: usize = 8192;
-
-/// The most distinct key places one input states before none is read (`main`'s
-/// `MAX_INPUT_PLACES`).
-pub(crate) const MAX_INPUT_PLACES: usize = 20;
 
 /// The session's keys and wallets for one piece of work: the key references and the policies are
 /// worked out once, so an inspection and a tally do not derive them again.
@@ -161,33 +158,4 @@ impl<'a> Held<'a> {
     pub(crate) fn holds(&self, fp: Fingerprint) -> bool {
         self.keys.position(fp).is_some()
     }
-}
-
-/// The script the input `i` spends and the (change, index) places its key origins state, at most
-/// [`MAX_INPUT_PLACES`] of them: more than that, none are read.
-pub(crate) fn input_place(
-    inner: &faraday_bip::bitcoin::Psbt,
-    i: usize,
-) -> Option<(ScriptBuf, Vec<(bool, u32)>)> {
-    let input = inner.inputs.get(i)?;
-    let spk = faraday_psbt::verify::spent_output_of(inner, i)?.script_pubkey;
-    let mut places: Vec<(bool, u32)> = Vec::new();
-    let paths = input
-        .bip32_derivation
-        .values()
-        .map(|(_, p)| p.clone())
-        .chain(input.tap_key_origins.values().map(|(_, (_, p))| p.clone()));
-    for path in paths {
-        let n: Vec<u32> = path.into_iter().map(|c| u32::from(*c)).collect();
-        if n.len() >= 2 {
-            let (chain, index) = (n[n.len() - 2], n[n.len() - 1]);
-            if chain <= 1 && !places.contains(&(chain == 1, index)) {
-                if places.len() == MAX_INPUT_PLACES {
-                    return Some((spk, Vec::new()));
-                }
-                places.push((chain == 1, index));
-            }
-        }
-    }
-    Some((spk, places))
 }

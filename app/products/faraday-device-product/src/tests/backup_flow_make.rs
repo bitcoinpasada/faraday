@@ -3,6 +3,8 @@
 //! the plan; and, in the round for a vault added after the key was made, **Copy the key** from
 //! the open vault that holds it into the new one, all or none.
 
+#![cfg(test)]
+
 use faraday_backup_flow::{Entry, Press as B, Step};
 use faraday_kernel::FileId;
 use faraday_port::bytes::Bytes;
@@ -15,17 +17,17 @@ use super::Run;
 use super::backup_flow_way_in::{backup_flow_page, drawn, started_given};
 use crate::{AppPress, Press};
 
-fn flow(p: FlowPress<Step, B>) -> Press {
+pub(super) fn flow(p: FlowPress<Step, B>) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Wallets(
         faraday_wallets_area::Press::BackupFlow(p),
     )))
 }
 
-fn own(b: B) -> Press {
+pub(super) fn own(b: B) -> Press {
     flow(FlowPress::Own(b))
 }
 
-fn is_own(is: impl Fn(&B) -> bool) -> impl Fn(&Press) -> bool {
+pub(super) fn is_own(is: impl Fn(&B) -> bool) -> impl Fn(&Press) -> bool {
     move |p| {
         matches!(p, Press::App(AppPress::Device(faraday_device::Press::Wallets(
             faraday_wallets_area::Press::BackupFlow(FlowPress::Own(b)),
@@ -33,13 +35,19 @@ fn is_own(is: impl Fn(&B) -> bool) -> impl Fn(&Press) -> bool {
     }
 }
 
-fn press(run: &mut Run, b: B) {
+pub(super) fn press(run: &mut Run, b: B) {
+    run.scroll_where(|p| *p == own(b.clone()));
+    assert!(
+        run.draws_where(|p| *p == own(b.clone())),
+        "the press is drawn: {:?}",
+        run.texts()
+    );
     run.touch(&own(b));
     run.rest();
 }
 
 /// A press on the Make card's field `e`: typing goes to it.
-fn type_in(run: &mut Run, e: Entry, text: &str) {
+pub(super) fn type_in(run: &mut Run, e: Entry, text: &str) {
     run.touch_where(is_own(
         |b| matches!(b, B::Entry(f) | B::EntryAt(f, _) if *f == e),
     ));
@@ -47,31 +55,33 @@ fn type_in(run: &mut Run, e: Entry, text: &str) {
     run.typed(text);
 }
 
-fn forward(run: &mut Run) {
+pub(super) fn forward(run: &mut Run) {
     run.touch(&flow(FlowPress::continue_hit()));
     run.rest();
 }
 
+/// What a lock left: the kept flow `kept`, with test.kdbx then gpg.kdbx in the outbox.
+pub(super) fn two_vault_files(kept: (Text, Bytes)) -> Carry {
+    Carry {
+        inbox: Vec::new(),
+        outbox: vec![
+            (
+                Text::of("test.kdbx"),
+                Bytes::new(faraday_testkit::test_vault().unwrap_or_default()),
+            ),
+            (
+                Text::of("gpg.kdbx"),
+                Bytes::new(faraday_testkit::gpg_vault().unwrap_or_default()),
+            ),
+        ],
+        kept: vec![kept],
+    }
+}
+
 /// The kept flow `kept`, with test.kdbx then gpg.kdbx in the outbox and the session's
 /// randomness gathered: the next process opens on its Vaults card.
-fn at_the_vaults_card(kept: (Text, Bytes)) -> Run {
-    let run = started_given(
-        Carry {
-            inbox: Vec::new(),
-            outbox: vec![
-                (
-                    Text::of("test.kdbx"),
-                    Bytes::new(faraday_testkit::test_vault().unwrap_or_default()),
-                ),
-                (
-                    Text::of("gpg.kdbx"),
-                    Bytes::new(faraday_testkit::gpg_vault().unwrap_or_default()),
-                ),
-            ],
-            kept: vec![kept],
-        },
-        Some([7; 32]),
-    );
+pub(super) fn at_the_vaults_card(kept: (Text, Bytes)) -> Run {
+    let run = started_given(two_vault_files(kept), Some([7; 32]));
     assert_eq!(run.page(), backup_flow_page(), "the kept flow opens");
     run
 }
@@ -92,7 +102,7 @@ fn files_for(run: &mut Run, v: usize) -> Vec<FileId> {
 }
 
 /// Vault `v` tried with the outbox's file `nth` (0: test.kdbx, 1: gpg.kdbx) and unlocked.
-fn unlock(run: &mut Run, v: usize, nth: usize) {
+pub(super) fn unlock(run: &mut Run, v: usize, nth: usize) {
     let files = files_for(run, v);
     assert_eq!(
         files.len(),
@@ -106,14 +116,14 @@ fn unlock(run: &mut Run, v: usize, nth: usize) {
 }
 
 /// "In Vault {n}", as the Make card lists the vaults the key is in.
-fn in_vault(n: usize) -> String {
+pub(super) fn in_vault(n: usize) -> String {
     EN.backup_flow_in_vault
         .replace("{}", &EN.backup_flow_vault_n.replace("{}", &n.to_string()))
 }
 
 /// Set the time, shown from the Make card: a zone is chosen and the time kept, and the flow is
 /// shown again.
-fn keep_the_time(run: &mut Run) {
+pub(super) fn keep_the_time(run: &mut Run) {
     assert_eq!(run.page().0, "settings.SetTime", "Set the time is shown");
     let list = Press::Settings(faraday_settings::Press::ZoneList(true));
     run.scroll_to(&list);

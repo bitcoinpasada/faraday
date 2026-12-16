@@ -107,7 +107,7 @@ fn a_scan_names_a_secret_it_does_not_take_and_takes_the_one_it_was_asked_for() {
         Kind::SeedWords
     );
     assert_eq!(whole(feed(&mut s, ScanFor::Key, WIF)).kind(), Kind::Wif);
-    // Home's Scan routes a seed, a share and an xprv; a WIF is named and refused.
+    // Spend from a backup's scan routes a seed, a share and an xprv; a WIF is named and refused.
     for (text, kind) in [
         (WORDS, Kind::SeedWords),
         (CODEX32_SHARE, Kind::Codex32Share),
