@@ -452,6 +452,13 @@ pub enum Out {
     PublicCode(Box<faraday_kernel::PublicCode>),
     /// Restore's open slot asks Add a key, which the keys area holds, for its seed.
     Slot(faraday_restore::Slot),
+    /// Spend from a backup asks the vault owner for the vault of this file of Files, by its name:
+    /// its Unlock, or the Load sheet of it open.
+    Vault(
+        faraday_kernel::FileId,
+        faraday_text::Text,
+        faraday_kernel::feature::VaultAsk,
+    ),
     /// Spend from a backup's Type the words: the parent opens Add a key, which the keys area
     /// holds, and carries the seed back as `Msg::SpendCame`.
     TypeSeed,

@@ -1008,6 +1008,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Leave(ending) => Route::Up(Out::Leave(ending)),
         W::SpendGone(ending) => Route::To(Msg::SpendGone(ending)),
         // As Home's lead: Spend opens on the file, and Review comes before its Sign.
+        W::Vault(file, name, ask) => Route::Up(Out::Top(Top::VaultFile(file, name, ask))),
         W::SignPsbt(id) => Route::To(Msg::Offered(faraday_files_area::Offer::Sign(id))),
         W::Scan(scan) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Scan(scan))),
         W::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Reveal(gate))),

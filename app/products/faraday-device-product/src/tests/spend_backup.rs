@@ -27,7 +27,7 @@ use super::{
 /// [`ORDINARY`]'s master fingerprint, its first native SegWit account as a descriptor and that
 /// account's first receive address, worked out outside Faraday (BIP-39, BIP-32 and BIP-173 in
 /// Python's standard library, with its own secp256k1).
-const DESCRIPTOR: &str = "wpkh([bf459b98/84h/0h/0h]xpub6CZCBwAz93TuUWXu5bhhDeSYf4xEg7oAmAbNnKmAvX1AgSSmTuQSYMoZ3mUEQ3XFcRsXE1wHDYAdLngWBenoRTP3Zk4LLswexiQAnfMvbDv/<0;1>/*)";
+pub(super) const DESCRIPTOR: &str = "wpkh([bf459b98/84h/0h/0h]xpub6CZCBwAz93TuUWXu5bhhDeSYf4xEg7oAmAbNnKmAvX1AgSSmTuQSYMoZ3mUEQ3XFcRsXE1wHDYAdLngWBenoRTP3Zk4LLswexiQAnfMvbDv/<0;1>/*)";
 pub(super) const ADDRESS: &str = "bc1qwuf9k5d5h6nvrz0dyzdf2ppdzt7plkzwyuslyl";
 
 /// The master fingerprints of [`ORDINARY`] and [`super::ORDINARY_TOO`], worked out the same way.
@@ -58,7 +58,7 @@ const COSIGNERS: [&str; 3] = [
 const SHAPED: &str = "bc1q4sg9hvelndxmhzkhphv49uhtjxete46md3v9tw0gswtnggg7xenq0eqk3w";
 
 /// A press of the tab that `is`.
-fn tab(is: impl Fn(&F<Step, B>) -> bool) -> impl Fn(&Press) -> bool {
+pub(super) fn tab(is: impl Fn(&F<Step, B>) -> bool) -> impl Fn(&Press) -> bool {
     move |p| {
         matches!(
             p,
@@ -78,7 +78,7 @@ fn forward() -> impl Fn(&Press) -> bool {
 }
 
 /// The page the tab is drawn on.
-fn tab_page() -> (&'static str, u32) {
+pub(super) fn tab_page() -> (&'static str, u32) {
     let a = faraday_device::anchor(faraday_device::Page::Wallets(
         faraday_wallets_area::Page::SpendBackup,
     ));

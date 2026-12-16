@@ -81,6 +81,9 @@ pub struct SpendBackup {
     /// A key file's bytes on their way to the form.
     #[lock(session)]
     pub(crate) key_asked: Waiting,
+    /// What the tab waits for of the vault owner.
+    #[lock(public)]
+    pub(crate) vault: crate::vault::FromVault,
     /// The walk-through is shown although something is loaded already.
     #[lock(public)]
     walkthrough: bool,
@@ -198,6 +201,7 @@ impl SpendBackup {
             sheet_asked: Waiting::default(),
             several: None,
             key_asked: Waiting::default(),
+            vault: crate::vault::FromVault::default(),
             walkthrough: false,
             start_over_asked: false,
             from_next: None,
