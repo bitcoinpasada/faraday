@@ -34,9 +34,9 @@ fn the_wallet_kind_and_vault_tiles_open_in_the_demo_and_sweep_does_not() {
     press_tile(&mut run, faraday_kernel::Tool::Multisig);
     assert!(run.draws_where(&|p| matches!(
         p,
-        Press::App(faraday_online::Press::Device(faraday_device::Press::Wallets(
-            faraday_wallets_area::Press::Create(_)
-        )))
+        Press::App(faraday_online::Press::Device(
+            faraday_device::Press::Wallets(faraday_wallets_area::Press::Create(_))
+        ))
     )));
     let mut run = Run::start();
     press_tile(&mut run, faraday_kernel::Tool::Codes);
@@ -45,8 +45,10 @@ fn the_wallet_kind_and_vault_tiles_open_in_the_demo_and_sweep_does_not() {
     press_tile(&mut run, faraday_kernel::Tool::Sweep);
     assert!(!run.draws_where(&|p| matches!(
         p,
-        Press::App(faraday_online::Press::Device(faraday_device::Press::Wallets(
-            faraday_wallets_area::Press::Seeds(faraday_seeds::Press::SweepField)
-        )))
+        Press::App(faraday_online::Press::Device(
+            faraday_device::Press::Wallets(faraday_wallets_area::Press::Seeds(
+                faraday_seeds::Press::SweepField
+            ))
+        ))
     )));
 }

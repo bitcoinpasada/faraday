@@ -299,11 +299,15 @@ impl Feature for Keys {
                 let left = <Convert as Feature>::notice(&mut state.convert, &Notice::Left, cx)
                     .lift(Msg::Convert, convert_out);
                 let place = (0..=u8::MAX)
-                    .find(|p| faraday_convert::Target::at(*p) == Some(faraday_convert::Target::SeedXor))
+                    .find(|p| {
+                        faraday_convert::Target::at(*p) == Some(faraday_convert::Target::SeedXor)
+                    })
                     .unwrap_or_default();
                 let chose = route::<Convert>(
                     &mut state.convert,
-                    FlowMsg::Own(faraday_convert::Own::Press(faraday_convert::Press::To(place))),
+                    FlowMsg::Own(faraday_convert::Own::Press(faraday_convert::Press::To(
+                        place,
+                    ))),
                     cx,
                 )
                 .lift(Msg::Convert, convert_out);

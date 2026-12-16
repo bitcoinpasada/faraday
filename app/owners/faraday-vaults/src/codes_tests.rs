@@ -676,7 +676,10 @@ fn a_tools_tile_of_the_vault_pages_opens_now_or_once_a_vault_is_open() {
     let cx = cx_at(&view);
     let (mut state, _, _) = opened(&cx);
     drive(&mut state, Msg::Tool(faraday_kernel::Tool::Codes), &cx);
-    assert!(state.totp.is_up(), "the codes screen opens with a vault open");
+    assert!(
+        state.totp.is_up(),
+        "the codes screen opens with a vault open"
+    );
     drive(
         &mut state,
         Msg::Tool(faraday_kernel::Tool::KeepassExport),

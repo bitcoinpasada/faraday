@@ -18,9 +18,9 @@ fn device(is: impl Fn(&faraday_device::Press) -> bool) -> impl Fn(&Press) -> boo
 fn opened(run: &Run, tool: Tool) -> bool {
     use faraday_device::Press as D;
     match tool {
-        Tool::RestoreSlip39 | Tool::Codex32 | Tool::SeedXor => {
-            run.draws_where(device(|d| matches!(d, D::Keys(faraday_keys_area::Press::AddKey(_)))))
-        }
+        Tool::RestoreSlip39 | Tool::Codex32 | Tool::SeedXor => run.draws_where(device(|d| {
+            matches!(d, D::Keys(faraday_keys_area::Press::AddKey(_)))
+        })),
         Tool::SeedQr | Tool::Scan => sheet_up(run),
         Tool::MakeCodex32 => run.draws_where(device(|d| {
             matches!(d, D::Keys(faraday_keys_area::Press::CodexShares(_)))
@@ -29,10 +29,11 @@ fn opened(run: &Run, tool: Tool) -> bool {
             matches!(d, D::Keys(faraday_keys_area::Press::Convert(_)))
         })),
         Tool::Sweep => run.draws_where(seed_sheet(|s| *s == faraday_seeds::Press::SweepField)),
-        Tool::SingleKey | Tool::Multisig | Tool::TaprootMultisig | Tool::Musig2 => run
-            .draws_where(device(|d| {
+        Tool::SingleKey | Tool::Multisig | Tool::TaprootMultisig | Tool::Musig2 => {
+            run.draws_where(device(|d| {
                 matches!(d, D::Wallets(faraday_wallets_area::Press::Create(_)))
-            })),
+            }))
+        }
         Tool::GpgKey => run.draws_where(device(|d| {
             matches!(d, D::Wallets(faraday_wallets_area::Press::BackupFlow(_)))
         })),

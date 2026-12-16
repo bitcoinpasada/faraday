@@ -22,10 +22,7 @@ impl Tool {
             // Boot"); the sheet over a vault's Secure Boot record is the keys area's.
             Tool::SecureBoot => true,
             // The word lists have no sheet.
-            Tool::Bip39Words
-            | Tool::EffLarge
-            | Tool::EffShort1
-            | Tool::EffShort2 => false,
+            Tool::Bip39Words | Tool::EffLarge | Tool::EffShort1 | Tool::EffShort2 => false,
             // Each of these opens as `main`'s catalogue opened it: Add a key on a form, New key's
             // worksheet, Convert on Seed XOR, the Sweep sheet, Make a new wallet on a kind, the
             // vault owner's pages, the GPG key's flow and the scan.
