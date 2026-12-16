@@ -899,3 +899,38 @@ fn a_key_behind_an_addresss_first_letters_is_no_public_code() {
         assert!(!public(&text), "{text}");
     }
 }
+
+/// Invariant: Transfer's Receive alone keeps what no scan reads: a private key's and a seed's `ur:` code as the CBOR it carried and marked a secret, a type Faraday does not read as its CBOR, and a file with secret text beside a key marked a secret; every other asker refuses each of them as it did.
+/// Regression: A private `crypto-hdkey` or `ur:seed` was saved to Downloads without the hold once its CBOR no longer showed a key (main 620d45068).
+/// Owner: app
+#[test]
+fn receive_keeps_what_every_other_scan_refuses_and_marks_a_secret() {
+    let ur = |kind: &str, cbor: &[u8]| faraday_codec::ur::encode_single(kind, cbor);
+    let mut seed = vec![0xa1, 0x01, 0x50];
+    seed.extend([7; 16]);
+    let mut private = account_cbor();
+    let map = private
+        .windows(7)
+        .position(|w| w == [0xd9, 0x01, 0x2f, 0xa4, 0x03, 0x58, 0x21])
+        .expect("the key's map");
+    private[map + 7] = 0;
+    let groups: Vec<&str> = XPRV
+        .as_bytes()
+        .chunks(4)
+        .filter_map(|g| std::str::from_utf8(g).ok())
+        .collect();
+    let beside = format!("{XPUB}\n{}\n", groups.join("\n"));
+    let cases = [
+        (ur("crypto-seed", &seed), "cbor", true),
+        (ur("crypto-account", &private), "cbor", true),
+        (ur("crypto-other", &[0x01]), "cbor", false),
+        (Text::of(&beside), "txt", true),
+    ];
+    for (code, ext, secret) in &cases {
+        let kept = whole(feed(&mut State::new(), ScanFor::Transfer, code));
+        assert_eq!((kept.ext(), kept.secret()), (*ext, *secret), "{}", code.as_str());
+        for ask in [ScanFor::Home, ScanFor::Any, ScanFor::File, ScanFor::Wallet] {
+            let _ = refused(feed(&mut State::new(), ask, code));
+        }
+    }
+}

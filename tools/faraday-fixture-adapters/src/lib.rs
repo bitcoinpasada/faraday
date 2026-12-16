@@ -19,11 +19,11 @@ use faraday_port::bytes::{Entropy, EntropyBytes, EntropySource};
 use faraday_port::camera;
 use faraday_port::devices::{Edid, UsbDevice};
 use faraday_port::event::{
-    Abilities, CameraFact, DevicesFact, Input, Key, Machine, SecureBootAtStart, SticksFact,
+    Abilities, CameraFact, DevicesFact, HostFact, Input, Key, Machine, SecureBootAtStart, SticksFact,
     SystemFact, Time, Watched,
 };
 use faraday_port::event::{Event, Start, TouchPhase};
-use faraday_port::host::HostAnswer;
+use faraday_port::host::{HostAnswer, HostAsk};
 use faraday_port::storage::{
     BootMedium, Carry, Codes, OnTaken, Room, Sha256, StickId, StickInfo, StorageAnswer, StorageAsk,
     Unrenamed, Wiped, Written, Zeroing,
@@ -125,7 +125,17 @@ pub struct Fixtures {
     secure_boot: SecureBootAtStart,
     /// The computer's maker, family and model as the firmware reports them.
     maker: Option<(Text, Text, Text)>,
+    /// The files of the computer's Downloads folder, by name; `None`: the fixture has no such
+    /// folder, and every host ask but an `Open` is refused.
+    downloads: Option<Vec<(Text, Vec<u8>)>>,
+    /// The names `HostAsk::Save` saved files under, the oldest first.
+    saved: Vec<Text>,
+    /// Why every `HostAsk::Save` is refused; `None`: it is done.
+    save_refused: Option<Failure>,
 }
+
+/// The folder the fixture's Downloads files stand in.
+const DOWNLOADS: &str = "/downloads";
 
 impl Fixtures {
     /// Fixtures for the device product.
@@ -217,6 +227,9 @@ impl Fixtures {
             held_key: None,
             secure_boot: SecureBootAtStart::On,
             maker: None,
+            downloads: None,
+            saved: Vec::new(),
+            save_refused: None,
         }
     }
 
@@ -363,6 +376,107 @@ impl Fixtures {
     /// with it.
     pub fn clipboard(&mut self, text: &str) {
         self.clipboard = Some(text.to_owned());
+    }
+
+    /// The computer's Downloads folder holds these files, the newest first: it is listed right
+    /// after the `Start`, or now if the `Start` went already, a read is answered with a file's
+    /// bytes, and a file saved joins it, under a name of its own where one has its name.
+    pub fn downloads(&mut self, files: &[(&str, &[u8])]) {
+        self.downloads = Some(
+            files
+                .iter()
+                .map(|(name, bytes)| (Text::of(name), bytes.to_vec()))
+                .collect(),
+        );
+        if self.started {
+            let listed = self.downloads_list();
+            self.events.extend(listed);
+        }
+    }
+
+    /// The Downloads folder as the fact that lists it, where the fixture has one.
+    fn downloads_list(&self) -> Option<Event> {
+        let files = self.downloads.as_ref()?;
+        Some(Event::Host(HostFact::Downloads {
+            dir: Text::of(DOWNLOADS),
+            files: files
+                .iter()
+                .map(|(name, bytes)| (name.clone(), bytes.len() as u64))
+                .collect(),
+        }))
+    }
+
+    /// The file `name` of the Downloads folder is dropped on the window.
+    pub fn drop_file(&mut self, name: &str) {
+        let size = self
+            .downloads
+            .iter()
+            .flatten()
+            .find(|(n, _)| n.as_str() == name)
+            .map_or(0, |(_, bytes)| bytes.len() as u64);
+        self.events.push_back(Event::Host(HostFact::Dropped {
+            path: Text::of(&format!("{DOWNLOADS}/{name}")),
+            size,
+        }));
+    }
+
+    /// Every save into Downloads is refused, and why; `None` puts it right.
+    pub fn saves_refused(&mut self, why: Option<Failure>) {
+        self.save_refused = why;
+    }
+
+    /// The names files were saved under in Downloads, the oldest first.
+    #[must_use]
+    pub fn saved(&self) -> Vec<&str> {
+        self.saved.iter().map(Text::as_str).collect()
+    }
+
+    /// The bytes of the file `name` of the Downloads folder.
+    #[must_use]
+    pub fn download(&self, name: &str) -> Option<&[u8]> {
+        self.downloads
+            .iter()
+            .flatten()
+            .find(|(n, _)| n.as_str() == name)
+            .map(|(_, bytes)| bytes.as_slice())
+    }
+
+    /// What the computer answers of its Downloads folder.
+    fn host(&mut self, ask: HostAsk) -> HostAnswer {
+        match ask {
+            HostAsk::Open(_) => HostAnswer::Opened(Err(Failure::Unsupported)),
+            HostAsk::Read { path } => {
+                let name = path.as_str().rsplit('/').next().unwrap_or_default();
+                HostAnswer::Read(
+                    self.download(name)
+                        .map(|b| faraday_port::bytes::Bytes::new(b.to_vec()))
+                        .ok_or(Failure::Gone),
+                )
+            }
+            HostAsk::Save { name, bytes } => {
+                if let Some(why) = &self.save_refused {
+                    return HostAnswer::Saved(Err(why.clone()));
+                }
+                let Some(files) = self.downloads.as_mut() else {
+                    return HostAnswer::Saved(Err(Failure::Unsupported));
+                };
+                let (stem, ext) = match name.as_str().rsplit_once('.') {
+                    Some((stem, ext)) => (stem, format!(".{ext}")),
+                    None => (name.as_str(), String::new()),
+                };
+                let mut free = name.clone();
+                let mut n = 2;
+                while files.iter().any(|(taken, _)| *taken == free) {
+                    free = Text::of(&format!("{stem} ({n}){ext}"));
+                    n += 1;
+                }
+                files.insert(0, (free.clone(), bytes.expose().to_vec()));
+                self.saved.push(free.clone());
+                let listed = self.downloads_list();
+                self.events.extend(listed);
+                HostAnswer::Saved(Ok(Text::of(&format!("{DOWNLOADS}/{}", free.as_str()))))
+            }
+        }
     }
 
     /// The fixture has these cameras, by name: it lists them right after the `Start` (and now,
@@ -710,6 +824,8 @@ impl Fixtures {
             let listed = self.camera_list();
             self.events.push_back(listed);
         }
+        let downloads = self.downloads_list();
+        self.events.extend(downloads);
         Event::Start(Start {
             display: self.display(),
             medium: if self.from_card {
@@ -871,7 +987,7 @@ impl Fixtures {
                 self.kept = None;
                 Answer::Forgotten(Ok(()))
             }
-            Ask::Host(_) => Answer::Host(HostAnswer::Opened(Err(Failure::Unsupported))),
+            Ask::Host(ask) => Answer::Host(self.host(ask)),
             // Answered in `carry`, which knows the ask's id: the stream is named by it.
             Ask::Camera(_) => Answer::Camera(Err(camera::Failure::Adapter)),
             Ask::Clipboard => Answer::Clipboard(match (&self.clipboard, device) {

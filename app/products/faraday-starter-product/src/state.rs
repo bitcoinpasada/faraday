@@ -27,4 +27,14 @@ impl StarterApp {
     pub(crate) fn demo_shown(&self) -> bool {
         self.frame.nav().shown() == faraday_starter::Page::Demo
     }
+
+    /// Whether Transfer is the page shown: a file dropped on the window is its own to send.
+    pub(crate) fn transfer_shown(&self) -> bool {
+        self.frame.nav().shown() == faraday_starter::Page::Transfer
+    }
+
+    /// Whether the Starter's own scan holds the camera.
+    pub(crate) fn camera_held(&self) -> bool {
+        self.frame.camera().is_some()
+    }
 }

@@ -49,23 +49,28 @@ pub enum Drawn {
 /// The kernel words `port::Failure` once, so a failed read or write reads alike everywhere.
 impl Worded for Failure {
     fn words(&self, show: &Show<'_>) -> Line {
-        let s = show.strings();
-        match self {
-            Failure::Unsupported => Line::Fixed(s.storage_no_host_read),
-            Failure::Unavailable | Failure::Adapter | Failure::Empty | Failure::Os(_) => {
-                Line::Fixed(s.fat_io)
-            }
-            Failure::Busy => Line::Fixed(s.storage_stick_busy),
-            Failure::Silent => Line::Fixed(s.storage_disk_silent),
-            Failure::Gone => Line::Fixed(s.disk_gone),
-            Failure::TooLarge => Line::Fixed(s.fat_too_large),
-            Failure::NoRoom => Line::Fixed(s.fat_full),
-            Failure::ReadOnly => Line::Fixed(s.files_read_only),
-            Failure::NotFat => Line::Fixed(s.fat_boot_signature),
-            Failure::Malformed => Line::Fixed(s.storage_answer_malformed),
-            Failure::Declined => Line::Fixed(s.files_denied),
-            Failure::LeftBehind(name) => Line::Filled(name.clone()),
+        failure_words(self, show.strings())
+    }
+}
+
+/// The words of a failed ask, for a line that has the strings but no `Show` (the scan sheet's).
+#[must_use]
+pub fn failure_words(failure: &Failure, s: &'static faraday_strings::Strings) -> Line {
+    match failure {
+        Failure::Unsupported => Line::Fixed(s.storage_no_host_read),
+        Failure::Unavailable | Failure::Adapter | Failure::Empty | Failure::Os(_) => {
+            Line::Fixed(s.fat_io)
         }
+        Failure::Busy => Line::Fixed(s.storage_stick_busy),
+        Failure::Silent => Line::Fixed(s.storage_disk_silent),
+        Failure::Gone => Line::Fixed(s.disk_gone),
+        Failure::TooLarge => Line::Fixed(s.fat_too_large),
+        Failure::NoRoom => Line::Fixed(s.fat_full),
+        Failure::ReadOnly => Line::Fixed(s.files_read_only),
+        Failure::NotFat => Line::Fixed(s.fat_boot_signature),
+        Failure::Malformed => Line::Fixed(s.storage_answer_malformed),
+        Failure::Declined => Line::Fixed(s.files_denied),
+        Failure::LeftBehind(name) => Line::Filled(name.clone()),
     }
 }
 

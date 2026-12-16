@@ -24,6 +24,11 @@ pub enum Msg {
     Transfer(faraday_transfer::Msg),
     /// A message from the scan page.
     Scan(faraday_scan::Msg),
+    /// A message from the sheet that asks for the hold before a received secret is saved.
+    Secrets(faraday_secrets::Msg),
+    /// A camera fact of the stream the Starter's own scan holds, from the root. Withheld: a frame.
+    #[withheld]
+    CameraFact(faraday_port::event::CameraFact),
     /// A press on a drawn hit.
     Press(Press),
     /// Show one of the area's pages: the child that draws it is told which, then the page opens.
@@ -34,6 +39,9 @@ pub enum Msg {
     StartShown,
     /// Another page took the Start page's place.
     StartLeft,
+    /// Another page took the Transfer page's place: its code is put away, its scan and
+    /// its question end, and a received secret not saved goes.
+    TransferLeft,
     /// Show the guide page at this place, from a link on a page.
     ShowGuide(faraday_port::Text),
     /// Update the installed Faraday, from Home's card: the install runs and its page shows.
@@ -52,6 +60,12 @@ pub enum Msg {
 }
 
 impl Msg {
+    /// A file dropped on the window while Transfer is shown, by its path and size: it is sent.
+    #[must_use]
+    pub fn file_dropped(path: faraday_port::Text, size: u64) -> Msg {
+        Msg::Transfer(faraday_transfer::Msg::Dropped(path, size))
+    }
+
     /// How far the write has gone, from the system's stream (`SystemFact::WriteProgress`).
     #[must_use]
     pub fn write_progress(stage: faraday_port::system::WriteStage, done: u64, total: u64) -> Msg {
@@ -71,13 +85,9 @@ impl From<Press> for Msg {
             Press::Guide(p) => Msg::Guide(p.into()),
             Press::Make(p) => Msg::Make(p.into()),
             Press::Start(p) => Msg::Start(p.into()),
-            // Transfer is not built: its message has no values yet, so this arm cannot run.
-            #[allow(
-                unreachable_code,
-                reason = "Transfer is unbuilt: its message type has no values yet"
-            )]
             Press::Transfer(p) => Msg::Transfer(p.into()),
             Press::Scan(p) => Msg::Scan(p.into()),
+            Press::Secrets(p) => Msg::Secrets(p.into()),
             // The bar's install action is Home's Update card's press.
             Press::InstallAction => Msg::Update,
             press => Msg::Press(press),
@@ -123,6 +133,8 @@ pub enum Press {
     Transfer(faraday_transfer::Press),
     /// A press on the scan page.
     Scan(faraday_scan::Press),
+    /// A press on the sheet that asks for the hold before a received secret is saved.
+    Secrets(faraday_secrets::Press),
     /// A card's button on the Tools destination.
     Tool(Tool),
     /// A card's button on the Make destination: a stick or a Pi card is begun.

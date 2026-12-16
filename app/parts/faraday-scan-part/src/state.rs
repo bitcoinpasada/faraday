@@ -72,7 +72,24 @@ pub enum Note {
     TooFine,
     /// Paste found nothing to paste.
     NothingToPaste,
+    /// What Transfer's Receive says under the picture of a file it took.
+    Receive(Receive),
 }
+
+/// What Transfer's Receive says of the file it took, under the picture.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Receive {
+    /// The file is being saved, by its name.
+    Saving(Text),
+    /// The file was saved, at this path.
+    Saved(Text),
+    /// A file that holds a secret was saved, at this path.
+    SavedSecret(Text),
+    /// The computer could not save it.
+    NotSaved(faraday_port::Failure),
+}
+
+faraday_kernel::plain_at_lock!(Receive);
 
 /// A whole code, once its parts are together: what it is, its name when it brought one, its
 /// extension and its bytes, wiped when it is dropped. Not `Clone`.
@@ -81,6 +98,9 @@ pub struct Whole {
     named: Option<Text>,
     ext: &'static str,
     data: Zeroizing<Vec<u8>>,
+    /// A secret the kind does not show (Transfer's Receive keeps a UR the registry refused as a
+    /// private key or a seed, and a file with secret text beside it, whole).
+    held: bool,
 }
 
 impl core::fmt::Debug for Whole {
@@ -110,6 +130,18 @@ impl Whole {
     /// The extension the file it is filed as takes.
     pub fn ext(&self) -> &'static str {
         self.ext
+    }
+
+    /// Whether it holds a secret: its kind says so, or Transfer's Receive kept what the registry
+    /// refused as a private key or a seed.
+    pub fn secret(&self) -> bool {
+        self.kind.secret() || self.held
+    }
+
+    /// The name, the extension and the bytes it is filed as, which a scan for Transfer's Receive
+    /// saves whole.
+    pub fn into_file(self) -> (Option<Text>, &'static str, Zeroizing<Vec<u8>>) {
+        self.into_parts()
     }
 
     pub(crate) fn into_parts(self) -> (Option<Text>, &'static str, Zeroizing<Vec<u8>>) {
@@ -176,7 +208,8 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         | ScanFor::CheckCopy
         | ScanFor::CheckSeedQr { .. }
         | ScanFor::Entries
-        | ScanFor::Paperkey => Secrets::Whole,
+        | ScanFor::Paperkey
+        | ScanFor::Transfer => Secrets::Whole,
     }
 }
 
@@ -367,6 +400,8 @@ impl State {
         }
         // BBQr and numbered parts are put together here; anything else is read as before.
         let mut item: Option<parts::Kept> = None;
+        // A seed's raw bytes may lose their edges as text: Receive holds what the code itself is.
+        let mut held = ask == ScanFor::Transfer && secret_of(c, how, code).is_some();
         match self.parts.assembler.feed(&raw) {
             Step::Part {
                 what,
@@ -402,23 +437,33 @@ impl State {
                 }
                 Err(()) => return self.refuse(Why::NotAPart),
             };
-            match parts::ur_kept(
-                message,
-                matches!(ask, ScanFor::Message | ScanFor::Text | ScanFor::ToolText),
-            ) {
-                Ok(kept) => item = Some(kept),
-                Err(UrWhy::NotText) => return self.refuse(Why::NotHere(Kind::Unreadable)),
-                Err(UrWhy::Unknown(t)) => return self.refuse(Why::UrUnknown(t)),
-                Err(UrWhy::Registry(e)) => return self.refuse(Why::Registry(e)),
+            if ask == ScanFor::Transfer {
+                // Receive keeps what it cannot read as the CBOR it carried.
+                let (kept, secret) = parts::ur_received(message);
+                held |= secret;
+                item = Some(kept);
+            } else {
+                match parts::ur_kept(
+                    message,
+                    matches!(ask, ScanFor::Message | ScanFor::Text | ScanFor::ToolText),
+                ) {
+                    Ok(kept) => item = Some(kept),
+                    Err(UrWhy::NotText) => return self.refuse(Why::NotHere(Kind::Unreadable)),
+                    Err(UrWhy::Unknown(t)) => return self.refuse(Why::UrUnknown(t)),
+                    Err(UrWhy::Registry(e)) => return self.refuse(Why::Registry(e)),
+                }
             }
         }
         let (named, ext, data) = match item {
             Some(i) => i,
             None if is_psbt(c, code) => (None, "psbt", Zeroizing::new(code.to_vec())),
             None => {
+                if ask == ScanFor::Transfer && core::str::from_utf8(code).is_err() {
+                    // Receive keeps bytes that are no text as they are.
+                    (None, "bin", Zeroizing::new(code.to_vec()))
                 // A Krux encrypted code read as raw bytes keeps its bytes: the text above would
                 // change each one that is no UTF-8.
-                if core::str::from_utf8(code).is_err()
+                } else if core::str::from_utf8(code).is_err()
                     && faraday_codec::kef::recognize(code).is_some()
                 {
                     (None, "txt", Zeroizing::new(code.to_vec()))
@@ -465,7 +510,7 @@ impl State {
                 }
             }
         };
-        self.whole(c, ask, named, ext, data)
+        self.whole(c, ask, (named, ext, data), held)
     }
 
     /// The kind of a whole code, a secret first and then what Files files it as.
@@ -473,9 +518,8 @@ impl State {
         &mut self,
         c: &Compute,
         ask: ScanFor,
-        named: Option<Text>,
-        ext: &'static str,
-        data: Zeroizing<Vec<u8>>,
+        (named, ext, data): parts::Kept,
+        held: bool,
     ) -> Fed {
         let how = secrets_of(ask);
         if let Some(kind) = secret_of(c, how, &data) {
@@ -491,9 +535,11 @@ impl State {
                 named,
                 ext,
                 data,
+                held,
             });
         }
         let filed_as = crate::classify(c, "", &data);
+        let mut held = held;
         if named.is_none()
             && matches!(
                 filed_as,
@@ -501,9 +547,13 @@ impl State {
                     | faraday_kernel::session::FileKind::KeyWithSecret
             )
         {
-            // A file with secret text beside it is a secret scan: named, never carded as an
-            // account key or a wallet.
-            return self.refuse(Why::HoldsSecret);
+            // Receive keeps it whole for its hold.
+            if ask != ScanFor::Transfer {
+                // A file with secret text beside it is a secret scan: named, never carded as an
+                // account key or a wallet.
+                return self.refuse(Why::HoldsSecret);
+            }
+            held = true;
         }
         let kind = public_kind(filed_as, named.is_some(), &data);
         if ask == ScanFor::Krux && kind != Kind::Kef {
@@ -515,7 +565,13 @@ impl State {
             named,
             ext,
             data,
+            held,
         })
+    }
+
+    /// Receive's own line under the picture, until the next code is read.
+    pub fn say(&mut self, line: Receive) {
+        self.note = Some(Note::Receive(line));
     }
 
     /// Whether the last Paste found nothing to paste; the note is taken, so the line under the

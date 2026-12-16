@@ -25,6 +25,7 @@ mod let_through;
 mod make_stick;
 mod mode;
 mod restart_sheet;
+mod transfer;
 
 struct NoWake;
 
@@ -187,6 +188,16 @@ impl Run {
             self.fixtures.carry(effect);
         }
         self.settle();
+    }
+
+    /// The lines of text the frame on the window draws.
+    fn texts(&self) -> Vec<String> {
+        faraday_app_test::ink_texts(self.runtime.seen().ink)
+    }
+
+    /// Whether the window says `line`, on one line or wrapped.
+    fn says(&self, line: &str) -> bool {
+        self.texts().join(" ").contains(line)
     }
 
     /// Whether a page of Faraday Demo is the one shown, which the Starter's own pages are not.

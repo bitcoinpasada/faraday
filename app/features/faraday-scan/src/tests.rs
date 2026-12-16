@@ -43,9 +43,13 @@ fn send(state: &mut State, view: &TestView, msg: Msg) -> Vec<Out> {
 fn read_text(outs: &[Out]) -> Option<&str> {
     outs.iter().find_map(|o| match o {
         Out::Read(_, t) => Some(t.as_str()),
-        Out::Camera(_) | Out::Code(..) | Out::Way(_) | Out::TypeWords | Out::Closed | Out::Hide => {
-            None
-        }
+        Out::Camera(_)
+        | Out::Code(..)
+        | Out::Way(_)
+        | Out::TypeWords
+        | Out::Closed
+        | Out::Received(_)
+        | Out::Hide => None,
     })
 }
 

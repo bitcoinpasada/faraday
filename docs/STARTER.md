@@ -2170,7 +2170,7 @@ BIOS version, so the pages draw none.
 
 ## 8. Transfer
 
-Transfer is the desktop app's (`faraday-core/src/transfer/mod.rs`): Send
+Transfer is the feature `faraday-transfer` (`app/features/faraday-transfer`): Send
 shows a file as animated codes for the device's Scan; Send text shows
 text typed or pasted as codes, except a secret (F236); Receive reads the
 device's codes with the camera and saves each whole file into the

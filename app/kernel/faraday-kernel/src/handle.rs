@@ -277,6 +277,9 @@ pub enum ScanFor {
     /// My seed makes my wallet's Compare with the wallet app's: a key, an address or a wallet,
     /// never filed; every secret is named.
     SeedCompare,
+    /// Transfer's Receive: every code in any form, each whole file one at a time, secrets too
+    /// (the asker holds one for its hold, F129); the camera stays on until Cancel.
+    Transfer,
 }
 
 /// Where the Krux code a page asks to open comes from: the sheet that opens one over any page
@@ -329,6 +332,8 @@ pub enum CodeOf {
     /// A signed message as its file holds it (the address, the signature and the message): the
     /// sheet is titled "Signed message" and shows no text under the code.
     Message,
+    /// The text of Transfer's Send text, which its check found no secret in: titled "Text".
+    SentText,
 }
 
 /// Where a Lightning node's key was read from, which its picture names (`docs/QR.md` §7.1).

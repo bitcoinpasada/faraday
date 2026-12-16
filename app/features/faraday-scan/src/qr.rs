@@ -61,6 +61,23 @@ impl QrShow {
         }
     }
 
+    /// A file sent whole (Transfer's Send), titled with its name: its codes in the formats its
+    /// source has, and marked Secret where whoever scans them can use it.
+    #[must_use]
+    pub fn file(name: Text, source: Source, secret: bool) -> QrShow {
+        QrShow {
+            title: Title::Made(name),
+            source,
+            secret,
+            caution: None,
+            whole: None,
+            one_code: false,
+            parts: false,
+            picture: None,
+            wallet: None,
+        }
+    }
+
     /// A public text in its maker's own words (`main`'s `QrView::public`): a wallet's file or an
     /// account key, with the formats a wallet reads it in and the picture its maker names.
     #[must_use]
@@ -111,7 +128,9 @@ impl QrShow {
             CodeOf::SilentRecord(_) => (Some(text.clone()), false),
             CodeOf::SilentDns(_) => (Some(text.clone()), true),
             CodeOf::PublicKey | CodeOf::ExtendedKey | CodeOf::NodeId(_) => (None, true),
-            CodeOf::Message | CodeOf::SignedPsbt | CodeOf::NextPsbt => (None, false),
+            CodeOf::Message | CodeOf::SentText | CodeOf::SignedPsbt | CodeOf::NextPsbt => {
+                (None, false)
+            }
         };
         QrShow {
             title: Title::Of(of),
@@ -357,7 +376,8 @@ impl QrView {
                 | CodeOf::FinishedTransaction
                 | CodeOf::SignedPsbt
                 | CodeOf::NextPsbt
-                | CodeOf::Message,
+                | CodeOf::Message
+                | CodeOf::SentText,
             )
             | Title::Made(_) => None,
         }

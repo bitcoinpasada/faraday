@@ -28,6 +28,9 @@ pub enum Msg {
     Written(Text, bool),
     /// A parent asks for a scan of this kind: the scan asks the camera to come on.
     Ask(ScanFor),
+    /// The asker's line under the picture while its scan is open (Transfer's Receive: what was
+    /// saved), until the next code is read.
+    Say(faraday_scan_part::Receive),
     /// The page the sidebar's scan stands beside was left: a scan in the pane ends.
     PaneLeft,
     /// The text the camera's decoder read, and what it is: it goes to the parent, and the camera
@@ -128,6 +131,9 @@ pub enum Out {
     /// bytes and what it is.
     #[withheld]
     Code(Kind, Bytes),
+    /// A whole file Transfer's Receive read, its parts together: the scan stays open for the next.
+    #[withheld]
+    Received(faraday_scan_part::Whole),
     /// A way over taken from the read card, with the code it carries.
     #[withheld]
     Way(Gone),
