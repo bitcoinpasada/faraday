@@ -1516,21 +1516,6 @@ fn tile_opens(state: &mut State, tool: faraday_kernel::Tool, cx: &Ctx<'_>) -> Ef
         })
 }
 
-/// The counts **Open this copy?** says: the copy's own and the highest seen.
-fn held_counts(state: &State, held: &crate::state::HeldCopy) -> (u64, u64) {
-    let mine = state
-        .open
-        .store
-        .seal_state(held.vault.id)
-        .map_or(0, |(_, s)| s.count);
-    let seen = held
-        .prior
-        .as_ref()
-        .and_then(|p| p.seen)
-        .map_or(mine, |(c, _)| c);
-    (mine, seen)
-}
-
 /// **Open this copy?** answered: **Open** makes the held copy an open vault as any unlock does;
 /// **Keep locked** closes it unread, with its key, and puts back what was remembered of it.
 fn older_answered(state: &mut State, open: bool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
