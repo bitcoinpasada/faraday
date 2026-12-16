@@ -37,16 +37,22 @@ fn with_a_file_in_faraday(kit: &Kit, size: (u16, u16, u16)) -> Run {
     run
 }
 
-/// The row of the file In Faraday holds: its menu's press as drawn.
+/// The row of the file In Faraday holds, from its left edge out to its ⋮'s end: what it and its
+/// ⋮ press, its menu or the menu's first offer.
 fn file_row(run: &Run) -> (i32, i32, i32, i32) {
-    let hit = run
-        .runtime
-        .hits()
-        .iter()
-        .find(|h| files_press(|f| matches!(f, FilesPress::Menu(_)))(&h.press))
-        .map(|h| h.rect)
+    let hits = run.runtime.hits();
+    let parts = || {
+        hits.iter()
+            .filter(|h| {
+                files_press(|f| matches!(f, FilesPress::Menu(_) | FilesPress::Offer(_)))(&h.press)
+            })
+            .map(|h| h.rect)
+    };
+    let row = parts()
+        .min_by_key(|r| r.x)
         .expect("In Faraday draws the file's row");
-    (hit.x, hit.y, hit.right(), hit.y + hit.h)
+    let right = parts().map(|r| r.right()).max().unwrap_or(row.right());
+    (row.x, row.y, right, row.y + row.h)
 }
 
 /// Invariant: On Files at 1280 by 800 and at 1920 by 1080, In Faraday stands in the session pane's place, the pane's left, right, top and bottom the same as on Check, and the file's row stands inside it with On the stick in the menu pane to its right; the same while the boot-medium line shows, which stands in the menu pane and moves nothing of the session pane.

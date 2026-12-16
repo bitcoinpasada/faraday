@@ -2,37 +2,13 @@
 //! and the holds now (spec 01 §5: a `present` module never names `update`).
 
 use faraday_codec::qr::QrMatrix;
-use faraday_kernel::{AtLock, Public, View, Wiped};
+use faraday_kernel::{AtLock, View, Wiped};
 use faraday_port::Text;
-use faraday_port::system::{BitLocker, Bus, Computer, Disk, Os, Protection};
+use faraday_port::system::{Bus, Disk};
 
 use crate::RestartTo;
+use crate::bitlocker::{Drive, KeyRead};
 use crate::hold::{Hold, Shared, holds};
-
-/// What the Starter read of BitLocker on the system drive (§6.2).
-#[derive(Public, Copy, PartialEq, Eq)]
-pub enum Drive {
-    /// Protection is on.
-    On,
-    /// Protection is suspended.
-    Suspended,
-    /// The drive is not protected.
-    Off,
-    /// Windows answered something that is none of these.
-    Unknown,
-}
-
-impl Drive {
-    /// What a read says: none where it was not read.
-    pub(crate) fn of(read: Option<&BitLocker>) -> Option<Drive> {
-        read.map(|b| match b.protection {
-            Protection::On => Drive::On,
-            Protection::Suspended => Drive::Suspended,
-            Protection::None => Drive::Off,
-            Protection::Unknown => Drive::Unknown,
-        })
-    }
-}
 
 #[derive(AtLock)]
 /// The feature's own state.
@@ -64,15 +40,32 @@ pub struct State {
     /// The notes sheet was sent to print and has not answered.
     #[lock(public)]
     pub(crate) printing: bool,
-    /// The notes sheet was not made or not printed.
+    /// Why the last Print did not open its sheet.
     #[lock(public)]
-    pub(crate) print_failed: bool,
+    pub(crate) print_failed: Option<Text>,
     /// The item of concern the Let through sheet asks about, while it is up, by id.
     #[lock(public)]
     pub(crate) asking: Option<Text>,
     /// BitLocker on the system drive as last read: none where it was not read.
     #[lock(public)]
-    pub(crate) bitlocker: Option<Drive>,
+    pub(crate) drive: Option<Drive>,
+    /// A BitLocker step is under way: the elevation prompt, then the step.
+    #[lock(public)]
+    pub(crate) stepping: bool,
+    /// Why the last BitLocker step did not happen.
+    #[lock(public)]
+    pub(crate) step_failed: Option<Text>,
+    /// The sheet is to carry the recovery key (F49): off until the person turns it on, until the
+    /// app is closed.
+    #[lock(public)]
+    pub(crate) include_key: bool,
+    /// The recovery key's read for the sheet.
+    #[lock(public)]
+    pub(crate) key_read: KeyRead,
+    /// A sheet with the recovery key was opened in this run: the key is on paper, so the restart
+    /// needs no hold (F136).
+    #[lock(public)]
+    pub(crate) key_printed: bool,
     /// The code of the guide's address for this computer, made when the Restart sheet first
     /// asks. Public: the address is the website's.
     #[lock(kept)]
@@ -92,28 +85,6 @@ impl State {
             self.anyway,
         )
     }
-}
-
-impl State {
-    /// Whether BitLocker's state on this Windows computer is not known: not yet read, the read
-    /// failed, or Windows gave an answer that is none of the three (§6.2).
-    pub(crate) fn bitlocker_unread(&self, view: &View<'_>) -> bool {
-        windows(view.facts.system.computer.as_ref())
-            && self.bitlocker.is_none_or(|b| b == Drive::Unknown)
-    }
-
-    /// Whether the restart is a hold (F136): on Windows, BitLocker is on or not read, so Windows
-    /// may ask for the recovery key at the next start. An unencrypted computer is held too: not
-    /// knowing fails closed.
-    pub(crate) fn restart_needs_key(&self, view: &View<'_>) -> bool {
-        self.bitlocker_unread(view)
-            || (windows(view.facts.system.computer.as_ref()) && self.bitlocker == Some(Drive::On))
-    }
-}
-
-/// Whether the computer read is a Windows one.
-fn windows(computer: Option<&Computer>) -> bool {
-    computer.is_some_and(|c| c.os == Os::Windows)
 }
 
 /// The Faraday stick attached by USB, if any.

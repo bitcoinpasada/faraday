@@ -11,7 +11,7 @@ use faraday_present::Pressed as _;
 use faraday_strings::EN;
 use faraday_text::Text;
 
-use super::{AppPress, Contents, Press, Run, contents, go_to, key, open_the_vault, shows};
+use super::{AppPress, Contents, Press, Run, contents, go_to, key, open_the_vault};
 
 fn typed(run: &mut Run, text: &str) {
     for c in text.chars() {
@@ -64,13 +64,14 @@ fn files_name_the_medium_the_device_boots_from() {
         ),
     ] {
         let mut run = on_files(card);
-        assert!(shows(&run, heading), "{card}: {:?}", run.texts());
+        let heads = |run: &Run, word: &str| run.texts().iter().any(|t| t.starts_with(word));
+        assert!(heads(&run, heading), "{card}: {:?}", run.texts());
         let other = if card {
             EN.medium_for_the_stick
         } else {
             EN.medium_for_the_card_or_stick
         };
-        assert!(!shows(&run, other), "{card}: {:?}", run.texts());
+        assert!(!heads(&run, other), "{card}: {:?}", run.texts());
         // A name another waiting file has is refused in the medium's words: whichever file the
         // menu is of, one of the two names is the other's.
         run.touch_where(super::files_press(|f| matches!(f, FilesPress::Menu(_))));

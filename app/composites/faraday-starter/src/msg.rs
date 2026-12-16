@@ -28,8 +28,12 @@ pub enum Msg {
     Press(Press),
     /// Show one of the area's pages: the child that draws it is told which, then the page opens.
     Show(Page),
-    /// Show the Start page: Start is told, then the page opens.
+    /// Show the Start page.
     ShowStart,
+    /// The Start page came to the screen, from wherever it was opened: BitLocker is read again.
+    StartShown,
+    /// Another page took the Start page's place.
+    StartLeft,
     /// Show the guide page at this place, from a link on a page.
     ShowGuide(faraday_port::Text),
     /// Update the installed Faraday, from Home's card: the install runs and its page shows.
