@@ -55,6 +55,7 @@ struct TestVaults {
     last: vaults::LastSeal,
     key_files: Vec<faraday_port::Text>,
     nonces: vaults::Nonces,
+    shas: Vec<(faraday_kernel::FileId, [u8; 32])>,
 }
 
 impl vaults::Read for TestVaults {
@@ -96,6 +97,10 @@ impl vaults::Read for TestVaults {
 
     fn standings(&self) -> &[vaults::Standing] {
         &self.standings
+    }
+
+    fn file_sha(&self, file: faraday_kernel::FileId) -> Option<[u8; 32]> {
+        self.shas.iter().find(|(f, _)| *f == file).map(|(_, s)| *s)
     }
 
     fn last_seal(&self) -> vaults::LastSeal {
@@ -245,6 +250,7 @@ pub struct TestView {
     vault_sources: Vec<faraday_kernel::FileId>,
     /// Where each open vault stands, in the order of `vault_names`; none read where empty.
     vault_standings: Vec<vaults::Standing>,
+    vault_shas: Vec<(faraday_kernel::FileId, [u8; 32])>,
     vault_last: vaults::LastSeal,
     /// The files chosen as a key file since power-on, by name.
     vault_key_files: Vec<faraday_port::Text>,
@@ -359,6 +365,7 @@ impl TestView {
             vault_names: Vec::new(),
             vault_sources: Vec::new(),
             vault_standings: Vec::new(),
+            vault_shas: Vec::new(),
             vault_last: vaults::LastSeal::NONE,
             vault_key_files: Vec::new(),
             vault_nonces: vaults::Nonces::default(),
@@ -597,6 +604,7 @@ impl TestView {
             last: self.vault_last,
             key_files: self.vault_key_files.clone(),
             nonces: self.vault_nonces.clone(),
+            shas: self.vault_shas.clone(),
         });
     }
 
@@ -663,6 +671,14 @@ impl TestView {
     #[must_use]
     pub fn with_vault_standings(mut self, standings: Vec<vaults::Standing>) -> Self {
         self.vault_standings = standings;
+        self.rebuild_vaults();
+        self
+    }
+
+    /// The SHA-256 taken of the vault file `file` of Files (`vaults::Read::file_sha`).
+    #[must_use]
+    pub fn with_vault_file_sha(mut self, file: faraday_kernel::FileId, sha: [u8; 32]) -> Self {
+        self.vault_shas.push((file, sha));
         self.rebuild_vaults();
         self
     }

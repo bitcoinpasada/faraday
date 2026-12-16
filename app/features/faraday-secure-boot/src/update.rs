@@ -104,6 +104,7 @@ impl Feature for SecureBoot {
                     vaults::Changed::Opened(_)
                     | vaults::Changed::Nonces
                     | vaults::Changed::Keys(_)
+                    | vaults::Changed::Loaded(_)
                     | vaults::Changed::WalletSaved(..),
                 )
                 | Changed::Session(

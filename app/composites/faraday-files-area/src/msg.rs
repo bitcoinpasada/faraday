@@ -152,6 +152,12 @@ impl Msg {
     pub fn camera(on: bool) -> Msg {
         Msg::StickVisit(faraday_stick_visit::Msg::Camera(on))
     }
+
+    /// Home's job "Import from {stick}": the boot import put off by Later comes up again.
+    #[must_use]
+    pub fn reopen_import() -> Msg {
+        Msg::BootImport(faraday_boot_import::Msg::Reopen)
+    }
 }
 
 impl From<Press> for Msg {
@@ -185,6 +191,16 @@ pub enum Out {
     LockFirst,
     /// What Home's Scan brought in is held now: the parent lands on Home with its row marked.
     Landed(faraday_kernel::shared::session::Landed),
+    /// The keys the person ticked on a wallet's confirmation sheet, for the wallet its hold added:
+    /// the wallets' key checks take them.
+    Ticked {
+        /// The wallet added.
+        wallet: faraday_kernel::WalletId,
+        /// The policy the sheet listed.
+        from: Box<faraday_bip::policy::WalletPolicy>,
+        /// One flag per key of `from`: whether the person ticked it.
+        ticks: Vec<bool>,
+    },
     /// The last stick went.
     Pulled,
     /// Files opens on the visit a page's button asked for: the parent goes back to that page,
@@ -299,6 +315,9 @@ pub enum FilesPress {
     WalletHold,
     /// The wallet confirmation sheet's Cancel (or its close): that wallet is not added.
     WalletCancel,
+    /// A key of the wallet confirmation sheet ticked or unticked, by its place: a key nobody else
+    /// vouches for, compared with its own device (F286).
+    WalletTick(u8),
     /// The account sheet's choice: that account of the Coldcard export it asks about is added.
     Account(faraday_present::account::Account),
     /// The account sheet's Cancel (or its close): neither account is added.

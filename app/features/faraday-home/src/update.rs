@@ -13,7 +13,7 @@ impl Feature for Home {
         (State::new(), Effects::none())
     }
 
-    fn update(state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    fn update(_state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             // The session answers a press on its pane's rows with nothing (04 §12.4).
             Msg::Press(Press::Session(_)) => Effects::none(),
@@ -29,14 +29,6 @@ impl Feature for Home {
             Msg::Press(Press::Lock) => Effects::none().out(Out::Lock),
             Msg::Press(Press::PowerOff) => Effects::none().out(Out::PowerOff),
             Msg::Press(Press::Scan) => Effects::none().out(Out::Scan),
-            Msg::FlowShown(going) => {
-                state.flow_shown(going, true);
-                Effects::none()
-            }
-            Msg::FlowHidden(going) => {
-                state.flow_shown(going, false);
-                Effects::none()
-            }
         }
     }
 

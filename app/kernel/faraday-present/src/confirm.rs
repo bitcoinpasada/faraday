@@ -416,6 +416,17 @@ impl WalletConfirm {
         self.rows.keys()
     }
 
+    /// A lookup. How many keys of the wallet nothing vouches for once the person has ticked the
+    /// ones in `ticks`: the count its "added" line says.
+    #[must_use]
+    pub fn unchecked(&self, ticks: &[bool]) -> usize {
+        self.keys()
+            .iter()
+            .enumerate()
+            .filter(|(i, k)| k.mark == KeyMark::Other && !ticks.get(*i).copied().unwrap_or(false))
+            .count()
+    }
+
     /// A lookup. Ticks or unticks the key at place `i` in `ticks`, one flag per key, where the key
     /// is the person's to tick: one nothing else vouches for (F286).
     pub fn tick(&self, ticks: &mut [bool], i: usize) {
@@ -424,6 +435,17 @@ impl WalletConfirm {
         {
             *t = !*t;
         }
+    }
+}
+
+/// What a wallet added through its confirmation sheet's hold is told as: "{name} added", and where
+/// keys of it nothing vouches for, how many (`main`'s `toast_added`). A lookup.
+#[must_use]
+pub fn added_words(s: &'static Strings, name: &str, unchecked: usize) -> Text {
+    match unchecked {
+        0 => Text::fill(s.wallet_confirm_added, &[name]),
+        1 => Text::fill(s.keycheck_added_one, &[name]),
+        n => Text::fill(s.keycheck_added_many, &[name, Text::num(n as u64).as_str()]),
     }
 }
 

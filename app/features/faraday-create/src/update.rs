@@ -976,7 +976,7 @@ impl MakeWallet {
             Own::VaultLoaded(ask, done) => self.vault_key_loaded(ask, done),
             Own::Held => FlowFx::<MakeWallet>::none(),
             Own::WalletAdded(done) => self.wallet_added(done, cx),
-            Own::Confirmed(done) => self.confirmed(done),
+            Own::Confirmed(done) => self.confirmed(done, cx),
             Own::Marked(done) => self.marked(done),
             Own::Removed(done) => self.removed(done),
             Own::Reveal(a) => self.revealed(a),

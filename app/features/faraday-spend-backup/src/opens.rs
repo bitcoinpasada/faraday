@@ -139,14 +139,21 @@ impl SpendBackup {
     }
 
     /// With no wallet open, the one description that came in opens by itself (`main`'s
-    /// `spend_backup_auto_wallet`): after a lock, whose new session holds no wallet. Split sheets
-    /// open theirs as the last of them is read (`sheet_read`). Nothing where one is on its way.
+    /// `spend_backup_auto_wallet`): after a lock, whose new session holds no wallet, and as the tab
+    /// is shown after its wallet left. With a vault's seeds in and no wallet in any open vault, the
+    /// one description of all Files does. Split sheets open theirs once read whole. Nothing where
+    /// one is on its way.
     pub(crate) fn opens_itself(&mut self, cx: &Ctx<'_>) -> Fx {
         if self.on_its_way() {
             return Fx::none();
         }
         let session = cx.view.session;
         let inbox = session.inbox();
+        let seeds = faraday_present::vault_keys::only_seeds(&cx.view);
+        let sheet_came = self.came().iter().any(|c| match c {
+            Came::File(id) => self.sheets.read.contains(id),
+            Came::Seed(_) => false,
+        });
         let files = session.found().wallets.iter().enumerate();
         let files = files
             .flat_map(|(same, w)| w.files.iter().map(move |id| (same, *id)))
@@ -158,11 +165,14 @@ impl SpendBackup {
                 Some(WalletFile { index, same, came })
             })
             .collect();
-        match auto_open(self.route(), !session.wallets().is_empty(), false, files) {
+        match auto_open(self.route(), !session.wallets().is_empty(), seeds, files) {
             AutoOpen::Use(at) => match inbox.get(at).map(|f| f.id) {
                 Some(file) => self.use_file(file, false, cx),
                 None => Fx::none(),
             },
+            AutoOpen::Rebuild if self.rebuilds() && (sheet_came || self.vault_lacks_wallet(cx)) => {
+                self.rebuild(cx)
+            }
             AutoOpen::Rebuild | AutoOpen::Nothing => Fx::none(),
         }
     }
@@ -269,7 +279,7 @@ impl SpendBackup {
         });
         self.sheets.mixed |= !added;
         let ready = Around::of(self, &cx.view).ready;
-        if self.came().contains(&Came::File(file))
+        if (self.came().contains(&Came::File(file)) || self.vault_lacks_wallet(cx))
             && may_rebuild(ready, self.sheets.whole().is_some())
             && !self.adding.live()
             && self.confirm.is_none()

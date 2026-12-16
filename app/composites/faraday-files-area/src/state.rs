@@ -183,6 +183,19 @@ impl State {
         self.boot_import.listing()
     }
 
+    /// The label of the stick the boot import waits on, put off or begun: Home's job "Import from
+    /// {stick}" (`main`'s `home_jobs`).
+    #[must_use]
+    pub fn import_label(&self) -> Option<&faraday_text::Text> {
+        self.boot_import.label()
+    }
+
+    /// The last write of this power-on, for Home's job "Written to {stick}".
+    #[must_use]
+    pub fn last_write(&self) -> Option<&faraday_stick_visit::Receipt> {
+        self.stick_visit.last_write()
+    }
+
     /// Whether the boot import's passphrase sheet is up: drawn over whatever page is shown, it
     /// takes the keys typed (`Msg::Key`) wherever the parent sends them.
     #[must_use]

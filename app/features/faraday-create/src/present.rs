@@ -92,6 +92,9 @@ impl Worded for Told {
             ),
             Told::InFiles(name) => Text::fill(s.scanned_is_in_files, &[name]),
             Told::NotFiled(why) => faraday_present::refused::refusal_words(s, why),
+            Told::Added(name, unchecked) => {
+                faraday_present::confirm::added_words(s, name.as_str(), *unchecked)
+            }
             Told::Waits(name, medium) => {
                 Text::fill(s.toast_out_waits, &[name, show.medium(*medium).for_the()])
             }

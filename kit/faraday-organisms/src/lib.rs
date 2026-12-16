@@ -31,8 +31,8 @@ pub mod word_sheet;
 pub mod worksheet;
 
 pub use faraday_atoms::{
-    Close, Drawn, Icon, Laid, Offered, PlainRef, Pressed, Shown, Style, Ui, btc, fp_text, grouped,
-    short, thousands,
+    Close, Drawn, Glyph, Icon, Laid, Offered, PlainRef, Pressed, Shown, Style, Ui, btc, fp_text,
+    grouped, short, thousands,
 };
 
 pub use crate::table::{TableColumn, TableModel, TableRow};

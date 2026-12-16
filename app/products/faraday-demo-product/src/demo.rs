@@ -561,6 +561,7 @@ impl Root for Demo {
                 show,
                 app.device().spend_under_way().as_ref(),
                 app.device().landed(),
+                &app.device().jobs(view),
             )
             .into_pane();
             screen.body.fill_session(pane);

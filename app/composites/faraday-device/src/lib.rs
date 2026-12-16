@@ -14,6 +14,7 @@ mod find;
 pub mod frame;
 mod gpg_ask;
 mod home_scan;
+mod jobs;
 mod landed;
 mod model;
 mod msg;

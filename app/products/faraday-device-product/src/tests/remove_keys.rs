@@ -44,6 +44,24 @@ impl Run {
     /// lets go.
     pub(super) fn hold(&mut self, press: &Press) {
         self.scroll_to(press);
+        // A sheet taller than a wide window scrolls inside, under the wheel turned over it.
+        for _ in 0..40 {
+            if self.runtime.hits().iter().any(|h| h.press == *press) {
+                break;
+            }
+            self.input(Input::Wheel {
+                at: faraday_port::values::Point {
+                    x: i32::from(self.size.0) / 2,
+                    y: i32::from(self.size.1) / 2,
+                },
+                dx: 0,
+                dy: 40,
+            });
+            for _ in 0..4 {
+                self.fixtures.advance(100);
+                self.settle();
+            }
+        }
         let top = self.runtime.hits().iter().map(|h| h.layer).max();
         let rect = self
             .runtime
