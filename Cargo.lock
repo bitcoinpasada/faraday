@@ -2134,11 +2134,8 @@ dependencies = [
  "faraday-crypto",
  "faraday-kernel",
  "faraday-keys",
- "faraday-organisms",
  "faraday-pgp",
  "faraday-port",
- "faraday-present",
- "faraday-strings",
  "faraday-text-field",
 ]
 
@@ -2237,7 +2234,9 @@ dependencies = [
  "faraday-organisms",
  "faraday-ots",
  "faraday-paper",
+ "faraday-paperkey",
  "faraday-pass-field",
+ "faraday-pgp",
  "faraday-port",
  "faraday-psbt",
  "faraday-strings",

@@ -1,4 +1,4 @@
-//! What a card of a restore shows, as blocks: the public key's facts and line 1 of its paperkey,
+//! What a card of a GPG key's restore from its paperkey shows, as blocks: the public key's facts and line 1 of its paperkey,
 //! the lines checked and the one being typed, and why one was not taken. The presses are the
 //! owner's.
 
@@ -7,13 +7,13 @@ use faraday_organisms::content::Block;
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, KeyFn, Offered, Shown, Style, Typing,
 };
+use faraday_paperkey::{Fault, Live, RestoreFrom, local_secs};
 use faraday_pgp::{fingerprint_text, utc_date};
 use faraday_port::Text;
 use faraday_port::event::Typed;
-use faraday_present::Pressed;
 use faraday_strings::Strings;
 
-use crate::{Fault, Live, RestoreFrom};
+use crate::Pressed;
 
 /// The owner's presses of the lines being typed, each as offered now.
 pub struct Presses<A> {
@@ -29,16 +29,6 @@ pub struct Presses<A> {
     pub again: Offered<A>,
     /// **Scan the paperkey**.
     pub scan: Offered<A>,
-}
-
-/// A Unix time as the person's zone reads it (`zone_min`: minutes east of UTC, none until one is
-/// chosen), for `utc_date` to print (`main`'s `local_secs`).
-#[must_use]
-pub fn local_secs(unix: u64, zone_min: Option<i16>) -> u64 {
-    let at = i64::try_from(unix)
-        .unwrap_or(i64::MAX)
-        .saturating_add(i64::from(zone_min.unwrap_or(0)) * 60);
-    u64::try_from(at).unwrap_or(0)
 }
 
 /// What a fault says (`docs/GPG-PAPERKEY.md` §4.4), the vault's name looked up in `names`.
@@ -78,7 +68,7 @@ pub fn fault_text(s: &Strings, f: &Fault, names: &[(VaultId, Text)]) -> Text {
         Fault::InVault(id) => Text::fill(s.vault_holds_key, &[name_of(id)]),
         Fault::NoVault => Text::of(s.secrets_no_vault_open),
         Fault::NotKept(why, id) => {
-            faraday_present::vault_put::put_words(s, *why, Some(&Text::of(name_of(id))))
+            crate::vault_put::put_words(s, *why, Some(&Text::of(name_of(id))))
         }
         Fault::NoName => Text::of(s.gpg_a_key_needs_a_name),
         Fault::NoRandomness => Text::of(s.no_randomness),
@@ -142,27 +132,20 @@ pub fn line_blocks<'s, A: Pressed>(
     focused: bool,
     s: &Strings,
 ) -> Vec<Block<'s, A>> {
-    let button = |label: Shown<'s>, style, offered| ButtonModel {
-        label,
-        style,
-        offered,
-        chosen: false,
-        icon: None,
-    };
     let mut blocks = Vec::new();
     let checked = live.checked();
     for k in 1..=checked {
         let line = Text::fill(s.gpg_restore_checked, &[&Text::num(k as u64)]);
         blocks.push(Block::Good(caution(line)));
         if k == 1
-            && let Some(fp) = &live.named
+            && let Some(fp) = live.named()
         {
             blocks.push(fact(s.vault_fingerprint, fp.duplicate(), true));
         }
     }
     if checked > 0 {
         let again = Text::fill(s.gpg_restore_again, &[&Text::num(checked as u64)]);
-        blocks.push(Block::Buttons(vec![button(
+        blocks.push(Block::Buttons(vec![ButtonModel::new(
             Shown::made(again),
             Style::Text,
             presses.again,
@@ -176,8 +159,8 @@ pub fn line_blocks<'s, A: Pressed>(
         Some(n) => Text::fill(s.gpg_restore_line_of, &[&next, &Text::num(n as u64)]),
         None => Text::fill(s.gpg_restore_line, &[&next]),
     };
-    let mut line = faraday_present::text_field_model(
-        &live.typed.read(0),
+    let mut line = crate::text_field_model(
+        &live.line(),
         Some(Shown::made(label)),
         focused,
         presses.line,
@@ -185,18 +168,17 @@ pub fn line_blocks<'s, A: Pressed>(
         KeyFn::new(Typing::Private, presses.key),
     );
     line.error = live
-        .error
-        .as_ref()
+        .error()
         .map(|f| Shown::made(fault_text(s, f, names)));
     blocks.push(Block::Field(line));
-    let mut buttons = vec![button(
+    let mut buttons = vec![ButtonModel::new(
         Shown::plain(s.gpg_restore_next),
         Style::Tonal,
         presses.next,
     )];
     // A paperkey's code fills every line, so it is offered while none is checked yet.
     if checked == 0 {
-        buttons.push(button(
+        buttons.push(ButtonModel::new(
             Shown::plain(s.gpg_restore_scan_paperkey),
             Style::Outlined,
             presses.scan,

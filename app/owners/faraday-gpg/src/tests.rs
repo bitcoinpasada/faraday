@@ -444,7 +444,7 @@ fn a_key_not_kept_keeps_its_lines() {
     ));
     assert!(state.is_restoring() && state.lines_checked() == checked);
     assert_eq!(
-        state.restore.as_ref().and_then(|l| l.refused.as_ref()),
+        state.restore.as_ref().and_then(|l| l.refused()),
         Some(&Fault::NotKept(vaults::PutRefusal::NoRoom, empty.id))
     );
     // Pressed again: asked again. Left before the answer: the answer is dropped, and the lines
@@ -549,7 +549,7 @@ fn a_key_an_open_vault_holds_is_not_restored_again() {
     type_lines(&mut state, &h, &text);
     let fx = seen(route::<Gpg>(&mut state, Press::Restore.into(), &cx));
     assert!(fx.outs.is_empty());
-    let refused = state.restore.as_ref().and_then(|l| l.refused.as_ref());
+    let refused = state.restore.as_ref().and_then(|l| l.refused());
     assert_eq!(refused, Some(&Fault::InVault(h.id)));
 }
 
@@ -574,8 +574,8 @@ fn a_line_that_does_not_check_is_never_taken() {
     }
     drop(route::<Gpg>(&mut state, Msg::Key(Key::Char('g')), &cx));
     let live = state.restore.as_ref().expect("restoring");
-    assert_eq!(live.error, Some(Fault::Chars));
-    assert_eq!(live.typed.secret().as_str(), "  1: 0", "the line is kept");
+    assert_eq!(live.error(), Some(&Fault::Chars));
+    assert_eq!(live.line().text(), "  1: 0", "the line is kept");
     // A line with a changed digit: ends by itself at its last digit, its CRC does not match, so
     // it runs on; Next line says why.
     let mut state = State::new();
@@ -590,7 +590,7 @@ fn a_line_that_does_not_check_is_never_taken() {
     }
     drop(route::<Gpg>(&mut state, Press::Next.into(), &cx));
     let live = state.restore.as_ref().expect("restoring");
-    assert_eq!(live.error, Some(Fault::Crc(1)));
+    assert_eq!(live.error(), Some(&Fault::Crc(1)));
     assert_eq!(live.checked(), 0);
 }
 

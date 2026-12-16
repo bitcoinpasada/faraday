@@ -26,6 +26,7 @@ pub mod making;
 pub mod nonce_card;
 pub mod ots_words;
 mod parts;
+pub mod paperkey;
 pub mod pick;
 pub mod psbt_words;
 pub mod randomness_row;

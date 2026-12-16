@@ -82,3 +82,13 @@ impl RestoreFrom {
         line
     }
 }
+
+/// A Unix time as the person's zone reads it (`zone_min`: minutes east of UTC, none until one is
+/// chosen), for `utc_date` to print (`main`'s `local_secs`).
+#[must_use]
+pub fn local_secs(unix: u64, zone_min: Option<i16>) -> u64 {
+    let at = i64::try_from(unix)
+        .unwrap_or(i64::MAX)
+        .saturating_add(i64::from(zone_min.unwrap_or(0)) * 60);
+    u64::try_from(at).unwrap_or(0)
+}

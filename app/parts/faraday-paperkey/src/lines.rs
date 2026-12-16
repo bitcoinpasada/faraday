@@ -31,32 +31,32 @@ fn digits(typed: &str) -> usize {
 pub struct Live {
     /// The key it restores.
     #[lock(public)]
-    pub fingerprint: [u8; 20],
+    fingerprint: [u8; 20],
     /// The key's first user ID.
     #[lock(public)]
-    pub user_id: Text,
+    user_id: Text,
     /// The lines checked: they stay as a stick arrives, where the line being typed goes.
     #[lock(kept)]
     set: Wiped<Restore>,
     /// The line being typed.
     #[lock(typed)]
-    pub typed: Field,
+    typed: Field,
     /// Why the line typed was not taken.
     #[lock(public)]
-    pub error: Option<Fault>,
+    error: Option<Fault>,
     /// Why the key was not restored.
     #[lock(public)]
-    pub refused: Option<Fault>,
+    refused: Option<Fault>,
     /// The fingerprint line 1 names, in groups of four, once it is checked: public.
     #[lock(public)]
-    pub named: Option<Text>,
+    named: Option<Text>,
     /// The camera was asked for this restore's paperkey code and has not answered. Part of the
     /// restore, so that it ends with it: Left, a new restore and a lock drop the ask.
     #[lock(public)]
-    pub scanning: bool,
+    scanning: bool,
     /// The signatures by other keys the key made set aside, said once it is kept.
     #[lock(public)]
-    pub set_aside: usize,
+    set_aside: usize,
 }
 
 impl Live {
@@ -82,6 +82,68 @@ impl Live {
             scanning: false,
             set_aside: 0,
         })
+    }
+
+    /// The key it restores.
+    #[must_use]
+    pub fn fingerprint(&self) -> &[u8; 20] {
+        &self.fingerprint
+    }
+
+    /// The key's first user ID.
+    #[must_use]
+    pub fn user_id(&self) -> &Text {
+        &self.user_id
+    }
+
+    /// The fingerprint line 1 names, in groups of four, once it is checked.
+    #[must_use]
+    pub fn named(&self) -> Option<&Text> {
+        self.named.as_ref()
+    }
+
+    /// The line being typed, as its field draws it.
+    #[must_use]
+    pub fn line(&self) -> faraday_text_field::Read<'_> {
+        self.typed.read(0)
+    }
+
+    /// Why the line typed was not taken.
+    #[must_use]
+    pub fn error(&self) -> Option<&Fault> {
+        self.error.as_ref()
+    }
+
+    /// Why the key was not restored.
+    #[must_use]
+    pub fn refused(&self) -> Option<&Fault> {
+        self.refused.as_ref()
+    }
+
+    /// The key was not restored, or not kept, and why.
+    pub fn refuse(&mut self, why: Fault) {
+        self.refused = Some(why);
+    }
+
+    /// The signatures by other keys the key made set aside.
+    #[must_use]
+    pub fn set_aside(&self) -> usize {
+        self.set_aside
+    }
+
+    /// The camera is asked for the paperkey's code.
+    pub fn ask_code(&mut self) {
+        self.scanning = true;
+    }
+
+    /// Whether the code that came was asked for here; it answers the ask.
+    pub fn code_asked(&mut self) -> bool {
+        core::mem::take(&mut self.scanning)
+    }
+
+    /// A press in the line: its caret goes where the press placed it.
+    pub fn place(&mut self, at: faraday_text_field::Press, cx: &Ctx<'_>) {
+        let _ = faraday_text_field::update(&mut self.typed, FieldMsg::Press(at), cx);
     }
 
     /// The number of the line being typed.
@@ -215,6 +277,7 @@ impl Live {
         match make(&self.set) {
             Ok(r) => {
                 self.refused = None;
+                self.set_aside = r.set_aside;
                 Some(r)
             }
             Err(e) => {

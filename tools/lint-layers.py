@@ -99,6 +99,8 @@ WORD_GRID_CRATE = "faraday-word-grid"
 KEY_MAKING_CRATE = "faraday-key-making"
 # 01 §1: and the nonce check part, for `nonce_card`, the one wording of a check, through `NonceCheck`'s public findings.
 NONCE_CHECK_CRATE = "faraday-nonce-check"
+# 01 §1: and the paperkey part, for `paperkey`, the one card of a restore's lines, through `Live`'s accessors.
+PAPERKEY_CRATE = "faraday-paperkey"
 TEXT_FIELD_CRATE = "faraday-text-field"
 PASS_FIELD_READ_VIEW = "Read"
 # S10: the device composite.
@@ -330,10 +332,11 @@ def _table(a, b, ka, kb, dev):
                 WORD_GRID_CRATE,
                 KEY_MAKING_CRATE,
                 NONCE_CHECK_CRATE,
+                PAPERKEY_CRATE,
                 TEXT_FIELD_CRATE,
             ):
                 return None
-            return ("§1", f"the presentation kernel depends on the kernel, the passphrase part, the ways-in part, the word grid part, the key-making part, the nonce check part and the text field part, not on a {kb} crate")
+            return ("§1", f"the presentation kernel depends on the kernel, the passphrase part, the ways-in part, the word grid part, the key-making part, the nonce check part, the paperkey part and the text field part, not on a {kb} crate")
         if ka == "part":
             return None if kb in ("kernel", "part") else ("A2", f"a part depends on the kernel and other parts, not on a {kb} crate")
         if ka == "feature":

@@ -6,10 +6,10 @@ use faraday_organisms::{
     ButtonModel, ButtonsModel, CautionModel, Close, FieldModel, HoldModel, HoldTone, Icon, KeyFn,
     Offered, PublicField, QrModel, RevealForm, RowModel, Shown, Style, Typing,
 };
-use faraday_paperkey::{Presses, fault_text};
 use faraday_pgp::{fingerprint_text, utc_date};
 use faraday_port::Text;
 use faraday_port::values::Anchor;
+use faraday_present::paperkey::{Presses, fault_text, line_blocks};
 use faraday_present::{Present, offer};
 use faraday_strings::Strings;
 
@@ -371,9 +371,9 @@ fn restore_blocks<'s>(
         return;
     };
     blocks.push(Block::Heading(Shown::plain(s.gpg_restore_title)));
-    blocks.push(Block::Heading(Shown::made(Text::of(live.user_id.as_str()))));
+    blocks.push(Block::Heading(Shown::made(Text::of(live.user_id().as_str()))));
     let press = |p: Press| offer::<Press, Gpg>(state, &Msg::Press(p.clone()), p, view);
-    blocks.extend(faraday_paperkey::line_blocks(
+    blocks.extend(line_blocks(
         live,
         Presses {
             line: press(Press::Line),
@@ -398,7 +398,7 @@ fn restore_blocks<'s>(
             Press::Restore,
         )]));
     }
-    if let Some(f) = &live.refused {
+    if let Some(f) = live.refused() {
         blocks.push(lost(fault_text(s, f, &state.names)));
     }
 }

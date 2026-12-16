@@ -83,7 +83,7 @@ impl Feature for Gpg {
             // Only the scan this feature asked for is answered; another, or a late one, is not.
             Msg::Code(text) => {
                 if let Some(live) = state.restore.as_mut()
-                    && std::mem::take(&mut live.scanning)
+                    && live.code_asked()
                 {
                     live.code(text.as_str().as_bytes());
                 }
@@ -482,7 +482,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::Restore => restore(state, cx),
         Press::Scan => {
             if let Some(live) = state.restore.as_mut() {
-                live.scanning = true;
+                live.ask_code();
             }
             Effects::none().out(Out::Scan(ScanFor::Paperkey))
         }
@@ -520,11 +520,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         }
         Press::LineAt(p) => {
             if let Some(live) = state.restore.as_mut() {
-                let _ = faraday_text_field::update(
-                    &mut live.typed,
-                    faraday_text_field::Msg::Press(p),
-                    cx,
-                );
+                live.place(p, cx);
             }
             Effects::none()
         }
@@ -1490,13 +1486,13 @@ fn kept(state: &mut State, ticket: Ticket, done: Result<(), PutRefusal>) -> Effe
     };
     match done {
         Ok(()) => {
-            let set_aside = state.restore.as_ref().map_or(0, |l| l.set_aside);
+            let set_aside = state.restore.as_ref().map_or(0, |l| l.set_aside());
             end_restore(state);
             state.kept = Some((vault, set_aside));
         }
         Err(why) => {
             if let Some(live) = state.restore.as_mut() {
-                live.refused = Some(Fault::NotKept(why, vault));
+                live.refuse(Fault::NotKept(why, vault));
             }
         }
     }
@@ -1630,10 +1626,10 @@ fn restore(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         store
             .records(*id)
             .of(kind::GPG)
-            .any(|(_, r)| gpg_facts(r).is_some_and(|f| f.fingerprint == live.fingerprint))
+            .any(|(_, r)| gpg_facts(r).is_some_and(|f| f.fingerprint == *live.fingerprint()))
     });
     if let Some(id) = held {
-        live.refused = Some(Fault::InVault(id));
+        live.refuse(Fault::InVault(id));
         return Effects::none();
     }
     // Kept in the vault shown, else the first open one; with none open nothing is made.
@@ -1644,13 +1640,12 @@ fn restore(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         .filter(|v| store.ids().any(|id| id == *v))
         .or_else(|| store.ids().next())
     else {
-        live.refused = Some(Fault::NoVault);
+        live.refuse(Fault::NoVault);
         return Effects::none();
     };
     match live.finish(|set| set.finish(cx.compute)) {
         // The key is made and asked to be kept; the lines stay until the vault owner answers.
         Some(restored) => {
-            live.set_aside = restored.set_aside;
             #[expect(
                 clippy::disallowed_methods,
                 reason = "the key restored leaves its guard here, once, for the vault owner's Put into the vault it is restored into: the copy each vault takes of a key made (docs/GPG-PAPERKEY.md §6)"
