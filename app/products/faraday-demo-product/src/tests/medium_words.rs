@@ -33,11 +33,13 @@ fn the_demos_files_say_stick_for_what_waits() {
     }
     let texts = faraday_app_test::ink_texts(run.runtime.seen().ink);
     assert!(
-        texts.iter().any(|t| t == EN.medium_for_the_stick),
+        texts.iter().any(|t| t.starts_with(EN.medium_for_the_stick)),
         "{texts:?}"
     );
     assert!(
-        !texts.iter().any(|t| t == EN.medium_for_the_card_or_stick),
+        !texts
+            .iter()
+            .any(|t| t.starts_with(EN.medium_for_the_card_or_stick)),
         "{texts:?}"
     );
 }

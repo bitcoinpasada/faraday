@@ -48,6 +48,15 @@ fn sign_row(p: &Press) -> bool {
     )
 }
 
+/// Home opened and its Sign touched, the lead's or the pane's row's: the way to sign a PSBT whose
+/// wallet is not loaded, which Files offers no Sign for.
+pub(super) fn sign_from_home(run: &mut Run) {
+    super::home(run);
+    run.rest();
+    run.touch_where(|p| sign_lead(p) || sign_row(p));
+    run.rest();
+}
+
 /// Invariant: A PSBT in the Inbox as base64 text, on one line or wrapped, gets Home's Sign as the binary PSBT does: the small panel's Sign lead and the wide session pane's Sign row are drawn, and a touch on either goes where it goes for the binary PSBT (the lead leaves Home).
 /// Regression: A base64 PSBT in the Inbox did not get Home's Sign lead while the binary PSBT did (owner, 2026-12-14).
 /// Owner: app

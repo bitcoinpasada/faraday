@@ -865,3 +865,58 @@ held = "gone: no state holds a flow's heading on next; the frame draws the headi
 [[fix]]
 commit = "6cc0ab0f2"
 held = "gone: the typed-back groups of a recovery key were removed with the BitLocker guard (F33) and F49 does not bring them back (docs/STARTER.md §6.3), so next has no such fields: the key is only printed on the sheet"
+
+# After the first secret in a fresh process opened the reminders sheet, it replaced the boot import's Import sheet.
+[[fix]]
+commit = "22e77b5c3"
+held = "gone: the Devices sheet is the frame's own layer (faraday-device frame.rs) and the import's passphrase is the Files area's sheet (faraday-files-area Over::Import), drawn from the import's own state; neither is a value of one open sheet, so one coming up takes nothing from the other"
+
+# The Import button's words changed while a ticked file was read.
+[[fix]]
+commit = "a7c9aed6c"
+held = "gone: the boot import draws Later and Import only until Import is pressed (faraday-boot-import present.rs, `if !import.asked`), so no words stand while a file is answered; before the press every file is as the listing gave it, a vault it found counting as none"
+
+# After a stick file's read answer was taken by another handler, the file stayed marked as being read.
+[[fix]]
+commit = "dad3b6c94"
+held = "gone: a read's answer goes to the feature that asked, by the reply the ask carries, so no other handler can take it; the stick visit ends the name's wait in the one place its answers come in (faraday-stick-visit copy.rs `asked`)"
+
+# An encrypted backup needing more Argon2 memory than free reached its passphrase prompt.
+[[fix]]
+commit = "f47648598"
+held = "gone: the sealed `.oskb` backup and its two prompts left main before the branch (no reader of it is in next); a vault's memory is checked before it is read or its passphrase tried, by the boot import and the vault unlock, each with its own test"
+
+# The line under the In Faraday list said "1 more" for a row not hidden.
+[[fix]]
+commit = "01d598097"
+held = "gone: Files draws no such line: In Faraday is content of the menu page template, which scrolls it whole with a scrollbar"
+
+# In a file's details a no-icon row moved into the padding where its label did not fit.
+[[fix]]
+commit = "4629df472"
+held = "gone: a file's menu lines and its Details are the kit's buttons and facts, none of which has an icon (faraday-files-area sheets.rs), so there is no icon column to move out of"
+
+# At 1024x600 the notice button and Scan button had no gap.
+[[fix]]
+commit = "5db482b7c"
+held = "gone: Files draws no Scan button (nothing in Files asks for a scan; the frame's Scan is in the navigation), so none stands beside the notice's"
+
+# Files' wallet rows and stick rows ran under the scrollbar and each other, below the touch floor.
+[[fix]]
+commit = "77f4fb6f0"
+held = "gone: the rows are the kit's list rows, each placed below the last by the height it drew, and faraday-atoms hits.rs grows every press target to the touch floor, sharing any overlap with the targets before it"
+
+# On the small panel a vault's header in Files ended in "..." rather than wrapping.
+[[fix]]
+commit = "dc2bc0513"
+held = "gone: an open vault in Files is a tile of the menu page template, whose name and line wrap and whose height grows with them (faraday-templates menu_page.rs), as are Home's tiles"
+
+# The Stick tab on the small panel did not scroll as one page.
+[[fix]]
+commit = "e05d3b4c9"
+held = "gone: each tab of Files on the small panel is the menu page template's one scrolled region, which holds the whole card, its buttons, the notice and the log"
+
+# Small panel: the In Faraday list redrew the whole frame each scroll step.
+[[fix]]
+commit = "f43883d71"
+held = "gone: the small panel's Files is the menu page template's one region, drawn as a moved frame (Region::moves) and with no card of its own whose corners a move would drag"

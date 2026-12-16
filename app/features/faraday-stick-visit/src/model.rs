@@ -1,5 +1,7 @@
 use core::marker::PhantomData;
 
+use faraday_kernel::FileId;
+use faraday_organisms::ButtonModel;
 use faraday_organisms::content::{Block, Content};
 
 use crate::Press;
@@ -34,6 +36,21 @@ impl Model<'_> {
                 }
             })
             .collect()
+    }
+
+    /// The page fills in the one button of each file In Faraday's card lists, which `of` gives by
+    /// the file: what it offers is the page's, as the file's menu is. `of` sends
+    /// [`Press::FileFirst`].
+    pub fn fill_buttons(&mut self, of: impl Fn(FileId) -> Option<ButtonModel<'static, Press>>) {
+        let rows = self.faraday.0.iter_mut().filter_map(|b| match b {
+            Block::MoreRows(rows) => Some(rows),
+            _ => None,
+        });
+        for row in rows.flatten() {
+            if let Some((Press::FileMenu(id), _)) = &row.more {
+                row.button = of(*id);
+            }
+        }
     }
 
     /// The two cards, In Faraday's and On the stick's, for the page that holds them.

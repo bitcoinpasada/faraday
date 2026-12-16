@@ -248,6 +248,8 @@ pub enum Out {
     DeleteFiles(StickId, Vec<Text>),
     /// The ⋮ of a file In Faraday: the parent opens that file's own menu.
     FileMenu(FileId),
+    /// The button of a file In Faraday: the parent does what the file's own menu offers first.
+    FileFirst(FileId),
 }
 
 /// What a press on this feature's page sends.
@@ -299,6 +301,8 @@ pub enum Press {
     DeleteFiles,
     /// The ⋮ of a file In Faraday (F54): that file's menu, which the parent holds.
     FileMenu(FileId),
+    /// The button of a file In Faraday, which the parent fills in ([`crate::Model::fill_buttons`]).
+    FileFirst(FileId),
     /// The ⋮ of the stick's file in this row, with the file's name (F54; F328 point 9: a ⋮ whose
     /// place the listing has since given another file opens nothing).
     Menu(u16, Text),

@@ -12,6 +12,7 @@ use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
     FileKind, FileView, Found, FoundSeed, FoundWallet, FoundXpub, WalletView,
 };
+use faraday_kernel::{FileId, WalletId};
 use faraday_keys::Keys;
 use faraday_keys::identity::Material;
 use faraday_psbt::verify::PsbtSeen;
@@ -208,6 +209,44 @@ fn read_xpub(text: &str) -> Option<GivenXpub> {
         path: shown,
         xpub: Text::of(&parsed.xpub().to_string()),
     })
+}
+
+/// Costs a script derivation for each place the first input states, for each PSBT and wallet not in
+/// `pays` yet. The PSBTs a key here is left to sign ([`Found::to_sign`]): the first input spends
+/// from a loaded wallet, and it is not one signed already that no key held is left to sign.
+pub(crate) fn to_sign(
+    c: &Compute,
+    files: &[(&FileView, &Gives)],
+    wallets: &[WalletView],
+    keys: &Keys,
+    pays: &mut Vec<(FileId, WalletId, bool)>,
+) -> Vec<FileId> {
+    pays.retain(|(file, wallet, _)| {
+        files.iter().any(|(view, _)| view.id == *file) && wallets.iter().any(|w| w.id == *wallet)
+    });
+    let mut pays_from = |file: FileId, seen: &PsbtSeen, wallet: &WalletView| {
+        if let Some((_, _, known)) = pays.iter().find(|(f, w, _)| (*f, *w) == (file, wallet.id)) {
+            return *known;
+        }
+        let spends = wallet.policy.silent().is_none()
+            && seen.first.as_ref().is_some_and(|(script, places)| {
+                places.iter().any(|(change, index)| {
+                    wallet
+                        .policy
+                        .script_at(c, *change, *index)
+                        .is_ok_and(|made| made == *script)
+                })
+            });
+        pays.push((file, wallet.id, spends));
+        spends
+    };
+    files
+        .iter()
+        .filter_map(|(view, gives)| gives.psbt().map(|seen| (view.id, seen)))
+        .filter(|(_, seen)| !seen.signed_elsewhere(|fp| keys.find(fp).is_some()))
+        .filter(|(id, seen)| wallets.iter().any(|w| pays_from(*id, seen, w)))
+        .map(|(id, _)| id)
+        .collect()
 }
 
 /// What the files, the session's wallets and its keys give together: wallets once each by
