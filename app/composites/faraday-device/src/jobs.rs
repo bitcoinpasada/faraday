@@ -2,8 +2,8 @@
 //! session pane's Waiting band (`docs/SESSION-PANE.md` §1, `main`'s `home_jobs`): the frame asks
 //! each owner for its fact and hands the whole to the pages that draw it.
 
-use faraday_kernel::session::{Jobs, Written};
 use faraday_kernel::View;
+use faraday_kernel::session::{Jobs, Written};
 use faraday_text::Text;
 
 use crate::State;
@@ -70,7 +70,10 @@ impl State {
 /// `vault_changed`, Home's lead rule 6): each vault file of Files by the one rule
 /// (`vaults::currency`), from the hashes taken when the files came in. The file's name is its
 /// open vault's, else the one the app remembers its vault by, else the file's.
-pub(crate) fn changed_vault(view: &View<'_>, receipt: Option<&faraday_stick_visit::Receipt>) -> Option<Text> {
+pub(crate) fn changed_vault(
+    view: &View<'_>,
+    receipt: Option<&faraday_stick_visit::Receipt>,
+) -> Option<Text> {
     use faraday_kernel::session::FileKind;
     use faraday_kernel::vaults::{Currency, Wrote, currency};
     let (session, vaults) = (view.session, view.vaults);

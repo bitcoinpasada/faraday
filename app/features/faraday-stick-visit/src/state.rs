@@ -111,6 +111,17 @@ pub enum Why {
     Other,
 }
 
+/// The stick a write is planned for, and whose write it is.
+#[derive(Public)]
+pub(crate) struct PlanTo {
+    /// The stick's identity (`stick_identity`).
+    pub(crate) stick: Text,
+    /// Its label, for the Write out sheet; none where it is not in.
+    pub(crate) label: Text,
+    /// Finish's Lock and write, which asks the lock once its write is kept.
+    pub(crate) spend: bool,
+}
+
 /// A picture's code waiting for Load or Leave: 16 or 32 bytes of text that also read as a
 /// CompactSeedQR (`main`'s `text_ask`).
 #[derive(AtLock)]
@@ -447,7 +458,7 @@ pub struct State {
     /// The one PSBT the last Import and sign copies, by its name on the stick: once the Inbox
     /// holds it, the parent opens its review (`Out::Sign`).
     #[lock(public)]
-    pub(crate) sign: Option<Text>,
+    pub(crate) sign: Option<(Text, Text)>,
     /// The settings file's row as the person set it, or none for its default: ticked on the boot
     /// stick, unticked on another (its row stands while a choice differs from the boot stick's
     /// file; `main`'s `visit_settings_on`).
@@ -513,6 +524,13 @@ pub struct State {
     /// The batch of hashes asked for a "Lock and write": an answer carrying another is dropped.
     #[lock(public)]
     pub(crate) plan_ticket: u32,
+    /// The stick a "Lock and write" is planned for.
+    #[lock(public)]
+    pub(crate) plan_to: Option<PlanTo>,
+    /// The write under way, or the last one, was a spend's own, kept through the lock: once it is
+    /// on the stick and checked, the page ends on the end card (`main`'s `signed_end`).
+    #[lock(public)]
+    pub(crate) signed_end: bool,
     /// The names a "Lock and write" asked hashes of, and the hashes that came, by name.
     #[lock(public)]
     pub(crate) plan_names: Vec<Text>,
@@ -641,6 +659,8 @@ impl State {
             scope: None,
             expect: Vec::new(),
             plan_ticket: 0,
+            plan_to: None,
+            signed_end: false,
             plan_names: Vec::new(),
             plan: Vec::new(),
             lock_to_write,

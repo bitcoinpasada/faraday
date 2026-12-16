@@ -172,7 +172,10 @@ fn tools_and_check_list_the_files_a_tool_takes_each_with_its_next_step() {
         let mut run = on_files_with(WIDE, "paid.tx", FINISHED);
         go_to(&mut run, page, place);
         run.rest();
-        assert!(run.draws_where(file_do), "the file's button on Tools and Check");
+        assert!(
+            run.draws_where(file_do),
+            "the file's button on Tools and Check"
+        );
         run.touch_where(file_do);
         run.rest();
         let decode = faraday_device::anchor(faraday_device::Page::Signing(

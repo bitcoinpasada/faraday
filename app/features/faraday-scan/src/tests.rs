@@ -736,6 +736,62 @@ fn a_cosigner_scan_hands_up_an_account_key_alone() {
     assert_eq!(read_text(&outs), Some(wallet.as_str()));
 }
 
+/// Invariant: A key slot's scan of Make a new wallet hands up a seed, a share of a key and a Krux code, each of which loads the slot's key, and names an extended private key with the camera still on; with a stick in it hands neither up and says the stick's line. Restore's key slot hands up no secret at all.
+/// Regression: A seed, a share or a Krux code on a new wallet's slot was shown on the read card with no way into the slot, or was loaded with a stick in; or a seed went up to Restore's slot, which checks a wallet's public keys.
+/// Owner: app
+#[test]
+fn a_new_wallets_slot_takes_a_seed_and_a_share_and_restores_takes_none() {
+    for text in [WORDS, CODEX32_SHARE] {
+        let (outs, card) = read_for(ScanFor::SlotKey(2), text);
+        assert_eq!(read_text(&outs), Some(text));
+        assert!(!card);
+        let (outs, _) = read_for(ScanFor::Xpub(2), text);
+        assert!(read_text(&outs).is_none(), "{text}");
+        let stuck = TestView::device()
+            .with_selftest_passed()
+            .with_stick_attached();
+        let mut s = started(&stuck);
+        let _ = send(&mut s, &stuck, Msg::Ask(ScanFor::SlotKey(2)));
+        let _ = send(&mut s, &stuck, Msg::Streaming(stream(1)));
+        let read = Msg::Code {
+            stream: stream(1),
+            code: code(text),
+        };
+        assert!(send(&mut s, &stuck, read).is_empty(), "{text}");
+        assert_eq!(
+            s.read().note(),
+            Some(&faraday_scan_part::Note::Refused(
+                faraday_scan_part::Why::StickIn
+            ))
+        );
+    }
+    let krux = faraday_testkit::krux_code(WORDS.as_bytes(), "krux test", b"paper").expect("sealed");
+    for (ask, goes) in [(ScanFor::SlotKey(2), true), (ScanFor::Xpub(2), false)] {
+        let view = TestView::device().with_selftest_passed();
+        let mut s = started(&view);
+        let _ = send(&mut s, &view, Msg::Ask(ask));
+        let _ = send(&mut s, &view, Msg::Streaming(stream(1)));
+        let read = Msg::Code {
+            stream: stream(1),
+            code: Bytes::new(krux.clone()),
+        };
+        let outs = send(&mut s, &view, read);
+        let up = |o: &Out| {
+            matches!(
+                o,
+                Out::Code(faraday_scan_part::Kind::Kef, _)
+                    | Out::Read(faraday_scan_part::Kind::Kef, _)
+            )
+        };
+        assert_eq!(outs.iter().any(up), goes, "{ask:?}");
+    }
+    let (outs, card) = read_for(
+        ScanFor::SlotKey(2),
+        "xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi",
+    );
+    assert!(outs.is_empty() && !card, "the camera stays on");
+}
+
 /// Invariant: Sign a message's scan names a codex32 string and takes no signed message; Sweep's scan names a codex32 string and a setup code; a 64-digit hex code on a PSBT scan is carded as text, not refused as a key.
 /// Regression: A hex code is refused as a private key on a PSBT scan, a codex32 string or setup code is carded on Sweep's or Sign a message's scan, or a signed message goes up as the message.
 /// Owner: app

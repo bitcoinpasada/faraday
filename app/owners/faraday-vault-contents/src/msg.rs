@@ -1,6 +1,6 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::Loaded;
-use faraday_kernel::{FileId, Gate, Message, WalletId};
+use faraday_kernel::{FileId, Gate, KeyId, Message, WalletId};
 use faraday_keys::Refusal;
 use faraday_keys::job::KeysLoaded;
 use faraday_keys::vault::VaultId;
@@ -10,6 +10,7 @@ use faraday_text::secret::SecretText;
 
 use crate::edit::{Done, Edit, Refused as EditRefused};
 use crate::key_file::{KeyApplied, KeyEdit, KeyRefused};
+use crate::saving::KeySave;
 
 /// The messages of the vault's contents.
 #[derive(Message)]
@@ -26,6 +27,10 @@ pub enum Msg {
     /// with the name it carries, and no page shown.
     #[withheld]
     OpenAside(VaultId, faraday_text::Text),
+    /// The vault just opened is a copy sealed this many times, where one sealed so many was open
+    /// since power-on (`docs/VAULT.md` §11): its head says so while it is open.
+    #[withheld]
+    Older(VaultId, u64, u64),
     /// A vault was closed (its slot is gone): its tab goes.
     #[withheld]
     Closed(VaultId),
@@ -53,6 +58,9 @@ pub enum Msg {
     /// A vault was kept: its Load sheet is offered when it holds something the session lacks.
     #[withheld]
     Offer(VaultId),
+    /// A page of another owner wants what this open vault holds: its Load sheet over that page.
+    #[withheld]
+    OfferHere(VaultId),
     /// A wallet is short of a key: the sheet of seeds kept with no passphrase is offered. Sent by
     /// the wallets area when it opens.
     #[withheld]
@@ -66,6 +74,10 @@ pub enum Msg {
     /// The session's answer to the wallet of this name in load `n`.
     #[withheld]
     Kept(u32, faraday_text::Text, Result<WalletId, Refusal>),
+    /// Save under a key's row of Vaults' pane, of a seed with a codex32 set or a BIP-85 origin: the
+    /// sheet that asks what its record keeps. Sent by the vault composite.
+    #[withheld]
+    Keep(Box<KeySave>),
     /// What came of the edit of this vault the page handed up (`Out::Edit`): sent by the vault
     /// composite, which made it.
     #[withheld]
@@ -142,6 +154,8 @@ pub enum Out {
     Convert(Fingerprint),
     /// "Open in Wallets": the wallet the record loaded, or already held.
     OpenWallet(WalletId),
+    /// The Load sheet's load from this vault is done and brought something: it is all in the session.
+    Loaded(VaultId),
     /// "Show as QR": the entry's TOTP secret as a code on the code sheet, marked Secret: the
     /// sheet's title and the text its one code holds. Sent once the device check cleared; the
     /// page keeps nothing of it. Withheld: the text is a secret.
@@ -164,6 +178,12 @@ pub enum Out {
     /// secrets, so it is withheld.
     #[withheld]
     Edit(VaultId, Box<Edit>),
+    /// Save this session key into an open vault, for the vault composite to put.
+    #[withheld]
+    SaveKey(Box<KeySave>),
+    /// Save this session wallet into this open vault, for the vault composite to put.
+    #[withheld]
+    SaveWallet(VaultId, WalletId),
     /// Unlock the vault of this file: an item waits for it to be copied or moved into it.
     Unlock(FileId, faraday_text::Text),
     /// A file of Files was chosen as this vault's key file: its name, for the vaults' list of key
@@ -219,6 +239,9 @@ pub enum Press {
     ItemBack,
     /// The eye of one secret of the selected record.
     Eye(Secret),
+    /// The head's Lock: the app's Lock, which the product's root answers (it asks first on its Lock
+    /// sheet and seals every open vault), so the page does nothing of its own with it.
+    Lock,
     /// Show SeedQR on a key record's page, or Hide SeedQR while it is on show.
     SeedQr,
     /// The search box, to type in it.
@@ -273,6 +296,17 @@ pub enum Press {
     AddKind(usize),
     /// **Restore from a paperkey**, under the GPG keys: the sheet of Files' public keys.
     RestoreGpg,
+    /// Save the session key, by its handle and the fingerprint it was offered with, into the vault
+    /// shown; with its BIP-39 passphrase where the last says so.
+    SaveKey(KeyId, Fingerprint, bool),
+    /// Save the session wallet into the vault shown.
+    SaveWallet(WalletId),
+    /// The `k`th field of the seed about to be saved, kept or left out.
+    KeepTick(usize),
+    /// Save the seed as ticked.
+    KeepSave,
+    /// The sheet's Cancel: saves nothing.
+    KeepCancel,
     /// Edit the entry or note shown.
     Edit,
     /// Rename the vault.
@@ -356,6 +390,9 @@ pub enum Press {
     ChangePassphrase,
     /// **Memory**: its dialog.
     MemoryAsk,
+    /// A key typed in the box of the passphrase a prompt asks (a load's, the export's, its
+    /// check's), by the field's own route.
+    PassKey(faraday_port::event::Typed),
     /// Change passphrase's own boxes and eye.
     RekeyPass(faraday_pass_field::Press),
     /// A key typed in Change passphrase's boxes, by the field's own route.

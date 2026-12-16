@@ -1,7 +1,7 @@
 # The backup flow
 
 **Kind:** Spec
-**Open:** Make a new wallet and Restore ask the vault question first, always, with the warning (Restore also when begun from a description), but opening a vault on a stick from it, Lock and start again and the resume after a lock are not built (§10.2, §11, F351); the backup flow's cards each ask one thing already; the loaded wallets and sticks a card lists stand inside Your choices under the choices made once F351 is built (`docs/FLOW-CONTAINER.md` §8.1); §18.4's sheets and small-panel page (its Open line); main's text, not yet checked against next's features except §15.8, §18.4, §18.5, §4.4 and §8 for Secure Boot keys, and §9's rows 4 and 5: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** Make a new wallet and Restore ask the vault question first, always, with the warning (Restore also when begun from a description), but Lock and start again and the resume after a lock are not built (§10.2, §11, F351); the backup flow's cards each ask one thing already; the loaded wallets and sticks a card lists stand inside Your choices under the choices made once F351 is built (`docs/FLOW-CONTAINER.md` §8.1); §18.4's sheets and small-panel page (its Open line); main's text, not yet checked against next's features except §10.2 (the plan, the checklist, the sticks and the public files), §15.8, §18.4, §18.5, §4.4 and §8 for Secure Boot keys, and §9's rows 4 and 5: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Decided by the owner (`docs/DECISIONS.md` F31; the plan by place F35,
 the backup board F37).
@@ -655,8 +655,7 @@ and matched. A write made on the stick visit page does not count
   description where the plan puts it, and a copy of the plan, in one
   press (the vault owner's `BackupSave`); a refusal names the vault.
   The vault saved into is the current open vault: no plan vault is set
-  up outside a wallet's flow, so none is chosen per item. `BNewVault`
-  stays for a plan changed part way. A seed to be saved that has a codex32 set or a BIP-85
+  up outside a wallet's flow, so none is chosen per item. A seed to be saved that has a codex32 set or a BIP-85
   origin first opens the Keep sheet (`docs/VAULT.md` §7), no step of its
   own: Save carries on with the press, Cancel saves nothing.
 - **The sticks** of the plan, from its map, one per spot that is a
@@ -676,14 +675,14 @@ and matched. A write made on the stick visit page does not count
     the plan's `At::Files` spot holds the wallet and no seed's file,
     that spot's stick; otherwise a stick of its own.
   The last two are named after step 2 and checked at step 6.
-- **The public files** are those of `backup_public_names_for`, with the
+- **The public files** are those of faraday-public-files' `names`, with the
   account keys added (owner, 2026-10-14; FLOWS decision 6 lists them):
   the descriptor, the multisig config, Sparrow's wallet file, the BSMS
   record, Bitcoin Core's import, as the software and form chosen make
   them, their pictures where the form is QR, and for each key loaded
   here its account key, `xpub-{fp}.txt`, and on a `wsh` or `sh(wsh)`
   multisig at Create's own account its BIP 129 key record,
-  `xpub-{fp}-bsms.txt` (as `wallet_key_out` and `wallet_key_bsms` make
+  `xpub-{fp}-bsms.txt` (as faraday-public-files' `key_file` and `record_file` make
   them; the record is signed by the key, so it is made before the
   lock). A cosigner's key not loaded here has neither; its account key
   is in the descriptor.

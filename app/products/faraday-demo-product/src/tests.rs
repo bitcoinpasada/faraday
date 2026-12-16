@@ -74,6 +74,7 @@ mod spend_keys;
 mod stick_secrets;
 #[cfg(test)]
 mod vault_aids;
+mod vault_alone;
 mod vault_dice;
 mod viewfinder;
 mod wallet_card;

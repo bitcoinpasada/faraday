@@ -15,6 +15,7 @@ use crate::msg::{Out, Own, Press};
 use crate::refusal::Refusal;
 use crate::state::{MakeWallet, OnCard};
 use crate::steps::{Answer, Step};
+use crate::vault_keys::locked_vault;
 
 /// The Lock sheet's line for a key made here and not yet kept, and Cancel's question.
 const ENTRIES: Loss = Loss::new("create.entries", |s| s.flow_loss_create_entries);
@@ -137,6 +138,10 @@ impl MakeWallet {
                         })
                 }
             }),
+            Press::UnlockVault(file) => self.on(Step::Keys).or_else(|| {
+                (locked_vault(view, *file).is_none() || self.pick_slot().is_none())
+                    .then_some(Refusal::NotOffered)
+            }),
             Press::SlotVault(k, fp) => self
                 .on(Step::Keys)
                 .or_else(|| self.vault_key_refusal(*k, *fp, view)),
@@ -257,7 +262,7 @@ impl MakeWallet {
                     .as_ref()
                     .is_some_and(|m| usize::from(*n) < m.addresses.len()))
             .then_some(Refusal::NotOffered),
-            Press::Confirm | Press::Decline => {
+            Press::Confirm | Press::Decline | Press::Tick(_) => {
                 self.confirm.is_none().then_some(Refusal::NotOffered)
             }
             Press::NoticeOk => {
@@ -359,6 +364,12 @@ impl MakeWallet {
             Press::SlotHere(k, fp) => {
                 self.draft.set_slot(k, Source::Here(fp));
                 self.close_card_of(k);
+            }
+            Press::UnlockVault(file) => {
+                if let Some(vault) = locked_vault(&cx.view, file) {
+                    let name = vault.name.clone();
+                    return FlowFx::<MakeWallet>::none().out(Out::Unlock(file, name));
+                }
             }
             Press::SlotVault(k, fp) => return self.load_vault_key(k, fp, &cx.view),
             Press::SlotPick(k) if self.asks_over_making(Opening::Pick(k)) => {}
@@ -484,6 +495,11 @@ impl MakeWallet {
             }
             Press::Confirm => return self.confirm_sheet(),
             Press::Decline => self.confirm = None,
+            Press::Tick(n) => {
+                if let Some(standing) = self.confirm.as_mut() {
+                    standing.sheet.tick(&mut standing.ticks, usize::from(n));
+                }
+            }
             Press::NoticeOk => {
                 if let Some(made) = self.draft.made.as_mut() {
                     made.notice = false;
@@ -815,10 +831,10 @@ impl StepFlow for MakeWallet {
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
-        // The wallet confirmation sheet is modal: while it stands only its hold and its Cancel
-        // are live, so nothing under it changes the wallet it shows (F254).
+        // The wallet confirmation sheet is modal: while it stands only its hold, its Cancel and the
+        // ticks of its keys are live, so nothing under it changes the wallet it shows (F254).
         let under_sheet = match m {
-            Own::Press(Press::Confirm | Press::Decline) => false,
+            Own::Press(Press::Confirm | Press::Decline | Press::Tick(_)) => false,
             Own::Press(_)
             | Own::Making(_)
             | Own::Xpub(_)
@@ -871,6 +887,7 @@ impl StepFlow for MakeWallet {
             | Own::MoveFrom(_)
             | Own::Filed(_)
             | Own::FiledRead(..)
+            | Own::SlotKey(..)
             | Own::KeyPlaced(_)
             | Own::Codex32Made(_)
             | Own::Codex32Typed(_)
@@ -883,6 +900,7 @@ impl StepFlow for MakeWallet {
             | Own::Confirmed(_)
             | Own::Marked(_)
             | Own::Removed(_)
+            | Own::BackUpBegun(_)
             | Own::BackedUp
             | Own::Reveal(_)
             | Own::Key(_) => None,
@@ -911,6 +929,10 @@ impl MakeWallet {
             Own::ScannedElsewhere(bytes) => MakeWallet::scanned_elsewhere(bytes),
             Own::Filed(done) => self.filed(done),
             Own::FiledRead(slot, name, read) => self.filed_read(slot, name, read, cx),
+            Own::SlotKey(slot, fp) => {
+                self.slot_key(slot, fp, &cx.view);
+                FlowFx::<MakeWallet>::none()
+            }
             Own::KeyPlaced(done) => self.key_placed(done, cx),
             Own::From(id) => {
                 self.begin_from(id, cx);
@@ -945,11 +967,17 @@ impl MakeWallet {
             Own::VaultLoaded(ask, done) => self.vault_key_loaded(ask, done),
             Own::Held => FlowFx::<MakeWallet>::none(),
             Own::WalletAdded(done) => self.wallet_added(done, cx),
-            Own::Confirmed(done) => self.confirmed(done),
+            Own::Confirmed(done) => self.confirmed(done, cx),
             Own::Marked(done) => self.marked(done),
             Own::Removed(done) => self.removed(done),
             Own::Reveal(a) => self.revealed(a),
             Own::Key(key) => self.typed(key, cx),
+            Own::BackUpBegun(wallet) => {
+                if let Some(made) = self.draft.made.as_mut().filter(|m| m.wallet == wallet) {
+                    made.handed = true;
+                }
+                FlowFx::<MakeWallet>::none()
+            }
             Own::BackedUp => {
                 // The creation ends with the checklist it handed the wallet to (`main`'s
                 // `flow_finished_on`); the composite sends this only for the Back up begun from Create.

@@ -121,9 +121,10 @@ impl Feature for BootImport {
             // The list stands again while the stick is in; with it out the list comes back with
             // the stick (`update` of the sticks).
             Msg::Reopen => {
-                let here = state.import.as_ref().is_some_and(|i| {
-                    cx.view.facts.sticks.listed.iter().any(|s| s.id == i.stick)
-                });
+                let here = state
+                    .import
+                    .as_ref()
+                    .is_some_and(|i| cx.view.facts.sticks.listed.iter().any(|s| s.id == i.stick));
                 if here {
                     state.tile = true;
                     Effects::none().out(Out::Listed)

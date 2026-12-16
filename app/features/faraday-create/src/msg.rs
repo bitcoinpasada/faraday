@@ -1,4 +1,5 @@
 use faraday_bip::keys::Fingerprint;
+use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{AddRefusal, Followed, VaultKeyRefusal};
 use faraday_kernel::{Ending, FileId, FlowMsg, Gate, KeyId, Message, ScanFor, WalletId};
 use faraday_port::bytes::Bytes;
@@ -55,6 +56,9 @@ pub enum Own {
     /// [`Own::FileRead`].
     #[withheld]
     FiledRead(u8, Text, Result<Bytes, faraday_keys::Refusal>),
+    /// A seed or a share scanned on a slot's Scan loaded this key, for the slot (from 0) it was
+    /// pressed on.
+    SlotKey(u8, Fingerprint),
     /// The session's answer to a held key's file put in the Outbox: the name it has there.
     KeyPlaced(Result<Text, faraday_keys::Refusal>),
     /// New wallet from this one: the wallet's kind, quorum and keys, at the next free account.
@@ -102,6 +106,9 @@ pub enum Own {
     Marked(Result<(), faraday_keys::Refusal>),
     /// The session's answer to the wallet taken back.
     Removed(Result<(), faraday_keys::Refusal>),
+    /// Back up was begun on this wallet, from its page, Restore's end card or Check: the wallet
+    /// made, if it is that one, can no longer be taken back.
+    BackUpBegun(WalletId),
     /// Back up finished: the creation it was handed is over and its keys are kept. The wallets
     /// area sends it when a backup flow ends finished; Create forwards the end up.
     BackedUp,
@@ -123,6 +130,19 @@ pub enum Out {
     /// Open a vault on a stick, from the Vault question with nothing loaded: the parent shows
     /// Vaults, and Back there comes back to the question.
     Vaults,
+    /// Unlock a locked vault from the Keys card: the file, and the name it goes by. The parent
+    /// shows Unlock on it, and the card comes back once the vault is open or Unlock is left.
+    Unlock(FileId, Text),
+    /// The wallet the confirm sheet's hold added, with the keys the person ticked there: its key
+    /// checks keep them.
+    Ticked {
+        /// The wallet added.
+        wallet: WalletId,
+        /// The wallet the sheet listed.
+        from: Box<WalletPolicy>,
+        /// One flag per key of `from`.
+        ticks: Vec<bool>,
+    },
     /// Ask for a scan.
     Scan(ScanFor),
     /// A press that would show a secret.
@@ -193,6 +213,9 @@ pub enum Press {
     SlotHere(u8, Fingerprint),
     /// An open vault's key, by fingerprint, loaded from its record into slot `n`.
     SlotVault(u8, Fingerprint),
+    /// **Unlock {vault}**: the locked vault of this file of Files is unlocked on the vaults' page,
+    /// and its keys then stand under the slot.
+    UnlockVault(FileId),
     /// A filled slot opened again to pick its key anew.
     SlotPick(u8),
     /// Slot `n` left for a cosigner.
@@ -260,6 +283,9 @@ pub enum Press {
     Confirm,
     /// The confirm sheet's Cancel.
     Decline,
+    /// A press on key `n` (from 0) of the confirm sheet: the person compared it with its own
+    /// device, or takes that back (F286).
+    Tick(u8),
     /// The BIP-85 child seed notice's OK (F166).
     NoticeOk,
 }

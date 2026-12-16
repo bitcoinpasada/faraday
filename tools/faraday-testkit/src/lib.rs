@@ -379,6 +379,12 @@ pub fn key_vault(words: &str) -> Result<Vec<u8>, KitError> {
     Ok(vault::key_vault(words)?)
 }
 
+/// A vault labelled "Wallet vault" under the test vault's passphrase holding the key of `words` and
+/// the wallet of `descriptor`.
+pub fn wallet_vault(words: &str, descriptor: &str) -> Result<Vec<u8>, KitError> {
+    Ok(vault::wallet_vault(words, descriptor)?)
+}
+
 /// A vault under the test vault's passphrase holding test key 1, the Savings wallet and a backup
 /// plan record kept for it, which holds no notes yet.
 pub fn savings_vault() -> Result<Vec<u8>, KitError> {
@@ -428,6 +434,12 @@ pub fn inheritance_vault() -> Result<Vec<u8>, KitError> {
 /// read only.
 pub fn newer_format_vault(passphrase: &str) -> Result<Vec<u8>, KitError> {
     Ok(vault::newer_format_vault(passphrase)?)
+}
+
+/// A vault file under `passphrase` holding one wallet, titled `title`, whose policy is the text
+/// given: one Faraday refuses is an item the vault does not read.
+pub fn wallet_text_vault(passphrase: &str, title: &str, policy: &str) -> Result<Vec<u8>, KitError> {
+    Ok(vault::wallet_text_vault(passphrase, title, policy)?)
 }
 
 /// A vault labelled "Shares vault" under the test vault's passphrase holding one codex32 share

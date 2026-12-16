@@ -354,7 +354,7 @@ fn raise(
 }
 
 /// Invariant: a label count raised reaches every open vault's record of that wallet, is never lowered, leaves another wallet's record alone, and is refused where no open vault holds the wallet.
-/// Regression: the count lived only in the session, so a restart handed out a label a second time, and a lower count written later took labels back.
+/// Regression: the count lived only in the session, so a restart handed out a label a second time, and a lower count written later took labels back (main 9be40529a).
 /// Owner: app
 #[test]
 fn a_label_count_is_raised_never_lowered_and_only_for_its_own_wallet() {

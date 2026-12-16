@@ -1,6 +1,7 @@
 //! The key block (DESIGN §4, "Key block"; F286; 04 §12.6, K22): the keys of a wallet of more than
-//! one key, one entry each: "Key 2 · fingerprint · path" with its state under it, the extended
-//! public key whole beneath, and under them all how many are not checked. A flow declares each
+//! one key, one entry each: "Key 2 · fingerprint · path", the path whole (wrapped, never cut)
+//! with its state under it, the extended public key whole beneath, and under them all how many
+//! are not checked. A flow declares each
 //! key's facts and the press that ticks it; this draws the entries, so no screen words a key's
 //! state or places its extended key on its own.
 
@@ -17,12 +18,24 @@ pub enum KeyState {
     Yours,
     /// The same, at a single-key account's path (BIP 44, 49, 84, 86): "· your single-key account".
     YoursSingle,
+    /// A key loaded here, at its path, whose backup is not done: it signs once it is.
+    YoursWaiting,
+    /// The same, at a single-key account's path.
+    YoursSingleWaiting,
     /// The person ticked it as compared with its own device.
     Checked,
     /// Nothing vouches for it.
     Unchecked,
     /// The fingerprint is a loaded key's; the key at the path is not.
     Wrong,
+}
+
+impl KeyState {
+    /// Whether a key loaded here or the person vouches for the key.
+    #[must_use]
+    pub fn vouched(self) -> bool {
+        !matches!(self, KeyState::Unchecked | KeyState::Wrong)
+    }
 }
 
 /// One key of the wallet as the block lists it. Nothing here is a secret.
@@ -67,13 +80,15 @@ pub fn entries_marked<'s, A: Clone>(
             head.push_str(" · ");
             head.push_str(faraday_organisms::fp_text(fp.0).as_str());
         }
-        if let Some(path) = k.path.as_ref() {
+        if let Some(path) = k.path.as_ref().filter(|p| !p.as_str().is_empty()) {
             head.push_str(" · ");
             head.push_str(path.as_str());
         }
         let state = match k.state {
             KeyState::Yours => Text::of(s.mscheck_yours),
             KeyState::YoursSingle => Text::of(s.mscheck_yours_single),
+            KeyState::YoursWaiting => Text::of(s.mscheck_yours_waiting),
+            KeyState::YoursSingleWaiting => Text::of(s.mscheck_yours_waiting_single),
             KeyState::Checked => Text::of(s.keycheck_checked),
             KeyState::Unchecked => Text::of(s.keycheck_unchecked),
             KeyState::Wrong => Text::fill(
@@ -93,16 +108,15 @@ pub fn entries_marked<'s, A: Clone>(
         } else {
             Offered::No
         };
+        // The path stands in the head, in the mono face and never cut: a person compares it with
+        // the key's own device, and a path of sixteen steps wraps to as many lines as it needs.
         blocks.push(Block::Rows(vec![RowModel {
             headline: Shown::made(head),
             supporting: Shown::made(state),
             trailing: None,
             offered: tick.clone(),
-            chosen: matches!(
-                k.state,
-                KeyState::Checked | KeyState::Yours | KeyState::YoursSingle
-            ),
-            whole: false,
+            chosen: k.state.vouched(),
+            whole: true,
             chevron: false,
         }]));
         blocks.push(Block::Address(
@@ -138,12 +152,7 @@ pub fn block<'s, A: Clone>(s: &'static Strings, keys: Vec<KeyEntry<A>>) -> Vec<B
     if keys.len() < 2 {
         return Vec::new();
     }
-    if keys.iter().all(|k| {
-        matches!(
-            k.state,
-            KeyState::Yours | KeyState::YoursSingle | KeyState::Checked
-        )
-    }) {
+    if keys.iter().all(|k| k.state.vouched()) {
         return vec![Block::Good(CautionModel {
             text: Shown::plain(s.keycheck_line_all),
             size: CautionSize::Body,

@@ -188,6 +188,10 @@ pub enum Own {
     Rebuild,
     /// Sign the PSBT in this file of Files.
     UsePsbt(FileId),
+    /// Unlock the vault of this file of Files, and come back here.
+    Unlock(FileId),
+    /// Load from the open vault of this file of Files.
+    LoadFrom(FileId),
     /// Copy files in from a stick.
     Stick,
     /// Lock, before a stick goes in.
@@ -248,6 +252,9 @@ pub enum Out {
     Ask(Ask),
     /// Sign the PSBT in this file of Files.
     UsePsbt(FileId),
+    /// The vault of this file of Files, by its name: its Unlock, coming back here, or the Load
+    /// sheet of it open, over this page.
+    Vault(FileId, Text, faraday_kernel::feature::VaultAsk),
     /// Show the wallet as a QR code.
     ShowWallet(WalletId),
     /// The spend open on Spend's page is given up.
@@ -325,6 +332,10 @@ pub enum Press {
     Rebuild,
     /// Sign the PSBT in this file of Files.
     UsePsbt(FileId),
+    /// Unlock the vault of this file of Files, and come back here.
+    Unlock(FileId),
+    /// Load from the open vault of this file of Files.
+    LoadFrom(FileId),
     /// Ask for the stick.
     Stick,
     /// Ask for a lock.
@@ -375,6 +386,8 @@ impl core::convert::From<Press> for Own {
             Press::UseFile(file) => Own::UseFile(file),
             Press::Rebuild => Own::Rebuild,
             Press::UsePsbt(file) => Own::UsePsbt(file),
+            Press::Unlock(file) => Own::Unlock(file),
+            Press::LoadFrom(file) => Own::LoadFrom(file),
             Press::Stick => Own::Stick,
             Press::Lock => Own::Lock,
             Press::ShowWallet => Own::ShowWallet,

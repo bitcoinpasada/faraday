@@ -22,6 +22,9 @@ use faraday_pass_field::State as PassField;
 pub struct Place {
     /// The vaults open, in the order they opened, with the name each shows.
     pub(crate) each: Vec<(VaultId, Text)>,
+    /// The open vaults whose copy is not the newest seen since power-on, opened at **Open this
+    /// copy?**: the copy's seal count and the highest seen.
+    pub(crate) older: Vec<(VaultId, u64, u64)>,
     /// The vault shown: an index of `each`.
     pub(crate) at: usize,
     /// The page is up.
@@ -48,6 +51,7 @@ impl Default for Place {
     fn default() -> Place {
         Place {
             each: Vec::new(),
+            older: Vec::new(),
             at: 0,
             up: false,
             category: 0,
@@ -85,6 +89,8 @@ pub(crate) struct Found {
     pub(crate) with_wallet: Vec<usize>,
     /// The key records whose words make a SeedQR: 12 or 24 words of the English list.
     pub(crate) seedqr: Vec<usize>,
+    /// When each GPG key ends, Unix seconds; none for one that does not expire.
+    pub(crate) gpg: Vec<(usize, Option<u64>)>,
 }
 
 impl Found {
@@ -286,6 +292,8 @@ pub(crate) struct Prompt {
 #[derive(Default)]
 pub(crate) struct Loads {
     pub(crate) sheet: Option<Load>,
+    /// The Load sheet was asked for by a page of another owner, and is drawn over that page.
+    pub(crate) here: bool,
     pub(crate) pass_seeds: Option<PassSeeds>,
     pub(crate) prompt: Option<Prompt>,
     pub(crate) run: Option<Run>,
@@ -413,6 +421,10 @@ pub struct State {
     /// wipes.
     #[lock(kept)]
     pub(crate) rekey: crate::rekey::Rekeys,
+    /// Save a key and Save a wallet: what the vault shown lacks of the session, and the sheet that
+    /// asks what a seed's record keeps. Handles only, no secret.
+    #[lock(kept)]
+    pub(crate) saving: crate::saving::Saving,
 }
 
 impl State {
@@ -428,6 +440,7 @@ impl State {
             key: KeyFiles::default(),
             export: Exports::default(),
             rekey: crate::rekey::Rekeys::default(),
+            saving: crate::saving::Saving::default(),
         }
     }
 
@@ -501,10 +514,11 @@ impl State {
         self.forms.form.is_some()
     }
 
-    /// Whether the sheet of seeds kept with no passphrase is up: a wallet short of a key asked for
-    /// it, from a page of any owner, and it is drawn over that page and takes its keys.
+    /// Whether a sheet a page of any owner asked for is up, drawn over that page and taking its
+    /// keys: the sheet of seeds kept with no passphrase, for a wallet short of a key, or the Load
+    /// sheet, for a page that wants what an open vault holds.
     pub fn seeds_asked(&self) -> bool {
-        self.loads.pass_seeds.is_some()
+        self.loads.pass_seeds.is_some() || (self.loads.here && self.loads.sheet.is_some())
     }
 
     /// Whether the Load sheet, or the sheet of seeds kept with no passphrase, is up.
@@ -521,6 +535,7 @@ impl State {
             || self.copy.hold.is_some()
             || self.stick.save.is_some()
             || self.key.more.is_some()
+            || self.saving.ask.is_some()
     }
 
     /// A form, a saving panel or signing is up over the item: the page shows no secret. The one

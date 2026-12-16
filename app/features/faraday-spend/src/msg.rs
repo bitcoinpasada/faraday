@@ -19,6 +19,9 @@ pub enum Own {
     Press(Press),
     /// A held file is asked for to open as a spend: its bytes come back as `Taken`.
     File(FileId),
+    /// As `File`, for a PSBT Import and sign brought in from the stick of this identity: with no
+    /// stick in, Lock and write writes to that one (`main`'s `sign_from`).
+    FileFrom(FileId, Text),
     /// The held file's bytes (or why there are none).
     #[withheld]
     Taken(FileId, Result<Bytes, KeyRefusal>),
@@ -140,6 +143,9 @@ pub enum Out {
     Files,
     /// Lock, asked first.
     LockAsk,
+    /// Lock and write: these files of the Outbox go to the stick that is in, else to the one of
+    /// this identity, which the PSBT came from, once the lock it asks for is over.
+    LockWrite(Vec<Text>, Option<Text>),
     /// Power off, asked first.
     PowerOff,
     /// The seeds the open vaults keep with no passphrase, for a key this wallet is short of.
@@ -219,6 +225,8 @@ pub enum Press {
     CollectFile(FileId),
     /// Collect's Scan a copy: another device's copy by camera.
     ScanCopy,
+    /// **Open Files**, where no transaction is open.
+    Files,
     /// **Bring in from** the stick that is in, where no transaction is open.
     Stick,
     /// Finish's Remove of the signed PSBT: it is taken back out of the Outbox.

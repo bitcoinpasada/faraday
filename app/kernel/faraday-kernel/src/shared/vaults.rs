@@ -192,6 +192,16 @@ pub trait Read {
     fn file_is(&self, _file: crate::FileId) -> FileIs {
         FileIs::Locked
     }
+    /// The vault open now that was unlocked from that very file. `None` outside the vault owner.
+    fn opened_from(&self, _file: crate::FileId) -> Option<VaultId> {
+        None
+    }
+    /// Whether the vault open now that was unlocked from that very file keeps a wallet the session
+    /// does not hold, chosen to load at unlock or not, as read with [`Read::file_is`]. `false`
+    /// outside the vault owner.
+    fn lends_wallet(&self, _file: crate::FileId) -> bool {
+        false
+    }
     /// Where each open vault stands, in the order of `open_names`, as read when a vault changed
     /// (never worked out while drawing): what a Lock or a power-off says of it (`docs/VAULT.md`
     /// §6). Empty outside the vault owner.
@@ -423,7 +433,9 @@ pub struct Put {
     pub also: bool,
 }
 
-/// The only change no feature gives: only the runtime gives it, at a lock (05 §7.2).
+/// The only change no feature gives: only the runtime gives it, at a lock (05 §7.2). Given again
+/// while the first still waits, a seal never returned: the owner lets every vault still open go
+/// with its changes lost, and answers the second alone.
 pub struct Close {
     /// Whether the vaults are sealed as they close.
     pub seal: bool,
@@ -934,6 +946,9 @@ pub enum Changed {
     /// The vault owner's read of the vault's key records landed (`Read::vault_keys`): nothing in
     /// the vault changed, so no owner that acts on `Edited` acts on it.
     Keys(VaultId),
+    /// The Load sheet's load from the vault is done: what it brought is all in the session
+    /// (each told as it came). Nothing in the vault changed.
+    Loaded(VaultId),
     /// Vaults' Save put session wallet `WalletId`'s record into the vault (`Edited` is told with
     /// it): the feature that holds the person's key ticks of the wallet keeps them in the record
     /// (`KeepTicks`), as `main`'s `vault_save_wallet` wrote the wallet's `key_ticks`.

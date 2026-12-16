@@ -306,6 +306,111 @@ fn a_wallet_of_several_keys_waits_for_its_sheet_and_its_hold_adds_it() {
     }
 }
 
+/// Invariant: A key ticked on the sheet of a wallet the Inbox's loader holds back reads "Checked by you" there, and the wallet its hold adds keeps the tick: its page counts one key fewer not checked.
+/// Regression: The loader's sheet said "Not checked" of a cosigner's key and took no tick, where main's does, so the keys compared had to be ticked again on the wallet's page.
+/// Owner: app
+#[test]
+fn a_key_ticked_on_the_loaders_sheet_stays_ticked_in_the_added_wallet() {
+    let wallet = savings();
+    let mut run = imported_at(
+        &kit("confirm-tick", &[("savings.txt", wallet.as_bytes())]),
+        WIDE,
+    );
+    let count = |run: &Run, want: &str| run.texts().iter().filter(|t| *t == want).count();
+    assert_eq!(count(&run, EN.keycheck_unchecked), 3, "{:?}", run.texts());
+    run.touch(&files_press(faraday_files_area::FilesPress::WalletTick(1)));
+    run.rest();
+    assert_eq!(count(&run, EN.keycheck_checked), 1, "{:?}", run.texts());
+    run.hold(&files_press(faraday_files_area::FilesPress::WalletHold));
+    run.rest();
+    go_to(
+        &mut run,
+        faraday_device::Page::WALLETS,
+        faraday_home::Place::Wallets,
+    );
+    run.rest();
+    run.touch_where(super::wallet_card::card(|c| {
+        matches!(c, faraday_wallets::Press::Open(_))
+    }));
+    run.rest();
+    let line = faraday_strings::fill(EN.keycheck_line_many, &["2"]);
+    let shown = run.texts().join(" ");
+    assert!(shown.contains(&line), "{shown}");
+}
+
+/// `descriptor` with each key's origin at the longest path a key here can have: sixteen steps of
+/// the largest index, the first one smaller by the key's place. The descriptor's paths as the
+/// sheet words them, with the apostrophe, and the text with its checksum left off.
+fn far_paths(descriptor: &str) -> (String, Vec<String>) {
+    let (mut out, mut shown, mut rest) = (String::new(), Vec::new(), descriptor);
+    rest = rest.split('#').next().unwrap_or(rest);
+    while let Some((before, from)) = rest.split_once('[') {
+        let (origin, after) = from.split_once(']').expect("an origin");
+        let mut steps = vec!["2147483647".to_owned(); 16];
+        steps[0] = (2_147_483_647 - shown.len()).to_string();
+        let fp = origin.split('/').next().unwrap_or("");
+        out.push_str(&format!("{before}[{fp}/{}h]", steps.join("h/")));
+        shown.push(steps.join("'/") + "'");
+        rest = after;
+    }
+    out.push_str(rest);
+    (out, shown)
+}
+
+/// Invariant: Each key's path stands whole on the wallet confirmation sheet, the longest path a key here can have included, on the small panel and on a wide window: a person compares it with the key's own device.
+/// Regression: The key block cut a long path ("48'/0'/..."), so a person could not compare the path of a key with its device (main draws the fingerprint and the path as a row of their own).
+/// Owner: app
+#[test]
+fn a_key_s_path_stands_whole_on_the_sheet_the_longest_one_too() {
+    let (far, paths) = far_paths(&savings());
+    assert_eq!(paths.len(), 3);
+    for (w, h, dpi) in [(480, 640, 286), WIDE] {
+        let kit = kit("far-paths", &[("savings.txt", far.as_bytes())]);
+        let mut run = imported_at(&kit, (w, h, dpi));
+        assert!(drawn(&run, EN.wallet_confirm_head), "{:?}", run.texts());
+        let mut frames = Vec::new();
+        run.down_the_page(24, |run| {
+            frames.push(run.texts().concat());
+            false
+        });
+        for path in &paths {
+            assert!(
+                frames.iter().any(|f| f.contains(path.as_str())),
+                "{path} whole at {w}x{h}: {frames:?}"
+            );
+        }
+    }
+}
+
+/// Invariant: Two wallets of several keys brought in together come up on one sheet after the other, the first headed as the first of two and the next, once the first is answered, as the second of two.
+/// Regression: Both sheets had the same head, so the second read as the first not gone away, and nothing said another was to come.
+/// Owner: app
+#[test]
+fn two_wallets_waiting_say_which_of_them_the_sheet_is() {
+    let one = savings();
+    let other = one
+        .split('#')
+        .next()
+        .unwrap_or(&one)
+        .replacen("(2,", "(3,", 1);
+    let files = [
+        ("savings.txt", one.as_bytes()),
+        ("strict.txt", other.as_bytes()),
+    ];
+    let mut run = imported_at(&kit("confirm-two", &files), WIDE);
+    // The head may stand on two lines.
+    let headed = |run: &Run, n: &str| {
+        let head = faraday_strings::fill(EN.wallet_confirm_head_of, &[n, "2"]);
+        run.texts().join(" ").contains(&head)
+    };
+    assert!(headed(&run, "1"), "{:?}", run.texts());
+    let cancel = files_press(faraday_files_area::FilesPress::WalletCancel);
+    run.touch_where(|p| *p == cancel);
+    run.rest();
+    assert!(headed(&run, "2"), "{:?}", run.texts());
+    assert!(!headed(&run, "1"));
+}
+
 /// Coldcard's export of test seed 1 on mainnet: its BIP-84 account and, where `silent`, its
 /// silent payments account beside it.
 pub(super) fn export(silent: bool) -> String {

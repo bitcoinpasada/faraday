@@ -202,6 +202,15 @@ impl Desk {
         self.settle(flow, fx)
     }
 
+    /// What another owner tells of its change, with everything it leads to.
+    pub(super) fn notice(&mut self, flow: &mut State, changed: &shared::Changed) -> Vec<Out> {
+        let mut cx = self.tv.ctx();
+        cx.view.session = &self.held;
+        let notice = faraday_kernel::Notice::Shared(changed);
+        let fx = seen(<SpendBackup as Feature>::notice(flow, &notice, &cx));
+        self.settle(flow, fx)
+    }
+
     /// The flow's Back.
     pub(super) fn back(&mut self, flow: &mut State) -> Vec<Out> {
         let mut cx = self.tv.ctx();
@@ -308,7 +317,7 @@ impl Desk {
 }
 
 /// The savings wallet's split sheet holding these of its keys.
-fn sheet_of(which: &[usize], name: &str) -> String {
+pub(super) fn sheet_of(which: &[usize], name: &str) -> String {
     let c = faraday_app_test::test_compute();
     let policy = faraday_bip::policy::WalletPolicy::parse_any(c, &savings())
         .unwrap_or_else(|e| panic!("{e:?}"));

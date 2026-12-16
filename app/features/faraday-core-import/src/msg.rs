@@ -60,6 +60,16 @@ pub enum Out {
     Leave(Ending),
     /// A wallet of the file is in the session: its page opens.
     Took(WalletId),
+    /// The keys the person ticked on the sheet, for the wallet it added: the wallet's key checks
+    /// take them.
+    Ticked {
+        /// The wallet added.
+        wallet: WalletId,
+        /// The policy the sheet listed.
+        from: Box<faraday_bip::policy::WalletPolicy>,
+        /// One flag per key of `from`: whether the person ticked it.
+        ticks: Vec<bool>,
+    },
     /// **Open Files**: the page of Files is shown.
     Files,
     /// **Bring in from** the stick that is in: its visit, from this page.
@@ -89,6 +99,8 @@ pub enum Press {
     Confirm,
     /// The sheet's Cancel: the wallet is put away unadded.
     Decline,
+    /// A key of the sheet ticked or unticked, by its place: a key nobody else vouches for.
+    Tick(u8),
     /// The Result's Another: the flow again, with no file chosen.
     Another,
 }

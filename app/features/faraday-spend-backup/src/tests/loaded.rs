@@ -15,7 +15,7 @@ use super::{loaded_seeds_on, picked};
 use crate::{Came, Kind, Out, Press, State, Step};
 
 /// The wallet of the desk's one seed, loaded as from its card's file, and a transaction of it.
-fn loaded(desk: &mut Desk, seed: Fingerprint, kind: Kind) -> (WalletId, Vec<u8>) {
+pub(super) fn loaded(desk: &mut Desk, seed: Fingerprint, kind: Kind) -> (WalletId, Vec<u8>) {
     let (text, psbt) = paid_from(desk, seed, kind);
     let c = faraday_app_test::test_compute();
     let id = WalletId::minted(u32::try_from(desk.held.wallets.len()).unwrap_or(0) + 50);
@@ -32,7 +32,7 @@ fn loaded(desk: &mut Desk, seed: Fingerprint, kind: Kind) -> (WalletId, Vec<u8>)
 }
 
 /// The desk of one seed, its key offered by its handle as the session offers it.
-fn seeded() -> (Desk, Fingerprint) {
+pub(super) fn seeded() -> (Desk, Fingerprint) {
     let (mut desk, seed) = one_seed();
     desk.held.held.push((KeyId::minted(7), seed));
     (desk, seed)
@@ -45,7 +45,7 @@ fn row(desk: &mut Desk, flow: &mut State, press: &Press) -> Vec<Out> {
 }
 
 /// The rows of the open step's pick: each one's line and its press.
-fn rows(desk: &Desk, flow: &State) -> Vec<(String, Press)> {
+pub(super) fn rows(desk: &Desk, flow: &State) -> Vec<(String, Press)> {
     let mut cx = desk.tv.ctx();
     cx.view.session = &desk.held;
     picked(flow.inner(), &cx)

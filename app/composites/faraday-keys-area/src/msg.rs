@@ -131,6 +131,20 @@ pub enum Msg {
     /// code with it in, and the key it completes goes back as `Out::SpendTook`.
     #[withheld]
     SpendPart(u8, SecretText),
+    /// The Scan of this key slot (from 0) of Make a new wallet read a part of a key: Add a key
+    /// opens on the form of this code with it in, and the key its set makes goes back as
+    /// `Out::SlotKey`.
+    #[withheld]
+    SlotPart(u8, u8, SecretText),
+    /// Add a key's own Scan read a part of a key, with its form's code.
+    #[withheld]
+    PartScanned(u8, SecretText),
+    /// Add a key's own Scan read a whole seed, as the camera gave it.
+    #[withheld]
+    SeedScanned(faraday_port::bytes::Bytes),
+    /// Add a key's own Scan read a Krux code, whole: its sheet asks the passphrase.
+    #[withheld]
+    KruxScanned(faraday_port::bytes::Bytes),
     /// Check a signer asks for a key by its fingerprint: Add a key opens for it, on the ways in
     /// to its seed where it signed (`seed`), and the key loaded goes back to the Result
     /// (`docs/SIGNER-CHECK.md` §12).
@@ -276,6 +290,12 @@ pub enum Out {
     /// Add a key, begun for Make a new wallet's single key, has the key of the codex32 shares
     /// typed there: its fingerprint, for the slot.
     SlotTyped(faraday_add_key::Added),
+    /// Add a key's own Scan read a whole seed: the parent opens the seed sheet on it, whose choice
+    /// goes back to Add a key (`faraday_add_key::Msg::Entered`).
+    #[withheld]
+    EntrySeed(faraday_port::bytes::Bytes),
+    /// The key a share read on the Scan of this key slot (from 0) of Make a new wallet completed.
+    SlotKey(u8, faraday_add_key::Added),
     /// The key file Add a key's stick visit brought in loaded, and Add a key was begun for no flow
     /// that takes it: the parent shows where it stands.
     KeyStands,
@@ -295,6 +315,14 @@ pub enum Out {
     /// The seed a Krux code opened for What do you have? held. Withheld: it is the seed.
     #[withheld]
     IntakeSeed(Box<faraday_seeds::Opening>),
+    /// The seed a Krux code read on the Scan of this key slot (from 0) of Make a new wallet held.
+    /// Withheld: it is the seed.
+    #[withheld]
+    SlotSeed(u8, Box<faraday_seeds::Opening>),
+    /// The seed a Krux code read on Add a key's own Scan held: the seed sheet's choice goes back to
+    /// Add a key. Withheld: it is the seed.
+    #[withheld]
+    EntryOpened(Box<faraday_seeds::Opening>),
     /// A note a Krux code held, used as a passphrase: carried to the next seed's passphrase
     /// fields. Withheld: it may be a passphrase.
     #[withheld]

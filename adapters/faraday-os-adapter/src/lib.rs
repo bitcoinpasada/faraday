@@ -171,6 +171,16 @@ pub fn early(args: &[String]) -> Option<ExitCode> {
     }
 }
 
+/// The memory this computer has free now, in MiB, where the storage adapter has no reading of its
+/// own: Windows. `None` elsewhere, and where Windows does not say.
+#[must_use]
+pub fn free_memory_mib() -> Option<u32> {
+    #[cfg(windows)]
+    return os::free_memory_mib();
+    #[cfg(not(windows))]
+    None
+}
+
 /// What is left to do once the window has closed: on Windows, after an uninstall run from the
 /// installed Starter, the command that removes its own file and folder. The root calls it last.
 pub fn exiting() {

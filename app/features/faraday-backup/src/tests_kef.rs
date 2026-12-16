@@ -247,7 +247,7 @@ fn the_seeds_code_is_sealed_in_the_key_store_and_its_files_reach_the_outbox() {
 }
 
 /// Invariant: On Paper with a camera listed, Scan my copy stands where Check my code would and asks the camera for a Krux code; a copy that is not this code reads Not this code, and one that reads as these bytes asks the passphrase, which opens the code inside the key store and compares it with the seed: a code of another seed reads so, and Checked ends the item.
-/// Regression: The item was done before the code was checked, Checked was said for a code of another seed, or a drawn copy that is not this code passed.
+/// Regression: The item was done before the code was checked, Checked was said for a code of another seed, or a drawn copy that is not this code passed (main 2862380b9).
 /// Owner: app
 #[test]
 fn check_my_code_and_the_scanned_copy_end_the_item() {

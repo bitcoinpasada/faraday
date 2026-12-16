@@ -58,13 +58,17 @@ impl Up {
 }
 
 /// What the product's frame takes from the area: the flows in progress under Vaults
-/// (`flows_in_progress`), and, while one of the area's pages is the page shown (`here`) or its sheet
-/// of seeds is up over another's, what a key typed on it may be. The frame's notice of a stick in the way stands on a page that may take a
-/// secret with nothing held too.
+/// (`flows_in_progress`); while one of the area's pages is the page shown (`here`) or its sheet of
+/// seeds is up over another's, what a key typed on it may be; and whether the page shown is Make a
+/// new vault opened by itself. The frame's notice of a stick in the way stands on a page that may
+/// take a secret with nothing held too.
 #[must_use]
-pub fn to_the_frame(state: Option<&State>, here: bool) -> (usize, Option<Typing>) {
-    let typing = state
-        .filter(|s| here || s.contents.seeds_asked())
-        .map(|s| Up::of(s).typing());
-    (state.map_or(0, crate::flows_in_progress), typing)
+pub fn to_the_frame(state: Option<&State>, here: bool) -> (usize, Option<Typing>, bool) {
+    (
+        state.map_or(0, crate::flows_in_progress),
+        state
+            .filter(|s| here || s.contents.seeds_asked())
+            .map(|s| Up::of(s).typing()),
+        state.is_some_and(|s| here && s.alone && s.list.inner().creating()),
+    )
 }

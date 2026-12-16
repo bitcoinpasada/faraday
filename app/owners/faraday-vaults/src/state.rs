@@ -73,6 +73,14 @@ pub(crate) fn written_as(vault_file: &str, outcome: &str) -> bool {
         })
 }
 
+/// A wallet record of an open vault, as `kept_in` reads it: its same text, whether it can load, and
+/// whether it is chosen to load at unlock.
+struct KeptWallet {
+    same: Text,
+    can: bool,
+    chosen: bool,
+}
+
 /// The open vaults, the store and the list of what is open. An open vault holds its records and
 /// its key file's key: a lock closes every one and wipes them.
 #[derive(Default)]
@@ -111,6 +119,9 @@ pub struct Open {
     /// How many of each open vault's wallets chosen to load at unlock the session does not hold,
     /// read with `kept_in`: what Load wallet with keys in Files counts.
     unloaded: Vec<(VaultId, u16)>,
+    /// The open vaults that keep a wallet that can load and the session does not hold, chosen to
+    /// load at unlock or not, read with `kept_in`.
+    lends: Vec<VaultId>,
     /// The vaults whose keys were answered, each at the store's version it was read at.
     keys_done: Vec<(VaultId, u64)>,
     /// The passphrase records the open vaults keep alone, by the fingerprint each names, when the
@@ -458,10 +469,10 @@ impl Open {
             .iter()
             .map(|o| (o.id, self.vault_label(o)))
             .collect();
-        // Each wallet record's same text, and whether it is chosen to load at unlock and can load
-        // (a MuSig2 wallet two of whose keys are one seed's never loads, as its Load sheet shows
-        // no card for it).
-        let sames: Vec<(usize, Vec<(Text, bool)>)> = named
+        // Each wallet record's same text, whether it can load (a MuSig2 wallet two of whose keys
+        // are one seed's never loads, as its Load sheet shows no card for it), and whether it is
+        // chosen to load at unlock.
+        let sames: Vec<(usize, Vec<KeptWallet>)> = named
             .iter()
             .enumerate()
             .map(|(n, (id, _))| {
@@ -471,26 +482,34 @@ impl Open {
                     .of(kind::WALLET)
                     .filter_map(|(_, r)| {
                         let policy = WalletPolicy::parse_any(c, r.public_text(field::WALLET)?);
-                        policy
-                            .ok()
-                            .map(|p| (p.same_text(), r.loads_at_unlock() && !p.musig_one_seed()))
+                        policy.ok().map(|p| KeptWallet {
+                            same: p.same_text(),
+                            can: !p.musig_one_seed(),
+                            chosen: r.loads_at_unlock(),
+                        })
                     })
                     .collect();
                 (n, texts)
             })
             .collect();
         let wallets = session.wallets();
+        let lacks = |t: &Text| {
+            let held = |w: &faraday_kernel::session::WalletView| {
+                w.policy.same_text().as_str() == t.as_str()
+            };
+            !wallets.iter().any(held)
+        };
+        self.lends = sames
+            .iter()
+            .filter(|(_, texts)| texts.iter().any(|k| k.can && lacks(&k.same)))
+            .filter_map(|(n, _)| named.get(*n).map(|(id, _)| *id))
+            .collect();
         self.unloaded = sames
             .iter()
             .filter_map(|(n, texts)| {
                 let unloaded = texts
                     .iter()
-                    .filter(|(t, chosen)| {
-                        *chosen
-                            && !wallets
-                                .iter()
-                                .any(|w| w.policy.same_text().as_str() == t.as_str())
-                    })
+                    .filter(|k| k.can && k.chosen && lacks(&k.same))
                     .count();
                 named
                     .get(*n)
@@ -501,7 +520,7 @@ impl Open {
             let same = w.policy.same_text();
             let vault = sames
                 .iter()
-                .find(|(_, texts)| texts.iter().any(|(t, _)| **t == *same))
+                .find(|(_, texts)| texts.iter().any(|k| *k.same == *same))
                 .and_then(|(n, _)| named.get(*n));
             if let Some((_, label)) = vault {
                 held.push(KeptIn {
@@ -756,6 +775,12 @@ impl Open {
         self.each.iter().find(|o| o.source == file)
     }
 
+    /// Whether the vault opened from `file` keeps a wallet the session lacks, from what was read.
+    pub(crate) fn lends(&self, file: faraday_kernel::FileId) -> bool {
+        self.opened_from(file)
+            .is_some_and(|o| self.lends.contains(&o.id))
+    }
+
     /// What the vault file `file` of Files is now, from what was read: compares only.
     pub(crate) fn file_is(&self, file: faraday_kernel::FileId) -> vaults::FileIs {
         match self.opened_from(file) {
@@ -812,6 +837,7 @@ impl AtLock for Open {
         self.kept_in.clear();
         self.kept_plans.clear();
         self.unloaded.clear();
+        self.lends.clear();
         self.keys_done.clear();
         self.keys_pass.clear();
         self.keys_out = None;
@@ -831,6 +857,10 @@ impl AtLock for Open {
 pub struct State {
     #[lock(kept)]
     pub(crate) list: faraday_vault_list::State,
+    /// Make a new vault opened by itself, as Vaults was pressed with no vault file to list: left,
+    /// it goes back to where Vaults was pressed.
+    #[lock(public)]
+    pub(crate) alone: bool,
     /// What the one open vault holds of the session's keys and wallets, for Vaults' pane: read in
     /// update, never while drawing.
     #[lock(kept)]
@@ -922,6 +952,7 @@ impl State {
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> State {
         State {
             held_press: None,
+            alone: false,
             list: <faraday_vault_list::VaultList as Feature>::start(carried, cx).0,
             marks: faraday_vault_list::Marks::default(),
             unlock: <faraday_vault_unlock::VaultUnlock as Feature>::start(carried, cx).0,
@@ -1029,6 +1060,14 @@ impl vaults::Read for Reader<'_> {
 
     fn file_is(&self, file: faraday_kernel::FileId) -> vaults::FileIs {
         self.open.file_is(file)
+    }
+
+    fn opened_from(&self, file: faraday_kernel::FileId) -> Option<VaultId> {
+        self.open.opened_from(file).map(|o| o.id)
+    }
+
+    fn lends_wallet(&self, file: faraday_kernel::FileId) -> bool {
+        self.open.lends(file)
     }
 
     fn nonces(&self) -> Nonces {
@@ -1159,6 +1198,14 @@ impl vaults::Read for State {
 
     fn file_is(&self, file: faraday_kernel::FileId) -> vaults::FileIs {
         self.open.file_is(file)
+    }
+
+    fn opened_from(&self, file: faraday_kernel::FileId) -> Option<VaultId> {
+        self.open.opened_from(file).map(|o| o.id)
+    }
+
+    fn lends_wallet(&self, file: faraday_kernel::FileId) -> bool {
+        self.open.lends(file)
     }
 
     fn made_or_unlocked(&self, sha: &[u8; 32]) -> bool {

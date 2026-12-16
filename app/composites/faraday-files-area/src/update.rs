@@ -15,7 +15,7 @@ use faraday_zeroing::Zeroing;
 use crate::names;
 use crate::rename;
 use crate::state::{Detailing, Renaming};
-use crate::{Files, FilesPress, Msg, Offer, Out, Press, State};
+use crate::{Files, FilesPress, Msg, Out, Press, State};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -76,7 +76,7 @@ pub enum Refusal {
     NotLoaded(Text, Text),
     /// A wallet held back for its sheet was added by the hold, outside an import's toast: its
     /// name.
-    WalletAdded(Text),
+    WalletAdded(Text, usize),
 }
 
 /// What the boot import asks of the composite: nothing is answered yet. The frame owns what the
@@ -114,7 +114,7 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         V::Pulled { load, for_key } => Route::To(Msg::VisitPulled { load, for_key }),
         // Import and sign: the PSBT the visit copied is in the Inbox, and Sign's review opens on
         // it as the file's own menu opens it.
-        V::Sign(file) => Route::Up(Out::Open(Offer::Sign(file))),
+        V::Sign(file, stick) => Route::Up(Out::SignFrom(file, stick)),
         // Files kept for the self-test load now: the loader as a pull runs it, with no "Stick
         // removed" said again.
         V::Load(load) => Route::To(Msg::VisitLoad(load)),
@@ -124,6 +124,8 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         // The boot stick holds the settings file as written: the settings owner is told.
         V::SettingsWritten => Route::Up(Out::SettingsWritten),
         V::Lock => Route::Up(Out::Lock),
+        V::Files => Route::Up(Out::Files),
+        V::PowerOff => Route::Up(Out::PowerOff),
         V::Resume => Route::Up(Out::Resume),
         V::PullGivenUp => Route::Up(Out::PullGivenUp),
     }
@@ -561,7 +563,7 @@ impl Feature for Files {
                 | FilesPress::RenameGo
                 | FilesPress::Tab(_) => None,
                 // The confirmation sheet's hold and Cancel act on the wallet whose sheet is up.
-                FilesPress::WalletHold | FilesPress::WalletCancel => {
+                FilesPress::WalletHold | FilesPress::WalletCancel | FilesPress::WalletTick(_) => {
                     state.loader.sheet().is_none().then_some(Refusal::Gone)
                 }
                 // The account sheet's choices and Cancel act on the export whose sheet is up.
@@ -686,6 +688,7 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
         FilesPress::Tab(stick) => state.stick_tab = stick,
         FilesPress::WalletHold => return state.loader.hold(),
         FilesPress::WalletCancel => return state.loader.cancel(),
+        FilesPress::WalletTick(key) => state.loader.tick(key),
         FilesPress::Account(account) => return state.loader.account(account),
         FilesPress::AccountCancel => return state.loader.account_cancel(),
         FilesPress::RenameGo => return rename_go(state, cx),

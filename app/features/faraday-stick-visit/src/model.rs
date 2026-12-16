@@ -16,7 +16,8 @@ pub struct Model<'s> {
     /// On the stick's card: its chips, its files with their ticks and ⋮, Import, Delete files,
     /// or why there is no stick to use.
     pub(crate) stick: Content<'static, Press>,
-    /// The log's last two lines, at the foot of the stick's card.
+    /// The log's last two lines, at the foot of the stick's card, under the end card after a
+    /// spend's Lock and write.
     pub(crate) log: Content<'static, Press>,
     pub(crate) held: PhantomData<&'s ()>,
 }

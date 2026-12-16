@@ -123,6 +123,33 @@ pub enum Msg {
     /// Add a key, opened on its codex32 form for Make a new wallet's single key's shares made by
     /// hand, loaded the key: Make a new wallet takes it into the slot and its page opens again.
     SlotTyped(faraday_restore::Fingerprint),
+    /// Add a key's own Scan read a seed: the seed sheet opens on it, and its choice goes back to Add
+    /// a key as `Out::Entered`.
+    #[withheld]
+    EntrySeed(faraday_port::bytes::Bytes),
+    /// A slot's Scan of Make a new wallet read a seed: the seed sheet opens on it, for the slot.
+    #[withheld]
+    SlotSeed(faraday_port::bytes::Bytes),
+    /// A slot's Scan of Make a new wallet read a Krux code: its sheet opens on it, for the slot
+    /// (`Out::SlotKrux`).
+    #[withheld]
+    SlotKrux(faraday_port::bytes::Bytes),
+    /// A slot's Scan of Make a new wallet read a codex32 string or a SLIP-39 share, with its form's
+    /// code: Add a key's form opens with it in, for the slot (`Out::SlotPart`).
+    #[withheld]
+    SlotPart(u8, SecretText),
+    /// Back up was begun on a wallet, wherever it was begun: Make a new wallet no longer takes the
+    /// wallet back, and the wallet's backup flow answers with the marks it carried across its lock
+    /// (`docs/BACKUP-FLOW.md` §10.2).
+    BackUpBegun {
+        /// The wallet.
+        wallet: faraday_kernel::WalletId,
+        /// The wallet's descriptor checksum, which the flow knows the wallet by.
+        checksum: faraday_text::Text,
+    },
+    /// The key a seed or a share read on the Scan of this key slot (from 0) of Make a new wallet
+    /// loaded: it fills the slot.
+    SlotKey(u8, faraday_restore::Fingerprint),
     /// The SLIP-39 shares of this key made here are typed back in Add a key, or Back up's plan
     /// keeps it only on paper and its other items are done: the session releases it, unless a
     /// wallet's backup here keeps it until its last stick is written.
@@ -156,6 +183,22 @@ impl Msg {
     #[must_use]
     pub fn seed_read(opening: faraday_seeds::Opening) -> Msg {
         Msg::Seeds(faraday_seeds::Msg::Open(opening))
+    }
+
+    /// The seed a Krux code read on the Scan of key slot `slot` (from 0) of Make a new wallet held:
+    /// the seed sheet asks how it loads, for the slot.
+    #[must_use]
+    pub fn slot_opened(slot: u8, opening: faraday_seeds::Opening) -> Msg {
+        let on = faraday_seeds::Scanned::Slot(slot);
+        Msg::Seeds(faraday_seeds::Msg::CodeOpened(on, opening))
+    }
+
+    /// The seed a Krux code read on Add a key's own Scan held: the seed sheet's choice goes back to
+    /// Add a key as [`Out::Entered`].
+    #[must_use]
+    pub fn entry_opened(opening: faraday_seeds::Opening) -> Msg {
+        let on = faraday_seeds::Scanned::AddKey;
+        Msg::Seeds(faraday_seeds::Msg::CodeOpened(on, opening))
     }
 
     /// Home's Scan read a seed (its words, a SeedQR, a CompactSeedQR): the seed sheet asks how
@@ -253,6 +296,15 @@ impl Msg {
     #[must_use]
     pub fn open_wallet(id: faraday_kernel::WalletId) -> Msg {
         Msg::Wallets(faraday_wallets::Press::Open(id).into())
+    }
+
+    /// The backup of a wallet begins, as Back up on its card begins it.
+    #[must_use]
+    pub fn back_up(id: faraday_kernel::WalletId) -> Msg {
+        Msg::Backup(faraday_kernel::FlowMsg::Own(faraday_backup::Own::Begin {
+            wallet: id,
+            from: faraday_backup::From::Wallet,
+        }))
     }
 
     /// Explore is set on the loaded key at this place (BIP-85's Explore on the key it loaded).
@@ -414,6 +466,9 @@ pub enum Out {
     Sample(SampleAsk),
     /// A tool another area holds: the parent opens it.
     Go(Tool),
+    /// Make a new wallet's **Unlock {vault}** on a locked vault of Files: the vault owner's Unlock
+    /// opens on the file, under the name the vault goes by.
+    Unlock(FileId, faraday_text::Text),
     /// Sign a message at the address Check an address found: the parent opens Sign a message,
     /// which the signing area holds, begun there.
     SignMessage(faraday_kernel::session::MessageAt),
@@ -423,6 +478,13 @@ pub enum Out {
     PublicCode(Box<faraday_kernel::PublicCode>),
     /// Restore's open slot asks Add a key, which the keys area holds, for its seed.
     Slot(faraday_restore::Slot),
+    /// Spend from a backup asks the vault owner for the vault of this file of Files, by its name:
+    /// its Unlock, or the Load sheet of it open.
+    Vault(
+        faraday_kernel::FileId,
+        faraday_text::Text,
+        faraday_kernel::feature::VaultAsk,
+    ),
     /// Spend from a backup's Type the words: the parent opens Add a key, which the keys area
     /// holds, and carries the seed back as `Msg::SpendCame`.
     TypeSeed,
@@ -431,6 +493,14 @@ pub enum Out {
     /// `Msg::SpendCame`.
     #[withheld]
     SpendPart(u8, SecretText),
+    /// A codex32 string or a SLIP-39 share read on the Scan of a key slot (from 0) of Make a new
+    /// wallet, with its form's code: the parent opens Add a key on it for the slot.
+    #[withheld]
+    SlotPart(u8, u8, SecretText),
+    /// A Krux code read on the Scan of a key slot (from 0) of Make a new wallet: the parent opens
+    /// its sheet, and the seed it holds comes back as [`Msg::slot_opened`].
+    #[withheld]
+    SlotKrux(u8, faraday_port::bytes::Bytes),
     /// Make a new wallet's single key backed up as codex32 shares asks for its key: the parent
     /// opens the worksheet, which the keys area holds, for the slot.
     Codex32,
@@ -462,6 +532,14 @@ pub enum Out {
     /// the keys area holds, loads them with the passphrase. Withheld: both are secrets.
     #[withheld]
     Typed {
+        /// The seed's words.
+        words: SecretText,
+        /// The passphrase chosen on the sheet, empty for none.
+        passphrase: SecretText,
+    },
+    /// As `Out::Typed`, for a seed Add a key's own Scan read: it keeps what it was begun for.
+    #[withheld]
+    Entered {
         /// The seed's words.
         words: SecretText,
         /// The passphrase chosen on the sheet, empty for none.

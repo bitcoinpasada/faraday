@@ -576,8 +576,12 @@ fn out_of(fx: Fx) -> Vec<Offer> {
             | Out::SettingsWritten
             | Out::Unlock(..)
             | Out::Lock
+            | Out::Files
+            | Out::PowerOff
+            | Out::SignFrom(..)
             | Out::Deleted { .. }
             | Out::Landed(_)
+            | Out::Ticked { .. }
             | Out::Emptied { .. } => None,
         })
         .collect()

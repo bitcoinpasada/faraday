@@ -3,7 +3,7 @@
 //! Outbox by `MarkWritten` (the session refuses unless its bytes are those written).
 
 use faraday_kernel::session::{FileKind, FileView, MarkWritten, TakeFile};
-use faraday_kernel::{Ctx, Effects};
+use faraday_kernel::{Ctx, Effects, FileId};
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::{OnTaken, Sha256, StickId, StickInfo, Write, Written};
 use faraday_text::Text;
@@ -12,7 +12,7 @@ use crate::arrive::{Fx, SETTINGS_FILE, identity};
 use crate::copy::why;
 use crate::names::free_name;
 use crate::state::{
-    Answer, Ask, Logged, NameTaken, Send, Sending, Sent, Sheet, State, Taken, Then, Why,
+    Answer, Ask, Logged, NameTaken, PlanTo, Send, Sending, Sent, Sheet, State, Taken, Then, Why,
 };
 use crate::wait::WriteWait;
 use crate::{Msg, Out, Wrote};
@@ -294,7 +294,12 @@ pub(crate) fn take(send: Send) -> Fx {
 /// The bytes of a file this feature asked for. An answer of another write is dropped.
 pub(crate) fn took(state: &mut State, send: Send, bytes: Option<Bytes>, cx: &Ctx<'_>) -> Fx {
     let Some(bytes) = bytes else {
-        return Effects::none();
+        // A hash of the plan cannot come: nothing is kept, and a spend's lock goes on.
+        return if matches!(send.then, Then::Plan) && send.ask.ticket == state.plan_ticket {
+            plan_over(state, None)
+        } else {
+            Effects::none()
+        };
     };
     let sha = Sha256(faraday_crypto::sha256_whole(cx.compute, bytes.expose()));
     let ask = &send.ask;
@@ -661,6 +666,7 @@ pub(crate) fn write_waiting(state: &mut State, cx: &Ctx<'_>) -> Fx {
     state.out = names.clone();
     state.from_inbox.clear();
     state.expect = kept;
+    state.signed_end = wait.spend;
     ask(state, cx, Some(names))
 }
 
@@ -700,32 +706,73 @@ pub(crate) fn take_write(state: &mut State, offered: &[Text], cx: &Ctx<'_>) -> F
         return ask(state, cx, Some(names));
     }
     state.expect.clear();
-    state.lock_to_write = None;
-    state.plan.clear();
-    state.plan_ticket = state.plan_ticket.wrapping_add(1);
+    drop_wait(state);
     state.sheet = Some(Sheet::WriteOut);
     let Some(stick) = shown(state, cx) else {
         return Effects::none();
     };
-    let id = stick.id.clone();
-    // A secret never waits through a lock: the next process would not write it.
-    let names: Vec<Text> = names
+    let to = PlanTo {
+        stick: identity(stick),
+        label: stick.label.clone(),
+        spend: false,
+    };
+    plan(state, to, names, cx)
+}
+
+/// Finish's Lock and write (`main`'s `primary` and `spend_write_plan`): the spend's results still
+/// in the Outbox wait for the stick that is in, else for the one the PSBT came from, and the lock
+/// is asked once their hashes are kept; in a clean process too, for the write is the next one's.
+/// With neither stick nothing is written by itself, and the lock is asked.
+pub(crate) fn lock_write(
+    state: &mut State,
+    names: &[Text],
+    from: Option<Text>,
+    cx: &Ctx<'_>,
+) -> Fx {
+    give_up(state);
+    let to = match shown(state, cx) {
+        Some(stick) => PlanTo {
+            stick: identity(stick),
+            label: stick.label.clone(),
+            spend: true,
+        },
+        None => match from {
+            Some(stick) => PlanTo {
+                stick,
+                label: Text::new(),
+                spend: true,
+            },
+            None => return Effects::none().out(Out::Lock),
+        },
+    };
+    plan(state, to, names.to_vec(), cx)
+}
+
+/// Asks the hash of each file named that still waits in the Outbox, for the write to `to`. A
+/// secret never waits through a lock: the next process would not write it.
+fn plan(state: &mut State, to: PlanTo, names: Vec<Text>, cx: &Ctx<'_>) -> Fx {
+    let files: Vec<(Text, FileId)> = names
         .into_iter()
-        .filter(|n| file(cx, n, false).is_some_and(|f| !f.secret))
+        .filter_map(|n| {
+            let f = file(cx, &n, false).filter(|f| !f.secret)?;
+            Some((n, f.id))
+        })
         .collect();
-    state.plan_names = names.clone();
+    state.plan_names = files.iter().map(|(n, _)| n.clone()).collect();
+    state.plan_to = Some(to);
+    if files.is_empty() {
+        return plan_over(state, None);
+    }
     let mut fx = Effects::none();
-    for name in names {
-        let Some(f) = file(cx, &name, false) else {
-            continue;
-        };
+    for (name, id) in files {
         fx = fx.and(take(Send {
             ask: Ask {
                 ticket: state.plan_ticket,
-                stick: id.clone(),
+                // The stick is `plan_to`'s, which may not be in.
+                stick: StickId(Text::new()),
                 name,
             },
-            id: f.id,
+            id,
             inbox: false,
             then: Then::Plan,
         }));
@@ -747,37 +794,47 @@ fn planned(state: &mut State, send: &Send, sha: Sha256, cx: &Ctx<'_>) -> Fx {
     if state.plan.len() < state.plan_names.len() {
         return Effects::none();
     }
-    let Some(stick) = cx
-        .view
-        .facts
-        .sticks
-        .listed
-        .iter()
-        .find(|s| s.id == ask.stick)
-    else {
-        return Effects::none();
-    };
     let hashes: Option<Vec<[u8; 32]>> = state
         .plan_names
         .iter()
         .map(|n| state.plan.iter().find(|(m, _)| m == n).map(|(_, h)| *h))
         .collect();
-    state.lock_to_write = hashes.and_then(|hashes| {
-        WriteWait {
-            stick: Some(identity(stick)),
-            label: stick.label.clone(),
-            spend: false,
-            names: state.plan_names.clone(),
-            hashes,
-        }
-        .sound()
-    });
-    Effects::none()
+    let listed = &cx.view.facts.sticks.listed;
+    let wait = state
+        .plan_to
+        .as_ref()
+        // A take-away's write is for the stick it was pressed over, still in.
+        .filter(|to| to.spend || listed.iter().any(|s| identity(s) == to.stick))
+        .zip(hashes)
+        .and_then(|(to, hashes)| {
+            WriteWait {
+                stick: Some(to.stick.clone()),
+                label: to.label.clone(),
+                spend: to.spend,
+                names: state.plan_names.clone(),
+                hashes,
+            }
+            .sound()
+        });
+    plan_over(state, wait)
+}
+
+/// The plan is over, its write kept for the lock or none: a spend's then asks the lock.
+fn plan_over(state: &mut State, wait: Option<WriteWait>) -> Fx {
+    let spend = state.plan_to.take().is_some_and(|to| to.spend);
+    drop_wait(state);
+    state.lock_to_write = wait;
+    if spend {
+        Effects::none().out(Out::Lock)
+    } else {
+        Effects::none()
+    }
 }
 
 /// The write kept for a lock is dropped, and so are the hashes asked for it.
 pub(crate) fn drop_wait(state: &mut State) {
     state.lock_to_write = None;
+    state.plan_to = None;
     state.plan.clear();
     state.plan_ticket = state.plan_ticket.wrapping_add(1);
 }
