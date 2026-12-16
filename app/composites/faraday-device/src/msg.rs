@@ -204,6 +204,12 @@ impl Msg {
         Msg::SecretsLeft
     }
 
+    /// The page the sidebar's scan stands beside was left: a scan in the pane ends.
+    #[must_use]
+    pub fn scan_pane_left() -> Msg {
+        Msg::Scan(faraday_scan::Msg::PaneLeft)
+    }
+
     /// The settings file's text, for the stick visit's Write with the settings row ticked.
     #[must_use]
     pub fn settings_text(text: &str) -> Msg {

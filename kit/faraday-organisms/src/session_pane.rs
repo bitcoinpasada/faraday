@@ -1039,6 +1039,10 @@ pub fn page_content_h<A: Pressed>(m: &SessionPaneModel<'_, A>, ui: &mut Ui<'_, A
     head + page_groups_h(m, ui, w) + none_h + band_h + PAD / 2.0
 }
 
+/// The anchor the scan in the pane's place is drawn under: the frame draws it as a sheet without
+/// the scrim and the layer (`Ui::session_pane_box`).
+pub use faraday_atoms::motion::PANE_SCAN;
+
 /// The scan in the session pane's place, the box `(x, y, w, h)`: the pane's card with the scan
 /// in it, a read card taller than the pane scrolling within it under `scroll`.
 pub fn draw_scan<A: Pressed>(

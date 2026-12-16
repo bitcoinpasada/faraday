@@ -39,6 +39,10 @@ impl Feature for App {
             if let Some(msg) = state.sweep_page_changed(shown) {
                 effects = effects.then(Msg::Device(msg));
             }
+            // The scan that stands in the session pane's place ends with the page beside it.
+            if state.device().scan_in_pane() {
+                effects = effects.then(Msg::Device(faraday_device::Msg::scan_pane_left()));
+            }
             // And the Secure Boot keys sheet, up again when its vault page is.
             if let Some((msg, vaults_left)) = state.secure_boot_page_changed(shown) {
                 effects = effects.then(Msg::Device(msg));

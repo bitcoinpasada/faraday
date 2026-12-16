@@ -42,7 +42,7 @@ fn reminded(run: &Run) -> bool {
 }
 
 /// Invariant: While a wireless receiver is attached every window's bar draws the Wireless keyboard mark, none is drawn before it is attached or once it is pulled, and a press on it tells the reminder again as a toast.
-/// Regression: The mark's state was read by nothing, so a receiver left no sign on the bar after its reminder was understood (the commit that fixed it).
+/// Regression: The mark's state was read by nothing, so a receiver left no sign on the bar after its reminder was understood (main b111ae501).
 /// Owner: app
 #[test]
 fn a_wireless_receiver_leaves_its_mark_on_the_bar() {

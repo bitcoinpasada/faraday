@@ -14,7 +14,7 @@ use faraday_molecules::buttons::ButtonsModel;
 use faraday_tokens::dims::{
     BODY_M, DISABLED_CONTENT, GAP, GAP_SMALL, GRID, ICON_GAP, ICON_GLYPH_BUTTON, LABEL_L, LABEL_M,
     LIST_PAD_V, MENU_HEAD_H, MENU_INDENT, MENU_ITEM_H, MENU_ITEM_PAD, MENU_MAX_W, MENU_MIN_W,
-    MENU_PAD_V, PAD, SHAPE_XS,
+    MENU_PAD_V, MENU_SHEET_SIDES, PAD, SHAPE_XS,
 };
 use faraday_tokens::elevation::ELEVATION_MENU;
 use faraday_tokens::palette::{Paint, Role, on_selected};
@@ -347,7 +347,7 @@ pub fn draw_sheet_within<A: Pressed>(
     };
     let place = match cap {
         Some(cap) if !ui.compact => {
-            let sw = (w - 3.0 * PAD).min(cap);
+            let sw = (w - MENU_SHEET_SIDES).min(cap);
             (((w - sw) / 2.0, sw), 2.0 * PAD, 2.0 * PAD)
         }
         _ => ((GAP, w - 2.0 * GAP), GAP, 2.0 * GRID),

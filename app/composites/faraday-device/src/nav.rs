@@ -372,6 +372,13 @@ where
         keyboard: None::<Keyboard<'s, R>>,
         pills: stick_pills(device, shown.device(), view, s),
         tip: None,
+        // Whether the page stood the session pane, for the sidebar's Scan to stand in its place
+        // (`docs/SESSION-PANE.md`).
+        room: Some((
+            faraday_scan::PANE_ROOM,
+            (d.lift)(DevicePress::Scan(faraday_scan::Press::Room(true))),
+            (d.lift)(DevicePress::Scan(faraday_scan::Press::Room(false))),
+        )),
         // Scan floats over the foot of a top page on the phone-size window, where no rail holds
         // it, as Home's does; the Pi's menu floats it on Home alone (`docs/LAYOUT.md` §15, as
         // `main`'s `scan_floats`): the menu page template stands it.

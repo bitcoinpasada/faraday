@@ -907,6 +907,18 @@ impl<'f, A: Pressed> Ui<'f, A> {
             .map(|(x, y, w, h)| (x - self.ox, y - self.oy, w, h))
     }
 
+    /// Whether a sheet was drawn over the page before this point of the frame.
+    #[must_use]
+    pub fn sheets_drawn(&self) -> bool {
+        !self.sheets.is_empty()
+    }
+
+    /// A layout fact an update reads, sent as the press `press`: for a fact whose press the
+    /// frame was handed whole (the pane's room, `docs/SESSION-PANE.md`).
+    pub fn laid_press(&mut self, id: Anchor, fact: Laid, press: A) {
+        self.laid.push((id, fact, press));
+    }
+
     /// A layout fact an update reads.
     pub fn laid(&mut self, id: Anchor, fact: Laid, to: fn(Laid) -> A) {
         self.laid.push((id, fact, to(fact)));

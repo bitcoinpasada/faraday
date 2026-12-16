@@ -152,7 +152,9 @@ fn qr_pressed(state: &mut State, press: &Press, cx: &Ctx<'_>) -> Option<Effects<
         | Press::Sample(_)
         | Press::Camera(_)
         | Press::Enlarge
-        | Press::PutBack => return None,
+        | Press::PutBack
+        | Press::Room(_)
+        | Press::Covered => return None,
     })
 }
 
@@ -189,6 +191,8 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         | Press::Camera(_)
         | Press::Enlarge
         | Press::PutBack
+        | Press::Room(_)
+        | Press::Covered
         | Press::QrFormat(_)
         | Press::QrPart(_)
         | Press::QrSpeed(_)
@@ -211,6 +215,15 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.enlarged = false;
             return Effects::none();
         }
+        Press::Room(room) => {
+            state.room = room;
+            // The pane is gone from the page: the scan goes on in the sheet.
+            state.pane &= room;
+            return Effects::none();
+        }
+        // Another sheet came over the page the scan stands beside: the scan ends as Cancel does.
+        Press::Covered if state.in_pane() => return pressed(state, Press::Cancel, cx),
+        Press::Covered => return Effects::none(),
         _ => {}
     }
     let Some(own) = own else {
@@ -275,10 +288,16 @@ impl Feature for Scan {
                 // A new scan starts afresh: the last one's parts, card and stream are gone, and
                 // its camera, if it ran, is turned off before it is asked again.
                 let running = state.camera_on();
+                let room = state.room;
                 state.end();
                 state.ask = Some(ask);
+                // The sidebar's Scan stands in the pane where the last frame stood it and there is
+                // no camera to choose between (`main`'s `pane_seen`).
+                state.pane = room && ask == ScanFor::Home && cx.view.facts.cameras.len() <= 1;
                 ask_camera(state, running, cx)
             }
+            Msg::PaneLeft if state.in_pane() => pressed(state, Press::Cancel, cx),
+            Msg::PaneLeft => Effects::none(),
             Msg::Read(kind, text) => {
                 let off = camera_off(state);
                 state.end();
@@ -416,6 +435,8 @@ impl Feature for Scan {
             | Press::Camera(_)
             | Press::Enlarge
             | Press::PutBack
+            | Press::Room(_)
+            | Press::Covered
             | Press::QrFormat(_)
             | Press::QrPart(_)
             | Press::QrSpeed(_)

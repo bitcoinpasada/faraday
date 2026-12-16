@@ -426,6 +426,13 @@ fn left_settings(left: Option<Page>, state: &mut OnlineApp) -> Effects<Msg, Out>
         },
         _ => Effects::none(),
     };
+    // The scan that stands in the session pane's place ends with the page beside it.
+    let scan = match left {
+        Some(page) if page != shown && state.device().scan_in_pane() => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::scan_pane_left()))
+        }
+        _ => Effects::none(),
+    };
     // So does the Secure Boot keys sheet, up again when its vault page is.
     let sheet_waits = state.device().secure_boot_open();
     let secure_boot = match left {
@@ -455,7 +462,11 @@ fn left_settings(left: Option<Page>, state: &mut OnlineApp) -> Effects<Msg, Out>
         }
         _ => Effects::none(),
     };
-    fx.and(sweep).and(secrets).and(secure_boot).and(kept)
+    fx.and(sweep)
+        .and(secrets)
+        .and(scan)
+        .and(secure_boot)
+        .and(kept)
 }
 
 /// What the device composite tells the app: a page to show or a sheet to put up is the app's own

@@ -15,7 +15,7 @@ use faraday_atoms::button::ButtonModel;
 use faraday_atoms::fab::FabModel;
 use faraday_atoms::hits::Shape;
 pub use faraday_atoms::ui::Refusal;
-use faraday_atoms::{Anchor, FlowWay, Icon, Pressed, Shown, Ui};
+use faraday_atoms::{Anchor, FlowWay, Icon, Laid, Pressed, Shown, Ui};
 use faraday_atoms::{Offered, Style};
 use faraday_molecules::buttons::ButtonsModel;
 use faraday_molecules::status::{self, BusyModel};
@@ -260,6 +260,10 @@ pub struct FrameModel<'s, R> {
     /// declares its own): `docs/LAYOUT.md` §15. The template stands it and the page leaves its
     /// last row room above it.
     pub floating: Option<FabModel<'s, R>>,
+    /// Where to report, every frame, whether the page stood the session pane (`Laid::Room`): the
+    /// press when it did and the press when it did not, of the one that decides what stands in
+    /// the pane's place (the sidebar's Scan, `docs/SESSION-PANE.md`).
+    pub room: Option<(Anchor, R, R)>,
     /// The tooltip on show (`Tips::model` over the anchors the last frame carried).
     pub tip: Option<TipModel<'s>>,
     /// The notices that stay, over the page and any sheet at the window's foot, the first lowest
@@ -316,6 +320,7 @@ impl<'s, R> FrameModel<'s, R> {
             pills: None,
             tip: None,
             floating: None,
+            room: None,
             notices: Vec::new(),
             keyboard_button: None,
             head: None,
@@ -627,6 +632,14 @@ pub fn draw<'s, R: Pressed, O>(
     ui.set_floating_room(ui.compact && frame.floating.is_some());
     body(ui);
     ui.set_floating_room(false);
+    if let Some((id, stood, not)) = &frame.room {
+        let room = ui.session_pane_box().is_some();
+        ui.laid_press(
+            *id,
+            Laid::Room(room),
+            if room { stood.clone() } else { not.clone() },
+        );
+    }
     // It is drawn last of the page, over what scrolled under it: its whole target is its own.
     if let (true, Some(button)) = (ui.compact, &frame.floating) {
         faraday_atoms::fab::draw(button, ui, (area_w - MARGIN_WIDE, page_h - MARGIN_WIDE));
@@ -771,6 +784,12 @@ pub fn draw<'s, R: Pressed, O>(
     }
     // The sheets, the lowest first: each frosts what is under it and takes the presses alone.
     for (id, sheet) in over {
+        // The scan in the session pane's place stands in the pane, the page beside it live: no
+        // scrim, no layer of its own (`docs/SESSION-PANE.md`, the scan in the pane).
+        if *id == faraday_atoms::motion::PANE_SCAN {
+            draw_over(sheet, ui);
+            continue;
+        }
         ui.clear_hits();
         ui.backdrop(*id);
         ui.add_sheet(*id);
@@ -1087,6 +1106,7 @@ mod tests {
             pills: None,
             tip: None,
             floating: None,
+            room: None,
             notices: Vec::new(),
             keyboard_button: None,
             head: None,
