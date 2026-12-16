@@ -303,20 +303,9 @@ pub fn quorum(policy: &WalletPolicy) -> (usize, usize) {
 /// multisig setup's Quorum all read it.
 #[must_use]
 pub fn spend_ways(policy: &WalletPolicy, fps: &[Fingerprint]) -> (usize, Vec<u64>) {
-    use faraday_bip::policy::{KeyPath, Template};
+    use faraday_bip::policy::Template;
     use faraday_bip::spend::Lock;
-    let another_key_spends = matches!(policy.key_path(), Some(KeyPath::Other(_)));
-    let stated = policy
-        .quorum()
-        .or_else(|| policy.tapscript_quorum())
-        .or_else(|| {
-            if another_key_spends {
-                policy.leaf_quorum()
-            } else {
-                None
-            }
-        });
-    if let Some((m, _)) = stated {
+    if let Some((m, _)) = stated_quorum(policy) {
         return (m, Vec::new());
     }
     let all = fps.len().max(1);
@@ -348,6 +337,44 @@ pub fn spend_ways(policy: &WalletPolicy, fps: &[Fingerprint]) -> (usize, Vec<u64
         .min()
         .unwrap_or(1);
     (fewest, paths)
+}
+
+/// The quorum the script itself states, if it states one (a tree's leaf only where another key
+/// holds the key path).
+fn stated_quorum(policy: &WalletPolicy) -> Option<(usize, usize)> {
+    use faraday_bip::policy::KeyPath;
+    policy
+        .quorum()
+        .or_else(|| policy.tapscript_quorum())
+        .or_else(|| {
+            matches!(policy.key_path(), Some(KeyPath::Other(_)))
+                .then(|| policy.leaf_quorum())
+                .flatten()
+        })
+}
+
+/// Which key of the wallet `fp` is, from 0, and how many more seeds a spend from it still needs
+/// with the keys `held` here (`main`'s `wallet_key_found` and `keys_short`): what loading a
+/// wallet's missing key says. None for a key the wallet does not have.
+#[must_use]
+pub fn wallet_key(
+    policy: &WalletPolicy,
+    fp: Fingerprint,
+    held: impl Fn(Fingerprint) -> bool,
+) -> Option<(usize, usize)> {
+    // A silent payments wallet's one key is the seed its two halves were derived from.
+    if let Some(silent) = policy.silent() {
+        return (silent.fingerprint == fp).then(|| (0, usize::from(!held(fp))));
+    }
+    let slots: Vec<Option<Fingerprint>> = policy.keys().iter().map(|k| k.fingerprint()).collect();
+    let n = slots.iter().position(|s| *s == Some(fp))?;
+    let mut here: Vec<Fingerprint> = slots.into_iter().flatten().filter(|f| held(*f)).collect();
+    // Where the script states a quorum its key slots count, else the seeds, each once.
+    if stated_quorum(policy).is_none() {
+        here.sort_by_key(|f| f.0);
+        here.dedup();
+    }
+    Some((n, seeds_needed(policy).saturating_sub(here.len())))
 }
 
 /// How many seeds a spend from `policy` needs: [`spend_ways`]' fewest, over the wallet's keys'

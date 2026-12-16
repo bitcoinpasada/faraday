@@ -335,6 +335,9 @@ pub struct VaultKey {
     pub record: usize,
     /// The fingerprint the record loads as.
     pub fingerprint: faraday_bip::keys::Fingerprint,
+    /// Whether the record keeps words with no passphrase, and no wallet its vault keeps names its
+    /// key: a seed a wallet short of a key may use with a passphrase (F62).
+    pub no_passphrase: bool,
 }
 
 /// What an open vault holds a copy of.
@@ -853,6 +856,16 @@ pub enum Done {
     LetGo(()),
     /// The vault a backup flow named was opened, or stays locked and why.
     FlowUnlock(Result<VaultId, crate::feature::UnlockAnswer>),
+}
+
+/// Whether `notice` says a vault was opened: what an app that keeps a page for a vault's Unlock
+/// (`feature::VaultAsk::UnlockAndBack`) shows it again on.
+#[must_use]
+pub fn opened(notice: &crate::Notice<'_>) -> bool {
+    matches!(
+        notice,
+        crate::Notice::Shared(super::Changed::Vaults(Changed::Opened(_)))
+    )
 }
 
 /// What the vault owner reports changed.

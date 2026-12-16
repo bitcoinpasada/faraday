@@ -5,7 +5,8 @@
 //! the flow's.
 
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::View;
+use faraday_kernel::session::FileKind;
+use faraday_kernel::{FileId, View};
 use faraday_keys::vault::VaultId;
 use faraday_organisms::content::Block;
 use faraday_organisms::{ChoiceModel, Drawn, Offered, OptionRow, Shown};
@@ -25,6 +26,8 @@ pub struct VaultKeyRow {
     pub label: Text,
     /// The name the vault shows: its label, else the file it was opened from.
     pub vault_name: Text,
+    /// A seed kept with no passphrase (`vaults::VaultKey::no_passphrase`).
+    no_passphrase: bool,
 }
 
 /// The key records of the open vaults that the session does not hold, in the vaults' order, as
@@ -59,6 +62,7 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<VaultKeyRow> {
                 fingerprint,
                 label: Text::of(label),
                 vault_name: read.name.clone(),
+                no_passphrase: key.no_passphrase,
             });
         }
     }
@@ -72,6 +76,16 @@ pub fn row_of(view: &View<'_>, fingerprint: Fingerprint) -> Option<VaultKeyRow> 
     rows(view)
         .into_iter()
         .find(|r| r.fingerprint == fingerprint)
+}
+
+/// The seeds the open vaults keep with no passphrase, which a wallet short of a key may use with
+/// one (F62, **Load with a passphrase**): what the vault owner's sheet of them lists, and empty
+/// where no page offers it. A lookup.
+#[must_use]
+pub fn passphrase_seeds(view: &View<'_>) -> Vec<VaultKeyRow> {
+    let mut rows = rows(view);
+    rows.retain(|r| r.no_passphrase);
+    rows
 }
 
 /// The rows of `rows(view)` under their vaults' names: each vault's heading, then its keys, the
@@ -132,4 +146,35 @@ pub fn blocks<'s, A>(
         close(&mut blocks, name, list, enabled);
     }
     blocks
+}
+
+/// A vault file held that no open vault came from: what **Unlock {name}** opens.
+pub struct LockedVault {
+    /// The file in the Inbox or the Outbox.
+    pub file: FileId,
+    /// Its name, as Files shows it.
+    pub name: Text,
+}
+
+/// The vault files held, the Outbox's first, each name once, and whether any is held at all
+/// (an open vault's file counts): the ways to the keys of a vault not open now (`main`'s
+/// `vault_files`). A lookup.
+#[must_use]
+pub fn locked(view: &View<'_>) -> (bool, Vec<LockedVault>) {
+    let mut seen: Vec<&Text> = Vec::new();
+    let mut out = Vec::new();
+    let session = view.session;
+    for file in session.outbox().iter().chain(session.inbox()) {
+        if file.kind != FileKind::Vault || seen.iter().any(|n| n.eq_ignore_ascii_case(&file.name)) {
+            continue;
+        }
+        seen.push(&file.name);
+        if !view.vaults.open_sources().contains(&file.id) {
+            out.push(LockedVault {
+                file: file.id,
+                name: file.name.clone(),
+            });
+        }
+    }
+    (!seen.is_empty(), out)
 }

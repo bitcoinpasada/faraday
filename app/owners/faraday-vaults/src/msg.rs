@@ -150,6 +150,13 @@ pub enum Msg {
 }
 
 impl Msg {
+    /// The sheet of the seeds the open vaults keep with no passphrase, for a wallet short of a key
+    /// (`Top::VaultSeeds`).
+    #[must_use]
+    pub fn seeds(wallet: faraday_kernel::WalletId) -> Msg {
+        Msg::Contents(faraday_vault_contents::Msg::PassSeeds(wallet))
+    }
+
     /// Set the time is done and the vault page that asked for it shown again (F63): GPG asks
     /// again for the files whose read the trip dropped.
     #[must_use]

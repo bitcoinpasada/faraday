@@ -15,6 +15,8 @@ use faraday_tokens::dims::{
 use faraday_tokens::palette::{KEY_LINES, Paint, Role};
 use faraday_tokens::type_roles::TypeRole;
 
+pub use crate::signatures::{Signatures, Signing};
+
 /// A press the model offers, as the drawing takes it: none where it is not offered.
 fn taken<A: Clone>(o: &Option<Offered<A>>) -> Option<A> {
     match o {
@@ -698,43 +700,13 @@ pub enum Tone {
 }
 
 impl Tone {
-    fn chip(self) -> Chip {
+    pub(crate) fn chip(self) -> Chip {
         match self {
             Tone::Ok => Chip::Ok,
             Tone::Warning => Chip::Warning,
             Tone::Error => Chip::Error,
         }
     }
-}
-
-/// What the signatures box ends in.
-pub enum Signing<'s, A> {
-    /// Enough keys are here: a status tag.
-    Can {
-        /// The words of the status tag.
-        tag: Shown<'s>,
-        /// The tone the tag is drawn in.
-        status: Tone,
-    },
-    /// Short: the button that scans a key.
-    Short {
-        /// The text shown.
-        label: Shown<'s>,
-        /// Whether the press is offered, and how it shows.
-        offered: Offered<A>,
-    },
-}
-
-/// The signatures the keys here can make: pips for the quorum, the count line, then `Signing`.
-pub struct Signatures<'s, A> {
-    /// How many keys the wallet needs to sign.
-    pub needed: usize,
-    /// How many of those keys are here.
-    pub here: usize,
-    /// The line of text.
-    pub line: Shown<'s>,
-    /// What the box ends in: a status tag or a button.
-    pub signing: Signing<'s, A>,
 }
 
 /// The model: a wallet's card.
@@ -840,52 +812,7 @@ pub fn draw_card<A: Pressed>(
         cy += crate::row_details::offers(heading, list, ui, (x, cy, w)) + GAP;
     }
     if let Some(s) = &m.signatures {
-        let box_h = PAD
-            + TOUCH
-            + match &s.signing {
-                Signing::Can { .. } => TOUCH / 2.0,
-                Signing::Short { .. } => BUTTON_H + GAP,
-            };
-        ui.fill(x, cy, w, box_h, RADIUS, Role::SurfaceContainerHighest);
-        ui.stroke(x, cy, w, box_h, RADIUS, Role::OutlineVariant);
-        let pw = ui.pips(x + PAD, cy + PAD, s.needed, s.here);
-        ui.showing(&s.line, |ui| {
-            let line = ui.fit_as(LABEL_L, s.line.as_str(), w - pw - 3.0 * PAD);
-            ui.text_mid_as(
-                (x + PAD + GAP + pw, cy + GAP_SMALL, TOUCH * 2.0 / 3.0),
-                LABEL_L,
-                Role::OnSurface,
-                &line,
-            );
-        });
-        match &s.signing {
-            Signing::Can { tag, status } => {
-                ui.showing(tag, |ui| {
-                    ui.tag(x + PAD, cy + TOUCH, tag.as_str(), status.chip())
-                });
-            }
-            Signing::Short { label, offered } => {
-                ui.offered(offered, |ui, press, dimmed| {
-                    if let Some(a) = press {
-                        let look = if dimmed {
-                            Look::Disabled
-                        } else {
-                            Look::Primary
-                        };
-                        ui.button(
-                            x + GAP,
-                            cy + TOUCH,
-                            Some(w - 2.0 * GAP),
-                            BUTTON_H,
-                            label.as_str(),
-                            look,
-                            a,
-                        );
-                    }
-                });
-            }
-        }
-        cy += box_h + PAD;
+        cy += crate::signatures::draw_here(s, ui, (x, cy, w)) + PAD;
     }
     cy - y
 }

@@ -320,6 +320,14 @@ pub(crate) fn test_vault() -> Result<Vec<u8>, Text> {
     kdbx_vault("Test vault", VAULT_PASSPHRASE, 0x7a, records)
 }
 
+/// A vault under the test passphrase holding the key of `words` and nothing else.
+pub(crate) fn key_vault(words: &str) -> Result<Vec<u8>, Text> {
+    let words = Text::of(words);
+    let m = Mnemonic::parse(&compute(), Language::English, &words).map_err(|e| text!("{e:?}"))?;
+    let key = Record::new(kind::KEY).with(field::KEY, &records::words_payload(&m));
+    kdbx_vault("Key vault", VAULT_PASSPHRASE, 0x6b, vec![key])
+}
+
 /// A vault under the test passphrase, empty, that Faraday opens read-only: its format is newer
 /// than the one this build writes (`docs/VAULT.md` §7), so no record is put in it and a lock
 /// closes it as it is.

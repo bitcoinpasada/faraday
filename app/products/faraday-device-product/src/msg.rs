@@ -28,6 +28,11 @@ pub enum Msg {
     /// again, while Files is still shown; with none kept, the vault file sealed for the visit is
     /// unlocked (`main`'s `visit_pulled`).
     Pulled(Option<(faraday_kernel::FileId, faraday_text::Text)>),
+    /// A page short of a key asked for a vault's Unlock (`VaultAsk::UnlockAndBack`): the page
+    /// shown is kept and Vaults is shown; the vault open, the page kept is shown again.
+    UnlockAndBack,
+    /// The vault is open, or its Unlock was left: the page kept by `UnlockAndBack` is shown again.
+    UnlockDone,
     /// GPG's sign sheet asked for Set the time (`Top::SetTimeAndBack`): the page shown is kept
     /// to go back to, and Settings is shown (F63).
     SetTimeAndBack,

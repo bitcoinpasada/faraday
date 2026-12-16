@@ -97,7 +97,8 @@ pub(crate) fn pressed(state: &mut State, press: crate::Press, cx: &Ctx<'_>) -> E
         P::Load => return load_selected(state, cx),
         P::LoadWithPassphrase => prompt_selected(state, cx),
         // The prompt takes a press only on its key's own page, where it is drawn (A13).
-        P::Pass(_) | P::PassLoad | P::PassCancel if !state.prompt_shown() => {}
+        P::Pass(_) | P::PassLoad if !state.prompt_shown() => {}
+        P::PassCancel if !state.prompt_shown() && state.loads.pass_seeds.is_none() => {}
         P::Pass(p) => {
             if let Some(prompt) = state.loads.prompt.as_mut() {
                 let _ = faraday_pass_field::update(
@@ -108,8 +109,17 @@ pub(crate) fn pressed(state: &mut State, press: crate::Press, cx: &Ctx<'_>) -> E
             }
         }
         P::PassLoad => return load_with_passphrase(state, cx),
+        // The sheet of seeds closes with its field, and nothing typed is kept (`main`'s
+        // `pass_seeds_close`).
         P::PassCancel => {
             state.loads.prompt = None;
+            state.loads.pass_seeds = None;
+        }
+        P::PassOther => {
+            if let Some(p) = state.loads.pass_seeds.as_mut() {
+                p.picked = None;
+                state.loads.prompt = None;
+            }
         }
         P::SeedPick(k) => pick_seed(state, k),
         P::OpenKey | P::BackUp | P::Convert => return opens(state, press, cx),
@@ -272,6 +282,7 @@ pub(crate) fn worked(
                 wallet: run.wallet_name.clone(),
             };
             state.loads.run = None;
+            seed_again(state);
             return Effects::none().note(said);
         }
     }
@@ -388,7 +399,11 @@ fn finish(state: &mut State, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
     state.loads.prompt = None;
     if run.from_seeds {
-        state.loads.pass_seeds = None;
+        if run.keys_in > 0 {
+            state.loads.pass_seeds = None;
+        } else {
+            seed_again(state);
+        }
     }
     let from = vault_name(state, Some(run.vault));
     let (keys, wallets) = (run.keys_in, run.wallets_in);
@@ -553,8 +568,16 @@ fn pick_seed(state: &mut State, k: usize) {
     });
 }
 
-/// A wallet is short of a key: the seeds the open vaults keep with no passphrase are listed.
-/// Costs a fingerprint for each key record and a parse of each wallet record, once.
+/// The passphrase typed for the seed picked loaded nothing: its field stands empty for another
+/// (`main`'s `pass_seed_try`).
+fn seed_again(state: &mut State) {
+    if let Some(k) = state.loads.pass_seeds.as_ref().and_then(|p| p.picked) {
+        pick_seed(state, k);
+    }
+}
+
+/// A wallet is short of a key: the seeds the open vaults keep with no passphrase are listed, as
+/// the vault owner read them; the only one is picked at once. A lookup.
 pub(crate) fn offer_seeds(state: &mut State, wallet: WalletId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(w) = cx.view.session.wallet(wallet) else {
         return Effects::none();
@@ -568,42 +591,20 @@ pub(crate) fn offer_seeds(state: &mut State, wallet: WalletId, cx: &Ctx<'_>) -> 
         .filter_map(|k| k.fingerprint())
         .filter(|f| !held(*f))
         .collect();
-    let store = cx.view.vaults.open();
-    let network = cx.view.mode.network;
-    let mut seeds = Vec::new();
-    for (id, name) in &state.place.each {
-        // The fingerprints the vault's wallets name: such a key loads with its wallet.
-        let in_wallet: Vec<_> = store
-            .records(*id)
-            .of(kind::WALLET)
-            .filter_map(|(_, r)| r.public_text(field::WALLET))
-            .filter_map(|t| faraday_intake::wallet::read_wallet(cx.compute, t).ok())
-            .flat_map(|p| {
-                p.keys()
-                    .iter()
-                    .filter_map(|k| k.fingerprint())
-                    .collect::<Vec<_>>()
-            })
-            .collect();
-        for (i, r) in store.records(*id).of(kind::KEY) {
-            if r.has(field::KEY_PASSPHRASE) || store.record_word_count(cx.compute, r).is_none() {
-                continue;
-            }
-            let Some((fp, _)) = faraday_keys::vault::key_identity(cx.compute, network, r) else {
-                continue;
-            };
-            if held(fp) || in_wallet.contains(&fp) {
-                continue;
-            }
-            seeds.push(PassSeed {
-                vault: *id,
-                record: i,
-                vault_name: name.clone(),
-                line: faraday_keys::key_line(fp, r.public_text(field::KEY_LABEL).unwrap_or("")),
-            });
-        }
-    }
+    let seeds: Vec<PassSeed> = faraday_present::vault_keys::passphrase_seeds(&cx.view)
+        .into_iter()
+        .map(|row| PassSeed {
+            line: faraday_keys::key_line(row.fingerprint, row.label.as_str()),
+            vault: row.vault,
+            record: row.record,
+            vault_name: row.vault_name,
+        })
+        .collect();
+    let one = seeds.len() == 1;
     put_seeds(state, w.name.clone(), missing, seeds);
+    if one {
+        pick_seed(state, 0);
+    }
     Effects::none()
 }
 

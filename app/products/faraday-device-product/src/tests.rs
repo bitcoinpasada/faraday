@@ -208,6 +208,9 @@ mod viewfinder_size;
 mod spend_codes;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
+mod spend_keys;
+// Marked again so the layer lint reads it as test-only: it finds the container's Continue.
+#[cfg(test)]
 mod spend_fee_bump;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
@@ -6081,6 +6084,11 @@ fn with_a_wallet_and_its_psbt_in_the_inbox() -> Run {
 
 /// [`with_a_wallet_and_its_psbt_in_the_inbox`] with cameras attached, and the PSBT's bytes.
 fn with_a_wallet_and_its_psbt_in_the_inbox_seen_by(cameras: &[&str]) -> (Run, Vec<u8>) {
+    with_a_wallet_its_psbt_and(cameras, Vec::new())
+}
+
+/// [`with_a_wallet_and_its_psbt_in_the_inbox_seen_by`] with `files` in the Inbox after the PSBT.
+fn with_a_wallet_its_psbt_and(cameras: &[&str], files: Vec<(&str, Vec<u8>)>) -> (Run, Vec<u8>) {
     let mut first = vanity_searched('q');
     first.watch_text();
     first.touch(&vanity_press(faraday_vanity::Press::Use));
@@ -6098,11 +6106,15 @@ fn with_a_wallet_and_its_psbt_in_the_inbox_seen_by(cameras: &[&str]) -> (Run, Ve
         fixtures.camera(cameras);
     }
     let bytes = psbt.clone();
+    let inbox = core::iter::once(("spend.psbt", psbt))
+        .chain(files)
+        .map(|(name, file)| {
+            let bytes = faraday_port::bytes::Bytes::new(file);
+            (faraday_text::Text::of(name), bytes)
+        })
+        .collect();
     fixtures.carrying(faraday_port::storage::Carry {
-        inbox: vec![(
-            faraday_text::Text::of("spend.psbt"),
-            faraday_port::bytes::Bytes::new(psbt),
-        )],
+        inbox,
         outbox: Vec::new(),
         kept: Vec::new(),
     });

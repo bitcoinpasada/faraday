@@ -32,6 +32,11 @@ pub struct DeviceApp {
     /// it.
     #[lock(public)]
     after_set_time: Option<Page>,
+    /// The page a vault's Unlock was asked from (`VaultAsk::UnlockAndBack`), shown again when the
+    /// vault is open; forgotten when no vault page is shown. A lock builds the app again without
+    /// it.
+    #[lock(public)]
+    after_unlock: Option<Page>,
     /// The page the Secret out sheet was up over when it was left: the sheet, kept off the screen
     /// with its secret, is up again when this page is shown again (A13). A lock builds the app
     /// again without it.
@@ -86,6 +91,7 @@ impl DeviceApp {
             keyboard_up: KeyboardUp::default(),
             after_visit: None,
             after_set_time: None,
+            after_unlock: None,
             secrets_page: None,
             sweep_page: None,
             secure_boot_page: None,
@@ -104,6 +110,28 @@ impl DeviceApp {
     /// The page kept at the visit, taken: none once Files has been left.
     pub(crate) fn take_after_visit(&mut self) -> Option<Page> {
         self.after_visit.take()
+    }
+
+    /// A vault's Unlock is asked from the page shown, which is kept to go back to.
+    pub(crate) fn unlock_from(&mut self, shown: Page) {
+        self.after_unlock = Some(shown);
+    }
+
+    /// Whether a page waits for a vault to open.
+    pub(crate) fn unlock_waited(&self) -> bool {
+        self.after_unlock.is_some()
+    }
+
+    /// The page a vault's Unlock was asked from, taken.
+    pub(crate) fn take_after_unlock(&mut self) -> Option<Page> {
+        self.after_unlock.take()
+    }
+
+    /// No vault page is shown: the page kept for a vault's Unlock is forgotten.
+    pub(crate) fn forget_after_unlock(&mut self) {
+        if !matches!(self.frame.nav().shown(), Page::Vaults(_)) {
+            self.after_unlock = None;
+        }
     }
 
     /// Set the time is asked from the page shown, which is kept to go back to (F63).

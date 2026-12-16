@@ -1879,6 +1879,7 @@ mod vault_key {
                     .next()
                     .unwrap_or_default(),
                 fingerprint: about(),
+                no_passphrase: false,
             }],
         };
         Shelf(store, vec![read])

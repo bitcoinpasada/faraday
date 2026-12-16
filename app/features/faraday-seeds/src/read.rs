@@ -49,8 +49,8 @@ pub struct Opening {
     /// The words the seed is read from.
     pub source: Source,
     /// For a seed read by a wallet's key scanner: the wallet, whose missing keys alone it may
-    /// load as, and why the sheet asks.
-    pub wallet: Option<(WalletId, Text)>,
+    /// load as. The sheet says why it asks: the seed alone is none of them.
+    pub wallet: Option<WalletId>,
     /// Open by the Spend tab, and what for.
     pub spend: Option<ForSpendBackup>,
     /// The form the seed was read in.
@@ -93,7 +93,7 @@ pub struct Sheet {
     /// The passphrase and the one again.
     pub(crate) pass: pass::State,
     pub(crate) problem: Option<Problem>,
-    pub(crate) wallet: Option<(WalletId, Text)>,
+    pub(crate) wallet: Option<WalletId>,
     pub(crate) spend: Option<ForSpendBackup>,
     /// The key the passphrase typed twice makes: worked out once typing has paused, never while
     /// drawing. A fingerprint: public.
@@ -243,10 +243,10 @@ impl Sheet {
         self.key_of.as_ref()
     }
 
-    /// The reason a wallet's key scanner gave for asking.
+    /// The wallet whose key scanner read the seed.
     #[must_use]
-    pub fn reason(&self) -> Option<&Text> {
-        self.wallet.as_ref().map(|(_, r)| r)
+    pub fn wallet(&self) -> Option<WalletId> {
+        self.wallet
     }
 
     /// What the Spend tab opened it for.

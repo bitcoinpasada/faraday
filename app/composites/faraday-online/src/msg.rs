@@ -28,6 +28,11 @@ pub enum Msg {
     /// The device composite's camera on or off (its `Out::Camera`): the frame records the device
     /// app as the camera's holder while it is on, and the camera's facts go to it (06 §6.2).
     Camera(bool),
+    /// A page short of a key asked for a vault's Unlock (`VaultAsk::UnlockAndBack`): the page
+    /// shown is kept and Vaults is shown; the vault open, the page kept is shown again.
+    UnlockAndBack,
+    /// The vault is open, or its Unlock was left: the page kept by `UnlockAndBack` is shown again.
+    UnlockDone,
     /// GPG's sign sheet asked for Set the time (`Top::SetTimeAndBack`): the page shown is kept
     /// to go back to, and Settings is shown (F63).
     SetTimeAndBack,

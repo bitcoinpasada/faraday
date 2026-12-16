@@ -932,6 +932,7 @@ standards = [
   "BIP 39",
 ]
 screens = [
+  "faraday-seeds",
   "faraday-add-key",
   "faraday-restore",
   "faraday-files-area",
@@ -974,6 +975,10 @@ code = [
   "core/faraday-keys/src/words.rs::parse",
 ]
 
+
+[[action.screens_not]]
+screen = "faraday-spend"
+reason = "it draws the ways to bring a key the spend is short of; the words are read on Add a key and by the key scanner"
 
 [action.implementation]
 crate = "core/faraday-bip"
@@ -1388,6 +1393,7 @@ functions = [
   "app/owners/faraday-session/src/compare.rs::run",
   "app/owners/faraday-session/src/wallets.rs::forged_key",
   "app/parts/faraday-ways-in/src/slot.rs::Wants::refusal",
+  "app/features/faraday-seeds/src/update.rs::is_wallet_key",
 ]
 code = [
   "core/faraday-bip/src/keys.rs::MasterKey::derive",
@@ -2454,6 +2460,18 @@ reason = "the vault module serves every vault screen; a press on this screen doe
 screen = "faraday-vault-list"
 reason = "the vault module serves every vault screen; a press on this screen does not write a wallet's descriptor; it lists the vaults"
 
+[[action.screens_not]]
+screen = "faraday-add-key"
+reason = "a key typed for a spend is checked against the loaded wallet's own keys; no descriptor is read or written"
+
+[[action.screens_not]]
+screen = "faraday-checks-area"
+reason = "it shares the ways to bring a key with Add a key; no descriptor is read or written"
+
+[[action.screens_not]]
+screen = "faraday-convert"
+reason = "it shares the ways to bring a key with Add a key; no descriptor is read or written"
+
 [action.implementation]
 crate = "core/faraday-bip"
 libraries = [
@@ -2672,6 +2690,7 @@ standards = [
   "RFC 8259",
 ]
 screens = [
+  "faraday-vaults",
   "faraday-files-area",
   "faraday-restore",
   "faraday-wallets",

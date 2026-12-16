@@ -99,6 +99,51 @@ fn signers_lists_each_key_and_opens_collect() {
     }
 }
 
+/// Invariant: Signers short of a key offers Scan a key and Type the words: each asks for a key of the spend's wallet, by the camera or on that form, and the spend stays on Signers; while a stick is in they are drawn refused over the line that says to remove it, and a press asks nothing.
+/// Regression: Signers had no way to bring a missing key, or opened Add a key while a stick was in, where no key loads, and did not say why.
+/// Owner: app
+#[test]
+fn signers_asks_for_a_missing_key_and_waits_while_a_stick_is_in() {
+    use faraday_ways_in::Press as W;
+    let tv = || {
+        TestView::demo()
+            .with_selftest_passed()
+            .with_key(test_seeds()[0])
+            .with_loaded_wallet(kits()[0].clone())
+    };
+    let words = faraday_forms::Form::Words.code();
+    let ways = [(W::Scan, None), (W::Form(words), Some(words))];
+    for size in [(1600, 1100), (480, 640)] {
+        for (way, wanted) in &ways {
+            let press = FlowPress::Own(Press::Ways(way.clone()));
+            let out = tv();
+            let mut flow = at_signers(&out);
+            let wallet = out.ctx().view.session.wallets()[0].id;
+            let asked = faraday_app_test::seen(touch(&mut flow, &out, size, &press)).outs;
+            assert!(
+                matches!(asked.as_slice(), [Out::Key { wallet: w, form }] if *w == wallet && form == wanted),
+                "{size:?}"
+            );
+            assert_eq!(flow.inner().at(), Step::Signers);
+
+            let put_in = tv().with_stick_attached();
+            let line = Text::fill(
+                EN.step_remove_the_first,
+                &[put_in
+                    .showing(|v, s| Text::of(s.medium(v.facts.medium).noun()))
+                    .as_str()],
+            );
+            let (_, texts) = frame(&flow, &put_in, size);
+            assert!(texts.join(" ").contains(line.as_str()), "{texts:?}");
+            let asked = faraday_app_test::seen(touch(&mut flow, &put_in, size, &press));
+            assert!(
+                asked.outs.is_empty() && asked.refused.len() == 1,
+                "{size:?}"
+            );
+        }
+    }
+}
+
 /// Invariant: With a key that alone meets the threshold, Signers says the count here and "Can spend" and offers no way to other signatures.
 /// Regression: Can spend is never said, or Collect a signature is offered when nothing more is needed.
 /// Owner: app

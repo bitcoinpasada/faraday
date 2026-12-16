@@ -23,12 +23,28 @@ pub(crate) struct Work {
     pub(crate) vault: VaultId,
     pub(crate) version: u64,
     pub(crate) jobs: Vec<(usize, KeysJob)>,
+    /// The records that keep words with no passphrase.
+    pub(crate) bare: Vec<usize>,
+    /// The vault's wallets, as it keeps them: public text.
+    pub(crate) wallets: Vec<faraday_text::Text>,
 }
 
 /// Costs what `KeysJob::run` costs for each key record: a PBKDF2 and a master key (and one PBKDF2
 /// for each passphrase kept alone where the record stores none). A record that makes no key is
-/// left out.
+/// left out. And a parse of each wallet the vault keeps, where a record keeps no passphrase.
 fn run(work: Work, c: &Compute) -> Msg {
+    let bare = work.bare;
+    // The fingerprints the vault's wallets name: such a key loads with its wallet.
+    let in_wallet: Vec<_> = work
+        .wallets
+        .iter()
+        .filter(|_| !bare.is_empty())
+        .filter_map(|text| faraday_intake::wallet::read_wallet(c, text.as_str()).ok())
+        .flat_map(|w| {
+            let fps = w.keys().iter().filter_map(|k| k.fingerprint());
+            fps.collect::<Vec<_>>()
+        })
+        .collect();
     let keys = work
         .jobs
         .into_iter()
@@ -37,6 +53,7 @@ fn run(work: Work, c: &Compute) -> Msg {
             Some(VaultKey {
                 record,
                 fingerprint,
+                no_passphrase: bare.contains(&record) && !in_wallet.contains(&fingerprint),
             })
         })
         .collect();

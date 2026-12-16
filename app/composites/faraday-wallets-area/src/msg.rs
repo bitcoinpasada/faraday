@@ -160,6 +160,16 @@ impl Msg {
         Msg::Seeds(faraday_seeds::Msg::Code(faraday_seeds::Scanned::Home, code))
     }
 
+    /// A wallet's key scanner read a seed: one of its missing keys loads, and for any other the
+    /// seed sheet asks a passphrase.
+    #[must_use]
+    pub fn wallet_seed(wallet: faraday_kernel::WalletId, code: faraday_port::bytes::Bytes) -> Msg {
+        Msg::Seeds(faraday_seeds::Msg::Code(
+            faraday_seeds::Scanned::Wallet(wallet),
+            code,
+        ))
+    }
+
     /// A passphrase an opened Krux code held, carried to the next seed's passphrase fields.
     #[must_use]
     pub fn carry(passphrase: SecretText) -> Msg {
@@ -333,6 +343,9 @@ pub enum Out {
     /// The key Home's Scan read is in the session (the seed sheet added it, or it was held): the
     /// parent lands on Home with its row marked.
     Landed(faraday_restore::Fingerprint),
+    /// A wallet's key scanner read a key, or none to load, and the wallet is still short: the
+    /// camera is on again for the next.
+    KeyScanOn(faraday_kernel::WalletId),
     /// Ask for a scan for this purpose.
     Scan(ScanFor),
     /// Ask for the device check that gates a reveal.

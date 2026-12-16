@@ -167,6 +167,7 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         ScanFor::Any | ScanFor::Home => Secrets::Routed,
         ScanFor::Sweep => Secrets::Sweep,
         ScanFor::Key
+        | ScanFor::WalletKey(_)
         | ScanFor::AddKey
         | ScanFor::Text
         | ScanFor::CheckCopy
@@ -427,7 +428,11 @@ impl State {
                     (None, "txt", Zeroizing::new(code.to_vec()))
                 } else if matches!(
                     ask,
-                    ScanFor::Key | ScanFor::AddKey | ScanFor::Any | ScanFor::Home
+                    ScanFor::Key
+                        | ScanFor::WalletKey(_)
+                        | ScanFor::AddKey
+                        | ScanFor::Any
+                        | ScanFor::Home
                 ) && faraday_intake::compact_seedqr(code).is_some()
                 {
                     // A scan that loads a seed takes a CompactSeedQR's entropy as read: the
@@ -533,7 +538,7 @@ impl State {
         }
         let seeds = matches!(
             ask,
-            ScanFor::Key | ScanFor::AddKey | ScanFor::Any | ScanFor::Home
+            ScanFor::Key | ScanFor::WalletKey(_) | ScanFor::AddKey | ScanFor::Any | ScanFor::Home
         );
         if let Some(why) = pasted_secret(c, t, seeds, ask == ScanFor::Sweep) {
             return self.refuse(Why::Pasted(why));

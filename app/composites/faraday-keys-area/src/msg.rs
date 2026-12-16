@@ -41,6 +41,18 @@ pub enum Msg {
     /// form of this code, or on its Scan where none is given; its key goes back as
     /// `Out::SlotTyped`.
     SlotHeld(Option<u8>),
+    /// A spend is short of a key of this loaded wallet: Add a key opens begun for it on the form
+    /// of this code, taking only a key of that wallet. `part` is a codex32 string or a SLIP-39
+    /// share the wallet's key scanner read, which goes in as typed.
+    #[withheld]
+    ForSpend {
+        /// The spend's wallet.
+        wallet: faraday_kernel::WalletId,
+        /// The form, by its code in the table of forms.
+        form: u8,
+        /// A part the camera read.
+        part: Option<SecretText>,
+    },
     /// A page of the area was left: each built child hears `Notice::Left` (A13).
     Left,
     /// Back from the worksheet's first card left New key's page: the person's discard, so what

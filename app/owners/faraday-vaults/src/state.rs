@@ -587,11 +587,25 @@ impl Open {
                 (record, job)
             })
             .collect();
+        let records = self.store.records(id);
+        let bare = records
+            .of(kind::KEY)
+            .filter(|(_, r)| {
+                !r.has(field::KEY_PASSPHRASE) && self.store.record_word_count(c, *r).is_some()
+            })
+            .map(|(record, _)| record)
+            .collect();
+        let wallets = records
+            .of(kind::WALLET)
+            .filter_map(|(_, r)| r.public_text(field::WALLET).map(Text::of))
+            .collect();
         self.keys_out = Some((id, version));
         Some(crate::keys_read::Work {
             vault: id,
             version,
             jobs,
+            bare,
+            wallets,
         })
     }
 
@@ -841,6 +855,10 @@ pub struct State {
     /// Whether that ask is still live: a lock ends it, so a late answer says nothing.
     #[lock(session)]
     pub(crate) flow_live: faraday_kernel::Waiting,
+    /// Unlock was asked by a page that is shown again once the vault is open
+    /// (`VaultAsk::UnlockAndBack`), until that or until the vault pages are left.
+    #[lock(public)]
+    pub(crate) unlock_back: bool,
     /// The nonce history (03 §7.5): not secret, carried by no entry, emptied after the seal.
     #[lock(session)]
     pub(crate) nonces: Nonces,
@@ -890,6 +908,7 @@ impl State {
             file_shas: crate::files_kept::FileShas::default(),
             files_kept: Vec::new(),
             gates: Gates::default(),
+            unlock_back: false,
             import_ask: None,
             import_live: faraday_kernel::Waiting::default(),
             flow_unlock: None,

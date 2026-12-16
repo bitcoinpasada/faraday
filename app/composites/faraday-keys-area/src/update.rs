@@ -372,6 +372,30 @@ impl Feature for Keys {
                     route::<AddKey>(&mut state.add_key, msg, cx).lift(Msg::AddKey, create_key_out),
                 )
             }),
+            Msg::ForSpend { wallet, form, part } => when(built::ADD_KEY, || {
+                // The wallet may have been removed since the spend asked.
+                let Some(w) = cx.view.session.wallet(wallet) else {
+                    return Effects::none();
+                };
+                let begun = faraday_add_key::Begin::for_spend(wallet, &w.policy);
+                // quiet: a begin asks nothing of the composite.
+                let _ = route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Begin(begun), cx);
+                // quiet: a form chosen asks nothing either.
+                let _ =
+                    route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::FormKept(form), cx);
+                let fx = Effects::none().out(Out::Open(Page::Entry));
+                match part {
+                    Some(text) => fx.and(
+                        route::<AddKey>(
+                            &mut state.add_key,
+                            faraday_add_key::Msg::Scanned(text),
+                            cx,
+                        )
+                        .lift(Msg::AddKey, add_key_out),
+                    ),
+                    None => fx,
+                }
+            }),
             Msg::OpenAddKey(code) => when(built::ADD_KEY, || {
                 // The codex32 form opened over a worksheet that handed its flow over: the
                 // worksheet is closed and what it held is dropped.
@@ -494,6 +518,7 @@ impl Feature for Keys {
             | Msg::NewShares
             | Msg::Codex32ByHand
             | Msg::SlotHeld(_)
+            | Msg::ForSpend { .. }
             | Msg::Dropped
             | Msg::PageLeft(_)
             | Msg::Left

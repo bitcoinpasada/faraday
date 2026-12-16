@@ -9,6 +9,7 @@ publish = false
 faraday-kernel = { path = "../../kernel/faraday-kernel" }
 faraday-present = { path = "../../kernel/faraday-present" }
 faraday-fat = { path = "../../../core/faraday-fat" }
+faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-port = { path = "../../../core/faraday-port" }
 faraday-strings = { path = "../../../core/faraday-strings" }
 faraday-organisms = { path = "../../../kit/faraday-organisms" }
@@ -19,6 +20,7 @@ faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-psbt = { path = "../../../core/faraday-psbt" }
 faraday-nonce-check = { path = "../../parts/faraday-nonce-check" }
 faraday-text-field = { path = "../../parts/faraday-text-field" }
+faraday-ways-in = { path = "../../parts/faraday-ways-in" }
 
 [dev-dependencies]
 faraday-kernel = { path = "../../kernel/faraday-kernel", features = ["testkit"] }

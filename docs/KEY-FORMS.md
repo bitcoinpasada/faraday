@@ -236,6 +236,7 @@ paper (§8.4).
 | Check's backup menu | the copies Check reads back | SeedQR, codex32 |
 | My seed makes my wallet | every form | Type, Scan, codex32, the matching source |
 | Check a signer | every form | Type, Scan, codex32, the matching source |
+| Spend's Signers card | the words | Scan, Type |
 | Spend's sign card | every form | Type, Scan, codex32, the matching source |
 | Restore's slot | every form | Type, Scan, codex32, the matching source, Not here |
 | Convert's From | every form through Add a key; a SLIP-39 set and an aezeed under Other forms | the loaded keys, Add a key |

@@ -3,7 +3,7 @@
 //! its rows in place, or as a sheet on a small panel (the sheet is the page's).
 
 use faraday_atoms::button::Look;
-use faraday_atoms::{Icon, Pressed, Shown, Ui};
+use faraday_atoms::{Drawn, Icon, Offered, Pressed, Shown, Ui};
 use faraday_tokens::dims::{
     BUTTON_H, BUTTON_PAD, DISCLOSE_GLYPH, DISCLOSE_ICON_Y, GAP, GAP_SMALL, ICON_GLYPH_SMALL,
     LABEL_L, TOUCH,
@@ -19,6 +19,9 @@ pub struct WayModel<'s, A> {
     pub look: Look,
     /// What a press sends.
     pub press: A,
+    /// The way is refused now, and how it is drawn: a press still sends, and is answered with the
+    /// refusal.
+    pub refused: Option<Drawn>,
 }
 
 /// The ways in of one opener.
@@ -38,6 +41,26 @@ pub struct WaysInModel<'s, A> {
 }
 
 impl<'s, A> WaysInModel<'s, A> {
+    /// The first way leads the card: filled in primary.
+    #[must_use]
+    pub fn led(mut self) -> Self {
+        if let Some(way) = self.first.first_mut() {
+            way.look = Look::Primary;
+        }
+        self
+    }
+
+    /// Every way refused, drawn as `drawn` says, and Other forms not drawn: its rows would be
+    /// refused as these are.
+    #[must_use]
+    pub fn refused(mut self, drawn: Drawn) -> Self {
+        for way in &mut self.first {
+            way.refused = Some(drawn);
+        }
+        self.others.clear();
+        self
+    }
+
     /// The same ways, each press carried by `lift` (a flow's pick carries the part's presses in
     /// its own).
     #[must_use]
@@ -46,6 +69,7 @@ impl<'s, A> WaysInModel<'s, A> {
             label: w.label,
             look: w.look,
             press: lift(w.press),
+            refused: w.refused,
         };
         WaysInModel {
             first: self.first.into_iter().map(way).collect(),
@@ -71,7 +95,14 @@ fn rows<A: Pressed>(
     let (mut bx, mut by) = (x, y);
     for it in items {
         ui.showing(&it.label, |ui| {
-            let look = it.look;
+            let look = match it.refused {
+                Some(Drawn::Dimmed) => Look::Disabled,
+                Some(Drawn::AsUsual) | None => it.look,
+            };
+            let offered = match it.refused {
+                Some(drawn) => Offered::Refused(it.press.clone(), drawn),
+                None => Offered::Yes(it.press.clone()),
+            };
             // No wider than the row; a long label is cut.
             let bw = ui.button_width(it.label.as_str(), look).min(w);
             let label = ui.fit_as(
@@ -83,12 +114,18 @@ fn rows<A: Pressed>(
                 bx = x;
                 by += pitch;
             }
-            bx += if look == Look::Ghost && bx == x {
-                // A text button on its own at the row's start: its label on the edge.
-                ui.text_button(bx, by, &label, look, it.press.clone()) + GAP
-            } else {
-                ui.button(bx, by, Some(bw), bh, &label, look, it.press.clone()) + GAP
-            };
+            bx += GAP
+                + ui.offered(&offered, |ui, press, _| {
+                    let Some(press) = press else {
+                        return 0.0;
+                    };
+                    if look == Look::Ghost && bx == x {
+                        // A text button on its own at the row's start: its label on the edge.
+                        ui.text_button(bx, by, &label, look, press)
+                    } else {
+                        ui.button(bx, by, Some(bw), bh, &label, look, press)
+                    }
+                });
         });
     }
     by - y + pitch
@@ -156,6 +193,7 @@ mod tests {
             label: Shown::plain(label),
             look: Look::Secondary,
             press: P(n),
+            refused: None,
         }
     }
 

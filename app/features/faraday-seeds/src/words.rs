@@ -24,8 +24,7 @@ fn stick(medium: faraday_port::values::Medium, show: &Show<'_>) -> Line {
 }
 
 /// "{fingerprint} is not one of {wallet}'s keys": why the sheet asks for a passphrase.
-#[must_use]
-pub fn not_a_key(fp: faraday_bip::keys::Fingerprint, wallet: &Text) -> Text {
+pub(crate) fn not_a_key(fp: faraday_bip::keys::Fingerprint, wallet: &Text) -> Text {
     Text::fill(
         faraday_strings::EN.scan_key_is_not_one,
         &[&fp.to_string().to_uppercase(), wallet],
@@ -116,12 +115,18 @@ pub(crate) fn taken(t: &Taken, show: &Show<'_>) -> Line {
 pub(crate) enum Said {
     /// The key of this fingerprint is in the session.
     Added(faraday_bip::keys::Fingerprint),
+    /// A wallet's missing key is in the session: its fingerprint, its place from 0, and how many
+    /// more the wallet needs to spend.
+    WalletKey(faraday_bip::keys::Fingerprint, usize, usize),
+    /// A wallet's key scanner read words that are no seed.
+    NotASeed,
 }
 
 impl Worded for Said {
     fn names_key(&self) -> Option<faraday_bip::keys::Fingerprint> {
         match self {
-            Said::Added(fp) => Some(*fp),
+            Said::Added(fp) | Said::WalletKey(fp, ..) => Some(*fp),
+            Said::NotASeed => None,
         }
     }
 
@@ -131,6 +136,10 @@ impl Worded for Said {
                 show.strings().entry_add_key_added,
                 &[&Text::formatted(format_args!("{fp}"))],
             )),
+            Said::WalletKey(_, n, short) => {
+                Line::Filled(faraday_present::wallet_key_added(*n, *short))
+            }
+            Said::NotASeed => Line::Fixed(show.strings().scan_key_not_a_seedqr),
         }
     }
 }

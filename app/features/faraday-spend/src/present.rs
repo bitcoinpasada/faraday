@@ -1,8 +1,9 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, Organism};
+use faraday_organisms::signatures::SignaturesModel;
 use faraday_organisms::{
-    AddressModel, ButtonModel, CautionModel, CautionSize, HoldModel, HoldTone, Offered, Role,
+    AddressModel, ButtonModel, CautionModel, CautionSize, HoldModel, HoldTone, Look, Offered, Role,
     RowModel, Shown, Style, TableColumn, TableModel, TableRow,
 };
 use faraday_organisms::{fp_text, thousands};
@@ -14,9 +15,13 @@ use faraday_present::{
     AddressLine, ChoiceLine, FlowPress, KeyLine, PickDecl, PickTake, ShowFlow, Take,
 };
 use faraday_strings::Strings;
+use faraday_ways_in::{Opening, Way};
+
+use faraday_present::vault_keys::{locked, row_of};
 
 use crate::register::{KeyRow, Mark};
 use crate::review::{Stop, review_stop};
+use crate::vault_keys::NoVaultKey;
 use crate::work::Work;
 use crate::{Answer, NonceIs, NotAged, Own, Press, Refusal, Said, Spend, Step, TxidSays};
 
@@ -48,8 +53,21 @@ impl Worded for Refusal {
                 show.strings().step_path_no_key_here,
                 &[Text::num(*n as u64).as_str()],
             )),
+            Refusal::SelfTest => Line::Fixed(show.strings().vault_load_after_selftest),
+            Refusal::StickIn { medium, sign } => Line::Filled(stick_in(show, *medium, *sign)),
         }
     }
+}
+
+/// No key loads while this medium is in, as `main` said it on Sign and on Signers.
+fn stick_in(show: &Show<'_>, medium: faraday_port::values::Medium, sign: bool) -> Text {
+    let s = show.strings();
+    let line = if sign {
+        s.inbox_panel_keys_load
+    } else {
+        s.step_remove_the_first
+    };
+    Text::fill(line, &[show.medium(medium).noun()])
 }
 
 impl Refused for Refusal {}
@@ -72,6 +90,20 @@ impl Worded for Said {
             }
             Said::NotOpened(why) => Line::Fixed(why.words(show.strings())),
             Said::NoSuchFile => Line::Fixed(show.strings().decode_file_gone),
+            Said::LoadedFrom(fp, vault) => Line::Filled(Text::fill(
+                show.strings().vaults_loaded_note,
+                &[fp_text(fp.0).as_str(), vault.as_str()],
+            )),
+            Said::NoVaultKey(why) => {
+                let s = show.strings();
+                match why {
+                    NoVaultKey::SelfTest => Line::Fixed(s.vault_load_after_selftest),
+                    NoVaultKey::Gone => Line::Fixed(s.convert_vault_key_gone),
+                    NoVaultKey::Keys(why) => {
+                        Line::Filled(faraday_present::refused::refusal_words(s, why))
+                    }
+                }
+            }
         }
     }
 }
@@ -199,7 +231,8 @@ impl Spend {
 
     /// The Sign card, as `main`'s `step_sign`: the keys that signed here and are no longer to
     /// sign, or the keys of this session still to sign on its button, or why none signs here.
-    fn sign_blocks<'s>(&self, s: &'static Strings, view: &View<'_>, w: &Work) -> Vec<Block<'s, P>> {
+    fn sign_blocks<'s>(&self, show: &Show<'_>, view: &View<'_>, w: &Work) -> Vec<Block<'s, P>> {
+        let s = show.strings();
         let names = |fps: &[Fingerprint]| {
             let fps: Vec<Text> = fps.iter().map(|f| fp_text(f.0)).collect();
             Text::joined(&fps, ", ")
@@ -225,7 +258,12 @@ impl Spend {
             } else {
                 s.step_no_signing_key
             };
-            return vec![Block::Heading(Shown::plain(line))];
+            let mut blocks = vec![Block::Heading(Shown::plain(line))];
+            // A spend of one key has no Signers step: the ways to bring the wallet's key are here.
+            if Self::single_key_unloaded(view, w) {
+                blocks.extend(self.key_ways(show, view, w, Opening::SpendSign));
+            }
+            return blocks;
         }
         vec![Block::Buttons(vec![self.button(
             view,
@@ -254,7 +292,13 @@ impl Spend {
     /// A row for each key taking part: its fingerprint, its name here or where its signature came
     /// from, and where it stands. On Signers whether it signs here or is not here; on Collect
     /// whether its signature is in (`main`'s `step_keys` and `step_collect`).
-    fn key_list<'s>(s: &'static Strings, w: &Work, at: Step) -> Block<'s, P> {
+    fn key_list<'s>(
+        &self,
+        s: &'static Strings,
+        view: &View<'_>,
+        w: &Work,
+        at: Step,
+    ) -> Block<'s, P> {
         let rows = w
             .listed_keys
             .iter()
@@ -301,11 +345,22 @@ impl Spend {
                 } else {
                     (s.step_not_here, Role::OnSurfaceVariant)
                 };
+                // A key an open vault keeps loads from it; any other not here says so.
+                let from_vault = at == Step::Signers && !held && row_of(view, *fp).is_some();
+                let (tag, role) = if from_vault {
+                    (s.step_load_from_vault, Role::OnSurface)
+                } else {
+                    (tag, role)
+                };
                 RowModel {
                     headline: Shown::made(fp_text(fp.0)),
                     supporting: Shown::made(name),
                     trailing: (!tag.is_empty()).then(|| (Shown::plain(tag), role.paint())),
-                    offered: Offered::No,
+                    offered: if from_vault {
+                        self.offered(view, Press::LoadFromVault(*fp))
+                    } else {
+                        Offered::No
+                    },
                     chosen: false,
                     whole: false,
                     chevron: false,
@@ -363,11 +418,120 @@ impl Spend {
         })]
     }
 
-    /// The Signers card: a row per key, and while short of signers the way to the other
-    /// signatures (Collect a signature, which opens Collect), then the count.
-    fn signers_blocks<'s>(&self, s: &'static Strings, w: &Work) -> Vec<Block<'s, P>> {
-        let mut blocks = vec![Self::key_list(s, w, Step::Signers)];
-        if w.held_here < w.needed && !w.complete && w.steps.contains(&Step::Collect) {
+    /// Whether this is a spend of one key of a loaded wallet, and that key is not here (`main`'s
+    /// `single_key_unloaded`).
+    fn single_key_unloaded(view: &View<'_>, w: &Work) -> bool {
+        let keys = view.session.keys();
+        !w.steps.contains(&Step::Collect)
+            && !w.steps.contains(&Step::Signers)
+            && w.spend
+                .wallet_id
+                .and_then(|id| view.session.wallet(id))
+                .is_some_and(|wallet| {
+                    !Self::only_key(&wallet.policy).is_some_and(|fp| keys.find(fp).is_some())
+                })
+    }
+
+    /// The one key of a wallet of one: a silent payments wallet's is the seed of its two halves.
+    fn only_key(policy: &faraday_bip::policy::WalletPolicy) -> Option<Fingerprint> {
+        match policy.silent() {
+            Some(silent) => Some(silent.fingerprint),
+            None => policy.keys().first().and_then(|k| k.fingerprint()),
+        }
+    }
+
+    /// The ways to bring a key of the spend's wallet, drawn by the ways-in component: the first
+    /// leads, and while a stick is in they are drawn refused over the line that says so.
+    fn key_ways<'s>(
+        &self,
+        show: &Show<'_>,
+        view: &View<'_>,
+        w: &Work,
+        opening: Opening,
+    ) -> Vec<Block<'s, P>> {
+        let s = show.strings();
+        let ways = faraday_present::ways_model(&faraday_present::Ways {
+            opening,
+            to: |p| FlowPress::Own(Press::Ways(p)),
+            // The Krux code form is read, not typed: no way is drawn that cannot be finished.
+            drawn: |way| !matches!(way, Way::Form(faraday_forms::Form::Krux)),
+            chosen: None,
+            open: w.forms_open,
+            look: Look::Tonal,
+        })
+        .led();
+        let sign = opening == Opening::SpendSign;
+        let vaults = self.vault_ways(s, view, w, sign);
+        let vaults = (!vaults.is_empty()).then_some(Block::Buttons(vaults));
+        let Some(why) = self.keys_wait(view) else {
+            let mut blocks = vec![Block::Part(Organism::WaysIn(ways))];
+            blocks.extend(vaults);
+            return blocks;
+        };
+        let ways = ways.refused(faraday_present::refused(&why));
+        let mut blocks = vec![Block::Part(Organism::WaysIn(ways))];
+        blocks.extend(vaults);
+        blocks.push(Block::Caution(CautionModel {
+            text: match why.words(show) {
+                Line::Fixed(line) => Shown::plain(line),
+                Line::Filled(line) => Shown::made(line),
+            },
+            size: CautionSize::Body,
+        }));
+        blocks
+    }
+
+    /// The vaults' ways to a key not here: each locked vault's Unlock, and on a single key's Sign
+    /// the key an open vault keeps, then Open by the vault's name, or Open a vault with none held.
+    fn vault_ways<'s>(
+        &self,
+        s: &'static Strings,
+        view: &View<'_>,
+        w: &Work,
+        sign: bool,
+    ) -> Vec<ButtonModel<'s, P>> {
+        let button = |label, press| self.button(view, label, Style::Tonal, press);
+        let (any, locked) = locked(view);
+        let mut buttons = Vec::new();
+        if sign {
+            let wallet = w.spend.wallet_id.and_then(|id| view.session.wallet(id));
+            let of = wallet.and_then(|wallet| Self::only_key(&wallet.policy));
+            if let Some(fp) = of.filter(|fp| row_of(view, *fp).is_some()) {
+                buttons.push(button(
+                    Shown::plain(s.step_load_from_vault),
+                    Press::LoadFromVault(fp),
+                ));
+            }
+        }
+        let by_name = if sign {
+            s.step_open_vault
+        } else {
+            s.step_unlock
+        };
+        buttons.extend(locked.into_iter().map(|v| {
+            button(
+                Shown::made(Text::fill(by_name, &[v.name.as_str()])),
+                Press::Unlock(v.file),
+            )
+        }));
+        if sign && !any {
+            buttons.push(button(Shown::plain(s.step_open_a_vault), Press::OpenVaults));
+        }
+        buttons
+    }
+
+    /// The Signers card: a row per key, and while short of signers the ways to bring a missing
+    /// key and the way to the other signatures (Collect a signature, which opens Collect), then
+    /// the count. A wallet whose ways differ keeps them until the spend is signed (`main`'s
+    /// `step_keys`).
+    fn signers_blocks<'s>(&self, show: &Show<'_>, view: &View<'_>, w: &Work) -> Vec<Block<'s, P>> {
+        let s = show.strings();
+        let mut blocks = vec![self.key_list(s, view, w, Step::Signers)];
+        let short = w.held_here < w.needed || (w.steps.contains(&Step::Path) && !w.complete);
+        if short && w.spend.wallet_id.is_some() {
+            blocks.extend(self.key_ways(show, view, w, Opening::SpendSigners));
+        }
+        if short && w.steps.contains(&Step::Collect) {
             blocks.push(Block::Buttons(vec![ButtonModel {
                 label: Shown::plain(s.step_collect_a_signature),
                 style: Style::Tonal,
@@ -390,7 +554,7 @@ impl Spend {
         w: &Work,
     ) -> Vec<Block<'s, P>> {
         let mut blocks = vec![
-            Self::key_list(s, w, Step::Collect),
+            self.key_list(s, view, w, Step::Collect),
             Self::fact(
                 s.spend_panel_signatures,
                 Text::fill(
@@ -642,21 +806,132 @@ impl Spend {
             }
             blocks.push(Block::Buttons(buttons));
         }
+        blocks.push(Block::Wrapped(vec![self.button(
+            view,
+            Shown::plain(if w.hex.is_some() {
+                s.step_hide_the_raw_hex
+            } else {
+                s.step_show_the_raw_hex
+            }),
+            Style::Tonal,
+            Press::ToggleHex,
+        )]));
+        if let Some(hex) = &w.hex {
+            blocks.push(Block::Fact {
+                label: Shown::plain(s.step_finished_transaction),
+                value: Shown::made(hex.clone()),
+                mono: true,
+            });
+        }
+        blocks.extend(self.end_blocks(s, view, w));
         blocks
     }
 
-    /// How many of the signatures the spend needs are in.
-    fn signatures_box<'s>(s: &'static Strings, w: &Work) -> Block<'s, P> {
-        Self::fact(
-            s.spend_panel_signatures,
+    /// The end of a signing (`main`'s `end_card`): what waits for the stick, and what to do next:
+    /// another transaction, lock, power off.
+    fn end_blocks<'s>(&self, s: &'static Strings, view: &View<'_>, w: &Work) -> Vec<Block<'s, P>> {
+        let mut blocks = Vec::new();
+        let waits = w.files_waiting(view.session.outbox());
+        if waits > 0 {
+            let noun = faraday_kernel::medium::Words::of(s, view.facts.medium).noun();
+            let line = if waits == 1 {
+                Text::fill(s.end_one_waits, &[noun])
+            } else {
+                Text::fill(s.end_files_wait, &[Text::num(waits as u64).as_str(), noun])
+            };
+            blocks.push(Block::Caution(CautionModel {
+                text: Shown::made(line),
+                size: CautionSize::Body,
+            }));
+        }
+        let buttons = [
+            (s.spend_status_sign_another, Press::SignAnother),
+            (s.spend_backup_lock, Press::Lock),
+            (s.spend_backup_power_off, Press::PowerOff),
+        ];
+        blocks.push(Block::Wrapped(
+            buttons
+                .into_iter()
+                .map(|(label, press)| self.button(view, Shown::plain(label), Style::Tonal, press))
+                .collect(),
+        ));
+        blocks
+    }
+
+    /// Whether a key here has a signature to give (`main`'s `primary_signs`): the signatures box
+    /// then stands after the facts, so no way to sign is in view before them.
+    fn primary_signs(w: &Work) -> bool {
+        w.spend.finished.is_none()
+            && !w.complete
+            && w.held_keys.iter().any(|fp| w.to_sign.contains(fp))
+    }
+
+    /// The signatures box: how many of the signatures the spend needs are in, and what is left
+    /// (`main`'s `spend_status`).
+    fn signatures_box<'s>(show: &Show<'_>, view: &View<'_>, w: &Work) -> Block<'s, P> {
+        let s = show.strings();
+        let needed = w.needed;
+        let missing = if w.complete {
+            0
+        } else {
+            needed.saturating_sub(w.signers.len()).max(1)
+        };
+        let signed = if w.complete {
+            needed
+        } else {
+            w.signers.len().min(needed)
+        };
+        // A partial in the file the device cannot confirm is not counted as signed, and is not
+        // asked for again.
+        let to_come = missing.saturating_sub(w.in_file.len()).max(1);
+        let finished = w.spend.finished.is_some();
+        let signs = w.held_keys.iter().any(|fp| w.to_sign.contains(fp));
+        let stopped =
+            !finished && missing > 0 && signs && review_stop(&w.inspection, &w.held).is_some();
+        let line = if stopped {
+            Text::fill(s.spend_status_stopped, &[s.app_transaction])
+        } else if finished && w.files_waiting(view.session.outbox()) == 2 {
+            let medium = show.medium(view.facts.medium);
+            Text::fill(s.spend_status_both_wait, &[medium.for_the()])
+        } else if missing == 0 {
+            Text::of(s.spend_status_complete)
+        } else if signs && to_come > 1 {
             Text::fill(
+                s.spend_status_sign_and_collect,
+                &[Text::num((to_come - 1) as u64).as_str()],
+            )
+        } else if signs {
+            Text::of(s.spend_status_sign_here)
+        } else if Self::single_key_unloaded(view, w) {
+            Text::of(s.step_no_signing_key)
+        } else {
+            let more = if signed == 0 {
+                Text::new()
+            } else {
+                Text::joined(&[Text::new(), Text::of(s.wallet_more)], " ")
+            };
+            let noun = if to_come == 1 {
+                s.wallet_signature
+            } else {
+                s.wallet_signatures
+            };
+            let n = Text::num(to_come as u64);
+            Text::fill(s.wallet_collect, &[n.as_str(), more.as_str(), noun])
+        };
+        Block::Part(Organism::Signatures(SignaturesModel {
+            label: Shown::plain(s.spend_panel_signatures),
+            count: Shown::made(Text::fill(
                 s.spend_panel_count,
                 &[
-                    Text::num(w.signers.len() as u64).as_str(),
-                    Text::num(w.needed as u64).as_str(),
+                    Text::num(signed as u64).as_str(),
+                    Text::num(needed as u64).as_str(),
                 ],
-            ),
-        )
+            )),
+            needed,
+            signed,
+            line: Shown::made(line),
+            done: missing == 0,
+        }))
     }
 
     /// The transaction's id as a fact, mono where it is known; before signing, whether signing
@@ -1128,17 +1403,16 @@ impl ShowFlow for Spend {
                 !matches!(w.txid, TxidSays::NotYet),
             ),
         ];
-        if self.at() == Step::Sign {
-            blocks.push(Self::signatures_box(s, w));
+        if Self::primary_signs(w) {
+            blocks.push(Self::signatures_box(show, view, w));
         }
         Some(Content(blocks))
     }
 
-    /// The signatures box where the primary does not sign: pinned at the pane's foot once the
-    /// keys have signed and Finish shows what was made.
-    fn foot<'s>(&'s self, _view: &View<'s>, show: &Show<'s>) -> Option<Content<'s, P>> {
+    /// The signatures box where no key here is to sign: pinned at the pane's foot.
+    fn foot<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Option<Content<'s, P>> {
         let w = &self.open.as_ref()?.work;
-        (self.at() == Step::Finish).then(|| Content(vec![Self::signatures_box(show.strings(), w)]))
+        (!Self::primary_signs(w)).then(|| Content(vec![Self::signatures_box(show, view, w)]))
     }
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, P> {
@@ -1312,8 +1586,8 @@ impl ShowFlow for Spend {
                 }
             }
             Step::Txid => blocks.extend(Self::txid_blocks(s, w)),
-            Step::Signers => blocks.extend(self.signers_blocks(s, w)),
-            Step::Sign => blocks.extend(self.sign_blocks(s, view, w)),
+            Step::Signers => blocks.extend(self.signers_blocks(show, view, w)),
+            Step::Sign => blocks.extend(self.sign_blocks(show, view, w)),
             Step::Collect => blocks.extend(self.collect_blocks(s, view, w)),
             Step::Finish => blocks.extend(self.finish_blocks(s, view, w)),
             Step::Path => blocks.extend(self.path_blocks(s, view, w)),

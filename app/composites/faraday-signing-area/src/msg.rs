@@ -149,6 +149,25 @@ pub enum Out {
         /// A key that signed: its seed is asked for, and must make the fingerprint.
         seed: bool,
     },
+    /// Spend is short of a key of this loaded wallet: Add a key opens for it on the form of this
+    /// code, or the wallet's key scanner where none is given.
+    SpendKey {
+        /// The spend's wallet.
+        wallet: WalletId,
+        /// The form to type the key in; none for the camera.
+        form: Option<u8>,
+    },
+    /// Spend is short of a key: the vault of this file, by its name, is unlocked, and the person
+    /// comes back to the spend.
+    Unlock(faraday_kernel::FileId, faraday_text::Text),
+    /// Finish's Lock, asked first.
+    LockAsk,
+    /// Finish's Power off, asked first.
+    PowerOff,
+    /// Spend is short of a key and no vault file is held: the vaults are shown.
+    Vaults,
+    /// Spend is short of a key of this wallet: the seeds the open vaults keep with no passphrase.
+    VaultSeeds(faraday_kernel::WalletId),
     /// Spend's register sheet ticked these keys of the wallet it registered: the wallets' key
     /// checks take them.
     Ticked {

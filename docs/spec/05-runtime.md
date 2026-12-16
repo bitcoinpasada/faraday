@@ -113,6 +113,14 @@ pub trait Root: Sized + 'static {
     /// Default empty: the ask is dropped.
     fn vault_file(&self, file: FileId, name: feature::UnlockName,
                   ask: feature::VaultAsk) -> Vec<Addr<Self>> { Vec::new() }
+    /// The Unlock a page asked for, to come back to it, was left with the vault locked
+    /// (`Top::UnlockLeft`): the message that shows that page again. Default `None`: the person
+    /// stays on the vaults.
+    fn unlock_left(&self) -> Option<Addr<Self>> { None }
+    /// A page short of a key of this wallet asks for the seeds the open vaults keep with no
+    /// passphrase (`Top::VaultSeeds`): the message that opens the vault owner's sheet of them over
+    /// the page. Default `None`: no sheet opens.
+    fn vault_seeds(&self, wallet: WalletId) -> Option<Addr<Self>> { None }
     /// The window's close button, as a message (desktop roots).
     fn close_asked(&self, tops: &Tops<'_, Self>) -> Option<Addr<Self>>;
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,
@@ -278,8 +286,16 @@ pub enum Top {
     UnlockAnswered(Ticket, UnlockAnswer),
     /// A vault file's line in Files (Unlock, View contents, Load wallet with keys): the file, its
     /// name and the ask, a small enum the vault owner matches once. `Root::vault_file`'s messages
-    /// open the Vaults page and give the owner the ask on that file.
+    /// open the Vaults page and give the owner the ask on that file. A spend short of a key asks with
+    /// `VaultAsk::UnlockAndBack`: the app keeps the page shown, to show it again.
     VaultFile(FileId, UnlockName, VaultAsk),
+    /// The Unlock asked for with `VaultAsk::UnlockAndBack` was left with the vault locked (Back,
+    /// Escape, Keep locked): `Root::unlock_left`'s message to the app shows again the page that
+    /// asked.
+    UnlockLeft,
+    /// Load with a passphrase, from a page short of a key of this wallet: `Root::vault_seeds`'s
+    /// message opens the vault owner's sheet of the seeds kept with no passphrase over that page.
+    VaultSeeds(WalletId),
     /// The Starter only: build the lock scope, after `PrepareDemoSticks` answers `Ok` (§7.9).
     Open,
 }

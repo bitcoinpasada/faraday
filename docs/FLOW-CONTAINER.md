@@ -88,7 +88,7 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   back to a step). The backup board's list is the exception: it stays in its own supporting pane
   at the right of the full-width step (§5), not under the rows. Sign a transaction gives its six
   facts (Wallet, Sends, To, Fee, Change, Transaction ID) from the Transaction step on, and its
-  signatures box after them at Sign; Back up gives its map from the checklist on (`ShowFlow::under`,
+  signatures box after them while a key here is to sign; Back up gives its map from the checklist on (`ShowFlow::under`,
   drawn in the pane under the rows, and after the card where no pane stands). Make a new vault gives
   its summary at every step: the file the vault will be and what its cost means on the machines
   chosen.
@@ -102,8 +102,8 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   match). It stands alone where the step has no Continue, and there is none beside a held act.
 - **A foot pinned in the pane** (`ShowFlow::foot`, `FlowModel::with_foot`): a flow may keep one
   thing at the foot of Your choices' pane, outside what scrolls, under a hairline, with the rows
-  and what is under them scrolling above it. Sign a transaction's signatures box stands there at
-  Finish, where the primary does not sign; at Sign, where it signs, the box stands after the facts
+  and what is under them scrolling above it. Sign a transaction's signatures box stands there
+  on every step, but while a key here has a signature to give: the box then stands after the facts
   in the pane's scroll, so no way to sign is in view before them. Where the region above the foot
   would hold under three rows, the pane draws the foot in the scroll after what is under the rows;
   where no pane stands the foot follows the card's content. A refused press's reason and the busy
