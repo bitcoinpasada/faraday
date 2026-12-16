@@ -11,11 +11,11 @@ use faraday_atoms::region::Region;
 use faraday_atoms::{Anchor, Plain, Pressed, Shown, Ui};
 use faraday_molecules::tabs::{self, TabsModel};
 use faraday_tokens::dims::{
-    WORD_BACK, WORD_BACK_SMALL, WORD_BODY_INSET, WORD_CODE_AT, WORD_HEADS_LINE, WORD_NUMBER_AT,
-    WORD_ROW_TOP, WORD_ROWS_TAIL, WORD_SHEET_ABOVE, WORD_SHEET_EDGE, WORD_SHEET_FOOT,
-    WORD_SHEET_HEAD, WORD_SHEET_MAX, WORD_SHEET_PAD, WORD_SHEET_SIDE, WORD_TABS_AFTER, WORD_WORD_AT,
     BODY_M, BUTTON_H, ELEVATION_DIALOG, GAP, GRID, LABEL_M, SEARCH_FIELD_MAX, SHAPE_S, SHAPE_XL,
-    TAB_H, TEXT_FIELD,
+    TAB_H, TEXT_FIELD, WORD_BACK, WORD_BACK_SMALL, WORD_BODY_INSET, WORD_CODE_AT, WORD_HEADS_LINE,
+    WORD_NUMBER_AT, WORD_ROW_TOP, WORD_ROWS_TAIL, WORD_SHEET_ABOVE, WORD_SHEET_EDGE,
+    WORD_SHEET_FOOT, WORD_SHEET_HEAD, WORD_SHEET_MAX, WORD_SHEET_PAD, WORD_SHEET_SIDE,
+    WORD_TABS_AFTER, WORD_WORD_AT,
 };
 use faraday_tokens::palette::Role;
 
@@ -109,9 +109,17 @@ pub struct WordSheetModel<'s, A> {
 /// at most 860 wide.
 pub fn draw<A: Pressed>(m: &WordSheetModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): (f32, f32)) {
     let (sw, sh, pad) = if ui.compact {
-        (w - 2.0 * WORD_SHEET_EDGE, h - 2.0 * WORD_SHEET_EDGE, WORD_SHEET_HEAD)
+        (
+            w - 2.0 * WORD_SHEET_EDGE,
+            h - 2.0 * WORD_SHEET_EDGE,
+            WORD_SHEET_HEAD,
+        )
     } else {
-        ((w - WORD_SHEET_SIDE).min(WORD_SHEET_MAX), h - WORD_SHEET_ABOVE, WORD_SHEET_PAD)
+        (
+            (w - WORD_SHEET_SIDE).min(WORD_SHEET_MAX),
+            h - WORD_SHEET_ABOVE,
+            WORD_SHEET_PAD,
+        )
     };
     let (x, y) = ((w - sw) / 2.0, (h - sh) / 2.0);
     ui.press_plain((x, y, sw, sh), Plain::Beside, m.beside.clone());
@@ -121,15 +129,27 @@ pub fn draw<A: Pressed>(m: &WordSheetModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): (
         ui.stroke(x, y, sw, sh, SHAPE_XL, Role::Outline);
     }
     // The tabs, and Back at the head's end; on a small panel the tabs take what Back leaves.
-    let back_w = if ui.compact { WORD_BACK_SMALL } else { WORD_BACK };
+    let back_w = if ui.compact {
+        WORD_BACK_SMALL
+    } else {
+        WORD_BACK
+    };
     button::draw(
         &m.back,
         ui,
-        (x + sw - pad - back_w, y + WORD_SHEET_HEAD, Some(back_w), BUTTON_H),
+        (
+            x + sw - pad - back_w,
+            y + WORD_SHEET_HEAD,
+            Some(back_w),
+            BUTTON_H,
+        ),
     );
     let tabs_w = sw - 2.0 * pad - back_w - GAP;
     let tabs_h = tabs::draw(&m.tabs, ui, (x + pad, y + WORD_SHEET_HEAD, tabs_w, TAB_H));
-    let (bx, bw) = (x + pad + WORD_BODY_INSET, sw - 2.0 * (pad + WORD_BODY_INSET));
+    let (bx, bw) = (
+        x + pad + WORD_BODY_INSET,
+        sw - 2.0 * (pad + WORD_BODY_INSET),
+    );
     let mut cy = y + WORD_SHEET_HEAD + tabs_h + WORD_TABS_AFTER;
     // The search field at the row's start, and what the list holds or the search found at its end.
     // A small panel has no keyboard to type in: it shows no field until something is typed.
