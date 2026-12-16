@@ -112,6 +112,13 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
         }
         Press::Stick => Effects::none().out(Out::Stick),
         Press::Scan => Effects::none().out(Out::Scan(faraday_kernel::ScanFor::AddKey)),
+        Press::KruxScan if state.form() == Form::Krux => {
+            Effects::none().out(Out::Krux(faraday_kernel::KruxFrom::Scan))
+        }
+        Press::KruxFile(id) if state.form() == Form::Krux => {
+            Effects::none().out(Out::Krux(faraday_kernel::KruxFrom::File(id)))
+        }
+        Press::KruxScan | Press::KruxFile(_) => Effects::none(),
         Press::Keep => {
             state.clash = None;
             Effects::none()

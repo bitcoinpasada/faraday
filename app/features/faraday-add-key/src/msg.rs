@@ -1,5 +1,5 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::{Gate, KeyId, Message, Public, ScanFor, Ticket};
+use faraday_kernel::{FileId, Gate, KeyId, KruxFrom, Message, Public, ScanFor, Ticket};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_pass_field as pass;
 use faraday_port::Failure;
@@ -37,12 +37,10 @@ pub enum Msg {
     /// Add a key begun: the fields forgotten, the opener and where the key goes taken.
     Begin(Begin),
     /// Add a key opened for itself on the form of this code in the forms registry (New key's
-    /// choice of a key already held). A code that is no form, or Krux code (read, not typed),
-    /// leaves the form as it was.
+    /// choice of a key already held). A code that is no form leaves the form as it was.
     Form(u8),
     /// The form of this code chosen as its press chooses it, what Add a key was begun for kept
-    /// (a Restore slot's begin among it). A code that is no form, or Krux code, leaves the form
-    /// as it was.
+    /// (a Restore slot's begin among it). A code that is no form leaves the form as it was.
     FormKept(u8),
     /// A part of a key read for the form chosen, a SLIP-39 share or a codex32 string: it is added
     /// as Add this share adds a typed one, and a key it completes is put together.
@@ -90,6 +88,10 @@ pub enum Out {
     Added(Added),
     /// **Import a key file**: the visit of the stick that is in, from this page.
     Stick,
+    /// The Krux code form's way to a code: the parent opens the code's sheet over this page. The
+    /// code is sealed, and what it came from is all this carries.
+    #[withheld]
+    Krux(KruxFrom),
 }
 
 /// What a press on this feature's page sends.
@@ -124,6 +126,10 @@ pub enum Press {
     /// **Import a key file**, with a stick in: Files opens on the stick, and the key file brought
     /// in loads when the stick is pulled.
     Stick,
+    /// The Krux code form's **Scan a Krux code**.
+    KruxScan,
+    /// A file of its **From Files**.
+    KruxFile(FileId),
     /// Keep the codex32 string held at the index typed.
     Keep,
     /// Replace the string held with the one typed.

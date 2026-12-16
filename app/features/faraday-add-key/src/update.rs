@@ -44,8 +44,7 @@ impl Feature for Feat {
                 Effects::none()
             }
             Msg::Form(code) => {
-                // The Krux form is not drawn on this page (its codes are read, not typed).
-                if let Some(form) = Form::from_code(code).filter(|f| *f != Form::Krux) {
+                if let Some(form) = Form::from_code(code) {
                     state.reset(Begin::add_a_key());
                     state.choose_form(form);
                 }
@@ -53,7 +52,7 @@ impl Feature for Feat {
             }
             Msg::FormKept(code) => {
                 // A new form starts with nothing held, as its press does; the begin stays.
-                if let Some(form) = Form::from_code(code).filter(|f| *f != Form::Krux) {
+                if let Some(form) = Form::from_code(code) {
                     let begun = state.begun.clone();
                     state.reset(begun);
                     state.choose_form(form);
@@ -99,6 +98,11 @@ impl Feature for Feat {
             }
             Msg::Press(Press::Add) => blocked(state, view, false),
             Msg::Press(Press::Recover) => blocked(state, view, true),
+            // A stick in is not refused here: the press waits for it to be pulled, as the Seed
+            // card's does (F357).
+            Msg::Press(Press::KruxScan | Press::KruxFile(_)) => {
+                (!matches!(view.facts.selftest, SelfTest::Passed)).then_some(Refusal::SelfTest)
+            }
             Msg::Press(
                 Press::Ways(_)
                 | Press::Pass(_)
