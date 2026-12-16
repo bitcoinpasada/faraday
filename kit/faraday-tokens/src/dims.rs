@@ -2185,6 +2185,8 @@ pub const MENU_ITEM_H: f32 = 48.0;
 pub const MENU_ITEM_PAD: f32 = 12.0;
 /// A menu's room above its first item and below its last.
 pub const MENU_PAD_V: f32 = 8.0;
+/// The room a capped menu sheet leaves beside it on a wide window, in all, as the dialogs do.
+pub const MENU_SHEET_SIDES: f32 = 3.0 * PAD;
 /// A menu's narrowest (Material's menu).
 pub const MENU_MIN_W: f32 = 112.0;
 /// A menu's widest (Material's menu).

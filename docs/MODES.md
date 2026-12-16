@@ -141,8 +141,8 @@ Built on next (§3): the pill stands at the end of the bar's first line off main
 Home, in its head, with a hit target that opens the sheet (`AppPress::ModeMenu`,
 `FrameSheet::ModeMenu`); the sidebar's pill has the arrow. The sheet is the screen template's menu
 sheet on every window (title "Mode", a row for each mode the app offers, the one in use ticked,
-Not now at its foot), not a dialog centred at the Load sheet's width, and the Practice row reads
-"Practice · Testnet" as one label; a press on another row is the settings owner's `ModeAsk`, which
+Not now at its foot), centred at most the Load sheet's width on a wide window, and the Practice row
+reads "Practice" with "Testnet" muted at its right, as `main` has it; a press on another row is the settings owner's `ModeAsk`, which
 brings the Lock sheet up, and the sheet is put away when it does. Settings' compact list's **Mode**
 row shows the mode in use and opens the sheet.
 

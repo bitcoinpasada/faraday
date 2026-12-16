@@ -263,6 +263,7 @@ impl Present for Scan {
                     enlarged: false,
                     never_real: false,
                     cameras: Vec::new(),
+                    pane: state.in_pane(),
                     card: Some(CardView {
                         label: EN.read_label,
                         kind: said::label(kind, &EN),
@@ -328,6 +329,7 @@ impl Present for Scan {
                         Vec::new()
                     },
                     card: None,
+                    pane: state.in_pane(),
                     foot: if state.enlarged {
                         vec![on(EN.scan_put_back, Style::Filled, Press::PutBack)]
                     } else {

@@ -156,6 +156,14 @@ pub enum Msg {
     ScanWay(faraday_scan::Gone),
 }
 
+impl Press {
+    /// Whether the press is a fact a page lays, not a person's press: it puts no menu away.
+    #[must_use]
+    pub fn is_laid(&self) -> bool {
+        matches!(self, Press::Scan(p) if p.is_laid())
+    }
+}
+
 impl Msg {
     /// New key's page was left: the keys area drops what the worksheet held.
     #[must_use]
@@ -214,6 +222,12 @@ impl Msg {
     #[must_use]
     pub fn secrets_left() -> Msg {
         Msg::SecretsLeft
+    }
+
+    /// The page the sidebar's scan stands beside was left: a scan in the pane ends.
+    #[must_use]
+    pub fn scan_pane_left() -> Msg {
+        Msg::Scan(faraday_scan::Msg::PaneLeft)
     }
 
     /// The settings file's text, for the stick visit's Write with the settings row ticked.

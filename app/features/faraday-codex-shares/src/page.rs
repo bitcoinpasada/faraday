@@ -18,7 +18,7 @@ impl faraday_present::Page for CodexShares {
     type Press = Press;
 
     fn draw(model: &Model<'_>, ui: &mut Ui<'_, Press>) {
-        menu_page::draw_content(&model.blocks, ui, scroll(model.round));
+        menu_page::draw_content_tools(&model.blocks, &model.tools, ui, scroll(model.round));
         if let Some(cell) = &model.cell {
             // Nothing under the dialog is within reach; a press beside it closes it.
             ui.clear_hits();

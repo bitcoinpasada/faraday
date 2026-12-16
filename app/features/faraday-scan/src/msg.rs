@@ -28,6 +28,8 @@ pub enum Msg {
     Written(Text, bool),
     /// A parent asks for a scan of this kind: the scan asks the camera to come on.
     Ask(ScanFor),
+    /// The page the sidebar's scan stands beside was left: a scan in the pane ends.
+    PaneLeft,
     /// The text the camera's decoder read, and what it is: it goes to the parent, and the camera
     /// goes off.
     #[withheld]
@@ -78,6 +80,15 @@ pub enum Msg {
         /// The frame: its size, its luma and its chroma where the camera gives one.
         frame: camera::CameraFrame,
     },
+}
+
+impl Press {
+    /// Whether the press is a fact the frame or the pane lays (`Room`, `Covered`), not a person's
+    /// press: it puts no menu away (`docs/SESSION-PANE.md`, the scan in the pane).
+    #[must_use]
+    pub fn is_laid(&self) -> bool {
+        matches!(self, Press::Room(_) | Press::Covered)
+    }
 }
 
 impl Msg {
@@ -165,4 +176,11 @@ pub enum Press {
     Enlarge,
     /// The enlarged viewfinder goes back to its place.
     PutBack,
+    /// A fact the frame lays: whether the page stood the session pane (`Laid::Room`). Where the
+    /// scan stands in the pane and it does not any more (the window is now compact, or the page
+    /// has none), the scan goes on in the sheet.
+    Room(bool),
+    /// A fact the pane's scan lays: another sheet came over the page. The scan in the pane ends
+    /// (`docs/SESSION-PANE.md`).
+    Covered,
 }

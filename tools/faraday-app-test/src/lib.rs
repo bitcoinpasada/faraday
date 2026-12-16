@@ -1590,3 +1590,23 @@ pub fn ink_texts(ink: Option<&faraday_draw::canvas::Ink>) -> Vec<String> {
     })
     .unwrap_or_default()
 }
+
+/// The top edge, in pixels, of each line of text a frame's ink record holds that is one of
+/// `lines`, in drawing order: where a product test reads that lines stand on one row.
+#[must_use]
+pub fn ink_text_tops(ink: Option<&faraday_draw::canvas::Ink>, lines: &[&str]) -> Vec<i32> {
+    ink.map(|ink| {
+        ink.0
+            .iter()
+            .filter_map(|i| match &i.kind {
+                faraday_draw::canvas::InkKind::Text { text, .. }
+                    if lines.contains(&text.as_str()) =>
+                {
+                    Some(i.rect.y)
+                }
+                _ => None,
+            })
+            .collect()
+    })
+    .unwrap_or_default()
+}
