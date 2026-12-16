@@ -168,6 +168,7 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         ScanFor::Any | ScanFor::Home | ScanFor::HomeForSlot => Secrets::Routed,
         ScanFor::Sweep => Secrets::Sweep,
         ScanFor::Key
+        | ScanFor::WalletKey(_)
         | ScanFor::AddKey
         | ScanFor::Text
         | ScanFor::CheckCopy
@@ -429,6 +430,7 @@ impl State {
                 } else if matches!(
                     ask,
                     ScanFor::Key
+                        | ScanFor::WalletKey(_)
                         | ScanFor::AddKey
                         | ScanFor::Any
                         | ScanFor::Home
@@ -538,7 +540,12 @@ impl State {
         }
         let seeds = matches!(
             ask,
-            ScanFor::Key | ScanFor::AddKey | ScanFor::Any | ScanFor::Home | ScanFor::HomeForSlot
+            ScanFor::Key
+                | ScanFor::WalletKey(_)
+                | ScanFor::AddKey
+                | ScanFor::Any
+                | ScanFor::Home
+                | ScanFor::HomeForSlot
         );
         if let Some(why) = pasted_secret(c, t, seeds, ask == ScanFor::Sweep) {
             return self.refuse(Why::Pasted(why));

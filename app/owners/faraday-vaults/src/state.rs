@@ -118,6 +118,10 @@ pub struct Open {
     keys_pass: Vec<(VaultId, Vec<Vec<u8>>)>,
     /// The vault whose keys are being worked out, and the version it was at: one at a time.
     keys_out: Option<(VaultId, u64)>,
+    /// The session wallets the read out matches its keys with.
+    keys_out_for: Vec<faraday_kernel::WalletId>,
+    /// The session wallets each vault's keys were matched with, as last answered.
+    keys_for: Vec<(VaultId, Vec<faraday_kernel::WalletId>)>,
     /// Each open vault's shown name and key records with the fingerprint each loads as, as read.
     keys: Vec<VaultKeys>,
     /// The vaults whose last seal ran out of memory, with the MiB it needed, the store's version
@@ -553,6 +557,7 @@ impl Open {
         &mut self,
         c: &Compute,
         network: faraday_bip::keys::Network,
+        session: &[faraday_kernel::session::WalletView],
     ) -> Option<crate::keys_read::Work> {
         if self.keys_out.is_some() {
             return None;
@@ -561,6 +566,8 @@ impl Open {
             .retain(|k| self.each.iter().any(|o| o.id == k.vault));
         self.keys_done
             .retain(|d| self.each.iter().any(|o| o.id == d.0));
+        self.keys_for
+            .retain(|f| self.each.iter().any(|o| o.id == f.0));
         let pass = self.passphrase_keys();
         if pass != self.keys_pass {
             // What a record loads as may differ with a passphrase kept alone: read each again.
@@ -569,7 +576,7 @@ impl Open {
         }
         let o = self.each.iter().find(|o| {
             let v = self.store.version(o.id);
-            !self.keys_done.contains(&(o.id, v))
+            !self.keys_done.contains(&(o.id, v)) || self.unmatched(o.id, session)
         })?;
         let (id, version) = (o.id, self.store.version(o.id));
         let jobs = self
@@ -577,21 +584,40 @@ impl Open {
             .records(id)
             .of(kind::KEY)
             .map(|(record, _)| {
-                let job = self.store.load_job(
+                let mut job = self.store.load_job(
                     c,
                     network,
                     id,
                     &BTreeSet::from([record]),
                     &BTreeMap::new(),
                 );
+                for w in session {
+                    job.check_at(&w.policy);
+                }
                 (record, job)
             })
             .collect();
+        let records = self.store.records(id);
+        let bare = records
+            .of(kind::KEY)
+            .filter(|(_, r)| {
+                !r.has(field::KEY_PASSPHRASE) && self.store.record_word_count(c, *r).is_some()
+            })
+            .map(|(record, _)| record)
+            .collect();
+        let wallets = records
+            .of(kind::WALLET)
+            .filter_map(|(_, r)| r.public_text(field::WALLET).map(Text::of))
+            .collect();
         self.keys_out = Some((id, version));
+        self.keys_out_for = session.iter().map(|w| w.id).collect();
         Some(crate::keys_read::Work {
+            session: session.iter().map(|w| (w.id, w.policy.clone())).collect(),
             vault: id,
             version,
             jobs,
+            bare,
+            wallets,
         })
     }
 
@@ -613,6 +639,21 @@ impl Open {
             .collect()
     }
 
+    /// Whether a session wallet names a key of `vault` by its fingerprint and the vault's keys were
+    /// not matched with that wallet yet: it came after they were read. A lookup.
+    fn unmatched(&self, vault: VaultId, wallets: &[faraday_kernel::session::WalletView]) -> bool {
+        let Some(read) = self.keys.iter().find(|k| k.vault == vault) else {
+            return false;
+        };
+        let with = self.keys_for.iter().find(|f| f.0 == vault);
+        wallets.iter().any(|w| {
+            !with.is_some_and(|f| f.1.contains(&w.id))
+                && faraday_kernel::session::seeds_of(&w.policy)
+                    .iter()
+                    .any(|fp| read.keys.iter().any(|k| k.fingerprint == *fp))
+        })
+    }
+
     /// The answer of the read of `vault` started at `version`: taken only where it is the read
     /// out and the vault still stands at that version, else dropped (a lock, a close or an edit
     /// came first and the next read starts again).
@@ -621,11 +662,13 @@ impl Open {
         vault: VaultId,
         version: u64,
         keys: Vec<VaultKey>,
+        wallet_keys: Vec<(usize, faraday_kernel::WalletId)>,
     ) -> bool {
         if self.keys_out != Some((vault, version)) {
             return false;
         }
         self.keys_out = None;
+        let with = core::mem::take(&mut self.keys_out_for);
         let Some(o) = self.each.iter().find(|o| o.id == vault) else {
             return false;
         };
@@ -637,6 +680,7 @@ impl Open {
             version,
             name: self.vault_label(o),
             keys,
+            wallet_keys,
         };
         match self.keys.iter_mut().find(|k| k.vault == vault) {
             Some(at) => *at = read,
@@ -644,6 +688,8 @@ impl Open {
         }
         self.keys_done.retain(|d| d.0 != vault);
         self.keys_done.push((vault, version));
+        self.keys_for.retain(|f| f.0 != vault);
+        self.keys_for.push((vault, with));
         true
     }
 
@@ -769,6 +815,8 @@ impl AtLock for Open {
         self.keys_done.clear();
         self.keys_pass.clear();
         self.keys_out = None;
+        self.keys_out_for.clear();
+        self.keys_for.clear();
         self.keys.clear();
         self.short.clear();
         self.moved.clear();
@@ -841,6 +889,10 @@ pub struct State {
     /// Whether that ask is still live: a lock ends it, so a late answer says nothing.
     #[lock(session)]
     pub(crate) flow_live: faraday_kernel::Waiting,
+    /// Unlock was asked by a page that is shown again once the vault is open
+    /// (`VaultAsk::UnlockAndBack`), until that or until the vault pages are left.
+    #[lock(public)]
+    pub(crate) unlock_back: bool,
     /// The nonce history (03 §7.5): not secret, carried by no entry, emptied after the seal.
     #[lock(session)]
     pub(crate) nonces: Nonces,
@@ -890,6 +942,7 @@ impl State {
             file_shas: crate::files_kept::FileShas::default(),
             files_kept: Vec::new(),
             gates: Gates::default(),
+            unlock_back: false,
             import_ask: None,
             import_live: faraday_kernel::Waiting::default(),
             flow_unlock: None,

@@ -31,6 +31,9 @@ pub enum Back {
     /// Make a new wallet's single key, backed up as codex32 shares made by hand: the key added
     /// fills that slot.
     Create,
+    /// A spend short of one of its wallet's keys (`Begin::wallet`): it takes only a key of that
+    /// wallet, and asks the passphrase once.
+    Spend,
     /// Child seeds and passwords: the key added stands picked on its Key card.
     ChildSeeds,
     /// Any other screen.
@@ -88,12 +91,33 @@ impl Begin {
             on_keys: false,
         }
     }
+
+    /// Spend asks for a key its wallet is short of (`docs/WALLETS.md` §4): any form of the key,
+    /// and only a key of `wallet`, the whole of it at its path. The key that loads, or Back,
+    /// brings the person back to the same step of the same spend.
+    #[must_use]
+    pub fn for_spend(wallet: WalletId, policy: &faraday_bip::policy::WalletPolicy) -> Begin {
+        Begin {
+            opening: ways::Opening::AddAKey,
+            wanted: None,
+            wants: ways::Wants::wallet(policy),
+            wallet: Some(wallet),
+            back: Back::Spend,
+            on_keys: false,
+        }
+    }
 }
 
 /// The last refusal, as a typed value; `present` words it (A30).
 pub(crate) enum Problem {
     /// Restore's slot does not take the key.
     Slot(ways::SlotRefusal),
+    /// The key is none of the wallet's whose spend is short of one: its fingerprint and the
+    /// wallet's name.
+    NotOfWallet {
+        got: Fingerprint,
+        wallet: faraday_text::Text,
+    },
     /// The key is not the one the slot names.
     WrongKey {
         wanted: Fingerprint,
@@ -204,7 +228,7 @@ impl State {
     /// signer's seed step names the fingerprint, so a typo is refused there too: once.
     fn asks_twice(b: &Begin) -> bool {
         match b.back {
-            Back::Restore => !(b.wants.tells_a_typo() || b.wanted.is_some()),
+            Back::Restore | Back::Spend => !(b.wants.tells_a_typo() || b.wanted.is_some()),
             Back::SignerCheck => b.wanted.is_none(),
             Back::Nowhere
             | Back::SpendBackup
@@ -221,10 +245,22 @@ impl State {
         Self::asks_twice(&self.begun)
     }
 
+    /// Whether Add a key was opened for itself: for no slot, spend or check.
+    #[must_use]
+    pub fn for_itself(&self) -> bool {
+        self.begun.back == Back::Nowhere
+    }
+
     /// Whether Add a key was begun for Restore's open slot: the key it adds is the slot's.
     #[must_use]
     pub fn for_restore(&self) -> bool {
         self.begun.back == Back::Restore
+    }
+
+    /// Whether Add a key was begun for a spend short of a key of its wallet.
+    #[must_use]
+    pub fn for_spend(&self) -> bool {
+        self.begun.back == Back::Spend
     }
 
     /// Whether Add a key was begun for Spend from a backup: the key it adds goes back there.

@@ -112,3 +112,52 @@ fn finishs_remove_takes_the_transaction_back_and_offers_make_again() {
         "the signed PSBT stayed"
     );
 }
+
+/// Invariant: Finish's Show the raw hex shows the hex of the finished transaction the Outbox holds, and Hide the raw hex puts it away; of the buttons under what waits for the stick, Power off asks first as the results still wait, Sign another opens Files, and Lock, which loses nothing here, locks and keeps the Outbox.
+/// Regression: Finish had no raw hex to copy by hand, and ended with no way on.
+/// Owner: app
+#[test]
+fn finish_shows_the_raw_hex_and_ends_with_the_ways_on() {
+    use faraday_spend::Press as S;
+    let own = |p: S| spend_press(move |s| matches!(s, F::Own(o) if *o == p));
+    // A version 2 transaction's first bytes: nothing else on the page starts so.
+    let hex = |run: &mut Run| run.page_lines().iter().any(|l| l.starts_with("02000000"));
+    let mut run = signed_to_finish();
+    assert!(!hex(&mut run), "not shown until asked for");
+    run.bring_where(own(S::ToggleHex));
+    run.rest();
+    assert!(hex(&mut run), "{:?}", run.page_lines());
+    run.bring_where(own(S::ToggleHex));
+    run.rest();
+    assert!(!hex(&mut run), "hidden again");
+
+    let spend = run.page();
+    run.bring_where(own(S::PowerOff));
+    run.rest();
+    let off = |p: &Press| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Power(
+                faraday_power::Press::PowerOff
+            )))
+        )
+    };
+    assert!(run.draws_where(off), "asked first: {:?}", run.texts());
+    run.input(Input::Back);
+    run.rest();
+    assert!(!run.draws_where(off) && run.page() == spend, "put away");
+
+    run.bring_where(own(S::SignAnother));
+    run.rest();
+    let files =
+        faraday_device::anchor(faraday_device::Page::Files(faraday_files_area::Page::Files));
+    assert_eq!(run.page(), (files.scope, files.n), "Sign another");
+    run.input(Input::Back);
+    run.rest();
+    assert_eq!(run.page(), spend, "Back from Files");
+
+    assert!(run.fixtures.kept().is_none(), "nothing has locked yet");
+    run.bring_where(own(S::Lock));
+    run.rest();
+    assert!(run.fixtures.kept().is_some(), "locked, the Outbox kept");
+}

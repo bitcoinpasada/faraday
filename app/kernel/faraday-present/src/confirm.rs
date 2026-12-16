@@ -572,8 +572,9 @@ const REGISTER_HOLD: Anchor = Anchor {
 /// The register sheet as the step-flow fill hands it here, every press already the flow's
 /// (`crate::flow::RegisterLine`, declared by Spend).
 pub(crate) struct RegisterSheet<'s, A> {
-    /// The wallet's shape.
-    pub(crate) shape: Text,
+    /// The wallet's shape; none while the name is typed over the small panel's keyboard, where
+    /// the field comes first (`main`'s `register::sheet`).
+    pub(crate) shape: Option<Text>,
     /// The reading chosen and the press of each, sorted first, where there are two.
     pub(crate) readings: Option<(usize, [Offered<A>; 2])>,
     /// The name field.
@@ -598,10 +599,8 @@ pub(crate) fn register_dialog<'s, A: Clone>(
     sheet: RegisterSheet<'s, A>,
     s: &'static Strings,
 ) -> DialogModel<'s, A> {
-    let mut body = vec![
-        Block::Headline(Shown::plain(s.register_head)),
-        Block::Heading(Shown::made(sheet.shape)),
-    ];
+    let mut body = vec![Block::Headline(Shown::plain(s.register_head))];
+    body.extend(sheet.shape.map(|shape| Block::Heading(Shown::made(shape))));
     if let Some((chosen, [sorted, in_order])) = sheet.readings {
         body.push(Block::Heading(Shown::plain(s.register_reading_line)));
         let pick = |label: &'static str, offered: Offered<A>, k: usize| {

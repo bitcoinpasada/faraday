@@ -270,6 +270,9 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         // A Krux scan answers a Krux encrypted code whole.
         ScanFor::Krux => kind == Kind::Kef,
         ScanFor::Key => kind.route() != Route::Other,
+        // A wallet's key scanner takes a seed and a form's line or part; a Krux code is carded
+        // with its way, as it is opened on its own sheet first.
+        ScanFor::WalletKey(_) => !matches!(kind.route(), Route::Other | Route::Sheet),
         // Add a key's own Scan takes Electrum's seed words too, and opens its Electrum form with
         // them in (`docs/KEY-FORMS.md` §8.1); every other key scan names them.
         ScanFor::AddKey => kind.route() != Route::Other || kind == Kind::ElectrumSeed,
@@ -319,6 +322,7 @@ pub fn loads_a_key(ask: ScanFor, kind: Kind) -> bool {
         || matches!(
             ask,
             ScanFor::Key
+                | ScanFor::WalletKey(_)
                 | ScanFor::AddKey
                 | ScanFor::Any
                 | ScanFor::Home

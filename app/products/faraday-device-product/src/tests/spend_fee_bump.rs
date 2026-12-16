@@ -44,21 +44,35 @@ fn started(kit: &Path, carry: faraday_port::storage::Carry) -> Run {
     fixtures.display_of(SMALL.0, SMALL.1, SMALL.2);
     fixtures.carrying(carry);
     let mut run = Run::start_with(fixtures, SMALL.0, SMALL.1);
+    // A kit's stick waits outside.
+    if !kit.as_os_str().is_empty() {
+        stick(&mut run, false);
+    }
     // The stick's list opens Files at the start: Home, where the person begins.
+    to_home(&mut run);
+    run
+}
+
+/// Home, where the page is not it already.
+fn to_home(run: &mut Run) {
     let home = Press::App(AppPress::Open(crate::Page::Device(
         faraday_device::Page::Home,
     )));
-    if super::has(&run, &home) {
+    if super::has(run, &home) {
         run.touch(&home);
     }
-    run
 }
 
 /// The product in Testnet (Core's fixtures are regtest's, which Mainnet's session does not
 /// take with these keys) with `inbox` From the stick and `outbox` For the stick, and the key of
-/// `words` added: Settings' Testnet asks the Lock sheet,
-/// its Lock keeps the carry and the mode, and the next process starts from them.
+/// `words` added.
 fn on_testnet(words: &str, inbox: &[(&str, &[u8])], outbox: &[(&str, &[u8])], kit: &Path) -> Run {
+    key_typed_on(testnet(inbox, outbox, kit), words)
+}
+
+/// [`on_testnet`] with no key: Settings' Testnet asks the Lock sheet, its Lock keeps the carry
+/// and the mode, and the next process starts from them.
+fn testnet(inbox: &[(&str, &[u8])], outbox: &[(&str, &[u8])], kit: &Path) -> Run {
     use faraday_port::storage::Carry;
     let mut run = started(
         kit,
@@ -93,14 +107,12 @@ fn on_testnet(words: &str, inbox: &[(&str, &[u8])], outbox: &[(&str, &[u8])], ki
         outbox: again(&kept.outbox),
         kept: again(&kept.kept),
     };
-    key_typed_on(started(kit, carry), words)
+    started(kit, carry)
 }
 
 /// Home's Sign on the PSBT of the Inbox: Spend opens on it.
 fn open_spend(run: &mut Run) {
-    run.touch(&Press::App(AppPress::Open(crate::Page::Device(
-        faraday_device::Page::Home,
-    ))));
+    to_home(run);
     run.touch_where(|p| {
         matches!(
             p,
@@ -328,5 +340,59 @@ fn without_the_changes_key_it_cannot_tell() {
     assert!(
         says(&shown, "73c5da0a"),
         "the key not loaded is named: {shown:?}"
+    );
+}
+
+/// The stick of `kit` put in, or taken out.
+fn stick(run: &mut Run, in_: bool) {
+    let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
+    run.fixtures
+        .input(&[faraday_fixture_adapters::Scripted::Stick(stick, in_)]);
+    run.settle();
+    run.rest();
+}
+
+/// Invariant: The original copied into Files from a stick while the review of its replacement is open adds the fee bump result to that review: the person comes back to the same step, and it judges the pair, which with no key loaded it cannot tell. A stick's files come in only while no key is loaded.
+/// Regression: The review read the other transactions of Files once, as the spend opened, so an original brought in after that was never compared.
+/// Owner: app
+#[test]
+fn an_original_brought_in_while_the_review_is_open_adds_the_result() {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the fixture stick is a folder the test makes and takes away"
+    )]
+    fn put(kit: &super::Kit) {
+        std::fs::write(kit.0.join("stick").join("o.psbt"), raw(ORIGINAL)).expect("the file");
+    }
+    let kit = super::Kit::with_an_empty_stick();
+    put(&kit);
+    let mut run = testnet(&[("r.psbt", &raw(REPLACEMENT)[..])], &[], &kit.0);
+    open_spend(&mut run);
+    let shown = transaction_step(&mut run);
+    assert!(
+        !shown.iter().any(|t| t == EN.compare_fee_bump_label),
+        "nothing to compare yet: {shown:?}"
+    );
+    stick(&mut run, true);
+    super::go_to(
+        &mut run,
+        faraday_device::Page::FILES,
+        faraday_home::Place::Files,
+    );
+    run.rest();
+    run.bring_where(super::files_press_visit(|p| {
+        matches!(p, faraday_stick_visit::Press::Copy)
+    }));
+    run.rest();
+    stick(&mut run, false);
+    run.input(faraday_port::event::Input::Key(
+        faraday_port::event::Key::Escape,
+    ));
+    run.rest();
+    assert!(on_spend(&run), "back to the review: {:?}", run.texts());
+    let shown = scrolled_through(&mut run);
+    assert!(
+        says(&shown, &filled(EN.bump_cannot_tell_from, &["o.psbt"])),
+        "{shown:?}"
     );
 }

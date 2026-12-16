@@ -33,6 +33,11 @@ pub struct Work {
     pub(crate) table: crate::table::Table,
     /// Whether Review shows its table of inputs and outputs (Show the table, Hide the table).
     pub(crate) table_shown: bool,
+    /// The finished transaction's hex while Finish shows it (Show the raw hex), worked out at
+    /// the press.
+    pub(crate) hex: Option<Text>,
+    /// Whether a single key's Sign card shows its other forms.
+    pub(crate) forms_open: bool,
     /// What the transaction's id is before and after signing, as Review and Txid state it.
     pub(crate) txid: crate::txid::TxidSays,
     /// The loaded wallet's keys of a wallet of several, as Review's key block draws them.
@@ -125,6 +130,8 @@ impl Work {
             error: None,
             table: crate::table::Table::default(),
             table_shown: false,
+            hex: None,
+            forms_open: false,
             txid: fresh.txid,
             key_rows: Vec::new(),
             inspection: fresh.inspection.clone(),
@@ -190,6 +197,10 @@ impl Work {
     }
 
     pub(crate) fn keep_signing(&mut self, now: &Signing) {
+        if self.signers != now.signers {
+            // Another signature may finish it otherwise: the hex shown was of the one before.
+            self.hex = None;
+        }
         self.signers = now.signers.clone();
         self.to_sign = now.to_sign.clone();
         self.in_file = now.in_file.clone();
@@ -276,6 +287,8 @@ impl Work {
         self.reviewed = None;
         self.done[Step::Transaction.index()] = false;
         self.held.clear();
+        // Finish shows the hex only of a transaction reviewed as it stands.
+        self.hex = None;
     }
 
     /// The first step of Review and Check not done yet, with its place in the steps (from 1):
@@ -452,6 +465,7 @@ impl Work {
         self.spend.nonce_hold = held;
         if held {
             self.spend.finished = None;
+            self.hex = None;
             self.complete = false;
             // What this spend already put in the Outbox goes back.
             self.out_signed = false;

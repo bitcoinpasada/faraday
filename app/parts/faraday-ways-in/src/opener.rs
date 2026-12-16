@@ -63,6 +63,14 @@ pub const SPEND_SIGN: Opener = Opener {
     other_ways: &[],
 };
 
+/// Spend's Signers card, short of a key of its wallet: Scan and the words, and no Other forms (the
+/// words open Add a key, which has every form).
+pub const SPEND_SIGNERS: Opener = Opener {
+    forms: &[Form::Words],
+    up_front: &[Way::Scan, Way::Form(Form::Words)],
+    other_ways: &[],
+};
+
 /// Restore's open slot: every form; Type, Scan and codex32 first.
 pub const RESTORE_SLOT: Opener = Opener {
     forms: &Form::ALL,
@@ -113,6 +121,8 @@ pub enum Opening {
     CheckSigner,
     /// Spend's sign card.
     SpendSign,
+    /// Spend's signers card.
+    SpendSigners,
     /// Restore's open slot.
     RestoreSlot,
     /// Check's backup menu.
@@ -131,6 +141,7 @@ impl Opening {
             Opening::MultisigSetup => &MULTISIG_SETUP,
             Opening::CheckSigner => &CHECK_A_SIGNER,
             Opening::SpendSign => &SPEND_SIGN,
+            Opening::SpendSigners => &SPEND_SIGNERS,
             Opening::RestoreSlot => &RESTORE_SLOT,
             Opening::CheckBackup => &CHECK_BACKUP,
             Opening::ConvertFrom => &CONVERT_FROM,

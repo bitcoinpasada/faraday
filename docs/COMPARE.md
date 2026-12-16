@@ -2,7 +2,7 @@
 
 **Kind:** Spec
 **Status:** Built (F233, F270): the rules in `core/faraday-psbt` (`diff`, `bump`), the files that count and the judging in the nonce check part (`app/parts/faraday-nonce-check`, `compare.rs`), the words and blocks in `faraday_present::fee_bump`, on Check a signer's Result and on Sign a transaction's review
-**Open:** two of §6.2's tests: the review's "the original brought into Files while the review is open adds the result" by drawn presses (the code is `Spend::others_sync` on the session's file notice), and the budget assertions (drawing, a pointer move and a scroll do no costly work; a press that changes nothing makes no inspection of another file), which wait for next's instruction counts of a message (`docs/SPEED.md` §4)
+**Open:** one of §6.2's tests: the budget assertions (drawing, a pointer move and a scroll do no costly work; a press that changes nothing makes no inspection of another file), which wait for next's instruction counts of a message (`docs/SPEED.md` §4)
 
 Two rules over two files. **The comparison** lists how two PSBTs or
 finished transactions differ, without judging them. The **fee bump**

@@ -51,6 +51,8 @@ pub struct Sheet<'s> {
     pub(crate) picture: Option<Picture<'s>>,
     /// The code the scanner saw in the last few frames, outlined over the picture.
     pub(crate) seen: Option<Seen>,
+    /// The keys a wallet's key scanner takes, a line each, under the picture.
+    pub(crate) keys: Vec<Text>,
     /// The line inside the picture.
     pub(crate) state: Text,
     /// How far a transfer in parts is, for the bar inside the picture.

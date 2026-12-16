@@ -278,6 +278,10 @@ pub enum Said {
     NotOpened(crate::NotOpened),
     /// The file asked for is no longer held.
     NoSuchFile,
+    /// A key was loaded from the open vault of this name.
+    LoadedFrom(faraday_bip::keys::Fingerprint, Text),
+    /// A key an open vault keeps was not loaded.
+    NoVaultKey(crate::vault_keys::NoVaultKey),
 }
 
 impl Spend {

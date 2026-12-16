@@ -789,6 +789,32 @@ impl KeysLoaded {
         self.items.iter().map(|k| k.entry.fingerprint()).collect()
     }
 
+    /// Whether the first key worked out is one of `policy`'s keys, all of it: the fingerprint
+    /// `policy` names, and at that key's own path the same public key and chain code
+    /// ([`KeysJob::check_at`], asked of the job before it ran). The fingerprint alone, four bytes,
+    /// only finds a candidate; a key `policy` gives no path, or no fingerprint, is never
+    /// confirmed. A silent payments wallet's one seed is named by its fingerprint and no more.
+    pub fn is_key_of(&self, policy: &WalletPolicy) -> bool {
+        let Some(first) = self.items.first() else {
+            return false;
+        };
+        let fp = first.entry.fingerprint();
+        if let Some(silent) = policy.silent() {
+            return silent.fingerprint == fp;
+        }
+        policy.keys().iter().any(|k| {
+            let (Some(named), Some(path)) = (k.fingerprint(), k.path()) else {
+                return false;
+            };
+            named == fp
+                && first.derived.iter().any(|(_, at, x)| {
+                    at == path
+                        && x.public_key == k.xpub().public_key
+                        && x.chain_code == k.xpub().chain_code
+                })
+        })
+    }
+
     /// Why a key of the load was left out in the job, the first reason.
     pub fn first_refusal(&self) -> Option<&Refusal> {
         self.refused.first()

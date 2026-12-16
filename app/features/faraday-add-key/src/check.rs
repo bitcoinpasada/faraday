@@ -37,7 +37,14 @@ fn refusal<'a>(
     let at = |path: &faraday_bip::bitcoin::bip32::DerivationPath| {
         identity::xpub_at(cx.compute, material(), pass, network, path)
     };
-    begun.wants.refusal(got, Some(&at)).map(Problem::Slot)
+    let why = begun.wants.refusal(got, Some(&at))?;
+    Some(match begun.wallet.and_then(|w| cx.view.session.wallet(w)) {
+        Some(w) => Problem::NotOfWallet {
+            got,
+            wallet: w.name.clone(),
+        },
+        None => Problem::Slot(why),
+    })
 }
 
 /// Whether the key is checked here: Restore's open slot, with what it wants or a fingerprint it
@@ -46,7 +53,7 @@ fn refusal<'a>(
 fn applies(state: &State) -> bool {
     let begun = &state.begun;
     match begun.back {
-        Back::Restore => begun.wants.checks() || begun.wanted.is_some(),
+        Back::Restore | Back::Spend => begun.wants.checks() || begun.wanted.is_some(),
         Back::SignerCheck => begun.wanted.is_some(),
         Back::Nowhere
         | Back::SpendBackup
