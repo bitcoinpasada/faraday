@@ -693,7 +693,7 @@ at once.
 impl<M: Message> Job<M> {
     /// The heavy lane. Only the shared owners' crates call it (A35's list).
     pub fn heavy(self) -> Self;
-    /// A seal: it runs to its end at a lock (§7.2). Only the vault owner's crate calls it.
+    /// A seal: it runs to its end at a lock, or for five minutes (§7.2). Only the vault owner's crate calls it.
     pub fn seal(self) -> Self;
     /// The runtime's only: the job's parts, for the pool.
     pub fn into_parts(self) -> JobParts<M>;
@@ -759,7 +759,7 @@ running one has its stop flag set, and its answer, when it returns, is handled a
 - **Rule R16.** No job's input outlives the scope that made it (A28). When the scope ends, by a
   lock that ends the process or one that does not, by an end or by the Starter's Close, the
   runtime drops every queued job of it (at a lock, but a seal; a job a part starts meanwhile too), sets the stop flag of every running
-  one (at a lock, but a seal's), and waits until each has returned. While the scope is `Locking` or `Ending`, one rule
+  one (at a lock, but a seal's), and waits until each has returned (a seal past its limit has not, and is given up: §7.2 step 2). While the scope is `Locking` or `Ending`, one rule
   says what is delivered: what serves `Close` (the vault owner's asks, changes and seal jobs,
   their answers and `Done`s, and `Close`'s own `Done`, which the runtime reads), and every answer
   of generation 0. Every job answer of the scope is dropped unread and wipes as it drops, and
@@ -833,7 +833,14 @@ On `Top::Lock(lock)` from a state of the scope, the phase becomes `Locking`, and
    `Notice::LockStopped` (Create's make, Unlock). Asks' and changes' answers that come meanwhile
    are kept for a stop. A seal of one vault already running (a passphrase change, a vault made in
    a flow) runs to its end, so its vault is sealed first and the lock then goes on (inventory
-   `features/lock.md`).
+   `features/lock.md`). **No wait for a seal is without end** (as on `main`): a seal that has run
+   for more than five minutes (`SEAL_LIMIT_MS`, several times the longest honest one) never
+   returns. The lock gives it up: the runtime gives the vault owner a second `Close` while the
+   first still waits, the owner lets every vault not yet sealed go with its changes lost (the Locked sheet
+   says so) and answers the second, and the lock goes on. The lane of the stuck seal is left to
+   it, a new one takes its place, and an answer it still gives is dropped. A seal that passes the
+   limit with no lock under way begins the idle timer's lock. Held by a test of the runtime and one
+   of the vault owner.
 3. **Seal.** The runtime gives the vault owner the change `vaults::Close { seal: lock.seal }`,
    which only the runtime gives (03 §7.3), under a reply entry of its own: the runtime reads its
    `Done` and never routes it. The owner seals every changed open vault (one at a time, on the

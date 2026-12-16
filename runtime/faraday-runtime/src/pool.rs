@@ -149,6 +149,9 @@ pub(crate) struct Pool {
     /// `Workers::Inline`'s jobs, in the order given: run on the root's thread between events.
     inline: VecDeque<Queued>,
     answers: Receiver<Answered>,
+    /// What a lane started again in place of a stuck one answers on and wakes.
+    sender: Sender<Answered>,
+    waker: Arc<dyn port::Waker>,
     next: u32,
     now_ms: u64,
 }
@@ -162,7 +165,7 @@ impl Pool {
             Workers::Inline => (LaneState::idle(), LaneState::idle()),
             Workers::Threads => (
                 LaneState::spawn(Lane::Heavy, sender.clone(), Arc::clone(&waker)),
-                LaneState::spawn(Lane::Light, sender, waker),
+                LaneState::spawn(Lane::Light, sender.clone(), Arc::clone(&waker)),
             ),
         };
         Pool {
@@ -171,6 +174,8 @@ impl Pool {
             light,
             inline: VecDeque::new(),
             answers,
+            sender,
+            waker,
             next: 0,
             now_ms: 0,
         }
@@ -249,6 +254,36 @@ impl Pool {
             .any(|busy| whole || busy.id.generation != 0)
     }
 
+    /// When the seal running now began, where one is.
+    pub(crate) fn seal_began(&self) -> Option<u64> {
+        [&self.heavy, &self.light]
+            .into_iter()
+            .filter_map(|state| state.busy.as_ref())
+            .filter(|busy| busy.seal)
+            .map(|busy| busy.began_ms)
+            .min()
+    }
+
+    /// A seal running past its limit is given up: its lane is left to it, never joined nor given
+    /// another job, its answer is dropped if it ever comes, and a new lane takes its place. The
+    /// seals still queued are dropped with it, their vaults let go the same way.
+    pub(crate) fn give_up_seals(&mut self) {
+        for (which, state) in [
+            (Lane::Heavy, &mut self.heavy),
+            (Lane::Light, &mut self.light),
+        ] {
+            if !state.busy.as_ref().is_some_and(|busy| busy.seal) {
+                continue;
+            }
+            let fresh = LaneState::spawn(which, self.sender.clone(), Arc::clone(&self.waker));
+            // The stuck lane ends with its job, or with the process: its channel closes here.
+            let stuck = core::mem::replace(state, fresh);
+            state.waiting = stuck.waiting;
+            state.waiting.retain(|job| !job.seal);
+            state.feed(self.now_ms);
+        }
+    }
+
     /// Whether a job of the pool is still running, a seal included.
     pub(crate) fn any_running(&self) -> bool {
         self.heavy.busy.is_some() || self.light.busy.is_some()
@@ -269,16 +304,17 @@ impl Pool {
     }
 
     /// Every answer that came, in the order the jobs ended (§5.3). A lane that returned is given
-    /// its next job.
+    /// its next job. The answer of a job given up (`give_up_seals`) is dropped here.
     pub(crate) fn answers(&mut self) -> Vec<Answered> {
         let mut came = Vec::new();
         while let Ok(answer) = self.answers.try_recv() {
             for state in [&mut self.heavy, &mut self.light] {
                 if state.busy.as_ref().is_some_and(|busy| busy.id == answer.id) {
                     state.busy = None;
+                    came.push(answer);
+                    break;
                 }
             }
-            came.push(answer);
         }
         let now_ms = self.now_ms;
         self.heavy.feed(now_ms);

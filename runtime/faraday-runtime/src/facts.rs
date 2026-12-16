@@ -336,6 +336,7 @@ impl<R: Root> Runtime<R> {
     pub(crate) fn timed(&mut self, time: port::event::Time) {
         self.clock.now_ms = time.now_ms;
         self.clock.unix_secs = time.unix_secs;
+        self.give_up_overdue();
         if self.facts.last_second != Some(time.unix_secs) {
             self.facts.last_second = Some(time.unix_secs);
             self.notify(Pending::Facts(FactsChanged::Time));

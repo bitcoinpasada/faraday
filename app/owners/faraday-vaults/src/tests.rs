@@ -1596,6 +1596,53 @@ fn a_new_key_file_replaces_the_old_and_a_deleted_keyx_takes_its_key_back() {
     assert!(!state.open.store.rekeyed(id));
 }
 
+/// Invariant: a second `Close` given while the first waits for a seal ends the lock: it is answered as closed, the vault being sealed and a changed one not met are told lost, an unchanged one closed, and the made key's `.keyx` no vault was written under leaves the Outbox.
+/// Regression: a seal that never finished kept the lock waiting for ever (main 396702389), or the next build did not say that changes were lost.
+/// Owner: app
+#[test]
+fn a_second_close_lets_go_every_vault_a_stuck_seal_holds() {
+    use faraday_kernel::session::Change as SessionChange;
+    use faraday_vault_seal::{How, Why};
+    let view = TestView::device().with_selftest_passed().with_seeded();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let a = kept_open(&mut state, "a.kdbx");
+    let b = kept_open_for_tests(&mut state, "b.kdbx", 8, 2);
+    kept_open_for_tests(&mut state, "c.kdbx", 9, 3);
+    state.open.edited(a);
+    state.open.edited(b);
+    let close = |n| {
+        Msg::Given(
+            ChangeId { generation: 0, n },
+            AnyChange::Vaults(Change::Close(Close {
+                seal: true,
+                idle: false,
+            })),
+        )
+    };
+    let first = seen(Vaults::update(&mut state, close(1), &cx));
+    assert!(first.dones.is_empty() && faraday_vault_seal::is_sealing(&state.seal, a));
+    state.open.key_files = vec![pending(&state, a, 9, true)];
+    let second = seen(Vaults::update(&mut state, close(2), &cx));
+    let answered: Vec<u32> = second.dones.iter().map(|(id, _)| id.n).collect();
+    assert_eq!(answered, [2]);
+    let how: Vec<(&str, How)> = state
+        .seal
+        .outcomes()
+        .iter()
+        .map(|o| (o.name.as_str(), o.how))
+        .collect();
+    let lost = How::Lost(Why::Failed);
+    assert!(how == [("a.kdbx", lost), ("b.kdbx", lost), ("c.kdbx", How::Closed)]);
+    let removed = second.changes.into_iter().any(|c| {
+        matches!(
+            faraday_app_test::changed(c).0,
+            AnyChange::Session(SessionChange::RemoveFile(r)) if r.0 == faraday_kernel::FileId::minted(9)
+        )
+    });
+    assert!(removed, "the key file no vault was written under");
+}
+
 /// Invariant: the name the seal gave the file it wrote (the vault's own, or the first free `-2`, `-3` beside it) is recognised as the vault's, and another file's name is not.
 /// Regression: a sealed vault whose file was written as `a-2.kdbx` was taken for one let go, and the `.keyx` it was sealed under was removed from the Outbox, so the vault could not be opened.
 /// Owner: app

@@ -665,6 +665,26 @@ fn record_seals(state: &mut State) {
     }
 }
 
+/// What the owner settles once a `Close` has met its vaults, the seal's own effects `fx` among it.
+fn close_met(
+    state: &mut State,
+    fx: Effects<faraday_vault_seal::Msg, faraday_vault_seal::Out>,
+) -> Effects<Msg, Out> {
+    record_seals(state);
+    let gone = state.open.sync();
+    let closed = state.seal.take_closed();
+    let before = state.nonces.generation();
+    history::closed(state);
+    signed::closed(state);
+    remember_short(state);
+    // A lock that stops reads the vaults again against the memory free then.
+    state.open.unread();
+    settle_key_files(state, closed)
+        .and(fx.lift(Msg::Seal, seal_out))
+        .and(history::told(state, before))
+        .and(told_closed(state, gone, closed))
+}
+
 /// The key files of vaults the lock has met: a vault that is closed was sealed (its seal wrote the
 /// key, so a made key's `.keyx` stays and a chosen file leaves Files) or let go unsealed (a made
 /// key's `.keyx` leaves the Outbox and a chosen file stays in Files), as the seal's outcome says
@@ -751,6 +771,12 @@ pub(crate) fn forget_closed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out
 /// built.
 fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match change {
+        // Given again while the first waits: the seal running never returned.
+        AnyChange::Vaults(Change::Close(_)) if faraday_vault_seal::awaits_close(&state.seal) => {
+            state.open.seals_read = 0;
+            let fx = faraday_vault_seal::give_up(&mut state.seal, id);
+            close_met(state, fx)
+        }
         AnyChange::Vaults(Change::Close(close)) => {
             // A copy held at Open this copy? is closed unread before anything is sealed.
             let held = older_at_lock(state, cx);
@@ -796,20 +822,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 id,
                 cx,
             );
-            record_seals(state);
-            let gone = state.open.sync();
-            let closed = state.seal.take_closed();
-            let before = state.nonces.generation();
-            history::closed(state);
-            signed::closed(state);
-            remember_short(state);
-            // A lock that stops reads the vaults again against the memory free then.
-            state.open.unread();
-            settle_key_files(state, closed)
-                .and(fx.lift(Msg::Seal, seal_out))
-                .and(history::told(state, before))
-                .and(told_closed(state, gone, closed))
-                .and(held)
+            close_met(state, fx).and(held)
         }
         // A record put in a feature's Save: written into the vault named, else the current one,
         // and answered with what `main`'s `vault_put_in` refused it for (03 §7.3).
