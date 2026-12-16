@@ -818,6 +818,7 @@ impl Loader {
         let scanned = std::mem::take(&mut self.confirming_scanned);
         let ticked = self.confirming_ticked.take();
         let unchecked = ticked.as_ref().map_or(0, |t| t.unchecked);
+        let added = done.as_ref().ok().copied();
         let fx = match done {
             Ok(id) if scanned => scanned_in(id, unchecked, cx),
             Ok(_) if self.said => {
@@ -828,9 +829,9 @@ impl Loader {
             Err(why) => Effects::none().note(Refusal::NotLoaded(name, words_of(&why))),
         };
         // The keys ticked on the sheet are the wallet's key checks (F286).
-        let ticked = match (&done, ticked) {
-            (Ok(id), Some(t)) if t.ticks.contains(&true) => Effects::none().out(Out::Ticked {
-                wallet: *id,
+        let ticked = match (added, ticked) {
+            (Some(id), Some(t)) if t.ticks.contains(&true) => Effects::none().out(Out::Ticked {
+                wallet: id,
                 from: t.from,
                 ticks: t.ticks,
             }),
