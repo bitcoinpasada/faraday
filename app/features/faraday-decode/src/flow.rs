@@ -67,6 +67,8 @@ pub enum DecodeOwn {
     Scan,
     /// Open Files, where a transaction is brought in.
     Files,
+    /// **Bring in from** the stick that is in.
+    Stick,
     /// A PSBT of Files read, for a finished transaction's amounts going in.
     #[withheld]
     Read(FileId, Result<Bytes, KeysRefusal>),
@@ -450,6 +452,7 @@ impl StepFlow for DecodeFlow {
             DecodeOwn::Taken(_, Err(_)) => Fx::none().note(Said::NoSuchFile),
             DecodeOwn::Scan => Fx::none().out(Out::Scan(ScanFor::Psbt)),
             DecodeOwn::Files => Fx::none().out(Out::Files),
+            DecodeOwn::Stick => Fx::none().out(Out::Stick),
             DecodeOwn::LoadWallet => Fx::none().out(Out::LoadWallet),
             DecodeOwn::Read(id, Ok(bytes)) => {
                 self.read_psbt(cx, id, Some(bytes.expose()));

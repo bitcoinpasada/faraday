@@ -110,6 +110,7 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
             }
             Effects::none()
         }
+        Press::Stick => Effects::none().out(Out::Stick),
         Press::Scan => Effects::none().out(Out::Scan(faraday_kernel::ScanFor::AddKey)),
         Press::Keep => {
             state.clash = None;
@@ -556,6 +557,18 @@ fn recover(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 Effects::none()
             }
         },
+    }
+}
+
+/// A key a stick's file brought in, for what Add a key was begun for. One for a slot of Make a new
+/// wallet says so; for any other the parent has said how many the pull loaded.
+pub(crate) fn brought(state: &State, brought: Added) -> Effects<Msg, Out> {
+    let fingerprint = brought.fingerprint;
+    let fx = Effects::none().out(Out::Added(brought));
+    if state.for_create() {
+        fx.note(Said::Added(fingerprint))
+    } else {
+        fx
     }
 }
 

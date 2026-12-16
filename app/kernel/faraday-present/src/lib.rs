@@ -30,6 +30,7 @@ pub mod reveal;
 pub mod screen;
 pub mod session_press;
 pub mod stages;
+pub mod stick_way;
 pub mod take_away;
 pub mod vault_first;
 pub mod vault_keys;

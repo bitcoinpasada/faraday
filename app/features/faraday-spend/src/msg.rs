@@ -113,6 +113,8 @@ pub enum Out {
     Leave(Ending),
     /// Ask for a scan: Collect's Scan a copy, whose answer comes back as `Own::Scanned`.
     Scan(ScanFor),
+    /// **Bring in from** the stick that is in: its visit, from this page.
+    Stick,
     /// The take-away's Write: these files of the Outbox go to the stick.
     Write(Vec<Text>),
     /// Show as QR: this result of the spend as a code, its text beside it (a PSBT in base64).
@@ -186,6 +188,8 @@ pub enum Press {
     CollectFile(FileId),
     /// Collect's Scan a copy: another device's copy by camera.
     ScanCopy,
+    /// **Bring in from** the stick that is in, where no transaction is open.
+    Stick,
     /// Finish's Remove of the signed PSBT: it is taken back out of the Outbox.
     RemoveSigned,
     /// Finish's Remove of the finished transaction: it is taken back out of the Outbox.

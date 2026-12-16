@@ -96,14 +96,19 @@ impl SignerFlow {
     /// The card that chooses a side: the files spending an input of the other card's first, then
     /// "Other transactions" and the rest; **Scan** and **Open Files**. With no file, the empty
     /// line over the same ways in.
-    fn choose_card<'s>(&'s self, slot: Slot, show: &Show<'s>) -> Vec<Block<'s, Of>> {
+    fn choose_card<'s>(
+        &'s self,
+        slot: Slot,
+        view: &View<'_>,
+        show: &Show<'s>,
+    ) -> Vec<Block<'s, Of>> {
         let s = show.strings();
         let other = self.side(match slot {
             Slot::Sent => Slot::Returned,
             Slot::Returned => Slot::Sent,
         });
         let files = self.files();
-        let ways = vec![
+        let mut ways = vec![
             button(
                 Shown::plain(s.signer_scan),
                 Style::Outlined,
@@ -115,6 +120,11 @@ impl SignerFlow {
                 SignerPress::Files,
             ),
         ];
+        ways.extend(faraday_present::stick_way::bring_in(
+            view,
+            show,
+            FlowPress::Own(SignerPress::Stick),
+        ));
         if files.is_empty() && !self.reading() {
             return vec![Block::Empty(EmptyModel {
                 line: Shown::plain(s.compare_no_files),
@@ -236,11 +246,11 @@ impl ShowFlow for SignerFlow {
         })
     }
 
-    fn card<'s>(&'s self, _view: &View<'s>, show: &Show<'s>) -> Content<'s, Of> {
+    fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, Of> {
         use faraday_kernel::StepFlow;
         Content(match (self.at(), self.made()) {
-            (SignerStep::Sent, _) => self.choose_card(Slot::Sent, show),
-            (SignerStep::Returned, _) => self.choose_card(Slot::Returned, show),
+            (SignerStep::Sent, _) => self.choose_card(Slot::Sent, view, show),
+            (SignerStep::Returned, _) => self.choose_card(Slot::Returned, view, show),
             (SignerStep::Result, Some(made)) => self.result_card(made, show),
             (SignerStep::Result, None) => Vec::new(),
         })

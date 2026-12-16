@@ -233,6 +233,30 @@ impl State {
         self.begun.back == Back::Create
     }
 
+    /// Whether a key a stick's file brings in goes back to the flow Add a key was begun for:
+    /// Restore, Spend from a backup or Make a new wallet (`main`'s `takes_added_key`).
+    #[must_use]
+    pub fn goes_back(&self) -> bool {
+        matches!(
+            self.begun.back,
+            Back::Restore | Back::SpendBackup | Back::Create
+        )
+    }
+
+    /// What Add a key was begun for takes of a key.
+    #[must_use]
+    pub fn wants(&self) -> &ways::Wants {
+        &self.begun.wants
+    }
+
+    /// Make a new wallet's slot waits for no key any more: Add a key is its own again, what was
+    /// typed kept. A begin for another flow stays.
+    pub fn slot_gone(&mut self) {
+        if self.for_create() {
+            self.begun.back = Back::Nowhere;
+        }
+    }
+
     /// The passphrase is asked twice and the two differ: the key waits.
     #[must_use]
     pub fn differs(&self) -> bool {

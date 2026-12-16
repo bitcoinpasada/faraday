@@ -126,7 +126,10 @@ fn nothing_in_the_way(state: &mut State, had: bool, cx: &Ctx<'_>) -> Fx {
                 }
             }
         }
-        Effects::none().out(Out::Pulled(load)).and(resume)
+        let for_key = std::mem::take(&mut state.for_key);
+        Effects::none()
+            .out(Out::Pulled { load, for_key })
+            .and(resume)
     } else {
         resume
     }

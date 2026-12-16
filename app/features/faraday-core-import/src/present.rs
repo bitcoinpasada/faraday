@@ -73,7 +73,8 @@ impl CoreImport {
         faraday_present::own_offer(self, &own, FlowPress::Own(press), view)
     }
 
-    fn file_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+    fn file_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, Pressing>> {
+        let s = show.strings();
         let mut blocks = Vec::new();
         let rows: Vec<_> = view
             .session
@@ -94,6 +95,9 @@ impl CoreImport {
                 value: Said::plain(""),
                 mono: false,
             });
+            let stick =
+                faraday_present::stick_way::bring_in(view, show, FlowPress::Own(Press::Stick));
+            blocks.extend(stick.map(|way| Block::Buttons(vec![way])));
         } else {
             blocks.push(Block::Choose(ChoiceModel {
                 rows,
@@ -256,7 +260,7 @@ impl ShowFlow for CoreImport {
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, FlowPress<Step, Press>> {
         let s = show.strings();
         Content(match self.at {
-            Step::File => self.file_card(view, s),
+            Step::File => self.file_card(view, show),
             Step::Result => {
                 let mut blocks = self.result_card(view, s);
                 if self.wallet().is_some() {
