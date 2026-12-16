@@ -6,7 +6,7 @@ use faraday_port::event::Input;
 use faraday_strings::EN;
 
 use super::backup_flow_make::{at_the_vaults_card, forward, keep_the_time, type_in, unlock};
-use super::backup_flow_way_in::{backup_flow_page, drawn};
+use super::backup_flow_way_in::{backup_flow_page, drawn, leave_by_back, on_tools};
 use super::gpg_restore::at_the_gpg_keys;
 use super::secure_boot_keys::to_vaults;
 use super::{Contents, contents, gpg, open_the_vault};
@@ -38,7 +38,7 @@ fn make_a_gpg_key_in_the_vault_opens_the_backup_flow() {
     );
 }
 
-/// Invariant: a GPG key its backup flow made, shown on its page in the vault before any stick is written, says Not written, and has Back up first in place of Renew; its public key can be exported, and the person is told it waits, and shown as a code on the code sheet; and with another GPG key's flow begun since, Back up first shows the flow that made this key, on its Lock card.
+/// Invariant: a GPG key its backup flow made, shown on its page in the vault before any stick is written, says Not written, and has Back up first in place of Renew; its public key can be exported, and the person is told it waits, and shown as a code on the code sheet; and with another GPG key's flow begun since, Back up first shows the flow that made this key, on its Lock card, whose Back, past its first card, leaves for the page that flow was first begun from (F77).
 /// Regression: the page knew nothing of the flow's backup: a key with no copy yet could be renewed and sign, and nothing led back to its backup. Then Back up first opened whichever GPG flow came first.
 /// Owner: app
 #[test]
@@ -92,6 +92,12 @@ fn a_key_whose_backup_waits_has_back_up_first_on_its_page() {
     assert!(
         drawn(&run, EN.backup_flow_lock_and_write),
         "it is the flow that made the key: {:?}",
+        run.texts()
+    );
+    leave_by_back(&mut run);
+    assert!(
+        on_tools(&run),
+        "Back leaves for the page the flow was first begun from: {:?}",
         run.texts()
     );
 }

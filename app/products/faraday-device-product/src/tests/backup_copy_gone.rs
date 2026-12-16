@@ -8,10 +8,11 @@
 use std::path::{Path, PathBuf};
 
 use faraday_fixture_adapters::Fixtures;
+use faraday_port::event::Input;
 use faraday_port::storage::Carry;
 use faraday_strings::EN;
 
-use super::backup_flow_way_in::{backup_flow_page, press_the_tile};
+use super::backup_flow_way_in::backup_flow_page;
 use super::{Run, files_press_visit};
 use crate::{AppPress, Page, Press};
 
@@ -75,9 +76,15 @@ fn zeroing(p: faraday_zeroing::Press) -> Press {
     )))
 }
 
-/// The backup shown from its way in: at Done its button reads Done.
+/// The backup shown, the page the kept flow opened on, by Back from Files: at Done its button
+/// reads Done.
 fn backup_is_done(run: &mut Run) -> bool {
-    press_the_tile(run);
+    for _ in 0..3 {
+        if run.page() != backup_flow_page() {
+            run.input(Input::Back);
+            run.rest();
+        }
+    }
     assert_eq!(run.page(), backup_flow_page());
     drawn(run, EN.backup_flow_done_button)
 }

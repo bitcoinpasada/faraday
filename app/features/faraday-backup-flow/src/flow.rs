@@ -89,14 +89,14 @@ impl BackupFlow {
         !self.kind.is_wallet()
     }
 
-    /// Whether a flow of this kind is in progress, on show or beside the one that is (`main`'s
-    /// `flows.resumable`): its tile reads Continue and opens it.
+    /// Whether a flow of this kind is in progress and has not made its key, on show or beside the
+    /// one that is (`main`'s `flows.resumable`): its tile opens it.
     #[must_use]
     pub fn resumable(&self, kind: Kind) -> bool {
         use faraday_kernel::StepFlow;
         core::iter::once(self)
             .chain(self.beside.iter())
-            .any(|f| f.kind == kind && f.begun())
+            .any(|f| f.resumes(kind) && f.begun())
     }
 
     /// How many flows in progress this one and those beside it are, a wallet's apart from a GPG
@@ -155,19 +155,18 @@ impl BackupFlow {
         f
     }
 
-    /// Whether `kind`'s way in resumes this flow: a GPG key's only until its key is made (`main`'s
-    /// `resumable`), as one that made its key is opened from that key's page. The Secure Boot keys
-    /// tile still opens a flow whose keys are made.
-    fn resumable(&self, kind: Kind) -> bool {
-        self.kind == kind && !(self.made && kind == Kind::Gpg)
+    /// Whether `kind`'s way in resumes this flow: only until its key is made (`main`'s
+    /// `resumable`), as one that made its key is opened from that key's page.
+    fn resumes(&self, kind: Kind) -> bool {
+        self.kind == kind && !self.made
     }
 
     /// A way in to a flow of `kind`: the flow shown if that way in resumes it, else one
     /// beside it resumes swapped in, else a new one (in place of a shown flow not begun,
     /// or with the shown one moved beside). The flow shown is on screen.
     pub(crate) fn begin(&mut self, kind: Kind) {
-        if !self.resumable(kind) {
-            let fresh = match self.beside.iter().position(|f| f.resumable(kind)) {
+        if !self.resumes(kind) {
+            let fresh = match self.beside.iter().position(|f| f.resumes(kind)) {
                 Some(at) => self.beside.remove(at),
                 None => BackupFlow::new(kind),
             };
