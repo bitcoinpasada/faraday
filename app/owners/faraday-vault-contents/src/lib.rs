@@ -32,6 +32,7 @@ mod state;
 mod stick;
 #[cfg(test)]
 mod tests;
+mod unread;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind};

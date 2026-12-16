@@ -231,6 +231,8 @@ mod vault_add_answer;
 mod vault_dice;
 mod vault_file_offers;
 mod vault_head;
+#[cfg(test)]
+mod vault_loads;
 mod vault_memory;
 mod vault_older;
 mod vault_rekey;

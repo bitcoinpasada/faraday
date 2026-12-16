@@ -192,6 +192,11 @@ pub trait Root: Sized + 'static {
     ) -> Option<Addr<Self>> {
         None
     }
+    /// A record's page in an open vault leads to a page outside it (`Top::VaultLeads`): the
+    /// message that opens it. Default `None`: nothing opens.
+    fn vault_leads(&self, _lead: faraday_kernel::feature::VaultLead) -> Option<Addr<Self>> {
+        None
+    }
     /// The messages that keep the app in step with what stands now (the window, the page and
     /// the step on show) after an event's messages are all dispatched and before the frame is
     /// drawn (an open guide follows the page, 06 section 4.4). Worked out from the states and

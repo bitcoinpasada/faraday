@@ -4,10 +4,9 @@
 
 use faraday_port::event::Input;
 use faraday_strings::EN;
-use faraday_vault_contents::Press as Contents;
 
 use super::lock_truth::{after_the_lock, after_the_lock_with, press_lock};
-use super::{Run, contents, go_to, has, set_time_page, with_a_vault_given};
+use super::{Run, go_to, has, set_time_page, with_a_vault_given};
 use crate::{AppPress, Press};
 
 /// A press of the wallets feature that `is`.
@@ -103,8 +102,7 @@ pub(super) fn the_card_from_the_vault(run: &mut Run) {
             ))
         )
     });
-    run.rest();
-    run.touch_where(contents(|c| matches!(c, Contents::LoadTicked)));
+    // A vault of one wallet and its seeds loads them with nothing asked.
     run.rest();
     go_to(
         run,

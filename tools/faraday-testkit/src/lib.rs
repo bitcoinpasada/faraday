@@ -420,6 +420,12 @@ pub fn newer_format_vault(passphrase: &str) -> Result<Vec<u8>, KitError> {
     Ok(vault::newer_format_vault(passphrase)?)
 }
 
+/// A vault file under `passphrase` holding one wallet, titled `title`, whose policy is the text
+/// given: one Faraday refuses is an item the vault does not read.
+pub fn wallet_text_vault(passphrase: &str, title: &str, policy: &str) -> Result<Vec<u8>, KitError> {
+    Ok(vault::wallet_text_vault(passphrase, title, policy)?)
+}
+
 /// A vault labelled "Shares vault" under the test vault's passphrase holding one codex32 share
 /// record: share A of BIP 93's second vector (the set `name`).
 pub fn codex32_share_vault() -> Result<Vec<u8>, KitError> {

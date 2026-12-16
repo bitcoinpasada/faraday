@@ -343,6 +343,13 @@ impl Root for Demo {
         ))))
     }
 
+    /// A record's page in an open vault leads to the page of the wallet or key it loaded.
+    fn vault_leads(&self, lead: faraday_kernel::feature::VaultLead) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::VaultLeads(
+            lead,
+        ))))
+    }
+
     /// A Secure Boot record of an open vault was chosen: the device's Secure Boot keys sheet comes
     /// over its page.
     fn secure_boot(&self, record: faraday_kernel::feature::SecureBootRecord) -> Option<Addr<Self>> {

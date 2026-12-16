@@ -223,6 +223,15 @@ impl Msg {
         Msg::Wallets(faraday_wallets::Press::Open(id).into())
     }
 
+    /// The backup of a wallet begins, as Back up on its card begins it.
+    #[must_use]
+    pub fn back_up(id: faraday_kernel::WalletId) -> Msg {
+        Msg::Backup(faraday_kernel::FlowMsg::Own(faraday_backup::Own::Begin {
+            wallet: id,
+            from: faraday_backup::From::Wallet,
+        }))
+    }
+
     /// Explore is set on the loaded key at this place (BIP-85's Explore on the key it loaded).
     #[must_use]
     pub fn explore_key(place: u8) -> Msg {

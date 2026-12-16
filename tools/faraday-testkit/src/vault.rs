@@ -11,6 +11,7 @@ use faraday_keys::vault::{IntoRecord, Names, OpenVaults, VaultId, gpg_field};
 use faraday_strings::EN;
 use faraday_text::{Text, text};
 use faraday_vault::Record;
+use faraday_vault::kdbx;
 use faraday_vault::records::{self, field, kind};
 
 use crate::psbts::musig_policy;
@@ -84,11 +85,43 @@ fn kdbx_vault(
 /// A vault file under `passphrase` whose `faraday.format` is 2, newer than this build writes: one
 /// this build opens read only. At the test cost.
 pub(crate) fn newer_format_vault(passphrase: &str) -> Result<Vec<u8>, Text> {
-    use faraday_vault::kdbx;
     let mut doc = kdbx::xml::Document::new([0x5a; 16], "Newer");
     doc.custom_mut()
         .set("faraday.format", "2")
         .map_err(|e| text!("{e:?}"))?;
+    sealed_document(&doc, passphrase)
+}
+
+/// A vault file under `passphrase` holding one wallet, titled `title`, whose `policy` is the text
+/// given: for a policy this build refuses, one it opens with that item not read. At the test cost.
+pub(crate) fn wallet_text_vault(
+    passphrase: &str,
+    title: &str,
+    policy: &str,
+) -> Result<Vec<u8>, Text> {
+    let mut doc = kdbx::xml::Document::new([0x5a; 16], "Unread");
+    doc.custom_mut()
+        .set("faraday.format", "1")
+        .map_err(|e| text!("{e:?}"))?;
+    let mut entry = kdbx::xml::Entry::new([0x5b; 16]);
+    entry
+        .set_field("Title", title, false)
+        .map_err(|e| text!("{e:?}"))?;
+    entry
+        .set_field("policy", policy, false)
+        .map_err(|e| text!("{e:?}"))?;
+    entry
+        .custom_mut()
+        .set("faraday.kind", "wallet")
+        .map_err(|e| text!("{e:?}"))?;
+    doc.root_mut()
+        .push_entry(entry)
+        .map_err(|e| text!("{e:?}"))?;
+    sealed_document(&doc, passphrase)
+}
+
+/// `doc` sealed under `passphrase` as a vault file, at the test cost.
+fn sealed_document(doc: &kdbx::xml::Document, passphrase: &str) -> Result<Vec<u8>, Text> {
     let random = [9u8; kdbx::RANDOM_LEN];
     let xml = doc.write(kdbx::inner_key_of(&random));
     let contents = kdbx::Contents {

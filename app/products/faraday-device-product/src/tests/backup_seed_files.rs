@@ -11,12 +11,11 @@ use faraday_plan::Item;
 use faraday_port::event::{Input, Key};
 use faraday_present::FlowPress;
 use faraday_strings::EN;
-use faraday_vault_contents::Press as Contents;
 
 use super::backup_files_make::kept_names;
 use super::backup_flow_way_in::{after_the_lock, backup_flow_page, drawn};
 use super::coins_moved::{on_testnet, the_card_from_the_vault, wallets};
-use super::{Run, back_up, back_up_continue, contents, go_to, has, with_a_vault_given};
+use super::{Run, back_up, back_up_continue, go_to, has, with_a_vault_given};
 use crate::{AppPress, Press};
 
 fn own(p: BackUp) -> Press {
@@ -206,8 +205,7 @@ fn the_card_past_the_flow(run: &mut Run) {
             ))
         )
     });
-    run.rest();
-    run.touch_where(contents(|c| matches!(c, Contents::LoadTicked)));
+    // A vault of one wallet and its seeds loads them with nothing asked.
     run.rest();
     let start = faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart);
     go_to(run, start, faraday_home::Place::Wallets);

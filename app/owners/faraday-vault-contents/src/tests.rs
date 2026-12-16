@@ -2474,6 +2474,7 @@ fn delete_drops_only_its_own_vaults_load() {
         vault,
         name: Text::of("v"),
         wallets: Vec::new(),
+        left_out: false,
         keys: Vec::new(),
         ticked: Default::default(),
         choice: Default::default(),

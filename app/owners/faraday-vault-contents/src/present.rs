@@ -238,26 +238,7 @@ fn head<'s>(
             size: CautionSize::Body,
         }));
     }
-    let unread = store.unreadable(id);
-    if !unread.is_empty() {
-        blocks.push(Block::Heading(Shown::made(Text::fill(
-            s.vault_not_read,
-            &[&Text::num(unread.len() as u64)],
-        ))));
-        let rows = unread
-            .iter()
-            .map(|u| RowModel {
-                headline: Shown::made(Text::of(u.title.as_str())),
-                supporting: Shown::plain(""),
-                trailing: None,
-                offered: Offered::No,
-                chosen: false,
-                whole: false,
-                chevron: false,
-            })
-            .collect();
-        blocks.push(Block::Rows(rows));
-    }
+    crate::unread::rows(store, id, s, blocks);
 }
 
 /// The kinds the vault holds, the search box and the records of the kind chosen.

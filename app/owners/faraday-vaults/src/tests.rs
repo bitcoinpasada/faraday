@@ -2186,6 +2186,48 @@ fn a_save_into_a_full_vault_is_answered_full() {
     assert_eq!(state.open.store.records(id).len(), before);
 }
 
+/// Invariant: a key put into a full vault that already holds it is answered as held, so the person is not told to make room for a key that is safe.
+/// Regression: a full vault answered "full" for a key it already held (main 6c130697a).
+/// Owner: app
+#[test]
+fn a_key_a_full_vault_already_holds_is_answered_as_held() {
+    use faraday_vault::records::kind;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    let put = |state: &mut State, n| {
+        let words = faraday_testkit::test_words("bacon");
+        let seed =
+            faraday_keys::words::parse(cx.compute, faraday_bip::bip39::Language::English, &words)
+                .expect("a seed");
+        let fx = seen(Vaults::update(
+            state,
+            Msg::Given(
+                ChangeId { generation: 0, n },
+                AnyChange::Vaults(Change::Put(Put {
+                    vault: None,
+                    record: Record::new(kind::KEY).with(
+                        faraday_vault::records::field::KEY,
+                        &faraday_vault::records::words_payload(&seed),
+                    ),
+                    also: false,
+                })),
+            ),
+            &cx,
+        ));
+        match fx.dones.into_iter().next() {
+            Some((_, Done::Vaults(vaults::Done::Put(said)))) => said,
+            _ => panic!("a Put is answered"),
+        }
+    };
+    assert!(put(&mut state, 1).is_ok());
+    let before = state.open.store.records(id).len();
+    state.open.store.lower_limit(1);
+    assert_eq!(put(&mut state, 2), Err(vaults::PutRefusal::Holds));
+    assert_eq!(state.open.store.records(id).len(), before);
+}
+
 /// Invariant: a saved Put tells the watchers its vault was edited, as every other write does, and a refused one tells them nothing.
 /// Regression: a Put was written without the notice, so a silent payments label raise waiting on it was not sent again.
 /// Owner: app

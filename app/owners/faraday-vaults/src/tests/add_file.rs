@@ -2,11 +2,13 @@
 //! and kept in the open vault as a note or a key, or nothing is kept and the owner says why.
 
 use faraday_app_test::{TestView, seen};
+use faraday_bip::bip39::Language;
 use faraday_kernel::feature::VaultAsk;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Ctx, Feature, FileId};
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
+use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
 use crate::tests::{opened_of, start};
@@ -124,4 +126,42 @@ fn a_secret_file_is_refused_and_a_file_already_held_is_kept_once() {
     assert_eq!(count(&state, kind::NOTE), 1, "the same file is kept once");
     assert!(read(&mut state, &cx, "hello.txt", b"hi there again\n"));
     assert_eq!(count(&state, kind::NOTE), 2, "another text is another note");
+}
+
+/// Invariant: every file Files calls seed words gives Add to vault its seed: a signed message's from its body, and a seed written several words to a line whole, its first lines never taken for an address and a signature.
+/// Regression: a signed message whose body is a seed was refused as not a valid seed, its address and signature read as words (main 2e42e13f1, d54044d4e).
+/// Owner: app
+#[test]
+fn add_to_vault_reads_the_seed_files_called_seed_words() {
+    let seed = faraday_testkit::test_words("bacon");
+    let words: Vec<&str> = seed.split_whitespace().collect();
+    let signed = format!(
+        "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq\nH{}=\n{seed}\n",
+        "A".repeat(86)
+    );
+    let in_lines = words.chunks(4).map(|l| l.join(" ")).collect::<Vec<_>>();
+    for body in [signed, in_lines.join("\n")] {
+        let view = TestView::device()
+            .with_selftest_passed()
+            .with_inbox_file("cold.txt", FileKind::Words);
+        let cx = view.ctx();
+        assert_eq!(
+            faraday_scan_part::classify(cx.compute, "cold.txt", body.as_bytes()),
+            FileKind::Words
+        );
+        let mut state = with_a_open(&view);
+        assert!(read(&mut state, &cx, "cold.txt", body.as_bytes()));
+        let id = state.open.each()[0].id;
+        let records = state.open.store.records(id);
+        let (_, key) = records.of(kind::KEY).next().expect("the key");
+        let whole =
+            faraday_keys::words::parse(cx.compute, Language::English, &seed).expect("a seed");
+        assert!(
+            key.same_fields(
+                &Record::new(kind::KEY)
+                    .with(field::KEY, &faraday_vault::records::words_payload(&whole))
+                    .with(field::KEY_LABEL, b"cold")
+            )
+        );
+    }
 }

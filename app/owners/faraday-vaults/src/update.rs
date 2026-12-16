@@ -1,5 +1,6 @@
 use faraday_gpg::Gpg;
 use faraday_kernel::Never;
+use faraday_kernel::feature::VaultLead;
 use faraday_kernel::vaults::{self, Change};
 use faraday_kernel::{AnyChange, ChangeId, Done, Owner};
 use faraday_kernel::{
@@ -1692,12 +1693,19 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         faraday_vault_contents::Out::SetTime => Route::Up(Out::SetTime),
         // A secret as a code: the code sheet is the app's, drawn over the page.
         faraday_vault_contents::Out::Code(title, text) => Route::Up(Out::SecretCode(title, text)),
-        // Where another area opens (Explore, the backup, Convert, Wallets): the device
-        // composite's pages for them are not built, so the frame has none to show and none opens.
-        faraday_vault_contents::Out::OpenKey(_)
-        | faraday_vault_contents::Out::BackUp(_)
-        | faraday_vault_contents::Out::Convert(_)
-        | faraday_vault_contents::Out::OpenWallet(_) => Route::Drop,
+        // Where another area opens on what the vault loaded: the root's page for it.
+        faraday_vault_contents::Out::OpenKey(fp) => {
+            Route::Up(Out::VaultLeads(VaultLead::Explore(fp.0)))
+        }
+        faraday_vault_contents::Out::BackUp(id) => {
+            Route::Up(Out::VaultLeads(VaultLead::BackUp(id)))
+        }
+        faraday_vault_contents::Out::Convert(fp) => {
+            Route::Up(Out::VaultLeads(VaultLead::Convert(fp.0)))
+        }
+        faraday_vault_contents::Out::OpenWallet(id) => {
+            Route::Up(Out::VaultLeads(VaultLead::Wallet(id)))
+        }
     }
 }
 
