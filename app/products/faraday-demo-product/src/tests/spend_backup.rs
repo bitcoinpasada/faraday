@@ -44,16 +44,17 @@ fn forward() -> impl Fn(&Press) -> bool {
 }
 
 /// Turns the wheel over the page, down and then back up, until a control whose press `is` is
-/// drawn, and touches it.
+/// drawn, and touches it. A turn is less than the small panel shows, so none is passed over, and
+/// the turns reach the end of a long page (Tools).
 fn bring(run: &mut Run, is: impl Fn(&Press) -> bool) {
-    for i in 0..80 {
+    for i in 0..120 {
         if run.draws_where(&is) {
             break;
         }
         run.input(Input::Wheel {
             at: faraday_port::values::Point { x: 240, y: 300 },
             dx: 0,
-            dy: if i < 40 { 40 } else { -40 },
+            dy: if i < 60 { 120 } else { -120 },
         });
         settle(run);
     }
