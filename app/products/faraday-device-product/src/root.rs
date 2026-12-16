@@ -500,7 +500,7 @@ impl Root for Device {
             .into_pane();
             if let Some(key) = app.open_row() {
                 let open = faraday_present::SessionPress::Key(key);
-                if let Some(details) = faraday_session::details(session, &open, show) {
+                if let Some(details) = faraday_session::details(session, &open, view, show) {
                     pane = pane.selecting(&open);
                     screen.body.fill_details(details);
                 }

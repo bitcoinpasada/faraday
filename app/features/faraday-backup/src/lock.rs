@@ -149,6 +149,9 @@ impl BackUp {
         self.keep_marks(marks);
         self.set_past_lock(true);
         self.board_refresh(cx);
+        if let Some(crate::From::Key(fp)) = self.begun_from() {
+            self.open_seed(fp);
+        }
     }
 
     /// The marks the wallet's backup flow carried across its lock, kept beside the ones made

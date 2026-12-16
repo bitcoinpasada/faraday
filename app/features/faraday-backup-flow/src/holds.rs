@@ -151,17 +151,30 @@ impl BackupFlow {
     }
 
     /// The holds read at a start: those no flow that read is the key of. (A flow that read says
-    /// it itself, at the next lock.)
+    /// it itself, at the next lock.) A GPG or Secure Boot key whose flow did not read comes back
+    /// as a flow of its own at Where, made and unwritten, so it still waits and its page still
+    /// leads to a backup (`main`'s `gate_restore`); a wallet's hold stays a line here, as the
+    /// session holds its keys.
     pub(crate) fn take_holds(&mut self, holds: Holds) {
-        self.holds = holds
-            .0
-            .into_iter()
-            .filter(|h| {
-                !core::iter::once(&*self)
-                    .chain(self.beside.iter())
-                    .any(|f| h.is_of(f))
-            })
-            .collect();
+        for h in holds.0 {
+            let read = core::iter::once(&*self)
+                .chain(self.beside.iter())
+                .any(|f| h.is_of(f));
+            if read {
+                continue;
+            }
+            if h.kind.is_wallet() {
+                self.holds.push(h);
+                continue;
+            }
+            let mut f = BackupFlow::new(h.kind);
+            f.made = true;
+            f.subject = Some(crate::sticks::Subject {
+                id: h.id,
+                name: h.name,
+            });
+            self.beside.push(f);
+        }
     }
 }
 
