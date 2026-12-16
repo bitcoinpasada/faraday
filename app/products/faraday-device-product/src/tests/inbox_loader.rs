@@ -306,6 +306,35 @@ fn a_wallet_of_several_keys_waits_for_its_sheet_and_its_hold_adds_it() {
     }
 }
 
+/// Invariant: Two wallets of several keys brought in together come up on one sheet after the other, the first headed as the first of two and the next, once the first is answered, as the second of two.
+/// Regression: Both sheets had the same head, so the second read as the first not gone away, and nothing said another was to come.
+/// Owner: app
+#[test]
+fn two_wallets_waiting_say_which_of_them_the_sheet_is() {
+    let one = savings();
+    let other = one
+        .split('#')
+        .next()
+        .unwrap_or(&one)
+        .replacen("(2,", "(3,", 1);
+    let files = [
+        ("savings.txt", one.as_bytes()),
+        ("strict.txt", other.as_bytes()),
+    ];
+    let mut run = imported_at(&kit("confirm-two", &files), WIDE);
+    // The head may stand on two lines.
+    let headed = |run: &Run, n: &str| {
+        let head = faraday_strings::fill(EN.wallet_confirm_head_of, &[n, "2"]);
+        run.texts().join(" ").contains(&head)
+    };
+    assert!(headed(&run, "1"), "{:?}", run.texts());
+    let cancel = files_press(faraday_files_area::FilesPress::WalletCancel);
+    run.touch_where(|p| *p == cancel);
+    run.rest();
+    assert!(headed(&run, "2"), "{:?}", run.texts());
+    assert!(!headed(&run, "1"));
+}
+
 /// Coldcard's export of test seed 1 on mainnet: its BIP-84 account and, where `silent`, its
 /// silent payments account beside it.
 pub(super) fn export(silent: bool) -> String {

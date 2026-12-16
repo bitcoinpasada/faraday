@@ -130,6 +130,10 @@ pub enum Msg {
     /// A slot's Scan of Make a new wallet read a seed: the seed sheet opens on it, for the slot.
     #[withheld]
     SlotSeed(faraday_port::bytes::Bytes),
+    /// A slot's Scan of Make a new wallet read a Krux code: its sheet opens on it, for the slot
+    /// (`Out::SlotKrux`).
+    #[withheld]
+    SlotKrux(faraday_port::bytes::Bytes),
     /// A slot's Scan of Make a new wallet read a codex32 string or a SLIP-39 share, with its form's
     /// code: Add a key's form opens with it in, for the slot (`Out::SlotPart`).
     #[withheld]
@@ -179,6 +183,22 @@ impl Msg {
     #[must_use]
     pub fn seed_read(opening: faraday_seeds::Opening) -> Msg {
         Msg::Seeds(faraday_seeds::Msg::Open(opening))
+    }
+
+    /// The seed a Krux code read on the Scan of key slot `slot` (from 0) of Make a new wallet held:
+    /// the seed sheet asks how it loads, for the slot.
+    #[must_use]
+    pub fn slot_opened(slot: u8, opening: faraday_seeds::Opening) -> Msg {
+        let on = faraday_seeds::Scanned::Slot(slot);
+        Msg::Seeds(faraday_seeds::Msg::CodeOpened(on, opening))
+    }
+
+    /// The seed a Krux code read on Add a key's own Scan held: the seed sheet's choice goes back to
+    /// Add a key as [`Out::Entered`].
+    #[must_use]
+    pub fn entry_opened(opening: faraday_seeds::Opening) -> Msg {
+        let on = faraday_seeds::Scanned::AddKey;
+        Msg::Seeds(faraday_seeds::Msg::CodeOpened(on, opening))
     }
 
     /// Home's Scan read a seed (its words, a SeedQR, a CompactSeedQR): the seed sheet asks how
@@ -435,6 +455,10 @@ pub enum Out {
     /// wallet, with its form's code: the parent opens Add a key on it for the slot.
     #[withheld]
     SlotPart(u8, u8, SecretText),
+    /// A Krux code read on the Scan of a key slot (from 0) of Make a new wallet: the parent opens
+    /// its sheet, and the seed it holds comes back as [`Msg::slot_opened`].
+    #[withheld]
+    SlotKrux(u8, faraday_port::bytes::Bytes),
     /// Make a new wallet's single key backed up as codex32 shares asks for its key: the parent
     /// opens the worksheet, which the keys area holds, for the slot.
     Codex32,

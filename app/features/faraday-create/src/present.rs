@@ -971,7 +971,10 @@ impl ShowFlow for MakeWallet {
             sheet: &standing.sheet,
             hold: Press::Confirm,
             cancel: Press::Decline,
-            ticks: None,
+            ticks: Some(faraday_present::ConfirmTicks {
+                ticked: &standing.ticks,
+                press: |i| Press::Tick(u8::try_from(i).unwrap_or(u8::MAX)),
+            }),
         })
     }
 
