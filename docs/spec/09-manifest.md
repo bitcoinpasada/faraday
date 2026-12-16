@@ -1150,7 +1150,7 @@ carries) and `concern.rs` for the Starter (over what its adapter reads); the `--
 in `faraday-paper`'s `build` module, which the Starter's adapter and `faraday-settings` both read.
 
 **Open:** the Windows side is compiled for Windows and checked by clippy for it, and its readings are
-tested from recorded answers, but nothing has run on a Windows computer, and the `.exe` is not built
+tested from recorded answers, but nothing has run on a Windows computer, and no `.exe` has been made
 through `build/windows/build.sh`.
 
 The stick's capture and the scanner are tried against stand-in captures in the tests, and the V4L2 path against a real device
