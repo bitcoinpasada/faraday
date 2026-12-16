@@ -1385,6 +1385,16 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
     match out {
         // What Home's Scan filed or loaded: Home, its row marked.
         F::Landed(what) => Route::To(Msg::Landed(what)),
+        // The keys ticked on a wallet's confirmation sheet are the wallet's key checks.
+        F::Ticked {
+            wallet,
+            from,
+            ticks,
+        } => Route::To(Msg::Wallets(faraday_wallets_area::Msg::Registered {
+            wallet,
+            from,
+            ticks,
+        })),
         F::Scan(scan) => Route::To(Msg::AreaAsked(Area::Files, Ask::Scan(scan))),
         F::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Files, Ask::Reveal(gate))),
         // A file's offer opens the feature that takes the file; an offer of a feature not built

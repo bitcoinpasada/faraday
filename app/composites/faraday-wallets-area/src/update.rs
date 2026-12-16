@@ -1143,6 +1143,16 @@ fn core_import_out(out: faraday_core_import::Out) -> Route<Msg, Out> {
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
         C::Files => Route::Up(Out::Files),
         C::Stick => Route::Up(Out::Visit),
+        // The keys ticked on the confirmation sheet are the wallet's key checks.
+        C::Ticked {
+            wallet,
+            from,
+            ticks,
+        } => Route::To(Msg::Registered {
+            wallet,
+            from,
+            ticks,
+        }),
         // The wallet is in the session: its page opens.
         C::Took(id) => Route::To(Msg::Wallets(faraday_wallets::Msg::Press(
             faraday_wallets::Press::Open(id),

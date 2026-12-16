@@ -14,7 +14,7 @@ use faraday_text::Text;
 use crate::draft::{Made, Paths, Source};
 use crate::keyfile::CosignerRefusal;
 use crate::msg::{Out, Own};
-use crate::refusal::Refusal;
+use crate::refusal::{Refusal, Told};
 use crate::state::{MakeWallet, Standing};
 use crate::steps::Step;
 
@@ -198,6 +198,7 @@ impl MakeWallet {
             return FlowFx::<MakeWallet>::none();
         };
         self.flight.adding = true;
+        self.flight.unchecked = standing.sheet.unchecked(&standing.ticks);
         let confirm = standing.sheet.into_confirm();
         self.flight.ticked = standing
             .ticks
@@ -211,12 +212,20 @@ impl MakeWallet {
     pub(crate) fn confirmed(
         &mut self,
         done: Result<WalletId, faraday_keys::Refusal>,
+        cx: &Ctx<'_>,
     ) -> FlowFx<MakeWallet> {
         self.flight.adding = false;
         let ticked = self.flight.ticked.take();
+        let unchecked = core::mem::take(&mut self.flight.unchecked);
         match done {
             Ok(id) => {
-                let fx = self.made(id);
+                let name = cx
+                    .view
+                    .session
+                    .wallet(id)
+                    .map(|w| w.name.clone())
+                    .unwrap_or_default();
+                let fx = self.made(id).note(Told::Added(name, unchecked));
                 return match ticked {
                     Some((from, ticks)) => fx.out(Out::Ticked {
                         wallet: id,
