@@ -960,6 +960,7 @@ functions = [
   "core/faraday-bip/src/bip39.rs::Mnemonic::parse",
   "core/faraday-bip/src/bip39.rs::Mnemonic::from_indices",
   "core/faraday-keys/src/words.rs::parse",
+  "core/faraday-keys/src/words.rs::parse_in_any_list",
   "core/faraday-bip/src/bip39.rs::Language::typed",
   "core/faraday-bip/src/bip39.rs::Language::candidates_typed",
   "core/faraday-bip/src/bip39.rs::Language::candidates_pinyin",
