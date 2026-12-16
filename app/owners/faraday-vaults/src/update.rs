@@ -598,7 +598,8 @@ fn key_pending(state: &mut State, id: faraday_keys::vault::VaultId, file: farada
 
 /// A made key whose `.keyx` was taken out of the Outbox is taken back before a seal, so that the
 /// next seal writes the vault's own components and not a key with no document (`main`'s
-/// `outbox_removed`).
+/// `outbox_removed`). One gone from the Outbox was deleted and never written to a stick: nothing
+/// is written to a stick while a vault is open (`Facts::clean`).
 pub(crate) fn take_back_lost_keys(state: &mut State, cx: &Ctx<'_>) {
     let outbox: Vec<_> = cx.view.session.outbox().iter().map(|f| f.id).collect();
     let (lost, kept): (Vec<_>, Vec<_>) = core::mem::take(&mut state.open.key_files)

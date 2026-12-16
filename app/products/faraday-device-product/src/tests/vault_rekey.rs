@@ -335,10 +335,23 @@ fn key_file_deleted(run: &mut Run) {
     run.touch_where(super::files_press(|f| matches!(f, FilesPress::Remove(_))));
     run.rest();
     assert!(run.shows_text(".keyx"), "{:?}", run.texts());
-    run.hold(&Press::App(AppPress::Device(
-        faraday_device::Press::Files(AreaPress::Files(FilesPress::DeleteHold)),
-    )));
+    run.hold(&Press::App(AppPress::Device(faraday_device::Press::Files(
+        AreaPress::Files(FilesPress::DeleteHold),
+    ))));
     assert!(!run.shows_text(".keyx"), "{:?}", run.texts());
+}
+
+/// Vaults from the navigation, and the open vault's page.
+fn back_to_the_vault(run: &mut Run) {
+    run.touch(&Press::App(AppPress::Open(crate::Page::Vaults(
+        faraday_vaults::Page::Vaults,
+    ))));
+    run.rest();
+    if run.page() != contents_page() {
+        open_the_vault(run);
+        run.rest();
+    }
+    assert_eq!(run.page(), contents_page());
 }
 
 /// Invariant: after a key file made for an open vault is deleted from Files, Change passphrase seals the vault without it: the file the vault list then offers opens with the new passphrase alone.
@@ -349,15 +362,7 @@ fn a_new_passphrase_never_seals_the_vault_under_a_deleted_key_file() {
     let mut run = opened_at((1400, 1600, 96), Some([7; 32]));
     key_file_made(&mut run);
     key_file_deleted(&mut run);
-    run.touch(&Press::App(AppPress::Open(crate::Page::Vaults(
-        faraday_vaults::Page::Vaults,
-    ))));
-    run.rest();
-    if run.page() != contents_page() {
-        open_the_vault(&mut run);
-        run.rest();
-    }
-    assert_eq!(run.page(), contents_page());
+    back_to_the_vault(&mut run);
     changed(&mut run, false);
     // From the list, and not the Unlock the change opened: that one holds the key it sealed with.
     let copies = listed_vaults(&mut run);
