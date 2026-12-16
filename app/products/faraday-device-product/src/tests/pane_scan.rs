@@ -65,14 +65,17 @@ fn two_cameras_or_no_pane_keep_the_scan_in_the_sheet() {
 }
 
 /// Invariant: A sheet that comes over the page while the sidebar's Scan stands in the pane ends the scan and turns the camera off: the pane's scan is the page's, and a sheet over it would leave a camera running under a frosted page.
-/// Regression: The scan in the pane kept running under the Power menu's sheet, its card still held (the commit that fixed it).
+/// Regression: The scan in the pane kept running under the Power sheet, its card still held (the commit that fixed it).
 /// Owner: app
 #[test]
 fn a_sheet_over_the_page_ends_the_scan_in_the_pane() {
     let mut run = scanning_at((1920, 1080, 160));
     assert_eq!(run.sheets(), 0);
     run.touch(&Press::App(AppPress::PowerMenu));
-    run.rest();
+    run.after_the_slide();
+    run.touch(&Press::App(AppPress::Power));
+    run.after_the_slide();
+    assert_eq!(run.sheets(), 1, "the Power sheet is up");
     assert!(
         !run.fixtures.camera_running(),
         "a sheet over the page ends the scan: {:?}",
