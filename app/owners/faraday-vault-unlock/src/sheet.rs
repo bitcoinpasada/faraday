@@ -8,10 +8,8 @@ use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_present::offer;
-use faraday_strings::Strings;
-use faraday_text::Text;
+use faraday_present::vault_words::older_copy;
 
-use crate::state::Older;
 use crate::{Msg, Press, State, VaultUnlock};
 
 /// **Open this copy?**.
@@ -25,27 +23,6 @@ pub(crate) const SCROLL: Anchor = Anchor {
     scope: "vault_unlock.Older",
     n: 3,
 };
-
-/// `count` seals in words: "once", "12 times".
-fn times(count: u64, s: &Strings) -> Text {
-    if count == 1 {
-        Text::of(s.vault_once)
-    } else {
-        Text::fill(s.vault_times, &[&count.to_string()]) // public text: a seal count
-    }
-}
-
-/// Why the copy is asked about: older than one seen, or another copy of the same count.
-pub(crate) fn older_line(older: Older, s: &Strings) -> Text {
-    if older.mine < older.seen {
-        Text::fill(
-            s.vault_seals_older,
-            &[times(older.mine, s).as_str(), times(older.seen, s).as_str()],
-        )
-    } else {
-        Text::fill(s.vault_seals_same_count, &[times(older.mine, s).as_str()])
-    }
-}
 
 /// The dialog while a copy is held, with its anchor.
 pub fn sheet<'s>(
@@ -70,7 +47,7 @@ pub fn sheet<'s>(
     let body = vec![
         Block::Headline(Shown::plain(s.vault_older_head)),
         Block::Heading(Shown::made(name)),
-        Block::Heading(Shown::made(older_line(older, s))),
+        Block::Heading(Shown::made(older_copy(older.mine, older.seen, s))),
     ];
     let foot = vec![
         button(s.vault_older_back, Style::Text, Press::OlderKeep),

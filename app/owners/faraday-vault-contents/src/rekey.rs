@@ -243,22 +243,24 @@ pub(crate) fn pass(state: &mut State, press: faraday_pass_field::Press, cx: &Ctx
     }
 }
 
-/// A key typed while a dialog is up: Escape is Cancel; in Change passphrase Enter is Save and
-/// every other key is the field's.
-pub(crate) fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+/// A key typed while a dialog is up: Escape is Cancel; in Change passphrase Enter goes from the
+/// first box to the second and there is Save, and every other key is the field's.
+pub(crate) fn typed(
+    state: &mut State,
+    key: Key,
+    by: faraday_pass_field::By,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
     match key {
         Key::Escape => {
             state.rekey.close();
             Effects::none()
         }
-        Key::Enter if state.rekey.pass().is_some() => save(state, cx),
+        Key::Enter if state.rekey.pass().is_some_and(PassField::on_again) => save(state, cx),
         key => {
+            let key = if key == Key::Enter { Key::Tab } else { key };
             if let Some(p) = state.rekey.pass_mut() {
-                let _ = faraday_pass_field::update(
-                    p,
-                    faraday_pass_field::Msg::Key(key, faraday_pass_field::By::Hardware),
-                    cx,
-                );
+                let _ = faraday_pass_field::update(p, faraday_pass_field::Msg::Key(key, by), cx);
             }
             Effects::none()
         }

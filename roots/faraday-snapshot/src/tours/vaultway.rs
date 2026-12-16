@@ -1,4 +1,5 @@
-//! The `vaultway` tour: the Vaults page with no vault, and its New vault sheet.
+//! The `vaultway` tour: Vaults with no vault, which opens Make a new vault in place of an empty
+//! list.
 
 use super::nav::{Go, go};
 use crate::runner::Tour;
@@ -6,7 +7,5 @@ use crate::runner::Tour;
 pub fn run(t: &mut Tour) -> Result<(), String> {
     t.step("home")?;
     go(t, Go::Vaults)?;
-    t.step("vaults")?;
-    t.press("faraday-vault-list.Create")?;
     t.step("new-vault")
 }

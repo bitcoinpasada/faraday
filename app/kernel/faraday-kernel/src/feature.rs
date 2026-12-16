@@ -350,8 +350,34 @@ pub enum Top {
     /// the record's owner GUID. The runtime gives `Root::secure_boot`'s message to the app, whose
     /// keys area holds the Secure Boot keys sheet; with no such message no sheet opens.
     SecureBoot(SecureBootRecord),
+    /// Vault contents' Add of a key the backup flow makes (a GPG key, Secure Boot keys): the
+    /// runtime gives `Root::key_flow`'s message to the app, whose backup flow begins, or the one
+    /// in progress resumes; with no such message nothing begins.
+    KeyFlow(KeyFlow),
+    /// Make a new vault was left: the bar's menu, whose first row is its Cancel on a compact
+    /// window, goes (06 S17). Where it opened by itself, as Vaults was pressed with no vault file
+    /// to list (`true`), the page Vaults was pressed on is shown again (`Root::vaults_back`).
+    VaultsBack(bool),
+    /// A record's page in an open vault leads to the page of what it loaded (Open in Wallets,
+    /// Open the key, Back it up, Convert). The runtime gives `Root::vault_leads`' message to the
+    /// app; with no such message nothing opens.
+    VaultLeads(VaultLead),
     /// The Starter only: build the lock scope, after `PrepareDemoSticks` answers `Ok`.
     Open,
+}
+
+/// Where a record's page in an open vault leads, as `Top::VaultLeads` names it: a wallet or a key
+/// the session holds, on a page outside the vault.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VaultLead {
+    /// The wallet's page in Wallets.
+    Wallet(crate::WalletId),
+    /// The backup of the wallet the key is in.
+    BackUp(crate::WalletId),
+    /// Explore, on the key with this fingerprint.
+    Explore([u8; 4]),
+    /// Convert a seed, on the key with this fingerprint.
+    Convert([u8; 4]),
 }
 
 /// A Secure Boot record of an open vault, as `Top::SecureBoot` names it: the vault and the
@@ -362,6 +388,15 @@ pub struct SecureBootRecord {
     pub vault: faraday_keys::vault::VaultId,
     /// The owner GUID.
     pub owner: [u8; 16],
+}
+
+/// A key made only by its backup flow, as `Top::KeyFlow` names it.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum KeyFlow {
+    /// A GPG key.
+    Gpg,
+    /// Secure Boot keys.
+    SecureBoot,
 }
 
 /// `seal: false` is "lock without saving".

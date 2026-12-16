@@ -216,6 +216,13 @@ impl State {
         }
     }
 
+    /// Each GPG key a backup flow here made, with how far its backup is written: the root tells
+    /// the vault owner, whose key's page says it.
+    #[must_use]
+    pub fn gpg_backups(&self) -> Vec<faraday_kernel::vaults::GpgBackup> {
+        self.wallets.gpg_backups()
+    }
+
     /// The page a flow on `page` leaves to when nothing is before it: Tools for a GPG key's or
     /// Secure Boot keys' backup flow, which a lock's restart opens with only the unseen Home
     /// behind it; none for any other page.
@@ -317,6 +324,12 @@ impl State {
     #[must_use]
     pub fn sweep_away(&self) -> bool {
         self.wallets.sweep_away()
+    }
+
+    /// Whether the sheet that opens a Krux code is up, over whatever page asked.
+    #[must_use]
+    pub fn krux_sheet_open(&self) -> bool {
+        self.keys.krux_sheet_up()
     }
 
     /// Whether the Secure Boot keys sheet is up, over the vault page whose record it is of.

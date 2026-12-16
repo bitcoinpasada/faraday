@@ -270,7 +270,17 @@ impl Flow {
 
     /// The Seed card shows a form whose parts are typed one at a time.
     pub(crate) fn takes_parts(&self) -> bool {
-        self.typing && self.ways.form() != Form::Words
+        self.typing && faraday_ways_in::Parts::takes(self.ways.form())
+    }
+
+    /// Whether the Seed card shows the Krux code form: its two ways to a code, and nothing typed.
+    pub(crate) fn reads_krux(&self) -> bool {
+        self.typing && self.ways.form() == Form::Krux
+    }
+
+    /// Whether the Seed card shows the word grid.
+    pub(crate) fn types_words(&self) -> bool {
+        self.typing && self.ways.form() == Form::Words
     }
 
     /// The flow's first card: Check a multisig setup's Setup card, else the Seed card.

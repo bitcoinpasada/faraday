@@ -26,6 +26,8 @@ pub(crate) struct Load {
     /// The vault's name, as its tab reads.
     pub(crate) name: Text,
     pub(crate) wallets: Vec<WalletCard>,
+    /// A wallet record has no card: a MuSig2 wallet two of whose keys are one seed's.
+    pub(crate) left_out: bool,
     pub(crate) keys: Vec<KeyCard>,
     /// The wallet records and Keys-card key records ticked.
     pub(crate) ticked: BTreeSet<usize>,
@@ -229,6 +231,7 @@ impl Load {
             });
         }
         let mut wallets = Vec::new();
+        let mut left_out = false;
         for (i, r) in records.of(kind::WALLET) {
             let Some(text) = r.public_text(field::WALLET) else {
                 continue;
@@ -238,6 +241,7 @@ impl Load {
             };
             // A MuSig2 wallet two of whose keys are one seed's can never load: no card.
             if policy.musig_one_seed() {
+                left_out = true;
                 continue;
             }
             wallets.push(WalletCard {
@@ -263,6 +267,7 @@ impl Load {
                 .map(|n| n.1.clone())
                 .unwrap_or_default(),
             wallets,
+            left_out,
             keys,
             ticked,
             choice: BTreeMap::new(),
@@ -277,6 +282,23 @@ impl Load {
         load.ticked.retain(|r| !on_card.contains(r));
         // Everything it holds is in the session already: nothing to ask.
         load.view(view).tickable().then_some(load)
+    }
+
+    /// The records to load with nothing asked: the vault holds one wallet, set to load at unlock,
+    /// and nothing else, and no seed of it has several passphrases to choose from. Empty where the
+    /// sheet has something to ask (`main`'s `load_sheet_auto`).
+    pub(crate) fn alone(&self, view: &View<'_>) -> BTreeSet<usize> {
+        let shown = self.view(view);
+        match shown.cards.as_slice() {
+            [card]
+                if !self.left_out
+                    && shown.keys.is_empty()
+                    && card.seeds.iter().all(|s| s.passphrases.len() < 2) =>
+            {
+                shown.to_load()
+            }
+            _ => BTreeSet::new(),
+        }
     }
 
     /// What the sheet shows now, from what it was worked out for and what the session holds

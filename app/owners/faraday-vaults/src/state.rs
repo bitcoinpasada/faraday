@@ -831,6 +831,10 @@ impl AtLock for Open {
 pub struct State {
     #[lock(kept)]
     pub(crate) list: faraday_vault_list::State,
+    /// Make a new vault opened by itself, as Vaults was pressed with no vault file to list: left,
+    /// it goes back to where Vaults was pressed.
+    #[lock(public)]
+    pub(crate) alone: bool,
     /// What the one open vault holds of the session's keys and wallets, for Vaults' pane: read in
     /// update, never while drawing.
     #[lock(kept)]
@@ -927,6 +931,7 @@ impl State {
         State {
             held_press: None,
             tile: None,
+            alone: false,
             list: <faraday_vault_list::VaultList as Feature>::start(carried, cx).0,
             marks: faraday_vault_list::Marks::default(),
             unlock: <faraday_vault_unlock::VaultUnlock as Feature>::start(carried, cx).0,

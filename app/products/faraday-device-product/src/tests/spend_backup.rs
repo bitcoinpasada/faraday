@@ -28,7 +28,7 @@ use super::{
 /// account's first receive address, worked out outside Faraday (BIP-39, BIP-32 and BIP-173 in
 /// Python's standard library, with its own secp256k1).
 const DESCRIPTOR: &str = "wpkh([bf459b98/84h/0h/0h]xpub6CZCBwAz93TuUWXu5bhhDeSYf4xEg7oAmAbNnKmAvX1AgSSmTuQSYMoZ3mUEQ3XFcRsXE1wHDYAdLngWBenoRTP3Zk4LLswexiQAnfMvbDv/<0;1>/*)";
-const ADDRESS: &str = "bc1qwuf9k5d5h6nvrz0dyzdf2ppdzt7plkzwyuslyl";
+pub(super) const ADDRESS: &str = "bc1qwuf9k5d5h6nvrz0dyzdf2ppdzt7plkzwyuslyl";
 
 /// The master fingerprints of [`ORDINARY`] and [`super::ORDINARY_TOO`], worked out the same way.
 const FINGERPRINT: [u8; 4] = [0xbf, 0x45, 0x9b, 0x98];
@@ -69,7 +69,7 @@ fn tab(is: impl Fn(&F<Step, B>) -> bool) -> impl Fn(&Press) -> bool {
     }
 }
 
-fn own(which: B) -> impl Fn(&Press) -> bool {
+pub(super) fn own(which: B) -> impl Fn(&Press) -> bool {
     tab(move |s| matches!(s, F::Own(p) if *p == which))
 }
 
@@ -86,7 +86,7 @@ fn tab_page() -> (&'static str, u32) {
 }
 
 /// Everything the page says, as one line.
-fn said(run: &mut Run) -> String {
+pub(super) fn said(run: &mut Run) -> String {
     run.page_lines().join(" ")
 }
 
@@ -102,7 +102,7 @@ fn tool(run: &mut Run, which: faraday_kernel::Tool) {
 }
 
 /// The tab opened from Tools, the map's Start pressed: What do you have?.
-fn from_tools(run: &mut Run) {
+pub(super) fn from_tools(run: &mut Run) {
     run.watch_text();
     tool(run, faraday_kernel::Tool::SpendBackup);
     assert_eq!(run.page(), tab_page());
@@ -571,4 +571,28 @@ fn a_words_file_in_files_is_spent_from_by_its_menu() {
     run.bring_where(own(B::Everything));
     run.rest();
     assert!(said(&mut run).replace(' ', "").contains(ADDRESS));
+}
+
+/// Invariant: Where What do you have? asks for the wallet's description, its Scan the descriptor opens the tab's scanner named for what it asks for, and the tab still takes a seed read there.
+/// Regression: The scanner opened from that question was titled for anything (main db0b428b9), or took the descriptor alone.
+/// Owner: app
+#[test]
+fn the_descriptors_scanner_says_what_it_asks_for() {
+    let mut run = Run::start_cameras(480, 640, 286, &["Camera"]);
+    from_tools(&mut run);
+    seed_read(&mut run, SEEDQR);
+    seed_read(&mut run, SEEDQR_TOO);
+    if run.fixtures.camera_running() {
+        run.input(Input::Key(Key::Escape));
+        run.rest();
+    }
+    run.bring_where(own(B::ScanDescription));
+    run.rest();
+    assert!(run.fixtures.camera_running(), "the scanner is on");
+    let texts = run.texts().join(" ");
+    assert!(texts.contains(EN.scan_title_description), "{texts}");
+    assert!(!texts.contains(EN.scan_scan_a_qr_code), "{texts}");
+    run.fixtures.camera_sees_qr(SEEDQR.as_bytes());
+    run.rest();
+    assert!(!run.fixtures.camera_running(), "the seed is read");
 }

@@ -1,5 +1,5 @@
 use faraday_kernel::session::NoRandomness;
-use faraday_kernel::vaults::{GpgRefusal, PutRefusal};
+use faraday_kernel::vaults::{GpgBackup, GpgRefusal, PutRefusal};
 use faraday_kernel::{FileId, Gate, Message, Public, ScanFor, SecretOut, Ticket};
 use faraday_keys::vault::VaultId;
 use faraday_port::Text;
@@ -47,6 +47,9 @@ pub enum Msg {
     Edited(Which, Result<(), GpgRefusal>),
     /// The renewed key's public file was offered to the Outbox; whether it went in.
     Placed(bool),
+    /// The app's backup flow's GPG keys and how far each one's backup is written, told by the
+    /// root whenever it changes.
+    Backups(Vec<GpgBackup>),
     /// A paperkey code was scanned: its lines are taken at once in place of those typed.
     #[withheld]
     Code(faraday_kernel::feature::ScanText),
@@ -98,6 +101,8 @@ pub enum Out {
     /// copied. Withheld: whoever has it can revoke the key.
     #[withheld]
     Secret(Box<SecretOut>),
+    /// **Continue the backup** of the key shown: the app's backup flow, where it stands.
+    Backup,
     /// The key's page is put away: its parent shows the item's page again.
     Back,
 }
@@ -197,6 +202,13 @@ pub enum Press {
     MakeKey,
     /// Cancel on **Make a key**: the form goes, and a draw asked is dropped.
     MakeCancel,
+    /// **Export public key**: the key's public key goes to the Outbox as `{name}-{fp8}.asc`.
+    ExportPublic,
+    /// **Show as QR** for the key's public key: its code is shown on the page, or put away.
+    PublicCode,
+    /// **Continue the backup**, or **Back up first** in place of Renew and Sign: the backup flow
+    /// that made the key is shown where it stands.
+    Backup,
     /// **Show as QR** for the signature written at this place in the last signing: its code is
     /// shown on the page, or put away.
     SignatureCode(u32),

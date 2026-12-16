@@ -96,6 +96,9 @@ pub enum Msg {
     /// of them asks for the passphrase that makes it one.
     #[withheld]
     SpendSeed(Option<WalletId>, Bytes),
+    /// As [`Msg::SpendSeed`], for the seed a Krux code that scanner read held.
+    #[withheld]
+    SpendOpened(Option<WalletId>, Opening),
     /// Files' Spend from backup on this file of seed words: the seed is loaded as it stands, with no
     /// passphrase, and the tab is told.
     SpendWords(FileId),

@@ -722,6 +722,28 @@ pub fn fingerprint_text(fp: &[u8; 20]) -> Text {
     out
 }
 
+/// The name a key's public file is filed under, `{name}-{fp8}.asc`: the user ID's name part, lower
+/// case with dashes, and the fingerprint's last eight digits; the digits alone for a user ID with
+/// no name.
+pub fn public_file_name(user_id: &str, fp: &[u8; 20]) -> Text {
+    use core::fmt::Write;
+    let name = user_id.split('<').next().unwrap_or(user_id).trim();
+    let name: Text = name
+        .chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let mut out = Text::of(name.trim_matches('-'));
+    if !out.is_empty() {
+        out.push('-');
+    }
+    for b in &fp[16..] {
+        let _ = write!(out, "{b:02X}");
+    }
+    out.push_str(".asc");
+    out
+}
+
 /// The time of the first signature packet in `packets`: the self-signatures
 /// of a certificate are all made at one time, and a revocation is one
 /// signature.

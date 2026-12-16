@@ -103,7 +103,14 @@ pub(super) fn changed(run: &mut Run, by_enter: bool) {
     run.touch_where(contents(|c| matches!(c, Contents::ChangePassphrase)));
     assert!(run.rekey_up(), "the dialog is up");
     run.rekey_type(Which::First, "a new passphrase");
-    run.rekey_type(Which::Again, "a new passphrase");
+    if by_enter {
+        // Enter in the first box goes on to the second.
+        run.input(Input::Key(Key::Enter));
+        run.rest();
+        run.typed("a new passphrase");
+    } else {
+        run.rekey_type(Which::Again, "a new passphrase");
+    }
     if by_enter {
         run.input(Input::Key(Key::Enter));
     } else {

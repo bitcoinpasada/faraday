@@ -124,8 +124,11 @@ fn use_faraday_stands_only_while_unlock_is_on_show() {
     let mut run = sample_vault();
     on_unlock(&mut run);
     assert!(drawn(&run, &use_faraday));
-    run.input(Input::Key(Key::Escape));
-    settle(&mut run);
+    // The first Escape leaves the passphrase's box, the second the page.
+    for _ in 0..2 {
+        run.input(Input::Key(Key::Escape));
+        settle(&mut run);
+    }
     assert!(no_aid_stands(&run), "Escape left Unlock, the aid with it");
     on_unlock(&mut run);
     assert!(drawn(&run, &use_faraday), "opened again, the aid stands");

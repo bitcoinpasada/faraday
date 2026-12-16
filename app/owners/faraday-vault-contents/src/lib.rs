@@ -26,19 +26,21 @@ mod page;
 mod present;
 mod rekey;
 mod said;
+mod seals;
 mod seedqr;
 mod sheets;
 mod state;
 mod stick;
 #[cfg(test)]
 mod tests;
+mod unread;
 mod update;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use code_row::Codes;
-pub use copy::{Cannot, Locked};
+pub use copy::{Cannot, Locked, item_waits};
 pub use edit::{Done as EditDone, Edit, Refused as EditRefused, apply};
 pub use export::{EXPORT, EXPORT_CHECK, ExportMade};
 pub use key_file::{KeyApplied, KeyEdit, KeyRefused, apply_key_file};

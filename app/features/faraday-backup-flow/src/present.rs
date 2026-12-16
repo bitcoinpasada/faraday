@@ -54,6 +54,10 @@ impl Worded for Said {
             Said::Dropped => Line::Fixed(show.strings().backup_flow_dropped),
             Said::CopyGone => Line::Fixed(show.strings().backup_flow_first_gone_toast),
             Said::PastLock => Line::Fixed(show.strings().backup_flow_past_lock),
+            Said::Certificate(medium) => Line::Filled(Text::fill(
+                show.strings().vaults_made_the_certificate,
+                &[show.medium(*medium).for_the()],
+            )),
         }
     }
 }

@@ -6,7 +6,7 @@ use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, Offered, RowModel, Shown, Style};
 use faraday_port::values::Anchor;
-use faraday_present::{offer, pass_model};
+use faraday_present::{offer, pass_model_keyed};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
@@ -549,11 +549,12 @@ fn pass_seeds<'s>(
             body.push(Block::Heading(Shown::made(seed.line.clone())));
         }
         body.push(Block::Heading(Shown::plain(s.pass_seeds_passphrase)));
-        body.push(Block::Pass(pass_model(
+        body.push(Block::Pass(pass_model_keyed(
             prompt
                 .pass
                 .read(faraday_pass_field::Which::First, true, view),
             Press::Pass,
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::PassKey),
         )));
         let back = if p.seeds.len() > 1 {
             (s.pass_seeds_other_seed, Press::PassOther)
@@ -826,7 +827,7 @@ fn rekey_sheet<'s>(
                 (Which::Again, s.vault_passphrase_again),
             ] {
                 body.push(Block::Heading(Shown::plain(label)));
-                body.push(Block::Pass(faraday_present::pass_model_keyed(
+                body.push(Block::Pass(pass_model_keyed(
                     pass.read(which, true, view),
                     Press::RekeyPass,
                     faraday_organisms::KeyFn::new(

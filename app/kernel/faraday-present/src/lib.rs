@@ -19,6 +19,7 @@ pub mod help;
 pub mod how_view;
 pub mod kef_code;
 pub mod key_block;
+pub mod krux_way;
 pub mod lock_read;
 pub mod making;
 pub mod nonce_card;

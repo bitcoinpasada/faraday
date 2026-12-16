@@ -12,19 +12,21 @@
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
 use faraday_kernel::medium::stick_in_the_way;
-use faraday_kernel::session::{Admit, Draw, NoRandomness, PublicFile, PutOutbox};
+use faraday_kernel::session::{Admit, Draw, FileKind, NoRandomness, PublicFile, PutOutbox};
 use faraday_kernel::vaults::{EveryKey, PutEvery, PutEveryRefused};
 use faraday_kernel::{
     AtLock, Ctx, FlowFx, FlowMsg, JobKind, Public, SelfTest, Ticket, View, plain_at_lock,
 };
 use faraday_keys::gpg;
 use faraday_keys::vault::{OpenVaults, RecordView, VaultId, gpg_facts, sb_field};
+use faraday_pgp::{Armor, armor};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::{Key, Typed};
 use faraday_text::Text;
 use faraday_text_field::{Msg as FieldMsg, Rules, State as TextField};
 
 use crate::kind::Kind;
+use crate::msg::Said;
 use crate::sticks::Subject;
 use crate::{BackupFlow, Out, Own, Refusal, Step};
 
@@ -401,6 +403,7 @@ impl BackupFlow {
         &mut self,
         ticket: Ticket,
         put: Result<(), PutEveryRefused>,
+        view: &View<'_>,
     ) -> FlowFx<BackupFlow> {
         let wrote = put.is_ok();
         let was_live = self.live.wait.live();
@@ -410,9 +413,22 @@ impl BackupFlow {
         if !was_live || self.live.wait.live() {
             return fx;
         }
-        let public = core::mem::take(&mut self.live.public_made);
+        let mut public = core::mem::take(&mut self.live.public_made);
         if !wrote {
             return fx;
+        }
+        let admit = match self.kind {
+            Kind::Gpg => PublicFile::Gpg,
+            Kind::SecureBoot | Kind::Wallet => PublicFile::Enrolment,
+        };
+        if self.kind == Kind::Gpg {
+            // A file of another kind under the key's name stays, and the key's is not put
+            // (`main`'s `gpg_put_public`).
+            public.retain(|(name, _)| {
+                !view.session.outbox().iter().any(|f| {
+                    f.kind != FileKind::Gpg && f.name.as_str().eq_ignore_ascii_case(name.as_str())
+                })
+            });
         }
         self.live.public_asked = public.iter().map(|(name, _)| name.clone()).collect();
         for (at, (name, bytes)) in public.into_iter().enumerate() {
@@ -421,7 +437,7 @@ impl BackupFlow {
                 PutOutbox {
                     name,
                     bytes: Bytes::new(bytes),
-                    admit: Admit::Public(PublicFile::Enrolment),
+                    admit: Admit::Public(admit),
                 },
                 ticket,
                 |t, done| FlowMsg::Own(Own::PublicPut(t, done)),
@@ -431,21 +447,37 @@ impl BackupFlow {
     }
 
     /// The Outbox's answer to a public file made with the keys: put, it is one of the key's
-    /// public files, written on the last stick.
+    /// public files, written on the last stick, or, a GPG key's certificate, on the stick the plan
+    /// puts it on, and the person is told it waits.
     pub(crate) fn public_put(
         &mut self,
         ticket: Ticket,
         done: Result<faraday_kernel::FileId, faraday_keys::Refusal>,
-    ) {
+        view: &View<'_>,
+    ) -> FlowFx<BackupFlow> {
+        let none = FlowFx::<BackupFlow>::none();
         let Some(at) = self.live.public_puts.take(ticket) else {
-            return;
+            return none;
         };
         let Some(name) = self.live.public_asked.get(at).cloned() else {
-            return;
+            return none;
         };
-        if done.is_ok() && !self.public.iter().any(|n| n.as_str() == name.as_str()) {
-            self.public.push(name);
+        if done.is_err() {
+            return none;
         }
+        if !self.public.contains(&name) {
+            self.public.push(name.clone());
+        }
+        if self.kind != Kind::Gpg {
+            return none;
+        }
+        if let Some(k) = self.public_slot()
+            && let Some(s) = self.slots.get_mut(k)
+            && !s.files.contains(&name)
+        {
+            s.files.push(name);
+        }
+        none.note(Said::Certificate(view.facts.medium))
     }
 
     /// The key's ask, where `ticket` is the answer the Make card waits on: taken, so a late
@@ -509,6 +541,15 @@ impl BackupFlow {
                 name: asked.user_id.clone(),
             });
         }
+        // The public key goes to the Outbox once every vault has the key; the revocation
+        // certificate is kept with the key.
+        let id = made.facts.user_ids.first().map_or("", |u| u.as_str());
+        self.live.public_made = vec![(
+            faraday_pgp::public_file_name(id, &made.facts.fingerprint),
+            armor(Armor::PublicKey, &made.certificate)
+                .as_bytes()
+                .to_vec(),
+        )];
         let ticket = self.live.wait.begin();
         none.change(
             PutEvery {

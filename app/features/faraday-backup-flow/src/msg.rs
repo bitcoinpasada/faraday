@@ -403,4 +403,6 @@ pub enum Said {
     CopyGone,
     /// Back up's Lock and write, refused: a backup of the wallet is past its lock and not done.
     PastLock,
+    /// A GPG key was made and its certificate waits in the Outbox for this medium.
+    Certificate(faraday_port::values::Medium),
 }
