@@ -98,7 +98,7 @@ pub use help::{
     text_field_model, text_size, ways_model, window_by,
 };
 pub use ots_words::ots_error_words;
-pub use parts::{part_clash, part_problem, parts_count};
+pub use parts::{part_clash, part_problem, parts_in};
 pub use pick::{PickDecl, PickTake};
 pub use psbt_words::{psbt_error_words, psbt_reason_words, psbt_unchecked_words};
 pub use randomness_row::{own_count, own_nouns, own_status, randomness_row};
