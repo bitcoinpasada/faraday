@@ -928,7 +928,12 @@ fn receive_keeps_what_every_other_scan_refuses_and_marks_a_secret() {
     ];
     for (code, ext, secret) in &cases {
         let kept = whole(feed(&mut State::new(), ScanFor::Transfer, code));
-        assert_eq!((kept.ext(), kept.secret()), (*ext, *secret), "{}", code.as_str());
+        assert_eq!(
+            (kept.ext(), kept.secret()),
+            (*ext, *secret),
+            "{}",
+            code.as_str()
+        );
         for ask in [ScanFor::Home, ScanFor::Any, ScanFor::File, ScanFor::Wallet] {
             let _ = refused(feed(&mut State::new(), ask, code));
         }

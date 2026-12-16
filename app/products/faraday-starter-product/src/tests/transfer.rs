@@ -11,7 +11,8 @@ use super::Run;
 use crate::Press;
 
 /// A seed of twelve words.
-const SEED: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+const SEED: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
 fn outside(p: faraday_starter::Press) -> impl Fn(&Press) -> bool {
     move |q| *q == Press::Outside(p.clone())
@@ -22,7 +23,9 @@ fn tools() -> impl Fn(&Press) -> bool {
 }
 
 fn card() -> impl Fn(&Press) -> bool {
-    outside(faraday_starter::Press::Tool(faraday_starter::Tool::Transfer))
+    outside(faraday_starter::Press::Tool(
+        faraday_starter::Tool::Transfer,
+    ))
 }
 
 fn transfer(p: faraday_transfer::Press) -> impl Fn(&Press) -> bool {
@@ -148,7 +151,10 @@ fn receive_saves_each_file_once_and_a_secret_only_past_its_hold() {
     reads(&mut run, b"read under the question");
     run.touch_where(secrets(faraday_secrets::Press::Cancel));
     assert_eq!(run.fixtures.saved().len(), 1, "a seed saved unasked");
-    assert!(run.fixtures.camera_running(), "the scan ended with the question");
+    assert!(
+        run.fixtures.camera_running(),
+        "the scan ended with the question"
+    );
     run.key(Key::Escape);
     assert!(!run.fixtures.camera_running());
     assert!(run.on_screen_where(transfer(faraday_transfer::Press::Receive)));

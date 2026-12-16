@@ -19,8 +19,8 @@ use faraday_port::bytes::{Entropy, EntropyBytes, EntropySource};
 use faraday_port::camera;
 use faraday_port::devices::{Edid, UsbDevice};
 use faraday_port::event::{
-    Abilities, CameraFact, DevicesFact, HostFact, Input, Key, Machine, SecureBootAtStart, SticksFact,
-    SystemFact, Time, Watched,
+    Abilities, CameraFact, DevicesFact, HostFact, Input, Key, Machine, SecureBootAtStart,
+    SticksFact, SystemFact, Time, Watched,
 };
 use faraday_port::event::{Event, Start, TouchPhase};
 use faraday_port::host::{HostAnswer, HostAsk};

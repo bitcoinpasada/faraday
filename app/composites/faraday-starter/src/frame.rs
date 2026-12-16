@@ -33,13 +33,7 @@ pub struct Fill {
 /// The four places the rail or the bar goes to, in order (§3.1d): Home, Make, Tools
 /// and Guide. A page that is one of them lights it; a task page lights none.
 fn destinations() -> impl Iterator<Item = Page> {
-    [
-        Page::Home,
-        Page::MakeCards,
-        Page::Tools,
-        Page::Guide,
-    ]
-    .into_iter()
+    [Page::Home, Page::MakeCards, Page::Tools, Page::Guide].into_iter()
 }
 
 /// Whether `page` is one of the destinations' own pages.

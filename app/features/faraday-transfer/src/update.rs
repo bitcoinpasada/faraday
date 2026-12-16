@@ -89,7 +89,9 @@ impl Feature for Transfer {
                 state.left();
                 Effects::none()
             }
-            Notice::Hide | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => Effects::none(),
+            Notice::Hide | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {
+                Effects::none()
+            }
         }
     }
 
@@ -220,8 +222,11 @@ fn received(state: &mut State, whole: Whole, cx: &Ctx<'_>) -> Effects<Msg, Out> 
         }
     };
     let secret = flagged
-        || faraday_secrets::exposure(faraday_scan_part::classify(cx.compute, name.as_str(), &data))
-            == Exposure::Secret;
+        || faraday_secrets::exposure(faraday_scan_part::classify(
+            cx.compute,
+            name.as_str(),
+            &data,
+        )) == Exposure::Secret;
     let data = Bytes::new(data.to_vec());
     if secret {
         let on = cx

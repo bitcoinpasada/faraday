@@ -1,6 +1,6 @@
 use faraday_kernel::{
-    AtLock, Carried, CodeOf, Ctx, Effects, End, Feature, FlowMsg, FrameSheet, Notice, Public, Route,
-    ScanFor, StepFlow, Then, Top, View, route,
+    AtLock, Carried, CodeOf, Ctx, Effects, End, Feature, FlowMsg, FrameSheet, Notice, Public,
+    Route, ScanFor, StepFlow, Then, Top, View, route,
 };
 use faraday_make_stick::{MakeStick, Making, Own, Step};
 
@@ -36,7 +36,9 @@ fn home_out(out: faraday_starter_home::Out) -> Route<Msg, Out> {
             faraday_starter_home::RestartTo::Firmware => faraday_starter_start::RestartTo::Firmware,
             faraday_starter_home::RestartTo::Stick => faraday_starter_start::RestartTo::Stick,
         }))),
-        H::LetThroughAsk(id) => Route::To(Msg::Start(faraday_starter_start::Msg::AskLetThrough(id))),
+        H::LetThroughAsk(id) => {
+            Route::To(Msg::Start(faraday_starter_start::Msg::AskLetThrough(id)))
+        }
         H::Guide(id) => Route::To(Msg::ShowGuide(id)),
         H::Rescued => Route::To(Msg::Start(faraday_starter_start::Msg::Rescued)),
         H::Appearance => Route::To(Msg::Show(Page::Appearance)),
@@ -194,10 +196,8 @@ impl Feature for Starter {
             Msg::Scan(m) => {
                 route::<faraday_scan::Scan>(&mut state.scan, m, cx).lift(Msg::Scan, scan_out)
             }
-            Msg::Transfer(m) => {
-                route::<faraday_transfer::Transfer>(&mut state.transfer, m, cx)
-                    .lift(Msg::Transfer, transfer_out)
-            }
+            Msg::Transfer(m) => route::<faraday_transfer::Transfer>(&mut state.transfer, m, cx)
+                .lift(Msg::Transfer, transfer_out),
             Msg::Start(m) => route::<faraday_starter_start::StarterStart>(&mut state.start, m, cx)
                 .lift(Msg::Start, start_out),
             Msg::Make(m) => {
@@ -276,7 +276,9 @@ impl Feature for Starter {
             Msg::Press(Press::Tool(Tool::Templates)) => Effects::none().out(Out::Open(
                 Page::Templates(faraday_print_templates::Page::Templates),
             )),
-            Msg::Press(Press::Tool(Tool::Transfer)) => Effects::none().out(Out::Open(Page::Transfer)),
+            Msg::Press(Press::Tool(Tool::Transfer)) => {
+                Effects::none().out(Out::Open(Page::Transfer))
+            }
             Msg::Press(Press::Open(page)) => Effects::none().out(Out::Open(page)),
             // The Guide icon on the bar: the section its page named.
             Msg::Press(Press::Help(place)) => Self::update(state, Msg::ShowGuide(place), cx),

@@ -2,8 +2,8 @@ use faraday_kernel::medium::Words;
 use faraday_kernel::{Line, Refused, Show, View, Worded, failure_words};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, KeyFn, Offered, Role,
-    RowModel, Shown, Style,
+    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, KeyFn, Offered, Role, RowModel,
+    Shown, Style,
 };
 use faraday_present::{Present, offer};
 use faraday_qr::envelope::MAX_FILE;

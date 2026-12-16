@@ -13,7 +13,10 @@ use faraday_strings::EN;
 use faraday_templates::menu_page::{Body as Sections, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
-use crate::{Body, MAKE, Model, Msg, Over, PLAIN, PLAIN_HOLD, PLAIN_SCROLL, Page, Press, Refusal, Starter, State, TOOLS, Tool};
+use crate::{
+    Body, MAKE, Model, Msg, Over, PLAIN, PLAIN_HOLD, PLAIN_SCROLL, Page, Press, Refusal, Starter,
+    State, TOOLS, Tool,
+};
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {

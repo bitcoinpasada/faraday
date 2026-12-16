@@ -33,7 +33,7 @@ screens_home 26
 screens_parts 11
 screens_restore 17
 screens_settings 6
-screens_sheets 29
+screens_sheets 26
 screens_sidebar 21
 screens_spend 18
 screens_visit 22
@@ -47,7 +47,7 @@ stick 4
 stick_files 16
 sweep 44
 tools 3
-transfer 13
+transfer 2
 vanity 3
 vault 101
 vm_names 51

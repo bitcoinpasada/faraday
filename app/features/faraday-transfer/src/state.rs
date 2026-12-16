@@ -2,9 +2,9 @@ use faraday_crypto::work::Compute;
 use faraday_kernel::{AtLock, Public, Ticket, Waiting, plain_at_lock};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
-use faraday_text::Text;
 use faraday_scan_part::Receive;
 use faraday_secrets::{MAX_TEXT, SecretKind, TextCheck, check};
+use faraday_text::Text;
 use faraday_text_field::Rules;
 
 /// The most the Send text field holds: four times what it shows as a code, so a longer paste is

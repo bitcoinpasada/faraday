@@ -221,17 +221,19 @@ impl Root for Starter {
     fn fact(&self, tops: &Tops<'_, Self>, fact: Stream) -> Option<Addr<Self>> {
         let demo = tops.outside().demo_shown();
         match fact {
-            Stream::Camera(fact) if !demo => tops.outside().camera_held().then(|| {
-                Addr::Outside(Msg::Starter(faraday_starter::Msg::CameraFact(fact)))
-            }),
-            Stream::Camera(fact) => tops
-                .app()
-                .filter(|app| app.frame().camera().is_some())
-                .map(|_| {
-                    Addr::App(faraday_online::Msg::Device(
-                        faraday_device::Msg::CameraFact(fact),
-                    ))
-                }),
+            Stream::Camera(fact) if !demo => tops
+                .outside()
+                .camera_held()
+                .then(|| Addr::Outside(Msg::Starter(faraday_starter::Msg::CameraFact(fact)))),
+            Stream::Camera(fact) => {
+                tops.app()
+                    .filter(|app| app.frame().camera().is_some())
+                    .map(|_| {
+                        Addr::App(faraday_online::Msg::Device(
+                            faraday_device::Msg::CameraFact(fact),
+                        ))
+                    })
+            }
             Stream::Devices(fact) => tops.app().map(|_| {
                 Addr::App(faraday_online::Msg::Device(faraday_device::Msg::Devices(
                     fact.into(),
@@ -241,9 +243,9 @@ impl Root for Starter {
                 .app()
                 .map(|_| Addr::App(faraday_online::Msg::file_dragged(on))),
             Stream::Host(HostFact::Dropped { path, size }) if tops.outside().transfer_shown() => {
-                Some(Addr::Outside(Msg::Starter(faraday_starter::Msg::file_dropped(
-                    path, size,
-                ))))
+                Some(Addr::Outside(Msg::Starter(
+                    faraday_starter::Msg::file_dropped(path, size),
+                )))
             }
             // The write's progress goes to the make flow, whichever page is shown.
             Stream::System(SystemFact::WriteProgress {
