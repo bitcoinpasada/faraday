@@ -66,6 +66,16 @@ impl Msg {
         Msg::Transfer(faraday_transfer::Msg::Dropped(path, size))
     }
 
+    /// A file dropped on the window while Transfer is not shown, by its path: Make's finder
+    /// looks at it with the images in Downloads, and What to write? with One I signed ticked
+    /// checks it as a boot file.
+    #[must_use]
+    pub fn image_dropped(path: faraday_port::Text) -> Msg {
+        Msg::Make(faraday_kernel::FlowMsg::Own(
+            faraday_make_stick::Own::Dropped(path),
+        ))
+    }
+
     /// How far the write has gone, from the system's stream (`SystemFact::WriteProgress`).
     #[must_use]
     pub fn write_progress(stage: faraday_port::system::WriteStage, done: u64, total: u64) -> Msg {

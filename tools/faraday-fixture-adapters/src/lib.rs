@@ -23,7 +23,7 @@ use faraday_port::event::{
     SticksFact, SystemFact, Time, Watched,
 };
 use faraday_port::event::{Event, Start, TouchPhase};
-use faraday_port::host::{HostAnswer, HostAsk};
+use faraday_port::host::{HostAnswer, HostAsk, Openable};
 use faraday_port::storage::{
     BootMedium, Carry, Codes, OnTaken, Room, Sha256, StickId, StickInfo, StorageAnswer, StorageAsk,
     Unrenamed, Wiped, Written, Zeroing,
@@ -132,6 +132,18 @@ pub struct Fixtures {
     saved: Vec<Text>,
     /// Why every `HostAsk::Save` is refused; `None`: it is done.
     save_refused: Option<Failure>,
+    /// Why every `HostAsk::Read` is refused; `None`: it is done.
+    read_refused: Option<Failure>,
+    /// What every `HostAsk::Open` is answered: `Unsupported` unless the test says it opens.
+    open_answer: Result<(), Failure>,
+    /// What `HostAsk::Open` was asked to open, the oldest first.
+    opened: Vec<Openable>,
+    /// The PDF of every print asked, the oldest first.
+    printed_pdfs: Vec<Vec<u8>>,
+    /// The dropped files each image search was asked to look at, the oldest first.
+    searches: Vec<Vec<Text>>,
+    /// The boot files asked to be checked, the oldest first.
+    boot_checks: Vec<Text>,
 }
 
 /// The folder the fixture's Downloads files stand in.
@@ -230,6 +242,12 @@ impl Fixtures {
             downloads: None,
             saved: Vec::new(),
             save_refused: None,
+            read_refused: None,
+            open_answer: Err(Failure::Unsupported),
+            opened: Vec::new(),
+            printed_pdfs: Vec::new(),
+            searches: Vec::new(),
+            boot_checks: Vec::new(),
         }
     }
 
@@ -425,6 +443,35 @@ impl Fixtures {
         self.save_refused = why;
     }
 
+    /// Every read of a file of Downloads is refused, and why; `None` puts it right.
+    pub fn reads_refused(&mut self, why: Option<Failure>) {
+        self.read_refused = why;
+    }
+
+    /// Every `HostAsk::Open` is answered with this, `Ok` for the computer's viewer opening it;
+    /// each is recorded either way ([`Fixtures::opened`]).
+    pub fn opens(&mut self, answer: Result<(), Failure>) {
+        self.open_answer = answer;
+    }
+
+    /// The dropped files each search for images was asked to look at, the oldest first.
+    #[must_use]
+    pub fn image_searches(&self) -> &[Vec<Text>] {
+        &self.searches
+    }
+
+    /// The boot files asked to be checked, the oldest first.
+    #[must_use]
+    pub fn boot_checks(&self) -> &[Text] {
+        &self.boot_checks
+    }
+
+    /// What was asked to open, the oldest first.
+    #[must_use]
+    pub fn opened(&self) -> &[Openable] {
+        &self.opened
+    }
+
     /// The names files were saved under in Downloads, the oldest first.
     #[must_use]
     pub fn saved(&self) -> Vec<&str> {
@@ -444,7 +491,13 @@ impl Fixtures {
     /// What the computer answers of its Downloads folder.
     fn host(&mut self, ask: HostAsk) -> HostAnswer {
         match ask {
-            HostAsk::Open(_) => HostAnswer::Opened(Err(Failure::Unsupported)),
+            HostAsk::Open(what) => {
+                self.opened.push(what);
+                HostAnswer::Opened(self.open_answer.clone())
+            }
+            HostAsk::Read { .. } if self.read_refused.is_some() => {
+                HostAnswer::Read(Err(self.read_refused.clone().unwrap_or(Failure::Adapter)))
+            }
             HostAsk::Read { path } => {
                 let name = path.as_str().rsplit('/').next().unwrap_or_default();
                 HostAnswer::Read(
@@ -750,6 +803,12 @@ impl Fixtures {
         &self.printed
     }
 
+    /// The PDF of every print asked, in the order of [`Fixtures::printed`].
+    #[must_use]
+    pub fn printed_pdfs(&self) -> &[Vec<u8>] {
+        &self.printed_pdfs
+    }
+
     /// What the last `Ask::Keep` carried, which the next start gives back as `carried`.
     #[must_use]
     pub fn kept(&self) -> Option<&Carry> {
@@ -997,6 +1056,7 @@ impl Fixtures {
             }),
             Ask::Print(job) => {
                 self.printed.push((job.name.clone(), job.holds_secret));
+                self.printed_pdfs.push(job.pdf.expose().to_vec());
                 Answer::Printed(Ok(job.name))
             }
             Ask::Entropy => Answer::Entropy(match (self.randomness, &mut self.randomness_left) {
@@ -1020,7 +1080,14 @@ impl Fixtures {
                     Answer::Settings(Err(Failure::Unsupported))
                 }
             }
-            Ask::System(ask) => Answer::System(system(ask, self.sticks_refused, &self.images)),
+            Ask::System(ask) => {
+                match &ask {
+                    SystemAsk::FindImages { dropped } => self.searches.push(dropped.clone()),
+                    SystemAsk::CheckBootFile { path, .. } => self.boot_checks.push(path.clone()),
+                    _ => {}
+                }
+                Answer::System(system(ask, self.sticks_refused, &self.images))
+            }
         }
     }
 

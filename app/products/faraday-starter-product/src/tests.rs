@@ -25,6 +25,7 @@ mod let_through;
 mod make_stick;
 mod mode;
 mod restart_sheet;
+mod templates;
 mod transfer;
 
 struct NoWake;

@@ -14,7 +14,7 @@ use crate::boot_check::Judged;
 use crate::found::{self, Image};
 use crate::pick::{self, Making, NameRefused, Refused};
 use crate::state::{
-    Boot, Chosen, DiskKey, Ended, NAME_CAP, Progress, Read, Seen, Stage, Unread, Versions, Write,
+    Boot, Chosen, DiskKey, Dropped, Ended, NAME_CAP, Progress, Read, Seen, Stage, Unread, Versions, Write,
 };
 use crate::{MakeStick, Out, Own, Press};
 
@@ -273,7 +273,7 @@ impl MakeStick {
         self.images.looking = true;
         Fx::none().ask(
             FindImages {
-                dropped: Vec::new(),
+                dropped: self.dropped.0.iter().map(Text::duplicate).collect(),
             },
             (),
             |(), found| FlowMsg::Own(Own::Images(found)),
@@ -403,11 +403,35 @@ impl MakeStick {
         Fx::none()
     }
 
-    /// An `.efi` file taken: checked against the release before Continue goes on.
+    /// A file dropped on the window: the finder looks at it with the images in Downloads, and on
+    /// What to write? with One I signed ticked, and no check under way, it is checked as one
+    /// tapped.
+    fn dropped(&mut self, path: Text) -> Fx {
+        if !self.dropped.0.contains(&path) {
+            self.dropped.0.push(path.duplicate());
+        }
+        let find = self.find();
+        let taken = self.at == Step::What
+            && self.boot_offered()
+            && self.boot == Boot::Signed
+            && !self.signed.checking;
+        if taken {
+            find.and(self.check_boot_file(path))
+        } else {
+            find
+        }
+    }
+
+    /// An `.efi` file tapped in the list: checked against the release before Continue goes on.
     fn boot_file(&mut self, path: Text) -> Fx {
         if self.boot != Boot::Signed || !self.signed.files.contains(&path) {
             return Fx::none();
         }
+        self.check_boot_file(path)
+    }
+
+    /// Asks for the check of the `.efi` file at `path` against the release.
+    fn check_boot_file(&mut self, path: Text) -> Fx {
         let source = {
             let list = self.listed();
             match found::chosen(&list, self.image.as_deref()) {
@@ -652,12 +676,15 @@ impl StepFlow for MakeStick {
             Own::Begin(making) => {
                 let versions = std::mem::replace(&mut self.versions, Versions(Vec::new()));
                 let judged = std::mem::replace(&mut self.judged, Judged::new());
+                let dropped = std::mem::replace(&mut self.dropped, Dropped(Vec::new()));
                 *self = MakeStick::new(making, Seen::of(&cx.view.facts.system, &versions));
                 self.versions = versions;
+                self.dropped = dropped;
                 self.judged = judged;
                 self.find()
             }
             Own::Press(p) => self.press(p, cx),
+            Own::Dropped(path) => self.dropped(path),
             Own::Images(findings) => {
                 self.images.findings = findings;
                 self.images.looking = false;
@@ -770,7 +797,8 @@ impl StepFlow for MakeStick {
     fn allow(m: &Own) -> Allow {
         match m {
             Own::Begin(_) | Own::Press(_) => Allow::NOT_WHILE_BUSY,
-            Own::Images(_)
+            Own::Dropped(_)
+            | Own::Images(_)
             | Own::BootFiles(..)
             | Own::BootChecked(..)
             | Own::VersionRead(..)
@@ -803,6 +831,7 @@ impl StepFlow for MakeStick {
             }
             Own::Begin(_)
             | Own::Press(_)
+            | Own::Dropped(_)
             | Own::Images(_)
             | Own::BootFiles(..)
             | Own::BootChecked(..)

@@ -17,7 +17,7 @@ use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
 pub use model::Model;
-pub use msg::{CopyOnto, Msg, Out, Press};
+pub use msg::{CodexCopy, CopyOnto, Msg, Out, Press, Template};
 pub use state::State;
 pub use update::Refusal;
 
@@ -42,3 +42,6 @@ pub(crate) const SCROLL: Anchor = Anchor {
 };
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[SCROLL];
+
+#[cfg(test)]
+mod tests;

@@ -2117,6 +2117,7 @@ dependencies = [
 name = "faraday-paper"
 version = "0.2.0"
 dependencies = [
+ "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
  "faraday-leak-scan",
@@ -2800,6 +2801,7 @@ dependencies = [
  "faraday-port",
  "faraday-power",
  "faraday-present",
+ "faraday-print-templates",
  "faraday-runtime",
  "faraday-samples",
  "faraday-scan",

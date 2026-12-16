@@ -3,19 +3,25 @@ use faraday_paper::blank::{BlankCopy, sheet_blank};
 use faraday_port::Text;
 use faraday_port::ask::PrintJob;
 use faraday_port::bytes::Bytes;
-use faraday_port::host::Save;
+use faraday_port::host::{Open, Openable, Save};
 
-use crate::{CopyOnto, Msg, Out, Press, PrintTemplates, State};
+use crate::{CodexCopy, CopyOnto, Msg, Out, Press, PrintTemplates, State, Template};
 
-/// The most places a template lists.
-pub(crate) const PLACES_MAX: u8 = 9;
+/// The most places a template lists: the rows the places page holds.
+pub(crate) const PLACES_MAX: u8 = faraday_paper::pdf::PLACES_MAX as u8;
+
+/// The lengths of a codex32 template, in characters.
+pub(crate) const LENGTHS: [u8; 3] = [48, 74, 127];
+
+/// The sizes of a Krux code's template, in squares a side: QR versions 2 to 5.
+pub(crate) const SIZES: [u8; 4] = [25, 29, 33, 37];
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
 pub enum Refusal {
     /// A save or a print is under way.
     Busy,
-    /// One place is the fewest; nine the most.
+    /// One place is the fewest; thirteen the most.
     Bounds,
 }
 
@@ -23,6 +29,24 @@ impl State {
     /// The sheet file: the blank sheet with no wallet, the network "mainnet", the places and
     /// what is copied, with the blank Spend paths block to fill in by hand (§3.8).
     pub(crate) fn sheet(&self) -> String {
+        match self.form {
+            Template::Codex32 => {
+                return format!(
+                    "faraday-sheet 1\nkind: codex32\nchars: {}\ncopy: {}\nworksheets: {}\nplaces: {}\n",
+                    self.chars,
+                    self.codex_copy.line(),
+                    if self.worksheets { "yes" } else { "no" },
+                    self.places
+                );
+            }
+            Template::Krux => {
+                return format!(
+                    "faraday-sheet 1\nkind: krux\nside: {}\nplaces: {}\n",
+                    self.size, self.places
+                );
+            }
+            Template::Words => {}
+        }
         let copy = match self.copy {
             CopyOnto::Words => BlankCopy::Words,
             CopyOnto::SeedQr => BlankCopy::SeedQr,
@@ -41,12 +65,78 @@ impl State {
 
     /// The file's name.
     pub(crate) fn file_name(&self) -> String {
+        match self.form {
+            Template::Codex32 => {
+                return format!(
+                    "faraday-blank-template-codex32-{}-chars-{}{}.pdf",
+                    self.chars,
+                    self.codex_copy.file_part(),
+                    if self.worksheets { "-worksheets" } else { "" }
+                );
+            }
+            Template::Krux => {
+                return format!("faraday-blank-template-krux-code-{0}x{0}.pdf", self.size);
+            }
+            Template::Words => {}
+        }
         let part = match self.copy {
             CopyOnto::Words => "words",
             CopyOnto::SeedQr => "seedqr",
             CopyOnto::Both => "words-seedqr",
         };
         format!("faraday-blank-template-{}-words-{part}.pdf", self.words)
+    }
+}
+
+impl CodexCopy {
+    /// The sheet file's `copy:` value.
+    fn line(self) -> &'static str {
+        match self {
+            CodexCopy::String => "string",
+            CodexCopy::Codex32Qr => "codex32qr",
+            CodexCopy::Both => "string codex32qr",
+            CodexCopy::Grids => "codex32qr-4",
+        }
+    }
+
+    /// The part of the file's name.
+    fn file_part(self) -> &'static str {
+        match self {
+            CodexCopy::String => "string",
+            CodexCopy::Codex32Qr => "codex32qr",
+            CodexCopy::Both => "string-codex32qr",
+            CodexCopy::Grids => "codex32qr-4",
+        }
+    }
+}
+
+impl State {
+    /// A codex32 length: the Codex32QR grid is for 48 characters only and the worksheets are
+    /// published for 48 and 74, so a choice that no longer holds goes back to the string and to
+    /// none. A length that is not one of the three is ignored.
+    fn set_chars(&mut self, chars: u8) {
+        if !LENGTHS.contains(&chars) {
+            return;
+        }
+        self.chars = chars;
+        if chars != 48 {
+            self.codex_copy = CodexCopy::String;
+        }
+        if chars == 127 {
+            self.worksheets = false;
+        }
+    }
+
+    /// What a codex32 card is copied onto: the grid only at 48 characters.
+    fn set_codex_copy(&mut self, copy: CodexCopy) {
+        if copy == CodexCopy::String || self.chars == 48 {
+            self.codex_copy = copy;
+        }
+    }
+
+    /// The worksheets: none at 127 characters.
+    fn set_worksheets(&mut self, on: bool) {
+        self.worksheets = on && self.chars != 127;
     }
 }
 
@@ -59,11 +149,17 @@ impl Feature for PrintTemplates {
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
         (
             State {
+                form: Template::Words,
+                chars: 48,
+                codex_copy: CodexCopy::String,
+                worksheets: false,
+                size: 33,
                 words: 24,
                 copy: CopyOnto::Words,
                 places: 2,
                 busy: false,
                 saved: None,
+                open_failed: false,
                 failed: false,
             },
             Effects::none(),
@@ -72,6 +168,41 @@ impl Feature for PrintTemplates {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
+            Msg::Press(Press::Form(form)) => {
+                state.form = form;
+                Effects::none()
+            }
+            Msg::Press(Press::Length(n)) => {
+                state.set_chars(n);
+                Effects::none()
+            }
+            Msg::Press(Press::CodexCopy(copy)) => {
+                state.set_codex_copy(copy);
+                Effects::none()
+            }
+            Msg::Press(Press::Worksheets(on)) => {
+                state.set_worksheets(on);
+                Effects::none()
+            }
+            Msg::Press(Press::Size(n)) => {
+                if SIZES.contains(&n) {
+                    state.size = n;
+                }
+                Effects::none()
+            }
+            Msg::Press(Press::Open) => {
+                let Some(path) = state.saved.as_ref() else {
+                    return Effects::none();
+                };
+                state.open_failed = false;
+                Effects::none().ask(Open(Openable::File(path.duplicate())), (), |(), r| {
+                    Msg::Opened(r)
+                })
+            }
+            Msg::Opened(r) => {
+                state.open_failed = r.is_err();
+                Effects::none()
+            }
             Msg::Press(Press::WordCount(n)) => {
                 if n == 12 || n == 24 {
                     state.words = n;
@@ -92,6 +223,7 @@ impl Feature for PrintTemplates {
             }
             Msg::Press(press @ (Press::Print | Press::Save)) => {
                 state.saved = None;
+                state.open_failed = false;
                 state.failed = false;
                 // Costs a QR encoding and a picture drawn (`faraday_paper::pdf::sheet`).
                 let Ok(pdf) = faraday_paper::pdf::sheet(cx.compute, &state.sheet()) else {
