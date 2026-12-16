@@ -25,6 +25,7 @@ faraday-text = { path = "../../../core/faraday-text" }
 faraday-samples = { path = "../../../core/faraday-samples" }
 faraday-devices = { path = "../../features/faraday-devices" }
 faraday-guide-sheet = { path = "../../features/faraday-guide-sheet" }
+faraday-word-list = { path = "../../features/faraday-word-list" }
 faraday-keys-area = { path = "../../composites/faraday-keys-area" }
 
 [dev-dependencies]

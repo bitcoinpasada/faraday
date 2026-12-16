@@ -17,7 +17,10 @@ pub fn run(t: &mut Tour) -> Result<(), String> {
             if t.count("faraday-device-product.Open") > 0 || t.count("faraday-home.Place") > 0 {
                 break;
             }
-            back(t)?;
+            if let Err(e) = back(t) {
+                let kinds: Vec<String> = t.look().map_or(vec![], |l| l.hits.iter().map(|h| h.message.to_string()).collect());
+                return Err(format!("tile {i}: {e}: {kinds:?}"));
+            }
             t.refresh()?;
         }
         go(t, Go::Tools)?;

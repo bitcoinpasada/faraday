@@ -24,6 +24,8 @@ pub struct State {
     #[lock(kept)]
     pub(crate) guide: faraday_guide_sheet::State,
     #[lock(kept)]
+    pub(crate) word_list: faraday_word_list::State,
+    #[lock(kept)]
     pub(crate) keys: Box<faraday_keys_area::State>,
     #[lock(kept)]
     pub(crate) wallets: Box<faraday_wallets_area::State>,
@@ -120,6 +122,7 @@ impl State {
             devices,
             scan: <faraday_scan::Scan as Feature>::start(carried, cx).0,
             guide: <faraday_guide_sheet::GuideSheet as Feature>::start(carried, cx).0,
+            word_list: <faraday_word_list::WordList as Feature>::start(carried, cx).0,
             keys: Box::new(<faraday_keys_area::Keys as Feature>::start(carried, cx).0),
             wallets: Box::new(wallets),
             signing: Box::new(signing),
@@ -178,6 +181,12 @@ impl State {
         (now != core::mem::replace(&mut self.spending_sent, now))
             .then_some(now)
             .flatten()
+    }
+
+    /// The word-list sheet's state: whether it stands, and what its keys do.
+    #[must_use]
+    pub fn word_list(&self) -> &faraday_word_list::State {
+        &self.word_list
     }
 
     /// The guide's state: whether it stands, and what its keys do.

@@ -515,6 +515,10 @@ fn demo_input(tops: &Tops<'_, Starter>, app: &OnlineApp, input: &Input) -> Optio
     if let Some(msg) = faraday_device::frame::warning_keys(sheets, input) {
         return Some(Addr::App(faraday_online::Msg::Device(msg)));
     }
+    // The word list's keys: while its sheet is the top one every key is the sheet's.
+    if let Some(msg) = faraday_device::frame::word_list_keys(sheets, input) {
+        return Some(Addr::App(faraday_online::Msg::Device(msg)));
+    }
     // The guide's keys (06 section 4.4): the sheet over the page takes keys first, then the pane
     // beside it.
     if let Some(msg) = faraday_device::frame::guide_keys(app.device(), sheets, input) {

@@ -169,6 +169,10 @@ impl Root for Device {
         let set_time = app.frame().sheets().is_empty()
             && matches!(app.frame().nav().shown(), Page::Settings(_))
             && tops.settings().page() == faraday_settings::Page::SetTime;
+        // The word list's keys: while its sheet is the top one every key is the sheet's.
+        if let Some(msg) = faraday_device::frame::word_list_keys(app.frame().sheets(), input) {
+            return Some(Addr::App(Msg::Device(msg)));
+        }
         // The guide's keys (06 section 4.4): the sheet over the page takes keys first; the pane
         // beside it takes Find's typing only once Find was pressed, so a field of the page that
         // holds the focus keeps its own typing, and Escape and the back key put it away.

@@ -264,6 +264,10 @@ impl<'s> Hands<'s, Press> for Over<'s> {
                 )
                 .lifted(|p| Press::Device(faraday_device::Press::Guide(p)))
             }
+            Over::Frame(faraday_device::frame::FrameSheetModel::WordList(model)) => {
+                <faraday_word_list::WordList as faraday_present::Present>::aids(model, view, show)
+                    .lifted(|p| Press::Device(faraday_device::Press::WordList(p)))
+            }
         }
     }
 }

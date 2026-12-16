@@ -171,6 +171,10 @@ impl Root for Demo {
         let set_time = no_sheet
             && matches!(shown, Page::Settings(_))
             && tops.settings().page() == faraday_settings::Page::SetTime;
+        // The word list's keys: while its sheet is the top one every key is the sheet's.
+        if let Some(msg) = faraday_device::frame::word_list_keys(app.frame().sheets(), input) {
+            return Some(Addr::App(Msg::Device(msg)));
+        }
         // The guide's keys (06 section 4.4): the sheet over the page takes keys first, then the
         // pane beside it.
         if let Some(msg) =

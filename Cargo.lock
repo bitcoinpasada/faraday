@@ -1362,6 +1362,7 @@ dependencies = [
  "faraday-tools-area",
  "faraday-vault",
  "faraday-wallets-area",
+ "faraday-word-list",
 ]
 
 [[package]]
@@ -1440,6 +1441,7 @@ dependencies = [
  "faraday-wallets",
  "faraday-wallets-area",
  "faraday-ways-in",
+ "faraday-word-list",
  "faraday-zeroing",
 ]
 
@@ -2026,6 +2028,7 @@ dependencies = [
  "faraday-transfer",
  "faraday-wallets",
  "faraday-wallets-area",
+ "faraday-word-list",
 ]
 
 [[package]]
@@ -2796,6 +2799,7 @@ dependencies = [
  "faraday-templates",
  "faraday-text",
  "faraday-vaults",
+ "faraday-word-list",
 ]
 
 [[package]]
@@ -3322,6 +3326,20 @@ dependencies = [
  "faraday-port",
  "faraday-text",
  "zeroize",
+]
+
+[[package]]
+name = "faraday-word-list"
+version = "0.0.0"
+dependencies = [
+ "faraday-app-test",
+ "faraday-bip",
+ "faraday-kernel",
+ "faraday-organisms",
+ "faraday-port",
+ "faraday-present",
+ "faraday-strings",
+ "faraday-text",
 ]
 
 [[package]]

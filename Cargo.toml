@@ -65,6 +65,7 @@ members = [
     "app/features/faraday-transfer",
     "app/features/faraday-vanity",
     "app/features/faraday-wallets",
+    "app/features/faraday-word-list",
     "app/features/faraday-zeroing",
     "app/kernel/faraday-kernel",
     "app/kernel/faraday-kernel-derive",

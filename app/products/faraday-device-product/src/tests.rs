@@ -247,6 +247,7 @@ mod wallet_sheet;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
 mod ways_in_field;
+mod word_list;
 
 struct NoWake;
 

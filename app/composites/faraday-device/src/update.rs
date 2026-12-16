@@ -84,6 +84,9 @@ impl Feature for Device {
             Msg::Home(m) => Home::refuses(&state.home, m, view).map(|r| match r {}),
             Msg::Power(m) => Power::refuses(&state.power, m, view).map(|r| match r {}),
             Msg::Guide(m) => GuideSheet::refuses(&state.guide, m, view).map(|r| match r {}),
+            Msg::WordList(m) => {
+                faraday_word_list::WordList::refuses(&state.word_list, m, view).map(|r| match r {})
+            }
             Msg::GuideHome | Msg::GuideAt(_) | Msg::GuideHelp(..) | Msg::GuideTips => None,
             Msg::Devices(m) => Devices::refuses(&state.devices, m, view).map(Refusal::Devices),
             Msg::Keys(m) => Keys::refuses(&state.keys, m, view).map(Refusal::Keys),
@@ -143,6 +146,8 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             fx.and(left.lift(Msg::Devices, devices_out)).and(dropped)
         }
         Msg::Guide(m) => route::<GuideSheet>(&mut state.guide, m, cx).lift(Msg::Guide, guide_out),
+        Msg::WordList(m) => route::<faraday_word_list::WordList>(&mut state.word_list, m, cx)
+            .lift(Msg::WordList, word_list_out),
         // Home's own Guide row: the guide opens at Home's key, which reads the session.
         Msg::GuideHome => {
             let place = home_place(&cx.view);
@@ -827,6 +832,13 @@ pub(crate) fn guide_out(out: faraday_guide_sheet::Out) -> Route<Msg, Out> {
     }
 }
 
+/// What the word list asks of the composite: its sheet goes up.
+pub(crate) fn word_list_out(out: faraday_word_list::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_word_list::Out::Front(sheet) => Route::Up(Out::Front(sheet)),
+    }
+}
+
 /// What Power asks of the composite: its sheets and its endings go up.
 pub(crate) fn power_out(out: faraday_power::Out) -> Route<Msg, Out> {
     match out {
@@ -1232,14 +1244,18 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
         T::Codes | T::Diceware | T::KeepassExport => {
             return Route::Up(Out::Top(faraday_kernel::Top::VaultTool(tool)));
         }
-        // Not wired yet: the guard above has dropped each; these arms only keep the match
-        // complete (a test holds that every wired tool has an arm above). The word lists have no
-        // sheet.
-        T::Bip39Words | T::EffLarge | T::EffShort1 | T::EffShort2 => {
-            return Route::Drop;
-        }
+        // The word-list sheet over the page the tile is on, on the list the tile names.
+        T::Bip39Words => return word_list(0),
+        T::EffLarge => return word_list(1),
+        T::EffShort1 => return word_list(2),
+        T::EffShort2 => return word_list(3),
     };
     Route::Up(Out::Open(page))
+}
+
+/// The word-list sheet opens on list `k` of `faraday_word_list::LISTS`, with no word marked.
+fn word_list(k: u8) -> Route<Msg, Out> {
+    Route::To(Msg::WordList(faraday_word_list::Msg::Open(k, None)))
 }
 
 /// The GPG key tile: a key's flow in progress resumes, else the open vault's GPG keys show, else

@@ -26,6 +26,7 @@ pub mod translation;
 pub mod viewfinder;
 pub mod ways_in;
 pub mod word_list;
+pub mod word_sheet;
 pub mod worksheet;
 
 pub use faraday_atoms::{

@@ -38,6 +38,10 @@ impl Drawn<Press> for Over<'_> {
                 |p| device_press(faraday_device::Press::Guide(p)),
                 |ui| GuideSheet::draw(model, ui),
             ),
+            Over::Frame(FrameSheetModel::WordList(model)) => ui.within(
+                |p| device_press(faraday_device::Press::WordList(p)),
+                |ui| <faraday_word_list::WordList as Page>::draw(model, ui),
+            ),
         }
     }
 }
