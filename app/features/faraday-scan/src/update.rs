@@ -445,8 +445,10 @@ fn code_read(state: &mut State, ask: ScanFor, input: Input, cx: &Ctx<'_>) -> Eff
             Effects::none()
         }
         Some(Fed::Whole(whole))
-            if matches!(ask, ScanFor::Home | ScanFor::CheckSeedQr { .. })
-                && !asked(ask, whole.kind()) =>
+            if matches!(
+                ask,
+                ScanFor::Home | ScanFor::HomeForSlot | ScanFor::CheckSeedQr { .. }
+            ) && !asked(ask, whole.kind()) =>
         {
             // Home's Scan names a kind it has no destination for on its line, as Convert's
             // Check my copy names what is not its SeedQR's form, and the camera stays on for the

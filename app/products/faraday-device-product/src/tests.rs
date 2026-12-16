@@ -72,6 +72,7 @@ mod core_wallet;
 mod create_card;
 mod create_choices;
 mod create_codex32;
+mod create_key_elsewhere;
 mod create_slot_ask;
 mod create_vault_first;
 mod create_vault_stick;
