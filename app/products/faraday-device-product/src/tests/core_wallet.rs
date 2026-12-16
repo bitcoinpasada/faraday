@@ -4,7 +4,7 @@ use faraday_present::FlowPress;
 use faraday_present::Pressed as _;
 use faraday_strings::EN;
 
-use super::inbox_loader::{WIDE, imported_at, kit};
+use super::inbox_loader::{WIDE, imported_at, kit, pulled};
 use super::{Run, go_to, has};
 use crate::{AppPress, Page, Press};
 
@@ -68,6 +68,8 @@ fn the_tile_opens_the_flow_on_its_file_card() {
 fn a_key_ticked_on_the_core_wallets_sheet_stays_ticked_in_the_added_wallet() {
     let mut run = imported_at(&kit("core-tick", &[("wallet.dat", MULTISIG)]), WIDE);
     let count = |run: &Run, want: &str| run.texts().iter().filter(|t| *t == want).count();
+    // The wallet file is in Files: the stick that brought it goes, and Read is offered.
+    pulled(&mut run);
     go_to(
         &mut run,
         faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
