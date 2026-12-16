@@ -16,7 +16,7 @@ use faraday_port::bytes::Bytes;
 use faraday_port::storage::Sha256;
 use faraday_secrets::{
     Exposure, Whole, classify, exposure, may_be_secret, picture_files, public_code,
-    sheet_holds_secret,
+    sheet_holds_secret, text_holds_secret,
 };
 use faraday_text::Text;
 
@@ -90,7 +90,8 @@ pub(crate) struct Placed {
 /// text in any of these forms, so nothing can be said of them, unless a whole read vouches for
 /// them: `vouched`, a put's own read of what the file is said to be ([`as_said`]), or else a
 /// Secure Boot enrolment file, an EFI image signed by a certificate it carries, or a picture
-/// whose every code is a public one.
+/// whose every code is a public one. What a picture's file holds beside its drawing is read too
+/// ([`picture_tells_secret`]), whoever vouches for its codes.
 fn reads_as_secret(c: &Compute, name: &str, bytes: &[u8], kind: FileKind, vouched: bool) -> bool {
     if exposure(kind) == Exposure::Secret {
         return true;
@@ -108,9 +109,28 @@ fn reads_as_secret(c: &Compute, name: &str, bytes: &[u8], kind: FileKind, vouche
     {
         return true;
     }
+    if picture_tells_secret(c, bytes) {
+        return true;
+    }
     faraday_codec::readings::readings(bytes)
         .iter()
         .any(|t| exposure(classify(c, name, t.as_bytes())) == Exposure::Secret)
+}
+
+/// Costs a `text_holds_secret` of each reading of what a PNG file holds beside its drawing, whole
+/// and cut at its zero bytes (a text chunk's name ends in one); nothing for any other file. Whether
+/// a picture's file carries a secret as text that its drawing does not show: a remark, or bytes
+/// after its end. A compressed text is not looked into.
+fn picture_tells_secret(c: &Compute, bytes: &[u8]) -> bool {
+    faraday_codec::png::beside_the_drawing(bytes)
+        .into_iter()
+        .flat_map(|aside| core::iter::once(aside).chain(aside.split(|b| *b == 0)))
+        .any(|piece| {
+            core::str::from_utf8(piece).is_ok_and(|t| text_holds_secret(c, t))
+                || faraday_codec::readings::readings(piece)
+                    .iter()
+                    .any(|t| text_holds_secret(c, t.as_str()))
+        })
 }
 
 /// The SHA-256 of each Outbox file the person held to save as it is (F129), carried beside the
@@ -584,9 +604,10 @@ impl Files {
         }
     }
 
-    /// Costs what `public_parts` costs and a classification of each file. The pictures of one
-    /// public text's parts, put as [`Files::put_outbox`] puts a file, a namesake of each replaced;
-    /// where the parts together are no public text, none is put.
+    /// Costs what `public_parts` costs, and a classification and a `reads_as_secret` of each file.
+    /// The pictures of one public text's parts, put as [`Files::put_outbox`] puts a file, a
+    /// namesake of each replaced; where the parts together are no public text, or one picture's own
+    /// bytes read as a secret, none is put.
     pub(crate) fn put_outbox_parts(
         &mut self,
         c: &Compute,
@@ -595,12 +616,19 @@ impl Files {
         if !public_parts(c, &files) {
             return Err(Refusal::SecretNotHeld);
         }
+        let kinds: Vec<FileKind> = files
+            .iter()
+            .map(|(name, bytes)| classify(c, name.as_str(), bytes.expose()))
+            .collect();
+        if files.iter().zip(&kinds).any(|((name, bytes), kind)| {
+            reads_as_secret(c, name.as_str(), bytes.expose(), *kind, true)
+        }) {
+            return Err(Refusal::SecretNotHeld);
+        }
         Ok(files
             .into_iter()
-            .map(|(name, bytes)| {
-                let kind = classify(c, name.as_str(), bytes.expose());
-                self.put_over(c, name, bytes, kind, false)
-            })
+            .zip(kinds)
+            .map(|((name, bytes), kind)| self.put_over(c, name, bytes, kind, false))
             .collect())
     }
 

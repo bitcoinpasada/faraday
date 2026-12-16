@@ -11,9 +11,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use faraday_crypto::sha256;
+use faraday_crypto::work::Compute;
 use faraday_files::{Place, Wiped, Zeroed};
 use faraday_port::bytes::Bytes;
-use faraday_port::event::{HostFact, SticksFact};
+use faraday_port::event::HostFact;
 use faraday_port::host::{HostAnswer, HostAsk, Openable};
 use faraday_port::order::Order;
 use faraday_port::storage::{
@@ -174,9 +175,9 @@ impl Desktop {
         self.tell_sticks();
     }
 
+    /// Has the sticks' thread list the folders again and tell the app of every one.
     fn tell_sticks(&mut self) {
-        let now = FolderSticks(self.folders.clone()).list();
-        self.ready.push_back(Event::Sticks(SticksFact::Listed(now)));
+        self.storage.relist();
     }
 
     fn dropped(&self, id: &AskId) -> bool {
@@ -531,19 +532,6 @@ fn failure(why: &faraday_files::Failed) -> Failure {
     faraday_storage::failure_of(why.kind())
 }
 
-/// A token for the listing's reads, minted where the adapter looks at the sticks.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a mint: the adapter's look at the sticks draws nothing (docs/COMPUTE.md section 3)"
-)]
-fn compute() -> faraday_crypto::work::Compute {
-    faraday_crypto::work::Compute::new(faraday_crypto::work::Hooks {
-        count: |_| {},
-        stop: || false,
-        progress: |_, _| {},
-    })
-}
-
 /// The sticks as folders: the work of the sticks' thread.
 struct FolderSticks(Shared);
 
@@ -567,8 +555,7 @@ fn hashes(of: &[Sha256]) -> Vec<[u8; 32]> {
 }
 
 impl Sticks for FolderSticks {
-    fn list(&mut self) -> Vec<StickInfo> {
-        let c = compute();
+    fn list(&mut self, c: &Compute) -> Vec<StickInfo> {
         let mut f = lock(&self.0);
         let mut out = Vec::new();
         for name in f.attached.iter() {
@@ -582,7 +569,7 @@ impl Sticks for FolderSticks {
             let id = StickId(Text::of(name));
             let vaults = match f.before.iter().find(|s| s.id == id && s.files == files) {
                 Some(s) => s.vaults.clone(),
-                None => faraday_files::vault_names(&c, &mut place, &files),
+                None => faraday_files::vault_names(c, &mut place, &files),
             };
             out.push(StickInfo {
                 id,
@@ -605,10 +592,9 @@ impl Sticks for FolderSticks {
             .map_err(|e| failure(&e))
     }
 
-    fn read_codes(&mut self, ask: storage::ReadCodes) -> Result<Codes, Failure> {
-        let c = compute();
+    fn read_codes(&mut self, c: &Compute, ask: storage::ReadCodes) -> Result<Codes, Failure> {
         let mut place = self.place(&ask.stick)?;
-        let (picture, codes) = faraday_files::read_qr_png(&c, &mut place, ask.name.as_str())
+        let (picture, codes) = faraday_files::read_qr_png(c, &mut place, ask.name.as_str())
             .map_err(|e| failure(&e))?;
         Ok(Codes {
             picture: Bytes::new(picture.to_vec()),
@@ -616,8 +602,7 @@ impl Sticks for FolderSticks {
         })
     }
 
-    fn write(&mut self, ask: storage::Write) -> Result<Written, Failure> {
-        let c = compute();
+    fn write(&mut self, c: &Compute, ask: storage::Write) -> Result<Written, Failure> {
         let mut place = self.place(&ask.stick)?;
         let on_taken = match ask.on_taken {
             OnTaken::Ask => faraday_files::OnTaken::Ask,
@@ -625,7 +610,7 @@ impl Sticks for FolderSticks {
             OnTaken::Over(h) => faraday_files::OnTaken::Over(h.0),
         };
         match faraday_files::write_file(
-            &c,
+            c,
             &mut place,
             ask.name.as_str(),
             ask.bytes.expose(),
@@ -679,11 +664,10 @@ impl Sticks for FolderSticks {
             .map_err(|e| failure(&e))
     }
 
-    fn rename(&mut self, ask: storage::Rename) -> Result<(), Unrenamed> {
-        let c = compute();
+    fn rename(&mut self, c: &Compute, ask: storage::Rename) -> Result<(), Unrenamed> {
         let mut place = self.place(&ask.stick).map_err(Unrenamed::Failed)?;
         let vaults: Vec<Vec<[u8; 32]>> = ask.vaults.iter().map(|v| hashes(v)).collect();
-        faraday_files::rename(&c, &mut place, ask.from.as_str(), ask.to.as_str(), &vaults).map_err(
+        faraday_files::rename(c, &mut place, ask.from.as_str(), ask.to.as_str(), &vaults).map_err(
             |e| match e {
                 faraday_files::Unrenamed::Taken => Unrenamed::Taken,
                 faraday_files::Unrenamed::SameVault => Unrenamed::SameVault,
@@ -873,6 +857,7 @@ impl Place for FolderPlace {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use faraday_port::event::SticksFact;
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("faraday-host-{name}-{}", std::process::id()));

@@ -424,9 +424,11 @@ children (A21).
 
 - **Rule R10.** `Compute` is minted in shipped code at exactly these places: once in
   `Runtime::new`, on the root's thread, for every `Ctx` of event handling; and once on each pool
-  thread as it starts (§5.1). This makes R2 exact. Held by `costs-lint`, which lists the two mint
-  sites by path and refuses any other in a shipped crate, and by `clippy.toml`'s
-  `disallowed-methods` on `Compute::new`, allowed at those two sites under `#[expect(..., reason)]`.
+  thread as it starts (§5.1); and once as it starts on the thread of an adapter or a helper
+  process that draws nothing (docs/COMPUTE.md §3, the sites listed in 09 §5.2). This makes R2
+  exact. Held by `costs-lint`, which lists the mint sites by path and refuses any other in a
+  shipped crate, and by `clippy.toml`'s `disallowed-methods` on `Compute::new`, allowed at those
+  sites under `#[expect(..., reason)]`.
 
 `Compute` stays `!Send`, so the root thread's token never reaches a job.
 
@@ -942,12 +944,14 @@ pub trait FilesOwner: Feature {
   (`public_code`: a wallet, a split sheet of one, an account key, an address whose checksum holds, a payment
   request to one whose label, message and other parameters hold no secret, a node id, a Krux
   code). The pictures of one text's parts (`PutOutboxParts`) are read together: the text they join
-  to is a public code's, and all go in or none. A wallet's sheet is put as its text (`PublicFile::Sheet`): the session reads the text for
+  to is a public code's, no picture's own file reads as a secret, and all go in or none. A wallet's sheet is put as its text (`PublicFile::Sheet`): the session reads the text for
   a secret (`sheet_holds_secret`) and puts the PDF it makes from it, so a sheet's PDF holds only
   text found clean. Anything else is refused (`Refusal::SecretNotHeld`), so a secret of a format
   no reader names needs the hold. "Reads as a secret" reads the bytes in every common text form
   (SECURITY-MODEL, "What counts as secret text": a byte-order mark dropped, UTF-16, Latin-1, any
-  case), and bytes of no kind the reader names that read as no text in any of them read as one. A `Consent` is made only from a `HoldDone`,
+  case), and bytes of no kind the reader names that read as no text in any of them read as one; what a picture's
+  file holds beside its drawing (`faraday_codec::png::beside_the_drawing`: a remark, bytes after its end) is
+  read the same way. A `Consent` is made only from a `HoldDone`,
   which the runtime lends (`Ctx::hold`, once) only to the dispatch of the press a hold held to its
   end sent: not `Clone`, `Public` or `Default`, and its maker `HoldDone::mint` is in the app,
   adapters, owners and roots' `disallowed-methods` (each `clippy.toml`, `app/owners/clippy.toml`
@@ -1006,7 +1010,8 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 | write waiting | the stick visit | a "Lock and write": names and hashes, no bytes (`features/files-inbox.md`) | the stick visit |
 | input counts, `any_mode` | the devices feature | kept out, beside presses, wrong letters (`features/devices-inputs.md`) | the devices feature |
 | sticks visited, `device.sticks-seen`, `any_mode` | the device composite | the id of each stick listed that Files was shown for (one id to a line, at most 64), so a stick still in after a lock does not wear the Files badge's dot again; one pulled is forgotten at the next look (a process's first listing of sticks is that look; before it the carried ids stand) | the device composite |
-| what was locked, `power.locked` | the lock feature | whether the idle timer locked and the milliseconds without input it came after (asked: none); the Locked sheet and the idle power-off count on from it until input. The Locked sheet's other lines are read from the Outbox, which the session carries. Only an idle lock writes the entry for the next build to open on the Locked sheet; a lock the person asked for, a mode change's lock and an entry that cannot be read start on no sheet (`main`: `idle_kept`, `idle_locked`) | the lock feature |
+| the boot stick looked at, `boot_import.looked`, not `any_mode` (`main` kept nothing at a mode change) | the boot import | that a clean process looked at the boot stick, so its files are not listed again by the process after a lock (F328 point 6); a stick that came in while the process was not clean was not looked at, and the next process lists it | the boot import |
+| what was locked, `power.locked` | the lock feature | whether the idle timer locked and the milliseconds without input it came after (asked: none); the Locked sheet and the idle power-off count on from it until input. The idle warning and the idle lock count from this build's own start, so what it comes to hold with no one there (a stick's files listed) does not lock it again at once. The Locked sheet's other lines are read from the Outbox, which the session carries. Only an idle lock writes the entry for the next build to open on the Locked sheet; a lock the person asked for, a mode change's lock and an entry that cannot be read start on no sheet (`main`: `idle_kept`, `idle_locked`) | the lock feature |
 | the wallet offered, `restore.wallet`, `any_mode` | Restore, for a whole description of another network, scanned or from Files' Load the wallet (03 §7.4, A36); the other features that take in a wallet send no `Follow` (03 §7.4's Open line) | after `Followed::Moves` only: the wallet's descriptor with its checksum (public keys and their origins) and the name it carried, as lines of tab-separated fields; an entry that does not read whole is none. The step is not kept: a whole description always opens Seeds | Restore, which shows its page and reads the description again on Seeds |
 | the cosigner offered, `create.cosigner`, `any_mode` | Make a new wallet | after `Followed::Moves` only: the draft's kind, quorum, account and path, its slots (none, later or a cosigner's account key, public), the slot that asked with the key it was offered, and its step; an entry that does not read whole is none | Make a new wallet, which opens at that step and offers the key again |
 | the vault waited for, `create.vault_wait`, not `any_mode` | Make a new wallet and Restore | only from "Lock and start again" at their Vault question (F351): which of the two flows asked, and nothing else (no key, no draft, no answer; the entry is `Public`, R21); a plain lock, a move or an entry that does not read carries none | Make a new wallet or Restore, which opens at Kind with "Vault: <name>" once Files has the stick's vault unlocked, and never before; until then Files shows "Waiting for {stick}" (`docs/FLOWS.md`, the stick in Files). It is a flow that resumes by itself after a lock, and why: a stick's vault opens only with nothing loaded, so the lock is the only way to the question the flow asked |
@@ -1301,4 +1306,4 @@ pub struct KeptImage<'a> { pub id: ComponentId, pub taken_at: u64, pub secret: b
 - Section 07: the runtime tests named here (a test root that records calls, a job that blocks
   until stopped, a test allocator that sees wiped bytes, a test root with one scope and one outside
   part) and where they live.
-- Section 09: the runtime crate's name and the two mint sites `costs-lint` lists.
+- Section 09: the runtime crate's name and the mint sites `costs-lint` lists.

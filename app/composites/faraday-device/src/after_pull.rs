@@ -1,10 +1,10 @@
 //! A key's making or load asked for with a stick in: the Pull sheet asks for the stick to be
 //! pulled, and the press carries on once it is (FLOWS, "A stick in the way of New key opens the
 //! Pull sheet, not a toast"; Make a new wallet's "Where it opens"; BIP-85's Load as a key; Back
-//! up's Krux Scan my copy). Every such press passes through here: New key from any page
+//! up's copy scans and its Krux code's Make and Check). Every such press passes through here: New key from any page
 //! (`update::go`), a making on Make a new wallet's Keys card (`faraday_create::begins_a_making`),
-//! BIP-85's Load (`faraday_keys_area::Msg::waits_for_the_stick`) and the Krux code item's Scan my
-//! copy (`faraday_wallets_area::Msg::waits_for_the_stick`), so no feature keeps a gate of its own.
+//! BIP-85's Load (`faraday_keys_area::Msg::waits_for_the_stick`) and Back up's presses
+//! (`faraday_backup::waits_for_the_stick`), so no feature keeps a gate of its own.
 
 use faraday_kernel::{Ctx, Effects};
 
@@ -17,7 +17,7 @@ pub(crate) enum AfterPull {
     NewKey,
     /// New key on Make SLIP-39 shares, from its own tile.
     NewShares,
-    /// A making begun on Make a new wallet's Keys card, or Back up's Krux Scan my copy.
+    /// A making begun on Make a new wallet's Keys card, or one of Back up's presses.
     Wallets(faraday_wallets_area::Msg),
     /// A key loaded from a keys page: BIP-85's Load as a key.
     Keys(faraday_keys_area::Msg),
@@ -63,14 +63,14 @@ fn opens(
 }
 
 /// Whether `msg`, pressed with a stick in, waits under the Pull sheet: a making begun on Make a
-/// new wallet's Keys card, Back up's Krux Scan my copy, BIP-85's Load as a key, or a seed taken
+/// new wallet's Keys card, Back up's copy scans and its Krux code's Make and Check, BIP-85's Load as a key, or a seed taken
 /// on the Check page. The one
 /// place a press asks for the stick to be pulled besides New key.
 pub(crate) fn waits(state: &crate::State, msg: &Msg, cx: &Ctx<'_>) -> bool {
     cx.view.facts.stick_in()
         && match msg {
             Msg::Keys(m) => m.waits_for_the_stick(),
-            Msg::Wallets(m) => m.begins_a_making() || m.waits_for_the_stick(),
+            Msg::Wallets(m) => m.begins_a_making() || state.wallets.waits_for_the_stick(m),
             Msg::Checks(m) => state.checks.waits_for_the_stick(m),
             _ => false,
         }

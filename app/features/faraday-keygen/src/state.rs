@@ -14,6 +14,19 @@ pub(crate) struct Passed {
     pub(crate) words: bool,
 }
 
+/// What Your choices reads on the result card of what went with the making: counts alone.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub(crate) struct Ended {
+    /// The entries in and the entries needed.
+    pub(crate) entered: (usize, usize),
+    /// How many cautions the entries had.
+    pub(crate) cautions: u8,
+    /// The shares the key was dealt as.
+    pub(crate) shares: Option<u8>,
+    /// The quiz was skipped.
+    pub(crate) skipped: bool,
+}
+
 /// What the flow's reveal opens: the words made (Key and Words).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shows {
@@ -42,6 +55,10 @@ pub struct KeyGen {
     /// The key added, by its handle.
     #[lock(public)]
     pub(crate) key: Option<KeyId>,
+    /// The result card is open: the entries, the words, the shares and the quiz are gone, and
+    /// no card before it opens again.
+    #[lock(public)]
+    pub(crate) ended: Option<Ended>,
     /// The sample Practice added in place of the key made, once it is added.
     #[lock(public)]
     pub(crate) handed: Option<faraday_kernel::Handout>,
@@ -85,6 +102,7 @@ impl KeyGen {
             passed: Passed::default(),
             adding: false,
             key: None,
+            ended: None,
             handed: None,
             failed: None,
             reveal: Reveal::new(0),

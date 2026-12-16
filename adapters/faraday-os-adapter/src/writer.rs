@@ -80,6 +80,10 @@ pub struct Identity {
     pub in_use: Option<InUse>,
 }
 
+/// What was written, as it is read back from the disk.
+pub trait ReadBack: Read + Seek {}
+impl<T: Read + Seek> ReadBack for T {}
+
 /// A disk to write, as an operating system reaches it.
 pub trait Device {
     /// The disk as it is now, or why it cannot be found.
@@ -92,6 +96,11 @@ pub trait Device {
     /// Opens it to read back what was written, from the disk itself
     /// rather than from what the system keeps of it in memory.
     fn open_read(&mut self) -> Result<File, Reason>;
+    /// [`Device::open_read`] for the writer to compare with: the file
+    /// itself, unless the disk stands for one whose reads fail.
+    fn open_back(&mut self) -> Result<Box<dyn ReadBack>, Reason> {
+        Ok(Box::new(self.open_read()?))
+    }
     /// Asks the system to read its partition table again.
     fn rescan(&mut self) -> Result<(), Reason>;
     /// The length in bytes of the disk `file` (from [`Device::open_write`])
@@ -151,10 +160,12 @@ impl Job {
 }
 
 /// How often progress goes back to the window.
+#[cfg_attr(windows, allow(dead_code, reason = "Windows writes elevated"))]
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 
 /// Writes `job` as `order` says, with the device `open` reaches, on the caller's thread: each
 /// progress step to `send`, at most every [`PROGRESS_EVERY`] and once at its end.
+#[cfg_attr(windows, allow(dead_code, reason = "Windows writes elevated"))]
 pub fn run<F>(
     order: &WriteOrder,
     job: &Job,
@@ -446,26 +457,29 @@ fn read_back_again(
     made: &[Region],
     range: &Cell<Option<(u64, u64)>>,
     report: &mut dyn FnMut(WriteStage, u64, u64),
-) -> Result<File, Reason> {
-    let mut again = false;
-    loop {
-        let mut back = device.open_read()?;
-        let done = compare_regions(&mut back, made, &order.device).and_then(|()| {
-            read_back(
-                order,
-                source,
-                plan,
-                patches,
-                &mut back,
-                range,
-                &mut |d, t| report(WriteStage::ReadingBack, d, t),
-            )
-        });
-        match done {
-            Err(Back::Media(_)) if !again => again = true,
-            Err(Back::Media(r) | Back::Other(r)) => return Err(r),
-            Ok(()) => return Ok(back),
-        }
+) -> Result<Box<dyn ReadBack>, Reason> {
+    again_once(|| {
+        let mut back = device.open_back().map_err(Back::Other)?;
+        compare_regions(&mut *back, made, &order.device)?;
+        read_back(
+            order,
+            source,
+            plan,
+            patches,
+            &mut *back,
+            range,
+            &mut |d, t| report(WriteStage::ReadingBack, d, t),
+        )?;
+        Ok(back)
+    })
+}
+
+/// What `read` gives, read a second time when the first stopped because the media changed; any
+/// other reason, or the same one twice, is the answer.
+fn again_once<T>(mut read: impl FnMut() -> Result<T, Back>) -> Result<T, Reason> {
+    match read() {
+        Err(Back::Media(_)) => read().map_err(Back::reason),
+        done => done.map_err(Back::reason),
     }
 }
 
@@ -613,8 +627,8 @@ pub fn write(
     if !held.is_empty() {
         drop(back);
         put_table(order, device, &now, &held, block as usize)?;
-        back = device.open_read()?;
-        compare_regions(&mut back, &held, &order.device).map_err(Back::reason)?;
+        back = device.open_back()?;
+        compare_regions(&mut *back, &held, &order.device).map_err(Back::reason)?;
     }
     // 7. Keep data: the partition table as it was.
     if let Some((table, before)) = table
@@ -718,7 +732,7 @@ fn read_back(
     source: &Source<'_>,
     plan: Plan,
     patches: &[Patch],
-    back: &mut File,
+    back: &mut dyn ReadBack,
     range: &Cell<Option<(u64, u64)>>,
     report: &mut dyn FnMut(u64, u64),
 ) -> Result<(), Back> {
@@ -948,7 +962,7 @@ fn put_regions(sink: &mut dyn Flush, regions: &[Region]) -> io::Result<()> {
 }
 
 /// Costs a read of the regions written: each compared with the disk.
-fn compare_regions(back: &mut File, made: &[Region], device: &str) -> Result<(), Back> {
+fn compare_regions(back: &mut dyn ReadBack, made: &[Region], device: &str) -> Result<(), Back> {
     let none = RefCell::new(None);
     let mut sink = Comparing {
         disk: back,
@@ -1018,13 +1032,7 @@ fn check_opened(order: &WriteOrder, now: &Identity, opened: &Identity) -> Result
 /// before Faraday put its version there. Read in aligned blocks, as a
 /// disk opened unbuffered (Windows) takes its reads. The elevated copy's
 /// `--read-version` and its keep data's second check read the stick.
-#[cfg_attr(
-    not(test),
-    allow(
-        dead_code,
-        reason = "read by the elevated copy of Windows, not built yet, and by the tests"
-    )
-)]
+#[cfg(all(test, unix))]
 pub fn release_on_stick<R: Read + Seek>(
     disk: &mut R,
     len: u64,
@@ -1037,13 +1045,7 @@ pub fn release_on_stick<R: Read + Seek>(
 /// when one is given and the partition is no longer than
 /// `faraday_boot::MAX_PARTITION`: the elevated copy's judgement of a boot
 /// file the person signed reads them, and they never leave it.
-#[cfg_attr(
-    not(test),
-    allow(
-        dead_code,
-        reason = "read by the elevated copy of Windows, not built yet, and by the tests"
-    )
-)]
+#[cfg_attr(not(any(windows, test)), allow(dead_code, reason = "read on Windows"))]
 pub fn release_on_stick_keeping<R: Read + Seek>(
     disk: &mut R,
     len: u64,
@@ -1112,13 +1114,7 @@ pub fn release_on_stick_keeping<R: Read + Seek>(
 /// exactly the release's (F244). A source with no build ID it can be
 /// compared by passes, as Confirm lets it, and so does a stick whose boot
 /// partition is not known to be the release's.
-#[cfg_attr(
-    not(test),
-    allow(
-        dead_code,
-        reason = "read by the elevated copy of Windows, not built yet, and by the tests"
-    )
-)]
+#[cfg_attr(not(any(windows, test)), allow(dead_code, reason = "read on Windows"))]
 pub fn refuse_same_build(
     on_stick: Option<&str>,
     got: Option<&str>,
@@ -1273,7 +1269,7 @@ struct Writing<'a> {
 /// [`Revert`], also hashes what was read with the source's own bytes put
 /// back where the patches went.
 struct Comparing<'a, 'p> {
-    disk: &'a mut File,
+    disk: &'a mut dyn ReadBack,
     revert: &'a RefCell<Option<Revert<'p>>>,
 }
 
@@ -1420,7 +1416,7 @@ impl Flush for Writing<'_> {
 
 impl Flush for Comparing<'_, '_> {
     fn flush_at(&mut self, at: u64, data: &[u8]) -> io::Result<()> {
-        let (buf, skip, got) = aligned_read_at(&mut *self.disk, at, data.len())?;
+        let (buf, skip, got) = aligned_read_at(&mut self.disk, at, data.len())?;
         let start = at - skip as u64;
         if got < skip + data.len() {
             return Err(fail(Reason::BackEnds {

@@ -94,10 +94,18 @@ impl Feature for BootImport {
     type Out = Out;
     type Refusal = Refusal;
 
-    fn start(_carried: &mut Carried, cx: &Ctx<'_>) -> (State, Fx) {
+    fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Fx) {
         let mut state = State::new();
+        state.looked = carried.take::<crate::Looked>(crate::LOOKED).is_some();
         let fx = look(&mut state, cx);
         (state, fx)
+    }
+
+    /// The look at the boot stick is not repeated after a lock (F328 point 6, "A lock").
+    fn carry(state: &mut State, into: &mut Carried) {
+        if state.looked {
+            into.put(crate::LOOKED, &crate::Looked);
+        }
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Fx {
@@ -192,14 +200,12 @@ fn look(state: &mut State, cx: &Ctx<'_>) -> Fx {
     let Some(boot) = cx.view.facts.sticks.listed.iter().find(|s| s.boot) else {
         return Effects::none();
     };
-    if state.looked {
+    // A process that is not clean takes no stick: the look waits for the one after the lock.
+    if state.looked || !cx.view.facts.clean {
         return Effects::none();
     }
     state.looked = true;
-    if !cx.view.facts.clean
-        || state.import.is_some()
-        || crate::state::own_files(boot).next().is_none()
-    {
+    if state.import.is_some() || crate::state::own_files(boot).next().is_none() {
         return Effects::none();
     }
     state.import = Some(Import::listed(boot));

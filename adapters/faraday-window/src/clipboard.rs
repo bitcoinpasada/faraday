@@ -40,7 +40,7 @@ pub struct Tool {
 }
 
 /// What running a [`Tool`] came to.
-#[cfg_attr(windows, allow(dead_code))]
+#[cfg_attr(windows, allow(dead_code, reason = "Linux's tools"))]
 #[derive(Debug)]
 enum Run {
     /// The program is not installed (or cannot be started): the next
@@ -56,7 +56,7 @@ enum Run {
 /// input and error are null, no shell is involved, and the output is read
 /// on a thread of its own so that a tool that prints and then hangs is
 /// still cut off at `limit`.
-#[cfg_attr(windows, allow(dead_code))]
+#[cfg_attr(windows, allow(dead_code, reason = "Linux's tools"))]
 fn run(tool: &Tool, limit: Duration, cap: usize) -> Run {
     let spawned = Command::new(tool.program)
         .args(tool.args)
@@ -95,7 +95,7 @@ fn run(tool: &Tool, limit: Duration, cap: usize) -> Run {
 
 /// The tool's output as text that wipes itself, or `None` when it is not
 /// UTF-8 (its bytes are wiped then too).
-#[cfg_attr(windows, allow(dead_code))]
+#[cfg_attr(windows, allow(dead_code, reason = "Linux's tools"))]
 fn wiping_text(bytes: Vec<u8>) -> Option<Zeroizing<String>> {
     match String::from_utf8(bytes) {
         Ok(text) => Some(Zeroizing::new(text)),
@@ -107,7 +107,7 @@ fn wiping_text(bytes: Vec<u8>) -> Option<Zeroizing<String>> {
 }
 
 /// The tools to try, in order, on this platform and session.
-#[cfg_attr(windows, allow(dead_code))]
+#[cfg_attr(windows, allow(dead_code, reason = "Linux's tools"))]
 fn tools() -> Vec<Tool> {
     let wl = Tool {
         program: "wl-paste",
@@ -130,7 +130,7 @@ fn tools() -> Vec<Tool> {
 }
 
 /// The system clipboard, read on each request and not kept open.
-#[cfg_attr(windows, allow(dead_code))]
+#[cfg_attr(windows, allow(dead_code, reason = "Linux's tools"))]
 struct System {
     /// The tools to try in order; the first one installed is the one.
     tools: Vec<Tool>,
@@ -161,7 +161,10 @@ impl Source for System {
 
 /// The Windows clipboard through the API: no tool.
 #[cfg(windows)]
-#[allow(unsafe_code)]
+#[allow(
+    unsafe_code,
+    reason = "the Win32 calls std does not make (docs/deps/windows-sys.md)"
+)]
 mod windows {
     use windows_sys::Win32::System::DataExchange::{
         CloseClipboard, GetClipboardData, OpenClipboard,

@@ -989,6 +989,7 @@ fn system(ask: SystemAsk, sticks_refused: bool, images: &[ImageFinding]) -> Syst
         SystemAsk::BitLocker(step) => SystemAnswer::BitLocker {
             step,
             result: Err(no()),
+            now: None,
         },
         SystemAsk::ReadRecoveryKey => SystemAnswer::RecoveryKey(Err(no())),
         SystemAsk::ReadVersion {

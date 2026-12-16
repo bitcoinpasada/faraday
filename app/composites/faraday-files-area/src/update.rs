@@ -473,6 +473,7 @@ impl Feature for Files {
     }
 
     fn carry(state: &mut State, into: &mut Carried) {
+        <faraday_boot_import::BootImport as Feature>::carry(&mut state.boot_import, into);
         <faraday_stick_visit::StickVisit as Feature>::carry(&mut state.stick_visit, into);
     }
 

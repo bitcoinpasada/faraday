@@ -2,17 +2,15 @@
 //! (`docs/spec/09-manifest.md`, Decode; `docs/COMPARE.md` §2.2; `docs/WALLETS.md`).
 
 use std::path::Path;
-use std::sync::Arc;
 
 use faraday_decode::DecodePress;
 use faraday_fixture_adapters::Fixtures;
 use faraday_port::event::Input;
 use faraday_present::FlowPress;
-use faraday_runtime::{Runtime, Workers};
 use faraday_strings::EN;
 
-use super::{NoWake, Run};
-use crate::{AppPress, Device, Press};
+use super::Run;
+use crate::{AppPress, Press};
 
 /// The payment of Bitcoin Core's fee bump tests as its wallet signed it (hex), and the PSBT it
 /// was made from, which states the amount its input spends (`tools/vectors/psbt/`).
@@ -55,15 +53,7 @@ pub(super) fn with_inbox_bytes(size: (u16, u16, u16), inbox: &[(&str, Vec<u8>)])
         outbox: Vec::new(),
         kept: Vec::new(),
     });
-    let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
-    let mut run = Run {
-        runtime,
-        fixtures,
-        last: Vec::new(),
-        size: (width, height),
-    };
-    run.settle();
-    run
+    Run::start_with(fixtures, width, height)
 }
 
 fn device(p: faraday_device::Press) -> Press {

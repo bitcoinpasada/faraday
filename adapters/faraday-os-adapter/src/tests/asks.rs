@@ -61,7 +61,7 @@ fn host(home: &std::path::Path) -> os::Host {
 
 #[cfg(windows)]
 fn host(_home: &std::path::Path) -> os::Host {
-    os::Host
+    os::Host::default()
 }
 
 /// An adapter whose home folder is `home`.
