@@ -5,14 +5,13 @@ use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Effects, Ending, FlowFx, Loss, Notice, Onward, Public,
     StepFlow, Steps, View,
 };
-use faraday_port::values::Medium;
 use faraday_text::Text;
 
 use crate::cost::{here_limit, new_file_len};
 use crate::form::{CreateForm, Focus, KeyChoice, Step, next_step, open_step};
 use crate::problem::Problem;
 use crate::state::NewVault;
-use crate::update::{before_key, go};
+use crate::update::{go, unfinished};
 use crate::{Out, Own};
 
 /// What Cancel loses once a passphrase is typed, and what it asks first.
@@ -36,8 +35,6 @@ pub enum Answer {
 /// Why Make a new vault does not go on (`main`'s `create_refusal`, in its order).
 #[derive(Public)]
 pub enum CreateRefusal {
-    /// A stick, or a card or stick, is in: remove it first; the medium it is.
-    RemoveFirst(Medium),
     /// Step `n` is not done.
     FinishStep(usize),
     /// A passphrase is empty.
@@ -49,26 +46,25 @@ pub enum CreateRefusal {
 }
 
 impl CreateRefusal {
-    /// The refusal for one of the problems `before_key` finds.
-    pub(crate) fn of(p: Problem, medium: Medium) -> CreateRefusal {
+    /// The refusal for one of the problems `unfinished` finds.
+    pub(crate) fn of(p: Problem) -> Option<CreateRefusal> {
         match p {
-            Problem::FinishStep(n) => CreateRefusal::FinishStep(n),
-            Problem::EveryPassphrase => CreateRefusal::EveryPassphrase,
-            Problem::EachPassphrase => CreateRefusal::EachPassphrase,
-            _ => CreateRefusal::RemoveFirst(medium),
+            Problem::FinishStep(n) => Some(CreateRefusal::FinishStep(n)),
+            Problem::EveryPassphrase => Some(CreateRefusal::EveryPassphrase),
+            Problem::EachPassphrase => Some(CreateRefusal::EachPassphrase),
+            _ => None,
         }
     }
 }
 
 impl NewVault {
     /// The refusal of the open step's Continue: only the last step's, which makes the vault.
-    fn refusal(&self, view: &View<'_>) -> Option<CreateRefusal> {
+    pub(crate) fn refusal(&self) -> Option<CreateRefusal> {
         let form = self.form()?;
         if form.open != Some(Step::Phrases) {
             return None;
         }
-        before_key(form, view.facts.stick_in())
-            .map(|(_, p)| CreateRefusal::of(p, view.facts.medium))
+        unfinished(form).and_then(|(_, p)| CreateRefusal::of(p))
     }
 
     fn form_mut(&mut self) -> Option<&mut CreateForm> {
@@ -151,8 +147,8 @@ impl StepFlow for NewVault {
 
     /// Continue: the open step is answered and the next one opens; on the last, the press that
     /// makes the vault, refused in `main`'s order before anything is asked.
-    fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<NewVault>, CreateRefusal> {
-        if let Some(why) = self.refusal(&cx.view) {
+    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<NewVault>, CreateRefusal> {
+        if let Some(why) = self.refusal() {
             return Err(why);
         }
         let at = self.at();
@@ -166,14 +162,14 @@ impl StepFlow for NewVault {
 
     /// The last step's Continue is Create vault, except with a key file drawn for the vault: its
     /// hold, which says the key file is saved without encryption, stands in the card instead.
-    fn onward(&self, view: &View<'_>) -> Onward<CreateRefusal> {
+    fn onward(&self, _view: &View<'_>) -> Onward<CreateRefusal> {
         let Some(form) = self.form() else {
             return Onward::Hidden;
         };
         if form.open == Some(Step::Phrases) && matches!(form.key, KeyChoice::Make) {
             return Onward::Hidden;
         }
-        Onward::of(self.refusal(view))
+        Onward::of(self.refusal())
     }
 
     fn back(&mut self) -> Back {
@@ -232,7 +228,7 @@ impl StepFlow for NewVault {
     /// are never refused.
     fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<CreateRefusal> {
         match (m, &self.making) {
-            (Own::Press(_), Some(making)) => Some(CreateRefusal::Making(
+            (Own::Press(_) | Own::Pad(_), Some(making)) => Some(CreateRefusal::Making(
                 making.cost.memory_kib / 1024,
                 making.cost.passes,
             )),

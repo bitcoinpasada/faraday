@@ -130,11 +130,17 @@ impl Feature for VaultUnlock {
     }
 }
 
+/// Whether `msg` needs every stick out, so waits under the Pull sheet with one in: **Unlock**.
+#[must_use]
+pub fn waits_for_the_stick(state: &State, msg: &Msg) -> bool {
+    matches!(msg, Msg::Press(Press::Unlock)) && !state.busy()
+}
+
 /// A stick in the way: what was typed and what the press copied are given up. A job already
 /// running holds its own copy and is refused at its answer. True when a press before the job
 /// ended with `RemoveFirst`, which the import is told.
 fn stick_arrived(state: &mut State, cx: &Ctx<'_>) -> bool {
-    if !cx.view.facts.stick_in() {
+    if may_load(&cx.view) {
         return false;
     }
     state.pending.phrase = None;

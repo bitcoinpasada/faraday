@@ -199,7 +199,10 @@ internal error rather than carrying on.
     owner offers), the secret text field and the word grid, the
     key-making part (whose working and words are lent to a screen only
     for the proof `Facts::no_stick` mints), the reveal part (which
-    forgets the ask it has out when a stick arrives), the device check
+    forgets the ask it has out when a stick arrives), the vault area's
+    gate (a vault page's press that opens a vault or a form of secrets,
+    loads a key or makes one waits until the stick is out), the device
+    check
     (which drops an ask it holds when a stick arrives and lets none
     through while one is in), the runtime's hide at a stick's arrival
     and the session's key boundary.

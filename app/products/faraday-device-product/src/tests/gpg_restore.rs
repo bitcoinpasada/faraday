@@ -23,7 +23,12 @@ pub(super) fn at_the_gpg_keys_with(name: &str, cert: Vec<u8>) -> Run {
 
 /// The same, with the Inbox holding each of `files`, by name and bytes.
 pub(super) fn at_the_gpg_keys_with_files(files: Vec<(&str, Vec<u8>)>) -> Run {
-    let mut fixtures = Fixtures::device(Path::new(""));
+    at_the_gpg_keys_on(Path::new(""), files)
+}
+
+/// The same, with the sticks of the folder `kit` pulled first.
+fn at_the_gpg_keys_on(kit: &Path, files: Vec<(&str, Vec<u8>)>) -> Run {
+    let mut fixtures = Fixtures::device(kit);
     fixtures.display_of(480, 640, 286);
     fixtures.carrying(faraday_port::storage::Carry {
         inbox: files
@@ -42,9 +47,16 @@ pub(super) fn at_the_gpg_keys_with_files(files: Vec<(&str, Vec<u8>)>) -> Run {
         kept: Vec::new(),
     });
     let mut run = Run::start_with(fixtures, 480, 640);
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Vaults),
-    ))));
+    if kit.as_os_str().is_empty() {
+        run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+            faraday_home::Press::Place(faraday_home::Place::Vaults),
+        ))));
+    } else {
+        // The pull brings up Unlock for the vault that waits: Back of it is the list of vaults.
+        super::backup_kef_paper::plug(&mut run, false);
+        run.input(Input::Back);
+        run.rest();
+    }
     open_the_vault(&mut run);
     run.typed(faraday_testkit::VAULT_PASSPHRASE);
     run.touch_where(|p| {
@@ -222,4 +234,33 @@ fn the_paperkey_line_takes_a_caret_a_delete_and_a_press() {
         "f goes in at the caret in capitals and g is refused: {:?}",
         run.texts()
     );
+}
+
+/// Invariant: A stick put in while a paperkey's line is being typed empties that line and keeps the lines checked: with the stick out again the restore still asks for line 2, and line 2 typed whole is taken.
+/// Regression: The line being typed was kept through a stick's visit, a part of a private key held with a stick in.
+/// Owner: app
+#[test]
+fn a_stick_put_in_empties_the_paperkeys_line_and_keeps_the_lines_checked() {
+    let (cert, paperkey) = faraday_testkit::gpg_to_restore().expect("the key to restore");
+    let kit = super::Kit::with_an_empty_stick();
+    let mut run = at_the_gpg_keys_on(&kit.0, vec![("restored.asc", cert)]);
+    run.watch_text();
+    restore_begun(&mut run);
+    let mut lines = paperkey.lines();
+    run.typed(lines.next().expect("line 1"));
+    run.input(Input::Key(Key::Enter));
+    run.rest();
+    assert!(line_shown(&run, 2), "line 1 is taken: {:?}", run.texts());
+    run.typed("ab12");
+    run.rest();
+    let typed = |run: &Run| run.texts().iter().any(|t| t == "AB12");
+    assert!(typed(&run), "{:?}", run.texts());
+    super::backup_kef_paper::plug(&mut run, true);
+    super::backup_kef_paper::plug(&mut run, false);
+    assert!(!typed(&run), "the line is emptied: {:?}", run.texts());
+    assert!(line_shown(&run, 2), "line 1 stays: {:?}", run.texts());
+    run.typed(lines.next().expect("line 2"));
+    run.input(Input::Key(Key::Enter));
+    run.rest();
+    assert!(line_shown(&run, 3), "line 2 is taken: {:?}", run.texts());
 }

@@ -45,7 +45,7 @@ fn vaults() -> Press {
     destination(Page::Vaults(faraday_vaults::Page::Vaults))
 }
 
-fn home() -> Press {
+pub(super) fn home() -> Press {
     destination(Page::Device(faraday_device::Page::Home))
 }
 
@@ -388,6 +388,28 @@ fn visited_then_locked(kit: &Kit) -> Run {
     }
     assert!(run.fixtures.kept().is_some(), "the lock went ahead");
     run
+}
+
+/// Invariant: With the boot stick still in after a lock, Files opens on it, the stick's files drawn and the import's list not shown again.
+/// Regression: The first look at the boot stick was taken again by every process, so after a lock the person was left on Home.
+/// Owner: app
+#[test]
+fn after_a_lock_files_opens_on_the_boot_stick_still_in() {
+    let kit = kit("still-in", "boot", &[("notes.txt", b"words")]);
+    let locked = visited_then_locked(&kit);
+    let mut run = after_a_lock(&kit, BAR, &locked);
+    run.rest();
+    let files = faraday_device::anchor(faraday_device::Page::FILES);
+    assert_eq!(run.page(), (files.scope, files.n), "{:?}", run.texts());
+    assert!(
+        run.texts().iter().any(|t| t.contains("notes.txt")),
+        "the stick's file is on the page: {:?}",
+        run.texts()
+    );
+    assert!(
+        !run.draws_where(|p| p.kind() == "faraday-boot-import.Tick"),
+        "the import's list is not shown again"
+    );
 }
 
 /// Invariant: A stick visited before a lock wears no dot on Files in the next process while it stays in, and a different stick put in across the lock opens Files on its visit.

@@ -9,10 +9,10 @@ use faraday_port::bytes::{Bytes, EntropyBytes};
 use faraday_port::camera;
 use faraday_port::event::Key;
 
-use crate::dice::{Pad, Pressed};
+use crate::dice::Pressed;
 use crate::own::{Act, Batch};
 use crate::state::Stream;
-use crate::{Msg, Offers, Out, Press, Randomness, State};
+use crate::{Msg, Offers, Out, Pad, Press, Randomness, State};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]

@@ -1,3 +1,4 @@
+use faraday_organisms::content::Block;
 use faraday_organisms::row_details::RowDetailsModel;
 use faraday_organisms::session_pane::{RowMark, SessionPaneModel};
 use faraday_present::{PressOf, SearchPress, SessionPress};
@@ -20,6 +21,16 @@ pub enum Model<'s> {
 }
 
 impl<'s> Model<'s> {
+    /// The vault composite fills the dice entry's blocks into Make a new vault's card, under the
+    /// passphrase they are rolled for (`main`'s `dice_panel`); the list has none.
+    #[must_use]
+    pub fn with_dice(mut self, blocks: Vec<Block<'s, PressOf<NewVault>>>) -> Self {
+        if let Model::Create(flow) = &mut self {
+            flow.fill_card(|b| matches!(b, Block::Pass(_)), blocks);
+        }
+        self
+    }
+
     /// The frame fills the session pane into the list's page, in the page's own press, its rows
     /// carrying the vault marks; Make a new vault has none.
     pub fn fill_session(&mut self, pane: SessionPaneModel<'s, SessionPress>) {

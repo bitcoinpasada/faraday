@@ -10,9 +10,9 @@ use faraday_organisms::{
 use faraday_strings::{EN, fill};
 use faraday_text::Text;
 
-use crate::dice::{DiceEntry, Pad, Part, STRONG_BITS, dice_aim, dice_words};
+use crate::dice::{DiceEntry, Part, dice_aim, dice_words};
 use crate::present::{dice_faces, para, plain_button};
-use faraday_dice::{Act, PerClick};
+use faraday_dice::{Act, Pad, PerClick, STRONG_BITS};
 
 /// What the host gives the drawing: how a press of the entry is wrapped as its own, the press
 /// that puts the keys on the rolls, whether the computer's roller is offered, and the

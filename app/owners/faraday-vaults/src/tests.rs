@@ -10,11 +10,13 @@ use crate::{Msg, State, Vaults};
 
 mod add_file;
 mod copy_every;
+mod dice_entry;
 mod file_asked;
 mod flow_unlock;
 mod hand_tick;
 mod put_every;
 mod sealed_at_lock;
+mod stick_gate;
 
 pub(crate) fn start(view: &TestView) -> State {
     let mut carried = faraday_kernel::Carried::empty();

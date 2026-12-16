@@ -18,6 +18,7 @@ faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-codec = { path = "../../../core/faraday-codec" }
 faraday-text = { path = "../../../core/faraday-text" }
 faraday-crypto = { path = "../../../core/faraday-crypto" }
+faraday-dice = { path = "../../parts/faraday-dice" }
 faraday-pass-field = { path = "../../parts/faraday-pass-field" }
 faraday-text-field = { path = "../../parts/faraday-text-field" }
 

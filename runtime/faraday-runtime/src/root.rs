@@ -163,6 +163,16 @@ pub trait Root: Sized + 'static {
     fn settings_written(&self) -> Option<Addr<Self>> {
         None
     }
+    /// An owner's press needs the stick out (`Top::PullAsked`): the message that raises the app's
+    /// Pull sheet. Default `None`: nothing is raised and the press stays held.
+    fn pull_asked(&self) -> Option<Addr<Self>> {
+        None
+    }
+    /// The Pull sheet an owner asked for saw the last stick out (`Top::StickOut`): the message
+    /// that carries the owner's held press on.
+    fn stick_out(&self) -> Option<Addr<Self>> {
+        None
+    }
     /// A vault file's line in Files asks the vault owner for the vault on that file
     /// (`Top::VaultFile`): the messages that show the vault pages and give the vault owner the
     /// ask, in order. Default none: the ask is dropped.

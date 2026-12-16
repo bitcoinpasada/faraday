@@ -37,10 +37,12 @@ mod save;
 #[cfg(test)]
 mod save_tests;
 mod sealed;
+mod shown;
 mod signed;
 #[cfg(test)]
 mod signed_tests;
 mod state;
+mod stick;
 mod summaries;
 #[cfg(test)]
 mod tests;
@@ -56,6 +58,7 @@ pub use faraday_vault_list::Press as ListPress;
 pub use model::{Model, SheetModel};
 pub use msg::{Msg, Out, Press};
 pub use present::{flows_in_progress, on_list, sheets, way_back};
+pub use shown::to_the_frame;
 pub use state::{Asker, Gates, Open, OpenVault, State};
 pub use summaries::{SUMMARIES, Summaries, Summary, hex_id};
 pub use update::lock_one;

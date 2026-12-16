@@ -1,3 +1,4 @@
+use faraday_dice::Pad;
 use faraday_kernel::session::NoRandomness;
 use faraday_kernel::{Ending, FileId, FlowMsg, Message, Public};
 use faraday_port::bytes::Bytes;
@@ -49,6 +50,9 @@ pub enum Own {
     Begin(Option<Option<Text>>),
     /// A press on the step's card.
     Press(CreatePress),
+    /// A press on the dice entry, whose rolls are the passphrase.
+    #[withheld]
+    Pad(Pad),
     /// A key typed: the name, or a passphrase.
     #[withheld]
     Key(Key),
@@ -80,7 +84,10 @@ pub enum Own {
 
 impl From<CreatePress> for Own {
     fn from(press: CreatePress) -> Own {
-        Own::Press(press)
+        match press {
+            CreatePress::Pad(pad) => Own::Pad(pad),
+            press => Own::Press(press),
+        }
     }
 }
 
@@ -109,6 +116,11 @@ pub enum Out {
     /// A file of Files was chosen as Create's key file: its name, for the vaults' list of key
     /// files used (a stick's Delete files takes a hold for them).
     KeyFileUsed(Text),
+    /// Generate with dice pressed for a passphrase: the composite opens the dice entry for it.
+    Dice(usize),
+    /// A press on the dice entry, which the composite hosts.
+    #[withheld]
+    Pad(Pad),
     /// Make a new vault was left, by Back, Cancel or its chip.
     Left,
     /// Save under a key's row of Vaults' pane: the session key, by its handle and the fingerprint
@@ -174,8 +186,8 @@ pub enum CreatePress {
     KeyNone,
     /// Open the dice entry for passphrase `i`.
     Dice(usize),
-    /// Close the dice entry.
-    DiceClose,
+    /// A press on the dice entry: a face rolled, its list, Use, Cancel or the roller.
+    Pad(Pad),
     /// The hold that makes the vault with a key file drawn for it: the key file is saved
     /// without encryption (F129), so only this hold makes such a vault.
     GoHold,

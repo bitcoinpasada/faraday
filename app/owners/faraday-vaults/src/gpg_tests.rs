@@ -558,6 +558,24 @@ fn the_restores_scan_asks_the_camera_for_a_paperkey() {
     assert!(state.gpg.lines_checked() > 0);
 }
 
+/// Invariant: Scan on the restore card, pressed with a stick in, asks for the stick out and no camera; with the stick out the camera is asked for by itself.
+/// Regression: The restore's scan turned the camera on while a stick was in (main 3c1f1d940).
+/// Owner: app
+#[test]
+fn the_restores_scan_with_a_stick_in_waits_for_it_to_go() {
+    let view = TestView::device().with_selftest_passed();
+    let (mut state, _) = restoring(&view);
+    let stick = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
+    let press = crate::Press::Gpg(faraday_gpg::Press::Scan);
+    let fx = seen(Vaults::update(&mut state, Msg::from(press), &stick.ctx()));
+    assert!(matches!(fx.outs.as_slice(), [Top::PullAsked]));
+    assert!(fx.thens.is_empty());
+    let asks = scan_asks(&mut state, Msg::StickOut, &view.ctx());
+    assert_eq!(asks.len(), 1, "the camera is asked for");
+}
+
 /// Invariant: Leaving the key's page, or the vault pages, ends the camera ask the page had out, so a read that comes after is not taken.
 /// Regression: The ask stayed live after the page was left, so a code read late wrote lines into the next restore.
 /// Owner: app

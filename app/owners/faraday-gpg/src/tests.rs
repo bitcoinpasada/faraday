@@ -666,7 +666,7 @@ fn restore_is_refused_in_practice_and_with_a_stick_in_the_way() {
     let stuck = held_in(TestView::device(), None, None);
     assert_eq!(
         Gpg::refuses(&state, &Msg::Press(Press::Restore), &stuck.view.ctx().view),
-        Some(Refusal::RemoveFirst),
+        Some(Refusal::SelfTest),
         "the self-test has not passed"
     );
     let stick = held_in(
@@ -676,10 +676,10 @@ fn restore_is_refused_in_practice_and_with_a_stick_in_the_way() {
         None,
         None,
     );
-    assert_eq!(
-        Gpg::refuses(&state, &Msg::Press(Press::Restore), &stick.view.ctx().view),
-        Some(Refusal::RemoveFirst),
-        "a stick is in the way"
+    let restore = Msg::Press(Press::Restore);
+    assert!(
+        crate::waits_for_the_stick(&state, &restore, &stick.view.ctx().view),
+        "a stick is in the way: the press waits for it"
     );
 }
 

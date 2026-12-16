@@ -70,7 +70,7 @@ fn start(kit: &Kit) -> Run {
 }
 
 /// Invariant: After the idle timer locks Faraday Demo with samples loaded and the boot stick in, the Locked sheet is drawn.
-/// Regression: With a stick in, the idle lock's mark did not reach the app built after it, so the Demo stood on Home with its samples gone and no word that it had locked.
+/// Regression: With a stick in, the idle lock's mark did not reach the app built after it, so the Demo stood on Home with its samples gone and no word that it had locked. The device's bug, held by its product's own idle_locked.rs: the Demo rebuilds in the same process, so this test holds the Demo's sheet and passed before the fix too.
 /// Owner: app
 #[test]
 fn the_demo_after_an_idle_lock_shows_the_locked_sheet_with_the_boot_stick_in() {
