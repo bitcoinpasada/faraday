@@ -6,6 +6,7 @@ use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, ProgressLineModel, RowModel, Shown, Style,
 };
 use faraday_present::aids::Aids;
+use faraday_present::pick::wallet_name;
 use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -136,6 +137,33 @@ impl ShowFlow for SpendBackup {
             cancel: Press::Decline,
             ticks: None,
         })
+    }
+
+    /// Start over with a begun spend open asks first: the yes starts the tab again and the spend
+    /// goes, Keep going changes nothing.
+    fn question(
+        &self,
+        _view: &View<'_>,
+        show: &Show<'_>,
+    ) -> Option<faraday_present::Question<Press>> {
+        if !self.start_over_asked() {
+            return None;
+        }
+        let s = show.strings();
+        Some(faraday_present::Question {
+            head: Line::Fixed(s.spend_backup_start_over),
+            lines: vec![Text::fill(s.flow_lost_spend, &[])],
+            answers: vec![
+                (s.flow_keep_going, Press::StartOverNot),
+                (s.spend_backup_start_over, Press::StartOverSure),
+            ],
+            close: Press::StartOverNot,
+        })
+    }
+
+    /// The question on the Cancel sheet, in `main`'s words for a spend.
+    fn cancel_question(&self, show: &Show<'_>) -> &'static str {
+        show.strings().flow_cancel_spend
     }
 
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
@@ -518,7 +546,7 @@ impl SpendBackup {
             for fp in strays(self, view) {
                 blocks.push(line(Text::fill(
                     s.spend_backup_seed_not_wallets,
-                    &[&faraday_organisms::fp_text(fp.0), w.name.as_str()],
+                    &[&faraday_organisms::fp_text(fp.0), &wallet_name(w, s)],
                 )));
                 blocks.push(Block::Buttons(vec![button(
                     self,
@@ -621,7 +649,7 @@ impl SpendBackup {
                         {
                             Some(w) => Text::fill(
                                 s.spend_backup_description_row_shape,
-                                &[w.name.as_str(), ""],
+                                &[&wallet_name(w, s), &faraday_kernel::session::shape(&w.policy, s)],
                             ),
                             None => Text::fill(s.spend_backup_description_row, &[file.name.as_str()]),
                         },

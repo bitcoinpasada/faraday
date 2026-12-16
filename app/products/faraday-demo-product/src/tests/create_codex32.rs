@@ -77,6 +77,8 @@ fn offers_new_key(run: &mut Run) -> bool {
 fn on_keys() -> Run {
     let mut run = Run::start();
     settle(&mut run);
+    run.touch(&Press::App(faraday_online::Press::StartMenu));
+    settle(&mut run);
     run.touch_where(&|p| {
         *p == Press::App(faraday_online::Press::Device(faraday_device::Press::Home(
             faraday_home::Press::Make,

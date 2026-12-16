@@ -349,11 +349,11 @@ impl DecodeFlow {
         let mut ways = vec![
             button(s.decode_way_type, Style::Outlined, DecodePress::TypeIt),
             button(s.compact_scan, Style::Outlined, DecodePress::Scan),
-            button(s.parts_open_files, Style::Outlined, DecodePress::Files),
         ];
-        ways.extend(faraday_present::stick_way::bring_in(
+        ways.extend(faraday_present::stick_way::files(
             view,
             show,
+            FlowPress::Own(DecodePress::Files),
             FlowPress::Own(DecodePress::Stick),
         ));
         vec![Block::Buttons(ways)]

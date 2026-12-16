@@ -99,6 +99,8 @@ fn the_demos_key_being_made_leads_nowhere_and_says_why() {
 fn the_demos_tab_press_cycles_flow_menu_flow() {
     let mut run = Run::start();
     let in_flow = |run: &Run| run.on_screen(&create(FlowPress::Back));
+    run.touch(&Press::App(faraday_online::Press::StartMenu));
+    rest(&mut run);
     run.touch(&device(faraday_device::Press::Home(
         faraday_home::Press::Make,
     )));

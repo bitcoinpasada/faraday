@@ -585,6 +585,15 @@ impl StepFlow for Bip85 {
                 }
                 FlowFx::<Bip85>::none().note(Toast::Short(need, free))
             }
+            // On a later step the flow stays on the key the person picked; a value shown as Add a
+            // key was pressed is hidden either way (`main`'s `took`).
+            Own::Took(fp) => {
+                if self.at == Step::Key {
+                    self.key = Some(fp);
+                }
+                self.changed();
+                FlowFx::<Bip85>::none()
+            }
             Own::Loaded(ticket, done) => {
                 if ticket != self.ticket {
                     return FlowFx::<Bip85>::none();
@@ -652,6 +661,7 @@ impl StepFlow for Bip85 {
             | Own::Reveal(_)
             | Own::Put(..)
             | Own::Memory(..)
+            | Own::Took(_)
             | Own::Loaded(..) => None,
         }
     }
