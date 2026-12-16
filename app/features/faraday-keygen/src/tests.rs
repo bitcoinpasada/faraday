@@ -1091,9 +1091,7 @@ fn what_is_entered_for_a_key_cautions_on_an_online_product_alone() {
             faraday_present::ShowFlow::card(kg, view, show)
                 .0
                 .iter()
-                .filter(
-                    |b| matches!(b, Block::Caution(c) if c.text.as_str() == EN.never_real_seed),
-                )
+                .filter(|b| matches!(b, Block::Caution(c) if c.text.as_str() == EN.never_real_seed))
                 .count()
         })
     };
