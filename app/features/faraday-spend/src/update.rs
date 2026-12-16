@@ -454,6 +454,12 @@ impl Spend {
             Own::Press(Press::Ways(p)) => self.way(p),
             Own::Press(Press::LoadFromVault(fp)) => self.load_from_vault(fp, cx),
             Own::Press(Press::LoadWithPassphrase) => self.vault_seeds(),
+            Own::Press(Press::FinishBackup) => {
+                let wallet = self.open.as_ref().and_then(|o| o.work.spend.wallet_id);
+                wallet.map_or_else(FlowFx::<Spend>::none, |wallet| {
+                    FlowFx::<Spend>::none().out(Out::BackUp(wallet))
+                })
+            }
             Own::Press(Press::Unlock(file)) => Self::unlock(file, cx),
             Own::Press(Press::OpenVaults) => FlowFx::<Spend>::none().out(Out::Vaults),
             Own::VaultKey { vault, done } => Self::loaded_from_vault(vault, done),

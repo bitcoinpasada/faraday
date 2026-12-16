@@ -10,6 +10,7 @@ use faraday_testkit::{kits, spend, unsigned};
 
 use crate::{Cause, Own, Press, Problem, Spend};
 
+mod backup_owed;
 mod from_vault;
 mod your_choices;
 

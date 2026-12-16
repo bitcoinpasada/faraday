@@ -1116,6 +1116,9 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
             faraday_power::Which::Power,
         ))),
         S::VaultSeeds(wallet) => Route::Up(Out::Top(Top::VaultSeeds(wallet))),
+        S::BackUp(wallet) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::finish_backup(
+            wallet,
+        ))),
         // Spend's register sheet: the keys ticked there are the wallet's key checks.
         S::Ticked {
             wallet,

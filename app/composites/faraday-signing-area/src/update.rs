@@ -33,6 +33,7 @@ fn spend_out(out: faraday_spend::Out) -> Route<Msg, Out> {
         S::LockAsk => Route::Up(Out::LockAsk),
         S::PowerOff => Route::Up(Out::PowerOff),
         S::VaultSeeds(wallet) => Route::Up(Out::VaultSeeds(wallet)),
+        S::BackUp(wallet) => Route::Up(Out::BackUp(wallet)),
         S::Write(names) => Route::Up(Out::Write(names)),
         S::Code(of, text) => Route::Up(Out::Code(of, text)),
         S::Decode(id) => Route::To(Msg::DecodeOpen(id)),

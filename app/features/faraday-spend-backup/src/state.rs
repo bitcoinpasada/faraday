@@ -69,6 +69,9 @@ pub struct SpendBackup {
     /// The wallet of several keys held back for the sheet that shows its keys (F254).
     #[lock(session)]
     pub(crate) confirm: Option<crate::Sheet>,
+    /// The export of two accounts that waits for one, and the accounts chosen.
+    #[lock(session)]
+    pub(crate) accounts: crate::Accounts,
     /// The split sheets of Files, read as they come.
     #[lock(session)]
     pub(crate) sheets: crate::Sheets,
@@ -197,6 +200,7 @@ impl SpendBackup {
             reading: Waiting::default(),
             adding: Waiting::default(),
             confirm: None,
+            accounts: crate::Accounts::default(),
             sheets: crate::Sheets::default(),
             sheet_asked: Waiting::default(),
             several: None,
@@ -600,6 +604,7 @@ impl SpendBackup {
             spend: self.spend.take(),
             loaded: self.loaded,
             lasting: self.lasting.begun_again(),
+            accounts: self.accounts.carry(),
             reading: self.reading.carry(),
             adding: self.adding.carry(),
             sheet_asked: self.sheet_asked.carry(),
