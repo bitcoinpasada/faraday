@@ -715,6 +715,9 @@ impl Fixtures {
                         phase: TouchPhase::Down,
                     }));
                 }
+                Scripted::Wheel(at, dy) => {
+                    return Some(Event::Input(Input::Wheel { at, dx: 0, dy }));
+                }
                 Scripted::Key(key) => return Some(Event::Input(Input::Key(key))),
                 Scripted::Text(text) => {
                     let mut chars = text.as_str().chars();
@@ -1110,6 +1113,8 @@ impl Adapters for Fixtures {
 pub enum Scripted {
     /// A press and its release at the point.
     Touch(Point),
+    /// The wheel turned over this point, so many pixels down the page.
+    Wheel(Point, i16),
     /// A press of the key.
     Key(Key),
     /// Typed, one key a character.

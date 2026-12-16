@@ -221,6 +221,13 @@ impl Feature for Power {
             Msg::Press(Press::Lock) => lock(state, true, false),
             Msg::Press(Press::LockWithoutSealing) => lock(state, false, false),
             Msg::Press(Press::Away) => away(state),
+            // The scan answers its own sheet alone, which closes under the camera.
+            Msg::Press(Press::ScanInstead)
+                if matches!(state.sheet(), Some(Which::Stick { scan: true })) =>
+            {
+                away(state).out(Out::ScanInstead)
+            }
+            Msg::Press(Press::ScanInstead) => Effects::none(),
             Msg::Press(Press::Restart) => end(state, End::RestartComputer),
             Msg::Press(Press::PowerOff) => end(state, leave(&cx.view)),
             // A key kept nowhere else would be lost: the sheet lists it and asks for the hold.

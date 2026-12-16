@@ -243,7 +243,7 @@ fn a_file_of_a_kind_faraday_does_not_read_is_not_ticked() {
 }
 
 /// Invariant: Import is refused unless the stick is in, the process is clean, Import was not pressed, the listing is still the stick's and some enabled file is ticked.
-/// Regression: Import ran with the stick out, after a secret was held, twice, over a stick that had changed, or with nothing ticked.
+/// Regression: Import ran with the stick out, after a secret was held, twice, over a stick that had changed, or with nothing ticked (main c8bb85314).
 /// Owner: app
 #[test]
 fn import_is_refused_unless_every_condition_holds() {
@@ -821,7 +821,7 @@ fn row_lines(state: &State, view: &TestView) -> Vec<(String, String)> {
 }
 
 /// Invariant: The list draws every file with its tick, a file not read without a press, and Import says it loads keys while a ticked file may hold one.
-/// Regression: A not-read file was drawn with a tick that answered, or the button did not say a ticked text file may hold a key.
+/// Regression: A not-read file was drawn with a tick that answered, or the button did not say a ticked text file may hold a key (main 578f5021a).
 /// Owner: app
 #[test]
 fn the_list_ticks_what_is_read_and_says_when_a_key_may_load() {

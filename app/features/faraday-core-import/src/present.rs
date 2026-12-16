@@ -95,9 +95,12 @@ impl CoreImport {
                 value: Said::plain(""),
                 mono: false,
             });
-            let stick =
-                faraday_present::stick_way::bring_in(view, show, FlowPress::Own(Press::Stick));
-            blocks.extend(stick.map(|way| Block::Buttons(vec![way])));
+            blocks.push(Block::Buttons(faraday_present::stick_way::files(
+                view,
+                show,
+                FlowPress::Own(Press::Files),
+                FlowPress::Own(Press::Stick),
+            )));
         } else {
             blocks.push(Block::Choose(ChoiceModel {
                 rows,

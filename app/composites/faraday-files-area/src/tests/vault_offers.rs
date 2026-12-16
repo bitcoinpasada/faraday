@@ -65,7 +65,7 @@ fn press(state: &mut State, cx: &Ctx<'_>, offer: Offer) -> (bool, Vec<Offer>) {
 }
 
 /// Invariant: A vault file offers Unlock while no vault open now came from it and no stick is in, nothing while a stick is in, and, while a vault open now came from it, View contents, Load wallet with keys only while that vault keeps a wallet chosen to load at unlock that the session lacks (counted in its words), and Lock.
-/// Regression: A vault file's menu offered nothing, or Unlock for a vault already open, or Load wallet with keys with nothing left to load.
+/// Regression: A vault file's menu offered nothing, or Unlock for a vault already open, or Load wallet with keys with nothing left to load (main 33d5be32b).
 /// Owner: app
 #[test]
 fn a_vault_file_offers_what_its_vault_state_allows() {

@@ -2,7 +2,7 @@ use faraday_bip::keys::Fingerprint;
 use faraday_bip::keys::Network;
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::WalletSource;
+use faraday_kernel::session::{SpendOpen, WalletSource};
 use faraday_kernel::{AtLock, Flow, Public, Waiting, WalletId};
 use faraday_text::Text;
 
@@ -48,6 +48,9 @@ pub struct SpendBackup {
     /// The spend begun from here is finished: Bring is done.
     #[lock(public)]
     spent: bool,
+    /// The spend open on Spend's page, whoever began it.
+    #[lock(public)]
+    spend: Option<SpendOpen>,
     /// The last refusal.
     #[lock(public)]
     pub(crate) error: Option<Refusal>,
@@ -78,8 +81,7 @@ pub struct SpendBackup {
     /// The walk-through is shown although something is loaded already.
     #[lock(public)]
     walkthrough: bool,
-    /// The sheet on screen was opened by Start over, not by Cancel: its confirm starts the tab
-    /// again instead of leaving it.
+    /// Start over waits on its question: the open spend is begun, and goes with the yes.
     #[lock(public)]
     start_over_asked: bool,
     /// Entered on a wallet already open, by Spend from this wallet.
@@ -176,6 +178,7 @@ impl SpendBackup {
             wallet: None,
             bringing: false,
             spent: false,
+            spend: None,
             error: None,
             opens: None,
             reading: Waiting::default(),
@@ -255,7 +258,7 @@ impl SpendBackup {
     }
 
     #[must_use]
-    /// Whether the sheet on screen was opened by Start over.
+    /// Whether Start over waits on its question.
     pub fn start_over_asked(&self) -> bool {
         self.start_over_asked
     }
@@ -553,38 +556,58 @@ impl SpendBackup {
         self.error = None;
     }
 
-    /// Forget the route and the pages closed, and start again: the map and the stick stay
-    /// closed.
-    pub fn start_over(&mut self) {
+    /// A tab begun again on What do you have?: the map and the stick stay closed, the open spend
+    /// is still the one it was last told of, and no answer still on its way is taken for a new
+    /// ask's.
+    fn begun_again(&mut self) -> SpendBackup {
         let mut closed = [false; Page::COUNT];
         for p in [Page::Map, Page::Safe] {
             closed[p.code()] = self.closed[p.code()];
         }
-        *self = SpendBackup {
+        SpendBackup {
             open: Some(Open::Page(Page::Holding)),
             closed,
             walkthrough: true,
+            spend: self.spend.take(),
+            reading: self.reading.carry(),
+            adding: self.adding.carry(),
+            sheet_asked: self.sheet_asked.carry(),
+            key_asked: self.key_asked.carry(),
             ..SpendBackup::new()
-        };
+        }
+    }
+
+    /// Forget the route and the pages closed, and start again: the map and the stick stay
+    /// closed.
+    pub fn start_over(&mut self) {
+        *self = self.begun_again();
+    }
+
+    /// Whether giving up the open spend loses something: a step of it is done.
+    #[must_use]
+    pub fn spend_begun(&self) -> bool {
+        self.spend.as_ref().is_some_and(|s| s.begun)
+    }
+
+    /// The spend open on Spend's page, whoever began it.
+    #[must_use]
+    pub fn spend(&self) -> Option<&SpendOpen> {
+        self.spend.as_ref()
+    }
+
+    /// Start over's question, put up or away.
+    pub(crate) fn ask_start_over(&mut self, asked: bool) {
+        self.start_over_asked = asked;
     }
 
     /// The flow starts again for a wallet taken from file `file` that is not the one chosen: its
     /// own Check, route, pages and way in. Only the file just taken came in for this wallet.
     pub fn fresh_for(&mut self, taken: WalletId, file: faraday_kernel::FileId) {
         if self.wallet.is_some() && self.wallet != Some(taken) {
-            let from = self.from;
-            let kept = self.closed;
-            let mut closed = [false; Page::COUNT];
-            for p in [Page::Map, Page::Safe] {
-                closed[p.code()] = kept[p.code()];
-            }
             *self = SpendBackup {
-                closed,
-                from,
+                from: self.from,
                 came: vec![Came::File(file)],
-                open: Some(Open::Page(Page::Holding)),
-                walkthrough: true,
-                ..SpendBackup::new()
+                ..self.begun_again()
             };
         }
     }
@@ -785,9 +808,17 @@ impl SpendBackup {
         self.spent
     }
 
-    /// The open spend changed: the one begun from here chooses the wallet it spends from, and
-    /// finished it opens Put everything away. Another spend changes nothing here.
-    pub fn spending(&mut self, wallet: Option<WalletId>, finished: bool) {
+    /// The open spend changed or went: the one begun from here chooses the wallet it spends from,
+    /// and finished it opens Put everything away. Another spend changes no page here, and what a
+    /// spend that goes finished stays done.
+    pub fn spending(&mut self, open: Option<SpendOpen>) {
+        self.spend = open;
+        let Some(open) = &self.spend else {
+            // Nothing is left for the question to ask of.
+            self.start_over_asked = false;
+            return;
+        };
+        let (wallet, finished) = (open.wallet, open.finished);
         if !self.bringing {
             return;
         }

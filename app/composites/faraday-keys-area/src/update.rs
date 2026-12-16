@@ -254,9 +254,8 @@ impl Feature for Keys {
             Msg::TypeWords => match state.asked.scanned() {
                 Some(Asker::AddKey) => when(built::ADD_KEY, || {
                     let words = faraday_forms::Form::Words.code();
-                    // A form chosen by its press keeps a Restore or Make a new wallet slot's
-                    // begin.
-                    let msg = if state.add_key.for_restore() || state.add_key.for_create() {
+                    // A form chosen by its press keeps the begin of the flow that waits for the key.
+                    let msg = if state.add_key.goes_back() {
                         faraday_add_key::Msg::FormKept(words)
                     } else {
                         faraday_add_key::Msg::Form(words)
@@ -350,6 +349,14 @@ impl Feature for Keys {
                 state.add_key.slot_gone();
                 Effects::none()
             }
+            // The key stands picked on Child seeds, whose page is shown: over Add a key as it ends,
+            // or already, where a stick's pull brought the person back to it.
+            Msg::ChildTook(fp) => when(built::BIP85, || {
+                let took = FlowMsg::Own(faraday_bip85::Own::Took(fp.0));
+                route::<Bip85>(&mut state.bip85, took, cx)
+                    .lift(Msg::Bip85, bip85_out)
+                    .out(Out::Open(Page::Bip85))
+            }),
             Msg::SpendPart(code, part) => when(built::ADD_KEY, || {
                 let begun = faraday_add_key::Begin {
                     back: faraday_add_key::Back::SpendBackup,
@@ -501,6 +508,7 @@ impl Feature for Keys {
             | Msg::ForSlot(..)
             | Msg::Brought(_)
             | Msg::SlotGone
+            | Msg::ChildTook(_)
             | Msg::SpendPart(..)
             | Msg::LoadFor { .. }
             | Msg::OpenConvert(_)
@@ -815,6 +823,8 @@ fn add_key_outs(state: &State) -> fn(faraday_add_key::Out) -> Route<Msg, Out> {
         create_key_out
     } else if state.add_key.for_spend_backup() {
         spend_key_out
+    } else if state.add_key.for_child_seeds() {
+        child_key_out
     } else {
         add_key_out
     }
@@ -852,6 +862,15 @@ fn spend_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
 fn create_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
     match out {
         faraday_add_key::Out::Added(added) => Route::Up(Out::SlotTyped(added)),
+        other => add_key_out(other),
+    }
+}
+
+/// What Add a key, begun for Child seeds, asks of the composite: its scan and reveal as for
+/// itself, and the key added is picked on its Key card.
+fn child_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_add_key::Out::Added(added) => Route::To(Msg::ChildTook(added.fingerprint)),
         other => add_key_out(other),
     }
 }
@@ -945,7 +964,13 @@ fn bip85_out(out: faraday_bip85::Out) -> Route<Msg, Out> {
         B::Go(tool) => Route::Up(Out::Go(tool)),
         B::Explore(place) => Route::Up(Out::Explore(place)),
         B::MakeWallet(fp) => Route::Up(Out::MakeWallet(fp)),
-        B::AddKey => Route::Up(Out::Open(Page::Entry)),
+        B::AddKey => {
+            let begun = faraday_add_key::Begin {
+                back: faraday_add_key::Back::ChildSeeds,
+                ..faraday_add_key::Begin::add_a_key()
+            };
+            Route::To(Msg::ForSlot(begun, None))
+        }
     }
 }
 

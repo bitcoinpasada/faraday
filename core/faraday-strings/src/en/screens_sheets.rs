@@ -64,7 +64,7 @@ macro_rules! words_screens_sheets {
     /// Button in `lock_sheet` where a camera is present.
     lock_scan_instead: "Scan it as a QR code instead",
     /// Text in `lock_sheet`. `{}`: `label`.
-    lock_nothing_has_been: "{} · nothing has been read from it",
+    lock_stick_unread: "{} · nothing has been read from it",
     /// Text in `lock_sheet`.
     lock_not_now: "Not now",
     // ----- write_out (faraday-core/src/screens/sheets.rs) -----

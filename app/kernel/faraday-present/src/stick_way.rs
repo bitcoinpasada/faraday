@@ -16,6 +16,25 @@ fn free(view: &View<'_>) -> bool {
     !view.facts.sticks.listed.is_empty() && !holds.kept && !holds.typed
 }
 
+/// The ways to a file a tool with nothing to work on offers beside its Scan (`main`'s
+/// `nothing_to_work_on`): **Open Files**, and **Bring in from** the stick that is in.
+#[must_use]
+pub fn files<'s, P: Pressed>(
+    view: &View<'_>,
+    show: &Show<'_>,
+    open: P,
+    stick: P,
+) -> Vec<ButtonModel<'s, P>> {
+    let open = ButtonModel::new(
+        Shown::plain(show.strings().parts_open_files),
+        Style::Outlined,
+        Offered::Yes(open),
+    );
+    core::iter::once(open)
+        .chain(bring_in(view, show, stick))
+        .collect()
+}
+
 /// **Bring in from** the stick, by its name, beside a tool's Scan and Open Files: drawn while a
 /// stick is in and nothing secret is held, else none.
 #[must_use]

@@ -237,9 +237,6 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
                 fx
             }
         }
-        Msg::KeyStands if matches!(state.frame().nav().shown(), Page::Device(p) if p.picks_a_key()) => {
-            Effects::none()
-        }
         Msg::KeyStands => step(
             state,
             Msg::Open(Page::Device(faraday_device::Page::WALLETS)),
