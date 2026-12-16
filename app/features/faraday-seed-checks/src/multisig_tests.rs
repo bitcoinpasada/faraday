@@ -150,9 +150,8 @@ fn a_tick_goes_to_the_same_key_of_the_wallet_and_to_none_once_it_is_out() {
     let (_, b_fp, b_key) = held(ZOO, "");
     let (a, b) = ((a_fp, a_key), (b_fp, b_key));
     // A wallet has its receive and change branches.
-    let setup = |a: &(String, String), b: &(String, String)| {
-        setup(a, b).replace("/0/*", "/<0;1>/*")
-    };
+    let setup =
+        |a: &(String, String), b: &(String, String)| setup(a, b).replace("/0/*", "/<0;1>/*");
     let other = TestWallet {
         id: "other",
         name: "Other",

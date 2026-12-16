@@ -85,7 +85,9 @@ fn locked_with(backups: impl Fn(&str) -> Vec<String>) -> (String, Carry) {
             let n = format!("{n}");
             lines
                 .windows(2)
-                .find(|w| w[0] == n && w[1].len() > 2 && w[1].chars().all(|c| c.is_ascii_lowercase()))
+                .find(|w| {
+                    w[0] == n && w[1].len() > 2 && w[1].chars().all(|c| c.is_ascii_lowercase())
+                })
                 .map(|w| w[1].as_str())
                 .unwrap_or_else(|| panic!("word {n}: {lines:?}"))
         })
