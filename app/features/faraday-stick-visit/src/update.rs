@@ -4,6 +4,7 @@ use faraday_port::storage::StickId;
 use faraday_text::Text;
 
 use crate::arrive::{self, Fx};
+use crate::kept::{LOOKED, Looked};
 use crate::state::{Origin, Sheet};
 use crate::wait::{WRITE_WAITING, WriteWait};
 use crate::{
@@ -36,7 +37,9 @@ impl Feature for StickVisit {
 
     fn start(carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
         let waiting = carried.take::<WriteWait>(WRITE_WAITING);
-        (State::new(waiting), Effects::none())
+        let mut state = State::new(waiting);
+        state.looked = carried.take::<Looked>(LOOKED).is_some();
+        (state, Effects::none())
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -222,6 +225,9 @@ impl Feature for StickVisit {
         let wait = state.lock_to_write.take();
         if let Some(wait) = wait.filter(|_| !into.idle()) {
             into.put(WRITE_WAITING, &wait);
+        }
+        if state.looked {
+            into.put(LOOKED, &Looked);
         }
     }
 }

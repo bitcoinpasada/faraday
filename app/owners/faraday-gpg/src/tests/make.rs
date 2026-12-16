@@ -60,7 +60,7 @@ fn drawn(reply: ChangeReply<Msg>, bytes: Vec<u8>) -> Msg {
     reply(Done::Session(session::Done::Draw(Ok(Bytes::new(bytes))))).0
 }
 
-/// Invariant: Make a key and Make the key are refused in Practice and the Demo, with a stick in, and with the self-test not passed, and randomness that comes once a stick is in makes no key.
+/// Invariant: Make a key and Make the key are refused in Practice and the Demo and with the self-test not passed, wait for a stick that is in, and randomness that comes once a stick is in makes no key.
 /// Regression: a GPG key was made in Practice, which keeps no secret, or with a stick in the way.
 /// Owner: app
 #[test]
@@ -83,7 +83,7 @@ fn make_a_key_is_refused_in_practice_the_demo_and_with_a_stick_in() {
     let untested = held_in(TestView::device(), None, None);
     assert_eq!(
         Gpg::refuses(&state, &Msg::Make(Vec::new()), &untested.view.ctx().view),
-        Some(Refusal::RemoveFirst),
+        Some(Refusal::SelfTest),
         "the self-test has not passed"
     );
     let stick = held_in(
@@ -94,27 +94,30 @@ fn make_a_key_is_refused_in_practice_the_demo_and_with_a_stick_in() {
         None,
     );
     let stuck = checked_cx(&stick, Some(THEN));
-    assert_eq!(
-        Gpg::refuses(&state, &Msg::Make(Vec::new()), &stuck.view),
-        Some(Refusal::RemoveFirst)
-    );
-    // The form opened, then a stick in: Make the key and Enter are refused.
+    assert!(crate::waits_for_the_stick(
+        &state,
+        &Msg::Make(Vec::new()),
+        &stuck.view
+    ));
+    // The form opened, then a stick in: Make the key and Enter wait for it to go.
     let h = held(None, None);
     let cx = checked_cx(&h, Some(THEN));
     let mut state = State::new();
     opened(&mut state, &cx, h.id);
-    assert_eq!(
-        Gpg::refuses(&state, &Msg::Press(Press::MakeKey), &stuck.view),
-        Some(Refusal::RemoveFirst)
-    );
+    assert!(crate::waits_for_the_stick(
+        &state,
+        &Msg::Press(Press::MakeKey),
+        &stuck.view
+    ));
     let enter = Typed {
         key: Key::Enter,
         by: KeyBy::Hardware,
     };
-    assert_eq!(
-        Gpg::refuses(&state, &Msg::Press(Press::EmailKey(enter)), &stuck.view),
-        Some(Refusal::RemoveFirst)
-    );
+    assert!(crate::waits_for_the_stick(
+        &state,
+        &Msg::Press(Press::EmailKey(enter)),
+        &stuck.view
+    ));
     // The randomness asked before the stick came in: it comes, and no key is made of it.
     let reply = asked_to_draw(&mut state, &cx);
     let fx = seen(route::<Gpg>(&mut state, drawn(reply, seeds()), &stuck));

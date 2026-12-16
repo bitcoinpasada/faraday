@@ -28,9 +28,9 @@
     "faraday-stick-visit": 1,
     "faraday-strip": 2,
     "faraday-text-field": 1,
-    "faraday-vault-contents": 7,
-    "faraday-vault-list": 6,
-    "faraday-vault-unlock": 2,
+    "faraday-vault-contents": 1,
+    "faraday-vault-list": 1,
+    "faraday-vault-unlock": 1,
     "faraday-vaults": 1,
     "faraday-word-grid": 1
   }

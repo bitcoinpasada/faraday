@@ -416,6 +416,18 @@ impl Root for Starter {
         )))
     }
 
+    /// A vault page's press needs the stick out: the device's one Pull sheet asks for it.
+    fn pull_asked(&self) -> Option<Addr<Self>> {
+        Some(Addr::App(faraday_online::Msg::Device(
+            faraday_device::Msg::PullAsked,
+        )))
+    }
+
+    /// The stick is out: the vault owner's held press carries on.
+    fn stick_out(&self) -> Option<Addr<Self>> {
+        Some(Addr::Vaults(faraday_vaults::Msg::StickOut))
+    }
+
     /// The visit wrote the settings file over the boot stick's: the settings owner holds it.
     fn settings_written(&self) -> Option<Addr<Self>> {
         Some(Addr::Settings(faraday_settings::Msg::OnStick))

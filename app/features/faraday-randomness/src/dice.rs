@@ -11,11 +11,7 @@ use faraday_bip::diceware::List;
 use faraday_strings::EN;
 use faraday_text::secret::SecretText;
 
-use faraday_dice::{Act, PerClick, Roller, Sim};
-
-/// Bits of a passphrase from dice counted strong: six words of the EFF long list
-/// (`docs/VAULT.md` §3.1).
-pub const STRONG_BITS: u32 = 77;
+use faraday_dice::{Act, Pad, PerClick, Roller, STRONG_BITS, Sim};
 
 /// The words this list needs for a strong passphrase, said with where the lists come from: text,
 /// since Faraday is offline.
@@ -71,21 +67,6 @@ pub enum Part {
     Dice,
     /// The roller's typed number of rolls per click.
     Rolls,
-}
-
-/// A press on the dice entry or the roller.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pad {
-    /// A key of the pad: a face, 1 to 6, or 0 for Backspace.
-    Face(u8),
-    /// The list's place in `faraday-bip`'s lists.
-    List(u8),
-    /// Use these words.
-    Use,
-    /// Put the dice away.
-    Close,
-    /// A press on the roller (Faraday Demo).
-    Roller(Act),
 }
 
 /// What a press or a key did for the host.

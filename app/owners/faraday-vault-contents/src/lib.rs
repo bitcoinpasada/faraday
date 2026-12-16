@@ -52,7 +52,7 @@ pub use sheets::{
     SAVE_ALSO_SHEET, SAVE_HOLD, SAVE_SHEET, TRIM_SHEET, sheet,
 };
 pub use state::{Place, Secrets, State};
-pub use update::Refusal;
+pub use update::{Refusal, waits_for_the_stick};
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct VaultContents;

@@ -83,6 +83,9 @@ pub enum Msg {
     NewKey,
     /// The SLIP-39 shares tile pressed: New key opens on them, with the same wait for a stick.
     NewShares,
+    /// A vault page's press needs the stick out (`Top::PullAsked`): the Pull sheet asks for it, and
+    /// the vault owner holds the press.
+    PullAsked,
     /// The Pull sheet stood when the last stick went: the press it held carries on.
     Resume,
     /// The Pull sheet was cancelled: the press it held is dropped.

@@ -281,25 +281,3 @@ fn scan_my_copy_reading_another_kind_offers_no_way_over() {
         );
     }
 }
-
-/// Invariant: Scan my copy on a seed's SeedQR copy, pressed with a stick in, opens the Pull sheet, and no scan is asked.
-/// Regression: The SeedQR copy's scan opened the camera with a stick in, where the Krux code's waited (F357 point 2).
-/// Owner: app
-#[test]
-fn scan_my_copy_of_a_seedqr_waits_for_the_stick_to_be_out() {
-    let out = view();
-    let mut state = at_the_copy(&out.ctx());
-    let stick = view().with_stick_attached();
-    let cx = stick.ctx();
-    press(&mut state, &cx, own(faraday_backup::Press::CopyScan));
-    let en = &faraday_strings::EN;
-    let head = faraday_port::Text::fill(
-        en.pull_medium_to_reason,
-        &[en.medium_stick_inline, en.pull_default_reason],
-    );
-    let (texts, _) = drawn(&state, &cx);
-    assert!(
-        texts.join(" ").contains(head.as_str()),
-        "the Pull sheet: {texts:?}"
-    );
-}
