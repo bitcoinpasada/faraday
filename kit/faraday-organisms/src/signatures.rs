@@ -158,7 +158,7 @@ pub(crate) fn draw_here<A: Pressed>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame, ink_look_at, ink_text_at};
+    use faraday_atoms::ui::testing::{at_rest, canvas, frame, ink_look_at, ink_text_at};
     use faraday_draw::canvas::InkKind;
 
     /// Invariant: A transaction's signatures box says what is counted, how many are in and the whole of what is left, over as many lines as its width needs and inside the height it takes; what is left is in another tone once nothing is.
