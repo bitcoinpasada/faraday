@@ -1,7 +1,7 @@
 //! `Facts` kept from port facts, `View` and `Show` built (05 §4).
 
 use core::cell::Cell;
-use faraday_kernel::shared::HeldFiles;
+use faraday_kernel::shared::{Backups, HeldFiles};
 use faraday_kernel::{
     AtLock, Clock, Downloads, Facts, FactsChanged, Holds, Memo, Mode, Note, NoteUp, Running,
     SelfTest, Show, Started, Sticks, SystemFacts, View, session, shared, vaults,
@@ -94,6 +94,7 @@ impl Kept {
                 clean: true,
                 holds: Holds::NONE,
                 held_files: HeldFiles::none(),
+                backups: Backups::none(),
                 lost_by_move: faraday_kernel::Losses::NONE,
                 flow_shown: false,
                 hiding: false,
@@ -401,6 +402,14 @@ impl<R: Root> Runtime<R> {
         tops.vaults.iter().for_each(|t| t.held_files(held));
         tops.app.iter().for_each(|t| t.held_files(held));
         tops.outside.iter().for_each(|t| t.held_files(held));
+        // What the states say of the backups under way, collected afresh beside them.
+        let backups = &mut self.facts.facts.backups;
+        backups.clear();
+        tops.settings.iter().for_each(|t| t.backups(backups));
+        tops.session.iter().for_each(|t| t.backups(backups));
+        tops.vaults.iter().for_each(|t| t.backups(backups));
+        tops.app.iter().for_each(|t| t.backups(backups));
+        tops.outside.iter().for_each(|t| t.backups(backups));
         // What a move would lose that a plain lock carries, collected afresh beside `holds`.
         self.facts.facts.lost_by_move = [
             tops.settings.as_ref().map(AtLock::lost_by_move),

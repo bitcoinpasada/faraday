@@ -463,7 +463,10 @@ fn a_key_that_waits_for_its_backup_opens_the_backup() {
     assert!(shown.contains(&Press::BackUp));
     assert!(!shown.contains(&Press::Pick(image())));
     let fx = press(&mut state, Press::BackUp, &cx);
-    assert!(fx.changes.is_empty() && matches!(fx.outs[..], [Out::BackUp]));
+    assert!(
+        fx.changes.is_empty()
+            && matches!(fx.outs[..], [Out::BackUp(owner)] if owner == subject.owner)
+    );
     // The backup flow's page opens in its place: the sheet does not stay over it.
     assert!(!state.up());
 }

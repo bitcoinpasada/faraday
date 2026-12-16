@@ -15,6 +15,7 @@ mod codex32;
 mod copy;
 mod files;
 mod kef;
+mod key;
 mod lock;
 mod model;
 mod msg;
@@ -52,6 +53,7 @@ pub use codex32::rules::{
     Differs, Found, Mark, Proof, Rotation, check, next_index, not_destroyed, prove, rotation,
     stick_name, stick_name_is, stick_names,
 };
+pub use key::seed_gives_wallet;
 pub use lock::{Handover, Returned};
 pub use model::Model;
 pub use msg::{From, KefMsg, Msg, Out, Own, Press, QuickPress, waits_for_the_stick};

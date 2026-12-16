@@ -51,6 +51,10 @@ pub enum Own {
     /// A way in to a flow of this kind (the Secure Boot keys tile): the flow of that kind is
     /// shown, resumed where one is in progress, and its page opens.
     Begin(Kind),
+    /// **Continue the backup** or **Back up first** on a key's page: the flow that made the key of
+    /// this kind known by these bytes (a GPG fingerprint, a Secure Boot owner GUID) is shown on
+    /// its step, and its page opens. Nothing where no flow here made it.
+    Resume(Kind, Vec<u8>),
     /// **Use another** on the stick being read.
     UseAnother,
     /// Vault `v` is tried with this vault file of the inbox or the outbox.

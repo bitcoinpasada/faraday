@@ -254,8 +254,13 @@ fn press(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
 /// The keys wait for their backup: the sheet goes down and the backup flow opens where it stands
 /// (`main`'s `flow_resume_selected`, which leaves the record's page).
 fn back_up(state: &mut State) -> Fx {
+    let owner = state.subject.as_ref().map(|s| s.owner);
     state.close();
-    Effects::none().out(Out::BackUp)
+    match owner {
+        Some(owner) => Effects::none().out(Out::BackUp(owner)),
+        // quiet: the sheet went down since the press was drawn.
+        None => Effects::none(),
+    }
 }
 
 /// The enrolment files: the backup first when the key waits, Set the time when the time is not
