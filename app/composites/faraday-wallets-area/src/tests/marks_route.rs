@@ -5,7 +5,7 @@ use faraday_kernel::{FlowMsg, Route, WalletId};
 use faraday_text::Text;
 
 use crate::Msg;
-use crate::update::{backup_flow_out, backup_out};
+use crate::update::{backup_flow_out, backup_out, create_out, restore_out, wallets_out};
 
 /// Invariant: Back up's Begun goes to the wallet's backup flow with the wallet and its checksum, and the flow's MarksKept comes back to Back up with every mark as the flow carried it.
 /// Regression: The area had no route between the two, so Back up's past-lock message was never sent and the marks the flow carried were read by no one.
@@ -18,9 +18,7 @@ fn begun_and_the_carried_marks_are_routed_between_back_up_and_its_flow() {
     });
     assert!(matches!(
         asked,
-        Route::To(Msg::BackupFlow(FlowMsg::Own(
-            faraday_backup_flow::Own::BackUpBegun { wallet, checksum }
-        ))) if wallet == WalletId::minted(2) && checksum.as_str() == "qwer1234"
+        Route::To(Msg::BackUpBegun { wallet, checksum }) if wallet == WalletId::minted(2) && checksum.as_str() == "qwer1234"
     ));
     let marks = faraday_backup_flow::Marked {
         printed: true,
@@ -63,4 +61,36 @@ fn begun_and_the_carried_marks_are_routed_between_back_up_and_its_flow() {
             files: vec![faraday_plan::Item::Sheets, faraday_plan::Item::SeedFiles],
         }
     );
+}
+
+/// Invariant: Back up begun on a wallet from its page, from Make a new wallet's Check or from Restore's end card tells Make a new wallet and the wallet's backup flow that it was begun on that wallet.
+/// Regression: Make a new wallet heard only of a Back up begun from its own Check, so Change stayed offered once the made wallet's backup had begun elsewhere, and took back a wallet whose keys were already written down.
+/// Owner: app
+#[test]
+fn back_up_begun_anywhere_is_told_to_make_a_new_wallet() {
+    use faraday_kernel::{Carried, Feature};
+    let held = super::spending();
+    let view = faraday_app_test::TestView::device();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    cx.view.mode.network = faraday_bip::keys::Network::Testnet;
+    let wallet = WalletId::minted(0);
+    for begin in [
+        wallets_out(faraday_wallets::Out::BackUp(wallet)),
+        create_out(faraday_create::Out::Checked { wallet }),
+        restore_out(faraday_restore::Out::BackUp(wallet)),
+    ] {
+        let Route::To(begin) = begin else {
+            panic!("Back up begins");
+        };
+        let mut state = crate::Wallets::start(&mut Carried::empty(), &cx).0;
+        let fx = faraday_app_test::seen(crate::Wallets::update(&mut state, begin, &cx));
+        assert!(
+            matches!(
+                fx.thens.as_slice(),
+                [Msg::BackUpBegun { wallet: w, .. }] if *w == wallet
+            ),
+            "told of the wallet"
+        );
+    }
 }

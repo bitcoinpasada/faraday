@@ -123,6 +123,29 @@ pub enum Msg {
     /// Add a key, opened on its codex32 form for Make a new wallet's single key's shares made by
     /// hand, loaded the key: Make a new wallet takes it into the slot and its page opens again.
     SlotTyped(faraday_restore::Fingerprint),
+    /// Add a key's own Scan read a seed: the seed sheet opens on it, and its choice goes back to Add
+    /// a key as `Out::Entered`.
+    #[withheld]
+    EntrySeed(faraday_port::bytes::Bytes),
+    /// A slot's Scan of Make a new wallet read a seed: the seed sheet opens on it, for the slot.
+    #[withheld]
+    SlotSeed(faraday_port::bytes::Bytes),
+    /// A slot's Scan of Make a new wallet read a codex32 string or a SLIP-39 share, with its form's
+    /// code: Add a key's form opens with it in, for the slot (`Out::SlotPart`).
+    #[withheld]
+    SlotPart(u8, SecretText),
+    /// Back up was begun on a wallet, wherever it was begun: Make a new wallet no longer takes the
+    /// wallet back, and the wallet's backup flow answers with the marks it carried across its lock
+    /// (`docs/BACKUP-FLOW.md` §10.2).
+    BackUpBegun {
+        /// The wallet.
+        wallet: faraday_kernel::WalletId,
+        /// The wallet's descriptor checksum, which the flow knows the wallet by.
+        checksum: faraday_text::Text,
+    },
+    /// The key a seed or a share read on the Scan of this key slot (from 0) of Make a new wallet
+    /// loaded: it fills the slot.
+    SlotKey(u8, faraday_restore::Fingerprint),
     /// The SLIP-39 shares of this key made here are typed back in Add a key, or Back up's plan
     /// keeps it only on paper and its other items are done: the session releases it, unless a
     /// wallet's backup here keeps it until its last stick is written.
@@ -397,6 +420,9 @@ pub enum Out {
     Sample(SampleAsk),
     /// A tool another area holds: the parent opens it.
     Go(Tool),
+    /// Make a new wallet's **Unlock {vault}** on a locked vault of Files: the vault owner's Unlock
+    /// opens on the file, under the name the vault goes by.
+    Unlock(FileId, faraday_text::Text),
     /// Sign a message at the address Check an address found: the parent opens Sign a message,
     /// which the signing area holds, begun there.
     SignMessage(faraday_kernel::session::MessageAt),
@@ -414,6 +440,10 @@ pub enum Out {
     /// `Msg::SpendCame`.
     #[withheld]
     SpendPart(u8, SecretText),
+    /// A codex32 string or a SLIP-39 share read on the Scan of a key slot (from 0) of Make a new
+    /// wallet, with its form's code: the parent opens Add a key on it for the slot.
+    #[withheld]
+    SlotPart(u8, u8, SecretText),
     /// Make a new wallet's single key backed up as codex32 shares asks for its key: the parent
     /// opens the worksheet, which the keys area holds, for the slot.
     Codex32,
@@ -445,6 +475,14 @@ pub enum Out {
     /// the keys area holds, loads them with the passphrase. Withheld: both are secrets.
     #[withheld]
     Typed {
+        /// The seed's words.
+        words: SecretText,
+        /// The passphrase chosen on the sheet, empty for none.
+        passphrase: SecretText,
+    },
+    /// As `Out::Typed`, for a seed Add a key's own Scan read: it keeps what it was begun for.
+    #[withheld]
+    Entered {
         /// The seed's words.
         words: SecretText,
         /// The passphrase chosen on the sheet, empty for none.
