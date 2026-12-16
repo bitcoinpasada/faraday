@@ -805,6 +805,62 @@ fn a_copy_check_keeps_a_compact_seedqr_as_read() {
     assert_eq!(w.bytes(), lossy.trim().as_bytes());
 }
 
+/// The CBOR of the account key `XPUB`'s key is at `m/48h/0h/0h/2h` of `9a6a2580`, as SeedSigner
+/// shows one.
+fn account_cbor() -> Vec<u8> {
+    use faraday_bip::bitcoin::bip32::{ChildNumber, DerivationPath, Xpub};
+    let path: DerivationPath = "48h/0h/0h/2h".parse().expect("a path");
+    let steps: Vec<ChildNumber> = path.into_iter().copied().collect();
+    let mut xpub: Xpub = XPUB.parse().expect("a key");
+    xpub.depth = 4;
+    xpub.parent_fingerprint = [1, 2, 3, 4].into();
+    xpub.child_number = steps[3];
+    faraday_qr::registry::account_cbor([0x9a, 0x6a, 0x25, 0x80], &steps, &xpub, false)
+}
+
+/// Invariant: A `ur:crypto-account` code of one account key is a code Faraday shows as public, in either case; the same code with a private key in it, or with a name beside the key that the reader passes over, is not, and neither is a seed's code, words in a `ur:bytes` code, a type the scanner does not read, or a part of a longer code.
+/// Regression: The code was asked for as plain text, which no `ur:` text is, so the Outbox refused the picture of a key's own account code.
+/// Owner: app
+#[test]
+fn a_ur_is_public_only_as_one_account_key() {
+    let public = |text: &str| crate::public_code(test_compute(), text.as_bytes());
+    let ur = |kind: &str, cbor: &[u8]| faraday_codec::ur::encode_single(kind, cbor);
+    let cbor = account_cbor();
+    let own = ur("crypto-account", &cbor);
+    assert!(public(&own));
+    assert!(public(&own.to_ascii_uppercase()), "as a code holds it");
+
+    // The key's map: its tag, four members, then member 3, the key's 33 bytes.
+    let map = cbor
+        .windows(7)
+        .position(|w| w == [0xd9, 0x01, 0x2f, 0xa4, 0x03, 0x58, 0x21])
+        .expect("the key's map");
+    let mut private = cbor.clone();
+    private[map + 7] = 0;
+    assert!(!public(&ur("crypto-account", &private)), "a private key");
+    // The map is the last thing in the code: a name (member 9) goes at its end.
+    let mut named = cbor.clone();
+    named[map + 3] = 0xa5;
+    named.extend([0x09, 0x78, WORDS.len() as u8]);
+    named.extend(WORDS.as_bytes());
+    let read = faraday_qr::registry::read("crypto-account", &named);
+    assert!(
+        matches!(read, Ok(Some(_))),
+        "the reader passes the name over"
+    );
+    assert!(!public(&ur("crypto-account", &named)), "a seed as its name");
+
+    let mut seed = vec![0xa1, 0x01, 0x50];
+    seed.extend([7; 16]);
+    assert!(!public(&ur("crypto-seed", &seed)));
+    let mut words = vec![0x58, WORDS.len() as u8];
+    words.extend(WORDS.as_bytes());
+    assert!(!public(&ur("bytes", &words)));
+    assert!(!public(&ur("crypto-other", &cbor)), "a type not read");
+    let mut parts = faraday_codec::ur::Encoder::bytes(&b"x".repeat(200), 24).expect("encoder");
+    assert!(!public(&parts.next_part()), "a part");
+}
+
 /// Invariant: A code is public when it is an address or a payment request whose checksum holds and that says nothing secret beside it, in either kind of address: a key or a seed's words after their first letters, in a label, in a parameter no reader knows or over two parameters, is none.
 /// Regression: `bitcoin:` or `sp1` before a key made the code public, so its picture went to the Outbox with no hold.
 /// Owner: app

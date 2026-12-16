@@ -355,8 +355,6 @@ macro_rules! words_screens_backup {
     // ----- public_files (faraday-core/src/screens/backup.rs) -----
     /// Text in `public_files`.
     public_files_descriptor: "Descriptor",
-    /// Text in `public_files`: the row of the descriptor's labelled code as a picture.
-    public_files_descriptor_qr: "Descriptor QR picture",
     /// Text in `public_files`.
     public_files_any_wallet: "Any wallet software",
     /// Text in `public_files`.
@@ -399,8 +397,6 @@ macro_rules! words_screens_backup {
     public_files_wasabi_wallet: "Wasabi Wallet",
     /// Text in `public_files`: the row of Specter DIY's `addwallet` command.
     public_files_specter_diy: "Specter DIY wallet",
-    /// Text in `public_files`: the row of the `addwallet` command's labelled codes as pictures.
-    public_files_specter_diy_qr: "Specter DIY QR picture",
     /// Text in `public_files`: who reads Specter DIY's `addwallet` command.
     public_files_specter_diy_reads: "Specter DIY, addwallet",
     /// Text in `public_files`: a silent payments wallet's BIP-392 descriptor row.
@@ -419,6 +415,8 @@ macro_rules! words_screens_backup {
     public_files_electrum_watch_only: "Electrum, watch-only",
     /// Toast of the Public files sheet: the wallet has no file of the kind pressed.
     public_files_none_made: "This wallet has no file of that kind",
+    /// The toast when the Outbox would not take a file. `{}`: its name.
+    public_files_not_put: "{} is not in the Outbox.",
     // ----- public_rows_for (faraday-core/src/screens/backup.rs) -----
     /// Text in `public_rows_for`.
     public_rows_for_make: "Make the file",

@@ -3,8 +3,8 @@
 //! `docs/QR.md`). What to show is the opener's: it holds the wallet, key or file, and hands it
 //! over as a `QrShow`; the refusals of what it may show stay with it.
 
-use faraday_kernel::session::WalletView;
-use faraday_kernel::{CodeOf, Ctx, View};
+use faraday_kernel::session::{Need, WalletView, held_fingerprints, wallet_need};
+use faraday_kernel::{CodeOf, Ctx, PublicCode, View, WalletId};
 use faraday_port::bytes::Bytes;
 use faraday_qr::send::{self, Error, Format, Made, PARTS, SPEEDS, Source};
 use faraday_strings::EN;
@@ -33,6 +33,13 @@ pub struct QrShow {
     pub whole: Option<Text>,
     /// One static code with no choice of format, speed or size.
     pub one_code: bool,
+    /// The codes start as numbered parts rather than as a UR.
+    pub parts: bool,
+    /// The picture its opener words: its file's name and the lines under the code.
+    pub picture: Option<(Text, Vec<Text>)>,
+    /// The wallet a public code describes: while one of its keys waits for its backup, the
+    /// caution says to back up before receiving (`main`'s `warn_held`).
+    pub wallet: Option<WalletId>,
 }
 
 impl QrShow {
@@ -48,6 +55,29 @@ impl QrShow {
             caution: None,
             whole: None,
             one_code: true,
+            parts: false,
+            picture: None,
+            wallet: None,
+        }
+    }
+
+    /// A public text in its maker's own words (`main`'s `QrView::public`): a wallet's file or an
+    /// account key, with the formats a wallet reads it in and the picture its maker names.
+    #[must_use]
+    pub fn of_code(code: PublicCode) -> QrShow {
+        QrShow {
+            title: Title::Made(code.title),
+            whole: code.whole.then(|| code.text.clone()),
+            source: match code.key {
+                Some(account) => Source::Key(code.text, account),
+                None => Source::Text(code.text),
+            },
+            secret: false,
+            caution: code.caution,
+            one_code: false,
+            parts: code.parts,
+            picture: Some((code.name, code.lines)),
+            wallet: code.wallet,
         }
     }
 
@@ -68,6 +98,9 @@ impl QrShow {
                 caution: None,
                 whole: None,
                 one_code: false,
+                parts: false,
+                picture: None,
+                wallet: None,
             };
         }
         let (whole, one_code) = match of {
@@ -87,6 +120,12 @@ impl QrShow {
             caution: None,
             whole,
             one_code,
+            parts: false,
+            picture: None,
+            wallet: match of {
+                CodeOf::Descriptor(id) => Some(id),
+                _ => None,
+            },
         }
     }
 }
@@ -112,10 +151,21 @@ fn speed_of(ms: u32) -> usize {
 }
 
 impl QrView {
-    /// Costs a QR encoding. The view as a UR in the medium part size, at the pace the settings
-    /// keep.
-    pub fn open(cx: &Ctx<'_>, show: QrShow) -> Result<QrView, Error> {
-        let format = Format::Ur;
+    /// Costs a QR encoding. The view as a UR, or as numbered parts where the opener says, in the
+    /// medium part size, at the pace the settings keep; the caution said where a key of the
+    /// wallet shown waits for its backup.
+    pub fn open(cx: &Ctx<'_>, mut show: QrShow) -> Result<QrView, Error> {
+        let format = if show.parts {
+            Format::Parts
+        } else {
+            Format::Ur
+        };
+        let session = cx.view.session;
+        if let Some(w) = show.wallet.and_then(|id| session.wallet(id))
+            && wallet_need(w, &[], &held_fingerprints(session)) == Some(Need::NotBackedUp)
+        {
+            show.caution = Some(Text::of(EN.glance_back_up_before));
+        }
         let part = 1;
         let (made, frames) = send::frames(cx.compute, &show.source, format, PARTS[part])?;
         Ok(QrView {
@@ -257,10 +307,18 @@ impl QrView {
         self.wallet(view).is_some() || self.public_picture().is_some()
     }
 
-    /// The picture of a node id or a silent payments address, the view's one public code.
+    /// The picture its opener words, or a node id's or a silent payments address's: the view's
+    /// one public code.
     fn public_picture(&self) -> Option<crate::words::Picture> {
         if self.show.secret || self.frames.len() != 1 {
             return None;
+        }
+        if let (Title::Made(title), Some((name, lines))) = (&self.show.title, &self.show.picture) {
+            return Some(crate::words::Picture {
+                name: name.clone(),
+                title: title.clone(),
+                lines: lines.clone(),
+            });
         }
         let Source::Text(text) = &self.show.source else {
             return None;
@@ -305,13 +363,23 @@ impl QrView {
         }
     }
 
+    /// The words of the picture the view offers. A wallet's descriptor's says first what the sheet
+    /// cautions, as `main`'s does.
+    pub(crate) fn picture(&self, view: &View<'_>) -> Option<crate::words::Picture> {
+        if let Some(p) = self.public_picture() {
+            return Some(p);
+        }
+        let mut p = crate::words::descriptor_picture(self.wallet(view)?, &EN);
+        if let Some(caution) = self.caution() {
+            p.lines.insert(0, caution.clone());
+        }
+        Some(p)
+    }
+
     /// Costs what `labelled_png` costs. The code on show as a labelled picture, its file's name
     /// and bytes, where the view offers one ([`QrView::offers_png`]).
     pub fn png(&self, cx: &Ctx<'_>) -> Option<(Text, Bytes)> {
-        let p = match self.public_picture() {
-            Some(p) => p,
-            None => crate::words::descriptor_picture(self.wallet(&cx.view)?, &EN),
-        };
+        let p = self.picture(&cx.view)?;
         let code = self.frames.first()?;
         let lines: Vec<&str> = p.lines.iter().map(Text::as_str).collect();
         let bytes = faraday_organisms::labelled_png(cx.compute, code, &p.title, &lines);

@@ -1495,6 +1495,7 @@ functions = [
   "core/faraday-bip/src/account.rs::MultisigAccountXpub::key_at",
   "core/faraday-keys/src/texts.rs::multisig_account",
   "core/faraday-keys/src/session.rs::Keys::multisig_account",
+  "app/features/faraday-public-files/src/keys.rs::standard",
   "app/features/faraday-seed-checks/src/multisig_check/judge.rs::Seed::judge",
   "app/features/faraday-seed-checks/src/multisig_check/judge.rs::Seed::xpub_at",
   "app/features/faraday-seed-checks/src/multisig_check/judge.rs::Seed::xpub_without_at",
@@ -6772,6 +6773,7 @@ screens = [
   "faraday-ots-check",
   "faraday-transfer",
   "faraday-stick-visit",
+  "faraday-public-files",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
@@ -6798,6 +6800,7 @@ functions = [
   "core/faraday-qr/src/registry.rs::read",
   "core/faraday-qr/src/registry.rs::hdkey",
   "core/faraday-qr/src/registry.rs::account_cbor",
+  "app/parts/faraday-scan-part/src/public.rs::origin_and_xpub",
 ]
 code = [
   "core/faraday-codec/src/ur/mod.rs::encode_single",
