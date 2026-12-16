@@ -139,7 +139,9 @@ internal error rather than carrying on.
   (`reads_as_secret` in `faraday-session`, over `faraday_codec::readings`): an arrival in the Inbox,
   a put into the Outbox and an Outbox file a lock carried are each read so. A file the reader names
   by a whole parse (a PSBT, a sealed file, a signed EFI image, an enrolment file, a picture of
-  public codes) needs no hold for being binary.
+  public codes) needs no hold for being binary. What a picture's file holds beside its drawing (a
+  remark, bytes after its end; a compressed remark is not looked into) is read for a secret as text
+  is, whatever its codes are.
 - **Removable storage behind a boundary.**
   - The kernel parses no filesystem from a stick or card; it has no FAT
     driver. `faraday-disk` reads and writes FAT in Rust, as an

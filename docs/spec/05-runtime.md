@@ -424,9 +424,11 @@ children (A21).
 
 - **Rule R10.** `Compute` is minted in shipped code at exactly these places: once in
   `Runtime::new`, on the root's thread, for every `Ctx` of event handling; and once on each pool
-  thread as it starts (§5.1). This makes R2 exact. Held by `costs-lint`, which lists the two mint
-  sites by path and refuses any other in a shipped crate, and by `clippy.toml`'s
-  `disallowed-methods` on `Compute::new`, allowed at those two sites under `#[expect(..., reason)]`.
+  thread as it starts (§5.1); and once as it starts on the thread of an adapter or a helper
+  process that draws nothing (docs/COMPUTE.md §3, the sites listed in 09 §5.2). This makes R2
+  exact. Held by `costs-lint`, which lists the mint sites by path and refuses any other in a
+  shipped crate, and by `clippy.toml`'s `disallowed-methods` on `Compute::new`, allowed at those
+  sites under `#[expect(..., reason)]`.
 
 `Compute` stays `!Send`, so the root thread's token never reaches a job.
 
@@ -941,12 +943,14 @@ pub trait FilesOwner: Feature {
   (`faraday_sb::efi::is_enrolment_file`); a picture whose every code, decoded, is a public one
   (`public_code`: a wallet, a split sheet of one, an account key, an address, a payment request, a node id, a Krux
   code). The pictures of one text's parts (`PutOutboxParts`) are read together: the text they join
-  to is a public code's, and all go in or none. A wallet's sheet is put as its text (`PublicFile::Sheet`): the session reads the text for
+  to is a public code's, no picture's own file reads as a secret, and all go in or none. A wallet's sheet is put as its text (`PublicFile::Sheet`): the session reads the text for
   a secret (`sheet_holds_secret`) and puts the PDF it makes from it, so a sheet's PDF holds only
   text found clean. Anything else is refused (`Refusal::SecretNotHeld`), so a secret of a format
   no reader names needs the hold. "Reads as a secret" reads the bytes in every common text form
   (SECURITY-MODEL, "What counts as secret text": a byte-order mark dropped, UTF-16, Latin-1, any
-  case), and bytes of no kind the reader names that read as no text in any of them read as one. A `Consent` is made only from a `HoldDone`,
+  case), and bytes of no kind the reader names that read as no text in any of them read as one; what a picture's
+  file holds beside its drawing (`faraday_codec::png::beside_the_drawing`: a remark, bytes after its end) is
+  read the same way. A `Consent` is made only from a `HoldDone`,
   which the runtime lends (`Ctx::hold`, once) only to the dispatch of the press a hold held to its
   end sent: not `Clone`, `Public` or `Default`, and its maker `HoldDone::mint` is in the app,
   adapters, owners and roots' `disallowed-methods` (each `clippy.toml`, `app/owners/clippy.toml`
@@ -1302,4 +1306,4 @@ pub struct KeptImage<'a> { pub id: ComponentId, pub taken_at: u64, pub secret: b
 - Section 07: the runtime tests named here (a test root that records calls, a job that blocks
   until stopped, a test allocator that sees wiped bytes, a test root with one scope and one outside
   part) and where they live.
-- Section 09: the runtime crate's name and the two mint sites `costs-lint` lists.
+- Section 09: the runtime crate's name and the mint sites `costs-lint` lists.

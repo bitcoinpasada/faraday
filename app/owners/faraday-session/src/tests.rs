@@ -2067,6 +2067,67 @@ fn a_texts_parts_enter_the_outbox_only_whole_and_public() {
     assert_eq!(state.outbox().len(), k);
 }
 
+/// `picture`, a PNG, with `text` in a `tEXt` chunk before its end: the code it draws is unchanged.
+fn with_a_text_chunk(
+    picture: &faraday_port::bytes::Bytes,
+    text: &str,
+) -> faraday_port::bytes::Bytes {
+    let png = picture.expose();
+    // The end chunk is the last twelve bytes: no length, its name and its sum.
+    let (body, end) = png.split_at(png.len() - 12);
+    assert_eq!(&end[4..8], b"IEND");
+    let mut chunk = b"tEXtComment\0".to_vec();
+    chunk.extend_from_slice(text.as_bytes());
+    let mut out = body.to_vec();
+    out.extend_from_slice(
+        &u32::try_from(chunk.len() - 4)
+            .expect("a short chunk")
+            .to_be_bytes(),
+    );
+    out.extend_from_slice(&chunk);
+    out.extend_from_slice(&faraday_crypto::crc32(&chunk).to_be_bytes());
+    out.extend_from_slice(end);
+    faraday_port::bytes::Bytes::new(out)
+}
+
+/// Invariant: A picture goes in the Outbox as public only where its file holds no secret beside its drawing: with a seed's words in its text chunk, its code public, a single picture is refused, and so is the whole set of a text's parts where one has them; with a plain remark there the set goes in.
+/// Regression: The pictures of a text's parts were let in by their codes alone, and a single picture's text chunk was not read, so a seed written beside a public code left as public.
+/// Owner: app
+#[test]
+fn a_part_whose_picture_carries_a_seed_keeps_the_whole_set_out() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let put = |files| Change::PutOutboxParts(session::PutOutboxParts { files });
+    let marked = |text: &str| {
+        let mut files = parts_of(&faraday_testkit::savings(), 200);
+        assert!(files.len() > 2);
+        files[1].1 = with_a_text_chunk(&files[1].1, text);
+        files
+    };
+    let words = faraday_testkit::test_seeds()[0].words;
+    let one = Change::PutOutbox(session::PutOutbox {
+        name: Text::of("code.png"),
+        bytes: with_a_text_chunk(&picture(&faraday_testkit::savings()), words),
+        admit: Admit::Public(PublicFile::Picture),
+    });
+    assert!(matches!(
+        only_done(give(&mut state, &cx, 1, one)),
+        session::Done::PutOutbox(Err(Refusal::SecretNotHeld))
+    ));
+    assert!(matches!(
+        only_done(give(&mut state, &cx, 3, put(marked(words)))),
+        session::Done::PutOutboxParts(Err(Refusal::SecretNotHeld))
+    ));
+    assert!(state.outbox().is_empty());
+    let plain = marked("the savings wallet");
+    let k = plain.len();
+    assert!(matches!(
+        only_done(give(&mut state, &cx, 2, put(plain))),
+        session::Done::PutOutboxParts(Ok(files)) if files.len() == k
+    ));
+}
+
 /// Invariant: A held pair never goes over a file of the same bytes that is not held: the file stays listed with its handle, no `FileGone` is sent, and the pair is put beside it under one suffix.
 /// Regression: The pair counted a name free when its holder had the same bytes whatever the hold, then replaced it and dropped its handle without a word.
 /// Owner: app

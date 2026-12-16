@@ -4,7 +4,7 @@
 
 use faraday_kernel::session::{WaitingItem, WalletView};
 use faraday_kernel::shared::silent::{RecordCheck, record_check};
-use faraday_kernel::{Ctx, WalletId};
+use faraday_kernel::{Ctx, View, WalletId};
 use faraday_plan::Item;
 use faraday_plan::software as sw;
 
@@ -42,7 +42,7 @@ pub fn kinds(policy: &faraday_bip::policy::WalletPolicy, order: &Order) -> Vec<P
         }
         Item::Sheets => vec![PublicFile::BackupSheet],
         Item::PublicFiles => {
-            let config = crate::kind::offers(policy, PublicFile::MultisigConfig);
+            let config = crate::kind::offers(policy, false, PublicFile::MultisigConfig);
             let bsms = matches!(
                 policy.template(),
                 Template::Multi {
@@ -155,6 +155,18 @@ pub fn parts(inp: &Inputs, order: &Order) -> Vec<Part> {
         .collect()
 }
 
+/// Whether `w` is a silent payments wallet whose key waits for its backup: its address has no
+/// code then. A lookup.
+pub(crate) fn address_waits(w: &WalletView, view: &View<'_>) -> bool {
+    let session = view.session;
+    w.policy.silent().is_some_and(|r| {
+        session.waiting().iter().any(|i| {
+            matches!(i, WaitingItem::Held(id)
+                if session.key(*id).is_some_and(|k| k.held && k.fingerprint == r.fingerprint))
+        })
+    })
+}
+
 /// Costs two key derivations per loaded key for a silent payments wallet, nothing for another.
 /// What the files of wallet `w` are made from, owned: its name, policy and network, each key's
 /// fingerprint, its shape in words, its quorum, how many keys a split sheet leaves off, whether a
@@ -167,12 +179,6 @@ pub fn inputs_of(w: &WalletView, omit: Option<usize>, cx: &Ctx<'_>) -> Inputs {
     let silent = w.policy.silent();
     let blank =
         silent.is_some_and(|r| record_check(cx.compute, session.keys(), r) == RecordCheck::Differs);
-    let held = silent.is_some_and(|r| {
-        session.waiting().iter().any(|i| {
-            matches!(i, WaitingItem::Held(id)
-                if session.key(*id).is_some_and(|k| k.held && k.fingerprint == r.fingerprint))
-        })
-    });
     Inputs::new(
         w.name.as_str(),
         w.policy.clone(),
@@ -182,6 +188,6 @@ pub fn inputs_of(w: &WalletView, omit: Option<usize>, cx: &Ctx<'_>) -> Inputs {
         quorum_keys(&w.policy),
         omit,
         blank,
-        held,
+        address_waits(w, &cx.view),
     )
 }

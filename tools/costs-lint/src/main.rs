@@ -10,10 +10,11 @@
 //! 1. a function that counts work (`c.count(…)`, `work::count(Work::…)`)
 //!    and takes no `&Compute`;
 //! 2. either constructor of `Compute` in a shipped crate's sources outside its tests,
-//!    but at the two mint sites of the runtime (`MINTS`, section 09 5.2) and the
-//!    constructor's own definition; tests and tools may mint under their own lints. The
-//!    mints that no rule licenses yet are held at a count for each crate in
-//!    `tools/costs-lint.json`, which only falls;
+//!    but at the sites `MINTS` lists (the runtime's two, and the thread of an adapter or a
+//!    helper process that draws nothing, `docs/COMPUTE.md` section 3) and the
+//!    constructor's own definition; tests and tools may mint under their own lints. A mint
+//!    that no rule licenses is held at a count for each crate in
+//!    `tools/costs-lint.json`, which only falls (it holds none now);
 //! 3. a field, `static` or `thread_local!` holding a `Compute` (not a
 //!    reference to one), but `View.fill`;
 //! 4. a `.compute()` call or a `Compute::` path in a function named
@@ -38,11 +39,17 @@ use syn::visit::{self, Visit};
 
 /// The places a shipped crate's sources make a token outside their tests: the token that counts
 /// nothing is itself made with `new`, and the runtime mints the root thread's token in
-/// `Runtime::new` and each lane's in `lane` (section 09 5.2).
+/// `Runtime::new` and each lane's in `lane` (section 09 5.2), and the sites of the third rule of
+/// `docs/COMPUTE.md` section 3.
 const MINTS: &[(&str, &str)] = &[
     ("core/faraday-crypto/src/work.rs", "Compute::unchecked"),
     ("runtime/faraday-runtime/src/runtime.rs", "Runtime::new"),
     ("runtime/faraday-runtime/src/pool.rs", "lane"),
+    // Rule 3 of section 3: a thread of an adapter or a helper process that draws nothing, once as
+    // it starts.
+    ("adapters/faraday-storage/src/worker.rs", "mint"),
+    ("adapters/faraday-disk/src/main.rs", "main"),
+    ("adapters/faraday-disk/src/main.rs", "pictures"),
 ];
 
 /// The one field that holds a token: the runtime's, the root thread's token, minted in
@@ -91,7 +98,7 @@ const MINT_CEILINGS: &str = "tools/costs-lint.json";
 #[derive(Default)]
 struct Findings {
     lines: BTreeSet<String>,
-    /// The mints outside the runtime's two sites, by the crate that holds them.
+    /// The mints outside the listed sites, by the crate that holds them.
     mints: BTreeMap<String, BTreeSet<String>>,
 }
 
@@ -100,7 +107,7 @@ impl Findings {
         self.lines.insert(format!("{file}:{line}: {rule}: {what}"));
     }
 
-    /// A mint outside the two sites: held under its crate's ceiling in `MINT_CEILINGS`, a finding
+    /// A mint outside the listed sites: held under its crate's ceiling in `MINT_CEILINGS`, a finding
     /// above it.
     fn add_mint(&mut self, file: &str, line: usize, what: String) {
         let krate = file.split("/src/").next().unwrap_or(file).to_string();
@@ -282,7 +289,7 @@ impl Source<'_> {
         self.out.add_mint(
             &self.file,
             line,
-            format!("`Compute::{what}` in shipped code outside the runtime's two mint sites: code passes its caller's token (section 01 R2)"),
+            format!("`Compute::{what}` in shipped code outside the sites COMPUTE.md section 3 licenses: code passes its caller's token (section 01 R2)"),
         );
     }
 
