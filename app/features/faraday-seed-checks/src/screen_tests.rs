@@ -819,7 +819,7 @@ fn text_of(core: &serde_json::Value) -> String {
     core["phrase"].as_str().expect("phrase").to_owned()
 }
 
-/// Invariant: The first card offers, through the ways-in organism, the ways of its opener that are built here and nothing else: on My seed makes my wallet's Seed card Type the words and Scan a SeedQR, with no Other forms; on Check a multisig setup's Setup card its Scan alone where no file or wallet is a setup.
+/// Invariant: The first card offers, through the ways-in organism, the ways of its opener that are built here and nothing else: on My seed makes my wallet's Seed card Type the words and Scan a SeedQR, with no Other forms; on Check a multisig setup's Setup card its Scan, with Open Files beside it, where no file or wallet is a setup.
 /// Regression: The Seed card draws a form whose entry is not built (codex32, Other forms), its words and scan go back to buttons of its own, or the multisig check opens on the Seed card with no way to bring a setup.
 /// Owner: app
 #[test]
@@ -827,7 +827,7 @@ fn the_first_card_offers_its_openers_built_ways_and_nothing_else() {
     let view = TestView::device().with_selftest_passed();
     for (for_check, want) in [
         (false, vec![EN.entry_type_the_words, EN.seed_check_scan]),
-        (true, vec![EN.mscheck_scan]),
+        (true, vec![EN.mscheck_scan, EN.parts_open_files]),
     ] {
         let s = begun(&view, for_check);
         let labels: Vec<String> = drawn(&s, &view)

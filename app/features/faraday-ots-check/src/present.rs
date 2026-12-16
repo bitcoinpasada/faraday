@@ -160,13 +160,12 @@ impl OtsCheck {
             rows,
             empty: EmptyModel {
                 line: Shown::plain(s.ots_none_in_files),
-                ways: faraday_present::stick_way::bring_in(
+                ways: faraday_present::stick_way::files(
                     view,
                     show,
+                    FlowPress::Own(Press::Files),
                     FlowPress::Own(Press::Stick),
-                )
-                .into_iter()
-                .collect(),
+                ),
             },
         }];
         let k = match which {

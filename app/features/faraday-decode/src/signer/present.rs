@@ -108,21 +108,15 @@ impl SignerFlow {
             Slot::Returned => Slot::Sent,
         });
         let files = self.files();
-        let mut ways = vec![
-            button(
-                Shown::plain(s.signer_scan),
-                Style::Outlined,
-                SignerPress::Scan(slot),
-            ),
-            button(
-                Shown::plain(s.parts_open_files),
-                Style::Outlined,
-                SignerPress::Files,
-            ),
-        ];
-        ways.extend(faraday_present::stick_way::bring_in(
+        let mut ways = vec![button(
+            Shown::plain(s.signer_scan),
+            Style::Outlined,
+            SignerPress::Scan(slot),
+        )];
+        ways.extend(faraday_present::stick_way::files(
             view,
             show,
+            FlowPress::Own(SignerPress::Files),
             FlowPress::Own(SignerPress::Stick),
         ));
         if files.is_empty() && !self.reading() {

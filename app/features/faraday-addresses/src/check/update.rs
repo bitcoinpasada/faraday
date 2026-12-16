@@ -356,6 +356,7 @@ fn search(state: &mut Check, cx: &Ctx<'_>, addr: &faraday_bip::bitcoin::Address)
 
 fn press_of(state: &mut Check, press: CheckPress, cx: &Ctx<'_>) -> Fx {
     match press {
+        CheckPress::Files => Effects::none().out(Out::Files),
         CheckPress::Stick => Effects::none().out(Out::Stick),
         CheckPress::Scan => Effects::none().out(Out::Scan(ScanFor::Address)),
         CheckPress::Paste if cx.view.facts.abilities.clipboard => {

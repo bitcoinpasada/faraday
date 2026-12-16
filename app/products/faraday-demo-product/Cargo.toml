@@ -57,6 +57,7 @@ faraday-checks-area = { path = "../../composites/faraday-checks-area" }
 faraday-convert = { path = "../../features/faraday-convert" }
 faraday-present = { path = "../../kernel/faraday-present", features = ["test-support"] }
 faraday-forms = { path = "../../../core/faraday-forms" }
+faraday-codec = { path = "../../../core/faraday-codec" }
 faraday-pass-field = { path = "../../parts/faraday-pass-field" }
 faraday-seeds = { path = "../../features/faraday-seeds" }
 faraday-ways-in = { path = "../../parts/faraday-ways-in" }

@@ -606,6 +606,40 @@ impl Present for Power {
                     )
                 }
             },
+            // A stick came in over something secret: the cost of the lock is on its button (`main`'s
+            // `lock_sheet`).
+            Which::Stick { scan } => {
+                let words = show.medium(view.facts.medium);
+                let noun = words.noun();
+                let keys = view.session.keys().all().count();
+                let label = match keys {
+                    0 => fill(s.lock_lock_and_use, &[noun]),
+                    1 => fill(s.lock_lock_and_use_one_key, &[noun]),
+                    n => fill(s.lock_lock_and_use_keys, &[noun, &n.to_string()]),
+                };
+                let mut items = vec![on(s.lock_not_now, Style::Tonal, Press::Away)];
+                if scan {
+                    items.push(on(s.lock_scan_instead, Style::Tonal, Press::ScanInstead));
+                }
+                loss_blocks(s, view, &mut blocks);
+                lock_buttons(s, view, &on, &mut items);
+                if !lock_loses(view) {
+                    let label = Shown::made(Text::of(&label));
+                    items.push(button(state, view, label, Style::Filled, Press::Lock));
+                }
+                let then = Text::of(&fill(s.lock_a_fresh_start, &[noun]));
+                blocks.push(Block::Heading(Shown::made(then)));
+                let title = Text::of(&fill(s.lock_is_attached, &[words.a_cap()]));
+                (
+                    Titled::Head(Head {
+                        icon: Icon::Warning.into(),
+                        tone: HeadTone::Warning.paint(),
+                        title: Shown::made(title),
+                    }),
+                    "",
+                    items,
+                )
+            }
             Which::Locked => {
                 locked_blocks(state, view, s, &mut blocks);
                 // Not locked: the idle power-off was held back by files, nothing was locked.
@@ -671,8 +705,15 @@ impl Present for Power {
         };
         let mut body = Vec::new();
         body.extend(headline.map(Block::Headline));
+        // Which stick it is, and that nothing has been read from it.
+        if let (Which::Stick { .. }, Some(stick)) = (which, view.facts.sticks.listed.first()) {
+            body.push(Block::Heading(Shown::made(Text::of(&fill(
+                s.lock_stick_unread,
+                &[&stick.label],
+            )))));
+        }
         // Every lock the sheet asks about says what it keeps and what it wipes.
-        if which == Which::LockAsk {
+        if matches!(which, Which::LockAsk | Which::Stick { .. }) {
             let leaving = if state.mode_change().is_some() {
                 Leaving::Move
             } else {
@@ -985,6 +1026,42 @@ mod tests {
                 .collect();
             (body, foot)
         })
+    }
+
+    /// Invariant: The sheet of a stick that came in while a key is held names the stick, says nothing has been read from it, lists the key as wiped, and its Filled button says how many keys the lock takes from memory; Scan it as a QR code instead is offered only where a spend waits for its transaction.
+    /// Regression: The stick raised the plain Lock sheet, which named neither the stick nor the cost and had no way to scan the transaction instead.
+    /// Owner: app
+    #[test]
+    fn the_stick_sheet_names_the_stick_and_what_the_lock_costs() {
+        use faraday_port::storage::{StickId, StickInfo, StickMake};
+        let seed = test_seeds()[0];
+        let view = TestView::device()
+            .with_key(seed)
+            .with_sticks(vec![StickInfo {
+                id: StickId(Text::of("a")),
+                label: Text::of("KINGSTON"),
+                boot: false,
+                serial: None,
+                files: Vec::new(),
+                vaults: Vec::new(),
+                make: StickMake::default(),
+            }]);
+        for scan in [true, false] {
+            let state = State::new(Some(Which::Stick { scan }));
+            let (body, foot) = read_state(&view, &state);
+            assert_eq!(body[0], "head:A stick is attached");
+            assert_eq!(
+                body[1],
+                "heading:KINGSTON \u{b7} nothing has been read from it"
+            );
+            assert!(body.contains(&format!("lost:{} \u{b7} nowhere else", seed.name)));
+            let lock = "Lock and use stick \u{b7} 1 key leaves memory";
+            assert_eq!(foot.last(), Some(&(lock.to_owned(), true)));
+            let offered = foot
+                .iter()
+                .any(|(label, _)| label == "Scan it as a QR code instead");
+            assert_eq!(offered, scan);
+        }
     }
 
     /// Invariant: The Lock sheet of a mode change is headed "Change to X?" and its Filled button reads "Lock and use X" with the mode asked, and it offers Not now beside it and never "Lock without sealing" (no vault can be open).

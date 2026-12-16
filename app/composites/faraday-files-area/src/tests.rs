@@ -1273,7 +1273,7 @@ fn boot_press(press: faraday_boot_import::Press) -> Msg {
 }
 
 /// Invariant: Import on the stick's card (copy in) is refused, with its reason and nothing asked, from the boot stick's list coming up until Later is pressed; after Later it reads the stick's files.
-/// Regression: Copy in read a stick's files while the boot stick's list was up, or stayed refused after Later, which is what Later is for (`main`'s `import_tile_up`).
+/// Regression: Copy in read a stick's files while the boot stick's list was up, or stayed refused after Later, which is what Later is for (`main`'s `import_tile_up`) (main 0bab55cbf).
 /// Owner: app
 #[test]
 fn copy_in_is_refused_while_the_boot_imports_list_is_up_and_goes_on_after_later() {
@@ -2557,6 +2557,14 @@ fn at_the_boot_imports_passphrase_step_its_sheet_takes_the_keys_typed_on_files()
 /// Then the stick is pulled with the self-test passed: the effects of the pull, in the order the
 /// runtime takes them, and the view after it.
 fn copied_then_pulled(press: faraday_stick_visit::Press) -> (State, TestView, Fx) {
+    copied_then_pulled_in(start(&TestView::device()), press)
+}
+
+/// [`copied_then_pulled`] in an area that already stands as `state`.
+fn copied_then_pulled_in(
+    mut state: State,
+    press: faraday_stick_visit::Press,
+) -> (State, TestView, Fx) {
     use faraday_kernel::session::{Arrival, Arrived};
     use faraday_port::Answer;
     use faraday_port::storage::StorageAnswer;
@@ -2569,7 +2577,6 @@ fn copied_then_pulled(press: faraday_stick_visit::Press) -> (State, TestView, Fx
         .with_inbox_file("seed.txt", FileKind::Words);
     let id = inbox(&view)[0];
     assert_eq!(inbox(&pulled), [id]);
-    let mut state = start(&TestView::device());
     sticks_changed(&mut state, &view);
     let _ = send(&mut state, &view, Msg::Press(Press::StickVisit(P::InAll)));
     assert!(
