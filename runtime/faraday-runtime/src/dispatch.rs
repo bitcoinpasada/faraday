@@ -418,14 +418,12 @@ impl<R: Root> Runtime<R> {
                 }
             }
             Top::ModeLock(mode) => {
-                if let Some(addr) = self.root.mode_lock_asked(mode) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.mode_lock_asked(mode);
+                self.tell(told);
             }
             Top::ModeCancel => {
-                if let Some(addr) = self.root.mode_cancel_asked() {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.mode_cancel_asked();
+                self.tell(told);
             }
             Top::ModeMove(mode) => self.queue_move(from, mode),
             Top::SettingsLeft => self.queue.push(Item::Notice(Part::Settings, Pending::Left)),
@@ -437,14 +435,12 @@ impl<R: Root> Runtime<R> {
             }
             Top::SelfTest => self.run_selftest(),
             Top::Reveal(gate) => {
-                if let Some(addr) = self.root.reveal_asked(gate) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.reveal_asked(gate);
+                self.tell(told);
             }
             Top::VaultsShown(page) => {
-                if let Some(addr) = self.root.vaults_shown(page) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.vaults_shown(page);
+                self.tell(told);
             }
             Top::SetTime => {
                 for addr in self.root.set_time_asked() {
@@ -467,59 +463,48 @@ impl<R: Root> Runtime<R> {
                 }
             }
             Top::Cleared(gate) => {
-                if let Some(addr) = self.root.cleared(gate) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.cleared(gate);
+                self.tell(told);
             }
             Top::ScanAsked(ticket, scan) => {
-                if let Some(addr) = self.root.scan_asked(ticket, scan) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.scan_asked(ticket, scan);
+                self.tell(told);
             }
             Top::ScanRead(ticket, text) => {
-                if let Some(addr) = self.root.scan_read(ticket, text) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.scan_read(ticket, text);
+                self.tell(told);
             }
             Top::SecretCode(title, text) => {
-                if let Some(addr) = self.root.secret_code(title, text) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.secret_code(title, text);
+                self.tell(told);
             }
             Top::SecureBoot(record) => {
-                if let Some(addr) = self.root.secure_boot(record) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.secure_boot(record);
+                self.tell(told);
             }
             Top::KeyFlow(flow) => {
-                if let Some(addr) = self.root.key_flow(flow) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.key_flow(flow);
+                self.tell(told);
             }
             Top::VaultsBack(alone) => {
-                if let Some(addr) = self.root.vaults_back(alone) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.vaults_back(alone);
+                self.tell(told);
             }
             Top::VaultLeads(lead) => {
-                if let Some(addr) = self.root.vault_leads(lead) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.vault_leads(lead);
+                self.tell(told);
             }
             Top::SecretOffered(secret) => {
-                if let Some(addr) = self.root.secret_offered(secret) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.secret_offered(secret);
+                self.tell(told);
             }
             Top::UnlockAsked(ticket, file, name, passphrase) => {
-                if let Some(addr) = self.root.unlock_asked(ticket, file, name, passphrase) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.unlock_asked(ticket, file, name, passphrase);
+                self.tell(told);
             }
             Top::UnlockAnswered(ticket, answer) => {
-                if let Some(addr) = self.root.unlock_answered(ticket, answer) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.unlock_answered(ticket, answer);
+                self.tell(told);
             }
             Top::SettingsText => {
                 let addr = Tops::lend(&self.tops).and_then(|tops| self.root.settings_text(&tops));
@@ -528,19 +513,16 @@ impl<R: Root> Runtime<R> {
                 }
             }
             Top::SettingsWritten => {
-                if let Some(addr) = self.root.settings_written() {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.settings_written();
+                self.tell(told);
             }
             Top::PullAsked => {
-                if let Some(addr) = self.root.pull_asked() {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.pull_asked();
+                self.tell(told);
             }
             Top::StickOut => {
-                if let Some(addr) = self.root.stick_out() {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.stick_out();
+                self.tell(told);
             }
             Top::VaultFile(file, name, ask) => {
                 for addr in self.root.vault_file(file, name, ask) {
@@ -558,14 +540,12 @@ impl<R: Root> Runtime<R> {
                 }
             }
             Top::UnlockLeft => {
-                if let Some(addr) = self.root.unlock_left() {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.unlock_left();
+                self.tell(told);
             }
             Top::VaultSeeds(wallet) => {
-                if let Some(addr) = self.root.vault_seeds(wallet) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let told = self.root.vault_seeds(wallet);
+                self.tell(told);
             }
             Top::Open => {
                 if has_outside::<R>() && self.phase == Phase::Closed {
@@ -574,6 +554,13 @@ impl<R: Root> Runtime<R> {
                     self.fault("an Open where there is nothing to open");
                 }
             }
+        }
+    }
+
+    /// The message the root answers a part's call with is queued; `None`, and nothing is.
+    fn tell(&mut self, told: Option<Addr<R>>) {
+        if let Some(addr) = told {
+            self.queue.push(Item::Msg(addr));
         }
     }
 
