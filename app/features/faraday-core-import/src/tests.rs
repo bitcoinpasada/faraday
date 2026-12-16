@@ -514,6 +514,11 @@ fn a_key_ticked_on_the_sheet_goes_with_the_wallet_its_hold_adds() {
     let mut state = waiting_for_the_sheet(&cx);
     let keys = state.inner().confirm.as_ref().expect("a sheet").1.len();
     assert!(keys > 1, "a wallet of several keys");
+    // The sheet the flow declares offers a tick on each key.
+    let drawn = view.showing(|v, show| {
+        ShowFlow::confirm_line(state.inner(), v, show).and_then(|l| l.ticks.map(|t| t.ticked.len()))
+    });
+    assert_eq!(drawn, Some(keys), "the sheet takes ticks");
     let _ = press(&mut state, &cx, Press::Tick(1));
     let _ = press(&mut state, &cx, Press::Tick(0));
     let _ = press(&mut state, &cx, Press::Tick(0));
