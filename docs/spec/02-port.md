@@ -630,7 +630,8 @@ pub struct PrintJob { pub name: Text, pub pdf: Bytes, pub holds_secret: bool }
 
 Answered with where the PDF went. Where that is belongs to the adapter: Faraday Demo saves it in
 its print folder; the Starter writes it to a fresh temporary folder and opens it in the system's
-viewer, never printing it itself (`features/starter-app.md`). `holds_secret` is set for the
+viewer, never printing it itself (`features/starter-app.md`); a computer with no way to open it
+answers `Unsupported`. `holds_secret` is set for the
 Starter's notes with a recovery key, whose folder rules the Starter's adapter keeps
 (`features/starter-start.md`). A device adapter answers `Unsupported`.
 

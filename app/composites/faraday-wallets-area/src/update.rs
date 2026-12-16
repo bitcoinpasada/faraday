@@ -65,7 +65,8 @@ impl Feature for Wallets {
             .flow
             .lift(Msg::BackupFlow, backup_flow_out)
             .and(starts.create.lift(Msg::Create, create_out))
-            .and(starts.restore.lift(Msg::Restore, restore_out));
+            .and(starts.restore.lift(Msg::Restore, restore_out))
+            .and(starts.spend_backup.lift(Msg::SpendBackup, spend_backup_out));
         (state, effects)
     }
 
@@ -1277,6 +1278,8 @@ fn spend_backup_out(out: faraday_spend_backup::Out) -> Route<Msg, Out> {
         }
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
         S::GiveUp => Route::Up(Out::SpendGone(None)),
+        // After a lock that found it on screen, its page shows.
+        S::Open => Route::Up(Out::Open(Page::SpendBackup)),
         S::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::SpendBackup, gate))),
         S::Sample(sample) => Route::Up(Out::Sample(sample)),
         // The wallet's own code, as its card's Show the wallet gives it.

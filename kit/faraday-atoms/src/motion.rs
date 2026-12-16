@@ -860,6 +860,13 @@ pub const PANE_MENU: Anchor = Anchor {
     n: 0,
 };
 
+/// The anchor of the scan that stands in the session pane's place: the frame draws it as it
+/// draws a sheet, without the scrim and the layer a sheet takes.
+pub const PANE_SCAN: Anchor = Anchor {
+    scope: "session pane",
+    n: 2,
+};
+
 /// The anchor a flow's pair reports the session pane's place under: Your choices.
 pub const PANE_FLOW: Anchor = Anchor {
     scope: "session pane",

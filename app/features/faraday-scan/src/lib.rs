@@ -45,6 +45,11 @@ pub struct Scan;
 pub const JOBS: &[JobKind] = &[];
 /// The entries this feature carries over a lock.
 pub const CARRY: &[CarryName] = &[];
+/// The anchor the frame reports whether the page stood the session pane under (`Laid::Room`).
+pub const PANE_ROOM: Anchor = Anchor {
+    scope: "scan.Pane",
+    n: 4,
+};
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[
     Anchor {
@@ -56,4 +61,6 @@ pub const ANCHORS: &[Anchor] = &[
         n: 1,
     },
     page::SCROLL,
+    page::COVER,
+    PANE_ROOM,
 ];

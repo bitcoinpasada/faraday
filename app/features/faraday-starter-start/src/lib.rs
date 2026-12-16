@@ -6,8 +6,10 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod bitlocker;
 mod boot_menu;
 pub mod hold;
+mod key_sheet;
 mod model;
 mod msg;
 mod notes;

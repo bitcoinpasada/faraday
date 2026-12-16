@@ -96,6 +96,13 @@ impl fmt::Debug for RecoveryKey {
     }
 }
 
+/// How many times Windows starts before a suspension the Starter makes ends by itself (STARTER §6,
+/// F49): the count its adapter asks Windows for (`DisableKeyProtectors`' `DisableCount`, as
+/// `manage-bde -protectors -disable C: -RebootCount 3` sets it) and the one its Start page says.
+/// Windows keeps the count and lowers it each time Windows starts; the BIOS and the stick do not
+/// run Windows, so they do not count (to be confirmed on a Windows computer).
+pub const SUSPEND_STARTS: u32 = 3;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// A step in handling BitLocker.
 pub enum BitLockerStep {
@@ -1011,12 +1018,31 @@ request!(ReadBitLocker => Option<BitLocker>;
     take r @ Answer::System(SystemAnswer::ReadBitLocker(r)),
     fault None);
 
-/// The BitLocker step ask.
+/// The BitLocker step ask, answered with whether it was done and the drive's state after it
+/// (`None` where that could not be read).
 pub struct BitLockerDo(pub BitLockerStep);
-request!(BitLockerDo => Result<(), Reason>;
-    into a => Ask::System(SystemAsk::BitLocker(a.0));
-    take r @ Answer::System(SystemAnswer::BitLocker { result: r, .. }),
-    fault Err(Reason::Adapter));
+
+impl From<BitLockerDo> for Ask {
+    fn from(a: BitLockerDo) -> Ask {
+        Ask::System(SystemAsk::BitLocker(a.0))
+    }
+}
+
+// Written out: `request!` takes one value of an answer, and this one is two.
+impl Request for BitLockerDo {
+    type Answer = (Result<(), Reason>, Option<BitLocker>);
+
+    fn take(answer: Answer) -> Result<Self::Answer, Answer> {
+        match answer {
+            Answer::System(SystemAnswer::BitLocker { result, now, .. }) => Ok((result, now)),
+            other => Err(other),
+        }
+    }
+
+    fn fault() -> Self::Answer {
+        (Err(Reason::Adapter), None)
+    }
+}
 
 /// The recovery key read ask.
 pub struct ReadRecoveryKey;

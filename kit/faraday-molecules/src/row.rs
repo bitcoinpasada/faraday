@@ -104,7 +104,7 @@ fn lines<A: Pressed>(m: &RowModel<'_, A>, ui: &Ui<'_, A>, w: f32) -> usize {
 
 /// The room the headline has `w` wide: the item's inside, less its trailing text and the gap
 /// before it.
-fn head_room<A: Pressed>(m: &RowModel<'_, A>, ui: &Ui<'_, A>, w: f32) -> f32 {
+pub fn head_room<A: Pressed>(m: &RowModel<'_, A>, ui: &Ui<'_, A>, w: f32) -> f32 {
     let inner = w - 2.0 * LIST_PAD;
     match &m.trailing {
         Some((t, _)) => inner - ui.measure_as(LABEL_S, t.as_str()) - GAP,
@@ -168,8 +168,15 @@ pub fn height<A: Pressed>(m: &RowModel<'_, A>, ui: &Ui<'_, A>, w: f32) -> f32 {
 }
 
 /// Draws the row from (x, y), `w` wide. The whole item takes its press. Returns its height.
-pub fn draw<A: Pressed>(
+pub fn draw<A: Pressed>(m: &RowModel<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) -> f32 {
+    draw_sending(m, &m.offered, ui, at)
+}
+
+/// [`draw`] with a press of the row doing `offered` in place of the row's own: a list's row whose
+/// button there was no room for.
+pub fn draw_sending<A: Pressed>(
     m: &RowModel<'_, A>,
+    offered: &Offered<A>,
     ui: &mut Ui<'_, A>,
     (x, y, w): (f32, f32, f32),
 ) -> f32 {
@@ -178,7 +185,7 @@ pub fn draw<A: Pressed>(
         return h;
     }
     ui.showing(&m.headline, |ui| {
-        ui.showing(&m.supporting, |ui| drawn(m, ui, (x, y, w), h))
+        ui.showing(&m.supporting, |ui| drawn(m, offered, ui, (x, y, w), h))
     });
     h
 }
@@ -186,6 +193,7 @@ pub fn draw<A: Pressed>(
 /// [`draw`] of a row that is in view, `h` tall.
 fn drawn<A: Pressed>(
     m: &RowModel<'_, A>,
+    offered: &Offered<A>,
     ui: &mut Ui<'_, A>,
     (x, y, full): (f32, f32, f32),
     h: f32,
@@ -196,7 +204,7 @@ fn drawn<A: Pressed>(
         ui.fill(x, y, w, h, SHAPE_L, selected_or(true, Role::Surface));
     }
     let ink = on_selected(m.chosen, Role::OnSurface);
-    ui.offered(&m.offered, |ui, press, _| {
+    ui.offered(offered, |ui, press, _| {
         if let Some(action) = press {
             ui.press(Shape::new(x, y, full, h, SHAPE_L), ink, action);
         }

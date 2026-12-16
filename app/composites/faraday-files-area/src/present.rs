@@ -1,18 +1,19 @@
 use faraday_kernel::medium::Words;
 use faraday_kernel::session::{FileKind, FileView};
-use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::content::{Block, Content, EmptyModel};
-use faraday_organisms::{Icon, Offered, Shown};
+use faraday_kernel::{FileId, Line, Refused, Show, View, Worded};
+use faraday_organisms::content::{Block, Content, EmptyModel, MoreRow};
+use faraday_organisms::{ButtonModel, Icon, Offered, Role, RowModel, Shown, Style};
 use faraday_port::storage::BootMedium;
 use faraday_port::values::Anchor;
 use faraday_present::aids::{Aids, Hands};
+use faraday_present::file_says;
 use faraday_present::{Present, offer};
 use faraday_strings::EN;
 use faraday_templates::menu_page::{
     Body as Section_, Child, Face, FilesPane, Mark, MenuPageModel, Section,
 };
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
-use faraday_text::Text;
+use faraday_text::{Text, text};
 
 use crate::sheets;
 use crate::{
@@ -152,35 +153,44 @@ pub(crate) fn kind_name(kind: FileKind) -> &'static str {
     }
 }
 
-/// What a file's row says it is: a vault file that an open vault came from reads open, as the
-/// vault owner's read says (`file_is`, which compares only).
-fn kind_line(view: &View<'_>, file: &FileView) -> &'static str {
-    let open = file.kind == FileKind::Vault
-        && matches!(
-            view.vaults.file_is(file.id),
-            faraday_kernel::vaults::FileIs::Open { .. }
-        );
-    if open {
-        EN.kind_name_vault_open
-    } else {
-        kind_name(file.kind)
-    }
+/// The one button of an Inbox file's row (`crate::offers::button`), its press as `sends` gives it
+/// from what the gate answers; none for any other file.
+fn button<'s, P>(
+    state: &State,
+    view: &View<'_>,
+    file: FileId,
+    sends: impl Fn(Offered<Press>) -> Offered<P>,
+) -> Option<ButtonModel<'s, P>> {
+    let file = view.session.inbox().iter().find(|f| f.id == file)?;
+    let offer = crate::offers::button(view, file)?;
+    let style = match offer {
+        crate::Offer::Sign(_) => Style::Tonal,
+        _ => Style::Filled,
+    };
+    let label = Shown::made(crate::offers::label(offer, 0));
+    let offered = gate(state, view, FilesPress::Offer(offer));
+    Some(ButtonModel::new(label, style, sends(offered)))
 }
 
-/// A file's row: its name, what it is, and a tag where it is held as a secret; a press opens its
-/// menu.
-fn face<'s>(state: &State, view: &View<'s>, file: &FileView) -> Face<'s, Press> {
-    Face {
-        mark: Mark::Beside(Icon::File.into()),
-        name: Shown::made(Text::of(file.name.as_str())),
-        line: Shown::plain(kind_line(view, file)),
-        warn: file.secret,
-        tags: if file.secret {
-            vec![Shown::plain(EN.visit_inbox_tag_secret)]
-        } else {
-            Vec::new()
-        },
-        offered: gate(state, view, FilesPress::Menu(file.id)),
+/// A file's row: its name, `line` (what it is), `tag` (where it stands, or who may read it) and
+/// its one button; a press on the rest of it opens its menu, as its ⋮ does.
+fn file_row<'s>(
+    state: &State,
+    view: &View<'s>,
+    file: &FileView,
+    (line, tag): (Text, (&'static str, Role)),
+) -> MoreRow<'s, Press> {
+    let menu = FilesPress::Menu(file.id);
+    let mut row = RowModel::pick(
+        Shown::made(file.name.clone()),
+        Shown::made(line),
+        gate(state, view, menu.clone()),
+    );
+    row.trailing = Some((Shown::plain(tag.0), tag.1.paint()));
+    MoreRow {
+        row,
+        button: button(state, view, file.id, |offered| offered),
+        more: Some((Press::Files(menu), Shown::plain(EN.tip_more))),
     }
 }
 
@@ -234,12 +244,16 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
             // The stick visit's two cards (F328): In Faraday with a stick in or attached, so
             // each file has its tick for the stick beside its ⋮, and On the stick always: its
             // files, or that it cannot be read, or that none is in.
-            let (in_faraday, on_the_stick) = <faraday_stick_visit::StickVisit as Present>::present(
+            let mut visit = <faraday_stick_visit::StickVisit as Present>::present(
                 &state.stick_visit,
                 view,
                 show,
-            )
-            .into_cards();
+            );
+            visit.fill_buttons(|id| {
+                let first = faraday_stick_visit::Press::FileFirst(id);
+                button(state, view, id, |offered| offered.sends(first.clone()))
+            });
+            let (in_faraday, on_the_stick) = visit.into_cards();
             let card = |content| Section {
                 label: None,
                 body: Section_::Child(Child::new(content, Press::StickVisit)),
@@ -352,18 +366,27 @@ fn import_list<'s>(
 /// file with its menu, or the line that Faraday holds none.
 fn in_faraday_lists<'s>(state: &State, view: &View<'s>, faraday: &mut Vec<Section<'s, Press>>) {
     let medium = Words::of(&EN, view.facts.medium);
-    let lists = [
-        (medium.for_the_cap(), view.session.outbox()),
-        (medium.from_the_cap(), view.session.inbox()),
+    let outbox = view.session.outbox().iter().map(|f| {
+        let says = file_says::outbox(view, &EN, f, kind_name(f.kind));
+        file_row(state, view, f, (says.line, says.tag))
+    });
+    let inbox = view.session.inbox().iter().map(|f| {
+        let (line, tag) = file_says::inbox(view, &EN, f, kind_name(f.kind));
+        file_row(state, view, f, (Text::of(line), tag))
+    });
+    let lists: [(_, Vec<_>); 2] = [
+        (medium.for_the_cap(), outbox.collect()),
+        (medium.from_the_cap(), inbox.collect()),
     ];
     let before = faraday.len();
-    for (label, files) in lists {
-        if files.is_empty() {
+    for (label, rows) in lists {
+        if rows.is_empty() {
             continue;
         }
+        let head = text!("{} · {}", label, rows.len());
         faraday.push(Section {
-            label: Some(Shown::plain(label)),
-            body: Section_::Tiles(files.iter().map(|f| face(state, view, f)).collect()),
+            label: Some(Shown::made(head)),
+            body: Section_::Block(Content(vec![Block::MoreRows(rows)])),
         });
     }
     if faraday.len() == before {
