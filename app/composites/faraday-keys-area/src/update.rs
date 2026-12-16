@@ -366,6 +366,22 @@ impl Feature for Keys {
                 let part = Msg::AddKey(faraday_add_key::Msg::Part(part));
                 fx.and(Self::update(state, part, cx))
             }),
+            Msg::SlotPart(slot, code, part) => when(built::ADD_KEY, || {
+                let begun = faraday_add_key::Begin {
+                    back: faraday_add_key::Back::CreateSlot(slot),
+                    ..faraday_add_key::Begin::add_a_key()
+                };
+                let fx = Self::update(state, Msg::ForSlot(begun, Some(code)), cx);
+                let part = Msg::AddKey(faraday_add_key::Msg::Part(part));
+                fx.and(Self::update(state, part, cx))
+            }),
+            Msg::PartScanned(code, part) => match state.asked.scanned() {
+                Some(Asker::AddKey) => when(built::ADD_KEY, || {
+                    let part = Msg::AddKey(faraday_add_key::Msg::PartOf(code, part));
+                    Self::update(state, part, cx)
+                }),
+                _ => Effects::none(),
+            },
             Msg::Codex32ByHand => Self::update(
                 state,
                 Msg::SlotHeld(Some(faraday_forms::Form::Codex32.code())),
@@ -510,6 +526,8 @@ impl Feature for Keys {
             | Msg::SlotGone
             | Msg::ChildTook(_)
             | Msg::SpendPart(..)
+            | Msg::SlotPart(..)
+            | Msg::PartScanned(..)
             | Msg::LoadFor { .. }
             | Msg::OpenConvert(_)
             | Msg::OpenOn(..)
@@ -810,7 +828,9 @@ pub(crate) fn add_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
         A::Stick => Route::Up(Out::Stick),
         // A key added, or taken as given where it was loaded already, ends Add a key as `main`
         // left it for Wallets (the parent says where the key stands).
-        A::Added(_) => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),
+        A::Added(_) | A::AddedFor(..) => {
+            Route::Up(Out::Leave(faraday_kernel::Ending::Finished))
+        }
     }
 }
 
@@ -862,6 +882,7 @@ fn spend_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
 fn create_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
     match out {
         faraday_add_key::Out::Added(added) => Route::Up(Out::SlotTyped(added)),
+        faraday_add_key::Out::AddedFor(slot, added) => Route::Up(Out::SlotKey(slot, added)),
         other => add_key_out(other),
     }
 }

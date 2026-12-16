@@ -672,7 +672,7 @@ fn passphrased(
     }
     s.job = None;
     s.add_out = false;
-    let home = s.home;
+    let (home, slot) = (s.home, s.slot);
     match done {
         Passphrased::Refused(why) => {
             s.problem = Some(ReadProblem::Taken(why));
@@ -683,10 +683,10 @@ fn passphrased(
             let intake = s.spend == Some(crate::read::ForSpendBackup::Intake);
             close(state);
             let fx = Effects::none().note(crate::words::Said::Added(fp));
-            if intake {
-                fx.out(Out::Came(fp))
-            } else {
-                fx.out(Out::Landed(fp))
+            match slot {
+                _ if intake => fx.out(Out::Came(fp)),
+                Some(slot) => fx.out(Out::Slotted(slot, fp)),
+                None => fx.out(Out::Landed(fp)),
             }
         }
         Passphrased::Key(fp) => {
@@ -1248,12 +1248,15 @@ fn code(state: &mut State, on: Scanned, bytes: &[u8], cx: &Ctx<'_>) -> Effects<M
             sweep_psbt(state, bytes, cx)
         }
         Scanned::Home if wif => sweep_from_card(state, &SecretText::of(text), cx),
-        Scanned::Other if wif => Effects::none().note(SweepProblem::Elsewhere),
+        Scanned::Slot(_) | Scanned::Other if wif => Effects::none().note(SweepProblem::Elsewhere),
         // Home's Scan read a seed: the sheet asks how it loads (`docs/SCANNING.md` §6).
-        Scanned::Home => {
+        Scanned::Home | Scanned::Slot(_) => {
             let fx = open(state, home_seed(bytes, text), cx);
             if let Some(s) = state.read_mut().sheet.as_mut() {
                 s.home = true;
+                if let Scanned::Slot(slot) = on {
+                    s.slot = Some(slot);
+                }
             }
             fx
         }

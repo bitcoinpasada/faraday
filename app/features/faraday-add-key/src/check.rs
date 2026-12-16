@@ -53,6 +53,7 @@ fn applies(state: &State) -> bool {
         | Back::Wallets
         | Back::Create
         | Back::ChildSeeds
+        | Back::CreateSlot(_)
         | Back::Other => false,
     }
 }

@@ -361,39 +361,8 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 None => Effects::none().out(Out::Top(Top::Cleared(gate))),
             }
         }
-        // Spend from a backup's scanner takes what its cards name, each kind to its own place.
-        Msg::Read(kind, text) if state.spend_scans() => {
-            let _ = state.waiting.scanned();
-            crate::home_scan::spend_read(kind, text.as_str().as_bytes())
-        }
-        Msg::ReadCode(kind, code) if state.spend_scans() => {
-            let _ = state.waiting.scanned();
-            crate::home_scan::spend_read(kind, code.expose())
-        }
-        // Home's Scan routes what it read by its kind; any other ask's area takes it as before.
-        Msg::Read(kind, text) if state.waiting.home_scans() => {
-            let _ = state.waiting.scanned();
-            let fx = forget_carried(state, kind, cx);
-            fx.and(crate::home_scan::read(
-                state,
-                kind,
-                text.as_str().as_bytes(),
-                cx,
-            ))
-        }
-        Msg::Read(kind, text) => forget_carried(state, kind, cx).and(<Device as Feature>::update(
-            state,
-            Msg::Scanned(text),
-            cx,
-        )),
-        Msg::ReadCode(kind, code) if state.waiting.home_scans() => {
-            let _ = state.waiting.scanned();
-            let fx = forget_carried(state, kind, cx);
-            fx.and(crate::home_scan::read(state, kind, code.expose(), cx))
-        }
-        Msg::ReadCode(kind, code) => forget_carried(state, kind, cx).and(
-            <Device as Feature>::update(state, Msg::ScannedCode(code), cx),
-        ),
+        // What a scan read goes by its asker and its kind.
+        read @ (Msg::Read(..) | Msg::ReadCode(..)) => crate::home_scan::went(state, read, cx),
         Msg::Scanned(text) => match state.waiting.scanned() {
             Some(Area::Keys) => <Device as Feature>::update(
                 state,
@@ -885,6 +854,10 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         ))),
         // Add a key's codex32 form, begun for Make a new wallet's single key, loaded the key of
         // the shares typed there: back to the slot.
+        K::SlotKey(slot, added) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::SlotKey(
+            slot,
+            added.fingerprint,
+        ))),
         K::SlotTyped(added) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::SlotTyped(
             added.fingerprint,
         ))),
@@ -980,6 +953,9 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         // Spend from a backup's Type the words: Add a key, on its words, begun for the tab.
         W::TypeSeed => Route::To(Msg::Keys(faraday_keys_area::Msg::words_for_spend())),
         // A part of a key its scanner read: the part's own form, begun for the tab.
+        W::SlotPart(slot, form, part) => {
+            Route::To(Msg::Keys(faraday_keys_area::Msg::SlotPart(slot, form, part)))
+        }
         W::SpendPart(form, part) => {
             Route::To(Msg::Keys(faraday_keys_area::Msg::SpendPart(form, part)))
         }
@@ -1524,7 +1500,7 @@ pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
 /// A passphrase a Krux code's note carried waits for the next seed read: a scan that reads
 /// something else (a codex32 string, a public code) forgets it, and a seed or another Krux code
 /// leaves it for the seed's sheet (`main` e867840c5).
-fn forget_carried(state: &mut State, kind: faraday_scan::Kind, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+pub(crate) fn forget_carried(state: &mut State, kind: faraday_scan::Kind, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     use faraday_scan::Kind as K;
     if matches!(kind, K::SeedWords | K::SeedQr | K::CompactSeedQr | K::Kef) {
         return Effects::none();

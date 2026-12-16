@@ -32,6 +32,9 @@ pub enum Scanned {
     /// Home's Scan, or a read card's Sweep way: a private key opens the Sweep sheet on it, and a
     /// seed (its words, a SeedQR, a CompactSeedQR) the seed sheet.
     Home,
+    /// Scan its xpub on this key slot (from 0) of Make a new wallet: a seed opens the seed sheet,
+    /// and the key it loads goes to that slot ([`Out::Slotted`]).
+    Slot(u8),
     /// Any other scanner: a private key there is refused.
     Other,
 }
@@ -221,6 +224,9 @@ pub enum Out {
     /// The sheet added the key Home's Scan read, or found it held: it is in the session, and the
     /// scan lands on its row (F356).
     Landed(Fingerprint),
+    /// The sheet added the key a seed read on a slot's Scan of Make a new wallet makes, or found it
+    /// held: the slot (from 0) it was read for and the key.
+    Slotted(u8, Fingerprint),
     /// The seed Spend from a backup's intake scanner read is in the session.
     Came(Fingerprint),
     /// The seed of the words file Spend from a backup was opened on is in the session.

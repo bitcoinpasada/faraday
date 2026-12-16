@@ -3,13 +3,14 @@
 //! the session ends on Home with its row marked (F356, §5.4); a cosigner's key a wallet being made
 //! waits for ends in its slot.
 
-use faraday_kernel::{Ctx, Effects, ScanFor};
+use faraday_kernel::{Ctx, Effects, Feature, ScanFor};
 use faraday_port::bytes::Bytes;
 use faraday_scan::Kind;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
-use crate::{Msg, Out, State};
+use crate::update::forget_carried;
+use crate::{Device, Msg, Out, State};
 
 /// A code Home's Scan took, as read. A seed opens the seed sheet over the page, and lands on its
 /// key once the sheet has added it. A wallet description is loaded as a wallet (its confirmation
@@ -96,4 +97,76 @@ pub(crate) fn spend_read(kind: Kind, code: &[u8]) -> Effects<Msg, Out> {
         _ => return Effects::none(),
     };
     Effects::none().then(Msg::Wallets(to))
+}
+
+/// Whether the scan in flight sends `kind` to where it loads: a seed or a share read on a key
+/// slot's Scan of Make a new wallet, a share read on Add a key's own Scan.
+pub(crate) fn loads_by_kind(state: &State, kind: Kind) -> bool {
+    let part = kind.part_form().is_some();
+    part && state.waiting.keys_scan() || (part || kind.seed()) && state.slot_scans()
+}
+
+/// A seed or a share, as [`loads_by_kind`] says (`main`'s `read_into_slot` and the form's own
+/// scan): a seed to the seed sheet, a share to its form with it in.
+pub(crate) fn key_read(state: &mut State, kind: Kind, code: &[u8]) -> Effects<Msg, Out> {
+    use faraday_wallets_area::Msg as W;
+    let slot = state.slot_scans();
+    let _ = state.waiting.scanned();
+    let Some(form) = kind.part_form() else {
+        let seed = W::SlotSeed(Bytes::new(code.to_vec()));
+        return Effects::none().then(Msg::Wallets(seed));
+    };
+    let Ok(text) = core::str::from_utf8(code) else {
+        return Effects::none();
+    };
+    let part = faraday_text::secret::SecretText::of(text.trim());
+    Effects::none().then(if slot {
+        Msg::Wallets(W::SlotPart(form.code(), part))
+    } else {
+        Msg::Keys(faraday_keys_area::Msg::PartScanned(form.code(), part))
+    })
+}
+
+/// Where what a scan read goes: by its kind for Spend from a backup's scanner, a key's and Home's,
+/// else to the area that asked.
+pub(crate) fn went(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match msg {
+        // Spend from a backup's scanner takes what its cards name, each kind to its own place.
+        Msg::Read(kind, text) if state.spend_scans() => {
+            let _ = state.waiting.scanned();
+            spend_read(kind, text.as_str().as_bytes())
+        }
+        Msg::ReadCode(kind, code) if state.spend_scans() => {
+            let _ = state.waiting.scanned();
+            spend_read(kind, code.expose())
+        }
+        // A seed or a share read on a key slot's Scan of Make a new wallet, and a share read on Add
+        // a key's own Scan, go by their kind; every other goes to the asker as text.
+        Msg::Read(kind, text) if loads_by_kind(state, kind) => {
+            key_read(state, kind, text.as_str().as_bytes())
+        }
+        Msg::ReadCode(kind, code) if loads_by_kind(state, kind) => {
+            key_read(state, kind, code.expose())
+        }
+        // Home's Scan routes what it read by its kind; any other ask's area takes it as before.
+        Msg::Read(kind, text) if state.waiting.home_scans() => {
+            let _ = state.waiting.scanned();
+            let fx = forget_carried(state, kind, cx);
+            fx.and(read(state, kind, text.as_str().as_bytes(), cx))
+        }
+        Msg::Read(kind, text) => forget_carried(state, kind, cx).and(<Device as Feature>::update(
+            state,
+            Msg::Scanned(text),
+            cx,
+        )),
+        Msg::ReadCode(kind, code) if state.waiting.home_scans() => {
+            let _ = state.waiting.scanned();
+            let fx = forget_carried(state, kind, cx);
+            fx.and(read(state, kind, code.expose(), cx))
+        }
+        Msg::ReadCode(kind, code) => forget_carried(state, kind, cx).and(
+            <Device as Feature>::update(state, Msg::ScannedCode(code), cx),
+        ),
+        _ => Effects::none(),
+    }
 }

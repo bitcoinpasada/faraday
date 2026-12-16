@@ -48,6 +48,10 @@ pub enum Msg {
     /// as Add this share adds a typed one, and a key it completes is put together.
     #[withheld]
     Part(SecretText),
+    /// A part of a key Add a key's own Scan read, with its form's code: that form opens with it in,
+    /// and what Add a key was begun for stays.
+    #[withheld]
+    PartOf(u8, SecretText),
     /// The clipboard's answer to Paste words: the words are a secret, so the variant is withheld.
     #[withheld]
     Pasted(Ticket, Result<SecretText, Failure>),
@@ -88,6 +92,8 @@ pub enum Out {
     Checked(KeyId),
     /// A key came in, or was in already and is taken as given.
     Added(Added),
+    /// As [`Out::Added`], for the key slot (from 0) of Make a new wallet Add a key was begun for.
+    AddedFor(u8, Added),
     /// **Import a key file**: the visit of the stick that is in, from this page.
     Stick,
 }

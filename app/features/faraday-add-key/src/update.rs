@@ -61,6 +61,10 @@ impl Feature for Feat {
                 Effects::none()
             }
             Msg::Part(text) => crate::add::part_in(state, &text, cx),
+            Msg::PartOf(code, text) => match Form::from_code(code) {
+                Some(form) => crate::add::part_of(state, form, &text, cx),
+                None => Effects::none(),
+            },
             Msg::Pasted(ticket, answer) => crate::sample::pasted(state, ticket, answer, cx),
             Msg::Added(done) => added(state, done, cx),
             Msg::Brought(brought) => crate::add::brought(state, brought),
@@ -112,6 +116,7 @@ impl Feature for Feat {
             | Msg::Key(_)
             | Msg::Scanned(_)
             | Msg::Part(_)
+            | Msg::PartOf(..)
             | Msg::Typed { .. }
             | Msg::Begin(_)
             | Msg::Pasted(..)

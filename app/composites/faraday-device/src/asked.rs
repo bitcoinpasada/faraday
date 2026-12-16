@@ -67,6 +67,11 @@ impl Waiting {
         self.scan == Some(Area::Home)
     }
 
+    /// Whether the scan in flight is the keys area's.
+    pub(crate) fn keys_scan(&self) -> bool {
+        self.scan == Some(Area::Keys)
+    }
+
     /// Whether the scan in flight is the wallets area's.
     pub(crate) fn wallets_scan(&self) -> bool {
         self.scan == Some(Area::Wallets)

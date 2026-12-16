@@ -315,6 +315,7 @@ impl Present for Scan {
                                 | ScanFor::AddKey
                                 | ScanFor::Home
                                 | ScanFor::HomeForSlot
+                                | ScanFor::SlotKey(_)
                                 | ScanFor::Sweep
                         ),
                     // The choice is drawn where there is more than one camera, in the plain

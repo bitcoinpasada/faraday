@@ -245,6 +245,21 @@ impl Feature for Wallets {
                 .lift(Msg::Create, create_out)
                 .out(Out::Open(Page::Create))
             }),
+            Msg::SlotKey(slot, fp) => when(built::CREATE, || {
+                let own = faraday_create::Own::SlotKey(slot, fp);
+                Self::update(state, Msg::Create(FlowMsg::Own(own)), cx).out(Out::Open(Page::Create))
+            }),
+            Msg::SlotSeed(code) => match state.asked.slot_scanned() {
+                Some(slot) => {
+                    let m = faraday_seeds::Msg::Code(faraday_seeds::Scanned::Slot(slot), code);
+                    Self::update(state, Msg::Seeds(m), cx)
+                }
+                None => Effects::none(),
+            },
+            Msg::SlotPart(form, part) => match state.asked.slot_scanned() {
+                Some(slot) => Effects::none().out(Out::SlotPart(slot, form, part)),
+                None => Effects::none(),
+            },
             Msg::Checked(key) => state.checked(key, cx),
             Msg::Released => Effects::none(),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
@@ -505,6 +520,9 @@ impl Feature for Wallets {
             | Msg::SlotTook(_)
             | Msg::Codex32Made(_)
             | Msg::SlotTyped(_)
+            | Msg::SlotKey(..)
+            | Msg::SlotSeed(_)
+            | Msg::SlotPart(..)
             | Msg::Checked(_)
             | Msg::Released
             | Msg::BackedUp
@@ -922,6 +940,8 @@ fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
         S::Typed { words, passphrase } => Route::Up(Out::Typed { words, passphrase }),
         // The key Home's Scan read is in the session: the parent lands on its row.
         S::Landed(fp) => Route::Up(Out::Landed(fp)),
+        // The key a seed read on a slot's Scan made, to that slot of Make a new wallet.
+        S::Slotted(slot, fp) => Route::To(Msg::SlotKey(slot, fp)),
         // The rest is for the screen that opened the sheet (Restore, Spend, Create, child
         // seeds), none of which is built to take it yet.
         // Spend from a backup's: the seed its scanner read, one that is none, another read, the

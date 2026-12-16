@@ -870,6 +870,7 @@ impl StepFlow for MakeWallet {
             | Own::MoveFrom(_)
             | Own::Filed(_)
             | Own::FiledRead(..)
+            | Own::SlotKey(..)
             | Own::KeyPlaced(_)
             | Own::Codex32Made(_)
             | Own::Codex32Typed(_)
@@ -910,6 +911,10 @@ impl MakeWallet {
             Own::ScannedElsewhere(bytes) => MakeWallet::scanned_elsewhere(bytes),
             Own::Filed(done) => self.filed(done),
             Own::FiledRead(slot, name, read) => self.filed_read(slot, name, read, cx),
+            Own::SlotKey(slot, fp) => {
+                self.slot_key(slot, fp, &cx.view);
+                FlowFx::<MakeWallet>::none()
+            }
             Own::KeyPlaced(done) => self.key_placed(done, cx),
             Own::From(id) => {
                 self.begin_from(id, cx);

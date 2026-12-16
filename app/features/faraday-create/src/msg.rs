@@ -55,6 +55,9 @@ pub enum Own {
     /// [`Own::FileRead`].
     #[withheld]
     FiledRead(u8, Text, Result<Bytes, faraday_keys::Refusal>),
+    /// A seed or a share scanned on a slot's Scan loaded this key, for the slot (from 0) it was
+    /// pressed on.
+    SlotKey(u8, Fingerprint),
     /// The session's answer to a held key's file put in the Outbox: the name it has there.
     KeyPlaced(Result<Text, faraday_keys::Refusal>),
     /// New wallet from this one: the wallet's kind, quorum and keys, at the next free account.

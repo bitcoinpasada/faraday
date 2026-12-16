@@ -151,6 +151,26 @@ pub(crate) fn scanned_in(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> 
     Effects::none()
 }
 
+/// A part read by Add a key's own Scan: its form opens where another stood, held empty as its press
+/// opens it and what Add a key was begun for kept, and the part is added to that form's set
+/// (`main`'s `EntryForm`, then `form_add_part`).
+pub(crate) fn part_of(
+    state: &mut State,
+    form: Form,
+    text: &SecretText,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    if state.adding || state.clash.is_some() {
+        return Effects::none();
+    }
+    if state.form() != form {
+        let begun = state.begun.clone();
+        state.reset(begun);
+        state.choose_form(form);
+    }
+    part_in(state, text, cx)
+}
+
 /// A part read by a scanner for the form chosen: the line takes it, and it is added as Add this
 /// share adds it (`main`'s `set_typed`, then `form_add_part`).
 pub(crate) fn part_in(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -560,11 +580,20 @@ fn recover(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
 }
 
+/// What the parent is told of a key added: the slot of Make a new wallet Add a key was begun for
+/// goes with it.
+fn told(back: Back, added: Added) -> Out {
+    match back {
+        Back::CreateSlot(slot) => Out::AddedFor(slot, added),
+        _ => Out::Added(added),
+    }
+}
+
 /// A key a stick's file brought in, for what Add a key was begun for. One for a slot of Make a new
 /// wallet says so; for any other the parent has said how many the pull loaded.
 pub(crate) fn brought(state: &State, brought: Added) -> Effects<Msg, Out> {
     let fingerprint = brought.fingerprint;
-    let fx = Effects::none().out(Out::Added(brought));
+    let fx = Effects::none().out(told(state.begun.back, brought));
     if state.for_create() {
         fx.note(Said::Added(fingerprint))
     } else {
@@ -581,6 +610,7 @@ pub(crate) fn added(
     state.adding = false;
     let as_given = core::mem::take(&mut state.as_given);
     let begun = state.begun.clone();
+    let back = begun.back;
     match done {
         Ok(id) => {
             let Some(fingerprint) = cx.view.session.key(id).map(|k| k.fingerprint) else {
@@ -590,7 +620,7 @@ pub(crate) fn added(
             state.reset(begun);
             Effects::none()
                 .note(Said::Added(fingerprint))
-                .out(Out::Added(Added {
+                .out(told(back, Added {
                     fingerprint,
                     key: Some(id),
                 }))
@@ -610,10 +640,11 @@ pub(crate) fn added(
                         | Back::SignerCheck
                         | Back::Create
                         | Back::ChildSeeds
+                        | Back::CreateSlot(_)
                 ) =>
         {
             state.reset(begun);
-            Effects::none().out(Out::Added(Added {
+            Effects::none().out(told(back, Added {
                 fingerprint,
                 key: None,
             }))
@@ -629,7 +660,7 @@ pub(crate) fn added(
             Effects::none()
                 .note(Said::Added(fingerprint))
                 .out(Out::Checked(held))
-                .out(Out::Added(Added {
+                .out(told(back, Added {
                     fingerprint,
                     key: None,
                 }))

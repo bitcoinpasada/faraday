@@ -33,6 +33,9 @@ pub enum Back {
     Create,
     /// Child seeds and passwords: the key added stands picked on its Key card.
     ChildSeeds,
+    /// A key slot (from 0) of Make a new wallet, whose Scan read a share: the key its set makes
+    /// fills that slot.
+    CreateSlot(u8),
     /// Any other screen.
     Other,
 }
@@ -211,6 +214,7 @@ impl State {
             | Back::Wallets
             | Back::Create
             | Back::ChildSeeds
+            | Back::CreateSlot(_)
             | Back::Other => true,
         }
     }
@@ -233,11 +237,11 @@ impl State {
         self.begun.back == Back::SpendBackup
     }
 
-    /// Whether Add a key was begun for Make a new wallet's single key: the key it adds is the
+    /// Whether Add a key was begun for a key slot of Make a new wallet: the key it adds is the
     /// slot's.
     #[must_use]
     pub fn for_create(&self) -> bool {
-        self.begun.back == Back::Create
+        matches!(self.begun.back, Back::Create | Back::CreateSlot(_))
     }
 
     /// Whether Add a key was begun for Child seeds: the key it adds is picked there.
@@ -252,7 +256,11 @@ impl State {
     pub fn goes_back(&self) -> bool {
         matches!(
             self.begun.back,
-            Back::Restore | Back::SpendBackup | Back::Create | Back::ChildSeeds
+            Back::Restore
+                | Back::SpendBackup
+                | Back::Create
+                | Back::CreateSlot(_)
+                | Back::ChildSeeds
         )
     }
 
