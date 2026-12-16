@@ -2419,7 +2419,7 @@ functions = [
   "core/faraday-bip/src/policy.rs::PolicyKey::parse",
   "core/faraday-bip/src/policy.rs::PolicyKey::path",
   "core/faraday-bip/src/policy.rs::PolicyKey::xpub",
-  "core/faraday-bip/src/policy.rs::PolicyKey::stated",
+  "core/faraday-bip/src/origin.rs::PolicyKey::stated",
   "core/faraday-bip/src/policy.rs::parse_script_descriptor",
   "core/faraday-bip/src/descriptor.rs::descriptor_checksum",
   "core/faraday-bip/src/descriptor.rs::verify_checksum",
