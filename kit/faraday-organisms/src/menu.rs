@@ -12,9 +12,9 @@ use faraday_atoms::region::Region;
 use faraday_atoms::{Anchor, Close, Glyph, Icon, Offered, Plain, Pressed, Shown, Ui};
 use faraday_molecules::buttons::ButtonsModel;
 use faraday_tokens::dims::{
-    DISABLED_CONTENT, GAP, GAP_SMALL, GRID, ICON_GAP, ICON_GLYPH_BUTTON, LABEL_L, LABEL_M,
+    BODY_M, DISABLED_CONTENT, GAP, GAP_SMALL, GRID, ICON_GAP, ICON_GLYPH_BUTTON, LABEL_L, LABEL_M,
     LIST_PAD_V, MENU_HEAD_H, MENU_INDENT, MENU_ITEM_H, MENU_ITEM_PAD, MENU_MAX_W, MENU_MIN_W,
-    MENU_PAD_V, SHAPE_XS,
+    MENU_PAD_V, MENU_SHEET_SIDES, PAD, SHAPE_XS,
 };
 use faraday_tokens::elevation::ELEVATION_MENU;
 use faraday_tokens::palette::{Paint, Role, on_selected};
@@ -28,6 +28,9 @@ pub enum MenuLine<'s, A> {
     Head(Shown<'s>),
     /// An item: what it reads, what a press on it does, and whether it is the one chosen now.
     Item(Shown<'s>, Offered<A>, bool),
+    /// An item with a value in the muted tone before its tick (Practice's "Testnet"): what it
+    /// reads, the value, what a press on it does, and whether it is the one chosen now.
+    Valued(Shown<'s>, Shown<'s>, Offered<A>, bool),
     /// An item with its icon at its start (Material's menu item with a leading icon).
     Icon(Icon, Shown<'s>, Offered<A>),
     /// An item that begins a dangerous act, in the error tone.
@@ -104,6 +107,15 @@ pub fn width<A: Pressed>(m: &MenuModel<'_, A>, ui: &Ui<'_, A>) -> f32 {
                 widest =
                     widest.max(ui.measure_as(LABEL_L.regular(), label.as_str()) + under + TICK);
             }
+            MenuLine::Valued(label, value, ..) => {
+                widest = widest.max(
+                    ui.measure_as(LABEL_L.regular(), label.as_str())
+                        + ui.measure_as(BODY_M, value.as_str())
+                        + 2.0 * GAP
+                        + under
+                        + TICK,
+                );
+            }
             MenuLine::Icon(_, label, _) => {
                 let lead = ICON_GLYPH_BUTTON + ICON_GAP;
                 widest = widest
@@ -130,7 +142,10 @@ fn content_h<A: Pressed>(m: &MenuModel<'_, A>, ui: &Ui<'_, A>, titled: bool) -> 
         .iter()
         .map(|l| match l {
             MenuLine::Head(_) => hh,
-            MenuLine::Item(..) | MenuLine::Icon(..) | MenuLine::Danger(..) => ih,
+            MenuLine::Item(..)
+            | MenuLine::Valued(..)
+            | MenuLine::Icon(..)
+            | MenuLine::Danger(..) => ih,
             MenuLine::Off(..) => off_h(ui),
             MenuLine::Divider => divider_h(),
         })
@@ -145,6 +160,8 @@ struct Look<'a, 's, A> {
     chosen: bool,
     tone: Role,
     icon: Option<Icon>,
+    /// A value in the muted tone, right-aligned before the tick.
+    value: Option<Shown<'s>>,
 }
 
 /// The lines from (x, y), `w` wide: each heading over the items under it; the chosen item in
@@ -173,6 +190,20 @@ fn lines<A: Pressed>(m: &MenuModel<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, 
                     chosen: *chosen,
                     tone: Role::OnSurface,
                     icon: None,
+                    value: None,
+                };
+                item(ui, (x, cy, w, ih), &look, under, m.at == Some(k));
+                cy += ih;
+                k += 1;
+            }
+            MenuLine::Valued(label, value, offered, chosen) => {
+                let look = Look {
+                    label: label.clone(),
+                    offered,
+                    chosen: *chosen,
+                    tone: Role::OnSurface,
+                    icon: None,
+                    value: Some(value.clone()),
                 };
                 item(ui, (x, cy, w, ih), &look, under, m.at == Some(k));
                 cy += ih;
@@ -185,6 +216,7 @@ fn lines<A: Pressed>(m: &MenuModel<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, 
                     chosen: false,
                     tone: Role::Error,
                     icon: None,
+                    value: None,
                 };
                 item(ui, (x, cy, w, ih), &look, under, m.at == Some(k));
                 cy += ih;
@@ -197,6 +229,7 @@ fn lines<A: Pressed>(m: &MenuModel<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, 
                     chosen: false,
                     tone: Role::OnSurface,
                     icon: Some(*icon),
+                    value: None,
                 };
                 item(ui, (x, cy, w, ih), &look, under, m.at == Some(k));
                 cy += ih;
@@ -253,7 +286,21 @@ fn item<A: Pressed>(
             ui.icon(ix, iy, ICON_GLYPH_BUTTON, icon, ICON_GLYPH_BUTTON, fg);
             ix += ICON_GLYPH_BUTTON + ICON_GAP;
         }
-        let room = (x + w - MENU_ITEM_PAD - TICK - ix).max(0.0);
+        let mut room = (x + w - MENU_ITEM_PAD - TICK - ix).max(0.0);
+        // The value stands at the right, before the tick's place, and the label keeps the rest.
+        if let Some(value) = &look.value {
+            let vw = ui.measure_as(BODY_M, value.as_str()).min(room / 2.0);
+            let vx = x + w - MENU_ITEM_PAD - TICK - vw;
+            let muted: Paint = if dimmed {
+                fg
+            } else {
+                on_selected(chosen, Role::OnSurfaceVariant)
+            };
+            ui.showing(value, |ui| {
+                ui.text_fit_as((vx, y, h, vw), BODY_M, muted, value.as_str());
+            });
+            room = (vx - GAP - ix).max(0.0);
+        }
         ui.showing(&look.label, |ui| {
             ui.text_fit_as((ix, y, h, room), LABEL_L.regular(), fg, look.label.as_str());
         });
@@ -268,6 +315,17 @@ fn item<A: Pressed>(
 /// Costs measuring every line. Draws the menu as a sheet in a frame `w` by `h`, its way out at
 /// its foot, whatever the window's class: what the top app bar's ⋮ opens (04 K18).
 pub fn draw_sheet<A: Pressed>(m: &MenuModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): (f32, f32)) {
+    draw_sheet_within(m, ui, (w, h), None);
+}
+
+/// [`draw_sheet`] centred at most `cap` wide where the window is not compact (the mode sheet, at
+/// the width of the Load sheet): the compact window's sheet spans it either way.
+pub fn draw_sheet_within<A: Pressed>(
+    m: &MenuModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    (w, h): (f32, f32),
+    cap: Option<f32>,
+) {
     let body = |ui: &mut Ui<'_, A>, (x, y, iw): (f32, f32, f32)| {
         let mut cy = y;
         if let Some(t) = &m.title {
@@ -287,12 +345,19 @@ pub fn draw_sheet<A: Pressed>(m: &MenuModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): 
         close: &m.close,
         scroll: m.scroll,
     };
+    let place = match cap {
+        Some(cap) if !ui.compact => {
+            let sw = (w - MENU_SHEET_SIDES).min(cap);
+            (((w - sw) / 2.0, sw), 2.0 * PAD, 2.0 * PAD)
+        }
+        _ => ((GAP, w - 2.0 * GAP), GAP, 2.0 * GRID),
+    };
     sheet::framed_by(
         &body,
         &held,
         ui,
-        (GAP, w - 2.0 * GAP),
-        (h, GAP, 2.0 * GRID),
+        place.0,
+        (h, place.1, place.2),
         (false, Role::SurfaceContainerLow, sheet::Tall::Held),
     );
     // The sheet recorded its close: it is a menu's, so Up and Down move between its items

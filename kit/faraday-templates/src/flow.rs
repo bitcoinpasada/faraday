@@ -629,12 +629,14 @@ impl<'s, A> FlowModel<'s, A> {
     }
 }
 
-/// The anchor the card's scroll is kept by: one for each step, so a step just opened starts at
-/// its top (the fade through is `FlowModel::step` itself).
-fn card_scroll(step: Anchor) -> Anchor {
+/// The anchor the card's scroll is kept by: one for each step in each pane, so a step just opened
+/// starts at its top, and so does one the flow went back to (a Back that steps back, Change the
+/// plan: the kernel's new pane) rather than at the scroll it was left at (the fade through is
+/// `FlowModel::step` itself).
+fn card_scroll(step: Anchor, pane: u32) -> Anchor {
     Anchor {
         scope: "flow card",
-        n: step.n,
+        n: step.n.wrapping_add(pane.wrapping_mul(256)),
     }
 }
 
@@ -1219,7 +1221,7 @@ fn wide<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32
         }
     });
     let clip = ui.rect(from, content_top, to - from, view_end - content_top);
-    let open = ui.region_open(on_card(Region::new(card_scroll(m.step), clip)));
+    let open = ui.region_open(on_card(Region::new(card_scroll(m.step, m.pane), clip)));
     ui.set_pane_beside(beside);
     let used = column(m, ui, (x, content_top, w), (false, under, !pinned));
     ui.set_pane_beside(None);

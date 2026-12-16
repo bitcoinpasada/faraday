@@ -51,9 +51,12 @@ mod backup_vault_save;
 mod backups_pair;
 mod bar_marks;
 mod bar_menus;
+mod bar_tips;
 mod boot_landing;
 mod codes;
 mod coins_moved;
+mod floating_scan;
+mod pane_scan;
 mod stick_pills;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]

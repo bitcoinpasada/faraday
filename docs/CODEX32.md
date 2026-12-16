@@ -400,8 +400,8 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   `faraday/faraday-core/src/work/budget/codex32.rs`, the live
   translation worksheets in `core/faraday-keys/tests/codex32.rs`; the
   snapshot tours `codex32` and `codex32dice`. The masking of §6.4.6 is built
-  (`Codex32Make::masked`): the eye, an icon button first in the worksheet's content on next
-  (main drew it on the top app bar, `compact::bar_eye`; the worksheet has no bar there), masks every character, roll and working
+  (`Codex32Make::masked`): the eye, an icon button in the row of tools at the head of the worksheet's sheet on next
+  (main drew it on the top app bar, `compact::bar_eye`; the sheet covers the window and has no bar, so `menu_page::draw_content_tools` draws the tool it declares), masks every character, roll and working
   as dots and shows them again; on Faraday Demo, the stick and the Pi the sheets are
   shown while the flow is open and masked again when the entry is left
   backwards (an earlier card, Start's row of Your choices, another step);
