@@ -298,7 +298,7 @@ count or the shares change), a GPG public key or signature (a revocation
 certificate is a secret and goes through the secret sheet, F32), a
 signed message, a sealed vault at lock. No button puts a file out: the
 row reads "For the stick" with **Remove** in its ⋮, and after a Remove
-the flow's button makes it again. Finish's button is **Lock and write to the stick** while a file waits: the lock keeps the files, the stick that was in (or, with none in, the next that comes) is written with those files only and read back with no trip through Files, any other stick has the ordinary visit, and a lock that is not this one writes nothing, and the page ends on **Sign another**, **Lock** and **Power off**. A stick holding one PSBT offers **Import and sign** it, which lands on the review. The secret sheet stays the one way a
+the flow's button makes it again. Finish's button is **Lock and write to the stick** while a file waits: the lock keeps the files, the stick that was in (or, with none in, the one **Import and sign** brought the PSBT from; with neither nothing is written by itself) is written with those files only and read back with no trip through Files, any other stick has the ordinary visit, and a lock that is not this one writes nothing, and the page ends on **Sign another**, **Lock** and **Power off**. A stick holding one PSBT offers **Import and sign** it, which lands on the review. The secret sheet stays the one way a
 secret goes For the stick.
 
 **A write leaves a receipt** (decision 25). When a write to the stick is

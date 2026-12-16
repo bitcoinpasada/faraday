@@ -94,9 +94,11 @@ pub(crate) fn copy(state: &mut State, cx: &Ctx<'_>) -> Fx {
 /// the stick is pulled. One PSBT ticked alone is Import and sign: it loads nothing, and its
 /// review opens once the Inbox holds it (`put_answer`); a visit from Add a key signs nothing.
 pub(crate) fn copy_load(state: &mut State, cx: &Ctx<'_>) -> Fx {
+    let shown = cx.view.facts.sticks.listed.get(state.shown);
     let sign = crate::ticks::sign_one(&state.inn)
         .filter(|_| !state.for_key)
-        .cloned();
+        .cloned()
+        .zip(shown.map(crate::arrive::identity));
     let load = match sign {
         Some(_) => Vec::new(),
         None => state.inn.clone(),
@@ -231,9 +233,11 @@ pub(crate) fn put_answer(
         .inbox()
         .iter()
         .any(|f| f.id == kept.file && f.kind == FileKind::Psbt);
-    if current && psbt && state.sign.as_ref() == Some(&ask.name) {
-        state.sign = None;
-        return Effects::none().out(Out::Sign(kept.file));
+    if let Some((_, from)) = state
+        .sign
+        .take_if(|(name, _)| current && psbt && *name == ask.name)
+    {
+        return Effects::none().out(Out::Sign(kept.file, from));
     }
     Effects::none()
 }

@@ -17,8 +17,19 @@ pub(crate) type Fx = Effects<Msg, Out>;
 pub(crate) fn show(state: &mut State, which: Which) -> Fx {
     // Another sheet over a mode change's Lock sheet gives the asked mode up.
     let cancel = give_up(state, which != Which::LockAsk);
+    let unlocked = asks_lock(state.sheet()) && !asks_lock(Some(which));
     state.show(Some(which));
-    cancel.out(Out::Front(Some(which.frame())))
+    not_locked(cancel.out(Out::Front(Some(which.frame()))), unlocked)
+}
+
+/// Whether a sheet asks for a lock: the Lock sheet, and the one of a stick that came in.
+fn asks_lock(sheet: Option<Which>) -> bool {
+    matches!(sheet, Some(Which::LockAsk | Which::Stick { .. }))
+}
+
+/// `fx`, and that the lock a sheet asked for did not come, where it did not.
+fn not_locked(fx: Fx, unlocked: bool) -> Fx {
+    if unlocked { fx.out(Out::NotLocked) } else { fx }
 }
 
 /// The mode change's mark is cleared, and the settings owner told, when `leaving`: every way out
@@ -64,13 +75,14 @@ fn away(state: &mut State) -> Fx {
             // A Lock sheet that asked for a mode change closes without it: the asked mode is
             // given up.
             let cancel = state.mode_change().is_some();
+            let unlocked = asks_lock(state.sheet());
             // The idle warning put away brings the sheet it came over back.
             if state.sheet() == Some(Which::IdleWarn) {
                 idle::warning_away(state);
             } else {
                 state.show(None);
             }
-            let fx = Effects::none().out(Out::Front(None));
+            let fx = not_locked(Effects::none().out(Out::Front(None)), unlocked);
             if cancel {
                 fx.out(Out::Top(Top::ModeCancel))
             } else {
@@ -292,6 +304,28 @@ mod tests {
         let mut state = State::new(Some(Which::Power));
         let restart = run(&view, &mut state, Msg::Press(Press::Restart)).outs;
         assert_eq!(ended(&restart), Some(End::RestartComputer));
+    }
+
+    /// Invariant: A sheet that asks for a lock and goes without one (put away, or another sheet over it) is told to the parent once, so what was kept for that lock is given up; its Lock, and the Lock sheet coming over the sheet of a stick that came in, tell no such thing.
+    /// Regression: The write kept by Lock and write outlived Cancel on the Lock sheet, and a later lock carried it.
+    /// Owner: app
+    #[test]
+    fn a_lock_sheet_put_away_tells_that_no_lock_came() {
+        let view = TestView::device();
+        let told = |from: Which, msg: Msg| {
+            let mut state = State::new(Some(from));
+            let outs = run(&view, &mut state, msg).outs;
+            outs.iter().filter(|o| matches!(o, Out::NotLocked)).count()
+        };
+        let stick = || Which::Stick { scan: true };
+        for from in [Which::LockAsk, stick()] {
+            assert_eq!(told(from, Msg::Press(Press::Away)), 1);
+            assert_eq!(told(from, Msg::Show(Which::Power)), 1);
+            assert_eq!(told(from, Msg::Press(Press::Lock)), 0);
+        }
+        assert_eq!(told(stick(), Msg::Press(Press::ScanInstead)), 1);
+        assert_eq!(told(Which::LockAsk, Msg::Show(stick())), 0);
+        assert_eq!(told(Which::Power, Msg::Press(Press::Away)), 0);
     }
 
     /// Invariant: In the desktop app the way out is Quit, not a power-off.

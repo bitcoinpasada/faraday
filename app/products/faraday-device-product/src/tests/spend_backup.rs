@@ -158,10 +158,9 @@ fn signed(run: &mut Run) {
     run.rest();
 }
 
-/// Finish's drawn Done pressed: the tab is up again, on Put everything away.
+/// The tab opened again from Tools once the spend is finished: it stands on Put everything away.
 fn back_to_the_tab(run: &mut Run) {
-    run.bring_where(spend_press(|s: &SpendPress| matches!(s, F::Forward(_))));
-    run.rest();
+    super::open_keys_page(run, faraday_kernel::Tool::SpendBackup);
     assert_eq!(run.page(), tab_page(), "{:?}", run.texts());
     run.scroll_where(own(B::PowerOff));
     assert!(run.draws_where(own(B::PowerOff)), "{:?}", run.texts());

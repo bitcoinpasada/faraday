@@ -75,6 +75,9 @@ pub enum Msg {
     Session(SessionPress),
     /// The last stick went out (the Files area's `Pulled`): the Lock sheet it raised goes.
     StickPulled,
+    /// Import and sign (the Files area's `SignFrom`): Spend opens on this file, brought in from the
+    /// stick of this identity.
+    SignFrom(faraday_kernel::FileId, faraday_text::Text),
     /// A stick came in while something secret is held (the Files area's `LockFirst`): the sheet
     /// that asks for the lock it waits for.
     StickWaits,
