@@ -1248,9 +1248,7 @@ pub(crate) fn dice_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
             faraday_vault_list::Own::Used(tag, phrase, bits),
         )))),
         // The area holds no camera for it: one it asked for is told to be off.
-        faraday_randomness::Out::Camera(_) => {
-            Route::To(Msg::Dice(faraday_randomness::Msg::Taken))
-        }
+        faraday_randomness::Out::Camera(_) => Route::To(Msg::Dice(faraday_randomness::Msg::Taken)),
         // quiet: Back of Add randomness's own page, which no vault page draws.
         faraday_randomness::Out::Left => Route::Drop,
     }

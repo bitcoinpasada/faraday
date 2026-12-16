@@ -3,6 +3,7 @@
 
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
+use faraday_dice::Pad;
 use faraday_kernel::session::{
     Admit, Consent, Draw, FileKind, PublicFile, PutOutbox, RemoveFile, TakeFile,
 };
@@ -13,7 +14,6 @@ use faraday_kernel::{
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::SEAL_RANDOM_LEN;
 use faraday_keys::{Part, Reveal};
-use faraday_dice::Pad;
 use faraday_pass_field as pass;
 use faraday_port::ask::Memory;
 use faraday_port::bytes::Bytes;

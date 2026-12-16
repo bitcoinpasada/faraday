@@ -457,11 +457,7 @@ impl<'s, A> FlowModel<'s, A> {
 
     /// Another feature's part of the step on show, filled by the composite that hosts it: `blocks`
     /// stand in the step's card after the last block `after` says, at its end where none does.
-    pub fn fill_card(
-        &mut self,
-        after: impl Fn(&Block<'s, A>) -> bool,
-        blocks: Vec<Block<'s, A>>,
-    ) {
+    pub fn fill_card(&mut self, after: impl Fn(&Block<'s, A>) -> bool, blocks: Vec<Block<'s, A>>) {
         let card = &mut self.card.0;
         let at = card.iter().rposition(after).map_or(card.len(), |i| i + 1);
         card.splice(at..at, blocks);

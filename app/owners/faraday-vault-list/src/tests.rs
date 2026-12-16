@@ -226,7 +226,10 @@ fn a_stick_takes_the_rolled_words_with_the_passphrase() {
         }
     };
     let bits = |create: &crate::form::Create| {
-        create.form.as_ref().and_then(|f| f.phrase_bits(0, "faraday"))
+        create
+            .form
+            .as_ref()
+            .and_then(|f| f.phrase_bits(0, "faraday"))
     };
     filled(&mut create);
     if let Some(form) = create.form.as_mut() {
