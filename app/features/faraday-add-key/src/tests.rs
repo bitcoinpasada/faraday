@@ -738,7 +738,7 @@ fn drawn(view: &TestView, state: &State) -> Vec<Press> {
 /// Owner: app
 #[test]
 fn add_a_key_draws_the_registrys_forms_through_the_ways_in_organism() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let mut s = State::new();
     let form = |f: Form| Press::Ways(faraday_ways_in::Press::Form(f.code()));
     let opener = faraday_ways_in::Opening::AddAKey.opener();

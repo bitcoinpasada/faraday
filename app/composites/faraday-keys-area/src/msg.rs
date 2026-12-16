@@ -140,6 +140,9 @@ pub enum Msg {
     /// `Out::SlotKey`.
     #[withheld]
     SlotPart(u8, u8, SecretText),
+    /// Add a key for itself on the form of this code, from a page outside this area: a codex32
+    /// worksheet under way is kept, as it handed nothing over.
+    AddKeyOn(u8),
     /// Add a key's own Scan, or New key's, read a part of a key, with its form's code.
     #[withheld]
     PartScanned(u8, SecretText),

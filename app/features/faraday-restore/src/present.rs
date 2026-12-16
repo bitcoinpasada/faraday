@@ -299,8 +299,8 @@ impl Restore {
     }
 
     /// The open slot's ways in, drawn by the ways-in component: Type the words and codex32 first,
-    /// Other forms with its rows. A SeedQR's scan has no press of its own here: the form that
-    /// opens for the slot has it.
+    /// Other forms with its rows. Scan, which `main` draws here too, is not drawn yet: the
+    /// form that opens for the slot has its own.
     fn ways<'s>(&self) -> Block<'s, Pressed> {
         Block::Part(Organism::WaysIn(faraday_present::ways_model(
             &faraday_present::Ways {

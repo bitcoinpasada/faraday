@@ -121,7 +121,9 @@ fn new_keys_scan_takes_a_seedqr_and_a_codex32_string() {
         run.texts()
     );
     assert!(
-        run.texts().join(" ").contains("1 of 2"),
+        run.texts()
+            .iter()
+            .any(|t| t == faraday_strings::EN.entry_form_count_one),
         "the string is in: {:?}",
         run.texts()
     );

@@ -500,6 +500,11 @@ impl Feature for Keys {
                 let _ = route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Form(code), cx);
                 Effects::none().out(Out::Open(Page::Entry))
             }),
+            Msg::AddKeyOn(code) => when(built::ADD_KEY, || {
+                let opened = Self::update(state, Msg::AddKeyForTool, cx);
+                let form = Msg::AddKey(faraday_add_key::Msg::Form(code));
+                opened.and(Self::update(state, form, cx))
+            }),
             Msg::AddKeyForTool => when(built::ADD_KEY, || {
                 // What was typed for a slot or a spend stays with it only while it is what the
                 // page is open for.
@@ -624,6 +629,7 @@ impl Feature for Keys {
             | Msg::ChildTook(_)
             | Msg::SpendPart(..)
             | Msg::SlotPart(..)
+            | Msg::AddKeyOn(_)
             | Msg::PartScanned(..)
             | Msg::SeedScanned(_)
             | Msg::KruxScanned(_)
