@@ -1,0 +1,331 @@
+//! The Seed card's forms typed one part at a time: codex32 strings, SLIP-39 shares and Seed XOR
+//! parts. The strings are BIP 93's vector 2 and the shares SLIP-39's 2-of-3 vector with the
+//! passphrase TREZOR; each key is compared with the published seed's.
+
+use faraday_app_test::TestView;
+use faraday_bip::keys::Fingerprint;
+use faraday_forms::Form;
+use faraday_kernel::{AtLock, FlowMsg};
+use faraday_pass_field as pass;
+use faraday_port::event::{Key, KeyBy, Typed};
+use faraday_strings::EN;
+use faraday_text::secret::SecretText;
+
+use crate::flow::step;
+use crate::screen_tests::tap;
+use crate::tests::{Begun, blank, press, send};
+use crate::{Field, Msg, Own, Press, State};
+
+/// BIP 93's vector 2: two strings of a set of 2, and the seed they make.
+const STRINGS: [&str; 2] = [
+    "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm",
+    "ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn",
+];
+const STRINGS_SEED: &str = "d1808e096b35b209ca12132b264662a5";
+/// A codex32 string of another set: BIP 93's vector 1, a secret.
+const OTHER_SET: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
+/// SLIP-39's vector 4: two shares of three, and the secret they make with TREZOR.
+const SHARES: [&str; 2] = [
+    "shadow pistol academic always adequate wildlife fancy gross oasis cylinder mustang wrist rescue view short owner flip making coding armed",
+    "shadow pistol academic acid actress prayer class unknown daughter sweater depict flip twice unkind craft early superior advocate guest smoking",
+];
+const SHARES_SECRET: &str = "b43ceb7e57a0ea8766221624d01b0864";
+
+fn fingerprint(seed: &str) -> Fingerprint {
+    let bytes: Vec<u8> = (0..seed.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&seed[i..i + 2], 16).unwrap())
+        .collect();
+    faraday_keys::identity::fingerprint_of_seed(faraday_app_test::test_compute(), &bytes).unwrap()
+}
+
+fn view() -> TestView {
+    TestView::device().with_selftest_passed()
+}
+
+/// The fingerprint `words` make with no passphrase.
+fn words_fingerprint(words: &str) -> Fingerprint {
+    let c = faraday_app_test::test_compute();
+    let m = faraday_keys::words::parse(c, faraday_bip::bip39::Language::English, words).unwrap();
+    faraday_keys::identity::fingerprint(
+        c,
+        faraday_keys::identity::Material::Words(&m),
+        "",
+        faraday_bip::keys::Network::Mainnet,
+    )
+    .unwrap()
+}
+
+fn begun(v: &TestView) -> State {
+    let mut s = blank(v);
+    send(
+        &mut s,
+        Msg::Own(Own::Begin {
+            for_check: false,
+            on_keys: false,
+        }),
+        v,
+    );
+    s
+}
+
+/// The Seed card on `form`, from its row under Other forms.
+fn on_form(v: &TestView, form: Form) -> State {
+    let mut s = begun(v);
+    press(&mut s, Press::Ways(faraday_ways_in::Press::OtherForms), v);
+    assert!(tap(&mut s, v, form.name()));
+    s
+}
+
+fn key(s: &mut State, field: Field, key: Key, v: &TestView) {
+    let by = KeyBy::Screen;
+    send(s, Msg::Own(Own::Key(field, Typed { key, by })), v);
+}
+
+fn line(s: &mut State, text: &str, v: &TestView) {
+    for c in text.chars() {
+        key(s, Field::Line, Key::Char(c), v);
+    }
+    key(s, Field::Line, Key::Enter, v);
+}
+
+fn open(s: &State) -> u8 {
+    s.flow().map_or(u8::MAX, |f| f.open)
+}
+
+fn read_key(s: &State) -> Option<Fingerprint> {
+    s.flow().and_then(|f| f.facts).map(|f| f.fingerprint)
+}
+
+/// How many parts are in.
+fn parts(s: &State) -> usize {
+    s.flow().map_or(0, |f| f.parts.count(f.ways.form()))
+}
+
+/// Invariant: The codex32 strings of a set typed on the Seed card make the key of the published seed as the last one needed goes in, the Account card opens with no passphrase asked, and no string stays.
+/// Regression: The Seed card took only words and a scan, so a codex32 backup could not be checked against its wallet.
+/// Owner: app
+#[test]
+fn codex32_strings_typed_make_the_key() {
+    let v = view();
+    let mut s = on_form(&v, Form::Codex32);
+    line(&mut s, STRINGS[0], &v);
+    assert_eq!((open(&s), parts(&s)), (step::SEED, 1));
+    line(&mut s, STRINGS[1], &v);
+    assert_eq!(read_key(&s), Some(fingerprint(STRINGS_SEED)));
+    assert_eq!(open(&s), step::ACCOUNT);
+    assert!(!AtLock::holds(&s).typed, "no string stays");
+}
+
+/// Invariant: SLIP-39 shares typed on the Seed card wait for their passphrase, stay in over Back and Continue, and make the key of the published secret with it; a lock drops them.
+/// Regression: The shares waiting were dropped by Back, or the passphrase was never asked, so the check read another key than the shares' (main 7c45ea8d2)
+/// Owner: app
+#[test]
+fn slip39_shares_wait_for_their_passphrase_over_back() {
+    let v = view();
+    let mut s = on_form(&v, Form::Slip39);
+    for share in SHARES {
+        line(&mut s, share, &v);
+    }
+    press(&mut s, Press::Parts, &v);
+    assert_eq!((open(&s), read_key(&s)), (step::PASSPHRASE, None));
+    send(&mut s, FlowMsg::Back, &v);
+    assert_eq!((open(&s), parts(&s)), (step::SEED, 2));
+    send(&mut s, FlowMsg::Forward, &v);
+    assert_eq!(open(&s), step::PASSPHRASE);
+    press(&mut s, Press::AddPass, &v);
+    for which in [pass::Which::First, pass::Which::Again] {
+        press(&mut s, Press::Pass(pass::Press::Box(which)), &v);
+        for c in "TREZOR".chars() {
+            key(&mut s, Field::Pass, Key::Char(c), &v);
+        }
+    }
+    let mut locked = on_form(&v, Form::Slip39);
+    line(&mut locked, SHARES[0], &v);
+    AtLock::at_lock(&mut locked);
+    assert!(!AtLock::holds(&locked).any(), "a lock drops the share");
+    press(&mut s, Press::UsePass, &v);
+    assert_eq!(read_key(&s), Some(fingerprint(SHARES_SECRET)));
+    assert!(!AtLock::holds(&s).typed, "no share stays");
+}
+
+/// Invariant: Every way into the Seed card but the parts' own drops the shares and parts waiting: another form, the words, another seed's row and a seed scanned.
+/// Regression: Shares typed for one seed stayed under the next way in, so the Passphrase card read them in place of the seed just given (main 48689014d)
+/// Owner: app
+#[test]
+fn every_way_into_the_seed_card_drops_what_waits() {
+    let v = view();
+    let waiting = || {
+        let mut s = on_form(&v, Form::Slip39);
+        for share in SHARES {
+            line(&mut s, share, &v);
+        }
+        s
+    };
+    let ways = |p| Press::Ways(faraday_ways_in::Press::Form(p));
+    for form in [Form::Xor, Form::Codex32, Form::Words] {
+        let mut s = waiting();
+        press(&mut s, ways(form.code()), &v);
+        press(&mut s, ways(Form::Slip39.code()), &v);
+        assert_eq!(parts(&s), 0, "{}", form.name());
+    }
+    let mut s = waiting();
+    press(&mut s, Press::Ways(faraday_ways_in::Press::Scan), &v);
+    send(
+        &mut s,
+        Msg::Own(Own::Scanned(SecretText::of(&faraday_testkit::test_words(
+            "bacon",
+        )))),
+        &v,
+    );
+    assert_eq!((open(&s), parts(&s)), (step::PASSPHRASE, 0));
+    press(&mut s, Press::NoPass, &v);
+    assert_eq!(
+        read_key(&s),
+        Some(words_fingerprint(&faraday_testkit::test_words("bacon"))),
+        "the seed scanned"
+    );
+}
+
+/// Invariant: A SLIP-39 share and codex32 strings read by the Seed card's scanner go in as if typed, beside those in already; a share of another set is refused with its line and leaves nothing on it.
+/// Regression: A share scanned was read as seed words and refused, so a split backup could be checked only by typing it.
+/// Owner: app
+#[test]
+fn shares_read_by_the_scanner_go_in_as_typed() {
+    let v = view();
+    let scan = |s: &mut State, text: &str| {
+        press(s, Press::Ways(faraday_ways_in::Press::Scan), &v);
+        send(s, Msg::Own(Own::Scanned(SecretText::of(text))), &v);
+    };
+    let mut s = on_form(&v, Form::Slip39);
+    line(&mut s, SHARES[0], &v);
+    scan(&mut s, SHARES[1]);
+    assert_eq!((open(&s), parts(&s)), (step::SEED, 2));
+    // From the ways in, a string opens its own form with it in.
+    let mut s = begun(&v);
+    scan(&mut s, STRINGS[0]);
+    assert_eq!((open(&s), parts(&s)), (step::SEED, 1));
+    scan(&mut s, OTHER_SET);
+    let f = s.flow().unwrap();
+    assert!(f.problem.is_some() && f.ways.field().is_empty());
+    assert_eq!(parts(&s), 1);
+    scan(&mut s, STRINGS[1]);
+    assert_eq!(read_key(&s), Some(fingerprint(STRINGS_SEED)));
+}
+
+/// Invariant: A key loaded here is taken as it is loaded: the Passphrase card is skipped, its account is the one the session's key makes, Keep this key is not offered, and nothing of it is copied into the check.
+/// Regression: A loaded key could not be checked against its wallet, or its passphrase was asked again and another key read.
+/// Owner: app
+#[test]
+fn a_loaded_key_is_the_seed_as_loaded() {
+    let seed = faraday_app_test::test_seeds()[0];
+    let v = view().with_key(seed);
+    let mut s = begun(&v);
+    let id = v.ctx().view.session.key_ids()[0];
+    press(&mut s, Press::Loaded(id), &v);
+    assert_eq!(
+        (open(&s), read_key(&s)),
+        (step::ACCOUNT, Some(words_fingerprint(seed.words)))
+    );
+    press(&mut s, Press::Pick(crate::account::ACCOUNTS[0]), &v);
+    assert_eq!(open(&s), step::RESULT);
+    let labels: Vec<String> = crate::screen_tests::drawn(&s, &v)
+        .controls
+        .into_iter()
+        .map(|(l, _)| l)
+        .collect();
+    assert!(
+        labels.iter().any(|l| l == EN.seed_check_compare),
+        "{labels:?}"
+    );
+    assert!(
+        !labels.iter().any(|l| l == EN.seed_check_keep),
+        "{labels:?}"
+    );
+    assert!(!AtLock::holds(&s).any(), "the key stays the session's");
+}
+
+/// Invariant: Two Seed XOR parts typed on the Seed card go on as the words they make, to the Passphrase card.
+/// Regression: The parts were taken as words of their own, so the check read a part's key and not the seed's.
+/// Owner: app
+#[test]
+fn seed_xor_parts_go_on_as_their_words() {
+    let v = view();
+    let mut s = on_form(&v, Form::Xor);
+    let zero = format!("{}art", "abandon ".repeat(23));
+    let bacon = faraday_testkit::test_words("bacon");
+    line(&mut s, &bacon, &v);
+    line(&mut s, &zero, &v);
+    send(&mut s, FlowMsg::Forward, &v);
+    // A part of nothing but zeros leaves the other as it is.
+    let words = s.flow().map(|f| f.words.as_str().to_owned());
+    assert_eq!(words.as_deref(), Some(bacon.as_str()));
+    assert_eq!((open(&s), parts(&s)), (step::PASSPHRASE, 0));
+}
+
+/// Invariant: A set the store refuses (Practice takes only its samples) is no key of the check; the Seed card says why and its strings stay, for the person to see what was typed.
+/// Regression: A refused set was read as a key, or went without a word.
+/// Owner: app
+#[test]
+fn a_refused_set_says_why_and_stays_on_the_card() {
+    let v = TestView::demo().with_selftest_passed();
+    let mut s = on_form(&v, Form::Codex32);
+    for string in STRINGS {
+        line(&mut s, string, &v);
+    }
+    assert_eq!((open(&s), read_key(&s)), (step::SEED, None));
+    assert!(s.flow().is_some_and(|f| f.problem.is_some()));
+    assert_eq!(parts(&s), 2);
+    assert!(!AtLock::holds(&s).kept, "no key is held");
+}
+
+/// Invariant: A SeedQR's digits and a CompactSeedQR's bytes read by the Seed card's scanner are its seed: the Passphrase card opens on its words, and with no passphrase they make its key.
+/// Regression: The card read its scanner's answer as words alone, so Scan a SeedQR refused a SeedQR as no seed and dropped a CompactSeedQR without a word.
+/// Owner: app
+#[test]
+fn a_seedqr_of_either_form_is_its_seed() {
+    // "leader kingdom ... crucial": each word's index as four digits, and its 128 bits.
+    const DIGITS: &str = "101209810791018202801228107708041164059800370419";
+    const BYTES: [u8; 16] = [
+        0x7e, 0x8f, 0x55, 0x8b, 0x8b, 0x62, 0x31, 0x33, 0x21, 0xab, 0x24, 0x91, 0x89, 0x58, 0x12,
+        0x9a,
+    ];
+    let v = view();
+    for read in [
+        Own::Scanned(SecretText::of(DIGITS)),
+        Own::ScannedCode(faraday_port::bytes::Bytes::new(BYTES.to_vec())),
+    ] {
+        let mut s = begun(&v);
+        press(&mut s, Press::Ways(faraday_ways_in::Press::Scan), &v);
+        send(&mut s, Msg::Own(read), &v);
+        assert_eq!(open(&s), step::PASSPHRASE);
+        press(&mut s, Press::NoPass, &v);
+        assert_eq!(read_key(&s), Some(Fingerprint([0xbf, 0x45, 0x9b, 0x98])));
+    }
+}
+
+/// Invariant: A stick put in drops the shares that wait for their passphrase and goes back to the Seed card; the strings of a set still being typed stay, no key is made while the stick is in, and the set is finished once it is out.
+/// Regression: The shares waiting stayed beside a stick, or a set half typed was lost to one put in (main 7c45ea8d2)
+/// Owner: app
+#[test]
+fn a_stick_drops_the_shares_waiting_and_not_the_strings_typed() {
+    let v = view();
+    let stick = view().with_stick_attached();
+    let mut s = on_form(&v, Form::Slip39);
+    for share in SHARES {
+        line(&mut s, share, &v);
+    }
+    press(&mut s, Press::Parts, &v);
+    crate::compare_tests::stick_arrives(&mut s, &stick);
+    assert_eq!((open(&s), parts(&s)), (step::SEED, 0));
+
+    let mut s = on_form(&v, Form::Codex32);
+    line(&mut s, STRINGS[0], &v);
+    crate::compare_tests::stick_arrives(&mut s, &stick);
+    assert_eq!(parts(&s), 1);
+    line(&mut s, STRINGS[1], &stick);
+    assert_eq!((open(&s), read_key(&s)), (step::SEED, None));
+    // The stick out again, the string typed finishes the set.
+    line(&mut s, STRINGS[1], &v);
+    assert_eq!(read_key(&s), Some(fingerprint(STRINGS_SEED)));
+}

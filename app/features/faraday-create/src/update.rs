@@ -163,6 +163,9 @@ impl MakeWallet {
                         .any(|f| f.id == *id && key_file(f));
                 (!offered).then_some(Refusal::NotOffered)
             }),
+            Press::KeyOut(k, _) => self
+                .on(Step::Keys)
+                .or_else(|| self.out_key(*k).is_none().then_some(Refusal::NotOffered)),
             Press::XpubTake => self.on(Step::Keys).or_else(|| {
                 self.draft
                     .xpub_slot
@@ -376,6 +379,10 @@ impl MakeWallet {
             }
             Press::Scan(k) => return MakeWallet::scan(k),
             Press::SlotFile(k, id) => return MakeWallet::read_file(k, id),
+            Press::KeyOut(k, how) => match self.key_out(k, how, cx) {
+                Ok(fx) => return fx,
+                Err(why) => self.failed = Some(why),
+            },
             Press::XpubOpen(k) => {
                 if self.draft.xpub_slot == Some(k) {
                     self.close_xpub();
@@ -859,7 +866,12 @@ impl StepFlow for MakeWallet {
                 .is_none()
                 .then_some(Refusal::NotOffered),
             Own::SlotPass(_) => self.refuses_slot_pass(),
-            Own::MoveFrom(_)
+            // No slot waits any more: the key is filed all the same, and the note says where.
+            Own::ScannedElsewhere(_)
+            | Own::MoveFrom(_)
+            | Own::Filed(_)
+            | Own::FiledRead(..)
+            | Own::KeyPlaced(_)
             | Own::OpenOn(_)
             | Own::Codex32Made(_)
             | Own::Codex32Typed(_)
@@ -897,6 +909,10 @@ impl MakeWallet {
                 FlowFx::<MakeWallet>::none()
             }),
             Own::FileRead(slot, id, read) => self.file_read(slot, id, read, cx),
+            Own::ScannedElsewhere(bytes) => MakeWallet::scanned_elsewhere(bytes),
+            Own::Filed(done) => self.filed(done),
+            Own::FiledRead(slot, name, read) => self.filed_read(slot, name, read, cx),
+            Own::KeyPlaced(done) => self.key_placed(done, cx),
             Own::From(id) => {
                 self.begin_from(id, cx);
                 FlowFx::<MakeWallet>::none()

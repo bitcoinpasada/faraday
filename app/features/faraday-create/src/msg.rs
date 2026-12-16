@@ -46,6 +46,18 @@ pub enum Own {
     /// Withheld: a file may read as what is no key.
     #[withheld]
     FileRead(u8, FileId, Result<Bytes, faraday_keys::Refusal>),
+    /// A cosigner's key scanned elsewhere, for the slot that waits. Withheld: a code may read as
+    /// what is no key.
+    #[withheld]
+    ScannedElsewhere(Bytes),
+    /// The session's answer to that key put in the Inbox: the file and its name.
+    Filed(Result<(FileId, Text), faraday_keys::Refusal>),
+    /// The filed key's bytes, for the slot (from 0) that waited, and the file's name. Withheld, as
+    /// [`Own::FileRead`].
+    #[withheld]
+    FiledRead(u8, Text, Result<Bytes, faraday_keys::Refusal>),
+    /// The session's answer to a held key's file put in the Outbox: the name it has there.
+    KeyPlaced(Result<Text, faraday_keys::Refusal>),
     /// New wallet from this one: the wallet's kind, quorum and keys, at the next free account.
     From(WalletId),
     /// A Tools tile of one kind of wallet (Single key, Multisig, Taproot multisig, MuSig2): the
@@ -128,6 +140,8 @@ pub enum Out {
     },
     /// A public value to show as a code on the QR sheet: what it is, and its text.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
+    /// Show a held key's account key as a code on the QR sheet, with its picture.
+    PublicCode(Box<faraday_kernel::PublicCode>),
     /// New key on a single key backed up as codex32 shares: the parent opens the worksheet's
     /// cards for the slot, and answers with `Own::Codex32Made`.
     Codex32,
@@ -139,6 +153,17 @@ impl core::convert::From<Ending> for Out {
     fn from(ending: Ending) -> Out {
         Out::Leave(ending)
     }
+}
+
+/// How a held key's account key goes out to the cosigners.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
+pub enum KeyOut {
+    /// As a code on the QR sheet.
+    Code,
+    /// As a picture of that code, a PNG in the Outbox.
+    Picture,
+    /// As a text file in the Outbox.
+    File,
 }
 
 /// What a press on one of the flow's own controls sends.
@@ -179,6 +204,8 @@ pub enum Press {
     SlotFile(u8, FileId),
     /// Scan a cosigner's xpub, for slot `n`: its answer goes to that slot and no other.
     Scan(u8),
+    /// The account key of the held key in slot `n`, out to the cosigners.
+    KeyOut(u8, KeyOut),
     /// The field for a typed or pasted xpub, for slot `n`, opened or closed.
     XpubOpen(u8),
     /// The typed xpub taken.

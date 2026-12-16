@@ -164,19 +164,40 @@ impl BackupFlow {
                 Some(at) => self.beside.remove(at),
                 None => BackupFlow::new(kind),
             };
-            let mut shown = core::mem::replace(self, fresh);
-            // The tickets go on from the flow left, so a late answer of its own making is taken
-            // by no other flow's; what it waited for is given up.
-            self.live.wait = shown.live.wait.carry();
-            shown.live.asked = None;
-            self.beside = core::mem::take(&mut shown.beside);
-            self.holds = core::mem::take(&mut shown.holds);
-            if faraday_kernel::StepFlow::begun(&shown) {
-                shown.on_screen = false;
-                self.beside.push(shown);
-            }
+            self.swap_in(fresh);
         }
         self.on_screen = true;
+    }
+
+    /// **Continue the backup** and **Back up first** on a key's page: the flow of the key of `kind`
+    /// known by `id` is the one shown, on its step (`main`'s `flow_resume_selected`). False, and
+    /// nothing changes, where no flow here made it.
+    pub(crate) fn resume(&mut self, kind: Kind, id: &[u8]) -> bool {
+        let is = |f: &BackupFlow| f.is_key(kind, id);
+        if !is(self) {
+            let Some(at) = self.beside.iter().position(is) else {
+                return false;
+            };
+            let found = self.beside.remove(at);
+            self.swap_in(found);
+        }
+        self.on_screen = true;
+        true
+    }
+
+    /// `next` becomes the flow shown; the one left goes beside it where it was begun.
+    fn swap_in(&mut self, next: BackupFlow) {
+        let mut shown = core::mem::replace(self, next);
+        // The tickets go on from the flow left, so a late answer of its own making is taken
+        // by no other flow's; what it waited for is given up.
+        self.live.wait = shown.live.wait.carry();
+        shown.live.asked = None;
+        self.beside = core::mem::take(&mut shown.beside);
+        self.holds = core::mem::take(&mut shown.holds);
+        if faraday_kernel::StepFlow::begun(&shown) {
+            shown.on_screen = false;
+            self.beside.push(shown);
+        }
     }
 
     /// The flow shown is cancelled: a new one of its kind, not begun, takes its place, with the

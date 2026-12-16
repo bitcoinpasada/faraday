@@ -48,12 +48,16 @@ pub(crate) struct Quick {
 
 impl BackUp {
     /// Whether the wallet just begun takes the quick paper backup (`docs/BACKUP-FLOW.md` §19.1):
-    /// begun from Make a new wallet or Restore, with no plan a vault keeps for it (`had_plan`);
+    /// begun from Make a new wallet, Restore or a key's Back up this key, with no plan a vault keeps for it (`had_plan`);
     /// one key whose words are here, with no passphrase, whose seed alone gives the wallet back
     /// ([`faraday_plan::Shape::words_alone`]); no vault set up before; and the key backed up as
     /// words, with no codex32, Seed XOR or SLIP-39 set of its own.
     pub(crate) fn quick_takes(&self, had_plan: bool, view: &View<'_>) -> bool {
-        if !matches!(self.begun_from(), Some(From::Create | From::Restore)) || had_plan {
+        if !matches!(
+            self.begun_from(),
+            Some(From::Create | From::Restore | From::Key(_))
+        ) || had_plan
+        {
             return false;
         }
         let shape = self.shape();

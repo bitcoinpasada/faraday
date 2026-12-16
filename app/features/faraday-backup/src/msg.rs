@@ -36,6 +36,14 @@ pub enum Own {
         /// Where the flow was begun from.
         from: From,
     },
+    /// Back up this key: begin Back up of `wallet`, or open the one under way on it, on the first
+    /// item of the key's seed that is not done.
+    BeginKey {
+        /// The wallet that backs the key up.
+        wallet: WalletId,
+        /// The key.
+        key: faraday_bip::keys::Fingerprint,
+    },
     /// The plan is made into the checklist.
     Checklist,
     /// Change the plan: back to its questions from the checklist.
@@ -331,6 +339,9 @@ pub enum From {
     /// Restore's **Back up this wallet**: Back goes to the wallet, and a wallet that takes it
     /// opens on the quick paper backup (`docs/BACKUP-FLOW.md` §19.8).
     Restore,
+    /// **Back up this key** in a key's details: the key whose seed's first item not done opens,
+    /// and a wallet that takes it opens on the quick paper backup.
+    Key(faraday_bip::keys::Fingerprint),
 }
 
 /// What the flow tells its parent.

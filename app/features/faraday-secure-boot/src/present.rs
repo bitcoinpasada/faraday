@@ -11,7 +11,7 @@ use faraday_strings::EN;
 
 use crate::facts::is_image;
 use crate::said::judged_line;
-use crate::state::{Backup, Page};
+use crate::state::Page;
 use crate::{ENROL, Model, Msg, Press, Refusal, SIGN, SecureBoot, State, scroll};
 
 impl Worded for Refusal {
@@ -135,7 +135,14 @@ fn keys<'s>(state: &'s State, view: &View<'s>) -> DialogModel<'s, Press> {
         size: CautionSize::Body,
     }));
     if let Some(backup) = state.backup {
-        blocks.extend(backup_row(state, view, backup));
+        let press = Press::BackUp;
+        let offered = offer::<Press, SecureBoot>(state, &Msg::Press(press.clone()), press, view);
+        let is = faraday_present::backup_row::Written {
+            written: backup.written,
+            places: backup.places,
+            all: backup.all,
+        };
+        blocks.extend(faraday_present::backup_row::backup_row(is, offered));
     }
     let mut foot = Vec::new();
     if state.waits() {
@@ -173,40 +180,6 @@ fn keys<'s>(state: &'s State, view: &View<'s>) -> DialogModel<'s, Press> {
         Press::Close,
     ));
     dialog(blocks, foot, scroll(0))
-}
-
-/// The Backup row of keys made in the backup flow (`docs/BACKUP-FLOW.md` §8, `main`'s
-/// `backup_row`): how many places are written, and **Continue the backup** until every one is.
-fn backup_row<'s>(state: &State, view: &View<'_>, backup: Backup) -> Vec<Block<'s, Press>> {
-    let label = Shown::plain(EN.backup_flow_row);
-    if backup.all {
-        return vec![Block::Fact {
-            label,
-            value: Shown::plain(EN.backup_flow_row_all),
-            mono: false,
-        }];
-    }
-    let value = if backup.written == 0 {
-        Shown::plain(EN.backup_flow_row_none)
-    } else {
-        Shown::made(Text::fill(
-            EN.backup_flow_row_some,
-            &[
-                &Text::num(backup.written as u64),
-                &Text::num(backup.places as u64),
-            ],
-        ))
-    };
-    vec![
-        Block::Warned { label, value },
-        Block::Buttons(vec![button(
-            state,
-            view,
-            EN.backup_flow_continue,
-            Style::Tonal,
-            Press::BackUp,
-        )]),
-    ]
 }
 
 /// The Randomness row above a hold whose signatures are blinded by the system's randomness

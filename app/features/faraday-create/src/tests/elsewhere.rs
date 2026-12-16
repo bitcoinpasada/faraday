@@ -1,0 +1,159 @@
+//! A cosigner's key scanned at Home while a wallet is being made: it is filed and goes to the slot
+//! that waits (`main`'s `create_scan_arrived`).
+
+use super::run::{Run, card, reply};
+use super::scan_slot::{change, loaded};
+use super::vault_key::{about, on_keys, shelf};
+use super::*;
+use crate::draft::Source;
+use faraday_kernel::FileId;
+use faraday_kernel::session::{Arrival, Arrived};
+use faraday_port::bytes::Bytes;
+use faraday_strings::EN;
+
+/// The name the Inbox gives the scanned file.
+const NAME: &str = "scanned.txt";
+
+/// The one note of `fx`, in the words the frame shows.
+pub(super) fn noted(fx: &Fx) -> String {
+    let [note] = fx.notes.as_slice() else {
+        panic!("one note");
+    };
+    faraday_app_test::with_show(|show| match note.words(show) {
+        faraday_kernel::Line::Fixed(t) => t.to_string(),
+        faraday_kernel::Line::Filled(t) => t.as_str().to_string(),
+    })
+}
+
+/// `text` scanned at Home: the session files it and reads it back. What the flow does with it.
+fn scanned(f: &mut Run, c: &Ctx<'_>, text: &str) -> Fx {
+    let bytes = || Bytes::new(text.as_bytes().to_vec());
+    let own = FlowMsg::Own(Own::ScannedElsewhere(bytes()));
+    let mut fx = seen(faraday_kernel::route::<MakeWallet>(f, own, c));
+    let (put, answer) = changed(fx.changes.remove(0));
+    assert!(
+        matches!(some_change(&put), session::Change::PutInbox(p) if p.bytes.expose() == text.as_bytes()),
+        "the key goes to Files as it was read"
+    );
+    let file = FileId::minted(7);
+    let (msg, _) = answer(session_done(Done::PutInbox(Ok(Arrived {
+        file,
+        name: Text::of(NAME),
+        how: Arrival::Listed,
+    }))));
+    let mut fx = seen(faraday_kernel::route::<MakeWallet>(f, msg, c));
+    if fx.changes.is_empty() {
+        return fx;
+    }
+    let (_, answer) = changed(fx.changes.remove(0));
+    let (msg, _) = answer(session_done(Done::ReadFile(Ok(bytes()))));
+    seen(faraday_kernel::route::<MakeWallet>(f, msg, c))
+}
+
+/// The session answers that the key's network is the one it is in: the note that follows.
+fn same(f: &mut Run, c: &Ctx<'_>, fx: &mut Fx) -> String {
+    let (_, answer) = changed(fx.changes.remove(0));
+    let (msg, _) = answer(session_done(Done::Follow(Ok(Followed::Same))));
+    noted(&seen(faraday_kernel::route::<MakeWallet>(f, msg, c)))
+}
+
+/// Invariant: A cosigner's key scanned at Home while a multisig is being made goes to the first slot left for later, then to the first with no key, never to the one an open vault's key is loading for; each time Make a new wallet opens and the note names the file and the key's number. With no slot waiting, the key is in Files and the note says so.
+/// Regression: Home's Scan named an account key as a kind it does not take, so a cosigner's key shown while the wallet waited for it had to be scanned again on its slot.
+/// Owner: app
+#[test]
+fn a_key_scanned_at_home_fills_the_slot_that_waits() {
+    let other = Session::of(&[1, 2]);
+    let key = |i| other.text(i, NewKind::Multi, 0);
+    let tv = view().with_vaults(Box::new(shelf()));
+    let ses = Session::of(&[0]);
+    let c = cx(&tv, &ses);
+    let mut f = on_keys(&tv, &ses);
+    // Key 1 and Key 3 are left for later, Key 2 holds nothing; the vault's key loads for Key 1.
+    for slot in 0..3 {
+        let _ = card(&mut f, &tv, &ses, Press::SlotLater(slot));
+    }
+    change(&mut f, &tv, &ses, 1);
+    let _ = card(&mut f, &tv, &ses, Press::SlotClear(1));
+    change(&mut f, &tv, &ses, 0);
+    let mut fx = card(&mut f, &tv, &ses, Press::SlotVault(0, about()));
+    let (_, vault) = changed(fx.changes.remove(0));
+
+    for (i, number) in [(0, "3"), (1, "2")] {
+        assert!(f.inner().awaits_cosigner(), "Key {number} waits");
+        let mut fx = scanned(&mut f, &c, &key(i));
+        assert!(matches!(fx.outs.as_slice(), [Out::Open]), "the flow opens");
+        assert_eq!(
+            same(&mut f, &c, &mut fx),
+            Text::fill(EN.scanned_is_key, &[NAME, number]).as_str()
+        );
+    }
+    assert_eq!(
+        f.inner().draft.slots,
+        [
+            Source::Later,
+            Source::Cosigner(key(1)),
+            Source::Cosigner(key(0))
+        ]
+    );
+    assert!(!f.inner().awaits_cosigner(), "Key 1 waits for the vault's");
+    loaded(&mut f, &c, vault);
+    assert_eq!(f.inner().draft.slots[0], Source::Here(about()));
+
+    let fx = scanned(&mut f, &c, &key(0));
+    assert!(fx.changes.is_empty(), "nothing is followed for it");
+    assert_eq!(
+        noted(&fx),
+        Text::fill(EN.scanned_is_in_files, &[NAME]).as_str()
+    );
+}
+
+/// Invariant: A key scanned at Home that the slot that waits cannot take fills nothing: it stays in Files, and the note names the file, the key's number and why. A wallet's description is the slot's only where it holds a key the slot can take.
+/// Regression: The key was dropped with nothing said; every description scanned while a wallet was being made was taken for a cosigner's, so Home's Scan loaded no wallet.
+/// Owner: app
+#[test]
+fn a_key_the_waiting_slot_cannot_take_stays_in_files() {
+    let other = Session::of(&[1, 2]);
+    let (tv, ses) = (view(), Session::of(&[0]));
+    let c = cx(&tv, &ses);
+    let mut f = on_keys(&tv, &ses);
+    let texts = [
+        other.text(0, NewKind::Multi, 0),
+        other.text(1, NewKind::Multi, 0),
+    ];
+    let two = NewKind::Multi.descriptor(2, &texts);
+    assert!(!f.inner().awaits_key_of(&two, &c), "a wallet of two keys");
+    assert!(f.inner().awaits_key_of(&texts[0], &c), "one key");
+    // A single key's account key, which a multisig's slot does not take.
+    let fx = scanned(&mut f, &c, &other.text(0, NewKind::NativeSegwit, 0));
+    assert!(fx.changes.is_empty(), "nothing is followed for it");
+    let why = Text::fill(
+        EN.create_scan_not_for,
+        &["84h/0h/0h", EN.create_multisig_native],
+    );
+    assert_eq!(
+        noted(&fx),
+        Text::fill(EN.create_scan_not_in_slot, &[NAME, "1", &why]).as_str()
+    );
+    assert_eq!(f.inner().draft.filled(), 0);
+
+    // A single key's wallet waits for no cosigner.
+    let mut one = super::run::begun(&c);
+    let _ = card(
+        &mut one,
+        &tv,
+        &ses,
+        Press::Kind(NewKind::NativeSegwit.index()),
+    );
+    assert!(!one.inner().awaits_cosigner());
+    assert!(!one.inner().awaits_key_of(&texts[0], &c));
+    // Nor does one whose first scanned key is still being taken.
+    let mut fx = scanned(&mut f, &c, &texts[0]);
+    assert!(!f.inner().awaits_cosigner());
+    let _ = reply(
+        &mut f,
+        &c,
+        &mut fx,
+        session_done(Done::Follow(Ok(Followed::Same))),
+    );
+    assert!(f.inner().awaits_cosigner());
+}

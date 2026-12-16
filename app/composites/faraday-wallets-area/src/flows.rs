@@ -1,8 +1,8 @@
 //! The flows in progress the area holds, for the destinations' counts (`docs/FLOWS.md`, "Flows
 //! in progress"): which tab each stands under, and which are one flow.
 
-use faraday_kernel::session::Release;
-use faraday_kernel::{Ctx, Effects, KeyId};
+use faraday_kernel::session::{self, Release};
+use faraday_kernel::{Ctx, Effects, KeyId, View, WalletId};
 
 use crate::{Msg, Out, State};
 
@@ -83,4 +83,35 @@ impl State {
     pub fn backup_sticks_in(&self, listed: &[faraday_port::storage::StickInfo]) -> Vec<usize> {
         self.backup_flow.inner().sticks_in(listed)
     }
+}
+
+/// The wallet whose backup **Back up this key** opens for key `id`, with the key's fingerprint, of
+/// the wallets whose backup keeps its seed: one whose backup was left part way, else, for a key
+/// not held, a single-key one whose seed alone gives it back, else the first. A key held for its
+/// backup is held by each of them, so the first is taken.
+pub(crate) fn wallet_for_key(
+    id: KeyId,
+    view: &View<'_>,
+) -> Option<(WalletId, faraday_bip::keys::Fingerprint)> {
+    let shown = view.session.key(id)?;
+    let held = shown.held;
+    let key = view
+        .session
+        .keys()
+        .all()
+        .find(|k| k.fingerprint == shown.fingerprint)?;
+    view.session
+        .wallets()
+        .iter()
+        .filter(|w| session::backs_up(w, key))
+        .min_by_key(|w| {
+            if view.facts.backups.part_way(w) {
+                0
+            } else if held || faraday_backup::seed_gives_wallet(view, w.id) {
+                1
+            } else {
+                2
+            }
+        })
+        .map(|w| (w.id, key.fingerprint))
 }

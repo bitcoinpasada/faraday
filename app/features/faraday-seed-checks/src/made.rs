@@ -49,6 +49,14 @@ pub enum Refused {
     Key,
 }
 
+/// Where the key is that a Result is made from.
+pub enum Seed<'a> {
+    /// The key the check of these keys holds.
+    Held(&'a Keys),
+    /// The session's key at this place.
+    Loaded(&'a Keys, usize),
+}
+
 fn script_of(path: &DerivationPath, asked: ScriptType) -> (ScriptType, Option<slip132::Script>) {
     let multi = slip132::Script::of_path(&Text::formatted(format_args!("{path}"))).filter(|s| {
         matches!(
@@ -65,16 +73,29 @@ fn script_of(path: &DerivationPath, asked: ScriptType) -> (ScriptType, Option<sl
 /// implies no script.
 pub fn make(
     c: &Compute,
-    keys: &Keys,
+    seed: Seed<'_>,
     path: &str,
     asked: ScriptType,
     network: Network,
 ) -> Result<Made, Refused> {
     let path = path::read(path).map_err(Refused::Path)?;
     let (script, multi) = script_of(&path, asked);
-    let facts = keys.check_facts().ok_or(Refused::Key)?;
-    let xpub = keys.check_xpub_at(c, &path).ok_or(Refused::Key)?;
-    let (fingerprint, without) = (facts.fingerprint, facts.without);
+    let (fingerprint, without, xpub) = match seed {
+        Seed::Held(keys) => {
+            let facts = keys.check_facts().ok_or(Refused::Key)?;
+            let xpub = keys.check_xpub_at(c, &path).ok_or(Refused::Key)?;
+            (facts.fingerprint, facts.without, xpub)
+        }
+        Seed::Loaded(keys, i) => {
+            let info = keys.info(i).ok_or(Refused::Key)?;
+            let xpub = keys.xpub_at(c, i, &path).ok_or(Refused::Key)?;
+            let without = info
+                .has_passphrase
+                .then(|| keys.fingerprint_with(c, i, ""))
+                .flatten();
+            (info.fingerprint, without, xpub)
+        }
+    };
     let plain = Text::formatted(format_args!("{xpub}"));
     let spelled_as = multi.unwrap_or(match script {
         ScriptType::NativeSegwit => slip132::Script::NativeSegwit,

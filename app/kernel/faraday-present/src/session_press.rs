@@ -35,6 +35,8 @@ pub enum SessionPress {
     /// An Electrum key's details' Load its Electrum wallet (`docs/INTEROP.md` §5): add the
     /// single-key wallet Electrum makes from the key's seed type, the key by its fingerprint.
     ElectrumWallet([u8; 4]),
+    /// Back up this key, on an open key's details: the backup of a wallet that keeps its seed.
+    BackUpKey(KeyId),
     /// The compact box's All keys row: open Wallets, where the keys are listed.
     AllKeys,
     /// The one search's field or one of its results (it is the frame's, on every menu page).

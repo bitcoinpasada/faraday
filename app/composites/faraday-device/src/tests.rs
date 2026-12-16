@@ -578,7 +578,7 @@ fn a_scanned_seed_reaches_the_seed_checks_and_a_lock_wipes_it() {
     let mut state = scanning.expect("the seed card draws a Scan press");
     let words = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
     let _ = settle(&mut state, Msg::Scanned(SecretText::of(words)), &cx);
-    assert!(state.checks.holds().kept);
+    assert!(state.checks.holds().typed);
     state.at_lock();
     assert!(!state.checks.holds().kept);
 }

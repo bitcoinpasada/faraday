@@ -68,8 +68,9 @@ pub enum Out {
     /// The backup flow's Make came to this: the keys, or why none. Never printed.
     #[withheld]
     Made(Ticket, Box<Result<Built, MakeRefusal>>),
-    /// The key waits for its backup: open its backup flow (`main`'s `flow_resume_selected`).
-    BackUp,
+    /// The keys of this owner GUID wait for their backup: open the backup flow that made them
+    /// (`main`'s `flow_resume_selected`).
+    BackUp([u8; 16]),
     /// The time is not yet asked: open Set the time over the page, and the person presses again.
     SetTime,
     /// Add randomness was pressed: open its page, the sheet up again once the person is back.

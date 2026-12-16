@@ -11,7 +11,7 @@ use faraday_port::event::{Key, Typed};
 use faraday_port::values::Medium;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
-use faraday_ways_in as ways;
+use faraday_ways_in::{self as ways, LineKey, Took};
 use faraday_word_grid as grid;
 
 use crate::account::{Account, coin};
@@ -47,6 +47,7 @@ pub fn waits_for_the_stick(state: &crate::State, msg: &crate::Msg) -> bool {
             FlowMsg::Own(Own::Press(Press::Ways(ways::Press::Scan))) => true,
             FlowMsg::Own(Own::Press(Press::Ways(ways::Press::Form(code)))) => {
                 *code == Form::Words.code()
+                    || Form::from_code(*code).is_some_and(ways::Parts::takes)
             }
             _ => false,
         }
@@ -73,6 +74,7 @@ impl Flow {
             }
             // A setup is taken by the press on its way: the card has no Continue.
             Step::Setup => None,
+            Step::Seed if self.takes_parts() => Some(Press::Parts),
             Step::Seed => self.typing.then_some(Press::Words),
             Step::Passphrase if self.facts.is_some() => Some(Press::Done),
             Step::Passphrase => self.adding.then_some(Press::UsePass),
@@ -176,7 +178,13 @@ impl StepFlow for Flow {
         let Some(&before) = at.checked_sub(1).and_then(|n| order.get(n)) else {
             return Back::Leave;
         };
-        if self.for_check {
+        if before == step::SEED && self.shares {
+            // The shares waiting stay in, for Continue to take them on again.
+            reset_cards(self, step::PASSPHRASE, true);
+            self.shares = false;
+            self.typing = true;
+            self.open = step::SEED;
+        } else if self.for_check {
             check_step_to(self, before);
         } else {
             step_to(self, before);
@@ -210,7 +218,14 @@ impl StepFlow for Flow {
         match m {
             Own::Begin { for_check, on_keys } => begin(self, for_check, on_keys, cx),
             Own::OpenFile { words, on_keys } => open_file(self, words, on_keys, cx),
-            Own::Scanned { words, passphrase } => scanned(self, &words, &passphrase, cx),
+            Own::Scanned(text) => scanned(self, &text, cx),
+            Own::ScannedCode(code) => {
+                // Only a seed is read from bytes; the setup's and the compare's scans take text.
+                if self.begun && core::mem::take(&mut self.scanning) {
+                    seed_read(self, code.expose(), cx);
+                }
+                FlowFx::<Flow>::none()
+            }
             Own::Key(field, key) => typed(self, field, key, cx),
             Own::TypeWords => type_words(self),
             Own::Press(p) => press(self, p, cx),
@@ -228,14 +243,18 @@ impl StepFlow for Flow {
     }
 
     fn notice(&mut self, notice: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Flow> {
-        // A stick arriving: the words typed and the passphrase go, and a card that waited for them
-        // goes back to the Seed card.
+        // A stick arriving: the words typed, the shares waiting and the passphrase go, and a card
+        // that waited for them goes back to the Seed card. The parts of a form still being typed
+        // stay, as the words half typed do (`main`'s `stick_attached`).
         if let Notice::Facts(FactsChanged::Sticks) = notice
             && cx.view.facts.stick_in()
             && self.begun
         {
             self.words.clear();
             self.typed = false;
+            if self.shares {
+                self.drop_waiting();
+            }
             self.adding = false;
             // The compare's field goes as typed text goes; a compare out still brings the check
             // back.
@@ -284,6 +303,13 @@ impl StepFlow for Flow {
             Own::Press(Press::UsePass) if stick && !self.pass.is_empty() => {
                 Some(Refusal::Stick(card))
             }
+            // Enough parts are in, and no string waits for its answer.
+            Own::Press(Press::Parts)
+                if self.clash.is_some() || !self.parts.ready(self.ways.form()) =>
+            {
+                Some(Refusal::NotOffered)
+            }
+            Own::Press(Press::Part) if self.clash.is_some() => Some(Refusal::NotOffered),
             // A passphrase typed with a hardware keyboard is shown once before it is used.
             Own::Press(Press::UsePass) if self.pass.waits() => Some(Refusal::NotOffered),
             // Keep this key loads a key as Add a key does: after the self-test, and with no stick
@@ -296,7 +322,8 @@ impl StepFlow for Flow {
             | Own::Key(..)
             | Own::Begin { .. }
             | Own::TypeWords
-            | Own::Scanned { .. }
+            | Own::Scanned(_)
+            | Own::ScannedCode(_)
             | Own::Kept { .. }
             | Own::Compared { .. }
             | Own::CompareTaken(..)
@@ -416,6 +443,7 @@ fn reset_cards(f: &mut Flow, from: u8, forget: bool) {
         f.words.clear();
         f.typed = false;
         f.typing = false;
+        f.drop_waiting();
     }
     if from <= step::PASSPHRASE {
         f.facts = None;
@@ -439,6 +467,7 @@ fn reset_cards(f: &mut Flow, from: u8, forget: bool) {
 fn take_words(f: &mut Flow, text: &str) {
     let on_keys = f.ways.grid().on_keys();
     *f.ways.grid_mut() = grid::State::new(on_keys);
+    f.drop_waiting();
     reset_cards(f, step::PASSPHRASE, true);
     f.words = SecretText::of(text);
     f.typed = true;
@@ -483,7 +512,7 @@ fn read(f: &mut Flow, with: bool, cx: &Ctx<'_>) {
     if with && !f.pass.ready() {
         return;
     }
-    if !f.typed {
+    if !f.typed && !f.shares {
         return;
     }
     let passphrase = if with {
@@ -491,11 +520,22 @@ fn read(f: &mut Flow, with: bool, cx: &Ctx<'_>) {
     } else {
         SecretText::new()
     };
-    f.keys
-        .set_stick_attached(faraday_kernel::medium::stick_in_the_way(cx.view.facts));
-    f.keys
-        .set_self_test_passed(matches!(cx.view.facts.selftest, SelfTest::Passed));
-    let got = if f.words.is_empty() {
+    tell(f, cx);
+    let got = if f.shares {
+        let seed = faraday_keys::operations::slip39_seed(
+            cx.compute,
+            f.parts.slip39(),
+            passphrase.as_str().as_bytes(),
+        );
+        match seed {
+            Ok(seed) => f.keys.check_read_seed(cx.compute, &seed),
+            // The shares stay in: one more may be what they lack.
+            Err(e) => {
+                f.problem = Some(Problem::Shares(e));
+                return;
+            }
+        }
+    } else if f.words.is_empty() {
         f.keys.check_reread(cx.compute, passphrase.as_str())
     } else {
         f.keys
@@ -503,22 +543,124 @@ fn read(f: &mut Flow, with: bool, cx: &Ctx<'_>) {
     };
     match got {
         Ok(facts) => {
-            reset_cards(f, step::ACCOUNT, false);
-            f.facts = Some(Facts {
-                fingerprint: facts.fingerprint,
-                with_pass: !passphrase.is_empty(),
-                words: facts.words,
-            });
-            f.words.clear();
-            f.adding = false;
-            AtLock::at_lock(&mut f.pass);
-            f.problem = None;
-            f.open = step::ACCOUNT;
-            if f.for_check {
-                answer_seed(f, cx);
+            // Words are taken again through the check; shares are gone once they are read.
+            f.typed &= !f.shares;
+            key_read(f, facts, !passphrase.is_empty(), cx);
+        }
+        // What was typed stays, for the person to correct or try again.
+        Err(e) => f.problem = Some(Problem::Keys(e)),
+    }
+}
+
+/// The check's store is told what stands now: a stick in the way, the self-test.
+fn tell(f: &mut Flow, cx: &Ctx<'_>) {
+    f.keys
+        .set_stick_attached(faraday_kernel::medium::stick_in_the_way(cx.view.facts));
+    f.keys
+        .set_self_test_passed(matches!(cx.view.facts.selftest, SelfTest::Passed));
+}
+
+/// The check holds a key just read: what it was read from goes, and the Account card opens (or
+/// Check a seed against it is answered).
+fn key_read(f: &mut Flow, facts: faraday_keys::CheckFacts, with_pass: bool, cx: &Ctx<'_>) {
+    reset_cards(f, step::ACCOUNT, false);
+    f.facts = Some(Facts {
+        fingerprint: facts.fingerprint,
+        with_pass,
+        words: facts.words,
+        loaded: None,
+    });
+    f.words.clear();
+    f.drop_waiting();
+    f.typing = false;
+    f.adding = false;
+    AtLock::at_lock(&mut f.pass);
+    f.problem = None;
+    f.open = step::ACCOUNT;
+    if f.for_check {
+        answer_seed(f, cx);
+    }
+}
+
+/// A row of the forms the Seed card takes: its parts are typed there.
+fn form_pick(f: &mut Flow, form: Form) {
+    f.drop_waiting();
+    f.ways.choose_form(form);
+    f.ways.put_away_other_forms();
+    f.typing = true;
+    f.scanning = false;
+    f.problem = None;
+}
+
+/// Costs at most a checksum and a hash, and what [`parts_done`] costs for the codex32 string that
+/// completes its set. The line typed goes in as one more part.
+fn add_part(f: &mut Flow, cx: &Ctx<'_>) {
+    if f.clash.is_some() {
+        return;
+    }
+    let took = f.parts.take(f.ways.form(), f.ways.field().secret(), cx);
+    f.problem = None;
+    match took {
+        Ok(took) => {
+            AtLock::at_lock(f.ways.field_mut());
+            match took {
+                Took::Whole => parts_done(f, cx),
+                Took::Clash(clash) => f.clash = Some(clash),
+                Took::In | Took::Already => {}
             }
         }
-        Err(e) => f.problem = Some(Problem::Keys(e)),
+        Err(why) => f.problem = Some(Problem::Part(why)),
+    }
+}
+
+/// Costs a recovery of the strings and what `Keys::check_read_seed` costs. The parts typed are
+/// enough (`main`'s `form_done`): Seed XOR's make the words, which go on as typed words; a codex32
+/// set's strings, with those the open vaults keep where fewer than k are typed, make the key the
+/// check holds, with no words and no passphrase; SLIP-39's shares wait for the passphrase.
+fn parts_done(f: &mut Flow, cx: &Ctx<'_>) {
+    let form = f.ways.form();
+    if !f.takes_parts() || !f.parts.ready(form) {
+        return;
+    }
+    f.problem = None;
+    match form {
+        Form::Xor => match f.parts.xor_words() {
+            Ok(m) => {
+                let words = joined(faraday_bip::bip39::Language::English, m.indices());
+                take_words(f, words.as_str());
+            }
+            Err(why) => f.problem = Some(Problem::Part(why)),
+        },
+        Form::Codex32 => {
+            tell(f, cx);
+            let typed = f.parts.codex32();
+            let seed = match cx
+                .view
+                .vaults
+                .open()
+                .codex32_seed_with_typed(cx.compute, typed)
+            {
+                Some(found) => found.map_err(Problem::Keys),
+                None => faraday_keys::operations::codex32_seed(typed).map_err(Problem::Strings),
+            };
+            match seed {
+                Ok(seed) => match f.keys.check_read_codex32_set(cx.compute, &seed, typed) {
+                    Ok(facts) => {
+                        f.typed = false;
+                        key_read(f, facts, false, cx);
+                    }
+                    Err(e) => f.problem = Some(Problem::Keys(e)),
+                },
+                // The strings stay in: they make no seed as they are.
+                Err(why) => f.problem = Some(why),
+            }
+        }
+        Form::Slip39 => {
+            f.shares = true;
+            f.typing = false;
+            f.open = step::PASSPHRASE;
+        }
+        Form::Words | Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => {}
     }
 }
 
@@ -539,62 +681,60 @@ fn answer_seed(f: &mut Flow, cx: &Ctx<'_>) {
     f.open = step::RESULT;
 }
 
-/// A SeedQR's words with the passphrase of the sheet that asked: read at once, with no stick
-/// check of this feature's own (the key store refuses one).
-fn scanned(
-    f: &mut Flow,
-    words: &SecretText,
-    passphrase: &SecretText,
-    cx: &Ctx<'_>,
-) -> FlowFx<Flow> {
+/// What a scanner read, for the one that asked: the compare, the Setup card or the Seed card. An
+/// answer nothing waits for (after a Back, a stop or a lock) is dropped.
+fn scanned(f: &mut Flow, text: &SecretText, cx: &Ctx<'_>) -> FlowFx<Flow> {
     // The compare's scan: the text read is the value compared.
     if compare::waits_scan(f) {
-        return compare::scanned(f, words.as_str(), cx);
+        return compare::scanned(f, text.as_str(), cx);
     }
     // The Setup card's scan: the text read is the setup.
     if f.begun && f.open == step::SETUP && core::mem::take(&mut f.setup_scan) {
-        setup_text(f, words.as_str(), multisig_check::scanned(), cx);
-        return FlowFx::<Flow>::none();
-    }
-    // An answer nothing waits for (after a Back, a stop or a lock) is dropped.
-    if !f.begun || !core::mem::take(&mut f.scanning) {
-        return FlowFx::<Flow>::none();
-    }
-    f.keys
-        .set_stick_attached(faraday_kernel::medium::stick_in_the_way(cx.view.facts));
-    f.keys
-        .set_self_test_passed(matches!(cx.view.facts.selftest, SelfTest::Passed));
-    let got = if is_codex32(words.as_str()) {
-        f.keys.check_read_codex32(cx.compute, words.as_str())
-    } else {
-        f.keys
-            .check_read(cx.compute, words.as_str(), passphrase.as_str())
-    };
-    match got {
-        Ok(facts) => {
-            reset_cards(f, step::ACCOUNT, false);
-            f.facts = Some(Facts {
-                fingerprint: facts.fingerprint,
-                with_pass: !passphrase.is_empty(),
-                words: facts.words,
-            });
-            f.words.clear();
-            f.typed = false;
-            f.typing = false;
-            f.adding = false;
-            AtLock::at_lock(&mut f.pass);
-            f.problem = None;
-            f.open = step::ACCOUNT;
-            if f.for_check {
-                answer_seed(f, cx);
-            }
-        }
-        Err(e) => {
-            f.problem = Some(Problem::Keys(e));
-            f.open = step::SEED;
-        }
+        setup_text(f, text.as_str(), multisig_check::scanned(), cx);
+    } else if f.begun && core::mem::take(&mut f.scanning) {
+        seed_read(f, text.as_str().as_bytes(), cx);
     }
     FlowFx::<Flow>::none()
+}
+
+/// Costs a mnemonic's checksum, or what [`take_part`] costs. The code the Seed card's scanner
+/// read: a codex32 string or a SLIP-39 share goes to its form; a seed (its words, a SeedQR or a
+/// CompactSeedQR) is a part on the Seed XOR form, and elsewhere goes on as typed words do, to the
+/// Passphrase card, which asks how it loads.
+fn seed_read(f: &mut Flow, code: &[u8], cx: &Ctx<'_>) {
+    let text = core::str::from_utf8(code).unwrap_or_default();
+    if is_codex32(text) {
+        take_part(f, Form::Codex32, text, cx);
+    } else if faraday_intake::slip39_share(text).is_ok() {
+        take_part(f, Form::Slip39, text, cx);
+    } else if let Some(words) = faraday_intake::seed_in_code(cx.compute, code) {
+        if f.takes_parts() && f.ways.form() == Form::Xor {
+            take_part(f, Form::Xor, words.as_str(), cx);
+        } else {
+            take_words(f, words.as_str());
+        }
+    } else {
+        f.problem = Some(Problem::NotSeed);
+    }
+}
+
+/// Costs what [`add_part`] costs. A share or a string a scanner read goes in as if typed on its
+/// form, beside those in already (`main`'s `take_part`); one refused leaves its line empty.
+fn take_part(f: &mut Flow, form: Form, text: &str, cx: &Ctx<'_>) {
+    if f.shares {
+        f.drop_waiting();
+    }
+    if !f.takes_parts() || f.ways.form() != form {
+        form_pick(f, form);
+    }
+    let line = SecretText::of(text.trim());
+    let _ = ways::update(
+        &mut f.ways,
+        ways::Msg::Field(faraday_text_field::Msg::Fill(line)),
+        cx,
+    );
+    add_part(f, cx);
+    AtLock::at_lock(f.ways.field_mut());
 }
 
 /// Whether a scanned text is a codex32 string (BIP 93's `ms1` prefix, in either case) rather than
@@ -610,7 +750,15 @@ fn work(f: &mut Flow, path: &str, asked: ScriptType, cx: &Ctx<'_>) -> bool {
     if f.facts.is_none() {
         return false;
     }
-    match made::make(cx.compute, &f.keys, path, asked, network(&cx.view)) {
+    let keys = cx.view.session.keys();
+    let seed = match f.facts.filter(|x| x.loaded.is_some()) {
+        Some(x) => match keys.position(x.fingerprint) {
+            Some(i) => made::Seed::Loaded(keys, i),
+            None => return false,
+        },
+        None => made::Seed::Held(&f.keys),
+    };
+    match made::make(cx.compute, seed, path, asked, network(&cx.view)) {
         Ok(m) => {
             let name = match f.account {
                 Some(a) => a.name(),
@@ -631,6 +779,30 @@ fn work(f: &mut Flow, path: &str, asked: ScriptType, cx: &Ctx<'_>) -> bool {
         // The key is gone, or the path is longer than any wallet's: the flow starts again.
         Err(Refused::Key) => false,
     }
+}
+
+/// A key loaded here is the seed, as it is loaded: its words and passphrase stay the session's, so
+/// Passphrase is skipped and nothing of it is copied here (`main`'s `loaded`).
+fn loaded(f: &mut Flow, id: KeyId, cx: &Ctx<'_>) {
+    let keys = cx.view.session.keys();
+    let Some(info) = cx
+        .view
+        .session
+        .key(id)
+        .and_then(|k| keys.position(k.fingerprint))
+        .and_then(|i| keys.info(i))
+    else {
+        return;
+    };
+    let facts = Facts {
+        fingerprint: info.fingerprint,
+        with_pass: info.has_passphrase,
+        words: info.word_count.map(usize::from),
+        loaded: Some(id),
+    };
+    reset_cards(f, step::SEED, true);
+    f.facts = Some(facts);
+    f.open = step::ACCOUNT;
 }
 
 fn pick(f: &mut Flow, a: Account, cx: &Ctx<'_>) -> bool {
@@ -658,7 +830,7 @@ fn step_to(f: &mut Flow, k: u8) {
         f.open = k;
         return;
     }
-    let from = if k == step::PASSPHRASE && !f.typed {
+    let from = if k == step::PASSPHRASE && !f.typed && !f.shares {
         step::SEED
     } else {
         k
@@ -782,7 +954,7 @@ fn code(f: &mut Flow, which: u8, cx: &Ctx<'_>) {
 }
 
 fn open_card(f: &mut Flow, k: u8) {
-    f.open = if k == step::PASSPHRASE && !f.typed {
+    f.open = if k == step::PASSPHRASE && !f.typed && !f.shares {
         step::SEED
     } else {
         k
@@ -797,6 +969,9 @@ fn type_words(f: &mut Flow) -> FlowFx<Flow> {
     } else if f.begun && f.open == step::SETUP {
         f.setup_scan = false;
     } else if f.begun {
+        f.drop_waiting();
+        f.ways.choose_form(Form::Words);
+        f.ways.put_away_other_forms();
         f.typing = true;
         f.scanning = false;
         f.problem = None;
@@ -849,12 +1024,18 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
                 f.problem = None;
                 return FlowFx::<Flow>::none().out(Out::Scan(ScanFor::Key));
             }
-            // The other forms of the Seed card are not built, and it draws none of them.
+            // A form typed one part at a time, where the Seed card takes it.
+            ways::Press::Form(code) if f.open == step::SEED => {
+                if let Some(form) = Form::from_code(code).filter(|x| ways::Parts::takes(*x)) {
+                    form_pick(f, form);
+                }
+            }
+            ways::Press::OtherForms | ways::Press::Field(_) => {
+                let _ = ways::update(&mut f.ways, ways::Msg::Press(p), cx);
+            }
             ways::Press::Form(_)
-            | ways::Press::OtherForms
             | ways::Press::SeedQr
             | ways::Press::AddAKey
-            | ways::Press::Field(_)
             | ways::Press::Aezeed => {}
         },
         Press::Candidate(n) => {
@@ -867,7 +1048,19 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
                 let _ = grid::update(f.ways.grid_mut(), grid::Msg::Place(to), cx);
             }
         }
+        Press::Loaded(id) => loaded(f, id, cx),
         Press::Words => words(f),
+        Press::Part if f.takes_parts() => add_part(f, cx),
+        Press::Parts => parts_done(f, cx),
+        Press::KeepString => f.clash = None,
+        Press::ReplaceString => {
+            if let Some(clash) = f.clash.take()
+                && f.parts.put_in_place(clash, cx)
+            {
+                parts_done(f, cx);
+            }
+        }
+        Press::Part => {}
         Press::NoPass => read(f, false, cx),
         Press::AddPass => f.adding = true,
         Press::Pass(p) => {
@@ -1129,6 +1322,14 @@ fn typed(f: &mut Flow, field: Field, typed: Typed, cx: &Ctx<'_>) -> FlowFx<Flow>
     match field {
         Field::Words if f.open == step::SEED && f.typing => {
             let _ = grid::update(f.ways.grid_mut(), grid::Msg::Key(key, false), cx);
+        }
+        Field::Line if f.open == step::SEED && f.takes_parts() => {
+            match ways::line_key(&mut f.ways, key, cx) {
+                LineKey::Part => add_part(f, cx),
+                LineKey::Make if f.clash.is_none() => parts_done(f, cx),
+                LineKey::Typed => f.problem = None,
+                LineKey::Make | LineKey::Nothing => {}
+            }
         }
         Field::Pass if f.open == step::PASSPHRASE && f.adding => {
             let _ = pass::update(&mut f.pass, pass::Msg::Key(key, typed.by.into()), cx);
