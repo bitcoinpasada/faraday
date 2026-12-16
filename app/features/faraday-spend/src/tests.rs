@@ -161,6 +161,27 @@ fn review_is_owed_again_after_the_psbt_changes() {
     assert!(open.work.review_owed().is_some());
 }
 
+/// Invariant: The raw hex Finish shows goes when a new inspection undoes Review, and stays when the inspection says the same.
+/// Regression: A wallet loaded after the hex was shown undid Review and left the hex up, with Hide the raw hex refused until Review was gone through again.
+/// Owner: app
+#[test]
+fn the_raw_hex_goes_when_review_lapses() {
+    let tv = TestView::device();
+    let mut s = offered(&tv.ctx(), unsigned(&kits()[0]).expect("a spend"));
+    let work = &mut s.open.as_mut().expect("opened").work;
+    work.mark_reviewed();
+    work.hex = Some(faraday_port::Text::of("00"));
+    work.review_lapse_inspection();
+    assert!(work.hex.is_some());
+    // The inspection names a key Review did not show.
+    work.inspection
+        .participating_keys
+        .push(faraday_bip::keys::Fingerprint([1, 2, 3, 4]));
+    work.review_lapse_inspection();
+    assert!(work.reviewed.is_none());
+    assert!(work.hex.is_none());
+}
+
 /// Invariant: A file for another transaction is refused and the spend stays as it was.
 /// Regression: Another transaction's PSBT is merged and its signatures read as this transaction's (main 412040f8b).
 /// Owner: app
