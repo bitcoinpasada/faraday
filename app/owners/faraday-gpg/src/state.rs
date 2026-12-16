@@ -37,21 +37,6 @@ fn paperkey_wipe(p: &mut Option<Paperkey>) {
     *p = None;
 }
 
-/// What a lock does to a restore under way: the lines typed and checked are a secret, and go.
-fn restore_held(r: &Option<Live>) -> Holds {
-    Holds::secret(
-        r.as_ref()
-            .is_some_and(|l| l.checked() > 0 || !l.typed.is_empty()),
-    )
-}
-
-fn restore_wipe(r: &mut Option<Live>) {
-    if let Some(live) = r.as_mut() {
-        live.wipe();
-    }
-    *r = None;
-}
-
 /// What a lock does to the signing page: the hashes and small texts of files read are held, and go.
 fn sign_held(p: &Option<Page>) -> Holds {
     Holds::secret(p.as_ref().is_some_and(|p| !p.files.is_empty()))
@@ -70,7 +55,7 @@ pub struct State {
     pub(crate) paperkey: Wiped<Option<Paperkey>>,
     /// The restore under way: the lines typed and checked.
     #[lock(kept)]
-    pub(crate) restore: Wiped<Option<Live>>,
+    pub(crate) restore: Option<Live>,
     /// The signing page of the key shown: the files read, the ticks and the signing under way.
     #[lock(kept)]
     pub(crate) sign: Wiped<Option<Page>>,
@@ -149,7 +134,7 @@ impl State {
     pub(crate) fn new() -> State {
         State {
             paperkey: Wiped::new(None, paperkey_held, paperkey_wipe),
-            restore: Wiped::new(None, restore_held, restore_wipe),
+            restore: None,
             sign: Wiped::new(None, sign_held, sign_wipe),
             reads: Waiting::default(),
             signs: Waiting::default(),

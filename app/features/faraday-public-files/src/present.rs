@@ -47,6 +47,7 @@ impl Worded for Toast {
 fn words(what: PublicFile, s: &'static Strings) -> (&'static str, &'static str) {
     match what {
         PublicFile::Descriptor => (s.public_files_descriptor, s.public_files_any_wallet),
+        PublicFile::DescriptorQr => (s.public_files_descriptor_qr, s.public_files_any_wallet),
         PublicFile::WalletJson => (s.public_files_wallet, s.public_files_sparrow),
         PublicFile::MultisigConfig => (s.public_files_multisig, s.public_files_coldcard),
         PublicFile::BackupSheet => (s.public_files_backup, s.public_files_a_pdf),
@@ -57,9 +58,13 @@ fn words(what: PublicFile, s: &'static Strings) -> (&'static str, &'static str) 
         PublicFile::Electrum => (s.public_files_electrum, s.public_files_electrum_watch_only),
         PublicFile::Caravan => (s.public_files_caravan, s.public_files_caravan_unchained),
         PublicFile::SpecterDiy => (s.public_files_specter_diy, s.public_files_specter_diy_reads),
+        PublicFile::SpecterDiyQr => (
+            s.public_files_specter_diy_qr,
+            s.public_files_specter_diy_reads,
+        ),
         PublicFile::Wasabi => (s.public_files_wasabi, s.public_files_wasabi_wallet),
         // Not offered: the sheet's rows are `OFFERED`.
-        PublicFile::DescriptorQr | PublicFile::SpecterDiyQr | PublicFile::SpDescriptor => ("", ""),
+        PublicFile::SpDescriptor => ("", ""),
     }
 }
 
@@ -71,9 +76,10 @@ impl Present for PublicFiles {
             return Model { sheet: None };
         };
         let s = show.strings();
+        let held = crate::address_waits(wallet, view);
         let rows = OFFERED
             .iter()
-            .filter(|&&what| crate::kind::offers(&wallet.policy, what))
+            .filter(|&&what| crate::kind::offers(&wallet.policy, held, what))
             .map(|&what| {
                 let (headline, supporting) = words(what, s);
                 let press = Press::Make(what);

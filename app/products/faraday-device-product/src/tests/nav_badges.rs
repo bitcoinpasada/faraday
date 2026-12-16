@@ -390,18 +390,14 @@ fn visited_then_locked(kit: &Kit) -> Run {
     run
 }
 
-/// Invariant: A stick visited before a lock wears no dot on Files in the next process while it stays in, and a different stick put in across the lock does wear it.
+/// Invariant: A stick visited before a lock wears no dot on Files in the next process while it stays in, and a different stick put in across the lock opens Files on its visit.
 /// Regression: The dot stood for every stick again after each lock, so one already visited was announced as new.
 /// Owner: app
 #[test]
-fn a_stick_visited_before_a_lock_wears_no_dot_after_it_and_another_does() {
+fn a_stick_visited_before_a_lock_wears_no_dot_after_it_and_another_is_visited() {
     let same = kit("seen-lock", "boot", &[("notes.txt", b"words")]);
     let locked = visited_then_locked(&same);
     let mut run = after_a_lock(&same, BAR, &locked);
-    if run.draws_where(|p| p.kind() == "faraday-boot-import.Later") {
-        run.touch_where(|p| p.kind() == "faraday-boot-import.Later");
-        run.rest();
-    }
     run.rest();
     assert!(
         !dotted(&run, &files()),
@@ -411,13 +407,13 @@ fn a_stick_visited_before_a_lock_wears_no_dot_after_it_and_another_does() {
     let other = kit("seen-other", "boot", &[("notes.txt", b"words")]);
     add_a_stick(&other, "other", "more.txt");
     let mut run = after_a_lock(&other, BAR, &locked);
-    if run.draws_where(|p| p.kind() == "faraday-boot-import.Later") {
-        run.touch_where(|p| p.kind() == "faraday-boot-import.Later");
-        run.rest();
-    }
-    assert!(
-        dotted(&run, &files()),
-        "a stick not seen before the lock wears the dot"
+    run.rest();
+    let shown = faraday_device::anchor(faraday_device::Page::FILES);
+    assert_eq!(
+        run.page(),
+        (shown.scope, shown.n),
+        "a stick not seen before the lock is visited: {:?}",
+        run.texts()
     );
 }
 

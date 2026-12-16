@@ -18,7 +18,7 @@ const CORNER: i32 = 12;
 
 fn pixel(run: &Run, (x, y): (i32, i32)) -> Rgb {
     let i = ((y * i32::from(run.size.0) + x) * 4) as usize;
-    [run.last[i], run.last[i + 1], run.last[i + 2]]
+    [run.last()[i], run.last()[i + 1], run.last()[i + 2]]
 }
 
 /// The press on a row of the session pane, on Vaults' list or on the pages `session_press` knows.
@@ -133,6 +133,7 @@ pub(super) fn session_pane(run: &Run) -> (i32, i32, i32, i32) {
 fn the_session_pane_stands_in_one_place_on_every_menu_page() {
     for size in [(1280, 800, 160), (1920, 1080, 160)] {
         let mut run = with_typed_at(size, ORDINARY);
+        run.paint();
         let mut seen: Vec<(String, (i32, i32, i32, i32))> = Vec::new();
         for page in PAGES {
             page.open(&mut run);
@@ -259,6 +260,7 @@ fn a_scrolled_pane_keeps_its_four_rounded_corners() {
         (Page_::Settings, 610),
     ] {
         let mut run = Run::start_at(1920, height, 160);
+        run.paint();
         // Settings' controls stand in cards of their own, so the menu pane's rectangle is read
         // on Check, whose controls stand on the pane's own colour; it is the one place.
         let reading = if matches!(page, Page_::Settings) {
@@ -272,7 +274,8 @@ fn a_scrolled_pane_keeps_its_four_rounded_corners() {
         run.rest();
         let at = over_the_pane(&run, page);
         let start = spots(&run, page);
-        let top_frame = run.last.clone();
+        run.paint();
+        let top_frame = run.last().to_vec();
 
         turn(&mut run, at, 10, 1);
         let middle = spots(&run, page);
@@ -280,7 +283,8 @@ fn a_scrolled_pane_keeps_its_four_rounded_corners() {
             middle, start,
             "{page:?}: the wheel scrolls the pane's content"
         );
-        let middle_frame = run.last.clone();
+        run.paint();
+        let middle_frame = run.last().to_vec();
 
         turn(&mut run, at, 40, 60);
         assert_ne!(
@@ -288,7 +292,8 @@ fn a_scrolled_pane_keeps_its_four_rounded_corners() {
             middle,
             "{page:?}: the content scrolls on to its end"
         );
-        let bottom_frame = run.last.clone();
+        run.paint();
+        let bottom_frame = run.last().to_vec();
 
         let rect = (left, top, right, bottom);
         let w = i32::from(run.size.0);
@@ -324,6 +329,7 @@ fn wallets_way(p: faraday_wallets::Press) -> Press {
 fn an_empty_menu_pane_keeps_its_ways_in() {
     for size in [(1280, 800), (1366, 768)] {
         let mut run = Run::start_at(size.0, size.1, 160);
+        run.paint();
         Page_::Wallets.open(&mut run);
         let make = wallets_way(faraday_wallets::Press::Make);
         let restore = wallets_way(faraday_wallets::Press::Restore);
@@ -347,6 +353,7 @@ fn an_empty_menu_pane_keeps_its_ways_in() {
         );
 
         let mut run = Run::start_at(size.0, size.1, 160);
+        run.paint();
         Page_::Vaults.open(&mut run);
         assert!(
             super::has(

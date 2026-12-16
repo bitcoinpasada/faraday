@@ -247,6 +247,7 @@ fn carrying(test: &str) -> (Run, Kit) {
         &[
             ("a-note.kef", code(b"my passphrase", "an id")),
             ("b-seed.kef", code(&ENTROPY, "an id")),
+            ("c-public.kef", code(PSBT.trim().as_bytes(), "an id")),
         ],
         (1280, 800, 96),
     );
@@ -310,5 +311,16 @@ fn a_scan_of_another_code_forgets_a_note_carried_as_a_passphrase() {
     run.settle();
     run.rest();
     assert!(!run.fixtures.camera_running(), "the PSBT ended the scan");
+    the_seed_sheet_asks_afresh(&mut run);
+}
+
+/// Invariant: A note used as a passphrase is forgotten once a Krux code that holds something public (a PSBT) is opened on the Krux tool: the next seed's sheet asks for its passphrase with empty fields.
+/// Regression: Only a scan's read forgot the note, so a public code opened from Files left it held for the next, unrelated seed read (main e867840c5).
+/// Owner: app
+#[test]
+fn a_public_krux_code_opened_forgets_a_note_carried_as_a_passphrase() {
+    let (mut run, _kit) = carrying("carry-public");
+    open_keys_page(&mut run, faraday_kernel::Tool::KruxCode);
+    open(&mut run, 2);
     the_seed_sheet_asks_afresh(&mut run);
 }

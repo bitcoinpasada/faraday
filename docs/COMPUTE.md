@@ -1,10 +1,10 @@
 # Compute: costly work takes a token
 
-**Kind:** Spec
-**Open:** the desktop adapter (its sticks listing) and the disk process (its pictures thread and serving loop) mint tokens of their own that no rule of this document licenses; `costs-lint` (which lists the runtime's two mint sites, `Runtime::new` and the pool's lane threads) holds them at a count for each crate in `tools/costs-lint.json`, which only falls. The plan for those three: each is a thread that draws nothing, so a third rule of §3 is to license an adapter's or a helper process's own thread that draws nothing to mint once as it starts, with hooks like the root thread's, under the same `expect` and listed by path in `costs-lint`; the desktop adapter's mint for each call then becomes one on its sticks thread, the disk process keeps one on each of its two threads, and the count file empties. The Starter's operating-system adapter mints none: none of its answers runs a costly function yet, and when its writer and its boot checks do, they mint once on its own thread under that rule.
+**Kind:** Reference
 
 Every costly function in `core/` and in the application crates takes a `&Compute`, a token. The
-runtime mints it in two places, and nothing else mints one in a shipped crate (R10). Drawing gets a
+runtime mints it in two places, and the thread of an adapter or a helper process that draws nothing
+mints one as it starts; nothing else mints one in a shipped crate (R10). Drawing gets a
 `View` with no token, so a screen that calls costly work does not compile (A19).
 
 ## 1. The guarantee
@@ -14,7 +14,7 @@ runtime mints it in two places, and nothing else mints one in a shipped crate (R
 - `update`, `start`, `notice` and a job's work get a `Ctx`, which is `View` plus `&Compute`; a
   costly root asks for `c: &Compute` and counts its work through it on its first line.
 - What the types cannot hold is held by clippy's `disallowed-methods` on `Compute::new` and by
-  `costs-lint`, which lists the two mint sites by path (§3).
+  `costs-lint`, which lists the mint sites by path (§3).
 
 ## 2. The token
 
@@ -41,9 +41,17 @@ stays `!Send`. A test or a tool that has no drawing guarantee to keep mints with
   handling lends this token, and the self-test at `Start` runs with it.
 - **Each pool lane thread**, once, as it starts (`runtime/faraday-runtime/src/pool.rs`): its hooks
   read the current job's signal from a thread-local (stop flag, two progress counters).
+- **An adapter's or a helper process's own thread that draws nothing**, once, as it starts, with
+  hooks like the root thread's. They are the sticks thread of `faraday-storage`
+  (`adapters/faraday-storage/src/worker.rs`, `mint`: the folder sticks of the desktop adapter and
+  the disk-process client both run on it, and it hands its token to `Sticks::list`, `read_codes`,
+  `write` and `rename`), and the two threads of the disk process (`adapters/faraday-disk/src/main.rs`,
+  `main` and `pictures`). The Starter's operating-system adapter mints none: none of its answers runs
+  a costly function; when one does, it mints once on its own thread under this rule.
 
-Each of the two sites is under `#[expect(clippy::disallowed_methods, reason = "R10 ...")]`. A third
-mint in a shipped crate is refused by the lint; a test may mint with `Compute::unchecked()`.
+Each site is under `#[expect(clippy::disallowed_methods, reason = "R10 ...")]`. Any other mint in a
+shipped crate is refused by the lint (`tools/costs-lint.json`, which would hold a count for each
+crate that has one, holds none); a test may mint with `Compute::unchecked()`.
 
 ## 4. The drawing side
 

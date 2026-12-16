@@ -3,7 +3,7 @@
 
 use faraday_port::event::{Input, Key};
 
-use super::{Run, open_wallets, vanity_press, vanity_searched};
+use super::{Run, go_to, has, vanity_press, vanity_searched};
 use crate::{AppPress, Press};
 
 fn wallets(p: impl Fn(&faraday_wallets_area::Press) -> bool) -> impl Fn(&Press) -> bool {
@@ -19,7 +19,7 @@ fn card(p: impl Fn(&faraday_wallets::Press) -> bool) -> impl Fn(&Press) -> bool 
     wallets(move |w| matches!(w, faraday_wallets_area::Press::Wallets(c) if p(c)))
 }
 
-fn make(what: faraday_public_files::PublicFile) -> impl Fn(&Press) -> bool {
+pub(super) fn make(what: faraday_public_files::PublicFile) -> impl Fn(&Press) -> bool {
     wallets(move |w| {
         matches!(
             w,
@@ -35,18 +35,28 @@ fn sheet_up() -> Run {
     let mut run = vanity_searched('q');
     run.touch(&vanity_press(faraday_vanity::Press::Use));
     run.rest();
-    open_wallets(&mut run);
-    run.touch_where(card(|c| matches!(c, faraday_wallets::Press::Open(_))));
-    run.rest();
-    run.touch_where(card(|c| {
-        matches!(c, faraday_wallets::Press::PublicFiles(_))
-    }));
-    run.rest();
+    open_sheet(&mut run);
     run
 }
 
+/// The session's one wallet's card opened on the Wallets page and its Public files sheet up.
+pub(super) fn open_sheet(run: &mut Run) {
+    go_to(
+        run,
+        faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart),
+        faraday_home::Place::Wallets,
+    );
+    run.rest();
+    run.touch_where(card(|c| matches!(c, faraday_wallets::Press::Open(_))));
+    run.rest();
+    let files = card(|c| matches!(c, faraday_wallets::Press::PublicFiles(_)));
+    run.scroll_where(&files);
+    run.touch_where(&files);
+    run.rest();
+}
+
 /// The Outbox the lock keeps: the files and their bytes.
-fn kept_outbox(run: &mut Run) -> Vec<(String, Vec<u8>)> {
+pub(super) fn kept_outbox(run: &mut Run) -> Vec<(String, Vec<u8>)> {
     // The sheet is put away first, as it covers the bar's controls.
     run.touch_where(wallets(|w| {
         matches!(
@@ -55,7 +65,13 @@ fn kept_outbox(run: &mut Run) -> Vec<(String, Vec<u8>)> {
         )
     }));
     run.rest();
-    run.touch(&Press::App(AppPress::More));
+    // The small panel's menu, or the wide window's power button.
+    let more = Press::App(AppPress::More);
+    run.touch(&if has(run, &more) {
+        more
+    } else {
+        Press::App(AppPress::PowerMenu)
+    });
     run.touch(&Press::App(AppPress::Lock));
     let sealing = |p: &Press| {
         matches!(

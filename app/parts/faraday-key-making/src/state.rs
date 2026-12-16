@@ -282,6 +282,12 @@ impl State {
         self.sharing.as_ref().is_some_and(|s| s.asked)
     }
 
+    /// The entries are in and no share is dealt yet: the split had no bytes, and Continue asks for
+    /// them again, whatever the source was (a mix's last one is taken by then).
+    pub fn split_waits(&self) -> bool {
+        self.secret().is_some() && !self.made() && !self.split_asked()
+    }
+
     /// The option chosen on the Randomness card.
     pub fn way(&self) -> Way {
         self.way
@@ -816,6 +822,12 @@ impl State {
         self.rerolled = None;
         self.listed = None;
         self.words_page = false;
+    }
+
+    /// The key is added and its backup read back or skipped: the entries, the words, the master
+    /// secret, the shares and the quiz go, and the length, the split and the option stay.
+    pub fn finish(&mut self) {
+        self.clear_entries();
     }
 
     /// Drops the words made and what stands on them: the entries they came from changed.

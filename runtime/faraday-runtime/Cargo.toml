@@ -15,6 +15,11 @@ faraday-crypto = { path = "../../core/faraday-crypto" }
 faraday-selftest = { path = "../../core/faraday-selftest" }
 faraday-strings = { path = "../../core/faraday-strings" }
 
+[features]
+# The switch that leaves a test's frames unpainted: only a test build turns it on
+# (tools/lint-keys-tests.sh refuses a shipped binary that does).
+test-support = ["faraday-draw/test-support"]
+
 [dev-dependencies]
 faraday-bip = { path = "../../core/faraday-bip" }
 faraday-keys = { path = "../../core/faraday-keys" }

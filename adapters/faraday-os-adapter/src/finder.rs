@@ -91,7 +91,7 @@ pub struct Memo(HashMap<PathBuf, Stamp>);
 
 impl Memo {
     /// How many files' sums are held.
-    #[cfg_attr(not(test), allow(dead_code, reason = "read by the tests"))]
+    #[cfg(all(test, unix))]
     pub fn remembered(&self) -> usize {
         self.0.len()
     }

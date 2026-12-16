@@ -54,8 +54,6 @@ pub enum Msg {
     /// The session's answer to the key sent.
     #[withheld]
     Added(Result<KeyId, KeysRefusal>),
-    /// The session released a key made here, its shares typed back.
-    Released,
 }
 
 impl From<Press> for Msg {
@@ -82,6 +80,10 @@ pub enum Out {
     Scan(ScanFor),
     /// A press that would show a secret.
     Reveal(Gate),
+    /// The SLIP-39 shares of this key, which waits for its backup, are typed back: the copy of a
+    /// key made here is checked. Whether that ends its wait is the parent's, which knows the
+    /// wallets' backups that keep it too.
+    Checked(KeyId),
     /// A key came in, or was in already and is taken as given.
     Added(Added),
 }

@@ -24,19 +24,12 @@ impl Run {
         let mut fixtures = faraday_fixture_adapters::Fixtures::device(std::path::Path::new(""));
         fixtures.display_of(width, height, dpi);
         fixtures.randomness(RANDOM);
-        let runtime = faraday_runtime::Runtime::new(
+        let _runtime = faraday_runtime::Runtime::new(
             crate::Device,
             std::sync::Arc::new(super::NoWake),
             faraday_runtime::Workers::Inline,
         );
-        let mut run = Run {
-            runtime,
-            fixtures,
-            last: Vec::new(),
-            size: (width, height),
-        };
-        run.settle();
-        run
+        Run::start_with(fixtures, width, height)
     }
 
     /// The centre of the top layer's drawn control whose press `is`, if it is drawn.

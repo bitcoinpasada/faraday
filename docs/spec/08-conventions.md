@@ -1,7 +1,7 @@
 # Conventions for next: its CLAUDE.md, documents and decisions
 
 **Kind:** Spec
-**Open:** the counts of what `costs-lint`, `lint-secrets` and `lint-strings` still find, held in `tools/costs-lint.json`, `tools/lint-secrets.json` and `tools/strings-unused.counts`, falling to none as the code is changed. The rest is built.
+**Open:** the counts of what `lint-secrets` and `lint-strings` still find, held in `tools/lint-secrets.json` and `tools/strings-unused.counts` (`costs-lint`'s, in `tools/costs-lint.json`, holds none), falling to none as the code is changed. The rest is built.
 
 This section fixes the rules that `next` holds itself to as a repository, outside its code: the
 rules its `CLAUDE.md` carries, the documents it keeps and how they are checked, its decisions
@@ -141,8 +141,9 @@ and §7, `docs/COMPUTE.md`).
 - `draw` is given only its model; `present` is given no `Compute`. Costly work is done in
   `update` with `Ctx`'s token, or in a job. Held by the signatures and `costs-lint` (section 01
   rules V1, V2).
-- Only the runtime mints `Compute` in shipped code (section 01 rule R2). Held by `clippy.toml`
-  and `costs-lint`.
+- `Compute` is minted in shipped code only by the runtime and, once as it starts, by the thread of
+  an adapter or a helper process that draws nothing (section 01 rule R2, `docs/COMPUTE.md` §3). Held
+  by `clippy.toml` and `costs-lint`.
 - A change that adds work to a `present`, a memo or a page is timed once in a late-flow state
   before it lands, and the time is in the commit message. Held by review; `docs/SPEED.md` gives
   the method once it is carried (§4.4).
@@ -568,7 +569,7 @@ unchanged.
 | §2 | the rules carried unchanged | as on `main` (its table) |
 | §3.1 | the layers replace `impl Faraday` and area folders | `lint-layers`; the compiler; clippy |
 | §3.2 | standard parts are templates, organisms and parts | `lint-layers` (K6, K8, A3) |
-| §3.3 | drawing reads; only the runtime mints `Compute` | signatures; `costs-lint`; `clippy.toml`; review for timing |
+| §3.3 | drawing reads; `Compute` is minted only at COMPUTE.md's sites | signatures; `costs-lint`; `clippy.toml`; review for timing |
 | §3.4 | secrets in the one-way design | section 01 §8 |
 | §3.5 | runs to the end; no `todo!()` in a release | the justfile; `lint-all`; `lint-release` |
 | §3.6 | the test header; no test deleted to pass | the test-header lint; review |

@@ -152,8 +152,12 @@ impl State {
 }
 
 impl AtLock for State {
-    // No passphrase field.
-    fn stick_arrived(&mut self) {}
+    /// The one text (an aezeed, a key or a share) goes; the grid keeps its words, as `main`'s Add a
+    /// key kept them.
+    fn stick_arrived(&mut self) {
+        self.grid.stick_arrived();
+        self.field.stick_arrived();
+    }
 
     fn holds(&self) -> Holds {
         self.grid.holds().merge(self.field.holds())

@@ -3,16 +3,14 @@
 //! waits while a step flow is on screen (05 §1.1, the idle power-off; §7.4, the Locked sheet's carry).
 
 use std::path::Path;
-use std::sync::Arc;
 
 use faraday_fixture_adapters::Fixtures;
 use faraday_port::event::{Input, Key};
 use faraday_port::storage::{Carry, Files};
-use faraday_runtime::{Runtime, Workers};
 use faraday_strings::EN;
 
-use super::{NoWake, Run, create_flow, has, in_make_a_wallet, press_cancel, with_a_vault_change};
-use crate::{AppPress, Device, Press};
+use super::{Run, create_flow, has, in_make_a_wallet, press_cancel, with_a_vault_change};
+use crate::{AppPress, Press};
 
 /// One minute of the clock, in milliseconds.
 const MINUTE: u64 = 60_000;
@@ -75,13 +73,7 @@ pub(super) fn after_the_lock_at(
         outbox: again(&kept.outbox),
         kept: again(&kept.kept),
     });
-    let mut next = Run {
-        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
-        fixtures,
-        last: Vec::new(),
-        size: (width, height),
-    };
-    next.settle();
+    let mut next = Run::start_with(fixtures, width, height);
     next.watch_text();
     next
 }

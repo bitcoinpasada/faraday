@@ -5,6 +5,7 @@
 //! identity are the session's own entry (`session.held-keys`); this entry keeps what the flows
 //! knew of them, so a key page or a wallet card can still say its backup is not written.
 
+use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{CarryName, CarryValue, Public};
 use faraday_port::bytes::Bytes;
 use faraday_text::{Text, text};
@@ -133,6 +134,20 @@ impl BackupFlow {
             }
         }
         Holds(out)
+    }
+
+    /// Whether the backup of a wallet made here keeps the key of `fingerprint` until its last stick
+    /// is written: a flow that waits for its writes, shown or beside, or a hold whose flow did not
+    /// read.
+    #[must_use]
+    pub fn keeps(&self, fingerprint: Fingerprint) -> bool {
+        let fp = text!("{}", fingerprint);
+        core::iter::once(self)
+            .chain(self.beside.iter())
+            .filter(|f| f.waiting())
+            .filter_map(|f| f.wallet.as_ref())
+            .any(|w| w.held.contains(&fp))
+            || self.holds.iter().any(|h| h.held.contains(&fp))
     }
 
     /// The holds read at a start: those no flow that read is the key of. (A flow that read says

@@ -4,7 +4,7 @@
 use faraday_bip::bip39::Language;
 use faraday_bip::keys::Fingerprint;
 use faraday_forms::Form;
-use faraday_kernel::session::{AddKey, KeyInput, Release, WaitingItem};
+use faraday_kernel::session::{AddKey, KeyInput, WaitingItem};
 use faraday_kernel::{Ctx, Effects, KeyId};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_pass_field as pass;
@@ -630,15 +630,16 @@ pub(crate) fn added(
             }))
         }
         // A SLIP-39 key made here waits for its backup where the quiz was skipped: a quorum of its
-        // shares typed back with the same fingerprint is that copy checked, and it is released.
+        // shares typed back with the same fingerprint is that copy checked, and it is released
+        // unless a wallet's backup keeps it (`Out::Checked`).
         Err(KeysRefusal::Duplicate(fingerprint))
             if state.form() == Form::Slip39
                 && let Some(held) = waiting(cx, fingerprint) =>
         {
             state.reset(begun);
             Effects::none()
-                .change(Release(held), (), |(), ()| Msg::Released)
                 .note(Said::Added(fingerprint))
+                .out(Out::Checked(held))
                 .out(Out::Added(Added {
                     fingerprint,
                     key: None,

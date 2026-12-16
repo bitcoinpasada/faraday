@@ -120,6 +120,11 @@ pub enum Msg {
     /// Add a key, opened on its codex32 form for Make a new wallet's single key's shares made by
     /// hand, loaded the key: Make a new wallet takes it into the slot and its page opens again.
     SlotTyped(faraday_restore::Fingerprint),
+    /// The SLIP-39 shares of this key made here are typed back in Add a key: the session releases
+    /// it, unless a wallet's backup here keeps it until its last stick is written.
+    Checked(faraday_kernel::KeyId),
+    /// The session released a key whose shares were typed back.
+    Released,
     /// Back up's quick paper backup, begun from Make a new wallet, is complete at its match
     /// (`docs/BACKUP-FLOW.md` §19.7): the creation ends, so the idle lock comes back, while Back
     /// up's end card stays on the screen.
@@ -135,19 +140,6 @@ impl Msg {
             Msg::Create(m) => faraday_create::begins_a_making(m),
             Msg::Press(Press::Create(p)) => {
                 faraday_create::begins_a_making(&faraday_create::Msg::from(p.clone()))
-            }
-            _ => false,
-        }
-    }
-
-    /// Whether this is a scan of Back up's that waits under the Pull sheet while a stick is in
-    /// (`faraday_backup::waits_for_the_stick`).
-    #[must_use]
-    pub fn waits_for_the_stick(&self) -> bool {
-        match self {
-            Msg::Backup(m) => faraday_backup::waits_for_the_stick(m),
-            Msg::Press(Press::Backup(p)) => {
-                faraday_backup::waits_for_the_stick(&faraday_backup::Msg::from(p.clone()))
             }
             _ => false,
         }

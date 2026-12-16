@@ -134,6 +134,26 @@ fn a_pill_puts_a_stick_in_and_pulls_it_out() {
     }
 }
 
+/// Invariant: A session that starts again (a reset) is told of every stick that is in, though none changed since the last listing.
+/// Regression: The sticks listed again for a reset were listed only if they differed from the last listing, so the new session saw none.
+/// Owner: adapter
+#[test]
+fn a_reset_lists_the_sticks_again_though_none_changed() {
+    let dir = folder("reset-lists");
+    let (downloads, print) = (folder("reset-dl"), folder("reset-print"));
+    let mut d = desktop(&dir, &downloads, &print);
+    let first = sticks_now(&mut d, |_| true);
+    assert_eq!(first.len(), 1);
+    d.carry(Effect::Order(Order::Exit(
+        faraday_port::order::Exit::Reset(1),
+    )));
+    let again = sticks_now(&mut d, |_| true);
+    assert_eq!(again, first);
+    for d in [&dir, &downloads, &print] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+
 /// Invariant: A file written to a folder stick is read back as it was; a second write under the name never goes over the file; a stick that is out answers `Gone`.
 /// Regression: A write over a person's file, or a read of a stick that is pulled.
 /// Owner: adapter

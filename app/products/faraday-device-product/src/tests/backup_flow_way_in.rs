@@ -3,18 +3,16 @@
 //! Change the plan, and the flow brought back on its step after a lock (BACKUP-FLOW §4, §5).
 
 use std::path::Path;
-use std::sync::Arc;
 
 use faraday_backup_flow::{Press as B, Step};
 use faraday_fixture_adapters::Fixtures;
 use faraday_port::event::{Input, Key};
 use faraday_port::storage::{Carry, Files};
 use faraday_present::FlowPress;
-use faraday_runtime::{Runtime, Workers};
 use faraday_strings::EN;
 
-use super::{NoWake, Run, has};
-use crate::{AppPress, Device, Page, Press};
+use super::{Run, has};
+use crate::{AppPress, Page, Press};
 
 /// The sizes a person meets: the small panel and a wide window.
 const SIZES: [(u16, u16, u16); 2] = [(480, 640, 286), (1600, 700, 160)];
@@ -114,9 +112,15 @@ fn put_one_off(run: &mut Run) {
     run.rest();
 }
 
-/// The ⋮ menu's Lock; the Lock sheet's Lock where it asks first.
-fn lock_now(run: &mut Run) {
-    run.touch(&Press::App(AppPress::More));
+/// The Lock of the ⋮ menu, or of the power button's on a wide window; the Lock sheet's Lock where
+/// it asks first.
+pub(super) fn lock_now(run: &mut Run) {
+    let more = Press::App(AppPress::More);
+    run.touch(&if has(run, &more) {
+        more
+    } else {
+        Press::App(AppPress::PowerMenu)
+    });
     run.rest();
     // Over a flow the menu holds Power, whose sheet holds Lock; elsewhere it holds Lock.
     let lock = Press::App(AppPress::Lock);
@@ -141,6 +145,11 @@ fn lock_now(run: &mut Run) {
 
 /// The next process, started from what the last one's lock kept, the ink record on.
 pub(super) fn after_the_lock(run: &Run) -> Run {
+    started_from(kept_by(run))
+}
+
+/// What the last process's lock kept.
+pub(super) fn kept_by(run: &Run) -> Carry {
     let kept = run.fixtures.kept().expect("the lock kept the carry");
     let again = |files: &Files| -> Files {
         files
@@ -153,11 +162,11 @@ pub(super) fn after_the_lock(run: &Run) -> Run {
             })
             .collect()
     };
-    started_from(Carry {
+    Carry {
         inbox: again(&kept.inbox),
         outbox: again(&kept.outbox),
         kept: again(&kept.kept),
-    })
+    }
 }
 
 /// A process on the small panel started from `carry`, the ink record on.
@@ -174,13 +183,7 @@ pub(super) fn started_given(carry: Carry, random: Option<[u8; 32]>) -> Run {
         fixtures.randomness(random);
     }
     fixtures.carrying(carry);
-    let mut next = Run {
-        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Inline),
-        fixtures,
-        last: Vec::new(),
-        size: (480, 640),
-    };
-    next.settle();
+    let mut next = Run::start_with(fixtures, 480, 640);
     next.watch_text();
     next
 }

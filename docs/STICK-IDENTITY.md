@@ -2,7 +2,7 @@
 
 **Kind:** Spec
 **Status:** Built on `main` (F174, F182): the image, the device, the Starter, the Name field, Learn and the guide (§3 to §8), with a stick Windows leaves whole (§4, §5.1)
-**Open:** on next, the Starter's Linux adapter writes the stick's tables, its ids and its name (`adapters/faraday-os-adapter`: `gpt.rs`, `ids.rs`, `writer.rs`, `stick.rs`, `linux/udisks.rs`, as main's, with its tests), but nothing writes the tables `core/faraday-boot/src/table.rs` works out (§4.2), the Windows writer (`windows/disks.rs`, the elevated copy) is not ported, and the code it cites under `faraday/faraday-core`, `faraday/faraday-starter` and the rest of `faraday/shells` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
+**Open:** the Starter's adapter (`adapters/faraday-os-adapter`) writes the stick's tables, its ids and its name, on Linux (`gpt.rs`, `ids.rs`, `writer.rs`, `stick.rs`, `linux/udisks.rs`) and on Windows (`windows/disks.rs`, and the elevated copy that does the write, `windows/elevated.rs`), as main's, with its tests; the Windows side is compiled for Windows and tested from recorded answers, and has not yet run on a Windows computer; the tables are worked out by `ids.rs` (`Capture::stick`), and `core/faraday-boot/src/table.rs` (§4.2), which works out the same, is called by its own tests only; the code it cites under `faraday/faraday-core` and `faraday/shells/stick` is not yet on `next` and is read on `main` at d89dde5de until its feature is ported (08 section 4.4)
 
 A Faraday stick or Pi card has partitions with the same names as any
 other stick or card, its own IDs, and nothing in Faraday that finds it
@@ -551,7 +551,7 @@ with the Starter for it to have its own IDs.
   `faraday/faraday-core/src/backup_flow/steps.rs`, Files (Rename stick).
 - The Starter: `adapters/faraday-os-adapter/src/gpt.rs`, `writer.rs`,
   `linux/udisks.rs`, `windows/disks.rs`,
-  `faraday/faraday-starter/src/api.rs` and `decide.rs`, the Name field.
+  `core/faraday-port/src/system.rs` and `app/features/faraday-make-stick/src/update.rs`, the Name field.
 - Strings: `core/faraday-strings/src/en/` (`starter_why_boot_label`,
   the `starter_fault_*` lines that name FARADAYBOOT and FARADAYDATA, the
   check's line, the Name field, Rename stick, Files' lines of §5.2).
@@ -577,7 +577,7 @@ With F182:
 - The Starter: `core/faraday-fat/src/lib.rs` (the FAT32 formatter),
   `core/faraday-payload/src/images.rs`,
   `adapters/faraday-os-adapter/src/gpt.rs`, `writer.rs`, `finder.rs`,
-  `faraday/faraday-starter/src/api.rs` and `decide.rs`, What to write?'s
+  `core/faraday-port/src/system.rs` and `app/features/faraday-make-stick/src/update.rs`, What to write?'s
   Clear the whole stick first, the check's lines and Writing's clearing
   pass in `core/faraday-strings/src/en/`.
 - Docs: F80's data partition size, `docs/STARTER.md` §1.3, §3.2, §4.1,
