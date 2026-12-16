@@ -39,7 +39,7 @@ fn back_arrow() -> impl Fn(&Press) -> bool {
 /// A run at Transfer, opened from the Tools destination's card.
 fn at_transfer() -> Run {
     let mut run = Run::start();
-    run.runtime.record_ink(true);
+    run.record_ink();
     run.touch_where(tools());
     run.touch_where(card());
     run
@@ -75,7 +75,7 @@ fn with_downloads(files: &[(&str, &[u8])]) -> Run {
     fixtures.camera(&["Camera"]);
     fixtures.downloads(files);
     let mut run = Run::start_with(fixtures);
-    run.runtime.record_ink(true);
+    run.record_ink();
     run.touch_where(tools());
     run.touch_where(card());
     run

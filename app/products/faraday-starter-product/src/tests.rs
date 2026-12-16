@@ -190,6 +190,15 @@ impl Run {
         self.settle();
     }
 
+    /// From here on the frames record what they draw, for [`Run::texts`].
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test reads the lines a person reads, which a run does not keep"
+    )]
+    fn record_ink(&mut self) {
+        self.runtime.record_ink(true);
+    }
+
     /// The lines of text the frame on the window draws.
     fn texts(&self) -> Vec<String> {
         faraday_app_test::ink_texts(self.runtime.seen().ink)
