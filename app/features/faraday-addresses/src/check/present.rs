@@ -117,7 +117,8 @@ impl Check {
     }
 
     /// The Address card: the field, Scan and Paste, then the held text files.
-    fn address_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Of>> {
+    fn address_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, Of>> {
+        let s = show.strings();
         let (typed, edit) = crate::drawn::drawn(self);
         let mut blocks = vec![Block::AddressField(FieldModel {
             keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Public(
@@ -149,6 +150,7 @@ impl Check {
                 CheckPress::Paste,
             ));
         }
+        ways.extend(faraday_present::stick_way::bring_in(view, show, FlowPress::Own(CheckPress::Stick)));
         blocks.push(Block::Buttons(ways));
         let files: Vec<RowModel<'s, Of>> = view
             .session
@@ -284,7 +286,7 @@ impl ShowFlow for Check {
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, Of> {
         let s = show.strings();
         Content(match self.step() {
-            CheckStep::Address => self.address_card(view, s),
+            CheckStep::Address => self.address_card(view, show),
             CheckStep::Result => self.result_card(view, s),
         })
     }

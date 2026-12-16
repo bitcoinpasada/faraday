@@ -6,6 +6,7 @@
 )]
 
 mod after_pull;
+mod after_visit;
 mod asked;
 mod badges;
 mod camera;
@@ -31,6 +32,7 @@ mod update;
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
+pub use after_visit::AfterVisit;
 pub use asked::{Area, Ask};
 pub use badges::{NavBadges, Tab};
 pub use camera::CameraChild;
@@ -152,6 +154,15 @@ impl Page {
                     | faraday_wallets_area::Page::SpendBackup
             ) | Page::Keys(faraday_keys_area::Page::Entry)
         )
+    }
+
+    /// Whether this page picks one of the session's keys itself, so a key file brought in from
+    /// its Add a key leaves the person here and not on Wallets (Child seeds and passwords, as
+    /// `main`'s `takes_added_key` has it; the flows a key fills are asked by what Add a key was
+    /// begun for).
+    #[must_use]
+    pub fn picks_a_key(&self) -> bool {
+        matches!(self, Page::Keys(faraday_keys_area::Page::Bip85))
     }
 
     /// The page the Check destination opens.

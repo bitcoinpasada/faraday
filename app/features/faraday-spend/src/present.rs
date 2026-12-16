@@ -1144,7 +1144,10 @@ impl ShowFlow for Spend {
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, P> {
         let s = show.strings();
         let Some(o) = self.open.as_ref() else {
-            return Content(vec![Block::Headline(Shown::plain(s.spend_no_transaction))]);
+            let mut blocks = vec![Block::Headline(Shown::plain(s.spend_no_transaction))];
+            let stick = faraday_present::stick_way::bring_in(view, show, FlowPress::Own(Press::Stick));
+            blocks.extend(stick.map(|way| Block::Buttons(vec![way])));
+            return Content(blocks);
         };
         let w = &o.work;
         let mut blocks = Vec::new();

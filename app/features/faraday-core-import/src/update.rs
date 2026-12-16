@@ -363,6 +363,7 @@ impl CoreImport {
 
     fn press(&mut self, press: Press, cx: &Ctx<'_>) -> FlowFx<CoreImport> {
         match press {
+            Press::Stick => FlowFx::<CoreImport>::none().out(Out::Stick),
             Press::File(id) => {
                 // A file chosen: what was read of another is dropped.
                 let Some(file) = cx.view.session.inbox().iter().find(|f| f.id == id) else {
@@ -547,6 +548,7 @@ impl StepFlow for CoreImport {
             Own::Press(
                 Press::Pass(_)
                 | Press::File(_)
+                | Press::Stick
                 | Press::Take(_)
                 | Press::Confirm
                 | Press::Decline
@@ -566,7 +568,11 @@ impl StepFlow for CoreImport {
             return None;
         };
         match p {
-            Press::Pass(_) | Press::Another | Press::Confirm | Press::Decline => None,
+            Press::Pass(_)
+            | Press::Stick
+            | Press::Another
+            | Press::Confirm
+            | Press::Decline => None,
             Press::File(id) => {
                 let wallet_file = view
                     .session

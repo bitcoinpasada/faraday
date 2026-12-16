@@ -62,6 +62,16 @@ impl Feature for Feat {
             }
             Msg::Pasted(ticket, answer) => crate::sample::pasted(state, ticket, answer, cx),
             Msg::Added(done) => added(state, done, cx),
+            // A key for a slot of Make a new wallet says so; for any other the parent has said
+            // how many the pull loaded.
+            Msg::Brought(brought) => {
+                let fx = Effects::none().out(Out::Added(brought));
+                if state.for_create() {
+                    fx.note(crate::present::Said::Added(brought.fingerprint))
+                } else {
+                    fx
+                }
+            }
         }
     }
 
@@ -99,6 +109,7 @@ impl Feature for Feat {
                 | Press::Field
                 | Press::Passphrase
                 | Press::Scan
+                | Press::Stick
                 | Press::Keep
                 | Press::Replace
                 | Press::Words(_)
@@ -113,6 +124,7 @@ impl Feature for Feat {
             | Msg::Pasted(..)
             | Msg::Form(_)
             | Msg::FormKept(_)
+            | Msg::Brought(_)
             | Msg::Added(_) => None,
         }
     }

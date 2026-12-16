@@ -43,8 +43,12 @@ impl Feature for StickVisit {
         match msg {
             Msg::Press(press) => press_of(state, press, cx),
             Msg::Visit(origin) => {
-                state.origin = Some(origin);
-                Effects::none().out(Out::Show)
+                state.for_key = origin == Origin::AddKey;
+                Effects::none().out(Out::Asked)
+            }
+            Msg::ForKey => {
+                state.for_key = true;
+                Effects::none()
             }
             Msg::Pull => {
                 if cx.view.facts.stick_in() {
@@ -120,6 +124,7 @@ impl Feature for StickVisit {
         match notice {
             // Replace and Keep both act only with their sheet.
             Notice::Left => {
+                state.for_key = false;
                 if matches!(
                     state.sheet,
                     Some(Sheet::Taken | Sheet::WriteOut | Sheet::File)
@@ -186,6 +191,7 @@ impl Feature for StickVisit {
                 }
             }
             Msg::Press(_)
+            | Msg::ForKey
             | Msg::Pull
             | Msg::Camera(_)
             | Msg::Read { .. }
@@ -367,6 +373,8 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         Press::StickNameKey(t) => stick_name::typed(state, t.key, cx),
         Press::StickNameGo => stick_name::go(state, cx),
         Press::Details => file_menu::open_details(state, cx),
+        // From Add a key, Import is for the key file: it loads at the pull.
+        Press::Copy if state.for_key => copy::copy_load(state, cx),
         Press::Copy => {
             state.load_names.clear();
             state.sign = None;

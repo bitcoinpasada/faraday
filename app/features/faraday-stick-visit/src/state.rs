@@ -417,9 +417,10 @@ pub struct State {
     /// answer for a sheet since closed is dropped.
     #[lock(public)]
     pub(crate) hashing: Waiting,
-    /// Where the visit began, to go back to when the stick is pulled.
+    /// The visit is Add a key's: Import is Import and load, and the key it brings goes where Add a
+    /// key's would. Until the pull, or Files is left (`main`'s `for_key`).
     #[lock(public)]
-    pub(crate) origin: Option<Origin>,
+    pub(crate) for_key: bool,
     /// The sheet this feature has up.
     #[lock(public)]
     pub(crate) sheet: Option<Sheet>,
@@ -603,7 +604,7 @@ impl State {
             naming: None,
             details: None,
             hashing: Waiting::default(),
-            origin: None,
+            for_key: false,
             sheet: None,
             out: Vec::new(),
             inn: Vec::new(),

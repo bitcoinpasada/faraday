@@ -222,6 +222,7 @@ mod stick_pictures;
 mod stick_pull;
 mod stick_return;
 mod stick_visit_routes;
+mod stick_ways_in;
 mod sweep_left;
 mod take_away;
 mod vault_add_answer;

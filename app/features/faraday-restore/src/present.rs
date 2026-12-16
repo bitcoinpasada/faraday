@@ -140,7 +140,8 @@ fn count<'s>(label: &'static str, press: Press, on: bool) -> ButtonModel<'s, Pre
 
 impl Restore {
     /// The Kind card: the rows, then More kinds.
-    fn kind_card<'s>(&self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+    fn kind_card<'s>(&self, view: &View<'_>, show: &Show<'_>) -> Vec<Block<'s, Pressed>> {
+        let s = show.strings();
         let rows = Kind::rows(self.more_kinds)
             .into_iter()
             .map(|(i, kind)| {
@@ -174,12 +175,13 @@ impl Restore {
                 false,
             )]));
         }
-        blocks.extend(self.scan_blocks(view, s));
+        blocks.extend(self.scan_blocks(view, show));
         blocks
     }
 
-    /// I have the descriptor, and its Scan it.
-    fn scan_blocks<'s>(&self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
+    /// I have the descriptor: its Scan it, and Copy files in from a stick.
+    fn scan_blocks<'s>(&self, view: &View<'_>, show: &Show<'_>) -> Vec<Block<'s, Pressed>> {
+        let s = show.strings();
         vec![
             Block::Heading(Shown::plain(s.restore_have_description)),
             Block::Buttons(vec![button(
@@ -190,6 +192,12 @@ impl Restore {
                 Press::Scan,
                 false,
             )]),
+            faraday_present::stick_way::copy_in(
+                view,
+                show,
+                FlowPress::Own(Press::Stick),
+                FlowPress::Own(Press::Lock),
+            ),
         ]
     }
 
@@ -260,8 +268,9 @@ impl Restore {
     fn description_card<'s>(
         &self,
         view: &View<'_>,
-        s: &'static Strings,
+        show: &Show<'_>,
     ) -> Vec<Block<'s, Pressed>> {
+        let s = show.strings();
         let (label, style) = if self.kind.multi() {
             (s.restore_description_i, Style::Tonal)
         } else {
@@ -282,7 +291,7 @@ impl Restore {
                 &[&Text::num(keys.len() as u64), &Text::num(of as u64), &have],
             ))));
         }
-        blocks.extend(self.scan_blocks(view, s));
+        blocks.extend(self.scan_blocks(view, show));
         blocks.push(Block::Buttons(vec![button(
             self,
             view,
@@ -794,9 +803,9 @@ impl ShowFlow for Restore {
             Step::Vault => self
                 .vault
                 .blocks(view, s, |p| gate(self, view, Press::Vault(p))),
-            Step::Kind => self.kind_card(view, s),
+            Step::Kind => self.kind_card(view, show),
             Step::Quorum => self.quorum_card(view, s),
-            Step::Description => self.description_card(view, s),
+            Step::Description => self.description_card(view, show),
             Step::Seeds => self.seeds_card(view, s),
             Step::Check => self.check_card(view, s),
             Step::Done => self.done_card(view, s),

@@ -856,6 +856,8 @@ fn restore_out(out: faraday_restore::Out) -> Route<Msg, Out> {
         // Add a key belongs to the keys area: the parent opens it for the slot, and carries its
         // answer back as Restore's `Own::Took`.
         R::Slot(slot) => Route::Up(Out::Slot(slot)),
+        R::Stick => Route::Up(Out::Visit),
+        R::Lock => Route::Up(Out::LockAsk),
         // The descriptor row's code: the QR sheet opens over the flow.
         R::Code(of, text) => Route::Up(Out::Code(of, text)),
         // Done's ways on: Back up begins on the wallet, Make a new wallet from it, or its page.
@@ -990,6 +992,7 @@ fn core_import_out(out: faraday_core_import::Out) -> Route<Msg, Out> {
     use faraday_core_import::Out as C;
     match out {
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
+        C::Stick => Route::Up(Out::Visit),
         // The wallet is in the session: its page opens.
         C::Took(id) => Route::To(Msg::Wallets(faraday_wallets::Msg::Press(
             faraday_wallets::Press::Open(id),
@@ -1014,6 +1017,7 @@ fn addresses_out(out: faraday_addresses::Out) -> Route<Msg, Out> {
         A::Code(of, text) => Route::Up(Out::Code(of, text)),
         A::Leave(ending) => Route::Up(Out::Leave(ending)),
         // Sign a message with this address: the signing area, which the parent holds, signs.
+        A::Stick => Route::Up(Out::Visit),
         A::SignMessage(at) => Route::Up(Out::SignMessage(at)),
         A::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Explore, gate))),
     }
