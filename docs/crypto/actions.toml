@@ -2448,15 +2448,11 @@ code = [
 
 [[action.screens_not]]
 screen = "faraday-vault-list"
-reason = "the vault module serves every vault screen; a press on this screen does not write a wallet's descriptor; that is done on an open vault's contents"
+reason = "the vault module serves every vault screen; a press on this screen does not write a wallet's descriptor; that is done on an open vault's contents, and it lists the vaults"
 
 [[action.screens_not]]
 screen = "faraday-vault-unlock"
 reason = "the vault module serves every vault screen; a press on this screen does not write a wallet's descriptor; it unlocks one vault"
-
-[[action.screens_not]]
-screen = "faraday-vault-list"
-reason = "the vault module serves every vault screen; a press on this screen does not write a wallet's descriptor; it lists the vaults"
 
 [action.implementation]
 crate = "core/faraday-bip"
@@ -7262,15 +7258,11 @@ code = ["core/faraday-codec/src/seedqr.rs::encode_seedqr", "core/faraday-codec/s
 
 [[action.screens_not]]
 screen = "faraday-vault-list"
-reason = "the vault module serves every vault screen; a press on this screen does not make a SeedQR; that is done on an open vault's contents"
+reason = "the vault module serves every vault screen; a press on this screen does not make a SeedQR; that is done on an open vault's contents, and it lists the vaults"
 
 [[action.screens_not]]
 screen = "faraday-vault-unlock"
 reason = "the vault module serves every vault screen; a press on this screen does not make a SeedQR; it unlocks one vault"
-
-[[action.screens_not]]
-screen = "faraday-vault-list"
-reason = "the vault module serves every vault screen; a press on this screen does not make a SeedQR; it lists the vaults"
 
 [action.implementation]
 crate = "core/faraday-codec"
@@ -8373,11 +8365,7 @@ code = [
 
 [[action.screens_not]]
 screen = "faraday-vault-list"
-reason = "the vault module serves every vault screen; a press on this screen unlocks no vault; it makes one"
-
-[[action.screens_not]]
-screen = "faraday-vault-list"
-reason = "the vault module serves every vault screen; a press on this screen unlocks no vault; it lists them"
+reason = "the vault module serves every vault screen; a press on this screen unlocks no vault; it makes one, and it lists them"
 
 [action.implementation]
 crate = "core/faraday-vault"
@@ -8791,15 +8779,11 @@ code = ["core/faraday-keys/src/vault/reveals.rs::OpenVaults::reveal"]
 
 [[action.screens_not]]
 screen = "faraday-vault-list"
-reason = "the vault module serves every vault screen; a press on this screen does not reveal a record's secret; it makes a vault"
+reason = "the vault module serves every vault screen; a press on this screen does not reveal a record's secret; it makes a vault, and it lists the vaults"
 
 [[action.screens_not]]
 screen = "faraday-vault-unlock"
 reason = "the vault module serves every vault screen; a press on this screen does not reveal a record's secret; it unlocks one vault"
-
-[[action.screens_not]]
-screen = "faraday-vault-list"
-reason = "the vault module serves every vault screen; a press on this screen does not reveal a record's secret; it lists the vaults"
 
 [action.implementation]
 crate = "core/faraday-keys"
@@ -8963,11 +8947,7 @@ code = ["core/faraday-keys/src/vault/reveals.rs::OpenVaults::load_from_vault"]
 
 [[action.screens_not]]
 screen = "faraday-vault-list"
-reason = "the vault module serves every vault screen; a press on this screen does not load a key from a vault; it makes a vault"
-
-[[action.screens_not]]
-screen = "faraday-vault-list"
-reason = "the vault module serves every vault screen; a press on this screen does not load a key from a vault; it lists the vaults"
+reason = "the vault module serves every vault screen; a press on this screen does not load a key from a vault; it makes a vault, and it lists the vaults"
 
 [action.implementation]
 crate = "core/faraday-keys"
@@ -9041,15 +9021,11 @@ tests = [
 
 [[action.screens_not]]
 screen = "faraday-vault-list"
-reason = "the vault module serves every vault screen; a press on this screen does not write a KeePass file; that is done on an open vault's contents"
+reason = "the vault module serves every vault screen; a press on this screen does not write a KeePass file; that is done on an open vault's contents, and it lists the vaults"
 
 [[action.screens_not]]
 screen = "faraday-vault-unlock"
 reason = "the vault module serves every vault screen; a press on this screen does not write a KeePass file; it unlocks one vault"
-
-[[action.screens_not]]
-screen = "faraday-vault-list"
-reason = "the vault module serves every vault screen; a press on this screen does not write a KeePass file; it lists the vaults"
 
 [action.implementation]
 crate = "core/faraday-vault"
@@ -9236,10 +9212,6 @@ reason = "the vault module serves every vault screen; a press on this screen doe
 
 [[action.screens_not]]
 screen = "faraday-vault-unlock"
-reason = "the vault module serves every vault screen; a press on this screen does not make a GPG key; the key is made on the GPG page (`faraday-gpg`) and in the backup flow"
-
-[[action.screens_not]]
-screen = "faraday-vault-list"
 reason = "the vault module serves every vault screen; a press on this screen does not make a GPG key; the key is made on the GPG page (`faraday-gpg`) and in the backup flow"
 
 [action.implementation]
@@ -9514,7 +9486,6 @@ standards = [
 ]
 screens = [
   "faraday-backup-flow",
-  "faraday-device",
   "faraday-gpg",
 ]
 functions = [
@@ -9530,6 +9501,10 @@ code = [
   "core/faraday-pgp/src/certificate.rs::restore",
   "core/faraday-keys/src/gpg.rs::Restore::finish",
 ]
+
+[[action.screens_not]]
+screen = "faraday-device"
+reason = "Home's Scan reads a scanned GPG key only to name the file it is kept under; the restore is on the GPG page (`faraday-gpg`)"
 
 [action.implementation]
 crate = "core/faraday-pgp"

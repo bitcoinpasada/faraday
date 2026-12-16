@@ -2089,7 +2089,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("Not stated by the ed25519-dalek crate."), p("The typed lines, a scanned code's lines and the restored seeds are wiped when the restore is wiped or dropped; a code refused keeps nothing.")],
         limits: &[p("Refuses a paperkey protected by a passphrase, one of another algorithm, one for another key or subkey, and one whose secret does not make the public key."), p("A certification by another key is set aside and counted, not restored."), p("The public key is read from Files, a scanned one filed there first; a paperkey's code is taken whole or not at all, every line checked as typed, the raw form by its whole CRC.")],
         own_calls: &[p("A restore that cannot reproduce the certificate's own signatures is refused rather than accepted on the public key alone. Conservative, F155.")],
-        screens: &["faraday-backup-flow", "faraday-device", "faraday-gpg"],
+        screens: &["faraday-backup-flow", "faraday-gpg"],
         from_step: &[],
     },
     Block {
