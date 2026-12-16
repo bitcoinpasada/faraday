@@ -213,6 +213,14 @@ impl Work {
         named(outbox, name.as_str()).map(|f| f.name.clone())
     }
 
+    /// How many of the spend's two results wait in the Outbox.
+    pub(crate) fn files_waiting(&self, outbox: &[FileView]) -> usize {
+        [Piece::Signed, Piece::Tx]
+            .into_iter()
+            .filter(|&piece| self.waiting(outbox, piece).is_some())
+            .count()
+    }
+
     /// The name result `piece` went out under, waiting or not.
     pub(crate) fn out_name(&self, piece: Piece) -> Option<&Text> {
         match piece {

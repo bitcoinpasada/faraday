@@ -11,7 +11,7 @@ use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
 use crate::tests::{opened_of, start};
-use crate::{Msg, State, Vaults};
+use crate::{Msg, Out, State, Vaults};
 
 fn ask(state: &mut State, cx: &Ctx<'_>, file: u32, name: &str, ask: VaultAsk) {
     let _ = seen(Vaults::update(
@@ -63,6 +63,57 @@ fn each_line_opens_the_vault_owner_on_that_file() {
     }
     ask(&mut state, &cx, 2, "a.kdbx", VaultAsk::ViewContents);
     assert!(!state.contents.is_up() && state.unlock.picked().is_some());
+}
+
+/// Invariant: An Unlock asked for by a page that waits for the vault says it was left, once, by Back and, under **Open this copy?**, by Back, Keep locked and Escape, with the vault locked; not when the vault opens, and not for an Unlock asked from Files.
+/// Regression: Back from the Unlock a spend asked for landed on the list of vaults, the spend to find again.
+/// Owner: app
+#[test]
+fn an_unlock_asked_for_by_a_page_says_when_it_is_left() {
+    use faraday_vault_unlock::{Msg as U, Press as P};
+    let view = TestView::device().with_selftest_passed().with_seeded();
+    let cx = view.ctx();
+    let left = |state: &mut State, msg: Msg| {
+        let fx = seen(Vaults::update(state, msg, &cx));
+        let n = fx.outs.iter().filter(|o| matches!(o, Out::UnlockLeft));
+        n.count()
+    };
+    let escape = || Msg::Key(faraday_port::event::Key::Escape);
+    let press = |p| Msg::Unlock(U::Press(p));
+    for (asked, says) in [(VaultAsk::UnlockAndBack, 1), (VaultAsk::Unlock, 0)] {
+        let mut state = start(&view);
+        ask(&mut state, &cx, 1, "a.kdbx", asked);
+        assert!(state.unlock.picked().is_some());
+        assert_eq!(left(&mut state, press(P::Back)), says);
+        assert!(state.unlock.picked().is_none());
+        assert_eq!(left(&mut state, escape()), 0, "said once");
+
+        for leave in [press(P::Back), press(P::OlderKeep), escape()] {
+            let mut state = older_asked(&view, asked);
+            assert_eq!(left(&mut state, leave), says);
+            assert!(state.unlock.picked().is_none() && state.open.each().is_empty());
+        }
+
+        let mut state = start(&view);
+        ask(&mut state, &cx, 1, "a.kdbx", asked);
+        let opened = Msg::Opened(Box::new(opened_of("a.kdbx", 7, 1)));
+        assert_eq!(left(&mut state, opened), 0, "the vault is open");
+        assert!(!state.open.each().is_empty());
+    }
+}
+
+/// An older copy of a vault an earlier session sealed, asked for as `asked` and held at **Open
+/// this copy?**.
+fn older_asked(view: &TestView, asked: VaultAsk) -> State {
+    let cx = view.ctx();
+    let mut later = crate::copies_tests::after_a_seal(view);
+    ask(&mut later, &cx, 1, "a.kdbx", asked);
+    let mut opened = opened_of("a.kdbx", 7, 1);
+    opened.sha = Some([3; 32]);
+    let opened = Msg::Opened(Box::new(opened));
+    let _ = seen(Vaults::update(&mut later, opened, &cx));
+    assert!(later.open.held.is_some() && later.unlock.picked().is_some());
+    later
 }
 
 /// Invariant: Files reads a vault file as open only where a vault open now came from that very file, with how many of its wallets chosen to load at unlock the session lacks, and Load wallet with keys of that file shows the vault's contents with its Load sheet up.

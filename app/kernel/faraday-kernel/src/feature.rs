@@ -190,6 +190,9 @@ pub enum UnlockWhy {
 pub enum VaultAsk {
     /// **Unlock** on a vault file no vault open now came from: the vault owner's Unlock on it.
     Unlock,
+    /// **Unlock {vault}** where a page is short of a key (Sign a transaction): Unlock on the file,
+    /// and the page that asked is shown again once the vault is open, or on Back.
+    UnlockAndBack,
     /// **View contents** on the file an open vault came from: that vault's contents.
     ViewContents,
     /// **Load wallet with keys** on the file an open vault came from: that vault's contents with
@@ -335,6 +338,14 @@ pub enum Top {
     /// gives each message of `Root::restore_gpg` in turn, the app's Vaults page and the vault
     /// owner's Restore a GPG key sheet; with none, the press is dropped.
     RestoreGpg,
+    /// The Unlock asked for with `VaultAsk::UnlockAndBack` was left with the vault locked (Back,
+    /// Escape, Keep locked): the runtime gives `Root::unlock_left`'s message to the app, which
+    /// shows again the page that asked; with none, the person stays on the vaults.
+    UnlockLeft,
+    /// **Load with a passphrase**, from a page short of a key of this wallet: the vault owner's
+    /// sheet of the seeds the open vaults keep with no passphrase opens over that page. The
+    /// runtime gives `Root::vault_seeds`'s message to the vault owner; with none, no sheet opens.
+    VaultSeeds(crate::WalletId),
     /// A Secure Boot record of an open vault was chosen and its page opened: the open vault and
     /// the record's owner GUID. The runtime gives `Root::secure_boot`'s message to the app, whose
     /// keys area holds the Secure Boot keys sheet; with no such message no sheet opens.

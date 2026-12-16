@@ -141,6 +141,13 @@ pub fn on_list(state: &State) -> bool {
         && !state.contents.is_up()
 }
 
+/// Whether the sheet of seeds kept with no passphrase is up (`Top::VaultSeeds`): it is drawn over
+/// the page that asked for it, whosever it is, and takes its keys.
+#[must_use]
+pub fn seeds_asked(state: &State) -> bool {
+    state.contents.seeds_asked()
+}
+
 /// The way back of the vault page shown, for the top app bar (DESIGN §4.1), in the order
 /// `present` picks the page: Unlock's and a vault's land on the list of vaults, an item's on its
 /// vault, and the codes screen's and a GPG key's on the vault they were opened from, each named

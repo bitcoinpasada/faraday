@@ -688,7 +688,7 @@ where
         None => Offered::Yes(FlowPress::Own(press)),
         Some(why) => Offered::Refused(FlowPress::Own(press), crate::help::refused(&why)),
     };
-    Some(register_dialog::<F>(line, show.strings(), &own))
+    Some(register_dialog::<F>(line, view, show.strings(), &own))
 }
 
 /// The step's Continue as the container draws it, from the step's own state: none for a step of
@@ -1018,7 +1018,7 @@ where
         )));
     } else if let Some(line) = inner.register_line(view, show) {
         // The sheet is modal: the flow refuses every other press while it stands.
-        model = model.with_asking(Box::new(register_dialog::<F>(line, strings, &own)));
+        model = model.with_asking(Box::new(register_dialog::<F>(line, view, strings, &own)));
     } else if let Some(line) = inner.account_line(view, show) {
         // The sheet is modal: the flow refuses every other press while it stands.
         let enabled = matches!(
@@ -1150,6 +1150,7 @@ where
 /// (`own`), drawn as the wallet confirmation sheet draws ([`crate::confirm::register_dialog`]).
 fn register_dialog<'s, F: ShowFlow>(
     line: RegisterLine<'s, F::Press>,
+    view: &View<'_>,
     strings: &'static faraday_strings::Strings,
     own: &dyn Fn(F::Press) -> Offered<PressOf<F>>,
 ) -> DialogModel<'s, PressOf<F>>
@@ -1157,6 +1158,8 @@ where
     <F as StepFlow>::Own: From<<F as ShowFlow>::Press>,
 {
     let placed = line.placed;
+    // Over the small panel's keyboard the field comes first.
+    let typed = line.typing && crate::help::compact_window(view);
     let name = crate::help::text_field_model(
         &line.name,
         Some(Shown::plain(strings.register_name)),
@@ -1188,9 +1191,10 @@ where
     });
     crate::confirm::register_dialog(
         crate::confirm::RegisterSheet {
-            shape: line.shape,
+            shape: (!typed).then_some(line.shape),
             readings: line
                 .readings
+                .filter(|_| !typed)
                 .map(|(chosen, [sorted, in_order])| (chosen, [own(sorted), own(in_order)])),
             name,
             refused: line.refused,

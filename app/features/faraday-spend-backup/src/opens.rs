@@ -19,7 +19,9 @@ use faraday_text::{Text, text};
 
 use crate::around::{Around, strays};
 use crate::guess::{Guess, GuessWay, Kind};
-use crate::intake::{Arrived as Took, FileTaken, arrived, file_taken, may_rebuild};
+use crate::intake::{
+    Arrived as Took, AutoOpen, FileTaken, WalletFile, arrived, auto_open, file_taken, may_rebuild,
+};
 use crate::tab::{Came, Open, Page};
 use crate::{Own, Refusal, SpendBackup};
 
@@ -134,6 +136,40 @@ impl SpendBackup {
                 got: done.ok(),
             })
         })
+    }
+
+    /// With no wallet open, the one description that came in opens by itself (`main`'s
+    /// `spend_backup_auto_wallet`): after a lock, whose new session holds no wallet. Split sheets
+    /// open theirs as the last of them is read (`sheet_read`). Nothing where one is on its way.
+    pub(crate) fn opens_itself(&mut self, cx: &Ctx<'_>) -> Fx {
+        if self.on_its_way() {
+            return Fx::none();
+        }
+        let session = cx.view.session;
+        let inbox = session.inbox();
+        let files = session.found().wallets.iter().enumerate();
+        let files = files
+            .flat_map(|(same, w)| w.files.iter().map(move |id| (same, *id)))
+            .filter_map(|(same, id)| {
+                let index = inbox
+                    .iter()
+                    .position(|f| f.id == id && f.kind == FileKind::Wallet)?;
+                let came = self.came().contains(&Came::File(id));
+                Some(WalletFile { index, same, came })
+            })
+            .collect();
+        match auto_open(self.route(), !session.wallets().is_empty(), false, files) {
+            AutoOpen::Use(at) => match inbox.get(at).map(|f| f.id) {
+                Some(file) => self.use_file(file, false, cx),
+                None => Fx::none(),
+            },
+            AutoOpen::Rebuild | AutoOpen::Nothing => Fx::none(),
+        }
+    }
+
+    /// A wallet is on its way to the session, or waits on the sheet that shows its keys.
+    pub(crate) fn on_its_way(&self) -> bool {
+        self.reading.live() || self.adding.live() || self.confirm.is_some()
     }
 
     /// Costs a read of a wallet description. The file's bytes came: the wallet they describe goes
@@ -408,6 +444,10 @@ impl SpendBackup {
             return Fx::none();
         };
         self.wallet_comes_back(cx);
+        if self.wallet().is_none() && self.lasting.waits_for_wallet() {
+            // Not the wallet the lock found chosen: its pages say nothing of this one.
+            self.another_than_kept();
+        }
         let before = self.wallet();
         let mut fx = Fx::none();
         match opens {

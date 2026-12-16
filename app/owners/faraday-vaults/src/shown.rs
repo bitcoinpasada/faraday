@@ -9,6 +9,8 @@ use crate::State;
 /// The page of the area that is up.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Up {
+    /// The sheet of the seeds kept with no passphrase, over the page of any owner that asked.
+    Seeds,
     /// Unlock, with a vault picked.
     Unlock,
     /// Make a new vault, over the page it was begun from.
@@ -26,7 +28,9 @@ pub(crate) enum Up {
 impl Up {
     /// The page `state` shows.
     pub(crate) fn of(state: &State) -> Up {
-        if state.unlock.picked().is_some() {
+        if state.contents.seeds_asked() {
+            Up::Seeds
+        } else if state.unlock.picked().is_some() {
             Up::Unlock
         } else if state.list.inner().creating() {
             Up::NewVault
@@ -45,7 +49,7 @@ impl Up {
     pub(crate) fn typing(self) -> Typing {
         match self {
             // A passphrase, a vault's entry, a key restored, a code's setup.
-            Up::Unlock | Up::NewVault | Up::GpgRestore | Up::Codes | Up::Contents => {
+            Up::Seeds | Up::Unlock | Up::NewVault | Up::GpgRestore | Up::Codes | Up::Contents => {
                 Typing::Private
             }
             Up::List => Typing::Public(PublicField::Search),
@@ -54,11 +58,13 @@ impl Up {
 }
 
 /// What the product's frame takes from the area: the flows in progress under Vaults
-/// (`flows_in_progress`), and, while one of the area's pages is the page shown (`here`), what a key
-/// typed on it may be. The frame's notice of a stick in the way stands on a page that may take a
+/// (`flows_in_progress`), and, while one of the area's pages is the page shown (`here`) or its sheet
+/// of seeds is up over another's, what a key typed on it may be. The frame's notice of a stick in the way stands on a page that may take a
 /// secret with nothing held too.
 #[must_use]
 pub fn to_the_frame(state: Option<&State>, here: bool) -> (usize, Option<Typing>) {
-    let typing = state.filter(|_| here).map(|s| Up::of(s).typing());
+    let typing = state
+        .filter(|s| here || s.contents.seeds_asked())
+        .map(|s| Up::of(s).typing());
     (state.map_or(0, crate::flows_in_progress), typing)
 }

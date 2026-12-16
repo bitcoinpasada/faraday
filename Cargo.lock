@@ -761,6 +761,7 @@ dependencies = [
  "faraday-present",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
  "faraday-text-field",
  "faraday-vault",
@@ -2537,6 +2538,7 @@ dependencies = [
  "faraday-testkit",
  "faraday-text",
  "faraday-vault",
+ "faraday-ways-in",
 ]
 
 [[package]]
@@ -2662,6 +2664,7 @@ dependencies = [
  "faraday-bip",
  "faraday-crypto",
  "faraday-fat",
+ "faraday-forms",
  "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
@@ -2674,6 +2677,7 @@ dependencies = [
  "faraday-templates",
  "faraday-testkit",
  "faraday-text-field",
+ "faraday-ways-in",
  "serde_json",
 ]
 

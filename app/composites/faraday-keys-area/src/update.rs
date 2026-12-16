@@ -266,7 +266,7 @@ impl Feature for Keys {
                 Some(Asker::AddKey) => when(built::ADD_KEY, || {
                     let words = faraday_forms::Form::Words.code();
                     // A form chosen by its press keeps the begin of the flow that waits for the key.
-                    let msg = if state.add_key.goes_back() {
+                    let msg = if state.add_key.goes_back() || state.add_key.for_spend() {
                         faraday_add_key::Msg::FormKept(words)
                     } else {
                         faraday_add_key::Msg::Form(words)
@@ -424,6 +424,30 @@ impl Feature for Keys {
                     route::<AddKey>(&mut state.add_key, msg, cx).lift(Msg::AddKey, create_key_out),
                 )
             }),
+            Msg::ForSpend { wallet, form, part } => when(built::ADD_KEY, || {
+                // The wallet may have been removed since the spend asked.
+                let Some(w) = cx.view.session.wallet(wallet) else {
+                    return Effects::none();
+                };
+                let begun = faraday_add_key::Begin::for_spend(wallet, &w.policy);
+                // quiet: a begin asks nothing of the composite.
+                let _ = route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Begin(begun), cx);
+                // quiet: a form chosen asks nothing either.
+                let _ =
+                    route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::FormKept(form), cx);
+                let fx = Effects::none().out(Out::Open(Page::Entry));
+                match part {
+                    Some(text) => fx.and(
+                        route::<AddKey>(
+                            &mut state.add_key,
+                            faraday_add_key::Msg::Scanned(text),
+                            cx,
+                        )
+                        .lift(Msg::AddKey, add_key_out),
+                    ),
+                    None => fx,
+                }
+            }),
             Msg::OpenAddKey(code) => when(built::ADD_KEY, || {
                 // The codex32 form opened over a worksheet that handed its flow over: the
                 // worksheet is closed and what it held is dropped.
@@ -436,7 +460,12 @@ impl Feature for Keys {
                 Effects::none().out(Out::Open(Page::Entry))
             }),
             // The Scan a SeedQR tile: the words form, and its scan begun as its press begins it.
+            // The key is for the session: what was begun for a slot or a spend and left is dropped.
             Msg::OpenSeedQr => when(built::ADD_KEY, || {
+                if !state.add_key.for_itself() {
+                    let afresh = faraday_add_key::Msg::Begin(faraday_add_key::Begin::add_a_key());
+                    let _ = route::<AddKey>(&mut state.add_key, afresh, cx);
+                }
                 let _ = route::<AddKey>(
                     &mut state.add_key,
                     faraday_add_key::Msg::Form(faraday_forms::Form::Words.code()),
@@ -449,6 +478,15 @@ impl Feature for Keys {
                 )
                 .lift(Msg::AddKey, add_key_out)
                 .out(Out::Open(Page::Entry))
+            }),
+            Msg::AddKeyForTool => when(built::ADD_KEY, || {
+                // What was typed for a slot or a spend stays with it only while it is what the
+                // page is open for.
+                if !state.add_key.for_itself() {
+                    let afresh = faraday_add_key::Msg::Begin(faraday_add_key::Begin::add_a_key());
+                    let _ = route::<AddKey>(&mut state.add_key, afresh, cx);
+                }
+                Effects::none().out(Out::Open(Page::Entry))
             }),
             // Add a key begins for the key Check a signer names, then its page opens: the page
             // the Result stands on is the one the key loaded goes back to.
@@ -554,6 +592,7 @@ impl Feature for Keys {
             | Msg::OpenSeedQr
             | Msg::OpenMakeXor
             | Msg::NewCodex32
+            | Msg::AddKeyForTool
             | Msg::ForSlot(..)
             | Msg::Brought(_)
             | Msg::SlotGone
@@ -567,6 +606,7 @@ impl Feature for Keys {
             | Msg::NewShares
             | Msg::Codex32ByHand
             | Msg::SlotHeld(_)
+            | Msg::ForSpend { .. }
             | Msg::Dropped
             | Msg::PageLeft(_)
             | Msg::Left
@@ -1030,7 +1070,7 @@ fn convert_out(out: faraday_convert::Out) -> Route<Msg, Out> {
     match out {
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
         C::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Convert, scan))),
-        C::AddKey => Route::Up(Out::Open(Page::Entry)),
+        C::AddKey => Route::To(Msg::AddKeyForTool),
         C::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Convert, gate))),
         C::Secret(secret) => Route::Up(Out::Secret(secret)),
     }
@@ -1042,7 +1082,7 @@ fn vanity_out(out: faraday_vanity::Out) -> Route<Msg, Out> {
     match out {
         V::Leave(ending) => Route::Up(Out::Leave(ending)),
         V::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Vanity, gate))),
-        V::AddKey => Route::Up(Out::Open(Page::Entry)),
+        V::AddKey => Route::To(Msg::AddKeyForTool),
         V::Code(of, text) => Route::Up(Out::Code(of, text)),
     }
 }

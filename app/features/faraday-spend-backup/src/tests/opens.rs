@@ -50,6 +50,9 @@ impl Desk {
             let seen = faraday_psbt::verify::PsbtSeen::of(&psbt);
             self.held.psbts.push((id, seen));
         }
+        if kind == FileKind::Wallet {
+            self.describes(id, &Text::from_utf8_lossy(bytes));
+        }
         self.held.inbox.push(session::FileView {
             id,
             name: Text::of(name),
@@ -57,6 +60,40 @@ impl Desk {
             secret: false,
         });
         id
+    }
+
+    /// The wallet the file describes, once however many files describe it.
+    fn describes(&mut self, file: FileId, text: &Text) {
+        let c = faraday_app_test::test_compute();
+        let Ok(policy) = faraday_intake::wallet::read_wallet(c, text) else {
+            return;
+        };
+        let descriptor = policy.same_text();
+        let wallets = &mut self.held.found.wallets;
+        match wallets.iter_mut().find(|w| w.descriptor == descriptor) {
+            Some(w) => w.files.push(file),
+            None => wallets.push(session::FoundWallet {
+                name: Text::of("found"),
+                descriptor,
+                files: vec![file],
+                keys: Vec::new(),
+                shape: Text::of(""),
+                needed: 1,
+                seeds_here: 0,
+                loaded: None,
+            }),
+        }
+    }
+
+    /// The tab the next process starts with, on what a lock kept.
+    pub(super) fn restart(&mut self, into: &mut Carried) -> (State, Vec<Out>) {
+        let (mut flow, fx) = {
+            let mut cx = self.tv.ctx();
+            cx.view.session = &self.held;
+            <SpendBackup as Feature>::start(into, &cx)
+        };
+        let outs = self.settle(&mut flow, seen(fx));
+        (flow, outs)
     }
 
     /// The wallet added; one already held is the one held, as the session has it.
@@ -165,6 +202,14 @@ impl Desk {
         self.settle(flow, fx)
     }
 
+    /// The flow's Back.
+    pub(super) fn back(&mut self, flow: &mut State) -> Vec<Out> {
+        let mut cx = self.tv.ctx();
+        cx.view.session = &self.held;
+        let fx = seen(route::<SpendBackup>(flow, FlowMsg::Back, &cx));
+        self.settle(flow, fx)
+    }
+
     /// Presses the button the card draws with this label.
     pub(super) fn press(&mut self, flow: &mut State, label: &str) -> Vec<Out> {
         let mut cx = self.tv.ctx();
@@ -247,7 +292,11 @@ impl Desk {
             cx.view.session = &self.held;
             <SpendBackup as Feature>::start(&mut Carried::empty(), &cx).0
         };
-        let _ = self.press(&mut flow, EN.spend_backup_start);
+        {
+            let mut cx = self.tv.ctx();
+            cx.view.session = &self.held;
+            super::start_walk_in(&mut flow, &cx);
+        }
         assert_eq!(flow.inner().at(), Step::Holding);
         flow
     }
