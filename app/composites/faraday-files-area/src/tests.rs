@@ -567,6 +567,8 @@ fn out_of(fx: Fx) -> Vec<Offer> {
             | Out::Home
             | Out::LockFirst
             | Out::Pulled
+            | Out::Asked
+            | Out::KeyCame(_)
             | Out::Resume
             | Out::PullGivenUp
             | Out::SettingsText

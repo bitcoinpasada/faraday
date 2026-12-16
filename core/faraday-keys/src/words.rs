@@ -24,6 +24,13 @@ pub fn parse(c: &Compute, lang: Language, text: &str) -> Result<Mnemonic, Error>
     Mnemonic::parse(c, lang, text)
 }
 
+/// Costs a parse of the words. The mnemonic `words` are as the session reads them to load a key:
+/// spaces aside, in English if they read in it, else in the first of BIP-39's other lists that
+/// reads them.
+pub fn parse_in_any_list(c: &Compute, words: &str) -> Option<Mnemonic> {
+    crate::session::parse_words(c, words).ok()
+}
+
 /// The words `entropy` is in `lang`, for 16 to 32 bytes in steps of 4.
 pub fn from_entropy(lang: Language, entropy: &[u8]) -> Result<Mnemonic, Error> {
     Mnemonic::from_entropy(lang, entropy)

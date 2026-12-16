@@ -11,7 +11,6 @@ mod electrum;
 mod model;
 mod msg;
 mod page;
-mod parts;
 mod present;
 mod sample;
 mod state;
@@ -24,7 +23,6 @@ use faraday_port::values::Anchor;
 
 pub use model::Model;
 pub use msg::{Added, Msg, Out, Press};
-pub use parts::Parts;
 pub use present::Said;
 pub use state::{Back, Begin, State};
 pub use update::Refusal;

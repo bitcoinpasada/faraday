@@ -569,7 +569,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("not stated by the library."), p("A derived private key is overwritten when it is dropped and where its stack copy stood; only the extended public key leaves. Compare's no-passphrase seed (the PBKDF2 of the same words with an empty passphrase) is a master key wiped as it drops, and the copy of the words its job holds for its time is a wiping text.")],
         limits: &[p("Account and address indexes of 2^31 or more are refused."), p("An Explore path of more than 10 levels, or with an empty level or an index of 2^31 or more, is refused."), p("Compare takes a key only with its origin, at the path of the account picked; an origin of more than 16 steps (`MAX_PATH_STEPS`) derives nothing.")],
         own_calls: &[p("Hardened steps are written h. Neutral, F66."), p("The account is asked after the quorum, not on Kind. Neutral, F98."), p("Restore takes a seed for a wallet's key slot only when its whole extended public key at the slot's path matches the wallet's, not the four bytes of its fingerprint. Conservative, F155.")],
-        screens: &["faraday-create", "faraday-addresses", "faraday-wallets", "faraday-calculators", "faraday-restore", "faraday-vanity", "faraday-add-key", "faraday-backup", "faraday-seed-checks", "faraday-seeds", "faraday-session", "faraday-vaults", "faraday-public-files"],
+        screens: &["faraday-create", "faraday-addresses", "faraday-wallets", "faraday-calculators", "faraday-restore", "faraday-vanity", "faraday-add-key", "faraday-backup", "faraday-seed-checks", "faraday-seeds", "faraday-session", "faraday-vaults", "faraday-public-files", "faraday-files-area"],
         from_step: &[],
     },
     Block {
@@ -1593,7 +1593,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("Not stated; the code is table and bit arithmetic over public parts."), p("An encoder and the QR matrix of a part wipe on drop.")],
         limits: &[p("A multi-part UR may claim at most 2048 fragments."), p("Only the minimal bytewords style is read and written."), p("crypto-output is read and never written."), p("A seed or a private key by UR is refused, saying what it is.")],
         own_calls: &[p("Every part is written as ur:<type>/<seq>-<count>/..., a message of one fragment included. Neutral."), w("no decision"), p("There is no minimum fragment length; a fragment is ceil(length / ceil(length / max)) bytes. Neutral."), w("no decision"), p("A part of another message, and an empty message to animate, are refused. Conservative."), w("no decision"), p("A CBOR message of more than 32,768 items is refused; RFC 8949 sets no such limit. Conservative."), w("no decision")],
-        screens: &["faraday-spend", "faraday-spend-backup", "faraday-decode", "faraday-create", "faraday-calculators", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-ots-check", "faraday-transfer", "faraday-stick-visit"],
+        screens: &["faraday-spend", "faraday-spend-backup", "faraday-decode", "faraday-create", "faraday-calculators", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-ots-check", "faraday-transfer", "faraday-stick-visit", "faraday-public-files"],
         from_step: &[("faraday-spend", 2)],
     },
     Block {

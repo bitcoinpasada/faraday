@@ -15,6 +15,10 @@ pub enum Msg {
     Press(Press),
     /// A visit of the stick is asked for from a page: Files opens on it.
     Visit(Origin),
+    /// The page the visit left for Files is Add a key, whichever way the visit began (its Import a
+    /// key file, or a stick that came in over it): Import brings a key file, which loads at the
+    /// pull, until Files is left.
+    ForKey,
     /// A press that makes or loads a key was made with a stick in: the Pull sheet asks for every
     /// stick to be pulled, and once none is in the press carries on (`Out::Resume`). Cancel gives
     /// it up (FLOWS, "A stick in the way of New key opens the Pull sheet").
@@ -204,12 +208,20 @@ pub enum Out {
     Scan(ScanFor),
     /// Files opens on the stick's visit.
     Show,
+    /// Files opens on the visit a page's button asked for: the parent goes back to that page,
+    /// whichever it is, once the stick is pulled (`main`'s `VisitFrom`).
+    Asked,
     /// A stick arrived while the process holds something a lock loses: the Lock card is what
     /// Files draws, and Import is not offered.
     LockFirst,
     /// The last stick went: what was pressed with it in carries on, and the Inbox files Import
     /// and load brought from it load now.
-    Pulled(Vec<FileId>),
+    Pulled {
+        /// The files to load.
+        load: Vec<FileId>,
+        /// The visit was Add a key's: the first key that loads goes where Add a key's would.
+        for_key: bool,
+    },
     /// Lock: the Lock card's and the Write out sheet's button. The parent asks the lock.
     Lock,
     /// The Pull sheet stood when the last stick went: the press it waited for carries on, and the

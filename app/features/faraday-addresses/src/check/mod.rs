@@ -98,6 +98,8 @@ impl From<CheckPress> for CheckOwn {
 pub enum CheckPress {
     /// Scan an address.
     Scan,
+    /// **Bring in from** the stick that is in.
+    Stick,
     /// The clipboard's text into the field, checked at once.
     Paste,
     /// The text file held in the Inbox, read for its addresses.

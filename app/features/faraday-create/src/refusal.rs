@@ -39,6 +39,12 @@ pub enum Refusal {
     Policy(faraday_bip::policy::Error),
     /// A cosigner's key a slot does not take.
     Cosigner(CosignerRefusal),
+    /// An Inbox file read for a slot gave it no key and stays in Files: its name, the slot (from
+    /// 0), and why.
+    FileNotInSlot(Text, u8, CosignerRefusal),
+    /// A cosigner's key answered for a slot that was filled since it was asked: the slot (from 0)
+    /// keeps the key it holds.
+    SlotFilled(u8),
     /// The session refused the wallet.
     Session(Box<AddRefusal>),
     /// The session refused another change: a key, a removal, a mark.

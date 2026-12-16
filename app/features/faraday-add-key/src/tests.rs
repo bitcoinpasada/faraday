@@ -88,7 +88,7 @@ fn a_lock_leaves_nothing_typed() {
     // A string held for its answer.
     let mut s = State::new();
     choose(&mut s, Form::Codex32, &view);
-    s.clash = Some(crate::state::Clash::new(
+    s.clash = Some(faraday_ways_in::Clash::new(
         faraday_bip::codex32::Codex32::parse(SHARE_C).unwrap(),
     ));
     assert!(s.holds().typed);
@@ -168,29 +168,34 @@ fn the_key_waits_while_the_passphrases_differ() {
 /// Owner: app
 #[test]
 fn a_set_is_ready_only_at_its_threshold() {
+    let view = TestView::device();
+    let cx = view.ctx();
     // SLIP-39's 2-of-3 vector.
-    let mut p = crate::Parts::default();
+    let mut p = faraday_ways_in::Parts::default();
     assert!(!p.ready(Form::Slip39));
-    assert!(p.add_slip39(SLIP_A).is_ok());
+    assert!(p.take(Form::Slip39, SLIP_A, &cx).is_ok());
     assert!(!p.ready(Form::Slip39), "one share of two");
-    assert!(p.add_slip39(SLIP_OTHER).is_err(), "a share of another set");
+    assert!(
+        p.take(Form::Slip39, SLIP_OTHER, &cx).is_err(),
+        "a share of another set"
+    );
     assert!(!p.ready(Form::Slip39));
-    assert!(p.add_slip39(SLIP_B).is_ok());
+    assert!(p.take(Form::Slip39, SLIP_B, &cx).is_ok());
     assert!(p.ready(Form::Slip39));
     // BIP 93's k=2 vector.
-    let mut p = crate::Parts::default();
-    assert!(p.add_codex32(SHARE_A).is_ok());
+    let mut p = faraday_ways_in::Parts::default();
+    assert!(p.take(Form::Codex32, SHARE_A, &cx).is_ok());
     assert!(!p.ready(Form::Codex32), "one string of two");
     assert!(
-        p.add_codex32(OTHER_SEED).is_err(),
+        p.take(Form::Codex32, OTHER_SEED, &cx).is_err(),
         "a string of another seed"
     );
     assert!(!p.ready(Form::Codex32));
-    assert!(p.add_codex32(SHARE_C).is_ok());
+    assert!(p.take(Form::Codex32, SHARE_C, &cx).is_ok());
     assert!(p.ready(Form::Codex32));
     // A secret is the key at once.
-    let mut p = crate::Parts::default();
-    assert!(p.add_codex32(OTHER_SEED).is_ok());
+    let mut p = faraday_ways_in::Parts::default();
+    assert!(p.take(Form::Codex32, OTHER_SEED, &cx).is_ok());
     assert!(p.ready(Form::Codex32));
 }
 
@@ -612,11 +617,11 @@ mod slot {
         let cx = view.ctx();
         let network = cx.view.session.keys().network();
         let slot_with = |pass: &str| {
-            let mut parts = crate::Parts::default();
-            assert!(parts.add_slip39(SLIP_A).is_ok());
-            assert!(parts.add_slip39(SLIP_B).is_ok());
+            let mut parts = faraday_ways_in::Parts::default();
+            assert!(parts.take(Form::Slip39, SLIP_A, &cx).is_ok());
+            assert!(parts.take(Form::Slip39, SLIP_B, &cx).is_ok());
             let seed =
-                faraday_keys::operations::slip39_seed(cx.compute, &parts.slip39, pass.as_bytes())
+                faraday_keys::operations::slip39_seed(cx.compute, parts.slip39(), pass.as_bytes())
                     .unwrap();
             let fingerprint =
                 identity::fingerprint(cx.compute, Material::Seed(&seed), "", network).unwrap();

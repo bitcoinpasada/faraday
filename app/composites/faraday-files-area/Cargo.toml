@@ -26,6 +26,7 @@ faraday-intake = { path = "../../../core/faraday-intake" }
 faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-text = { path = "../../../core/faraday-text" }
 faraday-text-field = { path = "../../parts/faraday-text-field" }
+faraday-ways-in = { path = "../../parts/faraday-ways-in" }
 
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }

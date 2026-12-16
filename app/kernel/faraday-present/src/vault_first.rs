@@ -10,11 +10,13 @@
 //! a vault that has closed is gone.
 //!
 //! The answers: each vault already open in Faraday ("Vault: Family"); **No** ("Vault: none"); and
-//! **Open a vault on a stick**. With nothing loaded the last opens the vault there; while keys are
+//! **Open a vault on a stick**. With nothing loaded the last sends the person to Vaults, where the
+//! stick is brought in and its vault unlocked, and Back there comes back to this question with the
+//! open vault among its answers; while keys are
 //! loaded it shows the warning that a vault already on a stick cannot be opened now, whose answers
 //! are the open vaults, **Continue without it** and **Lock and start again** (which asks first,
-//! [`lock_question`]). Opening a vault on a stick from inside a flow, and the lock with the flow
-//! resumed after it, are not built: both are refused as not built yet, drawn dimmed.
+//! [`lock_question`]). The lock with the flow resumed after it is not built: it is refused as not
+//! built yet, drawn dimmed.
 
 use faraday_kernel::{Line, Public, View};
 use faraday_keys::vault::VaultId;
@@ -43,8 +45,7 @@ pub enum VaultWhy {
     /// A press the card does not draw now: a vault no longer open, or the warning's answers
     /// while it does not stand.
     NotOffered,
-    /// Opening a vault on a stick from inside the flow, or the lock the flow resumes after: not
-    /// built yet.
+    /// The lock the flow resumes after: not built yet.
     NotBuilt,
 }
 
@@ -55,6 +56,9 @@ pub enum Taken {
     Answered,
     /// The question stays: the warning came, or nothing changed.
     Stays,
+    /// A vault on a stick is to be opened, nothing being loaded: the flow's parent shows Vaults,
+    /// and the question stays for the way back.
+    Vaults,
 }
 
 /// A press on the Vault question's card.
@@ -159,10 +163,8 @@ impl VaultFirst {
             VaultPress::Open(id) => {
                 (!view.vaults.open().ids().any(|v| v == *id)).then_some(VaultWhy::NotOffered)
             }
-            // With keys loaded it brings the warning; with nothing loaded it would open the
-            // vault here, which is not built.
-            VaultPress::Stick if self.warned => Some(VaultWhy::NotOffered),
-            VaultPress::Stick => (!loaded(view)).then_some(VaultWhy::NotBuilt),
+            // With keys loaded it brings the warning, with nothing loaded Vaults.
+            VaultPress::Stick => self.warned.then_some(VaultWhy::NotOffered),
             VaultPress::No => self.warned.then_some(VaultWhy::NotOffered),
             VaultPress::Without => (!self.warned).then_some(VaultWhy::NotOffered),
             VaultPress::LockAgain if !self.warned => Some(VaultWhy::NotOffered),
@@ -187,7 +189,8 @@ impl VaultFirst {
                 self.warned = true;
                 Taken::Stays
             }
-            VaultPress::Stick | VaultPress::LockAgain => Taken::Stays,
+            VaultPress::Stick => Taken::Vaults,
+            VaultPress::LockAgain => Taken::Stays,
         }
     }
 
