@@ -569,7 +569,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("not stated by the library."), p("A derived private key is overwritten when it is dropped and where its stack copy stood; only the extended public key leaves. Compare's no-passphrase seed (the PBKDF2 of the same words with an empty passphrase) is a master key wiped as it drops, and the copy of the words its job holds for its time is a wiping text.")],
         limits: &[p("Account and address indexes of 2^31 or more are refused."), p("An Explore path of more than 10 levels, or with an empty level or an index of 2^31 or more, is refused."), p("Compare takes a key only with its origin, at the path of the account picked; an origin of more than 16 steps (`MAX_PATH_STEPS`) derives nothing.")],
         own_calls: &[p("Hardened steps are written h. Neutral, F66."), p("The account is asked after the quorum, not on Kind. Neutral, F98."), p("Restore takes a seed for a wallet's key slot only when its whole extended public key at the slot's path matches the wallet's, not the four bytes of its fingerprint. Conservative, F155.")],
-        screens: &["faraday-create", "faraday-addresses", "faraday-wallets", "faraday-calculators", "faraday-restore", "faraday-vanity", "faraday-add-key", "faraday-backup", "faraday-seed-checks", "faraday-seeds", "faraday-session", "faraday-vaults", "faraday-public-files"],
+        screens: &["faraday-create", "faraday-addresses", "faraday-wallets", "faraday-calculators", "faraday-restore", "faraday-vanity", "faraday-add-key", "faraday-backup", "faraday-seed-checks", "faraday-seeds", "faraday-session", "faraday-vaults", "faraday-public-files", "faraday-files-area"],
         from_step: &[],
     },
     Block {

@@ -826,7 +826,9 @@ impl Restore {
             Own::UseTyped | Own::Field(_) => {
                 self.at != Step::Seeds || self.made.is_some() || self.typing.is_none()
             }
-            Own::Scan => !matches!(self.at, Step::Kind | Step::Description) || self.made.is_some(),
+            Own::Stick | Own::Lock | Own::Scan => {
+                !matches!(self.at, Step::Kind | Step::Description) || self.made.is_some()
+            }
             // A scan's text: a description on Kind or Description, a cosigner's key on Seeds.
             Own::Scanned(_) => {
                 self.made.is_some()
@@ -1199,6 +1201,8 @@ impl Restore {
             Own::WalletAdded(done) => self.wallet_added(done, cx),
             Own::Confirmed(done) => self.confirmed(done, cx),
             Own::Marked(done) => self.marked(done),
+            Own::Stick => return FlowFx::<Restore>::none().out(Out::Stick),
+            Own::Lock => return FlowFx::<Restore>::none().out(Out::Lock),
             Own::Scan => {
                 return FlowFx::<Restore>::none().out(Out::Scan(faraday_kernel::ScanFor::Wallet));
             }

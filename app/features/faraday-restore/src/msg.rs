@@ -54,6 +54,10 @@ pub enum Own {
     Marked(Result<(), faraday_keys::Refusal>),
     /// Scan it: the wallet's description, scanned.
     Scan,
+    /// Copy files in from the stick that is in.
+    Stick,
+    /// Lock, beside Copy files in.
+    Lock,
     /// The scan's text: a description, or a piece of one.
     Scanned(SecretText),
     /// Files' Load the wallet: the flow begins again on the description the file holds.
@@ -138,6 +142,10 @@ pub enum Out {
     Open,
     /// Ask for a scan.
     Scan(ScanFor),
+    /// **Copy files in** from the stick that is in: its visit, from this page.
+    Stick,
+    /// **Lock**, where something held keeps the stick's files out: the lock asks first.
+    Lock,
     /// A press that would show a secret.
     Reveal(Gate),
     /// Open Add a key for the open slot.
@@ -187,6 +195,10 @@ pub enum Press {
     Then(Then),
     /// Scan the wallet's description.
     Scan,
+    /// **Copy files in** from the stick that is in.
+    Stick,
+    /// **Lock**, beside it where something held keeps the stick's files out.
+    Lock,
     /// Not here, under the open slot of a description.
     NotHere,
     /// A slot marked Not here: open it again.
@@ -227,6 +239,8 @@ impl core::convert::From<Press> for Own {
             Press::Descriptor => Own::Descriptor,
             Press::Then(t) => Own::Then(t),
             Press::Scan => Own::Scan,
+            Press::Stick => Own::Stick,
+            Press::Lock => Own::Lock,
             Press::NotHere => Own::NotHere,
             Press::Reopen(k) => Own::Reopen(k),
             Press::ItsXpub => Own::ItsXpub,

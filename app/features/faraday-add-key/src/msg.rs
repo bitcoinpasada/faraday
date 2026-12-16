@@ -54,6 +54,8 @@ pub enum Msg {
     /// The session's answer to the key sent.
     #[withheld]
     Added(Result<KeyId, KeysRefusal>),
+    /// A key file of this page's stick visit loaded: its key goes where one added here goes.
+    Brought(Added),
 }
 
 impl From<Press> for Msg {
@@ -86,6 +88,8 @@ pub enum Out {
     Checked(KeyId),
     /// A key came in, or was in already and is taken as given.
     Added(Added),
+    /// **Import a key file**: the visit of the stick that is in, from this page.
+    Stick,
 }
 
 /// What a press on this feature's page sends.
@@ -117,6 +121,9 @@ pub enum Press {
     Passphrase,
     /// Scan a SeedQR.
     Scan,
+    /// **Import a key file**, with a stick in: Files opens on the stick, and the key file brought
+    /// in loads when the stick is pulled.
+    Stick,
     /// Keep the codex32 string held at the index typed.
     Keep,
     /// Replace the string held with the one typed.

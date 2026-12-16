@@ -104,6 +104,7 @@ fn lightning_out(out: faraday_lightning::Out) -> Route<Msg, Out> {
 fn ots_check_out(out: faraday_ots_check::Out) -> Route<Msg, Out> {
     match out {
         faraday_ots_check::Out::Leave(ending) => Route::Up(Out::Leave(ending)),
+        faraday_ots_check::Out::Stick => Route::Up(Out::Visit),
         faraday_ots_check::Out::Scan(scan) => {
             Route::To(Msg::Asked(Ask::Scan(Asker::OtsCheck, scan)))
         }

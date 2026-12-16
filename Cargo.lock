@@ -1553,6 +1553,7 @@ dependencies = [
  "faraday-testkit",
  "faraday-text",
  "faraday-text-field",
+ "faraday-ways-in",
  "faraday-zeroing",
 ]
 
