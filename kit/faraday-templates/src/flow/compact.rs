@@ -20,7 +20,14 @@ fn pin_bar<A: Pressed>(
     notes: f32,
 ) {
     let y = h - FLOW_PIN_H - notes;
-    ui.fill(0.0, y, cw, FLOW_PIN_H + notes, 0.0, Role::SurfaceContainerLow);
+    ui.fill(
+        0.0,
+        y,
+        cw,
+        FLOW_PIN_H + notes,
+        0.0,
+        Role::SurfaceContainerLow,
+    );
     ui.fill(0.0, y, cw, 1.0, 0.0, Role::OutlineVariant);
     let (x, w) = (MARGIN_COMPACT, cw - 2.0 * MARGIN_COMPACT);
     if notes > 0.0 {

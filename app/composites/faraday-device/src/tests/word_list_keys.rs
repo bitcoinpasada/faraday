@@ -23,7 +23,10 @@ fn the_word_list_takes_every_key_but_the_focus_ring_s() {
         Input::Forward,
     ] {
         assert!(word_list_keys(&up, &input).is_some(), "{input:?}");
-        assert!(word_list_keys(&[], &input).is_none(), "{input:?} with no sheet");
+        assert!(
+            word_list_keys(&[], &input).is_none(),
+            "{input:?} with no sheet"
+        );
     }
     for key in [Key::Tab, Key::BackTab] {
         assert!(word_list_keys(&up, &Input::Key(key)).is_none(), "{key:?}");

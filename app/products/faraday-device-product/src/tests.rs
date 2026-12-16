@@ -32,7 +32,6 @@ use faraday_device::PublishedPress;
 use crate::{AppPress, Device, Page, Press};
 
 mod back_up_this_key;
-mod selftest_toast;
 mod backup_board;
 mod backup_copy;
 mod backup_copy_scan;
@@ -43,6 +42,7 @@ mod backup_list_beside;
 mod backup_lock_write;
 mod backup_other_order;
 mod backup_pictures;
+mod selftest_toast;
 // Marked again so the layer lint reads it as test-only: it presses the flows' Continue.
 #[cfg(test)]
 mod backup_release;

@@ -103,7 +103,9 @@ fn a_rolled_word_opens_the_word_list_at_the_word() {
         run.draws_where(&|p| {
             matches!(
                 p,
-                Press::App(faraday_online::Press::Device(faraday_device::Press::WordList(_)))
+                Press::App(faraday_online::Press::Device(
+                    faraday_device::Press::WordList(_)
+                ))
             )
         })
     };

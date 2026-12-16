@@ -80,9 +80,7 @@ impl Feature for WordList {
             | Msg::Typed(_)
             | Msg::Erase
             | Msg::Cancel
-            | Msg::Taken => {
-                Allow::ALWAYS
-            }
+            | Msg::Taken => Allow::ALWAYS,
         }
     }
 
