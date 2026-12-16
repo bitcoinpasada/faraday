@@ -7,6 +7,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use faraday_crypto::work::{Compute, Hooks};
 use faraday_port::event::SticksFact;
 use faraday_port::storage::{StickInfo, StorageAsk};
 use faraday_port::{Answer, AskId, Event, Waker};
@@ -23,8 +24,16 @@ const SCAN: Duration = Duration::from_millis(700);
 /// it is.
 const HIDE_WAITING: Duration = Duration::from_secs(2);
 
+/// What goes in to the thread.
+enum Job {
+    /// An ask of the sticks, answered in order.
+    Ask(AskId, StorageAsk),
+    /// Look at the sticks now and tell the app of them again, whether or not they changed.
+    Relist,
+}
+
 pub struct Worker {
-    jobs: Sender<(AskId, StorageAsk)>,
+    jobs: Sender<Job>,
     events: Receiver<Event>,
     waker: Arc<Mutex<Option<Arc<dyn Waker>>>>,
     /// The app has said it is not clean (`Order::Clean(false)`).
@@ -77,7 +86,13 @@ impl Worker {
 
     pub fn send(&self, id: AskId, ask: StorageAsk) {
         // A worker that has ended answers nothing; the runtime's own timeout reads that.
-        let _ = self.jobs.send((id, ask));
+        let _ = self.jobs.send(Job::Ask(id, ask));
+    }
+
+    /// Has the thread look at the sticks now and tell the app of every one again (a new session
+    /// starts from the sticks as they are).
+    pub fn relist(&self) {
+        let _ = self.jobs.send(Job::Relist);
     }
 
     pub fn poll(&mut self) -> Option<Event> {
@@ -85,9 +100,23 @@ impl Worker {
     }
 }
 
+/// The thread's token, minted once as it starts for the work the sticks do: it draws nothing, so
+/// its hooks count nothing and never ask for a stop (docs/COMPUTE.md section 3).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a mint: the sticks thread, which draws nothing (docs/COMPUTE.md section 3)"
+)]
+fn mint() -> Compute {
+    Compute::new(Hooks {
+        count: |_| {},
+        stop: || false,
+        progress: |_, _| {},
+    })
+}
+
 fn run(
     mut sticks: Box<dyn Sticks>,
-    jobs: &Receiver<(AskId, StorageAsk)>,
+    jobs: &Receiver<Job>,
     out: &Sender<Event>,
     waker: &Mutex<Option<Arc<dyn Waker>>>,
     unclean: &AtomicBool,
@@ -100,6 +129,7 @@ fn run(
         }
         sent
     };
+    let c = mint();
     let mut listed: Option<Vec<StickInfo>> = None;
     let mut problems: Option<Vec<(faraday_port::storage::StickId, bool)>> = None;
     let mut wait = Duration::ZERO;
@@ -107,14 +137,19 @@ fn run(
     let mut waiting_before: Vec<faraday_port::storage::StickId> = Vec::new();
     loop {
         match jobs.recv_timeout(wait) {
-            Ok((id, ask)) => {
-                let answer = serve(sticks.as_mut(), ask);
+            Ok(Job::Ask(id, ask)) => {
+                let answer = serve(sticks.as_mut(), &c, ask);
                 if !say(Event::Answer(id, Answer::Storage(answer))) {
                     return;
                 }
             }
+            Ok(Job::Relist) => {
+                listed = None;
+                problems = None;
+                wait = Duration::ZERO;
+            }
             Err(RecvTimeoutError::Timeout) => {
-                let mut now = sticks.list();
+                let mut now = sticks.list(&c);
                 let waiting = sticks.waiting();
                 // A stick that newly shows without being handed out is kept back again for a
                 // moment; a stick that is in and not handed out is never told of before then, so

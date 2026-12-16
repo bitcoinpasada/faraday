@@ -31,6 +31,11 @@ test partition="":
     # The vendored QR reader is not a workspace member; its tests guard Faraday's patches against crafted frames.
     cargo nextest run --locked --no-fail-fast -p rqrr {{ if partition == "" { "" } else { "--partition " + partition } }}
 
+# The tests run on every change: every test but the slow walks through screens the quick profile of
+# .config/nextest.toml names. Of the whole workspace, or of the crates named (`just test-quick -p faraday-spend`).
+test-quick *crates="--workspace":
+    cargo nextest run --profile quick --locked --no-fail-fast {{crates}}
+
 # The doc tests: the examples in the crates' documentation (faraday-bip's vectors among them), and the
 # `compile_fail` blocks that hold what the compiler refuses (faraday-crypto's `Compute` copied, sent or made from
 # nothing; a flow's Forward, a menu page or a session pane built outside its owner). nextest runs no doc tests.

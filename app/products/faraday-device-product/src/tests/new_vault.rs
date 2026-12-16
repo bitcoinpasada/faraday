@@ -40,18 +40,12 @@ impl Run {
         let mut fixtures = faraday_fixture_adapters::Fixtures::device(kit);
         fixtures.display_of(width, height, dpi);
         fixtures.randomness(RANDOM);
-        let runtime = faraday_runtime::Runtime::new(
+        let _runtime = faraday_runtime::Runtime::new(
             crate::Device,
             std::sync::Arc::new(super::NoWake),
             faraday_runtime::Workers::Inline,
         );
-        let mut run = Run {
-            runtime,
-            fixtures,
-            last: Vec::new(),
-            size: (width, height),
-        };
-        run.settle();
+        let mut run = Run::start_with(fixtures, width, height);
         // Vaults from the navigation where it is drawn (a wide window), else from Home's place.
         let nav = Press::App(AppPress::Open(crate::Page::Vaults(
             faraday_vaults::Page::Vaults,

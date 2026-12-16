@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
+use faraday_crypto::work::Compute;
 use faraday_crypto::{Secret, Zeroize, Zeroizing, sha256};
 use faraday_files::proto::{self, Kind, Problem, Request, Response};
 use faraday_port::Failure;
@@ -140,7 +141,7 @@ fn hashes(of: &[Sha256]) -> Vec<[u8; 32]> {
 }
 
 impl Sticks for DiskSticks {
-    fn list(&mut self) -> Vec<StickInfo> {
+    fn list(&mut self, _: &Compute) -> Vec<StickInfo> {
         let Ok(Response::Sticks(sticks)) = self.ask(&Request::List) else {
             return Vec::new();
         };
@@ -223,7 +224,7 @@ impl Sticks for DiskSticks {
         }
     }
 
-    fn read_codes(&mut self, ask: storage::ReadCodes) -> Result<Codes, Failure> {
+    fn read_codes(&mut self, _: &Compute, ask: storage::ReadCodes) -> Result<Codes, Failure> {
         match self.ask(&Request::ReadQr {
             stick: ask.stick.0,
             name: ask.name,
@@ -237,7 +238,7 @@ impl Sticks for DiskSticks {
         }
     }
 
-    fn write(&mut self, ask: storage::Write) -> Result<Written, Failure> {
+    fn write(&mut self, _: &Compute, ask: storage::Write) -> Result<Written, Failure> {
         let bytes = ask.bytes.expose();
         let piece = proto::PIECE;
         let last_at = if bytes.len() > piece {
@@ -332,7 +333,7 @@ impl Sticks for DiskSticks {
         }
     }
 
-    fn rename(&mut self, ask: storage::Rename) -> Result<(), Unrenamed> {
+    fn rename(&mut self, _: &Compute, ask: storage::Rename) -> Result<(), Unrenamed> {
         let answer = self
             .ask(&Request::Rename {
                 stick: ask.stick.0,

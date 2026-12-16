@@ -53,25 +53,7 @@ pub(super) fn drawn(run: &mut Run, is: impl Fn(&Press) -> bool) -> bool {
 
 /// Every text line the page draws, the wheel taking it from its top to its foot.
 fn all_texts(run: &mut Run) -> Vec<String> {
-    run.wheel_until(&|_| false, -40);
-    let mut seen = Vec::new();
-    for _ in 0..60 {
-        seen.extend(run.texts());
-        for x in [240, 900] {
-            run.input(Input::Wheel {
-                at: run.over_the_page(x, 320),
-                dx: 0,
-                dy: 8,
-            });
-        }
-        run.rest();
-    }
-    seen.extend(run.texts());
-    // A sheet scrolls by less than the page: its foot too.
-    run.wheel_until(&|_| false, 40);
-    run.rest();
-    seen.extend(run.texts());
-    seen
+    run.page_lines()
 }
 
 /// Whether a line exactly `text` is drawn anywhere on the page.

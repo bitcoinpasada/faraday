@@ -114,10 +114,10 @@ fn an_unsorted_multisig_has_no_config_and_no_split_sheets() {
     let inp = inputs(UNSORTED);
     let wallet = WalletPolicy::parse_any(c, UNSORTED).expect("the wallet");
     for k in [PublicFile::MultisigConfig, PublicFile::SplitShares] {
-        assert!(!offers(&wallet, k));
+        assert!(!offers(&wallet, false, k));
         assert!(made(c, &inp, &Built::of(&inp), k).files.is_empty());
     }
-    assert!(offers(&wallet, PublicFile::BackupSheet));
+    assert!(offers(&wallet, false, PublicFile::BackupSheet));
 }
 
 /// Invariant: The wallet's backup sheet lists each key with its fingerprint and the wallet's first receive addresses, under the sheet's first line.

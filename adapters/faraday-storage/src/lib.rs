@@ -19,6 +19,7 @@ use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::Arc;
 
+use faraday_crypto::work::Compute;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::{
     self, Carry, Codes, NameRefused, Room, Sha256, StickId, Unrenamed, Wiped, Written, Zeroing,
@@ -81,6 +82,12 @@ impl Storage {
         self.worker.clean(on);
     }
 
+    /// Has the sticks' thread look at the sticks now and tell the app of every one again, as
+    /// when a new session starts.
+    pub fn relist(&self) {
+        self.worker.relist();
+    }
+
     /// What the previous process kept for this one (02 §4.2): moved out once, the files read
     /// and removed, so the adapter keeps no copy after handing it over.
     pub fn take_carried(&mut self) -> Option<Carry> {
@@ -91,7 +98,7 @@ impl Storage {
 /// Where the sticks' files are.
 pub trait Sticks: Send {
     /// Every stick present now.
-    fn list(&mut self) -> Vec<storage::StickInfo>;
+    fn list(&mut self, c: &Compute) -> Vec<storage::StickInfo>;
     /// The sticks the last listing found unusable: the id, and whether the reason is that the
     /// stick is read-only (else it is not FAT).
     fn problems(&mut self) -> Vec<(StickId, bool)> {
@@ -105,9 +112,9 @@ pub trait Sticks: Send {
     /// Reads a file.
     fn read(&mut self, ask: storage::Read) -> Result<Bytes, Failure>;
     /// Reads the codes in a picture on the stick.
-    fn read_codes(&mut self, ask: storage::ReadCodes) -> Result<Codes, Failure>;
+    fn read_codes(&mut self, c: &Compute, ask: storage::ReadCodes) -> Result<Codes, Failure>;
     /// Writes a file.
-    fn write(&mut self, ask: storage::Write) -> Result<Written, Failure>;
+    fn write(&mut self, c: &Compute, ask: storage::Write) -> Result<Written, Failure>;
     /// Wipes a file.
     fn wipe(&mut self, ask: storage::Wipe) -> Result<Wiped, Failure>;
     /// Asks a stick's free space.
@@ -117,7 +124,7 @@ pub trait Sticks: Send {
     /// Makes a stick's files empty.
     fn make_empty(&mut self, ask: storage::MakeEmpty) -> Result<(), Failure>;
     /// Renames a file.
-    fn rename(&mut self, ask: storage::Rename) -> Result<(), Unrenamed>;
+    fn rename(&mut self, c: &Compute, ask: storage::Rename) -> Result<(), Unrenamed>;
     /// Names a stick.
     fn name(&mut self, ask: storage::Name) -> Result<(), NameRefused>;
     /// Hashes a file on the stick.
@@ -180,7 +187,7 @@ mod tests {
     }
 
     impl Sticks for One {
-        fn list(&mut self) -> Vec<StickInfo> {
+        fn list(&mut self, _: &Compute) -> Vec<StickInfo> {
             vec![StickInfo {
                 id: StickId(Text::of("one")),
                 label: Text::of("ONE"),
@@ -198,10 +205,10 @@ mod tests {
                 Err(Failure::Gone)
             }
         }
-        fn read_codes(&mut self, _: storage::ReadCodes) -> Result<Codes, Failure> {
+        fn read_codes(&mut self, _: &Compute, _: storage::ReadCodes) -> Result<Codes, Failure> {
             no()
         }
-        fn write(&mut self, _: storage::Write) -> Result<Written, Failure> {
+        fn write(&mut self, _: &Compute, _: storage::Write) -> Result<Written, Failure> {
             no()
         }
         fn wipe(&mut self, _: storage::Wipe) -> Result<Wiped, Failure> {
@@ -216,7 +223,7 @@ mod tests {
         fn make_empty(&mut self, _: storage::MakeEmpty) -> Result<(), Failure> {
             no()
         }
-        fn rename(&mut self, _: storage::Rename) -> Result<(), Unrenamed> {
+        fn rename(&mut self, _: &Compute, _: storage::Rename) -> Result<(), Unrenamed> {
             Err(Unrenamed::Failed(Failure::Unsupported))
         }
         fn name(&mut self, _: storage::Name) -> Result<(), NameRefused> {
@@ -315,7 +322,7 @@ mod tests {
     }
 
     impl Sticks for Late {
-        fn list(&mut self) -> Vec<StickInfo> {
+        fn list(&mut self, _: &Compute) -> Vec<StickInfo> {
             self.looks += 1;
             vec![StickInfo {
                 id: StickId(Text::of("boot")),
@@ -341,10 +348,10 @@ mod tests {
         fn read(&mut self, _: storage::Read) -> Result<Bytes, Failure> {
             no()
         }
-        fn read_codes(&mut self, _: storage::ReadCodes) -> Result<Codes, Failure> {
+        fn read_codes(&mut self, _: &Compute, _: storage::ReadCodes) -> Result<Codes, Failure> {
             no()
         }
-        fn write(&mut self, _: storage::Write) -> Result<Written, Failure> {
+        fn write(&mut self, _: &Compute, _: storage::Write) -> Result<Written, Failure> {
             no()
         }
         fn wipe(&mut self, _: storage::Wipe) -> Result<Wiped, Failure> {
@@ -359,7 +366,7 @@ mod tests {
         fn make_empty(&mut self, _: storage::MakeEmpty) -> Result<(), Failure> {
             no()
         }
-        fn rename(&mut self, _: storage::Rename) -> Result<(), Unrenamed> {
+        fn rename(&mut self, _: &Compute, _: storage::Rename) -> Result<(), Unrenamed> {
             Err(Unrenamed::Failed(Failure::Unsupported))
         }
         fn name(&mut self, _: storage::Name) -> Result<(), NameRefused> {

@@ -48,28 +48,7 @@ fn press(run: &mut Run, p: &Press) {
 
 /// Every line the page draws, turned from its top to its foot, until turning on brings nothing new.
 fn page(run: &mut Run) -> Vec<String> {
-    run.wheel_until(&|_| false, -40);
-    let mut last = run.texts();
-    let mut seen = last.clone();
-    let mut still = 0;
-    let x = if run.size.0 < 900 { 240 } else { 900 };
-    for _ in 0..200 {
-        run.input(Input::Wheel {
-            at: run.over_the_page(x, 320),
-            dx: 0,
-            dy: 6,
-        });
-        run.rest();
-        let now = run.texts();
-        // A small turn may bring no new line in: the foot is where several in a row bring none.
-        still = if now == last { still + 1 } else { 0 };
-        if still == 6 {
-            break;
-        }
-        seen.extend(now.iter().cloned());
-        last = now;
-    }
-    seen
+    run.page_lines()
 }
 
 fn says(run: &mut Run, what: &str) -> bool {

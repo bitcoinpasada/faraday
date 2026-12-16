@@ -3,14 +3,12 @@
 //! **Decode it** opening Decode, each by a drawn press.
 
 use std::path::Path;
-use std::sync::Arc;
 
 use faraday_fixture_adapters::Fixtures;
-use faraday_runtime::{Runtime, Workers};
 use faraday_strings::EN;
 
-use super::{NoWake, Run};
-use crate::{AppPress, Device, Press};
+use super::Run;
+use crate::{AppPress, Press};
 
 /// Bitcoin Core's return of a PSBT with its signature (`tools/vectors/psbt/`).
 const SIGNED: &str = include_str!("../../../../../tools/vectors/psbt/signer-core-signed.psbt");
@@ -32,15 +30,7 @@ fn with_inbox(inbox: &[(&str, &str)]) -> Run {
         outbox: Vec::new(),
         kept: Vec::new(),
     });
-    let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
-    let mut run = Run {
-        runtime,
-        fixtures,
-        last: Vec::new(),
-        size: (480, 640),
-    };
-    run.settle();
-    run
+    Run::start_with(fixtures, 480, 640)
 }
 
 /// Home's Check place, then the Check page's Nonce check row: the page is open.

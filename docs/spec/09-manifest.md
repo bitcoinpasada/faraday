@@ -776,9 +776,9 @@ jobs in a crate that never routes.
 
 **Built:** `faraday-public-files`: the fifteen kinds of public file and which are slow (a kind read from a message is one of the rows and no other, never guessed), the files of each kind from a wallet's owned public inputs (the descriptor, the BIP 129 record, Bitcoin Core's import before and after 29, Electrum, Caravan, Specter DIY, Wasabi, the multisig config, the backup sheet, the split shares and their sheets and the wallet's `.json` through `Backing`, built as `Built` in `sheets.rs` from `main`'s `wallet_backup` and checked by the one rebuild rule Restore reads by, `faraday-intake`'s `rebuild`), the refusals (a multisig config or split sheets that rebuild another wallet are not written and the toast says so; a wallet with no public files writes none; a silent payments wallet whose key waits for its backup has no descriptor code and its sheet is made as waiting), the labelled pictures named with what each code holds (Specter DIY's as numbered parts, as many names as codes), the checklist's steps and the rule that drops a late worker answer; the sheet offers a wallet the files it has (`offers`: the multisig config and split sheets only where they rebuild it, as `main`'s rows); Back up's checklist asks for its wallet sheet or split sheets and its public files (`Msg::Checklist`, the software the plan names choosing the files as `main`'s `backup_public_for`), puts them in the Outbox and tells Back up their names (`Out::Listed`), which reads the item done while each is there.
 
-The wallet's Public files sheet is built: a button on the wallet's node in its chart opens it over the page (`Press::PublicFiles` of Wallets, `Out::PublicFiles`, routed by the wallets composite to `Msg::Open`; Close, Back and Escape put it away, and leaving the page does), one row for each of the eight kinds made from the wallet's own public policy (the descriptor, BIP 129's record, Bitcoin Core's import before and after 29, Electrum, Caravan, Specter DIY's command and Wasabi), a press making that kind on the worker (`JOBS`) and putting each file in the Outbox under the wallet's name, the toast saying it waits for the stick or card, or that the wallet has no file of that kind, or the refusal the making gave; one kind is made at a time, and an answer for a sheet put away, or a wallet no longer loaded, is dropped.
+The wallet's Public files sheet is built: a button on the wallet's node in its chart opens it over the page (`Press::PublicFiles` of Wallets, `Out::PublicFiles`, routed by the wallets composite to `Msg::Open`; Close, Back and Escape put it away, and leaving the page does), one row for each kind of `OFFERED` the wallet has (the descriptor and its picture, the wallet's `.json`, the multisig config, the backup sheet, the split sheets, BIP 129's record, Bitcoin Core's import before and after 29, Electrum, Caravan, Specter DIY's command and its pictures, and Wasabi; no picture of a silent payments wallet's descriptor while its key waits for its backup, and no file of one whose record a loaded key contradicts), a press making that kind on the worker (`JOBS`) and putting each file in the Outbox under the wallet's name, the toast saying it waits for the stick or card, or that the wallet has no file of that kind, or the refusal the making gave; one kind is made at a time, and an answer for a sheet put away, or a wallet no longer loaded, is dropped.
 
-**Open:** `faraday-public-files`: the kinds that are labelled pictures (the descriptor's code, Specter DIY's codes and the `sp()` descriptor: the caller draws and writes them, and no drawing edge is built) are not on the sheet, a silent payments wallet is made as one that is not waiting for its backup, the checklist's files are the text alone (a QR form chosen makes no picture, and the account key files `xpub-<fp>.txt` are not made), the split shares' pictures are not written, the sheet's own More options are not built, and the choice of which stick carries a wallet's public files is the backup flow's (built there); Files does not ask for a wallet's public files yet.
+**Open:** `faraday-public-files`: the `sp()` descriptor and the account key files (`xpub-<fp>.txt` and its BIP 129 record, which Back up's checklist makes) are not on the sheet, the sheet's own More options are not built, and the choice of which stick carries a wallet's public files is the backup flow's (built there); Files does not ask for a wallet's public files yet.
 
 **Built:** `faraday-zeroing`, Delete files and Zeroing on a stick: the Delete sheet (chosen files, the free space or the whole partition, one pass or two for the whole partition, the sizes and time on a typical stick, what zeroing does not reach), its hold (a vault by its contents or a `.kdbx` name, a `.keyx` name or a file in `vaults::Read::key_files_used`, the key files chosen since the last lock, the free space and the whole partition are deleted or zeroed by `Press::Held` alone, and `Press::Go` is refused with `Refusal::NeedsHold`), the refusal of any press or opening that touches what the boot import still reads (`Refusal::BeingImported`, files by name in any case, the whole partition by stick), the Zeroing sheet (percent, time left, passes, Stop then Stopping, no press beside closes it), the asks (`Space`, one `Wipe` per file, `MakeEmpty` then `ZeroFree` step by step from cluster 2, again for a second pass), each carrying the ticket of the sheet that asked so a late answer is dropped, the end of a sheet or a zeroing when its stick goes, and the outs `Deleted` (with the stick's label and volume serial as the delete was asked, so a copy is known once the stick is gone), `Emptied` (a whole wipe that may have emptied the stick, told once, failing closed), both taken by the backup flow, and `Log`, a failed delete or zeroing step logged in the kernel's words for the failure (`Worded for Failure`); the Zeroing sheet's busy line is drawn from its own percent and time left (its steps are storage asks, not kernel jobs, so `faraday_present::busy` does not fit). It holds no secret, so every field of its state is public.
 
@@ -1065,12 +1065,16 @@ impl<R: Root> Runtime<R> {
 pub type OwnerState<F> = <F as Feature>::State;
 ```
 
-### 5.2 The two mint sites
+### 5.2 The mint sites
 
 This answers section 05's question. `costs-lint` lists exactly these, by path and function:
 
 - `runtime/faraday-runtime/src/runtime.rs`, in `Runtime::new`: the root thread's token.
 - `runtime/faraday-runtime/src/pool.rs`, in `fn lane(...)`, the lane thread's entry: one per lane.
+- `adapters/faraday-storage/src/worker.rs`, in `fn mint()`, called once as the sticks thread starts
+  (docs/COMPUTE.md §3, the rule for a thread of an adapter or a helper process that draws nothing).
+- `adapters/faraday-disk/src/main.rs`, in `fn main` and in `fn pictures`: one for each of the disk
+  process's two threads.
 
 ## 6. The adapters
 
@@ -1117,10 +1121,13 @@ nearest 1280 by 720 on a thread of its own, kept at most 1280 pixels across, at 
 frame NV12 cannot hold refused, and the failures (refused, held by another app, none or gone) told
 apart; Faraday Demo on Windows
 lists its cameras at `Start`. What it does with an answer is tested on Linux; the C file and its calls
-were written from Microsoft's headers and have run nowhere yet. Off Windows the crate builds without
+were written from Microsoft's headers and have run nowhere yet. Dropping a `Camera` stops the capture
+and waits for its thread to release the device for 2 s at most: a device that stops sending without ending
+holds the thread in Media Foundation's read, where it cannot see the stop, and the thread is then left to
+end by itself, so closing the scan sheet never waits on it. Off Windows the crate builds without
 the C file and a capture ends at once with `NotFound`.
 
-**Open:** `faraday-os-adapter` answers every `SystemAsk` on its own threads (`work.rs`: the asks one at a
+**Built:** `faraday-os-adapter` answers every `SystemAsk` on its own threads (`work.rs`: the asks one at a
 time, the disks, what is of concern, the start's facts), tells the computer's facts (maker, model, UEFI, ARM,
 Secure Boot, the Camera row) at its start and before each `CheckAgain`'s answer, and restarts into the
 firmware's setup (`systemctl` on Linux, an elevated `shutdown /r /fw` on Windows); the root reads the
@@ -1133,11 +1140,16 @@ dropped files, installs and uninstalls, restarts from the stick and removes the 
 `efibootmgr` and `pkexec`, and tells what is of concern; its writer and finder take no `Compute`. On Windows
 it is main's Starter too: the modules under `windows/` read what Windows answers with no call in them and are
 tested on every system, `sys.rs` makes the Win32 calls, and `win.rs` answers the asks, a write, `ReadVersion`
-and the BitLocker steps through the elevated copy, which `early` answers for (06 §5.3). It is compiled for
-Windows and not yet run there. A stick's version is read by the disk listing on Linux, so `ReadVersion` and
-the BitLocker asks answer `Unsupported` there. The concern rules (the
-`faraday-devices` `rules.rs` against `concern.rs`) and the `--version` rule (`faraday-settings` against
-`version.rs`) are kept twice; moving them to a core crate is not done.
+and the BitLocker steps (including the read of the recovery key, held as `SecretText`) through the
+elevated copy, which `early` answers for (06 §5.3). A stick's version is read by the disk listing on Linux, so
+`ReadVersion` and the BitLocker asks answer `Unsupported` there. The concern rules are kept twice, as `main`
+keeps them: `faraday-devices` `rules.rs` for the device and Faraday Demo (over the USB readings the port
+carries) and `concern.rs` for the Starter (over what its adapter reads); the `--version` rule is kept once,
+in `faraday-paper`'s `build` module, which the Starter's adapter and `faraday-settings` both read.
+
+**Open:** the Windows side is compiled for Windows and checked by clippy for it, and its readings are
+tested from recorded answers, but nothing has run on a Windows computer; the sheet that prints a BitLocker
+recovery key is not built (a Starter app feature), and the `.exe` is not built through `build/windows/build.sh`.
 
 The stick's capture and the scanner are tried against stand-in captures in the tests, and the V4L2 path against a real device
 only by `faraday-v4l2`'s test of the kernel's `vivid` driver, which skips where that driver is not

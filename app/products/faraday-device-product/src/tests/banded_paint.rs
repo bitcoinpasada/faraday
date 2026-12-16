@@ -10,7 +10,7 @@ fn both(runs: &mut [Run; 2], what: &dyn Fn(&mut Run), step: &str) {
         what(run);
     }
     assert!(
-        runs[0].last == runs[1].last,
+        runs[0].last() == runs[1].last(),
         "{step}: the frame as the press left it"
     );
     let mut most = [0, 0];
@@ -21,7 +21,7 @@ fn both(runs: &mut [Run; 2], what: &dyn Fn(&mut Run), step: &str) {
             *most = (*most).max(run.runtime.seen().canvas.bands);
         }
         assert!(
-            runs[0].last == runs[1].last,
+            runs[0].last() == runs[1].last(),
             "{step}: the frame {tick} tenths of a second on"
         );
     }
@@ -38,6 +38,7 @@ fn a_change_of_page_blended_in_bands_is_the_one_blended_on_one_thread() {
         Run::start_at(1920, 1080, 160),
         Run::start_at(1920, 1080, 160),
     ];
+    runs.iter_mut().for_each(Run::paint);
     runs[0].runtime.paint_in_bands(1);
     runs[1].runtime.paint_in_bands(4);
     both(&mut runs, &|run| run.touch(&settings_row()), "Settings");
@@ -56,14 +57,17 @@ fn same(runs: &mut [Run; 2], what: &dyn Fn(&mut Run), step: &str) {
     for run in runs.iter_mut() {
         what(run);
     }
-    assert!(runs[0].last == runs[1].last, "{step}: as the press left it");
+    assert!(
+        runs[0].last() == runs[1].last(),
+        "{step}: as the press left it"
+    );
     for tick in 0..8 {
         for run in runs.iter_mut() {
             run.fixtures.advance(100);
             run.settle();
         }
         assert!(
-            runs[0].last == runs[1].last,
+            runs[0].last() == runs[1].last(),
             "{step}: the frame {tick} tenths of a second on"
         );
     }
@@ -79,6 +83,7 @@ fn same(runs: &mut [Run; 2], what: &dyn Fn(&mut Run), step: &str) {
 #[test]
 fn a_frame_recorded_and_painted_in_bands_is_the_frame_painted_as_drawn() {
     let mut runs = [Run::start_at(1024, 600, 170), Run::start_at(1024, 600, 170)];
+    runs.iter_mut().for_each(Run::paint);
     runs[0].runtime.paint_in_bands(4);
     runs[1].runtime.paint_in_bands(4);
     runs[1].runtime.record_in_bands(true);
