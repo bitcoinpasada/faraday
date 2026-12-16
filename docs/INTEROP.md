@@ -426,10 +426,11 @@ loaded key's own, or one whose key path another key holds. A forged key,
 a MuSig2 wallet of one seed and a silent payments record that does not
 match are not kept (`docs/WALLETS.md` §3.5). The writer is
 **sp() descriptor** ("Sparrow, Keystone · holds the scan key") under
-Public files' More options (`Action::SDescriptorOut`), from the loaded
+Public files' More options (`faraday-public-files`' `sp.rs`), from the loaded
 key whose scan and spend keys are the record's, through the secret sheet
 (`faraday_keys::silent::Receiver::descriptor`, the scan key's reveal);
-with no such key loaded it offers nothing out. BIP-392 publishes no
+with no such key loaded it says which key to load, and it is refused in
+Practice and while that key waits for its backup. BIP-392 publishes no
 reference code or vectors (its text in `tools/vectors/bip392/`, unchanged
 since it was vendored); the `sp` cross-check area writes each receiver's
 scan key with BIP-352's reference bech32m and reads it with the

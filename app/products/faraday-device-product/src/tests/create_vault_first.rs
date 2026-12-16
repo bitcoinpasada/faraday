@@ -13,7 +13,7 @@ const WIDE: (u16, u16, u16) = (1280, 800, 160);
 const SMALL: (u16, u16, u16) = (480, 640, 286);
 
 /// Make a new wallet opened by Home's tile, at rest.
-fn make(run: &mut Run) {
+pub(super) fn make(run: &mut Run) {
     let make = Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Make,
     )));

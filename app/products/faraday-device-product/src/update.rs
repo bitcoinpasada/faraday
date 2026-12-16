@@ -47,7 +47,9 @@ impl Feature for App {
                 }
             }
             state.put_keyboard_away();
-            state.forget_after_visit();
+            if state.visit_left(shown) {
+                effects = effects.then(Msg::Device(faraday_device::Msg::SlotGone));
+            }
             // Settings left for another page than the one that asked for Set the time: the sign
             // sheet kept for the way back goes (F63).
             if state.forget_after_set_time() {
@@ -222,22 +224,34 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
             state.press_row(key);
             Effects::none()
         }
-        Msg::Visit => {
-            let shown = state.frame().nav().shown();
-            state.visit_from(shown);
-            step(
+        Msg::Visit { asked } => {
+            let for_key = state.visit_begins(asked);
+            let fx = step(
                 state,
                 Msg::Open(Page::Device(faraday_device::Page::FILES)),
                 cx,
-            )
+            );
+            if for_key {
+                fx.then(Msg::Device(faraday_device::Msg::VisitForKey))
+            } else {
+                fx
+            }
         }
+        Msg::KeyStands if matches!(state.frame().nav().shown(), Page::Device(p) if p.picks_a_key()) => {
+            Effects::none()
+        }
+        Msg::KeyStands => step(
+            state,
+            Msg::Open(Page::Device(faraday_device::Page::WALLETS)),
+            cx,
+        ),
         // Files still shown: the flow the stick came in during is shown again; with none kept,
         // the person stays on Files (FLOWS, "Pulling the stick"), and a vault sealed for the
         // visit is unlocked, as `main` did.
         Msg::Pulled(unlock) => {
             let on_files = state.frame().nav().shown() == Page::Device(faraday_device::Page::FILES);
             match (state.take_after_visit(), unlock) {
-                (Some(page), _) if on_files => step(state, Msg::Open(page), cx),
+                (Some(page), _) => step(state, Msg::Open(page), cx),
                 (None, Some((file, name))) if on_files => Effects::none().out(Top::VaultFile(
                     file,
                     name,
@@ -483,7 +497,9 @@ fn out(out: faraday_device::Out) -> Route<Msg, Top> {
     use faraday_device::Out;
     match out {
         Out::Open(page) => Route::To(Msg::Open(Page::Device(page))),
-        Out::Visit => Route::To(Msg::Visit),
+        Out::Visit => Route::To(Msg::Visit { asked: false }),
+        Out::VisitAsked => Route::To(Msg::Visit { asked: true }),
+        Out::KeyStands => Route::To(Msg::KeyStands),
         Out::Pulled(unlock) => Route::To(Msg::Pulled(unlock)),
         Out::Vaults => Route::To(Msg::Open(Page::Vaults(faraday_vaults::Page::Vaults))),
         Out::Settings => Route::To(Msg::Open(Page::Settings(faraday_settings::Page::Settings))),

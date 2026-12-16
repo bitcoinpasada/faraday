@@ -560,6 +560,8 @@ are performed, in the order the blocks are listed:
 | Confirm, Writing, Done | starter-write, then starter-signed when a signed boot file is chosen |
 | Start this computer from the stick, while **Include the BitLocker recovery key** is offered | starter-recovery-key |
 
+On next the sheet lists the blocks by their ids, starter-write and starter-signed, and starter-recovery-key joins them once the Starter's BitLocker steps are built.
+
 The row opens a sheet in the Starter's look (`faraday-ui`), drawn as the
 Starter's other sheets (`faraday_ui::sheet::scroll_sheet`, DESIGN §5):
 the window's width less its margin on a compact window, centred at

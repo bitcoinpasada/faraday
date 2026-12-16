@@ -8,6 +8,7 @@
 
 mod backing;
 mod checklist;
+mod code;
 mod files;
 mod keys;
 mod kind;
@@ -17,6 +18,7 @@ mod page;
 mod pictures;
 mod present;
 mod sheets;
+mod sp;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -34,13 +36,13 @@ pub use files::{
     Inputs, Made, Part, Shown, Then, answer_kept, code_head, file_stem, file_text, files, made,
     parts_made,
 };
-pub(crate) use keys::account_key_files;
-pub use kind::{OFFERED, PublicFile, offers};
+pub(crate) use keys::{account_key_files, is_here, key_code, key_rows, one_key_file};
+pub use kind::{CodeRow, MORE, OFFERED, PublicFile, offers};
 pub use model::Model;
 pub use msg::{Msg, Out, Press, Ready};
 pub(crate) use pictures::pngs;
 pub use pictures::{Codes, Picture, part_line};
-pub use present::Toast;
+pub use present::{Refusal, Toast};
 pub use sheets::Built;
 pub use state::State;
 

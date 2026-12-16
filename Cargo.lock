@@ -1553,6 +1553,7 @@ dependencies = [
  "faraday-testkit",
  "faraday-text",
  "faraday-text-field",
+ "faraday-ways-in",
  "faraday-zeroing",
 ]
 
@@ -2201,6 +2202,7 @@ dependencies = [
  "faraday-codec",
  "faraday-crypto",
  "faraday-forms",
+ "faraday-guide",
  "faraday-intake",
  "faraday-kernel",
  "faraday-key-making",
@@ -2270,6 +2272,7 @@ dependencies = [
  "faraday-qr",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
 ]
 
@@ -2774,6 +2777,7 @@ dependencies = [
  "faraday-device",
  "faraday-devices",
  "faraday-fixture-adapters",
+ "faraday-guide",
  "faraday-guide-sheet",
  "faraday-kernel",
  "faraday-keys-area",
@@ -2788,6 +2792,7 @@ dependencies = [
  "faraday-session",
  "faraday-settings",
  "faraday-starter",
+ "faraday-starter-guide",
  "faraday-starter-home",
  "faraday-starter-start",
  "faraday-strings",

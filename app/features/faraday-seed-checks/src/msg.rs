@@ -124,6 +124,8 @@ pub enum Out {
     Open(Page),
     /// Ask for a scan.
     Scan(ScanFor),
+    /// **Bring in from** the stick that is in: its visit, from this page.
+    Stick,
     /// The flow is over (Done, Cancel or Back from the Seed card) and its page is left.
     Leave(Ending),
     /// Check a multisig setup's Open the wallet: the flow is over and this wallet's page opens.
@@ -239,6 +241,8 @@ pub enum Press {
     /// Check a multisig setup's Setup card: a file of Files read as a wallet, from the step's
     /// pick; its text is the setup.
     SetupFile(FileId),
+    /// **Bring in from** the stick that is in, where no setup waits.
+    SetupStick,
     /// Check a multisig setup's Setup card: a wallet of several keys loaded here, from the step's
     /// pick, checked again by its own descriptor.
     SetupWallet(WalletId),

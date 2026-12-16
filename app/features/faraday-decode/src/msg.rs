@@ -108,6 +108,8 @@ pub enum Out {
     Scan(ScanFor),
     /// Open Files, where a transaction is brought in.
     Files,
+    /// **Bring in from** the stick that is in: its visit, from this page.
+    Stick,
     /// Load a wallet, from a transaction taken apart while none is loaded: Restore opens.
     LoadWallet,
     /// The transaction as a code on the QR sheet: what it holds and its text.
@@ -175,6 +177,8 @@ pub enum DecodePress {
     Scan,
     /// Open Files.
     Files,
+    /// **Bring in from** the stick that is in.
+    Stick,
     /// Load a wallet.
     LoadWallet,
 }
@@ -191,6 +195,7 @@ impl From<DecodePress> for DecodeOwn {
             DecodePress::File(id) => DecodeOwn::File(id),
             DecodePress::Scan => DecodeOwn::Scan,
             DecodePress::Files => DecodeOwn::Files,
+            DecodePress::Stick => DecodeOwn::Stick,
             DecodePress::LoadWallet => DecodeOwn::LoadWallet,
         }
     }

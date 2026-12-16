@@ -130,17 +130,38 @@ impl Feature for Online {
                     faraday_wallets_area::Press::Wallets(faraday_wallets::Press::Open(id)).into(),
                 )))
             }
-            // The last stick went with Files still shown: the vault sealed for the visit opens.
-            Msg::Pulled(Some((file, name)))
-                if state.frame().nav().shown() == Page::Device(faraday_device::Page::FILES) =>
-            {
-                Effects::none().out(Top::VaultFile(
-                    file,
-                    name,
-                    faraday_kernel::feature::VaultAsk::Unlock,
-                ))
+            Msg::Visit { asked } => {
+                let for_key = state.visit_begins(asked);
+                let open = Msg::Open(Page::Device(faraday_device::Page::FILES));
+                let fx = Self::update(state, open, cx);
+                if for_key {
+                    fx.then(Msg::Device(faraday_device::Msg::VisitForKey))
+                } else {
+                    fx
+                }
             }
-            Msg::Pulled(_) => Effects::none(),
+            Msg::KeyStands if matches!(state.frame().nav().shown(), Page::Device(p) if p.picks_a_key()) => {
+                Effects::none()
+            }
+            Msg::KeyStands => {
+                let open = Msg::Open(Page::Device(faraday_device::Page::WALLETS));
+                Self::update(state, open, cx)
+            }
+            // The last stick went with Files still shown: the page the visit left is shown again,
+            // else the vault sealed for the visit opens.
+            Msg::Pulled(unlock) => {
+                let on_files =
+                    state.frame().nav().shown() == Page::Device(faraday_device::Page::FILES);
+                match (state.take_after_visit(), unlock) {
+                    (Some(page), _) => Self::update(state, Msg::Open(page), cx),
+                    (None, Some((file, name))) if on_files => Effects::none().out(Top::VaultFile(
+                        file,
+                        name,
+                        faraday_kernel::feature::VaultAsk::Unlock,
+                    )),
+                    _ => Effects::none(),
+                }
+            }
             Msg::Press(Press::Back) => back(state, cx),
             // Its Cancel is a row of the bar's menu on a compact window, which goes with it.
             Msg::Leave => {
@@ -436,6 +457,12 @@ fn left_settings(left: Option<Page>, state: &mut OnlineApp) -> Effects<Msg, Out>
         },
         _ => Effects::none(),
     };
+    let slot = match left {
+        Some(page) if page != shown && state.visit_left(page) => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::SlotGone))
+        }
+        _ => Effects::none(),
+    };
     // So does the Secure Boot keys sheet, up again when its vault page is.
     let sheet_waits = state.device().secure_boot_open();
     let secure_boot = match left {
@@ -465,7 +492,11 @@ fn left_settings(left: Option<Page>, state: &mut OnlineApp) -> Effects<Msg, Out>
         }
         _ => Effects::none(),
     };
-    fx.and(sweep).and(secrets).and(secure_boot).and(kept)
+    fx.and(sweep)
+        .and(secrets)
+        .and(secure_boot)
+        .and(slot)
+        .and(kept)
 }
 
 /// What the device composite tells the app: a page to show or a sheet to put up is the app's own
@@ -474,9 +505,9 @@ pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
     use faraday_device::Out as D;
     match out {
         D::Open(page) => Route::To(Msg::Open(Page::Device(page))),
-        // Faraday Demo keeps no page across a stick's visit: Files opens, and the pull leaves it
-        // there, unlocking the vault sealed for the visit.
-        D::Visit => Route::To(Msg::Open(Page::Device(faraday_device::Page::FILES))),
+        D::Visit => Route::To(Msg::Visit { asked: false }),
+        D::VisitAsked => Route::To(Msg::Visit { asked: true }),
+        D::KeyStands => Route::To(Msg::KeyStands),
         D::Pulled(unlock) => Route::To(Msg::Pulled(unlock)),
         D::Vaults => Route::To(Msg::Open(Page::Vaults(
             faraday_kernel::vaults::Page::Vaults,

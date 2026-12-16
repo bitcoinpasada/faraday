@@ -317,7 +317,7 @@ fn line_row(l: &Row) -> RowModel<'static, Of> {
 impl DecodeFlow {
     /// The Transaction card: Type it's field while it is open; otherwise the ways in. The held
     /// transactions, or the line that says none waits, are the step's pick (`ShowFlow::pick`).
-    fn transaction_card<'s>(&'s self, show: &Show<'s>) -> Vec<Block<'s, Of>> {
+    fn transaction_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, Of>> {
         let s = show.strings();
         if let Some(t) = self.typed() {
             let (text, edit) = t.drawn();
@@ -346,11 +346,17 @@ impl DecodeFlow {
                 )]),
             ];
         }
-        vec![Block::Buttons(vec![
+        let mut ways = vec![
             button(s.decode_way_type, Style::Outlined, DecodePress::TypeIt),
             button(s.compact_scan, Style::Outlined, DecodePress::Scan),
             button(s.parts_open_files, Style::Outlined, DecodePress::Files),
-        ])]
+        ];
+        ways.extend(faraday_present::stick_way::bring_in(
+            view,
+            show,
+            FlowPress::Own(DecodePress::Stick),
+        ));
+        vec![Block::Buttons(ways)]
     }
 
     /// The Result card: the transaction taken apart, Show the hex and Another.
@@ -476,7 +482,7 @@ impl ShowFlow for DecodeFlow {
 
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, Of> {
         Content(match self.at() {
-            DecodeStep::Transaction => self.transaction_card(show),
+            DecodeStep::Transaction => self.transaction_card(view, show),
             DecodeStep::Result => self.result_card(view, show),
         })
     }
