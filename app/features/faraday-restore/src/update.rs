@@ -1176,10 +1176,12 @@ impl Restore {
         match m {
             // An answer moves on to Kind by itself; the warning keeps the step.
             Own::Vault(v) => {
-                if self.vault.refuses(&v, &cx.view).is_none()
-                    && self.vault.take(v, &cx.view) == Taken::Answered
-                {
-                    self.after_vault();
+                if self.vault.refuses(&v, &cx.view).is_none() {
+                    match self.vault.take(v, &cx.view) {
+                        Taken::Answered => self.after_vault(),
+                        Taken::Stays => {}
+                        Taken::Vaults => return FlowFx::<Restore>::none().out(Out::Vaults),
+                    }
                 }
             }
             Own::Loaded(fp) => return self.loaded(fp, cx),

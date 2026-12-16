@@ -140,6 +140,9 @@ pub enum Out {
     Leave(Ending),
     /// Show the flow's page: a build after a move takes in again the description it carried.
     Open,
+    /// Open a vault on a stick, from the Vault question with nothing loaded: the parent shows
+    /// Vaults, and Back there comes back to the question.
+    Vaults,
     /// Ask for a scan.
     Scan(ScanFor),
     /// **Copy files in** from the stick that is in: its visit, from this page.

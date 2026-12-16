@@ -6,9 +6,10 @@ use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_forms::Form;
 use faraday_kernel::reveal::Answer;
-use faraday_kernel::session::{Follow, Followed, Hold, WaitingItem};
-use faraday_kernel::{Ctx, FlowFx, FlowMsg, KeyId, Losses, ScanFor, StepFlow, View};
+use faraday_kernel::session::{FileKind, FileView, Follow, Followed, Hold, ReadFile, WaitingItem};
+use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, KeyId, Losses, ScanFor, StepFlow, View};
 use faraday_key_making::{Msg as MakingMsg, Press as MakingPress};
+use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 use faraday_text_field::Last;
 
@@ -19,6 +20,12 @@ use crate::msg::{Out, Own, Press};
 use crate::refusal::Refusal;
 use crate::state::{KEYS_KEPT_NOWHERE, MakeWallet, OnCard, Shows};
 use crate::steps::Step;
+
+/// Whether the Inbox file `f` is one a cosigner's key can come from: an account key or a wallet
+/// description, and no secret.
+pub(crate) fn key_file(f: &FileView) -> bool {
+    !f.secret && matches!(f.kind, FileKind::Key | FileKind::Wallet)
+}
 
 impl MakeWallet {
     /// Whether a message of the making is one the card takes: the quiz is not on this card (the
@@ -421,19 +428,61 @@ impl MakeWallet {
         }
     }
 
-    /// A key a scan or a file offers the slot that waits for a cosigner's key: an account key
-    /// fills it, as does a descriptor of one key that can be the slot's.
-    pub(crate) fn offered(&mut self, text: Text, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
-        let Some(slot) = self.draft.waiting_slot() else {
-            return FlowFx::<MakeWallet>::none();
-        };
-        match self.cosigner_for(&text, cx) {
-            Ok((key, net)) => self.follow(slot, key, net),
-            Err(why) => {
-                self.failed = Some(Refusal::Cosigner(why));
-                FlowFx::<MakeWallet>::none()
-            }
+    /// The key a scan read for slot `slot`, the one whose Scan was pressed: an account key fills
+    /// it, as does a descriptor of one key that can be the slot's. A slot filled since (a vault's
+    /// key whose load ended first) keeps its key, and the card says so.
+    /// Why not, for a text that gives the slot no key.
+    pub(crate) fn offered(
+        &mut self,
+        slot: u8,
+        text: &str,
+        cx: &Ctx<'_>,
+    ) -> Result<FlowFx<MakeWallet>, CosignerRefusal> {
+        if self.draft.holds_key(slot) {
+            self.failed = Some(Refusal::SlotFilled(slot));
+            return Ok(FlowFx::<MakeWallet>::none());
         }
+        let (key, net) = self.cosigner_for(text, cx)?;
+        Ok(self.follow(slot, key, net))
+    }
+
+    /// An Inbox file pressed for slot `slot`: its bytes are read, and the file stays in Files.
+    pub(crate) fn read_file(slot: u8, id: FileId) -> FlowFx<MakeWallet> {
+        FlowFx::<MakeWallet>::none().change(ReadFile(id), (slot, id), |(slot, id), done| {
+            FlowMsg::Own(Own::FileRead(slot, id, done))
+        })
+    }
+
+    /// The Inbox file `id` read for slot `slot`: the key it gives the slot fills it, as a scanned
+    /// one does; one that gives none stays in Files, and the card names it and says why (`main`'s
+    /// `create_scan_arrived`).
+    pub(crate) fn file_read(
+        &mut self,
+        slot: u8,
+        id: FileId,
+        read: Result<Bytes, faraday_keys::Refusal>,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<MakeWallet> {
+        let bytes = match read {
+            Ok(bytes) => bytes,
+            Err(why) => {
+                self.failed = Some(Refusal::Keys(why));
+                return FlowFx::<MakeWallet>::none();
+            }
+        };
+        let text = Text::from_utf8_lossy(bytes.expose());
+        self.offered(slot, &text, cx).unwrap_or_else(|why| {
+            let name = cx
+                .view
+                .session
+                .inbox()
+                .iter()
+                .find(|f| f.id == id)
+                .map(|f| f.name.clone())
+                .unwrap_or_default();
+            self.failed = Some(Refusal::FileNotInSlot(name, slot, why));
+            FlowFx::<MakeWallet>::none()
+        })
     }
 
     /// Costs a read of the text's keys, and for a descriptor a parse. The key the text gives a
@@ -480,7 +529,8 @@ impl MakeWallet {
         })
     }
 
-    /// The session answered `Follow`: the key fills its slot.
+    /// The session answered `Follow`: the key fills its slot, unless the slot was filled while the
+    /// answer was awaited.
     pub(crate) fn followed(
         &mut self,
         slot: u8,
@@ -490,7 +540,9 @@ impl MakeWallet {
         self.flight.following = false;
         match answer {
             Ok(Followed::Same) => {
-                if !self.draft.built() && usize::from(slot) < self.draft.slots.len() {
+                if self.draft.holds_key(slot) && !self.draft.built() {
+                    self.failed = Some(Refusal::SlotFilled(slot));
+                } else if self.draft.takes_cosigner(slot) {
                     self.draft.set_slot(slot, Source::Cosigner(key));
                     self.close_card_of(slot);
                     self.failed = None;
@@ -518,9 +570,10 @@ impl MakeWallet {
         }
     }
 
-    /// Scan its xpub: asks for a scan of a key.
-    pub(crate) fn scan() -> FlowFx<MakeWallet> {
-        FlowFx::<MakeWallet>::none().out(Out::Scan(ScanFor::Key))
+    /// Scan its xpub, on slot `slot`: asks for a scan of that slot's key, whose number (from 1)
+    /// titles the scanner and names the slot its answer goes to.
+    pub(crate) fn scan(slot: u8) -> FlowFx<MakeWallet> {
+        FlowFx::<MakeWallet>::none().out(Out::Scan(ScanFor::Xpub(slot.saturating_add(1))))
     }
 }
 

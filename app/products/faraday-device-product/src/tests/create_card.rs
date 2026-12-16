@@ -276,20 +276,23 @@ fn the_power_sheet_put_away_keeps_the_passphrase_typed_on_the_new_wallets_card()
     );
 }
 
-/// Invariant: On the small panel, Make a new wallet's Open a vault on a stick, drawn dimmed on the Vault question with nothing loaded, takes a press anywhere in its target grown to the touch floor, outside the button as drawn too, and says it is not yet built.
+/// Invariant: On the small panel, Make a new wallet's Lock and start again, drawn dimmed under the Vault question's warning with a key loaded, takes a press anywhere in its target grown to the touch floor, outside the button as drawn too, and says it is not yet built.
 /// Regression: A dimmed control the app answers takes a press only on its drawn box, smaller than the touch floor, so a finger beside it presses nothing and the person never learns why it is dimmed; or the control, to be reachable, is drawn as if it were live.
 /// Owner: app
 #[test]
-fn the_dimmed_vault_on_a_stick_answers_from_the_edge_of_its_touch_target() {
+fn the_dimmed_lock_and_start_again_answers_from_the_edge_of_its_touch_target() {
     use faraday_fixture_adapters::Scripted;
     let not_yet = faraday_strings::EN.keygen_not_yet;
-    let mut run = Run::start_at(480, 640, 286);
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Make,
-    ))));
-    run.rest();
+    let mut run = super::with_typed_at((480, 640, 286), super::ORDINARY);
+    super::create_vault_first::make(&mut run);
     let stick = create_press(C::Vault(faraday_present::vault_first::VaultPress::Stick));
     run.scroll_to(&stick);
+    run.touch(&stick);
+    run.rest();
+    let again = create_press(C::Vault(
+        faraday_present::vault_first::VaultPress::LockAgain,
+    ));
+    run.scroll_to(&again);
     run.watch_text();
     assert!(
         !drawn(&run).contains(not_yet),
@@ -299,7 +302,7 @@ fn the_dimmed_vault_on_a_stick_answers_from_the_edge_of_its_touch_target() {
         .runtime
         .hits()
         .iter()
-        .find(|h| h.press == stick)
+        .find(|h| h.press == again)
         .map(|h| (h.rect, h.target))
         .expect("the dimmed button takes a press");
     // A point of the target outside the button as drawn: above or below it, else beside it.

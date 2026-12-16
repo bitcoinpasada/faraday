@@ -254,7 +254,7 @@ impl Feature for Wallets {
                 Effects::none().out(Out::Reveal(gate))
             }
             Msg::Asked(Ask::Scan(who, scan)) => {
-                state.asked.ask_scan(who);
+                state.asked.ask_scan(who, scan);
                 Effects::none().out(Out::Scan(scan))
             }
             // The Devices sheet went away without an answer (Cancel, Back, the Lock sheet).
@@ -268,8 +268,8 @@ impl Feature for Wallets {
                 Some(who) => cleared(state, who, gate, cx),
                 None => Effects::none(),
             },
-            Msg::Scanned(text) => match state.asked.scanned() {
-                Some(who) => scanned(state, who, text, cx),
+            Msg::Scanned(text) => match state.asked.scanned_for() {
+                Some((who, scan)) => scanned(state, who, scan, text, cx),
                 None => Effects::none(),
             },
             // A binary code: the Sweep sheet's scan takes one (a PSBT), and Back up's Scan my
@@ -710,7 +710,13 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
 }
 
 /// The scan's text, given to the child that asked.
-fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+fn scanned(
+    state: &mut State,
+    who: Asker,
+    scan: ScanFor,
+    text: SecretText,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
     match who {
         Asker::Backup => when(built::BACKUP, || {
             route::<faraday_backup::BackUp>(
@@ -741,13 +747,15 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
             )
             .lift(Msg::Seeds, seeds_out)
         }),
-        // A cosigner's key scanned for the slot that waits for one.
+        // A cosigner's key scanned, for the slot its scan was asked for (numbered from 1).
         Asker::Create => when(built::CREATE, || {
+            let ScanFor::Xpub(n @ 1..) = scan else {
+                return Effects::none();
+            };
+            let text = faraday_text::Text::of(text.as_str());
             route::<faraday_create::MakeWallet>(
                 &mut state.create,
-                FlowMsg::Own(faraday_create::Own::Offered(faraday_text::Text::of(
-                    text.as_str(),
-                ))),
+                FlowMsg::Own(faraday_create::Own::Offered(n - 1, text)),
                 cx,
             )
             .lift(Msg::Create, create_out)
@@ -839,6 +847,7 @@ pub(crate) fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
         // A build after a move shows the flow that carried its cosigner (03 §7.4).
         C::Open => Route::Up(Out::Open(Page::Create)),
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
+        C::Vaults => Route::Up(Out::Go(Tool::Vaults)),
         C::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Create, scan))),
         C::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Create, gate))),
         // The wallet is checked: Back up begins on it, from Make a new wallet's end card.
@@ -878,6 +887,7 @@ fn restore_out(out: faraday_restore::Out) -> Route<Msg, Out> {
         R::Leave(ending) => Route::Up(Out::Leave(ending)),
         // After a move, the description it carried: Restore's page shows.
         R::Open => Route::Up(Out::Open(Page::Restore)),
+        R::Vaults => Route::Up(Out::Go(Tool::Vaults)),
         R::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Restore, scan))),
         R::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Restore, gate))),
         // Add a key belongs to the keys area: the parent opens it for the slot, and carries its
