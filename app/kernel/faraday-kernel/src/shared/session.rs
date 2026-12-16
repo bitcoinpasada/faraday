@@ -284,6 +284,21 @@ pub struct Jobs {
     /// The words of each held file's row button (Load wallet, Decode, Restore...), by file: the
     /// first of its menu in Files, for a kind with one obvious next step. A file not here has none.
     pub buttons: Vec<(FileId, Text)>,
+    /// What each held file's details offer: its kind and the words of the offers of its menu in
+    /// Files, in the menu's order.
+    pub menus: Vec<FileMenu>,
+}
+
+/// A held file's details: what the file is called by kind and what its menu offers, as the words
+/// each offer has in Files (`docs/SESSION-PANE.md` §2). A press names an offer by its place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileMenu {
+    /// The file.
+    pub id: FileId,
+    /// What kind of file it is, as Files names it.
+    pub kind: Text,
+    /// The words of each offer of its menu, in order.
+    pub offers: Vec<Text>,
 }
 
 /// The last write, as a job: "Written to {stick}" and the names of its files.

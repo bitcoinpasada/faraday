@@ -4,7 +4,7 @@ use faraday_files_area::Files;
 use faraday_guide_sheet::GuideSheet;
 use faraday_home::Home;
 use faraday_kernel::{
-    AtLock, Carried, Ctx, Effects, Feature, Notice, Public, Route, Top, View, route,
+    AtLock, Carried, Ctx, Effects, Feature, Notice, Public, Route, Tool, Top, View, route,
 };
 use faraday_keys_area::Keys;
 use faraday_power::Power;
@@ -232,7 +232,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             if let faraday_present::SessionPress::FileDo(id) = press {
                 return file_do(id, &cx.view);
             }
-            session_pressed(press)
+            session_pressed(press, &cx.view)
         }
         // Home's Scan brought something in: the person is taken to Home, its row marked.
         Msg::Landed(what) => {
@@ -1182,15 +1182,48 @@ fn file_do(id: faraday_kernel::FileId, view: &faraday_kernel::View<'_>) -> Effec
 /// A press on the session pane or on an open key's details (`docs/SESSION-PANE.md` §1, §2): a
 /// key's row goes up to the frame, which keeps the open row; a wallet's row opens the wallet's
 /// page; an offer opens its tool with the key picked.
-fn session_pressed(press: faraday_present::SessionPress) -> Effects<Msg, Out> {
+fn session_pressed(
+    press: faraday_present::SessionPress,
+    view: &faraday_kernel::View<'_>,
+) -> Effects<Msg, Out> {
     use faraday_present::SessionPress as S;
     match press {
         S::Key(id) => Effects::none().out(Out::Row(faraday_kernel::session::Opened::Key(id))),
         S::Wallet(id) => {
             Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id)))
         }
+        // The tools a key's details open with the key picked: each area picks it, then its page opens.
+        S::Use(Tool::Explore, fp) => match view
+            .session
+            .keys()
+            .position_of(fp)
+            .and_then(|at| u8::try_from(at).ok())
+        {
+            Some(place) => Effects::none()
+                .then(Msg::Wallets(faraday_wallets_area::Msg::explore_key(place)))
+                .then(Msg::Wallets(faraday_wallets_area::Msg::Show(
+                    faraday_wallets_area::Page::Explore,
+                ))),
+            None => Effects::none(),
+        },
+        // The Krux code tool opens as it stands: it takes no key picked from outside yet.
+        S::Use(Tool::KruxCode, _) => {
+            Effects::none().out(Out::Open(Page::Keys(faraday_keys_area::Page::KefTool)))
+        }
+        S::Use(Tool::Silent, fp) => Effects::none()
+            .then(Msg::Wallets(faraday_wallets_area::Msg::silent_key(fp)))
+            .out(Out::Open(Page::Wallets(faraday_wallets_area::Page::Silent))),
+        S::Use(Tool::LightningNode, fp) => Effects::none()
+            .then(Msg::Tools(faraday_tools_area::Msg::lightning_key(fp)))
+            .out(Out::Open(Page::Tools(faraday_tools_area::Page::Lightning))),
         S::Use(tool, fp) => {
             Effects::none().then(Msg::Keys(faraday_keys_area::Msg::OpenOn(tool, fp)))
+        }
+        S::MultisigWith(fp) => {
+            Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::multisig_with_key(fp)))
+        }
+        S::RestoreWith(fp) => {
+            Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::restore_with_key(fp)))
         }
         // Back up this key: the wallets area picks the wallet whose backup keeps its seed.
         S::BackUpKey(id) => {

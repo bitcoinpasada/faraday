@@ -42,6 +42,26 @@ pub fn row_button(
     let offer = offers::button(view, file)?;
     Some((offer, offers::label(offer, 1)))
 }
+/// The offers of a held file's menu in Files that are built, likeliest first, each with its
+/// words (what a held file's details in the session pane offer).
+#[must_use]
+pub fn menu(
+    view: &faraday_kernel::View<'_>,
+    file: &faraday_kernel::session::FileView,
+) -> Vec<(Offer, faraday_text::Text)> {
+    let all = offers::inbox(view, file);
+    let n = all.len();
+    all.into_iter()
+        .filter(|o| o.routed())
+        .map(|o| (o, offers::label(o, n)))
+        .collect()
+}
+
+/// What a file of this kind is called in Files.
+#[must_use]
+pub fn kind_words(kind: faraday_kernel::session::FileKind) -> &'static str {
+    present::kind_name(kind)
+}
 pub use state::State;
 pub use update::Refusal;
 

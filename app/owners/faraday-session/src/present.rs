@@ -331,10 +331,6 @@ fn key_line(state: &State, k: &faraday_keys::KeyInfo, show: &Show<'_>) -> Text {
     faraday_present::pick::key_line(k, state.wallets.views(), show.strings())
 }
 
-/// The tools a key's details offer, each opening with the key picked, in the order of
-/// `docs/WORKSPACE.md` §7 point 1 on `main`: the ones whose flow takes a key picked from outside.
-const KEY_OFFERS: [Tool; 3] = [Tool::Bip85, Tool::Convert, Tool::Vanity];
-
 /// The details of the key `open` names, when its row stands open (`docs/SESSION-PANE.md` §2):
 /// what can be done with it, each a tool that opens with the key picked, then its fingerprint and
 /// its line. None for any other press, and once the session no longer holds the key.
@@ -351,20 +347,37 @@ pub fn details<'s>(
     let (_, k) = state.store.infos().find(|(id, _)| *id == open)?;
     let s = show.strings();
     let fp = k.fingerprint.0;
-    let mut offers: Vec<OfferModel<'s, Press>> = KEY_OFFERS
-        .iter()
-        .map(|&tool| OfferModel {
-            label: Shown::plain(match tool {
-                Tool::Bip85 => s.catalog_child_seeds,
-                Tool::Convert => s.catalog_convert_a_seed,
-                _ => s.catalog_vanity_address,
-            }),
-            icon: None,
-            press: Press::Use(tool, fp),
-            opens: true,
-            danger: false,
-        })
-        .collect();
+    let offer = |label: &'s str, press: Press| OfferModel {
+        label: Shown::plain(label),
+        icon: None,
+        press,
+        opens: true,
+        danger: false,
+    };
+    let tool = |label: &'s str, tool: Tool| offer(label, Press::Use(tool, fp));
+    // In the order of `main`'s `key_offers`: the tools of Tools' sections, then the wallets.
+    let mut offers = vec![
+        tool(s.explore_explore, Tool::Explore),
+        tool(s.catalog_child_seeds, Tool::Bip85),
+        tool(s.catalog_convert_a_seed, Tool::Convert),
+    ];
+    if k.kef_offered() {
+        offers.push(tool(s.catalog_krux_code, Tool::KruxCode));
+    }
+    offers.push(tool(s.catalog_vanity_address, Tool::Vanity));
+    // A key waiting for its backup has its silent payments address held.
+    if !state.store.is_held(open) {
+        offers.push(tool(s.catalog_silent_payments, Tool::Silent));
+    }
+    // The node key is made from BIP-39 words.
+    if k.has_words() {
+        offers.push(tool(s.catalog_lightning_node, Tool::LightningNode));
+    }
+    offers.extend([
+        offer(s.app_wallet_from_key, Press::MakeWallet(fp)),
+        offer(s.loose_card_start_multisig, Press::MultisigWith(fp)),
+        offer(s.loose_card_restore, Press::RestoreWith(fp)),
+    ]);
     offers.extend(backup_offer(state, open, k, view, s));
     // An Electrum key offers the wallet Electrum makes from its words (`docs/INTEROP.md` §5); a
     // key read back as its seed alone is no longer one (`docs/KEY-FORMS.md` §8.4).

@@ -64,6 +64,9 @@ pub enum Own {
     /// Make a wallet from this key: a single key's wallet with the held key in its slot, opened
     /// on Keys; the flow's page opens.
     FromKey(Fingerprint),
+    /// Start a multisig wallet with this key (`main`'s `KeyWallet(fp, 2)`): a two-key multisig with
+    /// the held key in its first slot and the other still to be chosen; the flow's page opens.
+    MultisigWith(Fingerprint),
     /// Add a passphrase to this key (Back up's passphrase line, `docs/BACKUP-FLOW.md` §10.3): a
     /// single key's wallet with the key in its slot, opened on Keys with the passphrase's two
     /// fields open; the flow's page opens.

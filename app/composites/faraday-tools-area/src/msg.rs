@@ -89,3 +89,16 @@ pub enum Press {
     /// A press on the ots check page.
     OtsCheck(FlowPress<faraday_ots_check::Step, faraday_ots_check::Press>),
 }
+
+impl Msg {
+    /// The Lightning node key page picks the held key `fp`, read as ldk-node reads its seed (a
+    /// key details' Lightning node key offer).
+    #[must_use]
+    pub fn lightning_key(fp: [u8; 4]) -> Msg {
+        Msg::Lightning(faraday_lightning::Msg::Lightning(
+            faraday_kernel::FlowMsg::Own(faraday_lightning::LightningOwn::Pick(
+                faraday_lightning::NodeSource::Key(fp),
+            )),
+        ))
+    }
+}
