@@ -28,6 +28,7 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use backing::Backing;
+pub(crate) use checklist::address_waits;
 pub use checklist::{Order, inputs_of, kinds, parts};
 pub use files::{
     Inputs, Made, Part, Shown, Then, answer_kept, code_head, file_stem, file_text, files, made,

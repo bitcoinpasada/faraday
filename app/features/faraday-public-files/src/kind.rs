@@ -100,12 +100,13 @@ impl PublicFile {
     }
 }
 
-/// The kinds the sheet offers, in its order (`main`'s Public files rows): the descriptor, the
-/// wallet's `.json`, the multisig config, the backup sheet, the split sheets, BIP 129's record,
-/// Bitcoin Core's import, then the other software's files. The labelled pictures alone (the
-/// descriptor's, Specter DIY's) are not offered. A wallet is offered those it has ([`offered_for`]).
-pub const OFFERED: [PublicFile; 12] = [
+/// The kinds the sheet offers, in its order (`main`'s Public files rows): the descriptor and its
+/// picture, the wallet's `.json`, the multisig config, the backup sheet, the split sheets, BIP
+/// 129's record, Bitcoin Core's import, then the other software's files, Specter DIY's picture
+/// after its command. A wallet is offered those it has ([`offers`]).
+pub const OFFERED: [PublicFile; 14] = [
     PublicFile::Descriptor,
+    PublicFile::DescriptorQr,
     PublicFile::WalletJson,
     PublicFile::MultisigConfig,
     PublicFile::BackupSheet,
@@ -116,15 +117,18 @@ pub const OFFERED: [PublicFile; 12] = [
     PublicFile::Electrum,
     PublicFile::Caravan,
     PublicFile::SpecterDiy,
+    PublicFile::SpecterDiyQr,
     PublicFile::Wasabi,
 ];
 
 /// Whether the wallet `p` has a file of kind `what` the sheet offers (`main`'s rows): a
 /// multisig config and split sheets only where they rebuild the wallet, BIP 129's record for a
 /// `wsh` or `sh(wsh)` multisig, Bitcoin Core's import for any wallet but a silent payments one,
-/// and each other software's file where it writes one. A lookup.
+/// and each other software's file where it writes one. `held` is that the wallet is a silent
+/// payments one whose key waits for its backup: its descriptor is its address, which has no
+/// picture then. A lookup.
 #[must_use]
-pub fn offers(p: &faraday_bip::policy::WalletPolicy, what: PublicFile) -> bool {
+pub fn offers(p: &faraday_bip::policy::WalletPolicy, held: bool, what: PublicFile) -> bool {
     use faraday_bip::policy::{Template, Wrapper};
     use faraday_intake::rebuild::{Rebuilt, rebuilt_as};
     if !OFFERED.contains(&what) {
@@ -144,13 +148,12 @@ pub fn offers(p: &faraday_bip::policy::WalletPolicy, what: PublicFile) -> bool {
         PublicFile::CoreBefore29 => faraday_bip::core_import::writes_pair(p),
         PublicFile::Electrum => faraday_intake::electrum::writes(p),
         PublicFile::Caravan => faraday_intake::caravan::writes(p),
-        PublicFile::SpecterDiy => faraday_intake::specter_diy::writes(p),
+        PublicFile::DescriptorQr => !held,
+        PublicFile::SpecterDiy | PublicFile::SpecterDiyQr => faraday_intake::specter_diy::writes(p),
         PublicFile::Wasabi => faraday_intake::single_key::wasabi_writes(p),
         PublicFile::Descriptor
         | PublicFile::WalletJson
         | PublicFile::BackupSheet
-        | PublicFile::DescriptorQr
-        | PublicFile::SpecterDiyQr
         | PublicFile::SpDescriptor => true,
     }
 }
