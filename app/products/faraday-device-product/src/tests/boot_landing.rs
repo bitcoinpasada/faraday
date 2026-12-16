@@ -12,7 +12,7 @@ use super::{Kit, Run, files_press_visit, go_to};
     clippy::disallowed_methods,
     reason = "the fixture stick is a folder the test makes and takes away"
 )]
-fn kit(tag: &str, files: &[(&str, &[u8])]) -> Kit {
+pub(super) fn kit(tag: &str, files: &[(&str, &[u8])]) -> Kit {
     let dir = std::env::temp_dir().join(format!(
         "device-product-boot-landing-{tag}-{}",
         std::process::id()

@@ -98,6 +98,7 @@ mod explore_wheel;
 mod fade_steps;
 mod field_keyboard;
 mod files_check_setup;
+mod files_delete;
 mod files_foot;
 mod files_in_faraday_rows;
 mod files_pane;
@@ -218,6 +219,7 @@ mod stick_held_scan;
 mod stick_name;
 #[cfg(test)]
 mod stick_over_backup;
+mod stick_pictures;
 mod stick_pull;
 mod stick_return;
 mod stick_visit_routes;

@@ -2415,7 +2415,7 @@ paths under "What it is built from" are main's. Its screen is `docs/DESIGN.md` �
 |---|---|
 | Check | its row 7, **Check a multisig setup**: the Setup card open |
 | Tools | the tile **Check a multisig setup** in Wallets, after **Restore an existing wallet**, its line "Its quorum, checksum and cosigners", found by BIP-380, BIP-388, BIP-129 in Find: the same. Tools stays the list of every flow; Check is a second way in |
-| Files | a wallet file's row's ⋮, **Check this setup**, on a file of From the stick that Files reads as a wallet of more than one key (a file of For the stick is not offered it: the Setup card's pick takes From the stick's files); not offered on a file of one key or one that does not read as a wallet. That file is the setup, and the Result (or the refusal line, where the file is refused) shows at once. Back from the Result goes to the Setup card, and Back from that lands on Files |
+| Files | a wallet file's row's ⋮, **Check this setup**, on a file of From the stick or For the stick that Files reads as a wallet of more than one key (the Setup card's own pick lists From the stick's files); not offered on a file of one key or one that does not read as a wallet. That file is the setup, and the Result (or the refusal line, where the file is refused) shows at once. Back from the Result goes to the Setup card, and Back from that lands on Files |
 
 It opens with nothing needed first, no key and no wallet. The screen is
 a step flow (`Screen::MultisigCheck`) of two cards, **Setup** and

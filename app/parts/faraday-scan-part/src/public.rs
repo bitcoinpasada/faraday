@@ -1,10 +1,13 @@
 //! The kind of a whole code that is no secret (`main`'s `scan_read::public_kind`, `text_kind`
 //! and `unknown_kind`), from what Files files it as and its text.
 
+use faraday_crypto::work::Compute;
+use faraday_kernel::ScanFor;
 use faraday_kernel::session::FileKind;
 use faraday_port::Text;
 
-use crate::Kind;
+use crate::files::lines_hold_secret;
+use crate::{Fed, Kind, State, Whole, secret_text_kind};
 
 /// Costs, for base43 text, a base43 decoding of up to 8,192 characters (a Krux encrypted code's
 /// check). The kind of a whole code that is no secret, from what Files files it as (`kind`) and
@@ -109,22 +112,66 @@ fn text_kind(text: &str, printable: bool) -> Kind {
 /// Whether one code's bytes are a code Faraday shows as public, read as the scanner reads it: a
 /// wallet's descriptor, a split sheet of one, an account key, an address or a silent payments address, a payment
 /// request, a Lightning node's id (a compressed public key in hex) or a Krux encrypted code.
-/// Anything else, text the scanner cannot name included, is none.
-pub fn public_code(c: &faraday_crypto::work::Compute, data: &[u8]) -> bool {
+/// Anything else, text the scanner cannot name included, is none: an address is one whose checksum
+/// holds, and a payment request a link to one that says nothing else that reads as a secret.
+pub fn public_code(c: &Compute, data: &[u8]) -> bool {
     if faraday_codec::kef::recognize(data).is_some() {
         return true;
     }
     let kind = crate::classify(c, "", data);
+    let text = core::str::from_utf8(data).ok();
     match public_kind(kind, false, data) {
         Kind::Wallet => kind == FileKind::Wallet,
         Kind::AccountKey => kind == FileKind::Key,
         // A split sheet: a wallet's description with keys left off, never a seed's share
         // (`FileKind::SeedPart`).
         Kind::SplitSheets => kind == FileKind::Share,
-        Kind::Address | Kind::SilentAddress | Kind::PaymentRequest => true,
-        Kind::Text => core::str::from_utf8(data).is_ok_and(node_id),
+        Kind::Address | Kind::SilentAddress | Kind::PaymentRequest => {
+            kind == FileKind::Text && text.is_some_and(|t| pays_on_chain(c, t).is_some())
+        }
+        Kind::Text => text.is_some_and(node_id),
         _ => false,
     }
+}
+
+/// Costs a `lines_hold_secret` over what a link says beside its address. What `text` pays to, where
+/// it is an address whose checksum holds or a `bitcoin:` link to one and nothing the link says
+/// beside it, its label and message among them, reads as a secret: whether that is an address on
+/// chain, else a silent payments address. `None` for any other text.
+fn pays_on_chain(c: &Compute, text: &str) -> Option<bool> {
+    let pays = faraday_intake::pays_to(text)?;
+    let lines: Vec<&str> = pays.said.iter().flat_map(|s| s.lines()).collect();
+    let clean = !lines_hold_secret(c, &lines)
+        && lines
+            .iter()
+            .all(|l| crate::line_form(c, l).is_none() && secret_text_kind(c, l).is_none());
+    clean.then_some(pays.on_chain)
+}
+
+/// Costs what [`State::feed`] and [`public_code`] cost for each code. What a picture's codes are as
+/// files, each read in turn in a scan for a file, a transfer in parts put together (`main`'s
+/// `read_code` and `picture_holds`). `None` when any of them is a seed's (a CompactSeedQR's text
+/// that reads as something else too among them), is a secret the scan refuses, is no code a file
+/// is made of, or is a part of a transfer the others do not complete. An on-chain address and a
+/// payment request to one are no file and are passed over, as on `main`.
+pub fn picture_files(c: &Compute, codes: &[Vec<u8>]) -> Option<Vec<Whole>> {
+    let mut scan = State::new();
+    let mut files = Vec::new();
+    for code in codes {
+        if faraday_intake::seedqr_words(code).is_some() {
+            return None;
+        }
+        // What `main`'s `address_read` takes, and files nothing of.
+        if core::str::from_utf8(code).is_ok_and(|t| pays_on_chain(c, t) == Some(true)) {
+            continue;
+        }
+        match scan.feed(c, ScanFor::File, code) {
+            Fed::Whole(whole) if !whole.kind().secret() => files.push(whole),
+            Fed::Waiting => {}
+            Fed::Whole(_) | Fed::Refused(_) => return None,
+        }
+    }
+    (!scan.in_parts()).then_some(files)
 }
 
 /// Whether `text` is a Lightning node's id: a compressed secp256k1 public key, 66 hex digits.

@@ -67,6 +67,7 @@ where
 
             res.push(cap);
             if res.len() > MAX_CAPSTONES {
+                img.unread = true;
                 return Vec::new();
             }
         }
@@ -85,6 +86,7 @@ where
 
             res.push(cap);
             if res.len() > MAX_CAPSTONES {
+                img.unread = true;
                 return Vec::new();
             }
         }

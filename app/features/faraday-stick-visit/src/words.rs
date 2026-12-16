@@ -97,6 +97,23 @@ pub(crate) fn logged(show: &Show<'_>, m: Medium, line: &Logged) -> (Text, bool) 
     let s = show.strings();
     match line {
         Logged::NotCopied(name) => (Text::fill(s.storage_event_seed_not_copied, &[name]), true),
+        Logged::NoCode(name) => (Text::fill(s.qr_read_copied_no_qr, &[name]), true),
+        Logged::SeedQr(name, got) => (
+            Text::fill(
+                s.qr_read_a_seedqr_copied,
+                &[name.as_str(), got.as_str(), Words::of(s, m).noun()],
+            ),
+            true,
+        ),
+        Logged::ReadInto(name, got) => (Text::fill(s.qr_read_read_into_files, &[name, got]), true),
+        Logged::Left(name) => (Text::fill(s.qr_read_text_left, &[name]), true),
+        Logged::Unread(name, note) => {
+            let said = note.as_ref().map_or_else(
+                || Text::of(s.qr_read_read),
+                |n| faraday_scan_part::said::note(n, s),
+            );
+            (text!("{}: {}", name.as_str(), said.as_str()), true)
+        }
         Logged::NotRead(name, w) => (text!("{}: {}", name.as_str(), why(s, *w)), false),
         Logged::KeptAs(name, kept) => (Text::fill(s.storage_event_kept_as, &[name, kept]), true),
         Logged::Wrote { name, wrote_as } => (
