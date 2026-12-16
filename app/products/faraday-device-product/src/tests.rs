@@ -96,6 +96,7 @@ mod explore_back;
 mod explore_keys;
 mod explore_wheel;
 mod fade_steps;
+mod field_keyboard;
 mod files_check_setup;
 mod files_foot;
 mod files_in_faraday_rows;

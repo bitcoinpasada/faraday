@@ -573,6 +573,29 @@ fn sweep_field(
     })
 }
 
+/// Invariant: Sweep's sheet, which takes a private key, carries the caution against a real one once on an online product, and not on the device.
+/// Regression: The line was drawn under no field that takes a secret (main 24a4901f7).
+/// Owner: app
+#[test]
+fn the_sweep_field_cautions_on_an_online_product_alone() {
+    let mut state = State::new();
+    let _ = press(&mut state, &ready(), Press::SweepOpen);
+    let cautions = |view: &TestView| {
+        let cx = view.ctx();
+        faraday_app_test::with_show(|show| {
+            let model = <Seeds as Present>::present(&state, &cx.view, show);
+            let sheet = model.sheet.expect("Sweep's sheet").sheet;
+            let says = |b: &faraday_organisms::content::Block<'_, Press>| {
+                matches!(b, faraday_organisms::content::Block::Caution(c)
+                    if c.text.as_str() == EN.never_real_seed)
+            };
+            sheet.body.0.iter().filter(|b| says(b)).count()
+        })
+    };
+    assert_eq!(cautions(&TestView::demo()), 1);
+    assert_eq!(cautions(&ready()), 0);
+}
+
 /// Invariant: The seed sheet over a loaded key's words is titled Passphrase, which is what it asks for, and over words that were read by how they were read.
 /// Regression: A loaded key's sheet said words were read, though the person scanned and typed none (main 9e43e0584).
 /// Owner: app
