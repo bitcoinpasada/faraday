@@ -3,9 +3,7 @@ use faraday_strings::{EN, fill};
 
 use super::canvas::{Canvas, Kind};
 use super::tables::{derivation_table, draw_table};
-use super::{
-    CHECKSUM_LEN, HRP_RESIDUE, L_H, L_MARGIN, L_W, SECRET_SHARE, ladder_steps, sum_box,
-};
+use super::{CHECKSUM_LEN, HRP_RESIDUE, L_H, L_MARGIN, L_W, SECRET_SHARE, ladder_steps, sum_box};
 
 /// The checksum worksheet's pages: the booklet's ladder at its box
 /// numbers. At 48 characters one landscape page; at 74, two, the steps
@@ -102,7 +100,6 @@ pub(super) fn checksum_pages(chars: usize) -> Result<Vec<Canvas>, String> {
     }
     Ok(out)
 }
-
 
 /// The translation worksheet for `k` initial shares at 48 characters:
 /// each given string, its symbol, its translated row, and the sum, which

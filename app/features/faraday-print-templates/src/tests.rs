@@ -94,7 +94,7 @@ fn each_choice_makes_main_s_file_name() {
 }
 
 /// Invariant: A blank template's places are from one to thirteen, the rows the places page holds, and More past thirteen is refused with the sheet not growing.
-/// Regression: The places stopped at nine while the sheet holds thirteen rows.
+/// Regression: The Places list kept counting past the 13 rows the PDF's places page holds, and More never stopped (main f3c81f060).
 /// Owner: app
 #[test]
 fn the_places_run_from_one_to_thirteen() {

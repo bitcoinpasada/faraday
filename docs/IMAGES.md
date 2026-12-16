@@ -576,8 +576,8 @@ writes from a found file (`Source::Found`, from `Starter::image`): the `.xz`'s s
 is checked before a byte is written, and the size and SHA-256 of
 what is written against the list's line; a
 file changed since it was found is refused with its path and sum. The
-offers (Make a Faraday stick and Make a Pi card, For which computer?,
-Not found) are built. Left: the finder tried by a person on a
+offers (Make a Faraday stick and Make a Pi card, Not found) are built; main's
+For which computer? is not, as it only picked an Apple silicon image and macOS is not developed. Left: the finder tried by a person on a
 computer with a real release's images, which a release brings.
 
 ### 9.7 Each screen's values

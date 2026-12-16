@@ -1,7 +1,7 @@
 # The Starter
 
 **Kind:** Spec
-**Open:** the owner's look at Home and navigation on Linux and Windows (§3.1d); keeping Secure Boot on (§7.7, D9, not built yet); the boot-partition check of a Pi card (§10.4); panel profiles (§9.3); the flows, Make, Tools and Guide as panes (§3.1d); paused by the owner, with nothing built for them: the Pi 4 and Pi 5 (§9.4). On next also: the Starter's shell is built as a program (`roots/faraday-starter-shell`: command line, window, the loop, the routing of asks to the desktop and the system adapters), and the adapter (`adapters/faraday-os-adapter`) does on Linux what main's Starter did: it lists the disks through udisks2, writes a stick or a card (whole or keeping data, with a boot file the person signed), installs and uninstalls, restarts from the stick through `efibootmgr` and `pkexec`, removes the boot entry, finds the release's images and reads what is of concern, and it takes `--image` and `--downloads` from the root; on Windows it does what main's Starter did there (the disks through their IOCTLs, the write, the version read and the BitLocker steps through the elevated copy, install and uninstall, the two restarts), and its `.exe` gets main's icon, version and manifest and opens no console, checked by clippy for Windows and its readings tested from recorded answers, but the `.exe` is not yet built through `build/windows/build.sh` or run on a Windows computer; Make a stick is built and hosted (the Make destination's two cards, Home's Make a Faraday stick, the flow's presses, Back, the write's progress, the close held while a write runs and Start from Done), tested against the fixture adapters; the stick writer is the adapter's, as is Make's one-time elevated read of a stick's version on Windows; the Starter's Make destination pressed again shows its two cards, as main's does, never the flow in progress (a write under way is shown by the card's button); its Let through sheet is built (Home's card and the Start page offer Continue anyway on a TV or a KVM switch, the sheet asks once and lets it through by a hold, and it goes when its item is pulled out), and so are the Restart sheet's phone code, boot entry link and its hold in place of Restart while BitLocker is on or not read, and the Start page's steps, Write down rows, Print, boot menu entry and phone code; every link to a start guide (Home's card, the Start page, the Restart sheet) and every row of the Guide destination reads its guide on one reading sheet over the page, and the destination lists the guides to starting a computer from the stick after the Starter's own pages, this computer's maker page first and titled as the page is (a step is read with its number in bold, not in a circle); the Guide destination's first row, Cryptography, reads the How blocks of the Starter's computing actions (the image write and the boot file's check) on the same sheet, and the Guide icon on the bar of a Make step and of the Start page opens the guide at that step's section; Check this stick is built on Make's stick card (Windows: one read through the elevated copy, the match line, the match line except the boot file the person signed, or the line that names the rewrite, each filed under the release it was asked against; a stick that cannot be judged says so and is not offered the check again; a failed check says why on the card alone), the same lines stand under Home's Make a Faraday stick row, and on Linux a stick whose partition differs is judged by the adapter's second read; suspending and resuming BitLocker and the recovery key on the printed sheet are built on the Start page, tested against the fixture adapters and not yet run on a Windows computer (the key is asked for by a switch under Print, where main has a tick box beside it); the text of §3.1d (navigation, the top app bar, the close), §3.1c, §5.2, §6.2, §7.1 and what §3.4 says of Print, BitLocker and the recovery key are checked against next, the rest is main's, not yet checked, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the owner's look at Home and navigation on Linux and Windows (§3.1d); keeping Secure Boot on (§7.7, D9, not built yet); the boot-partition check of a Pi card (§10.4); panel profiles (§9.3); the flows, Make, Tools and Guide as panes (§3.1d); paused by the owner, with nothing built for them: the Pi 4 and Pi 5 (§9.4). On next also: the Starter's shell is built as a program (`roots/faraday-starter-shell`: command line, window, the loop, the routing of asks to the desktop and the system adapters), and the adapter (`adapters/faraday-os-adapter`) does on Linux what main's Starter did: it lists the disks through udisks2, writes a stick or a card (whole or keeping data, with a boot file the person signed), installs and uninstalls, restarts from the stick through `efibootmgr` and `pkexec`, removes the boot entry, finds the release's images and reads what is of concern, and it takes `--image` and `--downloads` from the root; on Windows it does what main's Starter did there (the disks through their IOCTLs, the write, the version read and the BitLocker steps through the elevated copy, install and uninstall, the two restarts), and its `.exe` gets main's icon, version and manifest and opens no console, checked by clippy for Windows and its readings tested from recorded answers, but the `.exe` is not yet built through `build/windows/build.sh` or run on a Windows computer; Make a stick is built and hosted (the Make destination's two cards, Home's Make a Faraday stick, the flow's presses, Back, the write's progress, the close held while a write runs and Start from Done), tested against the fixture adapters; the stick writer is the adapter's, as is Make's one-time elevated read of a stick's version on Windows; the Starter's Make destination pressed again shows its two cards, as main's does, never the flow in progress (a write under way is shown by the card's button); its Let through sheet is built (Home's card and the Start page offer Continue anyway on a TV or a KVM switch, the sheet asks once and lets it through by a hold, and it goes when its item is pulled out), and so are the Restart sheet's phone code, boot entry link and its hold in place of Restart while BitLocker is on or not read, and the Start page's steps, Write down rows, Print, boot menu entry and phone code; every link to a start guide (Home's card, the Start page, the Restart sheet) and every row of the Guide destination reads its guide on one reading sheet over the page, and the destination lists the guides to starting a computer from the stick after the Starter's own pages, this computer's maker page first and titled as the page is (a step is read with its number in bold, not in a circle); the Guide destination's first row, Cryptography, reads the How blocks of the Starter's computing actions (the image write and the boot file's check) on the same sheet, and the Guide icon on the bar of a Make step and of the Start page opens the guide at that step's section; Check this stick is built on Make's stick card (Windows: one read through the elevated copy, the match line, the match line except the boot file the person signed, or the line that names the rewrite, each filed under the release it was asked against; a stick that cannot be judged says so and is not offered the check again; a failed check says why on the card alone), the same lines stand under Home's Make a Faraday stick row, and on Linux a stick whose partition differs is judged by the adapter's second read; suspending and resuming BitLocker and the recovery key on the printed sheet are built on the Start page, tested against the fixture adapters and not yet run on a Windows computer (the key is asked for by a switch under Print, where main has a tick box beside it); the text of §3.1d (navigation, the top app bar, the close), §3.1c, §5.2, §6.2, §3.8, §7.1 and what §3.4 says of Print, BitLocker and the recovery key are checked against next, the rest is main's, not yet checked, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Decided by the owner (`docs/DECISIONS.md` F11; F33 removed the
 BitLocker step, F49 offers BitLocker's suspension, Resume and the key
@@ -1179,28 +1179,26 @@ blank template holds nothing of any wallet. Faraday's backup checklist
 says to print them from here (its **Templates** item) and writes none to
 a stick.
 
-A page titled **Blank templates**, opened from Home's row **Blank
-templates**: a row each for Words, Copy and Places, its value at the
-right, each opening a page of its options (a ring each, filled on the
-one chosen) or, for Places, **Fewer** and **More**, with **Continue**
-back; then the buttons:
+A page titled **Blank templates**, opened from Tools' card **Blank templates**: a row of
+segmented choices for each of the Form's rows below (the chosen one filled), the places as a count
+with **Fewer** and **More**, then the buttons:
 
 - **Form** (first row, `docs/CODEX32.md` §11; built):
   **BIP-39 words** (chosen) · **codex32**. With codex32 the rows are
   **Length** (48 chosen · 74 · 127 characters), **Copy** (**String**
   chosen · **Codex32QR** · **Both** · **Four Codex32QR grids**, the
-  last three at 48 only; the Codex32QR grid on a page of its own, its
+  last three at 48 only, and at 74 and 127 the row is the one value String; the Codex32QR grid on a page of its own, its
   blocks named as the device's copy grid names them, 2026-10-24),
   **Worksheets** (**None** chosen · **Dice, checksum and translation**,
-  not at 127) and **Places**; the card, the grid, the worksheets and the
-  booklet's tables are drawn by `faraday-starter`'s `sheets.rs`, and the
-  file is
+  not at 127, where the row is the one value None) and **Places**; the card, the
+  grid, the worksheets and the booklet's tables are drawn by `faraday-paper`'s
+  `codex32` module (`core/faraday-paper/src/codex32/`), and the file is
   `faraday-blank-template-codex32-{48|74|127}-chars-{string|codex32qr|string-codex32qr|codex32qr-4}[-worksheets].pdf`.
   A length that no longer holds a choice (Codex32QR or the worksheets)
   puts that choice back to String or None. A third form, **Krux code** (built),
   is for an encrypted code copied by hand and holding nothing
-  of one: **Size** (25 × 25 · 29 × 29 · 33 × 33 chosen · 37 × 37) and
-  **Places**, the file `faraday-blank-template-krux-code-{25x25|29x29|33x33|37x37}.pdf`
+  of one: **Size** (25 × 25 · 29 × 29 · 33 × 33 chosen · 37 × 37, with a line under it for what the
+  chosen size holds) and **Places**, the file `faraday-blank-template-krux-code-{25x25|29x29|33x33|37x37}.pdf`
   (`docs/KEF.md` §15.5); the Starter does not scan or print the code itself;
 - **Words**: **12** · **24**, 24 chosen;
 - **Copy**: **Words** · **SeedQR** · **Both**, Words chosen: the word
@@ -1208,7 +1206,7 @@ back; then the buttons:
   line has them (`docs/history/NEW-WALLET.md` §14.7);
 - **Places**: a count to fill in by hand, 2 filled in, from one to the
   13 rows the places page holds (`PLACES_MAX` in `pdf.rs`), **More**
-  off at 13;
+  refused at 13 and **Fewer** at 1;
 - **Print** (primary) → the sheet made by `faraday-core`'s
   `backup::sheet_blank` with no wallet (no name, no shape), the network
   "mainnet", and the choices above (a `copy:` line added to the sheet
@@ -1222,7 +1220,8 @@ back; then the buttons:
 - **Save the PDF** (secondary) → the same PDF, saved into the Downloads
   folder as `faraday-blank-template-{12|24}-words-{words|seedqr|words-seedqr}.pdf`,
   never over a file ("name (2).pdf", as Transfer's Receive names) →
-  "Saved {path}" with **Open it** (the viewer).
+  "Saved {path}" with **Open it**, which asks the system to open that file in its viewer, and says
+  so where it does not. A Print or a Save that does not happen says so, with no Open it.
 
 The BIP-39 template's PDF ends with a page of the wallet sheet's **Spend
 paths** block left empty (`docs/BACKUP-FLOW.md` §18.4): three rows for the keys
@@ -1233,10 +1232,12 @@ Nothing else: no wallet, key or seed is asked for or shown. Tests: each of the s
 text has those `words:` and `copy:` lines and no `name:`, saved under
 its name; a second save beside a first is named "(2)"; Print makes the
 same PDF bytes as Save and asks the shell to open it. Built:
-`faraday-starter`'s `template.rs`, `tests/all/template.rs` and the shell's
-`pdf.rs`; the codex32 form: `tests/all/template_codex32.rs` (the Form row
-and its rows, each template's file name and pages, the printed tables
-equal to the booklet's `tables.json`, no secret in any blank).
+`faraday-print-templates` (the Form row and each form's rows, the choices that no longer hold put
+back, the file names, Print, Save and Open it; `src/tests.rs` and the Starter product's
+`tests/templates.rs`) and `faraday-paper` (`blank.rs`, `pdf.rs` for the words' sheet and
+`codex32/` for the codex32 and Krux sheets; `tests/codex32_sheets.rs`: each template's pages, the
+printed tables equal to the booklet's `tables.json`, no secret in any blank). **Open:** the
+sheets printed on a real printer and read in a real viewer, which only a computer shows.
 
 ## 4. Writing a stick or a card
 

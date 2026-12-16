@@ -14,7 +14,8 @@ use crate::boot_check::Judged;
 use crate::found::{self, Image};
 use crate::pick::{self, Making, NameRefused, Refused};
 use crate::state::{
-    Boot, Chosen, DiskKey, Dropped, Ended, NAME_CAP, Progress, Read, Seen, Stage, Unread, Versions, Write,
+    Boot, Chosen, DiskKey, Dropped, Ended, NAME_CAP, Progress, Read, Seen, Stage, Unread, Versions,
+    Write,
 };
 use crate::{MakeStick, Out, Own, Press};
 

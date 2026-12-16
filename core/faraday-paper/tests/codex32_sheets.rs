@@ -38,7 +38,6 @@ fn pages(pdf: &[u8]) -> usize {
         .count()
 }
 
-
 /// Every string a PDF this writer made shows, in order.
 fn shown(pdf: &[u8]) -> Vec<Vec<u8>> {
     let mut out = Vec::new();
@@ -145,9 +144,6 @@ fn derivation(k: usize) -> (String, Vec<(String, String)>) {
     panic!("no derivation table for k = {k}");
 }
 
-    assert_eq!(*printed, pdf);
-}
-
 /// Each page of a PDF this writer made, as the strings it shows, in page
 /// order.
 fn page_texts(pdf: &[u8]) -> Vec<String> {
@@ -163,6 +159,8 @@ fn page_texts(pdf: &[u8]) -> Vec<String> {
 }
 
 fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    hay.windows(needle.len()).position(|w| w == needle)
+}
 
 /// Invariant: The principal tables a codex32 template prints are the booklet's: Addition, Translation, Recovery and Fusion, column for column and row for row.
 /// Regression: The tables were computed from BIP 93's arithmetic and checked against nothing but themselves.
@@ -295,8 +293,11 @@ fn a_blank_template_holds_no_secret() {
     for word in ["wallet", "recovery phrase"] {
         assert!(!text.contains(word), "{word}");
     }
-    let krux = pdf::sheet(&compute(), "faraday-sheet 1\nkind: krux\nside: 33\nplaces: 1\n")
-        .expect("a PDF");
+    let krux = pdf::sheet(
+        &compute(),
+        "faraday-sheet 1\nkind: krux\nside: 33\nplaces: 1\n",
+    )
+    .expect("a PDF");
     assert!(!text_of(&krux).to_lowercase().contains("wallet"));
 }
 
@@ -306,11 +307,27 @@ fn a_blank_template_holds_no_secret() {
 #[test]
 fn no_backup_page_shares_a_page_with_a_worksheet_or_the_credit() {
     let worksheet = [
-        fill(EN.pdf_c32_dice, &["1", "2"]).split(" · ").next().unwrap_or("").to_string(),
-        fill(EN.pdf_c32_checksum, &["48"]).split(" · ").next().unwrap_or("").to_string(),
-        fill(EN.pdf_c32_translation, &["2", "48"]).split(" · ").next().unwrap_or("").to_string(),
+        fill(EN.pdf_c32_dice, &["1", "2"])
+            .split(" · ")
+            .next()
+            .unwrap_or("")
+            .to_string(),
+        fill(EN.pdf_c32_checksum, &["48"])
+            .split(" · ")
+            .next()
+            .unwrap_or("")
+            .to_string(),
+        fill(EN.pdf_c32_translation, &["2", "48"])
+            .split(" · ")
+            .next()
+            .unwrap_or("")
+            .to_string(),
         EN.pdf_c32_tables.to_string(),
-        fill(EN.pdf_c32_checksum_table, &["1", "2"]).split(" · ").next().unwrap_or("").to_string(),
+        fill(EN.pdf_c32_checksum_table, &["1", "2"])
+            .split(" · ")
+            .next()
+            .unwrap_or("")
+            .to_string(),
     ];
     let card = fill(EN.pdf_c32_card, &["48"]);
     let card = card.split(" · ").next().unwrap_or("");
@@ -330,7 +347,10 @@ fn no_backup_page_shares_a_page_with_a_worksheet_or_the_credit() {
                 let (mut last_backup, mut first_sheet) = (None, None);
                 for (i, p) in pages.iter().enumerate() {
                     if is_backup(p) {
-                        assert!(!has_credit(p) && !is_worksheet(p), "{chars} {copy}: page {i}");
+                        assert!(
+                            !has_credit(p) && !is_worksheet(p),
+                            "{chars} {copy}: page {i}"
+                        );
                         last_backup = Some(i);
                     }
                     if is_worksheet(p) && first_sheet.is_none() {
@@ -359,12 +379,21 @@ fn the_codex32qr_grid_prints_the_squares_every_code_shares() {
     let fixed = c32::codex32qr_fixed();
     for (copy, grids) in [("codex32qr", 1), ("codex32qr-4", 4)] {
         let raw = String::from_utf8_lossy(&codex32(48, copy, false)).into_owned();
-        assert_eq!(raw.matches("0.00 0.00 0.00 rg").count(), grids * fixed.len(), "{copy}");
+        assert_eq!(
+            raw.matches("0.00 0.00 0.00 rg").count(),
+            grids * fixed.len(),
+            "{copy}"
+        );
     }
     // A 48-character string in a version 3 code: where the pattern is fixed, the printed squares
     // are exactly the dark ones.
     let string = "MS12NAMEA320ZYXWVUTSRQPNMLKJHGFEDCAA2467QGJTR2KP";
-    let m = encode(&compute(), Payload::Alphanumeric(string.as_bytes()), Ecc::Medium).expect("a code");
+    let m = encode(
+        &compute(),
+        Payload::Alphanumeric(string.as_bytes()),
+        Ecc::Medium,
+    )
+    .expect("a code");
     assert_eq!(m.size(), 29);
     for y in 0usize..29 {
         for x in 0usize..29 {
@@ -381,5 +410,24 @@ fn the_codex32qr_grid_prints_the_squares_every_code_shares() {
                 assert!(m.module(x, y), "({x}, {y}) is dark in a code");
             }
         }
+    }
+}
+
+/// Invariant: A Krux code's sheet prints black exactly the squares every code of its size shares (finder rings and centres, the timing lines, the alignment square), and no whole block of a finder.
+/// Regression: The Krux code sheets printed a QR code's fixed squares as solid black blocks (main 130803464).
+/// Owner: domain
+#[test]
+fn the_krux_sheet_prints_the_squares_every_code_shares_as_a_code_has_them() {
+    for side in [25usize, 29, 33, 37] {
+        let text = format!("faraday-sheet 1\nkind: krux\nside: {side}\nplaces: 1\n");
+        let raw =
+            String::from_utf8_lossy(&pdf::sheet(&compute(), &text).expect("a PDF")).into_owned();
+        let shared = (0..side)
+            .flat_map(|y| (0..side).map(move |x| (x, y)))
+            .filter(|&(x, y)| pdf::structural_dark(x, y, side))
+            .count();
+        assert_eq!(raw.matches("0.00 0.00 0.00 rg").count(), shared, "{side}");
+        // A finder is a ring round a light ring round a centre: not 7 x 7 dark.
+        assert!(shared < 3 * 49, "{side}");
     }
 }

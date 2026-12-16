@@ -64,11 +64,7 @@ fn a_codex32_template_saves_prints_and_opens() {
     assert!(pdf.starts_with(b"%PDF"));
     assert_eq!(pages(&pdf), 9);
     let path = format!("{DOWNLOADS}/{name}");
-    assert!(
-        run.says(EN.starter_tpl_saved, &path),
-        "{:?}",
-        run.texts()
-    );
+    assert!(run.says(EN.starter_tpl_saved, &path), "{:?}", run.texts());
     run.touch_where(tpl(Tpl::Save));
     let second = "faraday-blank-template-codex32-74-chars-string-worksheets (2).pdf";
     assert_eq!(run.fixtures.saved(), [name, second]);
@@ -82,13 +78,22 @@ fn a_codex32_template_saves_prints_and_opens() {
     run.touch_where(tpl(Tpl::Save));
     assert!(run.on_screen_where(tpl(Tpl::Open)));
     run.touch_where(tpl(Tpl::Open));
-    let third = format!("{DOWNLOADS}/faraday-blank-template-codex32-74-chars-string-worksheets (3).pdf");
+    let third =
+        format!("{DOWNLOADS}/faraday-blank-template-codex32-74-chars-string-worksheets (3).pdf");
     assert_eq!(run.fixtures.opened(), [Openable::File(Text::of(&third))]);
-    assert!(!says_starting(&run, EN.starter_tpl_not_opened, ""), "{:?}", run.texts());
+    assert!(
+        !says_starting(&run, EN.starter_tpl_not_opened, ""),
+        "{:?}",
+        run.texts()
+    );
     // A viewer that does not open it is said.
     run.fixtures.opens(Err(Failure::Unavailable));
     run.touch_where(tpl(Tpl::Open));
-    assert!(says_starting(&run, EN.starter_tpl_not_opened, ""), "{:?}", run.texts());
+    assert!(
+        says_starting(&run, EN.starter_tpl_not_opened, ""),
+        "{:?}",
+        run.texts()
+    );
 }
 
 /// Invariant: Each form's choices save under their own name: the words by count and copy, a Krux code by size, and a codex32 length that no longer holds the grid saves as the string.
@@ -134,7 +139,11 @@ fn a_refused_save_is_said_and_offers_no_open() {
     run.fixtures.saves_refused(Some(Failure::Unavailable));
     run.touch_where(tpl(Tpl::Save));
     assert!(run.fixtures.saved().is_empty());
-    assert!(run.texts().iter().any(|t| t == EN.starter_tpl_not_saved), "{:?}", run.texts());
+    assert!(
+        run.texts().iter().any(|t| t == EN.starter_tpl_not_saved),
+        "{:?}",
+        run.texts()
+    );
     assert!(!run.on_screen_where(tpl(Tpl::Open)));
 }
 
@@ -187,7 +196,10 @@ fn a_dropped_file_is_checked_as_a_boot_file_where_one_i_signed_is_ticked() {
     to_what(&mut run);
     run.fixtures.drop_file("signed.efi");
     run.settle();
-    assert!(run.fixtures.boot_checks().is_empty(), "the release's own is ticked");
+    assert!(
+        run.fixtures.boot_checks().is_empty(),
+        "the release's own is ticked"
+    );
     run.touch_where(outside(faraday_starter::Press::Make(
         faraday_present::FlowPress::Own(Own::Boot(Boot::Signed)),
     )));

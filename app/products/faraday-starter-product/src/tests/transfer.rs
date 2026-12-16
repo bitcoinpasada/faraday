@@ -179,7 +179,8 @@ fn receive_saves_each_file_once_and_a_secret_only_past_its_hold() {
 #[test]
 fn receive_says_a_save_the_computer_refuses() {
     let mut run = with_downloads(&[]);
-    run.fixtures.saves_refused(Some(faraday_port::Failure::Unavailable));
+    run.fixtures
+        .saves_refused(Some(faraday_port::Failure::Unavailable));
     run.touch_where(transfer(faraday_transfer::Press::Receive));
     reads(&mut run, b"lunch at noon");
     assert!(run.fixtures.saved().is_empty());
@@ -204,14 +205,22 @@ fn send_says_a_file_too_large_and_one_that_could_not_be_read() {
     let mut run = with_downloads(&[("big.bin", &big), ("notes.txt", b"lunch at noon")]);
     let done = scan(faraday_scan::Press::QrDone);
     run.touch_where(transfer(faraday_transfer::Press::Send(0)));
-    assert!(!run.on_screen_where(&done), "a file over the most is not shown");
-    let larger = EN.transfer_larger_than.split("{}").next().unwrap_or_default();
+    assert!(
+        !run.on_screen_where(&done),
+        "a file over the most is not shown"
+    );
+    let larger = EN
+        .transfer_larger_than
+        .split("{}")
+        .next()
+        .unwrap_or_default();
     assert!(
         run.texts().iter().any(|t| t.starts_with(larger)),
         "{:?}",
         run.texts()
     );
-    run.fixtures.reads_refused(Some(faraday_port::Failure::Unavailable));
+    run.fixtures
+        .reads_refused(Some(faraday_port::Failure::Unavailable));
     run.touch_where(transfer(faraday_transfer::Press::Send(1)));
     assert!(!run.on_screen_where(&done));
     let unread = Text::fill(EN.transfer_not_read, &["notes.txt", EN.fat_io]);

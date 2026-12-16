@@ -76,7 +76,6 @@ pub(super) fn card(chars: usize) -> Canvas {
     p
 }
 
-
 /// The fingerprint's label and eight boxes of side `bsz`, from (x, y).
 pub(super) fn fingerprint_boxes(p: &mut Canvas, x: f32, y: f32, bsz: f32) {
     p.sans(x, y, 9.0, false, EN.pdf_fingerprint);

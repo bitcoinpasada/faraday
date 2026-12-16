@@ -147,7 +147,10 @@ fn codex32_rows(state: &State) -> Vec<Block<'_, Press>> {
         segmented(
             EN.starter_tpl_worksheets,
             vec![
-                (Shown::plain(EN.starter_tpl_ws_none), Press::Worksheets(false)),
+                (
+                    Shown::plain(EN.starter_tpl_ws_none),
+                    Press::Worksheets(false),
+                ),
                 (Shown::plain(EN.starter_tpl_ws_all), Press::Worksheets(true)),
             ],
             Some(usize::from(state.worksheets)),
@@ -215,12 +218,18 @@ impl Present for PrintTemplates {
         let form = segmented(
             EN.starter_tpl_form,
             vec![
-                (Shown::plain(EN.starter_tpl_form_words), Press::Form(Template::Words)),
+                (
+                    Shown::plain(EN.starter_tpl_form_words),
+                    Press::Form(Template::Words),
+                ),
                 (
                     Shown::plain(EN.starter_tpl_form_codex32),
                     Press::Form(Template::Codex32),
                 ),
-                (Shown::plain(EN.starter_tpl_form_krux), Press::Form(Template::Krux)),
+                (
+                    Shown::plain(EN.starter_tpl_form_krux),
+                    Press::Form(Template::Krux),
+                ),
             ],
             Some(match state.form {
                 Template::Words => 0,
