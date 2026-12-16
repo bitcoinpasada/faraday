@@ -1,6 +1,7 @@
 //! The Tools tile Read a Core wallet, from the person's press to the flow's first card.
 
 use faraday_present::FlowPress;
+use faraday_present::Pressed as _;
 use faraday_strings::EN;
 
 use super::inbox_loader::{WIDE, imported_at, kit};
