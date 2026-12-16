@@ -597,13 +597,8 @@ pub(crate) fn offer_seeds(state: &mut State, wallet: WalletId, cx: &Ctx<'_>) -> 
     };
     let keys = cx.view.session.keys();
     let held = |fp: faraday_bip::keys::Fingerprint| keys.all().any(|k| k.fingerprint == fp);
-    let missing: Vec<_> = w
-        .policy
-        .keys()
-        .iter()
-        .filter_map(|k| k.fingerprint())
-        .filter(|f| !held(*f))
-        .collect();
+    let mut missing = faraday_kernel::shared::session::seeds_of(&w.policy);
+    missing.retain(|f| !held(*f));
     let seeds: Vec<PassSeed> = faraday_present::vault_keys::passphrase_seeds(&cx.view)
         .into_iter()
         .map(|row| PassSeed {

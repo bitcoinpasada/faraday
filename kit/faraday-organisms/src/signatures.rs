@@ -154,3 +154,53 @@ pub(crate) fn draw_here<A: Pressed>(
     }
     box_h
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame, ink_look_at, ink_text_at};
+    use faraday_draw::canvas::InkKind;
+
+    /// Invariant: A transaction's signatures box says what is counted, how many are in and the whole of what is left, over as many lines as its width needs and inside the height it takes; what is left is in another tone once nothing is.
+    /// Regression: The line is cut to the box's width or runs out under its foot, so a person does not read that a cosigner still has to sign, or it reads as done while signatures are missing.
+    /// Owner: kit
+    #[test]
+    fn the_box_says_the_whole_of_what_is_left() {
+        let line = "Sign here, then collect 2 more signatures from the other cosigners";
+        let drawn = |width: f32, done: bool| {
+            let m = SignaturesModel {
+                label: Shown::plain("Signatures"),
+                count: Shown::plain("1 of 3"),
+                needed: 3,
+                signed: 1,
+                line: Shown::plain(line),
+                done,
+            };
+            let mut cv = canvas(160);
+            let mut h = 0.0;
+            frame(&mut cv, &at_rest(None), |ui| {
+                h = draw(&m, ui, (0.0, 0.0, width));
+            });
+            assert!(ink_text_at(&cv, "Signatures").is_some(), "{width}");
+            assert!(ink_text_at(&cv, "1 of 3").is_some(), "{width}");
+            let mut said: Vec<String> = Vec::new();
+            for i in cv.ink() {
+                let InkKind::Text { text, cut, .. } = &i.kind else {
+                    continue;
+                };
+                assert!(!cut, "{width}: {text:?} is cut");
+                assert!((i.rect.y + i.rect.h) as f32 <= h, "{width}: {text:?}");
+                if !["Signatures", "1 of 3"].contains(&text.as_str()) {
+                    said.push(text.trim().to_owned());
+                }
+            }
+            assert_eq!(said.join(" "), line, "{width}");
+            let tone = ink_look_at(&cv, &said[0]).map(|(_, tone)| tone);
+            (said.len(), h, tone)
+        };
+        let (wide, low, _) = drawn(600.0, false);
+        let (narrow, high, left) = drawn(200.0, false);
+        assert!(wide < narrow && low < high);
+        assert_ne!(left, drawn(200.0, true).2);
+    }
+}

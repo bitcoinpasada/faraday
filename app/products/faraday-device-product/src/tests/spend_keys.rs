@@ -7,6 +7,7 @@ use faraday_spend::Press as S;
 use faraday_strings::EN;
 use faraday_ways_in::Press as W;
 
+use super::home_sign_lead::sign_from_home;
 use super::*;
 
 /// The small panel, and the display a stick's computer has.
@@ -18,26 +19,6 @@ fn own(p: S) -> impl Fn(&Press) -> bool {
 
 fn words() -> S {
     S::Ways(W::Form(faraday_forms::Form::Words.code()))
-}
-
-/// The Inbox's file opened in Spend by its Sign offer on Files.
-fn sign_from_files(run: &mut Run) {
-    go_to(
-        run,
-        faraday_device::Page::Files(faraday_files_area::Page::Files),
-        faraday_home::Place::Files,
-    );
-    run.rest();
-    run.touch_where(files_press(|f| {
-        matches!(f, faraday_files_area::FilesPress::Menu(_))
-    }));
-    run.touch_where(files_press(|f| {
-        matches!(
-            f,
-            faraday_files_area::FilesPress::Offer(faraday_files_area::Offer::Sign(_))
-        )
-    }));
-    run.rest();
 }
 
 /// Continue touched, a step at a time, until `wanted` is drawn.
@@ -87,7 +68,7 @@ fn at_signers(run: Run, passphrase: &str) -> Run {
         key_typed_under(run, passphrase)
     };
     run.watch_text();
-    sign_from_files(&mut run);
+    sign_from_home(&mut run);
     run.bring_where(own(S::RegisterOpen));
     run.rest();
     run.hold(&Press::App(AppPress::Device(
@@ -95,7 +76,7 @@ fn at_signers(run: Run, passphrase: &str) -> Run {
     )));
     run.rest();
     keys_removed(&mut run);
-    sign_from_files(&mut run);
+    sign_from_home(&mut run);
     on_to(&mut run, &own(words()));
     run
 }
@@ -362,7 +343,7 @@ fn a_single_key_typed_from_sign_comes_back_and_signs() {
     for seen in cameras {
         let mut run = with_a_wallet_and_its_psbt_in_the_inbox_seen_by(seen).0;
         keys_removed(&mut run);
-        sign_from_files(&mut run);
+        sign_from_home(&mut run);
         on_to(&mut run, &own(words()));
         assert!(shows(&run, EN.step_no_signing_key), "{:?}", run.texts());
         run.bring_where(own(S::Ways(W::OtherForms)));
@@ -544,7 +525,7 @@ fn a_single_keys_vault_opened_from_sign_comes_back_and_loads_it() {
     let at_sign = |files| {
         let mut run = with_a_wallet_its_psbt_and(&[], files).0;
         keys_removed(&mut run);
-        sign_from_files(&mut run);
+        sign_from_home(&mut run);
         on_to(&mut run, &own(words()));
         run
     };

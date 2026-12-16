@@ -338,6 +338,31 @@ fn the_register_sheets_name_takes_a_caret_a_delete_and_a_press() {
     assert_eq!(field_text(&s, &tv), "ZSavings Unsignd");
 }
 
+/// Invariant: While the register sheet's name is typed on the small panel its field is the first thing under the sheet's headline, above the keyboard, and Enter brings back what stood over it; a wide window keeps it all while typing.
+/// Regression: The wallet's shape and its readings stayed over the field, so the name being typed was under the on-screen keyboard.
+/// Owner: app
+#[test]
+fn the_name_typed_on_the_small_panel_stands_first_on_the_register_sheet() {
+    use faraday_port::event::Key;
+    // The sheet's name is its headline; what comes under it is the field or the shape.
+    let first_is_field = |s: &Spend, tv: &TestView| {
+        tv.showing(|view, show| matches!(standing(s, view, show).get(1), Some(Block::Field(_))))
+    };
+    for (width, height, dpi, small) in [(480, 640, 286, true), (1600, 1100, 160, false)] {
+        let tv = TestView::device()
+            .with_key(test_seeds()[0])
+            .with_display(width, height)
+            .with_dpi(dpi);
+        let mut s = offered(&tv, "savings-unsigned.psbt");
+        let _ = press(&mut s, &tv, Press::RegisterOpen);
+        assert!(!first_is_field(&s, &tv), "{width}: the shape stands first");
+        let _ = press(&mut s, &tv, Press::RegisterField);
+        assert_eq!(first_is_field(&s, &tv), small, "{width}: while typing");
+        typed(&mut s, &tv, Key::Enter);
+        assert!(!first_is_field(&s, &tv), "{width}: typing ended");
+    }
+}
+
 /// The errors the fields that stand draw.
 fn field_errors(s: &Spend, tv: &TestView) -> Vec<String> {
     tv.showing(|view, show| {
