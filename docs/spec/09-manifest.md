@@ -506,7 +506,7 @@ and what the row adds.
 | `faraday-text-field` | a text field, its caret and selection, invisible characters | text, forms | `typing.md` |
 | `faraday-word-grid` | the on-screen word grid and the wordlist pick | text, bip | `add-key.md` (the grid) |
 | `faraday-copy-check` | Check my copy's typed check (the words, a passphrase on paper, a value typed back whole) and the SeedQR a copy was drawn from, which the wallet backup and the seed checks share | bip, keys, strings, text, pass-field, word-grid | `wallet-backup.md` (Check my copy) |
-| `faraday-ways-in` | the ways in to a key (Scan, From Files, Type) and the key-form pick | bip, text, forms, intake, text-field, word-grid | `add-key.md` (the ways in) |
+| `faraday-ways-in` | the ways in to a key (Scan, From Files, Type), the key-form pick and the parts of a key typed one at a time (`Parts`: SLIP-39 shares, codex32 strings, Seed XOR parts) | bip, entropy, keys, text, forms, intake, text-field, word-grid | `add-key.md` (the ways in) |
 | `faraday-dice` | the computer's dice: the one-die and the five-dice roller (logic and timing; the drawing is the host feature's) | entropy | `randomness.md` (the rollers) |
 | `faraday-nonce-check` | the nonce check's findings and rules (a nonce used twice, or used before over another message, read from the kernel's nonce history, 03 §7.5) and Compare's choice and judging of the review's other transactions: logic over explicit inputs, no drawing, no strings | bip, crypto, psbt, text, kernel (the session's keys and wallets read for the key proof) | `decode.md`, `spend-signing.md` (the nonce check; Compare) |
 | `faraday-key-making` | making a key: its entries, the words made, the quiz (03 §9.3) | bip, entropy, keys, word-grid, pass-field, crypto, text | `keygen-flow.md` (the making) |
@@ -724,7 +724,7 @@ marked. Every row adds the feature base.
 | `faraday-keygen` | keys | `keygen-flow.md` | KeyGen | key-making, pass-field, bip, crypto, entropy, keys, forms, text |
 | `faraday-randomness` | keys | `randomness.md` | Randomness | bip, dice, entropy, text |
 | `faraday-codex-shares` | keys | `codex-shares.md` | the worksheet in KeyGen and Entry | bip, codec, crypto, entropy, keys, text, vault (the kinds of an open vault's codex32 records, for the identifiers already used) |
-| `faraday-add-key` | keys | `add-key.md` | Entry | ways-in, word-grid, pass-field, text-field, forms, text, bip, entropy, intake, keys, vault |
+| `faraday-add-key` | keys | `add-key.md` | Entry | ways-in, word-grid, pass-field, text-field, forms, text, bip, intake, keys, vault |
 | `faraday-krux` | keys | `krux-codes.md` | KefTool | pass-field, text-field, secrets, codec, crypto, intake, keys, kef, text, paper |
 | `faraday-bip85` | keys | `child-keys.md` | Bip85 | bip, crypto, keys, vault |
 | `faraday-convert` | keys | `convert.md` | Convert | bip, codec, crypto, keys, text, vault |

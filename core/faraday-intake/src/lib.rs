@@ -591,12 +591,16 @@ pub enum Part {
 
 /// Reads a text file as one part of a split seed.
 pub fn part_of(text: &str) -> Option<Part> {
-    let t = faraday_text::Text::lowercase(text.trim());
-    if let Ok(s) = slip39::Share::parse(&t) {
+    if let Ok(s) = slip39_share(text) {
         return Some(Part::Slip39(s));
     }
-    // As given, not lowercased: BIP 93 refuses a string in mixed case.
-    Codex32::parse(text.trim()).ok().map(Part::Codex32)
+    codex32::share(text).ok().map(Part::Codex32)
+}
+
+/// Costs a SLIP-39 checksum over the words. A line given as a SLIP-39
+/// share, in either case, read; or why it is none.
+pub fn slip39_share(text: &str) -> Result<slip39::Share, slip39::Error> {
+    slip39::Share::parse(&faraday_text::Text::lowercase(text.trim()))
 }
 
 /// Whether the bytes begin as a KeePass database (KDBX) does but are not

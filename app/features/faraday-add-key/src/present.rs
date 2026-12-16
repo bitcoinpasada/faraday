@@ -82,39 +82,7 @@ fn problem_text(p: &Problem, s: &'static Strings) -> Text {
             ],
         ),
         Problem::Mnemonic(e) => faraday_strings::bip::bip39_error(e),
-        Problem::NotSlip39(e) => Text::fill(
-            s.forms_not_slip39_share,
-            &[&faraday_strings::bip::slip39_error(e)],
-        ),
-        Problem::ShareDuplicate => Text::of(s.forms_share_duplicate),
-        Problem::SharesFull => Text::of(s.forms_shares_full),
-        Problem::NotCodex32 { error, index } => {
-            if crate::parts::bad_checksum(error)
-                && let Some(i) = index
-            {
-                if *i == b's' {
-                    return Text::of(s.codex32_form_secret_fails);
-                }
-                return Text::fill(
-                    s.codex32_form_share_fails,
-                    &[&Text::formatted(format_args!(
-                        "{}",
-                        crate::parts::share_letter(*i)
-                    ))],
-                );
-            }
-            Text::fill(
-                s.forms_not_a_codex32,
-                &[&faraday_strings::bip::codex32_error(error)],
-            )
-        }
-        Problem::OtherSeedString => Text::of(s.forms_other_seed_string),
-        Problem::NotWords(e) => Text::fill(
-            s.forms_not_bip_39_words,
-            &[&faraday_strings::bip::bip39_error(e)],
-        ),
-        Problem::EveryPartHas => Text::of(s.forms_every_part_has),
-        Problem::XorNeeds => Text::of(s.forms_seed_xor_needs),
+        Problem::Part(why) => faraday_present::part_problem(why, s),
         Problem::Hex(r) => match r {
             faraday_keys::xprv::HexSeedRefusal::NotHex => Text::of(s.forms_hex_not_hex),
             faraday_keys::xprv::HexSeedRefusal::OddDigits(n) => {
@@ -254,14 +222,7 @@ impl Present for AddKey {
             ),
         ))));
         let form = state.form();
-        let count = state.parts.count(form);
-        if count > 0 {
-            blocks.push(Block::Heading(Shown::made(if count == 1 {
-                Text::of(s.entry_form_count_one)
-            } else {
-                Text::fill(s.entry_form_count_many, &[&Text::num(count as u64)])
-            })));
-        }
+        blocks.extend(faraday_present::parts_count(&state.parts, form));
         if state.typed() {
             let words = if matches!(form, Form::Words | Form::Electrum) {
                 state.ways.grid().filled()
@@ -274,31 +235,11 @@ impl Present for AddKey {
             ))));
         }
         if let Some(clash) = &state.clash {
-            blocks.push(Block::Heading(Shown::made(Text::fill(
-                s.codex32_form_clash,
-                &[&Text::formatted(format_args!(
-                    "{}",
-                    crate::parts::share_letter(clash.string.share_index())
-                ))],
-            ))));
-            blocks.push(Block::Buttons(vec![
-                button(
-                    state,
-                    view,
-                    s.codex32_form_keep,
-                    Style::Filled,
-                    Press::Keep,
-                    false,
-                ),
-                button(
-                    state,
-                    view,
-                    s.codex32_form_replace,
-                    Style::Tonal,
-                    Press::Replace,
-                    false,
-                ),
-            ]));
+            blocks.extend(faraday_present::part_clash(
+                clash,
+                gate(state, view, Press::Keep),
+                gate(state, view, Press::Replace),
+            ));
         }
         if form == Form::Xprv
             && let Some(XprvRead(f)) = &state.xprv

@@ -14,6 +14,7 @@
 )]
 
 mod opener;
+mod parts;
 mod paste;
 mod slot;
 mod state;
@@ -27,6 +28,7 @@ pub use opener::{
     ADD_A_KEY, CHECK_A_SIGNER, CHECK_BACKUP, CONVERT_FROM, MULTISIG_SETUP, Opener, Opening,
     RESTORE_SLOT, SEED_MAKES_WALLET, SPEND_SIGN, Way,
 };
+pub use parts::{Clash, PartProblem, Parts, Took, bad_checksum, share_letter};
 pub use paste::{may_paste, paste};
 pub use slot::{KeyAt, Refusal as SlotRefusal, SlotKey, Wants};
 pub use state::{State, aezeed_rules, field_rules, types_in_field};

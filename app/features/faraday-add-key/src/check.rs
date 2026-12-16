@@ -7,7 +7,7 @@
 //! key refused is not sent, and its words, parts and passphrase stay on the form, so the person
 //! sees what was typed (`main`'s fix 8ee16fe78).
 
-use faraday_bip::bip39::{Language, Mnemonic};
+use faraday_bip::bip39::Mnemonic;
 use faraday_forms::Form;
 use faraday_kernel::Ctx;
 use faraday_keys::identity::{self, Material};
@@ -83,20 +83,18 @@ pub(crate) fn form(state: &State, cx: &Ctx<'_>) -> Option<Problem> {
         Form::Slip39 => {
             let seed = faraday_keys::operations::slip39_seed(
                 cx.compute,
-                &state.parts.slip39,
+                state.parts.slip39(),
                 pass.as_bytes(),
             )
             .ok()?;
             refusal(state, cx, || Material::Seed(&seed), "")
         }
         Form::Codex32 => {
-            let seed = faraday_keys::operations::codex32_seed(&state.parts.codex32).ok()?;
+            let seed = faraday_keys::operations::codex32_seed(state.parts.codex32()).ok()?;
             refusal(state, cx, || Material::Seed(&seed), "")
         }
         Form::Xor => {
-            let entropy = state.parts.xor.entropy().ok()?;
-            let m =
-                faraday_keys::words::from_entropy(Language::English, entropy.as_bytes()).ok()?;
+            let m = state.parts.xor_words().ok()?;
             refusal(state, cx, || Material::Words(&m), pass)
         }
         Form::Xprv => refusal(state, cx, || Material::Xprv(state.line().trim()), ""),

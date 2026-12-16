@@ -5,18 +5,14 @@
 //! passphrase field. Nothing here is `Clone`, and the state's `Debug` is not derived.
 
 use faraday_bip::bip39;
-use faraday_bip::codex32::{self, Codex32};
 use faraday_bip::keys::Fingerprint;
-use faraday_bip::slip39;
 use faraday_forms::Form;
 use faraday_kernel::{AtLock, Public, Waiting, WalletId, Wiped, plain_at_lock};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_keys::xprv::{HexSeedRefusal, XprvFacts};
 use faraday_pass_field as pass;
 use faraday_text::secret::SecretText;
-use faraday_ways_in as ways;
-
-use crate::parts::Parts;
+use faraday_ways_in::{self as ways, Clash, PartProblem, Parts};
 
 /// Where the key goes once it is added, as far as Add a key itself acts on it (`main`'s `back`).
 #[derive(Public, Copy, PartialEq, Eq, Default)]
@@ -105,25 +101,8 @@ pub(crate) enum Problem {
     NotInList { at: u16, language: u8 },
     /// The words are not a mnemonic: a count, a checksum.
     Mnemonic(bip39::Error),
-    /// A share that is not one.
-    NotSlip39(slip39::Error),
-    /// A share that is in already.
-    ShareDuplicate,
-    /// No room for another share.
-    SharesFull,
-    /// A string that is not a codex32 string; `index` is its share index character, lower case.
-    NotCodex32 {
-        error: codex32::Error,
-        index: Option<u8>,
-    },
-    /// A string of another seed.
-    OtherSeedString,
-    /// A Seed XOR part whose words are not BIP-39 words.
-    NotWords(bip39::Error),
-    /// A Seed XOR part past the parts' room, or of another size.
-    EveryPartHas,
-    /// Seed XOR needs more parts.
-    XorNeeds,
+    /// What was typed is no part of the key.
+    Part(PartProblem),
     /// A hex seed that is not one.
     Hex(HexSeedRefusal),
     /// The session refused the key.
@@ -135,27 +114,6 @@ pub(crate) enum Problem {
     /// Words on the Electrum form that are no Electrum seed Faraday reads: a pre-2.0 seed, a 2FA
     /// seed, or none (`docs/KEY-FORMS.md` §8.1).
     Electrum(faraday_bip::electrum::Error),
-}
-
-/// A string at an index already in, which differs from the one held (`docs/CODEX32.md` §8.5):
-/// held until Keep the one held or Replace it. Its string is a secret and wipes itself.
-/// A codex32 string held for the answer to a clash: the string wipes itself as it is dropped.
-#[derive(AtLock)]
-pub(crate) struct Clash {
-    #[lock(typed)]
-    pub(crate) string: Wiped<Codex32>,
-}
-
-impl Clash {
-    pub(crate) fn new(string: Codex32) -> Clash {
-        Clash {
-            string: Wiped::dropped(string),
-        }
-    }
-
-    pub(crate) fn into_string(self) -> Codex32 {
-        self.string.into_inner()
-    }
 }
 
 /// Add a key's state.
