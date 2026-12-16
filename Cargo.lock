@@ -2199,6 +2199,7 @@ dependencies = [
  "faraday-codec",
  "faraday-crypto",
  "faraday-forms",
+ "faraday-guide",
  "faraday-intake",
  "faraday-kernel",
  "faraday-key-making",

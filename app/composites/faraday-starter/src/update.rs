@@ -169,7 +169,15 @@ impl Feature for Starter {
             // Not built yet: told nothing (`state::built`).
             Msg::Start(m) => route::<faraday_starter_start::StarterStart>(&mut state.start, m, cx)
                 .lift(Msg::Start, start_out),
-            Msg::Make(m) => route::<MakeStick>(&mut state.make, m, cx).lift(Msg::Make, make_out),
+            Msg::Make(m) => {
+                let fx = route::<MakeStick>(&mut state.make, m, cx).lift(Msg::Make, make_out);
+                fx.and(Self::update(state, Msg::Boot, cx))
+            }
+            // Home's row says what Make's stick card judged of the stick's boot partition.
+            Msg::Boot => {
+                let line = state.make.inner().boot_check().map(Into::into);
+                Self::update(state, Msg::Home(faraday_starter_home::Msg::Boot(line)), cx)
+            }
             Msg::Transfer(_) => Effects::none(),
             // A write under way is shown, not begun again.
             Msg::Begin(making) => {
@@ -220,6 +228,8 @@ impl Feature for Starter {
                 Effects::none().out(Out::Open(Page::Transfer))
             }),
             Msg::Press(Press::Open(page)) => Effects::none().out(Out::Open(page)),
+            // The Guide icon on the bar: the section its page named.
+            Msg::Press(Press::Help(place)) => Self::update(state, Msg::ShowGuide(place), cx),
             Msg::Press(Press::Menu) => Effects::none().out(Out::Front(Some(FrameSheet::Menu))),
             Msg::Press(Press::Uninstall) => {
                 Effects::none().out(Out::Open(Page::Install(faraday_install::Page::Install)))
@@ -282,6 +292,7 @@ impl Feature for Starter {
                 <MakeStick as Feature>::notice(&mut state.make, notice, cx)
                     .lift(Msg::Make, make_out),
             )
+            .and(Self::update(state, Msg::Boot, cx))
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {

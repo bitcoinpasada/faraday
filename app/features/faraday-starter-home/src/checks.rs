@@ -317,10 +317,12 @@ impl Facts<'_> {
 
 /// The line a Faraday stick's boot partition check shows (`docs/STARTER.md` §10.4), on Home's
 /// Make a Faraday stick row and on Make's stick card.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
 pub enum BootLine {
     /// The boot partition is the release's.
     Matches,
+    /// It is the release's, except the boot file the person signed.
+    MatchesSigned,
     /// It is not: the rewrite that mends it is named.
     Differs,
 }
@@ -330,24 +332,19 @@ impl BootLine {
     pub fn words(self) -> &'static str {
         match self {
             BootLine::Matches => EN.starter_stick_boot_matches,
+            BootLine::MatchesSigned => EN.starter_stick_boot_signed,
             BootLine::Differs => EN.starter_stick_boot_differs,
         }
     }
 }
 
-/// The boot partition check: the sum the adapter read of the stick's boot partition against the
-/// listed image's boot sum. No line with no image listed, or when the partition was not read
-/// (on Windows, before Check this stick). A partition that differs only by a boot file signed
-/// for this release is judged by a second read, the adapter's; until it answers, it differs.
-pub fn boot_line(stick: &FaradayStick, listed_boot_sum: Option<&str>) -> Option<BootLine> {
-    let want = listed_boot_sum?;
-    if !stick.read {
-        return None;
+impl From<faraday_port::system::BootCheck> for BootLine {
+    fn from(check: faraday_port::system::BootCheck) -> BootLine {
+        use faraday_port::system::BootCheck as C;
+        match check {
+            C::Matches => BootLine::Matches,
+            C::MatchesSigned => BootLine::MatchesSigned,
+            C::Differs => BootLine::Differs,
+        }
     }
-    let read = stick.boot_sha256.as_ref()?;
-    Some(if read.as_str().eq_ignore_ascii_case(want) {
-        BootLine::Matches
-    } else {
-        BootLine::Differs
-    })
 }

@@ -13,8 +13,10 @@ use faraday_text_field::{Msg as FieldMsg, Rules, State as Field};
 use crate::found::{self, Image};
 use crate::pick::{self, Making, NameRefused, Refused};
 use crate::state::{
-    Boot, Chosen, DiskKey, Ended, NAME_CAP, Progress, Read, Seen, Stage, Unread, Versions, Write,
+    Boot, Chosen, DiskKey, Ended, NAME_CAP, Progress, Read, Seen, Stage, Unread, Versions,
+    Write,
 };
+use crate::boot_check::Judged;
 use crate::{MakeStick, Out, Own, Press};
 
 /// The flow's steps, in order (STARTER §3.2).
@@ -46,6 +48,12 @@ pub struct Card {
     pub line: Text,
     /// A stick is attached, or the Pi image is found.
     pub ready: bool,
+    /// The stick's boot partition against the release, once it is read and judged (§10.4).
+    pub boot: Option<faraday_port::system::BootCheck>,
+    /// Check this stick is offered (Windows).
+    pub check: bool,
+    /// Why Check this stick did not judge the stick attached.
+    pub failure: Option<faraday_port::system::Reason>,
 }
 
 /// The value an answered step shows in Your choices.
@@ -88,7 +96,7 @@ pub enum Refusal {
     Writing,
 }
 
-type Fx = FlowFx<MakeStick>;
+pub(crate) type Fx = FlowFx<MakeStick>;
 
 impl MakeStick {
     /// Where the runner's Back and a row of Your choices put the flow (`Navigation::Runner`):
@@ -461,6 +469,7 @@ impl MakeStick {
     /// A press of the flow's own.
     fn press(&mut self, p: Press, cx: &Ctx<'_>) -> Fx {
         match p {
+            Press::CheckStick => self.check_stick(),
             Press::Image(key) => {
                 let listed = self.listed().iter().any(|i| i.key() == key.as_str());
                 if listed {
@@ -643,8 +652,10 @@ impl StepFlow for MakeStick {
         match m {
             Own::Begin(making) => {
                 let versions = std::mem::replace(&mut self.versions, Versions(Vec::new()));
+                let judged = std::mem::replace(&mut self.judged, Judged::new());
                 *self = MakeStick::new(making, Seen::of(&cx.view.facts.system, &versions));
                 self.versions = versions;
+                self.judged = judged;
                 self.find()
             }
             Own::Press(p) => self.press(p, cx),
@@ -658,7 +669,8 @@ impl StepFlow for MakeStick {
                 if !kept {
                     self.image = None;
                 }
-                Fx::none()
+                // The release's boot sum is known now: a stick that differs is judged.
+                self.judge_boots()
             }
             Own::BootFiles(folder, files) => {
                 self.signed.folder = Some(folder);
@@ -687,6 +699,14 @@ impl StepFlow for MakeStick {
             Own::VersionRead(disk, serial, size, result) => {
                 self.version_read((disk, serial, size), result)
             }
+            Own::Checked(disk, serial, size, result, signed) => {
+                self.checked((disk, serial, size), result, signed);
+                Fx::none()
+            }
+            Own::BootJudged(disk, serial, size, sum, want, signed) => {
+                self.boot_judged(((disk, serial, size), sum, want), signed);
+                Fx::none()
+            }
             Own::CloseAsked => {
                 self.closing = self.writing.is_some();
                 Fx::none()
@@ -695,8 +715,9 @@ impl StepFlow for MakeStick {
                 // An answer with no write asked is not this flow's.
                 if self.writing.take().is_some() {
                     // What the elevated copy read is no longer on the stick, done or failed.
-                    if let Some(c) = self.disk.as_ref() {
-                        self.versions.0.retain(|((id, ..), _)| *id != c.id);
+                    if let Some(id) = self.disk.as_ref().map(|c| c.id.duplicate()) {
+                        self.versions.0.retain(|((v, ..), _)| *v != id);
+                        self.forget_judged(&id);
                         self.seen = Seen::of(&cx.view.facts.system, &self.versions);
                     }
                     self.ended = Ended(Some(result));
@@ -722,7 +743,17 @@ impl StepFlow for MakeStick {
         match n {
             Notice::Facts(FactsChanged::System) => {
                 self.seen = Seen::of(&cx.view.facts.system, &self.versions);
-                Fx::none().shown()
+                // What was read or judged of a disk no longer attached is not kept.
+                self.versions
+                    .0
+                    .retain(|((i, s, z), _)| {
+                        self.seen
+                            .disks
+                            .iter()
+                            .any(|d| (&d.id, &d.serial, d.size) == (i, s, *z))
+                    });
+                self.judged.keep_attached(&self.seen.disks);
+                Fx::none().shown().and(self.judge_boots())
             }
             Notice::Left
             | Notice::Hide
@@ -746,6 +777,8 @@ impl StepFlow for MakeStick {
             | Own::BootFiles(..)
             | Own::BootChecked(..)
             | Own::VersionRead(..)
+            | Own::Checked(..)
+            | Own::BootJudged(..)
             | Own::CloseAsked
             | Own::Progress(..)
             | Own::Written(_) => Allow::ALWAYS,
@@ -777,6 +810,8 @@ impl StepFlow for MakeStick {
             | Own::BootFiles(..)
             | Own::BootChecked(..)
             | Own::VersionRead(..)
+            | Own::Checked(..)
+            | Own::BootJudged(..)
             | Own::CloseAsked
             | Own::Progress(..)
             | Own::Written(_) => None,

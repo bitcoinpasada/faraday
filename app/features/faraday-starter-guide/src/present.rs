@@ -12,13 +12,14 @@ use faraday_organisms::guide::{
 use faraday_organisms::{ButtonModel, Close, FlowText, Offered, RowModel, Shown, Style};
 use faraday_port::Text;
 use faraday_port::system::Os;
-use faraday_present::{Present, offer};
+use faraday_present::{Present, how_view, offer};
 use faraday_strings::EN;
 use faraday_templates::menu_page::{Body, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
 use crate::{
-    Model, Msg, PLACES, Press, READING, Reading, SCROLL, SheetModel, StarterGuide, State, reading,
+    HOW, HOW_ID, Model, Msg, PLACES, Press, READING, Reading, SCROLL, SheetModel, StarterGuide,
+    State, TARGET, how_blocks, reading,
 };
 
 /// The offered press: the one gate decides (04 V11).
@@ -54,14 +55,14 @@ fn row<'s>(state: &State, view: &View<'_>, title: &'static str, id: &str) -> Row
     )
 }
 
-/// The Starter's guide pages, each a row with its title.
+/// The Starter's guide pages, each a row with its title, after the Cryptography row.
 fn starter_pages<'s>(state: &State, view: &View<'_>) -> Section<'s, Press> {
-    let rows = PLACES
-        .iter()
-        .filter_map(|place| {
-            let page = faraday_guide::guide_page(place)?;
-            Some(row(state, view, page.title.as_str(), place))
-        })
+    let pages = PLACES.iter().filter_map(|place| {
+        let page = faraday_guide::guide_page(place)?;
+        Some(row(state, view, page.title.as_str(), place))
+    });
+    let rows = std::iter::once(row(state, view, EN.starter_how_title, HOW_ID))
+        .chain(pages)
         .collect();
     Section {
         label: Some(Shown::plain(EN.starter_guide_head_starter)),
@@ -128,7 +129,11 @@ fn paragraph(spans: Vec<(Shown<'static>, bool)>, look: &guide::GuideLook) -> Flo
 }
 
 /// A Starter guide page's sections as the sheet sets them: the lead has no heading.
-fn place_sections(page: &'static GuidePage, look: &guide::GuideLook) -> Vec<GuideSection<'static>> {
+fn place_sections(
+    page: &'static GuidePage,
+    look: &guide::GuideLook,
+    to: &str,
+) -> Vec<GuideSection<'static>> {
     page.sections
         .iter()
         .map(|section| GuideSection {
@@ -149,7 +154,7 @@ fn place_sections(page: &'static GuidePage, look: &guide::GuideLook) -> Vec<Guid
                     )
                 })
                 .collect(),
-            target: false,
+            target: section.key == to,
         })
         .collect()
 }
@@ -193,12 +198,31 @@ fn start_sections(page: &'static StartPage, look: &guide::GuideLook) -> Vec<Guid
 pub fn sheet<'s>(state: &'s State, view: &View<'s>) -> Option<SheetModel<'s>> {
     let open = state.open.as_ref()?;
     let (look, head) = guide::sheet_look();
-    let (title, sections) = match reading(open.as_str())? {
-        Reading::Start(page) => (page.title, start_sections(page, &look)),
-        Reading::Place(page) => (page.title.as_str(), place_sections(page, &look)),
+    let (title, done_label, body) = match reading(open.as_str())? {
+        Reading::How => (
+            EN.starter_how_title,
+            EN.starter_how_close,
+            SheetBody::How(how_view::how_body(
+                &how_blocks(),
+                env!("CARGO_PKG_VERSION"),
+                &EN,
+                false,
+                HOW,
+            )),
+        ),
+        Reading::Start(page) => (
+            page.title,
+            EN.starter_done,
+            page_body(start_sections(page, &look)),
+        ),
+        Reading::Place(page) => (
+            page.title.as_str(),
+            EN.starter_done,
+            page_body(place_sections(page, &look, open.as_str())),
+        ),
     };
     let done = ButtonModel {
-        label: Shown::plain(EN.starter_done),
+        label: Shown::plain(done_label),
         style: Style::Tonal,
         offered: gate(state, view, Press::Close),
         chosen: false,
@@ -211,19 +235,25 @@ pub fn sheet<'s>(state: &'s State, view: &View<'s>) -> Option<SheetModel<'s>> {
             tabs: None,
             title: Some(Shown::plain(title)),
             head,
-            body: SheetBody::Page(GuideBlockModel {
-                look,
-                body: GuideBody::Page(guide::GuidePage {
-                    sections,
-                    words: None,
-                }),
-            }),
+            body,
             contents: None,
             done: Some(done),
             beside: Some(Press::Close),
             close: Close::Press(Press::Close),
             scroll: READING,
-            target: None,
+            target: Some(TARGET),
         },
+    })
+}
+
+/// The sheet's body for a guide's sections.
+fn page_body(sections: Vec<GuideSection<'static>>,
+) -> SheetBody<'static, Press> {
+    SheetBody::Page(GuideBlockModel {
+        look: guide::sheet_look().0,
+        body: GuideBody::Page(guide::GuidePage {
+            sections,
+            words: None,
+        }),
     })
 }

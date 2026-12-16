@@ -13,6 +13,7 @@ use faraday_runtime::{Runtime, Workers};
 
 use crate::{Press, Starter, StarterOptions};
 
+mod check_stick;
 mod demo_scope;
 mod frame_bar;
 mod frame_keys;

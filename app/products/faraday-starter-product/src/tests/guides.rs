@@ -57,7 +57,7 @@ fn reads(run: &mut Run, id: &str) -> bool {
 }
 
 /// Whether the screen draws a line of text that is `text`.
-fn says(run: &mut Run, text: &str) -> bool {
+pub(super) fn says(run: &mut Run, text: &str) -> bool {
     run.settle();
     faraday_app_test::ink_texts(run.runtime.seen().ink)
         .iter()
@@ -192,4 +192,64 @@ fn the_guide_destination_lists_the_start_guides_and_each_reads() {
         assert!(reads(&mut run, id), "{id}");
         run.touch_where(done());
     }
+}
+
+/// Invariant: The Guide destination's Cryptography row reads the blocks of the Starter's computing actions on a sheet over the page, and its Close leaves the page as it was.
+/// Regression: The Guide destination had no Cryptography row, so no How block of the Starter could be read.
+/// Owner: app
+#[test]
+fn the_cryptography_row_reads_the_blocks_of_the_starters_actions() {
+    let mut run = started();
+    run.touch_where(outside(faraday_starter::Press::Open(Page::Guide)));
+    let how = read(faraday_starter_guide::HOW_ID);
+    assert!(!run.on_screen_where(done()));
+    run.touch_where(&how);
+    assert!(run.on_screen_where(done()));
+    let first = faraday_guide::how::block("starter-write");
+    assert!(says(&mut run, "Cryptography"));
+    assert!(says(&mut run, first.map_or("", |b| b.name)));
+    run.touch_where(done());
+    assert!(!run.on_screen_where(done()));
+    assert!(run.on_screen_where(&how));
+}
+
+/// Whether a control sends the Guide icon's press, whichever section it names.
+fn any_help(p: &Press) -> bool {
+    matches!(p, Press::Outside(faraday_starter::Press::Help(_)))
+}
+
+fn help(key: &str) -> impl Fn(&Press) -> bool {
+    outside(faraday_starter::Press::Help(Text::of(key)))
+}
+
+/// Invariant: The Start page and each step of Make a stick carry the Guide icon on the top app bar, which reads the guide at that page's section; Home and the Guide destination carry none.
+/// Regression: The Starter's pages had no Guide icon, so the guide of a step could be read only by finding its row in the Guide destination.
+/// Owner: app
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads the text the page drew"
+)]
+fn the_guide_icon_reads_the_guide_at_the_step_the_page_is_at() {
+    let mut run = super::make_stick::start();
+    run.runtime.record_ink(true);
+    run.touch_where(outside(faraday_starter::Press::Open(Page::Guide)));
+    assert!(!run.on_screen_where(any_help));
+    // Make's first step, the disk, and the one after it.
+    super::make_stick::to_what(&mut run);
+    run.touch_where(help("starter-stick.mode"));
+    assert!(reads(&mut run, "starter-stick"));
+    run.touch_where(done());
+    assert!(run.on_screen_where(help("starter-stick.mode")));
+    // The Start page.
+    run.touch_where(outside(faraday_starter::Press::Open(Page::Home)));
+    assert!(!run.on_screen_where(any_help));
+    run.tell(SystemFact::Computer(computer(Os::Windows, "Dell Inc.")));
+    run.touch_where(home(faraday_starter_home::Press::Item(
+        faraday_starter_home::Item::Start,
+    )));
+    run.touch_where(help("starter-start.steps"));
+    assert!(reads(&mut run, "starter-start"));
+    run.key(Key::Escape);
+    assert!(!run.on_screen_where(done()));
 }

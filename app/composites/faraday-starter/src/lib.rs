@@ -19,7 +19,7 @@ use faraday_port::values::Anchor;
 pub use frame::{Fill, close_offered, frame, name};
 pub use model::{Body, Model, Over};
 pub use msg::{Msg, Out, Press, Tool};
-pub use present::{anchor, body, over};
+pub use present::{anchor, body, guide_key, over};
 pub use state::State;
 pub use update::Refusal;
 

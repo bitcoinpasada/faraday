@@ -1,7 +1,7 @@
 use faraday_kernel::Never;
-use faraday_kernel::{Carried, Ctx, Effects, Feature, FrameSheet, View};
+use faraday_kernel::{Carried, Ctx, Effects, Feature, FrameSheet, View, ViewOrder};
 
-use crate::{Msg, Out, Press, StarterGuide, State, reading};
+use crate::{Msg, Out, Press, READING, StarterGuide, State, TARGET, reading};
 
 impl Feature for StarterGuide {
     type State = State;
@@ -20,8 +20,16 @@ impl Feature for StarterGuide {
                 if reading(id.as_str()).is_none() {
                     return Effects::none();
                 }
+                // The text starts at the top, or at the section a `<place>.<part>` id names.
+                let part = id.as_str().contains('.');
                 state.open = Some(id);
-                Effects::none().out(Out::Front(Some(FrameSheet::Guide)))
+                let fx = Effects::none().view(ViewOrder::Top(READING));
+                let fx = if part {
+                    fx.view(ViewOrder::Reveal(TARGET))
+                } else {
+                    fx
+                };
+                fx.out(Out::Front(Some(FrameSheet::Guide)))
             }
             Msg::Press(Press::Close) => {
                 state.open = None;
