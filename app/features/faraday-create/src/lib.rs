@@ -10,11 +10,13 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod arrive;
 mod cards;
 mod draft;
 mod from;
 mod kept;
 mod keyfile;
+mod keyout;
 mod kind;
 mod make;
 mod model;
@@ -42,8 +44,8 @@ pub use kind::{
     backup_forms, bip87_of, from_kept_code, quorum_of,
 };
 pub use model::Model;
-pub use msg::{Msg, Out, Own, Press, begins_a_making};
-pub use refusal::Refusal;
+pub use msg::{KeyOut, Msg, Out, Own, Press, begins_a_making};
+pub use refusal::{Refusal, Told};
 pub use state::{MakeWallet, State};
 pub use steps::{Answer, Step};
 pub use ways::{Offer, SlotWay};

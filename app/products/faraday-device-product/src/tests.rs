@@ -31,6 +31,7 @@ use faraday_device::PublishedPress;
 
 use crate::{AppPress, Device, Page, Press};
 
+mod back_up_this_key;
 mod backup_board;
 mod backup_copy;
 mod backup_copy_scan;
@@ -75,6 +76,7 @@ mod core_wallet;
 mod create_card;
 mod create_choices;
 mod create_codex32;
+mod create_key_elsewhere;
 mod create_slot_ask;
 mod create_vault_first;
 mod create_vault_stick;
@@ -201,6 +203,7 @@ mod secret_text_forms;
 mod secure_boot_keys;
 mod secure_boot_reminder;
 mod seed_compare;
+mod seed_forms;
 mod signer_check;
 mod silent;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's Other forms.
@@ -2659,6 +2662,7 @@ fn the_failed_self_test_page_draws_its_check_and_exit() {
         clean: true,
         holds: now.facts.holds,
         held_files: faraday_kernel::shared::HeldFiles::none(),
+        backups: faraday_kernel::shared::Backups::none(),
         lost_by_move: faraday_kernel::Losses::NONE,
         flow_shown: false,
         hiding: false,

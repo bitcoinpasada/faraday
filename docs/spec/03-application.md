@@ -149,6 +149,12 @@ pub trait AtLock {
     /// collects it into `Facts::held_files` after each event, and the
     /// stick visit reads that.
     fn held_files(&self, _into: &mut HeldFiles) {}
+    /// Say what this state knows of the backups under way: a seed whose copy
+    /// is checked, a wallet left part way. Public values only; says nothing by
+    /// default. Collected into `Facts::backups` as `held_files` is, for the
+    /// screens that cannot read the backups (a key's details, the Lock sheet,
+    /// Remove every key).
+    fn backups(&self, _into: &mut Backups) {}
     /// What a lock that changes the mode would lose that a plain lock
     /// carries (a backup under way); none by default. The derive, `Option`,
     /// `Vec`, arrays, tuples and `Flow` (through `StepFlow::lost_by_move_in`)
@@ -522,6 +528,7 @@ pub struct Facts {
     pub clean: bool,                        // the runtime's clean marker (section 05, R14)
     pub holds: Holds,                       // every top state's holds(), merged after each event (§2.3)
     pub held_files: HeldFiles,              // the files held for something under way (§2.3)
+    pub backups: Backups,                   // what the backups under way say of their seeds and wallets (§2.3)
     pub flow_shown: bool,                   // the last frame drew a step flow (section 05, §1.1)
     pub hiding: bool,                       // a hide of real risk stands: a capture device held, or the idle warning's mask (section 05, `Top::Hiding`)
     pub system: SystemFacts,                // the Starter's system facts, latest of each (port::SystemFact but WriteProgress)
@@ -1258,7 +1265,7 @@ wallet and merged the rest. **Built:** `Msg::Ticked` and its merge in `faraday-w
 
 - Built: the settings owner holds the choices and the mode asked for, reads the boot stick's settings file by `main`'s rules (`faraday-settings`'s `file`), answers `Set`, and carries `settings.kept` and `settings.mode` (both `any_mode`); a mode press is refused when it is the mode in use, and `Press::ModeLock` asks the Lock sheet through `Top::ModeLock` (05 §1.1).
 
-- Built: the settings owner's Settings page (cards on the menu page: Mode, Appearance, Lock and power, Time, Display, What is remembered, About, and the search's words), Set the time (`faraday-settings`'s `clock`: a real date from 2020 to 2099, a 24-hour time, Set offered only once a zone is chosen, Enter setting with none, Keep this time with a clock reading) and the version (`version_label`, `version_line`, `parse_version_output`); a lock settles the mode it carried in the owner's `carry`; the Demo and Starter products route a mode change to the Lock sheet. Remove every key, beside Lock while a key is loaded and in the error tone (F332 point 6), is the power feature's, as Lock is (the device and Demo products route it): while a key loaded is in no open vault, vault open or not (`main`'s `keys_kept_nowhere`; a copy checked is not built), its sheet names each such key as kept nowhere else, says every key loaded is removed from memory, and offers Cancel and Hold to remove every key (F136); otherwise it removes every key at one press. Either way it is the session's `RemoveAll`, and the wallets stay. Delete from the stick, in a stick file's ⋮ menu on the visit (F54), takes the error tone too (F332 point 6). Remove from session, the last row of the wallet card's What you can do, takes the error tone too (F332 point 6) and acts at once, as on `main`.
+- Built: the settings owner's Settings page (cards on the menu page: Mode, Appearance, Lock and power, Time, Display, What is remembered, About, and the search's words), Set the time (`faraday-settings`'s `clock`: a real date from 2020 to 2099, a 24-hour time, Set offered only once a zone is chosen, Enter setting with none, Keep this time with a clock reading) and the version (`version_label`, `version_line`, `parse_version_output`); a lock settles the mode it carried in the owner's `carry`; the Demo and Starter products route a mode change to the Lock sheet. Remove every key, beside Lock while a key is loaded and in the error tone (F332 point 6), is the power feature's, as Lock is (the device and Demo products route it): while a key loaded is in no open vault, vault open or not, and has no copy by hand checked in the backup under way (`main`'s `keys_kept_nowhere`), its sheet names each such key as kept nowhere else, says every key loaded is removed from memory, and offers Cancel and Hold to remove every key (F136); otherwise it removes every key at one press. Either way it is the session's `RemoveAll`, and the wallets stay. Delete from the stick, in a stick file's ⋮ menu on the visit (F54), takes the error tone too (F332 point 6). Remove from session, the last row of the wallet card's What you can do, takes the error tone too (F332 point 6) and acts at once, as on `main`.
 
 - Built: the mode change's Lock sheet: `Top::ModeLock` carries the mode asked (`Mode::index`), the power feature keeps it with the open sheet (public, gone when the sheet closes or a lock begins) and draws "Change to X?", the list of what the lock wipes (each key with its state, wallets, the files for the stick), and "Lock and use X" (05 §1.1). **Built:** "Lock without sealing" in place of the sealing Lock while a vault will not fit or `seal_waits`, with its lines; a Lock that stops after the sheet's Lock shows the sheet again with the mode still asked (the owner's call of 2026-11-30, matching `main`). **Built:** the sheet names a backup under way the move drops (`Facts::lost_by_move`, "Lock loses {}" in the error tone, 05 §7.4) and has no Kept list: a mode change keeps nothing but the mode, and the files for the stick are under Wiped; the plain Lock sheet's Kept list is 05 §1.1's.
 
@@ -2110,6 +2117,8 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn carry(&mut self, into: &mut Carried) {}
     /// The files this flow holds for something under way, beside its fields' (§2.3).
     fn held_in(&self, into: &mut HeldFiles) { AtLock::held_files(self, into) }
+    /// What this flow says of the backups under way, beside its fields' (§2.3).
+    fn backups_in(&self, into: &mut Backups) { AtLock::backups(self, into) }
 }
 
 pub enum FlowMsg<S, M> { Forward, Back, ForwardAgain, Open(S), Cancel, CancelSure, CancelNot, ClearSure, ClearNot, Own(M) }

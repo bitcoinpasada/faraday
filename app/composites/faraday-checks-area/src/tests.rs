@@ -235,6 +235,12 @@ fn asked(view: &TestView) -> State {
     state
 }
 
+fn no_passphrase() -> Msg {
+    seed(faraday_seed_checks::Msg::Own(
+        faraday_seed_checks::Own::Press(faraday_seed_checks::Press::NoPass),
+    ))
+}
+
 fn scanned() -> Msg {
     Msg::Scanned(SecretText::of(ABOUT))
 }
@@ -270,6 +276,8 @@ fn a_scan_answer_comes_back_once() {
     assert!(!state.holds().kept);
     let mut state = asked(&view);
     let _ = Checks::update(&mut state, scanned(), &cx);
+    assert!(state.holds().typed, "the words wait for their passphrase");
+    let _ = Checks::update(&mut state, no_passphrase(), &cx);
     assert!(state.holds().kept);
     // The answer was taken: another, after the key is dropped, is dropped.
     let _ = Checks::update(
@@ -281,7 +289,7 @@ fn a_scan_answer_comes_back_once() {
     );
     assert!(!state.holds().kept);
     let _ = Checks::update(&mut state, scanned(), &cx);
-    assert!(!state.holds().kept);
+    assert!(!state.holds().typed);
 }
 
 /// Invariant: A lock wipes the key the seed checks hold: nothing of it is held after.
@@ -293,6 +301,8 @@ fn a_lock_wipes_what_the_seed_checks_hold() {
     let cx = view.ctx();
     let mut state = asked(&view);
     let _ = Checks::update(&mut state, scanned(), &cx);
+    assert!(state.holds().typed, "the words wait for their passphrase");
+    let _ = Checks::update(&mut state, no_passphrase(), &cx);
     assert!(state.holds().kept);
     state.at_lock();
     assert!(!state.holds().kept);

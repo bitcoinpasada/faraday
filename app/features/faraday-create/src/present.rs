@@ -2,6 +2,7 @@
 //! (`main`'s `screens/create.rs` and `create_making.rs`). Drawing reads the flow and works
 //! nothing out; every press goes through the flow's own gate.
 
+use faraday_kernel::medium::Words;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_key_making::Press as Making;
 use faraday_organisms::content::{Block, Content, InfoTip};
@@ -16,9 +17,10 @@ use faraday_text::Text;
 use crate::cards::key_file;
 use crate::draft::{Paths, Source};
 use crate::kind::{NewKind, backup_forms};
+use crate::names::kind_name as full_name;
 use crate::state::Shows;
 use crate::ways::{Offer, SlotWay};
-use crate::{Answer, CosignerRefusal, MakeWallet, Own, Press, Refusal, Step};
+use crate::{Answer, CosignerRefusal, KeyOut, MakeWallet, Own, Press, Refusal, Step, Told};
 use faraday_forms::Form;
 
 type Pressing = FlowPress<Step, Press>;
@@ -29,13 +31,10 @@ fn num(n: usize) -> Text {
 
 fn cosigner_words(why: &CosignerRefusal, s: &'static Strings) -> Text {
     match why {
-        CosignerRefusal::NoKey => Text::fill(s.create_scan_no_key, &[s.create_key]),
+        CosignerRefusal::NoKey { kind } => Text::fill(s.create_scan_no_key, &[full_name(*kind)]),
         CosignerRefusal::OriginMissing => Text::of(s.create_scan_no_origin),
-        CosignerRefusal::OtherPath { path } => {
-            Text::fill(s.create_scan_not_for, &[path, s.create_key])
-        }
-        CosignerRefusal::OtherScript { path } => {
-            Text::fill(s.create_scan_not_for, &[path, s.create_key])
+        CosignerRefusal::OtherPath { path, kind } | CosignerRefusal::OtherScript { path, kind } => {
+            Text::fill(s.create_scan_not_for, &[path, full_name(*kind)])
         }
         CosignerRefusal::OtherCoin => Text::of(s.create_scan_coin),
         CosignerRefusal::NotOneKey { holds } => Text::fill(s.create_scan_keys, &[&num(*holds)]),
@@ -65,6 +64,7 @@ impl Refusal {
             Refusal::SlotFilled(k) => {
                 Text::fill(s.create_scan_slot_filled, &[&num(usize::from(*k) + 1)])
             }
+            Refusal::NoPicture => Text::fill(s.open_qr_cannot_make, &[s.qr_send_code_failed]),
             Refusal::Session(_) => Text::of(s.create_not_made_yet),
             Refusal::Keys(why) => faraday_present::refused::refusal_words(s, why),
             Refusal::Lock(_) => Text::of(s.keygen_not_made_yet),
@@ -77,6 +77,25 @@ impl Refusal {
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         Line::Filled(self.text(show.strings()))
+    }
+}
+
+impl Worded for Told {
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        let key = |k: &u8| num(usize::from(*k) + 1);
+        Line::Filled(match self {
+            Told::IsKey(name, k) => Text::fill(s.scanned_is_key, &[name, &key(k)]),
+            Told::NotInSlot(name, k, why) => Text::fill(
+                s.create_scan_not_in_slot,
+                &[name, &key(k), &cosigner_words(why, s)],
+            ),
+            Told::InFiles(name) => Text::fill(s.scanned_is_in_files, &[name]),
+            Told::NotFiled(why) => faraday_present::refused::refusal_words(s, why),
+            Told::Waits(name, medium) => {
+                Text::fill(s.toast_out_waits, &[name, show.medium(*medium).for_the()])
+            }
+        })
     }
 }
 
@@ -508,6 +527,27 @@ impl MakeWallet {
                 ),
             })
             .collect::<Vec<_>>();
+        // A key held here goes out to the cosigners, who need it to make the same wallet.
+        if self.out_key(slot_n).is_some() {
+            let stick = Words::of(s, view.facts.medium).for_the();
+            list.extend([
+                (
+                    Shown::plain(s.create_show_xpub_qr),
+                    Style::Tonal,
+                    Press::KeyOut(slot_n, KeyOut::Code),
+                ),
+                (
+                    Shown::made(Text::fill(s.create_xpub_png, &[stick])),
+                    Style::Tonal,
+                    Press::KeyOut(slot_n, KeyOut::Picture),
+                ),
+                (
+                    Shown::made(Text::fill(s.create_xpub_file, &[stick])),
+                    Style::Tonal,
+                    Press::KeyOut(slot_n, KeyOut::File),
+                ),
+            ]);
+        }
         // A slot opened again from its row holds a key: Clear empties it.
         if d.slots.get(slot).is_some_and(|src| *src != Source::Empty) {
             list.push((

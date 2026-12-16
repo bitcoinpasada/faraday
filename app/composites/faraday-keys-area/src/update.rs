@@ -1052,7 +1052,7 @@ fn vanity_out(out: faraday_vanity::Out) -> Route<Msg, Out> {
 /// page here, and the keys the backup flow's Make asked for back to that flow.
 fn secure_boot_out(out: faraday_secure_boot::Out) -> Route<Msg, Out> {
     match out {
-        faraday_secure_boot::Out::BackUp => Route::Up(Out::BackUpSecureBoot),
+        faraday_secure_boot::Out::BackUp(owner) => Route::Up(Out::BackUpSecureBoot(owner)),
         faraday_secure_boot::Out::SetTime => Route::Up(Out::SetTime),
         faraday_secure_boot::Out::Randomness => Route::Up(Out::Open(Page::Randomness)),
         // The backup flow's Make asked for the keys: the answer goes back to it.

@@ -659,8 +659,15 @@ fn the_holds_outlive_a_flow_entry_that_does_not_read() {
     let v = TestView::device();
     let cx = v.ctx();
     let (mut f, _) = <BackupFlow as StepFlow>::start(&mut carried, &cx);
-    assert!(!f.begun() && f.beside.is_empty());
-    assert_eq!(f.holds.len(), 2);
+    assert!(!f.begun());
+    assert_eq!(f.holds.len(), 1);
+    // The GPG key's own flow stands again at Where, made and unwritten, so its page still says
+    // that it waits and still leads to a backup.
+    let key = f.key_backup(Kind::Gpg, &[0xab, 0x12]);
+    let key = key.expect("the key waits");
+    assert!(key.written == 0 && !key.all);
+    assert!(f.resume(Kind::Gpg, &[0xab, 0x12]));
+    assert!(f.made && f.step == Step::Where);
     let w = f
         .holds
         .iter()

@@ -301,6 +301,7 @@ impl BackUp {
             Some(From::Wallet) => Out::Finished(From::Wallet),
             Some(From::Vault) => Out::Finished(From::Vault),
             Some(From::Restore) => Out::Finished(From::Restore),
+            Some(From::Key(fp)) => Out::Finished(From::Key(fp)),
             None => Out::Leave(faraday_kernel::Ending::Finished),
         }
     }
@@ -312,6 +313,7 @@ impl BackUp {
             Some(From::Wallet) => Some(From::Wallet),
             Some(From::Vault) => Some(From::Vault),
             Some(From::Restore) => Some(From::Restore),
+            Some(From::Key(fp)) => Some(From::Key(fp)),
             None => None,
         }
     }
