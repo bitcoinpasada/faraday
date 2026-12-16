@@ -667,6 +667,7 @@ dependencies = [
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
+ "faraday-paperkey",
  "faraday-pgp",
  "faraday-port",
  "faraday-present",
@@ -845,6 +846,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "faraday-paperkey"
+version = "0.0.0"
+dependencies = [
+ "faraday-crypto",
+ "faraday-kernel",
+ "faraday-keys",
+ "faraday-pgp",
+ "faraday-port",
+ "faraday-text-field",
+]
+
+[[package]]
 name = "faraday-pass-field"
 version = "0.0.0"
 dependencies = [
@@ -918,7 +931,9 @@ dependencies = [
  "faraday-organisms",
  "faraday-ots",
  "faraday-paper",
+ "faraday-paperkey",
  "faraday-pass-field",
+ "faraday-pgp",
  "faraday-port",
  "faraday-psbt",
  "faraday-strings",
