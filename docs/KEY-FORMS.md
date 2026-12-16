@@ -46,7 +46,7 @@ crossed with how they are kept, written by hand.
 
 | List | Where | What it lists | What it becomes |
 |---|---|---|---|
-| Add a key's forms | `forms::Form`, `app/features/faraday-add-key` | Words, SLIP-39, codex32, Seed XOR, Krux | the registry's identifier, moved down a crate (§3.1); the typing state (`Parts`, `Codex32Form`) stays here |
+| Add a key's forms | `forms::Form`, `app/features/faraday-add-key` | Words, SLIP-39, codex32, Seed XOR, Krux | the registry's identifier, moved down a crate (§3.1); the parts typed (`Parts`) are the ways-in part's (`app/parts/faraday-ways-in`), their words `faraday-present`'s |
 | New key's Start | `keygen::Start` and `STARTS`, `app/features/faraday-keygen` | make words, make codex32, make SLIP-39, type each form, scan | `Make(Form)`, `Type(Form)` and `Scan`, the forms read from the table (§3.4) |
 | Check's backup menu | `check::Backup` and `check::FORMS`, `app/composites/faraday-checks-area` | SLIP-39, Seed XOR, SeedQR, codex32, Krux | a filter of the table's copies that Check reads back (§5) |
 | Kinds a seed scanner loads | `Kind::seed`, `app/parts/faraday-scan-part` | words, SeedQR, CompactSeedQR, codex32 secret | built: `Kind::form`, one map from every kind to its form, whole or a part (§3.3), and `Kind::route`, an exhaustive map from form and piece to what a scanner does |
@@ -75,9 +75,8 @@ form makes, for `Material`). It therefore lives in a small crate of its
 own, `core/faraday-forms`, that depends only on
 `faraday-strings` (the names) and `faraday-text`. It holds the identifier
 and plain facts only: no secret, no parser, no reference to a type of
-`faraday-core`. `faraday-core`'s `forms` module keeps what types the
-parts (`Parts`, `Codex32Form`, the word lists) and re-exports the
-identifier.
+`faraday-core`. The parts typed (`Parts`) are the ways-in part's
+(`app/parts/faraday-ways-in/src/parts.rs`).
 
 What names a type of `faraday-core` stays in `faraday-core`, beside that
 type, as an exhaustive map: the scan kinds (`scan_read::Kind::form`), the

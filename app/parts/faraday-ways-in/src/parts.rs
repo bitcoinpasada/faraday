@@ -5,14 +5,12 @@
 //!
 //! Every element wipes itself on drop; no part has `Clone` or `Debug`.
 
-use faraday_bip::bip39::Language;
+use faraday_bip::bip39::{self, Language};
 use faraday_bip::codex32::{self, Codex32};
 use faraday_bip::slip39;
 use faraday_entropy::SeedXor;
 use faraday_forms::Form;
-use faraday_kernel::{Ctx, Holds, Wiped};
-
-use crate::state::Problem;
+use faraday_kernel::{AtLock, Ctx, Holds, Wiped};
 
 /// Room for every codex32 string a set can have, made at the start: one per character of the
 /// bech32 alphabet. A list that grows moves its strings to a larger buffer and frees the old one as
@@ -21,20 +19,20 @@ const PART_ROOM: usize = 32;
 
 /// Room for every SLIP-39 share a set can have, made at the start for the same reason: 16 groups
 /// of 16 members, SLIP-39's most. A share past it is refused rather than moving the others.
-pub(crate) const SLIP39_ROOM: usize = 16 * 16;
+const SLIP39_ROOM: usize = 16 * 16;
 
 /// The parts collected so far.
 pub struct Parts {
     /// SLIP-39 shares.
-    pub(crate) slip39: Vec<slip39::Share>,
+    slip39: Vec<slip39::Share>,
     /// codex32 strings.
-    pub(crate) codex32: Vec<Codex32>,
+    codex32: Vec<Codex32>,
     /// Seed XOR parts.
-    pub(crate) xor: SeedXor,
+    xor: SeedXor,
     /// How many strings of the codex32 strings' set the open vaults keep at other indices
     /// (`docs/CODEX32.md` §9.5): they count towards `k`. A count, kept in step at every string
     /// taken.
-    pub(crate) codex32_vaults: usize,
+    codex32_vaults: usize,
 }
 
 impl Default for Parts {
@@ -48,8 +46,73 @@ impl Default for Parts {
     }
 }
 
+/// Why a line typed is no part of the key being put together; `present` words it (A30).
+pub enum PartProblem {
+    /// A share that is not one.
+    NotSlip39(slip39::Error),
+    /// A share that is in already.
+    ShareDuplicate,
+    /// No room for another share.
+    SharesFull,
+    /// A string that is not a codex32 string; `index` is its share index character, lower case.
+    NotCodex32 {
+        /// What the string fails.
+        error: codex32::Error,
+        /// Its share index.
+        index: Option<u8>,
+    },
+    /// A string of another seed.
+    OtherSeedString,
+    /// A Seed XOR part whose words are not BIP-39 words.
+    NotWords(bip39::Error),
+    /// A Seed XOR part past the parts' room, or of another size.
+    EveryPartHas,
+    /// Seed XOR needs more parts.
+    XorNeeds,
+}
+
+/// A codex32 string at an index already in, which differs from the one held
+/// (`docs/CODEX32.md` §8.5): held for the answer, and wiped as it is dropped.
+#[derive(AtLock)]
+pub struct Clash {
+    #[lock(typed)]
+    string: Wiped<Codex32>,
+}
+
+impl Clash {
+    /// The string that came second, held for the answer.
+    #[must_use]
+    pub fn new(string: Codex32) -> Clash {
+        Clash {
+            string: Wiped::dropped(string),
+        }
+    }
+
+    /// The index both strings are at, upper case.
+    #[must_use]
+    pub fn letter(&self) -> char {
+        share_letter(self.string.share_index())
+    }
+
+    fn into_string(self) -> Codex32 {
+        self.string.into_inner()
+    }
+}
+
+/// What one more part did to the parts in.
+pub enum Took {
+    /// It went in.
+    In,
+    /// It went in, and the codex32 strings in are the key already.
+    Whole,
+    /// The same string is in already.
+    Already,
+    /// Another string is in at its index: the person keeps one of them.
+    Clash(Clash),
+}
+
 /// What one codex32 string more did to the strings in.
-pub(crate) enum Added {
+enum Added {
     /// It went in.
     New,
     /// The same string is in already.
@@ -61,7 +124,7 @@ pub(crate) enum Added {
 impl Parts {
     /// No part in, with the lock rule beside it: any part in is a secret on its way, and a lock
     /// forgets every part.
-    pub(crate) fn held() -> Wiped<Parts> {
+    pub fn held() -> Wiped<Parts> {
         Wiped::new(
             Parts::default(),
             |p| Holds::secret(p.holds_any()),
@@ -126,21 +189,41 @@ impl Parts {
             .map(|c| c.identifier().map(|b| b.to_ascii_lowercase()))
     }
 
+    /// Costs at most a checksum and a hash. The line typed as one more part of `form`: a share, a
+    /// string or a Seed XOR part.
+    pub fn take(&mut self, form: Form, line: &str, cx: &Ctx<'_>) -> Result<Took, PartProblem> {
+        match form {
+            Form::Slip39 => self.add_slip39(line).map(|()| Took::In),
+            Form::Xor => {
+                let text = faraday_text::Text::lowercase(line.trim());
+                self.add_xor(cx, &text).map(|()| Took::In)
+            }
+            // Read as typed: BIP 93 refuses mixed case.
+            Form::Codex32 => self.add_codex32(line.trim()).map(|added| match added {
+                Added::New if self.ready(Form::Codex32) => Took::Whole,
+                Added::New => Took::In,
+                Added::Already => Took::Already,
+                Added::Clash(string) => Took::Clash(Clash::new(string)),
+            }),
+            Form::Words | Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => Ok(Took::In),
+        }
+    }
+
     /// One SLIP-39 share more, refused when it is not one or is a repeat.
-    pub(crate) fn add_slip39(&mut self, text: &str) -> Result<(), Problem> {
-        let share = slip39::Share::parse(text).map_err(Problem::NotSlip39)?;
+    fn add_slip39(&mut self, text: &str) -> Result<(), PartProblem> {
+        let share = faraday_intake::slip39_share(text).map_err(PartProblem::NotSlip39)?;
         if let Some(first) = self.slip39.first()
             && first.identifier() != share.identifier()
         {
-            return Err(Problem::OtherSeedString);
+            return Err(PartProblem::OtherSeedString);
         }
         if self.slip39.iter().any(|t| t.indices() == share.indices()) {
-            return Err(Problem::ShareDuplicate);
+            return Err(PartProblem::ShareDuplicate);
         }
         // Never past the room made at the start: a list that grows leaves a copy of every share
         // behind.
         if self.slip39.len() >= self.slip39.capacity().min(SLIP39_ROOM) {
-            return Err(Problem::SharesFull);
+            return Err(PartProblem::SharesFull);
         }
         self.slip39.push(share);
         Ok(())
@@ -149,15 +232,15 @@ impl Parts {
     /// One codex32 string more, refused when it is not one or is of another seed. The same string
     /// again changes nothing; another at an index already in is handed back to ask about
     /// (`docs/CODEX32.md` §8.5).
-    pub(crate) fn add_codex32(&mut self, given: &str) -> Result<Added, Problem> {
-        let c = Codex32::parse(given).map_err(|error| Problem::NotCodex32 {
+    fn add_codex32(&mut self, given: &str) -> Result<Added, PartProblem> {
+        let c = faraday_intake::codex32::share(given).map_err(|error| PartProblem::NotCodex32 {
             error,
             index: given.as_bytes().get(8).map(u8::to_ascii_lowercase),
         })?;
         if let Some(first) = self.codex32.first()
             && first.identifier() != c.identifier()
         {
-            return Err(Problem::OtherSeedString);
+            return Err(PartProblem::OtherSeedString);
         }
         if let Some(at) = self
             .codex32
@@ -177,18 +260,19 @@ impl Parts {
 
     /// Costs what reading the words costs, a checksum and a hash. One Seed XOR part more, its
     /// words checked.
-    pub(crate) fn add_xor(&mut self, cx: &Ctx<'_>, text: &str) -> Result<(), Problem> {
+    fn add_xor(&mut self, cx: &Ctx<'_>, text: &str) -> Result<(), PartProblem> {
         let m = faraday_keys::words::parse(cx.compute, Language::English, text)
-            .map_err(Problem::NotWords)?;
+            .map_err(PartProblem::NotWords)?;
         let ent = m.entropy();
         self.xor
             .push(ent.expose().as_bytes())
-            .map_err(|_| Problem::EveryPartHas)
+            .map_err(|_| PartProblem::EveryPartHas)
     }
 
     /// Takes the clash's string in place of the one held at its index; whether the strings in
     /// now make the key.
-    pub(crate) fn replace(&mut self, string: Codex32) -> bool {
+    pub fn replace(&mut self, clash: Clash) -> bool {
+        let string = clash.into_string();
         if let Some(at) = self
             .codex32
             .iter()
@@ -199,6 +283,18 @@ impl Parts {
         self.ready(Form::Codex32)
     }
 
+    /// The SLIP-39 shares in.
+    #[must_use]
+    pub fn slip39(&self) -> &[slip39::Share] {
+        &self.slip39
+    }
+
+    /// The codex32 strings in.
+    #[must_use]
+    pub fn codex32(&self) -> &[Codex32] {
+        &self.codex32
+    }
+
     /// Whether `k` strings of a split set are in, the secret counting as one: Make the rest and
     /// Add a share are offered.
     #[must_use]
@@ -206,18 +302,25 @@ impl Parts {
         self.codex32.first().is_some_and(|c| c.threshold() >= 2)
     }
 
+    /// The words the Seed XOR parts in make.
+    pub fn xor_words(&self) -> Result<bip39::Mnemonic, PartProblem> {
+        let entropy = self.xor.entropy().map_err(|_| PartProblem::XorNeeds)?;
+        faraday_keys::words::from_entropy(Language::English, entropy.as_bytes())
+            .map_err(PartProblem::NotWords)
+    }
+
     /// Forgets every part.
-    pub(crate) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         *self = Parts::default();
     }
 }
 
 /// The index a refusal names: the bad string's share index, upper case.
-pub(crate) fn share_letter(index: u8) -> char {
+pub fn share_letter(index: u8) -> char {
     char::from(index.to_ascii_uppercase())
 }
 
 /// Whether the error is a checksum that fails.
-pub(crate) fn bad_checksum(e: &codex32::Error) -> bool {
+pub fn bad_checksum(e: &codex32::Error) -> bool {
     *e == codex32::Error::BadChecksum
 }

@@ -23,6 +23,13 @@ pub fn read(text: &str) -> Option<Codex32> {
     Codex32::parse(text).ok()
 }
 
+/// Costs what [`read`] costs. A line given as a codex32 string, read; or
+/// why it is none. As given, not lowercased: BIP 93 refuses a string in
+/// mixed case.
+pub fn share(text: &str) -> Result<Codex32, faraday_bip::codex32::Error> {
+    Codex32::parse(text.trim())
+}
+
 /// Costs what [`read`] costs. The header of a codex32 string, once the
 /// whole string is one; `None` for any other text, a string whose
 /// checksum fails included.

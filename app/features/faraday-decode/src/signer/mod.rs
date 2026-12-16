@@ -78,6 +78,8 @@ pub enum SignerOwn {
     Again,
     /// Open Files, where a PSBT is brought in.
     Files,
+    /// **Bring in from** the stick that is in.
+    Stick,
 }
 
 /// What a press on Check a signer's own controls sends.
@@ -93,6 +95,8 @@ pub enum SignerPress {
     Again,
     /// **Open Files**.
     Files,
+    /// **Bring in from** the stick that is in.
+    Stick,
     /// A key that signed whose seed is not loaded: its row, **Load the seed**.
     LoadSeed([u8; 4]),
     /// A key only the fee bump names: **Load {fp}**.
@@ -107,6 +111,7 @@ impl From<SignerPress> for SignerOwn {
             SignerPress::Swap => SignerOwn::Swap,
             SignerPress::Again => SignerOwn::Again,
             SignerPress::Files => SignerOwn::Files,
+            SignerPress::Stick => SignerOwn::Stick,
             SignerPress::LoadSeed(fp) => SignerOwn::Load(fp, true),
             SignerPress::LoadKey(fp) => SignerOwn::Load(fp, false),
         }
@@ -554,6 +559,7 @@ impl StepFlow for SignerFlow {
                 Fx::none()
             }
             SignerOwn::Files => Fx::none().out(Out::Files),
+            SignerOwn::Stick => Fx::none().out(Out::Stick),
         }
     }
 

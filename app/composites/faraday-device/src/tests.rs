@@ -828,7 +828,12 @@ fn spend_from_a_backups_lock_power_off_and_stick_reach_their_owners() {
         Route::To(msg) => msg,
         _ => panic!("the out is a message of the device's"),
     };
-    assert!(matches!(wallets_out(W::Visit), Route::Up(Out::Visit)));
+    assert!(matches!(
+        wallets_out(W::Visit),
+        Route::To(Msg::Files(faraday_files_area::Msg::StickVisit(
+            faraday_stick_visit::Msg::Visit(faraday_stick_visit::Origin::Elsewhere)
+        )))
+    ));
 
     let view = TestView::device();
     let cx = view.ctx();

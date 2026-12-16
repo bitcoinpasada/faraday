@@ -19,6 +19,7 @@ mod kind;
 mod make;
 mod model;
 mod msg;
+mod names;
 mod present;
 mod refusal;
 mod slot_pass;

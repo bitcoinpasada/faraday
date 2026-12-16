@@ -371,10 +371,11 @@ fn setup_pick<'s>(view: &View<'s>, s: &'static Strings) -> PickDecl<'s, Press> {
     decl
 }
 
-/// Check a multisig setup's Setup card: its Scan, drawn by the ways in. From Files and the wallets
+/// Check a multisig setup's Setup card: its Scan, drawn by the ways in, and Bring in from a stick
+/// where no setup waits. From Files and the wallets
 /// loaded here are the step's pick ([`setup_pick`]), which the fill lists.
-fn setup_card<'s>() -> Vec<Block<'s, Pressing>> {
-    vec![Block::Part(Organism::WaysIn(faraday_present::ways_model(
+fn setup_card<'s>(view: &View<'_>, show: &Show<'_>) -> Vec<Block<'s, Pressing>> {
+    let mut blocks = vec![Block::Part(Organism::WaysIn(faraday_present::ways_model(
         &faraday_present::Ways {
             opening: faraday_ways_in::Opening::MultisigSetup,
             to: |p| FlowPress::Own(Press::Ways(p)),
@@ -383,7 +384,13 @@ fn setup_card<'s>() -> Vec<Block<'s, Pressing>> {
             open: false,
             look: Look::Tonal,
         },
-    )))]
+    )))];
+    if crate::setup_pick::waiting(view.session) == (false, false) {
+        let stick =
+            faraday_present::stick_way::bring_in(view, show, FlowPress::Own(Press::SetupStick));
+        blocks.extend(stick.map(|way| Block::Buttons(vec![way])));
+    }
+    blocks
 }
 
 fn seed_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
@@ -928,7 +935,7 @@ impl ShowFlow for Flow {
         }
         let f = self;
         let blocks = match self.open_card() {
-            step::SETUP => setup_card(),
+            step::SETUP => setup_card(view, show),
             step::SEED => seed_card(f, view, s),
             step::PASSPHRASE => passphrase_card(f, view, s),
             step::ACCOUNT => account_card(f, view, s),

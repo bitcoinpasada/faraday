@@ -22,6 +22,10 @@ pub struct OnlineApp {
     online: State,
     #[lock(public)]
     frame: Frame<Page>,
+    /// The page a stick's visit left for Files, shown again when the stick is pulled with Files
+    /// still shown (FLOWS, "Pulling the stick"). A lock builds the app again without it.
+    #[lock(public)]
+    after_visit: faraday_device::AfterVisit<Page>,
     /// The page GPG's sign sheet asked Set the time from, shown again when Set the time is done
     /// (F63); forgotten when Settings is left any other way. A lock builds the app again without
     /// it.
@@ -58,6 +62,7 @@ impl OnlineApp {
                 transfer,
             },
             frame: Frame::new(Page::Device(faraday_device::Page::Home)),
+            after_visit: faraday_device::AfterVisit::default(),
             after_set_time: None,
             secrets_page: None,
             sweep_page: None,
@@ -160,6 +165,24 @@ impl OnlineApp {
         None
     }
 
+    /// A stick's visit leaves the page shown for Files, asked for by a button of that page or
+    /// begun by a stick that came in: whether it is Add a key's.
+    pub(crate) fn visit_begins(&mut self, asked: bool) -> bool {
+        self.after_visit.begin(self.frame.nav(), device_page, asked)
+    }
+
+    /// The page shown changed from `left`: whether the slot Add a key was begun for waits no more.
+    pub(crate) fn visit_left(&mut self, left: Page) -> bool {
+        let shown = device_page(self.frame.nav().shown());
+        device_page(left).is_some_and(|left| self.after_visit.left(left, shown))
+    }
+
+    /// The page kept at the visit, taken: none once Files has been left.
+    pub(crate) fn take_after_visit(&mut self) -> Option<Page> {
+        let on_files = device_page(self.frame.nav().shown()) == Some(faraday_device::Page::FILES);
+        self.after_visit.pulled(on_files)
+    }
+
     /// Settings is no longer shown: the page kept for Set the time is forgotten. True where that
     /// was a vault page and another page is shown, so the vault owner is told it was left after
     /// all.
@@ -190,5 +213,13 @@ impl OnlineApp {
             &mut self.online.strip,
             &mut self.frame,
         )
+    }
+}
+
+/// The device composite's page, where `page` is one.
+fn device_page(page: Page) -> Option<faraday_device::Page> {
+    match page {
+        Page::Device(page) => Some(page),
+        _ => None,
     }
 }

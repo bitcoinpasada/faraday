@@ -71,6 +71,10 @@ pub enum Msg {
     Session(SessionPress),
     /// The last stick went out (the Files area's `Pulled`): the Lock sheet it raised goes.
     StickPulled,
+    /// The visit Files opened on is Add a key's ([`crate::AfterVisit::begin`]).
+    VisitForKey,
+    /// The slot Add a key was begun for waits no more ([`crate::AfterVisit::left`]).
+    SlotGone,
     /// Check this setup, on a wallet file of Files: Check a multisig setup begins and takes the
     /// file as its setup.
     CheckSetup(faraday_kernel::FileId),
@@ -380,6 +384,12 @@ pub enum Out {
     /// A stick's visit shows the Files page: the parent keeps the flow page it leaves
     /// (`Page::returns_after_visit`) and opens Files.
     Visit,
+    /// A page's button asked for the visit: the parent keeps that page, whichever it is, and
+    /// opens Files.
+    VisitAsked,
+    /// The key file Add a key's visit brought in loaded, and no flow takes it: the parent shows
+    /// Wallets, where the key stands, unless the page it went back to picks a key itself.
+    KeyStands,
     /// The last stick went: the parent goes back to the flow page kept at the visit, if Files is
     /// still shown (FLOWS, "Pulling the stick"); with none kept it asks for the Unlock of the
     /// vault file sealed for the visit, which this names with the name Files shows it under.

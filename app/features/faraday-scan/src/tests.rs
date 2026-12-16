@@ -336,6 +336,9 @@ fn shown(title: &str, text: faraday_text::Text, secret: bool) -> crate::QrShow {
         caution: None,
         whole: None,
         one_code: false,
+        parts: false,
+        picture: None,
+        wallet: None,
     }
 }
 
@@ -1029,6 +1032,14 @@ fn a_wallets_one_code_is_kept_as_a_labelled_png() {
     ))));
     let fx = seen(<Scan as Feature>::update(&mut s, msg, &cx));
     assert_eq!(fx.notes.len(), 1);
+    // A picture the Outbox would not take is said not to be there.
+    let refused = Msg::Written(p.name, false);
+    let fx = seen(<Scan as Feature>::update(&mut s, refused, &cx));
+    let said = view.showing(|_, show| fx.notes[0].words(show));
+    let faraday_kernel::Line::Filled(said) = said else {
+        panic!("a filled line");
+    };
+    assert_eq!(said.as_str(), faraday_strings::EN.krux_not_saved);
     // Codes in turn offer no PNG, and the press writes nothing.
     let long = crate::QrShow::public(faraday_kernel::CodeOf::Descriptor(w.id), long_text());
     let _ = <Scan as Feature>::update(&mut s, Msg::Shown(long), &cx);
@@ -1054,6 +1065,41 @@ fn a_wallets_one_code_is_kept_as_a_labelled_png() {
     let cx = view.ctx();
     let p = crate::words::descriptor_picture(&cx.view.session.wallets()[0], &faraday_strings::EN);
     assert_eq!(p.lines[0].as_str(), "Single key · native SegWit · testnet");
+}
+
+/// Invariant: The sheet of a wallet's descriptor, and the picture it offers of it, say first to back up before receiving while a key of the wallet waits for its backup, and not while none does.
+/// Regression: The code of a new wallet's descriptor, which makes its addresses, gave no warning (main 6b6f01d22).
+/// Owner: app
+#[test]
+fn a_waiting_keys_wallet_says_so_on_its_code_and_picture() {
+    let said = |held: bool| {
+        let kit = faraday_testkit::kits()
+            .into_iter()
+            .find(|k| k.id == "spending")
+            .expect("the test wallet");
+        let mut view = TestView::device()
+            .with_selftest_passed()
+            .with_key(faraday_testkit::test_seeds()[0])
+            .with_loaded_wallet(kit);
+        if held {
+            view = view.with_held_key();
+        }
+        let cx = view.ctx();
+        let w = &cx.view.session.wallets()[0];
+        let text = w.policy.to_descriptor_checksummed();
+        let show = crate::QrShow::public(faraday_kernel::CodeOf::Descriptor(w.id), text);
+        let mut s = started(&view);
+        let _ = <Scan as Feature>::update(&mut s, Msg::Shown(show), &cx);
+        let qr = s.qr().expect("the code");
+        let back_up = faraday_strings::EN.glance_back_up_before;
+        let picture = qr.picture(&cx.view).expect("its picture");
+        (
+            qr.caution().is_some_and(|c| c.as_str() == back_up),
+            picture.lines[0].as_str() == back_up,
+        )
+    };
+    assert_eq!(said(true), (true, true));
+    assert_eq!(said(false), (false, false));
 }
 
 /// One choice row as the tests read it: its words with their presses, and the chosen index.

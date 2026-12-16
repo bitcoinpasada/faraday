@@ -97,6 +97,12 @@ pub enum Msg {
     /// Restore's open slot asks Add a key for its seed: it begins as this says, on the form of
     /// this code where one was pressed (the words otherwise), and its key goes back as `Out::Took`.
     ForSlot(faraday_add_key::Begin, Option<u8>),
+    /// The loads of Add a key's stick visit are over: the first key that loaded goes where Add a
+    /// key's would, and with none the slot it was begun for waits no more.
+    Brought(Option<faraday_add_key::Added>),
+    /// The slot of Make a new wallet Add a key was begun for waits no more: Add a key was left,
+    /// or the stick's visit begun from it.
+    SlotGone,
     /// Spend from a backup's scanner read this part of a key: Add a key opens on the form of this
     /// code with it in, and the key it completes goes back as `Out::SpendTook`.
     #[withheld]
@@ -258,6 +264,11 @@ pub enum Out {
     /// Add a key, begun for Make a new wallet's single key, has the key of the codex32 shares
     /// typed there: its fingerprint, for the slot.
     SlotTyped(faraday_add_key::Added),
+    /// The key file Add a key's stick visit brought in loaded, and Add a key was begun for no flow
+    /// that takes it: the parent shows where it stands.
+    KeyStands,
+    /// Add a key's stick way in: the visit of a stick asked for from its page.
+    Stick,
     /// Add a key, begun for Spend from a backup, has its seed.
     SpendTook(faraday_add_key::Added),
     /// The worksheet begun for Make a new wallet loaded the key its set makes: the set's plain

@@ -14,6 +14,7 @@ use faraday_keys::Refusal as KeyRefusal;
 use faraday_pass_field::{By, Msg as PassMsg};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
+use faraday_strings::EN;
 
 use crate::{Answer as Choice, KeyGen, Out, Own, Press, Refusal, Start, Step};
 
@@ -1077,4 +1078,27 @@ fn the_words_made_from_entries_show_with_no_eye() {
     ));
     assert!(show.outs.is_empty(), "Show asks the device check nothing");
     assert!(kg.words_shown());
+}
+
+/// Invariant: New key's typed rolls and its hexadecimal pad, which are the seed, each carry the caution against a real one once on an online product, and not on the device.
+/// Regression: The line was drawn under no field that takes a secret (main 24a4901f7).
+/// Owner: app
+#[test]
+fn what_is_entered_for_a_key_cautions_on_an_online_product_alone() {
+    use faraday_organisms::content::Block;
+    let cautions = |kg: &KeyGen, view: &TestView| {
+        view.showing(|view, show| {
+            faraday_present::ShowFlow::card(kg, view, show)
+                .0
+                .iter()
+                .filter(|b| matches!(b, Block::Caution(c) if c.text.as_str() == EN.never_real_seed))
+                .count()
+        })
+    };
+    for (way, typing) in [(Way::DiceHashed, true), (Way::Hex, false)] {
+        let mut kg = at_the_dice(way);
+        let _ = making(&mut kg, Making::Typing(typing));
+        assert_eq!(cautions(&kg, &TestView::demo()), 1, "{way:?}");
+        assert_eq!(cautions(&kg, &view()), 0, "{way:?} on the device");
+    }
 }

@@ -1,12 +1,15 @@
 //! The kind of a whole code that is no secret (`main`'s `scan_read::public_kind`, `text_kind`
 //! and `unknown_kind`), from what Files files it as and its text.
 
+use faraday_bip::bitcoin::bip32::Xpub;
+use faraday_bip::origin::KeyOrigin;
 use faraday_crypto::work::Compute;
 use faraday_kernel::ScanFor;
 use faraday_kernel::session::FileKind;
 use faraday_port::Text;
 
 use crate::files::lines_hold_secret;
+use crate::parts::{UrFed, ur_feed, ur_kept};
 use crate::{Fed, Kind, State, Whole, secret_text_kind};
 
 /// Costs, for base43 text, a base43 decoding of up to 8,192 characters (a Krux encrypted code's
@@ -110,12 +113,13 @@ fn text_kind(text: &str, printable: bool) -> Kind {
 
 /// Costs a `classify` of the code's bytes, and for base43 text what [`public_kind`] costs.
 /// Whether one code's bytes are a code Faraday shows as public, read as the scanner reads it: a
-/// wallet's descriptor, a split sheet of one, an account key, an address or a silent payments address, a payment
-/// request, a Lightning node's id (a compressed public key in hex) or a Krux encrypted code.
+/// wallet's descriptor, a split sheet of one, an account key (its text, or its `ur:crypto-account`
+/// code), an address or a silent payments address, a payment request, a Lightning node's id (a
+/// compressed public key in hex) or a Krux encrypted code.
 /// Anything else, text the scanner cannot name included, is none: an address is one whose checksum
 /// holds, and a payment request a link to one that says nothing else that reads as a secret.
 pub fn public_code(c: &Compute, data: &[u8]) -> bool {
-    if faraday_codec::kef::recognize(data).is_some() {
+    if ur_account_key(c, data) || faraday_codec::kef::recognize(data).is_some() {
         return true;
     }
     let kind = crate::classify(c, "", data);
@@ -132,6 +136,50 @@ pub fn public_code(c: &Compute, data: &[u8]) -> bool {
         Kind::Text => text.is_some_and(node_id),
         _ => false,
     }
+}
+
+/// Costs a `classify` of what the code reads as. Whether `data` is a whole `ur:crypto-account` code
+/// of one account key: read as the scanner reads it, and the same code again when that key is
+/// written. A seed, a private key, a wallet, a part of a code and a type the scanner does not read
+/// are none, and neither is a code with a member the reader passes over, such as a name: what that
+/// member says would leave unread.
+fn ur_account_key(c: &Compute, data: &[u8]) -> bool {
+    let mut decoder = faraday_codec::ur::Decoder::new();
+    let Ok(text) = core::str::from_utf8(data) else {
+        return false;
+    };
+    let Ok(UrFed::Whole(message)) = ur_feed(&mut decoder, text) else {
+        return false;
+    };
+    let faraday_codec::ur::Message::Other { cbor, .. } = &message else {
+        return false;
+    };
+    let cbor = cbor.clone();
+    let Ok((_, _, read)) = ur_kept(message, true) else {
+        return false;
+    };
+    if crate::classify(c, "", &read) != FileKind::Key {
+        return false;
+    }
+    let Some((origin, xpub)) = core::str::from_utf8(&read)
+        .ok()
+        .and_then(crate::read_key)
+        .as_deref()
+        .and_then(origin_and_xpub)
+    else {
+        return false;
+    };
+    let path = origin.key_path();
+    let fp = *origin.fingerprint.as_bytes();
+    [false, true].iter().any(|&wpkh| {
+        faraday_qr::registry::account_cbor(fp, path.steps(), &xpub, wpkh)[..] == cbor[..]
+    })
+}
+
+/// The two parts of a key written `[fingerprint/path]xpub`.
+fn origin_and_xpub(key: &str) -> Option<(KeyOrigin, Xpub)> {
+    let (origin, xpub) = key.strip_prefix('[')?.split_once(']')?;
+    Some((KeyOrigin::parse_inner(origin).ok()?, xpub.parse().ok()?))
 }
 
 /// Costs a `lines_hold_secret` over what a link says beside its address. What `text` pays to, where

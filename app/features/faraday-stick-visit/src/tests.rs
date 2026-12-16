@@ -57,7 +57,7 @@ fn facts(state: &mut State, view: &TestView) -> Seen<Msg, Out> {
 }
 
 fn showed(s: &Seen<Msg, Out>) -> bool {
-    s.outs.iter().any(|o| matches!(o, Out::Show))
+    s.outs.iter().any(|o| matches!(o, Out::Show | Out::Asked))
 }
 
 fn locked_first(s: &Seen<Msg, Out>) -> bool {
@@ -287,7 +287,7 @@ fn a_stick_pulled_lets_what_waited_carry_on() {
     let _ = facts(&mut state, &with);
     state.sheet = Some(Sheet::Pull);
     let out = facts(&mut state, &TestView::device());
-    assert!(out.outs.iter().any(|o| matches!(o, Out::Pulled(_))));
+    assert!(out.outs.iter().any(|o| matches!(o, Out::Pulled { .. })));
     assert!(state.sheet.is_none());
 }
 
@@ -324,7 +324,7 @@ fn a_write_kept_for_a_lock_is_given_up_when_its_stick_is_pulled() {
     state.lock_to_write = Some(wait());
     let out = facts(&mut state, &TestView::device());
     assert!(state.lock_to_write.is_none());
-    assert!(out.outs.iter().any(|o| matches!(o, Out::Pulled(_))));
+    assert!(out.outs.iter().any(|o| matches!(o, Out::Pulled { .. })));
     assert!(
         out.notes.is_empty(),
         "the parent says it, with the keys the pull loaded"

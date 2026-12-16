@@ -1,6 +1,7 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{AddRefusal, Followed, VaultKeyRefusal};
-use faraday_kernel::{Ending, FlowMsg, Gate, KeyId, Message, ScanFor, WalletId};
+use faraday_kernel::{Ending, FileId, FlowMsg, Gate, KeyId, Message, ScanFor, WalletId};
+use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
 use faraday_text::Text;
 
@@ -37,10 +38,14 @@ pub enum Own {
     /// A key or a press on the field for a typed xpub. Withheld: it carries typed characters.
     #[withheld]
     Xpub(faraday_text_field::Msg),
-    /// A text a scan or a file offers the slot that waits for a cosigner's key. Withheld: a scan
-    /// may read what is no key.
+    /// A text a scan answers with, for the slot (from 0) whose Scan its xpub was pressed.
+    /// Withheld: a scan may read what is no key.
     #[withheld]
-    Offered(Text),
+    Offered(u8, Text),
+    /// The bytes of the Inbox file pressed for a slot, for the slot (from 0) it was pressed on.
+    /// Withheld: a file may read as what is no key.
+    #[withheld]
+    FileRead(u8, FileId, Result<Bytes, faraday_keys::Refusal>),
     /// New wallet from this one: the wallet's kind, quorum and keys, at the next free account.
     From(WalletId),
     /// A Tools tile of one kind of wallet (Single key, Multisig, Taproot multisig, MuSig2): the
@@ -104,6 +109,9 @@ pub enum Out {
     Open,
     /// The flow ended.
     Leave(Ending),
+    /// Open a vault on a stick, from the Vault question with nothing loaded: the parent shows
+    /// Vaults, and Back there comes back to the question.
+    Vaults,
     /// Ask for a scan.
     Scan(ScanFor),
     /// A press that would show a secret.
@@ -167,8 +175,10 @@ pub enum Press {
     SlotLater(u8),
     /// Slot `n` emptied.
     SlotClear(u8),
-    /// Scan a cosigner's xpub, for the slot that waits for it.
-    Scan,
+    /// A key or wallet file of the Inbox, read for a cosigner's key in slot `n`.
+    SlotFile(u8, FileId),
+    /// Scan a cosigner's xpub, for slot `n`: its answer goes to that slot and no other.
+    Scan(u8),
     /// The field for a typed or pasted xpub, for slot `n`, opened or closed.
     XpubOpen(u8),
     /// The typed xpub taken.
