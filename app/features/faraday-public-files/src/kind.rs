@@ -100,25 +100,29 @@ impl PublicFile {
     }
 }
 
-/// The kinds the sheet offers, in its order (`main`'s Public files rows): the descriptor and its
-/// picture, the wallet's `.json`, the multisig config, the backup sheet, the split sheets, BIP
-/// 129's record, Bitcoin Core's import, then the other software's files, Specter DIY's picture
-/// after its command. A wallet is offered those it has ([`offers`]).
-pub const OFFERED: [PublicFile; 14] = [
+/// The kinds the sheet offers first, in its order (`main`'s Public files rows): the descriptor,
+/// the wallet's `.json`, the multisig config, the backup sheet, the split sheets, BIP 129's record
+/// and Bitcoin Core's import. The keys loaded here follow, then More options' ([`MORE`]). A wallet
+/// is offered those it has ([`offers`]); a picture is a button of the row it draws.
+pub const OFFERED: [PublicFile; 7] = [
     PublicFile::Descriptor,
-    PublicFile::DescriptorQr,
     PublicFile::WalletJson,
     PublicFile::MultisigConfig,
     PublicFile::BackupSheet,
     PublicFile::SplitShares,
     PublicFile::Bsms,
     PublicFile::CoreImport,
+];
+
+/// The kinds under More options (F64): the files few people need, and a silent payments wallet's
+/// `sp()` descriptor, which carries the scan key and goes through the Secret out sheet.
+pub const MORE: [PublicFile; 6] = [
     PublicFile::CoreBefore29,
     PublicFile::Electrum,
     PublicFile::Caravan,
     PublicFile::SpecterDiy,
-    PublicFile::SpecterDiyQr,
     PublicFile::Wasabi,
+    PublicFile::SpDescriptor,
 ];
 
 /// Whether the wallet `p` has a file of kind `what` the sheet offers (`main`'s rows): a
@@ -126,14 +130,11 @@ pub const OFFERED: [PublicFile; 14] = [
 /// `wsh` or `sh(wsh)` multisig, Bitcoin Core's import for any wallet but a silent payments one,
 /// and each other software's file where it writes one. `held` is that the wallet is a silent
 /// payments one whose key waits for its backup: its descriptor is its address, which has no
-/// picture then. A lookup.
+/// picture then. Only a silent payments wallet has an `sp()` descriptor. A lookup.
 #[must_use]
 pub fn offers(p: &faraday_bip::policy::WalletPolicy, held: bool, what: PublicFile) -> bool {
     use faraday_bip::policy::{Template, Wrapper};
     use faraday_intake::rebuild::{Rebuilt, rebuilt_as};
-    if !OFFERED.contains(&what) {
-        return false;
-    }
     match what {
         PublicFile::MultisigConfig => matches!(rebuilt_as(p), Some(Rebuilt::Config(_))),
         PublicFile::SplitShares => rebuilt_as(p).is_some(),
@@ -151,9 +152,34 @@ pub fn offers(p: &faraday_bip::policy::WalletPolicy, held: bool, what: PublicFil
         PublicFile::DescriptorQr => !held,
         PublicFile::SpecterDiy | PublicFile::SpecterDiyQr => faraday_intake::specter_diy::writes(p),
         PublicFile::Wasabi => faraday_intake::single_key::wasabi_writes(p),
-        PublicFile::Descriptor
-        | PublicFile::WalletJson
-        | PublicFile::BackupSheet
-        | PublicFile::SpDescriptor => true,
+        PublicFile::SpDescriptor => p.silent().is_some(),
+        PublicFile::Descriptor | PublicFile::WalletJson | PublicFile::BackupSheet => true,
+    }
+}
+
+/// A row of the sheet that has a code: a kind of file, or a key loaded here by its fingerprint.
+#[derive(Copy, PartialEq, Eq, faraday_kernel::Public)]
+pub enum CodeRow {
+    /// The wallet's file of this kind.
+    File(PublicFile),
+    /// The key's account key, for the cosigners.
+    Key([u8; 4]),
+    /// The key's BIP 129 record, signed by it.
+    Record([u8; 4]),
+}
+
+impl CodeRow {
+    /// Whether the row has a code beside its file, and a picture of it (`main`'s Show as QR and
+    /// PNG). `held` as [`offers`] takes it: a held silent payments wallet's address has none.
+    #[must_use]
+    pub fn has_code(self, held: bool) -> bool {
+        match self {
+            CodeRow::File(PublicFile::Descriptor) => !held,
+            CodeRow::File(what) => matches!(
+                what,
+                PublicFile::MultisigConfig | PublicFile::Bsms | PublicFile::SpecterDiy
+            ),
+            CodeRow::Key(_) | CodeRow::Record(_) => true,
+        }
     }
 }

@@ -36,6 +36,20 @@ pub enum Own {
         u64,
         Result<(Option<Text>, Option<Text>), Reason>,
     ),
+    /// Check this stick's answer, asked with the release to judge by: the disk, its serial and
+    /// size, the release on its boot partition with that partition's SHA-256 or why not, and
+    /// whether a partition that is not the release's is it with a boot file the person signed.
+    Checked(
+        Text,
+        Text,
+        u64,
+        Result<(Option<Text>, Option<Text>), Reason>,
+        Option<bool>,
+    ),
+    /// The adapter's judgement of a boot partition that is not the release's: the disk, its serial
+    /// and size, the partition's sum, the release's boot sum asked about, and whether it is the
+    /// release's with a boot file the person signed (`None`: it could not be judged).
+    BootJudged(Text, Text, u64, Text, Text, Option<bool>),
     /// The window was asked to close: while a write runs it closes when the write ends.
     CloseAsked,
     /// How far the write has gone: its stage, bytes done and in all (`SystemFact::WriteProgress`,
@@ -88,6 +102,9 @@ pub enum Press {
     NameKey(Typed),
     /// Choose again: back to the disks when the disk is no longer the one confirmed.
     ChooseAgain,
+    /// Check this stick (Windows): its boot partition is read by the elevated copy and judged
+    /// against the release.
+    CheckStick,
     /// Start this computer from the stick, from Done.
     Start,
     /// Try again, after a write that failed: back to the disks.

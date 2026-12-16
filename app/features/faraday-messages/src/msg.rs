@@ -71,6 +71,8 @@ pub enum Out {
     Code(CodeOf, faraday_text::Text),
     /// Check a signed message's Open Files: the Files page, where a signed message comes in.
     Files,
+    /// **Bring in from** the stick that is in: its visit, from this page.
+    Stick,
     /// Practice's Use a sample on Check a signed message: the sample signed message comes into
     /// the Inbox.
     Sample(SampleAsk),
@@ -129,6 +131,8 @@ pub enum CheckPress {
     Paste,
     /// Open Files, where a signed message comes in.
     Files,
+    /// **Bring in from** the stick that is in.
+    Stick,
     /// Practice's Use a sample: the sample signed message comes into the Inbox.
     Sample,
     /// Start again with another message.
@@ -144,6 +148,7 @@ impl From<CheckPress> for CheckOwn {
             CheckPress::Scan => CheckOwn::Scan,
             CheckPress::Paste => CheckOwn::Paste,
             CheckPress::Files => CheckOwn::Files,
+            CheckPress::Stick => CheckOwn::Stick,
             CheckPress::Sample => CheckOwn::Sample,
             CheckPress::Another => CheckOwn::Another,
             CheckPress::OpenWallet => CheckOwn::OpenWallet,

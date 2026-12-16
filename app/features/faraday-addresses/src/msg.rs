@@ -45,6 +45,8 @@ pub enum Out {
     OpenWallet(faraday_kernel::WalletId),
     /// Ask for a scan.
     Scan(ScanFor),
+    /// **Bring in from** the stick that is in: its visit, from this page.
+    Stick,
     /// Show a public value as a code on the QR sheet: what it is, and its text as the page prints
     /// it (`docs/QR.md` §7.1).
     Code(faraday_kernel::CodeOf, faraday_text::Text),

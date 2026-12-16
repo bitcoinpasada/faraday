@@ -109,7 +109,8 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         V::Scan(_) => Route::Drop,
         V::Show => Route::Up(Out::Show),
         V::LockFirst => Route::Up(Out::LockFirst),
-        V::Pulled(load) => Route::To(Msg::VisitPulled(load)),
+        V::Asked => Route::Up(Out::Asked),
+        V::Pulled { load, for_key } => Route::To(Msg::VisitPulled { load, for_key }),
         // Import and sign: the PSBT the visit copied is in the Inbox, and Sign's review opens on
         // it as the file's own menu opens it.
         V::Sign(file) => Route::Up(Out::Open(Offer::Sign(file))),
@@ -373,13 +374,21 @@ impl Feature for Files {
             }
             Msg::Brought(brought) => state.loader.brought(brought),
             Msg::AfterPull(names) => state.loader.after_pull(&names, &cx.view),
-            Msg::VisitPulled(load) => state.loader.visit_pulled(&load, &cx.view).out(Out::Pulled),
+            Msg::VisitPulled { load, for_key } => {
+                let for_key = for_key.then(|| std::mem::take(&mut state.key_for));
+                let loads = state.loader.visit_pulled(&load, for_key, &cx.view);
+                Effects::none().out(Out::Pulled).and(loads)
+            }
+            Msg::ForKey(key_for) => {
+                state.key_for = key_for;
+                Self::update(state, Msg::StickVisit(faraday_stick_visit::Msg::ForKey), cx)
+            }
             Msg::VisitLoad(load) => state.loader.visit_loaded(&load, &cx.view),
             Msg::Unlock(unlock) => state.loader.unlock(unlock),
             Msg::UnlockAnswered(ticket, answer) => state.loader.answered(ticket, answer),
             Msg::Put(asked, kind, answer) => state.loader.put(asked, kind, answer, &cx.view),
             Msg::Fetched(ticket, answer) => state.loader.fetched(ticket, answer, cx),
-            Msg::Loaded(ticket, done) => state.loader.loaded(ticket, done),
+            Msg::Loaded(ticket, done) => state.loader.loaded(ticket, done, &cx.view),
             Msg::WalletAdded(ticket, done) => state.loader.wallet_added(ticket, done, cx),
             Msg::WalletConfirmed(ticket, done) => state.loader.confirmed(ticket, done, cx),
             Msg::Described(text) => state.loader.described(&text, cx),
@@ -590,7 +599,8 @@ impl Feature for Files {
             | Msg::Arrive(..)
             | Msg::Brought(_)
             | Msg::AfterPull(_)
-            | Msg::VisitPulled(_)
+            | Msg::VisitPulled { .. }
+            | Msg::ForKey(_)
             | Msg::VisitLoad(_)
             | Msg::ImportListed
             | Msg::Unlock(_)

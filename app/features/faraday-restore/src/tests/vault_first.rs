@@ -68,7 +68,7 @@ fn tap(flow: &mut State, tv: &TestView, p: Press) {
     ));
 }
 
-/// Invariant: Restore opens on the Vault question, "Use a vault you already have on a stick?", before Kind: Kind and Scan it wait for it; with nothing loaded, Open a vault on a stick is drawn dimmed (opening it in the flow is not built) and No answers "Vault: None" and moves on to Kind, which alone is no work begun; Back from Kind returns to the question and Back from it leaves.
+/// Invariant: Restore opens on the Vault question, "Use a vault you already have on a stick?", before Kind: Kind and Scan it wait for it; with nothing loaded, Open a vault on a stick asks the parent for Vaults and keeps the question, and No answers "Vault: None" and moves on to Kind, which alone is no work begun; Back from Kind returns to the question and Back from it leaves.
 /// Regression: Restore opens on Kind, so a vault already on a stick is asked about only once seeds are loaded, when its stick can no longer be opened (F351 point 11).
 /// Owner: app
 #[test]
@@ -99,7 +99,7 @@ fn restore_asks_the_vault_first() {
             == vec![
                 (
                     e.vault_first_on_stick.to_owned(),
-                    "dimmed",
+                    "live",
                     Press::Vault(VaultPress::Stick)
                 ),
                 (
@@ -108,8 +108,12 @@ fn restore_asks_the_vault_first() {
                     Press::Vault(VaultPress::No)
                 ),
             ],
-        "Open a vault on a stick dimmed, No live"
+        "Open a vault on a stick and No live"
     );
+    let stick = FlowMsg::Own(Own::Vault(VaultPress::Stick));
+    let fx = seen(route::<Restore>(&mut flow, stick, &tv.ctx()));
+    assert!(matches!(fx.outs.as_slice(), [Out::Vaults]));
+    assert_eq!(flow.inner().at, Step::Vault, "the question stays");
     tap(&mut flow, &tv, Press::Vault(VaultPress::No));
     assert_eq!(flow.inner().at, Step::Kind);
     assert_eq!(vault_row(&flow, &tv).as_deref(), Some(e.vault_first_none));

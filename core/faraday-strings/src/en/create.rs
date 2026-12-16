@@ -58,6 +58,9 @@ macro_rules! words_create {
     create_scan_coin: "its path's coin type is not its key's network",
     /// Why, in `create_scan_not_in_slot`. `{}`: the kind's name.
     create_scan_no_key: "none of its keys is for {}",
+    /// A cosigner's key scanned for a slot that got a key while the scan ran, an open vault's say:
+    /// the slot keeps the key it has. `{}`: the slot's number.
+    create_scan_slot_filled: "The key scanned is not in Key {}: it has a key already",
     /// A slot's choice, and the hint in its field: a key typed or pasted in.
     create_type_xpub: "Type or paste an xpub",
     /// The button taking the xpub typed in a slot's field.

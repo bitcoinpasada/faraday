@@ -48,6 +48,8 @@ pub struct Inputs {
     /// A silent payments wallet whose key made here waits for its backup: its "descriptor" is its
     /// address, which no code of it carries.
     held: bool,
+    /// A key of the wallet waits for its backup: the pictures the sheet makes say so.
+    waits: bool,
 }
 
 impl Inputs {
@@ -81,7 +83,19 @@ impl Inputs {
             omit,
             blank,
             held,
+            waits: false,
         }
+    }
+
+    /// The same inputs, for pictures that say first to back up before receiving where `waits`.
+    pub(crate) fn with_waits(mut self, waits: bool) -> Self {
+        self.waits = waits;
+        self
+    }
+
+    /// Whether the pictures say first to back up before receiving.
+    pub(crate) fn waits(&self) -> bool {
+        self.waits
     }
 
     pub(crate) fn name(&self) -> &str {

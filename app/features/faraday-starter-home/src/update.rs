@@ -31,6 +31,10 @@ impl Feature for StarterHome {
                 Effects::none()
             }
             Msg::CheckedAgain => Effects::none(),
+            Msg::Boot(line) => {
+                state.boot = line;
+                Effects::none()
+            }
             Msg::LetThrough(id) => {
                 if !state.let_through.contains(&id) {
                     state.let_through.push(id);

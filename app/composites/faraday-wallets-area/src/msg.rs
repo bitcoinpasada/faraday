@@ -355,6 +355,8 @@ pub enum Out {
     SignMessage(faraday_kernel::session::MessageAt),
     /// A public value to show as a code on the QR sheet: what it is, and its text.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
+    /// A public text to show as a code on the QR sheet, in its maker's words.
+    PublicCode(Box<faraday_kernel::PublicCode>),
     /// Restore's open slot asks Add a key, which the keys area holds, for its seed.
     Slot(faraday_restore::Slot),
     /// Spend from a backup's Type the words: the parent opens Add a key, which the keys area

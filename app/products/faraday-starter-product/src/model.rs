@@ -15,10 +15,6 @@ pub enum Body<'s> {
 }
 
 /// The sheets over it (06 §4.2).
-#[expect(
-    clippy::large_enum_variant,
-    reason = "the Starter's own page and sheet are the product's real types; a value is moved once"
-)]
 pub enum Over<'s> {
     /// The Starter's sheet.
     Starter(faraday_starter::Over<'s>),

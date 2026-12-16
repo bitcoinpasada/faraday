@@ -223,6 +223,8 @@ pub enum CheckOwn {
     Clipboard(Ticket, Result<SecretText, Failure>),
     /// Open Files, where a signed message comes in.
     Files,
+    /// **Bring in from** the stick that is in.
+    Stick,
     /// Practice's Use a sample: the sample signed message comes into the Inbox, where the pick
     /// lists it.
     Sample,
@@ -402,6 +404,7 @@ impl StepFlow for CheckFlow {
             CheckOwn::Paste => FlowFx::<CheckFlow>::none(),
             CheckOwn::Clipboard(ticket, answer) => self.pasted(cx, ticket, answer),
             CheckOwn::Files => FlowFx::<CheckFlow>::none().out(Out::Files),
+            CheckOwn::Stick => FlowFx::<CheckFlow>::none().out(Out::Stick),
             CheckOwn::Sample => FlowFx::<CheckFlow>::none().out(Out::Sample(SampleAsk::Message)),
         }
     }
@@ -435,6 +438,7 @@ impl StepFlow for CheckFlow {
             | CheckOwn::Paste
             | CheckOwn::Clipboard(..)
             | CheckOwn::Files
+            | CheckOwn::Stick
             | CheckOwn::Sample => None,
         }
     }

@@ -63,6 +63,7 @@ impl Feature for Feat {
             Msg::Part(text) => crate::add::part_in(state, &text, cx),
             Msg::Pasted(ticket, answer) => crate::sample::pasted(state, ticket, answer, cx),
             Msg::Added(done) => added(state, done, cx),
+            Msg::Brought(brought) => crate::add::brought(state, brought),
         }
     }
 
@@ -100,6 +101,7 @@ impl Feature for Feat {
                 | Press::Field
                 | Press::Passphrase
                 | Press::Scan
+                | Press::Stick
                 | Press::Keep
                 | Press::Replace
                 | Press::Words(_)
@@ -115,6 +117,7 @@ impl Feature for Feat {
             | Msg::Pasted(..)
             | Msg::Form(_)
             | Msg::FormKept(_)
+            | Msg::Brought(_)
             | Msg::Added(_) => None,
         }
     }

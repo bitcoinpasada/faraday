@@ -25,6 +25,15 @@ pub enum Msg {
     Leave,
     /// The wallet a load added first is shown on the Wallets page.
     ShowWallet(WalletId),
+    /// A stick's visit shows Files: the page it leaves is kept, a flow page where a stick came in
+    /// (the device's `Out::Visit`), any page where its button asked (`Out::VisitAsked`).
+    Visit {
+        /// A button of the page shown asked.
+        asked: bool,
+    },
+    /// A key file Add a key's visit brought in loaded, and no flow takes its key (the device's
+    /// `Out::KeyStands`): Wallets shows it.
+    KeyStands,
     /// The device composite's last stick went (its `Out::Pulled`): with Files still shown, the
     /// vault file sealed for the visit is unlocked, named with the name Files shows it under.
     Pulled(Option<(faraday_kernel::FileId, faraday_text::Text)>),
