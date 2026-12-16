@@ -532,6 +532,11 @@ impl<R: Root> Runtime<R> {
                     self.queue.push(Item::Msg(addr));
                 }
             }
+            Top::VaultTool(tool) => {
+                for addr in self.root.vault_tool(tool) {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
             Top::Open => {
                 if has_outside::<R>() && self.phase == Phase::Closed {
                     self.build_scope(None);

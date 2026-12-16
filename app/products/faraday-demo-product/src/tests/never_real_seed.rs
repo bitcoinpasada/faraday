@@ -54,7 +54,7 @@ fn on_tool(tool: Tool) -> Run {
         )))
     };
     // The catalog is at the left; the wheel turns what is under it.
-    for _ in 0..40 {
+    for _ in 0..100 {
         if run.draws_where(&tile) {
             break;
         }
@@ -65,7 +65,7 @@ fn on_tool(tool: Tool) -> Run {
         });
         settle(&mut run);
     }
-    assert!(run.draws_where(&tile), "the tile of {}", tool as u8);
+    assert!(run.draws_where(&tile), "the tile of {tool:?}");
     run.touch_where(&tile);
     settle(&mut run);
     run

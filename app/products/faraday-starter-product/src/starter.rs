@@ -433,6 +433,17 @@ impl Root for Starter {
         Some(Addr::Settings(faraday_settings::Msg::OnStick))
     }
 
+    /// A Tools tile that opens a vault page: the online app shows Vaults, whose owner then opens
+    /// the tile.
+    fn vault_tool(&self, tool: faraday_kernel::Tool) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(faraday_online::Msg::Open(faraday_online::Page::Vaults(
+                faraday_vaults::Page::Vaults,
+            ))),
+            Addr::Vaults(faraday_vaults::Msg::Tool(tool)),
+        ]
+    }
+
     /// A vault file's line in Files: the online app shows Vaults, whose owner then opens the
     /// vault on that file as asked; Add to vault is answered on Files, which stays shown.
     fn vault_file(

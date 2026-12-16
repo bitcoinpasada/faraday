@@ -108,6 +108,8 @@ pub enum Msg {
     /// Make a new wallet begins from this wallet, and its page opens (Restore's Another wallet
     /// from these seeds).
     CreateFrom(faraday_kernel::WalletId),
+    /// A Tools tile of one kind of wallet: Make a new wallet opens on that kind.
+    CreateOn(faraday_create::NewKind),
     /// Spend from a backup begins on this wallet, and its page opens (the wallet card's Spend from
     /// this wallet, Make a new wallet's Move the money).
     SpendFrom(faraday_kernel::WalletId),
@@ -286,6 +288,31 @@ impl Msg {
     ) -> Msg {
         Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
             faraday_backup_flow::Own::KeysMade(by, Box::new(made)),
+        ))
+    }
+
+    /// The message a Tools tile of the area's sends (Sweep, and Make a new wallet on a kind), as
+    /// `main`'s catalogue opened each; a tool of another area has none.
+    #[must_use]
+    pub fn for_tool(tool: faraday_kernel::Tool) -> Option<Msg> {
+        use faraday_create::NewKind;
+        use faraday_kernel::Tool;
+        Some(match tool {
+            Tool::Sweep => Msg::Seeds(faraday_seeds::Msg::Press(faraday_seeds::Press::SweepOpen)),
+            Tool::SingleKey => Msg::CreateOn(NewKind::NativeSegwit),
+            Tool::Multisig => Msg::CreateOn(NewKind::Multi),
+            Tool::TaprootMultisig => Msg::CreateOn(NewKind::TapMulti),
+            Tool::Musig2 => Msg::CreateOn(NewKind::MuSig),
+            _ => return None,
+        })
+    }
+
+    /// The GPG key tile with no vault open, or a key's flow in progress: the backup flow of GPG
+    /// keys begins, or the one in progress resumes, and the flow opens its page.
+    #[must_use]
+    pub fn back_up_gpg() -> Msg {
+        Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
+            faraday_backup_flow::Own::Begin(faraday_backup_flow::Kind::Gpg),
         ))
     }
 

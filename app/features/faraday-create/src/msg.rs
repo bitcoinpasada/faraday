@@ -5,6 +5,7 @@ use faraday_present::Pressed;
 use faraday_text::Text;
 
 use crate::draft::SharesMade;
+use crate::kind::NewKind;
 use crate::steps::Step;
 
 /// What a flow's `update` takes: the runner's messages and the flow's own.
@@ -42,6 +43,9 @@ pub enum Own {
     Offered(Text),
     /// New wallet from this one: the wallet's kind, quorum and keys, at the next free account.
     From(WalletId),
+    /// A Tools tile of one kind of wallet (Single key, Multisig, Taproot multisig, MuSig2): the
+    /// flow takes the kind on its Kind card, or holds it ticked under the Vault question.
+    OpenOn(NewKind),
     /// Make a wallet to move this one's money to: Kind opens with no row ticked.
     MoveFrom(WalletId),
     /// Make a wallet from this key: a single key's wallet with the held key in its slot, opened

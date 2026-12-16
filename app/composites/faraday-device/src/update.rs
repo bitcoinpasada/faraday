@@ -212,6 +212,15 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         }
         Msg::NewKey => crate::after_pull::new_key(state, cx),
         Msg::NewShares => crate::after_pull::new_shares(state, cx),
+        Msg::GpgTile => {
+            if cx.view.vaults.open().ids().next().is_some() && !state.wallets.gpg_resumable() {
+                Effects::none().out(Out::Top(faraday_kernel::Top::VaultTool(
+                    faraday_kernel::Tool::GpgKey,
+                )))
+            } else {
+                Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::back_up_gpg()))
+            }
+        }
         Msg::PullAsked => crate::after_pull::pull(state, crate::after_pull::AfterPull::Vaults),
         Msg::Resume => crate::after_pull::resume(state),
         // The Pull sheet's Cancel: the press it held is dropped, so no later Pull sheet resumes it.
@@ -1181,29 +1190,45 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
                 faraday_wallets_area::Msg::back_up_secure_boot(),
             ));
         }
-        // Steps of a flow on a page, and the scan, have no page of their own: `wired` says false
-        // for each, so the guard above has dropped them; these arms only keep the match complete
-        // (a test holds that every wired tool has an arm above).
-        T::SeedQr
-        | T::RestoreSlip39
-        | T::Sweep
+        // Add a key opens on the form the tile names, Scan a SeedQR on its words form with its
+        // scan begun, Make codex32 shares on New key's worksheet, Make Seed XOR parts on Convert
+        // a seed.
+        T::RestoreSlip39
         | T::Codex32
         | T::SeedXor
+        | T::SeedQr
         | T::MakeCodex32
-        | T::MakeSeedXor
-        | T::SingleKey
-        | T::Multisig
-        | T::TaprootMultisig
-        | T::Musig2
-        | T::Codes
-        | T::Diceware
-        | T::GpgKey
-        | T::KeepassExport
-        | T::Bip39Words
-        | T::EffLarge
-        | T::EffShort1
-        | T::EffShort2
-        | T::Scan => return Route::Drop,
+        | T::MakeSeedXor => {
+            return faraday_keys_area::Msg::for_tool(tool)
+                // quiet: a tool the keys area does not hold opens nothing.
+                .map_or(Route::Drop, |m| Route::To(Msg::Keys(m)));
+        }
+        // The Sweep sheet over the page the tile is on, Make a new wallet on the kind the tile
+        // names.
+        T::Sweep | T::SingleKey | T::Multisig | T::TaprootMultisig | T::Musig2 => {
+            return faraday_wallets_area::Msg::for_tool(tool)
+                // quiet: a tool the wallets area does not hold opens nothing.
+                .map_or(Route::Drop, |m| Route::To(Msg::Wallets(m)));
+        }
+        // The scan opens as the bar's Scan opens it: on anything the camera reads.
+        T::Scan => {
+            return Route::To(Msg::AreaAsked(
+                Area::Home,
+                Ask::Scan(faraday_kernel::ScanFor::Home),
+            ));
+        }
+        // The vault pages are the vault owner's, which is not a child of this composite: the
+        // app shows Vaults and the owner opens the tile.
+        T::GpgKey => return Route::To(Msg::GpgTile),
+        T::Codes | T::Diceware | T::KeepassExport => {
+            return Route::Up(Out::Top(faraday_kernel::Top::VaultTool(tool)));
+        }
+        // Not wired yet: the guard above has dropped each; these arms only keep the match
+        // complete (a test holds that every wired tool has an arm above). The word lists have no
+        // sheet.
+        T::Bip39Words | T::EffLarge | T::EffShort1 | T::EffShort2 => {
+            return Route::Drop;
+        }
     };
     Route::Up(Out::Open(page))
 }

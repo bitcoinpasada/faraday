@@ -150,6 +150,12 @@ impl Feature for Wallets {
                 )))
                 .out(Out::Open(Page::Create)),
             Msg::CreateFrom(_) => Effects::none(),
+            Msg::CreateOn(kind) if built::CREATE => Effects::none()
+                .then(Msg::Create(faraday_kernel::FlowMsg::Own(
+                    faraday_create::Own::OpenOn(kind),
+                )))
+                .out(Out::Open(Page::Create)),
+            Msg::CreateOn(_) => Effects::none(),
             Msg::SpendFrom(from) if built::SPEND_BACKUP => {
                 route::<faraday_spend_backup::SpendBackup>(
                     &mut state.spend_backup,
@@ -493,6 +499,7 @@ impl Feature for Wallets {
             | Msg::Notes(..)
             | Msg::Noted(..)
             | Msg::CreateFrom(_)
+            | Msg::CreateOn(_)
             | Msg::SpendFrom(_)
             | Msg::SpendSeed(_)
             | Msg::SpendPart(_)

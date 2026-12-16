@@ -401,6 +401,15 @@ impl Root for Demo {
         Some(Addr::Settings(faraday_settings::Msg::OnStick))
     }
 
+    /// A Tools tile that opens a vault page: the frame shows Vaults, whose owner then opens the
+    /// tile.
+    fn vault_tool(&self, tool: faraday_kernel::Tool) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(Msg::Open(Page::Vaults(faraday_vaults::Page::Vaults))),
+            Addr::Vaults(faraday_vaults::Msg::Tool(tool)),
+        ]
+    }
+
     /// A vault file's line in Files: the frame shows Vaults, whose owner then opens the vault on
     /// that file as asked; Add to vault is answered on Files, which stays shown.
     fn vault_file(

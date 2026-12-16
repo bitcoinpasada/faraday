@@ -64,6 +64,7 @@ mod secure_boot_keys;
 #[cfg(test)]
 mod spend_codes;
 mod stick_secrets;
+mod tool_tiles;
 #[cfg(test)]
 mod vault_aids;
 mod vault_dice;

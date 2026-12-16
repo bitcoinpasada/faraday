@@ -261,7 +261,7 @@ fn back_up_a_wallet_is_refused_with_no_wallet() {
     ));
 }
 
-/// Invariant: A tile whose tool is not wired (Sweep a key) is not drawn, found or opened, whatever the mode.
+/// Invariant: A tile whose tool is not wired (the BIP-39 word list) is not drawn, found or opened, whatever the mode.
 /// Regression: the tile was drawn and its press went up to a composite that dropped it, so it did nothing.
 /// Owner: app
 #[test]
@@ -269,10 +269,10 @@ fn a_tool_not_wired_has_no_tile_and_a_stale_press_opens_nothing() {
     for view in [TestView::demo(), TestView::device()] {
         let cx = view.ctx();
         let mut state = started(&cx);
-        assert!(!drawn(&state, &cx).contains(&Press::Catalog(Tool::Sweep)));
+        assert!(!drawn(&state, &cx).contains(&Press::Catalog(Tool::Bip39Words)));
         let outs = seen(Tools::update(
             &mut state,
-            Msg::from(Press::Catalog(Tool::Sweep)),
+            Msg::from(Press::Catalog(Tool::Bip39Words)),
             &cx,
         ))
         .outs;

@@ -184,6 +184,12 @@ pub trait Root: Sized + 'static {
     ) -> Vec<Addr<Self>> {
         Vec::new()
     }
+    /// A Tools tile that opens a vault page was pressed (`Top::VaultTool`): the messages that
+    /// show the vault pages and give the vault owner the tile, in order. Default none: the press
+    /// is dropped.
+    fn vault_tool(&self, _tool: faraday_kernel::Tool) -> Vec<Addr<Self>> {
+        Vec::new()
+    }
     /// A Secure Boot record of an open vault was chosen (`Top::SecureBoot`): the message that
     /// opens the app's Secure Boot keys sheet over it. Default `None`: no sheet opens.
     fn secure_boot(

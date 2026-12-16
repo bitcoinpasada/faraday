@@ -226,6 +226,7 @@ mod stick_return;
 mod stick_visit_routes;
 mod sweep_left;
 mod take_away;
+mod tool_tiles;
 mod vault_add_answer;
 mod vault_dice;
 mod vault_file_offers;
@@ -4924,7 +4925,7 @@ fn walk_menu_page_part(
             run.touch(inside);
             run.rest();
             assert!(
-                open != seen_of(&run),
+                open != seen_of(&run) || is_sweep_sheet(inside),
                 "{size:?} {place:?}: pressing {} in what {} opened changed nothing",
                 inside.kind(),
                 press.kind()
@@ -5039,6 +5040,12 @@ fn menu_page_presses_do_something_wide_settings_part_4() {
 
 /// Whether a press is the one search's field pressed, wherever it is drawn: the bar, or a page's row
 /// on the small panel.
+/// A control of the Sweep sheet, which opens with nothing read: its field takes the keys and shows
+/// only its caret, as the one search's does, and Use waits for a key to be typed.
+fn is_sweep_sheet(press: &Press) -> bool {
+    press.kind().starts_with("faraday-seeds.Sweep")
+}
+
 fn is_search_focus(press: &Press) -> bool {
     use faraday_present::{SearchPress, SessionPress};
     match press {

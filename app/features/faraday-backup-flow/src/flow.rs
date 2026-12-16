@@ -89,6 +89,16 @@ impl BackupFlow {
         !self.kind.is_wallet()
     }
 
+    /// Whether a flow of this kind is in progress, on show or beside the one that is (`main`'s
+    /// `flows.resumable`): its tile reads Continue and opens it.
+    #[must_use]
+    pub fn resumable(&self, kind: Kind) -> bool {
+        use faraday_kernel::StepFlow;
+        core::iter::once(self)
+            .chain(self.beside.iter())
+            .any(|f| f.kind == kind && f.begun())
+    }
+
     /// How many flows in progress this one and those beside it are, a wallet's apart from a GPG
     /// key's or Secure Boot keys' (a destination's count, `docs/FLOWS.md`, "Flows in progress"): the first
     /// number under Wallets, the second under Tools.

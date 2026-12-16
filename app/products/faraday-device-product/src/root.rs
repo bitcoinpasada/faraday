@@ -425,6 +425,15 @@ impl Root for Device {
             .collect()
     }
 
+    /// A Tools tile that opens a vault page: the frame shows Vaults, whose owner then opens the
+    /// tile.
+    fn vault_tool(&self, tool: faraday_kernel::Tool) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(Msg::Open(Page::Vaults(faraday_vaults::Page::Vaults))),
+            Addr::Vaults(faraday_vaults::Msg::Tool(tool)),
+        ]
+    }
+
     /// Set the time is the settings owner's page: the frame shows Settings, which the owner then
     /// puts on Set the time.
     fn set_time_asked(&self) -> Vec<Addr<Self>> {

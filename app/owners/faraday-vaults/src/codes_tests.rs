@@ -666,3 +666,34 @@ fn a_setup_code_read_with_a_stick_attached_opens_no_form() {
         entries
     );
 }
+
+/// Invariant: A Tools tile of the vault pages pressed with a vault open shows the codes screen or the vault's contents at once, and pressed with none open waits and shows it once a vault is unlocked.
+/// Regression: The Tools tiles for TOTP codes, GPG keys and the KeePass export were not routed, so none opened, and `main`'s tile that leads into unlocking a vault and comes back had no counterpart.
+/// Owner: app
+#[test]
+fn a_tools_tile_of_the_vault_pages_opens_now_or_once_a_vault_is_open() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = cx_at(&view);
+    let (mut state, _, _) = opened(&cx);
+    drive(&mut state, Msg::Tool(faraday_kernel::Tool::Codes), &cx);
+    assert!(state.totp.is_up(), "the codes screen opens with a vault open");
+    drive(
+        &mut state,
+        Msg::Tool(faraday_kernel::Tool::KeepassExport),
+        &cx,
+    );
+    assert!(state.contents.is_up(), "the contents open on the entries");
+
+    let mut state = Vaults::start(&mut faraday_kernel::Carried::empty(), &cx).0;
+    drive(&mut state, Msg::Tool(faraday_kernel::Tool::Codes), &cx);
+    assert!(!state.totp.is_up(), "no vault open: the list stays");
+    let opened = faraday_vault_unlock::Opened {
+        stretched: StretchJob::open(made_file(), SecretText::of("abc")).run(test_compute()),
+        file: FileId::minted(1),
+        name: Text::of("a.kdbx"),
+        key_file: None,
+        sha: None,
+    };
+    drive(&mut state, Msg::Opened(Box::new(opened)), &cx);
+    assert!(state.totp.is_up(), "the unlock ends on the codes screen");
+}

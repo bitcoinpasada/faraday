@@ -88,6 +88,12 @@ pub enum Msg {
     OpenOn(faraday_kernel::Tool, [u8; 4]),
     /// New key chose a key already held: Add a key opens on the form of this code.
     OpenAddKey(u8),
+    /// Tools' Make codex32 shares tile: New key opens with the codex32 worksheet begun.
+    NewCodex32,
+    /// Tools' Make Seed XOR parts tile: Convert a seed opens afresh with Seed XOR chosen.
+    OpenMakeXor,
+    /// Tools' Scan a SeedQR tile: Add a key opens on its words form with its Scan begun.
+    OpenSeedQr,
     /// Restore's open slot asks Add a key for its seed: it begins as this says, on the form of
     /// this code where one was pressed (the words otherwise), and its key goes back as `Out::Took`.
     ForSlot(faraday_add_key::Begin, Option<u8>),
@@ -118,6 +124,24 @@ impl Msg {
         Msg::ForSlot(begun, Some(faraday_forms::Form::Words.code()))
     }
 
+    /// The message a Tools tile of the area's sends (Restore from SLIP-39 shares, Codex32, Seed
+    /// XOR, Scan a SeedQR, Make codex32 shares, Make Seed XOR parts), as `main`'s catalogue opened
+    /// each; a tool of another area has none.
+    #[must_use]
+    pub fn for_tool(tool: faraday_kernel::Tool) -> Option<Msg> {
+        use faraday_forms::Form;
+        use faraday_kernel::Tool;
+        Some(match tool {
+            Tool::RestoreSlip39 => Msg::OpenAddKey(Form::Slip39.code()),
+            Tool::Codex32 => Msg::OpenAddKey(Form::Codex32.code()),
+            Tool::SeedXor => Msg::OpenAddKey(Form::Xor.code()),
+            Tool::SeedQr => Msg::OpenSeedQr,
+            Tool::MakeCodex32 => Msg::NewCodex32,
+            Tool::MakeSeedXor => Msg::OpenMakeXor,
+            _ => return None,
+        })
+    }
+
     /// The vault page under the Secure Boot keys sheet was left: the sheet goes off the screen.
     #[must_use]
     pub fn secure_boot_left() -> Msg {
@@ -141,6 +165,9 @@ impl Msg {
     #[must_use]
     pub fn waits_for_the_stick(&self) -> bool {
         match self {
+            // The scan of a SeedQR loads a key, as Add a key's Scan does; Make codex32 shares
+            // is a New key, which waits as New key does.
+            Msg::OpenSeedQr | Msg::NewCodex32 => true,
             Msg::Bip85(m) => faraday_bip85::loads_a_key(m),
             Msg::Press(Press::Bip85(p)) => {
                 faraday_bip85::loads_a_key(&faraday_bip85::Msg::from(p.clone()))

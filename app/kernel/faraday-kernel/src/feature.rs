@@ -327,6 +327,10 @@ pub enum Top {
     /// and what is asked. The runtime gives each message of `Root::vault_file` in turn, the app's
     /// page and the vault owner's ask; with none, the ask is dropped.
     VaultFile(crate::FileId, UnlockName, VaultAsk),
+    /// A Tools tile that opens a vault page (TOTP codes, Diceware passphrase, GPG key, KeePass
+    /// export) was pressed: the runtime gives each message of `Root::vault_tool` in turn, the
+    /// app's Vaults page and the vault owner's open of the tile; with none, the press is dropped.
+    VaultTool(crate::Tool),
     /// A Secure Boot record of an open vault was chosen and its page opened: the open vault and
     /// the record's owner GUID. The runtime gives `Root::secure_boot`'s message to the app, whose
     /// keys area holds the Secure Boot keys sheet; with no such message no sheet opens.

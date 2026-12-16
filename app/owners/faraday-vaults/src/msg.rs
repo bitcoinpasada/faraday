@@ -102,6 +102,10 @@ pub enum Msg {
     /// The codes screen is opened over the vaults open (the frame's `Page::Codes`).
     #[withheld]
     Codes,
+    /// A Tools tile that opens a vault page (`Top::VaultTool`): TOTP codes, Diceware passphrase,
+    /// GPG key, KeePass export. With no vault open the list stays, and the tile opens once a
+    /// vault is.
+    Tool(faraday_kernel::Tool),
     /// **Restore from a paperkey** on the contents: the GPG page's sheet of Files' public keys,
     /// with the name each open vault shows.
     RestoreGpg,

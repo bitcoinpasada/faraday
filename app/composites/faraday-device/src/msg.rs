@@ -77,6 +77,9 @@ pub enum Msg {
     /// New key pressed, from any page: it opens, or waits under the Pull sheet while a stick is
     /// in.
     NewKey,
+    /// The GPG key tile pressed: the backup flow of a key being made resumes, else the open
+    /// vault's GPG keys show, else the flow begins (its steps decide and open the vaults first).
+    GpgTile,
     /// The SLIP-39 shares tile pressed: New key opens on them, with the same wait for a stick.
     NewShares,
     /// A vault page's press needs the stick out (`Top::PullAsked`): the Pull sheet asks for it, and

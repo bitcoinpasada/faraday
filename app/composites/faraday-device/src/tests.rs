@@ -393,9 +393,13 @@ fn a_tool_another_area_holds_opens_its_page() {
             faraday_wallets_area::Page::Create
         )))
     ));
+    // The catalogue's Scan is the bar's: the scan sheet, on anything the camera reads.
     assert!(matches!(
         tools_out(faraday_tools_area::Out::Go(Tool::Scan)),
-        Route::Drop
+        Route::To(Msg::AreaAsked(
+            crate::Area::Home,
+            crate::Ask::Scan(faraday_kernel::ScanFor::Home)
+        ))
     ));
 }
 

@@ -134,6 +134,17 @@ impl Feature for Keys {
                 )
                 .lift(Msg::CodexShares, codex_shares_out)
             }),
+            // The Make codex32 shares tile: New key's page, with the worksheet over it.
+            Msg::NewCodex32 => when(built::KEYGEN && built::CODEX_SHARES, || {
+                let begin = codex_begin(state, cx);
+                route::<CodexShares>(
+                    &mut state.codex_shares,
+                    faraday_codex_shares::Msg::Begin(begin),
+                    cx,
+                )
+                .lift(Msg::CodexShares, codex_shares_out)
+                .out(Out::Open(Page::KeyGen))
+            }),
             // New key holds entries of its own (opened from Tools): its Cancel asks first, over
             // its page, and Discard opens it for the slot (`main`'s `keygen_reopen_asks`).
             Msg::Codex32ForWallet
@@ -282,6 +293,22 @@ impl Feature for Keys {
                 }
                 Effects::none()
             }
+            Msg::OpenMakeXor => when(built::CONVERT, || {
+                // What an earlier visit shows is hidden, then Seed XOR is chosen as a press on
+                // its row would choose it.
+                let left = <Convert as Feature>::notice(&mut state.convert, &Notice::Left, cx)
+                    .lift(Msg::Convert, convert_out);
+                let place = (0..=u8::MAX)
+                    .find(|p| faraday_convert::Target::at(*p) == Some(faraday_convert::Target::SeedXor))
+                    .unwrap_or_default();
+                let chose = route::<Convert>(
+                    &mut state.convert,
+                    FlowMsg::Own(faraday_convert::Own::Press(faraday_convert::Press::To(place))),
+                    cx,
+                )
+                .lift(Msg::Convert, convert_out);
+                left.and(chose).out(Out::Open(Page::Convert))
+            }),
             Msg::OpenConvert(key) => when(built::CONVERT, || {
                 // What an earlier visit shows is hidden, then the key is chosen as a press on
                 // its row would choose it.
@@ -382,6 +409,21 @@ impl Feature for Keys {
                 // page opens.
                 let _ = route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Form(code), cx);
                 Effects::none().out(Out::Open(Page::Entry))
+            }),
+            // The Scan a SeedQR tile: the words form, and its scan begun as its press begins it.
+            Msg::OpenSeedQr => when(built::ADD_KEY, || {
+                let _ = route::<AddKey>(
+                    &mut state.add_key,
+                    faraday_add_key::Msg::Form(faraday_forms::Form::Words.code()),
+                    cx,
+                );
+                route::<AddKey>(
+                    &mut state.add_key,
+                    faraday_add_key::Msg::Press(faraday_add_key::Press::Scan),
+                    cx,
+                )
+                .lift(Msg::AddKey, add_key_out)
+                .out(Out::Open(Page::Entry))
             }),
             // Add a key begins for the key Check a signer names, then its page opens: the page
             // the Result stands on is the one the key loaded goes back to.
@@ -484,6 +526,9 @@ impl Feature for Keys {
             | Msg::CameraFact(_)
             | Msg::CameraTaken
             | Msg::OpenAddKey(_)
+            | Msg::OpenSeedQr
+            | Msg::OpenMakeXor
+            | Msg::NewCodex32
             | Msg::ForSlot(..)
             | Msg::SpendPart(..)
             | Msg::LoadFor { .. }
