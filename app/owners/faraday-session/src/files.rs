@@ -9,7 +9,7 @@ use faraday_kernel::session::{
     VaultFiles, WalletView,
 };
 use faraday_kernel::{
-    AtLock, Carried, CarriedFiles, CarryName, CarryValue, FileBox, FileId, Holds, Public,
+    AtLock, Carried, CarriedFiles, CarryName, CarryValue, FileBox, FileId, Holds, Public, WalletId,
 };
 use faraday_keys::{Keys, Refusal};
 use faraday_port::bytes::Bytes;
@@ -307,6 +307,9 @@ pub(crate) struct Files {
     /// The Inbox's pictures a lock keeps, by handle ([`Pictured::kept`]), told from their bytes
     /// when they were put.
     public_pictures: Vec<FileId>,
+    /// Whether each PSBT of the Inbox spends from each loaded wallet, as worked out so far: a
+    /// handle's file and a wallet's policy do not change, so each pair is derived once.
+    pays: Vec<(FileId, WalletId, bool)>,
 }
 
 /// `name` for suffix 1, else `stem-n.ext` (`main`'s `suffixed`).
@@ -393,12 +396,13 @@ impl Files {
         free_name(&self.outbox, name)
     }
 
-    /// Puts what the Inbox's files gave together with the session's wallets and keys again.
-    /// Cheap (no derivation: each file was read when it came in); asked when any of the three
-    /// changes.
-    pub(crate) fn refresh(&mut self, wallets: &[WalletView], keys: &Keys) {
+    /// Costs a script derivation for each place stated by a PSBT, once for each PSBT and loaded
+    /// wallet. Puts what the Inbox's files gave together with the session's wallets and keys
+    /// again (each file was read when it came in); asked when any of the three changes.
+    pub(crate) fn refresh(&mut self, c: &Compute, wallets: &[WalletView], keys: &Keys) {
         let files: Vec<_> = self.inbox.views.iter().zip(&self.inbox.gives).collect();
         self.found = found::assemble(&files, wallets, keys, &self.together);
+        self.found.to_sign = found::to_sign(c, &files, wallets, keys, &mut self.pays);
         let mut vaults = self
             .inbox
             .views
@@ -965,5 +969,6 @@ impl AtLock for Files {
         self.vault_files = VaultFiles::None;
         self.together = Together::default();
         self.public_pictures = Vec::new();
+        self.pays = Vec::new();
     }
 }

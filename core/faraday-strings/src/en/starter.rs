@@ -523,9 +523,9 @@ macro_rules! words_starter {
     starter_notes_not_known: "Not known",
     /// Button: the sheet as a PDF, opened in the system's viewer.
     starter_notes_print: "Print",
-    /// Tick box beside Print, on Windows with BitLocker on the system
+    /// Switch under Print, on Windows with BitLocker on the system
     /// drive (§3.4, §6, F49): the sheet then carries the drive's recovery
-    /// key. Unticked by default.
+    /// key. Off by default.
     starter_notes_include_key: "Include the BitLocker recovery key",
     /// The sheet's row for the recovery key: `{}` the drive (`C:`).
     starter_sheet_recovery_key: "BitLocker recovery key, drive {}",

@@ -287,6 +287,12 @@ impl State {
         &self.secrets
     }
 
+    /// Whether the open scan stands in the session pane's place, beside the page.
+    #[must_use]
+    pub fn scan_in_pane(&self) -> bool {
+        self.scan.in_pane()
+    }
+
     /// Whether the Secret out sheet is up (a secret waiting or the ask for the hold).
     #[must_use]
     pub fn secrets_open(&self) -> bool {

@@ -29,6 +29,10 @@ use faraday_storage::{Sticks, Storage};
 use faraday_strings::EN;
 use faraday_text::Text;
 
+mod sheets;
+
+use sheets::{Printing, Viewer};
+
 /// How often Downloads is looked at again.
 const RESCAN: Duration = Duration::from_millis(700);
 /// The boot stick's folder (Stick 1).
@@ -67,8 +71,8 @@ pub struct Desktop {
     reset: Arc<Mutex<BTreeSet<u32>>>,
     /// Downloads is told again at the next look.
     resend: Arc<AtomicBool>,
-    /// Where PDFs are saved.
-    print: Arc<Mutex<PathBuf>>,
+    /// Where PDFs go.
+    print: Arc<Mutex<Printing>>,
     /// The settings file, while the Starter is installed (STARTER §5.2); none otherwise, and
     /// then no setting is kept.
     settings: Option<PathBuf>,
@@ -78,6 +82,8 @@ pub struct Desktop {
 impl Drop for Desktop {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+        // A print under way ends first: what it wrote goes with the rest.
+        lock(&self.print).end();
     }
 }
 
@@ -104,7 +110,7 @@ impl Desktop {
         storage.wake_with(waker.clone());
         let downloads =
             downloads.map_or_else(|| home_folder("Downloads"), |d| PathBuf::from(d.as_str()));
-        let print = Arc::new(Mutex::new(home_folder("faraday-print")));
+        let print = Arc::new(Mutex::new(Printing::Folder(home_folder("faraday-print"))));
         let stop = Arc::new(AtomicBool::new(false));
         let resend = Arc::new(AtomicBool::new(false));
         let reset = Arc::new(Mutex::new(BTreeSet::new()));
@@ -153,7 +159,16 @@ impl Desktop {
     /// Where PDFs are saved, in place of `faraday-print` in the home folder.
     #[must_use]
     pub fn print_into(self, dir: Text) -> Self {
-        *lock(&self.print) = PathBuf::from(dir.as_str());
+        *lock(&self.print) = Printing::Folder(PathBuf::from(dir.as_str()));
+        self
+    }
+
+    /// PDFs are opened in the system's viewer, which prints them, each from a new temporary
+    /// folder, in place of being saved in a folder (the Starter's, 02 §4.6). One that holds a
+    /// secret is removed when this adapter is dropped, and what an earlier run left of one now.
+    #[must_use]
+    pub fn print_in_viewer(self) -> Self {
+        *lock(&self.print) = Printing::Viewer(Viewer::of_system());
         self
     }
 
@@ -265,7 +280,7 @@ fn keep_settings(file: &Path, text: &str) -> Result<(), Failure> {
 /// The folders of this computer the host thread works in.
 struct Host {
     downloads: PathBuf,
-    print: Arc<Mutex<PathBuf>>,
+    print: Arc<Mutex<Printing>>,
     reset: Arc<Mutex<BTreeSet<u32>>>,
 }
 
@@ -289,10 +304,7 @@ fn work_host(jobs: Receiver<(AskId, Job)>, out: Sender<Event>, waker: Arc<dyn Wa
                     Job::Host(HostAsk::Open(what)) => {
                         Answer::Host(HostAnswer::Opened(open(&host.downloads, &what)))
                     }
-                    Job::Print(job) => {
-                        let dir = lock(&host.print).clone();
-                        Answer::Printed(save_pdf(&dir, job.name.as_str(), job.pdf.expose()))
-                    }
+                    Job::Print(job) => Answer::Printed(lock(&host.print).print(&job)),
                 };
                 if out.send(Event::Answer(id, answer)).is_err() {
                     return;
@@ -503,6 +515,15 @@ fn open(downloads: &Path, what: &Openable) -> Result<(), Failure> {
         Openable::Institute => open_with(std::ffi::OsStr::new(INSTITUTE)),
         Openable::File(path) => open_with(std::ffi::OsStr::new(path.as_str())),
     }
+}
+
+/// Opens a file in the system's default program for it: `Failure::Unsupported` where there is no
+/// way to open one.
+fn open_file(path: &Path) -> Result<(), Failure> {
+    if !can_open() {
+        return Err(Failure::Unsupported);
+    }
+    open_with(path.as_os_str())
 }
 
 fn open_with(target: &std::ffi::OsStr) -> Result<(), Failure> {

@@ -13,7 +13,7 @@ fn home(p: faraday_starter_home::Press) -> impl Fn(&Press) -> bool {
     move |q| *q == Press::Outside(faraday_starter::Press::Home(p.clone()))
 }
 
-fn start(p: faraday_starter_start::Press) -> impl Fn(&Press) -> bool {
+pub(super) fn start(p: faraday_starter_start::Press) -> impl Fn(&Press) -> bool {
     move |q| *q == Press::Outside(faraday_starter::Press::Start(p.clone()))
 }
 
@@ -32,7 +32,7 @@ fn computer(os: Os) -> Computer {
 }
 
 /// A computer of `os` that starts by UEFI with Secure Boot off and a Faraday stick attached.
-fn ready_to_restart(run: &mut Run, os: Os) {
+pub(super) fn ready_to_restart(run: &mut Run, os: Os) {
     run.tell(SystemFact::Computer(computer(os)));
     run.tell(SystemFact::Disks(vec![Disk {
         id: Text::of("usb-1"),
@@ -123,7 +123,7 @@ fn a_virtual_machine_is_never_let_through_and_a_pulled_tv_takes_its_sheet_away()
 }
 
 /// Invariant: On Windows with BitLocker not read or on, the Restart sheet has no Restart button but a hold: a tap leaves the sheet up, the hold restarts; on Linux the Restart button restarts at once; and a TV attached while the sheet is up takes the sheet away.
-/// Regression: The restart on a BitLocker computer was one tap, so Windows could ask for the recovery key at the next start with the person unwarned, 343a31117
+/// Regression: The restart on a BitLocker computer was one tap, so Windows could ask for the recovery key at the next start with the person unwarned (main 343a31117)
 /// Owner: app
 #[test]
 fn the_restart_on_a_bitlocker_computer_takes_a_hold() {
@@ -151,7 +151,7 @@ fn a_tv_attached_over_the_restart_sheet_takes_it_away() {
     assert!(!run.on_screen_where(start(faraday_starter_start::Press::RestartNow)));
 }
 
-fn open_start(run: &mut Run) {
+pub(super) fn open_start(run: &mut Run) {
     run.touch_where(home(faraday_starter_home::Press::Item(
         faraday_starter_home::Item::Start,
     )));

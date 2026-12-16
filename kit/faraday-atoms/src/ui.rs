@@ -130,6 +130,9 @@ pub struct Ui<'f, A: Pressed> {
     /// The regions this frame scrolls, as the page or sheet that drew them reported them.
     pub(crate) regions: Vec<Scrolled>,
     pub(crate) anchors: Vec<(Anchor, Rect)>,
+    /// Where the menu page's session pane stands this frame, the box `(x, y, w, h)` in units of
+    /// the window ([`Ui::session_pane_box`]).
+    pane_box: Option<(f32, f32, f32, f32)>,
     pub(crate) laid: Vec<(Anchor, Laid, A)>,
     /// What slid in this frame (`Ui::slid_in`), for the runtime to keep the entries of.
     pub(crate) slides: Vec<Anchor>,
@@ -138,6 +141,9 @@ pub struct Ui<'f, A: Pressed> {
     /// The page drawn and the sheets over it, set by the templates.
     pub(crate) page: Anchor,
     pub(crate) sheets: Vec<Anchor>,
+    /// Whether a sheet was drawn before the child's own drawing began, in the `Ui` it was lifted
+    /// from ([`Ui::sheets_drawn`]).
+    sheets_before: bool,
     /// The step of the step flow drawn, set by its template (04 §8.3).
     pub(crate) step: Option<Anchor>,
     /// A secret was drawn (04 §11).
@@ -185,6 +191,11 @@ pub struct Ui<'f, A: Pressed> {
     /// runtime lends it, and the screen template raises the on-screen keyboard of that kind on
     /// the small panel while it holds.
     typing: Option<crate::field::KeyKind>,
+    /// The tooltip on show, which the runtime lends and the screen template draws over everything.
+    tip: Option<crate::tips::TipModel<'static>>,
+    /// The screen template stands a floating button over the page's foot: a menu page leaves its
+    /// last row room above it.
+    floating_room: bool,
     /// The last label a field drew: its top and the foot of the gap under it, units.
     pub(crate) label_at: Option<(f32, f32)>,
     /// Where this frame's floating action button stands, in the window's units (x, y, width,
@@ -305,9 +316,11 @@ impl<'f, A: Pressed> Ui<'f, A> {
             fields: Vec::new(),
             regions: Vec::new(),
             anchors: Vec::new(),
+            pane_box: None,
             laid: Vec::new(),
             page: Anchor { scope: "", n: 0 },
             sheets: Vec::new(),
+            sheets_before: false,
             step: None,
             secret: false,
             moving: false,
@@ -329,6 +342,8 @@ impl<'f, A: Pressed> Ui<'f, A> {
             keyboard: None,
             keyboard_top: None,
             typing: None,
+            tip: None,
+            floating_room: false,
             label_at: None,
             primaries: 0,
             fab_at: None,
@@ -358,6 +373,27 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// What the field typing went to in the frame before takes. The runtime's only.
     pub fn set_typing(&mut self, typing: Option<crate::field::KeyKind>) {
         self.typing = typing;
+    }
+
+    /// The tooltip on show. The runtime's only.
+    pub fn set_tip(&mut self, tip: Option<crate::tips::TipModel<'static>>) {
+        self.tip = tip;
+    }
+
+    /// The screen template stands a floating button over the page's foot. The template's only.
+    pub fn set_floating_room(&mut self, room: bool) {
+        self.floating_room = room;
+    }
+
+    /// Whether a floating button stands over the page's foot: a menu page's, to leave its last
+    /// row room above it.
+    pub fn floating_room(&self) -> bool {
+        self.floating_room
+    }
+
+    /// The tooltip on show: the screen template's, to draw over everything else.
+    pub fn tip(&self) -> Option<crate::tips::TipModel<'static>> {
+        self.tip.clone()
     }
 
     /// What the field typing went to in the frame before takes, when one was focused: the
@@ -610,6 +646,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             Box::new(move |b| parent_down(&lift(b.clone())));
         let parent_left = &self.left;
         let left: Box<dyn Fn(&B) -> bool + '_> = Box::new(move |b| parent_left(&lift(b.clone())));
+        let sheets_before = self.sheets_drawn();
         let mut child: Ui<'_, B> = Ui {
             c: &mut *self.c,
             f: self.f,
@@ -639,9 +676,11 @@ impl<'f, A: Pressed> Ui<'f, A> {
             fields: Vec::new(),
             regions: Vec::new(),
             anchors: Vec::new(),
+            pane_box: self.pane_box,
             laid: Vec::new(),
             page: self.page,
             sheets: Vec::new(),
+            sheets_before,
             step: None,
             secret: false,
             moving: false,
@@ -663,6 +702,8 @@ impl<'f, A: Pressed> Ui<'f, A> {
             keyboard: None,
             keyboard_top: self.keyboard_top,
             typing: None,
+            tip: None,
+            floating_room: false,
             label_at: None,
             primaries: 0,
             fab_at: None,
@@ -697,6 +738,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             fields,
             regions,
             anchors,
+            pane_box,
             laid,
             sheets,
             slides,
@@ -746,6 +788,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             band: f.band,
         }));
         self.anchors.extend(anchors);
+        self.pane_box = pane_box.or(self.pane_box);
         self.laid
             .extend(laid.into_iter().map(|(id, fact, p)| (id, fact, lift(p))));
         self.sheets.extend(sheets);
@@ -855,6 +898,31 @@ impl<'f, A: Pressed> Ui<'f, A> {
             crate::motion::PANE_MENU
         };
         self.anchors.push((id, at));
+        if !flow {
+            self.pane_box = Some((x + self.ox, y + self.oy, w, h));
+        }
+    }
+
+    /// Where a menu page's session pane stands in this frame, the box `(x, y, w, h)` in units
+    /// from the origin now in force; none where the page drew no pane (a compact window, a page
+    /// without one, a flow's pair). What stands in the pane's place (the scan, `docs/SESSION-PANE.md`)
+    /// reads it after the page was drawn.
+    #[must_use]
+    pub fn session_pane_box(&self) -> Option<(f32, f32, f32, f32)> {
+        self.pane_box
+            .map(|(x, y, w, h)| (x - self.ox, y - self.oy, w, h))
+    }
+
+    /// Whether a sheet was drawn over the page before this point of the frame.
+    #[must_use]
+    pub fn sheets_drawn(&self) -> bool {
+        self.sheets_before || !self.sheets.is_empty()
+    }
+
+    /// A layout fact an update reads, sent as the press `press`: for a fact whose press the
+    /// frame was handed whole (the pane's room, `docs/SESSION-PANE.md`).
+    pub fn laid_press(&mut self, id: Anchor, fact: Laid, press: A) {
+        self.laid.push((id, fact, press));
     }
 
     /// A layout fact an update reads.

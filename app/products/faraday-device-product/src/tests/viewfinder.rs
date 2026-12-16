@@ -47,6 +47,38 @@ pub(super) fn open(run: &mut Run) {
     assert!(sheet_up(run), "the scan sheet stands");
 }
 
+/// The scan sheet opened where it stands as a sheet on every window: Decode's own Scan (the
+/// sidebar's Scan stands in the session pane on the wide windows).
+pub(super) fn open_in_sheet(run: &mut Run) {
+    let check = Press::App(AppPress::Open(crate::Page::Device(
+        faraday_device::Page::CHECK,
+    )));
+    if run.draws_where(|p| *p == check) {
+        // The sidebar's destinations stand on the wide windows, where Home has no tiles.
+        run.touch(&check);
+        run.touch(&Press::App(AppPress::Device(
+            faraday_device::Press::Checks(faraday_checks_area::Press::Check(
+                faraday_kernel::Tool::Decode,
+            )),
+        )));
+        run.watch_text();
+    } else {
+        open_decode(run);
+    }
+    run.touch(&decode(DecodePress::Scan));
+    run.rest();
+    assert!(sheet_up(run), "the scan sheet stands");
+}
+
+/// A run on this window with a camera listed, and the scan sheet open as a sheet.
+pub(super) fn scanning_in_sheet(width: u16, height: u16, dpi: u16) -> Run {
+    let mut run = Run::start_cameras(width, height, dpi, &["Camera"]);
+    run.paint();
+    open_in_sheet(&mut run);
+    assert!(run.fixtures.camera_running(), "the camera is on");
+    run
+}
+
 /// A run on this window with a camera listed, and the scan sheet open.
 pub(super) fn scanning(width: u16, height: u16, dpi: u16) -> Run {
     let mut run = Run::start_cameras(width, height, dpi, &["Camera"]);

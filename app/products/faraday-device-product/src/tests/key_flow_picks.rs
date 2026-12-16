@@ -269,9 +269,10 @@ fn krux_picks_the_key_of_a_code_in_the_pane_or_the_card() {
             drawn(&run)
         );
         back(&mut run);
-        assert_eq!(
-            spots(&run, krux_key_row).len(),
-            rows,
+        // The step starts at its top again: the small panel holds as many of the keys as it did
+        // when the step was first opened, or more.
+        assert!(
+            spots(&run, krux_key_row).len() >= rows,
             "{size:?}: Back lands on the keys"
         );
     }

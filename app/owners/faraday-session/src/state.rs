@@ -1,4 +1,5 @@
 use faraday_bip::keys::Network;
+use faraday_crypto::work::Compute;
 use faraday_kernel::session::{self, FileView, KeyView, WaitingItem, WalletView};
 use faraday_kernel::{AtLock, Edits, KeyId, WalletId};
 use faraday_keys::Keys;
@@ -154,23 +155,25 @@ impl State {
         self.edits = self.edits.after();
     }
 
-    /// The Inbox's found wallets, seeds and keys worked out again, when anything changed since
-    /// `before` (the `edits` a message began at).
-    pub(crate) fn refresh_found(&mut self, before: Edits) {
+    /// Costs what [`Files::refresh`] costs. The Inbox's found wallets, seeds and keys worked out
+    /// again, when anything changed since `before` (the `edits` a message began at).
+    pub(crate) fn refresh_found(&mut self, c: &Compute, before: Edits) {
         if self.edits != before {
-            self.files.refresh(self.wallets.views(), self.store.keys());
+            self.files
+                .refresh(c, self.wallets.views(), self.store.keys());
         }
     }
 
-    /// The Inbox's found wallets, seeds and keys worked out now: at the start, for the files a
-    /// lock carried over.
-    pub(crate) fn refresh_all(&mut self) {
-        self.files.refresh(self.wallets.views(), self.store.keys());
+    /// Costs what [`Files::refresh`] costs. The Inbox's found wallets, seeds and keys worked out
+    /// now: at the start, for the files a lock carried over.
+    pub(crate) fn refresh_all(&mut self, c: &Compute) {
+        self.files
+            .refresh(c, self.wallets.views(), self.store.keys());
     }
 
     /// The keys' signing contexts blinded again from the session's seed, when the seed arrives
     /// and whenever the person's randomness changes it (`docs/KEYS.md` §2).
-    pub(crate) fn reblind(&mut self, c: &faraday_crypto::work::Compute) {
+    pub(crate) fn reblind(&mut self, c: &Compute) {
         if let Some(blind) = self.random.draw(b"faraday key blinding", b"") {
             self.store.keys_mut().reblind(c, blind.expose());
         }

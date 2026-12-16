@@ -21,6 +21,18 @@ pub enum Drawn {
     AsUsual,
 }
 
+impl<R> Offered<R> {
+    /// The same answer for `press`: a part's own press that stands for the one the gate answered.
+    #[must_use]
+    pub fn sends<S>(self, press: S) -> Offered<S> {
+        match self {
+            Offered::Yes(_) => Offered::Yes(press),
+            Offered::Refused(_, drawn) => Offered::Refused(press, drawn),
+            Offered::No => Offered::No,
+        }
+    }
+}
+
 impl<A: crate::Pressed> crate::ui::Ui<'_, A> {
     /// Draws what `f` draws for a control by what is offered: `f` gets the press the control
     /// takes (none where it is not offered) and whether it is drawn dimmed. A refused control

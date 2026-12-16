@@ -407,6 +407,7 @@ impl SpendBackup {
         let Some(opens) = self.opens.take() else {
             return Fx::none();
         };
+        self.wallet_comes_back(cx);
         let before = self.wallet();
         let mut fx = Fx::none();
         match opens {

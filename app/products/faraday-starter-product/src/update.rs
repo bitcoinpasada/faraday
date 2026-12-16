@@ -27,6 +27,24 @@ fn is_demo(page: &Page) -> bool {
     *page == Page::Demo
 }
 
+/// Turns the page, and tells the composite when the Start page comes to the screen or leaves it,
+/// whichever way it was opened (`docs/STARTER.md` §6.2).
+fn turn(
+    state: &mut StarterApp,
+    cx: &Ctx<'_>,
+    page: impl FnOnce(&mut StarterApp),
+) -> Effects<Msg, Top> {
+    let was = state.frame.nav().shown();
+    page(state);
+    let now = state.frame.nav().shown();
+    let told = match (was == Page::Start, now == Page::Start) {
+        (false, true) => faraday_starter::Msg::StartShown,
+        (true, false) => faraday_starter::Msg::StartLeft,
+        _ => return Effects::none(),
+    };
+    Outside::update(state, Msg::Starter(told), cx)
+}
+
 impl Feature for Outside {
     type State = StarterApp;
     type Msg = Msg;
@@ -58,14 +76,15 @@ impl Feature for Outside {
             Msg::Open(Page::Demo) if !state.demo => {
                 Effects::none().ask(PrepareDemoSticks, (), |(), r| Msg::Sticks(r))
             }
-            Msg::Open(page) => {
+            Msg::Open(page) => turn(state, cx, |state| {
                 state.frame.nav_mut().open(page);
-                Effects::none()
-            }
+            }),
             Msg::Sticks(Ok(())) => {
                 state.demo = true;
-                state.frame.nav_mut().open(Page::Demo);
-                Effects::none().out(Top::Open)
+                turn(state, cx, |state| {
+                    state.frame.nav_mut().open(Page::Demo);
+                })
+                .out(Top::Open)
             }
             // The sticks could not be prepared: Home stays, and the Demo does not open.
             Msg::Sticks(Err(_)) => Effects::none(),
@@ -90,8 +109,9 @@ impl Feature for Outside {
                     // end at its first step or at Done.
                     Self::update(state, Msg::Starter(faraday_starter::Msg::Back), cx)
                 } else {
-                    state.frame.nav_mut().back();
-                    Effects::none()
+                    turn(state, cx, |state| {
+                        state.frame.nav_mut().back();
+                    })
                 }
             }
             // Over the make flow the forward button opens again the step Back left; elsewhere it
@@ -99,14 +119,12 @@ impl Feature for Outside {
             Msg::Forward if matches!(state.frame.nav().shown(), Page::Make(_)) => {
                 Self::update(state, Msg::Starter(faraday_starter::Msg::Forward), cx)
             }
-            Msg::Forward => {
+            Msg::Forward => turn(state, cx, |state| {
                 state.frame.nav_mut().forward();
-                Effects::none()
-            }
-            Msg::Leave => {
+            }),
+            Msg::Leave => turn(state, cx, |state| {
                 state.frame.nav_mut().leave();
-                Effects::none()
-            }
+            }),
             // The window's close ends the Starter from outside the scope, which ends the process
             // (06 §2).
             // A write under way is not ended by it: the flow says so and ends the Starter when the

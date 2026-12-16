@@ -538,6 +538,9 @@ pub(crate) struct Painted<R: Root> {
     /// What the field typing goes to in the last frame takes, when there is one: the screen
     /// template raises the on-screen keyboard of that kind while it holds (04 §12.6.7).
     typing: Option<faraday_atoms::KeyKind>,
+    /// Which tooltip shows or is coming, moved by the pointer, the keyboard and a finger and
+    /// read by the next frame (`faraday_atoms::tips`).
+    pub(crate) tips: faraday_atoms::tips::Tips<R::Press>,
     /// The field the on-screen keyboard last brought into view: its press, and its top and
     /// height in its page's content, pixels (`Runtime::osk_follow`).
     followed: Option<(R::Press, i32, i32)>,
@@ -646,6 +649,7 @@ impl<R: Root> Painted<R> {
             hold_sent: false,
             hold_full: false,
             typing: None,
+            tips: faraday_atoms::tips::Tips::default(),
             followed: None,
             brought: None,
             pan: None,
@@ -1989,6 +1993,7 @@ impl<R: Root> Runtime<R> {
         ui.set_spare_rows(spare_rows);
         ui.set_now_ms(clock.now_ms);
         ui.set_typing(frame.typing);
+        ui.set_tip(frame.tips.model());
         let still = settings.appearance.motion == settings::Motion::Off;
         ui.set_reduce_motion(still);
         // The caret blinks from the last key or press, steady under Reduce motion (MOTION §3.8).
@@ -1999,6 +2004,8 @@ impl<R: Root> Runtime<R> {
         ui.size_class();
         root.frame(&lent_tops, &view, &show, &mut ui);
         let mut out = ui.finish();
+        // The anchors this frame drew move what shows: a tooltip whose control is gone goes.
+        let tip_gone = frame.tips.set_anchors(std::mem::take(&mut out.tips));
         // What slid in stays under its entry; what was not drawn begins again when it opens.
         motion.keep_slides(&out.slides);
         canvas.record_calls(false);
@@ -2011,6 +2018,9 @@ impl<R: Root> Runtime<R> {
             && frame.pointer.pressed.is_none();
         drop(lent_frosts);
         drop(lent_rows);
+        if tip_gone {
+            frame.want();
+        }
         frame.caret_blinks = (out.caret && !still).then_some(caret_on);
         frame.step_fade(&mut out, &canvas, clock.now_ms, (still, keeping), size);
         let page_motion = motion_of(&settings.appearance);
@@ -2176,6 +2186,9 @@ impl<R: Root> Runtime<R> {
         self.frame.pointer.at = Some(at);
         match phase {
             TouchPhase::Down => {
+                if self.frame.tips.press_down((at.x, at.y), self.clock.now_ms) {
+                    self.frame.want();
+                }
                 self.frame.pointer.down = true;
                 self.frame.down = self.frame.hit_at(at);
                 self.frame.hold_sent = false;
@@ -2214,6 +2227,7 @@ impl<R: Root> Runtime<R> {
                     }
                     // A drag, not a press: the region it went down in follows the finger.
                     self.frame.touch_from = None;
+                    self.frame.tips.press_moved((at.x, at.y), true);
                     let down = self.frame.down.take();
                     self.frame.hold_sent = false;
                     self.frame.hold_full = false;
@@ -2257,6 +2271,7 @@ impl<R: Root> Runtime<R> {
                 }
             }
             TouchPhase::Up => {
+                self.frame.tips.press_up();
                 if self.frame.bar.take().is_some() {
                     self.frame.pointer.down = false;
                     self.frame.want();
@@ -2390,6 +2405,7 @@ impl<R: Root> Runtime<R> {
             return;
         }
         match key {
+            Key::Escape if self.frame.tips.dismiss() => self.frame.want(),
             Key::Escape if self.leave_field() => {}
             Key::Tab | Key::BackTab => {
                 // The root first (a page's own fields, a sheet that takes the next input); the
@@ -2521,6 +2537,8 @@ impl<R: Root> Runtime<R> {
             .get(next)
             .and_then(|&i| out.hits.get(i))
             .map(|hit| hit.press.clone());
+        // The keyboard resting on a control brings its tooltip up, as the pointer does.
+        self.frame.tips.focus(focus.clone(), self.clock.now_ms);
         self.frame.pointer.focused = focus;
         self.frame.pointer.left = None;
         self.frame.want();
@@ -2708,6 +2726,16 @@ impl<R: Root> Runtime<R> {
                     .is_some_and(|p| self.bar_strip_at(p).is_some());
                 self.frame.pointer.at = at;
                 if before != at.is_some_and(|p| self.bar_strip_at(p).is_some()) {
+                    self.frame.want();
+                }
+                // The pointer resting on a control brings its tooltip up after the delay; a
+                // button down hovers nothing.
+                if !self.frame.pointer.down
+                    && self
+                        .frame
+                        .tips
+                        .hover(at.map(|p| (p.x, p.y)), self.clock.now_ms)
+                {
                     self.frame.want();
                 }
                 // A control shows it is under the pointer: a frame when the pointer comes over
