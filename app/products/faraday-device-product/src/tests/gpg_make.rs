@@ -106,8 +106,13 @@ fn a_key_whose_backup_waits_has_back_up_first_on_its_page() {
 /// The open vault's GPG keys, from anywhere.
 fn the_gpg_keys(run: &mut super::Run) {
     to_vaults(run);
-    open_the_vault(run);
-    run.rest();
-    run.touch_where(contents(|c| matches!(c, Contents::Kind(4))));
+    // A vault left for a key's flow is still the page Vaults shows.
+    if !run.draws_where(contents(|c| matches!(c, Contents::Kind(_)))) {
+        open_the_vault(run);
+        run.rest();
+    }
+    let keys = contents(|c| matches!(c, Contents::Kind(4)));
+    run.scroll_where(&keys);
+    run.touch_where(&keys);
     run.rest();
 }
