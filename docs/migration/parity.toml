@@ -920,3 +920,13 @@ held = "gone: each tab of Files on the small panel is the menu page template's o
 [[fix]]
 commit = "f43883d71"
 held = "gone: the small panel's Files is the menu page template's one region, drawn as a moved frame (Region::moves) and with no card of its own whose corners a move would drag"
+
+# While Make a new wallet held the idle lock, seed words, SeedQR and passphrase stayed on show at the warning; main put them away once and Show words showed them again.
+[[fix]]
+commit = "4f273508a"
+held = "gone: next's idle hide is the runtime's own rule (docs/spec/05-runtime.md, `Top::Hiding`): what a screen draws from entries on the screen is not drawn while the hide stands and is drawn again with no press when the person's next input ends it, so no Show words press exists to bring it back (the device-product test making_hide.rs drives it through Make a new wallet and New key)"
+
+# The vaults-first setup: a plan vault with none set up gave a dead Continue, Lock on a new vault did not lock its target, the lock that makes the process clean was not asked first, and Create and Restore returned past questions that should stay fixed once a setup vault is open (the fifth fault, a receive address before the backup, is held by a test).
+[[fix]]
+commit = "f50c4cf01"
+held = "gone: next's Make a new wallet and Restore hold no setup of a vault inside their flow; their Vault question answers only a vault already open or one on a stick, \"Vault: none\", or the warning's Continue without it and Lock and start again (faraday-create tests vault_first.rs; faraday-restore tests vault_first.rs), so a dead Continue, a new vault's lock target and a question returned past do not exist, and Make a vault is its own tool (features/create-wallet.md, Doubts)"
