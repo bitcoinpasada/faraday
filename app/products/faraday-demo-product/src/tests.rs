@@ -50,6 +50,8 @@ mod nav_badges;
 mod nav_flows;
 // Marked again so the layer lint reads it as test-only: it finds New key's Continue.
 #[cfg(test)]
+mod never_real_seed;
+#[cfg(test)]
 mod new_key_result;
 mod pull_unlock;
 mod samples_picks;

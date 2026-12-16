@@ -200,7 +200,7 @@ pub(super) fn scan_reads(state: &mut DeviceApp, cx: &Ctx<'_>, code: Vec<u8>) {
     send(state, scan(faraday_scan::Msg::Code { stream, code }), cx);
 }
 
-/// Invariant: Scan my copy on a seed's SeedQR copy takes the Compact SeedQR the camera reads as its bytes, through the scan and the wallets area: another seed's names the first word that differs and counts as a scan without a match, and the seed's own matches, so the scan is not asked again.
+/// Invariant: Scan my copy on a seed's SeedQR copy takes the Compact SeedQR the camera reads as its bytes, through the scan and the wallets area: another seed's is said to be another seed's and counts as a scan without a match, and the seed's own matches, so the scan is not asked again.
 /// Regression: Back up asked the scan for text, so a Compact SeedQR's bytes (no UTF-8) came back as lossy text and never matched; a correctly drawn Compact SeedQR could not pass the copy item.
 /// Owner: app
 #[test]
@@ -211,7 +211,7 @@ fn a_compact_seedqr_read_by_the_camera_passes_scan_my_copy() {
     scan_reads(&mut state, &cx, hex(ZEBRA_COMPACT));
     let (texts, hits) = drawn(&state, &cx);
     assert!(
-        texts.iter().any(|t| t == "Word 1 differs from the seed"),
+        texts.iter().any(|t| t == EN.read_another_seed),
         "another seed's Compact SeedQR is a miss: {texts:?}"
     );
     assert!(texts.iter().any(|t| t == "1 scans without a match"));

@@ -137,6 +137,12 @@ impl State {
         self.waits_for_eye && self.eye.waits()
     }
 
+    /// A character of the passphrase came from a hardware key, where the step waits for the eye
+    /// over one.
+    pub(crate) fn by_hardware(&self) -> bool {
+        self.waits_for_eye && self.eye.by_hardware()
+    }
+
     /// The passphrase is empty.
     pub fn is_empty(&self) -> bool {
         self.text.is_empty()

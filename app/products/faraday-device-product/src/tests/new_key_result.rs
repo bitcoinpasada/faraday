@@ -57,18 +57,24 @@ fn bip39_words(texts: &[String]) -> Vec<String> {
 /// result card, with the words the key was made of as the Words card showed them. A key is loaded
 /// first, so the card's key is the one just made.
 fn on_the_card() -> (Run, Vec<String>) {
+    let (run, lines) = on_the_card_with_lines();
+    (run, bip39_words(&lines))
+}
+
+/// [`on_the_card`], with every line the Words card drew.
+pub(super) fn on_the_card_with_lines() -> (Run, Vec<String>) {
     let mut run = with_the_key_loaded();
     // The quiz's order is the system's randomness.
     run.fixtures.randomness([0x5a; 32]);
     run.watch_text();
     new_key_locked_in(&mut run);
-    let words = bip39_words(&page_texts(&mut run));
+    let lines = page_texts(&mut run);
     press(&mut run, &done());
     let skip = new_key(FlowPress::Own(P::Making(M::Skip)));
     press(&mut run, &skip);
     press(&mut run, &skip);
     press(&mut run, &done());
-    (run, words)
+    (run, lines)
 }
 
 /// The fingerprint the page draws: a line of eight hex digits.

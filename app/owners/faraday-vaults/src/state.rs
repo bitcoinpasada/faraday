@@ -1054,6 +1054,10 @@ impl vaults::Read for State {
         self.open.key_file_pending(file)
     }
 
+    fn file_on_stick(&self, file: faraday_kernel::FileId) -> Option<&Text> {
+        self.on_stick.label(&self.file_shas.of(file)?)
+    }
+
     fn key_files_used(&self) -> &[Text] {
         self.unlock.key_files_used()
     }

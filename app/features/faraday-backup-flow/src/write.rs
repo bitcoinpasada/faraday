@@ -841,7 +841,8 @@ impl BackupFlow {
 
     /// Every stick written: the session releases each key held for this backup (the wallet's
     /// held fingerprints), and none before the last stick, so a backup written in part leaves
-    /// every key held (all or none).
+    /// every key held (all or none). A key another wallet's backup here still keeps waits for that
+    /// one's last stick (`BackupFlow::keeps`; this flow, written, keeps none).
     pub(crate) fn release_written(&self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
         let mut fx = FlowFx::<BackupFlow>::none();
         if !self.all_written() {
@@ -855,9 +856,9 @@ impl BackupFlow {
             let WaitingItem::Held(id) = item else {
                 continue;
             };
-            let ours = session
-                .key(*id)
-                .is_some_and(|k| part.held.contains(&text!("{}", k.fingerprint)));
+            let ours = session.key(*id).is_some_and(|k| {
+                part.held.contains(&text!("{}", k.fingerprint)) && !self.keeps(k.fingerprint)
+            });
             if ours {
                 fx = fx.change(Release(*id), (), |(), ()| FlowMsg::Own(Own::Released));
             }

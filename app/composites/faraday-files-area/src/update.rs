@@ -80,14 +80,14 @@ pub enum Refusal {
 }
 
 /// What the boot import asks of the composite: nothing is answered yet. The frame owns what the
-/// import shows (its sheet, the files it brought, the scan, the reveal and the pulled stick's
-/// load), and the page's tile follows `tile_up`.
+/// import shows (its sheet, the files it brought and the pulled stick's load), and the page's tile
+/// follows `tile_up`.
 fn boot_out(out: faraday_boot_import::Out) -> Route<Msg, Out> {
     use faraday_boot_import::Out as B;
     match out {
         B::Listed => Route::To(Msg::ImportListed),
         B::Later => Route::Up(Out::Home),
-        B::Scan(_) | B::Reveal(_) | B::Ended => Route::Drop,
+        B::Ended => Route::Drop,
         B::Unlock(unlock) => Route::To(Msg::Unlock(unlock)),
         B::Brought(brought) => Route::To(Msg::Brought(brought)),
         B::LoadAfterPull(names) => Route::To(Msg::AfterPull(names)),
@@ -224,12 +224,51 @@ pub(crate) fn held<'a>(view: &View<'a>, id: FileId) -> Option<(bool, &'a FileVie
     })
 }
 
-/// Whether removing this file loses what no stick holds: an Outbox vault, or a file held as a
-/// secret. `main`'s `outbox_loss` also asked the last write's receipt whether a stick holds the
-/// file as it is, by the hash of its bytes; Files has no read of that hash, so this is the case
-/// with no receipt.
-pub(crate) fn loses(file: &FileView, in_outbox: bool) -> bool {
-    in_outbox && (file.kind == faraday_kernel::session::FileKind::Vault || file.secret)
+/// What removing an Outbox file loses that no stick holds (`main`'s `Loss`).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Loss {
+    /// Every byte: no stick has been written it.
+    All,
+    /// What changed since the stick of this label was written it.
+    Since(Text),
+}
+
+/// What removing the file `id` loses that no stick holds (`main`'s `outbox_loss`): an Outbox vault,
+/// or a file held as a secret, unless the last write wrote these bytes under its name
+/// ([`as_written`]) or, for a vault, they came unchanged from a stick. `None` for any other file.
+pub(crate) fn loss(state: &State, view: &View<'_>, id: FileId) -> Option<Loss> {
+    let (true, file) = held(view, id)? else {
+        return None;
+    };
+    let vault = file.kind == faraday_kernel::session::FileKind::Vault;
+    if !(vault || file.secret) || state.menus.as_written == Some(id) {
+        return None;
+    }
+    if let Some((label, _)) = state.stick_visit.wrote_as(file.name.as_str()) {
+        return Some(Loss::Since(label.clone()));
+    }
+    (!(vault && view.vaults.file_on_stick(id).is_some())).then_some(Loss::All)
+}
+
+/// As its menu opens, an Outbox file the last write wrote the name of is compared with what was
+/// written: the session is asked whether its bytes are those. Until it answers they are taken as
+/// changed, so a removal asks first.
+fn as_written(state: &State, view: &View<'_>, id: FileId) -> Effects<Msg, Out> {
+    let written = held(view, id)
+        .filter(|(out, _)| *out)
+        .and_then(|(_, f)| state.stick_visit.wrote_as(f.name.as_str()));
+    let Some((_, sha)) = written else {
+        return Effects::none();
+    };
+    Effects::none().change(
+        session::HeldIsDigest {
+            file: id,
+            kind: session::HeldHash::Sha256,
+            digest: sha.0.to_vec(),
+        },
+        id,
+        Msg::AsWritten,
+    )
 }
 
 /// The offers the menu of file `id` draws: its per-kind lines that a feature built here takes.
@@ -239,7 +278,7 @@ pub(crate) fn offered(view: &View<'_>, id: FileId) -> Vec<crate::Offer> {
     use faraday_kernel::session::FileKind;
     let (all, kind) = match held(view, id) {
         Some((true, f)) => (
-            crate::offers::outbox(f, view.session.file_len(id)),
+            crate::offers::outbox(f, view.session.file_len(id), view.session.file_keys(id)),
             Some(f.kind),
         ),
         Some((false, f)) => (crate::offers::inbox(view, f), Some(f.kind)),
@@ -312,6 +351,12 @@ impl Feature for Files {
             Msg::Key(key) => typed(state, key, cx),
             Msg::Renamed(ticket, answer) => renamed(state, ticket, answer),
             Msg::Read(ticket, id, answer) => read(state, ticket, id, answer, cx),
+            Msg::AsWritten(id, held) => {
+                if held == session::HeldDigest::Whole && state.menus.is_for(id) {
+                    state.menus.as_written = Some(id);
+                }
+                Effects::none()
+            }
             Msg::Arrive(name, bytes) => {
                 let asked = name.clone();
                 Effects::none().change(PutInbox { name, bytes }, asked, |asked, done| {
@@ -541,6 +586,7 @@ impl Feature for Files {
             | Msg::Key(_)
             | Msg::Renamed(..)
             | Msg::Read(..)
+            | Msg::AsWritten(..)
             | Msg::Arrive(..)
             | Msg::Brought(_)
             | Msg::AfterPull(_)
@@ -586,6 +632,8 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
         FilesPress::Menu(id) => {
             menus.close();
             menus.menu = Some(id);
+            menus.as_written = None;
+            return as_written(state, &cx.view, id);
         }
         FilesPress::Close => menus.close(),
         FilesPress::Rename(id) => {
@@ -637,8 +685,8 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
         }
         FilesPress::Remove(id) => {
             menus.close();
-            if held(&cx.view, id).is_some_and(|(out, f)| loses(f, out)) {
-                menus.deleting = Some(id);
+            if loss(state, &cx.view, id).is_some() {
+                state.menus.deleting = Some(id);
                 return Effects::none();
             }
             return remove(id);

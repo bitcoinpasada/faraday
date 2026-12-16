@@ -42,7 +42,7 @@ pub use arrive::{SETTINGS_FILE, identity, is_settings};
 pub use folders::{BOOT_FOLDER, FIRST_BACKUP, backup_folder, folder_number};
 pub use kept::{LOOKED, Looked};
 pub use model::Model;
-pub use msg::{Kept, Msg, Out, Press, Wrote};
+pub use msg::{Kept, Msg, Out, Press, Putting, Wrote};
 pub use names::{NameRefusal, checked, free_name, split};
 pub use pills::{MAX_STICK_PILLS, Pill, PillsFor, Wanted, pills, pressed};
 pub use present::on_the_stick;
@@ -96,6 +96,10 @@ pub const ANCHORS: &[Anchor] = &[
     Anchor {
         scope: "stick_visit.StickName",
         n: 7,
+    },
+    Anchor {
+        scope: "stick_visit.TextSeed",
+        n: 8,
     },
     sheets::HOLD_OVERWRITE,
     // A scroll for each sheet, numbered from 5 up by the sheet's own number (`sheets::scroll`).

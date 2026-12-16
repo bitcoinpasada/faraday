@@ -13,6 +13,9 @@
 //! `bitcoin::Address`'s to say.
 
 use alloc::string::String;
+use alloc::vec::Vec;
+
+use faraday_text::Text;
 
 /// The most bitcoin there can be, in satoshis.
 const MAX_SATS: u64 = 21_000_000 * 100_000_000;
@@ -104,10 +107,25 @@ pub fn parse(text: &str) -> Result<Uri<'_>, Error> {
     Ok(uri)
 }
 
+/// Every value of a `bitcoin:` link's query, then every key, percent-decoded: what it says beside its
+/// address, the parameters [`parse`] ignores among them. The values stand together, so that words
+/// written over several read on. Empty when it has no query. Wiped when dropped: a person can write
+/// anything there.
+pub fn texts(text: &str) -> Result<Vec<Text>, Error> {
+    let query = text.split_once('?').map_or("", |(_, query)| query);
+    let params = || query.split('&').filter(|p| !p.is_empty());
+    let values = params().filter_map(|p| p.split_once('=').map(|(_, value)| value));
+    let keys = params().map(|p| p.split_once('=').map_or(p, |(key, _)| key));
+    values
+        .chain(keys)
+        .map(|s| Ok(Text::of(&decode(s)?)))
+        .collect()
+}
+
 /// Percent-decodes `s` (`+` stays a plus) to UTF-8.
 fn decode(s: &str) -> Result<String, Error> {
     let b = s.as_bytes();
-    let mut out = alloc::vec::Vec::with_capacity(b.len());
+    let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' {

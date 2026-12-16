@@ -1016,6 +1016,7 @@ dependencies = [
  "faraday-port",
  "faraday-psbt",
  "faraday-qr",
+ "faraday-strings",
  "faraday-text",
 ]
 
