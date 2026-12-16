@@ -207,6 +207,8 @@ pub enum Own {
     UseBoot(usize),
     /// The session released a key held for this backup, once every stick was written.
     Released,
+    /// The vault owner saw to the vaults taken out of the plan after the key was made.
+    LetGo,
 }
 
 /// What a stick did with a file's write.
@@ -263,9 +265,6 @@ pub enum Out {
         /// The owner as typed.
         owner: Text,
     },
-    /// Vaults no place keeps any more, by salt: the session closes each open one that holds only
-    /// this flow's key.
-    Dropped(Vec<[u8; 32]>),
     /// The answer to `Own::BackUpBegun`: the wallet's flow is past its lock, and this is what the
     /// person marked done on its checklist before the lock (`docs/BACKUP-FLOW.md` §10.2).
     /// Boxed: the marks are many lists.

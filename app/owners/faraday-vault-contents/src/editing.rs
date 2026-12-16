@@ -311,6 +311,12 @@ pub(crate) fn edited(
                     state.place.item = None;
                     Effects::none().note(Said::Deleted)
                 }
+                // A backup flow's, not the person's on this page: nothing is said.
+                Done::TakenOut => {
+                    state.loads.drop_vault(id);
+                    state.place.item = None;
+                    Effects::none()
+                }
                 // A copy or a move is answered by `copy::answered`.
                 Done::LoadToggled | Done::Copied | Done::Moved { .. } => Effects::none(),
                 Done::Trimmed(number) => {

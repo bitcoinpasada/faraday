@@ -125,7 +125,6 @@ impl Feature for SecureBoot {
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         match msg {
             Msg::Make { .. } if view.mode.practice => Some(Refusal::Practice),
-            Msg::Make { .. } if state.making.is_some() => Some(Refusal::Waiting),
             Msg::Press(Press::Close | Press::Back | Press::Images) => None,
             Msg::Press(_) if state.pending.is_some() => Some(Refusal::Waiting),
             Msg::Make { .. }
@@ -295,9 +294,17 @@ fn make_keys(state: &mut State, by: faraday_kernel::Ticket, owner: Text, view: &
     let Some(now) = view.clock.known() else {
         return Effects::none().out(Out::Made(by, Box::new(Err(MakeRefusal::Clock))));
     };
+    // The flow asks once at a time, so a Make still in flight is one its Cancel gave up: the
+    // new one takes its place, and what the old one made comes to no one and wipes.
+    let given_up = matches!(state.making, Some((_, Making::Pool { .. })));
     let ticket = state.begin_make(Making::Draw { by, owner, now });
+    let fx = if given_up {
+        Effects::none().stop(crate::JOB_MAKE)
+    } else {
+        Effects::none()
+    };
     // The seed, then the blinding seed.
-    draw(ticket, "secure boot", 64)
+    fx.and(draw(ticket, "secure boot", 64))
 }
 
 /// Asks for the image and the sums beside it, to judge the image.

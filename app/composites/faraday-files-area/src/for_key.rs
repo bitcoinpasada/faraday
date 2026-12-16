@@ -24,7 +24,7 @@ pub(crate) fn not_the_slots(
     if !wants.checks() {
         return None;
     }
-    let words = faraday_keys::words::parse_any(cx.compute, words.as_str())?;
+    let words = faraday_keys::words::parse_in_any_list(cx.compute, words.as_str())?;
     let network = cx.view.session.keys().network();
     let got = identity::fingerprint(cx.compute, Material::Words(&words), pass, network)?;
     let at = |path: &faraday_bip::bitcoin::bip32::DerivationPath| {

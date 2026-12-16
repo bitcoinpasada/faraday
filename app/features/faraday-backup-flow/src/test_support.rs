@@ -76,6 +76,15 @@ pub fn kept_secure_boot_at_vaults() -> (Text, Bytes) {
     (Text::of(KEPT_NAME), Kept::of(&[&f]).encode())
 }
 
+/// The same at its Vaults card, a plan of `vaults` existing vaults (one kept at two places, or two
+/// at a place each), no file tried for any yet.
+#[must_use]
+pub fn kept_secure_boot_in(vaults: usize) -> (Text, Bytes) {
+    let mut f = BackupFlow::with_plan(Kind::SecureBoot, existing_vaults(vaults));
+    f.step = Step::Vaults;
+    (Text::of(KEPT_NAME), Kept::of(&[&f]).encode())
+}
+
 /// A plan of `vaults` existing vaults, one or two, each with no file tried for it yet: one vault
 /// kept at two places, or two vaults at a place each.
 fn existing_vaults(vaults: usize) -> crate::Plan {

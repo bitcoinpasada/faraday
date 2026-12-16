@@ -33,6 +33,9 @@ impl Worded for Refusal {
             Refusal::Waiting => Line::Fixed(s.backup_flow_figure_waiting),
             Refusal::KeyLost => Line::Fixed(s.backup_flow_key_would_be_lost),
             Refusal::Practice => Line::Fixed(s.practice_refused),
+            Refusal::Making => Line::Fixed(s.backup_flow_making),
+            Refusal::SelfTest => Line::Fixed(s.vault_load_after_selftest),
+            Refusal::PullFirst => Line::Fixed(s.backup_flow_pull_to_unlock_toast),
             Refusal::OnNoStick(v) => Line::Filled(Text::fill(
                 s.backup_flow_layout_on_no_stick,
                 &[&vault_name(s, *v)],
@@ -222,6 +225,16 @@ impl BackupFlow {
         blocks
     }
 
+    /// A press that changes the plan: live, or refused while the key that goes into it is made
+    /// (`refuses`).
+    fn plan_press(&self, press: Press) -> Offered<P> {
+        if self.live.wait.live() {
+            Offered::Refused(own(press), refused(&Refusal::Making))
+        } else {
+            Offered::Yes(own(press))
+        }
+    }
+
     /// The Sticks and vaults card of a key's flow (`docs/STICK-SETUP.md` §2): the two counts,
     /// each stick with the vaults it holds, the vaults on no stick, the checks, and each vault's
     /// New or Already on a stick. A vault is placed by tapping its chip, then the stick: the ⋮
@@ -234,7 +247,7 @@ impl BackupFlow {
         // are brought in (§2.3, §3.3).
         let stick = |p: usize| Text::fill(words.numbered(), &[&Text::num(p as u64 + 2)]);
         let offer = |press: Press, answer: Result<(), edit::Declined>| match answer {
-            Ok(()) => Offered::Yes(own(press)),
+            Ok(()) => self.plan_press(press),
             Err(edit::Declined::KeyLost) => {
                 Offered::Refused(own(press), refused(&Refusal::KeyLost))
             }
@@ -296,7 +309,7 @@ impl BackupFlow {
                     button(
                         Shown::made(vault_name(s, v)),
                         Style::Outlined,
-                        Offered::Yes(own(Press::Chip(v, Some(p)))),
+                        self.plan_press(Press::Chip(v, Some(p))),
                         chip == Some((v, Some(p))),
                     )
                 })
@@ -356,7 +369,7 @@ impl BackupFlow {
                     if here {
                         Offered::No
                     } else {
-                        Offered::Yes(own(Press::PublicAt(p)))
+                        self.plan_press(Press::PublicAt(p))
                     },
                     here,
                 ));
@@ -389,7 +402,7 @@ impl BackupFlow {
                         button(
                             Shown::made(vault_name(s, v)),
                             Style::Outlined,
-                            Offered::Yes(own(Press::Chip(v, None))),
+                            self.plan_press(Press::Chip(v, None)),
                             chip == Some((v, None)),
                         )
                     })
@@ -451,7 +464,7 @@ impl BackupFlow {
                         s.backup_flow_existing_vault
                     }),
                     Style::Tonal,
-                    Offered::Yes(own(Press::VaultExisting(v))),
+                    self.plan_press(Press::VaultExisting(v)),
                     false,
                 )]));
             }

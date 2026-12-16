@@ -170,6 +170,27 @@ impl Feature for Wallets {
                 let m = faraday_seeds::Msg::SpendSeed(described, code);
                 Self::update(state, Msg::Seeds(m), cx)
             }
+            Msg::SpendPart(code) => {
+                let _ = state.asked.scanned();
+                spend_part(state, code.expose(), cx)
+            }
+            Msg::SpendFile(file) => {
+                let own = faraday_spend_backup::Own::TakeFile(file);
+                Self::update(state, Msg::SpendBackup(FlowMsg::Own(own)), cx)
+            }
+            // The seeds feature reads the file: its words never reach the flow.
+            Msg::SpendWords(file) => {
+                use faraday_spend_backup::Own as O;
+                let free = spend_takes_a_key(state, cx);
+                let own = |own| Msg::SpendBackup(FlowMsg::Own(own));
+                let fx = Self::update(state, own(O::TakeWords), cx);
+                let next = if free {
+                    Msg::Seeds(faraday_seeds::Msg::SpendWords(file))
+                } else {
+                    own(O::KeysWait)
+                };
+                fx.and(Self::update(state, next, cx))
+            }
             Msg::SpendCode(psbt, code) => {
                 let _ = state.asked.scanned();
                 let own = faraday_spend_backup::Own::Scanned { psbt, code };
@@ -474,6 +495,9 @@ impl Feature for Wallets {
             | Msg::CreateFrom(_)
             | Msg::SpendFrom(_)
             | Msg::SpendSeed(_)
+            | Msg::SpendPart(_)
+            | Msg::SpendFile(_)
+            | Msg::SpendWords(_)
             | Msg::SpendCode(..)
             | Msg::SpendCame(_)
             | Msg::SpendAsks(_)
@@ -737,12 +761,15 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
             )
             .lift(Msg::Restore, restore_out)
         }),
-        Asker::Wallets
-        | Asker::CoreImport
-        | Asker::Silent
-        | Asker::BackupFlow
-        | Asker::SpendBackup
-        | Asker::Explore => Effects::none(),
+        Asker::Wallets | Asker::CoreImport | Asker::Silent | Asker::BackupFlow | Asker::Explore => {
+            Effects::none()
+        }
+        // A cosigner's account key for the wallet shaped by hand: public text.
+        Asker::SpendBackup => when(built::SPEND_BACKUP, || {
+            let text = faraday_text::Text::of(text.as_str());
+            let own = faraday_spend_backup::Own::KeyScanned(text);
+            Wallets::update(state, Msg::SpendBackup(FlowMsg::Own(own)), cx)
+        }),
     }
 }
 
@@ -892,6 +919,11 @@ fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
             seed,
             scanned: true,
         }),
+        S::CameFromFile(seed) => spend_own(faraday_spend_backup::Own::Came {
+            seed,
+            scanned: false,
+        }),
+        S::NotLoaded(why) => spend_own(faraday_spend_backup::Own::NotLoaded(why)),
         S::NotASeed => spend_own(faraday_spend_backup::Own::NotASeed),
         S::Skipped => Route::To(Msg::Asked(Ask::Scan(Asker::SpendBackup, ScanFor::Any))),
         S::WalletKey { key, stray, .. } => {
@@ -929,6 +961,29 @@ fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
 /// A message for Spend from a backup's flow.
 fn spend_own(own: faraday_spend_backup::Own) -> Route<Msg, Out> {
     Route::To(Msg::SpendBackup(FlowMsg::Own(own)))
+}
+
+/// Whether Spend from a backup takes a key now: the flow's own answer to Type the words.
+fn spend_takes_a_key(state: &State, cx: &Ctx<'_>) -> bool {
+    let words = FlowMsg::Own(faraday_spend_backup::Own::TypeWords);
+    faraday_spend_backup::SpendBackup::refuses(&state.spend_backup, &words, &cx.view).is_none()
+}
+
+/// A part of a key Spend from a backup's scanner read: Add a key opens on its form with it in, and
+/// with keys not loadable the tab says why (`main`'s `intake_key_part`).
+fn spend_part(state: &mut State, code: &[u8], cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    use faraday_spend_backup::PartRead as P;
+    match faraday_spend_backup::part_read(code, spend_takes_a_key(state, cx)) {
+        P::Take(form) => match core::str::from_utf8(code) {
+            Ok(text) => Effects::none().out(Out::SpendPart(form.code(), SecretText::of(text))),
+            Err(_) => Effects::none(),
+        },
+        P::KeysCannotLoad => {
+            let own = faraday_spend_backup::Own::KeysWait;
+            Wallets::update(state, Msg::SpendBackup(FlowMsg::Own(own)), cx)
+        }
+        P::NotAPart => Effects::none(),
+    }
 }
 
 /// Spend from a backup asks for a seed or its passphrase: Add a key types the words, and the seeds
@@ -1154,10 +1209,6 @@ pub(crate) fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> 
         B::SetTime => Route::Up(Out::SetTime),
         // Secure Boot keys are the Secure Boot feature's to make, which the keys area holds.
         B::MakeSecureBoot { by, owner } => Route::Up(Out::MakeSecureBoot { by, owner }),
-        // Closing an open vault is the vault owner's; the area has no channel to it yet, so the
-        // vaults a plan edit dropped stay open until the next lock.
-        // quiet: no press: the plan edit's vaults, closed by the vault owner.
-        B::Dropped(_) => Route::Drop,
         // The wallet's flow is past its lock: Back up keeps the marks it carried.
         B::MarksKept { wallet, marks } => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
             faraday_backup::Own::MarksKept {

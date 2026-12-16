@@ -221,7 +221,7 @@ impl Guess {
     }
 
     /// A multisig way held back for its confirmation sheet: the way shown stays the one before
-    /// until the hold, which makes this way again.
+    /// until the hold, which brings this way back.
     pub fn hold_at(&mut self, before: usize) {
         self.at = before;
     }

@@ -1,4 +1,4 @@
-use faraday_kernel::{Ending, Gate, Message, SampleAsk, ScanFor, Tool};
+use faraday_kernel::{Ending, FileId, Gate, Message, SampleAsk, ScanFor, Tool};
 use faraday_present::{FlowPress, Pressed};
 use faraday_text::secret::SecretText;
 
@@ -74,6 +74,13 @@ pub enum Msg {
     /// Spend from a backup's intake scanner read a seed.
     #[withheld]
     SpendSeed(faraday_port::bytes::Bytes),
+    /// Spend from a backup's scanner read a part of a key: a SLIP-39 share or a codex32 string.
+    #[withheld]
+    SpendPart(faraday_port::bytes::Bytes),
+    /// Files' Spend from backup on this wallet file: the tab starts on it.
+    SpendFile(FileId),
+    /// Files' Spend from backup on this file of seed words: the tab takes its seed.
+    SpendWords(FileId),
     /// Spend from a backup's scanner read a code that is kept in Files: a PSBT (`true`), or a
     /// wallet's description or split sheet.
     #[withheld]
@@ -283,7 +290,7 @@ impl Msg {
     }
 
     /// The Secure Boot keys tile: the backup flow of Secure Boot keys begins, or the one in
-    /// progress resumes, and the flow opens its page (refused in Practice).
+    /// progress resumes, and the flow opens its page; in Practice only its Make is refused.
     #[must_use]
     pub fn back_up_secure_boot() -> Msg {
         Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
@@ -344,6 +351,11 @@ pub enum Out {
     /// Spend from a backup's Type the words: the parent opens Add a key, which the keys area
     /// holds, and carries the seed back as `Msg::SpendCame`.
     TypeSeed,
+    /// Spend from a backup's scanner read a part of a key: the parent opens Add a key on the form
+    /// of this code in the forms registry with the part in, and carries the seed back as
+    /// `Msg::SpendCame`.
+    #[withheld]
+    SpendPart(u8, SecretText),
     /// Make a new wallet's single key backed up as codex32 shares asks for its key: the parent
     /// opens the worksheet, which the keys area holds, for the slot.
     Codex32,

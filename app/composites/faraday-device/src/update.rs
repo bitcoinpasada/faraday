@@ -973,6 +973,10 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         ))),
         // Spend from a backup's Type the words: Add a key, on its words, begun for the tab.
         W::TypeSeed => Route::To(Msg::Keys(faraday_keys_area::Msg::words_for_spend())),
+        // A part of a key its scanner read: the part's own form, begun for the tab.
+        W::SpendPart(form, part) => {
+            Route::To(Msg::Keys(faraday_keys_area::Msg::SpendPart(form, part)))
+        }
         // Make a new wallet's single key backed up as codex32 shares: the worksheet, which the
         // keys area holds, opens for its slot.
         W::Codex32 => Route::To(Msg::Keys(faraday_keys_area::Msg::Codex32ForWallet)),
@@ -1351,6 +1355,14 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         O::SignMessage(id) => Some((
             Some(Page::Signing(faraday_signing_area::Page::Message)),
             Msg::Signing(faraday_signing_area::Msg::sign_message_file(id)),
+        )),
+        O::SpendFromBackup(id) if faraday_kernel::wired::SPEND_BACKUP => Some((
+            Some(Page::Wallets(faraday_wallets_area::Page::SpendBackup)),
+            Msg::Wallets(faraday_wallets_area::Msg::SpendFile(id)),
+        )),
+        O::SpendFromWords(id) if faraday_kernel::wired::SPEND_BACKUP => Some((
+            Some(Page::Wallets(faraday_wallets_area::Page::SpendBackup)),
+            Msg::Wallets(faraday_wallets_area::Msg::SpendWords(id)),
         )),
         O::CheckAddress(id) => Some((
             Some(Page::Wallets(faraday_wallets_area::Page::CheckAddress)),

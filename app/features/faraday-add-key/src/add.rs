@@ -152,6 +152,16 @@ pub(crate) fn scanned_in(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> 
     Effects::none()
 }
 
+/// A part read by a scanner for the form chosen: the line takes it, and it is added as Add this
+/// share adds it (`main`'s `set_typed`, then `form_add_part`).
+pub(crate) fn part_in(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if !matches!(state.form(), Form::Slip39 | Form::Codex32) || state.adding {
+        return Effects::none();
+    }
+    fill_line(state, text.as_str().trim(), cx);
+    press_in(state, Press::Part, cx)
+}
+
 /// The seed sheet's words and passphrase, loaded as Add key on the words form loads typed ones:
 /// Add a key starts afresh for itself, and the self-test and a stick in the way refuse it as
 /// they refuse a typed key. The words already loaded are taken as given.

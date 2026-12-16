@@ -97,6 +97,10 @@ pub enum Msg {
     /// The slot of Make a new wallet Add a key was begun for waits no more: Add a key was left,
     /// or the stick's visit begun from it.
     SlotGone,
+    /// Spend from a backup's scanner read this part of a key: Add a key opens on the form of this
+    /// code with it in, and the key it completes goes back as `Out::SpendTook`.
+    #[withheld]
+    SpendPart(u8, SecretText),
     /// Check a signer asks for a key by its fingerprint: Add a key opens for it, on the ways in
     /// to its seed where it signed (`seed`), and the key loaded goes back to the Result
     /// (`docs/SIGNER-CHECK.md` §12).
