@@ -4,8 +4,6 @@
 use faraday_forms::Form;
 use faraday_kernel::Tool;
 use faraday_lightning::{LightningPress, NodeSource};
-use faraday_port::event::Input;
-use faraday_port::values::Point;
 use faraday_present::FlowPress;
 use faraday_present::Pressed as _;
 use faraday_strings::EN;

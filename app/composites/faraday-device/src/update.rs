@@ -221,15 +221,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Msg::SlotGone => Effects::none().then(Msg::Keys(faraday_keys_area::Msg::SlotGone)),
         Msg::NewKey => crate::after_pull::new_key(state, cx),
         Msg::NewShares => crate::after_pull::new_shares(state, cx),
-        Msg::GpgTile => {
-            if cx.view.vaults.open().ids().next().is_some() && !state.wallets.gpg_resumable() {
-                Effects::none().out(Out::Top(faraday_kernel::Top::VaultTool(
-                    faraday_kernel::Tool::GpgKey,
-                )))
-            } else {
-                Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::back_up_gpg()))
-            }
-        }
+        Msg::GpgTile => gpg_tile(state, cx),
         Msg::PullAsked => crate::after_pull::pull(state, crate::after_pull::AfterPull::Vaults),
         Msg::Resume => crate::after_pull::resume(state),
         // The Pull sheet's Cancel: the press it held is dropped, so no later Pull sheet resumes it.
@@ -1248,6 +1240,18 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
         }
     };
     Route::Up(Out::Open(page))
+}
+
+/// The GPG key tile: a key's flow in progress resumes, else the open vault's GPG keys show, else
+/// the flow begins (its steps decide and open the vaults first).
+fn gpg_tile(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if cx.view.vaults.open().ids().next().is_some() && !state.wallets.gpg_resumable() {
+        Effects::none().out(Out::Top(faraday_kernel::Top::VaultTool(
+            faraday_kernel::Tool::GpgKey,
+        )))
+    } else {
+        Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::back_up_gpg()))
+    }
 }
 
 /// What the files area's outs are taken as while the backup flow is (`held`) or is not shown: a
