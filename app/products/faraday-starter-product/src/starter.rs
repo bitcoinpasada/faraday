@@ -445,6 +445,17 @@ impl Root for Starter {
         Some(Addr::Settings(faraday_settings::Msg::OnStick))
     }
 
+    /// A vault's Unlock left with the vault locked: the page that asked for it is shown again.
+    fn unlock_left(&self) -> Option<Addr<Self>> {
+        Some(Addr::App(faraday_online::Msg::UnlockDone))
+    }
+
+    /// Load with a passphrase from a page short of a key: the vault owner's sheet of the seeds
+    /// kept with no passphrase opens over that page.
+    fn vault_seeds(&self, wallet: faraday_kernel::WalletId) -> Option<Addr<Self>> {
+        Some(Addr::Vaults(faraday_vaults::Msg::seeds(wallet)))
+    }
+
     /// A vault file's line in Files: the online app shows Vaults, whose owner then opens the
     /// vault on that file as asked; Add to vault is answered on Files, which stays shown.
     fn vault_file(
@@ -454,9 +465,15 @@ impl Root for Starter {
         ask: faraday_kernel::feature::VaultAsk,
     ) -> Vec<Addr<Self>> {
         let shown = ask.shows_a_vault().then(|| {
-            Addr::App(faraday_online::Msg::Open(faraday_online::Page::Vaults(
-                faraday_vaults::Page::Vaults,
-            )))
+            Addr::App(match ask {
+                // The page that asked is kept, to be shown again when the vault is open.
+                faraday_kernel::feature::VaultAsk::UnlockAndBack => {
+                    faraday_online::Msg::UnlockAndBack
+                }
+                _ => faraday_online::Msg::Open(faraday_online::Page::Vaults(
+                    faraday_vaults::Page::Vaults,
+                )),
+            })
         });
         shown
             .into_iter()
@@ -559,9 +576,11 @@ fn demo_keys(tops: &Tops<'_, Starter>, app: &OnlineApp, input: &Input) -> Option
             Page::Vaults(_) => tops.vaults().is_some_and(faraday_vaults::on_list),
             _ => false,
         };
-    let vaults_shown = no_sheet && matches!(shown, Page::Vaults(_));
+    // The vaults' sheet of seeds takes the keys over the page that asked for it.
+    let seeds = tops.vaults().is_some_and(faraday_vaults::seeds_asked);
+    let vaults_shown = no_sheet && (seeds || matches!(shown, Page::Vaults(_)));
     let device_page = match shown {
-        Page::Device(page) if no_sheet => Some(page),
+        Page::Device(page) if no_sheet && !seeds => Some(page),
         _ => None,
     };
     let search = |key| {

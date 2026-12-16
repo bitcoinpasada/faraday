@@ -207,6 +207,9 @@ pub enum ScanFor {
     CheckReturned,
     /// The scan was opened for a key.
     Key,
+    /// A spend short of a key of this loaded wallet: what a key scan takes, titled for the wallet,
+    /// with the keys still missing (`docs/SCANNING.md` §4.3).
+    WalletKey(WalletId),
     /// Add a key's own Scan: what a key scan takes, and Electrum's seed words, which open its
     /// Electrum form (`docs/KEY-FORMS.md` §8.1).
     AddKey,

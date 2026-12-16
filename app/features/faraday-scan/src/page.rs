@@ -161,6 +161,7 @@ fn sheet(s: &Sheet<'_>, ui: &mut Ui<'_, Press>) {
         Some(c) => blocks.extend(card(c)),
         None => {
             blocks.push(Block::Part(Organism::Viewfinder(finder(s))));
+            blocks.extend(s.keys.iter().map(|k| Block::Heading(Shown::plain(k))));
             blocks.extend(faraday_present::never_real_seed(s.never_real));
             // Which camera, where more than one is listed: a pick of rows, the one read chosen.
             if !s.cameras.is_empty() {

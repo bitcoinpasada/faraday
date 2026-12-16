@@ -6,6 +6,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-kernel = { path = "../../kernel/faraday-kernel" }
 faraday-present = { path = "../../kernel/faraday-present" }
 faraday-port = { path = "../../../core/faraday-port" }
@@ -40,7 +41,6 @@ faraday-vault = { path = "../../../core/faraday-vault" }
 faraday-codec = { path = "../../../core/faraday-codec" }
 faraday-convert = { path = "../../features/faraday-convert" }
 faraday-decode = { path = "../../features/faraday-decode" }
-faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-qr = { path = "../../../core/faraday-qr" }
 faraday-seed-checks = { path = "../../features/faraday-seed-checks" }
 faraday-seeds = { path = "../../features/faraday-seeds" }

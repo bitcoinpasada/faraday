@@ -501,6 +501,12 @@ impl State {
         self.forms.form.is_some()
     }
 
+    /// Whether the sheet of seeds kept with no passphrase is up: a wallet short of a key asked for
+    /// it, from a page of any owner, and it is drawn over that page and takes its keys.
+    pub fn seeds_asked(&self) -> bool {
+        self.loads.pass_seeds.is_some()
+    }
+
     /// Whether the Load sheet, or the sheet of seeds kept with no passphrase, is up.
     pub fn sheet_is_up(&self) -> bool {
         self.other_sheet_up() || self.rekey.up.is_some()

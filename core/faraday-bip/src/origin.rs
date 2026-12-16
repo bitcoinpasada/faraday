@@ -220,6 +220,25 @@ impl fmt::Display for Path {
     }
 }
 
+impl crate::policy::PolicyKey {
+    /// What the key states of where it comes from, as text: the master fingerprint, the path
+    /// from that master as [`Path`] writes it, and the whole extended public key. `None` for a
+    /// key without an origin.
+    pub fn stated(
+        &self,
+    ) -> Option<(
+        crate::keys::Fingerprint,
+        faraday_text::Text,
+        faraday_text::Text,
+    )> {
+        Some((
+            self.fingerprint()?,
+            faraday_text::text!("{}", Path::from(self.path()?)),
+            faraday_text::text!("{}", self.xpub()),
+        ))
+    }
+}
+
 /// A path's steps with no head, from [`Path::written_steps`].
 #[derive(Debug, Clone, Copy)]
 pub struct Steps<'a>(&'a [ChildNumber]);

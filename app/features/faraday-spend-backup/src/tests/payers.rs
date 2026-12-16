@@ -22,7 +22,7 @@ fn came(seed: Fingerprint) -> Own {
 }
 
 /// The single-key wallet of this kind the seed makes, and a transaction that spends from it.
-fn paid_from(desk: &Desk, seed: Fingerprint, kind: Kind) -> (Text, Vec<u8>) {
+pub(super) fn paid_from(desk: &Desk, seed: Fingerprint, kind: Kind) -> (Text, Vec<u8>) {
     let mut cx = desk.tv.ctx();
     cx.view.session = &desk.held;
     let text = crate::opens::single(kind, seed, &cx).expect("the seed is held");

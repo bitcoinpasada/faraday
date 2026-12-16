@@ -314,6 +314,8 @@ pub enum Organism<'s, A> {
     DiceRows(crate::dice_work::DiceRowsModel<'s, A>),
     /// A BIP-39 list, one word marked.
     WordList(crate::word_list::WordListModel<'s>),
+    /// The signatures of a transaction being signed: the count, its pips and what is left.
+    Signatures(crate::signatures::SignaturesModel<'s>),
 }
 
 /// A summary row (`Block::Summary`): the fact's label and mono value, the value's lines leaving
@@ -565,6 +567,7 @@ fn part<A: Pressed>(o: &Organism<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)
         Organism::DiceStrip(m) => crate::dice_work::draw_strip(m, ui, at),
         Organism::DiceRows(m) => crate::dice_work::draw_rows(m, ui, at),
         Organism::WordList(m) => crate::word_list::draw(m, ui, at),
+        Organism::Signatures(m) => crate::signatures::draw(m, ui, at),
     }
 }
 

@@ -641,7 +641,7 @@ held = "compiler: Silent payments gives its address as a Block::Address of the r
 # A Taproot multisig rebuilt from sheets showed "Restored wallet".
 [[fix]]
 commit = "b5c8fe935"
-held = "gone: Restore names a wallet rebuilt from its sheets by the sheets' own name (faraday-restore update.rs, `pieces.name()`), never by a name read back from the rebuilt text, so a Taproot descriptor that carries none loses nothing; Spend from a backup's rebuild from sheets is not built on next (faraday-wallets-area update.rs drops `Out::Rebuild`) and lists no rebuilt wallet"
+held = "gone: Restore names a wallet rebuilt from its sheets by the sheets' own name (faraday-restore update.rs, `pieces.name()`), never by a name read back from the rebuilt text, so a Taproot descriptor that carries none loses nothing; Spend from a backup's rebuild takes the sheets' own name the same way (faraday-spend-backup opens.rs `rebuild`)"
 
 # The Lock line in Spend from a backup said the keys are forgotten.
 [[fix]]

@@ -932,6 +932,7 @@ standards = [
   "BIP 39",
 ]
 screens = [
+  "faraday-seeds",
   "faraday-add-key",
   "faraday-restore",
   "faraday-files-area",
@@ -975,6 +976,10 @@ code = [
   "core/faraday-keys/src/words.rs::parse",
 ]
 
+
+[[action.screens_not]]
+screen = "faraday-spend"
+reason = "it draws the ways to bring a key the spend is short of; the words are read on Add a key and by the key scanner"
 
 [action.implementation]
 crate = "core/faraday-bip"
@@ -1392,6 +1397,7 @@ functions = [
   "app/owners/faraday-session/src/compare.rs::run",
   "app/owners/faraday-session/src/wallets.rs::forged_key",
   "app/parts/faraday-ways-in/src/slot.rs::Wants::refusal",
+  "app/features/faraday-seeds/src/update.rs::is_wallet_key",
 ]
 code = [
   "core/faraday-bip/src/keys.rs::MasterKey::derive",
@@ -2417,6 +2423,7 @@ functions = [
   "core/faraday-bip/src/policy.rs::PolicyKey::parse",
   "core/faraday-bip/src/policy.rs::PolicyKey::path",
   "core/faraday-bip/src/policy.rs::PolicyKey::xpub",
+  "core/faraday-bip/src/origin.rs::PolicyKey::stated",
   "core/faraday-bip/src/policy.rs::parse_script_descriptor",
   "core/faraday-bip/src/descriptor.rs::descriptor_checksum",
   "core/faraday-bip/src/descriptor.rs::verify_checksum",
@@ -2748,6 +2755,10 @@ code = [
   "core/faraday-bip/src/multisig_config.rs::parse",
   "core/faraday-intake/src/specter_diy.rs::command",
 ]
+
+[[action.screens_not]]
+screen = "faraday-vaults"
+reason = "it reads the fingerprints of the wallet records an open vault already keeps; another wallet's export is read on Files and Restore"
 
 [action.on_main]
 tests = [
@@ -8913,6 +8924,9 @@ standards = [
   "BIP 32",
 ]
 screens = [
+  "faraday-spend",
+  "faraday-create",
+  "faraday-convert",
   "faraday-vault-contents",
   "faraday-vault-unlock",
   "faraday-vaults",
@@ -8920,6 +8934,7 @@ screens = [
 functions = [
   "core/faraday-keys/src/job.rs::KeysJob::check_at",
   "core/faraday-keys/src/job.rs::Derived::given_at",
+  "core/faraday-keys/src/job.rs::KeysLoaded::is_key_of",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::load_from_vault",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::load_key_record",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::load_key_with_passphrase",
@@ -8946,6 +8961,10 @@ functions = [
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::passphrase_job",
 ]
 code = ["core/faraday-keys/src/vault/reveals.rs::OpenVaults::load_from_vault"]
+
+[[action.screens_not]]
+screen = "faraday-session"
+reason = "it runs the load another screen's press asks for; none of its own presses loads a key from a vault"
 
 [[action.screens_not]]
 screen = "faraday-vault-list"
