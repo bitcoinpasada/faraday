@@ -40,6 +40,7 @@ pub mod shown;
 pub mod stepper;
 pub mod switch;
 pub mod tag;
+pub mod tips;
 pub mod ui;
 
 pub use faraday_atoms_derive::Pressed;

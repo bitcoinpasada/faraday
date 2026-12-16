@@ -74,7 +74,7 @@ impl Page {
 
 /// The jobs the composite starts: none.
 pub const JOBS: &[JobKind] = &[];
-/// The values the composite carries over a lock: none.
-pub const CARRY: &[CarryName] = &[];
+/// The values the composite carries over a lock: Spend from a backup's, where it stood.
+pub const CARRY: &[CarryName] = &[faraday_spend_backup::CARRY[0]];
 /// The anchors the composite declares: none.
 pub const ANCHORS: &[Anchor] = &[];

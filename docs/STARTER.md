@@ -1,7 +1,7 @@
 # The Starter
 
 **Kind:** Spec
-**Open:** the owner's look at Home and navigation on Linux and Windows (§3.1d); keeping Secure Boot on (§7.7, D9, not built yet); the boot-partition check of a Pi card (§10.4); the BitLocker recovery key's block on the Cryptography sheet, which is listed once the key's screen is built; panel profiles (§9.3); the flows, Make, Tools and Guide as panes (§3.1d); paused by the owner, with nothing built for them: the Pi 4 and Pi 5 (§9.4). On next also: the Starter's shell is built as a program (`roots/faraday-starter-shell`: command line, window, the loop, the routing of asks to the desktop and the system adapters), and the adapter (`adapters/faraday-os-adapter`) does on Linux what main's Starter did: it lists the disks through udisks2, writes a stick or a card (whole or keeping data, with a boot file the person signed), installs and uninstalls, restarts from the stick through `efibootmgr` and `pkexec`, removes the boot entry, finds the release's images and reads what is of concern, and it takes `--image` and `--downloads` from the root; on Windows it does what main's Starter did there (the disks through their IOCTLs, the write, the version read and the BitLocker steps through the elevated copy, install and uninstall, the two restarts), and its `.exe` gets main's icon, version and manifest and opens no console, checked by clippy for Windows and its readings tested from recorded answers, but the `.exe` is not yet built through `build/windows/build.sh` or run on a Windows computer; suspending and resuming BitLocker and the recovery key's sheet have no screen yet (§6); Make a stick is built and hosted (the Make destination's two cards, Home's Make a Faraday stick, the flow's presses, Back, the write's progress, the close held while a write runs and Start from Done), tested against the fixture adapters; the stick writer is the adapter's, as is Make's one-time elevated read of a stick's version on Windows; the Starter's Make destination pressed again shows its two cards, as main's does, never the flow in progress (a write under way is shown by the card's button); its Let through sheet is built (Home's card and the Start page offer Continue anyway on a TV or a KVM switch, the sheet asks once and lets it through by a hold, and it goes when its item is pulled out), and so are the Restart sheet's phone code, boot entry link and its hold in place of Restart while BitLocker is on or not read, and the Start page's steps, Write down rows, Print, boot menu entry and phone code; every link to a start guide (Home's card, the Start page, the Restart sheet) and every row of the Guide destination reads its guide on one reading sheet over the page, and the destination lists the guides to starting a computer from the stick after the Starter's own pages, this computer's maker page first and titled as the page is (a step is read with its number in bold, not in a circle); the Guide destination's first row, Cryptography, reads the How blocks of the Starter's computing actions (the image write and the boot file's check) on the same sheet, and the Guide icon on the bar of a Make step and of the Start page opens the guide at that step's section; Check this stick is built on Make's stick card (Windows: one read through the elevated copy, the match line, the match line except the boot file the person signed, or the line that names the rewrite, each filed under the release it was asked against; a stick that cannot be judged says so and is not offered the check again; a failed check says why on the card alone), the same lines stand under Home's Make a Faraday stick row, and on Linux a stick whose partition differs is judged by the adapter's second read; BitLocker's own steps and the recovery key on the printed sheet are not built; the text of §3.1d (navigation, the top app bar, the close), §3.1c, §5.2 and §7.1 are checked against next, the rest is main's, not yet checked, and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the owner's look at Home and navigation on Linux and Windows (§3.1d); keeping Secure Boot on (§7.7, D9, not built yet); the boot-partition check of a Pi card (§10.4); panel profiles (§9.3); the flows, Make, Tools and Guide as panes (§3.1d); paused by the owner, with nothing built for them: the Pi 4 and Pi 5 (§9.4). On next also: the Starter's shell is built as a program (`roots/faraday-starter-shell`: command line, window, the loop, the routing of asks to the desktop and the system adapters), and the adapter (`adapters/faraday-os-adapter`) does on Linux what main's Starter did: it lists the disks through udisks2, writes a stick or a card (whole or keeping data, with a boot file the person signed), installs and uninstalls, restarts from the stick through `efibootmgr` and `pkexec`, removes the boot entry, finds the release's images and reads what is of concern, and it takes `--image` and `--downloads` from the root; on Windows it does what main's Starter did there (the disks through their IOCTLs, the write, the version read and the BitLocker steps through the elevated copy, install and uninstall, the two restarts), and its `.exe` gets main's icon, version and manifest and opens no console, checked by clippy for Windows and its readings tested from recorded answers, but the `.exe` is not yet built through `build/windows/build.sh` or run on a Windows computer; Make a stick is built and hosted (the Make destination's two cards, Home's Make a Faraday stick, the flow's presses, Back, the write's progress, the close held while a write runs and Start from Done), tested against the fixture adapters; the stick writer is the adapter's, as is Make's one-time elevated read of a stick's version on Windows; the Starter's Make destination pressed again shows its two cards, as main's does, never the flow in progress (a write under way is shown by the card's button); its Let through sheet is built (Home's card and the Start page offer Continue anyway on a TV or a KVM switch, the sheet asks once and lets it through by a hold, and it goes when its item is pulled out), and so are the Restart sheet's phone code, boot entry link and its hold in place of Restart while BitLocker is on or not read, and the Start page's steps, Write down rows, Print, boot menu entry and phone code; every link to a start guide (Home's card, the Start page, the Restart sheet) and every row of the Guide destination reads its guide on one reading sheet over the page, and the destination lists the guides to starting a computer from the stick after the Starter's own pages, this computer's maker page first and titled as the page is (a step is read with its number in bold, not in a circle); the Guide destination's first row, Cryptography, reads the How blocks of the Starter's computing actions (the image write and the boot file's check) on the same sheet, and the Guide icon on the bar of a Make step and of the Start page opens the guide at that step's section; Check this stick is built on Make's stick card (Windows: one read through the elevated copy, the match line, the match line except the boot file the person signed, or the line that names the rewrite, each filed under the release it was asked against; a stick that cannot be judged says so and is not offered the check again; a failed check says why on the card alone), the same lines stand under Home's Make a Faraday stick row, and on Linux a stick whose partition differs is judged by the adapter's second read; suspending and resuming BitLocker and the recovery key on the printed sheet are built on the Start page, tested against the fixture adapters and not yet run on a Windows computer (the key is asked for by a switch under Print, where main has a tick box beside it); the text of §3.1d (navigation, the top app bar, the close), §3.1c, §5.2, §6.2, §7.1 and what §3.4 says of Print, BitLocker and the recovery key are checked against next, the rest is main's, not yet checked, and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Decided by the owner (`docs/DECISIONS.md` F11; F33 removed the
 BitLocker step, F49 offers BitLocker's suspension, Resume and the key
@@ -1026,14 +1026,14 @@ table does not know has those two marked "Only on a Mac with the T2
 chip"; a Mac known to have no T2 chip has only the first.
 
 **Print** (owner, 2026-10-19) → the sheet as a PDF made by
-`faraday-core`'s PDF writer (`pdf::notes`), written into the system's
+`faraday-paper`'s PDF writer (`pdf::notes`), written into the system's
 temporary folder as `faraday-start-from-the-stick.pdf` and opened at
 once in the system's own viewer, exactly as Blank templates' Print
 (§3.8): the person prints it, or saves it, from the viewer. Offline;
 no printing code or service of the Starter's own, on Windows and Linux. A viewer that cannot be opened shows why under the button.
 The sheet carries the page's title, the three rows (a line to write on
 for a value not known), two lines to circle the key that worked (below),
-on Windows with the box ticked the BitLocker recovery key (below), the
+on Windows with the switch on the BitLocker recovery key (below), the
 steps in order, each with one line of how — **Turn Secure Boot off**,
 **Start from the stick**, **Turn Secure Boot back on before starting
 Windows** (on Linux, **Turn Secure Boot back on**) — and under the
@@ -1059,9 +1059,8 @@ there is nothing to circle.
 
 **The BitLocker recovery key on the sheet** (owner, 2026-10-19; F49):
 on Windows with BitLocker on or suspended on the system drive (§6),
-beside Print a tick box **Include the BitLocker recovery key**,
-unticked whenever the Starter starts. Unticked, Print is as above.
-Ticked, Print first reads the keys through the elevated copy (§6.2, one
+under Print a switch **Include the BitLocker recovery key**, off
+whenever the Starter starts. Off, Print is as above. On, Print first reads the keys through the elevated copy (§6.2, one
 elevation prompt; "Waiting for administrator permission" meanwhile),
 then the sheet carries, after the rows, for every numerical-password
 protector of the drive, **BitLocker recovery key, drive C:** and the 48
@@ -1069,7 +1068,8 @@ digits as Windows writes them, four groups to a line, and **Recovery key
 ID** with the protector's full ID, whose first group the recovery screen
 shows, so a sheet matches the key that screen asks for.
 Nothing else of BitLocker: no computer name, no QR code. A
-key that cannot be read says why under Print and nothing is printed.
+key that cannot be read, or a drive with none, says why over Print and
+nothing is printed; the page left before the key is read prints nothing.
 The key is never drawn on the page. On an Intel Mac, the Mac's
 steps as the page has them, and no not-found line: the Startup
 Security Utility is always in macOS Recovery. The PDF has no
@@ -1757,18 +1757,21 @@ whose Secure Boot keys changed does not ask afterwards either.
   restart after it do not use it up. 3 leaves room for a Windows start
   between (an update, a start before the stick is chosen). How Windows
   counts is to be confirmed on a Windows computer, recorded with `--record-bitlocker`;
-  the count is `SUSPEND_STARTS` in the adapter's `windows/bitlocker.rs`,
-  held at 3 by the owner.
-- **The recovery key on the sheet** (§3.4): the tick box beside Print;
-  ticked, Print starts the elevated copy (`--bitlocker key`), which
+  the count is `SUSPEND_STARTS` in `faraday_port::system`, held at 3 by
+  the owner.
+- **The recovery key on the sheet** (§3.4): the switch under Print;
+  with it on, Print starts the elevated copy (`--bitlocker key`), which
   reads every numerical password of the system drive, each with its ID
   (`GetKeyProtectors` type 3, `GetKeyProtectorNumericalPassword`), and
   answers them over the pipe only this account can open, through buffers
   wiped after each line; one that cannot be read is none read. A drive with no recovery password is not given
   one: "The drive has no BitLocker recovery key." The key is held in
   the Starter only until the PDF is made, and the PDF is wiped once
-  written. The PDF goes into its own `faraday-key-…` folder in the
-  system's temporary folder; the Starter overwrites and removes it when
+  written. The PDF goes into its own `faraday-key-…` folder, which only
+  this user can open: on Windows in the system's temporary folder, on
+  Linux under a random name in the user's runtime folder, else in the
+  temporary one; where no such folder can be made nothing is written.
+  The Starter overwrites and removes it when
   it exits, and at its next start removes any such folder an earlier
   run left (a crash, a power cut, a file Windows' viewer held open).
 - **Turn Secure Boot back on** is listed on Home whenever Secure Boot

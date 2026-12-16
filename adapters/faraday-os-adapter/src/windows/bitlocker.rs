@@ -25,7 +25,7 @@ use std::fmt;
 use std::io::{self, Read, Write};
 
 use faraday_port::Text;
-use faraday_port::system::{Protection, Reason, RecoveryKey};
+use faraday_port::system::{Protection, Reason, RecoveryKey, SUSPEND_STARTS};
 use faraday_text::secret::SecretText;
 use zeroize::{Zeroize, Zeroizing};
 
@@ -44,13 +44,6 @@ pub const CLASS: &str = "Win32_EncryptableVolume";
 pub const NUMERICAL_PASSWORD: u32 = 3;
 /// `VolumeType` 0: an operating-system volume.
 pub const OS_VOLUME: u32 = 0;
-/// How many times Windows starts before a suspension the Starter makes
-/// ends by itself (§6, F49): `DisableKeyProtectors`' `DisableCount`, as
-/// `manage-bde -protectors -disable C: -RebootCount 3` sets it. Windows
-/// keeps the count and lowers it each time Windows starts; the BIOS and
-/// the stick do not run Windows, so they do not count (to be confirmed
-/// on the Windows test virtual machine).
-pub const SUSPEND_STARTS: u32 = 3;
 /// The groups in a recovery key.
 const KEY_GROUPS: usize = 8;
 /// The digits in a group.

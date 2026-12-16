@@ -1486,19 +1486,77 @@ pub fn input_place(
 pub struct PsbtSeen {
     /// The signatures on all its inputs, those in final fields among them.
     pub sigs: usize,
+    /// It carries a signature: a partial one, a taproot one or an input finalized by a witness or
+    /// `scriptSig` that matches its output.
+    pub signed: bool,
+    /// The masters a key origin names on an input not yet final whose key has not signed that
+    /// input, each once.
+    pub unsigned_by: Vec<Fingerprint>,
     /// The first input's script and the places its key origins state ([`input_place`]), which
     /// say which wallet it spends from, whatever wallets are loaded then.
     pub first: Option<(bitcoin::ScriptBuf, Vec<(bool, u32)>)>,
 }
 
 impl PsbtSeen {
-    /// Costs a classification per input and a txid.
+    /// Costs a classification per input, a txid and, per final input, what [`witness_mismatch`]
+    /// costs: its signature checks.
     pub fn of(psbt: &Psbt) -> PsbtSeen {
+        let (signed, unsigned_by) = signing_state(psbt.inner());
         PsbtSeen {
             sigs: count_signatures(psbt),
+            signed,
+            unsigned_by,
             first: input_place(psbt.inner(), 0),
         }
     }
+
+    /// Whether it is checked rather than signed: it carries a signature and no key `held` holds is
+    /// left to sign it (`main`'s `signed_elsewhere`). A lookup per master its origins name.
+    pub fn signed_elsewhere(&self, held: impl Fn(Fingerprint) -> bool) -> bool {
+        self.signed && !self.unsigned_by.iter().any(|fp| held(*fp))
+    }
+}
+
+/// Costs a lookup per field and, per final input, what [`witness_mismatch`] costs.
+/// Whether a PSBT carries a signature, and the masters its key origins name on an input not yet
+/// final whose key has not signed that input ([`PsbtSeen::unsigned_by`]).
+fn signing_state(inner: &bitcoin::Psbt) -> (bool, Vec<Fingerprint>) {
+    let mut signed = false;
+    let mut unsigned_by: Vec<Fingerprint> = Vec::new();
+    for (index, input) in inner.inputs.iter().enumerate() {
+        if input.final_script_sig.is_some() || input.final_script_witness.is_some() {
+            // A `scriptSig` or witness that does not match its output signs nothing.
+            signed |= !witness_mismatch(inner, index);
+            continue;
+        }
+        signed |= !input.partial_sigs.is_empty()
+            || input.tap_key_sig.is_some()
+            || !input.tap_script_sigs.is_empty();
+        let mut waiting: Vec<Fingerprint> = Vec::new();
+        for (pk, (fp, _)) in &input.bip32_derivation {
+            if !input
+                .partial_sigs
+                .contains_key(&bitcoin::PublicKey::new(*pk))
+            {
+                waiting.push(Fingerprint::from(*fp));
+            }
+        }
+        for (xonly, (leaves, (fp, _))) in &input.tap_key_origins {
+            let key_path = input.tap_internal_key == Some(*xonly) && input.tap_key_sig.is_some();
+            let leaf = leaves
+                .iter()
+                .any(|l| input.tap_script_sigs.contains_key(&(*xonly, *l)));
+            if !key_path && !leaf {
+                waiting.push(Fingerprint::from(*fp));
+            }
+        }
+        for fp in waiting {
+            if !unsigned_by.contains(&fp) {
+                unsigned_by.push(fp);
+            }
+        }
+    }
+    (signed, unsigned_by)
 }
 
 /// Costs a classify. Whether input `index`, final or not, states

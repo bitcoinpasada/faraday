@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** Just scanned stands only on the row of what Home's Scan brings in (a key, a wallet, a PSBT waiting, §1, F356), and on Home alone: no row carries Just added (F357), no landing but Home's scan names a row, and a held file has no row to mark. On the compact box a landing whose row the box does not list is marked in none. The window's compact layout draws no pane but Home's box (§3; Home, Tools and Check show the session in the pane on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2) are not built (the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built); Lightning, Child keys, Convert, Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet, Restore, Spend from a backup and Decode declare their pick (04 §12.6.10); Explore still lists the session's keys in the pane, since it is not a step flow, a flow begun from Check keeps the pane's order rather than Check's (06 §4.3, open in 04), and the wallets and files ways in are not yet the pick's (§4).
+**Open:** Just scanned stands only on the row of what Home's Scan brings in (a key, a wallet, a PSBT waiting, §1, F356), and on Home alone: no row carries Just added (F357), no landing but Home's scan names a row, and a held file has no row to mark. On the compact box a landing whose row the box does not list is marked in none. The window's compact layout draws no pane but Home's box (§3; Home, Tools and Check show the session in the pane on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2) are not built (the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built); Lightning, Child keys, Convert, Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet, Restore, Spend from a backup and Decode declare their pick (04 §12.6.10); Explore still lists the session's keys in the pane, since it is not a step flow, a flow begun from Check keeps the pane's order rather than Check's (06 §4.3, open in 04), and the wallets and files ways in are not yet the pick's (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -243,10 +243,9 @@ samples and Cancel (`ScanBody::Camera`), or after a read the card with its ways
 `SCAN_PANE_MIN_H` tall. It is the pane's own mode on Tools, Check, Wallets and Vaults
 (`draw_page`), and a card in the place of Home's (`scan_block`). A card taller than the pane is
 cut and scrolls within it. The page beside it stays live: a change of page, or any sheet the page
-opens, ends the scan and wipes what was read. A read card is kept under the idle warning, and under
-the sheet its own Scan again raises with a stick in or a device held (Pull, Devices, or the Lock
-that takes their place). A stick taken in under Pull opens Files, so the camera then comes back in
-the scan sheet there. Where the pane is not drawn (a compact window, a page without it, two
+opens, ends the scan and wipes what was read. A read card is kept under the idle warning (main's; not built here, see Open). Scan again
+with a stick in is refused by a line (`faraday-scan`'s `refuses`), so no sheet of its own comes
+over the card on next. Where the pane is not drawn (a compact window, a page without it, two
 cameras) the scan stands in the scan sheet, and it moves there if the window changes so while it
 runs.
 
@@ -259,10 +258,16 @@ it back and a second Escape ends the scan; a read ends it. While it grows and wh
 Put back takes a press. It grows from its place and goes back in one movement, at once with Motion
 Off (owner, 2026-11-26; written into `docs/WORKSPACE.md` §4 and §6 after `main`'s frozen commit).
 
-**Open:** nothing fills `scan` and nothing sends `Laid::Room` for the pane; the sidebar's Scan
-always stands in the sheet. The enlarged viewfinder is built in the scan sheet only (`docs/QR.md` §8
-item 4): the pane's own popout, which grows from the pane's place, is not, and no motion that grows a
-frame to the centre exists yet.
+**Built:** the frame lays whether the page stood the pane (`FrameModel::room`, `Laid::Room`, the
+scan feature's `Press::Room`); the sidebar's Scan (`ScanFor::Home`) begun where it did, with no
+more than one camera, stands in the pane's place (`Model::in_pane`, drawn as `draw_scan` under
+`PANE_SCAN`, without a sheet's scrim or layer), Escape, Back and Cancel end it, and a change of
+the page shown ends it. A sheet or menu that comes over the page ends it too: the scan is drawn after the frame's sheets, finds one drawn (`Ui::sheets_drawn`, which a lifted `Ui` carries from its parent) and lays `Press::Covered` instead of drawing; a menu raised by that press closes with it and opens at its next press.
+
+**Open:** `main` kept a read card under the idle warning; here any sheet over the page, the idle warning included, ends the scan and wipes the card (the scan lays `Covered` for any sheet and knows no kind; keeping the card needs the sheet's kind in the fact).
+Where a page stacks This session's strip above its tile (main's narrow Tools and Check), next draws no strip, so the scan stands in the sheet there. The enlarged viewfinder is built in the scan sheet only (`docs/QR.md` §8 item 4): the pane's own
+popout, which grows from the pane's place, is not, and no motion that grows a frame to the centre
+exists yet.
 
 ### Where it stands, for the change of page
 

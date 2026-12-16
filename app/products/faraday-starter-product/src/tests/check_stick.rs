@@ -24,7 +24,7 @@ fn check() -> impl Fn(&Press) -> bool {
 }
 
 /// Invariant: On Windows a Faraday stick whose boot partition was not read offers Check this stick on Make's stick card, and a check the adapter could not answer says why there and offers the check again.
-/// Regression: Make's stick card had no Check this stick, so a stick read through the elevated copy was never judged against the release (c2dab4804).
+/// Regression: Make's stick card had no Check this stick, so a stick read through the elevated copy was never judged against the release (main c2dab4804)
 /// Owner: app
 #[test]
 #[expect(

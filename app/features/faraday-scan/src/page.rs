@@ -3,11 +3,12 @@
 //! is drawn only where its press does something.
 
 use faraday_organisms::content::{Block, Content, Organism};
+use faraday_organisms::session_pane::{self, CameraModel, ReadModel, ScanBody, ScanModel};
 use faraday_organisms::sheet::{self, CodeDialogModel, DialogModel, SheetModel};
 use faraday_organisms::viewfinder::{Corner, ViewfinderModel};
 use faraday_organisms::{
     BODY_M, ButtonModel, ButtonsModel, CautionModel, CautionSize, Close, FieldModel, FlowText,
-    Icon, Offered, RowModel, SegmentedRowModel, Segments, Shown, Style, Ui,
+    Icon, Laid, Offered, RowModel, SegmentedRowModel, Segments, Shown, Style, Ui,
 };
 use faraday_port::values::Anchor;
 
@@ -22,6 +23,62 @@ pub(crate) const SCROLL: Anchor = Anchor {
     scope: "scan.Scan",
     n: 2,
 };
+
+/// Where the pane's scan reports whether another sheet came over the page.
+pub(crate) const COVER: Anchor = Anchor {
+    scope: "scan.Pane",
+    n: 3,
+};
+
+/// The camera's picture with its line, bar and the button that enlarges it.
+fn finder<'a>(s: &'a Sheet<'_>) -> ViewfinderModel<'a, Press> {
+    let mut m = ViewfinderModel::new(Shown::plain(&s.state));
+    m.picture = s.picture;
+    m.seen = s.seen;
+    m.parts = s.parts;
+    m.enlarged = s.enlarged;
+    m.corner = s.corner.as_ref().map(|(tip, press)| Corner {
+        icon: Icon::Enlarge,
+        tip: Shown::plain(*tip),
+        press: press.clone(),
+    });
+    m
+}
+
+/// The scan in the session pane's place, if the page stood one in this frame (the organism puts
+/// it where the pane stands): the pane's card holds the title, the picture with Paste and Cancel
+/// or the read card with its ways, the page beside it live. Returns false where no pane stands.
+fn pane(s: &Sheet<'_>, ui: &mut Ui<'_, Press>) -> bool {
+    let body = match &s.card {
+        // The read card: Scan again and Cancel or Done are its leaves, the ways over stand above.
+        Some(c) => {
+            let (leaves, ways) = s.foot.split_at(2.min(s.foot.len()));
+            ScanBody::Read(Box::new(ReadModel {
+                card: Content(card(c)),
+                ways: ButtonsModel::row(buttons(ways)),
+                leaves: ButtonsModel::row(buttons(leaves)),
+            }))
+        }
+        None => ScanBody::Camera(Box::new(CameraModel {
+            finder: finder(s),
+            ways: ButtonsModel::row(buttons(&s.foot)),
+        })),
+    };
+    let model = ScanModel {
+        title: Shown::plain(&s.title),
+        body,
+    };
+    session_pane::draw_scan_beside(
+        &model,
+        ui,
+        SCROLL,
+        Press::Cancel,
+        (COVER, |l| match l {
+            Laid::Room(false) => Press::Covered,
+            _ => Press::Room(true),
+        }),
+    )
+}
 
 fn buttons<'a>(foot: &'a [Foot]) -> Vec<ButtonModel<'a, Press>> {
     foot.iter()
@@ -96,21 +153,14 @@ fn card<'a>(c: &'a CardView<'a>) -> Vec<Block<'a, Press>> {
 /// the page on a wide panel, the small panel's sheet on a small one; Back, Escape and a press
 /// beside it are its Cancel.
 fn sheet(s: &Sheet<'_>, ui: &mut Ui<'_, Press>) {
+    if s.pane && !s.enlarged && pane(s, ui) {
+        return;
+    }
     let mut blocks = vec![Block::Headline(Shown::plain(&s.title))];
     match &s.card {
         Some(c) => blocks.extend(card(c)),
         None => {
-            let mut m = ViewfinderModel::new(Shown::plain(&s.state));
-            m.picture = s.picture;
-            m.seen = s.seen;
-            m.parts = s.parts;
-            m.enlarged = s.enlarged;
-            m.corner = s.corner.as_ref().map(|(tip, press)| Corner {
-                icon: Icon::Enlarge,
-                tip: Shown::plain(*tip),
-                press: press.clone(),
-            });
-            blocks.push(Block::Part(Organism::Viewfinder(m)));
+            blocks.push(Block::Part(Organism::Viewfinder(finder(s))));
             blocks.extend(faraday_present::never_real_seed(s.never_real));
             // Which camera, where more than one is listed: a pick of rows, the one read chosen.
             if !s.cameras.is_empty() {

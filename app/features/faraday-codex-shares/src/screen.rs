@@ -3,6 +3,7 @@
 //! out (A30). The worksheet boxes, the dice pad and the panels are other files.
 
 use faraday_organisms::content::Block;
+use faraday_organisms::nav::BarTool;
 use faraday_organisms::{
     BODY_M, ButtonModel, CautionModel, CautionSize, FieldModel, FlowText, Icon, Offered, Shown,
     StepperModel, Style,
@@ -370,6 +371,28 @@ fn entropy<'s>(m: &Make, out: &mut Vec<Block<'s, Press>>, note: Option<Shown<'s>
     foot(m, out, note);
 }
 
+/// The sheet's tools (`docs/CODEX32.md` §6.4.6): the eye, which `main` stood on the screen's top
+/// app bar. Its icon shows what a press does, and its tip and row say so in words.
+pub(crate) fn tools(m: &Make) -> Vec<BarTool<'static, Press>> {
+    if !m.eye_offered() {
+        return Vec::new();
+    }
+    let masked = m.masked();
+    let (label, icon) = if masked {
+        (EN.tip_show, Icon::Eye)
+    } else {
+        (EN.tip_hide, Icon::EyeOff)
+    };
+    vec![BarTool {
+        icon: icon.into(),
+        tip: Shown::plain(label),
+        row: Shown::plain(label),
+        press: Press::Eye,
+        lit: !masked,
+        goes: 0,
+    }]
+}
+
 /// The flow as blocks: every card's title and summary, and under the open one its controls.
 /// `taken`: the line under the identifier's field naming the set that carries the identifier
 /// typed.
@@ -379,21 +402,6 @@ pub(crate) fn blocks<'s>(
     taken: Option<Shown<'s>>,
 ) -> Vec<Block<'s, Press>> {
     let mut out = Vec::new();
-    // The eye, first on the worksheet (`docs/CODEX32.md` §6.4.6): `main` stood it on the screen's
-    // top app bar, which the worksheet does not have here. The icon shows what a press does.
-    if m.eye_offered() {
-        let masked = m.masked();
-        let (label, icon) = if masked {
-            (EN.tip_show, Icon::Eye)
-        } else {
-            (EN.tip_hide, Icon::EyeOff)
-        };
-        out.push(Block::Buttons(vec![
-            ButtonModel::new(Shown::plain(label), Style::Tonal, Offered::Yes(Press::Eye))
-                .icon(icon)
-                .chosen(!masked),
-        ]));
-    }
     let mut note = note;
     let mut taken = taken;
     for card in cards(m) {

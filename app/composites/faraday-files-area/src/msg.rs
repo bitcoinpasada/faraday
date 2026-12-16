@@ -102,6 +102,8 @@ pub enum Msg {
     /// hands them on at a fact once it has and no stick is in: they load as a pull's do, with no
     /// "Stick removed" (the stick went before).
     VisitLoad(Vec<FileId>),
+    /// The button of a file's row on the visit's In Faraday card: the file's first offer.
+    First(FileId),
     /// The session's answer to a file of the import put in the Inbox: the name asked, its kind.
     Put(
         Text,

@@ -8,7 +8,7 @@ use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, Paint, Role, RowModel, Shown, Style,
 };
 use faraday_port::storage::StickInfo;
-use faraday_present::{Present, offer};
+use faraday_present::{Present, file_says, offer};
 use faraday_strings::{EN, Strings};
 use faraday_text::{Text, text};
 
@@ -152,6 +152,7 @@ pub(crate) fn faraday(
                 state.settings_on(view),
                 Some(Press::Settings),
             ),
+            button: None,
             more: None,
         }]));
     }
@@ -171,29 +172,24 @@ pub(crate) fn faraday(
             .enumerate()
             .filter(|(_, f)| exposure(f.kind, f.secret) == group)
             .map(|(i, f)| {
-                let held = view.facts.held_files.holds(&f.name);
-                let tag = if held && f.kind == FileKind::Message {
-                    // A signed message waits for its key's backup, not in a backup itself.
-                    (s.message_waits_backup, Role::OnSurfaceVariant.paint())
-                } else if held {
-                    (s.backup_flow_in_the_backup, Role::OnSurfaceVariant.paint())
-                } else if usable && mark(&f.name, true) {
-                    (Words::of(s, m).on_this_cap(), Role::Ok.paint())
-                } else if group == Exposure::Secret {
-                    (s.files_unprotected, Role::Error.paint())
+                let says = file_says::outbox(view, s, f, words::kind_name(s, f.kind));
+                let held = says.held;
+                let (tag, tone) = if !held && usable && mark(&f.name, true) {
+                    (Words::of(s, m).on_this_cap(), Role::Ok)
                 } else {
-                    (s.files_ready, Role::Ok.paint())
+                    says.tag
                 };
                 MoreRow {
                     row: row(
                         state,
                         view,
-                        (&f.name, Text::of(words::kind_name(s, f.kind))),
-                        Some(tag),
+                        (&f.name, says.line),
+                        Some((tag, tone.paint())),
                         state.out.contains(&f.name),
                         (usable && !held && u16::try_from(i).is_ok())
                             .then_some(Press::Out(i as u16)),
                     ),
+                    button: None,
                     more: Some(more(s, Press::FileMenu(f.id))),
                 }
             })
@@ -225,28 +221,23 @@ pub(crate) fn faraday(
             .enumerate()
             .map(|(i, f)| {
                 let on_it = held.contains(&f.name);
-                let tag = if on_it {
-                    (
-                        Words::of(s, m).on_this_cap(),
-                        Role::OnSurfaceVariant.paint(),
-                    )
-                } else if f.secret {
-                    (s.visit_inbox_tag_secret, Role::Error.paint())
-                } else if f.kind == FileKind::Vault {
-                    (s.visit_inbox_tag_sealed, Role::Ok.paint())
+                let (line, says) = file_says::inbox(view, s, f, words::kind_name(s, f.kind));
+                let (tag, tone) = if on_it {
+                    (Words::of(s, m).on_this_cap(), Role::OnSurfaceVariant)
                 } else {
-                    (s.visit_inbox_tag_public, Role::OnSurfaceVariant.paint())
+                    says
                 };
                 let pick = usable && !on_it && !f.secret && u16::try_from(i).is_ok();
                 MoreRow {
                     row: row(
                         state,
                         view,
-                        (&f.name, Text::of(words::kind_name(s, f.kind))),
-                        Some(tag),
+                        (&f.name, Text::of(line)),
+                        Some((tag, tone.paint())),
                         state.from_inbox.contains(&f.name),
                         pick.then_some(Press::Inbox(i as u16)),
                     ),
+                    button: None,
                     more: Some(more(s, Press::FileMenu(f.id))),
                 }
             })
@@ -451,6 +442,7 @@ fn stick_column(
                     state.inn.contains(name),
                     pick.then_some(Press::In(i as u16)),
                 ),
+                button: None,
                 more: menu.map(|i| more(s, Press::Menu(i, name.clone()))),
             }
         })
