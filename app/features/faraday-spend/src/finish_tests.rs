@@ -20,10 +20,10 @@ use crate::review_tests::{at_review, drawn_lines};
 use crate::sign_tests::{offered_flow, tap_continue};
 use crate::{Out, Own, Press, Spend, State, Step};
 
-type P = FlowPress<Step, Press>;
+pub(crate) type P = FlowPress<Step, Press>;
 
 /// Every press and text a frame of the flow draws at `size`.
-fn frame(flow: &State, tv: &TestView, size: (u16, u16)) -> (Vec<P>, Vec<String>) {
+pub(crate) fn frame(flow: &State, tv: &TestView, size: (u16, u16)) -> (Vec<P>, Vec<String>) {
     tv.showing(|v, s| {
         let model = <Spend as faraday_present::Present>::present(flow, v, s);
         let hits = faraday_app_test::hits_of(size, |ui| {
@@ -37,7 +37,7 @@ fn frame(flow: &State, tv: &TestView, size: (u16, u16)) -> (Vec<P>, Vec<String>)
 }
 
 /// The Savings spend offered as "spend.psbt" and taken by its drawn Continues to Signers.
-fn at_signers(tv: &TestView) -> State {
+pub(crate) fn at_signers(tv: &TestView) -> State {
     let (unsigned, _) = spend().expect("the Savings spend");
     let mut flow = offered_flow(tv, unsigned);
     for _ in 0..8 {
@@ -57,7 +57,7 @@ fn at_signers(tv: &TestView) -> State {
 }
 
 /// The drawn press `want`, sent through the flow's root; it must be drawn at `size`.
-fn touch(flow: &mut State, tv: &TestView, size: (u16, u16), want: &P) -> FlowFx<Spend> {
+pub(crate) fn touch(flow: &mut State, tv: &TestView, size: (u16, u16), want: &P) -> FlowFx<Spend> {
     let (hits, _) = frame(flow, tv, size);
     assert!(hits.contains(want), "drawn at {size:?}");
     route::<Spend>(flow, want.clone().into(), &tv.ctx())
@@ -96,6 +96,51 @@ fn signers_lists_each_key_and_opens_collect() {
         );
         let _ = touch(&mut flow, &tv, size, &FlowPress::Open(Step::Collect));
         assert_eq!(flow.inner().at(), Step::Collect, "{size:?}");
+    }
+}
+
+/// Invariant: Signers short of a key offers Scan a key and Type the words: each asks for a key of the spend's wallet, by the camera or on that form, and the spend stays on Signers; while a stick is in they are drawn refused over the line that says to remove it, and a press asks nothing.
+/// Regression: Signers had no way to bring a missing key, or opened Add a key while a stick was in, where no key loads, and did not say why.
+/// Owner: app
+#[test]
+fn signers_asks_for_a_missing_key_and_waits_while_a_stick_is_in() {
+    use faraday_ways_in::Press as W;
+    let tv = || {
+        TestView::demo()
+            .with_selftest_passed()
+            .with_key(test_seeds()[0])
+            .with_loaded_wallet(kits()[0].clone())
+    };
+    let words = faraday_forms::Form::Words.code();
+    let ways = [(W::Scan, None), (W::Form(words), Some(words))];
+    for size in [(1600, 1100), (480, 640)] {
+        for (way, wanted) in &ways {
+            let press = FlowPress::Own(Press::Ways(way.clone()));
+            let out = tv();
+            let mut flow = at_signers(&out);
+            let wallet = out.ctx().view.session.wallets()[0].id;
+            let asked = faraday_app_test::seen(touch(&mut flow, &out, size, &press)).outs;
+            assert!(
+                matches!(asked.as_slice(), [Out::Key { wallet: w, form }] if *w == wallet && form == wanted),
+                "{size:?}"
+            );
+            assert_eq!(flow.inner().at(), Step::Signers);
+
+            let put_in = tv().with_stick_attached();
+            let line = Text::fill(
+                EN.step_remove_the_first,
+                &[put_in
+                    .showing(|v, s| Text::of(s.medium(v.facts.medium).noun()))
+                    .as_str()],
+            );
+            let (_, texts) = frame(&flow, &put_in, size);
+            assert!(texts.join(" ").contains(line.as_str()), "{texts:?}");
+            let asked = faraday_app_test::seen(touch(&mut flow, &put_in, size, &press));
+            assert!(
+                asked.outs.is_empty() && asked.refused.len() == 1,
+                "{size:?}"
+            );
+        }
     }
 }
 

@@ -3,12 +3,12 @@ use faraday_kernel::session::{self, PassphraseThen, WalletView, WithPassphrase};
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Loss, Notice, Onward, Public,
-    StepFlow, Steps, View,
+    StepFlow, Steps, View, WalletId,
 };
 use faraday_text::secret::SecretText;
 
 use crate::around::{Around, Withheld, strays, withheld};
-use crate::slots::{held_toward_quorum, slots};
+use crate::slots::{can_sign, held_toward_quorum, slots};
 use crate::tab::{Came, Open, Page};
 use crate::{Ask, GuessWay, Out, Own, SpendBackup, Stepped, Why};
 
@@ -149,10 +149,15 @@ impl SpendBackup {
 
     /// Keeps the open card one that can be reached, and the addresses of the wallet chosen.
     pub(crate) fn settle(&mut self, cx: &Ctx<'_>) {
+        self.follow_loaded(&cx.view);
         self.wallet_comes_back(cx);
         self.remember(cx);
         let a = self.around(&cx.view);
-        self.settle_cards(&a);
+        // After a lock, the page open waits for the wallet on its way back.
+        let coming = !a.ready && self.lasting.waits_for_wallet() && self.on_its_way();
+        if !coming {
+            self.settle_cards(&a);
+        }
         self.shape_follows(cx);
         let wallet = self
             .chosen(&cx.view)
@@ -239,6 +244,67 @@ impl SpendBackup {
         )
     }
 
+    /// Spend from this wallet (`main`'s `SpendFrom`, whose other wallet's spend gave way unasked):
+    /// a begun spend of another wallet goes only by the question's yes, and one nothing was done
+    /// in goes at once.
+    fn turn_to(&mut self, from: WalletId) -> FlowFx<SpendBackup> {
+        let fx = FlowFx::<SpendBackup>::none();
+        let begin = FlowMsg::Own(Own::Begin { from });
+        match self.spend().filter(|s| s.wallet != Some(from)) {
+            Some(other) if other.begun => {
+                self.ask_to_spend_from(from);
+                fx
+            }
+            Some(_) => {
+                self.given_up();
+                fx.out(Out::GiveUp).then(begin)
+            }
+            None => fx.then(begin),
+        }
+    }
+
+    /// Costs a script derivation for each PSBT in Files and place stated. The tab starts on a
+    /// wallet already open: its open spend goes on, else the transaction of it that waits in Files
+    /// opens, else its first page not done.
+    fn begin(&mut self, from: WalletId, cx: &Ctx<'_>) -> FlowFx<SpendBackup> {
+        let fx = FlowFx::<SpendBackup>::none();
+        let Some(w) = cx.view.session.wallet(from) else {
+            return fx;
+        };
+        let here = can_sign(w, cx.view.session.keys());
+        self.spend_from(from, SpendBackup::route_of(&w.source, here));
+        if self.spend().is_some_and(|s| s.wallet == Some(from)) {
+            self.carries_on();
+            return fx.out(Out::CarryOn);
+        }
+        if self.spend().is_none()
+            && let Some(file) = self.psbt_for(w, cx)
+        {
+            self.card(self.bring_page());
+            self.bring();
+            return fx.out(Out::UsePsbt(file));
+        }
+        let a = self.around(&cx.view);
+        self.advance(Page::Holding, &a);
+        fx
+    }
+
+    /// Spend as a single-key wallet: the loaded seed opens as one, guessed from there (`main`'s
+    /// `SeedWallet`).
+    fn seed_wallet(&mut self, key: Fingerprint, cx: &Ctx<'_>) -> FlowFx<SpendBackup> {
+        if cx.view.session.keys().find(key).is_none() {
+            return FlowFx::<SpendBackup>::none();
+        }
+        self.seed_alone(key);
+        FlowFx::<SpendBackup>::none().then(FlowMsg::Own(Own::Remake(
+            GuessWay {
+                kind: crate::Kind::NativeSegwit,
+                passphrase: false,
+            },
+            Some(key),
+        )))
+    }
+
     /// What the guess asks of the wallets: the wallet made again as the next way.
     fn stepped(&self, stepped: Option<Stepped>) -> FlowFx<SpendBackup> {
         match stepped {
@@ -272,6 +338,10 @@ impl StepFlow for SpendBackup {
     }
 
     fn at(&self) -> Step {
+        // With something loaded and no way in taken, what is loaded leads the tab.
+        if self.overview() {
+            return Step::Map;
+        }
         let list = self.step_list();
         let at = Step::of(self.open_page());
         if list.contains(&at) {
@@ -346,6 +416,8 @@ impl StepFlow for SpendBackup {
     /// the flow where it was opened from; What do you have? goes on by choosing a wallet.
     fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
         let has = match self.at() {
+            // What is loaded has its own ways on.
+            Step::Map if self.overview() => false,
             // Start, and Done at the end, stand under their cards.
             Step::Map | Step::Away => true,
             // The money question: its card draws no way to answer while a caution, a guess
@@ -450,18 +522,18 @@ impl StepFlow for SpendBackup {
         }
         self.lasting.typing = matches!(m, Own::TypeWords);
         let fx = match m {
-            Own::Begin { from } => {
-                if let Some(w) = cx.view.session.wallet(from) {
-                    let keys = cx.view.session.keys();
-                    let found = slots(w, keys);
-                    let (m, stated) = needed(w);
-                    let here = held_toward_quorum(&found, m, stated) >= m;
-                    self.spend_from(from, SpendBackup::route_of(&w.source, here));
-                    let a = self.around(&cx.view);
-                    self.advance(Page::Holding, &a);
-                }
+            Own::Begin { from } => self.begin(from, cx),
+            Own::SpendFrom(from) => self.turn_to(from),
+            Own::Walkthrough => {
+                self.walk_through();
                 fx
             }
+            Own::SeedWallet(key) => self.seed_wallet(key, cx),
+            Own::OpenWallet(id) => fx.out(Out::OpenWallet(id)),
+            Own::Restore => fx.out(Out::Restore),
+            Own::CarryOn => fx.out(Out::CarryOn),
+            // That it is on screen is what `on_screen` above says.
+            Own::Shown => fx,
             Own::Scan => fx.out(Out::Scan(faraday_kernel::ScanFor::Any)),
             Own::ScanDescription => fx.out(Out::Scan(faraday_kernel::ScanFor::Description)),
             Own::ScanPsbt => fx.out(Out::Scan(faraday_kernel::ScanFor::Psbt)),
@@ -572,7 +644,12 @@ impl StepFlow for SpendBackup {
                 }
                 fx
             }
-            Own::UseFile(file) => self.use_file(file, false, cx),
+            Own::UseFile(file) => {
+                if self.overview() {
+                    self.taken_from_files();
+                }
+                self.use_file(file, false, cx)
+            }
             Own::Rebuild => self.rebuild(cx),
             Own::Scanned { psbt, code } => self.file_scanned(psbt, code),
             Own::Filed(Some(file)) => self.filed(file, cx),
@@ -644,9 +721,15 @@ impl StepFlow for SpendBackup {
                 fx
             }
             Own::StartOverSure if self.start_over_asked() => {
+                let next = self.next_wallet();
                 self.forget_opening();
                 self.start_over();
-                fx.out(Out::GiveUp)
+                self.given_up();
+                let fx = fx.out(Out::GiveUp);
+                match next {
+                    Some(from) => fx.then(FlowMsg::Own(Own::Begin { from })),
+                    None => fx,
+                }
             }
             // A press on a question already put away.
             Own::StartOverSure => fx,
@@ -675,6 +758,12 @@ impl StepFlow for SpendBackup {
             self.keys_follow(&cx.view);
             self.settle(cx);
         }
+        if let Notice::Shared(Changed::Session(
+            session::Changed::KeyCame(_) | session::Changed::WalletCame(_),
+        )) = n
+        {
+            self.follow_loaded(&cx.view);
+        }
         if let Notice::Left = n {
             self.lasting.left();
         }
@@ -700,6 +789,13 @@ impl StepFlow for SpendBackup {
             }
             Own::Stick => stick_refusal(view),
             Own::Begin { .. }
+            | Own::SpendFrom(_)
+            | Own::Walkthrough
+            | Own::SeedWallet(_)
+            | Own::OpenWallet(_)
+            | Own::Restore
+            | Own::CarryOn
+            | Own::Shown
             | Own::Scan
             | Own::ScanDescription
             | Own::ScanPsbt

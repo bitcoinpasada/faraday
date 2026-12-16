@@ -86,6 +86,8 @@ impl MakeWallet {
             vault: row.vault,
             record: row.record,
             fingerprint: row.fingerprint,
+            // Any key may be a new wallet's.
+            wallet: None,
         };
         let ask = VaultAsk { ticket, slot, fp };
         FlowFx::<MakeWallet>::none().change(change, ask, |ask, done| {

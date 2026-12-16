@@ -21,6 +21,21 @@ pub enum Own {
         /// The wallet to spend from.
         from: WalletId,
     },
+    /// Spend from this wallet, on its card or in the list of what is loaded: begins on it, once
+    /// the spend open of another wallet is given up.
+    SpendFrom(WalletId),
+    /// The walk-through from its first page, with something loaded already.
+    Walkthrough,
+    /// This loaded seed opens as a single-key wallet.
+    SeedWallet(Fingerprint),
+    /// The wallet's own page: its keys here cannot sign yet.
+    OpenWallet(WalletId),
+    /// Restore a wallet, for a key no loaded wallet uses.
+    Restore,
+    /// The spend open on Spend's page goes on there.
+    CarryOn,
+    /// The tab's page is on screen now.
+    Shown,
     /// Scan the QR codes you have: the intake scanner.
     Scan,
     /// Scan the descriptor: the intake scanner, titled for it.
@@ -237,6 +252,12 @@ pub enum Out {
     ShowWallet(WalletId),
     /// The spend open on Spend's page is given up.
     GiveUp,
+    /// The spend open goes on, on Spend's page.
+    CarryOn,
+    /// This wallet's own page.
+    OpenWallet(WalletId),
+    /// Restore a wallet.
+    Restore,
     /// After a lock that found the tab on screen: its page shows again.
     Open,
 }
@@ -286,6 +307,18 @@ pub enum Press {
     MoreAddresses,
     /// Choose the wallet to spend from.
     Choose(WalletId),
+    /// Spend from this loaded wallet, whose keys here can sign.
+    SpendFrom(WalletId),
+    /// Show this loaded wallet's page: its keys here cannot sign yet.
+    OpenWallet(WalletId),
+    /// Walk through from the start, with something loaded.
+    Walkthrough,
+    /// Spend from this loaded seed as a single-key wallet.
+    SeedWallet(Fingerprint),
+    /// Restore the wallet of a loaded key.
+    Restore,
+    /// Go on with the spend open.
+    CarryOn,
     /// Open the wallet in this file of Files.
     UseFile(FileId),
     /// Rebuild the wallet from the split sheets in Files.
@@ -333,6 +366,12 @@ impl core::convert::From<Press> for Own {
             Press::More(bit) => Own::More(bit),
             Press::MoreAddresses => Own::MoreAddresses,
             Press::Choose(id) => Own::Choose(id),
+            Press::SpendFrom(id) => Own::SpendFrom(id),
+            Press::OpenWallet(id) => Own::OpenWallet(id),
+            Press::Walkthrough => Own::Walkthrough,
+            Press::SeedWallet(key) => Own::SeedWallet(key),
+            Press::Restore => Own::Restore,
+            Press::CarryOn => Own::CarryOn,
             Press::UseFile(file) => Own::UseFile(file),
             Press::Rebuild => Own::Rebuild,
             Press::UsePsbt(file) => Own::UsePsbt(file),

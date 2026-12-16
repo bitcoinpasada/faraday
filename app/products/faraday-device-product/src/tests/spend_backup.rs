@@ -310,8 +310,8 @@ fn start_over_asks_before_a_begun_spend_goes() {
     }
 }
 
-/// Invariant: Spend from this wallet, on the card of a wallet whose key is loaded, opens the tab on that wallet's Check the money; its transaction read by the camera is signed, and the signature verifies.
-/// Regression: The card's Spend opened a Spend page with nothing on it.
+/// Invariant: Spend from this wallet, on the card of a wallet whose key is loaded and whose transaction waits in Files, opens that transaction on Spend's page, the tab behind it; it is signed, the signature verifies, and the spend finished leads back to the tab.
+/// Regression: The card's Spend opened a Spend page with nothing on it, or asked for the transaction already in Files.
 /// Owner: app
 #[test]
 fn the_wallet_cards_spend_walks_the_tab_and_signs() {
@@ -338,12 +338,6 @@ fn the_wallet_cards_spend_walks_the_tab_and_signs() {
             }
         )
     }));
-    run.rest();
-    assert_eq!(run.page(), tab_page());
-    run.bring_where(forward());
-    run.rest();
-    // The wallet's own PSBT waits in Files: Write lists it and a press uses it.
-    run.bring_where(tab(|s| matches!(s, F::Own(B::UsePsbt(_)))));
     run.rest();
     assert_eq!(run.page().0, "device.Signing");
     signed(&mut run);
@@ -522,33 +516,40 @@ fn a_wallet_file_in_files_is_spent_from_by_its_menu() {
     assert!(said(&mut run).replace(' ', "").contains(ADDRESS));
 }
 
-/// Invariant: A lock with the tab on screen comes back to the tab, on What do you have?, with the file that came in still listed; its wallet opened again is asked of no money twice.
-/// Regression: The lock left the person on Home with the tab empty, so everything in the envelope was brought in again.
-/// Owner: app
-#[test]
-fn a_lock_comes_back_to_the_tab_with_what_came_in() {
-    let mut run = on_files_with((480, 640, 286), "mine.txt", DESCRIPTOR);
-    run.watch_text();
-    offered_in_files(&mut run);
-    run.bring_where(forward());
-    run.rest();
-    super::lock_truth::press_lock(&mut run);
+/// The next process, after a lock pressed on the page on show.
+fn locked_and_back(run: &mut Run) -> Run {
+    super::lock_truth::press_lock(run);
     let lock = Press::App(AppPress::Device(faraday_device::Press::Power(
         faraday_power::Press::Lock,
     )));
-    if super::has(&run, &lock) {
+    if super::has(run, &lock) {
         run.touch(&lock);
     }
-    let mut next = super::lock_truth::after_the_lock_with(&run, None);
+    let mut next = super::lock_truth::after_the_lock_with(run, None);
     next.watch_text();
-    assert_eq!(next.page(), tab_page(), "{:?}", next.texts());
-    let page = said(&mut next);
-    assert!(page.contains(EN.spend_backup_what_do_you), "{page}");
-    assert!(!page.contains(EN.spend_backup_nothing_in_yet), "{page}");
-    next.bring_where(tab(|s| matches!(s, F::Own(B::UseFile(_)))));
-    next.rest();
-    let page = said(&mut next);
-    assert!(page.contains(EN.spend_backup_have_psbt_button), "{page}");
+    next
+}
+
+/// Invariant: A lock with the tab on screen comes back to the tab, left and opened again with nothing pressed on it included: with a description that came in and the money said to show, its wallet opens again by itself and Write the payment stands as it was left.
+/// Regression: The lock left the person on Home with the tab empty, so everything in the envelope was brought in again; or the description waited for a press on Open; or a tab only opened was forgotten.
+/// Owner: app
+#[test]
+fn a_lock_comes_back_to_the_tab_with_what_came_in() {
+    for opened_again in [false, true] {
+        let mut run = on_files_with((480, 640, 286), "mine.txt", DESCRIPTOR);
+        run.watch_text();
+        offered_in_files(&mut run);
+        run.bring_where(forward());
+        run.rest();
+        if opened_again {
+            tool(&mut run, faraday_kernel::Tool::SpendBackup);
+        }
+        assert_eq!(run.page(), tab_page());
+        let mut next = locked_and_back(&mut run);
+        assert_eq!(next.page(), tab_page(), "{:?}", next.texts());
+        let page = said(&mut next);
+        assert!(page.contains(EN.spend_backup_have_psbt_button), "{page}");
+    }
 }
 
 /// Invariant: Spend from a backup in the menu of a file of seed words, brought in from the boot stick, opens the tab with its seed in: That's everything opens its wallet.

@@ -54,6 +54,18 @@ pub enum Msg {
     /// form of this code, or on its Scan where none is given; its key goes back as
     /// `Out::SlotTyped`.
     SlotHeld(Option<u8>),
+    /// A spend is short of a key of this loaded wallet: Add a key opens begun for it on the form
+    /// of this code, taking only a key of that wallet. `part` is a codex32 string or a SLIP-39
+    /// share the wallet's key scanner read, which goes in as typed.
+    #[withheld]
+    ForSpend {
+        /// The spend's wallet.
+        wallet: faraday_kernel::WalletId,
+        /// The form, by its code in the table of forms.
+        form: u8,
+        /// A part the camera read.
+        part: Option<SecretText>,
+    },
     /// A page of the area was left: each built child hears `Notice::Left` (A13).
     Left,
     /// Back from the worksheet's first card left New key's page: the person's discard, so what
@@ -101,6 +113,9 @@ pub enum Msg {
     OpenOn(faraday_kernel::Tool, [u8; 4]),
     /// New key chose a key already held: Add a key opens on the form of this code.
     OpenAddKey(u8),
+    /// A tool of the area (Convert, Vanity address) asks for a key: Add a key opens for
+    /// itself, and what was begun for a slot or a spend and left is dropped.
+    AddKeyForTool,
     /// Restore's open slot asks Add a key for its seed: it begins as this says, on the form of
     /// this code where one was pressed (the words otherwise), and its key goes back as `Out::Took`.
     ForSlot(faraday_add_key::Begin, Option<u8>),

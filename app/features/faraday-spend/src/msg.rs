@@ -83,6 +83,14 @@ pub enum Own {
         /// The file's bytes, or why it could not be read.
         got: Result<Bytes, KeyRefusal>,
     },
+    /// The session's answer to a key asked from an open vault: the vault's name, and the key or why
+    /// it was not loaded.
+    VaultKey {
+        /// The name the vault shows.
+        vault: Text,
+        /// The key's fingerprint, or why it was not loaded.
+        done: Result<faraday_bip::keys::Fingerprint, faraday_kernel::session::VaultKeyRefusal>,
+    },
     /// A file was taken back out of the Outbox.
     TakenBack,
     /// The vaults answered the note of what a signing stated.
@@ -116,6 +124,26 @@ pub enum Out {
     Leave(Ending),
     /// Ask for a scan: Collect's Scan a copy, whose answer comes back as `Own::Scanned`.
     Scan(ScanFor),
+    /// A key this wallet is short of: Add a key opens for it on the form of this code, or its key
+    /// scanner where none is given. The key that loads, or Back, comes back to the spend.
+    Key {
+        /// The spend's wallet.
+        wallet: WalletId,
+        /// The form to type the key in, by its code in the table of forms; none for the camera.
+        form: Option<u8>,
+    },
+    /// The vault of this file, by its name, is unlocked, and the person comes back to the spend.
+    Unlock(FileId, Text),
+    /// The vaults: none is held to unlock.
+    Vaults,
+    /// Files, where the next transaction is.
+    Files,
+    /// Lock, asked first.
+    LockAsk,
+    /// Power off, asked first.
+    PowerOff,
+    /// The seeds the open vaults keep with no passphrase, for a key this wallet is short of.
+    VaultSeeds(WalletId),
     /// **Bring in from** the stick that is in: its visit, from this page.
     Stick,
     /// The take-away's Write: these files of the Outbox go to the stick.
@@ -199,6 +227,24 @@ pub enum Press {
     RemoveTx,
     /// The take-away's Write: the spend's files waiting in the Outbox go to the stick.
     Write,
+    /// A way to bring a key the spend is short of, on Signers and on a single key's Sign.
+    Ways(faraday_ways_in::Press),
+    /// Load from vault: the spend's key of this fingerprint, which an open vault keeps.
+    LoadFromVault(faraday_bip::keys::Fingerprint),
+    /// Load with a passphrase: a seed an open vault keeps with no passphrase, for a key not here.
+    LoadWithPassphrase,
+    /// Finish's Show the raw hex, or Hide the raw hex.
+    ToggleHex,
+    /// Finish's Sign another: Files, where the next transaction is.
+    SignAnother,
+    /// Finish's Lock, which asks first.
+    Lock,
+    /// Finish's Power off, which asks first.
+    PowerOff,
+    /// Unlock a locked vault: its file in Files.
+    Unlock(FileId),
+    /// Open a vault, with no vault file held.
+    OpenVaults,
     /// Show as QR on Collect and Round 1: the PSBT the next signer takes, as a code.
     QrPart,
     /// Show as QR of the signed PSBT.

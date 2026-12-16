@@ -1,9 +1,11 @@
 //! What a lock keeps of the tab, and the tab the next process starts with.
 
 use faraday_app_test::seen;
+use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{Carried, Feature, Notice, StepFlow};
 use faraday_strings::EN;
+use faraday_text::Text;
 
 use super::opens::{Desk, one_seed};
 use crate::kept::{KEPT, Kept};
@@ -21,12 +23,8 @@ fn left(desk: &Desk, flow: &mut State) {
     let _ = seen(<SpendBackup as Feature>::notice(flow, &Notice::Left, &cx));
 }
 
-/// Invariant: A lock keeps the files that came in by name, the pages closed and the wallet, and no seed. The next process, whose files and wallets have other handles, shows the tab again where the lock found it on screen, lists the file, and once the same wallet opens goes on past the money already checked.
-/// Regression: A lock forgot the tab: everything was brought in again and the money checked twice; or a handle of the old process named another file in the new one.
-/// Owner: app
-#[test]
-fn a_lock_keeps_where_the_tab_stood_by_names() {
-    let (mut desk, seed) = one_seed();
+/// Opens the native SegWit wallet of the one seed from its description, and says its money shows.
+fn checked(desk: &mut Desk, seed: Fingerprint) -> (State, String) {
     let text = {
         let mut cx = desk.tv.ctx();
         cx.view.session = &desk.held;
@@ -34,34 +32,81 @@ fn a_lock_keeps_where_the_tab_stood_by_names() {
     };
     let file = desk.file("mine.txt", FileKind::Wallet, text.as_str().as_bytes());
     let mut flow = desk.holding();
-    let came = Own::Came {
-        seed,
-        scanned: false,
-    };
-    let _ = desk.send(&mut flow, came);
-    let _ = desk.send(&mut flow, Own::UseFile(file));
+    let _ = desk.send(&mut flow, Press::UseFile(file).into());
     assert_eq!(flow.inner().at(), Step::Check);
     let _ = desk.press(&mut flow, EN.spend_backup_yes_my_money);
     assert_eq!(flow.inner().at(), Step::Write);
-    let mut into = carried(&mut flow);
+    (flow, text.as_str().to_owned())
+}
 
-    let (mut next, _) = one_seed();
-    let _ = next.file("other.txt", FileKind::Wallet, b"other");
-    let file = next.file("mine.txt", FileKind::Wallet, text.as_str().as_bytes());
-    let (mut flow, fx) = {
-        let mut cx = next.tv.ctx();
-        cx.view.session = &next.held;
-        <SpendBackup as Feature>::start(&mut into, &cx)
-    };
-    assert!(matches!(seen(fx).outs.as_slice(), [Out::Open]));
-    assert_eq!(flow.inner().at(), Step::Holding, "no wallet is open yet");
-    assert_eq!(flow.inner().came(), [Came::File(file)]);
-    let _ = next.send(&mut flow, Press::UseFile(file).into());
-    assert_eq!(
-        flow.inner().at(),
-        Step::Write,
-        "the money is not asked twice"
-    );
+/// Invariant: A lock keeps the files that came in by name, the pages closed and the page open, and the wallet. In the next process, whose files and wallets have other handles and which holds no wallet, the one description that came in opens by itself: the tab shows again on the page the lock found open, with no press and the money not asked twice.
+/// Regression: A lock forgot the tab: everything was brought in again and the money checked twice; or a handle of the old process named another file in the new one; or the description waited for a press on Open.
+/// Owner: app
+#[test]
+fn a_lock_keeps_where_the_tab_stood_by_names() {
+    for back in [false, true] {
+        let (mut desk, seed) = one_seed();
+        let (mut flow, text) = checked(&mut desk, seed);
+        if back {
+            let _ = desk.back(&mut flow);
+            assert_eq!(flow.inner().at(), Step::Check);
+        }
+        let at = flow.inner().at();
+        let mut into = carried(&mut flow);
+
+        let (mut next, _) = one_seed();
+        let _ = next.file("other.txt", FileKind::Other, b"a file of another kind");
+        let file = next.file("mine.txt", FileKind::Wallet, text.as_bytes());
+        let (flow, outs) = next.restart(&mut into);
+        assert!(matches!(outs.as_slice(), [Out::Open]));
+        assert_eq!(flow.inner().came(), [Came::File(file)]);
+        assert_eq!(next.held.wallets.len(), 1);
+        assert_eq!(flow.inner().at(), at);
+    }
+}
+
+/// Invariant: After a lock nothing opens by itself where two wallets' descriptions came in, nor where the one in Files was not brought in here: What do you have? offers them.
+/// Regression: One of two wallets was opened for the person, or a file of Files nobody chose.
+/// Owner: app
+#[test]
+fn a_lock_opens_no_wallet_the_person_did_not_choose() {
+    let savings = faraday_testkit::savings();
+    for second in [false, true] {
+        let (mut desk, seed) = one_seed();
+        let (mut flow, text) = checked(&mut desk, seed);
+        if second {
+            let file = desk.file("savings.txt", FileKind::Wallet, savings.as_bytes());
+            let _ = desk.send(&mut flow, Press::UseFile(file).into());
+        }
+        let mut into = carried(&mut flow);
+
+        let (mut next, _) = one_seed();
+        let _ = next.file("savings.txt", FileKind::Wallet, savings.as_bytes());
+        if second {
+            let _ = next.file("mine.txt", FileKind::Wallet, text.as_bytes());
+        }
+        let (flow, _) = next.restart(&mut into);
+        assert!(next.held.wallets.is_empty());
+        assert!(next.sheet(&flow).is_none());
+        assert_eq!(flow.inner().at(), Step::Holding);
+        let open = Text::fill(EN.spend_backup_open, &["savings.txt"]);
+        assert!(next.draws(&flow, open.as_str()));
+    }
+}
+
+/// Invariant: A tab opened and locked before any press on it is shown again after the lock, as one a press was made on.
+/// Regression: Only a press told the tab it was on screen, so one just opened was forgotten by the lock.
+/// Owner: app
+#[test]
+fn a_tab_just_opened_is_shown_again_after_a_lock() {
+    let mut desk = Desk::new();
+    let (mut flow, outs) = desk.restart(&mut Carried::empty());
+    assert!(outs.is_empty());
+    assert!(carried(&mut flow).take::<Kept>(KEPT).is_none());
+    let _ = desk.send(&mut flow, Own::Shown);
+    let (flow, outs) = desk.restart(&mut carried(&mut flow));
+    assert!(matches!(outs.as_slice(), [Out::Open]));
+    assert_eq!(flow.inner().at(), Step::Map);
 }
 
 /// Invariant: A tab nothing came into keeps nothing once its page is left, and keeps that it was on screen while it is, the words typed for it on Add a key counted as on it.

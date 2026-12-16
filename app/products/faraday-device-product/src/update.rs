@@ -50,7 +50,9 @@ impl Feature for App {
                     effects = effects.out(Top::VaultsLeft);
                 }
             }
+            effects = effects.and(told_shown(state));
             state.put_keyboard_away();
+            state.forget_after_unlock();
             if state.visit_left(shown) {
                 effects = effects.then(Msg::Device(faraday_device::Msg::SlotGone));
             }
@@ -68,7 +70,13 @@ impl Feature for App {
     fn notice(state: &mut DeviceApp, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         tell_shown(state, &cx.view);
         let (device, _) = state.parts();
-        <faraday_device::Device as Feature>::notice(device, notice, cx).lift(Msg::Device, out)
+        let fx = <faraday_device::Device as Feature>::notice(device, notice, cx);
+        let fx = fx.lift(Msg::Device, out);
+        if faraday_kernel::vaults::opened(notice) && state.unlock_waited() {
+            fx.then(Msg::UnlockDone)
+        } else {
+            fx
+        }
     }
 
     /// What the lock leaves the next build: the device composite's children carry (05 §7.4).
@@ -144,6 +152,15 @@ fn tell_shown(state: &mut DeviceApp, view: &View<'_>) {
     } else {
         state.parts().0.set_shown(&faraday_device::Page::Home, view);
     }
+}
+
+/// The page shown changed: a page that keeps whether it is on screen is told.
+fn told_shown(state: &DeviceApp) -> Effects<Msg, Top> {
+    let told = match state.frame().nav().shown() {
+        Page::Device(page) => faraday_device::Msg::page_shown(&page),
+        _ => None,
+    };
+    told.map_or_else(Effects::none, |m| Effects::none().then(Msg::Device(m)))
 }
 
 /// The device check times the New input sheet's quiet Enter only while that sheet is the top one
@@ -254,6 +271,19 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
                 _ => Effects::none(),
             }
         }
+        Msg::UnlockAndBack => {
+            let shown = state.frame().nav().shown();
+            state.unlock_from(shown);
+            let vaults = Page::Vaults(faraday_vaults::Page::Vaults);
+            step(state, Msg::Open(vaults), cx)
+        }
+        // The vault open while a vault page is still shown: the page that asked is shown again.
+        Msg::UnlockDone => match state.take_after_unlock() {
+            Some(page) if matches!(state.frame().nav().shown(), Page::Vaults(_)) => {
+                shown_again(state, page, cx)
+            }
+            _ => Effects::none(),
+        },
         Msg::SetTimeAndBack => {
             let shown = state.frame().nav().shown();
             state.set_time_from(shown);
@@ -267,13 +297,7 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         // by the way back it was left by (F63).
         Msg::SetTimeDone => match state.take_after_set_time() {
             Some(page) if matches!(state.frame().nav().shown(), Page::Settings(_)) => {
-                let left = state.parts().1.nav_mut().back();
-                let fx = left_settings(left, state);
-                if state.frame().nav().shown() == page {
-                    fx
-                } else {
-                    fx.and(step(state, Msg::Open(page), cx))
-                }
+                shown_again(state, page, cx)
             }
             _ => Effects::none(),
         },
@@ -456,6 +480,17 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
             }
             left_settings(left, state)
         }
+    }
+}
+
+/// `page`, left for another owner's page, shown again by the way back it was left by.
+fn shown_again(state: &mut DeviceApp, page: Page, cx: &Ctx<'_>) -> Effects<Msg, Top> {
+    let left = state.parts().1.nav_mut().back();
+    let fx = left_settings(left, state);
+    if state.frame().nav().shown() == page {
+        fx
+    } else {
+        fx.and(step(state, Msg::Open(page), cx))
     }
 }
 

@@ -1,7 +1,7 @@
 //! Which area asked for the device check or for a scan, so the answer goes back to that area and
 //! to no other (03 A7).
 
-use faraday_kernel::{AtLock, Gate, Public, ScanFor, Ticket, plain_at_lock};
+use faraday_kernel::{AtLock, Gate, Public, ScanFor, Ticket, WalletId, plain_at_lock};
 
 /// The areas that ask.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -20,6 +20,9 @@ pub enum Area {
     Files,
     /// Home's Scan: what it reads goes where its kind goes (`docs/SCANNING.md` §4.2).
     Home,
+    /// The key scanner of a loaded wallet a spend is short of a key for: what it reads goes where
+    /// its kind goes (`docs/SCANNING.md` §4.3).
+    WalletKey(WalletId),
     /// The vault owner, which asked the camera for a paperkey's code, with its ticket: the code
     /// goes back to it with that ticket, and it takes it only for the ask it has out.
     Vaults(Ticket),
@@ -65,6 +68,14 @@ impl Waiting {
     /// Whether the scan in flight is Home's.
     pub(crate) fn home_scans(&self) -> bool {
         self.scan == Some(Area::Home)
+    }
+
+    /// The wallet whose key scanner is in flight.
+    pub(crate) fn wallet_key(&self) -> Option<WalletId> {
+        match self.scan {
+            Some(Area::WalletKey(wallet)) => Some(wallet),
+            _ => None,
+        }
     }
 
     /// Whether the scan in flight is the wallets area's.

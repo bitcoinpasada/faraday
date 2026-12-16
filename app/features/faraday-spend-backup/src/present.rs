@@ -1,5 +1,5 @@
 use faraday_kernel::medium::Words;
-use faraday_kernel::session::FileKind;
+use faraday_kernel::session::{FileKind, WalletView};
 use faraday_kernel::{Line, Refused, Show, StepFlow, View};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
@@ -14,7 +14,11 @@ use faraday_text::Text;
 use crate::Lines;
 use crate::Refusal;
 use crate::around::{Around, Withheld, strays, withheld};
-use crate::{Answer, Came, Kind, Own, Page, Press, Question, SpendBackup, Step, slots};
+use crate::slots::{can_sign, lonely};
+use crate::{
+    Answer, Came, Kind, Own, Page, Press, Question, SpendBackup, Step, held_toward_quorum, needed,
+    slots,
+};
 
 impl faraday_kernel::Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -180,6 +184,7 @@ impl ShowFlow for SpendBackup {
     fn title(&self, s: Step, show: &Show<'_>) -> Line {
         let t = show.strings();
         Line::Fixed(match s {
+            Step::Map if self.overview() => t.spend_backup_spend,
             Step::Map => t.spend_backup_how_to_spend,
             Step::Holding => t.spend_backup_what_do_you,
             Step::Check if self.from_card() => t.spend_backup_load_the_wallet,
@@ -233,13 +238,16 @@ impl ShowFlow for SpendBackup {
     fn pick<'s>(
         &'s self,
         at: Step,
-        _view: &View<'s>,
+        view: &View<'s>,
         show: &Show<'s>,
     ) -> Option<PickDecl<'s, Press>> {
+        let s = show.strings();
+        if at == Step::Map && self.overview() {
+            return Some(loaded_pick(view, s));
+        }
         if at != Step::Holding {
             return None;
         }
-        let s = show.strings();
         Some(
             PickDecl::new(s.spend_backup_spend_from_label)
                 .none(s.wallets_none_loaded)
@@ -267,6 +275,9 @@ impl ShowFlow for SpendBackup {
     fn card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Content<'s, Pressed> {
         let s = show.strings();
         let a = Around::of(self, view);
+        if self.overview() {
+            return Content(self.loaded_card(view, s));
+        }
         let mut blocks = match self.at() {
             Step::Map => self.map_card(view, s),
             Step::Holding => self.holding_card(view, s, &a),
@@ -280,7 +291,116 @@ impl ShowFlow for SpendBackup {
     }
 }
 
+/// What a loaded wallet's row says of its keys here: that they can sign, how many are here of how
+/// many needed, or that none is.
+fn keys_marker(w: &WalletView, view: &View<'_>, s: &Strings) -> Text {
+    let (need, stated) = needed(w);
+    let here = held_toward_quorum(&slots(w, view.session.keys()), need, stated);
+    let (n, of) = (Text::num(here as u64), Text::num(need as u64));
+    if here >= need {
+        Text::fill(s.spend_backup_can_spend_count, &[&n, &of])
+    } else if here > 0 {
+        let keys = if here == 1 {
+            s.spend_backup_key
+        } else {
+            s.spend_backup_keys
+        };
+        Text::fill(s.spend_backup_here_needed, &[&n, keys, &of])
+    } else {
+        Text::of(s.spend_backup_no_key_here)
+    }
+}
+
+/// Whether an open vault holds a key the wallet lacks here.
+fn vault_holds_missing(w: &WalletView, view: &View<'_>) -> bool {
+    slots(w, view.session.keys())
+        .iter()
+        .filter(|slot| !slot.held)
+        .filter_map(|slot| slot.fingerprint)
+        .any(|fp| faraday_present::vault_keys::row_of(view, fp).is_some())
+}
+
+/// What is loaded, of the tab opened with something loaded: a wallet whose keys here can sign is
+/// spent from, another opens on its page, and the line says which; a key no loaded wallet uses
+/// opens as a single-key wallet, and with one the wallet files of Files are offered too, as its
+/// wallet may be in one. Cost: a walk of each wallet's keys against the session's, a handful of
+/// comparisons.
+fn loaded_pick<'s>(view: &View<'s>, s: &'s Strings) -> PickDecl<'s, Press> {
+    let pick = PickDecl::new(s.spend_backup_wallets_loaded)
+        .none(s.spend_backup_none_loaded)
+        .wallets_in(|w, view, show| {
+            let s = show.strings();
+            let shape = faraday_kernel::session::shape(&w.policy, s);
+            let mut line = Text::fill(
+                s.spend_backup_shape_and_keys,
+                &[&keys_marker(w, view, s), &shape],
+            );
+            let press = if can_sign(w, view.session.keys()) {
+                Press::SpendFrom(w.id)
+            } else {
+                if vault_holds_missing(w, view) {
+                    line.push('\n');
+                    line.push_str(s.spend_backup_an_open_vault);
+                }
+                Press::OpenWallet(w.id)
+            };
+            [PickTake::of(false, press).opens().line(line)]
+        });
+    let lonely = lonely(view);
+    if lonely.is_empty() {
+        return pick;
+    }
+    let pick = pick.keys(move |_, k| {
+        lonely.contains(&k.fingerprint).then(|| {
+            PickTake::of(false, Press::SeedWallet(k.fingerprint))
+                .opens()
+                .line(Text::of(s.spend_backup_spend_as_a_single))
+        })
+    });
+    pick.files(|f| {
+        (f.kind == FileKind::Wallet).then(|| PickTake::of(false, Press::UseFile(f.id)).opens())
+    })
+}
+
 impl SpendBackup {
+    /// The tab with something loaded already: the spend open first, the way to restore the wallet
+    /// of a key no loaded wallet uses, and the walk-through one press away. What is loaded stands
+    /// in Your choices.
+    fn loaded_card<'s>(&self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, Pressed>> {
+        let session = view.session;
+        let way = |label, style, press| button(self, view, label, style, press);
+        let mut blocks = vec![Block::Buttons(vec![way(
+            s.spend_backup_walk_through,
+            Style::Text,
+            Press::Walkthrough,
+        )])];
+        if let Some(open) = self.spend() {
+            let wallet = open.wallet.and_then(|id| session.wallet(id));
+            let name = wallet.map_or_else(
+                || Text::of(s.spend_backup_no_wallet_loaded),
+                |w| wallet_name(w, s),
+            );
+            blocks.push(line(Text::fill(
+                s.spend_backup_signing_wallet,
+                &[open.source.as_str(), &name],
+            )));
+            blocks.push(Block::Buttons(vec![way(
+                s.spend_backup_continue_signing,
+                Style::Filled,
+                wallet.map_or(Press::CarryOn, |w| Press::SpendFrom(w.id)),
+            )]));
+        }
+        if !lonely(view).is_empty() {
+            blocks.push(say(s.spend_backup_keys_without_wallet));
+            blocks.push(Block::Buttons(vec![way(
+                s.spend_backup_restore_wallet,
+                Style::Outlined,
+                Press::Restore,
+            )]));
+        }
+        blocks
+    }
+
     /// The card's More about this: a quiet button, and the paragraphs while it is open.
     fn more_about<'s>(
         &self,

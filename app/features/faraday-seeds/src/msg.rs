@@ -32,6 +32,9 @@ pub enum Scanned {
     /// Home's Scan, or a read card's Sweep way: a private key opens the Sweep sheet on it, and a
     /// seed (its words, a SeedQR, a CompactSeedQR) the seed sheet.
     Home,
+    /// The key scanner of a loaded wallet short of a key: a seed that is one of its missing keys
+    /// loads at once, and any other opens the seed sheet for a passphrase that makes it one.
+    Wallet(WalletId),
     /// Any other scanner: a private key there is refused.
     Other,
 }
@@ -139,6 +142,16 @@ pub enum Msg {
         /// What the key store answered.
         done: Added,
     },
+    /// The session's answer to a wallet's missing key its key scanner read: the key's place in the
+    /// wallet, from 0.
+    WalletAdded {
+        /// The wallet the key is of.
+        wallet: WalletId,
+        /// The key's place in the wallet.
+        n: usize,
+        /// What the key store answered.
+        done: Added,
+    },
     /// The session's answer to the key a loaded key's words and a passphrase make, added for Use
     /// loaded (the sheet's ticket, the loaded key it was made of); and to the key Home's Scan
     /// read, added from the sheet for Use (`plain` its key without a passphrase).
@@ -212,10 +225,15 @@ pub enum Out {
         n: usize,
         /// The key loaded.
         key: KeyId,
+        /// Spend from a backup opened the sheet; else a wallet's key scanner read the seed.
+        tab: bool,
         /// The loaded seed it was made from, where the sheet asked a stray seed's passphrase for
         /// Spend from a backup.
         stray: Option<Fingerprint>,
     },
+    /// The key scanner of this wallet goes on: a spend from it still wants a key, and what it read
+    /// was one of them, or none to load, with the note that says so.
+    ScanOn(WalletId),
     /// The wallet the seeds make was made.
     Made(WalletId),
     /// A wallet of several keys waits for the sheet that shows its keys.

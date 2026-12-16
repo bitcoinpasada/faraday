@@ -156,6 +156,19 @@ fn the_hashes_seen_of_a_vault_are_still_known_after_a_lock() {
     assert!(later.vault_copies(&digest).contains(&OPENED_FROM));
 }
 
+/// The vaults after a lock whose earlier session sealed `a.kdbx`: a copy of it older than that
+/// seal is asked about.
+pub(crate) fn after_a_seal(view: &TestView) -> State {
+    let cx = view.ctx();
+    let mut state = start(view);
+    let id = open_from(&mut state, &cx, 7, Some(OPENED_FROM));
+    let _ = sealed(&mut state, &cx, id);
+    let mut carried = Carried::empty();
+    Vaults::carry(&mut state, &mut carried);
+    state.at_lock();
+    State::start(&mut carried, &cx)
+}
+
 /// Invariant: a backup flow's unlock that finds an older copy of a vault (its seal older than the one a lock carried) keeps the copy locked, as Keep locked does, and answers the flow's ask as ended: no vault is open from the file and no copy is held at a question the flow's card does not draw.
 /// Regression: the flow's ask of an older copy was never answered, so its Vaults card waited for good with every row dimmed.
 /// Owner: app

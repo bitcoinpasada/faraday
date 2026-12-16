@@ -6,6 +6,7 @@ use core::str::FromStr;
 
 use faraday_bip::bitcoin::bip32::{DerivationPath, Xpub};
 use faraday_bip::keys::Fingerprint;
+use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::Public;
 use faraday_text::Text;
 
@@ -17,6 +18,18 @@ pub struct SlotKey {
     pub fingerprint: Fingerprint,
     /// The path and the extended public key of the slot.
     pub key: Option<(Text, Text)>,
+}
+
+impl SlotKey {
+    /// The slot of one key of a wallet's policy, from what the key states
+    /// (`faraday_bip::policy`): its whole key at its own path.
+    #[must_use]
+    pub fn of((fingerprint, path, xpub): (Fingerprint, Text, Text)) -> SlotKey {
+        SlotKey {
+            fingerprint,
+            key: Some((path, xpub)),
+        }
+    }
 }
 
 /// What a key must be to be taken for the open slot.
@@ -52,6 +65,23 @@ pub enum Refusal {
 pub type KeyAt<'a> = dyn Fn(&DerivationPath) -> Option<Xpub> + 'a;
 
 impl Wants {
+    /// A key of the loaded wallet `policy`: one of its keys, all of it. A silent payments
+    /// wallet's one key is the seed its two halves were derived from, named by its fingerprint.
+    /// A key with no origin is no seed's, so none is taken for it.
+    #[must_use]
+    pub fn wallet(policy: &WalletPolicy) -> Wants {
+        Wants::Described(match policy.silent() {
+            Some(silent) => vec![SlotKey {
+                fingerprint: silent.fingerprint,
+                key: None,
+            }],
+            None => {
+                let stated = policy.keys().iter().filter_map(|k| k.stated());
+                stated.map(SlotKey::of).collect()
+            }
+        })
+    }
+
     /// Whether anything is checked.
     #[must_use]
     pub fn checks(&self) -> bool {
