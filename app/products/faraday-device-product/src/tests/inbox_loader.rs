@@ -335,6 +335,50 @@ fn a_key_ticked_on_the_loaders_sheet_stays_ticked_in_the_added_wallet() {
     assert!(shown.contains(&line), "{shown}");
 }
 
+/// `descriptor` with each key's origin at the longest path a key here can have: sixteen steps of
+/// the largest index, the first one smaller by the key's place. The descriptor's paths as the
+/// sheet words them, with the apostrophe, and the text with its checksum left off.
+fn far_paths(descriptor: &str) -> (String, Vec<String>) {
+    let (mut out, mut shown, mut rest) = (String::new(), Vec::new(), descriptor);
+    rest = rest.split('#').next().unwrap_or(rest);
+    while let Some((before, from)) = rest.split_once('[') {
+        let (origin, after) = from.split_once(']').expect("an origin");
+        let mut steps = vec!["2147483647".to_owned(); 16];
+        steps[0] = (2_147_483_647 - shown.len()).to_string();
+        let fp = origin.split('/').next().unwrap_or("");
+        out.push_str(&format!("{before}[{fp}/{}h]", steps.join("h/")));
+        shown.push(steps.join("'/") + "'");
+        rest = after;
+    }
+    out.push_str(rest);
+    (out, shown)
+}
+
+/// Invariant: Each key's path stands whole on the wallet confirmation sheet, the longest path a key here can have included, on the small panel and on a wide window: a person compares it with the key's own device.
+/// Regression: The key block cut a long path ("48'/0'/..."), so a person could not compare the path of a key with its device (main draws the fingerprint and the path as a row of their own).
+/// Owner: app
+#[test]
+fn a_key_s_path_stands_whole_on_the_sheet_the_longest_one_too() {
+    let (far, paths) = far_paths(&savings());
+    assert_eq!(paths.len(), 3);
+    for (w, h, dpi) in [(480, 640, 286), WIDE] {
+        let kit = kit("far-paths", &[("savings.txt", far.as_bytes())]);
+        let mut run = imported_at(&kit, (w, h, dpi));
+        assert!(drawn(&run, EN.wallet_confirm_head), "{:?}", run.texts());
+        let mut frames = Vec::new();
+        run.down_the_page(24, |run| {
+            frames.push(run.texts().concat());
+            false
+        });
+        for path in &paths {
+            assert!(
+                frames.iter().any(|f| f.contains(path.as_str())),
+                "{path} whole at {w}x{h}: {frames:?}"
+            );
+        }
+    }
+}
+
 /// Invariant: Two wallets of several keys brought in together come up on one sheet after the other, the first headed as the first of two and the next, once the first is answered, as the second of two.
 /// Regression: Both sheets had the same head, so the second read as the first not gone away, and nothing said another was to come.
 /// Owner: app
