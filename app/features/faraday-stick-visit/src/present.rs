@@ -325,6 +325,17 @@ pub(crate) fn faraday(
     Content(blocks)
 }
 
+/// Whether the files a spend's Lock and write sent are on the stick and checked: the page ends on
+/// the card Finish has (`main`'s `signed_end`).
+fn signed_end(state: &State) -> bool {
+    state.signed_end
+        && state.out.is_empty()
+        && state
+            .receipt
+            .as_ref()
+            .is_some_and(|r| !r.files.is_empty() && r.files.iter().all(|f| f.failed.is_none()))
+}
+
 /// The name of On the stick's tab on one column (DESIGN §5, Files): "On {stick}" with the
 /// stick shown, else "On the stick", or "On the card or stick" where the medium is a card's.
 #[must_use]
@@ -518,20 +529,21 @@ impl Present for StickVisit {
         let stick = listed.get(state.shown.min(listed.len().saturating_sub(1)));
         let holds = view.facts.holds;
         let usable = stick.is_some() && view.facts.clean && !(holds.kept || holds.typed);
-        let log = state
-            .log
-            .iter()
-            .rev()
-            .take(2)
-            .map(|l| {
-                let (t, ok) = words::logged(show, m, l);
-                if ok {
-                    Block::Good(caution(t))
-                } else {
-                    Block::Lost(caution(t))
-                }
-            })
-            .collect();
+        // Above the log, as on `main`: the stick's card is the one a stick's arrival brings up.
+        let mut log = if usable && signed_end(state) {
+            let next = [Press::SignAnother, Press::Lock, Press::PowerOff];
+            faraday_present::end_card::end_card(s, m, 0, next.map(Offered::Yes))
+        } else {
+            Vec::new()
+        };
+        log.extend(state.log.iter().rev().take(2).map(|l| {
+            let (t, ok) = words::logged(show, m, l);
+            if ok {
+                Block::Good(caution(t))
+            } else {
+                Block::Lost(caution(t))
+            }
+        }));
         Model {
             faraday: faraday(state, view, s, stick, usable),
             stick: stick_column(state, view, s, stick, usable),

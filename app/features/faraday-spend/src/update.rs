@@ -62,6 +62,10 @@ pub enum Refusal {
 #[derive(Public)]
 pub struct Answer(pub Step);
 
+/// The take-away's Write: what keeps the results from the stick by it keeps them from it by Lock
+/// and write too.
+const WRITE: Own = Own::Press(Press::Write);
+
 impl StepFlow for Spend {
     type Step = Step;
     type Own = Own;
@@ -173,7 +177,7 @@ impl StepFlow for Spend {
         }
     }
 
-    fn onward(&self, _view: &View<'_>) -> Onward<Refusal> {
+    fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
         let Some(o) = self.open.as_ref() else {
             return Onward::Hidden;
         };
@@ -195,14 +199,22 @@ impl StepFlow for Spend {
             | Step::Txid
             | Step::Signers
             | Step::Collect
-            | Step::Nonces
-            // Done: Back stops after a signature, so the last step has its own way out.
-            | Step::Finish => Onward::Ready,
+            | Step::Nonces => Onward::Ready,
+            // Lock and write, or Sign another, while the results may leave; Done where the
+            // transaction is not finished.
+            Step::Finish if self.finished() => Onward::of(self.refuses(&WRITE, view)),
+            Step::Finish => Onward::Ready,
         }
     }
 
-    fn forward(&mut self, _cx: &Ctx<'_>) -> Result<FlowFx<Spend>, Refusal> {
+    fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<Spend>, Refusal> {
         let at = self.at();
+        if at == Step::Finish && self.finished() {
+            return match self.refuses(&WRITE, &cx.view) {
+                Some(why) => Err(why),
+                None => Ok(self.finish_on(cx)),
+            };
+        }
         let o = self.open.as_mut().ok_or(Refusal::NoSpend)?;
         if o.work.register.is_some() {
             return Ok(FlowFx::<Spend>::none());
@@ -302,6 +314,8 @@ impl StepFlow for Spend {
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         match m {
+            // The ways to a file stand where no transaction is open, and only there.
+            Own::Press(Press::Files | Press::Stick) => None,
             Own::Press(_) | Own::Collect { .. } | Own::Previous { .. } if self.open.is_none() => {
                 Some(Refusal::NoSpend)
             }
@@ -386,10 +400,41 @@ impl Spend {
     /// The open spend goes, with everything asked for it.
     fn give_up(&mut self) {
         self.open = None;
+        self.from_stick = None;
         self.others = crate::others::Others::default();
         self.drop_signing();
         self.outs.clear();
         self.waits.forget_all();
+    }
+
+    /// The held file's bytes asked: the flow opens on them.
+    fn open_file(id: FileId) -> FlowFx<Spend> {
+        FlowFx::<Spend>::none().change(TakeFile(id), id, |id, done| {
+            FlowMsg::Own(Own::Taken(id, done))
+        })
+    }
+
+    /// Whether the spend open is finished: its last step's button then locks and writes, or goes
+    /// to the next transaction.
+    pub(crate) fn finished(&self) -> bool {
+        self.open
+            .as_ref()
+            .is_some_and(|o| o.work.spend.finished.is_some())
+    }
+
+    /// Finish's filled button (`main`'s `primary`): while a result waits for the stick, the lock
+    /// that writes it there; with none, Files, where the next transaction is.
+    fn finish_on(&self, cx: &Ctx<'_>) -> FlowFx<Spend> {
+        let names: Vec<Text> = self
+            .waiting_results(&cx.view)
+            .into_iter()
+            .map(|(_, name)| name)
+            .collect();
+        FlowFx::<Spend>::none().out(if names.is_empty() {
+            Out::Files
+        } else {
+            Out::LockWrite(names, self.from_stick.clone())
+        })
     }
 
     fn held_kind(h: &Held<'_>, w: &Work) -> Option<(Kind, usize)> {
@@ -510,7 +555,7 @@ impl Spend {
             }
             Own::Press(Press::DecodeFinished) => {
                 match self
-                    .waiting_results(cx)
+                    .waiting_results(&cx.view)
                     .into_iter()
                     .find(|(p, _)| *p == crate::outbox::Piece::Tx)
                 {
@@ -548,7 +593,9 @@ impl Spend {
                 }
                 FlowFx::<Spend>::none()
             }
-            Own::Press(Press::SignAnother) => FlowFx::<Spend>::none().out(Out::Files),
+            Own::Press(Press::SignAnother | Press::Files) => {
+                FlowFx::<Spend>::none().out(Out::Files)
+            }
             Own::Press(Press::Lock) => FlowFx::<Spend>::none().out(Out::LockAsk),
             Own::Press(Press::PowerOff) => FlowFx::<Spend>::none().out(Out::PowerOff),
             Own::Press(Press::RegisterOpen) => {
@@ -599,9 +646,14 @@ impl Spend {
             }
             Own::Registered(done) => self.registered(done, cx),
             Own::Confirmed(done) => self.confirmed(done, cx),
-            Own::File(id) => FlowFx::<Spend>::none().change(TakeFile(id), id, |id, done| {
-                FlowMsg::Own(Own::Taken(id, done))
-            }),
+            Own::File(id) => {
+                self.from_stick = None;
+                Self::open_file(id)
+            }
+            Own::FileFrom(id, stick) => {
+                self.from_stick = Some(stick);
+                Self::open_file(id)
+            }
             Own::Taken(id, Ok(bytes)) => {
                 let Some(name) = file_name(cx, id) else {
                     return FlowFx::<Spend>::none().note(Said::NoSuchFile);
@@ -613,9 +665,11 @@ impl Spend {
                 }
             }
             Own::Taken(_, Err(_)) => FlowFx::<Spend>::none().note(Said::NoSuchFile),
-            Own::Offer { name, bytes } => self
-                .offer(&name, &bytes, cx)
-                .unwrap_or_else(FlowFx::<Spend>::none),
+            Own::Offer { name, bytes } => {
+                self.from_stick = None;
+                self.offer(&name, &bytes, cx)
+                    .unwrap_or_else(FlowFx::<Spend>::none)
+            }
             Own::Followed(name, bytes, done) => {
                 self.followed(name, bytes, done);
                 FlowFx::<Spend>::none()

@@ -303,20 +303,69 @@ fn outbox_id(tv: &TestView, name: &str) -> FileId {
         .expect("in the Outbox")
 }
 
-/// Invariant: Finish ends in Done, which leaves for the page the spend was opened from as a flow that is finished, and the spend stays open.
+/// What Finish's filled button reads, where it is offered.
+fn onward(s: &Spend, tv: &TestView) -> Option<String> {
+    tv.showing(|view, show| {
+        faraday_present::onward_button(s, view, show).and_then(|b| match b.offered {
+            Offered::Yes(_) => Some(b.label.as_str().to_string()),
+            _ => None,
+        })
+    })
+}
+
+/// Invariant: While a result of the finished spend waits for the stick, Finish's button reads Lock and write to the stick and asks for the lock with the names that wait and the stick Import and sign brought the PSBT from, none for a PSBT opened any other way since; with none waiting it reads Sign another and opens Files. The spend stays open, and while its Review is owed the button is refused.
+/// Regression: Finish's button read Done and left the page, so the files had to be locked and written by hand; or a later spend went to the stick of an earlier import.
+/// Owner: app
+#[test]
+fn finishs_button_locks_and_writes_what_waits_else_opens_files() {
+    let wallet = || TestView::device().with_wallet(kits()[0].clone());
+    let waits = wallet()
+        .with_outbox_named("pay-signed.psbt")
+        .with_outbox_named("pay-final.txn");
+    let mut s = finished(&waits);
+    let label = onward(&s, &waits).expect("offered");
+    assert!(label.starts_with("Lock and write to the "), "{label}");
+    let go = |s: &mut Spend, tv: &TestView| {
+        let fx = s.forward(&tv.ctx()).expect("the button is taken");
+        faraday_app_test::seen(fx).outs
+    };
+    let names = ["pay-final.txn", "pay-signed.psbt"].map(Text::of);
+    let file = FileId::minted(5);
+    let stick = Text::of("id:a");
+    for (opened, from) in [
+        (Own::FileFrom(file, stick.clone()), Some(stick)),
+        (Own::File(file), None),
+    ] {
+        let _ = s.own(opened, &waits.ctx());
+        assert!(matches!(
+            go(&mut s, &waits).as_slice(),
+            [Out::LockWrite(n, f)] if n[..] == names && *f == from
+        ));
+    }
+    assert!(s.open().is_some());
+
+    let none = wallet();
+    assert_eq!(
+        onward(&s, &none).as_deref(),
+        Some(EN.spend_status_sign_another)
+    );
+    assert!(matches!(go(&mut s, &none).as_slice(), [Out::Files]));
+
+    let o = s.open.as_mut().expect("open");
+    o.work.reviewed = None;
+    assert_eq!(onward(&s, &waits), None);
+    assert!(s.forward(&waits.ctx()).is_err());
+}
+
+/// Invariant: Finish of a transaction that is not finished ends in Done, which leaves for the page the spend was opened from as a flow that is finished, and the spend stays open.
 /// Regression: Finish had no way on and Back stops after a signature, so a spend signed from Spend from a backup could not come back to it.
 /// Owner: app
 #[test]
 fn finish_ends_in_done_and_keeps_the_spend() {
     let tv = TestView::device().with_wallet(kits()[0].clone());
     let mut s = finished(&tv);
-    let label = tv.showing(|view, show| {
-        faraday_present::onward_button(&s, view, show).map(|b| match b.offered {
-            Offered::Yes(_) => b.label.as_str().to_string(),
-            _ => String::new(),
-        })
-    });
-    assert_eq!(label.as_deref(), Some(EN.app_done));
+    s.open.as_mut().expect("open").work.spend.finished = None;
+    assert_eq!(onward(&s, &tv).as_deref(), Some(EN.app_done));
     let Ok(fx) = s.forward(&tv.ctx()) else {
         panic!("Done is taken");
     };

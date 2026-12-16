@@ -499,6 +499,11 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Msg::CheckSetup(id) => Effects::none()
             .then(Msg::Checks(faraday_checks_area::Msg::begin(true)))
             .then(Msg::Checks(faraday_checks_area::Msg::setup_file(id))),
+        Msg::SignFrom(id, stick) => Effects::none()
+            .then(Msg::Signing(faraday_signing_area::Msg::spend_from(
+                id, stick,
+            )))
+            .out(Out::Open(Page::Signing(faraday_signing_area::Page::Spend))),
         Msg::Offered(offer) => match offer_route(offer) {
             Some((page, msg)) => {
                 let fx = Effects::none().then(msg);
@@ -512,6 +517,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 None => Effects::none(),
             },
         },
+        Msg::VaultLeads(lead) => vault_leads(lead, &cx.view),
         Msg::SecureBoot(faraday_kernel::feature::SecureBootRecord { vault, owner }) => {
             let backup = state
                 .wallets
@@ -861,6 +867,8 @@ pub(crate) fn power_out(out: faraday_power::Out) -> Route<Msg, Out> {
     match out {
         faraday_power::Out::Front(sheet) => Route::Up(Out::Front(sheet)),
         faraday_power::Out::Top(top) => Route::Up(Out::Top(top)),
+        // Cancel, Not now, a pull or the sheet's scan: a write kept for that lock is given up.
+        faraday_power::Out::NotLocked => visit_msg(faraday_stick_visit::Msg::NotLocked),
         // The open spend asks for its transaction, as its own Scan does.
         faraday_power::Out::ScanInstead => Route::To(Msg::AreaAsked(
             Area::Signing,
@@ -984,9 +992,12 @@ pub(crate) fn code(of: faraday_kernel::CodeOf, text: faraday_text::Text) -> Rout
 
 /// A take-away's Write: the visit writes those files, which it holds ticked.
 fn write(names: Vec<faraday_text::Text>) -> Route<Msg, Out> {
-    Route::To(Msg::Files(faraday_files_area::Msg::StickVisit(
-        faraday_stick_visit::Msg::TakeWrite(names),
-    )))
+    visit_msg(faraday_stick_visit::Msg::TakeWrite(names))
+}
+
+/// A message to the stick visit, which the files area holds.
+fn visit_msg(msg: faraday_stick_visit::Msg) -> Route<Msg, Out> {
+    Route::To(Msg::Files(faraday_files_area::Msg::StickVisit(msg)))
 }
 
 /// What the wallets area asks of the composite, as the keys area's.
@@ -1120,6 +1131,8 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
             faraday_kernel::feature::VaultAsk::UnlockAndBack,
         ))),
         S::Vaults => Route::Up(Out::Vaults),
+        // Finish's Lock and write: the visit keeps the write, then asks the lock.
+        S::LockWrite(names, from) => visit_msg(faraday_stick_visit::Msg::LockWrite { names, from }),
         // Finish's Lock and Power off, each with its sheet.
         S::LockAsk => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true })),
         S::PowerOff => Route::To(Msg::Power(faraday_power::Msg::Show(
@@ -1141,6 +1154,33 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
             wallet,
             key,
         })),
+    }
+}
+
+/// A record's page in an open vault leads to what it loaded: a wallet's page or its backup, or
+/// Explore or Convert a seed on a key.
+fn vault_leads(
+    lead: faraday_kernel::feature::VaultLead,
+    view: &faraday_kernel::View<'_>,
+) -> Effects<Msg, Out> {
+    use faraday_kernel::feature::VaultLead as L;
+    use faraday_wallets_area::{Msg as W, Page as P};
+    match lead {
+        L::Wallet(id) => Effects::none().then(Msg::Wallets(W::open_wallet(id))),
+        L::BackUp(id) => Effects::none().then(Msg::Wallets(W::back_up(id))),
+        L::Explore(fp) => {
+            let place = view.session.keys().position_of(fp);
+            match place.and_then(|i| u8::try_from(i).ok()) {
+                Some(place) => Effects::none()
+                    .then(Msg::Wallets(W::explore_key(place)))
+                    .then(Msg::Wallets(W::Show(P::Explore))),
+                None => Effects::none(),
+            }
+        }
+        L::Convert(fp) => Effects::none().then(Msg::Keys(faraday_keys_area::Msg::OpenOn(
+            faraday_kernel::Tool::Convert,
+            fp,
+        ))),
     }
 }
 
@@ -1417,6 +1457,14 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
         F::Home => Route::Up(Out::Open(Page::Home)),
         F::LockFirst => Route::To(Msg::StickWaits),
         F::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true })),
+        // The end card after a spend's Lock and write, as Finish's own.
+        F::Files => Route::Up(Out::Open(Page::FILES)),
+        F::PowerOff => Route::To(Msg::Power(faraday_power::Msg::Show(
+            faraday_power::Which::Power,
+        ))),
+        // Import and sign: Spend opens on the file as on any other, and keeps the stick it came
+        // from for its Lock and write.
+        F::SignFrom(id, stick) => Route::To(Msg::SignFrom(id, stick)),
         // The visit's Write with the settings row ticked: the settings owner holds the text, so
         // the ask goes up to the runtime, whose root answers as `Msg::SettingsText`.
         F::SettingsText => Route::Up(Out::Top(Top::SettingsText)),

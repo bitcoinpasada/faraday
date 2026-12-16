@@ -43,6 +43,7 @@ pub(crate) fn asked(
                     name,
                     made: false,
                     parts: None,
+                    waits: false,
                 },
                 passphrase,
             },

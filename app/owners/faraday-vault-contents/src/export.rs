@@ -323,20 +323,28 @@ pub(crate) fn pass(state: &mut State, press: faraday_pass_field::Press, cx: &Ctx
     }
 }
 
-/// A key typed while the prompt is up: Enter goes on, every other key is the field's.
-pub(crate) fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    if key == Key::Enter {
+/// A key typed while the prompt is up: Enter goes from the first of two boxes to the second and
+/// elsewhere goes on, every other key is the field's.
+pub(crate) fn typed(
+    state: &mut State,
+    key: Key,
+    by: faraday_pass_field::By,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let first_of_two = state
+        .export
+        .prompt
+        .as_ref()
+        .is_some_and(|p| p.pass.is_pair() && !p.pass.on_again());
+    if key == Key::Enter && !first_of_two {
         return go(state, cx);
     }
     if state.export.busy() {
         return Effects::none();
     }
+    let key = if key == Key::Enter { Key::Tab } else { key };
     if let Some(p) = state.export.prompt.as_mut() {
-        let _ = faraday_pass_field::update(
-            &mut p.pass,
-            faraday_pass_field::Msg::Key(key, faraday_pass_field::By::Hardware),
-            cx,
-        );
+        let _ = faraday_pass_field::update(&mut p.pass, faraday_pass_field::Msg::Key(key, by), cx);
     }
     Effects::none()
 }

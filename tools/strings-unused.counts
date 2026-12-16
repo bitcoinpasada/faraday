@@ -33,9 +33,9 @@ screens_home 26
 screens_parts 11
 screens_restore 17
 screens_settings 6
-screens_sheets 30
+screens_sheets 29
 screens_sidebar 21
-screens_spend 18
+screens_spend 17
 screens_visit 22
 screens_wallets 38
 seeds 4
@@ -44,11 +44,11 @@ sources 13
 spend_backup 97
 starter 25
 stick 4
-stick_files 17
+stick_files 16
 sweep 44
 tools 3
 transfer 13
 vanity 3
-vault 126
+vault 101
 vm_names 51
 wallet 10

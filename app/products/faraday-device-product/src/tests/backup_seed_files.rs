@@ -11,12 +11,11 @@ use faraday_plan::Item;
 use faraday_port::event::{Input, Key};
 use faraday_present::FlowPress;
 use faraday_strings::EN;
-use faraday_vault_contents::Press as Contents;
 
 use super::backup_files_make::kept_names;
 use super::backup_flow_way_in::{after_the_lock, backup_flow_page, drawn};
 use super::coins_moved::{on_testnet, the_card_from_the_vault, wallets};
-use super::{Run, back_up, back_up_continue, contents, go_to, has, with_a_vault_given};
+use super::{Run, back_up, back_up_continue, go_to, has, with_a_vault_given};
 use crate::{AppPress, Press};
 
 fn own(p: BackUp) -> Press {
@@ -159,7 +158,7 @@ fn a_plan_with_seed_files_and_public_files_reaches_lock_and_write() {
 }
 
 /// Invariant: the seed's words file offered on the Secret out sheet, its key's words already in the open vault, reads "In" the vault by name and offers no way to save them there again, on the sheet or on the hold that follows; the way out unprotected stays.
-/// Regression: the sheet offered Put it in a vault whatever the vault held, so a press on it was refused as already held (main 04fe34ba7) (main 0cd32bb13).
+/// Regression: the sheet offered Put it in a vault whatever the vault held, so a press on it was refused as already held (main 04fe34ba7, 0cd32bb13).
 /// Owner: app
 #[test]
 fn a_seed_the_vault_holds_is_not_offered_to_it_again() {
@@ -206,8 +205,7 @@ fn the_card_past_the_flow(run: &mut Run) {
             ))
         )
     });
-    run.rest();
-    run.touch_where(contents(|c| matches!(c, Contents::LoadTicked)));
+    // A vault of one wallet and its seeds loads them with nothing asked.
     run.rest();
     let start = faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart);
     go_to(run, start, faraday_home::Place::Wallets);

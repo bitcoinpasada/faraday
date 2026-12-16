@@ -26,6 +26,8 @@ mod secret_notice;
 #[cfg(test)]
 mod settings_file;
 #[cfg(test)]
+mod spend_lock_write;
+#[cfg(test)]
 mod vault_lines;
 
 fn stick(id: &str, boot: bool, files: &[(&str, u64)]) -> StickInfo {

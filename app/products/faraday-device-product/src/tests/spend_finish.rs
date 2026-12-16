@@ -9,7 +9,11 @@ use super::*;
 /// Home's Sign on the Inbox's PSBT, its steps gone through by their drawn Continues, and Sign
 /// here touched: Spend stands at Finish.
 fn signed_to_finish() -> Run {
-    let mut run = with_a_wallet_and_its_psbt_in_the_inbox();
+    sign_to_finish(with_a_wallet_and_its_psbt_in_the_inbox())
+}
+
+/// As [`signed_to_finish`], on a run with the wallet, its key and its PSBT.
+fn sign_to_finish(mut run: Run) -> Run {
     run.touch(&Press::App(AppPress::Open(Page::Device(
         faraday_device::Page::Home,
     ))));
@@ -160,4 +164,89 @@ fn finish_shows_the_raw_hex_and_ends_with_the_ways_on() {
     run.bring_where(own(S::Lock));
     run.rest();
     assert!(run.fixtures.kept().is_some(), "locked, the Outbox kept");
+}
+
+/// Invariant: With a stick in, Finish's button reads Lock and write to the stick, and one press of it locks and has the next process write the signed PSBT and the finished transaction to that stick, with no press there; the page then ends on Sign another, Lock and Power off, whose Power off asks. A lock by Finish's own Lock writes nothing.
+/// Regression: The results had to be locked by one press and written by others from Files.
+/// Owner: app
+#[test]
+fn finishs_lock_and_write_puts_the_results_on_the_stick_after_the_lock() {
+    use super::stick_visit_routes::{kit, plug};
+    let kit = kit("lock-write", &[]);
+    let finish = |press: &dyn Fn(&mut Run)| {
+        let mut run =
+            sign_to_finish(with_a_wallet_its_psbt_on(Path::new(&kit.0), &[], Vec::new()).0);
+        // The stick's own Lock sheet is put away: the press is Finish's.
+        plug(&mut run, true);
+        run.input(Input::Back);
+        run.rest();
+        press(&mut run);
+        run.rest();
+        assert!(run.fixtures.written().is_empty(), "not before the lock");
+        let kept = run.fixtures.kept().expect("locked");
+        let again = |files: &faraday_port::storage::Files| -> faraday_port::storage::Files {
+            files
+                .iter()
+                .map(|(n, b)| {
+                    (
+                        n.clone(),
+                        faraday_port::bytes::Bytes::new(b.expose().clone()),
+                    )
+                })
+                .collect()
+        };
+        let mut fixtures = Fixtures::device(&kit.0);
+        fixtures.display_of(480, 640, 286);
+        fixtures.carrying(faraday_port::storage::Carry {
+            inbox: again(&kept.inbox),
+            outbox: again(&kept.outbox),
+            kept: again(&kept.kept),
+        });
+        let mut next = Run::start_with(fixtures, 480, 640);
+        next.watch_text();
+        next.rest();
+        next
+    };
+    let written = |run: &Run| {
+        let mut names: Vec<String> = run
+            .fixtures
+            .written()
+            .iter()
+            .map(|(_, name, _)| name.as_str().to_string())
+            .collect();
+        names.sort();
+        names
+    };
+    let off = |p: &Press| files_press_visit(|v| *v == faraday_stick_visit::Press::PowerOff)(p);
+
+    let mut next = finish(&|run| {
+        let line = "Lock and write to the stick";
+        assert!(
+            run.page_lines().iter().any(|l| l == line),
+            "{:?}",
+            run.page_lines()
+        );
+        run.bring_where(spend_press(|s| matches!(s, F::Forward(_))));
+    });
+    assert_eq!(written(&next), ["spend-final.txn", "spend-signed.psbt"]);
+    let lines = next.page_lines();
+    for want in ["Sign another", "Lock", "Power off"] {
+        assert!(lines.iter().any(|l| l == want), "{want}: {lines:?}");
+    }
+    next.bring_where(off);
+    next.rest();
+    assert!(next.draws_where(|p| matches!(
+        p,
+        Press::App(AppPress::Device(faraday_device::Press::Power(
+            faraday_power::Press::PowerOff
+        )))
+    )));
+
+    let next = finish(&|run| {
+        run.bring_where(spend_press(|s| {
+            matches!(s, F::Own(faraday_spend::Press::Lock))
+        }));
+    });
+    assert!(written(&next).is_empty());
+    assert!(!next.draws_where(off));
 }

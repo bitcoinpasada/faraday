@@ -222,7 +222,7 @@ fn keeps_of(store: &OpenVaults, from: VaultId, record: usize) -> Vec<(u8, bool)>
 }
 
 /// The fields the choices leave out of the copy.
-fn without(keeps: &[(u8, bool)]) -> Vec<u8> {
+pub(crate) fn without(keeps: &[(u8, bool)]) -> Vec<u8> {
     keeps.iter().filter(|k| !k.1).map(|k| k.0).collect()
 }
 
@@ -599,6 +599,11 @@ fn hold(state: &mut State, to: Option<[u8; 32]>, cx: &Ctx<'_>) -> bool {
         view: (state.place.category, state.place.item),
     });
     true
+}
+
+/// Whether an item waits for a vault to be unlocked or made: that Unlock goes back to the item.
+pub fn item_waits(state: &State) -> bool {
+    state.copy.wait.is_some()
 }
 
 /// The locked vault `id` pressed: its unlock, the item waiting. Nothing is held if its file is no

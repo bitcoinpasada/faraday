@@ -155,6 +155,9 @@ pub struct Fill<'a, 's, R, P: Places, L> {
     /// What a key typed on an owner's page shown may be, as the owner declares it; none on a page
     /// of the device composite, which declares its own (`Page::typing`).
     pub owner_typing: Option<faraday_organisms::Typing>,
+    /// Vaults opened Make a new vault in place of its empty list: the page's Back is to the page
+    /// Vaults was pressed on, on every layout.
+    pub owner_alone: bool,
 }
 
 /// The frame of a page: the navigation, the top app bar, the search, the notices that stay, the
@@ -188,6 +191,7 @@ where
         sheet_up,
         vault_flows,
         owner_typing,
+        owner_alone,
     } = fill;
     // A page that may take a secret asks for the stick out with nothing held too.
     let private = shown
@@ -323,7 +327,7 @@ where
     // destination's list, which alone floats Scan.
     let below = owned.is_some();
     let back = owned.or_else(|| {
-        if home || (top && !small) {
+        if home || (top && !small && !owner_alone) {
             return None;
         }
         Some(named(pages.behind()?))
