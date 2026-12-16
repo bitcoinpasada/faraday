@@ -44,7 +44,7 @@ impl<P: Copy + Eq + Public> AfterVisit<P> {
         self.page = if self.for_key {
             nav.leave_to()
         } else {
-            Some(shown).filter(|_| asked || page.is_some_and(|p| p.returns_after_visit()))
+            (asked || page.is_some_and(|p| p.returns_after_visit())).then_some(shown)
         };
         self.for_key
     }
