@@ -8,33 +8,45 @@ use faraday_atoms::{Pressed, Ui};
 use faraday_tokens::dims::{COLUMN_MAX, FLOW_END_PAD, FLOW_PIN_H, GAP, MARGIN_COMPACT};
 use faraday_tokens::palette::Role;
 
-use super::{FlowModel, Forward, card_scroll, column};
+use super::{FlowModel, Forward, card_scroll, column, foot};
 
-/// The pin bar at the foot of a page `cw` by `h`: a hairline over a container, the buttons
-/// sharing the width.
-fn pin_bar<A: Pressed>(forward: &Forward<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32)) {
-    let y = h - FLOW_PIN_H;
-    ui.fill(0.0, y, cw, FLOW_PIN_H, 0.0, Role::SurfaceContainerLow);
+/// The pin bar at the foot of a page `cw` by `h`: a hairline over a container, the refusal and
+/// busy lines of the step (`notes` high, they stand where they are seen, not at the card's end
+/// out of the scroll's view), then the buttons sharing the width.
+fn pin_bar<A: Pressed>(
+    (m, forward): (&FlowModel<'_, A>, &Forward<'_, A>),
+    ui: &mut Ui<'_, A>,
+    (cw, h): (f32, f32),
+    notes: f32,
+) {
+    let y = h - FLOW_PIN_H - notes;
+    ui.fill(0.0, y, cw, FLOW_PIN_H + notes, 0.0, Role::SurfaceContainerLow);
     ui.fill(0.0, y, cw, 1.0, 0.0, Role::OutlineVariant);
-    forward.draw(
-        false,
-        ui,
-        (MARGIN_COMPACT, y + 10.0, cw - 2.0 * MARGIN_COMPACT),
-    );
+    let (x, w) = (MARGIN_COMPACT, cw - 2.0 * MARGIN_COMPACT);
+    if notes > 0.0 {
+        foot(m, ui, (x, y + 10.0, w));
+    }
+    forward.draw(false, ui, (x, y + 10.0 + notes, w));
 }
 
 /// The page of the open step in the room `cw` by `h`.
 pub(crate) fn page<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h): (f32, f32)) {
     let pin = m.forward.as_ref();
-    let view_h = h - pin.map_or(0.0, |_| FLOW_PIN_H);
     let (x, w) = (MARGIN_COMPACT, (cw - 2.0 * MARGIN_COMPACT).min(COLUMN_MAX));
+    // With the forward action pinned, the refusal and busy lines stand over it in the bar: a
+    // reason at the card's end is out of the view of a page scrolled to the card's start, and a
+    // press refused there would answer nothing a person can see.
+    let notes = pin.map_or(0.0, |_| {
+        ui.measured(|ui| foot(m, ui, (0.0, 0.0, cw - 2.0 * MARGIN_COMPACT)))
+    });
+    let view_h = h - pin.map_or(0.0, |_| FLOW_PIN_H + notes);
     let clip = ui.rect(0.0, 0.0, cw, view_h);
     ui.anchor(m.step);
     ui.set_step(m.step);
     let open = ui.region_open(Region::new(card_scroll(m.step, m.pane), clip));
-    let used = column(m, ui, (x, GAP, w), (pin.is_some(), true, true));
+    let used = column(m, ui, (x, GAP, w), (pin.is_some(), true, pin.is_none()));
     ui.region_close(open, GAP + used + FLOW_END_PAD - view_h);
     if let Some(forward) = pin {
-        pin_bar(forward, ui, (cw, h));
+        pin_bar((m, forward), ui, (cw, h), notes);
     }
 }

@@ -52,7 +52,7 @@ impl Feature for WordList {
                 state.mark_at(i);
                 Effects::none()
             }
-            Msg::Press(Press::Focus) => Effects::none(),
+            Msg::Press(Press::Focus) | Msg::Taken => Effects::none(),
             Msg::Press(Press::Close) | Msg::Cancel => close(state),
             Msg::Typed(c) => {
                 if state.type_char(c) {
@@ -75,7 +75,12 @@ impl Feature for WordList {
         match msg {
             // Looking a word up asks nothing of the person's keys or the machine: it passes in
             // Practice and while a job runs.
-            Msg::Press(_) | Msg::Open(..) | Msg::Typed(_) | Msg::Erase | Msg::Cancel => {
+            Msg::Press(_)
+            | Msg::Open(..)
+            | Msg::Typed(_)
+            | Msg::Erase
+            | Msg::Cancel
+            | Msg::Taken => {
                 Allow::ALWAYS
             }
         }

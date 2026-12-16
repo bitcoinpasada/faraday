@@ -31,7 +31,7 @@ pub use model::Model;
 pub use msg::{Msg, Out, Press};
 pub use rows::{PARTS as CARDS, Part, found as found_cards};
 pub use state::State;
-pub use update::Refusal;
+pub use update::{Refusal, SelfTestSaid};
 pub use version::{
     BUILD, Program, VERSION, is_release, parse_version_output, version_label, version_line,
 };

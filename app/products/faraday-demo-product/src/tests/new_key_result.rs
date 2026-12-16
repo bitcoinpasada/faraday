@@ -26,12 +26,17 @@ fn texts(run: &Run) -> Vec<String> {
 }
 
 /// New key open on its Start, from Home's Tools.
+fn on_new_key() -> Run {
+    on_new_key_at(1280, 800, 96)
+}
+
+/// New key open on its Start, on a window of this size.
 #[expect(
     clippy::disallowed_methods,
     reason = "the product test reads the text the page drew"
 )]
-fn on_new_key() -> Run {
-    let mut run = Run::start_at(1280, 800, 96);
+fn on_new_key_at(width: u16, height: u16, dpi: u16) -> Run {
+    let mut run = Run::start_at(width, height, dpi);
     run.runtime.record_ink(true);
     // The quiz's order is the system's randomness.
     run.fixtures.randomness([0x5a; 32]);
@@ -47,11 +52,15 @@ fn on_new_key() -> Run {
                 faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
             )))
     });
-    run.touch_where(&|p| {
+    let tile = |p: &Press| {
         *p == Press::App(faraday_online::Press::Device(faraday_device::Press::Tools(
             faraday_tools_area::Press::Catalog(faraday_kernel::Tool::NewKey),
         )))
-    });
+    };
+    if width < 600 {
+        bring(&mut run, &tile);
+    }
+    run.touch_where(&tile);
     settle(&mut run);
     run
 }
@@ -164,4 +173,48 @@ fn practice_takes_no_source_for_slip39_shares() {
         texts(&run)
     );
     assert!(randomness(&run), "the step stays");
+}
+
+/// Invariant: On the small panel, the reason Practice refuses Continue on Randomness is drawn inside the window as the press is made, with no scrolling to find it.
+/// Regression: A refused press's reason was drawn at the card's end, out of sight on the small panel under a card taller than the window.
+/// Owner: app
+#[test]
+fn the_reason_a_refused_press_gives_is_in_view_on_the_small_panel() {
+    let mut run = on_new_key_at(480, 640, 286);
+    let shares = faraday_keygen::Start::Make(faraday_forms::Form::Slip39).index();
+    let next = new_key(FlowPress::continue_hit());
+    for press in [
+        new_key(FlowPress::Own(P::Others)),
+        new_key(FlowPress::Own(P::Start(shares))),
+        next.clone(),
+    ] {
+        bring(&mut run, &|p| *p == press);
+        run.touch_where(&|p| *p == press);
+        settle(&mut run);
+    }
+    bring(&mut run, &|p| *p == next);
+    run.touch_where(&|p| *p == next);
+    let reason = faraday_strings::EN.practice_refused;
+    settle(&mut run);
+    let at = faraday_app_test::ink_text_rect(run.runtime.seen().ink, reason);
+    let (_, y, _, h) = at.unwrap_or_else(|| panic!("the reason is drawn: {:?}", texts(&run)));
+    assert!(
+        y >= 0 && y + h <= 640,
+        "the reason is inside the 640 high window: y {y}, h {h}"
+    );
+}
+
+/// Wheels the small panel's page, with the pointer over it, until a drawn control's press `is`.
+fn bring(run: &mut Run, is: &dyn Fn(&Press) -> bool) {
+    for _ in 0..40 {
+        if run.draws_where(is) {
+            return;
+        }
+        run.input(faraday_port::event::Input::Wheel {
+            at: faraday_port::values::Point { x: 240, y: 320 },
+            dx: 0,
+            dy: 40,
+        });
+        settle(run);
+    }
 }

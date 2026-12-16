@@ -11,6 +11,15 @@ use crate::kept::{Kept, MODE, ModeAsked, SETTINGS};
 use crate::state::Look;
 use crate::{Msg, Out, Press, Settings, State};
 
+/// What the snackbar says after Run again: how the self-test ended.
+#[derive(Public)]
+pub enum SelfTestSaid {
+    /// Every check passed.
+    Passed,
+    /// This check failed.
+    Failed(&'static str),
+}
+
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
 pub enum Refusal {
@@ -164,6 +173,13 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.on_stick_known();
             Effects::none()
         }
+        Msg::SelfTested => match cx.view.facts.selftest {
+            faraday_kernel::SelfTest::Passed => Effects::none().note(SelfTestSaid::Passed),
+            faraday_kernel::SelfTest::Failed(check) => {
+                Effects::none().note(SelfTestSaid::Failed(check))
+            }
+            faraday_kernel::SelfTest::NotRun => Effects::none(),
+        },
         Msg::Given(id, change) => given(state, id, change, &cx.view),
         Msg::Found(part) => {
             state.set_found(Some(part));
@@ -303,7 +319,8 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 Effects::none()
             }
         }
-        Press::SelfTest => Effects::none().out(Out::SelfTest),
+        // The run is the runtime's, done inside this out; the message after it hears the result.
+        Press::SelfTest => Effects::none().out(Out::SelfTest).then(Msg::SelfTested),
         // The power feature's: the product routes these presses there.
         Press::Lock | Press::PowerAsk | Press::RemoveEvery | Press::ModeSheet => Effects::none(),
     }

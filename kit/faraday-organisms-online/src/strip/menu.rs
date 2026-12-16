@@ -69,7 +69,13 @@ pub(super) fn draw<A: Pressed>(
 ) -> Option<(f32, f32, f32, f32)> {
     let shown = shown(m, rows, ui)?;
     let alpha = |role: Role| role.at(shown);
-    let menu_w = HOST_MENU_W.min(w - 2.0 * PAD).max(0.0);
+    // Material's menu is as wide as its widest row needs, from its minimum up to the window's
+    // margins: a row's name and its check never overlap.
+    let need = rows
+        .iter()
+        .map(|r| PAD + ui.measure_as(LABEL_L, r.label.as_str()) + GAP_SMALL + ICON_GLYPH + PAD)
+        .fold(0.0_f32, f32::max);
+    let menu_w = HOST_MENU_W.max(need).min(w - 2.0 * PAD).max(0.0);
     let x = match over {
         Some(fx) => fx.clamp(PAD, (w - menu_w - PAD).max(PAD)),
         None => (w - menu_w - PAD).max(PAD),

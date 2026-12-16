@@ -20,6 +20,15 @@ pub const LISTS: [List; 4] = [
     List::Eff(Eff::Short2),
 ];
 
+/// The place in [`LISTS`] of one of the EFF's lists.
+#[must_use]
+pub fn eff_place(list: Eff) -> u8 {
+    LISTS
+        .iter()
+        .position(|l| *l == List::Eff(list))
+        .map_or(0, |k| k as u8)
+}
+
 impl List {
     /// Its name on the sheet.
     pub(crate) fn name(self, s: &Strings) -> &'static str {

@@ -100,6 +100,10 @@ pub enum Msg {
     OpenOn(faraday_kernel::Tool, [u8; 4]),
     /// New key chose a key already held: Add a key opens on the form of this code.
     OpenAddKey(u8),
+    /// Tools' Restore from SLIP-39 shares, Codex32 and Seed XOR tiles: Add a key opens for
+    /// itself on the form of this code, and what was begun for a slot or a spend and left is
+    /// dropped.
+    OpenForm(u8),
     /// Tools' Make codex32 shares tile: New key opens with the codex32 worksheet begun.
     NewCodex32,
     /// Tools' Make Seed XOR parts tile: Convert a seed opens afresh with Seed XOR chosen.
@@ -155,9 +159,9 @@ impl Msg {
         use faraday_forms::Form;
         use faraday_kernel::Tool;
         Some(match tool {
-            Tool::RestoreSlip39 => Msg::OpenAddKey(Form::Slip39.code()),
-            Tool::Codex32 => Msg::OpenAddKey(Form::Codex32.code()),
-            Tool::SeedXor => Msg::OpenAddKey(Form::Xor.code()),
+            Tool::RestoreSlip39 => Msg::OpenForm(Form::Slip39.code()),
+            Tool::Codex32 => Msg::OpenForm(Form::Codex32.code()),
+            Tool::SeedXor => Msg::OpenForm(Form::Xor.code()),
             Tool::SeedQr => Msg::OpenSeedQr,
             Tool::MakeCodex32 => Msg::NewCodex32,
             Tool::MakeSeedXor => Msg::OpenMakeXor,

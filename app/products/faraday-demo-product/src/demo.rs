@@ -101,6 +101,12 @@ impl Root for Demo {
     }
 
     fn press(press: Press) -> Addr<Self> {
+        // A word of Generate with dice opens the word list at it, over the page.
+        if let Press::Vaults(p) = &press
+            && let Some((list, word)) = p.dice_word()
+        {
+            return Addr::App(Msg::Device(faraday_device::Msg::dice_word(list, word)));
+        }
         match press {
             // An open vault card's Lock is the app's Lock, which asks first on its Lock sheet and
             // seals every open vault, as Files' Lock on its file does.

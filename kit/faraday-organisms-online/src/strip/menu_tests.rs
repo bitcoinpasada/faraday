@@ -130,6 +130,28 @@ fn a_tall_menu_scrolls_inside_the_room_above_the_strip() {
     assert_eq!(region.layer, 1, "it stands over the strip");
 }
 
+/// Invariant: A menu is as wide as its widest row needs, from its minimum up to the window's margins, so a long row's name never runs under its check.
+/// Regression: Every menu was the one fixed width, so a long row's name ran into its trailing check at a narrow window (main 1d2bae2ad).
+/// Owner: kit
+#[test]
+fn a_menu_grows_to_its_widest_row() {
+    let width = |label: &'static str| {
+        let mut m = strip(1, true);
+        m.menu = vec![one(label, 10)];
+        let (_, out) = frame(&m, &mut MotionStore::new(), 1_000, false);
+        out.regions
+            .iter()
+            .find(|r| r.id.scope == "strip.Menu")
+            .expect("the menu is a scrolled region")
+            .view
+            .w
+    };
+    let short = width("Row");
+    let long = width("A row whose name is much longer than the menu's least width allows");
+    assert!(long > short, "{long} against {short}");
+    assert!(long <= 640 - 32, "within the window's margins: {long}");
+}
+
 /// Invariant: A row wider than the window pans sideways by a finger or the wheel: the strip's row is a region with an across extent.
 /// Regression: The row scrolls only by its arrows, so a finger dragged along it scrolls nothing.
 /// Owner: kit

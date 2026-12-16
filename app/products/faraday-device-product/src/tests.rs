@@ -32,6 +32,7 @@ use faraday_device::PublishedPress;
 use crate::{AppPress, Device, Page, Press};
 
 mod back_up_this_key;
+mod selftest_toast;
 mod backup_board;
 mod backup_copy;
 mod backup_copy_scan;

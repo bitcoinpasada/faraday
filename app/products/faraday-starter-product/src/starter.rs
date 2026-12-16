@@ -165,6 +165,14 @@ impl Root for Starter {
     }
 
     fn press(press: Press) -> Addr<Self> {
+        // A word of Generate with dice opens the word list at it, over the page.
+        if let Press::Vaults(p) = &press
+            && let Some((list, word)) = p.dice_word()
+        {
+            return Addr::App(faraday_online::Msg::Device(faraday_device::Msg::dice_word(
+                list, word,
+            )));
+        }
         match press {
             // Settings' Lock, Remove every key and Power off buttons are the power feature's.
             Press::Settings(faraday_settings::Press::Lock) => {

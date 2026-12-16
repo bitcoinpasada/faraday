@@ -359,8 +359,9 @@ pub fn guide_keys(
 
 /// What the word list does with a key or the back button while its sheet is the top one: every key
 /// is the sheet's (06 section 4.4), so none reaches the page under it. Characters and Backspace go
-/// into the search, Escape and Back put the sheet away, and the other keys are taken and do
-/// nothing (the arrows scroll the rows, which the frame does).
+/// into the search, Escape and Back put the sheet away, and the other keys and the mouse's forward
+/// button are taken and do nothing (the arrows scroll the rows, which the frame does before the
+/// root hears them). Tab and Shift-Tab stay with the focus ring over the sheet.
 #[must_use]
 pub fn word_list_keys(
     sheets: &[FrameSheet],
@@ -375,6 +376,8 @@ pub fn word_list_keys(
         Input::Key(Key::Char(c)) => W::Typed(*c),
         Input::Key(Key::Backspace) => W::Erase,
         Input::Key(Key::Escape) | Input::Back => W::Cancel,
+        Input::Key(Key::Tab | Key::BackTab) => return None,
+        Input::Key(_) | Input::Forward => W::Taken,
         _ => return None,
     };
     Some(crate::Msg::WordList(msg))

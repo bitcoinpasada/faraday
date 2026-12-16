@@ -14,6 +14,9 @@ pub enum Msg {
     Erase,
     /// Escape, Back and the mouse's back button: the sheet is put away.
     Cancel,
+    /// A key or the forward button the sheet takes and does nothing with: while it is up, no
+    /// key reaches the page under it.
+    Taken,
 }
 
 impl From<Press> for Msg {

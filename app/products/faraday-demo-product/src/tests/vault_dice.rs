@@ -14,11 +14,33 @@ fn create(p: CreatePress) -> Press {
     )))
 }
 
-/// Invariant: In Faraday Demo's Practice the computer rolls the dice of Generate with dice: five a click make a word, and Use fills the public passphrase in place of it, whose strength is not said.
-/// Regression: The Demo offered no roller on Make a new vault, or put the rolled words in a vault of the public passphrase.
-/// Owner: app
-#[test]
-fn the_computers_dice_make_a_word_and_the_public_passphrase_stands_in() {
+/// Presses `p`: the wheel turned over the card, which Your choices stands beside, until the
+/// control stands clear of the page's foot.
+fn press(run: &mut Run, p: Press) {
+    let wheel = |run: &mut Run| {
+        run.input(faraday_port::event::Input::Wheel {
+            at: faraday_port::values::Point { x: 300, y: 320 },
+            dx: 0,
+            dy: 60,
+        });
+        run.rest();
+    };
+    let drawn = run.draws_where(&|q| *q == p);
+    for _ in 0..40 {
+        if run.draws_where(&|q| *q == p) {
+            break;
+        }
+        wheel(run);
+    }
+    if !drawn {
+        wheel(run);
+    }
+    run.touch_where(&|q| *q == p);
+    run.rest();
+}
+
+/// Make a new vault's Generate with dice open, and the computer's roller run to make a word.
+fn rolled_a_word() -> Run {
     let mut fixtures = faraday_fixture_adapters::Fixtures::demo(std::path::Path::new(""));
     fixtures.display_of(1024, 600, 170);
     fixtures.randomness([7; 32]);
@@ -27,53 +49,73 @@ fn the_computers_dice_make_a_word_and_the_public_passphrase_stands_in() {
         faraday_online::Page::Vaults(faraday_kernel::vaults::Page::Vaults),
     )));
     run.rest();
-    let press = |run: &mut Run, p: Press| {
-        // The wheel turned over the card, which Your choices stands beside, and on until the
-        // control stands clear of the page's foot.
-        let wheel = |run: &mut Run| {
-            run.input(faraday_port::event::Input::Wheel {
-                at: faraday_port::values::Point { x: 300, y: 320 },
-                dx: 0,
-                dy: 60,
-            });
-            run.rest();
-        };
-        let drawn = run.draws_where(&|q| *q == p);
-        for _ in 0..40 {
-            if run.draws_where(&|q| *q == p) {
-                break;
-            }
-            wheel(run);
-        }
-        if !drawn {
-            wheel(run);
-        }
-        run.touch_where(&|q| *q == p);
-        run.rest();
-    };
     press(
         &mut run,
         Press::Vaults(faraday_vaults::Press::List(List::Create)),
     );
     press(&mut run, create(CreatePress::Dice(0)));
-    let use_words = create(CreatePress::Pad(Pad::Use));
     for act in [Act::Per(PerClick::Five), Act::Roll] {
         press(&mut run, create(CreatePress::Pad(Pad::Roller(act))));
     }
     for _ in 0..20 {
         run.rest();
     }
+    run
+}
+
+/// Invariant: In Faraday Demo's Practice the computer rolls the dice of Generate with dice: five a click make a word, and Use fills the public passphrase in place of it, whose strength is not said.
+/// Regression: The Demo offered no roller on Make a new vault, or put the rolled words in a vault of the public passphrase.
+/// Owner: app
+#[test]
+fn the_computers_dice_make_a_word_and_the_public_passphrase_stands_in() {
+    let mut run = rolled_a_word();
     assert!(
         !run.texts_now().iter().any(|t| t == EN.vault_no_word_yet),
         "a word is rolled: {:?}",
         run.texts_now()
     );
-    press(&mut run, use_words);
+    press(&mut run, create(CreatePress::Pad(Pad::Use)));
     let texts = run.texts_now();
     assert!(
         !texts
             .iter()
             .any(|t| t.contains("bits from dice") || t == EN.vault_no_passphrase),
         "the public passphrase: {texts:?}"
+    );
+}
+
+/// Invariant: A word the dice made is a pill, and a press on it opens the word list over Make a new vault on the EFF list the dice read, at that word.
+/// Regression: The words were drawn with no press, so a rolled word could not be looked up in its list as New key's words can (`main`'s dice words).
+/// Owner: app
+#[test]
+fn a_rolled_word_opens_the_word_list_at_the_word() {
+    let mut run = rolled_a_word();
+    let is_word = |p: &Press| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::List(List::Flow(
+                faraday_present::FlowPress::Own(CreatePress::Pad(Pad::Word(..)))
+            )))
+        )
+    };
+    assert!(run.draws_where(&is_word), "the word is a pill");
+    let sheet_up = |run: &Run| {
+        run.draws_where(&|p| {
+            matches!(
+                p,
+                Press::App(faraday_online::Press::Device(faraday_device::Press::WordList(_)))
+            )
+        })
+    };
+    assert!(!sheet_up(&run));
+    run.touch_where(&is_word);
+    run.rest();
+    assert!(sheet_up(&run), "the word list is up");
+    assert!(
+        run.texts_now()
+            .iter()
+            .any(|t| t.starts_with("7776 words") && t.contains("marked")),
+        "the EFF long list, a word marked: {:?}",
+        run.texts_now()
     );
 }

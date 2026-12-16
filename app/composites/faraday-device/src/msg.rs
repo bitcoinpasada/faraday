@@ -269,6 +269,16 @@ impl Msg {
         Msg::Secrets(faraday_secrets::Msg::Press(faraday_secrets::Press::Cancel))
     }
 
+    /// A word of Generate with dice pressed: the word list opens on the EFF list the dice read
+    /// (`list` is its place among the entry's lists) with the word at `word` marked.
+    #[must_use]
+    pub fn dice_word(list: u8, word: u16) -> Msg {
+        let place = faraday_bip::diceware::List::ALL
+            .get(usize::from(list))
+            .map_or(0, |l| faraday_word_list::eff_place(*l));
+        Msg::WordList(faraday_word_list::Msg::Open(place, Some(word)))
+    }
+
     /// Back on New key's worksheet: one card back.
     #[must_use]
     pub fn sheet_back() -> Msg {

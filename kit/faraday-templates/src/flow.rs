@@ -2136,6 +2136,27 @@ mod tests {
         assert!(pinned > card_end + 150, "{pinned} against {card_end}");
     }
 
+    /// Invariant: On the small panel a refused press's reason stands in the pin bar over the forward action, so it is in view however long the card is and wherever it is scrolled to; the bar grows by the reason's lines and the card scrolls above it.
+    /// Regression: The reason drawn at the card's end in the scroll, out of view on a card taller than the window, so a refused Continue answered nothing a person could see.
+    /// Owner: kit
+    #[test]
+    fn on_the_small_panel_a_refused_reason_stands_in_the_pin_bar() {
+        let m = flow(40).with_refused(Shown::plain("Not now"));
+        let mut c = canvas(160);
+        let out = frame(&mut c, &at_rest(None), |ui| {
+            ui.compact = true;
+            draw(&m, ui);
+        });
+        let next = out.hits.iter().find(|h| h.press == P(1)).expect("Next");
+        let (_, y, _, _) = faraday_atoms::ui::testing::ink_text_at(&c, "Not now")
+            .expect("the reason is drawn in view");
+        assert!(
+            y < next.rect.y && y + 10 > 480 - 64 - 60,
+            "the reason {y} stands in the bar over Next at {}",
+            next.rect.y
+        );
+    }
+
     /// A small panel's model whose Your choices has one row (press 2) and a sheet (open or not).
     fn sheeted(open: bool) -> FlowModel<'static, P> {
         flow(2).with_choices_sheet(ChoicesSheet {

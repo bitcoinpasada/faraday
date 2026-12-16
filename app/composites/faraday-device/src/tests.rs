@@ -13,6 +13,7 @@ mod convert_scan;
 mod decode_scan;
 mod sweep_scan;
 mod vault_offers;
+mod word_list_keys;
 
 /// Runs a message and every message it queues, as the runtime does, and gives what went up.
 fn settle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Vec<Out> {

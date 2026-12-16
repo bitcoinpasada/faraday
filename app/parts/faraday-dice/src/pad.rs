@@ -18,6 +18,9 @@ pub enum Pad {
     Use,
     /// Put the dice away.
     Close,
+    /// A press on a word the rolls made: the list the entry reads (its place in `faraday-bip`'s
+    /// lists) and the word's place in it. The host opens the word list at the word.
+    Word(u8, u16),
     /// A press on the roller (Faraday Demo).
     Roller(Act),
 }

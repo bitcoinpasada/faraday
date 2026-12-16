@@ -187,6 +187,18 @@ impl From<Press> for Msg {
 
 pub use faraday_kernel::Top as Out;
 
+impl Press {
+    /// The list and place of a word of Generate with dice pressed, which the frame opens the word
+    /// list at ([`faraday_vault_list::Press::dice_word`]).
+    #[must_use]
+    pub fn dice_word(&self) -> Option<(u8, u16)> {
+        match self {
+            Press::List(p) => p.dice_word(),
+            _ => None,
+        }
+    }
+}
+
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
