@@ -562,11 +562,10 @@ fn waiting_rows<'s>(
         ));
     }
     if let Some(w) = &jobs.written {
-        let names: Vec<&str> = w.names.iter().map(Text::as_str).collect();
         let mut r = row(
             Icon::Done,
             Shown::made(Text::fill(s.home_job_written_target, &[w.label.as_str()])),
-            Shown::made(Text::of(&names.join(", "))),
+            Shown::made(w.names_line()),
             Press::Files,
         );
         r.button = Some((Shown::plain(s.home_btn_open), Offered::Yes(Press::Files)));
@@ -664,11 +663,13 @@ fn locked_rows<'s>(view: &View<'s>, show: &Show<'s>, jobs: &Jobs) -> Vec<Session
         .iter()
         .map(|(id, name)| {
             let press = Press::UnlockFile(*id);
-            let offered = match press.refuses(view) {
+            let why = press.refuses(view);
+            let pull = matches!(why, Some(faraday_present::SessionRefusal::Stick(_)));
+            let offered = match why {
                 None => Offered::Yes(press.clone()),
                 Some(why) => Offered::Refused(press.clone(), refused(&why)),
             };
-            let sub = if view.facts.stick_in() {
+            let sub = if pull {
                 Text::fill(
                     s.home_job_pull_to_unlock,
                     &[show.medium(view.facts.medium).noun()],

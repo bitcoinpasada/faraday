@@ -295,6 +295,15 @@ pub struct Written {
     pub names: Vec<Text>,
 }
 
+impl Written {
+    /// The names of the files, joined, as the job's second line.
+    #[must_use]
+    pub fn names_line(&self) -> Text {
+        let names: Vec<&str> = self.names.iter().map(Text::as_str).collect();
+        Text::of(&names.join(", "))
+    }
+}
+
 /// Which flow a row of the In progress group resumes.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Going {

@@ -6,7 +6,8 @@ use faraday_kernel::medium::Words;
 use faraday_strings::EN;
 use faraday_text::{Text, text};
 
-use crate::facts::{Currency, Facts, Summary};
+use crate::facts::{Facts, Summary};
+use faraday_kernel::vaults::Currency;
 use crate::lines::{Tone, lower_first, on_stick};
 use crate::record::Record;
 

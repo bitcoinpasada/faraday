@@ -65,7 +65,7 @@ pub struct OpenVault {
 /// Where a vault file stands against what was written to a stick: the kernel's one rule
 /// (`faraday_kernel::vaults::currency`), which Home's job of a vault changed since it was
 /// written reads too.
-pub use faraday_kernel::vaults::Currency;
+use faraday_kernel::vaults::Currency;
 
 /// A vault file seen this power-on.
 #[derive(Debug, Clone, PartialEq, Eq)]
