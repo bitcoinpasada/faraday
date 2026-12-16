@@ -10,12 +10,14 @@ use crate::feature::Feature;
 use crate::handle::{KeyId, WalletId};
 use crate::message::Public;
 
+pub mod backups;
 pub mod held;
 pub mod session;
 pub mod settings;
 pub mod silent;
 pub mod vaults;
 
+pub use backups::Backups;
 pub use held::HeldFiles;
 
 /// Gives a change's own type its `From` into `AnyChange` (its owner's variant of the owner's

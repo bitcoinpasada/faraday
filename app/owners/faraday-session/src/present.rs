@@ -1,9 +1,11 @@
-use faraday_kernel::session::{Landed, Landing, SpendUnder, WalletView};
-use faraday_kernel::{Show, Tool, View};
+use faraday_kernel::session::{self, Landed, Landing, SpendUnder, WalletView};
+use faraday_kernel::vaults::KeptOf;
+use faraday_kernel::{KeyId, Show, Tool, View};
 use faraday_organisms::row_details::{FactsModel, OfferModel, RowDetailsModel};
 use faraday_organisms::session_pane::{Group, Kind, SessionPaneModel, SessionRow};
 use faraday_organisms::{Icon, Offered, Shown};
 use faraday_present::{Present, compact_window, refused};
+use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::{Model, Press, Session, State};
@@ -315,6 +317,7 @@ const KEY_OFFERS: [Tool; 3] = [Tool::Bip85, Tool::Convert, Tool::Vanity];
 pub fn details<'s>(
     state: &'s State,
     open: &Press,
+    view: &View<'_>,
     show: &Show<'s>,
 ) -> Option<RowDetailsModel<'s, Press>> {
     let Press::Key(open) = *open else {
@@ -337,6 +340,7 @@ pub fn details<'s>(
             danger: false,
         })
         .collect();
+    offers.extend(backup_offer(state, open, k, view, s));
     // An Electrum key offers the wallet Electrum makes from its words (`docs/INTEROP.md` §5); a
     // key read back as its seed alone is no longer one (`docs/KEY-FORMS.md` §8.4).
     if k.electrum.is_some() {
@@ -358,6 +362,43 @@ pub fn details<'s>(
             mono: true,
         }),
     ))
+}
+
+/// **Back up this key**, for a key whose seed the backup of a loaded wallet keeps, in a vault or
+/// not (`docs/WALLETS.md` §13): **Continue the backup** while one of those wallets' backups is left
+/// part way, unless an open vault keeps the key and nothing holds it.
+fn backup_offer<'s>(
+    state: &State,
+    id: KeyId,
+    key: &faraday_keys::KeyInfo,
+    view: &View<'_>,
+    s: &'s Strings,
+) -> Option<OfferModel<'s, Press>> {
+    let mut backed = state
+        .wallets
+        .views()
+        .iter()
+        .filter(|w| session::backs_up(w, key))
+        .peekable();
+    backed.peek()?;
+    let kept = view
+        .vaults
+        .kept_in()
+        .iter()
+        .any(|k| k.of == KeptOf::Key(key.id));
+    let stored = kept && !state.store.is_held(id);
+    let part_way = !stored && backed.any(|w| view.facts.backups.part_way(w));
+    Some(OfferModel {
+        label: Shown::plain(if part_way {
+            s.backup_flow_continue
+        } else {
+            s.key_back_up_this_key
+        }),
+        icon: None,
+        press: Press::BackUpKey(id),
+        opens: true,
+        danger: false,
+    })
 }
 
 /// A wallet's name: the one it was given, else the default.

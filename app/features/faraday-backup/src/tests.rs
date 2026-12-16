@@ -17,6 +17,7 @@ use faraday_vault::xor::XorFacts;
 
 use crate::{BackUp, From, Out, Own, Press, Refusal, Step};
 
+mod back_up_key;
 mod codex32_set;
 // The Krux code on Paper presses the container's Continue, as the quick paper backup's tests do.
 #[cfg(test)]
@@ -78,6 +79,11 @@ impl Held {
     pub(crate) fn with_first_key(mut self) -> Held {
         self.held_key = self.keys.all().next().map(|k| k.fingerprint);
         self
+    }
+
+    /// The session's keys.
+    pub(crate) fn keys_ref(&self) -> &Keys {
+        &self.keys
     }
 
     /// The session's keys, to load or remove one as a stick's pull would.

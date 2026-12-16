@@ -101,6 +101,11 @@ impl StepFlow for BackupFlow {
         self.beside.iter().for_each(|f| f.held_files_of(into));
     }
 
+    fn backups_in(&self, into: &mut faraday_kernel::shared::Backups) {
+        self.say_backup(into);
+        self.beside.iter().for_each(|f| f.say_backup(into));
+    }
+
     /// A key made and not all written, here or beside, or a hold carried for one: a plain lock
     /// carries it, a lock that changes the mode does not (`HOLDS`, `KEPT`), so a move refuses.
     fn lost_by_move_in(&self) -> Losses {
@@ -424,6 +429,12 @@ impl StepFlow for BackupFlow {
             }
             return fx.out(Out::Open);
         }
+        if let Own::Resume(kind, id) = &m {
+            if self.live.writing.is_none() && !self.resume(*kind, id) {
+                return fx;
+            }
+            return fx.out(Out::Open);
+        }
         // A copy gone from its stick is a fact, not a press: taken whatever the step and under a
         // write, here and in the flows beside, with one note where a written slot is undone.
         let gone = match &m {
@@ -505,6 +516,7 @@ impl StepFlow for BackupFlow {
             }
             // Taken above.
             Own::Begin(_)
+            | Own::Resume(..)
             | Own::Wallet(_)
             | Own::BackUpBegun { .. }
             | Own::Deleted { .. }
@@ -685,6 +697,7 @@ fn gated(m: &Own) -> Gated {
         | Own::SheetClose
         | Own::UseAnother
         | Own::Begin(_)
+        | Own::Resume(..)
         | Own::Wallet(_)
         | Own::BackUpBegun { .. }
         | Own::Deleted { .. }

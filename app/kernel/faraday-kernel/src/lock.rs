@@ -6,7 +6,7 @@ use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::message::Public;
-use crate::shared::HeldFiles;
+use crate::shared::{Backups, HeldFiles};
 
 pub use faraday_kernel_derive::AtLock;
 
@@ -31,6 +31,9 @@ pub trait AtLock {
     /// Only reads and keeps no copy of a name past the call; apart from `at_lock`, which it
     /// leaves as it is. Holds no file by default.
     fn held_files(&self, _into: &mut HeldFiles) {}
+    /// Say what this state knows of the backups under way (a copy checked, a wallet
+    /// left part way). Only reads, and public values only. Says nothing by default.
+    fn backups(&self, _into: &mut Backups) {}
     /// What a lock that changes the mode would lose that a plain lock carries (a backup under
     /// way, whose entries cross no mode change): a move refuses for it (03 §7.4). The Lock sheet
     /// of a plain lock does not name it. None by default.
@@ -605,6 +608,10 @@ impl<T: AtLock + ?Sized> AtLock for Box<T> {
         (**self).held_files(into);
     }
 
+    fn backups(&self, into: &mut Backups) {
+        (**self).backups(into);
+    }
+
     fn lost_by_move(&self) -> Losses {
         (**self).lost_by_move()
     }
@@ -641,6 +648,12 @@ impl<T: AtLock> AtLock for Option<T> {
         }
     }
 
+    fn backups(&self, into: &mut Backups) {
+        if let Some(v) = self {
+            v.backups(into);
+        }
+    }
+
     fn lost_by_move(&self) -> Losses {
         self.as_ref().map_or(Losses::NONE, AtLock::lost_by_move)
     }
@@ -667,6 +680,10 @@ impl<T: AtLock> AtLock for Vec<T> {
 
     fn held_files(&self, into: &mut HeldFiles) {
         self.iter().for_each(|v| v.held_files(into));
+    }
+
+    fn backups(&self, into: &mut Backups) {
+        self.iter().for_each(|v| v.backups(into));
     }
 
     fn lost_by_move(&self) -> Losses {
@@ -697,6 +714,10 @@ impl<T: AtLock, const N: usize> AtLock for [T; N] {
         self.iter().for_each(|v| v.held_files(into));
     }
 
+    fn backups(&self, into: &mut Backups) {
+        self.iter().for_each(|v| v.backups(into));
+    }
+
     fn lost_by_move(&self) -> Losses {
         self.iter()
             .fold(Losses::NONE, |l, v| l.merge(v.lost_by_move()))
@@ -725,6 +746,10 @@ macro_rules! at_lock_tuples {
 
                 fn held_files(&self, into: &mut HeldFiles) {
                     $(self.$i.held_files(into);)+
+                }
+
+                fn backups(&self, into: &mut Backups) {
+                    $(self.$i.backups(into);)+
                 }
 
                 fn lost_by_move(&self) -> Losses {

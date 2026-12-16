@@ -13,6 +13,7 @@ use faraday_text::secret::SecretText;
 
 use crate::{Ask, Asker, Msg, State, Wallets, over};
 
+mod back_up_key;
 mod marks_route;
 mod quick_complete;
 mod spend_part;

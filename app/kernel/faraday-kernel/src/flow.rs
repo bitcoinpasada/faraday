@@ -5,7 +5,7 @@ use crate::effects::{Effects, JobKind};
 use crate::feature::{Feature, Notice};
 use crate::lock::{AtLock, Carried, Holds, Loss, Losses};
 use crate::message::{Message, Public};
-use crate::shared::HeldFiles;
+use crate::shared::{Backups, HeldFiles};
 use crate::words::{Allow, Drawn, Line, Refused, Withheld, Worded};
 
 /// A flow of steps that the step-flow template runs and draws.
@@ -136,6 +136,11 @@ pub trait StepFlow: AtLock + Sized + 'static {
     /// (`AtLock::held_files`, which `Flow` calls through this).
     fn held_in(&self, into: &mut HeldFiles) {
         AtLock::held_files(self, into);
+    }
+    /// What this flow says of the backups under way, beside what its fields say
+    /// (`AtLock::backups`, which `Flow` calls through this).
+    fn backups_in(&self, into: &mut Backups) {
+        AtLock::backups(self, into);
     }
     /// What a lock that changes the mode would lose that a plain lock carries, beside what its
     /// fields name (`AtLock::lost_by_move`, which `Flow` calls through this).
@@ -484,6 +489,10 @@ impl<F: StepFlow> AtLock for Flow<F> {
 
     fn held_files(&self, into: &mut HeldFiles) {
         self.inner.held_in(into);
+    }
+
+    fn backups(&self, into: &mut Backups) {
+        self.inner.backups_in(into);
     }
 
     fn lost_by_move(&self) -> Losses {
