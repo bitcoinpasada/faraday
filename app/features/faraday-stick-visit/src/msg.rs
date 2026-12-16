@@ -97,6 +97,17 @@ pub enum Msg {
     /// The take-away's Write: these are the files its flow offers now; of them the ticked ones
     /// are written, never the settings file, other chosen files or the Inbox's.
     TakeWrite(Vec<Text>),
+    /// Finish's Lock and write: these files of the Outbox are kept, by name and SHA-256, for the
+    /// stick that is in, else for the one of identity `from`, and then the lock is asked. With
+    /// neither, nothing is kept and the lock is asked all the same.
+    LockWrite {
+        /// The spend's results still in the Outbox.
+        names: Vec<Text>,
+        /// The stick the spend's PSBT came from.
+        from: Option<Text>,
+    },
+    /// The sheet that asked for the lock went with no lock: the write kept for it is given up.
+    NotLocked,
     /// A file copied into the Inbox: the session's answer, carrying the batch that asked.
     Put {
         /// The batch the copy belongs to.
@@ -232,7 +243,12 @@ pub enum Out {
     PullGivenUp,
     /// Import and sign: the one PSBT it copied is in the Inbox as this file, and the parent opens
     /// Sign a transaction's review on it (`main`'s `VisitCopyAndSign`).
-    Sign(FileId),
+    /// With it, the identity of the stick it came from, for the spend's Lock and write.
+    Sign(FileId, Text),
+    /// The end card's Sign another: Files, where the next transaction is.
+    Files,
+    /// The end card's Power off, asked first.
+    PowerOff,
     /// The Inbox files Import and load brought, kept at the pull because the self-test had not
     /// passed: keys may load now, and the parent loads them as it loads what a pull hands on,
     /// with no "Stick removed" (the stick went before).
@@ -295,8 +311,12 @@ pub enum Press {
     Inbox(u16),
     /// Unselect every file of the stick.
     InAll,
-    /// Lock, from the Lock card or the Write out sheet.
+    /// Lock, from the Lock card, the Write out sheet or the end card.
     Lock,
+    /// The end card's Sign another.
+    SignAnother,
+    /// The end card's Power off.
+    PowerOff,
     /// **Delete files** of the stick shown, drawn on its card while it is usable.
     DeleteFiles,
     /// The ⋮ of a file In Faraday (F54): that file's menu, which the parent holds.

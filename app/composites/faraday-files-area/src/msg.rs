@@ -208,8 +208,16 @@ pub enum Out {
     /// the vault owner with the ticket, and the answer comes back as `Msg::UnlockAnswered`.
     #[withheld]
     Unlock(Ticket, FileId, faraday_boot_import::Unlock),
-    /// The Lock card's or the Write out sheet's Lock: the parent asks the lock.
+    /// The Lock card's or the Write out sheet's Lock, and a spend's Lock and write once its write
+    /// is kept: the parent asks the lock.
     Lock,
+    /// The end card's Sign another: the Files page.
+    Files,
+    /// The end card's Power off, asked first.
+    PowerOff,
+    /// Import and sign: Sign a transaction opens on this file, brought in from the stick of this
+    /// identity.
+    SignFrom(FileId, Text),
     /// Delete files deleted a file from a stick: the parent tells the backup flow, which no
     /// longer counts a copy of it as written.
     Deleted {

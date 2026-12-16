@@ -31,6 +31,7 @@ fn spend_out(out: faraday_spend::Out) -> Route<Msg, Out> {
         S::Vaults => Route::Up(Out::Vaults),
         S::Files => Route::Up(Out::Files),
         S::LockAsk => Route::Up(Out::LockAsk),
+        S::LockWrite(names, from) => Route::Up(Out::LockWrite(names, from)),
         S::PowerOff => Route::Up(Out::PowerOff),
         S::VaultSeeds(wallet) => Route::Up(Out::VaultSeeds(wallet)),
         S::Write(names) => Route::Up(Out::Write(names)),

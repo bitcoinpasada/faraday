@@ -92,6 +92,8 @@ pub enum Out {
     Top(Top),
     /// The stick sheet's Scan it as a QR code instead: the open spend's scan.
     ScanInstead,
+    /// A sheet that asks for a lock went with no lock: what was kept for that lock is given up.
+    NotLocked,
 }
 
 /// What a press on this feature's page sends.
