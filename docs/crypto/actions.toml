@@ -8101,6 +8101,7 @@ functions = [
   "core/faraday-intake/src/lib.rs::seed_in_code",
   "core/faraday-intake/src/lib.rs::words_in_any_list",
   "app/parts/faraday-scan-part/src/public.rs::node_id",
+  "app/features/faraday-transfer/src/update.rs::received",
 ]
 code = [
   "app/parts/faraday-scan-part/src/state.rs::pasted_secret",
@@ -10230,10 +10231,6 @@ decision = "F49"
 places = [
   "docs/STARTER.md",
 ]
-
-[[not_crypto]]
-function = "app/features/faraday-transfer/src/update.rs::received"
-reason = "Receive's glue for one whole file the scan read: it takes the SHA-256 of the file's name, extension and bytes (faraday_crypto::sha256_whole, the file-hash action) only to tell the same file read twice, and the digest is kept in memory and shown to no one; the envelope's own hash check is faraday_qr::envelope."
 
 [[not_crypto]]
 function = "core/faraday-vault/src/codex32.rs::set_payload"
