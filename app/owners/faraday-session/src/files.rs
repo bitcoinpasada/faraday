@@ -15,7 +15,8 @@ use faraday_keys::{Keys, Refusal};
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::Sha256;
 use faraday_secrets::{
-    Exposure, classify, exposure, may_be_secret, public_code, sheet_holds_secret, text_holds_secret,
+    Exposure, Whole, classify, exposure, may_be_secret, picture_files, public_code,
+    sheet_holds_secret, text_holds_secret,
 };
 use faraday_text::Text;
 
@@ -136,11 +137,17 @@ fn picture_tells_secret(c: &Compute, bytes: &[u8]) -> bool {
 /// Outbox so that the next scope marks them again. The mark follows the bytes, never the name: a
 /// name can be reused by another file.
 #[derive(Public, Default)]
-pub(crate) struct SecretOut(Vec<[u8; 32]>);
+pub(crate) struct Marks(Vec<[u8; 32]>);
 
 pub(crate) const SECRET_OUT: CarryName = CarryName::new("session.secret-out", false, true);
 
-impl CarryValue for SecretOut {
+/// The SHA-256 of each picture of the Inbox a lock keeps
+/// ([`Pictured::kept`]), carried beside the Inbox: the next scope keeps the picture by it and does
+/// not read its codes again (`main`'s `pictures`).
+pub(crate) const PUBLIC_PICTURES: CarryName =
+    CarryName::new("session.public-pictures", false, true);
+
+impl CarryValue for Marks {
     /// Each digest, 32 bytes.
     fn encode(&self) -> Bytes {
         Bytes::new(self.0.iter().flatten().copied().collect())
@@ -148,7 +155,7 @@ impl CarryValue for SecretOut {
 
     fn decode(bytes: &[u8]) -> Option<Self> {
         let (digests, rest) = bytes.as_chunks::<32>();
-        rest.is_empty().then(|| SecretOut(digests.to_vec()))
+        rest.is_empty().then(|| Marks(digests.to_vec()))
     }
 }
 
@@ -179,6 +186,36 @@ fn as_said(c: &Compute, what: PublicFile, bytes: &[u8], kind: FileKind) -> bool 
         PublicFile::Gpg => kind == FileKind::Gpg,
         PublicFile::Enrolment => faraday_sb::efi::is_enrolment_file(bytes),
     }
+}
+
+/// What a picture's codes say of it.
+struct Pictured {
+    /// It holds a code, and every code read is a public one ([`PublicFile::Picture`]).
+    public: bool,
+    /// A lock keeps it: its codes are files of kinds that cannot hold a secret
+    /// ([`picture_files`], [`may_be_secret`]), and no code may be in it that was not read.
+    kept: bool,
+}
+
+/// Costs a PNG decode, two searches of the picture, a `public_code` of each code, `picture_files`
+/// and what [`reads_as_secret`] costs for each file. What the codes of a picture say of it, read
+/// from its bytes alone; `None` for bytes that read as no picture. A lock keeps it by `main`'s
+/// rule (`picture_holds`): what its codes are as files, and at least one is. An address, a payment
+/// request and a Lightning node's id alone are none or text, so that picture is dropped.
+fn pictured(c: &Compute, bytes: &[u8]) -> Option<Pictured> {
+    let read = faraday_files::codes_in_png(c, bytes).ok()?;
+    let public = !read.codes.is_empty() && read.codes.iter().all(|d| public_code(c, d));
+    let clean = |file: &Whole| {
+        let name = file
+            .named()
+            .cloned()
+            .unwrap_or_else(|| Text::fill("picture.{}", &[file.ext()]));
+        let kind = classify(c, &name, file.bytes());
+        !may_be_secret(kind) && !reads_as_secret(c, &name, file.bytes(), kind, false)
+    };
+    let kept = read.whole
+        && picture_files(c, &read.codes).is_some_and(|f| !f.is_empty() && f.iter().all(clean));
+    Some(Pictured { public, kept })
 }
 
 /// Costs a PNG decoded and searched for codes of each picture, and a `public_code` of the text.
@@ -267,6 +304,9 @@ pub(crate) struct Files {
     /// What several of the Inbox's files give only together (a words file and its passphrase
     /// file, the parts of a split seed), worked out when the list of files changes.
     together: Together,
+    /// The Inbox's pictures a lock keeps, by handle ([`Pictured::kept`]), told from their bytes
+    /// when they were put.
+    public_pictures: Vec<FileId>,
 }
 
 /// `name` for suffix 1, else `stem-n.ext` (`main`'s `suffixed`).
@@ -332,6 +372,12 @@ impl Files {
         self.psbt_seen(id).map(|seen| seen.sigs)
     }
 
+    /// How many keys the wallet the file `id` describes has; `None` for any other file.
+    pub(crate) fn keys_of(&self, id: FileId) -> Option<usize> {
+        let (list, at) = lists(self, id)?;
+        list.gives[at].wallet_keys()
+    }
+
     /// What the Inbox's files give together, as of the last `refresh`.
     pub(crate) fn found(&self) -> &Found {
         &self.found
@@ -380,25 +426,33 @@ impl Files {
         id
     }
 
-    /// Takes the files the last build carried, each read again once: the Inbox's only of kinds
-    /// that cannot hold a secret, every one of the Outbox that was held or does not read as a
-    /// secret. The held marks are an entry of `from`.
+    /// Takes the files the last build carried, each read again once: of the Inbox, those of kinds
+    /// that cannot hold a secret and the pictures whose mark says the last build kept them; of the
+    /// Outbox, every one that was held or does not read as a secret. Both lists of marks are
+    /// entries of `from`.
     pub(crate) fn carried(c: &Compute, from: &mut Carried, files_in: &mut CarriedFiles) -> Files {
         let mut files = Files::default();
+        let pictures: Marks = from.take(PUBLIC_PICTURES).unwrap_or_default();
         for (name, bytes) in files_in.take_files(FileBox::Inbox) {
             let kind = classify(c, name.as_str(), bytes.expose());
             // What was carried was public; a file that now reads as one that may hold a secret
             // is not kept.
-            if !may_be_secret(kind) {
+            let picture = kind == FileKind::Other
+                && !pictures.0.is_empty()
+                && pictures.0.contains(&sha256(bytes.expose()));
+            if picture || !may_be_secret(kind) {
                 let gave = found::read(c, name.as_str(), bytes.expose(), kind);
                 let id = files.add(FileBox::Inbox, name, bytes, kind);
+                if picture {
+                    files.public_pictures.push(id);
+                }
                 if let Some(at) = files.inbox.place(id) {
                     files.inbox.gives[at] = gave;
                 }
             }
         }
         files.read_together(c);
-        let marks: SecretOut = from.take(SECRET_OUT).unwrap_or_default();
+        let marks: Marks = from.take(SECRET_OUT).unwrap_or_default();
         for (name, bytes) in files_in.take_files(FileBox::Outbox) {
             let kind = classify(c, name.as_str(), bytes.expose());
             // A file the person held for these bytes keeps its mark; one that reads as a secret
@@ -407,12 +461,27 @@ impl Files {
             if !secret && reads_as_secret(c, name.as_str(), bytes.expose(), kind, false) {
                 continue;
             }
-            let id = files.add(FileBox::Outbox, name, bytes, kind);
+            let id = files.add_outbox(c, name, bytes, kind);
             if secret && let Some(at) = files.outbox.place(id) {
                 files.outbox.views[at].secret = true;
             }
         }
         files
+    }
+
+    /// Costs a `read_wallet` for a wallet's file. A file added to the Outbox, with the wallet one that
+    /// holds no secret describes, which its menu asks; no other file there is read for what it gives.
+    fn add_outbox(&mut self, c: &Compute, name: Text, bytes: Bytes, kind: FileKind) -> FileId {
+        let gives = if kind == FileKind::Wallet {
+            found::read(c, name.as_str(), bytes.expose(), kind)
+        } else {
+            Gives::default()
+        };
+        let id = self.add(FileBox::Outbox, name, bytes, kind);
+        if let Some(at) = self.outbox.place(id) {
+            self.outbox.gives[at] = gives;
+        }
+        id
     }
 
     pub(crate) fn add(&mut self, to: FileBox, name: Text, bytes: Bytes, kind: FileKind) -> FileId {
@@ -455,7 +524,15 @@ impl Files {
         if kind == FileKind::Vault && faraday_vault::file::inspect(bytes.expose()).is_err() {
             kind = FileKind::Other;
         }
-        let secret = reads_as_secret(c, name.as_str(), bytes.expose(), kind, false);
+        // A picture is what its codes hold: one whose every code is public is vouched for by that
+        // read, one a lock keeps is too, and any other is held as a secret.
+        let picture = (kind == FileKind::Other)
+            .then(|| pictured(c, bytes.expose()))
+            .flatten();
+        let secret = match &picture {
+            Some(p) if !p.public && !p.kept => true,
+            vouch => reads_as_secret(c, name.as_str(), bytes.expose(), kind, vouch.is_some()),
+        };
         let taken = self.inbox.named(name.as_str()).is_some();
         let file = self.add(FileBox::Inbox, name.clone(), bytes, kind);
         let Some(at) = self.inbox.place(file) else {
@@ -466,6 +543,9 @@ impl Files {
             };
         };
         self.inbox.views[at].secret = secret;
+        if !secret && picture.is_some_and(|p| p.kept) {
+            self.public_pictures.push(file);
+        }
         self.inbox.gives[at] = found::read(c, name.as_str(), self.inbox.bytes[at].expose(), kind);
         self.read_together(c);
         Arrived {
@@ -493,11 +573,18 @@ impl Files {
         let bytes = sheet_pdf(c, bytes, admit)?;
         let kind = classify(c, name.as_str(), bytes.expose());
         let secret = admitted(c, name.as_str(), &bytes, kind, admit)?;
-        Ok(self.put_over(name.clone(), bytes, kind, secret))
+        Ok(self.put_over(c, name.clone(), bytes, kind, secret))
     }
 
     /// A file let in, put in the Outbox over its namesake; the same file again changes nothing.
-    fn put_over(&mut self, name: Text, bytes: Bytes, kind: FileKind, secret: bool) -> Put {
+    fn put_over(
+        &mut self,
+        c: &Compute,
+        name: Text,
+        bytes: Bytes,
+        kind: FileKind,
+        secret: bool,
+    ) -> Put {
         let mut replaced = None;
         if let Some(at) = self.outbox.named(name.as_str()) {
             let same = self.outbox.bytes[at].expose() == bytes.expose();
@@ -511,7 +598,7 @@ impl Files {
             replaced = Some(self.outbox.views[at].id);
             self.outbox.remove(at);
         }
-        let file = self.add(FileBox::Outbox, name, bytes, kind);
+        let file = self.add_outbox(c, name, bytes, kind);
         if secret && let Some(at) = self.outbox.place(file) {
             self.outbox.views[at].secret = true;
         }
@@ -546,7 +633,7 @@ impl Files {
         Ok(files
             .into_iter()
             .zip(kinds)
-            .map(|((name, bytes), kind)| self.put_over(name, bytes, kind, false))
+            .map(|((name, bytes), kind)| self.put_over(c, name, bytes, kind, false))
             .collect())
     }
 
@@ -580,7 +667,7 @@ impl Files {
                 changed: false,
             });
         }
-        let file = self.add(FileBox::Outbox, name.clone(), bytes, kind);
+        let file = self.add_outbox(c, name.clone(), bytes, kind);
         let at = self.outbox.place(file);
         if secret && let Some(at) = at {
             self.outbox.views[at].secret = true;
@@ -629,7 +716,7 @@ impl Files {
             self.outbox.remove(at);
             id
         });
-        let file = self.add(FileBox::Outbox, taken, bytes, kind);
+        let file = self.add_outbox(c, taken, bytes, kind);
         if secret && let Some(at) = self.outbox.place(file) {
             self.outbox.views[at].secret = true;
         }
@@ -706,7 +793,7 @@ impl Files {
                 continue;
             }
             let kind = classify(c, name.as_str(), bytes.expose());
-            let file = self.add(FileBox::Outbox, name.clone(), bytes, kind);
+            let file = self.add_outbox(c, name.clone(), bytes, kind);
             let at = self.outbox.place(file);
             if secret && let Some(at) = at {
                 self.outbox.views[at].secret = true;
@@ -812,19 +899,34 @@ impl Files {
         AtLock::holds(self).session
     }
 
-    /// What one build leaves the next: each file of the Outbox, and each of the Inbox of a kind
-    /// that cannot hold a secret, its bytes moved. The Inbox's other files are dropped, wiped
+    /// Whether a lock drops this file of the Inbox: one held as a secret, and one of a kind that
+    /// may be one unless it is a picture whose every code was read and is public (`main`'s
+    /// `dropped_at_lock`).
+    fn dropped_at_lock(&self, view: &FileView) -> bool {
+        view.secret || (may_be_secret(view.kind) && !self.public_pictures.contains(&view.id))
+    }
+
+    /// What one build leaves the next: each file of the Outbox, and each of the Inbox that a lock
+    /// does not drop, its bytes moved. The Inbox's other files are dropped, wiped
     /// (`main`'s `dropped_at_lock`). The Outbox holds only files the person held for or public
     /// files said by kind (R21a), so a secret crosses only where the person held the button for it.
     pub(crate) fn carry(&mut self, into: &mut Carried, files: &mut CarriedFiles) {
         let inbox = core::mem::take(&mut self.inbox);
+        let mut pictures = Marks::default();
         for (view, bytes) in inbox.views.into_iter().zip(inbox.bytes) {
-            if !may_be_secret(view.kind) && !view.secret {
-                files.put_file(FileBox::Inbox, view.name, bytes);
+            if self.dropped_at_lock(&view) {
+                continue;
             }
+            if self.public_pictures.contains(&view.id) {
+                pictures.0.push(sha256(bytes.expose()));
+            }
+            files.put_file(FileBox::Inbox, view.name, bytes);
+        }
+        if !pictures.0.is_empty() {
+            into.put(PUBLIC_PICTURES, &pictures);
         }
         let outbox = core::mem::take(&mut self.outbox);
-        let mut marks = SecretOut::default();
+        let mut marks = Marks::default();
         for (view, bytes) in outbox.views.into_iter().zip(outbox.bytes) {
             if view.secret {
                 marks.0.push(sha256(bytes.expose()));
@@ -846,11 +948,7 @@ impl AtLock for Files {
         Holds {
             kept: false,
             typed: false,
-            session: self
-                .inbox
-                .views
-                .iter()
-                .any(|v| may_be_secret(v.kind) || v.secret),
+            session: self.inbox.views.iter().any(|v| self.dropped_at_lock(v)),
             asks_first: faraday_kernel::Losses::NONE,
             holds_idle_off: false,
         }
@@ -866,5 +964,6 @@ impl AtLock for Files {
         self.found = Found::default();
         self.vault_files = VaultFiles::None;
         self.together = Together::default();
+        self.public_pictures = Vec::new();
     }
 }

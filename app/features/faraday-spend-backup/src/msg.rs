@@ -36,7 +36,7 @@ pub enum Own {
     /// I can't find one: the seeds' wallet is shaped by hand.
     NoDescription,
     /// A press on the form that shapes the seeds' wallet by hand.
-    Form(Form),
+    Shape(Form),
     /// A key or a press on the form's field.
     Field(faraday_text_field::Msg),
     /// The scanner read a cosigner's account key for the form.
@@ -260,7 +260,7 @@ pub enum Press {
     /// No description can be found: the wallet is shaped by hand.
     NoDescription,
     /// A press on the form that shapes the wallet.
-    Form(Form),
+    Shape(Form),
     /// A key typed while the form's field is focused, by the route from the root.
     FieldKey(faraday_port::event::Typed),
     /// A press on the form's field.
@@ -311,7 +311,7 @@ impl core::convert::From<Press> for Own {
             Press::Unsure => Own::Unsure,
             Press::Everything => Own::Everything,
             Press::NoDescription => Own::NoDescription,
-            Press::Form(press) => Own::Form(press),
+            Press::Shape(press) => Own::Shape(press),
             Press::FieldKey(t) => Own::Field(faraday_text_field::Msg::Key(t.key)),
             Press::FieldAt(p) => Own::Field(faraday_text_field::Msg::Press(p)),
             Press::StrayPass(fp) => Own::StrayPass(fp),

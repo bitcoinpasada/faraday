@@ -66,6 +66,17 @@ fn the_held_key_is_released_only_when_every_stick_is_written() {
     let changes = seen(f.release_written(&cx)).changes;
     assert_eq!(changes.len(), 1, "only the wallet's key is released");
     assert!(!f.keeps(fp), "every stick written keeps none");
+    let mut beside = BackupFlow::with_plan(Kind::Wallet, Plan::default());
+    beside.made = true;
+    if let Some(part) = beside.wallet.as_mut() {
+        part.held.push(Text::of(&fp.to_string()));
+    }
+    f.beside.push(beside);
+    assert!(
+        seen(f.release_written(&cx)).changes.is_empty(),
+        "another wallet's backup with the key is not written"
+    );
+    f.beside.clear();
     let (change, _) = changed(changes.into_iter().next().expect("one change"));
     assert!(matches!(
         change,

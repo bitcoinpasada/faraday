@@ -223,6 +223,10 @@ impl session::Read for State {
         self.files.psbt_seen(id)
     }
 
+    fn file_keys(&self, id: faraday_kernel::FileId) -> Option<usize> {
+        self.files.keys_of(id)
+    }
+
     fn found(&self) -> &session::Found {
         self.files.found()
     }

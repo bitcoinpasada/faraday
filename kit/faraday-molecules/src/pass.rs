@@ -11,8 +11,8 @@ use faraday_atoms::tag::Status;
 use faraday_atoms::{Drawn, Icon, Offered, Pressed, Shown, Ui, W};
 use faraday_text::Text;
 use faraday_tokens::dims::{
-    BODY_M, DISABLED_CONTENT, FIELD_RADIUS, GAP, GAP_SMALL, PASS_CODE_INSET, PASS_CODE_TEXT,
-    RADIUS_SMALL, SHAPE_S, STATE_PRESS, TAG_H, TYPED_INSET,
+    BODY_M, BODY_S, DISABLED_CONTENT, FIELD_RADIUS, GAP, GAP_SMALL, PASS_CODE_INSET,
+    PASS_CODE_TEXT, RADIUS_SMALL, SHAPE_S, STATE_PRESS, TAG_H, TYPED_INSET,
 };
 use faraday_tokens::palette::Role;
 
@@ -73,6 +73,11 @@ pub struct PassModel<'s, A> {
     pub none: Option<Shown<'s>>,
     /// What a field that takes no typing says in place of its content (a stick is attached).
     pub off_line: Option<Shown<'s>>,
+    /// What the keys of a hardware keyboard are read as, under the field; none while no character
+    /// of it came from one.
+    pub keys_line: Option<Shown<'s>>,
+    /// The caution under the field, in the warning tone (an online product's).
+    pub caution: Option<Shown<'s>>,
     /// The eye's tooltip, Show or Hide by whether the text is on show.
     pub eye_tip: Shown<'s>,
     /// A press on the box.
@@ -99,13 +104,31 @@ fn taken<A>(o: &Offered<A>) -> (Option<&A>, bool) {
 /// The eye's glyph in the field.
 const EYE_GLYPH: f32 = 15.0;
 
-/// Draws the field from (x, y), `w` wide, as tall as a field is at the text size. Returns its
-/// height.
+/// Draws the field from (x, y), `w` wide, as tall as a field is at the text size, and the lines
+/// it has under it. Returns the height of both.
 pub fn draw<A: Pressed>(
     m: &PassModel<'_, A>,
     ui: &mut Ui<'_, A>,
     (x, y, w): (f32, f32, f32),
 ) -> f32 {
+    let mut h = field(m, ui, (x, y, w));
+    let lines = [
+        (&m.keys_line, BODY_S, Role::OnSurfaceVariant),
+        (&m.caution, BODY_M, Role::Warning),
+    ];
+    for (line, style, ink) in lines {
+        if let Some(line) = line {
+            h += GAP;
+            h += ui.showing(line, |ui| {
+                ui.wrap_as((x, y + h, w), style, ink, line.as_str())
+            });
+        }
+    }
+    h
+}
+
+/// The field alone. Returns its height.
+fn field<A: Pressed>(m: &PassModel<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f32, f32)) -> f32 {
     let h = ui.field_h();
     let (press, off) = taken(&m.press);
     if let Held::Public(text) = &m.view.0 {
@@ -387,6 +410,8 @@ mod tests {
             hint: None,
             none: None,
             off_line: None,
+            keys_line: None,
+            caution: None,
             eye_tip: Shown::plain("Show"),
             press: Offered::Yes(P(1)),
             eye: Offered::Yes(P(2)),

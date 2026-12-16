@@ -897,7 +897,7 @@ fn show_as_qr_is_offered_only_where_main_offered_it() {
         kind,
         secret: false,
     };
-    let qr = |kind, len| outbox(&file(kind), len).contains(&Offer::ShowQr(FileId::minted(1)));
+    let qr = |kind, len| outbox(&file(kind), len, None).contains(&Offer::ShowQr(FileId::minted(1)));
     assert!(qr(FileKind::Other, Some(256 * 1024)));
     assert!(!qr(FileKind::Other, Some(256 * 1024 + 1)));
     assert!(!qr(FileKind::Other, Some(0)));

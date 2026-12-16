@@ -101,6 +101,8 @@ pub enum Msg {
         own: bool,
         /// The file's length, for marking it the same as the stick's.
         size: u64,
+        /// What was put: the stick's file, or what its picture's codes held.
+        from: Putting,
         /// What the Inbox did with the file, if it took it.
         kept: Option<Kept>,
     },
@@ -147,6 +149,19 @@ pub enum Msg {
         /// The keys the pull loaded.
         keys: usize,
     },
+}
+
+/// What the visit put in the Inbox for a stick's file.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Putting {
+    /// The file itself, as it came.
+    File,
+    /// A picture as it came, its codes read first: what they hold said whether it comes in.
+    Picture,
+    /// A picture's SeedQR, as its words.
+    Words,
+    /// What a picture's codes held, whole.
+    Read,
 }
 
 /// What the Inbox did with a file the visit put there.
@@ -251,6 +266,10 @@ pub enum Press {
     Beside,
     /// Cancel the sheet that asks.
     Cancel,
+    /// Load a picture's code as a key: it comes in as its words.
+    LoadText,
+    /// Leave a picture's code as a file: nothing is loaded.
+    LeaveText,
     /// Show this stick, by its place in the listing.
     Stick(u8),
     /// Select all of In Faraday, or unselect it when every one is selected.

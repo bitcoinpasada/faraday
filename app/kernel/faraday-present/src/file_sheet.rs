@@ -2,8 +2,12 @@
 //! a stick (`main`'s `details_sheet` and `rename_sheet`): the area or feature that holds the file
 //! gives what it knows and its own presses, and these say how the sheet reads.
 
-use faraday_organisms::content::Block;
-use faraday_organisms::{FieldModel, KeyFn, Offered, Pressed, Shown};
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::sheet::{DialogModel, Head, HeadTone, SheetModel};
+use faraday_organisms::{
+    ButtonModel, ButtonsModel, Close, FieldModel, Icon, KeyFn, Offered, Pressed, Shown, Style,
+};
+use faraday_port::values::Anchor;
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -108,6 +112,38 @@ pub fn stick_name<'s, P: 'static>(
         blocks.push(Block::Heading(Shown::made(note)));
     }
     blocks
+}
+
+/// The sheet for a picture on a stick whose code is 16 or 32 bytes of text that also read as a
+/// CompactSeedQR (`main`'s `text_ask`, `docs/SCANNING.md` §1), one for the boot import and the
+/// stick visit: it names the picture and asks **Leave as a file** or **Load as a key**. Back and
+/// Escape leave it a file (`out`); a press beside the sheet answers nothing.
+#[must_use]
+pub fn text_seed<'s, P>(
+    name: &str,
+    leave: Offered<P>,
+    load: Offered<P>,
+    out: P,
+    scroll: Anchor,
+) -> DialogModel<'s, P> {
+    DialogModel {
+        sheet: SheetModel {
+            head: Some(Head {
+                icon: Icon::File.into(),
+                tone: HeadTone::Plain.paint(),
+                title: Shown::made(Text::fill(EN.text_seed_title, &[name])),
+            }),
+            body: Content(Vec::new()),
+            foot: ButtonsModel::row(vec![
+                ButtonModel::new(Shown::plain(EN.text_seed_leave), Style::Tonal, leave),
+                ButtonModel::new(Shown::plain(EN.text_seed_load), Style::Tonal, load),
+            ]),
+            beside: None,
+            close: Close::Press(out),
+            scroll,
+        },
+        want: 0.0,
+    }
 }
 
 /// A SHA-256 as it is shown: its hex in groups of eight, as `main`'s Details showed it.

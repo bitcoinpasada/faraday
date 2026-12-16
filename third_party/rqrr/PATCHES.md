@@ -332,3 +332,11 @@ lookalike group whose size fits its arms (a small code, or one scan along a
 real timing line) can still take real capstones.
 Work added: four affine solves per group tried (no square root of an area). Test:
 `core/faraday-codec/tests/large_codes.rs`.
+
+**A search says what it left out** (`src/prepare.rs`, `PreparedImage::loose_corners` and `gave_up`; `src/detect.rs`).
+Upstream gives the grids it could place and nothing of the rest. `detect_grids`
+now keeps the centres of the corner squares it placed in no grid it gave
+(`loose_corners`), and notes whether it gave up before it had looked at all of
+the image (`gave_up`: the work budget, the most corner squares, the most
+tries). It changes no grid and no read: a caller that must know it read every
+code of a picture asks them (`faraday_codec::decode::decode_every`).

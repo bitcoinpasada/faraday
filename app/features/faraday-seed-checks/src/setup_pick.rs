@@ -47,14 +47,15 @@ pub(crate) fn file_wallet(session: &dyn Read, id: FileId) -> Option<&FoundWallet
         .find(|w| w.files.contains(&id))
 }
 
-/// A file of the pick: its bytes are asked of the session. A file that is not offered, or is
-/// gone, is not asked for.
+/// A file of the pick, or of Files' own menu, which offers one waiting for the stick too (`main`'s
+/// `item_text`): its bytes are asked of the session. A file that is not offered, or is gone, is
+/// not asked for.
 pub(crate) fn take_file(f: &mut Flow, id: FileId, cx: &Ctx<'_>) -> FlowFx<Flow> {
-    let offered = cx
-        .view
-        .session
+    let session = cx.view.session;
+    let offered = session
         .inbox()
         .iter()
+        .chain(session.outbox())
         .find(|file| file.id == id && offered(file.kind, file.secret));
     let Some(file) = offered else {
         return FlowFx::<Flow>::none();

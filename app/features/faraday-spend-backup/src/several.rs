@@ -165,16 +165,18 @@ fn majority(n: usize) -> usize {
 /// The path keys of the kind are taken at, as written.
 fn standard(kind: Kind, network: Network, account: u32) -> Text {
     let coin = network.coin_type();
-    match kind {
-        Kind::NativeSegwit => text!("m/84'/{coin}'/{account}'"),
-        Kind::Taproot => text!("m/86'/{coin}'/{account}'"),
-        Kind::NestedSegwit => text!("m/49'/{coin}'/{account}'"),
-        Kind::Legacy => text!("m/44'/{coin}'/{account}'"),
-        Kind::Multi => text!("m/48'/{coin}'/{account}'/2'"),
-        Kind::MultiNested => text!("m/48'/{coin}'/{account}'/1'"),
-        Kind::TapMulti => text!("m/48'/{coin}'/{account}'/3'"),
-        Kind::MultiLegacy => Text::of("m/45'"),
-    }
+    let steps: &[u32] = match kind {
+        Kind::NativeSegwit => &[84, coin, account],
+        Kind::Taproot => &[86, coin, account],
+        Kind::NestedSegwit => &[49, coin, account],
+        Kind::Legacy => &[44, coin, account],
+        Kind::Multi => &[48, coin, account, 2],
+        Kind::MultiNested => &[48, coin, account, 1],
+        Kind::TapMulti => &[48, coin, account, 3],
+        Kind::MultiLegacy => &[45],
+    };
+    let path = faraday_bip::origin::Path::hardened(steps).unwrap_or_default();
+    text!("{path}")
 }
 
 /// A path as typed, with or without its `m`, its hardened steps under any of their marks.
@@ -584,7 +586,7 @@ impl SpendBackup {
             return;
         };
         let keys = core::str::from_utf8(bytes.expose())
-            .map(faraday_secrets::read_keys)
+            .map(faraday_scan_part::read_keys)
             .unwrap_or_default();
         let path = form.path(cx.view.session.keys().network());
         let at = |key: &Text| {

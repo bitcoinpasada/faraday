@@ -40,6 +40,9 @@ mod backup_list_beside;
 mod backup_lock_write;
 mod backup_other_order;
 mod backup_pictures;
+// Marked again so the layer lint reads it as test-only: it presses the flows' Continue.
+#[cfg(test)]
+mod backup_release;
 mod backup_seed_files;
 mod backup_vault_save;
 mod backups_pair;
@@ -76,6 +79,8 @@ mod decode_ways;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod device_own;
+#[cfg(test)]
+mod dice_start;
 mod domain_words;
 mod electrum_board;
 mod electrum_copy;
@@ -92,6 +97,7 @@ mod explore_keys;
 mod explore_wheel;
 mod fade_steps;
 mod files_check_setup;
+mod files_delete;
 mod files_foot;
 mod files_in_faraday_rows;
 mod files_pane;
@@ -126,6 +132,8 @@ mod kept_until_lock;
 mod key_flow_picks;
 #[cfg(test)]
 mod key_mix;
+#[cfg(test)]
+mod keys_as_us;
 mod krux_reads;
 mod lightning_out;
 mod lightning_pick;
@@ -213,6 +221,7 @@ mod stick_held_scan;
 mod stick_name;
 #[cfg(test)]
 mod stick_over_backup;
+mod stick_pictures;
 mod stick_pull;
 mod stick_return;
 mod stick_visit_routes;
@@ -2738,12 +2747,23 @@ fn making_a_wallet_with_a_key() -> Run {
 /// `making_a_wallet_with_a_key` on a run that already holds a key.
 fn making_a_wallet_on(mut run: Run) -> Run {
     use faraday_create::{NewKind, Press as C};
-    run.touch(&Press::App(AppPress::Open(Page::Device(
-        faraday_device::Page::Home,
-    ))));
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+    let home = Press::App(AppPress::Open(Page::Device(faraday_device::Page::Home)));
+    if has(&run, &home) {
+        run.touch(&home);
+        run.rest();
+    }
+    let make = Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Make,
-    ))));
+    )));
+    run.wheel_until(&|p| *p == make, -40);
+    if has(&run, &make) {
+        run.touch(&make);
+    } else {
+        // Home leads with the backup to finish, which opens Wallets: its own button.
+        run.touch_where(|p| p.kind() == "faraday-home.FinishBackup");
+        run.rest();
+        run.touch_where(|p| p.kind() == "faraday-wallets.Make");
+    }
     for press in [
         C::Vault(faraday_present::vault_first::VaultPress::No),
         C::Kind(NewKind::NativeSegwit.index()),
@@ -3954,11 +3974,11 @@ fn check_a_seed_takes_its_words_passphrase_and_path_typed() {
     run.rest();
     run.bring_where(seed_press(|p| matches!(p, SeedOwn::AddPass)));
     run.rest();
+    keys_of(&mut run, "hunter2");
     run.bring_where(seed_press(|p| {
         matches!(p, SeedOwn::Pass(faraday_pass_field::Press::Eye))
     }));
     run.rest();
-    keys_of(&mut run, "hunter2");
     assert!(
         run.texts().iter().any(|t| t.contains("hunter2")),
         "the passphrase typed is drawn"
@@ -4368,6 +4388,11 @@ fn tab_finishes_a_word_and_the_keys_follow_the_ring() {
     key(&mut run, Key::Tab);
     key(&mut run, Key::Tab);
     keys_of(&mut run, "pw 12");
+    // Typed on a hardware keyboard, the passphrase is shown once before it is used.
+    run.bring_where(seed_press(|p| {
+        matches!(p, SeedOwn::Pass(faraday_pass_field::Press::Eye))
+    }));
+    run.rest();
     run.bring_where(seed_continue());
     run.rest();
     // The account card's last choice is under its paths on the small panel.
@@ -6712,11 +6737,11 @@ fn the_wide_keyboard_keeps_the_field_it_types_into_above_it() {
     run.rest();
     run.bring_where(seed_press(|p| matches!(p, SeedOwn::AddPass)));
     run.rest();
+    keys_of(&mut run, "hunter2");
     run.bring_where(seed_press(|p| {
         matches!(p, SeedOwn::Pass(faraday_pass_field::Press::Eye))
     }));
     run.rest();
-    keys_of(&mut run, "hunter2");
     run.bring_where(seed_press(|p| {
         matches!(
             p,
