@@ -45,10 +45,8 @@ fn at_transfer() -> Run {
     run
 }
 
-/// Invariant: Tools offers Transfer, whose Send text takes typed text and Paste's and shows it as
-/// codes, put away by Done, and Back and the Escape key each return to Tools.
-/// Regression: The Starter's Tools drew only Blank templates, so a person could not send a text to
-/// Faraday from it.
+/// Invariant: Tools offers Transfer, whose Send text takes typed text and Paste's and shows it as codes, put away by Done, and Back and the Escape key each return to Tools.
+/// Regression: The Starter's Tools drew only Blank templates, so a person could not send a text to Faraday from it.
 /// Owner: app
 #[test]
 fn a_typed_text_is_shown_as_a_code_and_back_returns_to_tools() {
@@ -97,9 +95,7 @@ fn reads(run: &mut Run, bytes: &[u8]) {
     run.settle();
 }
 
-/// Invariant: A file of the Downloads folder pressed on Send is shown as codes, put away by Done and
-/// by Escape with Transfer still under it, and so is a file dropped on the window; an empty file
-/// shows none and its line names it.
+/// Invariant: A file of the Downloads folder pressed on Send is shown as codes, put away by Done and by Escape with Transfer still under it, and so is a file dropped on the window; an empty file shows none and its line names it.
 /// Regression: Send listed the folder's files and a press on one did nothing.
 /// Owner: app
 #[test]
@@ -121,11 +117,8 @@ fn a_file_pressed_or_dropped_is_shown_as_codes() {
     assert!(run.says("empty.txt is empty"), "{:?}", run.texts());
 }
 
-/// Invariant: Receive saves each whole file the camera reads once, under a name of its own where
-/// its name is taken, says where, and goes on reading until Escape, which turns the camera off; a
-/// received seed is saved only past the hold, and Cancel there saves nothing.
-/// Regression: The Starter had no Receive, so a file shown by Faraday could not be taken in; a
-/// seed's file saved without the hold (main 620d45068).
+/// Invariant: Receive saves each whole file the camera reads once, under a name of its own where its name is taken, says where, and goes on reading until Escape, which turns the camera off; a received seed is saved only past the hold, and Cancel there saves nothing.
+/// Regression: The Starter had no Receive, so a file shown by Faraday could not be taken in; a seed's file saved without the hold (main 620d45068).
 /// Owner: app
 #[test]
 fn receive_saves_each_file_once_and_a_secret_only_past_its_hold() {
