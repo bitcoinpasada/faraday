@@ -10,6 +10,7 @@ use faraday_port::system::{
 use faraday_text_field::{Rules, State as Field};
 
 use crate::Step;
+use crate::boot_check::Judged;
 use crate::pick::Making;
 
 /// The longest Name the field takes: past FAT's 11 characters, so a longer one is refused in
@@ -272,6 +273,9 @@ pub struct MakeStick {
     /// Why the last read failed.
     #[lock(shown)]
     pub(crate) unread: Unread,
+    /// What was judged of boot partitions this session.
+    #[lock(shown)]
+    pub(crate) judged: Judged,
     /// The window was asked to close while the write ran: it closes when the write ends.
     #[lock(public)]
     pub(crate) closing: bool,
@@ -302,6 +306,7 @@ impl MakeStick {
             reading: None,
             stale: None,
             unread: Unread(None),
+            judged: Judged::new(),
             closing: false,
         }
     }

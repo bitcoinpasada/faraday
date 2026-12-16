@@ -1232,7 +1232,9 @@ key file** or **Choose a file**. Making one writes KeePass's XML version 2
 to the Outbox through a named reveal (`docs/KEYS.md`); any file from a stick
 can be chosen instead, and §3.2 says what is made of it. Both say: "If this
 file is lost or changed, the vault cannot be opened. Keep it apart from the
-vault's file." Copies sealed before keep the key file they had. On Create
+vault's file." Copies sealed before keep the key file they had. A made
+`.keyx` deleted from Files before the vault is sealed is not used: the
+vault keeps the key file it had, if any. On Create
 the key is drawn at **Create vault**, not at the choice, and the vault is
 kept only once its `.keyx` is in the Outbox; a chosen file is read then,
 and leaves Files with the vault. Nothing is remembered.

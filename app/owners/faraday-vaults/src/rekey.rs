@@ -32,6 +32,9 @@ pub(crate) fn asked(
             {
                 return told(state, id, Rekeyed::Locked, cx);
             }
+            // A made key whose `.keyx` was deleted is taken back first: no seal writes it, and
+            // Unlock does not hold it.
+            crate::update::take_back_lost_keys(state, cx);
             // The key file the vault is sealed with is held for its one unlock.
             state.open.store.hold_sealed_parts(id);
             state.rekeying = Some(id);
