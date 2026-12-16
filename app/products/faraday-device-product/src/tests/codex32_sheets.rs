@@ -126,6 +126,8 @@ fn the_reviews_share_d_tab_is_bip93s_translation_worksheet() {
             .filter(|t| t.chars().count() == 1 && SYMBOLS.contains(t.as_str()))
             .count();
         assert!(glyphs >= 2, "A's and C's symbols drawn: {:?}", run.texts());
+        // On the small panel the sheet's head, with its tools, leaves the worksheet below the fold.
+        run.wheel_until(&sum, 40);
         let drawn = cells(&run, &sum);
         assert!(!drawn.is_empty(), "the sum row is drawn at {size:?}");
         // Boxes of the data and the checksum, where D's character is neither A's nor C's: a sum
@@ -361,23 +363,76 @@ fn the_worksheet_follows_the_box_typed_in_a_timed_move() {
     assert!(m.mid == m.end, "with motion off the view is there at once");
 }
 
+/// Whether the eye's tooltip, brought up by the pointer resting on it, reads `words`: an icon
+/// button names what a press does by its tooltip.
+fn eye_says(run: &mut Run, words: &str) -> bool {
+    let at = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|h| h.press == sheet(S::Eye))
+        .map(|h| faraday_port::values::Point {
+            x: h.rect.x + h.rect.w / 2,
+            y: h.rect.y + h.rect.h / 2,
+        })
+        .expect("the eye is drawn");
+    run.input(Input::Hover(None));
+    run.input(Input::Hover(Some(at)));
+    for _ in 0..20 {
+        run.fixtures.advance(50);
+        run.settle();
+    }
+    let said = run.texts().iter().any(|t| t == words);
+    run.input(Input::Hover(None));
+    said
+}
+
 /// Invariant: Once the worksheet holds sheets an eye is drawn, worded for what a press does: a press masks every character the sheets show, and the next asks the device check before they show again. At a wide window and on the Pi's panel.
 /// Regression: Nothing drew the eye, so typed characters stayed on the screen for as long as the worksheet was up (the commit that fixed it).
 /// Owner: app
 #[test]
 fn the_eye_masks_the_sheets_and_asks_before_showing_them_again() {
+    // The characters the sheet in view draws, as (letters, bullets): on the small panel the page
+    // is wheeled down to the string first.
+    let drawn = |run: &mut Run| {
+        for _ in 0..40 {
+            let texts = run.texts();
+            if texts
+                .iter()
+                .any(|t| t == "•" || (t.chars().count() == 1 && t.chars().all(char::is_alphabetic)))
+            {
+                break;
+            }
+            let at = run.over_the_page(240, 320);
+            run.input(Input::Wheel { at, dx: 0, dy: 40 });
+            run.rest();
+        }
+        let texts = run.texts();
+        let bullets = texts.iter().filter(|t| *t == "•").count();
+        let letters = texts
+            .iter()
+            .filter(|t| t.chars().count() == 1 && t.chars().all(char::is_alphabetic))
+            .count();
+        (letters, bullets)
+    };
     for size in SIZES {
         let mut run = typed_in(size);
         assert!(has(&run, &sheet(S::Eye)), "the eye at {size:?}");
-        assert!(run.texts().iter().any(|t| t == EN.tip_hide), "{size:?}");
-        let shown = run.texts().iter().filter(|t| *t == "•").count();
-        tap(&mut run, &sheet(S::Eye));
-        assert!(run.texts().iter().any(|t| t == EN.tip_show), "{size:?}");
-        let masked = run.texts().iter().filter(|t| *t == "•").count();
+        assert!(eye_says(&mut run, EN.tip_hide), "{size:?}");
+        let (letters, bullets) = drawn(&mut run);
         assert!(
-            size.0 < 600 || masked > shown,
-            "the sheets' characters are masked at {size:?}"
+            letters > 0 && bullets == 0,
+            "the characters show before the eye at {size:?}"
         );
+        bring(&mut run, &sheet(S::Eye));
+        tap(&mut run, &sheet(S::Eye));
+        assert!(eye_says(&mut run, EN.tip_show), "{size:?}");
+        let (_, bullets) = drawn(&mut run);
+        assert!(
+            bullets > 0,
+            "the characters on the sheet in view are masked at {size:?}"
+        );
+        bring(&mut run, &sheet(S::Eye));
         tap(&mut run, &sheet(S::Eye));
         assert!(
             run.texts()

@@ -25,7 +25,7 @@ use faraday_organisms::nav;
 use faraday_organisms::row_details::RowDetailsModel;
 use faraday_organisms::session_pane::{self, SessionPaneModel};
 use faraday_tokens::dims::{
-    BODY_L, BODY_M, CATALOG_TILE_MAX, CATALOG_TILE_MIN, CHEVRON, DISABLED_CONTAINER,
+    APP_BAR_H, BODY_L, BODY_M, CATALOG_TILE_MAX, CATALOG_TILE_MIN, CHEVRON, DISABLED_CONTAINER,
     DISABLED_CONTENT, FAB_H_COMPACT, GAP, GRID, HOME_RESULTS_ROWS, HOME_TILE_GLYPH, LABEL_S,
     LEAD_MAX, LIST_1, LIST_2, LIST_PAD, LIST_PAD_V, MARGIN_COMPACT, MARGIN_WIDE, MENU_GAP,
     MENU_ROW_DIVIDERS, MENU_ROW_ICON, MENU_TAG_GAP, MENU_TAG_H, MENU_TAG_PAD, PAD, PAGE_INSET,
@@ -1025,6 +1025,41 @@ fn search_row<A: Pressed>(
 /// Draws a page of plain content in the room the screen template left it, as one body that
 /// scrolls under the top bar by the wheel and by Tab when it is taller than the room.
 pub fn draw_content<A: Pressed>(body: &Content<'_, A>, ui: &mut Ui<'_, A>, scroll: Anchor) {
+    draw_content_under(body, ui, scroll, 0.0);
+}
+
+/// Draws a sheet's content with the sheet's tools: a sheet covers the window, so it has no top
+/// app bar to declare them on; its tools stand in a row at its right end, the way the bar's do,
+/// and the content scrolls under the row.
+pub fn draw_content_tools<A: Pressed>(
+    body: &Content<'_, A>,
+    tools: &[nav::BarTool<'_, A>],
+    ui: &mut Ui<'_, A>,
+    scroll: Anchor,
+) {
+    if tools.is_empty() {
+        return draw_content(body, ui, scroll);
+    }
+    let (cw, _) = page_room(ui);
+    let mut right = cw - MARGIN_COMPACT;
+    for tool in tools {
+        right = nav::icon_action(
+            ui,
+            (right, APP_BAR_H / 2.0),
+            tool.icon,
+            (tool.press.clone(), tool.lit, &tool.tip),
+        );
+    }
+    draw_content_under(body, ui, scroll, APP_BAR_H);
+}
+
+/// [`draw_content`] below `top` units that something else holds.
+fn draw_content_under<A: Pressed>(
+    body: &Content<'_, A>,
+    ui: &mut Ui<'_, A>,
+    scroll: Anchor,
+    top: f32,
+) {
     let (cw, h) = page_room(ui);
     // What the page declares beside its work (`Block::Beside`) stands in a column at the right
     // where the room keeps the work's least width beside it, and in the page otherwise.
@@ -1037,12 +1072,12 @@ pub fn draw_content<A: Pressed>(body: &Content<'_, A>, ui: &mut Ui<'_, A>, scrol
         cw
     };
     let (x, width) = page_span(ui.compact, 0.0, room);
-    let clip = ui.rect(0.0, 0.0, room, h);
+    let clip = ui.rect(0.0, top, room, h - top);
     let open = ui.region_open(Region::new(scroll, clip).moves());
     ui.set_pane_beside(column.map(|_| SUPPORT_PANE));
-    let used = content::draw(body, ui, (x, 0.0, width));
+    let used = content::draw(body, ui, (x, top, width));
     ui.set_pane_beside(None);
-    ui.region_close(open, used + MARGIN_WIDE - h);
+    ui.region_close(open, top + used + MARGIN_WIDE - h);
     if let Some(column) = column {
         let at = Anchor {
             scope: "menu_page.Beside",
@@ -1302,8 +1337,14 @@ pub fn draw<A: Pressed>(m: &MenuPageModel<'_, A>, ui: &mut Ui<'_, A>) {
     };
     // A floating button leaves the page's last row room above it (`docs/LAYOUT.md` §15).
     let floating = m.floating.as_ref().filter(|_| compact && opened.is_none());
+    // The frame's own floating button (Check, Wallets, Files, Vaults, Tools) takes the room too.
+    let room = floating.is_some() || (ui.floating_room() && compact && opened.is_none());
     if let Some(open) = open {
-        let foot = floating.map_or(MARGIN_WIDE, |_| 2.0 * MARGIN_WIDE + FAB_H_COMPACT);
+        let foot = if room {
+            2.0 * MARGIN_WIDE + FAB_H_COMPACT
+        } else {
+            MARGIN_WIDE
+        };
         let content = y - top + foot;
         ui.region_close(open, content - (h - top));
     }
@@ -1424,6 +1465,8 @@ mod tests {
             keyboard: None,
             pills: None,
             tip: None,
+            floating: None,
+            room: None,
             notices: Vec::new(),
             keyboard_button: None,
             head: None,
@@ -1479,6 +1522,8 @@ mod tests {
             keyboard: None,
             pills: None,
             tip: None,
+            floating: None,
+            room: None,
             notices: Vec::new(),
             keyboard_button: None,
             head: None,
