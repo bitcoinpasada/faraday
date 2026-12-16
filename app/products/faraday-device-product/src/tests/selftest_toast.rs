@@ -30,5 +30,5 @@ fn run_again_says_how_the_self_test_ended() {
     run.touch(&again);
     run.rest();
     let said = EN.settings_selftest_toast_passed.replace("{}", "all");
-    assert!(run.texts().iter().any(|t| *t == said), "{:?}", run.texts());
+    assert!(run.texts().contains(&said), "{:?}", run.texts());
 }
