@@ -216,7 +216,7 @@ fn an_input_with_too_many_key_places_finds_no_wallet() {
     let tv = TestView::demo()
         .with_key(faraday_testkit::test_seeds()[1])
         .with_loaded_wallet(kit.clone());
-    let real = crate::held::input_place(&parsed_for(&unsigned(kit).expect("a spend")), 0)
+    let real = faraday_psbt::verify::input_place(&parsed_for(&unsigned(kit).expect("a spend")), 0)
         .expect("a place")
         .1
         .len() as u32;

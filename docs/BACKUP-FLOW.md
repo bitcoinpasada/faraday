@@ -1,7 +1,7 @@
 # The backup flow
 
 **Kind:** Spec
-**Open:** Make a new wallet and Restore ask the vault question first, always, with the warning (Restore also when begun from a description), but opening a vault on a stick from it, Lock and start again and the resume after a lock are not built (§10.2, §11, F351); the backup flow's cards each ask one thing already; the loaded wallets and sticks a card lists stand inside Your choices under the choices made once F351 is built (`docs/FLOW-CONTAINER.md` §8.1); §18.4's sheets and small-panel page (its Open line); main's text, not yet checked against next's features except §15.8, §18.4, §18.5, and §4.4 and §8 for Secure Boot keys: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** Make a new wallet and Restore ask the vault question first, always, with the warning (Restore also when begun from a description), but opening a vault on a stick from it, Lock and start again and the resume after a lock are not built (§10.2, §11, F351); the backup flow's cards each ask one thing already; the loaded wallets and sticks a card lists stand inside Your choices under the choices made once F351 is built (`docs/FLOW-CONTAINER.md` §8.1); §18.4's sheets and small-panel page (its Open line); main's text, not yet checked against next's features except §15.8, §18.4, §18.5, §4.4 and §8 for Secure Boot keys, and §9's rows 4 and 5: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Decided by the owner (`docs/DECISIONS.md` F31; the plan by place F35,
 the backup board F37).
@@ -436,7 +436,9 @@ inserted before step 2.
 
 - **Before its write**: the key is taken out of that place's vault in
   memory; a vault that was new and held only this flow's keys is
-  dropped; the stick leaves step 6.
+  dropped, its file with it; the stick leaves step 6. So with a vault
+  the Vaults count takes away. The key stays where no other open vault
+  of the plan holds it, and a locked vault is left as it is.
 - **After its write**: the copy stays on the map as what it is until
   **I destroyed this copy** (NEW-WALLET §14.4 item 1, §9.4).
 - **The minimums hold**: a GPG or Secure Boot plan keeps two
@@ -586,7 +588,7 @@ and matched. A write made on the stick visit page does not count
 | 1 Where | locks as any lock; the flow resumes on Where | gone; nothing was made | — | — | — |
 | 2 Bring in | nothing open to lock | gone; nothing made, nothing written | before the place is confirmed: nothing bound | bound to another place: refused; unusable: why and what to do | differs from a copy read: the person picks; the other replaced only after a hold |
 | 3 Vaults | the vaults lock; resumes on Vaults, unlocking again | gone; new vaults never sealed are lost | a stick in brings the Pull sheet | — | — |
-| 4 Make | the vaults seal with the key in them, For the stick; resumes on Lock, the key made | gone, the key with it; the Power sheet says "nowhere else" | Pull sheet | — | — |
+| 4 Make | the vaults seal with the key in them, For the stick; resumes on Write, the key made; a lock while the key is being made makes none and resumes on Vaults | gone, the key with it; the Power sheet says "nowhere else" | a stick in: Make is refused, by its button and by Enter, until it is pulled | — | — |
 | 5 Lock | is the step; resumes on step 6 | gone, the sealed vaults with it | — | — | — |
 | 6 Insert | nothing open | gone; sticks written hold the key | — | "Not the stick read for …", the first copy, another stick's files: refused | — |
 | 6 Hold | — | gone | back to insert, nothing written | — | — |
@@ -599,6 +601,10 @@ and matched. A write made on the stick visit page does not count
   the rest or stop there (decided, §14 item 2). The Power
   sheet lists it first, in the danger tone: "Backup of {key}: written to
   {n} of {m} places".
+- **The plan while a key is being made** (Secure Boot keys take a
+  while): it does not change; a press that would change it is refused
+  with "Making the key". A vault taken out of the plan before is never
+  written to: an open vault is known by its identifier, not its number.
 - **A vault changed after a stick was written** (left, unlocked,
   changed, locked): `sealing` takes the new bytes; written sticks stay
   written for every key their sealing held, and show "Changed since

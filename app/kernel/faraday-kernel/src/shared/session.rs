@@ -48,6 +48,13 @@ pub trait Read {
     fn file_len(&self, _id: FileId) -> Option<usize> {
         None
     }
+    /// What the PSBT in file `id` says: how many signatures it carries and what its first input
+    /// spends, read once by the session owner when the file came in and never while drawing
+    /// (`main`'s `Item::psbt()`). Of several PSBTs the one with the fewest signatures is the
+    /// transaction to sign first. `None` for any other file, and for a reader that holds no files.
+    fn psbt_seen(&self, _id: FileId) -> Option<&faraday_psbt::verify::PsbtSeen> {
+        None
+    }
     /// How many keys the wallet a file describes has, in either list, as read when it came in or
     /// was put there; `None` for a file that describes none.
     fn file_keys(&self, _id: FileId) -> Option<usize> {

@@ -219,6 +219,10 @@ impl session::Read for State {
         self.files.len_of(id)
     }
 
+    fn psbt_seen(&self, id: faraday_kernel::FileId) -> Option<&faraday_psbt::verify::PsbtSeen> {
+        self.files.psbt_seen(id)
+    }
+
     fn file_keys(&self, id: faraday_kernel::FileId) -> Option<usize> {
         self.files.keys_of(id)
     }

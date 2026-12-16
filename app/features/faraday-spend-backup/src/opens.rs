@@ -69,12 +69,13 @@ impl Sheets {
 
 impl SpendBackup {
     /// A code the intake scanner read that is kept in Files: a description, a split sheet or a
-    /// PSBT. It is filed under the name a scan gives its kind.
+    /// PSBT. A PSBT is filed under the name a scan gives one; the others as Home's Scan names what
+    /// it read.
     pub(crate) fn file_scanned(&mut self, psbt: bool, bytes: Bytes) -> Fx {
         let name = Text::of(if psbt {
             EN.scan_psbt_file
         } else {
-            EN.scan_wallet_file
+            EN.decode_scanned_source
         });
         Fx::none().change(PutInbox { name, bytes }, (), |(), done| {
             FlowMsg::Own(Own::Filed(done.ok().map(|a: Arrived| a.file)))
@@ -104,11 +105,12 @@ impl SpendBackup {
         }
         match file_taken(kind, a.ready, a.described) {
             FileTaken::UseWallet => self.use_file(file, false, cx),
+            // A transaction shows the kind one seed alone opens as.
+            FileTaken::Transaction => self.by_transaction(file, cx),
             // The sheets are read as they come (`sheets_follow`) and open the wallet once whole.
             FileTaken::Sheet { .. }
             | FileTaken::DescriptionRead
             | FileTaken::PublicKey
-            | FileTaken::Transaction
             | FileTaken::InFiles => Fx::none(),
         }
     }
@@ -131,7 +133,8 @@ impl SpendBackup {
     }
 
     /// Costs a read of a wallet description. The file's bytes came: the wallet they describe goes
-    /// to the session under the name the description carries, else the file's.
+    /// to the session under the name the description carries, else the file's; one the scanner read
+    /// has no file of its own to be named for, and the session names it as Home's Scan's.
     pub(crate) fn read(&mut self, ticket: Ticket, got: Option<Bytes>, cx: &Ctx<'_>) -> Fx {
         if !self.reading.take(ticket) {
             return Fx::none();
@@ -147,7 +150,7 @@ impl SpendBackup {
         let name = faraday_bip::multisig_config::parse_named(cx.compute, &text)
             .ok()
             .and_then(|(_, name)| name)
-            .unwrap_or_else(|| stem(&held.name));
+            .or_else(|| (!scanned(&held.name)).then(|| stem(&held.name)));
         self.add(&text, name, WalletSource::Named(held.name.clone()), cx)
     }
 
@@ -239,6 +242,7 @@ impl SpendBackup {
                 .name()
                 .unwrap_or(EN.spend_backup_restored_wallet),
         );
+        let name = Some(name);
         let source = WalletSource::Named(Text::of(EN.spend_backup_its_shares));
         self.add(&whole, name, source, cx)
     }
@@ -247,66 +251,48 @@ impl SpendBackup {
     /// again from the seeds alone, as `way`: of one seed, the one the guess is made from; of
     /// several, those of the wallet that stands.
     pub(crate) fn remake(&mut self, way: GuessWay, key: Option<Fingerprint>, cx: &Ctx<'_>) -> Fx {
-        let standing = self.wallet().and_then(|id| cx.view.session.wallet(id));
-        let (m, seeds, name, source) = if several(way.kind) {
-            let Some(w) = standing else {
-                return Fx::none();
-            };
-            let seeds: Vec<Fingerprint> = w
-                .policy
-                .keys()
-                .iter()
-                .filter_map(|k| k.fingerprint())
-                .collect();
-            let m = w.policy.quorum().map_or(1, |(m, _)| m);
-            (m, seeds, w.name.clone(), WalletSource::TypedSeeds)
-        } else {
-            // A guess's own key, and no other once that one is gone.
-            let Some(key) = key else {
-                return Fx::none();
-            };
-            let name = Text::fill(
-                EN.spend_backup_words,
-                &[crate::present::kind_name(&EN, way.kind)],
-            );
-            (1, vec![key], name, WalletSource::TypedWords)
-        };
-        self.make(way, m, &seeds, name, source, cx)
-    }
-
-    /// Costs an account key of each seed, and a read of the descriptor they make.
-    pub(crate) fn make(
-        &mut self,
-        way: GuessWay,
-        m: usize,
-        seeds: &[Fingerprint],
-        name: Text,
-        source: WalletSource,
-        cx: &Ctx<'_>,
-    ) -> Fx {
-        let keys = cx.view.session.keys();
-        let mut texts = Vec::new();
-        for fp in seeds {
-            let made = keys.position(*fp).and_then(|place| {
-                let spec = spec(way.kind, keys.network())?;
-                keys.key_text(cx.compute, place, &spec)
-            });
-            match made {
-                Some(Ok(text)) => texts.push(text),
-                Some(Err(why)) => {
-                    self.error = Some(Refusal::not_added(faraday_keys::Refusal::NotAWallet(why)));
-                    return Fx::none();
-                }
-                // The seed went: there is nothing to make the wallet from.
-                None => return Fx::none(),
-            }
+        if several(way.kind) {
+            // The same signatures and keys for every kind, the cosigners' among them.
+            let standing = self.wallet().and_then(|id| cx.view.session.wallet(id));
+            let name = standing.map(|w| w.name.clone());
+            return self.make_several(way, name, cx);
         }
-        self.opens = Some(Opens::Seeds(way));
-        self.add(&descriptor(way.kind, m, &texts), name, source, cx)
+        // A guess's own key, and no other once that one is gone.
+        let Some(key) = key else {
+            return Fx::none();
+        };
+        let name = Text::fill(
+            EN.spend_backup_words,
+            &[crate::present::kind_name(&EN, way.kind)],
+        );
+        let keys = cx.view.session.keys();
+        let made = keys.position(key).and_then(|place| {
+            let spec = spec(way.kind, keys.network(), 0)?;
+            keys.key_text(cx.compute, place, &spec)
+        });
+        match made {
+            Some(Ok(text)) => {
+                self.opens = Some(Opens::Seeds(way));
+                let text = descriptor(way.kind, 1, &[text]);
+                self.add(&text, Some(name), WalletSource::TypedWords, cx)
+            }
+            Some(Err(why)) => {
+                self.error = Some(Refusal::not_added(faraday_keys::Refusal::NotAWallet(why)));
+                Fx::none()
+            }
+            // The seed went: there is nothing to make the wallet from.
+            None => Fx::none(),
+        }
     }
 
     /// The session is asked to add the wallet `text` describes.
-    fn add(&mut self, text: &Text, name: Text, source: WalletSource, cx: &Ctx<'_>) -> Fx {
+    pub(crate) fn add(
+        &mut self,
+        text: &Text,
+        name: Option<Text>,
+        source: WalletSource,
+        cx: &Ctx<'_>,
+    ) -> Fx {
         let policy = match faraday_intake::wallet::read_wallet(cx.compute, text) {
             Ok(policy) => policy,
             Err(faraday_intake::wallet::Refusal::NotAWallet(why)) => {
@@ -319,7 +305,7 @@ impl SpendBackup {
         Fx::none().change(
             AddWallet {
                 policy,
-                name: Some(name),
+                name,
                 source,
             },
             ticket,
@@ -346,6 +332,7 @@ impl SpendBackup {
         match done.map_err(|boxed| *boxed) {
             Ok(id) => self.opened(id, cx),
             Err(AddRefusal::Unconfirmed(confirm)) => {
+                self.guess_waits();
                 self.confirm = Some(Sheet(WalletConfirm::of(cx, confirm)));
                 Fx::none()
             }
@@ -413,7 +400,7 @@ impl SpendBackup {
             }
             Opens::Seeds(way) => {
                 self.choose(id);
-                if self.guess_way().is_none() && several(way.kind) {
+                if several(way.kind) && !self.guess_goes_to(way) {
                     self.guess_start(Guess::several(way.kind));
                 }
                 if several(way.kind) {
@@ -479,8 +466,17 @@ fn drop_typed(fx: Fx, view: &View<'_>, stands: WalletId) -> Fx {
         .fold(fx, |fx, w| remove(fx, w.id))
 }
 
-fn remove(fx: Fx, id: WalletId) -> Fx {
+/// The wallet leaves the session.
+pub(crate) fn remove(fx: Fx, id: WalletId) -> Fx {
     fx.change(RemoveWallet(id), (), |(), _| FlowMsg::Own(Own::Marked))
+}
+
+/// Whether a file of Files is one the intake scanner filed, under the scan's own name (numbered
+/// where Files held one already).
+fn scanned(name: &Text) -> bool {
+    name.as_str()
+        .strip_prefix(EN.decode_scanned_source)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
 }
 
 /// A file's name with no ending, for a wallet whose description carries none.
@@ -499,19 +495,19 @@ fn several(kind: Kind) -> bool {
     }
 }
 
-/// The key text a seed gives for the kind, at its first account.
-fn spec(kind: Kind, network: faraday_bip::keys::Network) -> Option<Spec> {
+/// The key text a seed gives for the kind, at this account.
+pub(crate) fn spec(kind: Kind, network: faraday_bip::keys::Network, account: u32) -> Option<Spec> {
     let coin = u32::from(network != faraday_bip::keys::Network::Mainnet);
     Some(match kind {
-        Kind::NativeSegwit => Spec::Single(ScriptType::NativeSegwit, 0),
-        Kind::Taproot => Spec::Single(ScriptType::Taproot, 0),
-        Kind::NestedSegwit => Spec::Single(ScriptType::NestedSegwit, 0),
-        Kind::Legacy => Spec::Single(ScriptType::Legacy, 0),
-        Kind::Multi => Spec::Multisig(MultisigScriptType::NativeSegwit, 0),
-        Kind::MultiNested => Spec::Multisig(MultisigScriptType::NestedSegwit, 0),
+        Kind::NativeSegwit => Spec::Single(ScriptType::NativeSegwit, account),
+        Kind::Taproot => Spec::Single(ScriptType::Taproot, account),
+        Kind::NestedSegwit => Spec::Single(ScriptType::NestedSegwit, account),
+        Kind::Legacy => Spec::Single(ScriptType::Legacy, account),
+        Kind::Multi => Spec::Multisig(MultisigScriptType::NativeSegwit, account),
+        Kind::MultiNested => Spec::Multisig(MultisigScriptType::NestedSegwit, account),
         Kind::MultiLegacy => Spec::Path("m/45'".parse().ok()?),
         Kind::TapMulti => Spec::Path(
-            faraday_bip::origin::Path::hardened(&[48, coin, 0, 3])
+            faraday_bip::origin::Path::hardened(&[48, coin, account, 3])
                 .ok()?
                 .as_derivation_path()
                 .clone(),
@@ -519,8 +515,22 @@ fn spec(kind: Kind, network: faraday_bip::keys::Network) -> Option<Spec> {
     })
 }
 
+/// Costs an account key. The descriptor of the single-key wallet of this kind the seed makes, at
+/// its first account; none when the seed went.
+pub(crate) fn single(kind: Kind, seed: Fingerprint, cx: &Ctx<'_>) -> Option<Text> {
+    let keys = cx.view.session.keys();
+    let text = keys
+        .key_text(
+            cx.compute,
+            keys.position(seed)?,
+            &spec(kind, keys.network(), 0)?,
+        )?
+        .ok()?;
+    Some(descriptor(kind, 1, &[text]))
+}
+
 /// The descriptor of the kind over these key texts, `m` of them signing.
-fn descriptor(kind: Kind, m: usize, keys: &[Text]) -> Text {
+pub(crate) fn descriptor(kind: Kind, m: usize, keys: &[Text]) -> Text {
     let mut list = Text::new();
     for (i, k) in keys.iter().enumerate() {
         if i > 0 {
