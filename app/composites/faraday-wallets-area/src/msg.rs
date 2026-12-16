@@ -238,6 +238,14 @@ impl Msg {
         ))
     }
 
+    /// Spend from a backup's page is on screen now.
+    #[must_use]
+    pub fn spend_backup_shown() -> Msg {
+        Msg::SpendBackup(faraday_kernel::FlowMsg::Own(
+            faraday_spend_backup::Own::Shown,
+        ))
+    }
+
     /// A wallet is opened: its page shows (Check a signed message found its address in it).
     #[must_use]
     pub fn open_wallet(id: faraday_kernel::WalletId) -> Msg {

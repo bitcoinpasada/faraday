@@ -50,6 +50,7 @@ impl Feature for App {
                     effects = effects.out(Top::VaultsLeft);
                 }
             }
+            effects = effects.and(told_shown(state));
             state.put_keyboard_away();
             state.forget_after_unlock();
             if state.visit_left(shown) {
@@ -151,6 +152,15 @@ fn tell_shown(state: &mut DeviceApp, view: &View<'_>) {
     } else {
         state.parts().0.set_shown(&faraday_device::Page::Home, view);
     }
+}
+
+/// The page shown changed: a page that keeps whether it is on screen is told.
+fn told_shown(state: &DeviceApp) -> Effects<Msg, Top> {
+    let told = match state.frame().nav().shown() {
+        Page::Device(page) => faraday_device::Msg::page_shown(&page),
+        _ => None,
+    };
+    told.map_or_else(Effects::none, |m| Effects::none().then(Msg::Device(m)))
 }
 
 /// The device check times the New input sheet's quiet Enter only while that sheet is the top one

@@ -31,6 +31,7 @@ impl Feature for Online {
 
     fn update(state: &mut OnlineApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         tell_shown(state, &cx.view);
+        let before = state.frame().nav().shown();
         let fx = match msg {
             Msg::Device(m) => {
                 let (device, _, frame) = state.parts();
@@ -211,7 +212,16 @@ impl Feature for Online {
         };
         // The page the message opened is the one shown now: Files shown is a stick's visit.
         tell_shown(state, &cx.view);
-        fx
+        // A page that keeps whether it is on screen is told when it is opened.
+        let told = match state.frame().nav().shown() {
+            now if now == before => None,
+            Page::Device(page) => faraday_device::Msg::page_shown(&page),
+            _ => None,
+        };
+        match told {
+            Some(m) => fx.then(Msg::Device(m)),
+            None => fx,
+        }
     }
 
     /// Every notice goes to the device composite, which tells its children, to the strip and

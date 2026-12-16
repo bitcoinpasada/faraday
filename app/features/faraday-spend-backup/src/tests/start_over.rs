@@ -10,7 +10,7 @@ use faraday_text::Text;
 use super::opens::{Desk, one_seed};
 use crate::{Kind, Out, Own, Press, SpendBackup, State, Step};
 
-fn open(wallet: Option<WalletId>, begun: bool) -> Own {
+pub(super) fn open(wallet: Option<WalletId>, begun: bool) -> Own {
     Own::Spending(Some(SpendOpen {
         wallet,
         source: Text::of("pay.psbt"),
@@ -20,7 +20,7 @@ fn open(wallet: Option<WalletId>, begun: bool) -> Own {
 }
 
 /// What the question over the card says, and its answers by their labels.
-fn question(desk: &Desk, flow: &State) -> Option<(String, Vec<(&'static str, Press)>)> {
+pub(super) fn question(desk: &Desk, flow: &State) -> Option<(String, Vec<(&'static str, Press)>)> {
     let mut cx = desk.tv.ctx();
     cx.view.session = &desk.held;
     faraday_app_test::with_show(|show| {
@@ -32,7 +32,7 @@ fn question(desk: &Desk, flow: &State) -> Option<(String, Vec<(&'static str, Pre
 }
 
 /// The question's answer with this label, pressed.
-fn answer(desk: &mut Desk, flow: &mut State, label: &str) -> Vec<Out> {
+pub(super) fn answer(desk: &mut Desk, flow: &mut State, label: &str) -> Vec<Out> {
     let (_, answers) = question(desk, flow).expect("the question is up");
     let (_, press) = answers
         .into_iter()

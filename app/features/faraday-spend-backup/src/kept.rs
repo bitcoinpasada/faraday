@@ -136,6 +136,11 @@ impl Lasting {
         self.of = None;
     }
 
+    /// The wallet a lock found chosen has not come back.
+    pub(crate) fn waits_for_wallet(&self) -> bool {
+        self.wallet.is_some()
+    }
+
     /// The tab begins again where it is.
     pub(crate) fn begun_again(&self) -> Lasting {
         Lasting {
@@ -227,6 +232,7 @@ impl SpendBackup {
         let mut flow = SpendBackup::new();
         let Some(kept) = carried.take::<Kept>(KEPT) else {
             flow.card(Page::Map);
+            flow.follow_loaded(&cx.view);
             return (flow, fx);
         };
         let inbox = cx.view.session.inbox();
@@ -239,8 +245,11 @@ impl SpendBackup {
         flow.stands_at((kept.route, kept.open), &kept.closed, kept.from_card, came);
         flow.lasting.wallet = kept.wallet;
         flow.lasting.on_screen = kept.active;
-        flow.settle(cx);
         let fx = if kept.active { fx.out(Out::Open) } else { fx };
+        // Before the cards settle: the page open stays while its wallet is on its way back.
+        let fx = fx.and(flow.opens_itself(cx));
+        flow.settle(cx);
+        let fx = fx.and(flow.sheets_follow(cx));
         (flow, fx)
     }
 }

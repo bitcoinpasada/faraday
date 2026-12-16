@@ -198,6 +198,14 @@ impl Msg {
         }
     }
 
+    /// A page of the device is on screen now, however it was opened: Spend from a backup is told,
+    /// as a lock shows it again only where it was on screen.
+    #[must_use]
+    pub fn page_shown(page: &Page) -> Option<Msg> {
+        (*page == Page::Wallets(faraday_wallets_area::Page::SpendBackup))
+            .then(|| Msg::Wallets(faraday_wallets_area::Msg::spend_backup_shown()))
+    }
+
     /// The vault page under the Secure Boot keys sheet was left: the sheet goes off the screen.
     #[must_use]
     pub fn secure_boot_left() -> Msg {
