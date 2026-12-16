@@ -443,9 +443,9 @@ fn shown_again(state: &mut OnlineApp, page: Page, cx: &Ctx<'_>) -> Effects<Msg, 
 /// not, the owner is told, so what its screen held goes and the frame and the owner stay in step
 /// (06 §4.4).
 fn left_settings(left: Option<Page>, state: &mut OnlineApp) -> Effects<Msg, Out> {
+    state.forget_after_unlock();
     // Settings left for another page than the one that asked for Set the time: the sign sheet
     // kept for the way back goes (F63).
-    state.forget_after_unlock();
     let kept = if state.forget_after_set_time() {
         Effects::none().out(Top::VaultsLeft)
     } else {

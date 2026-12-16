@@ -287,6 +287,8 @@ impl Work {
         self.reviewed = None;
         self.done[Step::Transaction.index()] = false;
         self.held.clear();
+        // Finish shows the hex only of a transaction reviewed as it stands.
+        self.hex = None;
     }
 
     /// The first step of Review and Check not done yet, with its place in the steps (from 1):
