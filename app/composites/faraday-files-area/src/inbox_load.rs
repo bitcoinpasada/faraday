@@ -12,22 +12,26 @@
 //! file go into `PutInbox` at once and are read back by their handle when a key or wallet loads;
 //! what a seed's files read is held, wiping, only until its one `AddKey`.
 
+use faraday_bip::keys::Fingerprint;
 use faraday_boot_import::{Brought, Unlock};
 use faraday_kernel::feature::{UnlockAnswer, UnlockWhy};
 use faraday_kernel::shared::session::{
     AddKey, AddRefusal, AddWallet, Arrival, Arrived, ConfirmWallet, FileKind, Landed, PutInbox,
     ReadFile, WalletSource,
 };
-use faraday_kernel::{AtLock, Ctx, Effects, FileId, Public, Ticket, View, Waiting, WalletId};
+use faraday_kernel::{
+    AtLock, Ctx, Effects, FileId, KeyId, Public, Ticket, View, Waiting, WalletId,
+};
 use faraday_port::bytes::Bytes;
 use faraday_present::account::{Account, AccountAsk, Wallet};
 use faraday_present::confirm::{WalletConfirm, given_checksum};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
+use crate::for_key::not_the_slots;
 use crate::together_load::{Part, held, key_of, parts_of};
 use crate::update::Refusal;
-use crate::{Msg, Out};
+use crate::{KeyFor, Msg, Out};
 
 /// A file of the Inbox that came with the import: the name Import read it as, the name the
 /// Inbox keeps it under and the kind its contents are.
@@ -105,6 +109,9 @@ pub(crate) struct Loader {
     /// The last stick went while those loads ran: its note is said with their count at the end.
     #[lock(session)]
     removed_waits: bool,
+    /// The visit those loads are of was Add a key's: what it takes, and what loaded so far.
+    #[lock(public)]
+    for_key: Option<ForKey>,
     /// The vault owner's unlock of a vault the import brought: its ticket, live until it is
     /// answered, a second ask or a lock.
     #[lock(session)]
@@ -112,6 +119,19 @@ pub(crate) struct Loader {
     /// The file that ask is for (not secret; with the ticket forgotten at a lock, it answers nothing).
     #[lock(public)]
     unlock_file: Option<FileId>,
+}
+
+/// Add a key's visit, while the keys its pull let load are read and added (`main`'s
+/// `load_after_pull`).
+#[derive(Public)]
+struct ForKey {
+    /// What Add a key was begun for.
+    of: KeyFor,
+    /// The first key that loaded: it goes where Add a key's would, the others stay in the
+    /// session.
+    first: Option<Fingerprint>,
+    /// A key was refused, and why is said.
+    refused: bool,
 }
 
 /// A key or a wallet being loaded: its ticket, what it is called, and, for a seed, its files still
@@ -537,8 +557,16 @@ impl Loader {
             std::mem::take(&mut load.parts),
             std::mem::take(&mut load.read),
         );
+        let slot = self.for_key.as_ref().and_then(|f| {
+            let pass = passphrase.as_ref().map_or("", |p| p.as_str());
+            not_the_slots(&f.of.wants, &key, pass, cx)
+        });
+        if let Some(why) = slot {
+            let name = self.loads.remove(at).name;
+            return self.refused(name, why).and(self.settle());
+        }
         Effects::none().change(AddKey { key, passphrase }, ticket, |ticket, done| {
-            Msg::Loaded(ticket, done.map(|_| ()))
+            Msg::Loaded(ticket, done)
         })
     }
 
@@ -546,20 +574,32 @@ impl Loader {
     pub(crate) fn loaded(
         &mut self,
         ticket: Ticket,
-        done: Result<(), faraday_keys::Refusal>,
+        done: Result<KeyId, faraday_keys::Refusal>,
+        view: &View<'_>,
     ) -> Effects<Msg, Out> {
         let Some(at) = self.loads.iter().position(|l| l.ticket == ticket) else {
             return Effects::none();
         };
         let load = self.loads.remove(at);
         let fx = match done {
-            Ok(()) => {
+            Ok(id) => {
                 self.keys += 1;
+                if let Some(f) = self.for_key.as_mut().filter(|f| f.first.is_none()) {
+                    f.first = view.session.key(id).map(|k| k.fingerprint);
+                }
                 Effects::none()
             }
-            Err(why) => Effects::none().note(Refusal::NotLoaded(load.name, words_of(&why))),
+            Err(why) => self.refused(load.name, words_of(&why)),
         };
         fx.and(self.settle())
+    }
+
+    /// A key of the load `name` is not taken, said with why.
+    fn refused(&mut self, name: Text, why: Text) -> Effects<Msg, Out> {
+        if let Some(f) = self.for_key.as_mut() {
+            f.refused = true;
+        }
+        Effects::none().note(Refusal::NotLoaded(name, why))
     }
 
     /// The session's answer to a wallet's `AddWallet`: counted; held back for its confirmation
@@ -742,12 +782,27 @@ impl Loader {
     /// The stick visit's last stick went, with the Inbox files its Import and load brought: the
     /// keys and wallets among them that the Inbox still holds load now, where keys may load (the
     /// self-test passed), and "Stick removed" waits for them with how many keys loaded. With none
-    /// to load it is said at once.
-    pub(crate) fn visit_pulled(&mut self, load: &[FileId], view: &View<'_>) -> Effects<Msg, Out> {
+    /// to load it is said at once. With `for_key`, the visit was Add a key's, which takes such a
+    /// key: `Out::KeyCame` says which came once they are in.
+    pub(crate) fn visit_pulled(
+        &mut self,
+        load: &[FileId],
+        for_key: Option<KeyFor>,
+        view: &View<'_>,
+    ) -> Effects<Msg, Out> {
         let plans = visit_plans(load, view);
         if plans.is_empty() {
-            return self.pulled();
+            let over = match for_key {
+                Some(_) => Effects::none().out(Out::KeyCame(None)),
+                None => Effects::none(),
+            };
+            return self.pulled().and(over);
         }
+        self.for_key = for_key.map(|of| ForKey {
+            of,
+            first: None,
+            refused: false,
+        });
         self.said = false;
         self.keys = 0;
         self.pull_loads = true;
@@ -777,7 +832,17 @@ impl Loader {
             return Effects::none();
         }
         if std::mem::take(&mut self.pull_loads) && std::mem::take(&mut self.removed_waits) {
-            return Effects::none().then(removed(self.keys));
+            return match self.for_key.take() {
+                // A key refused says why, and a key that fills a slot says so there: that the stick
+                // was removed is not said over either.
+                Some(f) if f.refused || (f.of.slot && f.first.is_some()) => {
+                    Effects::none().out(Out::KeyCame(f.first))
+                }
+                Some(f) => Effects::none()
+                    .then(removed(self.keys))
+                    .out(Out::KeyCame(f.first)),
+                None => Effects::none().then(removed(self.keys)),
+            };
         }
         if !self.held_back.0.is_empty()
             || !self.asking.0.is_empty()

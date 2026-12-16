@@ -210,6 +210,15 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             let unlock = state.files.unlock_at_pull(&cx.view);
             away.out(Out::Pulled(unlock))
         }
+        Msg::VisitForKey => {
+            let add = state.keys.add_key();
+            let key_for = faraday_files_area::KeyFor {
+                wants: add.wants().clone(),
+                slot: add.for_create(),
+            };
+            Effects::none().then(Msg::Files(faraday_files_area::Msg::ForKey(key_for)))
+        }
+        Msg::SlotGone => Effects::none().then(Msg::Keys(faraday_keys_area::Msg::SlotGone)),
         Msg::NewKey => crate::after_pull::new_key(state, cx),
         Msg::NewShares => crate::after_pull::new_shares(state, cx),
         Msg::PullAsked => crate::after_pull::pull(state, crate::after_pull::AfterPull::Vaults),
@@ -561,6 +570,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         }
         Msg::SecretsBack => {
             state.secrets_away = false;
+            faraday_secrets::look_in_vault(&mut state.secrets, cx);
             Effects::none()
         }
         Msg::KruxLeft => Effects::none()
@@ -915,6 +925,8 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::Go(tool) => go(tool),
         K::Explore(place) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::explore_key(place))),
         K::MakeWallet(fp) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::make_from_key(fp))),
+        K::Stick => visit(faraday_stick_visit::Origin::AddKey),
+        K::KeyStands => Route::Up(Out::KeyStands),
         // The wallets area knows whether a wallet's backup still keeps the key.
         K::Checked(key) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::Checked(key))),
         // Add a key's seed for Restore's open slot goes back to the slot.
@@ -993,6 +1005,9 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::SignMessage(at) => Route::To(Msg::Signing(faraday_signing_area::Msg::SignAt(at))),
         W::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
         W::Code(of, text) => code(of, text),
+        W::PublicCode(code) => Route::To(Msg::Scan(faraday_scan::Msg::Show(
+            faraday_scan::QrShow::of_code(*code),
+        ))),
         // The backup flow's Lock and write: its Lock card is the Lock sheet's lists, so no sheet
         // asks first; the lock is Power's, as every lock is (05 R6).
         W::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: false })),
@@ -1000,7 +1015,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::PowerOff => Route::To(Msg::Power(faraday_power::Msg::Show(
             faraday_power::Which::Power,
         ))),
-        W::Visit => Route::Up(Out::Visit),
+        W::Visit => visit(faraday_stick_visit::Origin::Elsewhere),
         W::Write(names) => write(names),
         W::Guide(key) => Route::To(Msg::GuideAt(key)),
         // The wallet card's Set the time: the card is shown again once it is left (F63's way).
@@ -1049,6 +1064,7 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
         S::Scan(scan) => Route::To(Msg::AreaAsked(Area::Signing, Ask::Scan(scan))),
         // Decode's Open Files: the Files page, where a transaction is brought in.
         S::Files => Route::Up(Out::Open(Page::FILES)),
+        S::Visit => visit(faraday_stick_visit::Origin::Elsewhere),
         S::Code(of, text) => code(of, text),
         // Check a signed message's Use a sample: the online composite's strip loads it.
         S::Sample(sample) => Route::Up(Out::Sample(sample)),
@@ -1144,6 +1160,7 @@ pub(crate) fn checks_out(out: faraday_checks_area::Out) -> Route<Msg, Out> {
     use faraday_checks_area::Out as C;
     match out {
         C::Open(page) => Route::Up(Out::Open(Page::Checks(page))),
+        C::Visit => visit(faraday_stick_visit::Origin::Elsewhere),
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
         C::Scan(scan) => Route::To(Msg::AreaAsked(Area::Checks, Ask::Scan(scan))),
         C::Go(tool) => go(tool),
@@ -1174,6 +1191,7 @@ pub(crate) fn tools_out(out: faraday_tools_area::Out) -> Route<Msg, Out> {
     use faraday_tools_area::Out as T;
     match out {
         T::Open(page) => Route::Up(Out::Open(Page::Tools(page))),
+        T::Visit => visit(faraday_stick_visit::Origin::Elsewhere),
         T::Leave(ending) => Route::Up(Out::Leave(ending)),
         T::Scan(scan) => Route::To(Msg::AreaAsked(Area::Tools, Ask::Scan(scan))),
         T::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Tools, Ask::Reveal(gate))),
@@ -1320,6 +1338,13 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
         // the Lock sheet (`main`'s `lock_sheet_replaces_devices`, through Power's own message, so
         // the sheet under it ends its ask); the visit's Lock asks the lock as any other Lock does.
         F::Show => Route::Up(Out::Visit),
+        F::Asked => Route::Up(Out::VisitAsked),
+        F::KeyCame(came) => Route::To(Msg::Keys(faraday_keys_area::Msg::Brought(came.map(
+            |fingerprint| faraday_add_key::Added {
+                fingerprint,
+                key: None,
+            },
+        )))),
         // The boot import's Later leaves Files for Home, the list kept.
         F::Home => Route::Up(Out::Open(Page::Home)),
         F::LockFirst => Route::To(Msg::Power(faraday_power::Msg::Show(
@@ -1367,6 +1392,14 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
             serial,
         })),
     }
+}
+
+/// A page's button asks for a visit of the stick: the visit's own refusals decide, and Files
+/// opens on it ([`Out::VisitAsked`]).
+fn visit(origin: faraday_stick_visit::Origin) -> Route<Msg, Out> {
+    Route::To(Msg::Files(faraday_files_area::Msg::StickVisit(
+        faraday_stick_visit::Msg::Visit(origin),
+    )))
 }
 
 /// The backup flow's own message, through the wallets area that holds it.

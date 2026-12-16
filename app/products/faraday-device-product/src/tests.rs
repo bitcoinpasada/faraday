@@ -74,6 +74,7 @@ mod create_choices;
 mod create_codex32;
 mod create_slot_ask;
 mod create_vault_first;
+mod create_vault_stick;
 // Marked again so the layer lint reads it as test-only: it presses the dice strip's info button.
 #[cfg(test)]
 mod create_dice_working;
@@ -228,6 +229,7 @@ mod stick_pictures;
 mod stick_pull;
 mod stick_return;
 mod stick_visit_routes;
+mod stick_ways_in;
 mod sweep_left;
 mod take_away;
 mod vault_add_answer;

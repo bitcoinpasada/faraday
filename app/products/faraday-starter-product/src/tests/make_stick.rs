@@ -13,7 +13,7 @@ use std::path::Path;
 use super::Run;
 use crate::Press;
 
-fn outside(p: faraday_starter::Press) -> impl Fn(&Press) -> bool {
+pub(super) fn outside(p: faraday_starter::Press) -> impl Fn(&Press) -> bool {
     move |q| *q == Press::Outside(p.clone())
 }
 
@@ -66,7 +66,7 @@ fn disk(id: &str) -> Disk {
 }
 
 /// The Starter with the image found and one stick attached, a write held until the test ends it.
-fn start() -> Run {
+pub(super) fn start() -> Run {
     let mut fixtures = Fixtures::starter(Path::new(""));
     fixtures.images_found(vec![image()]);
     fixtures.write_held();
@@ -76,7 +76,7 @@ fn start() -> Run {
 }
 
 /// Through the rail's Make, its stick card and the disk's row to What to write?.
-fn to_what(run: &mut Run) {
+pub(super) fn to_what(run: &mut Run) {
     run.touch_where(outside(faraday_starter::Press::Open(Page::MakeCards)));
     run.touch_where(begin(Making::Stick));
     run.touch_where(flow(Own::Disk(Text::of("usb-1"))));

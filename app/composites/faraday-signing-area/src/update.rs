@@ -36,6 +36,7 @@ fn spend_out(out: faraday_spend::Out) -> Route<Msg, Out> {
         S::Write(names) => Route::Up(Out::Write(names)),
         S::Code(of, text) => Route::Up(Out::Code(of, text)),
         S::Decode(id) => Route::To(Msg::DecodeOpen(id)),
+        S::Stick => Route::Up(Out::Visit),
         S::Compare(id, bytes, name) => Route::To(Msg::SignerPair(id, bytes, name)),
         S::Ticked {
             wallet,
@@ -56,6 +57,7 @@ fn decode_out(out: faraday_decode::Out) -> Route<Msg, Out> {
     match out {
         D::Scan(scan) => Route::To(Msg::DecodeAsked(scan)),
         D::Files => Route::Up(Out::Files),
+        D::Stick => Route::Up(Out::Visit),
         D::LoadWallet => Route::Up(Out::LoadWallet),
         D::Code(of, text) => Route::Up(Out::Code(of, text)),
         D::Leave(ending) => Route::Up(Out::Leave(ending)),
@@ -79,6 +81,7 @@ fn messages_out(out: faraday_messages::Out) -> Route<Msg, Out> {
         M::Code(of, text) => Route::Up(Out::Code(of, text)),
         // Check a signed message's Open Files: the Files page, where a signed message comes in.
         M::Files => Route::Up(Out::Files),
+        M::Stick => Route::Up(Out::Visit),
         // Practice's Use a sample on Check a signed message: the sample comes into the Inbox.
         M::Sample(ask) => Route::Up(Out::Sample(ask)),
     }

@@ -534,11 +534,12 @@ loaded items, standing in Your choices below the choices made, the other answers
 step that shows what happened (a key made, a code, a result) asks nothing and is named a result. The
 order is the one the present code draws, except where this says otherwise. Make a new wallet asks
 its Vault question first, through the part `faraday_present::vault_first` that Restore calls
-too: each vault open in Faraday, **No**, and with keys loaded the warning with **Continue without
+too: each vault open in Faraday, **No**, **Open a vault on a stick**, which with nothing loaded shows
+Vaults, where the stick comes in and its vault is unlocked, Back there coming back to the question
+with that vault an answer, and with keys loaded the warning with **Continue without
 it**. Restore's Seeds asks each key "Where does Key N come from?" over the loaded keys, and Spend
 from a backup's What do you have? asks for the wallet over the loaded wallets. *Not built on next:*
-opening a vault on a stick from the question and **Lock and start
-again** (both drawn refused, "Not yet"), the lock's carry and the flow resumed after it; an open
+**Lock and start again** (drawn refused, "Not yet"), the lock's carry and the flow resumed after it; an open
 vault's keys and the held share files in Restore's pick, and its Account and Path as default rows;
 Spend from a backup's Add the seeds that can sign; the backup plan saving into the vault chosen; the
 splits themselves: Make a new wallet's Backup form still a main step before Keys, its Quorum and Keys cards, Restore's Seeds, Krux codes' Make,

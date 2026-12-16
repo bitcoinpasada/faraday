@@ -135,10 +135,10 @@ impl MakeWallet {
         self.void_load();
         self.flight.adding = true;
         self.failed = None;
-        // The session names the wallet and checks it against its keys and network.
+        // The session checks the wallet against its keys and network.
         let add = AddWallet {
             policy,
-            name: None,
+            name: Some(self.draft.wallet_name(cx.view.session.wallets().len())),
             source: WalletSource::Made,
         };
         Ok(FlowFx::<MakeWallet>::none().change(add, false, |_, done| {

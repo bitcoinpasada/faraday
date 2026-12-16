@@ -336,6 +336,20 @@ impl Feature for Keys {
                 }
                 Effects::none().out(Out::Open(Page::Entry))
             }),
+            Msg::Brought(Some(added)) => {
+                let out = match state.add_key.goes_back() {
+                    true => add_key_outs(state),
+                    false => key_stands,
+                };
+                let msg = faraday_add_key::Msg::Brought(added);
+                let fx = route::<AddKey>(&mut state.add_key, msg, cx).lift(Msg::AddKey, out);
+                state.add_key.slot_gone();
+                fx
+            }
+            Msg::Brought(None) | Msg::SlotGone => {
+                state.add_key.slot_gone();
+                Effects::none()
+            }
             Msg::SpendPart(code, part) => when(built::ADD_KEY, || {
                 let begun = faraday_add_key::Begin {
                     back: faraday_add_key::Back::SpendBackup,
@@ -509,6 +523,8 @@ impl Feature for Keys {
             | Msg::CameraTaken
             | Msg::OpenAddKey(_)
             | Msg::ForSlot(..)
+            | Msg::Brought(_)
+            | Msg::SlotGone
             | Msg::SpendPart(..)
             | Msg::LoadFor { .. }
             | Msg::OpenConvert(_)
@@ -808,6 +824,7 @@ pub(crate) fn add_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
         A::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::AddKey, scan))),
         A::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::AddKey, gate))),
         A::Checked(key) => Route::Up(Out::Checked(key)),
+        A::Stick => Route::Up(Out::Stick),
         // A key added, or taken as given where it was loaded already, ends Add a key as `main`
         // left it for Wallets (the parent says where the key stands).
         A::Added(_) => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),
@@ -825,6 +842,15 @@ fn add_key_outs(state: &State) -> fn(faraday_add_key::Out) -> Route<Msg, Out> {
         spend_key_out
     } else {
         add_key_out
+    }
+}
+
+/// What Add a key asks of the composite as a key file of its stick visit comes in, where no flow
+/// takes the key: `main` ended it on Wallets.
+fn key_stands(out: faraday_add_key::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_add_key::Out::Added(_) => Route::Up(Out::KeyStands),
+        other => add_key_out(other),
     }
 }
 

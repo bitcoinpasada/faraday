@@ -536,32 +536,35 @@ fn a_vault_refusal_of_the_secret_is_kept_with_its_reason() {
     assert_eq!(state.answer(), Some(Answer::NoVaultOpen));
 }
 
+/// Electrum's own test words of a segwit seed, and the extension they are tested with.
+const SEGWIT: &str = "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+const EXTENSION: &str = "Did you ever hear the tragedy of Darth Plagueis the Wise?";
+
+/// One open vault, the one a save goes to.
+struct Shelf(
+    faraday_keys::vault::OpenVaults,
+    faraday_keys::vault::VaultId,
+);
+impl faraday_kernel::vaults::Read for Shelf {
+    fn open(&self) -> &faraday_keys::vault::OpenVaults {
+        &self.0
+    }
+    fn current(&self) -> Option<faraday_keys::vault::VaultId> {
+        Some(self.1)
+    }
+    fn edits(&self) -> faraday_kernel::Edits {
+        faraday_kernel::Edits::NONE
+    }
+}
+
 /// Invariant: An Electrum key with an extension, saved into the open vault with Save with its passphrase, is written with its words and its extension; saved with Save, it is written as its seed alone, with neither, since its words without the extension make another seed.
 /// Regression: The person's choice to keep the extension is dropped, so the key read back from the vault is a hex seed's key, its words and extension lost; or Save writes the extension the person did not choose to keep (the two presses swapped); or the words are written without the extension, a record that loads another key.
 /// Owner: app
 #[test]
 fn an_electrum_extension_is_saved_only_by_its_choice() {
     use faraday_kernel::shared::AnyChange;
-    use faraday_kernel::vaults::{self, Change as VaultChange};
+    use faraday_kernel::vaults::Change as VaultChange;
     use faraday_vault::records::field;
-    struct Shelf(
-        faraday_keys::vault::OpenVaults,
-        faraday_keys::vault::VaultId,
-    );
-    impl vaults::Read for Shelf {
-        fn open(&self) -> &faraday_keys::vault::OpenVaults {
-            &self.0
-        }
-        fn current(&self) -> Option<faraday_keys::vault::VaultId> {
-            Some(self.1)
-        }
-        fn edits(&self) -> faraday_kernel::Edits {
-            faraday_kernel::Edits::NONE
-        }
-    }
-    const SEGWIT: &str =
-        "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
-    const EXTENSION: &str = "Did you ever hear the tragedy of Darth Plagueis the Wise?";
     let (store, id) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
     let view = TestView::device()
         .with_electrum_key(SEGWIT, EXTENSION)
@@ -592,4 +595,67 @@ fn an_electrum_extension_is_saved_only_by_its_choice() {
     let without = saved(Press::Vault);
     assert_eq!(without.text(field::KEY_ELECTRUM), None);
     assert_eq!(without.text(field::KEY_EXTENSION), None);
+}
+
+/// Invariant: what the sheet says the open vault holds of the key on it is what that vault's records keep: nothing of a key it lacks, the key alone where a record keeps no passphrase or extension, and the whole key once a record keeps it; a secret that is no key is never said to be held.
+/// Regression: the sheet offered to save a key the vault already held, or, with its passphrase or extension still to be kept, offered nothing (main 04fe34ba7) (main 0cd32bb13).
+/// Owner: app
+#[test]
+fn the_sheet_knows_what_the_vault_holds_of_its_key() {
+    use crate::InVault;
+    use faraday_kernel::shared::AnyChange;
+    use faraday_kernel::vaults::Change as VaultChange;
+    use faraday_vault::Record;
+    let keys: [fn(TestView) -> TestView; 2] = [
+        |v| v.with_electrum_key(SEGWIT, EXTENSION),
+        |v| {
+            v.with_key(faraday_testkit::test_seeds()[0])
+                .with_passphrase_key(0, "a passphrase")
+        },
+    ];
+    for with_key in keys {
+        let mut records: Vec<Record> = Vec::new();
+        for (save, held) in [
+            (Some(Press::Vault), InVault::default()),
+            (
+                Some(Press::VaultWithPassphrase),
+                InVault {
+                    key: true,
+                    whole: false,
+                },
+            ),
+            (
+                None,
+                InVault {
+                    key: true,
+                    whole: true,
+                },
+            ),
+        ] {
+            let kept = records.iter().map(Record::duplicate).collect();
+            let (store, id) = faraday_testkit::open_vault_of(kept).expect("a vault");
+            let view = with_key(TestView::device()).with_vaults(Box::new(Shelf(store, id)));
+            let cx = view.ctx();
+            let key = cx.view.session.key_ids().pop().expect("a key");
+            let fp = cx.view.session.key(key).expect("the key").fingerprint;
+            let mut state = State::new();
+            let mut out = secret();
+            out.keep = faraday_kernel::Keep::Key {
+                key,
+                fp,
+                left: Vec::new(),
+            };
+            let _ = seen(update(&mut state, Msg::Offer(out), &cx));
+            assert!(state.read().held() == held, "{} records", records.len());
+            if let Some(save) = save {
+                let mut fx = seen(update(&mut state, Msg::Press(save), &cx));
+                match faraday_app_test::changed(fx.changes.remove(0)).0 {
+                    AnyChange::Vaults(VaultChange::Put(put)) => records.push(put.record),
+                    _ => panic!("a record put into the vault"),
+                }
+            }
+            let _ = seen(update(&mut state, Msg::Offer(secret()), &cx));
+            assert!(state.read().held() == InVault::default());
+        }
+    }
 }

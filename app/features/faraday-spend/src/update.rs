@@ -463,6 +463,7 @@ impl Spend {
                 None => FlowFx::<Spend>::none().note(Said::NoSuchFile),
             },
             Own::CollectTaken(_, Err(_)) => FlowFx::<Spend>::none().note(Said::NoSuchFile),
+            Own::Press(Press::Stick) => FlowFx::<Spend>::none().out(Out::Stick),
             Own::Press(Press::ScanCopy) => {
                 if let Some(o) = self.open.as_mut() {
                     o.work.scanning = true;

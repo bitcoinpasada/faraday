@@ -17,6 +17,9 @@ pub enum Msg {
     /// An item of concern let through until the app is closed (§3.1a), by id: the composite
     /// passes on Start's let-through, so Home's holds read as Start's do.
     LetThrough(Text),
+    /// The Faraday stick's boot partition against the release, as Make's stick card judges it
+    /// (§10.4): the composite passes it on, and Make a Faraday stick's row says it.
+    Boot(Option<crate::checks::BootLine>),
     /// The restart from the stick did not happen: the card offers the firmware restart.
     StickRestartFailed,
 }

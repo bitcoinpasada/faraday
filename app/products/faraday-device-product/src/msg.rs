@@ -22,8 +22,15 @@ pub enum Msg {
     /// A key's row of the session pane was pressed: its details open on the page shown, or close
     /// where they stand open.
     Row(faraday_kernel::KeyId),
-    /// A stick's visit shows Files (the device's `Out::Visit`): the flow page it leaves is kept.
-    Visit,
+    /// A stick's visit shows Files: the page it leaves is kept, a flow page where a stick came in
+    /// (the device's `Out::Visit`), any page where its button asked (`Out::VisitAsked`).
+    Visit {
+        /// A button of the page shown asked.
+        asked: bool,
+    },
+    /// A key file Add a key's visit brought in loaded, and no flow takes its key (the device's
+    /// `Out::KeyStands`): Wallets shows it.
+    KeyStands,
     /// The visit's last stick went (the device's `Out::Pulled`): the flow page kept is shown
     /// again, while Files is still shown; with none kept, the vault file sealed for the visit is
     /// unlocked (`main`'s `visit_pulled`).

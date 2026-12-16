@@ -7,7 +7,7 @@ use faraday_kernel::{
 use faraday_key_making::Way;
 use faraday_present::vault_first::Taken;
 
-use crate::cards::Opening;
+use crate::cards::{Opening, key_file};
 use crate::draft::Source;
 use crate::kept::{COSIGNER, Offered};
 use crate::kind::{NewKind, backup_form};
@@ -149,18 +149,19 @@ impl MakeWallet {
             Press::SlotLater(k) => self
                 .on(Step::Keys)
                 .or_else(|| (!multi || !self.slot_in(*k)).then_some(Refusal::NotOffered)),
-            Press::Scan => self
+            // A cosigner's slot, empty or left for later, has its xpub scanned, or opens the field
+            // for a typed one; the field open again closes it.
+            Press::Scan(k) | Press::XpubOpen(k) => self
                 .on(Step::Keys)
-                .or_else(|| (self.draft.waiting_slot().is_none()).then_some(Refusal::NotOffered)),
-            // A cosigner's slot, empty or left for later, opens the field for a typed xpub; the
-            // field open again closes it.
-            Press::XpubOpen(k) => self.on(Step::Keys).or_else(|| {
-                let open = multi
-                    && matches!(
-                        self.draft.slots.get(usize::from(*k)),
-                        Some(Source::Empty | Source::Later)
-                    );
-                (!open).then_some(Refusal::NotOffered)
+                .or_else(|| (!self.draft.takes_cosigner(*k)).then_some(Refusal::NotOffered)),
+            Press::SlotFile(k, id) => self.on(Step::Keys).or_else(|| {
+                let offered = self.draft.takes_cosigner(*k)
+                    && view
+                        .session
+                        .inbox()
+                        .iter()
+                        .any(|f| f.id == *id && key_file(f));
+                (!offered).then_some(Refusal::NotOffered)
             }),
             Press::XpubTake => self.on(Step::Keys).or_else(|| {
                 self.draft
@@ -313,11 +314,11 @@ impl MakeWallet {
     fn press(&mut self, p: Press, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
         match p {
             // An answer moves on to Kind by itself; the warning keeps the step.
-            Press::Vault(v) => {
-                if self.draft.vault.take(v, &cx.view) == Taken::Answered {
-                    self.at = self.after(Step::Vault);
-                }
-            }
+            Press::Vault(v) => match self.draft.vault.take(v, &cx.view) {
+                Taken::Answered => self.at = self.after(Step::Vault),
+                Taken::Stays => {}
+                Taken::Vaults => return FlowFx::<MakeWallet>::none().out(Out::Vaults),
+            },
             Press::Kind(i) => {
                 if let Some(kind) = NewKind::at(i) {
                     // Another kind drops what the card was making (F282, Leaving); the kind
@@ -373,7 +374,8 @@ impl MakeWallet {
                     self.close_xpub();
                 }
             }
-            Press::Scan => return MakeWallet::scan(),
+            Press::Scan(k) => return MakeWallet::scan(k),
+            Press::SlotFile(k, id) => return MakeWallet::read_file(k, id),
             Press::XpubOpen(k) => {
                 if self.draft.xpub_slot == Some(k) {
                     self.close_xpub();
@@ -813,7 +815,8 @@ impl StepFlow for MakeWallet {
             Own::Press(_)
             | Own::Making(_)
             | Own::Xpub(_)
-            | Own::Offered(_)
+            | Own::Offered(..)
+            | Own::FileRead(..)
             | Own::From(_)
             | Own::FromKey(_)
             | Own::AddPassphrase(_)
@@ -832,14 +835,14 @@ impl StepFlow for MakeWallet {
                 .xpub_slot
                 .is_none()
                 .then_some(Refusal::NotOffered),
-            Own::Offered(_) => {
+            // A slot filled since the scan or the file's read was asked is answered on the card (`offered`).
+            Own::Offered(slot, _) | Own::FileRead(slot, ..) => {
                 if self.draft.built() {
                     Some(Refusal::Made)
+                } else if self.draft.takes_cosigner(*slot) || self.draft.holds_key(*slot) {
+                    None
                 } else {
-                    self.draft
-                        .waiting_slot()
-                        .is_none()
-                        .then_some(Refusal::NotOffered)
+                    Some(Refusal::NotOffered)
                 }
             }
             Own::From(id) => view
@@ -887,7 +890,11 @@ impl MakeWallet {
             Own::Press(p) => self.press(p, cx),
             Own::Making(msg) => self.making_msg(msg, cx),
             Own::Xpub(msg) => self.xpub_msg(msg, cx),
-            Own::Offered(text) => self.offered(text, cx),
+            Own::Offered(slot, text) => self.offered(slot, &text, cx).unwrap_or_else(|why| {
+                self.failed = Some(Refusal::Cosigner(why));
+                FlowFx::<MakeWallet>::none()
+            }),
+            Own::FileRead(slot, id, read) => self.file_read(slot, id, read, cx),
             Own::From(id) => {
                 self.begin_from(id, cx);
                 FlowFx::<MakeWallet>::none()
@@ -973,6 +980,15 @@ impl MakeWallet {
     fn settle(&mut self, view: &View<'_>) {
         self.draft.vault.settle(view);
         self.void_stale_load();
+        // A line about a slot goes once the slot is past it.
+        let stale = match self.failed {
+            Some(Refusal::SlotFilled(k)) => !self.draft.holds_key(k),
+            Some(Refusal::FileNotInSlot(_, k, _)) => !self.draft.takes_cosigner(k),
+            _ => false,
+        };
+        if stale {
+            self.failed = None;
+        }
         self.close_card_off_pick();
         self.place_card(view);
         if self

@@ -22,6 +22,7 @@ pub(crate) fn screen<'s>(
         shown: page,
         behind: nav.behind(),
         menu: app.frame.sheets().contains(&FrameSheet::Menu),
+        guide: faraday_starter::guide_key(&app.starter, page),
     };
     ScreenModel {
         page: faraday_starter::anchor(page),

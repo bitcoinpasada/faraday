@@ -4,13 +4,9 @@ use faraday_organisms::guide::{
     self, Find, GuideBlockModel, GuideBody, GuideGroup, GuideNone, GuideSection, GuideSheetModel,
     SheetBody, Tab, TabKind, TabsModel,
 };
-use faraday_organisms::how::{
-    self, Construction, Field, FieldBody, HowBlock, HowModel, Kind, Part,
-};
 use faraday_organisms::{ButtonModel, FlowText, Offered, RowModel, Shown, Style};
-use faraday_present::{Present, offer};
+use faraday_present::{Present, how_view, offer};
 use faraday_strings::Strings;
-use faraday_text::Text;
 
 use crate::{GuideSheet, Model, Msg, PaneModel, Press, SCROLL, State, StripModel, TARGET};
 
@@ -159,152 +155,6 @@ fn contents<'s>(
     }
 }
 
-fn line(l: &faraday_guide::block::Line) -> how::Line<'static> {
-    how::Line {
-        text: Shown::plain(l.text),
-        kind: match l.kind {
-            faraday_guide::block::Kind::Plain => Kind::Plain,
-            faraday_guide::block::Kind::Mono => Kind::Mono,
-            faraday_guide::block::Kind::Warn => Kind::Warn,
-        },
-    }
-}
-
-fn construction(c: &faraday_guide::construction::Construction) -> Construction<'static> {
-    use faraday_guide::construction::Item as I;
-    Construction {
-        title: Shown::plain(c.title),
-        sections: c
-            .sections
-            .iter()
-            .map(|p| how::Section {
-                heading: Shown::plain(p.heading),
-                items: p
-                    .items
-                    .iter()
-                    .map(|it| match it {
-                        I::Para(t) => how::Item::Para(Shown::plain(*t)),
-                        I::Table(t) => how::Item::Table(how::Table {
-                            head: t.head.iter().map(|h| Shown::plain(*h)).collect(),
-                            rows: t
-                                .rows
-                                .iter()
-                                .map(|r| r.iter().map(|c| Shown::plain(*c)).collect())
-                                .collect(),
-                        }),
-                    })
-                    .collect(),
-            })
-            .collect(),
-    }
-}
-
-/// The last passing run of the block's cross-check area, as the tab states it.
-fn run(b: &faraday_guide::Block, s: &Strings) -> Text {
-    match b.cross_check {
-        faraday_guide::block::CrossCheck::Area(a) => {
-            Text::fill(s.how_cc_seed_cases, &[a.seed, &a.cases.to_string()])
-        }
-        faraday_guide::block::CrossCheck::Not(_) => Text::default(),
-    }
-}
-
-fn lines(all: &[faraday_guide::block::Line]) -> FieldBody<'static> {
-    FieldBody::Lines(all.iter().map(line).collect())
-}
-
-fn field<'s>(label: &'static str, body: FieldBody<'s>) -> Field<'s> {
-    Field {
-        label: Shown::plain(label),
-        body,
-    }
-}
-
-/// The How tab's blocks: the nine fields of each, in order, the Code entries and the last run
-/// as `State` put them together when the page opened.
-fn how_body(state: &State, s: &'static Strings, pane: bool) -> HowModel<'static> {
-    let mut parts = Vec::new();
-    let blocks = state.how_blocks();
-    for (at, b) in blocks.iter().enumerate() {
-        let release = state.release();
-        let one = [faraday_guide::block::Line {
-            text: b.action,
-            kind: faraday_guide::block::Kind::Plain,
-        }];
-        let cross = match b.cross_check {
-            faraday_guide::block::CrossCheck::Not(why) => how::Cross::Not(Shown::plain(why)),
-            faraday_guide::block::CrossCheck::Area(a) => {
-                let part = |label: &'static str, all: &[faraday_guide::block::Line]| {
-                    (Shown::plain(label), all.iter().map(line).collect())
-                };
-                how::Cross::Area {
-                    heading: Shown::plain(s.how_cc_area),
-                    area: Shown::plain(a.area),
-                    parts: vec![
-                        part(s.how_cc_code, a.code),
-                        part(s.how_cc_second, a.second),
-                        part(s.how_cc_vectors, a.vectors),
-                        part(s.how_cc_random, a.random),
-                        part(s.how_cc_differences, a.differences),
-                        part(s.how_cc_when, a.when),
-                        (
-                            Shown::plain(s.how_cc_last_run),
-                            vec![how::Line {
-                                text: Shown::made(run(b, s)),
-                                kind: Kind::Mono,
-                            }],
-                        ),
-                    ],
-                }
-            }
-        };
-        let mut code: Vec<how::Line<'static>> = b
-            .code
-            .iter()
-            .map(|c| how::Line {
-                text: Shown::made(Text::fill(s.how_code_entry, &[release, c.file, c.function])),
-                kind: Kind::Mono,
-            })
-            .collect();
-        code.push(how::Line {
-            text: Shown::plain(s.how_repository),
-            kind: Kind::Mono,
-        });
-        parts.push(Part::Block(HowBlock {
-            name: Shown::plain(b.name),
-            fields: vec![
-                field(s.how_field_action, lines(&one)),
-                field(s.how_field_standards, lines(b.standards)),
-                field(s.how_field_implementation, lines(b.implementation)),
-                field(s.how_field_checked, lines(b.checked)),
-                field(
-                    s.how_field_crosscheck,
-                    FieldBody::Cross {
-                        independence: b.independence.iter().map(line).collect(),
-                        outcome: cross,
-                    },
-                ),
-                Field {
-                    label: Shown::plain(s.how_field_code),
-                    body: FieldBody::Lines(code),
-                },
-                field(s.how_field_secret, lines(b.secret)),
-                field(s.how_field_limits, lines(b.limits)),
-                field(s.how_field_own_calls, lines(b.own_calls)),
-            ],
-        }));
-        for c in faraday_guide::how::constructions_after_block(&blocks, at) {
-            parts.push(Part::Construction(construction(c)));
-        }
-    }
-    HowModel {
-        parts,
-        look: guide::how_look(pane),
-        id: crate::HOW,
-        target: None,
-    }
-}
-
 impl Present for GuideSheet {
     type Model<'s> = Model<'s>;
 
@@ -348,7 +198,13 @@ impl Present for GuideSheet {
             .filter(|_| !how_on)
             .map(|p| Shown::plain(p.title.as_str()));
         let body = if how_on {
-            SheetBody::How(how_body(state, s, pane))
+            SheetBody::How(how_view::how_body(
+                &state.how_blocks(),
+                state.release(),
+                s,
+                pane,
+                crate::HOW,
+            ))
         } else if state.contents() {
             contents(state, view, s, look)
         } else if let Some(p) = shown_page {
