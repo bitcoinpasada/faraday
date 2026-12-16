@@ -491,7 +491,9 @@ comes up by itself while it is open (the Lock sheet, IdleWarn, NewInput, Devices
 
 Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::Menu` lowest in the stack, a press putting the menu away first, Back only putting it away, a page change putting it away and a menu hidden under another sheet not coming back; the ⋮ with Settings on the navigation bar's windows (`screen::bar_window`: compact and not short) and Lock (while something is held) and Power off on the small panel off Home; no power button on the small panel's bar. A step that must not be left is the flow's own running step (`StepFlow::running`, which the runner already refuses Back, Open and Cancel on): `faraday_device::State::must_stay` answers for the page shown, New key's while its generator is asked or its key is being added; the frame then draws no ⋮ (`TopBarModel::more` is `None`) and refuses every press that opens another page, Back with no sheet to put away, Forward and the ⋮ (`faraday_device::Refusal::Stays`, "Wait until this step is done" at the foot), in the device product and Faraday Demo alike. Not built: the other flows' steps declare nothing yet (a stick being written is the backup flow's Write step, in the wallets area). The navigation, the top app bar, the power button's menu, the mode pill and the mode sheet are filled once, by the device composite's `nav` module (`faraday_device::nav::frame`), which the device product and Faraday Demo (through the online composite) call, each declaring its pages (`Places`) and how a press of the frame reaches its app (`Declares`): the rail's Scan, Guide and Settings destinations, the sidebar's Scan and its lock tag (`lock_held_pill` while `Holds::holds_idle_off`), the way back and its name, the ⋮'s Settings row and the small panel's Lock and Power off rows.
 
-**Open:** the ⋮'s Cancel, Add randomness and the bar's tools that did not fit, whose features are not built.
+**Built:** a step flow's Cancel is the ⋮'s first row on the compact layouts, so the bar has one way out (`faraday_templates::screen::flow_bar`, `more.first`), and the bar's tools that do not fit go into the ⋮ as rows (`BarTool::row` and `goes`): Your choices (where no pane holds it, an icon tool on the small panel), Guide and the wireless receiver's mark.
+
+**Open:** the ⋮'s Add randomness row on the small panel, on a step whose press draws the system's randomness (`main`'s `overflow_sheet`, `compact/mod.rs:431`, `held.own`; the Add randomness feature is built, `faraday-randomness`, and reaches the step through its Randomness row), Show keyboard and Hide keyboard (`:440`; `keyboard_tool` draws the keyboard's button on the wide layout only) and Show sheets and Hide sheets (`:448`; the strings `bar_menu_show_sheets` and `bar_menu_hide_sheets` stand unused): a person on the small panel misses each.
 
 ## 5. Each product
 
@@ -690,7 +692,7 @@ Built: the device frame presents the navigation by the window's size (`faraday_t
 
 **Built:** the sidebar's Scan and the rail's Scan button are offered while the adapter lists a camera (`CameraFact::Listed` is not empty, the stick's and Faraday Demo's on Linux sent right after their `Start`) and press `faraday_device::Press::OpenScan`, which opens the scan sheet on anything the camera reads (`ScanFor::Any`) with the camera's stream; with no camera listed, or `--no-camera`, the sidebar draws it dimmed taking no press and the rail draws none.
 
-**Open:** the Pi menu's and the phone-size window's floating Scan.
+**Built:** Scan floats over the foot of Home on the Pi's menu and the phone-size window (`faraday_home`'s `with_floating`), and over the foot of Check, Wallets, Files, Vaults and Tools on a top page of the phone-size window, where no rail holds it (`faraday_device::nav`, `FrameModel::floating`, drawn by the screen template, `docs/LAYOUT.md` §15); it is offered while the adapter lists a camera and dimmed taking no press otherwise.
 
 ## 8. The tour root
 

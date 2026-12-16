@@ -264,6 +264,10 @@ pub struct FrameModel<'s, R> {
     /// press when it did and the press when it did not, of the one that decides what stands in
     /// the pane's place (the sidebar's Scan, `docs/SESSION-PANE.md`).
     pub room: Option<(Anchor, R, R)>,
+    /// The anchor of the sheet that only warns and is answered at once (the idle warning): the
+    /// session pane's scan stands under it, read card and all, where any other sheet ends the
+    /// scan (`docs/SESSION-PANE.md`, the scan in the pane).
+    pub warning: Option<Anchor>,
     /// The tooltip on show (`Tips::model` over the anchors the last frame carried).
     pub tip: Option<TipModel<'s>>,
     /// The notices that stay, over the page and any sheet at the window's foot, the first lowest
@@ -321,6 +325,7 @@ impl<'s, R> FrameModel<'s, R> {
             tip: None,
             floating: None,
             room: None,
+            warning: None,
             notices: Vec::new(),
             keyboard_button: None,
             head: None,
@@ -546,15 +551,27 @@ fn draw_page_refusal<R: Pressed>(ui: &mut Ui<'_, R>, page: Anchor, oy: f32, area
 
 /// The sheets, the lowest first: each frosts what is under it and takes the presses alone, but
 /// the scan that stands in the session pane's place, which is the page's and takes none of a
-/// sheet's scrim or layer (`docs/SESSION-PANE.md`, the scan in the pane). The scan is drawn
-/// after the sheets, so that it finds a sheet over the page (`Ui::sheets_drawn`) and stands
-/// aside for it.
+/// sheet's scrim or layer (`docs/SESSION-PANE.md`, the scan in the pane). Where only the
+/// `warning` sheet stands over the page the scan is drawn first, so that the warning frosts it
+/// and takes its presses and the scan goes on; where another sheet stands the scan is drawn
+/// after them, finds a sheet over the page (`Ui::sheets_drawn`) and stands aside for it.
 fn draw_sheets<R: Pressed, O>(
     over: &[(Anchor, O)],
+    warning: Option<Anchor>,
     draw_over: &impl Fn(&O, &mut Ui<'_, R>),
     ui: &mut Ui<'_, R>,
 ) {
     let pane = |id: &Anchor| *id == faraday_atoms::motion::PANE_SCAN;
+    let warns_alone = over
+        .iter()
+        .filter(|(id, _)| !pane(id))
+        .all(|(id, _)| Some(*id) == warning);
+    let scan = || over.iter().filter(|(id, _)| pane(id));
+    if warns_alone {
+        for (_, sheet) in scan() {
+            draw_over(sheet, ui);
+        }
+    }
     for (id, sheet) in over.iter().filter(|(id, _)| !pane(id)) {
         ui.clear_hits();
         ui.backdrop(*id);
@@ -563,8 +580,10 @@ fn draw_sheets<R: Pressed, O>(
         ui.refusal_shows(ui.layer, *id);
         draw_over(sheet, ui);
     }
-    for (_, sheet) in over.iter().filter(|(id, _)| pane(id)) {
-        draw_over(sheet, ui);
+    if !warns_alone {
+        for (_, sheet) in scan() {
+            draw_over(sheet, ui);
+        }
     }
 }
 
@@ -811,7 +830,7 @@ pub fn draw<'s, R: Pressed, O>(
     if osk.is_some() && ui.compact && !over.is_empty() {
         ui.keyboard_stands_at(h - kb_h);
     }
-    draw_sheets(over, &draw_over, ui);
+    draw_sheets(over, frame.warning, &draw_over, ui);
     // The window's own close stays pressable over a menu or a sheet, as a title bar's does
     // (F266): their scrim cleared its hit, so it is drawn again over them.
     if !held && ui.layer > first {
@@ -1122,6 +1141,7 @@ mod tests {
             tip: None,
             floating: None,
             room: None,
+            warning: None,
             notices: Vec::new(),
             keyboard_button: None,
             head: None,

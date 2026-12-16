@@ -17,7 +17,7 @@ use crate::draft::Source;
 use crate::kept::Offered;
 use crate::keyfile::{CosignerRefusal, key_for_slot, key_of_wallet, network_of_text, typed_key};
 use crate::msg::{Out, Own, Press};
-use crate::refusal::Refusal;
+use crate::refusal::{Refusal, Told};
 use crate::state::{KEYS_KEPT_NOWHERE, MakeWallet, OnCard, Shows};
 use crate::steps::Step;
 
@@ -414,7 +414,9 @@ impl MakeWallet {
         let key = typed_key(self.xpub.secret().as_str());
         let taken = match key {
             Some(key) => self.cosigner_for(&key, cx),
-            None => Err(CosignerRefusal::NoKey),
+            None => Err(CosignerRefusal::NoKey {
+                kind: self.draft.kind,
+            }),
         };
         match taken {
             Ok((key, net)) => {
@@ -487,7 +489,7 @@ impl MakeWallet {
 
     /// Costs a read of the text's keys, and for a descriptor a parse. The key the text gives a
     /// slot of this kind, with its network, or why it gives none.
-    fn cosigner_for(
+    pub(crate) fn cosigner_for(
         &self,
         text: &str,
         cx: &Ctx<'_>,
@@ -538,6 +540,8 @@ impl MakeWallet {
         answer: Result<Followed, faraday_keys::Refusal>,
     ) -> FlowFx<MakeWallet> {
         self.flight.following = false;
+        let scanned = self.flight.scanned.take_if(|(k, _)| *k == slot);
+        let mut fx = FlowFx::<MakeWallet>::none();
         match answer {
             Ok(Followed::Same) => {
                 if self.draft.holds_key(slot) && !self.draft.built() {
@@ -546,6 +550,9 @@ impl MakeWallet {
                     self.draft.set_slot(slot, Source::Cosigner(key));
                     self.close_card_of(slot);
                     self.failed = None;
+                    if let Some((_, name)) = scanned {
+                        fx = fx.note(Told::IsKey(name, slot));
+                    }
                 }
             }
             // The scope restarts in the network's mode: the draft and the key are kept for the
@@ -555,7 +562,7 @@ impl MakeWallet {
             }
             Err(why) => self.failed = Some(Refusal::Keys(why)),
         }
-        FlowFx::<MakeWallet>::none()
+        fx
     }
 
     /// The cosigner a move carried, taken in again as if just offered: its network is followed
@@ -573,7 +580,7 @@ impl MakeWallet {
     /// Scan its xpub, on slot `slot`: asks for a scan of that slot's key, whose number (from 1)
     /// titles the scanner and names the slot its answer goes to.
     pub(crate) fn scan(slot: u8) -> FlowFx<MakeWallet> {
-        FlowFx::<MakeWallet>::none().out(Out::Scan(ScanFor::Xpub(slot.saturating_add(1))))
+        FlowFx::<MakeWallet>::none().out(Out::Scan(ScanFor::SlotKey(slot.saturating_add(1))))
     }
 }
 

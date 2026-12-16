@@ -389,6 +389,9 @@ where
             (d.lift)(DevicePress::Scan(faraday_scan::Press::Room(true))),
             (d.lift)(DevicePress::Scan(faraday_scan::Press::Room(false))),
         )),
+        // The idle warning only warns: the pane's scan stands under it, a read card kept
+        // (`docs/SESSION-PANE.md`).
+        warning: Some(faraday_power::Which::IdleWarn.anchor()),
         // Scan floats over the foot of a top page on the phone-size window, where no rail holds
         // it, as Home's does; the Pi's menu floats it on Home alone (`docs/LAYOUT.md` §15, as
         // `main`'s `scan_floats`): the menu page template stands it.

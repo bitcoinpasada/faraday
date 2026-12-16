@@ -186,10 +186,7 @@ fn a_private_key_or_too_long_a_value_is_refused_before_anything_is_sent() {
     let long = "a".repeat(16 * 1024 + 1);
     let fx = seen(<SeedChecks as Feature>::update(
         &mut s,
-        Msg::Own(Own::Scanned {
-            words: SecretText::of(&long),
-            passphrase: SecretText::new(),
-        }),
+        Msg::Own(Own::Scanned(SecretText::of(&long))),
         &v.ctx(),
     ));
     assert!(fx.changes.is_empty(), "nothing is sent");
@@ -508,7 +505,7 @@ fn escape_in_the_field_closes_the_compare_and_sends_nothing() {
 }
 
 /// A stick arriving, as the kernel tells the flow of it.
-fn stick_arrives(s: &mut State, stick: &TestView) {
+pub(crate) fn stick_arrives(s: &mut State, stick: &TestView) {
     AtLock::stick_arrived(s);
     let _ = seen(<SeedChecks as Feature>::notice(
         s,
@@ -624,10 +621,7 @@ fn what_the_compares_scan_reads_is_compared() {
     ));
     let fx = seen(<SeedChecks as Feature>::update(
         &mut s,
-        Msg::Own(Own::Scanned {
-            words: SecretText::of(BIP84_RECEIVE),
-            passphrase: SecretText::new(),
-        }),
+        Msg::Own(Own::Scanned(SecretText::of(BIP84_RECEIVE))),
         &v.ctx(),
     ));
     let (c, _) = compare_sent(fx);

@@ -5,13 +5,15 @@ use faraday_app_test::{TestView, seen};
 use faraday_bip::keys::Network;
 use faraday_kernel::{Feature, ScanFor};
 use faraday_organisms::Offered;
+use faraday_pass_field as pass;
+use faraday_port::event::{Key, KeyBy, Typed};
 use faraday_strings::EN;
 use faraday_text::secret::SecretText;
 
 use crate::flow::step;
 use crate::screen_tests::{begun, drawn, fact, setup_scanned, tap};
-use crate::tests::Begun;
-use crate::{Msg, Out, Own, SeedChecks, State};
+use crate::tests::{Begun, press, send};
+use crate::{Field, Msg, Out, Own, Press, SeedChecks, State};
 
 const VECTORS: &str = include_str!("../../../../tools/vectors/multisig-check/vectors.json");
 const COMPARE: &str = include_str!("../../../../tools/vectors/seed-check/compare.json");
@@ -160,7 +162,7 @@ fn a_bip129_records_address_reads_as_the_record_states() {
 }
 
 /// Check a seed against it pressed, then Scan a SeedQR, and `words` with `passphrase` read by
-/// the scanner.
+/// the scanner, the passphrase typed on its card.
 fn seed_given(s: &mut State, view: &TestView, words: &str, passphrase: &str) {
     assert!(tap(s, view, EN.mscheck_check_seed));
     let found = drawn(s, view)
@@ -179,12 +181,22 @@ fn seed_given(s: &mut State, view: &TestView, words: &str, passphrase: &str) {
     assert!(matches!(fx.outs.as_slice(), [Out::Scan(ScanFor::Key)]));
     let _ = seen(<SeedChecks as Feature>::update(
         s,
-        Msg::Own(Own::Scanned {
-            words: SecretText::of(words),
-            passphrase: SecretText::of(passphrase),
-        }),
+        Msg::Own(Own::Scanned(SecretText::of(words))),
         &view.ctx(),
     ));
+    if passphrase.is_empty() {
+        assert!(tap(s, view, EN.seed_check_no_passphrase));
+        return;
+    }
+    assert!(tap(s, view, EN.seed_check_add_passphrase));
+    for which in [pass::Which::First, pass::Which::Again] {
+        press(s, Press::Pass(pass::Press::Box(which)), view);
+        for c in passphrase.chars() {
+            let (key, by) = (Key::Char(c), KeyBy::Screen);
+            send(s, Msg::Own(Own::Key(Field::Pass, Typed { key, by })), view);
+        }
+    }
+    press(s, Press::UsePass, view);
 }
 
 /// Invariant: A seed checked against the setup reads as the cosigner it is ("This seed is key 2 of this wallet", that row marked "This seed"), as not a key, or as not a key that matches without the passphrase; the answer stands on the Result and the seed is no longer held once it is worked out; Back from the seed question goes back to the Result.
