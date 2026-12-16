@@ -64,7 +64,7 @@ pub(crate) fn sheet<'s>(state: &State) -> Option<(Anchor, DialogModel<'s, Press>
                 close: faraday_organisms::Close::Press(Press::GpgAsk(GpgAskPress::Cancel)),
                 scroll: SCROLL,
             },
-            want: 0.0,
+            want: 1000.0,
         },
     ))
 }

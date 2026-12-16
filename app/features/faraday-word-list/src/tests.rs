@@ -88,7 +88,7 @@ fn opening_at_a_word_marks_it_and_closing_forgets_it() {
         [Out::Front(Some(FrameSheet::WordList))]
     ));
     assert_eq!(state.mark(), Some(100));
-    assert_eq!(out.orders.len(), 2, "back to the top, then to the mark");
+    assert_eq!(out.views.len(), 2, "back to the top, then to the mark");
     run(&mut state, Msg::Press(Press::Mark(7)));
     assert_eq!(state.mark(), Some(7));
     type_in(&mut state, "a");
