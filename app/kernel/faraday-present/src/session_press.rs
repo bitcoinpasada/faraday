@@ -41,6 +41,20 @@ pub enum SessionPress {
     AllKeys,
     /// The one search's field or one of its results (it is the frame's, on every menu page).
     Search(SearchPress),
+    /// A spend under way's Carry on: Spend's page, where it was left.
+    CarryOn,
+    /// A locked vault file's Unlock, by its handle: the vault owner's Unlock on it. Waits while a
+    /// stick is in the way, as keys do.
+    UnlockFile(FileId),
+    /// An import put off: the boot stick's list comes up on Files again.
+    Import,
+    /// A held file's row button: the first of the file's menu in Files, which does what Files'
+    /// menu does first.
+    FileDo(FileId),
+    /// A held file's row: its details open in the page's second pane, or close when they stand open.
+    File(FileId),
+    /// A flow in progress's Resume: the page it was left on.
+    Resume(faraday_kernel::session::Going),
 }
 
 impl SessionPress {
@@ -49,7 +63,7 @@ impl SessionPress {
     #[must_use]
     pub fn refuses(&self, view: &View<'_>) -> Option<SessionRefusal> {
         match self {
-            SessionPress::AddKey => {
+            SessionPress::AddKey | SessionPress::UnlockFile(_) => {
                 if !matches!(view.facts.selftest, SelfTest::Passed) {
                     Some(SessionRefusal::SelfTest)
                 } else if !view.facts.may_load_keys() {

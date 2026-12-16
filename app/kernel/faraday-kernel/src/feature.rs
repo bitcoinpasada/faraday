@@ -198,6 +198,9 @@ pub enum VaultAsk {
     /// **Load wallet with keys** on the file an open vault came from: that vault's contents with
     /// its Load sheet offered again.
     LoadWithKeys,
+    /// **Load from {vault}** where a page wants what the open vault of this file holds (Spend from a
+    /// backup): that vault's Load sheet over the page that asked, which stays.
+    LoadHere,
     /// **Add to vault** on a text or words file, once its sheet said yes: the file kept in the
     /// open vault as a note or a key.
     Add,
@@ -206,9 +209,9 @@ pub enum VaultAsk {
 impl VaultAsk {
     /// Whether the ask shows a vault page: Unlock and the contents do; Add to vault is answered
     /// where it was asked, on Files, and the page stays (`main`'s `vault_add_file` toasted over
-    /// Files).
+    /// Files), and the Load sheet asked for here is over the page that asked.
     pub fn shows_a_vault(self) -> bool {
-        !matches!(self, VaultAsk::Add)
+        !matches!(self, VaultAsk::Add | VaultAsk::LoadHere)
     }
 }
 
@@ -342,8 +345,30 @@ pub enum Top {
     /// the record's owner GUID. The runtime gives `Root::secure_boot`'s message to the app, whose
     /// keys area holds the Secure Boot keys sheet; with no such message no sheet opens.
     SecureBoot(SecureBootRecord),
+    /// Make a new vault was left: the bar's menu, whose first row is its Cancel on a compact
+    /// window, goes (06 S17). Where it opened by itself, as Vaults was pressed with no vault file
+    /// to list (`true`), the page Vaults was pressed on is shown again (`Root::vaults_back`).
+    VaultsBack(bool),
+    /// A record's page in an open vault leads to the page of what it loaded (Open in Wallets,
+    /// Open the key, Back it up, Convert). The runtime gives `Root::vault_leads`' message to the
+    /// app; with no such message nothing opens.
+    VaultLeads(VaultLead),
     /// The Starter only: build the lock scope, after `PrepareDemoSticks` answers `Ok`.
     Open,
+}
+
+/// Where a record's page in an open vault leads, as `Top::VaultLeads` names it: a wallet or a key
+/// the session holds, on a page outside the vault.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VaultLead {
+    /// The wallet's page in Wallets.
+    Wallet(crate::WalletId),
+    /// The backup of the wallet the key is in.
+    BackUp(crate::WalletId),
+    /// Explore, on the key with this fingerprint.
+    Explore([u8; 4]),
+    /// Convert a seed, on the key with this fingerprint.
+    Convert([u8; 4]),
 }
 
 /// A Secure Boot record of an open vault, as `Top::SecureBoot` names it: the vault and the

@@ -9,8 +9,9 @@ use faraday_pass_field::{Press as PassPress, Which};
 use faraday_port::event::{Input, Key, KeyBy};
 use faraday_vault_contents::Press as Contents;
 
+use super::lock_truth::after_the_lock;
 use super::vault_rekey::{opened, opened_at, unlock_page};
-use super::{Run, contents};
+use super::{Run, contents, has};
 use crate::{AppPress, Press};
 
 /// Invariant: On the small panel an open vault's head draws Rename, Change passphrase, Memory and the ⋮ with no scroll, every kind the vault lists under them, and each opens what it names when touched.
@@ -57,6 +58,33 @@ fn the_heads_actions_stand_together_on_the_small_panel() {
         run.draws_where(contents(|c| matches!(c, Contents::KeyAsk))),
         "the ⋮ opens its menu"
     );
+}
+
+/// Invariant: An open vault's head says how often the vault was sealed, and its Lock is the app's Lock: after its sheet, where it asks, the next start holds the vault in its files with nothing open.
+/// Regression: The head had no Lock and no seal count, so a person in the vault went back to its card to lock it and could not tell which copy was open.
+/// Owner: app
+#[test]
+fn the_head_says_the_seals_and_locks() {
+    let mut run = opened(Some([7; 32]));
+    run.rest();
+    let sealed = faraday_strings::EN.vault_seals;
+    let lead = &sealed[..sealed.find("{}").unwrap_or(sealed.len())];
+    assert!(run.shows_text(lead), "{:?}", run.texts());
+    run.touch_where(contents(|c| matches!(c, Contents::Lock)));
+    run.rest();
+    let sure = Press::App(AppPress::Device(faraday_device::Press::Power(
+        faraday_power::Press::Lock,
+    )));
+    if has(&run, &sure) {
+        run.touch(&sure);
+        run.rest();
+    }
+    let mut next = after_the_lock(&run);
+    next.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Vaults),
+    ))));
+    super::open_the_vault(&mut next);
+    assert_eq!(next.page(), unlock_page(), "the vault is locked again");
 }
 
 /// The on-screen keyboard's key for `c`, where it is drawn over Change passphrase's dialog.

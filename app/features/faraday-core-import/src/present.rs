@@ -53,6 +53,11 @@ impl Worded for Toast {
             },
             Toast::Refused(why) => why.words(show),
             Toast::NotAdded(why) => Line::Filled(faraday_present::refused::refusal_words(s, why)),
+            Toast::Added(name, unchecked) => Line::Filled(faraday_present::confirm::added_words(
+                s,
+                name.as_str(),
+                *unchecked,
+            )),
         }
     }
 }
@@ -256,7 +261,10 @@ impl ShowFlow for CoreImport {
             sheet: &sheet.0,
             hold: Press::Confirm,
             cancel: Press::Decline,
-            ticks: None,
+            ticks: Some(faraday_present::ConfirmTicks {
+                ticked: &sheet.1,
+                press: |i| Press::Tick(u8::try_from(i).unwrap_or(u8::MAX)),
+            }),
         })
     }
 

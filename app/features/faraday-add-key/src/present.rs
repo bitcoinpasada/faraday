@@ -7,7 +7,6 @@ use faraday_organisms::{ButtonModel, Offered, Shown, Style};
 use faraday_present::{Present, offer, pass_model};
 use faraday_strings::Strings;
 use faraday_text::Text;
-use faraday_ways_in::Way;
 
 use crate::model::Fills;
 use crate::state::{Back, Problem, XprvRead};
@@ -225,14 +224,13 @@ impl Present for AddKey {
                 },
             },
         ));
-        // The ways in: the forms the opener shows first, then Other forms. The scan of a SeedQR is
-        // not built: no way is drawn that cannot be finished.
+        // The ways in: the scan and the forms the opener shows first, then Other forms.
         blocks.push(Block::Part(Organism::WaysIn(faraday_present::ways_model(
             &faraday_present::Ways::of(
                 &faraday_ways_in::Read::of(&state.ways),
                 state.begun.opening,
                 Press::Ways,
-                |w| !matches!(w, Way::Scan),
+                |_| true,
             ),
         ))));
         let form = state.form();
@@ -368,7 +366,6 @@ impl Present for AddKey {
                 ),
             );
         }
-        // Scan a SeedQR is not built: its answer has no message yet.
         blocks.push(Block::Buttons(row));
         blocks.push(faraday_present::stick_way::key_file(
             view,

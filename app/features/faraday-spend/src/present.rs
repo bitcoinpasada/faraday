@@ -351,7 +351,21 @@ impl Spend {
                     at == Step::Signers && !held && Self::in_vault(w, view, *fp).is_some();
                 // Else a seed an open vault keeps with no passphrase may be it with one (F62).
                 let with_pass = at == Step::Signers && !held && !from_vault && bare;
-                let (tag, role) = if from_vault {
+                // A key made here signs nothing until its backup is done: its row leads there.
+                let owed = at == Step::Signers
+                    && held
+                    && w.backup_owed.contains(fp)
+                    && w.spend.wallet_id.is_some();
+                let name = match (owed, name.is_empty()) {
+                    (false, _) => name,
+                    (true, true) => Text::of(s.glance_waiting_backup),
+                    (true, false) => {
+                        Text::joined(&[name, Text::of(s.glance_waiting_backup)], " · ")
+                    }
+                };
+                let (tag, role) = if owed {
+                    (s.spend_backup_finish_backup_button, Role::OnSurface)
+                } else if from_vault {
                     (s.step_load_from_vault, Role::OnSurface)
                 } else if with_pass {
                     (s.vault_load_with_a_passphrase, Role::OnSurface)
@@ -366,6 +380,8 @@ impl Spend {
                         self.offered(view, Press::LoadFromVault(*fp))
                     } else if with_pass {
                         self.offered(view, Press::LoadWithPassphrase)
+                    } else if owed {
+                        self.offered(view, Press::FinishBackup)
                     } else {
                         Offered::No
                     },
@@ -831,37 +847,11 @@ impl Spend {
                 mono: true,
             });
         }
-        blocks.extend(self.end_blocks(s, view, w));
-        blocks
-    }
-
-    /// The end of a signing (`main`'s `end_card`): what waits for the stick, and what to do next:
-    /// another transaction, lock, power off.
-    fn end_blocks<'s>(&self, s: &'static Strings, view: &View<'_>, w: &Work) -> Vec<Block<'s, P>> {
-        let mut blocks = Vec::new();
-        let waits = w.files_waiting(view.session.outbox());
-        if waits > 0 {
-            let noun = faraday_kernel::medium::Words::of(s, view.facts.medium).noun();
-            let line = if waits == 1 {
-                Text::fill(s.end_one_waits, &[noun])
-            } else {
-                Text::fill(s.end_files_wait, &[Text::num(waits as u64).as_str(), noun])
-            };
-            blocks.push(Block::Caution(CautionModel {
-                text: Shown::made(line),
-                size: CautionSize::Body,
-            }));
-        }
-        let buttons = [
-            (s.spend_status_sign_another, Press::SignAnother),
-            (s.spend_backup_lock, Press::Lock),
-            (s.spend_backup_power_off, Press::PowerOff),
-        ];
-        blocks.push(Block::Wrapped(
-            buttons
-                .into_iter()
-                .map(|(label, press)| self.button(view, Shown::plain(label), Style::Tonal, press))
-                .collect(),
+        blocks.extend(faraday_present::end_card::end_card(
+            s,
+            view.facts.medium,
+            w.files_waiting(view.session.outbox()),
+            [Press::SignAnother, Press::Lock, Press::PowerOff].map(|p| self.offered(view, p)),
         ));
         blocks
     }
@@ -1156,11 +1146,24 @@ impl ShowFlow for Spend {
 
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
-        if at == Step::Finish {
+        if at == Step::Finish && self.finished() {
+            s.spend_status_sign_another
+        } else if at == Step::Finish {
             s.app_done
         } else {
             s.signers_count_continue
         }
+    }
+
+    /// Finish's button while a result waits for the stick: one press locks and writes it.
+    fn onward_text(&self, at: Step, view: &View<'_>, show: &Show<'_>) -> Option<Text> {
+        (at == Step::Finish && self.finished() && !self.waiting_results(view).is_empty()).then(
+            || {
+                let s = show.strings();
+                let noun = faraday_kernel::medium::Words::of(s, view.facts.medium).noun();
+                Text::fill(s.spend_status_lock_write, &[noun])
+            },
+        )
     }
 
     /// Collect's pick: each held PSBT other than the spend's own file, pressed to merge it in
@@ -1432,9 +1435,12 @@ impl ShowFlow for Spend {
         let s = show.strings();
         let Some(o) = self.open.as_ref() else {
             let mut blocks = vec![Block::Headline(Shown::plain(s.spend_no_transaction))];
-            let stick =
-                faraday_present::stick_way::bring_in(view, show, FlowPress::Own(Press::Stick));
-            blocks.extend(stick.map(|way| Block::Buttons(vec![way])));
+            blocks.push(Block::Buttons(faraday_present::stick_way::files(
+                view,
+                show,
+                FlowPress::Own(Press::Files),
+                FlowPress::Own(Press::Stick),
+            )));
             return Content(blocks);
         };
         let w = &o.work;

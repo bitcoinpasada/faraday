@@ -7,7 +7,7 @@ use faraday_pass_field::Which;
 use faraday_port::values::Medium;
 use faraday_present::aids::Aids;
 use faraday_present::{
-    ChipLine, ChoiceLine, FlowPress, Present, SessionPress, ShowFlow, offer, pass_model,
+    ChipLine, ChoiceLine, FlowPress, Present, SessionPress, ShowFlow, offer, pass_model_keyed,
 };
 use faraday_strings::{Strings, fill};
 use faraday_templates::menu_page::{Body, Face, Mark, MenuPageModel, PairTile, Section};
@@ -465,9 +465,13 @@ impl NewVault {
                 self.offer(view, CreatePress::Dice(0)),
             )]));
             for which in [Which::First, Which::Again] {
-                let mut pass = pass_model(field.read(which, true, view), |p| {
-                    FlowPress::Own(CreatePress::Pass(0, p))
-                });
+                let mut pass = pass_model_keyed(
+                    field.read(which, true, view),
+                    |p| FlowPress::Own(CreatePress::Pass(0, p)),
+                    faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                        FlowPress::Own(CreatePress::PassKey(t))
+                    }),
+                );
                 // Typing goes to the one field the form's focus is on: the name, or a box.
                 pass.focused &= self.create.focus == Some(Focus::Phrase(0, which == Which::Again));
                 blocks.push(Block::Pass(pass));

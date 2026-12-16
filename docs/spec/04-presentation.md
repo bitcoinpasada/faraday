@@ -1245,7 +1245,7 @@ template says where (K8).
   **Open:** the open row's details reach the template through the page's model, not the session pane's: `Parts::details` (`panes.rs:96`) and `MenuPageModel::with_details` and `fill_details` (`menu_page.rs:249`, `:295`), which the product frame calls (`app/products/faraday-device-product/src/root.rs:328`) through a `fill_details` on the models of Home (wide; `app/features/faraday-home/src/model.rs:23`), Tools (`app/composites/faraday-tools-area/src/model.rs:46`), Check (`app/composites/faraday-checks-area/src/model.rs:41`), Wallets (`app/composites/faraday-wallets-area/src/model.rs:48`, `app/features/faraday-wallets/src/model.rs:23`) and Vaults' list (`app/owners/faraday-vault-list/src/model.rs`, `app/owners/faraday-vaults/src/model.rs`). The details go with the session pane's model the frame fills, and those calls go.
   Built (`session_pane.rs`): the groups, the Waiting band, rows with a vault's mark and Save, the pane in a page's mode, the scan in the pane and `draw_pick` (its rows taking an `Offered`, built only by the step flow's fill).
   Built (`session_pane.rs`, `lead.rs`, `menu_page.rs`): the session pane organism's compact mode, the small panel's and the phone's one tinted box of what is loaded (`SessionPaneModel::compact`, `draw_compact`): the session owner fills its rows (the files line, each wallet that needs something, Backups, the keys no wallet uses with Make a wallet, All keys) from the same state as the card, and the menu-page template places it, above the search row on the phone and under the head on the Pi, where the page's panes say `Left::Session(Mode::Home)`; the lead is Home's, one row (`Block::Lead`) the template places under the box, and the box holds no lead.
-  **Open:** the session pane organism's compact mode, its first rows, the flows in progress with Resume (from the flows' `begun()`), and the jobs the lead and the Waiting rows read that their owners hold nothing for on next yet (a write after nothing was loaded, a locked vault file with Unlock, a vault changed since written, an import put off, a spend under way, a stick waiting, an Outbox file's share button).
+  **Open:** the compact box's flows in progress say "in progress", not `main`'s open step (`next` has no step names), and an Outbox file's share button.
   Built (`snackbar.rs`): the close action and `draw_timed`, which rises on the store's `Motion::Shown` and fades over the last `MOTION_SHORT4` of the note's time the runtime counts.
   Built (`screen.rs`, `screen/selftest.rs`, `menu_page.rs`): the notices that stay (`snackbar::draw_held`, the first at the window's foot and the rest above it, the note above them), each of a kind (`Stays`): `Closed`, a × and nothing else closes it (the keyboards held); `Escaped`, a × and Back or Escape close it before any sheet, dialog or menu, its close recorded after every layer so it is the top layer's (V29; while it shows, Up and Down do not move an open menu's focus and the mouse's Forward button does nothing) (the list of what was plugged in at start); `Warns`, no ×, in the warning-container pair ("Remove the stick to keep working"); they stand from the foot up as the start-up list, the keyboards held, the stick's warning. Also built: the wide window's keyboard button, the held frame (no side, top bar or navigation bar, the page the whole window, the holder's way back), the failed self-test frame, the pills' room in the bar taken by the frame itself (`draw_top_less`), the page's own left pane through the menu page (a closure today, the first Open line above) (a typed search's results stand in the tile beside the page's pane: every menu page declares its panes). Not built: `drop_edge` (Demo's drop target).
 - **The step-flow template** (`docs/FLOW-CONTAINER.md` on `main`, `features/flow-container.md`):
@@ -1696,8 +1696,10 @@ runtime, on the last frame), the on-screen keyboard's keys (the screen template,
 `Ui::typing_field`), its kind (the runtime lends the last frame's) and the field a tapped key
 goes to. Where that field is not the one the page has focused, the field's own press goes before
 the key, typed or tapped on a drawn key (`FrameOut::keyboard`), so the keys follow the ring; a
-tap on a drawn key never moves the ring, and a field touched takes the typing from the ring. An
-update moves the focus with `Fx::View(ViewOrder::Focus(anchor))`.
+tap on a drawn key never moves the ring, and a field touched takes the typing from the ring. Where
+a key, typed or tapped, takes the page on to another field (Enter in the first of two passphrase
+boxes), the ring on the field it was typed in goes on with it, so the ring, the caret and the
+typing are on one field. An update moves the focus with `Fx::View(ViewOrder::Focus(anchor))`.
 
 A key goes, in order:
 
@@ -1717,7 +1719,8 @@ A key goes, in order:
    lines, Enter where the field has one action, Tab where the field takes it now (a word
    finished), select all, paste: the `keys` of the field typing goes to.
 4. Tab and Shift+Tab: the focus moves along `reach` (§7.1), on from the ring's control or from
-   the field drawn focused (a passphrase's eye, then its repeat box).
+   the field drawn focused (a passphrase's eye, then its repeat box); a control drawn twice with
+   one press (the eye of both boxes) is in the walk once.
 5. Any other key: `Root::input` (the frame's keys).
 
 - **Rule V30.** No feature, composite or area routes keys by page or step: the root sends a key

@@ -20,6 +20,9 @@ pub enum Msg {
     Away(FrameSheet),
     /// A page is shown (06 §4.3), from a destination or a child's `Out::Open`.
     Open(Page),
+    /// A flow of the vault owner's on the shown page ended (`Top::VaultsBack`): the page behind is
+    /// shown, as Back does.
+    Leave,
     /// The wallet a load added first is shown on the Wallets page.
     ShowWallet(WalletId),
     /// A stick's visit shows Files: the page it leaves is kept, a flow page where a stick came in

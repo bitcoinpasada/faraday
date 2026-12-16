@@ -122,6 +122,11 @@ pub trait Read {
     fn file_on_stick(&self, _file: crate::FileId) -> Option<&Text> {
         None
     }
+    /// The SHA-256 of the vault file `file` of Files, taken once when it came in (never worked
+    /// out while drawing); `None` while its read is out, and outside the vault owner.
+    fn file_sha(&self, _file: crate::FileId) -> Option<[u8; 32]> {
+        None
+    }
     /// Whether `file` is the `.keyx` of a key made for an open vault whose seal is under way and
     /// cannot take the key back: the file stays listed until the seal settles (`main`'s
     /// `outbox_may_remove`). False outside the vault owner.
@@ -187,6 +192,16 @@ pub trait Read {
     fn file_is(&self, _file: crate::FileId) -> FileIs {
         FileIs::Locked
     }
+    /// The vault open now that was unlocked from that very file. `None` outside the vault owner.
+    fn opened_from(&self, _file: crate::FileId) -> Option<VaultId> {
+        None
+    }
+    /// Whether the vault open now that was unlocked from that very file keeps a wallet the session
+    /// does not hold, chosen to load at unlock or not, as read with [`Read::file_is`]. `false`
+    /// outside the vault owner.
+    fn lends_wallet(&self, _file: crate::FileId) -> bool {
+        false
+    }
     /// Where each open vault stands, in the order of `open_names`, as read when a vault changed
     /// (never worked out while drawing): what a Lock or a power-off says of it (`docs/VAULT.md`
     /// §6). Empty outside the vault owner.
@@ -223,6 +238,51 @@ pub struct FileKept {
     pub outbox: bool,
     /// The label of the stick its bytes are known to be on (`OnStick`).
     pub on_stick: Option<Text>,
+}
+
+/// Where a vault file stands against what was written to a stick (`main`'s `Currency`): the one
+/// rule is [`currency`], worked out from hashes already taken.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Currency {
+    /// Written to the stick with this label (or read from it) and unchanged since.
+    Current(Text),
+    /// The file is in the Outbox and no write has taken it.
+    NeverWritten,
+    /// The vault changed since it was written, or the file is not what the write wrote.
+    Changed,
+    /// Nothing has changed since it came in, and no stick is known to hold it.
+    Unchanged,
+}
+
+/// What the last write did with a vault file's name: the stick it was written to, and whether the
+/// file as Files holds it is the bytes written.
+#[derive(Clone, Copy)]
+pub struct Wrote<'a> {
+    /// The stick's label.
+    pub label: &'a Text,
+    /// The file's SHA-256 is the one the write matched.
+    pub same: bool,
+}
+
+/// Where a vault file stands (`main`'s `Faraday::currency`). `changed`: the vault open from it
+/// holds changes; `outbox`: the file is in the Outbox; `wrote`: the last write wrote a file of its
+/// name; `on_stick`: the stick its bytes are known to be on. A file the last write wrote is
+/// changed when its vault has changes or its bytes are not those written; one in the Outbox that
+/// no write took was never written; any other is changed when its open vault has changes.
+#[must_use]
+pub fn currency(
+    changed: bool,
+    outbox: bool,
+    wrote: Option<Wrote<'_>>,
+    on_stick: Option<&Text>,
+) -> Currency {
+    match wrote {
+        Some(w) if w.same && !changed => Currency::Current(w.label.clone()),
+        Some(_) => Currency::Changed,
+        None if outbox => Currency::NeverWritten,
+        None if changed => Currency::Changed,
+        None => on_stick.map_or(Currency::Unchanged, |l| Currency::Current(l.clone())),
+    }
 }
 
 /// A plan an open vault keeps for a session wallet, as read (`vaults::Read::kept_plan`).
@@ -373,7 +433,9 @@ pub struct Put {
     pub also: bool,
 }
 
-/// The only change no feature gives: only the runtime gives it, at a lock (05 §7.2).
+/// The only change no feature gives: only the runtime gives it, at a lock (05 §7.2). Given again
+/// while the first still waits, a seal never returned: the owner lets every vault still open go
+/// with its changes lost, and answers the second alone.
 pub struct Close {
     /// Whether the vaults are sealed as they close.
     pub seal: bool,
@@ -884,6 +946,9 @@ pub enum Changed {
     /// The vault owner's read of the vault's key records landed (`Read::vault_keys`): nothing in
     /// the vault changed, so no owner that acts on `Edited` acts on it.
     Keys(VaultId),
+    /// The Load sheet's load from the vault is done: what it brought is all in the session
+    /// (each told as it came). Nothing in the vault changed.
+    Loaded(VaultId),
     /// Vaults' Save put session wallet `WalletId`'s record into the vault (`Edited` is told with
     /// it): the feature that holds the person's key ticks of the wallet keeps them in the record
     /// (`KeepTicks`), as `main`'s `vault_save_wallet` wrote the wallet's `key_ticks`.

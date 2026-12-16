@@ -3,6 +3,7 @@ use faraday_kernel::{FileId, Gate, KeyId, KruxFrom, Message, Public, ScanFor, Ti
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_pass_field as pass;
 use faraday_port::Failure;
+use faraday_port::bytes::Bytes;
 use faraday_port::event::{Key, Typed};
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
@@ -34,6 +35,15 @@ pub enum Msg {
         /// The passphrase chosen on the sheet, empty for none.
         passphrase: SecretText,
     },
+    /// The seed sheet's choice for a seed Add a key's own Scan read: as [`Msg::Typed`], with what
+    /// Add a key was begun for kept, so the key goes back to the flow that waits for it.
+    #[withheld]
+    Entered {
+        /// The seed's words.
+        words: SecretText,
+        /// The passphrase chosen on the sheet, empty for none.
+        passphrase: SecretText,
+    },
     /// Add a key begun: the fields forgotten, the opener and where the key goes taken.
     Begin(Begin),
     /// Add a key opened for itself on the form of this code in the forms registry (New key's
@@ -46,12 +56,27 @@ pub enum Msg {
     /// as Add this share adds a typed one, and a key it completes is put together.
     #[withheld]
     Part(SecretText),
+    /// A part of a key Add a key's own Scan read, with its form's code: that form opens with it in,
+    /// and what Add a key was begun for stays.
+    #[withheld]
+    PartOf(u8, SecretText),
+    /// A whole seed Add a key's own Scan read, as the camera gave it (words, a SeedQR's digits, a
+    /// CompactSeedQR's bytes): the parent opens the seed sheet on it, or it is a part of the seed
+    /// on the Seed XOR form.
+    #[withheld]
+    SeedCode(Bytes),
     /// The clipboard's answer to Paste words: the words are a secret, so the variant is withheld.
     #[withheld]
     Pasted(Ticket, Result<SecretText, Failure>),
     /// The session's answer to the key sent.
     #[withheld]
     Added(Result<KeyId, KeysRefusal>),
+    /// Files' Load of a share, or Restore's slot given a file: its bytes are asked for, and the
+    /// seed words or the share in it go in as a scanned one would.
+    File(FileId),
+    /// The session's answer to that ask, under its ticket: none where the file went.
+    #[withheld]
+    FileRead(Ticket, Option<Bytes>),
     /// A key file of this page's stick visit loaded: its key goes where one added here goes.
     Brought(Added),
 }
@@ -84,8 +109,14 @@ pub enum Out {
     /// key made here is checked. Whether that ends its wait is the parent's, which knows the
     /// wallets' backups that keep it too.
     Checked(KeyId),
+    /// A whole seed Add a key's own Scan read: the parent opens the seed sheet on it, whose
+    /// choice comes back as [`Msg::Entered`].
+    #[withheld]
+    Seed(Bytes),
     /// A key came in, or was in already and is taken as given.
     Added(Added),
+    /// As [`Out::Added`], for the key slot (from 0) of Make a new wallet Add a key was begun for.
+    AddedFor(u8, Added),
     /// **Import a key file**: the visit of the stick that is in, from this page.
     Stick,
     /// The Krux code form's way to a code: the parent opens the code's sheet over this page. The

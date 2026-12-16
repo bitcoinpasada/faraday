@@ -27,6 +27,10 @@ pub struct Spend {
     /// A36). Put at the lock that follows, never at a plain lock.
     #[lock(public)]
     pub(crate) moved: Option<crate::kept::Offered>,
+    /// The stick Import and sign brought the spend's PSBT in from, by its identity; none for a
+    /// spend opened any other way (`main`'s `sign_from`).
+    #[lock(session)]
+    pub(crate) from_stick: Option<faraday_port::Text>,
     /// The review's other transactions spending the same inputs: what each PSBT and finished
     /// transaction of Files spends, and each one's fee bump result (`docs/COMPARE.md` §4).
     #[lock(session)]
@@ -61,6 +65,7 @@ impl Spend {
             signing: Waiting::default(),
             waits: WaitingSet::default(),
             moved: None,
+            from_stick: None,
             others: crate::others::Others::default(),
         }
     }

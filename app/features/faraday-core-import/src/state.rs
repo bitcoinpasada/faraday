@@ -14,9 +14,20 @@ plain_at_lock!(Done);
 
 /// The wallet of several keys the session held back for its sheet, with the sheet's rows worked
 /// out once: public text only, shown until it is confirmed or put away.
-pub struct Sheet(pub(crate) WalletConfirm);
+/// and the keys the person ticked on it, one flag per key (F286).
+pub struct Sheet(pub(crate) WalletConfirm, pub(crate) Vec<bool>);
 
 plain_at_lock!(Sheet);
+
+/// The wallet the sheet listed, the keys ticked on it and how many keys stay unchecked, while its
+/// hold is adding the wallet: public text only, kept until the session answers.
+pub struct Ticked(
+    pub(crate) Box<faraday_bip::policy::WalletPolicy>,
+    pub(crate) Vec<bool>,
+    pub(crate) usize,
+);
+
+plain_at_lock!(Ticked);
 
 /// The flow's own state: the file chosen from Files, the passphrase typed (held only by the
 /// passphrase field), and what the read found.
@@ -46,6 +57,9 @@ pub struct CoreImport {
     /// The wallet of several keys held back for the sheet that shows its keys (F254).
     #[lock(session)]
     pub(crate) confirm: Option<Sheet>,
+    /// The keys ticked on the sheet while its hold is adding the wallet.
+    #[lock(session)]
+    pub(crate) ticked: Option<Ticked>,
 }
 
 /// The flow's state: the kernel's part and the flow's own.
@@ -63,6 +77,7 @@ impl CoreImport {
             reading: Waiting::default(),
             adding: Waiting::default(),
             confirm: None,
+            ticked: None,
         }
     }
 
@@ -78,6 +93,7 @@ impl CoreImport {
         self.reading.forget();
         self.adding.forget();
         self.confirm = None;
+        self.ticked = None;
     }
 
     /// Whether a wallet file is chosen.

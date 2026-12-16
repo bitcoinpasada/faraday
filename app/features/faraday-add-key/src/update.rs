@@ -1,4 +1,5 @@
 use faraday_forms::Form;
+use faraday_kernel::session::ReadFile;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, SelfTest, View};
 
 use crate::add::{added, key_in, press_in, scanned_in};
@@ -39,6 +40,7 @@ impl Feature for Feat {
             Msg::Key(key) => key_in(state, key, cx),
             Msg::Scanned(text) => scanned_in(state, &text, cx),
             Msg::Typed { words, passphrase } => crate::add::typed_in(state, words, passphrase, cx),
+            Msg::Entered { words, passphrase } => crate::add::entered(state, words, passphrase, cx),
             Msg::Begin(begun) => {
                 state.reset(begun);
                 Effects::none()
@@ -60,8 +62,23 @@ impl Feature for Feat {
                 Effects::none()
             }
             Msg::Part(text) => crate::add::part_in(state, &text, cx),
+            Msg::PartOf(code, text) => match Form::from_code(code) {
+                Some(form) => crate::add::part_of(state, form, &text, cx),
+                None => Effects::none(),
+            },
+            Msg::SeedCode(code) => crate::add::seed_code(state, code, cx),
             Msg::Pasted(ticket, answer) => crate::sample::pasted(state, ticket, answer, cx),
             Msg::Added(done) => added(state, done, cx),
+            Msg::File(id) => {
+                let ticket = state.filing.begin();
+                Effects::none().change(ReadFile(id), ticket, |ticket, done| {
+                    Msg::FileRead(ticket, done.ok())
+                })
+            }
+            Msg::FileRead(ticket, got) => match (state.filing.take(ticket), got) {
+                (true, Some(bytes)) => crate::add::file_in(state, bytes.expose(), cx),
+                _ => Effects::none(),
+            },
             Msg::Brought(brought) => crate::add::brought(state, brought),
         }
     }
@@ -125,12 +142,17 @@ impl Feature for Feat {
             | Msg::Key(_)
             | Msg::Scanned(_)
             | Msg::Part(_)
+            | Msg::PartOf(..)
+            | Msg::SeedCode(_)
             | Msg::Typed { .. }
+            | Msg::Entered { .. }
             | Msg::Begin(_)
             | Msg::Pasted(..)
             | Msg::Form(_)
             | Msg::FormKept(_)
             | Msg::Brought(_)
+            | Msg::File(_)
+            | Msg::FileRead(..)
             | Msg::Added(_) => None,
         }
     }

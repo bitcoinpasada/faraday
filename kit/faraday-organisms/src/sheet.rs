@@ -32,6 +32,8 @@ pub enum HeadTone {
     Primary,
     /// What wants care.
     Warning,
+    /// What can lose money if it is taken as it is.
+    Error,
 }
 
 impl HeadTone {
@@ -42,6 +44,7 @@ impl HeadTone {
             HeadTone::Plain => Role::OnSurface.paint(),
             HeadTone::Primary => Role::Primary.paint(),
             HeadTone::Warning => Role::Warning.paint(),
+            HeadTone::Error => Role::Error.paint(),
         }
     }
 }

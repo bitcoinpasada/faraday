@@ -73,11 +73,13 @@ mod codex32_slot_held;
 #[cfg(test)]
 mod convert_seedqr;
 mod core_wallet;
+mod create_back_up_elsewhere;
 mod create_card;
 mod create_choices;
 mod create_codex32;
 mod create_key_elsewhere;
 mod create_slot_ask;
+mod create_slot_scan;
 mod create_vault_first;
 mod create_vault_stick;
 // Marked again so the layer lint reads it as test-only: it presses the dice strip's info button.
@@ -109,6 +111,7 @@ mod files_check_setup;
 mod files_delete;
 mod files_foot;
 mod files_in_faraday_rows;
+mod files_menu_offers;
 mod files_pane;
 mod files_stick;
 mod frame_rows;
@@ -122,6 +125,7 @@ mod guide_key;
 mod guide_step;
 mod held;
 mod home_actions;
+mod home_jobs;
 mod home_landing;
 mod home_pi_menu;
 mod home_scan;
@@ -218,6 +222,7 @@ mod spend_codes;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod spend_backup;
+mod spend_backup_vault;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod spend_keys;
@@ -227,6 +232,7 @@ mod spend_fee_bump;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod spend_finish;
+mod spend_finish_backup;
 mod spend_register;
 mod spend_review;
 mod step_flow_runner;
@@ -244,12 +250,18 @@ mod stick_ways_in;
 mod sweep_left;
 mod take_away;
 mod vault_add_answer;
+#[cfg(test)]
+mod vault_alone;
 mod vault_dice;
+mod vault_field_keys;
 mod vault_file_offers;
 mod vault_head;
+#[cfg(test)]
+mod vault_loads;
 mod vault_memory;
 mod vault_older;
 mod vault_rekey;
+mod vault_save_panel;
 mod vault_seedqr;
 mod vault_stick;
 mod vaults_marks;
@@ -616,12 +628,12 @@ fn open_set_time(run: &mut Run) {
     assert_eq!(run.page(), set_time_page());
 }
 
-/// Invariant: Home's Vaults place opens the vault owner's list page, drawn from the vault owner's own model, and Back returns to Home.
+/// Invariant: With a vault file in Files, Home's Vaults place opens the vault owner's list page, drawn from the vault owner's own model, and Back returns to Home.
 /// Regression: The vaults' page was a `todo!()` in the frame, so opening Vaults panicked the app.
 /// Owner: app
 #[test]
 fn the_vaults_place_draws_the_vault_list() {
-    let mut run = Run::start();
+    let mut run = with_the_vault((480, 640, 286));
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Vaults),
     ))));
@@ -1045,14 +1057,12 @@ fn vaults_list_page() -> (&'static str, u32) {
     (a.scope, a.n)
 }
 
+/// Make a new vault, which Vaults opens by itself with no vault file to list.
 fn at_create() -> Run {
     let mut run = Run::start();
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Vaults),
     ))));
-    run.touch(&Press::Vaults(faraday_vaults::Press::List(
-        faraday_vault_list::Press::Create,
-    )));
     run
 }
 
@@ -1120,7 +1130,7 @@ fn with_vaults_given(
             .collect(),
         kept: Vec::new(),
     });
-    Run::start_with(fixtures, 1024, 600)
+    Run::start_with(fixtures, run_at.0, run_at.1)
 }
 
 impl Run {
@@ -6106,6 +6116,15 @@ fn with_a_wallet_and_its_psbt_in_the_inbox_seen_by(cameras: &[&str]) -> (Run, Ve
 
 /// [`with_a_wallet_and_its_psbt_in_the_inbox_seen_by`] with `files` in the Inbox after the PSBT.
 fn with_a_wallet_its_psbt_and(cameras: &[&str], files: Vec<(&str, Vec<u8>)>) -> (Run, Vec<u8>) {
+    with_a_wallet_its_psbt_on(Path::new(""), cameras, files)
+}
+
+/// [`with_a_wallet_its_psbt_and`] on a kit, its sticks pulled before the key is typed.
+fn with_a_wallet_its_psbt_on(
+    kit: &Path,
+    cameras: &[&str],
+    files: Vec<(&str, Vec<u8>)>,
+) -> (Run, Vec<u8>) {
     let mut first = vanity_searched('q');
     first.watch_text();
     first.touch(&vanity_press(faraday_vanity::Press::Use));
@@ -6114,7 +6133,7 @@ fn with_a_wallet_its_psbt_and(cameras: &[&str], files: Vec<(&str, Vec<u8>)>) -> 
     let psbt = faraday_testkit::unsigned_for_address(ORDINARY, &address)
         .expect("the spend is made")
         .expect("an account of the key makes the address");
-    let mut fixtures = Fixtures::device(Path::new(""));
+    let mut fixtures = Fixtures::device(kit);
     if cameras.is_empty() {
         fixtures.display_of(480, 640, 286);
     } else {
@@ -6135,7 +6154,10 @@ fn with_a_wallet_its_psbt_and(cameras: &[&str], files: Vec<(&str, Vec<u8>)>) -> 
         outbox: Vec::new(),
         kept: Vec::new(),
     });
-    let run = Run::start_with(fixtures, 1024, 600);
+    let mut run = Run::start_with(fixtures, 1024, 600);
+    if !kit.as_os_str().is_empty() {
+        stick_visit_routes::plug(&mut run, false);
+    }
     let mut run = vanity_searched_on(key_typed_on(run, ORDINARY), 'q');
     run.watch_text();
     run.touch(&vanity_press(faraday_vanity::Press::Use));
@@ -6276,7 +6298,7 @@ fn the_frame_carries_the_line_of_a_vault_being_made() {
         let cx = view.ctx();
         let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
         view.showing(|v, show| {
-            crate::present::frame_model(&app, None, (None, None), false, (0, None), v, show)
+            crate::present::frame_model(&app, None, (None, None), false, (0, None, false), v, show)
                 .busy
                 .map(|b| b.line().as_str().to_string())
         })
@@ -6304,7 +6326,7 @@ fn a_tools_page_names_its_way_back_after_tools() {
     let (mut app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
     let words = |app: &crate::DeviceApp| {
         view.showing(|v, show| {
-            crate::present::frame_model(app, None, (None, None), false, (0, None), v, show)
+            crate::present::frame_model(app, None, (None, None), false, (0, None, false), v, show)
                 .top
                 .back
                 .map(|b| b.phrase.as_str().to_string())

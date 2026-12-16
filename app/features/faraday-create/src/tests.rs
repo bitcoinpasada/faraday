@@ -815,9 +815,26 @@ fn a_made_wallet_is_taken_back_only_while_nothing_uses_it() {
         refused(&f, &c, Press::TakeBack),
         Some(Refusal::NotOffered)
     ));
-    // It is the last: the session removes it and the card with the account opens.
+    // It is the last, and Back up is begun on it wherever it is begun: not offered. One begun on
+    // another wallet changes nothing.
     let last = Session::of(&[0, 1]).with_wallets(vec![mine]);
     let c = cx(&tv, &last);
+    let mut begun = made_two(&tv, &s);
+    let _ = seen(StepFlow::own(
+        &mut begun,
+        Own::BackUpBegun(WalletId::minted(0)),
+        &c,
+    ));
+    assert!(matches!(
+        refused(&begun, &c, Press::TakeBack),
+        Some(Refusal::NotOffered)
+    ));
+    let _ = seen(StepFlow::own(
+        &mut f,
+        Own::BackUpBegun(WalletId::minted(1)),
+        &c,
+    ));
+    // The session removes it and the card with the account opens.
     let mut fx = press(&mut f, &c, Press::TakeBack);
     let after = answer(
         &mut f,
@@ -2549,6 +2566,9 @@ mod run {
                 actions: Vec::new(),
                 close: sheet.close.clone(),
             };
+            if let Some(h) = &sheet.head {
+                d.lines.push(h.title.as_str().into());
+            }
             for b in &sheet.body.0 {
                 match b {
                     Block::Headline(t) | Block::Heading(t) => d.lines.push(t.as_str().into()),
@@ -2566,6 +2586,7 @@ mod run {
                             d.lines.push(r.supporting.as_str().into());
                         }
                     }
+                    Block::Address(m, _) => d.lines.push(m.address.as_str().into()),
                     Block::Hold(h) => {
                         d.lines.push(h.label.as_str().into());
                         if let Offered::Yes(p) = &h.offered {
@@ -2698,16 +2719,13 @@ fn the_held_wallet_is_added_by_the_sheet_that_lists_its_keys() {
     );
     for k in add.policy.keys() {
         let fp = faraday_organisms::fp_text(k.fingerprint().expect("an origin").0);
-        let xpub = faraday_organisms::grouped(&k.xpub().to_string());
+        let xpub = k.xpub().to_string();
         assert!(
             d.lines.iter().any(|l| l.contains(fp.as_str())),
             "{} listed",
             fp.as_str()
         );
-        assert!(
-            d.lines.iter().any(|l| l == xpub.as_str()),
-            "its key listed whole"
-        );
+        assert!(d.lines.contains(&xpub), "its key listed whole");
     }
     assert!(d.lines.iter().any(|l| l.contains(add.policy.checksum())));
     assert!(d.lines.iter().any(|l| l == e.wallet_confirm_compare));

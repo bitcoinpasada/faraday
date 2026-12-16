@@ -37,8 +37,13 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
     state.visited.retain(|v| ids.contains(v));
     // A write kept for a lock names its stick: with that stick pulled it is given up (`main`'s
     // `nothing_in_the_way` set `lock_to_write` to none), for a stick of the same place is not the
-    // one the person chose to write to.
-    let named = state.lock_to_write.as_ref().and_then(|w| w.stick.as_ref());
+    // one the person chose to write to. A spend's own is not: it may name the stick its PSBT came
+    // from, which is out, and goes with the sheet that asks (`Msg::NotLocked`).
+    let named = state
+        .lock_to_write
+        .as_ref()
+        .filter(|w| !w.spend)
+        .and_then(|w| w.stick.as_ref());
     if named.is_some_and(|n| !facts.listed.iter().any(|s| identity(s) == *n)) {
         crate::write::drop_wait(state);
     }
@@ -180,6 +185,11 @@ pub(crate) fn arrived(state: &mut State, cx: &Ctx<'_>) -> Fx {
     if !cx.view.facts.clean {
         // The Lock card is what Files draws, and nothing waiting is written.
         state.write_waiting = None;
+        // The sheet now coming names no file: its Lock writes nothing a Write out sheet named. A
+        // spend's Lock and write was asked for, and stays.
+        if state.lock_to_write.as_ref().is_some_and(|w| !w.spend) {
+            crate::write::drop_wait(state);
+        }
         state.not_now = false;
         return Effects::none().out(Out::LockFirst);
     }

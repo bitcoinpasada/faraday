@@ -3,6 +3,7 @@ use faraday_devices::Devices;
 use faraday_files_area::Files;
 use faraday_guide_sheet::GuideSheet;
 use faraday_home::Home;
+use faraday_kernel::session::FileKind;
 use faraday_kernel::{
     AtLock, Carried, Ctx, Effects, Feature, Notice, Public, Route, Top, View, route,
 };
@@ -226,6 +227,12 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Msg::Session(press) => {
             // A press on a row: its details or its page open, and the mark has been seen.
             state.marked.forget();
+            if let faraday_present::SessionPress::Resume(going) = press {
+                return Effects::none().out(Out::Open(state.resume_page(going)));
+            }
+            if let faraday_present::SessionPress::FileDo(id) = press {
+                return file_do(id, &cx.view);
+            }
             session_pressed(press)
         }
         // Home's Scan brought something in: the person is taken to Home, its row marked.
@@ -272,8 +279,8 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Page::Home | Page::Checks(_) => Effects::none(),
         },
         // BIP-85's Load as a key, a making begun on Make a new wallet's Keys card and a seed taken
-        // on the Check page, with a stick in, wait under the Pull sheet.
-        msg @ (Msg::Keys(_) | Msg::Wallets(_) | Msg::Checks(_))
+        // on the Check page, or a file's offer that takes its seed, with a stick in, wait under the Pull sheet.
+        msg @ (Msg::Keys(_) | Msg::Wallets(_) | Msg::Checks(_) | Msg::Offered(_))
             if crate::after_pull::waits(state, &msg, cx) =>
         {
             match crate::after_pull::held(msg) {
@@ -361,33 +368,8 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 None => Effects::none().out(Out::Top(Top::Cleared(gate))),
             }
         }
-        // Spend from a backup's scanner takes what its cards name, each kind to its own place.
-        Msg::Read(kind, text) if state.spend_scans() => {
-            let _ = state.waiting.scanned();
-            crate::home_scan::spend_read(kind, text.as_str().as_bytes())
-        }
-        Msg::ReadCode(kind, code) if state.spend_scans() => {
-            let _ = state.waiting.scanned();
-            crate::home_scan::spend_read(kind, code.expose())
-        }
-        // Home's Scan routes what it read by its kind; any other ask's area takes it as before.
-        Msg::Read(kind, text) if state.waiting.home_scans() => {
-            let _ = state.waiting.scanned();
-            let fx = forget_carried(state, kind, cx);
-            fx.and(crate::home_scan::read(
-                state,
-                kind,
-                text.as_str().as_bytes(),
-                cx,
-            ))
-        }
-        Msg::Read(kind, text) => area_read(state, kind, text, cx),
-        Msg::ReadCode(kind, code) if state.waiting.home_scans() => {
-            let _ = state.waiting.scanned();
-            let fx = forget_carried(state, kind, cx);
-            fx.and(crate::home_scan::read(state, kind, code.expose(), cx))
-        }
-        Msg::ReadCode(kind, code) => area_read_code(state, kind, code, cx),
+        // What a scan read goes by its asker and its kind.
+        read @ (Msg::Read(..) | Msg::ReadCode(..)) => crate::home_scan::went(state, read, cx),
         Msg::Scanned(text) => match state.waiting.scanned() {
             Some(Area::Keys) => <Device as Feature>::update(
                 state,
@@ -524,6 +506,41 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Msg::CheckSetup(id) => Effects::none()
             .then(Msg::Checks(faraday_checks_area::Msg::begin(true)))
             .then(Msg::Checks(faraday_checks_area::Msg::setup_file(id))),
+        Msg::LoadKeyFile(id) => {
+            let mut inbox = cx.view.session.inbox().iter();
+            let share = inbox.any(|f| f.id == id && f.kind == FileKind::SeedPart);
+            Effects::none().then(if share {
+                Msg::Keys(faraday_keys_area::Msg::AddFile(id))
+            } else {
+                Msg::Files(faraday_files_area::Msg::LoadKey(id))
+            })
+        }
+        Msg::RestoreShares => {
+            let sheets = cx.view.session.inbox().iter();
+            let sheets = sheets.filter(|f| f.kind == FileKind::Share);
+            Effects::none()
+                .then(Msg::Wallets(faraday_wallets_area::Msg::restore_sheets(
+                    sheets.map(|f| f.id).collect(),
+                )))
+                .out(Out::Open(Page::Wallets(
+                    faraday_wallets_area::Page::Restore,
+                )))
+        }
+        Msg::UseKeyFile => {
+            Effects::none().out(Out::Open(Page::Wallets(faraday_wallets_area::Page::Create)))
+        }
+        Msg::BackUpFile(id) => match cx.view.session.found().loaded_for(id) {
+            Some(wallet) => {
+                Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::back_up(wallet)))
+            }
+            // The wallet went, or the file did, between the menu's drawing and its press.
+            None => Effects::none(),
+        },
+        Msg::SignFrom(id, stick) => Effects::none()
+            .then(Msg::Signing(faraday_signing_area::Msg::spend_from(
+                id, stick,
+            )))
+            .out(Out::Open(Page::Signing(faraday_signing_area::Page::Spend))),
         Msg::Offered(offer) => match offer_route(offer) {
             Some((page, msg)) => {
                 let fx = Effects::none().then(msg);
@@ -537,6 +554,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 None => Effects::none(),
             },
         },
+        Msg::VaultLeads(lead) => vault_leads(lead, &cx.view),
         Msg::SecureBoot(faraday_kernel::feature::SecureBootRecord { vault, owner }) => {
             let backup = state
                 .wallets
@@ -728,7 +746,7 @@ fn wallet_key_scan(wallet: faraday_kernel::WalletId) -> Msg {
 
 /// What a scan an area asked for read, as text: a wallet's key scanner routes it by its kind, and
 /// any other area takes it.
-fn area_read(
+pub(crate) fn area_read(
     state: &mut State,
     kind: faraday_scan::Kind,
     text: faraday_text::secret::SecretText,
@@ -747,7 +765,7 @@ fn area_read(
 }
 
 /// The same for a code that is no text.
-fn area_read_code(
+pub(crate) fn area_read_code(
     state: &mut State,
     kind: faraday_scan::Kind,
     code: faraday_port::bytes::Bytes,
@@ -886,6 +904,8 @@ pub(crate) fn power_out(out: faraday_power::Out) -> Route<Msg, Out> {
     match out {
         faraday_power::Out::Front(sheet) => Route::Up(Out::Front(sheet)),
         faraday_power::Out::Top(top) => Route::Up(Out::Top(top)),
+        // Cancel, Not now, a pull or the sheet's scan: a write kept for that lock is given up.
+        faraday_power::Out::NotLocked => visit_msg(faraday_stick_visit::Msg::NotLocked),
         // The open spend asks for its transaction, as its own Scan does.
         faraday_power::Out::ScanInstead => Route::To(Msg::AreaAsked(
             Area::Signing,
@@ -942,6 +962,14 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::SpendTook(added) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::SpendCame(
             added.fingerprint,
         ))),
+        // A seed Add a key's own Scan read: the seed sheet, over its page.
+        K::EntrySeed(code) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::EntrySeed(code))),
+        // Add a key, opened by a share read on a slot's Scan of Make a new wallet, loaded the key
+        // of its set: to that slot.
+        K::SlotKey(slot, added) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::SlotKey(
+            slot,
+            added.fingerprint,
+        ))),
         // Add a key's codex32 form, begun for Make a new wallet's single key, loaded the key of
         // the shares typed there: back to the slot.
         K::SlotTyped(added) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::SlotTyped(
@@ -962,6 +990,12 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::CardSeed(words) => Route::To(Msg::Checks(faraday_checks_area::Msg::SeedOpened(words))),
         K::IntakeSeed(seed) => {
             Route::To(Msg::Wallets(faraday_wallets_area::Msg::SpendOpened(seed)))
+        }
+        K::SlotSeed(slot, seed) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::slot_opened(
+            slot, *seed,
+        ))),
+        K::EntryOpened(seed) => {
+            Route::To(Msg::Wallets(faraday_wallets_area::Msg::entry_opened(*seed)))
         }
         K::Carry(note) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::carry(note))),
         K::ScanSeed => Route::To(Msg::AreaAsked(
@@ -995,9 +1029,12 @@ pub(crate) fn code(of: faraday_kernel::CodeOf, text: faraday_text::Text) -> Rout
 
 /// A take-away's Write: the visit writes those files, which it holds ticked.
 fn write(names: Vec<faraday_text::Text>) -> Route<Msg, Out> {
-    Route::To(Msg::Files(faraday_files_area::Msg::StickVisit(
-        faraday_stick_visit::Msg::TakeWrite(names),
-    )))
+    visit_msg(faraday_stick_visit::Msg::TakeWrite(names))
+}
+
+/// A message to the stick visit, which the files area holds.
+fn visit_msg(msg: faraday_stick_visit::Msg) -> Route<Msg, Out> {
+    Route::To(Msg::Files(faraday_files_area::Msg::StickVisit(msg)))
 }
 
 /// What the wallets area asks of the composite, as the keys area's.
@@ -1008,6 +1045,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Leave(ending) => Route::Up(Out::Leave(ending)),
         W::SpendGone(ending) => Route::To(Msg::SpendGone(ending)),
         // As Home's lead: Spend opens on the file, and Review comes before its Sign.
+        W::Vault(file, name, ask) => Route::Up(Out::Top(Top::VaultFile(file, name, ask))),
         W::SignPsbt(id) => Route::To(Msg::Offered(faraday_files_area::Offer::Sign(id))),
         W::Scan(scan) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Scan(scan))),
         W::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Reveal(gate))),
@@ -1036,6 +1074,12 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Guide(key) => Route::To(Msg::GuideAt(key)),
         // The wallet card's Set the time: the card is shown again once it is left (F63's way).
         W::SetTime => Route::Up(Out::Top(Top::SetTimeAndBack)),
+        // Back to Make a new wallet's Keys by itself once the vault is open, or its Unlock left.
+        W::Unlock(file, name) => Route::Up(Out::Top(Top::VaultFile(
+            file,
+            name,
+            faraday_kernel::feature::VaultAsk::UnlockAndBack,
+        ))),
         // The backup flow's Make of Secure Boot keys: the Secure Boot feature, which the keys
         // area holds, makes them.
         W::MakeSecureBoot { by, owner } => Route::To(Msg::Keys(
@@ -1043,11 +1087,23 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         )),
         // The seed sheet's words none of the session's keys is made of: Add a key loads them,
         // behind its own gates.
+        W::Entered { words, passphrase } => Route::To(Msg::Keys(faraday_keys_area::Msg::AddKey(
+            faraday_add_key::Msg::Entered { words, passphrase },
+        ))),
         W::Typed { words, passphrase } => Route::To(Msg::Keys(faraday_keys_area::Msg::AddKey(
             faraday_add_key::Msg::Typed { words, passphrase },
         ))),
         // Spend from a backup's Type the words: Add a key, on its words, begun for the tab.
         W::TypeSeed => Route::To(Msg::Keys(faraday_keys_area::Msg::words_for_spend())),
+        // A share a slot's Scan of Make a new wallet read: the share's own form, begun for the slot.
+        W::SlotPart(slot, form, part) => Route::To(Msg::Keys(faraday_keys_area::Msg::SlotPart(
+            slot, form, part,
+        ))),
+        // A Krux code a slot's Scan of Make a new wallet read: its sheet, for the slot.
+        W::SlotKrux(slot, code) => Route::To(Msg::Keys(faraday_keys_area::Msg::OpenKrux(
+            faraday_keys_area::KruxFor::Slot(slot),
+            faraday_kernel::KruxFrom::Code(code),
+        ))),
         // A part of a key its scanner read: the part's own form, begun for the tab.
         W::SpendPart(form, part) => {
             Route::To(Msg::Keys(faraday_keys_area::Msg::SpendPart(form, part)))
@@ -1056,17 +1112,20 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         // keys area holds, opens for its slot.
         W::Codex32 => Route::To(Msg::Keys(faraday_keys_area::Msg::Codex32ForWallet)),
         // Restore's open slot: Add a key, which the keys area holds, begins for it.
-        W::Slot(slot) => Route::To(Msg::Keys(faraday_keys_area::Msg::ForSlot(
-            faraday_add_key::Begin {
+        W::Slot(slot) => {
+            let begun = faraday_add_key::Begin {
                 opening: slot.opening,
                 wanted: None,
                 wants: slot.wants,
                 wallet: None,
                 back: faraday_add_key::Back::Restore,
                 on_keys: false,
-            },
-            slot.form,
-        ))),
+            };
+            Route::To(Msg::Keys(match slot.file {
+                Some(file) => faraday_keys_area::Msg::ForSlotFile(begun, file),
+                None => faraday_keys_area::Msg::ForSlot(begun, slot.form),
+            }))
+        }
     }
 }
 
@@ -1113,12 +1172,17 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
             faraday_kernel::feature::VaultAsk::UnlockAndBack,
         ))),
         S::Vaults => Route::Up(Out::Vaults),
+        // Finish's Lock and write: the visit keeps the write, then asks the lock.
+        S::LockWrite(names, from) => visit_msg(faraday_stick_visit::Msg::LockWrite { names, from }),
         // Finish's Lock and Power off, each with its sheet.
         S::LockAsk => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true })),
         S::PowerOff => Route::To(Msg::Power(faraday_power::Msg::Show(
             faraday_power::Which::Power,
         ))),
         S::VaultSeeds(wallet) => Route::Up(Out::Top(Top::VaultSeeds(wallet))),
+        S::BackUp(wallet) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::finish_backup(
+            wallet,
+        ))),
         // Spend's register sheet: the keys ticked there are the wallet's key checks.
         S::Ticked {
             wallet,
@@ -1134,6 +1198,33 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
             wallet,
             key,
         })),
+    }
+}
+
+/// A record's page in an open vault leads to what it loaded: a wallet's page or its backup, or
+/// Explore or Convert a seed on a key.
+fn vault_leads(
+    lead: faraday_kernel::feature::VaultLead,
+    view: &faraday_kernel::View<'_>,
+) -> Effects<Msg, Out> {
+    use faraday_kernel::feature::VaultLead as L;
+    use faraday_wallets_area::{Msg as W, Page as P};
+    match lead {
+        L::Wallet(id) => Effects::none().then(Msg::Wallets(W::open_wallet(id))),
+        L::BackUp(id) => Effects::none().then(Msg::Wallets(W::back_up(id))),
+        L::Explore(fp) => {
+            let place = view.session.keys().position_of(fp);
+            match place.and_then(|i| u8::try_from(i).ok()) {
+                Some(place) => Effects::none()
+                    .then(Msg::Wallets(W::explore_key(place)))
+                    .then(Msg::Wallets(W::Show(P::Explore))),
+                None => Effects::none(),
+            }
+        }
+        L::Convert(fp) => Effects::none().then(Msg::Keys(faraday_keys_area::Msg::OpenOn(
+            faraday_kernel::Tool::Convert,
+            fp,
+        ))),
     }
 }
 
@@ -1162,13 +1253,24 @@ fn stick_waits(state: &State, cx: &Ctx<'_>) -> faraday_power::Which {
     }
 }
 
+/// A held file's row button: the first offer of its menu, as Files' menu does it.
+fn file_do(id: faraday_kernel::FileId, view: &faraday_kernel::View<'_>) -> Effects<Msg, Out> {
+    let Some(file) = view.session.inbox().iter().find(|f| f.id == id) else {
+        return Effects::none();
+    };
+    match faraday_files_area::row_button(view, file) {
+        Some((offer, _)) => Effects::none().then(Msg::Offered(offer)),
+        None => Effects::none(),
+    }
+}
+
 /// A press on the session pane or on an open key's details (`docs/SESSION-PANE.md` §1, §2): a
 /// key's row goes up to the frame, which keeps the open row; a wallet's row opens the wallet's
 /// page; an offer opens its tool with the key picked.
 fn session_pressed(press: faraday_present::SessionPress) -> Effects<Msg, Out> {
     use faraday_present::SessionPress as S;
     match press {
-        S::Key(id) => Effects::none().out(Out::Row(id)),
+        S::Key(id) => Effects::none().out(Out::Row(faraday_kernel::session::Opened::Key(id))),
         S::Wallet(id) => {
             Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id)))
         }
@@ -1185,6 +1287,22 @@ fn session_pressed(press: faraday_present::SessionPress) -> Effects<Msg, Out> {
             faraday_wallets_area::Page::Backups,
         ))),
         S::Files => Effects::none().out(Out::Open(Page::FILES)),
+        // Resume is answered where the state is (`Msg::Session`).
+        S::Resume(_) | S::FileDo(_) => Effects::none(),
+        // A held file's row opens its details, which the frame keeps like a key's.
+        S::File(id) => Effects::none().out(Out::Row(faraday_kernel::session::Opened::File(id))),
+        // A spend under way is carried on where it was left.
+        S::CarryOn => {
+            Effects::none().out(Out::Open(Page::Signing(faraday_signing_area::Page::Spend)))
+        }
+        // A locked vault file's Unlock is the one Files' line of it makes.
+        S::UnlockFile(id) => {
+            Effects::none().then(Msg::Offered(faraday_files_area::Offer::Unlock(id)))
+        }
+        // The import put off: its list comes up on Files again.
+        S::Import => Effects::none()
+            .then(Msg::Files(faraday_files_area::Msg::reopen_import()))
+            .out(Out::Open(Page::FILES)),
         // Make a new wallet begins on the key, as Wallets start's Make a wallet from this key.
         S::MakeWallet(fp) => {
             Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::make_from_key(fp)))
@@ -1378,6 +1496,16 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
     match out {
         // What Home's Scan filed or loaded: Home, its row marked.
         F::Landed(what) => Route::To(Msg::Landed(what)),
+        // The keys ticked on a wallet's confirmation sheet are the wallet's key checks.
+        F::Ticked {
+            wallet,
+            from,
+            ticks,
+        } => Route::To(Msg::Wallets(faraday_wallets_area::Msg::Registered {
+            wallet,
+            from,
+            ticks,
+        })),
         F::Scan(scan) => Route::To(Msg::AreaAsked(Area::Files, Ask::Scan(scan))),
         F::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Files, Ask::Reveal(gate))),
         // A file's offer opens the feature that takes the file; an offer of a feature not built
@@ -1388,6 +1516,9 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
         // the flow it came in during; one that came in while a lock would lose something shows
         // the Lock sheet (`main`'s `lock_sheet_replaces_devices`, through Power's own message, so
         // the sheet under it ends its ask); the visit's Lock asks the lock as any other Lock does.
+        F::KeyLoaded => Route::Up(Out::Open(Page::Wallets(
+            faraday_wallets_area::Page::Wallets,
+        ))),
         F::Show => Route::Up(Out::Visit),
         F::Asked => Route::Up(Out::VisitAsked),
         F::KeyCame(came) => Route::To(Msg::Keys(faraday_keys_area::Msg::Brought(came.map(
@@ -1400,6 +1531,14 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
         F::Home => Route::Up(Out::Open(Page::Home)),
         F::LockFirst => Route::To(Msg::StickWaits),
         F::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true })),
+        // The end card after a spend's Lock and write, as Finish's own.
+        F::Files => Route::Up(Out::Open(Page::FILES)),
+        F::PowerOff => Route::To(Msg::Power(faraday_power::Msg::Show(
+            faraday_power::Which::Power,
+        ))),
+        // Import and sign: Spend opens on the file as on any other, and keeps the stick it came
+        // from for its Lock and write.
+        F::SignFrom(id, stick) => Route::To(Msg::SignFrom(id, stick)),
         // The visit's Write with the settings row ticked: the settings owner holds the text, so
         // the ask goes up to the runtime, whose root answers as `Msg::SettingsText`.
         F::SettingsText => Route::Up(Out::Top(Top::SettingsText)),
@@ -1522,19 +1661,39 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
             None,
             Msg::Files(faraday_files_area::Msg::LoadTogether(id)),
         )),
-        // Use the key and Make a wallet (a seed file) have no feature that takes their file
-        // yet: their offers are not drawn.
-        O::UseKey(_)
-        | O::LoadKey(_)
-        | O::Restore(_)
-        | O::CheckBackup(_)
-        | O::RestoreShares
-        | O::OpenCode(_)
+        // Use the key: Make a new wallet opens, or the one under way, where the key file is a
+        // cosigner's key to add (`main`'s `use_key`); it is not given the file.
+        O::UseKey(_) => Some((None, Msg::UseKeyFile)),
+        // A Krux code's file opens its sheet, which asks the passphrase; its seed goes to the
+        // seed sheet (`main`'s `kef_file`).
+        O::OpenCode(id) => Some((
+            None,
+            Msg::Keys(faraday_keys_area::Msg::OpenKrux(
+                faraday_keys_area::KruxFor::SeedSheet,
+                faraday_kernel::KruxFrom::File(id),
+            )),
+        )),
+        // Back up: the loaded wallet the file describes, which the session says at the press.
+        O::BackUp(id) => Some((None, Msg::BackUpFile(id))),
+        // Show as QR: the code sheet comes up over Files on the file.
+        O::ShowQr(id) => Some((None, Msg::Scan(faraday_scan::Msg::File(id)))),
+        // Check a backup: My seed makes my wallet opens itself on the file once it is read.
+        O::CheckBackup(id) => Some((
+            None,
+            Msg::Checks(faraday_checks_area::Msg::backup_file(id)),
+        )),
+        O::LoadKey(id) => Some((None, Msg::LoadKeyFile(id))),
+        // Restore: its page stands on Seeds, and Add a key takes the file for the open slot.
+        O::Restore(id) => Some((
+            Some(Page::Wallets(faraday_wallets_area::Page::Restore)),
+            Msg::Wallets(faraday_wallets_area::Msg::restore_seed_file(id)),
+        )),
+        O::RestoreShares => Some((None, Msg::RestoreShares)),
+        // Make a wallet (a seed file) has no page that takes its file yet: its offer is not drawn.
+        O::MakeWallet(_)
+        // A vault file's lines, and Add to vault, go to the vault owner, a top state of the app
+        // (`vault_ask`).
         | O::AddToVault(_)
-        | O::ShowQr(_)
-        | O::BackUp(_)
-        | O::MakeWallet(_)
-        // A vault file's lines go to the vault owner, a top state of the app (`vault_ask`).
         | O::Unlock(_)
         | O::ViewContents(_)
         | O::LoadWithKeys(..) => None,
@@ -1623,7 +1782,11 @@ pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
 /// A passphrase a Krux code's note carried waits for the next seed read: a scan that reads
 /// something else (a codex32 string, a public code) forgets it, and a seed or another Krux code
 /// leaves it for the seed's sheet (`main` e867840c5).
-fn forget_carried(state: &mut State, kind: faraday_scan::Kind, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+pub(crate) fn forget_carried(
+    state: &mut State,
+    kind: faraday_scan::Kind,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
     use faraday_scan::Kind as K;
     if matches!(kind, K::SeedWords | K::SeedQr | K::CompactSeedQr | K::Kef) {
         return Effects::none();

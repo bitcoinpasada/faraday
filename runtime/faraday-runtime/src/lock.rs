@@ -16,6 +16,12 @@ use crate::queue::{Item, PARTS, Part, Pending, in_scope};
 use crate::root::{Addr, OwnerState, Root, has_outside};
 use crate::runtime::{Built, Phase, Runtime};
 
+/// The longest one vault's seal may run before the lock goes on without it, ms (`main`'s
+/// `SEAL_LIMIT_MS`). The longest honest one measured is 17.2 s, for 512 MiB on a Pi 3B+
+/// (`docs/VAULT.md` §3.1's table); five minutes is several times the largest step's on the
+/// slowest computer it fits, and still ends a seal that will never return.
+pub(crate) const SEAL_LIMIT_MS: u64 = 5 * 60_000;
+
 /// How far a lock or an end of the scope has got (§7.2, §7.7).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Step {
@@ -177,16 +183,51 @@ impl<R: Root> Runtime<R> {
             self.queue.push(Item::Wind);
             return;
         }
+        self.scope.lock = Some((lock, Step::Seal));
+        self.give_close(lock);
+    }
+
+    /// The vault owner is given `Close`, whose `Done` the runtime reads (§7.2 step 3).
+    fn give_close(&mut self, lock: Lock) {
         let id = self.change_id_own();
         self.scope.close = Some(id);
         let close = shared::AnyChange::Vaults(vaults::Change::Close(vaults::Close {
             seal: lock.seal,
             idle: lock.idle,
         }));
-        self.scope.lock = Some((lock, Step::Seal));
         self.queue.push(Item::Owed(Addr::Vaults(
             <R::Vaults as shared::Owner>::given(id, close),
         )));
+    }
+
+    /// At each time: a seal past [`SEAL_LIMIT_MS`] never returns, so nothing waits for it
+    /// (§7.2 step 3, `main`'s `seal_overdue`). With no lock under way one begins, the idle
+    /// timer's; a lock or an end that waits gives the seal up and goes on, the vault owner told
+    /// by a second `Close` where its first still waits.
+    pub(crate) fn give_up_overdue(&mut self) {
+        let overdue = self
+            .pool
+            .seal_began()
+            .is_some_and(|began| self.clock.now_ms.saturating_sub(began) > SEAL_LIMIT_MS);
+        if !overdue {
+            return;
+        }
+        match self.phase {
+            Phase::Running => self.begin_lock(Lock {
+                seal: true,
+                idle: true,
+            }),
+            Phase::Locking | Phase::Ending => {
+                self.pool.give_up_seals();
+                self.running = self.pool.running();
+                self.fault("a seal that never returned");
+                match self.scope.lock {
+                    Some((lock, Step::Seal)) if self.scope.close.is_some() => self.give_close(lock),
+                    _ => self.queue.push(Item::Wind),
+                }
+            }
+            _ => {}
+        }
     }
 
     /// `Top::ModeMove` (R27): the settings owner's message, then the move's lock item, behind

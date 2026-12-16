@@ -36,6 +36,9 @@ pub enum Back {
     Spend,
     /// Child seeds and passwords: the key added stands picked on its Key card.
     ChildSeeds,
+    /// A key slot (from 0) of Make a new wallet, whose Scan read a share: the key its set makes
+    /// fills that slot.
+    CreateSlot(u8),
     /// Any other screen.
     Other,
 }
@@ -180,6 +183,9 @@ pub struct State {
     /// The clipboard's answer to Paste words is waited for.
     #[lock(public)]
     pub(crate) paste: Waiting,
+    /// The bytes of the file Files gave, while they are asked for.
+    #[lock(session)]
+    pub(crate) filing: Waiting,
     /// A key is on its way to the session and its answer has not come.
     #[lock(session)]
     pub(crate) adding: bool,
@@ -215,6 +221,7 @@ impl State {
             refused: false,
             sample: Sample::default(),
             paste: Waiting::default(),
+            filing: Waiting::default(),
             adding: false,
             as_given: false,
         }
@@ -235,6 +242,7 @@ impl State {
             | Back::Wallets
             | Back::Create
             | Back::ChildSeeds
+            | Back::CreateSlot(_)
             | Back::Other => true,
         }
     }
@@ -269,11 +277,11 @@ impl State {
         self.begun.back == Back::SpendBackup
     }
 
-    /// Whether Add a key was begun for Make a new wallet's single key: the key it adds is the
+    /// Whether Add a key was begun for a key slot of Make a new wallet: the key it adds is the
     /// slot's.
     #[must_use]
     pub fn for_create(&self) -> bool {
-        self.begun.back == Back::Create
+        matches!(self.begun.back, Back::Create | Back::CreateSlot(_))
     }
 
     /// Whether Add a key was begun for Child seeds: the key it adds is picked there.
@@ -288,7 +296,11 @@ impl State {
     pub fn goes_back(&self) -> bool {
         matches!(
             self.begun.back,
-            Back::Restore | Back::SpendBackup | Back::Create | Back::ChildSeeds
+            Back::Restore
+                | Back::SpendBackup
+                | Back::Create
+                | Back::CreateSlot(_)
+                | Back::ChildSeeds
         )
     }
 

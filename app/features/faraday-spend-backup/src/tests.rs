@@ -29,6 +29,7 @@ use crate::tab::{Came, Open, Page, Question, Route};
 use crate::update::Refusal;
 use crate::{Ask, Msg, Out, Own, Press, State, Step, Why};
 
+mod accounts;
 mod kept;
 mod loaded;
 mod opens;
@@ -36,6 +37,7 @@ mod payers;
 mod pick;
 mod several;
 mod start_over;
+mod vault;
 
 const SLIP39: &str = "duckling enlarge academic academic agency result length solution fridge kidney coal piece deal husband erode duke ajar critical decision keyboard";
 const CODEX32: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";

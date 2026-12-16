@@ -131,8 +131,9 @@ impl Feature for Keys {
                     faraday_seeds::Source::Loaded(_) => return Effects::none(),
                 },
                 crate::KruxFor::Intake => Out::IntakeSeed(seed),
-                // A slot's own scan takes no seed yet, and nothing opens a code for one.
-                crate::KruxFor::SeedSheet | crate::KruxFor::Slot(_) => Out::Seed(seed),
+                crate::KruxFor::Slot(slot) => Out::SlotSeed(slot, seed),
+                crate::KruxFor::AddKey => Out::EntryOpened(seed),
+                crate::KruxFor::SeedSheet => Out::Seed(seed),
             }),
             // The seed the note is the passphrase of is read next (`main`'s Scan a SeedQR).
             Msg::KruxCarried(note) => Effects::none().out(Out::Carry(note)).out(Out::ScanSeed),
@@ -376,6 +377,15 @@ impl Feature for Keys {
                 }
                 Effects::none().out(Out::Open(Page::Entry))
             }),
+            Msg::ForSlotFile(begun, file) => when(built::ADD_KEY, || {
+                let fx = Self::update(state, Msg::ForSlot(begun, None), cx);
+                let file = Msg::AddKey(faraday_add_key::Msg::File(file));
+                fx.and(Self::update(state, file, cx))
+            }),
+            Msg::AddFile(file) => {
+                let begun = faraday_add_key::Begin::add_a_key();
+                Self::update(state, Msg::ForSlotFile(begun, file), cx)
+            }
             Msg::Brought(Some(added)) => {
                 let out = match state.add_key.goes_back() {
                     true => add_key_outs(state),
@@ -407,6 +417,36 @@ impl Feature for Keys {
                 let part = Msg::AddKey(faraday_add_key::Msg::Part(part));
                 fx.and(Self::update(state, part, cx))
             }),
+            Msg::SlotPart(slot, code, part) => when(built::ADD_KEY, || {
+                let begun = faraday_add_key::Begin {
+                    back: faraday_add_key::Back::CreateSlot(slot),
+                    ..faraday_add_key::Begin::add_a_key()
+                };
+                let fx = Self::update(state, Msg::ForSlot(begun, Some(code)), cx);
+                let part = Msg::AddKey(faraday_add_key::Msg::Part(part));
+                fx.and(Self::update(state, part, cx))
+            }),
+            Msg::PartScanned(code, part) => match state.asked.scanned() {
+                Some(Asker::AddKey) => when(built::ADD_KEY, || {
+                    let part = Msg::AddKey(faraday_add_key::Msg::PartOf(code, part));
+                    Self::update(state, part, cx)
+                }),
+                _ => Effects::none(),
+            },
+            Msg::SeedScanned(code) => match state.asked.scanned() {
+                Some(Asker::AddKey) => when(built::ADD_KEY, || {
+                    let seed = Msg::AddKey(faraday_add_key::Msg::SeedCode(code));
+                    Self::update(state, seed, cx)
+                }),
+                _ => Effects::none(),
+            },
+            Msg::KruxScanned(code) => match state.asked.scanned() {
+                Some(Asker::AddKey) => {
+                    let from = faraday_kernel::KruxFrom::Code(code);
+                    Self::update(state, Msg::OpenKrux(crate::KruxFor::AddKey, from), cx)
+                }
+                _ => Effects::none(),
+            },
             Msg::Codex32ByHand => Self::update(
                 state,
                 Msg::SlotHeld(Some(faraday_forms::Form::Codex32.code())),
@@ -586,10 +626,16 @@ impl Feature for Keys {
             | Msg::OpenAddKey(_)
             | Msg::AddKeyForTool
             | Msg::ForSlot(..)
+            | Msg::ForSlotFile(..)
+            | Msg::AddFile(_)
             | Msg::Brought(_)
             | Msg::SlotGone
             | Msg::ChildTook(_)
             | Msg::SpendPart(..)
+            | Msg::SlotPart(..)
+            | Msg::PartScanned(..)
+            | Msg::SeedScanned(_)
+            | Msg::KruxScanned(_)
             | Msg::LoadFor { .. }
             | Msg::OpenConvert(_)
             | Msg::OpenOn(..)
@@ -897,10 +943,11 @@ pub(crate) fn add_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
         A::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::AddKey, gate))),
         A::Checked(key) => Route::Up(Out::Checked(key)),
         A::Stick => Route::Up(Out::Stick),
-        A::Krux(from) => Route::To(Msg::OpenKrux(crate::KruxFor::SeedSheet, from)),
+        A::Krux(from) => Route::To(Msg::OpenKrux(crate::KruxFor::AddKey, from)),
+        A::Seed(code) => Route::Up(Out::EntrySeed(code)),
         // A key added, or taken as given where it was loaded already, ends Add a key as `main`
         // left it for Wallets (the parent says where the key stands).
-        A::Added(_) => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),
+        A::Added(_) | A::AddedFor(..) => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),
     }
 }
 
@@ -952,6 +999,7 @@ fn spend_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
 fn create_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
     match out {
         faraday_add_key::Out::Added(added) => Route::Up(Out::SlotTyped(added)),
+        faraday_add_key::Out::AddedFor(slot, added) => Route::Up(Out::SlotKey(slot, added)),
         other => add_key_out(other),
     }
 }

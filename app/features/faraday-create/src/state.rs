@@ -81,6 +81,10 @@ pub(crate) struct Flight {
     pub(crate) adding: bool,
     /// A cosigner's key waits for the network `Follow` answers.
     pub(crate) following: bool,
+    /// The keys ticked on the sheet whose hold is adding its wallet, and the wallet it listed.
+    pub(crate) ticked: Option<(Box<faraday_bip::policy::WalletPolicy>, Vec<bool>)>,
+    /// How many keys of the wallet the hold is adding nothing vouches for.
+    pub(crate) unchecked: usize,
     /// The wallet is being marked checked.
     pub(crate) marking: bool,
     /// The wallet is being taken back.
@@ -109,6 +113,8 @@ pub(crate) struct Flight {
 pub(crate) struct Standing {
     pub(crate) sheet: faraday_present::confirm::WalletConfirm,
     pub(crate) slots: Vec<crate::draft::Source>,
+    /// The keys the person ticked on the sheet, one flag per key.
+    pub(crate) ticks: Vec<bool>,
 }
 
 /// The flow's own state: the wallet being made and the cards around it.

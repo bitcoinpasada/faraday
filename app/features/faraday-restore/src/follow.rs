@@ -12,7 +12,7 @@ use faraday_kernel::{CarryName, CarryValue, Ctx, FileId, FlowFx, FlowMsg, Losses
 use faraday_port::bytes::Bytes;
 use faraday_text::{Text, text};
 
-use crate::{NotRead, Out, Own, Restore};
+use crate::{NotRead, Out, Own, Restore, Step};
 
 /// What a move carries of Restore: put only in the build that answered `Moves`.
 pub const WALLET: CarryName = CarryName::new("restore.wallet", false, true);
@@ -122,6 +122,78 @@ impl Restore {
             Some(Ok(text)) => self.read_text(text, name, cx),
             _ => FlowFx::<Restore>::none().note(NotRead::NotAWallet(None)),
         }
+    }
+
+    /// Files' Restore on a file of a seed (`main`'s `restore_open_on_seed_file`): a restore whose
+    /// wallet is not made keeps what it has, one that is made begins again; Seeds opens, and Add
+    /// a key takes the file for the slot, with what the slots refuse.
+    pub(crate) fn seed_file(&mut self, id: FileId) -> FlowFx<Restore> {
+        if self.made.is_some() {
+            self.begin_again();
+        }
+        self.account_ask = None;
+        self.close_field();
+        self.problem = None;
+        self.at = Step::Seeds;
+        self.slot_from(None, Some(id))
+    }
+
+    /// Files' Restore from the share files (`main`'s `restore_open_on_shares`): a restore still
+    /// without its description keeps the pieces it has, any other begins again; Description opens
+    /// and each file is read in turn.
+    pub(crate) fn sheets(&mut self, ids: Vec<FileId>) -> FlowFx<Restore> {
+        if self.made.is_some() || self.described.is_some() || self.done[Step::Seeds.index()] {
+            self.begin_again();
+        }
+        self.account_ask = None;
+        self.close_field();
+        if self.vault.answer().is_some() {
+            self.at = Step::Description;
+        }
+        self.sheets = ids;
+        self.next_sheet()
+    }
+
+    /// The next share file's bytes asked for; none once every one was read, or the pieces say the
+    /// whole wallet.
+    fn next_sheet(&mut self) -> FlowFx<Restore> {
+        if self.sheets.is_empty() || self.described.is_some() {
+            self.sheets.clear();
+            return FlowFx::<Restore>::none();
+        }
+        let id = self.sheets.remove(0);
+        let ticket = self.reading.begin();
+        FlowFx::<Restore>::none().change(ReadFile(id), ticket, |ticket, done| {
+            FlowMsg::Own(Own::SheetRead {
+                ticket,
+                got: done.ok(),
+            })
+        })
+    }
+
+    /// Costs a read of the text as a piece, and a parse of the wallet once the pieces say all of
+    /// it. A share file's bytes: a sheet that agrees with those read before it is kept, one of
+    /// another wallet is passed over, said only where no sheet is in hand.
+    pub(crate) fn sheet_read(
+        &mut self,
+        ticket: Ticket,
+        got: Option<Bytes>,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<Restore> {
+        if !self.reading.take(ticket) {
+            return FlowFx::<Restore>::none();
+        }
+        let text = got
+            .as_ref()
+            .and_then(|b| core::str::from_utf8(b.expose()).ok());
+        let fx = match text.map(|t| self.read_description(t, cx)) {
+            Some(Err(why)) if self.sheets.is_empty() && self.pieces.keys().is_empty() => {
+                FlowFx::<Restore>::none().note(NotRead::from(why))
+            }
+            Some(Ok(Read::Elsewhere(net, kept))) => return self.follow(net, kept),
+            Some(Ok(Read::Taken) | Err(_)) | None => FlowFx::<Restore>::none(),
+        };
+        fx.and(self.next_sheet())
     }
 
     /// Everything in hand goes: the flow stands on Kind as new, past the Vault question if it was

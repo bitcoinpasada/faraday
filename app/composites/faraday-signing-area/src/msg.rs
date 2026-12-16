@@ -85,6 +85,14 @@ impl Msg {
         Msg::Spend(faraday_kernel::FlowMsg::Own(faraday_spend::Own::File(id)))
     }
 
+    /// As [`Msg::spend_file`], for a PSBT Import and sign brought in from the stick of this identity.
+    #[must_use]
+    pub fn spend_from(id: faraday_kernel::FileId, stick: faraday_text::Text) -> Msg {
+        Msg::Spend(faraday_kernel::FlowMsg::Own(faraday_spend::Own::FileFrom(
+            id, stick,
+        )))
+    }
+
     /// A held transaction or PSBT is given to Decode: the file is read and the flow opens on its
     /// result.
     #[must_use]
@@ -170,12 +178,17 @@ pub enum Out {
     Unlock(faraday_kernel::FileId, faraday_text::Text),
     /// Finish's Lock, asked first.
     LockAsk,
+    /// Finish's Lock and write: these files of the Outbox, to the stick in, else to the one of
+    /// this identity, which the PSBT came from.
+    LockWrite(Vec<faraday_text::Text>, Option<faraday_text::Text>),
     /// Finish's Power off, asked first.
     PowerOff,
     /// Spend is short of a key and no vault file is held: the vaults are shown.
     Vaults,
     /// Spend is short of a key of this wallet: the seeds the open vaults keep with no passphrase.
     VaultSeeds(faraday_kernel::WalletId),
+    /// A key of this wallet signs nothing until its backup is done: the wallet's Back up opens.
+    BackUp(faraday_kernel::WalletId),
     /// Spend's register sheet ticked these keys of the wallet it registered: the wallets' key
     /// checks take them.
     Ticked {

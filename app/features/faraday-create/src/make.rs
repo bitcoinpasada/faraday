@@ -14,7 +14,7 @@ use faraday_text::Text;
 use crate::draft::{Made, Paths, Source};
 use crate::keyfile::CosignerRefusal;
 use crate::msg::{Out, Own};
-use crate::refusal::Refusal;
+use crate::refusal::{Refusal, Told};
 use crate::state::{MakeWallet, Standing};
 use crate::steps::Step;
 
@@ -180,8 +180,10 @@ impl MakeWallet {
             // shown beside the sheet while the wallet waits for the hold.
             Err(AddRefusal::Unconfirmed(confirm)) => {
                 self.failed = None;
+                let sheet = WalletConfirm::of(cx, confirm);
                 self.confirm = Some(Standing {
-                    sheet: WalletConfirm::of(cx, confirm),
+                    ticks: vec![false; sheet.keys().len()],
+                    sheet,
                     slots: self.draft.slots.clone(),
                 });
             }
@@ -196,7 +198,12 @@ impl MakeWallet {
             return FlowFx::<MakeWallet>::none();
         };
         self.flight.adding = true;
+        self.flight.unchecked = standing.sheet.unchecked(&standing.ticks);
         let confirm = standing.sheet.into_confirm();
+        self.flight.ticked = standing
+            .ticks
+            .contains(&true)
+            .then(|| (Box::new(confirm.policy.clone()), standing.ticks));
         FlowFx::<MakeWallet>::none().change(ConfirmWallet(confirm), false, |_, done| {
             FlowMsg::Own(Own::Confirmed(done))
         })
@@ -205,10 +212,29 @@ impl MakeWallet {
     pub(crate) fn confirmed(
         &mut self,
         done: Result<WalletId, faraday_keys::Refusal>,
+        cx: &Ctx<'_>,
     ) -> FlowFx<MakeWallet> {
         self.flight.adding = false;
+        let ticked = self.flight.ticked.take();
+        let unchecked = core::mem::take(&mut self.flight.unchecked);
         match done {
-            Ok(id) => return self.made(id),
+            Ok(id) => {
+                let name = cx
+                    .view
+                    .session
+                    .wallet(id)
+                    .map(|w| w.name.clone())
+                    .unwrap_or_default();
+                let fx = self.made(id).note(Told::Added(name, unchecked));
+                return match ticked {
+                    Some((from, ticks)) => fx.out(Out::Ticked {
+                        wallet: id,
+                        from,
+                        ticks,
+                    }),
+                    None => fx,
+                };
+            }
             Err(why) => self.failed = Some(Refusal::Keys(why)),
         }
         FlowFx::<MakeWallet>::none()

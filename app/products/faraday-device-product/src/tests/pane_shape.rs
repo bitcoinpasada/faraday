@@ -6,9 +6,7 @@ use faraday_port::event::Input;
 use faraday_port::values::Point;
 use faraday_present::SessionPress;
 
-use super::{
-    AppPress, ORDINARY, Press, Run, go_to, open_tools, session_press, settings_row, with_typed_at,
-};
+use super::{AppPress, ORDINARY, Press, Run, go_to, open_tools, session_press, settings_row};
 use crate::Page;
 
 type Rgb = [u8; 3];
@@ -132,12 +130,20 @@ pub(super) fn session_pane(run: &Run) -> (i32, i32, i32, i32) {
 #[test]
 fn the_session_pane_stands_in_one_place_on_every_menu_page() {
     for size in [(1280, 800, 160), (1920, 1080, 160)] {
-        let mut run = with_typed_at(size, ORDINARY);
+        let mut run = super::with_typed_at(size, ORDINARY);
         run.paint();
+        // With no vault file in Files Vaults is Make a new vault, which has no pane.
+        let mut listed = super::key_typed_on(super::with_the_vault(size), ORDINARY);
+        listed.paint();
         let mut seen: Vec<(String, (i32, i32, i32, i32))> = Vec::new();
         for page in PAGES {
-            page.open(&mut run);
-            seen.push((format!("{page:?} at {size:?}"), session_pane(&run)));
+            let run = if matches!(page, Page_::Vaults) {
+                &mut listed
+            } else {
+                &mut run
+            };
+            page.open(run);
+            seen.push((format!("{page:?} at {size:?}"), session_pane(run)));
         }
         let (name, first) = seen[0].clone();
         for (other, rect) in &seen {
@@ -322,7 +328,7 @@ fn wallets_way(p: faraday_wallets::Press) -> Press {
     )))
 }
 
-/// Invariant: With nothing loaded, the Wallets page on a desktop window shows "No wallet is loaded" and its ways in (Make a new wallet, Restore an existing wallet) in the menu pane, and pressing Restore opens Restore; Vaults shows its Make a new vault the same way.
+/// Invariant: With nothing loaded, the Wallets page on a desktop window shows "No wallet is loaded" and its ways in (Make a new wallet, Restore an existing wallet) in the menu pane, and pressing Restore opens Restore; Vaults with no vault file opens Make a new vault, its one way in.
 /// Regression: A menu pane whose only list is an empty state drew the empty state alone, centred, and dropped the page's foot, so the ways in were not on the screen and no press reached Restore.
 /// Owner: app
 #[test]
@@ -356,13 +362,8 @@ fn an_empty_menu_pane_keeps_its_ways_in() {
         run.paint();
         Page_::Vaults.open(&mut run);
         assert!(
-            super::has(
-                &run,
-                &Press::Vaults(faraday_vaults::Press::List(
-                    faraday_vault_list::Press::Create
-                ))
-            ),
-            "{size:?}: Vaults offers Make a new vault with none open"
+            super::vault_alone::making(&run),
+            "{size:?}: Vaults opens Make a new vault with none to list"
         );
     }
 }

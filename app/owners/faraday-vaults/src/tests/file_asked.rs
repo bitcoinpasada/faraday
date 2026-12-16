@@ -153,3 +153,28 @@ fn load_with_keys_counts_what_the_session_lacks_and_offers_the_load_sheet() {
         .with_loaded_wallet(kit.clone());
     assert_eq!(read(&holds).0, FileIs::Open { unloaded: 0 });
 }
+
+/// Invariant: A vault that keeps a wallet the session lacks says so though the wallet is not chosen to load at unlock, and no longer once the session holds it.
+/// Regression: Spend from a backup offered no Load for a vault whose one wallet was left out of the unlock's load.
+/// Owner: app
+#[test]
+fn a_vault_lends_a_wallet_left_out_of_the_unlocks_load() {
+    let kit = faraday_testkit::kits()[1].clone();
+    let read = |view: &TestView| {
+        let cx = view.ctx();
+        let mut state = with_a_open(view);
+        let id = state.open.each()[0].id;
+        let wallet = Record::new(kind::WALLET)
+            .with(field::WALLET, kit.descriptor.as_bytes())
+            .with(field::WALLET_FLAGS, &[1]);
+        assert!(state.open.store.insert(id, wallet).is_some());
+        let time = Notice::Facts(FactsChanged::Time);
+        let _ = seen(Vaults::notice(&mut state, &time, &cx));
+        let file = FileId::minted(1);
+        (state.file_is(file), state.lends_wallet(file))
+    };
+    let lacks = TestView::device().with_selftest_passed();
+    assert_eq!(read(&lacks), (FileIs::Open { unloaded: 0 }, true));
+    let holds = lacks.with_loaded_wallet(kit.clone());
+    assert!(!read(&holds).1);
+}

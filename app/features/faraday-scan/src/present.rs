@@ -351,6 +351,7 @@ impl Present for Scan {
                                 | ScanFor::AddKey
                                 | ScanFor::Home
                                 | ScanFor::HomeForSlot
+                                | ScanFor::SlotKey(_)
                                 | ScanFor::Sweep
                         ),
                     // The choice is drawn where there is more than one camera, in the plain
@@ -436,6 +437,7 @@ impl Worded for Said {
                 Line::Filled(Text::fill(EN.open_qr_cannot_make, &[why]))
             }
             Said::NothingToPaste => Line::Filled(Text::of(EN.pasted_nothing)),
+            Said::WaitsBackup => Line::Fixed(EN.message_waits_backup),
             Said::NotKept => Line::Filled(Text::of(EN.krux_not_saved)),
             Said::Waits(name, medium) => Line::Filled(Text::fill(
                 EN.toast_out_waits,

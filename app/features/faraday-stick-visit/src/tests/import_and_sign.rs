@@ -24,7 +24,7 @@ fn signs(s: &Seen<Msg, Out>) -> Vec<FileId> {
     s.outs
         .iter()
         .filter_map(|o| match o {
-            Out::Sign(file) => Some(*file),
+            Out::Sign(file, _) => Some(*file),
             _ => None,
         })
         .collect()

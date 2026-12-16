@@ -120,6 +120,12 @@ pub struct Sheet {
     /// Read by Home's Scan: Use adds the key from the sheet, which stays open on a refusal
     /// (`docs/SCANNING.md` §6), rather than handing the words to Add a key.
     pub(crate) home: bool,
+    /// Read on the Scan of this key slot (from 0) of Make a new wallet, where the key goes; it is
+    /// added from the sheet as one Home's Scan read is.
+    pub(crate) slot: Option<u8>,
+    /// Read by Add a key's own Scan: the words and the passphrase chosen go back to it, for what it
+    /// was begun for.
+    pub(crate) entry: bool,
     /// The fields are open to be typed in, and the keyboard rises for them: Add a passphrase or
     /// a press on a field, or a sheet that opens on empty fields. A passphrase carried in fills
     /// them and asks for no typing until a field is pressed.
@@ -162,6 +168,8 @@ impl Sheet {
             job_pass: None,
             add_out: false,
             home: false,
+            slot: None,
+            entry: false,
             typing: true,
         }
     }

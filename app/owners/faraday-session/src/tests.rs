@@ -2657,7 +2657,7 @@ fn silent_wallet(labels: u32) -> WalletPolicy {
 }
 
 /// Invariant: A silent payments wallet already held and added again with more labels is raised, counted as an edit and told as the wallet came; the same wallet again is not.
-/// Regression: A raise of the label count changes the wallet and tells no one, so the pane and the saved session keep the old count.
+/// Regression: A raise of the label count changes the wallet and tells no one, so the pane and the saved session keep the old count (main 9be40529a).
 /// Owner: app
 #[test]
 fn a_silent_wallet_raised_with_more_labels_is_an_edit() {
@@ -9087,7 +9087,8 @@ fn a_public_file_is_let_in_by_what_a_parse_of_it_reads_never_by_its_header() {
 fn scanned_rows(state: &State, view: &TestView, what: Option<session::Landed>) -> Vec<String> {
     view.showing(|v, show| {
         let landing = what.map(|what| session::Landing { what, serial: 1 });
-        let pane = crate::present_with(state, v, show, None, landing).into_pane();
+        let pane =
+            crate::present_with(state, v, show, None, landing, &Default::default()).into_pane();
         pane.rows()
             .filter(|r| r.scanned.is_some())
             .map(|r| r.head.as_str().to_string())
@@ -9129,7 +9130,8 @@ fn a_landing_marks_the_one_row_it_names() {
             what: session::Landed::Key(fp),
             serial: 1,
         };
-        let pane = crate::present_with(&state, v, show, None, Some(landing)).into_pane();
+        let pane = crate::present_with(&state, v, show, None, Some(landing), &Default::default())
+            .into_pane();
         let row = pane.rows().find(|r| r.scanned.is_some()).expect("a row");
         assert_eq!(
             row.trailing.as_str(),
@@ -9159,7 +9161,9 @@ fn the_compact_box_marks_the_row_a_landing_names() {
     let drawn = |what: session::Landed| {
         view.showing(|v, show| {
             let landing = session::Landing { what, serial: 1 };
-            let pane = crate::present_with(&state, v, show, None, Some(landing)).into_pane();
+            let pane =
+                crate::present_with(&state, v, show, None, Some(landing), &Default::default())
+                    .into_pane();
             faraday_app_test::texts_of((480, 640), |ui| {
                 faraday_organisms::session_pane::draw_compact(&pane, ui, (0.0, 0.0, 400.0), None);
             })

@@ -92,6 +92,9 @@ impl Worded for Told {
             ),
             Told::InFiles(name) => Text::fill(s.scanned_is_in_files, &[name]),
             Told::NotFiled(why) => faraday_present::refused::refusal_words(s, why),
+            Told::Added(name, unchecked) => {
+                faraday_present::confirm::added_words(s, name.as_str(), *unchecked)
+            }
             Told::Waits(name, medium) => {
                 Text::fill(s.toast_out_waits, &[name, show.medium(*medium).for_the()])
             }
@@ -491,6 +494,22 @@ impl MakeWallet {
         blocks.extend(faraday_present::vault_keys::blocks(view, s, |fp| {
             self.gate(view, Press::SlotVault(slot_n, fp))
         }));
+        // Each locked vault whose file Files holds: its Unlock, after which its keys stand here.
+        let locked: Vec<_> = view
+            .vaults
+            .files_kept()
+            .iter()
+            .map(|vault| {
+                (
+                    Shown::made(Text::fill(s.vaults_unlock, &[vault.name.as_str()])),
+                    Style::Tonal,
+                    Press::UnlockVault(vault.file),
+                )
+            })
+            .collect();
+        if !locked.is_empty() {
+            blocks.push(self.buttons(view, locked));
+        }
         if let Some(card) = self.card.as_ref()
             && card.slot == slot_n
         {
@@ -955,7 +974,10 @@ impl ShowFlow for MakeWallet {
             sheet: &standing.sheet,
             hold: Press::Confirm,
             cancel: Press::Decline,
-            ticks: None,
+            ticks: Some(faraday_present::ConfirmTicks {
+                ticked: &standing.ticks,
+                press: |i| Press::Tick(u8::try_from(i).unwrap_or(u8::MAX)),
+            }),
         })
     }
 

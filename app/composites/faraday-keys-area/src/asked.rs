@@ -39,6 +39,8 @@ pub enum KruxFor {
     Intake,
     /// This key slot (from 0) of Make a new wallet.
     Slot(u8),
+    /// Add a key's own Scan, with what Add a key was begun for kept.
+    AddKey,
 }
 
 /// A child's ask, on its way up with the child that made it.
@@ -88,6 +90,11 @@ impl Asked {
             }
             _ => None,
         }
+    }
+
+    /// Whether the scan in flight is Add a key's own.
+    pub(crate) fn add_key_scans(&self) -> bool {
+        self.scan == Some(Asker::AddKey)
     }
 
     /// The child whose scan this text answers, once.

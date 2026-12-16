@@ -5,7 +5,7 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{FileKind, WalletSource, WalletView};
 use faraday_kernel::{Carried, KeyId, StepFlow, WalletId};
 use faraday_present::FlowPress;
-use faraday_strings::EN;
+use faraday_strings::{EN, fill};
 use faraday_text::Text;
 
 use super::opens::{Desk, one_seed};
@@ -15,7 +15,7 @@ use super::{loaded_seeds_on, picked};
 use crate::{Came, Kind, Out, Press, State, Step};
 
 /// The wallet of the desk's one seed, loaded as from its card's file, and a transaction of it.
-fn loaded(desk: &mut Desk, seed: Fingerprint, kind: Kind) -> (WalletId, Vec<u8>) {
+pub(super) fn loaded(desk: &mut Desk, seed: Fingerprint, kind: Kind) -> (WalletId, Vec<u8>) {
     let (text, psbt) = paid_from(desk, seed, kind);
     let c = faraday_app_test::test_compute();
     let id = WalletId::minted(u32::try_from(desk.held.wallets.len()).unwrap_or(0) + 50);
@@ -32,7 +32,7 @@ fn loaded(desk: &mut Desk, seed: Fingerprint, kind: Kind) -> (WalletId, Vec<u8>)
 }
 
 /// The desk of one seed, its key offered by its handle as the session offers it.
-fn seeded() -> (Desk, Fingerprint) {
+pub(super) fn seeded() -> (Desk, Fingerprint) {
     let (mut desk, seed) = one_seed();
     desk.held.held.push((KeyId::minted(7), seed));
     (desk, seed)
@@ -45,7 +45,7 @@ fn row(desk: &mut Desk, flow: &mut State, press: &Press) -> Vec<Out> {
 }
 
 /// The rows of the open step's pick: each one's line and its press.
-fn rows(desk: &Desk, flow: &State) -> Vec<(String, Press)> {
+pub(super) fn rows(desk: &Desk, flow: &State) -> Vec<(String, Press)> {
     let mut cx = desk.tv.ctx();
     cx.view.session = &desk.held;
     picked(flow.inner(), &cx)
@@ -55,6 +55,37 @@ fn rows(desk: &Desk, flow: &State) -> Vec<(String, Press)> {
             _ => panic!("every wallet's row leads on"),
         })
         .collect()
+}
+
+/// Invariant: A MuSig2 wallet is ready to spend only with every one of its seeds here: with one of three its row says one of three is here and leads to the wallet, and with all three to the spend.
+/// Regression: A wallet whose script states no quorum counted as ready with one key, so the tab led its person to a spend the keys here cannot sign.
+/// Owner: app
+#[test]
+fn a_musig_wallet_is_ready_with_every_seed_only() {
+    let mut desk = Desk::new();
+    let id = WalletId::minted(50);
+    desk.held.wallets.push(WalletView {
+        id,
+        name: Text::of("Loaded"),
+        policy: faraday_testkit::musig_policy().expect("a wallet"),
+        source: WalletSource::Named(Text::of("loaded.txt")),
+        checked: false,
+        network: desk.held.keys.network(),
+        ticks: Vec::new(),
+    });
+    for (seeds, leads) in [(1, Press::OpenWallet(id)), (3, Press::SpendFrom(id))] {
+        desk.held.keys = loaded_seeds_on(desk.held.keys.network(), seeds);
+        let (flow, _) = desk.restart(&mut Carried::empty());
+        let [(line, press)] = &rows(&desk, &flow)[..] else {
+            panic!("the wallet's row alone");
+        };
+        assert!(*press == leads, "{line}");
+        let one = fill(
+            EN.spend_backup_here_needed,
+            &["1", EN.spend_backup_key, "3"],
+        );
+        assert_eq!(line.contains(&one), seeds == 1, "{line}");
+    }
 }
 
 /// Invariant: Opened with a key loaded and no way in taken, the tab shows the key no wallet uses in place of the map, and offers its single-key wallet, which opens as a guess on Check the money; the map is one press away, and with nothing loaded it leads as before.

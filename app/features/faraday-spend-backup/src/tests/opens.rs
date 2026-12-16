@@ -202,6 +202,15 @@ impl Desk {
         self.settle(flow, fx)
     }
 
+    /// What another owner tells of its change, with everything it leads to.
+    pub(super) fn notice(&mut self, flow: &mut State, changed: &shared::Changed) -> Vec<Out> {
+        let mut cx = self.tv.ctx();
+        cx.view.session = &self.held;
+        let notice = faraday_kernel::Notice::Shared(changed);
+        let fx = seen(<SpendBackup as Feature>::notice(flow, &notice, &cx));
+        self.settle(flow, fx)
+    }
+
     /// The flow's Back.
     pub(super) fn back(&mut self, flow: &mut State) -> Vec<Out> {
         let mut cx = self.tv.ctx();
@@ -234,6 +243,22 @@ impl Desk {
             flow.inner()
                 .confirm_line(&cx.view, show)
                 .map(|line| (line.hold, line.cancel))
+        })
+    }
+
+    /// The account sheet's presses, where it is up: each account's, and Cancel's.
+    pub(super) fn which(&self, flow: &State) -> Option<[crate::Press; 3]> {
+        use faraday_present::account::Account;
+        let mut cx = self.tv.ctx();
+        cx.view.session = &self.held;
+        faraday_app_test::with_show(|show| {
+            let line = flow.inner().account_line(&cx.view, show)?;
+            let choose = line.choose;
+            Some([
+                choose(Account::SingleSig),
+                choose(Account::Silent),
+                line.cancel,
+            ])
         })
     }
 
@@ -308,11 +333,16 @@ impl Desk {
 }
 
 /// The savings wallet's split sheet holding these of its keys.
-fn sheet_of(which: &[usize], name: &str) -> String {
+pub(super) fn sheet_of(which: &[usize], name: &str) -> String {
+    sheet_as(which, name, "P2WSH")
+}
+
+/// The same, of the script `format` names.
+fn sheet_as(which: &[usize], name: &str, format: &str) -> String {
     let c = faraday_app_test::test_compute();
     let policy = faraday_bip::policy::WalletPolicy::parse_any(c, &savings())
         .unwrap_or_else(|e| panic!("{e:?}"));
-    let mut out = format!("# Partial\nName: {name}\nPolicy: 2 of 3\nFormat: P2WSH\n");
+    let mut out = format!("# Partial\nName: {name}\nPolicy: 2 of 3\nFormat: {format}\n");
     for &i in which {
         let key = &policy.keys()[i];
         let fp = key
@@ -356,6 +386,31 @@ fn a_scanned_description_waits_on_its_sheet_and_the_hold_opens_the_wallet() {
     assert_eq!(flow.inner().at(), Step::Check);
 }
 
+/// Invariant: Check the money says over the receive and the change addresses how many of the wallet's keys nothing vouches for: a key loaded here is not among them, nor one the person ticked, and with none left the line is gone.
+/// Regression: The addresses of a wallet whose keys nobody had compared were shown with no caution, so another's key in the description went unseen.
+/// Owner: app
+#[test]
+fn check_the_money_counts_the_keys_nothing_vouches_for() {
+    let mut desk = Desk::new();
+    let mut flow = desk.holding();
+    let _ = desk.scanned(&mut flow, &savings());
+    desk.hold(&mut flow);
+    assert_eq!(flow.inner().at(), Step::Check);
+    let many = |n: &str| faraday_strings::fill(EN.keycheck_receive_many, &[n]);
+    let times = |desk: &Desk, flow: &State, words: &str| {
+        let said = desk.said(flow);
+        said.iter().filter(|l| *l == words).count()
+    };
+    assert_eq!(times(&desk, &flow, &many("3")), 2);
+
+    desk.held.keys = loaded_seeds_on(Network::Testnet, 1);
+    assert_eq!(times(&desk, &flow, &many("2")), 2);
+    desk.held.wallets[0].ticks = vec![false, true, false];
+    assert_eq!(times(&desk, &flow, EN.keycheck_receive_one), 2);
+    desk.held.wallets[0].ticks = vec![false, true, true];
+    assert_eq!(times(&desk, &flow, EN.keycheck_receive_one), 0);
+}
+
 /// Invariant: A text that describes no wallet is refused in words on the card and adds nothing, and the next thing read takes the words away.
 /// Regression: A file that did not read did nothing at all, or its refusal stayed under the wallet opened after it.
 /// Owner: app
@@ -375,22 +430,23 @@ fn a_file_that_is_no_wallet_is_refused_in_words() {
     assert!(!words(&desk, &flow));
 }
 
-/// Invariant: The split sheets that come in are put together by themselves: with a key still missing nothing opens and Rebuild is not drawn; with the last one the wallet stands on its sheet under the name the sheets carry.
+/// Invariant: The split sheets that come in are put together by themselves: with a key still missing nothing opens and Rebuild is not drawn; with the last one the wallet stands on its sheet under the name the sheets carry, a Taproot one's too.
 /// Regression: Rebuild was drawn for sheets that do not make the wallet, or the rebuilt wallet lost its name.
 /// Owner: app
 #[test]
 fn split_sheets_open_the_wallet_once_they_are_whole() {
-    let mut desk = Desk::new();
-    let mut flow = desk.holding();
-    let _ = desk.scanned(&mut flow, &sheet_of(&[0, 1], "Ours"));
-    assert!(desk.sheet(&flow).is_none());
-    assert!(!desk.draws(&flow, EN.spend_backup_rebuild_wallet));
-    let _ = desk.scanned(&mut flow, &sheet_of(&[1, 2], "Ours"));
-    let (hold, _) = desk.sheet(&flow).expect("the whole wallet is on its sheet");
-    let _ = desk.send(&mut flow, hold.into());
-    assert_eq!(desk.held.wallets.len(), 1);
-    assert_eq!(desk.held.wallets[0].name.as_str(), "Ours");
-    assert_eq!(flow.inner().at(), Step::Check);
+    for format in ["P2WSH", "P2TR"] {
+        let mut desk = Desk::new();
+        let mut flow = desk.holding();
+        let _ = desk.scanned(&mut flow, &sheet_as(&[0, 1], "Ours", format));
+        assert!(desk.sheet(&flow).is_none());
+        assert!(!desk.draws(&flow, EN.spend_backup_rebuild_wallet));
+        let _ = desk.scanned(&mut flow, &sheet_as(&[1, 2], "Ours", format));
+        desk.hold(&mut flow);
+        assert_eq!(desk.held.wallets.len(), 1);
+        assert_eq!(desk.held.wallets[0].name.as_str(), "Ours");
+        assert_eq!(flow.inner().at(), Step::Check);
+    }
 }
 
 /// Invariant: Sheets of two wallets open nothing; with the one of another wallet removed from Files, the rest are read again and can be rebuilt.
@@ -450,9 +506,12 @@ fn each_way_of_the_guess_takes_the_place_of_the_wallet_before() {
         desk.held.wallets[0].source,
         WalletSource::TypedWords
     ));
+    let says = |desk: &Desk, flow: &State, words: &str| desk.said(flow).iter().any(|l| l == words);
+    assert!(says(&desk, &flow, EN.spend_backup_open_online_wallet));
 
     let _ = desk.press(&mut flow, EN.spend_backup_no_money_shows);
     let _ = desk.press(&mut flow, EN.spend_backup_no_button);
+    assert!(says(&desk, &flow, EN.spend_backup_open_this_one));
     let [second] = desk.held.wallets.as_slice() else {
         panic!("the wallet before is gone");
     };

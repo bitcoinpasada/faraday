@@ -19,9 +19,9 @@ pub enum Msg {
     /// A flow on the shown page ended (a child's `Out::Leave`): the page it was first begun from
     /// is shown (06 §4.3, F77 as amended).
     Leave,
-    /// A key's row of the session pane was pressed: its details open on the page shown, or close
-    /// where they stand open.
-    Row(faraday_kernel::KeyId),
+    /// A key's or a held file's row of the session pane was pressed: its details open on the page
+    /// shown, or close where they stand open.
+    Row(faraday_kernel::session::Opened),
     /// A stick's visit shows Files: the page it leaves is kept, a flow page where a stick came in
     /// (the device's `Out::Visit`), any page where its button asked (`Out::VisitAsked`).
     Visit {

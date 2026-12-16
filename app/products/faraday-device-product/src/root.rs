@@ -73,13 +73,14 @@ impl Root for Device {
 
     fn press(press: Press) -> Addr<Self> {
         match press {
-            // An open vault card's Lock is the app's Lock, which asks first on its Lock sheet and
+            // An open vault's Lock, its card's and its page's, is the app's Lock, which asks first on its Lock sheet and
             // seals every open vault, as Files' Lock on its file does.
-            Press::Vaults(faraday_vaults::Press::List(faraday_vaults::ListPress::Lock(_))) => {
-                Addr::App(Msg::Device(faraday_device::Msg::Power(
-                    faraday_power::Msg::Lock { asks_first: true },
-                )))
-            }
+            Press::Vaults(
+                faraday_vaults::Press::List(faraday_vaults::ListPress::Lock(_))
+                | faraday_vaults::Press::Contents(faraday_vaults::ContentsPress::Lock),
+            ) => Addr::App(Msg::Device(faraday_device::Msg::Power(
+                faraday_power::Msg::Lock { asks_first: true },
+            ))),
             // Settings' Lock, Remove every key and Power off buttons are the power feature's
             // (06 §4.3).
             Press::Settings(faraday_settings::Press::Lock) => Addr::App(Msg::Device(
@@ -122,6 +123,7 @@ impl Root for Device {
 
     fn input(&self, tops: &Tops<'_, Self>, input: &Input) -> Option<Addr<Self>> {
         let app = tops.app()?;
+        let dice_typed = tops.vaults().is_some_and(faraday_vaults::dice_typed);
         // The vaults' sheet of seeds takes the keys over the page that asked for it.
         let seeds = tops.vaults().is_some_and(faraday_vaults::seeds_asked);
         let vaults_shown = app.frame().sheets().is_empty()
@@ -216,15 +218,12 @@ impl Root for Device {
             Input::Back if set_time => Some(Addr::Settings(faraday_settings::Msg::Escape)),
             Input::Back | Input::Key(Key::Escape) => Some(Addr::App(AppPress::Back.into())),
             Input::Forward => Some(Addr::App(AppPress::Forward.into())),
-            // Typing on a vault page goes to the vault owner (Unlock's passphrase, a form's
-            // field); Escape stays Back.
-            // On the list of vault files the typing goes to the one search instead.
-            Input::Key(Key::Char(c)) if vaults_shown && !search_shown => {
+            // A vault page's fields take their keys by their own route; only Make a new vault's dice
+            // entry, which declares none, has them from here. Escape stays Back.
+            Input::Key(Key::Char(c)) if vaults_shown && dice_typed => {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(Key::Char(*c))))
             }
-            Input::Key(k @ (Key::Backspace | Key::Enter))
-                if vaults_shown && !(search_shown && *k == Key::Backspace) =>
-            {
+            Input::Key(k @ (Key::Backspace | Key::Enter)) if vaults_shown && dice_typed => {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(*k)))
             }
             // Typing on a menu page goes to the one search (06 §4.3) before the field was
@@ -317,9 +316,24 @@ impl Root for Device {
             .then_some(Addr::Vaults(faraday_vaults::Msg::Cleared(gate)))
     }
 
-    /// The codes screen is the vault owner's own page: it is opened with its device check.
+    /// The vault owner's own pages: the codes screen is opened with its device check, and Vaults
+    /// pressed with no vault file to list opens Make a new vault.
     fn vaults_shown(&self, page: faraday_vaults::Page) -> Option<Addr<Self>> {
-        (page == faraday_vaults::Page::Codes).then_some(Addr::Vaults(faraday_vaults::Msg::Codes))
+        match page {
+            faraday_vaults::Page::Codes => Some(Addr::Vaults(faraday_vaults::Msg::Codes)),
+            faraday_vaults::Page::Vaults => Some(Addr::Vaults(faraday_vaults::Msg::Pressed)),
+            _ => None,
+        }
+    }
+
+    /// Make a new vault was left: the bar's menu goes, and where it opened by itself the page
+    /// behind is shown again.
+    fn vaults_back(&self, alone: bool) -> Option<Addr<Self>> {
+        Some(Addr::App(if alone {
+            Msg::Leave
+        } else {
+            Msg::Away(faraday_kernel::FrameSheet::Menu)
+        }))
     }
 
     /// The vault owner's camera ask: the device's scan opens, and what it reads goes back to the
@@ -348,6 +362,13 @@ impl Root for Device {
     fn secret_offered(&self, secret: Box<faraday_kernel::SecretOut>) -> Option<Addr<Self>> {
         Some(Addr::App(Msg::Device(faraday_device::Msg::secrets_offer(
             *secret,
+        ))))
+    }
+
+    /// A record's page in an open vault leads to the page of the wallet or key it loaded.
+    fn vault_leads(&self, lead: faraday_kernel::feature::VaultLead) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::VaultLeads(
+            lead,
         ))))
     }
 
@@ -513,10 +534,18 @@ impl Root for Device {
                 show,
                 app.device().spend_under_way().as_ref(),
                 app.device().landed(),
+                &app.device().jobs(view),
             )
             .into_pane();
-            if let Some(key) = app.open_row() {
-                let open = faraday_present::SessionPress::Key(key);
+            if let Some(row) = app.open_row() {
+                let open = match row {
+                    faraday_kernel::session::Opened::Key(key) => {
+                        faraday_present::SessionPress::Key(key)
+                    }
+                    faraday_kernel::session::Opened::File(file) => {
+                        faraday_present::SessionPress::File(file)
+                    }
+                };
                 if let Some(details) = faraday_session::details(session, &open, view, show) {
                     pane = pane.selecting(&open);
                     screen.body.fill_details(details);
@@ -693,7 +722,10 @@ mod tests {
             Device.vaults_shown(faraday_vaults::Page::Codes),
             Some(Addr::Vaults(faraday_vaults::Msg::Codes))
         ));
-        assert!(Device.vaults_shown(faraday_vaults::Page::Vaults).is_none());
+        assert!(matches!(
+            Device.vaults_shown(faraday_vaults::Page::Vaults),
+            Some(Addr::Vaults(faraday_vaults::Msg::Pressed))
+        ));
         let asked = Device.set_time_asked();
         assert!(matches!(
             asked.as_slice(),
