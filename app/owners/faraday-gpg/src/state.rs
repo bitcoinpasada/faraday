@@ -5,9 +5,9 @@ use faraday_keys::Held;
 use faraday_keys::vault::{VaultId, gpg_facts};
 use faraday_port::Text;
 
-use crate::fault::Fault;
+use faraday_paperkey::Fault;
 use crate::make::Making;
-use crate::restore::Live;
+use faraday_paperkey::Live;
 use crate::sheet::Sheet;
 use crate::sign::Page;
 

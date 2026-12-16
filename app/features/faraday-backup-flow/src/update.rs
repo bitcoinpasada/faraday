@@ -514,6 +514,8 @@ impl StepFlow for BackupFlow {
                 self.open_card(Step::Where);
                 Ok(Dropped::default())
             }
+            Own::Restore(file) => return self.choose_restore(file),
+            Own::RestoreRead(ticket, read) => return self.restore_read(ticket, read),
             // Taken above.
             Own::Begin(_)
             | Own::Resume(..)
@@ -698,6 +700,8 @@ fn gated(m: &Own) -> Gated {
         | Own::UseAnother
         | Own::Begin(_)
         | Own::Resume(..)
+        | Own::Restore(_)
+        | Own::RestoreRead(..)
         | Own::Wallet(_)
         | Own::BackUpBegun { .. }
         | Own::Deleted { .. }

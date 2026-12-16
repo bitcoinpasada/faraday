@@ -10,7 +10,7 @@ use faraday_port::Text;
 use faraday_port::event::Key;
 use faraday_text_field::{Msg as FieldMsg, Rules, State as Field};
 
-use crate::fault::Fault;
+use faraday_paperkey::Fault;
 use crate::rules;
 
 /// The bytes drawn for one key: the primary key's seed, then the subkey's.

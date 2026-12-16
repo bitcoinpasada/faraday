@@ -183,6 +183,9 @@ pub(crate) fn encode(flows: &[&BackupFlow]) -> Text {
         if let Some(t) = f.plan.public_stick {
             out.push_str(&text!("pstick\t{}\n", &*t.code()));
         }
+        if let Some(r) = &f.restore {
+            out.push_str(&text!("restore\t{}\n", &*r.kept()));
+        }
         if let Some(w) = &f.wallet {
             wallet::encode(&mut out, w, f.setup);
         }
@@ -382,6 +385,11 @@ pub(crate) fn read_line(fl: &mut BackupFlow, f: &[&str]) -> bool {
         ["pstick", t] => {
             fl.plan.public_stick = Target::from_code(t);
             fl.plan.public_stick.is_some()
+        }
+        // The public key a restore is for, read again as it was chosen.
+        ["restore", file] => {
+            fl.restore = faraday_paperkey::RestoreFrom::of_kept(file);
+            fl.restore.is_some()
         }
         ["pfiles", list] => {
             let Some(places) = list
@@ -595,6 +603,7 @@ impl BackupFlow {
             on_screen: false,
             setup: false,
             wallet: None,
+            restore: None,
             beside: Vec::new(),
             holds: Vec::new(),
             live: Live::default(),

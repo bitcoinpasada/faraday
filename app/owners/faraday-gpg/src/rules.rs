@@ -103,20 +103,11 @@ pub fn certified_at(r: RecordView<'_>) -> Option<u32> {
     faraday_pgp::signature_time(r.public(gpg_field::CERTIFICATE)?)
 }
 
-/// A Unix time as the person's zone reads it (`zone_min`: minutes east of UTC, none until one
-/// is chosen), for `utc_date` to print (`main`'s `local_secs`).
-pub fn local_secs(unix: u64, zone_min: Option<i16>) -> u64 {
-    let at = i64::try_from(unix)
-        .unwrap_or(i64::MAX)
-        .saturating_add(i64::from(zone_min.unwrap_or(0)) * 60);
-    u64::try_from(at).unwrap_or(0)
-}
-
 /// A Unix time as the sheet reads it: the person's date and time of day, then the zone as
 /// `UTC+02:00` (`main`'s `now_local_text` and `tz_offset_text`); with no zone chosen the clock
 /// reads in UTC and says `UTC`.
 pub fn clock_reading(unix: u64, zone_min: Option<i16>) -> Text {
-    let local = local_secs(unix, zone_min);
+    let local = faraday_paperkey::local_secs(unix, zone_min);
     let (y, m, d) = faraday_crypto::date::civil_from_days((local / 86_400) as i64);
     let rest = local % 86_400;
     let (h, min, sec) = (rest / 3600, (rest / 60) % 60, rest % 60);

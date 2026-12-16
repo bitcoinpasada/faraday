@@ -21,12 +21,12 @@ pub struct KeyBackup {
 
 impl BackupFlow {
     /// Each GPG key a flow here made, by its fingerprint, with how far its backup is written. A
-    /// subject that is no fingerprint is left out.
+    /// subject that is no fingerprint is left out, and so is a key restored, which waits for none.
     #[must_use]
     pub fn gpg_backups(&self) -> Vec<GpgBackup> {
         core::iter::once(self)
             .chain(self.beside.iter())
-            .filter(|f| f.kind == Kind::Gpg && f.made)
+            .filter(|f| f.kind == Kind::Gpg && f.made && f.restore.is_none())
             .filter_map(|f| {
                 let fingerprint = fingerprint(f.subject.as_ref()?.id.as_str())?;
                 let (written, places) = f.written_of();

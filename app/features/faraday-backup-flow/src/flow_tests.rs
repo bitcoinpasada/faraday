@@ -580,6 +580,39 @@ fn a_way_in_resumes_the_flow_of_its_kind() {
     assert_eq!((f.kind, f.beside.len()), (Kind::SecureBoot, 0));
 }
 
+/// Invariant: A public key chosen to restore from shows its unfinished restore where it is, else a new one at Where; Make a GPG key begins a flow of its own over it; its public key is carried across a lock with it; and once its key is in the vaults it waits for no backup, so it signs at once.
+/// Regression: The GPG key tile resumed a restore as if it made a key, a second press on the public key began the restore again, the lock dropped the public key so the flow made another key, or a key restored was refused its signing until its sticks were written.
+/// Owner: app
+#[test]
+fn a_restore_is_resumed_by_its_public_key_alone() {
+    let from = || {
+        let (cert, _) = faraday_testkit::gpg_to_restore().expect("the key to restore");
+        faraday_paperkey::RestoreFrom::read(cert.as_ref()).expect("a certificate")
+    };
+    let mut f = key();
+    f.begin_restore(from());
+    assert!(f.restore.is_some() && f.step == Step::Where);
+    f.step = Step::Sticks;
+    f.begin(Kind::Gpg);
+    assert!(f.restore.is_none() && f.step == Step::Where);
+    f.step = Step::Sticks;
+    f.begin_restore(from());
+    assert_eq!((f.step, f.beside.len()), (Step::Sticks, 1));
+    assert!(f.restore.is_some(), "the restore itself, where it was");
+    let (back, dropped) = crate::kept::Kept::of(&[&f]).flow(&[]);
+    let mut back = back.expect("the flow carried");
+    assert_eq!(dropped, 0);
+    assert!(back.restore == Some(from()), "its public key is carried");
+    back.made = true;
+    back.subject = Some(crate::Subject {
+        id: crate::make::hex(&from().fingerprint),
+        name: t("Test"),
+    });
+    assert!(!back.waiting() && back.gpg_backups().is_empty());
+    back.restore = None;
+    assert!(back.waiting() && back.gpg_backups().len() == 1);
+}
+
 /// A flow of two places at Done, its first stick written to `a` and its second to `b`, each
 /// holding `copy.asc`.
 fn done_on(a: &str, b: &str) -> BackupFlow {

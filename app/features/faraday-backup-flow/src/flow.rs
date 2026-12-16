@@ -60,6 +60,9 @@ pub struct BackupFlow {
     /// back, what its vaults were sealed with. A wallet flow always has one.
     #[lock(public)]
     pub(crate) wallet: Option<WalletPart>,
+    /// The public key the flow restores a GPG key for, from its paperkey; none for a key made.
+    #[lock(public)]
+    pub(crate) restore: Option<faraday_paperkey::RestoreFrom>,
     /// The other flows in progress, kept beside the one shown and carried with it.
     #[lock(typed)]
     pub(crate) beside: Vec<BackupFlow>,
@@ -147,6 +150,7 @@ impl BackupFlow {
             on_screen: true,
             setup: false,
             wallet: kind.is_wallet().then(WalletPart::blank),
+            restore: None,
             beside: Vec::new(),
             holds: Vec::new(),
             live: Live::default(),
@@ -156,9 +160,10 @@ impl BackupFlow {
     }
 
     /// Whether `kind`'s way in resumes this flow: only until its key is made (`main`'s
-    /// `resumable`), as one that made its key is opened from that key's page.
+    /// `resumable`), as one that made its key is opened from that key's page; never a
+    /// restore's, which its public key opens.
     fn resumes(&self, kind: Kind) -> bool {
-        self.kind == kind && !self.made
+        self.kind == kind && !self.made && self.restore.is_none()
     }
 
     /// A way in to a flow of `kind`: the flow shown if that way in resumes it, else one
@@ -192,7 +197,7 @@ impl BackupFlow {
     }
 
     /// `next` becomes the flow shown; the one left goes beside it where it was begun.
-    fn swap_in(&mut self, next: BackupFlow) {
+    pub(crate) fn swap_in(&mut self, next: BackupFlow) {
         let mut shown = core::mem::replace(self, next);
         // The tickets go on from the flow left, so a late answer of its own making is taken
         // by no other flow's; what it waited for is given up.
@@ -349,10 +354,10 @@ impl BackupFlow {
         self.made && !self.slots.is_empty() && self.slots.iter().all(|s| s.written.is_some())
     }
 
-    /// The key is made and waiting for its writes: signing waits. (A GPG key restored from its
-    /// paperkey signs at once; the restore is not part of this flow yet.)
+    /// The key is made and waiting for its writes: signing waits. A GPG key restored from its
+    /// paperkey signs at once: its paperkey exists (`docs/GPG-PAPERKEY.md` §4.6).
     pub(crate) fn waiting(&self) -> bool {
-        self.made && !self.all_written()
+        self.made && !self.all_written() && self.restore.is_none()
     }
 
     /// The files this flow keeps in Files for its writes, once its key is made and until it is

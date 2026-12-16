@@ -10,6 +10,7 @@ mod edit;
 mod figures;
 mod flow;
 mod gone;
+mod gpg_restore;
 mod handed;
 mod holds;
 mod kept;

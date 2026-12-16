@@ -7,12 +7,12 @@ use faraday_organisms::{
     Offered, PublicField, QrModel, RevealForm, RowModel, Shown, Style, Typing,
 };
 use faraday_pgp::{fingerprint_text, utc_date};
+use faraday_paperkey::{Presses, fault_text};
 use faraday_port::Text;
 use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};
 use faraday_strings::Strings;
 
-use crate::fault::Fault;
 use crate::make::{Making, On};
 use crate::rules::{self, Unusable};
 use crate::state::Revoking;
@@ -67,50 +67,6 @@ impl Worded for Unusable {
                 &[&rules::key_id(fp), &span(s, *secs)],
             )),
         }
-    }
-}
-
-/// What a fault says (`docs/GPG-PAPERKEY.md` §4.4), the vault's name looked up in `names`.
-fn fault_text(s: &Strings, f: &Fault, names: &[(faraday_keys::vault::VaultId, Text)]) -> Text {
-    let num = |n: u32| Text::num(u64::from(n));
-    let name_of = |id: &faraday_keys::vault::VaultId| {
-        names
-            .iter()
-            .find(|(v, _)| v == id)
-            .map_or("", |(_, n)| n.as_str())
-    };
-    match f {
-        Fault::NotPublic => Text::of(s.gpg_restore_not_public),
-        Fault::FileGone => Text::of(s.gpg_file_gone),
-        Fault::Algorithm(a) => Text::fill(s.gpg_restore_algorithm, &[a]),
-        Fault::Version(v) => Text::fill(s.gpg_restore_version, &[&num(u32::from(*v))]),
-        Fault::Shape => Text::of(s.gpg_restore_shape),
-        Fault::NoUserId => Text::of(s.gpg_restore_no_user_id),
-        Fault::Format(v) => Text::fill(s.gpg_restore_format, &[&num(u32::from(*v))]),
-        Fault::OtherKey(fp) => Text::fill(s.gpg_restore_other_key, &[&fingerprint_text(fp)]),
-        Fault::OtherSubkey(fp) => Text::fill(s.gpg_restore_other_subkey, &[&fingerprint_text(fp)]),
-        Fault::Count(n) => Text::fill(s.gpg_restore_count, &[&Text::num(*n as u64)]),
-        Fault::Protected => Text::of(s.gpg_restore_protected),
-        Fault::CrcAll => Text::of(s.gpg_restore_crc_all),
-        Fault::Unreadable => Text::of(s.gpg_restore_unreadable),
-        Fault::Mismatch => Text::of(s.gpg_restore_mismatch),
-        Fault::NotOurs => Text::of(s.gpg_restore_not_ours),
-        Fault::Chars => Text::of(s.gpg_restore_chars),
-        Fault::Number { line, typed } => {
-            Text::fill(s.gpg_restore_number, &[&num(*line), &num(*typed)])
-        }
-        Fault::Crc(n) => Text::fill(s.gpg_restore_crc, &[&num(*n)]),
-        Fault::NotPaperkey => Text::of(s.gpg_restore_not_paperkey),
-        Fault::CrcMissing => Text::of(s.gpg_restore_crc_missing),
-        Fault::After(n) => Text::fill(s.gpg_restore_after, &[&num(*n)]),
-        Fault::InVault(id) => Text::fill(s.vault_holds_key, &[name_of(id)]),
-        Fault::NoVault => Text::of(s.secrets_no_vault_open),
-        Fault::NotKept(why, id) => {
-            faraday_present::vault_put::put_words(s, *why, Some(&Text::of(name_of(id))))
-        }
-        Fault::NoName => Text::of(s.gpg_a_key_needs_a_name),
-        Fault::NoRandomness => Text::of(s.no_randomness),
-        Fault::RemoveFirst => Text::of(s.gpg_restore_remove_first),
     }
 }
 
@@ -206,7 +162,7 @@ fn key_blocks<'s>(
     };
     // Dates are the person's own zone (`main`'s `shown`); the key's own times stay UTC.
     let zone = view.settings.zone_min;
-    let local = |t: u32| utc_date(rules::local_secs(u64::from(t), zone));
+    let local = |t: u32| utc_date(faraday_paperkey::local_secs(u64::from(t), zone));
     let id = facts.user_ids.first().map_or("", |u| u.as_str());
     blocks.push(Block::Heading(Shown::made(Text::of(id))));
     blocks.push(Block::Fact {
@@ -416,48 +372,22 @@ fn restore_blocks<'s>(
     };
     blocks.push(Block::Heading(Shown::plain(s.gpg_restore_title)));
     blocks.push(Block::Heading(Shown::made(Text::of(live.user_id.as_str()))));
-    if let Some(fp) = &live.named {
-        blocks.push(Block::Fact {
-            label: Shown::made(Text::fill(s.gpg_fingerprint, &[fp])),
-            value: Shown::plain(""),
-            mono: true,
-        });
-    }
-    let next = Text::num(u64::from(live.next()));
-    let line = match live.lines() {
-        Some(n) => Text::fill(s.gpg_restore_line_of, &[&next, &Text::num(n as u64)]),
-        None => Text::fill(s.gpg_restore_line, &[&next]),
-    };
-    blocks.push(Block::Fact {
-        label: Shown::made(line),
-        value: Shown::plain(""),
-        mono: false,
-    });
-    if !live.complete() {
-        let mut line = faraday_present::text_field_model(
-            &live.typed.read(0),
-            Some(Shown::plain(s.gpg_restore_card)),
-            true,
-            offer::<Press, Gpg>(state, &Msg::Press(Press::Line), Press::Line, view),
-            Press::LineAt,
-            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::LineKey),
-        );
-        line.error = live
-            .error
-            .as_ref()
-            .map(|f| Shown::made(fault_text(s, f, &state.names)));
-        blocks.push(Block::Field(line));
-        blocks.push(Block::Buttons(vec![
-            button(state, view, s.gpg_restore_next, Style::Tonal, Press::Next),
-            button(
-                state,
-                view,
-                s.gpg_restore_scan_paperkey,
-                Style::Tonal,
-                Press::Scan,
-            ),
-        ]));
-    } else if !state.keeps.live() {
+    let press = |p: Press| offer::<Press, Gpg>(state, &Msg::Press(p.clone()), p, view);
+    blocks.extend(faraday_paperkey::line_blocks(
+        live,
+        Presses {
+            line: press(Press::Line),
+            at: Press::LineAt,
+            key: Press::LineKey,
+            next: press(Press::Next),
+            again: press(Press::Again(u32::try_from(live.checked()).unwrap_or(0))),
+            scan: press(Press::Scan),
+        },
+        &state.names,
+        true,
+        s,
+    ));
+    if live.complete() && !state.keeps.live() {
         // While the vault owner is asked to keep the key, the button is not drawn: a second
         // press would make it again.
         blocks.push(Block::Buttons(vec![button(

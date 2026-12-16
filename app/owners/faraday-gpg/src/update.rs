@@ -15,10 +15,10 @@ use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_vault::records::kind;
 
-use crate::fault::Fault;
+use faraday_paperkey::Fault;
 use crate::make::{self, DRAW_LEN, Making, On};
 use crate::msg::{Offer, Which};
-use crate::restore::Live;
+use faraday_paperkey::Live;
 use crate::rules::{self, Unusable};
 use crate::sheet::Sheet;
 use crate::sign::{self, Page, Run, Written};

@@ -1,5 +1,5 @@
-//! Why a paperkey or a public key was not taken, or a key made was not, as public facts the page
-//! words (`docs/GPG-PAPERKEY.md` §4.4). `faraday-pgp`'s and `faraday-keys`' refusals are theirs and are
+//! Why a paperkey or a public key was not taken, or a key made was not, as public facts the
+//! owner's card words (`docs/GPG-PAPERKEY.md` §4.4). `faraday-pgp`'s and `faraday-keys`' refusals are theirs and are
 //! not `Public`, so each is read once into this.
 
 use faraday_kernel::Public;
@@ -74,7 +74,9 @@ pub enum Fault {
 }
 
 impl Fault {
-    pub(crate) fn of(r: &Refusal) -> Fault {
+    /// What a refusal of the certificate or of the key says.
+    #[must_use]
+    pub fn of(r: &Refusal) -> Fault {
         match r {
             Refusal::NotCertificate => Fault::NotPublic,
             Refusal::Algorithm(a) => Fault::Algorithm(a.duplicate()),

@@ -248,6 +248,9 @@ pub struct Live {
     /// The answer the Make card waits on: the draw, the make job or the vaults' write.
     #[lock(session)]
     pub(crate) wait: Waiting,
+    /// The read of the public key chosen to restore from, asked and not answered.
+    #[lock(session)]
+    pub(crate) chosen: Waiting,
     /// The key being made or copied, while the Make card waits on it.
     #[lock(session)]
     pub(crate) asked: Option<Asked>,

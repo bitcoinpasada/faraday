@@ -8,13 +8,11 @@
 )]
 
 mod code;
-mod fault;
 mod make;
 mod model;
 mod msg;
 mod page;
 mod present;
-mod restore;
 mod rules;
 mod sheet;
 mod sign;
@@ -27,7 +25,7 @@ mod update;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
-pub use fault::Fault;
+pub use faraday_paperkey::Fault;
 pub use model::Model;
 pub use msg::{Msg, Out, Press, Which};
 pub use present::{RESTORE_SHEET, sheet};
