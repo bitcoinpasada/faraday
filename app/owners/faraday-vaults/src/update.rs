@@ -914,7 +914,11 @@ pub fn lock_one(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Option<Effects<
 
 /// `Changed::Closed` for each vault a seal let go and, where the lock's `Close` was answered as
 /// closed (`closed`), each vault still open, which the lock lets go unsealed (03 §7).
-pub(crate) fn told_closed(state: &State, mut gone: Vec<VaultId>, closed: bool) -> Effects<Msg, Out> {
+pub(crate) fn told_closed(
+    state: &State,
+    mut gone: Vec<VaultId>,
+    closed: bool,
+) -> Effects<Msg, Out> {
     if closed {
         gone.extend(state.open.each().iter().map(|o| o.id));
     }

@@ -26,9 +26,11 @@ impl BackupFlow {
                 })
             })
             .collect();
-        let (false, true, Some(subject)) =
-            (vaults.is_empty(), self.made && !self.kind.is_wallet(), &self.subject)
-        else {
+        let (false, true, Some(subject)) = (
+            vaults.is_empty(),
+            self.made && !self.kind.is_wallet(),
+            &self.subject,
+        ) else {
             return none;
         };
         let open = view.vaults.open();

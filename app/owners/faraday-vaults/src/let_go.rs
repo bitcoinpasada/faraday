@@ -46,8 +46,7 @@ fn one(
     else {
         return Effects::none();
     };
-    let is_key =
-        |r: RecordView<'_>| r.kind() == key.0 && known_by(r).as_ref() == Some(&key.1);
+    let is_key = |r: RecordView<'_>| r.kind() == key.0 && known_by(r).as_ref() == Some(&key.1);
     let holds_only = store.records(id).iter().all(|(_, r)| {
         matches!(r.kind(), kind::SLOT_LABEL | kind::AMOUNTS | kind::NONCES) || is_key(r)
     });
