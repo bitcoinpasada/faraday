@@ -25,6 +25,7 @@ use faraday_forms::Form;
 
 mod card_making;
 mod in_place;
+mod names;
 mod vault_first;
 
 /// The session a test reads: seeds added as keys, wallets given, and the keys it holds until
@@ -423,7 +424,8 @@ fn the_make_adds_the_wallet_and_check_marks_it() {
         session_done(Done::AddWallet(Ok(WalletId::minted(0)))),
         |ch| {
             added = matches!(some_change(ch), session::Change::AddWallet(a)
-                if matches!(a.source, WalletSource::Made) && a.name.is_none());
+                if matches!(a.source, WalletSource::Made)
+                    && a.name.as_ref().is_some_and(|n| n.as_str() == "New wallet 1"));
         },
     );
     assert!(added);
