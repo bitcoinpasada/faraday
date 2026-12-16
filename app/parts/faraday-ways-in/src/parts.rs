@@ -122,6 +122,15 @@ enum Added {
 }
 
 impl Parts {
+    /// Whether `form` is put together from parts, typed or read one at a time.
+    #[must_use]
+    pub fn takes(form: Form) -> bool {
+        match form {
+            Form::Slip39 | Form::Codex32 | Form::Xor => true,
+            Form::Words | Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => false,
+        }
+    }
+
     /// No part in, with the lock rule beside it: any part in is a secret on its way, and a lock
     /// forgets every part.
     pub fn held() -> Wiped<Parts> {
@@ -200,7 +209,7 @@ impl Parts {
             }
             // Read as typed: BIP 93 refuses mixed case.
             Form::Codex32 => self.add_codex32(line.trim()).map(|added| match added {
-                Added::New if self.ready(Form::Codex32) => Took::Whole,
+                Added::New if self.whole(cx) => Took::Whole,
                 Added::New => Took::In,
                 Added::Already => Took::Already,
                 Added::Clash(string) => Took::Clash(Clash::new(string)),
@@ -271,7 +280,7 @@ impl Parts {
 
     /// Takes the clash's string in place of the one held at its index; whether the strings in
     /// now make the key.
-    pub fn replace(&mut self, clash: Clash) -> bool {
+    pub fn put_in_place(&mut self, clash: Clash, cx: &Ctx<'_>) -> bool {
         let string = clash.into_string();
         if let Some(at) = self
             .codex32
@@ -280,6 +289,13 @@ impl Parts {
         {
             self.codex32[at] = string;
         }
+        self.whole(cx)
+    }
+
+    /// The strings the open vaults keep of the set are counted again; whether they and those in
+    /// make the key.
+    fn whole(&mut self, cx: &Ctx<'_>) -> bool {
+        self.codex32_vaults = cx.view.vaults.open().codex32_count(&self.codex32);
         self.ready(Form::Codex32)
     }
 
@@ -293,6 +309,18 @@ impl Parts {
     #[must_use]
     pub fn codex32(&self) -> &[Codex32] {
         &self.codex32
+    }
+
+    /// How many more strings of the codex32 strings' set the open vaults keep.
+    #[must_use]
+    pub fn codex32_in_vaults(&self) -> usize {
+        self.codex32_vaults
+    }
+
+    /// How many words each Seed XOR part in has; none in, none.
+    #[must_use]
+    pub fn xor_part_words(&self) -> usize {
+        self.xor.strength().map_or(0, |s| s.words())
     }
 
     /// Whether `k` strings of a split set are in, the secret counting as one: Make the rest and

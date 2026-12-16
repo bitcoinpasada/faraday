@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** Just scanned stands only on the row of what Home's Scan brings in (a key, a wallet, a PSBT waiting, §1, F356), and on Home alone: no row carries Just added (F357), no landing but Home's scan names a row, and a held file has no row to mark. On the compact box a landing whose row the box does not list is marked in none. The window's compact layout draws no pane but Home's box (§3; Home, Tools and Check show the session in the pane on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), a key's details offer three of its tools and Back up this key, and a held file has no row (§2), and the rest of the Waiting jobs, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2) are not built (the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built); Lightning, Child keys, Convert, Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet, Restore, Spend from a backup and Decode declare their pick (04 §12.6.10); Explore still lists the session's keys in the pane, since it is not a step flow, a flow begun from Check keeps the pane's order rather than Check's (06 §4.3, open in 04), and the wallets and files ways in are not yet the pick's (§4).
+**Open:** Just scanned stands only on the row of what Home's Scan brings in (a key, a wallet, a PSBT waiting, §1, F356), and on Home alone: no row carries Just added (F357; `main` has no such mark), no landing but Home's scan names a row, and a held file has no row to mark. On the compact box a landing whose row the box does not list is marked in none. The compact layout draws no pane but Home's box (§3; Home, Tools and Check show the session in the pane on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list; the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built). Not built: the Waiting rows of a spend under way, an import put off, the last write, a locked vault file, a vault changed since its write and a stick waiting, and Add a key for one slot (§1); a key's details offer three of the fifteen tools `main` offers (and Back up this key and an Electrum key's wallet, which are `next`'s), a PSBT or a held file opens none, there is no Files or In progress group, Faraday Demo opens none, and the details reach the container through the page's model, not the session pane's (§2); the compact box's flows in progress and the jobs its first rows read (§3); the pane's scan has no strip above a stacked tile, and its enlarged viewfinder does not grow from the pane (§2, the scan in the pane); in the pick (§4), the flows that still build rows of held files (Spend from a backup, Calculators, Read a Bitcoin Core wallet, Check an OpenTimestamps proof), Check's order of a flow begun from there and the ways in of files.
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -107,19 +107,16 @@ each landing number (`Ui::bring`, with no press focused). The landing is the dev
 (`faraday_device::State::landed`): it stands once Home is shown, goes at any press of a session
 row, a change of page, the next Home's Scan and a lock, and is never what was read.
 
-**Open:** the session owner fills Keys, Wallets with the needs the session holds (a PSBT waiting
-for the wallet, a key of it held for its backup) and the wallet's shape otherwise, Backups last
+**Built:** the session owner fills Keys, Wallets with the needs the session holds (a PSBT waiting
+for the wallet, a key of it held for its backup) and the wallet's shape otherwise, a wallet's "Signatures {n} of {m}" while its spend is under way (the frame hands the owner the spend, `present_with`), Backups last
 while a key is held for its backup (its press opens the backups list), Add a key on a wallet's
 row while too few of its keys are here (a button of its own, dimmed from the one gate while keys
 cannot be loaded, the rest of the row opening the wallet, and on the phone and the Pi the
 button the row's only press), and Waiting with a held key's backup, one row for each PSBT the Inbox holds (fewest signatures first,
 Sign opening it in Spend), one row for each file waiting for the stick (Home's band only) and a
-count of the other files the Inbox holds. Add a key opens plain Add a key whether one slot is empty or several: Add a key does not
-yet refuse a key of another slot, so the one-slot Add a key is not built. Not built: the spend under way, an import put off, the last write, the locked vault files with
-Unlock (no out of the app composite reaches the vault owner's unlock from a pane press), a vault
-changed since it was written, a stick waiting and the flows in progress with Resume (no owner
-holds them for the frame to add), and a file waiting for the stick has no button (its first share
-entry, Show as QR, is not routed); Vaults' list fills the vault marks and the Save of a key and of a wallet (§2).
+count of the other files the Inbox holds; Vaults' list fills the vault marks and the Save of a key and of a wallet (§2).
+
+**Open:** Add a key opens plain Add a key (`Page::Keys(Entry)`) whether one slot is empty or several: it does not refuse a key of another slot, so the one-slot Add a key is not built (Make a new wallet's pick does refuse a key standing in another slot, §4). The rows of Waiting that `main`'s `home_jobs` (`screens/home.rs:110-300`) gives and `next` does not: the spend under way as a job (`:112`, Carry on), an import put off (`:198`), the last write (`:235`), a locked vault file with Unlock (`:258`; no out of the app composite reaches the vault owner's unlock from a pane press, and `faraday_session::Press` has no Unlock), a vault changed since it was written (`:272`, Write) and a stick waiting (`:289`), and the flows in progress with Resume (`main`'s `in_progress.rs:249`; the strings `home_btn_resume` and `session_group_progress` stand unused, and `Kind` has no In progress group). A file waiting for the stick has no button (its first share entry, Show as QR, is not routed).
 
 ## 2. Home's card
 
@@ -224,14 +221,10 @@ lock drops them with the rest. A wallet's row opens the wallet's page. Settings 
 
 **Open:** the details still reach the pane container through the page's model, not the session
 pane's: `MenuPageModel::with_details` and `fill_details`
-(`kit/faraday-templates/src/menu_page.rs:249`, `:295`) and `Parts::details`, filled by the frame
+(`kit/faraday-templates/src/menu_page.rs:290`, `:321`) and `Parts::details`, filled by the frame
 through a `fill_details` on Home's (wide), Tools', Check's, Wallets' and Vaults' list's models.
 
-**Open:** no
-Files or In progress group, no file row buttons, so no held file opens details; a key's details offer Child seeds and passwords,
-Convert a seed, Vanity address and Back up this key (and an Electrum key's, Load its Electrum wallet), not yet the rest of the list above
-(F357 point 5), a PSBT's row opens no details, the list is not Tools' sections nor worked out from each tool's statement of what it takes, there is no next-step button, backing out of a flow begun from them does not return to them, and
-Faraday Demo opens none.
+**Open:** a key's details (`faraday_session::details`) offer Child seeds and passwords, Convert a seed and Vanity address, Back up this key (or Continue the backup) where a loaded wallet's backup keeps the key, and Load its Electrum wallet for an Electrum key. `main`'s `key_offers` (`screens/row_details.rs:59-135`) offers more, and a person misses each: Explore, Krux code (a key whose words can make one), Silent payments (not while the key waits for its backup), Lightning node key (a key with words), Sign a message (a key a loaded single-key wallet uses), Make a wallet from this key, Start a multisig wallet with this key, Restore with the key in it, Add to vault (one vault open that can take it), Scan my copy (a key with words), Show xpub QR and the xpub file (a key an account key of a wallet writes). `main` also opens details for a held file (`file_offers`, `row_details.rs:217`) and a vault (`vault_offers`, `:165`), a waiting PSBT's row being the file's; on `next` a PSBT's row has Sign and opens no details, a wallet's row opens its page, and no held file has a row to open (the Files group and its row buttons, `page_mode.rs:77`, `:169-199` on `main`, are not built, nor the In progress group, `rows.rs:109`). F357 point 5 asks for the one list worked out from each tool's own statement of what it takes, in Tools' sections and order with one next-step button; it is not built (the three offers are a constant, `KEY_OFFERS`), and backing out of a flow begun from the details does not return to them. Faraday Demo opens none (`faraday-demo-product`'s frame fills the pane and no details), where `main`'s Demo is the same app and has them.
 
 ### The scan in the pane
 
@@ -243,7 +236,7 @@ samples and Cancel (`ScanBody::Camera`), or after a read the card with its ways
 `SCAN_PANE_MIN_H` tall. It is the pane's own mode on Tools, Check, Wallets and Vaults
 (`draw_page`), and a card in the place of Home's (`scan_block`). A card taller than the pane is
 cut and scrolls within it. The page beside it stays live: a change of page, or any sheet the page
-opens, ends the scan and wipes what was read. A read card is kept under the idle warning (main's; not built here, see Open). Scan again
+opens, ends the scan and wipes what was read. The idle warning is the one sheet that does not end it: the scan, a read card included, stands under the warning and after its Stay (main's). Scan again
 with a stick in is refused by a line (`faraday-scan`'s `refuses`), so no sheet of its own comes
 over the card on next. Where the pane is not drawn (a compact window, a page without it, two
 cameras) the scan stands in the scan sheet, and it moves there if the window changes so while it
@@ -262,12 +255,9 @@ Off (owner, 2026-11-26; written into `docs/WORKSPACE.md` §4 and §6 after `main
 scan feature's `Press::Room`); the sidebar's Scan (`ScanFor::Home`) begun where it did, with no
 more than one camera, stands in the pane's place (`Model::in_pane`, drawn as `draw_scan` under
 `PANE_SCAN`, without a sheet's scrim or layer), Escape, Back and Cancel end it, and a change of
-the page shown ends it. A sheet or menu that comes over the page ends it too: the scan is drawn after the frame's sheets, finds one drawn (`Ui::sheets_drawn`, which a lifted `Ui` carries from its parent) and lays `Press::Covered` instead of drawing; a menu raised by that press closes with it and opens at its next press.
+the page shown ends it. A sheet or menu that comes over the page ends it too: the scan is drawn after the frame's sheets, finds one drawn (`Ui::sheets_drawn`, which a lifted `Ui` carries from its parent) and lays `Press::Covered` instead of drawing; the menu that raised it stays, since the fact reaches the update as a laid fact (`Press::is_laid`), which puts no menu away. Where only the idle warning stands (`FrameModel::warning`, set by the device's frame to the power feature's `Which::IdleWarn`) the scan is drawn before it, so the warning frosts it and takes its presses, and lays `Room(true)`: the camera goes on, a read card stays, and a lock the warning runs out into wipes it like any lock.
 
-**Open:** `main` kept a read card under the idle warning; here any sheet over the page, the idle warning included, ends the scan and wipes the card (the scan lays `Covered` for any sheet and knows no kind; keeping the card needs the sheet's kind in the fact).
-Where a page stacks This session's strip above its tile (main's narrow Tools and Check), next draws no strip, so the scan stands in the sheet there. The enlarged viewfinder is built in the scan sheet only (`docs/QR.md` §8 item 4): the pane's own
-popout, which grows from the pane's place, is not, and no motion that grows a frame to the centre
-exists yet.
+**Open:** Where a page stacks This session's strip above its tile (`main`'s narrow Tools and Check: `stacked_card` and `stacked_scan`, `screens/session_pane/mod.rs:38`, `:54`, the strip giving its place to the Scan box), `next` draws no strip, so the scan stands in the sheet there. The button on the pane's picture takes the picture over the window as the scan sheet's full-screen dialog (`docs/QR.md` §8 item 4, `Press::Enlarge`), which draws as the sheet and ends the scan's stand in the pane; the pane's own popout, which grows from the pane's place, is not built, and no motion that grows a frame to the centre exists yet (`main` has no enlarged viewfinder; the spec asks for it).
 
 ### Where it stands, for the change of page
 
@@ -299,9 +289,7 @@ Wallets, where the keys are listed (no Explore page is a destination on this bui
 menu-page template places it where the page's panes say `Left::Session(Mode::Home)`: under the
 head on the Pi and above the search row on the phone; Home declares nothing else about it.
 
-**Open:** the box's first rows are not built: the flows in progress with Resume (from the flows'
-`begun()`), and the jobs the lead and the Waiting rows read (§1 item 3) whose owners hold nothing
-on next yet.
+**Open:** the box's first rows are not built: the flows in progress with Resume (`main`'s `flows_in_progress_uncached`, `in_progress.rs:249`, drawn by `progress_rows`, `screens/session_pane/rows.rs:109`; next holds a flow's badge on its destination, `faraday_device::badges`, and no row), and the jobs the lead and the Waiting rows read (§1 item 3), which a person sees on `main`'s phone and Pi Home and misses here.
 
 ## 4. The pick
 
@@ -348,7 +336,7 @@ or rows of its own for what the pick lists (on `main` Make a new wallet, Sign a 
 seed, Explore and Lightning did on narrow cards). Restore and Spend from a backup drew these rows
 in their own pages on `main`; on `next` they declare a pick as every flow does.
 
-**Open:** the pick standing inside Your choices under the choices made (F351) is built (the template draws it under the rows, and goes once answered where the flow says so: Make a new wallet's slot); Lightning's source and Core Lightning words steps, Decode's transaction step and Krux codes' Read and Contents steps declare a pick (`ShowFlow::pick`) and keep no list of the session's of their own; the other flows that
+**Open:** the pick standing inside Your choices under the choices made (F351) is built, and so are the declarations of Lightning, Child keys, Convert (the aezeed and the set it reads through `PickDecl::apart`), Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet, Restore, Spend from a backup, Decode, Spend and Check a multisig setup. Not built: the flows `lint-layers` K8 rule d still counts (`tools/lint-layers-k8.json`, 8 hits) build rows of held files in their own `present`: Spend from a backup's file steps (`faraday-spend-backup`, `present.rs:457`, `:641`, `:891`), Calculators' codes (`faraday-calculators`, `present.rs:322`), Read a Bitcoin Core wallet (`faraday-core-import`, `present.rs:79`) and Check an OpenTimestamps proof (`faraday-ots-check`, `present.rs:142`; `main`'s `docs/WORKSPACE.md` §2 lists held files of the kind as these flows' pick); Explore lists the session's keys in the pane as its Keys' mode (§1) and not as a pick. A pick of a flow begun from Check stands in the pane's order, not Check's (Files first, `main`'s `page_mode.rs:186-188`): the declaration has no order and the fill learns nothing of where a flow was begun. The ways-in part has openers for key forms and, for Check a multisig setup, a Scan of a wallet's setup (`MULTISIG_SETUP`); it has none for the other file steps. `lint-layers` K8 rule d counts a call followed at once by `.iter()`, `.all()` or `.into_iter()` (or after `in`) of `keys()` or `wallets()` alone, so a local binding, `key_ids()` and `inbox()` go uncounted (01 K8).
 ask for a key, a wallet or a file still build their own rows from the session in their `present`:
 Make a new wallet (`faraday-create`), Convert (`faraday-convert`), Spend from a backup
 (`faraday-spend-backup`), BIP-85 (`faraday-bip85`), Vanity (`faraday-vanity`), Silent payments

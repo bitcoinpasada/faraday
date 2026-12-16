@@ -1,0 +1,102 @@
+//! A cosigner's key file scanned at Home while a wallet is being made, for the slot that waits
+//! (`main`'s `create_scan_arrived`).
+
+use faraday_kernel::session::{Arrived, PutInbox, ReadFile};
+use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg};
+use faraday_port::bytes::Bytes;
+use faraday_strings::EN;
+use faraday_text::Text;
+
+use crate::draft::Source;
+use crate::keyfile::CosignerRefusal;
+use crate::msg::{Out, Own};
+use crate::refusal::Told;
+use crate::state::MakeWallet;
+
+impl MakeWallet {
+    /// The slot a cosigner's key scanned elsewhere goes in: one left for later, else the first with
+    /// no key (`main`'s `create_waiting_slot`). A slot an open vault's key is being loaded for
+    /// does not wait, and none does while another scanned key is on its way.
+    pub(crate) fn waiting_slot(&self) -> Option<u8> {
+        if self.confirm.is_some() || self.flight.following {
+            return None;
+        }
+        let waits = |wanted: Source| {
+            (0..self.draft.slots.len())
+                .filter_map(|k| u8::try_from(k).ok())
+                .find(|&k| {
+                    self.draft.takes_cosigner(k)
+                        && self.draft.slots.get(usize::from(k)) == Some(&wanted)
+                        && self.flight.load.as_ref().is_none_or(|l| l.slot != k)
+                })
+        };
+        waits(Source::Later).or_else(|| waits(Source::Empty))
+    }
+
+    /// Whether a slot waits for a cosigner's key: Home's Scan then takes an account key.
+    #[must_use]
+    pub fn awaits_cosigner(&self) -> bool {
+        self.waiting_slot().is_some()
+    }
+
+    /// Costs a read of the text's keys, and for a descriptor a parse. Whether `text` gives the slot
+    /// that waits its key: a wallet's description that does not is loaded as a wallet instead.
+    #[must_use]
+    pub fn awaits_key_of(&self, text: &str, cx: &Ctx<'_>) -> bool {
+        self.awaits_cosigner() && self.cosigner_for(text, cx).is_ok()
+    }
+
+    /// A key file scanned elsewhere: it is filed in the Inbox, then read for the slot that waits.
+    pub(crate) fn scanned_elsewhere(bytes: Bytes) -> FlowFx<MakeWallet> {
+        let name = Text::of(EN.scan_key_file);
+        FlowFx::<MakeWallet>::none().change(PutInbox { name, bytes }, (), |(), done| {
+            FlowMsg::Own(Own::Filed(done.map(|a: Arrived| (a.file, a.name))))
+        })
+    }
+
+    /// The scanned key file is in Files: its slot is the one that waits now, and it is read for it.
+    pub(crate) fn filed(
+        &mut self,
+        done: Result<(FileId, Text), faraday_keys::Refusal>,
+    ) -> FlowFx<MakeWallet> {
+        match done {
+            Ok((id, name)) => match self.waiting_slot() {
+                Some(slot) => FlowFx::<MakeWallet>::none().change(
+                    ReadFile(id),
+                    (slot, name),
+                    |(slot, name), read| FlowMsg::Own(Own::FiledRead(slot, name, read)),
+                ),
+                None => FlowFx::<MakeWallet>::none().note(Told::InFiles(name)),
+            },
+            Err(why) => FlowFx::<MakeWallet>::none().note(Told::NotFiled(why)),
+        }
+    }
+
+    /// The filed key read for slot `slot`: it fills it as a key scanned there does, and the flow's
+    /// page shows; one that gives the slot no key stays in Files, and the note says why.
+    pub(crate) fn filed_read(
+        &mut self,
+        slot: u8,
+        name: Text,
+        read: Result<Bytes, faraday_keys::Refusal>,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<MakeWallet> {
+        let not = |why: CosignerRefusal| Told::NotInSlot(name.clone(), slot, why);
+        let Ok(bytes) = read else {
+            let kind = self.draft.kind;
+            return FlowFx::<MakeWallet>::none().note(not(CosignerRefusal::NoKey { kind }));
+        };
+        // Filled, or no longer a cosigner's, while the file was filed and read.
+        if !self.draft.takes_cosigner(slot) {
+            return FlowFx::<MakeWallet>::none().note(Told::InFiles(name));
+        }
+        let text = Text::from_utf8_lossy(bytes.expose());
+        match self.offered(slot, &text, cx) {
+            Ok(fx) => {
+                self.flight.scanned = Some((slot, name));
+                fx.out(Out::Open)
+            }
+            Err(why) => FlowFx::<MakeWallet>::none().note(not(why)).out(Out::Open),
+        }
+    }
+}

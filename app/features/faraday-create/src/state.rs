@@ -98,6 +98,8 @@ pub(crate) struct Flight {
     /// The loads' tickets: kept over a lock and a Cancel, so an answer to a load asked before
     /// them never matches one asked after.
     pub(crate) loads: faraday_kernel::Waiting,
+    /// The key file scanned elsewhere that waits for `Follow`: its slot and its name, for the note.
+    pub(crate) scanned: Option<(u8, faraday_text::Text)>,
     /// The key last made on the Keys card: a single key that is it is checked as it is made.
     pub(crate) card_key: Option<faraday_bip::keys::Fingerprint>,
 }

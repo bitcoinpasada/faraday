@@ -155,6 +155,7 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         | ScanFor::Wallet
         | ScanFor::Cosigner
         | ScanFor::Xpub(_)
+        | ScanFor::SlotKey(_)
         | ScanFor::Krux
         | ScanFor::Address
         | ScanFor::Invoice
@@ -164,7 +165,7 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         | ScanFor::SeedCompare => Secrets::Named,
         // A tool's field takes text, and 16 or 32 bytes of it are text, as the message's are.
         ScanFor::Message | ScanFor::CheckMessage | ScanFor::ToolText => Secrets::Message,
-        ScanFor::Any | ScanFor::Home => Secrets::Routed,
+        ScanFor::Any | ScanFor::Home | ScanFor::HomeForSlot => Secrets::Routed,
         ScanFor::Sweep => Secrets::Sweep,
         ScanFor::Key
         | ScanFor::AddKey
@@ -427,7 +428,11 @@ impl State {
                     (None, "txt", Zeroizing::new(code.to_vec()))
                 } else if matches!(
                     ask,
-                    ScanFor::Key | ScanFor::AddKey | ScanFor::Any | ScanFor::Home
+                    ScanFor::Key
+                        | ScanFor::AddKey
+                        | ScanFor::Any
+                        | ScanFor::Home
+                        | ScanFor::HomeForSlot
                 ) && faraday_intake::compact_seedqr(code).is_some()
                 {
                     // A scan that loads a seed takes a CompactSeedQR's entropy as read: the
@@ -533,7 +538,7 @@ impl State {
         }
         let seeds = matches!(
             ask,
-            ScanFor::Key | ScanFor::AddKey | ScanFor::Any | ScanFor::Home
+            ScanFor::Key | ScanFor::AddKey | ScanFor::Any | ScanFor::Home | ScanFor::HomeForSlot
         );
         if let Some(why) = pasted_secret(c, t, seeds, ask == ScanFor::Sweep) {
             return self.refuse(Why::Pasted(why));
