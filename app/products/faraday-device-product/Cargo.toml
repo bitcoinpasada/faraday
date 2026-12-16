@@ -51,6 +51,7 @@ faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-signing-area = { path = "../../composites/faraday-signing-area" }
 faraday-decode = { path = "../../features/faraday-decode" }
 faraday-create = { path = "../../features/faraday-create" }
+faraday-core-import = { path = "../../features/faraday-core-import" }
 faraday-backup = { path = "../../features/faraday-backup" }
 faraday-secrets = { path = "../../parts/faraday-secrets" }
 faraday-plan = { path = "../../../core/faraday-plan" }

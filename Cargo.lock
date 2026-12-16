@@ -1384,6 +1384,7 @@ dependencies = [
  "faraday-codec",
  "faraday-codex-shares",
  "faraday-convert",
+ "faraday-core-import",
  "faraday-create",
  "faraday-crypto",
  "faraday-decode",
