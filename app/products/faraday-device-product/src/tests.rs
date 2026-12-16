@@ -4933,7 +4933,9 @@ fn walk_menu_page_part(
             run.touch(inside);
             run.rest();
             assert!(
-                open != seen_of(&run) || is_sweep_sheet(inside),
+                open != seen_of(&run)
+                    || is_sweep_sheet(inside)
+                    || rests_on_word_list_open(press.clone(), inside),
                 "{size:?} {place:?}: pressing {} in what {} opened changed nothing",
                 inside.kind(),
                 press.kind()
@@ -5054,6 +5056,37 @@ fn menu_page_presses_do_something_wide_settings_part_4() {
 fn is_sweep_sheet(press: &Press) -> bool {
     press.kind().starts_with("faraday-seeds.Sweep")
         || press.kind().starts_with("faraday-codex-shares.")
+}
+
+/// A control of the word-list sheet that does nothing as a tile opens it: the sheet opens on the
+/// list its tile names, so that list's own tab is the one already chosen, and the search field
+/// takes the typing and shows only its caret. The other three tabs, a row, Back and the press
+/// beside the sheet are not exempt.
+fn rests_on_word_list_open(tile: Press, inside: &Press) -> bool {
+    use faraday_kernel::Tool as T;
+    let Press::App(AppPress::Device(faraday_device::Press::WordList(p))) = inside else {
+        return false;
+    };
+    let Press::App(AppPress::Device(faraday_device::Press::Tools(
+        faraday_tools_area::Press::Catalog(tool),
+    ))) = tile
+    else {
+        return false;
+    };
+    match p {
+        faraday_word_list::Press::Focus => true,
+        faraday_word_list::Press::List(k) => {
+            let named = match tool {
+                T::Bip39Words => 0,
+                T::EffLarge => 1,
+                T::EffShort1 => 2,
+                T::EffShort2 => 3,
+                _ => return false,
+            };
+            *k == named
+        }
+        _ => false,
+    }
 }
 
 fn is_search_focus(press: &Press) -> bool {
