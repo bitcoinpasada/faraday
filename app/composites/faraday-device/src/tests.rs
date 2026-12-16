@@ -1370,6 +1370,48 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
     }
 }
 
+/// Invariant: With a stick in, a file's offer that takes its seed or key (Load, Restore, Check a backup, Open code, Spend from the words) waits under the Pull sheet and goes on once the stick is out; one that takes no secret goes on at once.
+/// Regression: The offer opened its page with the stick in and was refused there, so the press had to be made again.
+/// Owner: app
+#[test]
+fn an_offer_that_takes_a_secret_waits_for_the_stick_to_be_pulled() {
+    use faraday_files_area::Offer;
+    use faraday_port::storage::{StickId, StickInfo, StickMake};
+    let quiet = TestView::device();
+    let with = TestView::device().with_sticks(vec![StickInfo {
+        id: StickId(faraday_text::Text::of("a")),
+        label: faraday_text::Text::of("a"),
+        boot: false,
+        serial: None,
+        files: Vec::new(),
+        vaults: Vec::new(),
+        make: StickMake::default(),
+    }]);
+    let id = faraday_kernel::FileId::minted(7);
+    let mut state = Device::start(&mut Carried::empty(), &with.ctx()).0;
+    for offer in [
+        Offer::LoadKey(id),
+        Offer::Restore(id),
+        Offer::CheckBackup(id),
+        Offer::OpenCode(id),
+        Offer::SpendFromWords(id),
+    ] {
+        let fx = seen(Device::update(&mut state, Msg::Offered(offer), &with.ctx()));
+        assert!(fx.outs.is_empty(), "no page opens yet");
+        assert!(matches!(
+            fx.thens.as_slice(),
+            [Msg::Files(faraday_files_area::Msg::StickVisit(
+                faraday_stick_visit::Msg::Pull
+            ))]
+        ));
+        let fx = seen(Device::update(&mut state, Msg::Resume, &quiet.ctx()));
+        assert!(matches!(fx.thens.as_slice(), [Msg::Offered(o)] if *o == offer));
+    }
+    let shares = Msg::Offered(Offer::RestoreShares);
+    let fx = seen(Device::update(&mut state, shares, &with.ctx()));
+    assert!(matches!(fx.thens.as_slice(), [Msg::RestoreShares]));
+}
+
 /// Invariant: The camera of a scan or of camera randomness is told to the stick visit, so a stick put in while it is on opens neither Files nor the Lock sheet over the camera, an off from the child that does not hold it changes nothing, and Files opens once the holder turns it off.
 /// Regression: The composite sent the camera up only and never to the stick visit, so a stick put in during a scan opened Files over the scanner.
 /// Owner: app

@@ -1,5 +1,5 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::{Gate, KeyId, Message, Public, ScanFor, Ticket};
+use faraday_kernel::{FileId, Gate, KeyId, Message, Public, ScanFor, Ticket};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_pass_field as pass;
 use faraday_port::Failure;
@@ -73,6 +73,12 @@ pub enum Msg {
     /// The session's answer to the key sent.
     #[withheld]
     Added(Result<KeyId, KeysRefusal>),
+    /// Files' Load of a share, or Restore's slot given a file: its bytes are asked for, and the
+    /// seed words or the share in it go in as a scanned one would.
+    File(FileId),
+    /// The session's answer to that ask, under its ticket: none where the file went.
+    #[withheld]
+    FileRead(Ticket, Option<Bytes>),
     /// A key file of this page's stick visit loaded: its key goes where one added here goes.
     Brought(Added),
 }

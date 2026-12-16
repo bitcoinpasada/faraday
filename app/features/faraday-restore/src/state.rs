@@ -85,6 +85,8 @@ pub struct Restore {
     pub(crate) reading: faraday_kernel::Waiting,
     /// The Inbox file Files' Load the wallet asked for, by its name, for the account sheet.
     pub(crate) file_name: Option<Text>,
+    /// The share files of Files still to read, after the one being read.
+    pub(crate) sheets: Vec<faraday_kernel::FileId>,
     /// A Coldcard export of a single-sig and a silent payments account waits for the account
     /// sheet: which loads. Public: the scan key sees payments and spends none.
     pub(crate) account_ask: Option<faraday_present::account::AccountAsk>,
@@ -295,6 +297,7 @@ impl Restore {
             field_note: None,
             reading: faraday_kernel::Waiting::default(),
             file_name: None,
+            sheets: Vec::new(),
             account_ask: None,
             following: false,
             moved: None,

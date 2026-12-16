@@ -362,6 +362,23 @@ impl Msg {
         Msg::Restore(faraday_kernel::FlowMsg::Own(faraday_restore::Own::File(id)))
     }
 
+    /// Files' Restore on a file of seed words or one share: Restore stands on Seeds, and its open
+    /// slot asks Add a key with the file.
+    #[must_use]
+    pub fn restore_seed_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::Restore(faraday_kernel::FlowMsg::Own(
+            faraday_restore::Own::SeedFile(id),
+        ))
+    }
+
+    /// Files' Restore from the share files: Restore reads them all.
+    #[must_use]
+    pub fn restore_sheets(ids: Vec<faraday_kernel::FileId>) -> Msg {
+        Msg::Restore(faraday_kernel::FlowMsg::Own(faraday_restore::Own::Sheets(
+            ids,
+        )))
+    }
+
     /// A Bitcoin Core wallet file of the Inbox is chosen on Read a wallet file.
     #[must_use]
     pub fn read_wallet_file(id: faraday_kernel::FileId) -> Msg {

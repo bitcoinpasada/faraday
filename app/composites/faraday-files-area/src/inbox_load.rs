@@ -164,6 +164,10 @@ pub(crate) struct Load {
     /// scan lands on (`docs/SCANNING.md` §5.4).
     #[lock(public)]
     scanned: bool,
+    /// A file's own Load in its menu: its key is said by itself, and the wallets that name it
+    /// load after it.
+    #[lock(public)]
+    by_menu: bool,
 }
 
 /// What the loader loads of a set of Inbox files.
@@ -512,6 +516,7 @@ impl Loader {
                     read: Vec::new(),
                     given: None,
                     scanned: false,
+                    by_menu: false,
                 },
                 Plan::Wallet(id, name) => Load {
                     ticket,
@@ -522,6 +527,7 @@ impl Loader {
                     read: Vec::new(),
                     given: None,
                     scanned: false,
+                    by_menu: false,
                 },
             };
             let Some(id) = load.wallet.or_else(|| load.left.first().map(|(id, _)| *id)) else {
@@ -617,6 +623,7 @@ impl Loader {
         };
         let load = self.loads.remove(at);
         let fx = match done {
+            Ok(id) if load.by_menu => self.key_loaded(id, view),
             Ok(id) => {
                 self.keys += 1;
                 if let Some(f) = self.for_key.as_mut().filter(|f| f.first.is_none()) {
@@ -627,6 +634,44 @@ impl Loader {
             Err(why) => self.refused(load.name, words_of(&why)),
         };
         fx.and(self.settle())
+    }
+
+    /// A file's Load in its menu (`main`'s `LoadKey`): the words or the key line it holds, alone,
+    /// with no passphrase. `main` read a key line as words and so refused every one; here it loads
+    /// as KEY-FORMS §6.3 has it.
+    pub(crate) fn load_key(&mut self, id: FileId, view: &View<'_>) -> Effects<Msg, Out> {
+        let Some(file) = view.session.inbox().iter().find(|f| f.id == id) else {
+            return Effects::none();
+        };
+        let part = match file.kind {
+            FileKind::KeyLine => Part::Line,
+            _ => Part::Words,
+        };
+        let plan = Plan::Seed(stem(file.name.as_str()), vec![(id, part)]);
+        let fx = self.start(vec![plan]);
+        if let Some(load) = self.loads.last_mut() {
+            load.by_menu = true;
+        }
+        fx
+    }
+
+    /// The key of a file's Load is in: said, the wallets page shown, and each wallet of the Inbox
+    /// that names it and is not loaded loads too (`main`'s `inbox_load_named`).
+    fn key_loaded(&mut self, id: KeyId, view: &View<'_>) -> Effects<Msg, Out> {
+        let Some(fp) = view.session.key(id).map(|k| k.fingerprint) else {
+            return Effects::none().out(Out::KeyLoaded);
+        };
+        let inbox = view.session.inbox();
+        let wallets = view.session.found().wallets.iter();
+        let named = wallets
+            .filter(|w| w.loaded.is_none() && w.keys.contains(&fp))
+            .filter_map(|w| inbox.iter().find(|f| w.files.contains(&f.id)))
+            .map(|f| Plan::Wallet(f.id, f.name.clone()))
+            .collect();
+        Effects::none()
+            .note(Refusal::KeyAdded(Text::formatted(format_args!("{fp}"))))
+            .out(Out::KeyLoaded)
+            .and(self.start(named))
     }
 
     /// A key of the load `name` is not taken, said with why.
@@ -686,6 +731,7 @@ impl Loader {
                     read: Vec::new(),
                     given: given_checksum(text.as_str()),
                     scanned: true,
+                    by_menu: false,
                 });
                 Effects::none().change(
                     AddWallet {
@@ -790,6 +836,7 @@ impl Loader {
             read: Vec::new(),
             given: None,
             scanned: false,
+            by_menu: false,
         });
         add_wallet(ask.chosen(account), name, ticket)
     }
