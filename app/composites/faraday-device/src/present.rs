@@ -122,7 +122,7 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
         .map(|(anchor, dialog)| (anchor, Over::Published(dialog)))
         .into_iter();
     // Tools' GPG key tile with nothing to resume asks Make or Restore first, over the page.
-    let gpg_ask = crate::gpg_ask::sheet(state)
+    let gpg_ask = crate::gpg_ask::sheet(state, view)
         .map(|(anchor, dialog)| (anchor, Over::GpgAsk(dialog)))
         .into_iter();
     // Kept off the screen while the page that offered it is away (A13).

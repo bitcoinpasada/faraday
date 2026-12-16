@@ -920,3 +920,44 @@ held = "gone: each tab of Files on the small panel is the menu page template's o
 [[fix]]
 commit = "f43883d71"
 held = "gone: the small panel's Files is the menu page template's one region, drawn as a moved frame (Region::moves) and with no card of its own whose corners a move would drag"
+
+# The Descriptor checksum tool missed repeated keys (a wildcard and a fixed index it reaches, a parent and its child), and a two-part /<M;N>/* policy was read as none.
+[[fix]]
+commit = "264b056e4"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-bip's policy.rs and descriptor.rs (`repeated_key_texts`), with main's tests/all/repeated_keys.rs, copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
+# The policy calculator showed rust-miniscript's raw "Empty Miniscript compilation" for one key alone under Taproot.
+[[fix]]
+commit = "275a04edf"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-bip's compile.rs (`Refusal::LoneKeyTaproot`), worded by the calculators' `Note::LoneKeyTaproot`, copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
+# The Encodings Bytes row of a segwit address was shifted by five bits, its witness version being read among the data.
+[[fix]]
+commit = "4dce709d2"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-codec's encodings.rs (`read_segwit_address`), copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
+# A hex string was read as Base58, and hex that is not hex was read as bytes.
+[[fix]]
+commit = "69002a128"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-codec's encodings.rs (hex read before Base58), copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
+# faraday-codec did not build without its decode feature.
+[[fix]]
+commit = "dc2577558"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-codec's bolt11.rs (`ToString` imported from alloc), copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
+# The on-screen keyboard's Shift key showed "?" because Faraday's fonts lack the arrow glyph.
+[[fix]]
+commit = "10a89d54d"
+held = "gone: next's keyboard organism draws Shift as an icon and gives the key no text (kit/faraday-organisms/src/keyboard.rs, KeyInput::Shift), so no glyph the fonts lack can be asked for"
+
+# The 320-wide side panel beside step columns left a narrow window's column little room.
+[[fix]]
+commit = "4dbfe8b0a"
+held = "gone: the side panel's width is one function of the pane container, panes::side_panel_w (kit/faraday-templates/src/panes.rs): 31% of the page area clamped between CHOICES_PANE_MIN and CHOICES_PANE_MAX, which no flow or page chooses for itself (a flow declares its panes, lint-components)"
+
+# Several presses drew their own state layer, part of one or none.
+[[fix]]
+commit = "9ce43bb3a"
+held = "gone: a press is made only by faraday-atoms' press constructors, which draw the state layer and the focus ring with it; a screen draws no press of its own (K22, lint-layers)"
+

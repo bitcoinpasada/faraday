@@ -99,3 +99,32 @@ fn a_press_on_a_field_brings_the_keyboard_up_on_the_pi() {
     );
     assert!(run.draws_where(seed_osk(Field::Path)));
 }
+
+/// Invariant: The Sweep tile opens the sheet with its field taking the keys, and Escape over the sheet closes it with the key typed erased (a sheet up closes first, the owner's rule of 2026-12-02, where main left the field first).
+/// Regression: The field did not take the keys as the sheet opened, and Escape left a half-typed private key on a sheet that stayed up.
+/// Owner: app
+#[test]
+fn the_sweep_field_takes_the_keys_and_escape_closes_the_sheet() {
+    let mut run = Run::start_at(1280, 800, 96);
+    run.watch_text();
+    open_keys_page(&mut run, Tool::Sweep);
+    run.rest();
+    let sheet_up = |run: &Run| run.draws_where(seed_sheet(|s| *s == Sheet::SweepDone));
+    assert!(sheet_up(&run), "the sheet is up: {:?}", run.texts());
+    keys_of(&mut run, "5");
+    assert!(
+        run.texts().iter().any(|t| t == "\u{2022}"),
+        "the key is in the field: {:?}",
+        run.texts()
+    );
+    run.input(Input::Key(Key::Escape));
+    run.rest();
+    assert!(!sheet_up(&run), "Escape closes the sheet");
+    open_keys_page(&mut run, Tool::Sweep);
+    run.rest();
+    assert!(
+        !run.texts().iter().any(|t| t == "\u{2022}"),
+        "the key typed is gone: {:?}",
+        run.texts()
+    );
+}

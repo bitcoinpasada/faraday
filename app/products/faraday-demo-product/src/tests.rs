@@ -33,6 +33,7 @@ mod electrum_words;
 mod explore_keys;
 mod files_in_faraday_rows;
 mod frame_rows;
+mod gpg_tile_practice;
 mod guide_step;
 mod home_actions;
 mod home_landing;

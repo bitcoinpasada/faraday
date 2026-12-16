@@ -3,7 +3,7 @@
 //! **Restore from a paperkey** and **Cancel**. Make begins the backup flow of GPG keys; Restore
 //! shows the vault pages, whose owner opens the Restore a GPG key sheet.
 
-use faraday_kernel::{Effects, Top};
+use faraday_kernel::{Effects, Top, View};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, Offered, RowModel, Shown, Style};
@@ -34,16 +34,25 @@ fn offered(press: GpgAskPress) -> Offered<Press> {
 }
 
 /// The question, while it is up.
-pub(crate) fn sheet<'s>(state: &State) -> Option<(Anchor, DialogModel<'s, Press>)> {
+pub(crate) fn sheet<'s>(
+    state: &State,
+    view: &View<'_>,
+) -> Option<(Anchor, DialogModel<'s, Press>)> {
     if !state.gpg_ask {
         return None;
     }
-    let row = |label, press| RowModel::opens(Shown::plain(label), Shown::plain(""), offered(press));
+    let row = |label, offered| RowModel::opens(Shown::plain(label), Shown::plain(""), offered);
+    // Restore is dimmed in Practice, as Make is (`docs/DEMO.md` §4): it takes no press there.
+    let restore = if view.mode.practice {
+        Offered::No
+    } else {
+        offered(GpgAskPress::Restore)
+    };
     let body = vec![
         Block::Headline(Shown::plain(EN.catalog_gpg_key)),
         Block::Rows(vec![
-            row(EN.vault_make_a_key, GpgAskPress::Make),
-            row(EN.gpg_restore_action, GpgAskPress::Restore),
+            row(EN.vault_make_a_key, offered(GpgAskPress::Make)),
+            row(EN.gpg_restore_action, restore),
         ]),
     ];
     let cancel = ButtonModel::new(
