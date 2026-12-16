@@ -24,6 +24,14 @@ fn first(files: &[FileId]) -> Option<FileId> {
     files.first().copied()
 }
 
+/// Whether a row of the panel loads the wallet that wallet file `file` describes.
+pub(crate) fn loads(view: &View<'_>, file: FileId) -> bool {
+    let wallets = &view.session.found().wallets;
+    wallets
+        .iter()
+        .any(|w| w.loaded.is_none() && w.files.contains(&file))
+}
+
 /// A fingerprint as eight hex digits.
 fn hex(fp: Fingerprint) -> Text {
     Text::formatted(format_args!(

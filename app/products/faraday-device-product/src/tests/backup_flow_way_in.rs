@@ -306,7 +306,7 @@ fn closing_leaves_the_stick_waiting(size: (u16, u16, u16)) {
 }
 
 /// Invariant: Change the plan on Bring in the sticks and on the Vaults card opens Where; its Continue, nothing removed, comes back to the sticks with those put off still put off.
-/// Regression: Change the plan was not drawn, or the plan's Continue started the sticks afresh.
+/// Regression: Change the plan was not drawn, the plan's Continue started the sticks afresh, or the sticks opened scrolled past their title where the person had scrolled before Change the plan (a step the flow's own press went back to kept the scroll of the one left).
 /// Owner: app
 #[test]
 fn change_the_plan_opens_where_and_keeps_the_sticks() {
@@ -320,7 +320,11 @@ fn change_the_plan_opens_where_and_keeps_the_sticks() {
         "Change the plan opens Where"
     );
     forward(&mut run);
-    assert!(has(&run, &own(B::ChangePlan)), "Bring in the sticks is up");
+    assert!(
+        drawn(&run, EN.medium_bring_in_sticks),
+        "Sticks opens at its title, not scrolled as the one left: {:?}",
+        run.texts()
+    );
     assert_eq!(count(&run, EN.backup_flow_figure_later), 1, "still put off");
     put_one_off(&mut run);
     forward(&mut run);

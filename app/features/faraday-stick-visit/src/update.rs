@@ -339,6 +339,7 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
                 Effects::none().out(Out::DeleteFiles(s.id.clone(), Vec::new()))
             }),
         Press::FileMenu(id) => Effects::none().out(Out::FileMenu(id)),
+        Press::FileFirst(id) => Effects::none().out(Out::FileFirst(id)),
         Press::Menu(i, pressed) => {
             // The settings file has no menu; a place the listing gave no file, or has since given
             // another file, opens nothing (F328 point 9).

@@ -190,22 +190,23 @@ fn the_settings_row_shows_only_once_a_choice_differs() {
 /// The product at `size` with a stick in that holds the wallet description `savings.txt`, on
 /// Files, the file copied into the Inbox and the stick left in; the kit's folder goes with the
 /// guard.
+fn with_a_stick_and_a_wallet_file(size: (u16, u16, u16)) -> (Run, super::Kit) {
+    with_a_stick_and(size, "savings.txt", super::restore_load_wallet::DESCRIPTION)
+}
+
+/// As [`with_a_stick_and_a_wallet_file`], of the file `name` that holds `text`.
 #[expect(
     clippy::disallowed_methods,
     reason = "the fixture stick is a folder the test makes and takes away"
 )]
-fn with_a_stick_and_a_wallet_file(size: (u16, u16, u16)) -> (Run, super::Kit) {
+fn with_a_stick_and(size: (u16, u16, u16), name: &str, text: &str) -> (Run, super::Kit) {
     let dir = std::env::temp_dir().join(format!(
-        "device-product-in-faraday-rows-{}-{}",
+        "device-product-in-faraday-rows-{name}-{}-{}",
         std::process::id(),
         size.0
     ));
     std::fs::create_dir_all(dir.join("stick")).expect("the kit folder");
-    std::fs::write(
-        dir.join("stick").join("savings.txt"),
-        super::restore_load_wallet::DESCRIPTION,
-    )
-    .expect("the file");
+    std::fs::write(dir.join("stick").join(name), text).expect("the file");
     let kit = super::Kit(dir);
     let mut run = Run::start_kit(&kit.0, size.0, size.1, size.2);
     go_to(
@@ -256,4 +257,35 @@ fn with_a_stick_in_the_summary_follows_the_files_on_the_small_panel_only() {
         found_y.zip(file_y).is_some_and(|(s, f)| s < f),
         "wide: the summary {found_y:?} stands above the file row {file_y:?}"
     );
+}
+
+/// Invariant: In Faraday, the button of a PSBT's row opens Check a signer, its menu's first offer, in one press, with no stick in and with one in that holds the file already; where the button leaves the name no room, as on the small panel, a press on the row itself does it.
+/// Regression: A file's row had no button, so each use of a file took its menu first; on a narrow row the offer was in the menu alone. (main ee9b0bceb)
+/// Owner: app
+#[test]
+fn a_files_row_does_its_menus_first_offer_in_one_press() {
+    const PSBT: &str = include_str!("../../../../../tools/vectors/psbt/wallet-2of3.psbt");
+    let checks = page(faraday_device::anchor(faraday_device::Page::Signing(
+        faraday_signing_area::Page::SignerCheck,
+    )));
+    for size in SIZES {
+        let mut run = super::restore_load_wallet::on_files_with(size, "spend.psbt", PSBT);
+        run.touch_where(files_press(|f| {
+            matches!(f, FilesPress::Offer(Offer::CheckSigner(_)))
+        }));
+        run.rest();
+        assert_eq!(run.page(), checks, "{size:?}, no stick: {:?}", run.texts());
+
+        let (mut run, _kit) = with_a_stick_and(size, "spend.psbt", PSBT);
+        run.touch_where(super::files_press_visit(|p| {
+            matches!(p, faraday_stick_visit::Press::FileFirst(_))
+        }));
+        run.rest();
+        assert_eq!(
+            run.page(),
+            checks,
+            "{size:?}, a stick in: {:?}",
+            run.texts()
+        );
+    }
 }

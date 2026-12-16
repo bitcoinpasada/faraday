@@ -6,7 +6,7 @@ backups 2
 bip85 15
 boot_import 1
 codex32 113
-common 206
+common 204
 compact 64
 compare 0
 create 0
@@ -28,7 +28,7 @@ scan 17
 screens_backup 74
 screens_create 18
 screens_entry 24
-screens_files 85
+screens_files 82
 screens_home 26
 screens_parts 11
 screens_restore 17
@@ -42,7 +42,7 @@ seeds 4
 silent 14
 sources 13
 spend_backup 114
-starter 40
+starter 25
 stick 4
 stick_files 17
 sweep 45

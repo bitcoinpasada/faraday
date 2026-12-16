@@ -129,6 +129,12 @@ pub enum Press {
 }
 
 impl Press {
+    /// Whether the press is a fact a page lays, not a person's press: it puts no menu away.
+    #[must_use]
+    pub fn is_laid(&self) -> bool {
+        matches!(self, Press::Device(p) if p.is_laid())
+    }
+
     /// A press of the strip's own controls that a sheet up shields (Size and Samples). Not
     /// shielded: the stick pills, the Sticks menu that holds the ones the strip's width left no
     /// room for, and the row's panning that reaches them (a stick is put in or pulled whatever the

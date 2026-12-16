@@ -554,7 +554,7 @@ Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::
 - **Its own features:** home, install, appearance, templates, its guide, make-stick, start,
   transfer and a scan feature for Transfer's Receive (§3.2). No session and no vault of its own.
 - **Adapters:** the window adapter, the desktop adapter (for its Demo's folder sticks, and its
-  own Downloads, saving, the print folder, opening a saved PDF), the Starter's operating-system
+  own Downloads, saving, and the sheets opened in the system's viewer to print), the Starter's operating-system
   adapter (`SystemAsk`, `SystemFact`, `settings.txt`, the colour scheme at start), the capture and
   scanning adapters as Faraday Demo.
 - **Built:** make-stick is hosted: its state is the composite's, Home's Make a Faraday stick and Make's cards send `Msg::Begin` (a write under way is shown, not begun again), Back (the key and the bar's arrow) is the flow's `FlowMsg::Back` over its page (refused while a write runs; at Done the flow ends), `SystemFact::WriteProgress` reaches it through `Root::fact` whichever page is shown, `Out::Start` opens the Start page, and a window close asked during a write is held (the Writing step says so) and ends the Starter when the write ends. Not built: the stick writer (the adapter's).

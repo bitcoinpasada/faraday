@@ -77,16 +77,8 @@ fn this_computer(product: StarterOptions) -> StarterOptions {
     product.on_this_computer(settings.as_ref().map(Text::as_str), dark)
 }
 
-/// The folder a template's PDF is saved in to be opened: `faraday-print` under the home folder.
-fn print_folder() -> String {
-    let home = std::env::var("HOME")
-        .or_else(|_| std::env::var("USERPROFILE"))
-        .unwrap_or_else(|_| String::from("."));
-    format!("{home}/faraday-print")
-}
-
 /// The window, the desktop adapter (which holds the folder sticks, the files of this computer, the
-/// print folder and, while the Starter is installed, its settings file) and the operating system's
+/// sheets opened to print and, while the Starter is installed, its settings file) and the operating system's
 /// adapter. The window owns the loop's wait, so its waker is the one the other adapters and the
 /// runtime's workers wake.
 fn adapters(
@@ -100,7 +92,7 @@ fn adapters(
         .map_err(|failure| format!("the window did not open: {failure:?}"))?;
     let downloads = downloads.map_or_else(System::downloads, Text::of);
     let mut desktop = Desktop::new(Text::of(sticks), Some(downloads.clone()), window.waker())
-        .print_into(Text::of(&print_folder()))
+        .print_in_viewer()
         .free_memory_by(faraday_os_adapter::free_memory_mib);
     if let Some(file) = System::settings_file() {
         desktop = desktop.keep_settings_in(file);
