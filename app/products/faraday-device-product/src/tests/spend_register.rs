@@ -12,28 +12,15 @@ use super::decode_ways::with_inbox_bytes;
 use super::*;
 
 /// The small panel with a PSBT of the 2-of-3 over `ORDINARY`'s key and two other keys in the
-/// Inbox, `ORDINARY` typed in on Add key, and the file's Sign offer touched on Files: Spend open.
+/// Inbox, `ORDINARY` typed in on Add key, and Home's Sign touched: Spend open (its wallet is not
+/// loaded, so Files offers no Sign).
 fn spend_of_the_shared_wallet() -> Run {
     let psbt =
         faraday_testkit::registrable_with(ORDINARY).expect("a PSBT with its cosigners' keys");
     let run = with_inbox_bytes((480, 640, 286), &[("shared-unsigned.psbt", psbt)]);
     let mut run = key_typed_on(run, ORDINARY);
     run.watch_text();
-    run.touch(&Press::App(AppPress::Open(Page::Device(
-        faraday_device::Page::Home,
-    ))));
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Files),
-    ))));
-    run.touch_where(files_press(|f| {
-        matches!(f, faraday_files_area::FilesPress::Menu(_))
-    }));
-    run.touch_where(files_press(|f| {
-        matches!(
-            f,
-            faraday_files_area::FilesPress::Offer(faraday_files_area::Offer::Sign(_))
-        )
-    }));
+    super::home_sign_lead::sign_from_home(&mut run);
     for _ in 0..5 {
         run.rest();
     }

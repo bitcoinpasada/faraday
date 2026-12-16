@@ -216,8 +216,9 @@ fn a_key_file_imported_for_child_keys_goes_back_there_at_the_pull() {
     );
 }
 
-/// The button whose words start with `words`, pressed where they are drawn, the page turned to it.
-fn press_words(run: &mut Run, words: &str) {
+/// The button whose words start with `words`, pressed where they are drawn, the page turned to
+/// it; false where none is drawn.
+fn presses_words(run: &mut Run, words: &str) -> bool {
     for _ in 0..40 {
         if let Some(line) = run.texts().into_iter().find(|t| t.starts_with(words)) {
             let (x, y, w, h) = drawn_at(run, &line).expect("the line was just drawn");
@@ -227,11 +228,11 @@ fn press_words(run: &mut Run, words: &str) {
             };
             press_at(run, at);
             run.rest();
-            return;
+            return true;
         }
         run.wheel(40);
     }
-    panic!("{words} is not drawn: {:?}", run.texts());
+    false
 }
 
 /// Invariant: A tool with nothing to work on offers Open Files, which opens Files with or without a stick in, and with one in Bring in from it, which opens Files on the stick and shows the tool again at the pull: Check an address, the Bitcoin Core import, the timestamp check and Check a multisig setup.
@@ -242,6 +243,8 @@ fn a_tool_with_nothing_to_work_on_opens_files_and_brings_in_from_the_stick() {
     use faraday_kernel::Tool;
     let kit = kit("open-files", &[("note.txt", b"a note".to_vec())]);
     let files = faraday_device::anchor(faraday_device::Page::FILES);
+    // Every tool is walked to its end, so a run names each one that fails.
+    let mut wrong = Vec::new();
     for tool in [
         Tool::CheckAddress,
         Tool::ReadCoreWallet,
@@ -254,12 +257,17 @@ fn a_tool_with_nothing_to_work_on_opens_files_and_brings_in_from_the_stick() {
         to_home(&mut run);
         open_keys_page(&mut run, tool);
         let page = run.page();
-        press_words(&mut run, "Bring in from");
-        assert_eq!(run.page(), (files.scope, files.n), "{page:?}");
+        if !presses_words(&mut run, "Bring in from") || run.page() != (files.scope, files.n) {
+            wrong.push((page, "Bring in from"));
+            open_keys_page(&mut run, tool);
+        }
         plug(&mut run, false);
-        assert_eq!(run.page(), page, "back on the tool");
-        assert!(!run.texts().iter().any(|t| t.starts_with("Bring in from")));
-        press_words(&mut run, "Open Files");
-        assert_eq!(run.page(), (files.scope, files.n), "{page:?}");
+        if run.page() != page || run.texts().iter().any(|t| t.starts_with("Bring in from")) {
+            wrong.push((page, "back on the tool at the pull"));
+        }
+        if !presses_words(&mut run, "Open Files") || run.page() != (files.scope, files.n) {
+            wrong.push((page, "Open Files"));
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
