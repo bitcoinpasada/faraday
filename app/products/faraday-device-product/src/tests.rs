@@ -254,6 +254,7 @@ mod vault_loads;
 mod vault_memory;
 mod vault_older;
 mod vault_rekey;
+mod vault_save_panel;
 mod vault_seedqr;
 mod vault_stick;
 mod vaults_marks;

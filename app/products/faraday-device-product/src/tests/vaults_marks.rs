@@ -139,7 +139,7 @@ fn unlocked_at(size: (u16, u16, u16)) -> Run {
 }
 
 /// The test vault of `run`, on Vaults' list, unlocked by its passphrase, its Load sheet declined.
-fn unlocked(mut run: Run) -> Run {
+pub(super) fn unlocked(mut run: Run) -> Run {
     open_the_vault(&mut run);
     run.typed("test vault");
     run.touch_where(|p| {
@@ -159,14 +159,14 @@ fn unlocked(mut run: Run) -> Run {
 }
 
 /// The test vault in Files on a display of `size`, on Vaults' list.
-fn vaults_at(size: (u16, u16, u16)) -> Run {
+pub(super) fn vaults_at(size: (u16, u16, u16)) -> Run {
     let mut run = with_the_vault(size);
     to_vaults(&mut run);
     run
 }
 
 /// Vaults' list, from the navigation where it is drawn, else from Home's place.
-fn to_vaults(run: &mut Run) {
+pub(super) fn to_vaults(run: &mut Run) {
     let open = Press::App(AppPress::Open(crate::Page::Vaults(
         faraday_vaults::Page::Vaults,
     )));

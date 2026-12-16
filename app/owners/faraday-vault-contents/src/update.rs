@@ -15,6 +15,7 @@ use crate::kinds;
 use crate::loading;
 use crate::msg::Secret;
 use crate::rekey;
+use crate::saving;
 use crate::state::{Found, Shown};
 use crate::stick;
 use crate::{Msg, Out, Press, State, VaultContents};
@@ -48,6 +49,7 @@ impl Feature for VaultContents {
         }
         let fx = updated(state, msg, cx);
         crate::code_row::refresh(state, cx, cx.compute);
+        saving::refresh(state, cx);
         export::settle(state);
         fx
     }
@@ -57,6 +59,7 @@ impl Feature for VaultContents {
         export::settle(state);
         // Each wall second moves the seconds left on, and a turned period makes the code again.
         crate::code_row::refresh(state, cx, cx.compute);
+        saving::refresh(state, cx);
         fx
     }
 
@@ -152,6 +155,7 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::StepRoom(free) => return rekey::room(state, free, cx),
             Msg::MemoryFree(free) => rekey::free(state, free),
             Msg::Rekeyed(id, done) => rekey::answered(state, id, done),
+            Msg::Keep(save) => saving::ask(state, *save, cx),
             Msg::Edited(id, done) => {
                 let fx = match copy::answered(state, id, &done, cx) {
                     Some(fx) => fx,
@@ -178,6 +182,7 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
                 faraday_kernel::AtLock::hide(&mut state.forms);
                 // A sheet over the copy's is its Cancel.
                 state.copy.drop_sheets();
+                state.saving.ask = None;
                 state.stick.close();
                 state.key.more = None;
                 // Change passphrase or Memory put away: Cancel, what was typed dropped.
@@ -286,6 +291,7 @@ fn leave(state: &mut State) {
     state.key.drop_all();
     state.rekey.close();
     state.place.saving = false;
+    state.saving.ask = None;
     state.secrets.notes.hide();
     // A form kept stays put over the item, so no secret of the record shows beside it on return.
     let form_kept = state.forms.form.is_some();
@@ -341,6 +347,14 @@ fn closed(state: &mut State, id: VaultId) {
         state.stick.close();
     }
     state.key.drop_vault(id);
+    if state
+        .saving
+        .ask
+        .as_ref()
+        .is_some_and(|a| a.save.vault == id)
+    {
+        state.saving.ask = None;
+    }
     if state.rekey.up.as_ref().is_some_and(|u| u.vault == id) {
         state.rekey.close();
     }
@@ -516,6 +530,11 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.loads.put_aside();
         }
         Press::Back => leave(state),
+        Press::SaveKey(key, fp, with) => return saving::key(state, (key, fp, with), cx),
+        Press::SaveWallet(wallet) => return saving::wallet(state, wallet),
+        Press::KeepTick(k) => saving::tick(state, k),
+        Press::KeepSave => return saving::go(state),
+        Press::KeepCancel => state.saving.ask = None,
         Press::CopyTo => copy::open(state, false, cx),
         Press::MoveTo => copy::open(state, true, cx),
         Press::CopyPick(n) => return copy::pick(state, n, cx),

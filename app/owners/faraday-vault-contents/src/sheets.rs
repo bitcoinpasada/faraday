@@ -68,6 +68,11 @@ pub const REKEY_SHEET: Anchor = Anchor {
     scope: "vault-contents.Rekey",
     n: 11,
 };
+/// The sheet that asks what a seed's record keeps before it is saved.
+pub const KEEP_SHEET: Anchor = Anchor {
+    scope: "vault-contents.Keep",
+    n: 12,
+};
 /// Where the sheets' scroll stands.
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "vault-contents.SheetScroll",
@@ -142,6 +147,9 @@ pub fn sheet<'s>(
     }
     if state.copy.hold.is_some() {
         return Some((SAVE_ALSO_SHEET, save_also(state, view, s)));
+    }
+    if state.saving.ask.is_some() {
+        return Some((KEEP_SHEET, keep_sheet(state, view, s)));
     }
     if state.copy.sheet.is_some() {
         return Some((COPY_SHEET, copy_sheet(state, view, s)));
@@ -230,6 +238,70 @@ fn save_also<'s>(state: &'s State, view: &View<'s>, s: &'static Strings) -> Dial
     dialog(body, foot, Press::SaveAlsoCancel, true)
 }
 
+/// What a seed's record can leave out, each ticked while it is kept.
+fn keep_rows<'s>(
+    state: &State,
+    view: &View<'_>,
+    s: &'static Strings,
+    keeps: &[(u8, bool)],
+    press: fn(usize) -> Press,
+) -> Block<'s, Press> {
+    let rows = keeps
+        .iter()
+        .enumerate()
+        .map(|(k, &(number, kept))| {
+            row(
+                Shown::plain(if number == faraday_vault::records::field::KEY_CODEX32 {
+                    s.vault_copy_keep_codex32
+                } else {
+                    s.vault_copy_keep_child
+                }),
+                Text::new(),
+                None,
+                gate(state, view, press(k)),
+                kept,
+            )
+        })
+        .collect();
+    Block::Rows(rows)
+}
+
+/// The sheet a seed with a codex32 set or a BIP-85 origin is asked at before it is saved: the vault
+/// it goes into and what the record keeps (`main`'s `draw_keep`).
+fn keep_sheet<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    s: &'static Strings,
+) -> DialogModel<'s, Press> {
+    let Some(a) = state.saving.ask.as_ref() else {
+        return dialog(Vec::new(), Vec::new(), Press::KeepCancel, false);
+    };
+    let name = crate::present::vault_name(state, view, a.save.vault);
+    let body = vec![
+        Block::Headline(Shown::made(Text::fill(s.secret_out_save_into, &[&name]))),
+        keep_rows(state, view, s, &a.keeps, Press::KeepTick),
+    ];
+    let foot = vec![
+        button(
+            state,
+            view,
+            s.vault_copy_cancel,
+            Style::Tonal,
+            Press::KeepCancel,
+            true,
+        ),
+        button(
+            state,
+            view,
+            s.vault_save,
+            Style::Filled,
+            Press::KeepSave,
+            true,
+        ),
+    ];
+    dialog(body, foot, Press::KeepCancel, true)
+}
+
 /// The sheet of vaults the item can go to, each with why it cannot where it cannot, the seed's keep
 /// choices above them; or, with a row pressed that needs it, the dialog that asks first.
 fn copy_sheet<'s>(
@@ -249,25 +321,7 @@ fn copy_sheet<'s>(
         s.vault_copy_title
     }))];
     if !c.keeps.is_empty() {
-        let rows = c
-            .keeps
-            .iter()
-            .enumerate()
-            .map(|(k, &(number, kept))| {
-                row(
-                    Shown::plain(if number == faraday_vault::records::field::KEY_CODEX32 {
-                        s.vault_copy_keep_codex32
-                    } else {
-                        s.vault_copy_keep_child
-                    }),
-                    Text::new(),
-                    None,
-                    gate(state, view, Press::CopyKeep(k)),
-                    kept,
-                )
-            })
-            .collect();
-        body.push(Block::Rows(rows));
+        body.push(keep_rows(state, view, s, &c.keeps, Press::CopyKeep));
     }
     let rows = c
         .rows

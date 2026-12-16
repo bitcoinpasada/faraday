@@ -4,8 +4,8 @@ use faraday_keys::vault::{OpenVaults, RecordView, VaultId};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::nav::BackLink;
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, HoldModel, HoldTone, Offered, QrModel, RevealForm,
-    RowModel, Shown, Style,
+    ActionRowModel, ButtonModel, CautionModel, CautionSize, HoldModel, HoldTone, Offered, QrModel,
+    RevealForm, RowModel, Shown, Style,
 };
 use faraday_present::{Present, offer, pass_model_keyed, way_back as way_back_to};
 use faraday_strings::Strings;
@@ -384,6 +384,7 @@ fn add_rows<'s>(
             Press::RestoreGpg,
         ));
         blocks.push(Block::Buttons(each));
+        save_panel(state, view, s, blocks);
         return;
     }
     let k = state.place.category;
@@ -406,10 +407,78 @@ fn add_rows<'s>(
             Press::RestoreGpg,
         )]));
     }
-    if state.place.saving {
-        // What the session holds that can be saved comes with the keep choices.
-        blocks.push(Block::Heading(Shown::plain(label(k))));
+    save_panel(state, view, s, blocks);
+}
+
+/// The panel Save a key or Save a wallet puts up (`main`'s `save_panel`): the session's keys or
+/// wallets the vault does not hold, each with Save, and a key with a BIP-39 passphrase with Save
+/// with its passphrase too, each only while the vault lacks that form; with none left it says so.
+fn save_panel<'s>(
+    state: &State,
+    view: &View<'s>,
+    s: &'static Strings,
+    blocks: &mut Vec<Block<'s, Press>>,
+) {
+    if !state.place.saving {
+        return;
     }
+    let before = blocks.len();
+    let keys = state.place.category == 0;
+    let (title, none) = if keys {
+        (s.vault_save_a_key, s.vault_every_key_saved)
+    } else {
+        (s.vault_save_a_wallet, s.vault_every_wallet)
+    };
+    let save = |label, press| button(state, view, label, Style::Tonal, press);
+    if keys {
+        for k in &state.saving.keys {
+            let Some(key) = view.session.key(k.key).filter(|v| v.fingerprint == k.fp) else {
+                continue;
+            };
+            let held = view.session.keys();
+            let passphrase = held
+                .position(k.fp)
+                .and_then(|i| held.info(i))
+                .is_some_and(|i| i.has_passphrase);
+            let label = if passphrase {
+                Text::fill(s.vault_bip_39_passphrase_n, &[key.name])
+            } else {
+                key.name.clone()
+            };
+            let mut buttons = Vec::new();
+            if k.plain {
+                buttons.push(save(s.vault_save, Press::SaveKey(k.key, k.fp, false)));
+            }
+            if k.with_pass {
+                buttons.push(save(
+                    s.vault_save_passphrase_button,
+                    Press::SaveKey(k.key, k.fp, true),
+                ));
+            }
+            blocks.push(Block::Rows(vec![RowModel::info(
+                Shown::made(faraday_organisms::fp_text(k.fp.0)),
+                Shown::made(label),
+            )]));
+            blocks.push(Block::Wrapped(buttons));
+        }
+    } else {
+        for w in view.session.wallets() {
+            if state.saving.wallets.contains(&w.id) {
+                blocks.push(Block::Action(ActionRowModel {
+                    headline: Shown::made(faraday_present::pick::wallet_name(w, s)),
+                    supporting: Shown::made(faraday_kernel::session::kind_line(&w.policy, s)),
+                    action: save(s.vault_save, Press::SaveWallet(w.id)),
+                }));
+            }
+        }
+    }
+    if blocks.len() == before {
+        blocks.push(Block::Empty(EmptyModel {
+            line: Shown::plain(none),
+            ways: Vec::new(),
+        }));
+    }
+    blocks.insert(before, Block::Heading(Shown::plain(title)));
 }
 
 /// An item's title and its line. A note's title is its first line, up to 40 characters, with

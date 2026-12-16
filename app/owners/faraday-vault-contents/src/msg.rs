@@ -1,6 +1,6 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::Loaded;
-use faraday_kernel::{FileId, Gate, Message, WalletId};
+use faraday_kernel::{FileId, Gate, KeyId, Message, WalletId};
 use faraday_keys::Refusal;
 use faraday_keys::job::KeysLoaded;
 use faraday_keys::vault::VaultId;
@@ -10,6 +10,7 @@ use faraday_text::secret::SecretText;
 
 use crate::edit::{Done, Edit, Refused as EditRefused};
 use crate::key_file::{KeyApplied, KeyEdit, KeyRefused};
+use crate::saving::KeySave;
 
 /// The messages of the vault's contents.
 #[derive(Message)]
@@ -70,6 +71,10 @@ pub enum Msg {
     /// The session's answer to the wallet of this name in load `n`.
     #[withheld]
     Kept(u32, faraday_text::Text, Result<WalletId, Refusal>),
+    /// Save under a key's row of Vaults' pane, of a seed with a codex32 set or a BIP-85 origin: the
+    /// sheet that asks what its record keeps. Sent by the vault composite.
+    #[withheld]
+    Keep(Box<KeySave>),
     /// What came of the edit of this vault the page handed up (`Out::Edit`): sent by the vault
     /// composite, which made it.
     #[withheld]
@@ -168,6 +173,12 @@ pub enum Out {
     /// secrets, so it is withheld.
     #[withheld]
     Edit(VaultId, Box<Edit>),
+    /// Save this session key into an open vault, for the vault composite to put.
+    #[withheld]
+    SaveKey(Box<KeySave>),
+    /// Save this session wallet into this open vault, for the vault composite to put.
+    #[withheld]
+    SaveWallet(VaultId, WalletId),
     /// Unlock the vault of this file: an item waits for it to be copied or moved into it.
     Unlock(FileId, faraday_text::Text),
     /// A file of Files was chosen as this vault's key file: its name, for the vaults' list of key
@@ -280,6 +291,17 @@ pub enum Press {
     AddKind(usize),
     /// **Restore from a paperkey**, under the GPG keys: the sheet of Files' public keys.
     RestoreGpg,
+    /// Save the session key, by its handle and the fingerprint it was offered with, into the vault
+    /// shown; with its BIP-39 passphrase where the last says so.
+    SaveKey(KeyId, Fingerprint, bool),
+    /// Save the session wallet into the vault shown.
+    SaveWallet(WalletId),
+    /// The `k`th field of the seed about to be saved, kept or left out.
+    KeepTick(usize),
+    /// Save the seed as ticked.
+    KeepSave,
+    /// The sheet's Cancel: saves nothing.
+    KeepCancel,
     /// Edit the entry or note shown.
     Edit,
     /// Rename the vault.
