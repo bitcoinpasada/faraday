@@ -79,14 +79,28 @@ fn a_key_ticked_on_the_core_wallets_sheet_stays_ticked_in_the_added_wallet() {
     run.scroll_to(&tile);
     run.touch(&tile);
     run.rest();
-    run.touch_where(core_press(&faraday_core_import::Press::File(
-        faraday_kernel::FileId::minted(0),
-    )));
-    run.rest();
-    run.touch_where(|p| p.kind() == "faraday-present.Forward");
-    run.rest();
-    run.touch_where(core_press(&faraday_core_import::Press::Take(0)));
-    run.rest();
+    let tap = |run: &mut Run, what: &str, is: &dyn Fn(&Press) -> bool| {
+        assert!(
+            run.runtime.hits().iter().any(|h| is(&h.press)),
+            "{what} is drawn: {:?}",
+            run.texts()
+        );
+        run.touch_where(is);
+        run.rest();
+    };
+    tap(
+        &mut run,
+        "the file's row",
+        &core_press(&faraday_core_import::Press::File(
+            faraday_kernel::FileId::minted(0),
+        )),
+    );
+    tap(&mut run, "Read", &|p| p.kind() == "faraday-present.Forward");
+    tap(
+        &mut run,
+        "the pair's Take",
+        &core_press(&faraday_core_import::Press::Take(0)),
+    );
     assert!(
         run.texts().iter().any(|t| t == EN.wallet_confirm_head),
         "the sheet stands: {:?}",
@@ -94,8 +108,11 @@ fn a_key_ticked_on_the_core_wallets_sheet_stays_ticked_in_the_added_wallet() {
     );
     let keys = count(&run, EN.keycheck_unchecked);
     assert!(keys > 1, "{:?}", run.texts());
-    run.touch_where(core_press(&faraday_core_import::Press::Tick(0)));
-    run.rest();
+    tap(
+        &mut run,
+        "a key's tick",
+        &core_press(&faraday_core_import::Press::Tick(0)),
+    );
     assert_eq!(count(&run, EN.keycheck_checked), 1, "{:?}", run.texts());
     run.hold(&Press::App(AppPress::Device(
         faraday_device::Press::Wallets(faraday_wallets_area::Press::CoreImport(
