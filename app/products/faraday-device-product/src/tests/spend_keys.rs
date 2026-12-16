@@ -13,7 +13,7 @@ use super::*;
 /// The small panel, and the display a stick's computer has.
 const SIZES: [(u16, u16, u16); 2] = [(480, 640, 286), (1920, 1080, 160)];
 
-fn own(p: S) -> impl Fn(&Press) -> bool {
+pub(super) fn own(p: S) -> impl Fn(&Press) -> bool {
     spend_press(move |s| matches!(s, F::Own(o) if *o == p))
 }
 
@@ -22,7 +22,7 @@ fn words() -> S {
 }
 
 /// Continue touched, a step at a time, until `wanted` is drawn.
-fn on_to(run: &mut Run, wanted: &impl Fn(&Press) -> bool) {
+pub(super) fn on_to(run: &mut Run, wanted: &impl Fn(&Press) -> bool) {
     let forward = spend_press(|s| matches!(s, F::Forward(_)));
     for _ in 0..30 {
         if run.draws_where(wanted) {

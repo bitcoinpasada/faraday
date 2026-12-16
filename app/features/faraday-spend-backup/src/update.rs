@@ -484,8 +484,9 @@ impl StepFlow for SpendBackup {
             self.ask_start_over(false);
             return Back::Stepped;
         }
-        // Back over the wallet confirmation sheet closes it: the wallet is not added.
-        if self.confirm.take().is_some() {
+        // Back over the wallet confirmation sheet or the account sheet closes it: the wallet is not
+        // added.
+        if self.confirm.take().is_some() || self.accounts.forget_asked() {
             self.opens = None;
             return Back::Stepped;
         }
@@ -669,8 +670,10 @@ impl StepFlow for SpendBackup {
             Own::Remake(way, key) => self.remake(way, key, cx),
             Own::Added { ticket, done } => self.added(ticket, done, cx),
             Own::Confirm => self.confirm_sheet(),
+            Own::Which(account) => self.account_chosen(account),
             Own::Decline => {
                 self.confirm = None;
+                self.accounts.forget_asked();
                 self.opens = None;
                 fx
             }
@@ -847,6 +850,7 @@ impl StepFlow for SpendBackup {
             | Own::Remake(..)
             | Own::Added { .. }
             | Own::Confirm
+            | Own::Which(_)
             | Own::Decline
             | Own::Confirmed { .. }
             | Own::Came { .. }
@@ -878,14 +882,13 @@ impl StepFlow for SpendBackup {
     }
 }
 
-/// The signatures a wallet needs, and whether its script states them: the quorum of a multisig,
-/// else one key.
+/// What a spend of a wallet needs, and whether its script states it: the quorum of a multisig, else
+/// the fewest seeds of any way to spend, every seed of a MuSig2 wallet among them (`main`'s
+/// `Session::quorum`).
 #[must_use]
 pub fn needed(w: &WalletView) -> (usize, bool) {
-    match w.policy.quorum() {
-        Some((m, _)) => (m, true),
-        None => (1, false),
-    }
+    let stated = session::stated_quorum(&w.policy).is_some();
+    (session::seeds_needed(&w.policy), stated)
 }
 
 /// Why a stick's files cannot be copied now (`main`'s `stick_row`): no stick is listed (storage

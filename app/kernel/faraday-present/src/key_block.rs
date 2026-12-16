@@ -6,6 +6,8 @@
 //! state or places its extended key on its own.
 
 use faraday_bip::keys::Fingerprint;
+use faraday_kernel::View;
+use faraday_kernel::session::WalletView;
 use faraday_organisms::content::Block;
 use faraday_organisms::{AddressModel, CautionModel, CautionSize, Offered, RowModel, Shown};
 use faraday_strings::Strings;
@@ -159,4 +161,40 @@ pub fn block<'s, A: Clone>(s: &'static Strings, keys: Vec<KeyEntry<A>>) -> Vec<B
         })];
     }
     entries(s, keys)
+}
+
+/// The caution over a wallet's receive addresses (`main`'s `keys_caution`): how many of its keys
+/// neither a key loaded here nor the person's tick vouches for; nothing while none is, nor for a
+/// wallet of one key. A key under a loaded fingerprint that is not that key's is the key block's to
+/// say, as it is wrong and not unchecked. A lookup.
+#[must_use]
+pub fn over_addresses<'s, A>(
+    view: &View<'_>,
+    wallet: &WalletView,
+    s: &Strings,
+) -> Option<Block<'s, A>> {
+    let keys = wallet.policy.keys();
+    if keys.len() < 2 {
+        return None;
+    }
+    let loaded = |k: &faraday_bip::policy::PolicyKey| {
+        let fp = k.fingerprint().filter(|_| k.path().is_some());
+        fp.is_some_and(|fp| view.session.keys().position(fp).is_some())
+    };
+    let each = keys.iter().enumerate();
+    let text = match each
+        .filter(|(i, k)| !loaded(k) && !wallet.ticked(*i))
+        .count()
+    {
+        0 => return None,
+        1 => Shown::plain(s.keycheck_receive_one),
+        n => Shown::made(Text::fill(
+            s.keycheck_receive_many,
+            &[Text::num(n as u64).as_str()],
+        )),
+    };
+    Some(Block::Caution(CautionModel {
+        text,
+        size: CautionSize::Body,
+    }))
 }

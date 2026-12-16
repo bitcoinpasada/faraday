@@ -307,6 +307,15 @@ impl Msg {
         }))
     }
 
+    /// Finish the backup a key of this wallet waits for: the one under way as it stands, else a new
+    /// one.
+    #[must_use]
+    pub fn finish_backup(wallet: faraday_kernel::WalletId) -> Msg {
+        Msg::Backup(faraday_kernel::FlowMsg::Own(faraday_backup::Own::Finish {
+            wallet,
+        }))
+    }
+
     /// Explore is set on the loaded key at this place (BIP-85's Explore on the key it loaded).
     #[must_use]
     pub fn explore_key(place: u8) -> Msg {
