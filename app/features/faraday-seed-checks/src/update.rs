@@ -284,6 +284,8 @@ impl StepFlow for Flow {
             Own::Press(Press::UsePass) if stick && !self.pass.is_empty() => {
                 Some(Refusal::Stick(card))
             }
+            // A passphrase typed with a hardware keyboard is shown once before it is used.
+            Own::Press(Press::UsePass) if self.pass.waits() => Some(Refusal::NotOffered),
             // Keep this key loads a key as Add a key does: after the self-test, and with no stick
             // in the way.
             Own::Press(Press::Keep) if !matches!(view.facts.selftest, SelfTest::Passed) => {

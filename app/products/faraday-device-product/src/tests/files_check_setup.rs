@@ -68,6 +68,34 @@ fn a_setup_file_in_files_is_checked_from_its_menu() {
     }
 }
 
+/// Invariant: A wallet file of several keys waiting for the stick has Check this setup in its menu too, and the press shows its Result at once.
+/// Regression: Only a file that came from the stick was offered it and read, so a setup Faraday had just made could not be checked from Files (`main` offered it on both).
+/// Owner: app
+#[test]
+fn a_setup_waiting_for_the_stick_is_checked_from_its_menu() {
+    let wallet = savings();
+    let mut fixtures = faraday_fixture_adapters::Fixtures::device(std::path::Path::new(""));
+    fixtures.display_of(1920, 1080, 160);
+    fixtures.carrying(faraday_port::storage::Carry {
+        inbox: Vec::new(),
+        outbox: vec![(
+            Text::of("savings.txt"),
+            faraday_port::bytes::Bytes::new(wallet.clone().into_bytes()),
+        )],
+        kept: Vec::new(),
+    });
+    let mut run = Run::start_with(fixtures, 1920, 1080);
+    super::stick_visit_routes::open_files(&mut run);
+    menu_of_the_file(&mut run);
+    run.touch_where(check_setup);
+    run.rest();
+    run.watch_text();
+    assert_eq!(run.page(), multisig_page(), "the check opens");
+    let sum = wallet.rsplit_once('#').map(|(_, c)| c).expect("a checksum");
+    let holds = String::from(Text::fill(EN.mscheck_checksum_holds, &[sum]).as_str());
+    assert!(run.texts().contains(&holds), "{:?}", run.texts());
+}
+
 /// Invariant: A wallet file of one key has no Check this setup in its menu, while its other lines are drawn.
 /// Regression: Check this setup was offered on every wallet file, and the check refused a single key's file with "One key: not a multisig setup".
 /// Owner: app

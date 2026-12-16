@@ -1,22 +1,21 @@
 //! A key the plan keeps only on paper is released once every item of its checklist is done
 //! (`docs/BACKUP-FLOW.md` §10.2), and not before.
 
-use faraday_app_test::{TestView, changed, seen};
-use faraday_kernel::session::{self, WaitingItem};
-use faraday_kernel::shared::AnyChange;
+use faraday_app_test::{TestView, seen};
+use faraday_kernel::session::WaitingItem;
 use faraday_kernel::{FlowFx, KeyId, StepFlow};
 use faraday_plan::Item;
 
 use super::{begun, held, items, on};
-use crate::{BackUp, Own};
+use crate::{BackUp, Out, Own};
 
-/// The keys the effects release.
+/// The keys the effects say are kept on paper, for the wallets area to release.
 fn released(fx: FlowFx<BackUp>) -> Vec<KeyId> {
     seen(fx)
-        .changes
+        .outs
         .into_iter()
-        .filter_map(|c| match changed(c).0 {
-            AnyChange::Session(session::Change::Release(session::Release(k))) => Some(k),
+        .filter_map(|o| match o {
+            Out::OnPaper(k) => Some(k),
             _ => None,
         })
         .collect()

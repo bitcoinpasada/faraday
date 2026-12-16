@@ -310,9 +310,12 @@ impl Copy {
         });
         let found = match read {
             Some(CopyCheck::Matches) => Found::Matches,
-            Some(CopyCheck::WrongWord(k) | CopyCheck::AnotherSeed(k)) => Found::Differs(
-                Text::fill(EN.copy_check_word_differs, &[Text::num(k as u64).as_str()]),
-            ),
+            Some(CopyCheck::WrongWord(k)) => Found::Differs(Text::fill(
+                EN.copy_check_word_differs,
+                &[Text::num(k as u64).as_str()],
+            )),
+            // A whole seed of its own, not this one copied wrong: no word of either is named.
+            Some(CopyCheck::AnotherSeed(_)) => Found::Differs(Text::of(EN.read_another_seed)),
             None => Found::Differs(Text::of(EN.copy_scanned_not_seedqr)),
         };
         self.found = Some(found.clone());

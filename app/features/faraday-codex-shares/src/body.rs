@@ -217,7 +217,7 @@ fn key(label: Shown<'static>, look: Look, press: Press) -> Face<Press> {
     Face { label, look, press }
 }
 
-/// The pad: a key per face of the dice (six to a row at most), or the codex32 characters for
+/// The pad: a key per face of the dice (four to a row, so that each is wide enough to touch), or the codex32 characters for
 /// characters typed, and Undo. Nothing once every share is entered. A press that carries a face
 /// or a character is secret and reaches the feature as `Msg::Typed`.
 pub(crate) fn pad<'s>(m: &Make, out: &mut Vec<Block<'s, Press>>) {
@@ -231,7 +231,7 @@ pub(crate) fn pad<'s>(m: &Make, out: &mut Vec<Block<'s, Press>>) {
     let keys: Vec<(String, Press)> = (1..=m.dice_choice().faces) // public text: the die faces' labels
         .map(|f| (f.to_string(), Press::Face(f))) // public text: a die face's number as its key's label
         .collect();
-    let per = 6;
+    let per = 4;
     for row in keys.chunks(per) {
         out.push(Block::Pad(PadModel::Dice {
             faces: row

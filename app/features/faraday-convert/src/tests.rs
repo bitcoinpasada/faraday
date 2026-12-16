@@ -420,6 +420,33 @@ fn the_settings_keep_to_their_bounds() {
     assert!(left_out, "the draw could pay for every share");
 }
 
+/// Invariant: Another key chosen on From starts the SLIP-39 set's shape again, one group of 2 of 3, with Make live on its Settings card, whatever shape was set for the key before it; the same key chosen again keeps its shape.
+/// Regression: A shape raised for one key stayed for the next, which the fresh bytes cannot always pay for, so Make never worked on it (main 02c8e6bda).
+/// Owner: app
+#[test]
+fn another_key_starts_the_slip39_shape_again() {
+    let v = TestView::device()
+        .with_selftest_passed()
+        .with_codex32_key(&[NAME_A, NAME_C])
+        .with_codex32_key(&CASH);
+    let mut c = made(&v, 0, Target::SlipSet);
+    assert_eq!(c.at, Step::Settings);
+    for by in [Slip::Groups(1), Slip::N(0, 1)] {
+        assert!(drawn(&c, &v).contains(&(Press::Slip(by), true)));
+        let _ = press(&mut c, &v, Press::Slip(by));
+    }
+    let raised = (c.slip_t, c.slip.clone());
+    assert_ne!(raised, (1, vec![(2, 3)]));
+    let chosen = |c: &mut Convert, i: usize| {
+        let _ = press(c, &v, Press::Key(fp(&v, i)));
+        let _ = press(c, &v, Press::To(row(Target::SlipSet)));
+        (c.slip_t, c.slip.clone())
+    };
+    assert_eq!(chosen(&mut c, 0), raised);
+    assert_eq!(chosen(&mut c, 1), (1, vec![(2, 3)]));
+    assert_eq!(forward_refused(&c, &v), None);
+}
+
 /// Invariant: The Settings gate refuses each SLIP-39 press the card does not draw live, and none it does draw.
 /// Regression: The gate lets an unfit SLIP-39 press through, so only the card's drawing and the update's own check keep a shape the randomness cannot pay for out.
 /// Owner: app

@@ -11,10 +11,11 @@ use faraday_pass_field::Which;
 use faraday_port::Text;
 use faraday_port::values::Medium;
 use faraday_present::{Present, offer, pass_model};
+use faraday_scan_part::said;
 use faraday_strings::Strings;
 
 use crate::kind::{Kind, size_text, stick_kind};
-use crate::state::{Import, Said, Staged, StagedFile, Why};
+use crate::state::{Import, Said, Staged, StagedFile, Unread, Why};
 use crate::{ANCHORS, BootImport, Model, Msg, Press, Refusal, State, Step};
 use crate::{Declined, Short};
 
@@ -147,7 +148,6 @@ fn by_name(file: &StagedFile, s: &Strings) -> &'static str {
     }
 }
 
-/// What a file's row says of it.
 /// What a vault file not read for memory needs, in `main`'s words: the list's line after "Not
 /// read: " and the toast's last part.
 pub fn short_words(short: &Short, s: &Strings) -> Text {
@@ -157,7 +157,8 @@ pub fn short_words(short: &Short, s: &Strings) -> Text {
     }
 }
 
-fn line(file: &StagedFile, s: &Strings, medium: Medium) -> Text {
+/// What a file's row says of it.
+fn line(file: &StagedFile, s: &'static Strings, medium: Medium) -> Text {
     let size = size_text(file.size, s);
     match &file.state {
         Staged::Listed => Text::fill(s.boot_import_by_name, &[by_name(file, s), size.as_str()]),
@@ -183,28 +184,37 @@ fn line(file: &StagedFile, s: &Strings, medium: Medium) -> Text {
         }
         Staged::Vault => Text::fill(s.boot_import_vault_n, &[size.as_str()]),
         Staged::Read(kind) => Text::of(&format!("{} · {}", contents_name(*kind, s), size.as_str())),
-        Staged::Codes(said) => match said {
-            Said::NoCode => Text::of(s.boot_import_no_qr_code),
-            Said::NotRead => Text::of(s.boot_import_codes_not_a_seed),
-            Said::Asked { .. } => Text::of(s.boot_import_its_codes),
-            Said::Seeds { codes, words } => {
-                let kinds = vec![s.kind_name_seed_words; *words].join(", ");
-                let n = u64::try_from(*codes).unwrap_or(u64::MAX);
-                Text::fill(
-                    s.boot_import_qr,
-                    &[
-                        &n.to_string(),
-                        if *codes == 1 {
-                            s.boot_import_code
-                        } else {
-                            s.boot_import_codes
-                        },
-                        &kinds,
-                    ],
-                )
-            }
-        },
+        Staged::Codes(said) => codes_line(said, s),
     }
+}
+
+/// What a picture's row says of its codes: how many, and what each that came in holds; else why
+/// none did.
+fn codes_line(got: &Said, s: &'static Strings) -> Text {
+    if got.codes == 0 {
+        return Text::of(s.boot_import_no_qr_code);
+    }
+    if got.kinds.is_empty() {
+        return match &got.why {
+            Some(Unread::NotAPsbt) => Text::of(s.boot_import_not_a_psbt),
+            Some(Unread::Noted(note)) => said::note(note, s),
+            None => Text::of(s.boot_import_its_codes),
+        };
+    }
+    let kinds: Vec<&str> = got.kinds.iter().map(|k| contents_name(*k, s)).collect();
+    let n = u64::try_from(got.codes).unwrap_or(u64::MAX);
+    Text::fill(
+        s.boot_import_qr,
+        &[
+            &n.to_string(),
+            if got.codes == 1 {
+                s.boot_import_code
+            } else {
+                s.boot_import_codes
+            },
+            &kinds.join(", "),
+        ],
+    )
 }
 
 /// The list's one line: before Import, "1 vault · 2 PSBTs · 4 other files, by their names",
@@ -267,18 +277,16 @@ impl Present for BootImport {
         let medium = view.facts.medium;
         let mut blocks: Vec<Block<'s, Press>> = Vec::new();
         if let Some(ask) = state.asks.first() {
-            blocks.push(Block::Headline(Shown::made(Text::fill(
-                s.text_seed_title,
-                &[ask.name.as_str()],
-            ))));
-            let foot = vec![
-                button(state, view, s.text_seed_leave, Style::Tonal, Press::Leave),
-                button(state, view, s.text_seed_load, Style::Tonal, Press::Load),
-            ];
             return Model {
                 step: Step::TextSeed,
                 content: Content(Vec::new()),
-                sheet: Some(dialog(blocks, foot, Press::Leave, ANCHORS[1])),
+                sheet: Some(faraday_present::file_sheet::text_seed(
+                    ask.name.as_str(),
+                    gate(state, view, Press::Leave),
+                    gate(state, view, Press::Load),
+                    Press::Leave,
+                    ANCHORS[1],
+                )),
             };
         }
         let Some(import) = state.import.as_ref() else {

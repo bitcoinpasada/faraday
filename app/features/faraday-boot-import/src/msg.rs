@@ -1,5 +1,5 @@
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{Gate, Message, Public, ScanFor};
+use faraday_kernel::{Message, Public};
 use faraday_pass_field as pass;
 use faraday_port::Failure;
 use faraday_port::Text;
@@ -136,10 +136,6 @@ pub enum Declined {
 /// What the feature tells its parent.
 #[derive(Message)]
 pub enum Out {
-    /// Ask for a scan.
-    Scan(ScanFor),
-    /// A press that would show a secret.
-    Reveal(Gate),
     /// The list is up: Files shows the import's tile in place of the stick's card.
     Listed,
     /// Later: Files goes to Home and the list is kept.

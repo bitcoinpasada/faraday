@@ -11,6 +11,7 @@ use faraday_pass_field as pass;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::{Key, KeyBy, Typed};
 use faraday_present::Present;
+use faraday_strings::EN;
 use faraday_testkit::{test_seeds, test_words};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -570,6 +571,35 @@ fn sweep_field(
             _ => None,
         })
     })
+}
+
+/// Invariant: The seed sheet over a loaded key's words is titled Passphrase, which is what it asks for, and over words that were read by how they were read.
+/// Regression: A loaded key's sheet said words were read, though the person scanned and typed none (main 9e43e0584).
+/// Owner: app
+#[test]
+fn a_loaded_keys_sheet_is_titled_by_what_it_asks() {
+    let (view, loaded, ..) = scanner_view();
+    let cx = view.ctx();
+    for (source, title) in [
+        (Source::Loaded(loaded), EN.seed_read_passphrase_label),
+        (
+            Source::Words(SecretText::of(&test_words("zebra"))),
+            EN.seed_read_words_read,
+        ),
+    ] {
+        let mut state = State::new();
+        let _ = seen(Seeds::update(&mut state, Msg::Open(opening(source)), &cx));
+        let drawn = faraday_app_test::with_show(|show| {
+            let model = <Seeds as Present>::present(&state, &cx.view, show);
+            model.sheet.and_then(|d| {
+                d.sheet.body.0.into_iter().find_map(|b| match b {
+                    faraday_organisms::content::Block::Headline(t) => Some(t.as_str().to_owned()),
+                    _ => None,
+                })
+            })
+        });
+        assert_eq!(drawn.as_deref(), Some(title));
+    }
 }
 
 /// Invariant: The Sweep sheet's private key field, opened with nothing read, takes the characters typed on it through its own route, one dot drawn for each, and it is a secret field, which the runtime sends no key while a stick is in.

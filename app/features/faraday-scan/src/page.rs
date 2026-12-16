@@ -111,6 +111,7 @@ fn sheet(s: &Sheet<'_>, ui: &mut Ui<'_, Press>) {
                 press: press.clone(),
             });
             blocks.push(Block::Part(Organism::Viewfinder(m)));
+            blocks.extend(faraday_present::never_real_seed(s.never_real));
             // Which camera, where more than one is listed: a pick of rows, the one read chosen.
             if !s.cameras.is_empty() {
                 blocks.push(Block::Rows(

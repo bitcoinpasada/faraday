@@ -48,6 +48,11 @@ pub trait Read {
     fn file_len(&self, _id: FileId) -> Option<usize> {
         None
     }
+    /// How many keys the wallet a file describes has, in either list, as read when it came in or
+    /// was put there; `None` for a file that describes none.
+    fn file_keys(&self, _id: FileId) -> Option<usize> {
+        None
+    }
     /// What the Inbox's files give together, worked out by the session owner when files, wallets
     /// or keys change and never while drawing: public facts only, by file handle.
     fn found(&self) -> &Found {

@@ -22,13 +22,13 @@ mod words;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
-pub use faraday_scan_part::{Gone, Kind, Way};
+pub use faraday_scan_part::{Gone, Kind, Way, said};
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
 pub use qr::{Enveloped, Fault, QrShow, QrView, Title};
 pub use state::State;
 pub use update::{Refusal, Said};
-pub use words::{fact, label, made, note, progress, way, why_text};
+pub use words::{fact, made, way};
 
 /// How long after the camera was asked a frame is waited for before the picture's line says the
 /// camera sends none (`docs/QR.md` §8 item 6).

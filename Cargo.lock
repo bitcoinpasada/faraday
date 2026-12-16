@@ -955,6 +955,7 @@ name = "faraday-boot-import"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-codec",
  "faraday-fat",
  "faraday-intake",
  "faraday-kernel",
@@ -962,9 +963,11 @@ dependencies = [
  "faraday-pass-field",
  "faraday-port",
  "faraday-present",
+ "faraday-scan-part",
  "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
 ]
 
 [[package]]
@@ -2423,6 +2426,7 @@ dependencies = [
  "faraday-port",
  "faraday-psbt",
  "faraday-qr",
+ "faraday-strings",
  "faraday-text",
 ]
 
@@ -2497,6 +2501,7 @@ dependencies = [
  "faraday-present",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
  "faraday-text-field",
  "faraday-ways-in",
@@ -2871,6 +2876,7 @@ dependencies = [
  "faraday-organisms",
  "faraday-port",
  "faraday-present",
+ "faraday-scan-part",
  "faraday-strings",
  "faraday-templates",
  "faraday-text",

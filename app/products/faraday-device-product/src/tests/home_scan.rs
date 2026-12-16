@@ -255,7 +255,7 @@ fn a_code_homes_scan_does_not_take_is_named_and_the_camera_stays_on() {
     assert!(run.fixtures.camera_running(), "the camera stays on");
     let named = fill(
         EN.read_not_here,
-        &[faraday_scan::label(faraday_scan::Kind::Text, &EN)],
+        &[faraday_scan::said::label(faraday_scan::Kind::Text, &EN)],
     );
     assert!(
         run.texts().contains(&named),

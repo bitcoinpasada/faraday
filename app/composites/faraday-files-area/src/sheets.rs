@@ -14,7 +14,7 @@ use faraday_text::Text;
 use crate::offers;
 use crate::present::{gate, kind_name};
 use crate::rename;
-use crate::update::{held, loses, offered};
+use crate::update::{Loss, held, loss, offered};
 use crate::{FilesPress, Press, State};
 
 pub(crate) const HOLD: Anchor = Anchor {
@@ -164,16 +164,19 @@ pub(crate) fn sheet<'s>(state: &'s State, view: &View<'s>) -> Option<DialogModel
     if let Some(id) = menus.deleting {
         let (_, file) = file_of(id)?;
         let vault = file.kind == FileKind::Vault;
+        let lost = match loss(state, view, id) {
+            Some(Loss::Since(label)) => {
+                Shown::made(Text::fill(EN.outbox_delete_vault_since, &[label.as_str()]))
+            }
+            _ if vault => Shown::plain(EN.outbox_delete_vault_none),
+            _ => Shown::plain(EN.outbox_delete_file_none),
+        };
         let blocks = vec![
             Block::Headline(Shown::made(Text::fill(
                 EN.outbox_delete_title,
                 &[file.name.as_str()],
             ))),
-            Block::Heading(Shown::plain(if vault {
-                EN.outbox_delete_vault_none
-            } else {
-                EN.outbox_delete_file_none
-            })),
+            Block::Heading(lost),
             Block::Hold(HoldModel {
                 label: Shown::plain(if vault {
                     EN.outbox_delete_hold_vault
@@ -235,7 +238,7 @@ pub(crate) fn sheet<'s>(state: &'s State, view: &View<'s>) -> Option<DialogModel
     foot.push(button(
         state,
         view,
-        if loses(file, waits) {
+        if loss(state, view, id).is_some() {
             EN.files_delete
         } else {
             EN.files_remove
