@@ -158,6 +158,30 @@ fn a_plan_with_seed_files_and_public_files_reaches_lock_and_write() {
     assert_eq!(next.page(), backup_flow_page(), "the backup flow opens");
 }
 
+/// Invariant: the seed's words file offered on the Secret out sheet, its key's words already in the open vault, reads "In" the vault by name and offers no way to save them there again, on the sheet or on the hold that follows; the way out unprotected stays.
+/// Regression: the sheet offered Put it in a vault whatever the vault held, so a press on it was refused as already held (main 04fe34ba7) (main 0cd32bb13).
+/// Owner: app
+#[test]
+fn a_seed_the_vault_holds_is_not_offered_to_it_again() {
+    let mut run = at_the_checklist();
+    let seeds = own(BackUp::Open(Item::SeedFiles));
+    run.scroll_to(&seeds);
+    run.touch(&seeds);
+    run.rest();
+    forward(&mut run);
+    assert!(drawn(&run, EN.secrets_seed_warning), "{:?}", run.texts());
+    let held = faraday_strings::fill(EN.secret_out_in_vault, &["Files vault"]);
+    assert!(drawn(&run, &held), "{:?}", run.texts());
+    let save = secrets(faraday_secrets::Press::Vault);
+    assert!(!has(&run, &save), "{:?}", run.texts());
+    let unprotected = secrets(faraday_secrets::Press::Unprotected);
+    run.scroll_to(&unprotected);
+    run.touch(&unprotected);
+    run.rest();
+    assert!(has(&run, &secrets(faraday_secrets::Press::Hold)));
+    assert!(!has(&run, &save), "{:?}", run.texts());
+}
+
 /// After the lock, the vault unlocked again from Vaults and what it holds loaded; Back on the
 /// wallet's backup flow, which Wallets opens on, to Wallets start, and the wallet's card.
 fn the_card_past_the_flow(run: &mut Run) {

@@ -569,6 +569,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         }
         Msg::SecretsBack => {
             state.secrets_away = false;
+            faraday_secrets::look_in_vault(&mut state.secrets, cx);
             Effects::none()
         }
         Msg::KruxLeft => Effects::none()

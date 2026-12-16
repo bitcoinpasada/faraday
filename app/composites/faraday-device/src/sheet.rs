@@ -8,7 +8,7 @@ use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, HoldModel, HoldTone, Offered, Shown, Style};
 use faraday_port::values::Anchor;
-use faraday_secrets::{Ack, Answer, Keep, Plain, SecretOut, Then};
+use faraday_secrets::{Ack, Answer, InVault, Keep, Plain, SecretOut, Then};
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -75,14 +75,17 @@ pub(crate) fn secrets<'s>(
     let read = state.read();
     if let Some(plain) = read.plain() {
         let vault = read.out().is_some_and(|o| !matches!(o.keep, Keep::None))
-            && view.vaults.current().is_some();
+            && view.vaults.current().is_some()
+            && !read.held().key;
         return Some(plain_sheet(plain, vault, view));
     }
-    read.out().map(|out| out_sheet(out, read.answer(), view))
+    read.out()
+        .map(|out| out_sheet(out, read.held(), read.answer(), view))
 }
 
 /// **Save without encryption?**: where the file goes and how safe that is, the hold that saves
-/// it, and Put it in a vault where the secret can go into the open vault, else Cancel.
+/// it, and Put it in a vault where the secret can go into the open vault and is not there
+/// already, else Cancel.
 fn plain_sheet<'s>(plain: &'s Plain, vault: bool, view: &View<'s>) -> DialogModel<'s, Press> {
     let noun = Words::of(&EN, view.facts.medium).noun();
     let first = Text::fill(
@@ -129,9 +132,11 @@ fn keeps_a_passphrase(keep: &Keep, view: &View<'_>) -> bool {
 }
 
 /// The secret waiting: what it is and who can use it, where it can go (the open vault, or
-/// unprotected past a hold), and the forms the file can take.
+/// unprotected past a hold), and the forms the file can take. A key whose words the vault holds
+/// reads "In" it, with no Save of them.
 fn out_sheet<'s>(
     out: &'s SecretOut,
+    held: InVault,
     said: Option<Answer>,
     view: &View<'s>,
 ) -> DialogModel<'s, Press> {
@@ -156,14 +161,23 @@ fn out_sheet<'s>(
     if !matches!(out.keep, Keep::None) {
         blocks.push(Block::Heading(Shown::plain(EN.secret_out_sealed)));
         if view.vaults.current().is_some() {
-            foot.push(button(
-                Shown::plain(EN.plain_into_vault),
-                Style::Filled,
-                faraday_secrets::Press::Vault,
-            ));
+            if held.key {
+                let vault = faraday_present::vault_put::vault_label(view)
+                    .unwrap_or_else(|| Text::of(EN.vaults_vault));
+                blocks.push(Block::Heading(Shown::made(Text::fill(
+                    EN.secret_out_in_vault,
+                    &[vault.as_str()],
+                ))));
+            } else {
+                foot.push(button(
+                    Shown::plain(EN.plain_into_vault),
+                    Style::Filled,
+                    faraday_secrets::Press::Vault,
+                ));
+            }
             // A key with a passphrase, or an Electrum key with an extension, may keep it in the
             // vault too, by the person's choice (`docs/KEY-FORMS.md` §8.4).
-            if keeps_a_passphrase(&out.keep, view) {
+            if !held.whole && keeps_a_passphrase(&out.keep, view) {
                 foot.push(button(
                     Shown::plain(EN.vault_save_passphrase_button),
                     Style::Tonal,

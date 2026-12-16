@@ -18,6 +18,16 @@ pub enum Answer {
     OutboxRefused,
 }
 
+/// What the open vault already holds of the key waiting on the sheet: a save of what it holds is
+/// not offered.
+#[derive(Public, Copy, PartialEq, Eq, Default)]
+pub struct InVault {
+    /// Its words or its seed, with any passphrase or none.
+    pub key: bool,
+    /// Those with the passphrase or the extension the key has, or the key has neither.
+    pub whole: bool,
+}
+
 /// What the last press finished, for the owner to act on: it ends the sheet, and the part tells
 /// its owner nothing by an out.
 #[derive(Public, PartialEq, Eq)]
@@ -77,6 +87,7 @@ pub struct State {
     pub(crate) out: Option<SecretOut>,
     pub(crate) plain: Option<Plain>,
     pub(crate) answer: Option<Answer>,
+    pub(crate) held: InVault,
     pub(crate) finished: Option<Finished>,
 }
 
@@ -141,6 +152,7 @@ impl State {
         self.pending = None;
         self.plain = None;
         self.answer = None;
+        self.held = InVault::default();
         self.finished = None;
     }
 }
@@ -192,5 +204,10 @@ impl<'s> Read<'s> {
     /// Why the last press changed nothing.
     pub fn answer(&self) -> Option<Answer> {
         self.0.answer
+    }
+
+    /// What the open vault holds of the key waiting, as [`crate::look_in_vault`] read it.
+    pub fn held(&self) -> InVault {
+        self.0.held
     }
 }
