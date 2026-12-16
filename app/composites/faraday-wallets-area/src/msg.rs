@@ -374,6 +374,8 @@ pub enum Out {
     LockAsk,
     /// Power off: the Power sheet (Spend from a backup's, before the words come out).
     PowerOff,
+    /// **Open Files** of a tool with nothing to work on: the page of Files is shown.
+    Files,
     /// A stick's visit, begun from the page shown, which is kept to come back to (Spend from a
     /// backup's Copy files in from a stick).
     Visit,

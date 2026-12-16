@@ -135,9 +135,6 @@ impl Feature for Online {
                     fx
                 }
             }
-            Msg::KeyStands if matches!(state.frame().nav().shown(), Page::Device(p) if p.picks_a_key()) => {
-                Effects::none()
-            }
             Msg::KeyStands => {
                 let open = Msg::Open(Page::Device(faraday_device::Page::WALLETS));
                 Self::update(state, open, cx)

@@ -71,9 +71,12 @@ pub enum Msg {
     Session(SessionPress),
     /// The last stick went out (the Files area's `Pulled`): the Lock sheet it raised goes.
     StickPulled,
+    /// A stick came in while something secret is held (the Files area's `LockFirst`): the sheet
+    /// that asks for the lock it waits for.
+    StickWaits,
     /// The visit Files opened on is Add a key's ([`crate::AfterVisit::begin`]).
     VisitForKey,
-    /// The slot Add a key was begun for waits no more ([`crate::AfterVisit::left`]).
+    /// The flow Add a key was begun for waits for no key any more ([`crate::AfterVisit::left`]).
     SlotGone,
     /// Check this setup, on a wallet file of Files: Check a multisig setup begins and takes the
     /// file as its setup.
@@ -387,7 +390,7 @@ pub enum Out {
     /// opens Files.
     VisitAsked,
     /// The key file Add a key's visit brought in loaded, and no flow takes it: the parent shows
-    /// Wallets, where the key stands, unless the page it went back to picks a key itself.
+    /// Wallets, where the key stands.
     KeyStands,
     /// The last stick went: the parent goes back to the flow page kept at the visit, if Files is
     /// still shown (FLOWS, "Pulling the stick"); with none kept it asks for the Unlock of the

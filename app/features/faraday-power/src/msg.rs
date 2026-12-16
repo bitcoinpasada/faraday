@@ -8,6 +8,12 @@ pub enum Which {
     Power,
     /// The Lock sheet: what a lock would lose, asked before it.
     LockAsk,
+    /// A stick came in while something secret is held: what the lock it waits for keeps and wipes
+    /// (`main`'s `lock_sheet`).
+    Stick {
+        /// The transaction a spend waits for can be scanned instead.
+        scan: bool,
+    },
     /// What the next app tells after a lock.
     Locked,
     /// The warning before the idle lock.
@@ -26,6 +32,7 @@ impl Which {
             Which::Power => 3,
             Which::IdleWarn => 4,
             Which::RemoveKeys => 5,
+            Which::Stick { .. } => return crate::STICK,
         };
         crate::ANCHORS[at]
     }
@@ -35,7 +42,7 @@ impl Which {
     pub fn frame(self) -> FrameSheet {
         match self {
             Which::Power => FrameSheet::Power,
-            Which::LockAsk => FrameSheet::LockAsk,
+            Which::LockAsk | Which::Stick { .. } => FrameSheet::LockAsk,
             Which::Locked => FrameSheet::Lock,
             Which::IdleWarn => FrameSheet::IdleWarn,
             // It is not a lock's own sheet: it takes the Power sheet's place on the frame's stack,
@@ -83,6 +90,8 @@ pub enum Out {
     Front(Option<FrameSheet>),
     /// A lock, an end, a broadcast.
     Top(Top),
+    /// The stick sheet's Scan it as a QR code instead: the open spend's scan.
+    ScanInstead,
 }
 
 /// What a press on this feature's page sends.
@@ -94,6 +103,8 @@ pub enum Press {
     Lock,
     /// Lock, losing what cannot be sealed.
     LockWithoutSealing,
+    /// Scan the transaction as a QR code in place of the stick.
+    ScanInstead,
     /// Restart the device.
     Restart,
     /// Power off; Quit in the desktop app.

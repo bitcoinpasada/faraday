@@ -1061,6 +1061,7 @@ fn core_import_out(out: faraday_core_import::Out) -> Route<Msg, Out> {
     use faraday_core_import::Out as C;
     match out {
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
+        C::Files => Route::Up(Out::Files),
         C::Stick => Route::Up(Out::Visit),
         // The wallet is in the session: its page opens.
         C::Took(id) => Route::To(Msg::Wallets(faraday_wallets::Msg::Press(
@@ -1086,6 +1087,7 @@ fn addresses_out(out: faraday_addresses::Out) -> Route<Msg, Out> {
         A::Code(of, text) => Route::Up(Out::Code(of, text)),
         A::Leave(ending) => Route::Up(Out::Leave(ending)),
         // Sign a message with this address: the signing area, which the parent holds, signs.
+        A::Files => Route::Up(Out::Files),
         A::Stick => Route::Up(Out::Visit),
         A::SignMessage(at) => Route::Up(Out::SignMessage(at)),
         A::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Explore, gate))),
