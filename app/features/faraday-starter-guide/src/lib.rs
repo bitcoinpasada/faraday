@@ -57,9 +57,8 @@ pub const HOW_ID: &str = "how";
 
 /// The Starter's computing actions the Cryptography sheet shows, by their blocks' ids
 /// (`docs/crypto/actions.toml`): the write of an image and the check of a boot file, which Make's
-/// steps perform. A block is listed once its action is built here; the BitLocker recovery key's
-/// is listed with the screen that reads it.
-const HOW_IDS: [&str; 2] = ["starter-write", "starter-signed"];
+/// steps perform, and the BitLocker recovery key's read, for the Start page's sheet.
+const HOW_IDS: [&str; 3] = ["starter-write", "starter-signed", "starter-recovery-key"];
 
 /// The blocks of every computing action the Starter performs, each once. A lookup.
 pub(crate) fn how_blocks() -> Vec<&'static faraday_guide::Block> {

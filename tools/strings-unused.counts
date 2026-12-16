@@ -28,7 +28,7 @@ scan 13
 screens_backup 74
 screens_create 18
 screens_entry 23
-screens_files 84
+screens_files 82
 screens_home 26
 screens_parts 11
 screens_restore 17
@@ -42,7 +42,7 @@ seeds 4
 silent 14
 sources 13
 spend_backup 114
-starter 40
+starter 25
 stick 4
 stick_files 17
 sweep 45

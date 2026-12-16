@@ -1,6 +1,6 @@
 //! The content organism: how a page draws controls (04 §12.3).
 
-use faraday_atoms::button::ButtonModel;
+use faraday_atoms::button::{self, ButtonModel, Look};
 use faraday_atoms::field::FieldModel;
 use faraday_atoms::hold::HoldModel;
 use faraday_atoms::stepper::StepperModel;
@@ -25,7 +25,7 @@ use faraday_molecules::words::WordGridModel;
 use faraday_molecules::{flow_text, row, status};
 use faraday_tokens::dims::{
     BODY_M, BODY_S, CODEX32_TAB, FIELD_GAP, FIELD_PAD, GAP, GAP_SMALL, ICON_BUTTON, LIST_PAD,
-    PROGRESS_H, ROW_CHEVRON_ROOM, TOUCH,
+    PROGRESS_H, ROW_CHEVRON_ROOM, TOUCH, VISIT_NAME_MIN, VISIT_ROW_BUTTON_H,
 };
 use faraday_tokens::palette::Role;
 use faraday_tokens::type_roles::sheet_head;
@@ -56,11 +56,27 @@ pub struct InfoTip<'s, A> {
 
 /// A list item with a ⋮ at its end: [`Block::MoreRows`].
 pub struct MoreRow<'s, A> {
-    /// The item itself, drawn short of the ⋮.
+    /// The item itself, drawn short of its button and the ⋮.
     pub row: RowModel<'s, A>,
+    /// The item's one button, for the one step it obviously asks next, before the ⋮; none: it has
+    /// none. Not drawn where it would leave the headline less than [`VISIT_NAME_MIN`]: there a
+    /// press on the row does it, unless the row has a press of its own, such as a tick.
+    pub button: Option<ButtonModel<'s, A>>,
     /// The ⋮'s press and its tooltip; none: the item has no menu, and its room stays empty so
     /// the tags of the list stand in one line.
     pub more: Option<(A, Shown<'s>)>,
+}
+
+impl<A: PartialEq> MoreRow<'_, A> {
+    /// Whether a press on the row does what neither its button nor its ⋮ does.
+    fn has_own_press(&self) -> bool {
+        match &self.row.offered {
+            Offered::Yes(p) | Offered::Refused(p, _) => {
+                self.more.as_ref().is_none_or(|(menu, _)| menu != p)
+            }
+            Offered::No => false,
+        }
+    }
 }
 
 /// A list's empty state (`docs/DESIGN.md` §4.14): the line that says what is not there and the
@@ -401,7 +417,22 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
         Block::MoreRows(rows) => {
             let mut cy = y;
             for r in rows {
-                let h = row::draw(&r.row, ui, (x, cy, w - TOUCH));
+                let full = w - TOUCH;
+                let button = r.button.as_ref().and_then(|b| {
+                    let wide = ui.button_width(b.label.as_str(), Look::from(b.style));
+                    let left = full - wide - GAP_SMALL;
+                    (row::head_room(&r.row, ui, left) >= VISIT_NAME_MIN).then_some((b, left))
+                });
+                let offered = match &r.button {
+                    Some(b) if button.is_none() && !r.has_own_press() => &b.offered,
+                    _ => &r.row.offered,
+                };
+                let wide = button.map_or(full, |(_, left)| left);
+                let h = row::draw_sending(&r.row, offered, ui, (x, cy, wide));
+                if let Some((b, left)) = button {
+                    let top = cy + (h - VISIT_ROW_BUTTON_H) / 2.0;
+                    button::draw(b, ui, (x + left, top, None, VISIT_ROW_BUTTON_H));
+                }
                 if let Some((press, tip)) = &r.more {
                     crate::nav::more_at(ui, (x + w, cy + h / 2.0), press.clone(), tip.clone());
                 }
