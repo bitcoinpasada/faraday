@@ -196,7 +196,7 @@ fn line_field<'s>(state: &'s State, view: &View<'s>) -> faraday_organisms::Field
         ),
         |p| Press::Ways(faraday_ways_in::Press::Field(p)),
         faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::Line)
-            .tab(crate::add::tab_ready(state)),
+            .tab(faraday_ways_in::tab_ready(&state.ways)),
     )
 }
 
@@ -236,7 +236,9 @@ impl Present for AddKey {
             ),
         ))));
         let form = state.form();
-        blocks.extend(faraday_present::parts_count(&state.parts, form));
+        if matches!(form, Form::Slip39 | Form::Codex32 | Form::Xor) {
+            blocks.extend(faraday_present::parts_in(&state.parts, form));
+        }
         if state.typed() {
             let words = if matches!(form, Form::Words | Form::Electrum) {
                 state.ways.grid().filled()

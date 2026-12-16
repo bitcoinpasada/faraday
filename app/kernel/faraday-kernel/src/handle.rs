@@ -232,12 +232,17 @@ pub enum ScanFor {
     /// Home's Scan: a seed in any form and a wallet description, each to where it goes
     /// (`docs/SCANNING.md` §4.2); every other kind is named on the scanner's line.
     Home,
+    /// Home's Scan while a wallet being made waits for a cosigner's key: what Home's takes, and an
+    /// account key, which is filed and fills the slot that waits.
+    HomeForSlot,
     /// A private key to sweep (Sweep's sheet).
     Sweep,
     /// A cosigner's key, for Restore's seeds card.
     Cosigner,
     /// Key n's xpub (from 1), for Restore's key slot.
     Xpub(u8),
+    /// Key n (from 1) of the wallet being made, for Make a new wallet's slot: a cosigner's xpub.
+    SlotKey(u8),
     /// A vault's Scan a setup code: a TOTP setup code or vault entries, no Paste.
     Entries,
     /// Restore a GPG key's Scan the paperkey: every code goes to the restore to check, no Paste,

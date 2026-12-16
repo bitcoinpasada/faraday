@@ -29,7 +29,7 @@ fn title(ask: ScanFor, view: &View<'_>) -> Text {
     {
         return Text::fill(EN.scan_key_for_wallet, &[&w.name]);
     }
-    if let ScanFor::Xpub(n) = ask {
+    if let ScanFor::Xpub(n) | ScanFor::SlotKey(n) = ask {
         return Text::fill(EN.scan_title_xpub, &[&Text::num(u64::from(n))]);
     }
     Text::of(match ask {
@@ -47,15 +47,17 @@ fn title(ask: ScanFor, view: &View<'_>) -> Text {
         ScanFor::Paperkey => EN.gpg_restore_scan_paperkey,
         ScanFor::Text | ScanFor::CheckCopy | ScanFor::CheckSeedQr { .. } => EN.scan_scan_your_copy,
         ScanFor::File => EN.scan_scan_what_you,
-        ScanFor::Any | ScanFor::Home | ScanFor::Invoice | ScanFor::SeedCompare => {
-            EN.scan_scan_a_qr_code
-        }
+        ScanFor::Any
+        | ScanFor::Home
+        | ScanFor::HomeForSlot
+        | ScanFor::Invoice
+        | ScanFor::SeedCompare => EN.scan_scan_a_qr_code,
         ScanFor::ToolText => EN.tools_scan_title,
         ScanFor::OtsHeader => EN.ots_scan_title,
         ScanFor::OtsFileHash => EN.ots_scan_hash_title,
         ScanFor::MultisigSetup => EN.mscheck_scan_title,
         // Named above, before the match: its title carries the key's number.
-        ScanFor::Xpub(_) => EN.scan_title_xpub,
+        ScanFor::Xpub(_) | ScanFor::SlotKey(_) => EN.scan_title_xpub,
     })
 }
 
@@ -345,7 +347,11 @@ impl Present for Scan {
                         && !state.enlarged
                         && matches!(
                             ask,
-                            ScanFor::Key | ScanFor::AddKey | ScanFor::Home | ScanFor::Sweep
+                            ScanFor::Key
+                                | ScanFor::AddKey
+                                | ScanFor::Home
+                                | ScanFor::HomeForSlot
+                                | ScanFor::Sweep
                         ),
                     // The choice is drawn where there is more than one camera, in the plain
                     // sheet; the enlarged picture holds nothing beside it but Put back.

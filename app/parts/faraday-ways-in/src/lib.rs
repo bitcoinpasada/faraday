@@ -13,6 +13,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod line;
 mod opener;
 mod parts;
 mod paste;
@@ -24,6 +25,7 @@ mod update;
 
 use faraday_forms::Form;
 
+pub use line::{LineKey, line_key, tab_ready};
 pub use opener::{
     ADD_A_KEY, CHECK_A_SIGNER, CHECK_BACKUP, CONVERT_FROM, MULTISIG_SETUP, Opener, Opening,
     RESTORE_SLOT, SEED_MAKES_WALLET, SPEND_SIGN, Way,

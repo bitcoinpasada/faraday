@@ -172,6 +172,15 @@ impl Msg {
         ))
     }
 
+    /// Home's Scan read a cosigner's key while a wallet being made waits for one
+    /// ([`crate::State::awaits_cosigner`]): it is filed and fills the slot that waits.
+    #[must_use]
+    pub fn home_key(code: faraday_port::bytes::Bytes) -> Msg {
+        Msg::Create(faraday_kernel::FlowMsg::Own(
+            faraday_create::Own::ScannedElsewhere(code),
+        ))
+    }
+
     /// A passphrase an opened Krux code held, carried to the next seed's passphrase fields.
     #[must_use]
     pub fn carry(passphrase: SecretText) -> Msg {

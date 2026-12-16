@@ -2177,9 +2177,8 @@ step flow (`Screen::SeedCheck`) of four cards: **Seed**, **Passphrase**,
    loaded.
 2. **Passphrase.** **No passphrase**, or **Passphrase** and **Passphrase
    again**, each behind its eye, as New key's Key card asks them, with
-   **Use this passphrase** once they match. A SeedQR read asks it on
-   decision 52's sheet (**Use without a passphrase**, **Add a
-   passphrase**), and this card is closed on the answer. The card closes
+   **Use this passphrase** once they match. A SeedQR read on the Seed
+   card asks it here, as typed words do. The card closes
    on "Fingerprint 73c5da0a", with " · with a passphrase" where one was
    given. **Change** on Seed or Passphrase takes the key again, and
    works out the Result again if an account is picked.
