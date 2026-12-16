@@ -54,8 +54,8 @@ fn count(state: &State, k: u8) -> usize {
     state.open.store.records(id).of(k).count()
 }
 
-/// Invariant: Add to vault of an Inbox file asks the session for the file; a text file's words are kept in the open vault as one note whose first line is the file's name without its extension; a words file holding a seed is kept as one key labelled with that name; a words file that is no seed, and a file gone from the Inbox, keep nothing; each says so.
-/// Regression: Add to vault reached no owner, so the confirmed press kept nothing and said nothing (main's `vault_add_file`).
+/// Invariant: Add to vault of an Inbox file asks the session for the file; a text file's words are kept in the open vault as one note whose first line is the file's name without its extension; a words file holding a seed, in any word list the device imports, is kept as one key labelled with that name; a words file that is no seed, and a file gone from the Inbox, keep nothing; each says so.
+/// Regression: Add to vault reached no owner, so the confirmed press kept nothing and said nothing (main's `vault_add_file`); a seed file of a list other than English was not read, and nothing said why (main 26e99da90).
 /// Owner: app
 #[test]
 fn add_to_vault_keeps_a_text_file_as_a_note_and_a_seed_as_a_key() {
@@ -89,6 +89,14 @@ fn add_to_vault_keeps_a_text_file_as_a_note_and_a_seed_as_a_key() {
     let records = state.open.store.records(id);
     let (_, key) = records.of(kind::KEY).next().expect("the key");
     assert_eq!(key.public_text(field::KEY_LABEL), Some("cold"));
+
+    for list in Language::ALL {
+        // The published vector of sixteen zero bytes: the list's first word eleven times, its fourth.
+        let seed = [[list.word(0); 11].join(" "), list.word(3).to_owned()].join(" ");
+        let mut state = with_a_open(&words);
+        assert!(read(&mut state, &cx, "cold.txt", seed.as_bytes()));
+        assert_eq!(count(&state, kind::KEY), 1, "{}", list.name());
+    }
 
     let mut state = with_a_open(&words);
     assert!(read(&mut state, &cx, "cold.txt", b"not a seed at all"));

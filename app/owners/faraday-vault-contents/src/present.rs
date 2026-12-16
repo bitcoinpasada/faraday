@@ -7,7 +7,7 @@ use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, HoldModel, HoldTone, Offered, QrModel, RevealForm,
     RowModel, Shown, Style,
 };
-use faraday_present::{Present, offer, pass_model, way_back as way_back_to};
+use faraday_present::{Present, offer, pass_model_keyed, way_back as way_back_to};
 use faraday_strings::Strings;
 use faraday_text::Text;
 use faraday_vault::records::{field, kind};
@@ -945,11 +945,12 @@ fn key_actions<'s>(
         .filter(|p| p.record == i && p.vault == id)
     {
         blocks.push(Block::Heading(Shown::plain(s.pass_seeds_passphrase)));
-        blocks.push(Block::Pass(faraday_present::pass_model(
+        blocks.push(Block::Pass(pass_model_keyed(
             prompt
                 .pass
                 .read(faraday_pass_field::Which::First, true, view),
             Press::Pass,
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::PassKey),
         )));
         blocks.push(Block::Buttons(vec![
             ButtonModel {
@@ -1073,9 +1074,10 @@ fn export_prompt<'s>(
             (Which::First, true) => s.vault_export_check_pass,
             (Which::First, false) => s.vault_passphrase,
         })));
-        blocks.push(Block::Pass(pass_model(
+        blocks.push(Block::Pass(pass_model_keyed(
             p.pass.read(*which, true, view),
             Press::Pass,
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::PassKey),
         )));
     }
     if p.pass.differs_now() {

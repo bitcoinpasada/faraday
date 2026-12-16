@@ -2657,7 +2657,7 @@ fn silent_wallet(labels: u32) -> WalletPolicy {
 }
 
 /// Invariant: A silent payments wallet already held and added again with more labels is raised, counted as an edit and told as the wallet came; the same wallet again is not.
-/// Regression: A raise of the label count changes the wallet and tells no one, so the pane and the saved session keep the old count.
+/// Regression: A raise of the label count changes the wallet and tells no one, so the pane and the saved session keep the old count (main 9be40529a).
 /// Owner: app
 #[test]
 fn a_silent_wallet_raised_with_more_labels_is_an_edit() {

@@ -122,6 +122,7 @@ impl Root for Device {
 
     fn input(&self, tops: &Tops<'_, Self>, input: &Input) -> Option<Addr<Self>> {
         let app = tops.app()?;
+        let dice_typed = tops.vaults().is_some_and(faraday_vaults::dice_typed);
         let vaults_shown =
             app.frame().sheets().is_empty() && matches!(app.frame().nav().shown(), Page::Vaults(_));
         let device_page = match app.frame().nav().shown() {
@@ -214,15 +215,12 @@ impl Root for Device {
             Input::Back if set_time => Some(Addr::Settings(faraday_settings::Msg::Escape)),
             Input::Back | Input::Key(Key::Escape) => Some(Addr::App(AppPress::Back.into())),
             Input::Forward => Some(Addr::App(AppPress::Forward.into())),
-            // Typing on a vault page goes to the vault owner (Unlock's passphrase, a form's
-            // field); Escape stays Back.
-            // On the list of vault files the typing goes to the one search instead.
-            Input::Key(Key::Char(c)) if vaults_shown && !search_shown => {
+            // A vault page's fields take their keys by their own route; only Make a new vault's dice
+            // entry, which declares none, has them from here. Escape stays Back.
+            Input::Key(Key::Char(c)) if vaults_shown && dice_typed => {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(Key::Char(*c))))
             }
-            Input::Key(k @ (Key::Backspace | Key::Enter))
-                if vaults_shown && !(search_shown && *k == Key::Backspace) =>
-            {
+            Input::Key(k @ (Key::Backspace | Key::Enter)) if vaults_shown && dice_typed => {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(*k)))
             }
             // Typing on a menu page goes to the one search (06 §4.3) before the field was

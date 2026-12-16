@@ -158,7 +158,7 @@ fn a_plan_with_seed_files_and_public_files_reaches_lock_and_write() {
 }
 
 /// Invariant: the seed's words file offered on the Secret out sheet, its key's words already in the open vault, reads "In" the vault by name and offers no way to save them there again, on the sheet or on the hold that follows; the way out unprotected stays.
-/// Regression: the sheet offered Put it in a vault whatever the vault held, so a press on it was refused as already held (main 04fe34ba7) (main 0cd32bb13).
+/// Regression: the sheet offered Put it in a vault whatever the vault held, so a press on it was refused as already held (main 04fe34ba7, 0cd32bb13).
 /// Owner: app
 #[test]
 fn a_seed_the_vault_holds_is_not_offered_to_it_again() {

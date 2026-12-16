@@ -62,7 +62,7 @@ pub use present::{flows_in_progress, on_list, sheets, way_back};
 pub use shown::to_the_frame;
 pub use state::{Asker, Gates, Open, OpenVault, State};
 pub use summaries::{SUMMARIES, Summaries, Summary, hex_id};
-pub use update::lock_one;
+pub use update::{dice_typed, lock_one};
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Vaults;

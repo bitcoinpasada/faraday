@@ -112,7 +112,7 @@ pub(crate) fn own(state: &mut NewVault, m: Own, cx: &Ctx<'_>) -> FlowFx<NewVault
         }
         Own::Press(press) => press_on(state, press, cx),
         Own::Pad(pad) => pad_pressed(state, pad),
-        Own::Key(key) => typed(state, key, cx),
+        Own::Key(key) => typed(state, key, pass::By::Hardware, cx),
         Own::Used(i, words, bits) => used(state, i, &words, bits, cx),
         Own::Memory(free) => {
             state.free_mib = free;
@@ -201,7 +201,9 @@ fn press_on(state: &mut NewVault, press: CreatePress, cx: &Ctx<'_>) -> FlowFx<Ne
                 );
             }
         }
-        CreatePress::NameKey(t) => return typed(state, t.key, cx),
+        CreatePress::NameKey(t) | CreatePress::PassKey(t) => {
+            return typed(state, t.key, t.by.into(), cx);
+        }
         CreatePress::Pass(i, p) => {
             if let Some(form) = state.create.form.as_mut()
                 && let Some(field) = form.phrases.get_mut(i)
@@ -349,7 +351,7 @@ fn used(
 
 /// A key typed: on the name, or on a passphrase's box, which takes it by its own rule. Enter on
 /// the second box of the last passphrase presses Create vault (`vault/mod.rs:2844-2850`).
-fn typed(state: &mut NewVault, key: Key, cx: &Ctx<'_>) -> FlowFx<NewVault> {
+fn typed(state: &mut NewVault, key: Key, by: pass::By, cx: &Ctx<'_>) -> FlowFx<NewVault> {
     if state.busy() {
         return Effects::none();
     }
@@ -382,7 +384,7 @@ fn typed(state: &mut NewVault, key: Key, cx: &Ctx<'_>) -> FlowFx<NewVault> {
                 // Enter is Create vault: the runner's Continue, whose refusal fills the foot.
                 return Effects::none().then(FlowMsg::Forward);
             }
-            if key == Key::Tab {
+            if matches!(key, Key::Tab | Key::Enter) {
                 state.create.focus = Some(if second {
                     if last {
                         Focus::Phrase(i, true)
@@ -401,7 +403,7 @@ fn typed(state: &mut NewVault, key: Key, cx: &Ctx<'_>) -> FlowFx<NewVault> {
                     pass::Which::First
                 };
                 let _ = pass::update(field, pass::Msg::Press(pass::Press::Box(which)), cx);
-                let _ = pass::update(field, pass::Msg::Key(key, pass::By::Hardware), cx);
+                let _ = pass::update(field, pass::Msg::Key(key, by), cx);
             }
         }
         // The composite sends the dice entry its keys (`NewVault::rolling`).

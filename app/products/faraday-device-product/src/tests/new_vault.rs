@@ -69,6 +69,8 @@ impl Run {
                 faraday_port::event::Key::Char(c),
             ));
         }
+        // The small panel's keyboard rises, and the page follows the box above it.
+        self.rest();
     }
 
     fn shows(&self, line: &str) -> bool {
@@ -285,6 +287,13 @@ fn left_by(width: u16, height: u16, dpi: u16, is: impl Fn(&Press) -> bool) {
         run.shows(TYPED),
         "the passphrase typed is drawn behind its open eye"
     );
+    // The small panel's keyboard covers the places at the foot: Escape in the box puts it away.
+    if !run.draws_where(&is) {
+        run.input(faraday_port::event::Input::Key(
+            faraday_port::event::Key::Escape,
+        ));
+        run.rest();
+    }
     let hit = run
         .runtime
         .hits()
@@ -316,9 +325,7 @@ fn left_by(width: u16, height: u16, dpi: u16, is: impl Fn(&Press) -> bool) {
     }
     run.rest();
     assert!(
-        run.texts()
-            .iter()
-            .any(|t| t == EN.vault_name_and_passphrases),
+        run.draws_where(|p| *p == passphrase_box(Which::First)),
         "the flow is resumed on its passphrase step: {:?}",
         run.texts()
     );
@@ -376,9 +383,14 @@ fn zebrapass_shown_on_make_a_new_vault(kit: &super::Kit) -> Run {
     let mut run = Run::at_new_vault_on(&kit.0, 480, 640, 286);
     run.fixtures.input(&[Scripted::Stick(stick, false)]);
     run.settle();
+    run.rest();
     run.touch(&flow(FlowPress::Own(CreatePress::Pass(0, PassPress::Eye))));
     run.type_into(Which::First, "zebrapass");
-    assert!(run.shows("zebrapass"), "the passphrase typed is drawn");
+    assert!(
+        run.shows("zebrapass"),
+        "the passphrase typed is drawn: {:?}",
+        run.texts()
+    );
     run
 }
 

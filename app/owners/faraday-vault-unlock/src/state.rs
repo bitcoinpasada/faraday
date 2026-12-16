@@ -16,6 +16,8 @@ pub struct Pick {
     pub name: Text,
     /// It is the vault just made: Unlock says why it asks (F301).
     pub made: bool,
+    /// A flow waits for the vault (VAULT §9): Cancel stands beside Unlock.
+    pub waits: bool,
 }
 
 /// The key file chosen from Files: its handle and name. Nothing of it is read until Unlock.

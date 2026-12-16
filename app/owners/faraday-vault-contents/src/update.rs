@@ -71,7 +71,7 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     {
         match msg {
             Msg::Press(press) => return pressed(state, press, cx),
-            Msg::Key(key) => return typed(state, key, cx),
+            Msg::Key(key) => return typed(state, key, faraday_pass_field::By::Hardware, cx),
             Msg::Answered(answer) => return answered(state, answer, cx),
             Msg::Memory(free) => {
                 if let Some(m) = state.forms.form.as_mut().and_then(|f| f.memory.as_mut()) {
@@ -209,7 +209,13 @@ fn refused(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         // press while nothing is typed or the two differ: the reason stands at the dialog's foot.
         let saves = match msg {
             Msg::Press(Press::RekeySave) => true,
-            Msg::Press(Press::RekeyKey(t)) => matches!(t.key, Key::Enter),
+            Msg::Press(Press::RekeyKey(t)) => {
+                matches!(t.key, Key::Enter)
+                    && state
+                        .rekey
+                        .pass()
+                        .is_some_and(faraday_pass_field::State::on_again)
+            }
             _ => false,
         };
         if let Some(why) = saves.then(|| crate::rekey::refusal(state)).flatten() {
@@ -479,7 +485,9 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 );
             }
         }
-        Press::SearchKey(t) | Press::FormKey(t) => return typed(state, t.key, cx),
+        Press::SearchKey(t) | Press::FormKey(t) | Press::PassKey(t) => {
+            return typed(state, t.key, t.by.into(), cx);
+        }
         away @ (Press::SearchClear | Press::SearchAway) => {
             if away == Press::SearchAway {
                 state.place.typing = false;
@@ -528,7 +536,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::ChangePassphrase => rekey::ask_passphrase(state, cx),
         Press::MemoryAsk => return rekey::ask_memory(state, cx),
         Press::RekeyPass(p) => rekey::pass(state, p, cx),
-        Press::RekeyKey(t) => return rekey::typed(state, t.key, cx),
+        Press::RekeyKey(t) => return rekey::typed(state, t.key, t.by.into(), cx),
         Press::RekeySave => return rekey::save(state, cx),
         Press::RekeyCancel => state.rekey.close(),
         Press::MemoryStep(k) => return rekey::step(state, k),
@@ -748,10 +756,15 @@ fn revealed(
 }
 
 /// A key typed in the search box. Every change to the query drops the chosen item.
-fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+fn typed(
+    state: &mut State,
+    key: Key,
+    by: faraday_pass_field::By,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
     // Change passphrase or Memory up over the page takes every key.
     if state.is_up() && state.rekey.up.is_some() {
-        return rekey::typed(state, key, cx);
+        return rekey::typed(state, key, by, cx);
     }
     // A form up over the page takes every key.
     if state.is_up() && state.forms.form.is_some() {
@@ -759,7 +772,7 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
     // The export's passphrase takes the keys, by its own rule; Enter goes on.
     if state.export_shown() {
-        return export::typed(state, key, cx);
+        return export::typed(state, key, by, cx);
     }
     // A passphrase being typed for a load takes the keys, by its own rule; Enter loads.
     if state.is_up() && state.prompt_shown() {
@@ -773,7 +786,7 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             let _ = faraday_pass_field::update(&mut prompt.pass, first, cx);
             let _ = faraday_pass_field::update(
                 &mut prompt.pass,
-                faraday_pass_field::Msg::Key(key, faraday_pass_field::By::Hardware),
+                faraday_pass_field::Msg::Key(key, by),
                 cx,
             );
         }

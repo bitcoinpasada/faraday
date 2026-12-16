@@ -18,6 +18,7 @@ mod let_go;
 mod put_every;
 mod sealed_at_lock;
 mod stick_gate;
+mod unlock_waits;
 
 pub(crate) fn start(view: &TestView) -> State {
     let mut carried = faraday_kernel::Carried::empty();
@@ -1544,7 +1545,7 @@ fn a_key_files_files_follow_the_seal_of_their_vault() {
 }
 
 /// Invariant: a new key file of a vault takes back the earlier made key's `.keyx` from the Outbox, a chosen file stays in Files, and a made key whose `.keyx` the person removed from the Outbox is taken back before the seal, so that the seal never writes a key with no document.
-/// Regression: the old `.keyx` stayed in the Outbox beside the new one, or a seal wrote a key whose only copy had been deleted and the vault could not be opened.
+/// Regression: the old `.keyx` stayed in the Outbox beside the new one, or a seal wrote a key whose only copy had been deleted and the vault could not be opened (main f743e3c8d).
 /// Owner: app
 #[test]
 fn a_new_key_file_replaces_the_old_and_a_deleted_keyx_takes_its_key_back() {

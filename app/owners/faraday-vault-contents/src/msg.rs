@@ -354,6 +354,9 @@ pub enum Press {
     ChangePassphrase,
     /// **Memory**: its dialog.
     MemoryAsk,
+    /// A key typed in the box of the passphrase a prompt asks (a load's, the export's, its
+    /// check's), by the field's own route.
+    PassKey(faraday_port::event::Typed),
     /// Change passphrase's own boxes and eye.
     RekeyPass(faraday_pass_field::Press),
     /// A key typed in Change passphrase's boxes, by the field's own route.

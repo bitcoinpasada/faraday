@@ -149,6 +149,7 @@ impl Root for Demo {
                 Page::Vaults(_) => tops.vaults().is_some_and(faraday_vaults::on_list),
                 _ => false,
             };
+        let dice_typed = tops.vaults().is_some_and(faraday_vaults::dice_typed);
         let vaults_shown = no_sheet && matches!(shown, Page::Vaults(_));
         let device_page = match shown {
             Page::Device(page) if no_sheet => Some(page),
@@ -218,13 +219,12 @@ impl Root for Demo {
                 Some(Addr::App(faraday_online::Press::Back.into()))
             }
             Input::Forward => Some(Addr::App(faraday_online::Press::Forward.into())),
-            // Typing on a vault page goes to the vault owner; Escape stays Back.
-            Input::Key(Key::Char(c)) if vaults_shown && !search_shown => {
+            // A vault page's fields take their keys by their own route; only Make a new vault's dice
+            // entry, which declares none, has them from here. Escape stays Back.
+            Input::Key(Key::Char(c)) if vaults_shown && dice_typed => {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(Key::Char(*c))))
             }
-            Input::Key(k @ (Key::Backspace | Key::Enter))
-                if vaults_shown && !(search_shown && *k == Key::Backspace) =>
-            {
+            Input::Key(k @ (Key::Backspace | Key::Enter)) if vaults_shown && dice_typed => {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(*k)))
             }
             // Typing on a menu page goes to the one search before the field was pressed; once it

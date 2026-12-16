@@ -133,7 +133,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 }
                 let to = match up {
                     Up::Unlock => Msg::Unlock(faraday_vault_unlock::Msg::Key(key)),
-                    Up::NewVault if rolling(state) && key != Key::Escape => {
+                    Up::NewVault if dice_typed(state) && key != Key::Escape => {
                         Msg::Dice(faraday_randomness::Msg::Key(key))
                     }
                     Up::NewVault | Up::List => Msg::List(faraday_vault_list::Msg::Key(key)),
@@ -233,6 +233,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                                 name,
                                 made: false,
                                 parts: None,
+                                waits: false,
                             },
                             passphrase,
                         },
@@ -1327,7 +1328,7 @@ pub(crate) fn dice_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
 }
 
 /// Whether the keys go to the dice entry on Make a new vault's card.
-fn rolling(state: &State) -> bool {
+pub fn dice_typed(state: &State) -> bool {
     state.list.inner().rolling().is_some_and(|r| r.focused)
 }
 
@@ -1373,6 +1374,7 @@ fn made_vault(
         name: made.name,
         made: true,
         parts: made.parts,
+        waits: faraday_vault_contents::item_waits(&state.contents),
     };
     // An item waiting for a new vault learns which vault it is.
     let told = Vaults::update(
@@ -1665,6 +1667,7 @@ fn open_file(
                 name,
                 made: false,
                 parts: None,
+                waits: faraday_vault_contents::item_waits(&state.contents),
             },
         )),
         cx,

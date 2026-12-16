@@ -830,7 +830,7 @@ fn vault_view_id(labels: u32) -> (TestView, VaultId) {
 }
 
 /// Invariant: A key's page counts the labels an open vault's wallet record for the key holds, so a label given before a lock is not given again.
-/// Regression: The page read only the session's wallets, so a vault record at 5 left the first "+" at label 1 (no read of the open vaults in the count).
+/// Regression: The page read only the session's wallets, so a vault record at 5 left the first "+" at label 1 (no read of the open vaults in the count) (main 9be40529a).
 /// Owner: app
 #[test]
 fn a_key_page_starts_past_the_labels_an_open_vault_record_holds() {

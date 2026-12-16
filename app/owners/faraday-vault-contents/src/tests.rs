@@ -3415,7 +3415,7 @@ mod export_tests {
     }
 
     /// Invariant: Export for KeePass is offered on an entry only; Seal and export is offered only while the two passphrases agree, and a press with fewer than eight characters or with the two differing starts no draw and no job.
-    /// Regression: a note or a key offered the export, or a short or mismatched passphrase sealed a file the person could not open again.
+    /// Regression: a note or a key offered the export, or a short or mismatched passphrase sealed a file the person could not open again, or a short one waited for randomness before it was refused (main f36d75418).
     /// Owner: app
     #[test]
     fn the_export_goes_on_only_for_an_entry_and_two_agreeing_passphrases_of_eight_characters() {
@@ -3505,8 +3505,8 @@ mod export_tests {
         );
     }
 
-    /// Invariant: after the file is written the check opens it once more under the passphrase typed again: a wrong one says so and leaves the check up, the right one ends it saying so.
-    /// Regression: the check passed for any passphrase, ended on a failure so the person could not try again, or kept its prompt after it opened.
+    /// Invariant: after the file is written the check opens it once more under the passphrase typed again: a wrong one says so and leaves the check up, the right one ends it saying so; any other refusal says what it is.
+    /// Regression: the check passed for any passphrase, ended on a failure so the person could not try again, or kept its prompt after it opened; a refusal that is no wrong passphrase read as one (main 2862380b9).
     /// Owner: app
     #[test]
     fn the_check_opens_the_file_again_and_a_wrong_passphrase_may_be_tried_again() {
@@ -3522,6 +3522,16 @@ mod export_tests {
         let fx = check(&h, &mut state, PASS);
         assert_eq!(fx.notes.len(), 1);
         assert!(state.export.prompt.is_none() && !state.export.holds_file());
+        // A file that is no KeePass file: its own refusal, not a wrong passphrase.
+        let mut state = prompt_with(&h, 0, (PASS, PASS));
+        let _ = seal(&h, &mut state);
+        if let Some(crate::export::Step::Check(file)) =
+            state.export.prompt.as_mut().map(|p| &mut p.step)
+        {
+            file[0] ^= 1;
+        }
+        let _ = check(&h, &mut state, PASS);
+        assert!(matches!(error(&state), Some(Why::Failed(_))));
     }
 
     /// Invariant: the file written and the passphrase typed are wiped at Skip, at Cancel and at a lock: none is held afterwards. The page left keeps them until the lock.
@@ -3588,7 +3598,7 @@ mod export_tests {
     }
 
     /// Invariant: a file waiting in the Outbox under the export's name, in letters of either case, is never replaced: the export takes the next free number.
-    /// Regression: a second export replaced the first, or a sealed vault waiting under the name.
+    /// Regression: a second export replaced the first, or a sealed vault waiting under the name (main 6c5190f9c).
     /// Owner: app
     #[test]
     fn an_export_goes_beside_a_same_named_file_never_over_it() {
@@ -3608,10 +3618,17 @@ mod export_tests {
             .as_str(),
             "keepass-export-3.kdbx"
         );
+        // The one sealed from the page, beside a vault waiting in the Outbox under the name.
+        let view = TestView::device()
+            .with_selftest_passed()
+            .with_outbox_named("keepass-export.kdbx");
+        let h = held_in(view, None, None);
+        let mut state = prompt_with(&h, 0, (PASS, PASS));
+        assert_eq!(seal(&h, &mut state).name, "keepass-export-2.kdbx");
     }
 
     /// Invariant: an answer that finds the page left, the session without randomness or a lock makes no job and puts nothing in the Outbox; after a lock no passphrase or file is left held, and after Back the prompt is kept, waiting for nothing.
-    /// Regression: a draw answered after Back or a lock sealed a file nobody asked for, or put one in the Outbox.
+    /// Regression: a draw answered after Back or a lock sealed a file nobody asked for, or put one in the Outbox; an export before the session's randomness had come gave no reason on its prompt (main 97ba0334a).
     /// Owner: app
     #[test]
     fn an_export_whose_page_was_left_or_locked_makes_and_puts_nothing() {

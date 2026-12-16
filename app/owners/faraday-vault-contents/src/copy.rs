@@ -601,6 +601,11 @@ fn hold(state: &mut State, to: Option<[u8; 32]>, cx: &Ctx<'_>) -> bool {
     true
 }
 
+/// Whether an item waits for a vault to be unlocked or made: that Unlock goes back to the item.
+pub fn item_waits(state: &State) -> bool {
+    state.copy.wait.is_some()
+}
+
 /// The locked vault `id` pressed: its unlock, the item waiting. Nothing is held if its file is no
 /// longer at hand.
 fn unlock_for(state: &mut State, id: [u8; 32], cx: &Ctx<'_>) -> Effects<Msg, Out> {
