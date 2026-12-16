@@ -57,6 +57,7 @@ faraday-checks-area = { path = "../../composites/faraday-checks-area" }
 faraday-convert = { path = "../../features/faraday-convert" }
 faraday-present = { path = "../../kernel/faraday-present", features = ["test-support"] }
 faraday-forms = { path = "../../../core/faraday-forms" }
+faraday-codec = { path = "../../../core/faraday-codec" }
 faraday-pass-field = { path = "../../parts/faraday-pass-field" }
 faraday-seeds = { path = "../../features/faraday-seeds" }
 faraday-ways-in = { path = "../../parts/faraday-ways-in" }
@@ -64,6 +65,7 @@ faraday-text-field = { path = "../../parts/faraday-text-field" }
 faraday-decode = { path = "../../features/faraday-decode" }
 faraday-messages = { path = "../../features/faraday-messages" }
 faraday-spend = { path = "../../features/faraday-spend" }
+faraday-spend-backup = { path = "../../features/faraday-spend-backup" }
 faraday-signing-area = { path = "../../composites/faraday-signing-area" }
 faraday-files-area = { path = "../../composites/faraday-files-area" }
 

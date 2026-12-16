@@ -792,6 +792,16 @@ fn the_stick_visits_outs_show_the_page_and_ask_the_lock() {
     let _ = settle(&mut state, to(F::LockFirst), &cx);
     assert!(matches!(
         state.power().sheet(),
+        Some(faraday_power::Which::Stick { scan: false })
+    ));
+    // The pull closes the sheet the stick raised, and leaves a Lock the person asked for.
+    let _ = settle(&mut state, Msg::StickPulled, &cx);
+    assert!(state.power().sheet().is_none());
+    let asked = Msg::Power(faraday_power::Msg::Show(faraday_power::Which::LockAsk));
+    let _ = settle(&mut state, asked, &cx);
+    let _ = settle(&mut state, Msg::StickPulled, &cx);
+    assert!(matches!(
+        state.power().sheet(),
         Some(faraday_power::Which::LockAsk)
     ));
 

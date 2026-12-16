@@ -24,10 +24,9 @@ impl State {
         self.spend.inner().under_way()
     }
 
-    /// The open spend: the wallet it spends from, where one is loaded, and whether its
-    /// transaction is finished.
+    /// The open spend, finished or not, as Spend from a backup follows it.
     #[must_use]
-    pub fn spend_open(&self) -> Option<(Option<faraday_kernel::WalletId>, bool)> {
+    pub fn spend_open(&self) -> Option<faraday_kernel::session::SpendOpen> {
         self.spend.inner().spends()
     }
 

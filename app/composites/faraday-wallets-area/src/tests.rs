@@ -18,17 +18,17 @@ mod quick_complete;
 mod spend_part;
 mod ticks_wait;
 
-/// Invariant: A message to a child of the wallets area that is not built is answered with nothing, so a press or a stray message never reaches a stub's `todo!()`.
+/// Invariant: Continue reaching Spend from a backup while nothing of it is open or brought in asks nothing of the parent or the session.
 /// Regression: the composite routed every message to its child, and a message to the spend backup panicked in its stub update.
 /// Owner: app
 #[test]
-fn a_message_to_a_child_that_is_not_built_does_nothing() {
+fn a_stray_continue_of_the_spend_tab_asks_nothing() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let fx = Wallets::update(&mut state, Msg::SpendBackup(FlowMsg::Forward), &cx);
-    assert!(seen(fx).order.is_empty());
-    assert!(Wallets::refuses(&state, &Msg::SpendBackup(FlowMsg::Forward), &cx.view).is_none());
+    let fx = seen(fx);
+    assert!(fx.outs.is_empty() && fx.changes.is_empty());
 }
 
 /// Invariant: A notice to the wallets area reaches only the children that are built, so a hide, a leave or a change of what the session holds does not reach a stub's `todo!()`.
@@ -116,6 +116,31 @@ fn begin() -> Msg {
         wallet: WalletId::minted(0),
         from: faraday_backup::From::Wallet,
     }))
+}
+
+/// Invariant: Cancel of Spend from a backup beside a begun spend asks first, and its yes leaves the page and gives the spend up with it.
+/// Regression: The tab's Cancel left the half-signed spend open behind it, with the backup forgotten.
+/// Owner: app
+#[test]
+fn the_tabs_cancel_gives_up_the_begun_spend_after_its_question() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let (mut state, _) = Wallets::start(&mut Carried::empty(), &cx);
+    let begun = faraday_kernel::session::SpendOpen {
+        wallet: None,
+        source: Text::of("pay.psbt"),
+        begun: true,
+        finished: false,
+    };
+    let mut outs = |msg| seen(Wallets::update(&mut state, msg, &cx)).outs;
+    assert!(outs(Msg::spending(Some(begun))).is_empty());
+    assert!(outs(Msg::SpendBackup(FlowMsg::Cancel)).is_empty());
+    assert!(matches!(
+        outs(Msg::SpendBackup(FlowMsg::CancelSure)).as_slice(),
+        [crate::Out::SpendGone(Some(
+            faraday_kernel::Ending::Cancelled
+        ))]
+    ));
 }
 
 /// Invariant: A message for Back up reaches it and changes what the person sees: once a wallet's backup is begun the checklist can be made, where before there was no wallet to make it for.
@@ -574,11 +599,11 @@ fn a_lock_wipes_the_passphrase_the_wallets_child_holds() {
     assert!(fx.changes.is_empty() && fx.outs.is_empty());
 }
 
-/// Invariant: A press on a way in whose child is not built opens nothing and does not reach the child's page; Make a new wallet and Restore, which are built, open their pages.
+/// Invariant: Each way in of Wallets start opens its own page: Make a new wallet, Restore and Spend from a backup.
 /// Regression: Spend from a backup opened a page whose `present` is not built, so the next frame ended the app; Make a new wallet's way in stayed closed or reached a stub.
 /// Owner: app
 #[test]
-fn a_press_on_a_way_in_whose_child_is_not_built_opens_nothing() {
+fn a_press_on_a_way_in_opens_its_page() {
     let view = TestView::device();
     let held = spending();
     let mut cx = view.ctx();
@@ -586,13 +611,11 @@ fn a_press_on_a_way_in_whose_child_is_not_built_opens_nothing() {
     cx.view.mode.network = Network::Testnet;
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let press = |p| Msg::Wallets(faraday_wallets::Msg::Press(p));
-    let fx = seen(Wallets::update(
-        &mut state,
-        press(faraday_wallets::Press::SpendBackup),
-        &cx,
-    ));
-    assert!(fx.outs.is_empty() && fx.changes.is_empty());
     for (p, page) in [
+        (
+            faraday_wallets::Press::SpendBackup,
+            crate::Page::SpendBackup,
+        ),
         (faraday_wallets::Press::Make, crate::Page::Create),
         (faraday_wallets::Press::Restore, crate::Page::Restore),
     ] {
@@ -601,11 +624,11 @@ fn a_press_on_a_way_in_whose_child_is_not_built_opens_nothing() {
     }
 }
 
-/// Invariant: Move the money reaches Spend from a backup, which is not built yet, and nothing happens.
+/// Invariant: Move the money for a wallet the session no longer holds asks nothing of the parent or the session.
 /// Regression: The message to the unbuilt child reached its stub, which panics.
 /// Owner: app
 #[test]
-fn move_the_money_reaches_an_unbuilt_child_and_nothing_happens() {
+fn move_the_money_of_a_wallet_that_is_gone_asks_nothing() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
@@ -616,7 +639,8 @@ fn move_the_money_reaches_an_unbuilt_child_and_nothing_happens() {
         })),
         &cx,
     );
-    assert!(seen(fx).order.is_empty());
+    let fx = seen(fx);
+    assert!(fx.outs.is_empty() && fx.changes.is_empty());
 }
 
 /// Invariant: A press on the Backups page opens the page it names: Make a new wallet opens Create and Restore opens Restore, both built.

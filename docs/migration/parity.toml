@@ -787,3 +787,13 @@ held = "gone: Shift-Tab reaches no field: the runtime takes it for the walk of t
 [[fix]]
 commit = "867cd6738"
 held = "gone: Add a key's action is the last block of its content, under the passphrase, and the menu page template scrolls the whole content (faraday-templates menu_page `draw_content`); nothing on the page is pinned to its foot"
+
+# Boot import's stick buttons and file menus were drawn off the stick card; a rename onto a vault's name was not refused while the list stands.
+[[fix]]
+commit = "5d9019486"
+held = "gone: the boot import's list, drawn in On the stick's place, has no Rename stick, Delete files or file menus, so no rename can be pressed while it stands; a file the import still reads once the list is past refuses its Rename and its Details (faraday-files-area's test a_file_the_boot_import_still_reads_has_no_rename_or_details)"
+
+# Stick card chip, Delete files and Unselect all were below the touch floor on a small panel.
+[[fix]]
+commit = "d2fb2e5f1"
+held = "gone: the stick card's buttons are the kit's, and faraday-atoms hits.rs grows every press target to the touch floor, sharing any overlap with the targets before it"

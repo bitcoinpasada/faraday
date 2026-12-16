@@ -100,7 +100,9 @@ pub enum Msg {
     /// The loads of Add a key's stick visit are over: the first key that loaded goes where Add a
     /// key's would, and with none the slot it was begun for waits no more.
     Brought(Option<faraday_add_key::Added>),
-    /// The slot of Make a new wallet Add a key was begun for waits no more: Add a key was left,
+    /// Add a key, begun for Child seeds, added this key: it stands picked there.
+    ChildTook(faraday_bip::keys::Fingerprint),
+    /// The flow Add a key was begun for waits for no key any more: Add a key was left,
     /// or the stick's visit begun from it.
     SlotGone,
     /// Spend from a backup's scanner read this part of a key: Add a key opens on the form of this

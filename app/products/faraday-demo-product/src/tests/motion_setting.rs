@@ -67,6 +67,12 @@ fn make(p: &Press) -> bool {
     )))
 }
 
+/// Make a new wallet, from Home's Start menu: this window's bar has no room for the ways' buttons.
+fn to_make(run: &mut Run) {
+    run.touch(&Press::App(faraday_online::Press::StartMenu));
+    run.touch_where(&make);
+}
+
 /// Make a new wallet's first answer, No to the Vault question: a step inside the flow.
 fn no_vault(p: &Press) -> bool {
     matches!(
@@ -115,7 +121,7 @@ fn from_a_first_start_pages_and_steps_fade() {
     after_a_turn(&mut run);
     assert_eq!(shown(&mut run, &to_settings), Shown::Fade, "page");
     to_home(&mut run);
-    run.touch_where(&make);
+    to_make(&mut run);
     after_a_turn(&mut run);
     assert_eq!(
         shown(&mut run, &|run| run.touch_where(&no_vault)),
@@ -143,7 +149,7 @@ fn off_chosen_in_the_demos_settings_changes_pages_and_steps_at_once() {
     to_home(&mut run);
     assert_eq!(shown(&mut run, &to_settings), Shown::AtOnce, "page");
     to_home(&mut run);
-    run.touch_where(&make);
+    to_make(&mut run);
     after_a_turn(&mut run);
     assert_eq!(
         shown(&mut run, &|run| run.touch_where(&no_vault)),

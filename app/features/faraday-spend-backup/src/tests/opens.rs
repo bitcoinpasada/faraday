@@ -59,7 +59,17 @@ impl Desk {
         id
     }
 
+    /// The wallet added; one already held is the one held, as the session has it.
     fn add(&mut self, shown: Confirm) -> WalletId {
+        let same = shown.policy.same_text();
+        if let Some(held) = self
+            .held
+            .wallets
+            .iter()
+            .find(|w| w.policy.same_text() == same)
+        {
+            return held.id;
+        }
         self.minted += 1;
         let id = WalletId::minted(self.minted);
         self.held.wallets.push(WalletView {
@@ -434,7 +444,7 @@ fn the_camera_comes_back_only_while_more_is_needed() {
     assert_eq!(flow.inner().came(), [Came::Seed(seed)]);
 }
 
-/// Invariant: A PSBT used from Bring is the tab's spend: while it is unfinished the tab stays on Bring, and once every signature is in, Put everything away is open. A spend begun elsewhere moves nothing.
+/// Invariant: A PSBT used from Bring is the tab's spend: while it is unfinished the tab stays on Bring, and once every signature is in, Put everything away is open, whose Done gives the finished spend up. A spend begun elsewhere moves nothing.
 /// Regression: The finished spend left the person on Bring, or another page's spend moved the walk.
 /// Owner: app
 #[test]
@@ -459,9 +469,13 @@ fn the_finished_spend_opens_put_everything_away() {
             &cx,
         ));
     }
-    let spending = |finished| Own::Spending {
-        wallet: Some(id),
-        finished,
+    let spending = |finished| {
+        Own::Spending(Some(session::SpendOpen {
+            wallet: Some(id),
+            source: Text::of("pay.psbt"),
+            begun: true,
+            finished,
+        }))
     };
     let _ = desk.send(&mut flow, spending(true));
     assert_eq!(flow.inner().at(), Step::Bring, "another page's spend");
@@ -471,4 +485,11 @@ fn the_finished_spend_opens_put_everything_away() {
     assert_eq!(flow.inner().at(), Step::Bring);
     let _ = desk.send(&mut flow, spending(true));
     assert_eq!(flow.inner().at(), Step::Away);
+    // Done ends the finished spend with the tab, which begins again the next time.
+    let outs = desk.press(&mut flow, EN.app_done);
+    assert!(matches!(
+        outs.as_slice(),
+        [Out::GiveUp, Out::Leave(faraday_kernel::Ending::Finished)]
+    ));
+    assert_eq!(flow.inner().wallet(), None);
 }

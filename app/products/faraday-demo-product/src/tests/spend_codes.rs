@@ -20,6 +20,43 @@ fn spend(is: impl Fn(&F<faraday_spend::Step, S>) -> bool) -> impl Fn(&Press) -> 
     )
 }
 
+/// Spend's steps gone through by their drawn Continues, Sign here pressed, and the signed PSBT
+/// read back off the codes of Finish's Show as QR. The window is 1280 wide, and the code sheet is
+/// left up.
+pub(super) fn signed_off_its_codes(run: &mut Run) -> Vec<u8> {
+    let sign = spend(|s| matches!(s, F::Own(S::SignHere)));
+    let forward = spend(|s| matches!(s, F::Forward(_)));
+    for _ in 0..30 {
+        if run.draws_where(&sign) {
+            break;
+        }
+        run.touch_where(&forward);
+        settle(run);
+    }
+    run.touch_where(&sign);
+    settle(run);
+    // Collect's own Show as QR, where a key elsewhere signs next; else Finish's.
+    run.touch_where(&spend(|s| matches!(s, F::Own(S::QrSigned | S::QrPart))));
+    settle(run);
+    let done = device(|d| matches!(d, faraday_device::Press::Scan(faraday_scan::Press::QrDone)));
+    assert!(run.draws_where(&done), "the code sheet stands");
+    let mut reader = CodeReader::default();
+    let mut given = Given::Nothing;
+    for _ in 0..600 {
+        given = reader.read(&run.last, 1280);
+        if !matches!(given, Given::Nothing | Given::Part) {
+            break;
+        }
+        run.fixtures.advance(100);
+        run.settle();
+    }
+    assert!(reader.codes() > 1, "several codes in turn");
+    let Given::Psbt(bytes) = given else {
+        panic!("the codes read back as a PSBT: {given:?}");
+    };
+    bytes
+}
+
 /// Invariant: In Faraday Demo a sample wallet's spend signed by the keys here gives, from Finish's drawn Show as QR, several codes in turn that read back as the signed PSBT.
 /// Regression: The Demo's sheet showed only every other code of a set, so the signed PSBT could not be read.
 /// Owner: app
@@ -51,36 +88,7 @@ fn the_demos_signed_psbt_reads_back_off_its_codes() {
         )
     }));
     settle(&mut run);
-    let sign = spend(|s| matches!(s, F::Own(S::SignHere)));
-    let forward = spend(|s| matches!(s, F::Forward(_)));
-    for _ in 0..30 {
-        if run.draws_where(&sign) {
-            break;
-        }
-        run.touch_where(&forward);
-        settle(&mut run);
-    }
-    run.touch_where(&sign);
-    settle(&mut run);
-    run.touch_where(&spend(|s| matches!(s, F::Own(S::QrSigned))));
-    settle(&mut run);
-    let done = device(|d| matches!(d, faraday_device::Press::Scan(faraday_scan::Press::QrDone)));
-    assert!(run.draws_where(&done), "the code sheet stands");
-    let mut reader = CodeReader::default();
-    let mut given = Given::Nothing;
-    for _ in 0..600 {
-        given = reader.read(&run.last, 1280);
-        if !matches!(given, Given::Nothing | Given::Part) {
-            break;
-        }
-        run.fixtures.advance(100);
-        run.settle();
-    }
-    assert!(reader.codes() > 1, "several codes in turn");
-    let Given::Psbt(bytes) = given else {
-        panic!("the codes read back as a PSBT: {given:?}");
-    };
-    let signed = faraday_testkit::read_psbt(&bytes).expect("a PSBT");
+    let signed = faraday_testkit::read_psbt(&signed_off_its_codes(&mut run)).expect("a PSBT");
     let input = &signed.inputs[0];
     assert!(
         !input.partial_sigs.is_empty() || input.final_script_witness.is_some(),

@@ -46,7 +46,7 @@ pub(crate) mod built {
     pub(crate) const BACKUP: bool = true;
     pub(crate) const BACKUP_FLOW: bool = true;
     pub(crate) const BACKUPS_LIST: bool = true;
-    pub(crate) const SPEND_BACKUP: bool = faraday_kernel::wired::SPEND_BACKUP;
+    pub(crate) const SPEND_BACKUP: bool = true;
 }
 
 #[derive(AtLock)]

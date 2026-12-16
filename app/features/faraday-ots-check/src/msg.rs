@@ -15,6 +15,8 @@ pub type Msg = FlowMsg<Step, Own>;
 /// The flow's own messages (presses on a step's card, answers).
 #[derive(Message)]
 pub enum Own {
+    /// **Open Files**, where a file is brought in.
+    Files,
     /// **Bring in from** the stick that is in.
     Stick,
     /// A held file is chosen for a card.
@@ -94,6 +96,8 @@ pub enum Out {
     Leave(Ending),
     /// Ask for a scan (the header's).
     Scan(ScanFor),
+    /// **Open Files**: the page of Files is shown.
+    Files,
     /// **Bring in from** the stick that is in: its visit, from this page.
     Stick,
 }
@@ -119,6 +123,8 @@ pub enum Press {
     ScanHeader,
     /// Scan the file's SHA-256.
     ScanHash,
+    /// **Open Files**, where a file is brought in.
+    Files,
     /// **Bring in from** the stick that is in.
     Stick,
     /// Start again, empty.
@@ -134,6 +140,7 @@ impl core::convert::From<Press> for Own {
             Press::Use(f) => Own::Use(f),
             Press::ScanHeader => Own::Scan,
             Press::ScanHash => Own::ScanHash,
+            Press::Files => Own::Files,
             Press::Stick => Own::Stick,
             Press::Another => Own::Another,
         }

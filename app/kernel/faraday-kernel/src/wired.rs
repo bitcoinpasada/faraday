@@ -7,9 +7,6 @@
 
 use crate::Tool;
 
-/// The Spend from a backup page's flow: its ways in are not wired, so nothing opens it.
-pub const SPEND_BACKUP: bool = false;
-
 impl Tool {
     /// Whether pressing this tool's tile opens something: its page, flow or sheet is built and the
     /// composite routes it. A tool that is not wired has no tile, no search hit and no route.
@@ -17,7 +14,6 @@ impl Tool {
     #[deny(clippy::wildcard_enum_match_arm)]
     pub const fn wired(self) -> bool {
         match self {
-            Tool::SpendBackup => SPEND_BACKUP,
             // The tile opens the backup flow, which asks for no vault first (FLOWS "Secure
             // Boot"); the sheet over a vault's Secure Boot record is the keys area's.
             Tool::SecureBoot => true,
@@ -46,6 +42,7 @@ impl Tool {
             | Tool::EffShort1
             | Tool::EffShort2 => true,
             Tool::Sign
+            | Tool::SpendBackup
             | Tool::NonceCheck
             | Tool::CreateWallet
             | Tool::AddKey
