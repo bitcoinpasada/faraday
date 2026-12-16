@@ -152,6 +152,9 @@ pub struct Fill<'a, 's, R, P: Places, L> {
     pub sheet_up: bool,
     /// The flows in progress under Vaults.
     pub vault_flows: usize,
+    /// What a key typed on an owner's page shown may be, as the owner declares it; none on a page
+    /// of the device composite, which declares its own (`Page::typing`).
+    pub owner_typing: Option<faraday_organisms::Typing>,
 }
 
 /// The frame of a page: the navigation, the top app bar, the search, the notices that stay, the
@@ -184,7 +187,14 @@ where
         owner: (owned, owner_title),
         sheet_up,
         vault_flows,
+        owner_typing,
     } = fill;
+    // A page that may take a secret asks for the stick out with nothing held too.
+    let private = shown
+        .device()
+        .map(|page| page.typing())
+        .or(owner_typing)
+        .is_some_and(|typing| typing.is_private());
     let s = show.strings();
     let here = shown.under();
     let lit = lit(pages);
@@ -369,7 +379,7 @@ where
         pills: stick_pills(device, shown.device(), view, s),
         tip: None,
         // What was plugged in at start, the keyboards held back, a stick in the way.
-        notices: crate::notices(device, shown.device(), view, show, sheet_up)
+        notices: crate::notices(device, private, view, show, sheet_up)
             .into_iter()
             .map(|(text, stays)| Notice {
                 text: Shown::made(text),

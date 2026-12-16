@@ -9,10 +9,12 @@
 )]
 
 mod five;
+mod pad;
 mod roller;
 #[cfg(test)]
 mod tests;
 mod timing;
 
 pub use five::{Act as FiveAct, FiveRoller, REACHES, Reach, Where};
+pub use pad::{Pad, STRONG_BITS};
 pub use roller::{Act, PerClick, Roller, Sim};

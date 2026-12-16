@@ -25,7 +25,7 @@ impl Worded for Refusal {
             Refusal::NoRestore => s.gpg_restore_no_public_key,
             Refusal::NoKey => s.gpg_no_key_selected,
             Refusal::Practice => s.gpg_practice_restores_nothing,
-            Refusal::RemoveFirst => s.gpg_restore_remove_first,
+            Refusal::SelfTest => s.vault_load_after_selftest,
             Refusal::NoClock => s.gpg_this_computer_s,
             Refusal::ChooseTerm => s.gpg_choose_the_term,
             Refusal::TimeConflict => s.gpg_time_conflict,

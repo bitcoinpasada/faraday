@@ -21,16 +21,8 @@ impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match self {
-            Refusal::Stick(medium) => Line::Filled(Text::fill(
-                s.stick_keys_keys_load,
-                &[show.medium(*medium).noun()],
-            )),
             Refusal::NoSelfTest => Line::Fixed(s.vault_load_after_selftest),
             Refusal::Practice => Line::Fixed(s.gpg_practice_restores_nothing),
-            Refusal::Fields(medium) => Line::Filled(Text::fill(
-                s.vaults_fields_with_stick,
-                &[show.medium(*medium).noun()],
-            )),
             Refusal::Rekey(crate::rekey::Refused::Empty) => Line::Fixed(s.vaults_every_passphrase),
             Refusal::Rekey(crate::rekey::Refused::Differ) => Line::Fixed(s.vaults_each_passphrase),
         }
@@ -973,11 +965,9 @@ fn key_actions<'s>(
     {
         blocks.push(Block::Heading(Shown::plain(s.pass_seeds_passphrase)));
         blocks.push(Block::Pass(faraday_present::pass_model(
-            prompt.pass.read(
-                faraday_pass_field::Which::First,
-                crate::loading::takes_typing(view),
-                view,
-            ),
+            prompt
+                .pass
+                .read(faraday_pass_field::Which::First, true, view),
             Press::Pass,
         )));
         blocks.push(Block::Buttons(vec![
@@ -1091,7 +1081,6 @@ fn export_prompt<'s>(
     } else {
         s.vault_export_for_keepass
     })));
-    let typing = crate::loading::takes_typing(view);
     let fields: &[Which] = if check {
         &[Which::First]
     } else {
@@ -1104,7 +1093,7 @@ fn export_prompt<'s>(
             (Which::First, false) => s.vault_passphrase,
         })));
         blocks.push(Block::Pass(pass_model(
-            p.pass.read(*which, typing, view),
+            p.pass.read(*which, true, view),
             Press::Pass,
         )));
     }
@@ -1119,7 +1108,7 @@ fn export_prompt<'s>(
         Some(Working::Opening) => blocks.push(Block::Heading(Shown::plain(s.working_vault_open))),
         None => {
             // Go is on when the two passphrases agree; at the check, when one is typed.
-            let ready = typing && !p.pass.differ() && (!check || !p.pass.is_empty());
+            let ready = !p.pass.differ() && (!check || !p.pass.is_empty());
             blocks.push(Block::Buttons(vec![
                 ButtonModel {
                     label: Shown::plain(if check {

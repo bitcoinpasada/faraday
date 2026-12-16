@@ -23,7 +23,7 @@ impl Run {
         clippy::disallowed_methods,
         reason = "the product test reads the text the page drew"
     )]
-    fn texts_now(&mut self) -> Vec<String> {
+    pub(super) fn texts_now(&mut self) -> Vec<String> {
         self.runtime.record_ink(true);
         self.rest();
         faraday_app_test::ink_texts(self.runtime.seen().ink)

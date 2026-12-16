@@ -517,6 +517,16 @@ impl<R: Root> Runtime<R> {
                     self.queue.push(Item::Msg(addr));
                 }
             }
+            Top::PullAsked => {
+                if let Some(addr) = self.root.pull_asked() {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
+            Top::StickOut => {
+                if let Some(addr) = self.root.stick_out() {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
             Top::VaultFile(file, name, ask) => {
                 for addr in self.root.vault_file(file, name, ask) {
                     self.queue.push(Item::Msg(addr));

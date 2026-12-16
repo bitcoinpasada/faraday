@@ -207,9 +207,11 @@ fn a_stick_arriving_empties_the_typed_line() {
     );
     run.typed("tprv8");
     run.rest();
-    let text = drawn(&run);
+    // The line whole: a press puts the caret where it lands, so what is typed may stand in the
+    // middle of what was kept, and neither text alone says the line was empty.
     assert!(
-        text.contains("tprv8") && !text.contains("xprv9s21"),
-        "the stick out: {text}"
+        run.texts().iter().any(|t| t == "tprv8"),
+        "the stick out: {}",
+        drawn(&run)
     );
 }

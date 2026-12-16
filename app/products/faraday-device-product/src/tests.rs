@@ -43,6 +43,7 @@ mod backup_pictures;
 // Marked again so the layer lint reads it as test-only: it presses the flows' Continue.
 #[cfg(test)]
 mod backup_release;
+mod backup_scan_waits;
 mod backup_seed_files;
 mod backup_vault_save;
 mod backups_pair;
@@ -226,12 +227,14 @@ mod stick_visit_routes;
 mod sweep_left;
 mod take_away;
 mod vault_add_answer;
+mod vault_dice;
 mod vault_file_offers;
 mod vault_head;
 mod vault_memory;
 mod vault_older;
 mod vault_rekey;
 mod vault_seedqr;
+mod vault_stick;
 mod vaults_marks;
 mod vaults_page;
 mod wallet_card;
@@ -3143,6 +3146,11 @@ fn back_up(
 /// Back up's Continue, as the flow's container draws it.
 fn back_up_continue() -> Press {
     back_up(faraday_present::FlowPress::continue_hit())
+}
+
+/// Make a key as shares' Continue, as the flow's container draws it.
+fn create_continue() -> Press {
+    create_flow(faraday_present::FlowPress::continue_hit())
 }
 
 /// Make a backup plan, the quick paper backup's row a new wallet's Back up opens on: the board.
@@ -6228,7 +6236,7 @@ fn the_frame_carries_the_line_of_a_vault_being_made() {
         let cx = view.ctx();
         let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
         view.showing(|v, show| {
-            crate::present::frame_model(&app, None, (None, None), false, 0, v, show)
+            crate::present::frame_model(&app, None, (None, None), false, (0, None), v, show)
                 .busy
                 .map(|b| b.line().as_str().to_string())
         })
@@ -6256,7 +6264,7 @@ fn a_tools_page_names_its_way_back_after_tools() {
     let (mut app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
     let words = |app: &crate::DeviceApp| {
         view.showing(|v, show| {
-            crate::present::frame_model(app, None, (None, None), false, 0, v, show)
+            crate::present::frame_model(app, None, (None, None), false, (0, None), v, show)
                 .top
                 .back
                 .map(|b| b.phrase.as_str().to_string())
