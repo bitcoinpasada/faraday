@@ -492,11 +492,12 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
     // A wallet the Inbox's loader held back: the wallet confirmation sheet (DESIGN §4), its hold
     // and Cancel the loader's, over the rest until it is answered.
     if let Some(sheet) = state.loader.sheet() {
-        let dialog = faraday_present::confirm::dialog(
+        let dialog = faraday_present::confirm::dialog_ticked(
             sheet,
             &EN,
             gate(state, view, FilesPress::WalletHold),
             Press::Files(FilesPress::WalletCancel),
+            None::<(&[bool], fn(usize) -> Offered<Press>)>,
         );
         sheets.push((crate::ANCHORS[2], Over::File(dialog)));
     }

@@ -278,6 +278,10 @@ impl Feature for Wallets {
                 }
                 None => Effects::none(),
             },
+            Msg::SlotKrux(code) => match state.asked.slot_scanned() {
+                Some(slot) => Effects::none().out(Out::SlotKrux(slot, code)),
+                None => Effects::none(),
+            },
             Msg::SlotPart(form, part) => match state.asked.slot_scanned() {
                 Some(slot) => Effects::none().out(Out::SlotPart(slot, form, part)),
                 None => Effects::none(),
@@ -555,6 +559,7 @@ impl Feature for Wallets {
             | Msg::SlotTyped(_)
             | Msg::SlotKey(..)
             | Msg::SlotSeed(_)
+            | Msg::SlotKrux(_)
             | Msg::EntrySeed(_)
             | Msg::BackUpBegun { .. }
             | Msg::SlotPart(..)
@@ -903,6 +908,16 @@ pub(crate) fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
         C::Vaults => Route::Up(Out::Go(Tool::Vaults)),
         C::Unlock(file, name) => Route::Up(Out::Unlock(file, name)),
+        // The keys ticked on the confirmation sheet are the wallet's key checks.
+        C::Ticked {
+            wallet,
+            from,
+            ticks,
+        } => Route::To(Msg::Registered {
+            wallet,
+            from,
+            ticks,
+        }),
         C::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Create, scan))),
         C::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Create, gate))),
         // The wallet is checked: Back up begins on it, from Make a new wallet's end card.

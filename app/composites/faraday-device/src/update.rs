@@ -962,6 +962,12 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::IntakeSeed(seed) => {
             Route::To(Msg::Wallets(faraday_wallets_area::Msg::SpendOpened(seed)))
         }
+        K::SlotSeed(slot, seed) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::slot_opened(
+            slot, *seed,
+        ))),
+        K::EntryOpened(seed) => {
+            Route::To(Msg::Wallets(faraday_wallets_area::Msg::entry_opened(*seed)))
+        }
         K::Carry(note) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::carry(note))),
         K::ScanSeed => Route::To(Msg::AreaAsked(
             Area::Home,
@@ -1035,10 +1041,11 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Guide(key) => Route::To(Msg::GuideAt(key)),
         // The wallet card's Set the time: the card is shown again once it is left (F63's way).
         W::SetTime => Route::Up(Out::Top(Top::SetTimeAndBack)),
+        // Back to Make a new wallet's Keys by itself once the vault is open, or its Unlock left.
         W::Unlock(file, name) => Route::Up(Out::Top(Top::VaultFile(
             file,
             name,
-            faraday_kernel::feature::VaultAsk::Unlock,
+            faraday_kernel::feature::VaultAsk::UnlockAndBack,
         ))),
         // The backup flow's Make of Secure Boot keys: the Secure Boot feature, which the keys
         // area holds, makes them.
@@ -1058,6 +1065,11 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         // A share a slot's Scan of Make a new wallet read: the share's own form, begun for the slot.
         W::SlotPart(slot, form, part) => Route::To(Msg::Keys(faraday_keys_area::Msg::SlotPart(
             slot, form, part,
+        ))),
+        // A Krux code a slot's Scan of Make a new wallet read: its sheet, for the slot.
+        W::SlotKrux(slot, code) => Route::To(Msg::Keys(faraday_keys_area::Msg::OpenKrux(
+            faraday_keys_area::KruxFor::Slot(slot),
+            faraday_kernel::KruxFrom::Code(code),
         ))),
         // A part of a key its scanner read: the part's own form, begun for the tab.
         W::SpendPart(form, part) => {

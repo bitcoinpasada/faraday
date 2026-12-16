@@ -131,8 +131,9 @@ impl Feature for Keys {
                     faraday_seeds::Source::Loaded(_) => return Effects::none(),
                 },
                 crate::KruxFor::Intake => Out::IntakeSeed(seed),
-                // A slot's own scan takes no seed yet, and nothing opens a code for one.
-                crate::KruxFor::SeedSheet | crate::KruxFor::Slot(_) => Out::Seed(seed),
+                crate::KruxFor::Slot(slot) => Out::SlotSeed(slot, seed),
+                crate::KruxFor::AddKey => Out::EntryOpened(seed),
+                crate::KruxFor::SeedSheet => Out::Seed(seed),
             }),
             // The seed the note is the passphrase of is read next (`main`'s Scan a SeedQR).
             Msg::KruxCarried(note) => Effects::none().out(Out::Carry(note)).out(Out::ScanSeed),
@@ -461,6 +462,13 @@ impl Feature for Keys {
                 }),
                 _ => Effects::none(),
             },
+            Msg::KruxScanned(code) => match state.asked.scanned() {
+                Some(Asker::AddKey) => {
+                    let from = faraday_kernel::KruxFrom::Code(code);
+                    Self::update(state, Msg::OpenKrux(crate::KruxFor::AddKey, from), cx)
+                }
+                _ => Effects::none(),
+            },
             Msg::Codex32ByHand => Self::update(
                 state,
                 Msg::SlotHeld(Some(faraday_forms::Form::Codex32.code())),
@@ -660,6 +668,7 @@ impl Feature for Keys {
             | Msg::SlotPart(..)
             | Msg::PartScanned(..)
             | Msg::SeedScanned(_)
+            | Msg::KruxScanned(_)
             | Msg::LoadFor { .. }
             | Msg::OpenConvert(_)
             | Msg::OpenOn(..)

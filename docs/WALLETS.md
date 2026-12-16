@@ -1045,9 +1045,8 @@ rule of its flow.
   the other ways in) on the right; a key taken is a row under Keys, and its press asks again with the key ticked. A Back or a row that would clear what the card holds (a key being made, the entries of a pick) asks first, naming it ("This clears {what}."), and Go back drops it. "Backup: Words or Shares" is no main step: it is New key's first
   question, once Make a new key is chosen, followed one at a time by 12 or 24 words, the source and the
   entry, each a row under the slot. The Account is a row at the head of Keys ("Account: 0"), a press
-  changing it. `docs/FLOW-CONTAINER.md` §8.1 lists them. *Not built on next:* the order Kind, Backup,
-  Keys is on `main`; the Vault question, the Account row and the switch's move into the Vault question
-  are not built.
+  changing it. `docs/FLOW-CONTAINER.md` §8.1 lists them. *Not built on next:* **Lock and start
+  again**, with the flow's resume after that lock. The order Kind, Backup, Keys is on `main`.
 - **A single key's Backup card** (F240; `docs/CODEX32.md` §6.9, §14 D5).
   A single key of any address type has a **Backup** card after Kind with
   **Words (BIP-39)** ("12 to 24 words on paper") and **Shares
@@ -1726,7 +1725,7 @@ with its backup finished.
   its record stores and fills the slot; the vault stays open and nothing in
   it changes. A locked vault whose file is read is one **Unlock {vault}**
   button, returning to the Keys card with the vault open and nothing loaded.
-  On `next` an existing vault on a stick is opened at the flow's first question, before any key is loaded (F351), so a vault's keys are offered here only from a vault open by then.
+  On `next` an existing vault on a stick is opened at the flow's first question, before any key is loaded (F351); a locked vault already among the session's files has its **Unlock {vault}** here too.
 - **New wallet from this one.** The wallet card's button opens Make a new
   wallet filled from that wallet, each card closed with its value and
   **Change**: Kind, Quorum, the **Account** (starting at the lowest no

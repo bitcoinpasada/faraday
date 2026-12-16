@@ -15,19 +15,19 @@ use super::{KeysPress, ORDINARY, Run};
 use crate::{AppPress, Press};
 
 /// The passphrase the code is sealed under.
-const PASSPHRASE: &str = "krux test";
+pub(super) const PASSPHRASE: &str = "krux test";
 
 /// The master fingerprint of [`ORDINARY`], worked out outside Faraday (BIP-39 and BIP-32 in
 /// Python's standard library, with its own secp256k1).
-const KEY: &str = "bf459b98";
+pub(super) const KEY: &str = "bf459b98";
 
 /// [`ORDINARY`]'s words in a Krux code.
-fn code() -> Vec<u8> {
+pub(super) fn code() -> Vec<u8> {
     faraday_testkit::krux_code(ORDINARY.as_bytes(), PASSPHRASE, b"paper").expect("it is sealed")
 }
 
 /// A press of the sheet's own.
-fn sheet(is: impl Fn(&KruxPress) -> bool) -> impl Fn(&Press) -> bool {
+pub(super) fn sheet(is: impl Fn(&KruxPress) -> bool) -> impl Fn(&Press) -> bool {
     move |p| {
         matches!(
             p,
@@ -39,7 +39,7 @@ fn sheet(is: impl Fn(&KruxPress) -> bool) -> impl Fn(&Press) -> bool {
 }
 
 /// Types `passphrase` in the sheet's field and presses Open.
-fn opened_with(run: &mut Run, passphrase: &str) {
+pub(super) fn opened_with(run: &mut Run, passphrase: &str) {
     run.touch_where(sheet(|k| {
         matches!(
             k,

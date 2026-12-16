@@ -6,7 +6,8 @@ use faraday_create::{NewKind, Press as C};
 use faraday_present::Pressed as _;
 use faraday_strings::EN;
 
-use super::{AppPress, Press, Run, create_press, has};
+use super::wallet_card::card;
+use super::{AppPress, Press, Run, create_press, go_to, has};
 
 /// The three keys of a 2 of 3 native SegWit multisig, each with its origin, as a cosigner
 /// would hand them over.
@@ -82,4 +83,30 @@ fn the_wheel_takes_the_held_wallets_sheet_to_its_hold_on_the_small_panel() {
         "the held hold adds the wallet and the sheet goes: {:?}",
         run.texts()
     );
+}
+
+/// Invariant: On the sheet of a wallet made of cosigners' keys a press on a key reads it "Checked by you", and the wallet the hold adds keeps it: its page counts one key fewer not checked.
+/// Regression: The sheet of Make a new wallet said nothing of a key nobody had compared and took no tick, where Check a multisig setup's did.
+/// Owner: app
+#[test]
+fn a_key_ticked_on_the_sheet_stays_ticked_in_the_made_wallet() {
+    let mut run = held_for_its_sheet(1920, 1080, 160);
+    let count = |run: &Run, want: &str| run.texts().iter().filter(|t| *t == want).count();
+    assert_eq!(count(&run, EN.keycheck_unchecked), 3, "{:?}", run.texts());
+    run.touch(&create_press(C::Tick(1)));
+    run.rest();
+    assert_eq!(count(&run, EN.keycheck_checked), 1, "{:?}", run.texts());
+    run.hold(&create_press(C::Confirm));
+    run.rest();
+    go_to(
+        &mut run,
+        faraday_device::Page::WALLETS,
+        faraday_home::Place::Wallets,
+    );
+    run.rest();
+    run.touch_where(card(|c| matches!(c, faraday_wallets::Press::Open(_))));
+    run.rest();
+    let line = faraday_strings::fill(EN.keycheck_line_many, &["2"]);
+    let shown = run.texts().join(" ");
+    assert!(shown.contains(&line), "{shown}");
 }

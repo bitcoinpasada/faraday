@@ -1299,7 +1299,10 @@ the §4.13 Dialog: the head **Add this wallet** (with "{i} of {n}" while
 several wait, one sheet at a time), the wallet's name, the rows Check a
 multisig setup's Result shows (the shape; each cosigner's number,
 fingerprint, path, the whole extended key in groups of four, "Yours" or
-"Yours · your single-key account" or the wrong-key line; the descriptor
+"Yours · your single-key account" (each "signs after its backup" while the
+key is held for it), the wrong-key line, or "Not checked", which a press
+makes "Checked by you" on Make a new wallet's sheet and Check a multisig
+setup's, the wallet keeping it; the descriptor
 checksum, the one the setup gave with "holds" where it gave one that
 held, else the wallet's own with "worked out here, none given"
 (`docs/WALLETS.md` §3.5, `confirm::given_checksum`, `WalletConfirm::with_given`);

@@ -180,8 +180,10 @@ impl MakeWallet {
             // shown beside the sheet while the wallet waits for the hold.
             Err(AddRefusal::Unconfirmed(confirm)) => {
                 self.failed = None;
+                let sheet = WalletConfirm::of(cx, confirm);
                 self.confirm = Some(Standing {
-                    sheet: WalletConfirm::of(cx, confirm),
+                    ticks: vec![false; sheet.keys().len()],
+                    sheet,
                     slots: self.draft.slots.clone(),
                 });
             }
@@ -197,6 +199,10 @@ impl MakeWallet {
         };
         self.flight.adding = true;
         let confirm = standing.sheet.into_confirm();
+        self.flight.ticked = standing
+            .ticks
+            .contains(&true)
+            .then(|| (Box::new(confirm.policy.clone()), standing.ticks));
         FlowFx::<MakeWallet>::none().change(ConfirmWallet(confirm), false, |_, done| {
             FlowMsg::Own(Own::Confirmed(done))
         })
@@ -207,8 +213,19 @@ impl MakeWallet {
         done: Result<WalletId, faraday_keys::Refusal>,
     ) -> FlowFx<MakeWallet> {
         self.flight.adding = false;
+        let ticked = self.flight.ticked.take();
         match done {
-            Ok(id) => return self.made(id),
+            Ok(id) => {
+                let fx = self.made(id);
+                return match ticked {
+                    Some((from, ticks)) => fx.out(Out::Ticked {
+                        wallet: id,
+                        from,
+                        ticks,
+                    }),
+                    None => fx,
+                };
+            }
             Err(why) => self.failed = Some(Refusal::Keys(why)),
         }
         FlowFx::<MakeWallet>::none()

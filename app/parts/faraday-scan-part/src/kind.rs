@@ -271,11 +271,11 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         // A key slot takes an account key or a wallet; a cosigner an account key
         // (`main`'s `scan_read::asked`).
         ScanFor::Xpub(_) => matches!(kind, Kind::AccountKey | Kind::Wallet),
-        // Make a new wallet's slot also takes a seed, and a codex32 or SLIP-39 share: each loads
-        // the slot's key (`main`'s `read_into_slot`).
+        // Make a new wallet's slot also takes a seed, a codex32 or SLIP-39 share, and a Krux code:
+        // each loads the slot's key (`main`'s `read_into_slot` and `scan_lands`).
         ScanFor::SlotKey(_) => {
             matches!(kind, Kind::AccountKey | Kind::Wallet)
-                || matches!(kind.route(), Route::Load(_) | Route::Part(_))
+                || matches!(kind.route(), Route::Load(_) | Route::Part(_) | Route::Sheet)
         }
         // Home's Scan while a slot of a wallet being made waits for a cosigner's key.
         ScanFor::HomeForSlot => kind == Kind::AccountKey || asked(ScanFor::Home, kind),
