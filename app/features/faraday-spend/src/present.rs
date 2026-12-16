@@ -351,7 +351,21 @@ impl Spend {
                     at == Step::Signers && !held && Self::in_vault(w, view, *fp).is_some();
                 // Else a seed an open vault keeps with no passphrase may be it with one (F62).
                 let with_pass = at == Step::Signers && !held && !from_vault && bare;
-                let (tag, role) = if from_vault {
+                // A key made here signs nothing until its backup is done: its row leads there.
+                let owed = at == Step::Signers
+                    && held
+                    && w.backup_owed.contains(fp)
+                    && w.spend.wallet_id.is_some();
+                let name = match (owed, name.is_empty()) {
+                    (false, _) => name,
+                    (true, true) => Text::of(s.glance_waiting_backup),
+                    (true, false) => {
+                        Text::joined(&[name, Text::of(s.glance_waiting_backup)], " · ")
+                    }
+                };
+                let (tag, role) = if owed {
+                    (s.spend_backup_finish_backup_button, Role::OnSurface)
+                } else if from_vault {
                     (s.step_load_from_vault, Role::OnSurface)
                 } else if with_pass {
                     (s.vault_load_with_a_passphrase, Role::OnSurface)
@@ -366,6 +380,8 @@ impl Spend {
                         self.offered(view, Press::LoadFromVault(*fp))
                     } else if with_pass {
                         self.offered(view, Press::LoadWithPassphrase)
+                    } else if owed {
+                        self.offered(view, Press::FinishBackup)
                     } else {
                         Offered::No
                     },

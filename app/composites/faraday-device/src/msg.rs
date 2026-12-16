@@ -88,6 +88,15 @@ pub enum Msg {
     /// Check this setup, on a wallet file of Files: Check a multisig setup begins and takes the
     /// file as its setup.
     CheckSetup(faraday_kernel::FileId),
+    /// Load, on a file of Files that holds a key: Files loads it, and one share of a seed opens
+    /// Add a key with the share in.
+    LoadKeyFile(faraday_kernel::FileId),
+    /// Restore from the share files of Files, all of them.
+    RestoreShares,
+    /// Use the key, on a key file of Files: Make a new wallet opens, or the one under way goes on.
+    UseKeyFile,
+    /// Back up, on the file of a loaded wallet: that wallet's backup begins.
+    BackUpFile(faraday_kernel::FileId),
     /// New key pressed, from any page: it opens, or waits under the Pull sheet while a stick is
     /// in.
     NewKey,

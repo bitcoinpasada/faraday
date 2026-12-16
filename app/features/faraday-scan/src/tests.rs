@@ -1369,3 +1369,36 @@ fn the_scan_asks_the_camera_and_turns_it_off_at_its_end() {
         "a lock that stopped asks the camera again"
     );
 }
+
+/// Invariant: A file waiting for the stick is shown as a code of itself where a wallet reads it and in the file envelope otherwise, a secret file's as a secret; a signed message whose key waits for its backup is held from it, and only that.
+/// Regression: Show as QR gave a wallet's file in an envelope no wallet reads, offered a secret file's code as a public one, or sent out a message before its key was backed up.
+/// Owner: app
+#[test]
+fn a_file_is_shown_as_what_reads_it_and_a_waiting_message_is_held() {
+    use faraday_kernel::session::{FileKind, FileView};
+    use faraday_kernel::shared::HeldFiles;
+    use faraday_qr::send::Source;
+    let file = |kind, secret| FileView {
+        id: faraday_kernel::FileId::minted(1),
+        name: faraday_text::Text::of("a.txt"),
+        kind,
+        secret,
+    };
+    let show = |kind, secret| crate::QrShow::waiting(&file(kind, secret), &code("text"));
+    assert!(matches!(
+        show(FileKind::Wallet, false).source,
+        Source::Text(_)
+    ));
+    assert!(matches!(
+        show(FileKind::Psbt, false).source,
+        Source::Psbt(_)
+    ));
+    let words = show(FileKind::Words, true);
+    assert!(matches!(words.source, Source::File(..)) && words.secret);
+    let mut held = HeldFiles::none();
+    let waits = |kind, held: &HeldFiles| crate::update::message_waits(&file(kind, false), held);
+    assert!(!waits(FileKind::Message, &held));
+    held.add("A.TXT");
+    assert!(waits(FileKind::Message, &held));
+    assert!(!waits(FileKind::Wallet, &held));
+}

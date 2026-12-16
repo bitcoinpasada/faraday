@@ -71,6 +71,9 @@ impl Worded for Refusal {
                 EN.vaults_refused,
                 &[name.as_str(), why.as_str()],
             )),
+            Refusal::KeyAdded(fp) => {
+                Line::Filled(Text::fill(EN.load_key_key_added, &[fp.as_str()]))
+            }
             Refusal::WalletAdded(name, unchecked) => Line::Filled(
                 faraday_present::confirm::added_words(&EN, name.as_str(), *unchecked),
             ),

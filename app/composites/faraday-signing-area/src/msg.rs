@@ -187,6 +187,8 @@ pub enum Out {
     Vaults,
     /// Spend is short of a key of this wallet: the seeds the open vaults keep with no passphrase.
     VaultSeeds(faraday_kernel::WalletId),
+    /// A key of this wallet signs nothing until its backup is done: the wallet's Back up opens.
+    BackUp(faraday_kernel::WalletId),
     /// Spend's register sheet ticked these keys of the wallet it registered: the wallets' key
     /// checks take them.
     Ticked {

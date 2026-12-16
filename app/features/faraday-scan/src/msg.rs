@@ -1,4 +1,4 @@
-use faraday_kernel::{Message, ScanFor, Ticket};
+use faraday_kernel::{FileId, Message, ScanFor, Ticket};
 use faraday_port::AskId;
 use faraday_port::bytes::Bytes;
 use faraday_port::camera;
@@ -22,6 +22,12 @@ pub enum Msg {
     /// screen is the only secret on it (F349). Withheld: it may be a secret.
     #[withheld]
     Shown(QrShow),
+    /// Files' Show as QR, on a file of the Outbox: its bytes are read and shown.
+    File(FileId),
+    /// The session's answer to that read, with the ticket of the ask and the file: none where the
+    /// file went. Withheld: the file may hold a secret.
+    #[withheld]
+    FileRead(Ticket, FileId, Option<Bytes>),
     /// The pace chosen on the Qr sheet is kept in the settings.
     Saved,
     /// The Outbox's answer to the code's picture put there under this name: taken or not.

@@ -408,6 +408,15 @@ impl Feature for Keys {
                 }
                 Effects::none().out(Out::Open(Page::Entry))
             }),
+            Msg::ForSlotFile(begun, file) => when(built::ADD_KEY, || {
+                let fx = Self::update(state, Msg::ForSlot(begun, None), cx);
+                let file = Msg::AddKey(faraday_add_key::Msg::File(file));
+                fx.and(Self::update(state, file, cx))
+            }),
+            Msg::AddFile(file) => {
+                let begun = faraday_add_key::Begin::add_a_key();
+                Self::update(state, Msg::ForSlotFile(begun, file), cx)
+            }
             Msg::Brought(Some(added)) => {
                 let out = match state.add_key.goes_back() {
                     true => add_key_outs(state),
@@ -661,6 +670,8 @@ impl Feature for Keys {
             | Msg::NewCodex32
             | Msg::AddKeyForTool
             | Msg::ForSlot(..)
+            | Msg::ForSlotFile(..)
+            | Msg::AddFile(_)
             | Msg::Brought(_)
             | Msg::SlotGone
             | Msg::ChildTook(_)

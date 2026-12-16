@@ -1,7 +1,7 @@
 # The Spend tab
 
 **Kind:** Spec
-**Open:** the one Your choices and one question a page of F351 (page 3 stacks its ways, `docs/FLOW-CONTAINER.md` §8.1); on next, page 8 is not built; but for what the tab keeps over a lock (§2), what is loaded leading it (§2), the vault on page 3 with what follows its load (§3, §6) and Spend from this wallet (§7), main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the one Your choices and one question a page of F351 (page 3 stacks its ways, `docs/FLOW-CONTAINER.md` §8.1); but for what the tab keeps over a lock (§2), what is loaded leading it (§2), the vault on page 3 with what follows its load (§3, §6), an export of two accounts (§4, page 3), the keys not checked over the addresses (§4, page 5), who signs (§3, page 8, and §6) and Spend from this wallet (§7), main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Built in `faraday-core/src/spend_backup/mod.rs` (state and logic),
 `spend_backup/screen.rs` and `spend_backup/text.rs`, tested in `tests/all/spend_backup.rs`;
@@ -107,7 +107,11 @@ Your choices under the choices made, with their readiness as the line; a vault i
 and the typed words are the question's other answers on the right), page 4 asks whether the money
 shows, page 6 how the transaction comes, and a paper multisig's page 8 asks each signing seed as
 Restore's Seeds does (`docs/FLOW-CONTAINER.md` §8.1). *Not built on next:* page 3 stacks its ways in
-one card (the wallets stand in Your choices), and page 8, Add the seeds that can sign, is not built.
+one card (the wallets stand in Your choices).
+
+Page 8 is no card of its own: the Signers step of Spend's own page does its work (§6, partial
+vaults), where each key of the wallet says whether it is here and a missing one comes in by its words
+or a scan. It is titled Signers on every route.
 
 Pages 3 and 4 of the first build (*What are you holding?* and *Open the
 wallet*) are one page since `docs/history/SCAN-TO-SIGN.md` §4; the sections
@@ -201,7 +205,10 @@ The card, top to bottom:
    coming back to this card). Split sheets in Files are listed under What
    came in, and **Rebuild the wallet** shows once they add up. A
    description that arrives by camera while the card is open opens by
-   itself.
+   itself. A Coldcard file that holds a single-sig and a silent payments
+   account asks first which one opens, with a spend open too
+   (`docs/INTEROP.md` §5); Cancel opens neither. The choice is kept on this
+   tab until a lock, so one made in Files or Restore is asked again here.
 3. **Not sure what you have?** shows and hides the list below.
 4. **What came in**, a row each, newest last: `Seed · {fp}` (and its
    label), `Wallet description · {name} · {shape}`, `Part {k} · {have}
@@ -303,6 +310,11 @@ means stop, something was typed or scanned wrongly.
 *(Controls: Show the wallet as a QR; the first three receive and three
 change addresses; Show more; **Yes, my money shows**, which marks the
 wallet checked this power-on.)*
+
+Over the receive addresses, and over the change addresses, a line says how
+many of the wallet's keys are not checked: those that are neither loaded
+here nor ticked by the person. A wallet of one key has no such line, and it
+goes once every key is checked.
 
 **When Faraday guessed** (`docs/history/SCAN-TO-SIGN.md` §5): a wallet worked
 out from seeds alone (one seed and That's everything, the Loaded view's
@@ -481,14 +493,16 @@ it, and `main` drew no more than that paragraph.)*
   what it loads. It asks for a vault of one wallet too. Nothing loads before
   Load, and once it is done the page goes on to what it needs next.
 - **Partial vaults.** Page 3 lists every wallet the vault loaded with how
-  many of its keys are here. The signing card (9, titled *Who signs*
-  unless on the paper route) lists every key of the wallet: **Signs
+  many of its keys are here. The signing card (*Signers*) lists every key of the wallet: **Signs
   here** or **Not here**, and while short of signers **Scan a key**
   (any missing key, its words typed instead from its sheet) and
   **Unlock** for each other locked vault in Files
   (`docs/history/SCAN-TO-SIGN.md` §3). A key from another wallet is refused.
   A key held by someone else need not come at all: their signed copy is
-  collected on *The other signatures*.
+  collected on *The other signatures*. A key an open vault keeps says
+  **Load from vault**. A key made here whose backup is not done says it
+  waits for its backup; **Finish the backup** on its row opens the
+  wallet's backup as it was left, or begins one.
 - **A vault holding keys but no wallet**: its seeds come in on page 3
   as seeds, and the next question asks for the rest; a description in
   Files opens by itself.

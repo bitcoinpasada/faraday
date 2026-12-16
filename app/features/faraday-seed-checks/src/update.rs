@@ -1,6 +1,6 @@
 use faraday_bip::keys::{Network, ScriptType};
 use faraday_forms::Form;
-use faraday_kernel::session::{KeepCheck, NotKept};
+use faraday_kernel::session::{KeepCheck, NotKept, ReadFile};
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Notice,
     Onward, Public, ScanFor, SelfTest, StepFlow, Steps, Ticket, View,
@@ -219,6 +219,24 @@ impl StepFlow for Flow {
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<Flow> {
         match m {
             Own::Begin { for_check, on_keys } => begin(self, for_check, on_keys, cx),
+            Own::File(id) => {
+                let ticket = self.filing.begin();
+                FlowFx::<Flow>::none().change(ReadFile(id), ticket, |ticket, done| {
+                    FlowMsg::Own(Own::FileRead {
+                        ticket,
+                        got: done.ok(),
+                    })
+                })
+            }
+            Own::FileRead { ticket, got } => {
+                if !self.filing.take(ticket) {
+                    return FlowFx::<Flow>::none();
+                }
+                match got {
+                    Some(bytes) => file_read(self, bytes.expose(), cx),
+                    None => FlowFx::<Flow>::none(),
+                }
+            }
             Own::OpenFile { words, on_keys } => open_file(self, words, on_keys, cx),
             Own::Scanned(text) => scanned(self, &text, cx),
             Own::ScannedCode(code) => {
@@ -248,7 +266,10 @@ impl StepFlow for Flow {
     }
 
     fn begins(m: &Own) -> bool {
-        matches!(m, Own::Begin { .. } | Own::OpenFile { .. })
+        matches!(
+            m,
+            Own::Begin { .. } | Own::OpenFile { .. } | Own::FileRead { .. }
+        )
     }
 
     fn notice(&mut self, notice: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<Flow> {
@@ -300,8 +321,8 @@ impl StepFlow for Flow {
         }
         match msg {
             // Open from a Files file.
-            Own::OpenFile { .. } if stick => Some(Refusal::Stick(card)),
-            Own::OpenFile { .. } => None,
+            Own::OpenFile { .. } | Own::File(_) if stick => Some(Refusal::Stick(card)),
+            Own::OpenFile { .. } | Own::File(_) => None,
             // The passphrase fields take nothing with a stick in the way, and a passphrase typed
             // is not used.
             Own::Press(Press::AddPass | Press::UseFaraday | Press::Pass(pass::Press::Box(_)))
@@ -333,6 +354,7 @@ impl StepFlow for Flow {
             | Own::TypeWords
             | Own::Scanned(_)
             | Own::ScannedCode(_)
+            | Own::FileRead { .. }
             | Own::Opened(_)
             | Own::Kept { .. }
             | Own::Compared { .. }
@@ -392,10 +414,12 @@ fn renew(f: &mut Flow, for_check: bool, on_keys: bool, cx: &Ctx<'_>) {
     f.end();
     let keeping = core::mem::take(&mut f.keeping);
     let comparing = core::mem::take(&mut f.comparing);
+    let filing = core::mem::take(&mut f.filing);
     let taking = core::mem::take(&mut f.taking);
     *f = Flow::new(fresh_keys(&cx.view), for_check, on_keys);
     f.keeping = keeping;
     f.comparing = comparing;
+    f.filing = filing;
     f.taking = taking;
 }
 
@@ -428,6 +452,20 @@ fn open_file(f: &mut Flow, words: Option<SecretText>, on_keys: bool, cx: &Ctx<'_
         None => f.problem = Some(Problem::NotSeed),
     }
     fx
+}
+
+/// Costs what [`seed_read`] costs. The flow opens on the bytes of a Files file, taken as the Seed
+/// card's scanner takes them (`main`'s `open_on_file`): a share on its form, seed words without
+/// their notes and places, and a file that is neither with the card's line.
+fn file_read(f: &mut Flow, bytes: &[u8], cx: &Ctx<'_>) -> FlowFx<Flow> {
+    let on_keys = f.ways.grid().on_keys();
+    let fx = begin(f, false, on_keys, cx);
+    let text = core::str::from_utf8(bytes).unwrap_or_default();
+    if faraday_intake::part_of(text).is_some() {
+        return fx.and(seed_read(f, text.trim().as_bytes(), cx));
+    }
+    let words = SecretText::of(&faraday_intake::file_words(text));
+    fx.and(seed_read(f, words.as_str().as_bytes(), cx))
 }
 
 /// Drops the cards from `from` on. The key is forgotten when `forget` and the Passphrase card or

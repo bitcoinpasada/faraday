@@ -3,7 +3,9 @@
 //! `docs/QR.md`). What to show is the opener's: it holds the wallet, key or file, and hands it
 //! over as a `QrShow`; the refusals of what it may show stay with it.
 
-use faraday_kernel::session::{Need, WalletView, held_fingerprints, wallet_need};
+use faraday_kernel::session::{
+    FileKind, FileView, Need, WalletView, held_fingerprints, wallet_need,
+};
 use faraday_kernel::{CodeOf, Ctx, PublicCode, View, WalletId};
 use faraday_port::bytes::Bytes;
 use faraday_qr::send::{self, Error, Format, Made, PARTS, SPEEDS, Source};
@@ -96,6 +98,21 @@ impl QrShow {
             picture: Some((code.name, code.lines)),
             wallet: code.wallet,
         }
+    }
+
+    /// A file waiting for the stick (`main`'s `qr_source`): what a wallet reads goes as itself,
+    /// anything else in the Faraday file envelope, and a secret file's codes are a secret's.
+    #[must_use]
+    pub(crate) fn waiting(file: &FileView, bytes: &Bytes) -> QrShow {
+        let held = bytes.expose();
+        let source = match file.kind {
+            FileKind::Psbt => Source::Psbt(held.clone().into()),
+            FileKind::Wallet | FileKind::Key | FileKind::Message | FileKind::Share => {
+                Source::Text(Text::from_utf8_lossy(held))
+            }
+            _ => Source::File(file.name.clone(), held.clone().into()),
+        };
+        QrShow::file(file.name.clone(), source, file.secret)
     }
 
     /// A public value a page offers as a code (`docs/QR.md` §7.1): one plain code of the text as

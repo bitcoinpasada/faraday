@@ -150,6 +150,8 @@ pub enum Out {
     PowerOff,
     /// The seeds the open vaults keep with no passphrase, for a key this wallet is short of.
     VaultSeeds(WalletId),
+    /// The backup of this wallet, which one of its keys waits for before it signs.
+    BackUp(WalletId),
     /// **Bring in from** the stick that is in: its visit, from this page.
     Stick,
     /// The take-away's Write: these files of the Outbox go to the stick.
@@ -241,6 +243,8 @@ pub enum Press {
     LoadFromVault(faraday_bip::keys::Fingerprint),
     /// Load with a passphrase: a seed an open vault keeps with no passphrase, for a key not here.
     LoadWithPassphrase,
+    /// Finish the backup: the wallet's, which a key made here waits for before it signs.
+    FinishBackup,
     /// Finish's Show the raw hex, or Hide the raw hex.
     ToggleHex,
     /// Finish's Sign another: Files, where the next transaction is.

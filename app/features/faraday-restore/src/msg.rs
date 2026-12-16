@@ -62,6 +62,19 @@ pub enum Own {
     Scanned(SecretText),
     /// Files' Load the wallet: the flow begins again on the description the file holds.
     File(FileId),
+    /// Files' Restore, on a file of seed words or one share: the flow stands on Seeds, what it
+    /// has kept, and Add a key opens for the slot with the file.
+    SeedFile(FileId),
+    /// Files' Restore from the share files: each is read in turn as a piece of the description.
+    Sheets(Vec<FileId>),
+    /// The session's answer to one share file's bytes, under the ticket of the ask.
+    #[withheld]
+    SheetRead {
+        /// The ticket of the ask that this answers.
+        ticket: Ticket,
+        /// The file's bytes, none where the file is gone.
+        got: Option<Bytes>,
+    },
     /// The account sheet's choice: that account of the Coldcard export the file holds loads.
     Which(Account),
     /// The account sheet's Cancel (or its close): neither account loads.
@@ -131,6 +144,8 @@ pub struct Slot {
     pub form: Option<u8>,
     /// What the slots take.
     pub wants: Wants,
+    /// The file of Files the slot's seed, or a share of it, is in.
+    pub file: Option<FileId>,
 }
 
 /// What the flow tells its parent.

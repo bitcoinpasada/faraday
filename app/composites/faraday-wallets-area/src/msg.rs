@@ -309,6 +309,15 @@ impl Msg {
         }))
     }
 
+    /// Finish the backup a key of this wallet waits for: the one under way as it stands, else a new
+    /// one.
+    #[must_use]
+    pub fn finish_backup(wallet: faraday_kernel::WalletId) -> Msg {
+        Msg::Backup(faraday_kernel::FlowMsg::Own(faraday_backup::Own::Finish {
+            wallet,
+        }))
+    }
+
     /// Explore is set on the loaded key at this place (BIP-85's Explore on the key it loaded).
     #[must_use]
     pub fn explore_key(place: u8) -> Msg {
@@ -353,6 +362,23 @@ impl Msg {
     #[must_use]
     pub fn restore_file(id: faraday_kernel::FileId) -> Msg {
         Msg::Restore(faraday_kernel::FlowMsg::Own(faraday_restore::Own::File(id)))
+    }
+
+    /// Files' Restore on a file of seed words or one share: Restore stands on Seeds, and its open
+    /// slot asks Add a key with the file.
+    #[must_use]
+    pub fn restore_seed_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::Restore(faraday_kernel::FlowMsg::Own(
+            faraday_restore::Own::SeedFile(id),
+        ))
+    }
+
+    /// Files' Restore from the share files: Restore reads them all.
+    #[must_use]
+    pub fn restore_sheets(ids: Vec<faraday_kernel::FileId>) -> Msg {
+        Msg::Restore(faraday_kernel::FlowMsg::Own(faraday_restore::Own::Sheets(
+            ids,
+        )))
     }
 
     /// A Bitcoin Core wallet file of the Inbox is chosen on Read a wallet file.

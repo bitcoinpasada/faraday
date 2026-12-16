@@ -13,7 +13,7 @@ create 0
 decode 5
 explore 7
 forms 19
-glance 129
+glance 128
 gpg 10
 invoice 3
 keygen 81
@@ -41,11 +41,11 @@ screens_wallets 37
 seeds 4
 silent 14
 sources 11
-spend_backup 95
+spend_backup 92
 starter 25
 stick 4
 stick_files 14
-sweep 44
+sweep 42
 tools 3
 transfer 2
 vanity 3
