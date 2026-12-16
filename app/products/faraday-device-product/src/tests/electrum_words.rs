@@ -129,18 +129,14 @@ pub(super) fn names(run: &Run, fingerprint: &str) -> bool {
 #[test]
 fn electrum_words_with_their_extension_load_electrums_key() {
     let mut small = on_the_electrum_form(Run::start_at(480, 640, 286));
-    // The grid stands under the ways in, Scan a SeedQR first among them: down to it, its counts first.
-    small.scroll_where(|p| {
-        matches!(
-            p,
-            Press::App(AppPress::Device(faraday_device::Press::Keys(
-                faraday_keys_area::Press::AddKey(faraday_add_key::Press::Ways(
-                    faraday_ways_in::Press::Grid(_)
-                ))
-            )))
-        )
-    });
     let thirteen = fill(EN.entry_words_n, &["13"]);
+    // The grid stands under the ways in, Scan a SeedQR first among them: the page turned down to it.
+    for _ in 0..20 {
+        if small.texts().contains(&thirteen) {
+            break;
+        }
+        small.wheel(40);
+    }
     assert!(
         small.texts().contains(&thirteen),
         "the small panel's grid offers Electrum's 13 words: {:?}",
