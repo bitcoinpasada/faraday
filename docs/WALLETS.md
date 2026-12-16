@@ -1283,8 +1283,8 @@ read-only board). Before F53 the presets
   own item (or the way to make or unlock one, back to the item), with
   its seeds and the wallet where planned (decision 41).
 - **The descriptor and its shares as pictures** (2026-10-09). The
-  backup's public files item (the form its plan chose) and **Descriptor QR picture** on a wallet's
-  Public files sheet write `{name}-descriptor.png`: the
+  backup's public files item (the form its plan chose) and **PNG** beside Descriptor on a
+  wallet's Public files sheet write `{name}-descriptor.png`: the
   checksummed descriptor as one static code, with the wallet's name, its
   shape (and the network when not mainnet), the keys' fingerprints, the
   descriptor's checksum and "Public: watch only, spends nothing" under

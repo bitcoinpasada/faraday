@@ -1,7 +1,7 @@
 # QR transfer and scanning
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features, except §8 item 4's picture, its Enlarge and its camera list, checked against next's scan sheet: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features, except §4 item 4's rows of a wallet's Public files sheet (the descriptor, the multisig config, the BSMS record, Specter DIY's command and a cosigner's key), checked against that sheet, and §8 item 4's picture, its Enlarge and its camera list, checked against next's scan sheet: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Faraday has one scanner and one QR sender, shared by the Wallets tab
 and the QR transfer tab. The sender's codes are made by `faraday-qr`'s
@@ -193,9 +193,12 @@ intact, not who sent it.
    Outbox. A code is offered where a wallet or a person reads that
    content from one; a picture where it is one static code worth
    keeping on paper or showing to another device later. One mechanism
-   serves every flow: a `QrView` carries the label lines and the file
-   name of its picture, and whether its content is public; the QR sheet
-   shows **PNG to the Outbox** while the view is one static code of
+   serves every flow: a `QrShow` carries the label lines and the file
+   name of its picture, and whether its content is public (a page whose
+   text has a title and lines of its own hands them as a `PublicCode`);
+   while a key of the wallet shown waits for its backup the QR sheet, and
+   the picture, say "Back up before you receive"; the sheet shows **PNG**
+   while the view is one static code of
    public content, and a flow's own **PNG** builds the same view and
    writes its picture without opening the sheet.
 
@@ -204,6 +207,7 @@ intact, not who sent it.
    | Descriptor, shares | yes | yes (item 3) |
    | Multisig config (Coldcard, Keystone, Passport scan it) | yes | yes |
    | BSMS descriptor record | yes | yes |
+   | Specter DIY's `addwallet` command | yes, opening as its numbered parts | yes, a picture a part |
    | Cosigner's key, `xpub-{fp}.txt`, and its BSMS key record | yes | yes, labelled `Key {fp} · {kind} · {path}` |
    | Silent payments record `silent-{fp}.txt`, and the address on its sheet | yes | yes, labelled `Silent payment address · {fp}` |
    | Signed message | yes | yes |
@@ -223,7 +227,8 @@ intact, not who sent it.
    secret sheet (since F28, an entry's TOTP secret also as a code, and since F215 a GPG key's paperkey, §7). Files' own **Show as QR** shows any Outbox file that
    fits, as before, and offers no picture. A public file past one code
    is shown animated and its **PNG** says it is more than one code;
-   only the descriptor is written as one picture per part.
+   only the descriptor and Specter DIY's command are written as one
+   picture per part. A picture the Outbox refuses is said not to be there.
 
 ## 5. Tests
 

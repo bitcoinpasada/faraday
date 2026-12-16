@@ -122,9 +122,14 @@ fn shape_line(inp: &Inputs) -> String {
 }
 
 /// The lines that name a wallet under its code: its shape and network, and its keys'
-/// fingerprints (`main`'s `wallet_label`).
+/// fingerprints (`main`'s `wallet_label`); before them, while a key of the wallet waits for its
+/// backup, that it is to be backed up before it receives (`main`'s `warn_held`).
 pub(crate) fn wallet_label(inp: &Inputs) -> Vec<String> {
-    let mut lines = vec![shape_line(inp)];
+    let mut lines = Vec::new();
+    if inp.waits() {
+        lines.push(EN.glance_back_up_before.to_string());
+    }
+    lines.push(shape_line(inp));
     let fps: Vec<String> = inp
         .policy()
         .keys()

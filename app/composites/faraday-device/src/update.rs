@@ -949,6 +949,9 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::SignMessage(at) => Route::To(Msg::Signing(faraday_signing_area::Msg::SignAt(at))),
         W::Secret(secret) => Route::To(Msg::Secrets(faraday_secrets::Msg::Offer(*secret))),
         W::Code(of, text) => code(of, text),
+        W::PublicCode(code) => Route::To(Msg::Scan(faraday_scan::Msg::Show(
+            faraday_scan::QrShow::of_code(*code),
+        ))),
         // The backup flow's Lock and write: its Lock card is the Lock sheet's lists, so no sheet
         // asks first; the lock is Power's, as every lock is (05 R6).
         W::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: false })),

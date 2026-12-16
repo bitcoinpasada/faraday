@@ -1,16 +1,22 @@
 use faraday_crypto::work::Compute;
-use faraday_kernel::Never;
-use faraday_kernel::session::{Admit, PublicFile as Admitted, PutOutbox, PutOutboxParts};
-use faraday_kernel::{Carried, Ctx, Effects, Feature, Job, JobKind, Notice, View, WalletId};
+use faraday_kernel::session::{
+    Admit, Placed, PublicFile as Admitted, PutOutbox, PutOutboxBeside, PutOutboxParts, WalletView,
+};
+use faraday_kernel::shared::silent::{RecordCheck, record_check};
+use faraday_kernel::{
+    Carried, CodeOf, Ctx, Effects, Feature, Job, JobKind, Notice, PublicCode, View, WalletId,
+};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 
 use faraday_plan::Item;
 
+use crate::code::{file_code, picture, silent_code};
+use crate::msg::Coded;
 use crate::{
-    Built, Inputs, Made, Msg, Order, Out, Part, Press, PublicFile, PublicFiles, Ready, State, Then,
-    Toast, account_key_files, address_waits, answer_kept, inputs_of, made, offers, parts,
-    parts_made, pngs,
+    Built, CodeRow, Inputs, Made, Msg, Order, Out, Part, Press, PublicFile, PublicFiles, Ready,
+    Refusal, State, Then, Toast, account_key_files, address_waits, answer_kept, inputs_of,
+    key_code, key_rows, made, offers, one_key_file, parts, parts_made, pngs,
 };
 
 /// The job that makes a wallet's files of one kind.
@@ -27,6 +33,38 @@ fn run(work: Work, c: &Compute) -> Msg {
     let m = made(c, &work.inputs, &Built::of(&work.inputs), work.what);
     let (ready, toast) = ready(c, m);
     Msg::Made(work.id, work.what, ready, toast)
+}
+
+/// What the worker makes a code of: the wallet's file, from its owned public inputs, or a key's,
+/// whose code was made where the keys are.
+enum CodeFrom {
+    File(PublicFile, Box<Inputs>),
+    Key(PublicCode),
+}
+
+/// What the worker is handed for a row's code: the wallet, the row, what the code is of, and
+/// whether it is kept as a picture.
+struct Coding {
+    id: WalletId,
+    row: CodeRow,
+    from: CodeFrom,
+    png: bool,
+}
+
+fn run_code(work: Coding, c: &Compute) -> Msg {
+    let code = match work.from {
+        CodeFrom::File(what, inp) => file_code(c, work.id, &inp, &Built::of(&inp), what),
+        CodeFrom::Key(code) => Some(code),
+    };
+    let coded = match code {
+        None => Coded::Nothing,
+        Some(code) if work.png => match picture(c, code) {
+            Ok((name, png)) => Coded::Picture(name, png),
+            Err(said) => Coded::Said(said),
+        },
+        Some(code) => Coded::Show(Box::new(code)),
+    };
+    Msg::Coded(work.id, work.row, coded)
 }
 
 /// What the worker is handed for the checklist: the wallet, its item, what it makes
@@ -46,21 +84,21 @@ fn run_listing(work: Listing, c: &Compute) -> Msg {
 
 /// Costs a QR encoding and a PNG per picture's code. What was made, its pictures drawn, and what
 /// the making said.
-fn ready(c: &Compute, m: Made) -> (Ready, Option<String>) {
+fn ready(c: &Compute, m: Made) -> (Ready, Option<Text>) {
     let pictures = m.pictures.iter().map(|p| pngs(c, p)).collect();
     let ready = Ready {
         files: m.files,
         pictures,
         keys: m.keys,
     };
-    (ready, m.toast)
+    (ready, m.toast.map(|said| Text::of(&said)))
 }
 
 impl Feature for PublicFiles {
     type State = State;
     type Msg = Msg;
     type Out = Out;
-    type Refusal = Never;
+    type Refusal = Refusal;
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
         (State::new(), Effects::none())
@@ -69,16 +107,39 @@ impl Feature for PublicFiles {
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             Msg::Open(id) => {
-                if cx.view.session.wallet(id).is_some() {
-                    state.set_open(Some(id));
+                if let Some(w) = cx.view.session.wallet(id) {
+                    state.set_open(Some(id), key_rows(w, cx));
                 }
                 Effects::none()
             }
             Msg::Press(Press::Close) => {
-                state.set_open(None);
+                state.set_open(None, Vec::new());
                 Effects::none()
             }
+            Msg::Press(Press::More) => {
+                state.show_more();
+                Effects::none()
+            }
+            Msg::Press(Press::Make(PublicFile::SpDescriptor)) => sp_descriptor(state, cx),
             Msg::Press(Press::Make(what)) => make(state, what, cx),
+            Msg::Press(Press::Key(row)) => key_file(state, row, cx),
+            Msg::Press(Press::Show(row)) => show(state, row, cx),
+            Msg::Press(Press::Png(row)) => png(state, row, cx),
+            Msg::Coded(id, row, coded) => {
+                let here = state.open() == Some(id) && state.coding() == Some(row);
+                if !here || cx.view.session.wallet(id).is_none() {
+                    return Effects::none();
+                }
+                state.set_coding(None);
+                match coded {
+                    Coded::Show(code) => Effects::none().out(Out::PublicCode(code)),
+                    Coded::Picture(name, png) => {
+                        put_one(Effects::none(), Admitted::Picture, name, png)
+                    }
+                    Coded::Said(said) => Effects::none().note(Toast::Said(said)),
+                    Coded::Nothing => Effects::none().note(Toast::NoneMade),
+                }
+            }
             Msg::Made(id, what, files, toast) => {
                 let kept = answer_kept(
                     state.open() == Some(id) && state.making() == Some(what),
@@ -91,7 +152,7 @@ impl Feature for PublicFiles {
                 }
                 state.set_making(None);
                 if let Some(said) = toast {
-                    return Effects::none().note(Toast::Said(Text::of(&said)));
+                    return Effects::none().note(Toast::Said(said));
                 }
                 if files.is_empty() {
                     return Effects::none().note(Toast::NoneMade);
@@ -114,7 +175,7 @@ impl Feature for PublicFiles {
                     names,
                 });
                 match toast {
-                    Some(said) => fx.note(Toast::Said(Text::of(&said))),
+                    Some(said) => fx.note(Toast::Said(said)),
                     None => fx,
                 }
             }
@@ -123,14 +184,17 @@ impl Feature for PublicFiles {
             Msg::Put(name, false) if name.as_str().ends_with(".pdf") => {
                 Effects::none().note(Toast::NoPdf(name))
             }
-            Msg::Put(_, false) => Effects::none(),
+            Msg::Put(name, false) if name.as_str().ends_with(".png") => {
+                Effects::none().note(Toast::NoPicture)
+            }
+            Msg::Put(name, false) => Effects::none().note(Toast::NotPut(name)),
         }
     }
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         // The sheet is put away with the page it was over.
         if matches!(notice, Notice::Left) {
-            state.set_open(None);
+            state.set_open(None, Vec::new());
         }
         // A making for the checklist whose wallet went is not waited for.
         if let Some((id, _)) = state.listing()
@@ -141,8 +205,119 @@ impl Feature for PublicFiles {
         Effects::none()
     }
 
-    fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Never> {
-        None
+    fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+        let Msg::Press(Press::Make(PublicFile::SpDescriptor)) = msg else {
+            return None;
+        };
+        // As on the wallet's own page: Practice makes no secret to take away, and a key waiting
+        // for its backup goes out by no tool.
+        if view.mode.practice {
+            return Some(Refusal::Practice);
+        }
+        opened(state, view)
+            .is_some_and(|w| address_waits(w, view))
+            .then_some(Refusal::NoAddress)
+    }
+}
+
+/// The wallet whose sheet is up.
+fn opened<'v>(state: &State, view: &View<'v>) -> Option<&'v WalletView> {
+    state.open().and_then(|id| view.session.wallet(id))
+}
+
+/// Costs `check_record`'s derivations. The `sp()` descriptor, to the Secret out sheet.
+fn sp_descriptor(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some((w, record)) = opened(state, &cx.view).and_then(|w| Some((w, w.policy.silent()?)))
+    else {
+        return Effects::none();
+    };
+    match crate::sp::descriptor_out(w, cx) {
+        Some(secret) => Effects::none().out(Out::Secret(Box::new(secret))),
+        None => Effects::none().note(Toast::NeedsKey(record.fingerprint)),
+    }
+}
+
+/// Costs a key derivation, and a signature for a record. The file of a key loaded here, beside
+/// any of its name: another wallet's file of the same key is kept.
+fn key_file(state: &State, row: CodeRow, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let file = opened(state, &cx.view).and_then(|w| match row {
+        CodeRow::Key(fp) => one_key_file(w, fp, false, cx),
+        CodeRow::Record(fp) => one_key_file(w, fp, true, cx),
+        CodeRow::File(_) => None,
+    });
+    let Some((name, bytes)) = file else {
+        return Effects::none();
+    };
+    Effects::none().change(
+        PutOutboxBeside {
+            name: Text::of(&name),
+            bytes: Bytes::new(bytes),
+            admit: Admit::Public(Admitted::AccountKey),
+        },
+        Text::of(&name),
+        |name, done: Result<Placed, faraday_keys::Refusal>| match done {
+            Ok(placed) => Msg::Put(placed.name, true),
+            Err(_) => Msg::Put(name, false),
+        },
+    )
+}
+
+/// What the worker makes `row`'s code from, where the wallet has that row and a code of it.
+fn code_from(w: &WalletView, row: CodeRow, cx: &Ctx<'_>) -> Option<CodeFrom> {
+    match row {
+        CodeRow::File(what) => {
+            let held = address_waits(w, &cx.view);
+            (offers(&w.policy, held, what) && row.has_code(held))
+                .then(|| CodeFrom::File(what, Box::new(inputs_of(w, None, cx))))
+        }
+        CodeRow::Key(fp) => key_code(w, fp, false, cx).map(CodeFrom::Key),
+        CodeRow::Record(fp) => key_code(w, fp, true, cx).map(CodeFrom::Key),
+    }
+}
+
+/// A row's code goes to the worker, to show or to keep as a picture.
+fn coded(state: &mut State, row: CodeRow, png: bool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(w) = opened(state, &cx.view).filter(|_| !state.busy()) else {
+        return Effects::none();
+    };
+    let Some(from) = code_from(w, row, cx) else {
+        return Effects::none();
+    };
+    let id = w.id;
+    state.set_coding(Some(row));
+    Effects::none().job(Job::new(MAKE, Coding { id, row, from, png }, run_code))
+}
+
+/// Costs `record_check`'s derivations for a silent payments wallet. Show as QR: the descriptor
+/// as every page shows one; a silent payments wallet's, which is its address, marked where no
+/// loaded key has checked it and none where one contradicts it; another row's from the worker.
+fn show(state: &mut State, row: CodeRow, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if row != CodeRow::File(PublicFile::Descriptor) {
+        return coded(state, row, false, cx);
+    }
+    let Some(w) = opened(state, &cx.view).filter(|w| !address_waits(w, &cx.view)) else {
+        return Effects::none();
+    };
+    let Some(record) = w.policy.silent() else {
+        let text = w.policy.to_descriptor_checksummed();
+        return Effects::none().out(Out::Code(CodeOf::Descriptor(w.id), text));
+    };
+    match record_check(cx.compute, cx.view.session.keys(), record) {
+        RecordCheck::Differs => Effects::none().note(Toast::NoneMade),
+        check => {
+            let code = silent_code(w, record, check == RecordCheck::Matches);
+            Effects::none().out(Out::PublicCode(Box::new(code)))
+        }
+    }
+}
+
+/// PNG: the descriptor's and Specter DIY's pictures are kinds of their own, in parts where one
+/// code does not hold them; another row's is its one code.
+fn png(state: &mut State, row: CodeRow, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match row {
+        CodeRow::File(PublicFile::Descriptor) => make(state, PublicFile::DescriptorQr, cx),
+        CodeRow::File(PublicFile::SpecterDiy) => make(state, PublicFile::SpecterDiyQr, cx),
+        _ => coded(state, row, true, cx),
     }
 }
 
@@ -222,7 +397,7 @@ fn make(state: &mut State, what: PublicFile, cx: &Ctx<'_>) -> Effects<Msg, Out> 
     let Some(w) = state.open().and_then(|id| cx.view.session.wallet(id)) else {
         return Effects::none();
     };
-    if state.making().is_some() || !offers(&w.policy, address_waits(w, &cx.view), what) {
+    if state.busy() || !offers(&w.policy, address_waits(w, &cx.view), what) {
         return Effects::none();
     }
     let work = Work {
