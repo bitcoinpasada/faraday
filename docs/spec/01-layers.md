@@ -571,13 +571,13 @@ secret constructor takes owned text, so a secret is only ever borrowed.
   the motion store, the lock and restart, and the last frame (its `FrameOut`). It never depends
   on the presentation kernel: it calls `Root::frame`, whose arguments are the kernel's `View` and
   `Show` and the kit atoms' `Ui`. Held by `lint-layers`.
-- **Rule R2.** The runtime is the only shipped code that mints `Compute`, in event handling and
-  on a worker. Test code and tools (`layer = "tool"`) may mint one with `Compute::unchecked`
+- **Rule R2.** The runtime is the only shipped code that mints `Compute` for the app, in event
+  handling and on a worker; the thread of an adapter or a helper process that draws nothing mints
+  one once as it starts (`docs/COMPUTE.md` §3, R10). Test code and tools (`layer = "tool"`) may mint one with `Compute::unchecked`
   under `#[expect(clippy::disallowed_methods, reason = "...")]`, as on `main`, so that a pure
   update test can build a `Ctx` and a tool can call a costly operation. Held by `clippy.toml`'s
   `disallowed-methods` on `Compute::new` and `Compute::unchecked`, and by `costs-lint`, which
-  refuses a mint in a shipped crate's non-test code outside the runtime (`docs/COMPUTE.md` on
-  `main`).
+  refuses a mint in a shipped crate's non-test code outside those sites (`docs/COMPUTE.md`).
 - **Rule R3.** The runtime may spawn threads (the worker pool, and the threads a frame's passes
   over its pixels run on in bands, started and joined within the pass) and keeps no other I/O: its
   directory's `clippy.toml` refuses `std::fs`, `std::net`, `std::process` and `std::env`.

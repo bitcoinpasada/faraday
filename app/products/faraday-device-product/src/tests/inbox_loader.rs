@@ -27,7 +27,7 @@ const WITH_HORSE: &str = "219ae2e6";
     clippy::disallowed_methods,
     reason = "the fixture stick is a folder the test makes and takes away"
 )]
-fn kit(tag: &str, files: &[(&str, &[u8])]) -> Kit {
+pub(super) fn kit(tag: &str, files: &[(&str, &[u8])]) -> Kit {
     let dir = std::env::temp_dir().join(format!(
         "device-product-inbox-loader-{tag}-{}",
         std::process::id()
@@ -51,7 +51,7 @@ fn imported(kit: &Kit) -> Run {
 }
 
 /// [`imported`] on a display of that width, height and density.
-fn imported_at(kit: &Kit, (w, h, dpi): (u16, u16, u16)) -> Run {
+pub(super) fn imported_at(kit: &Kit, (w, h, dpi): (u16, u16, u16)) -> Run {
     let mut run = Run::start_kit(&kit.0, w, h, dpi);
     run.watch_text();
     go_to(
@@ -66,7 +66,7 @@ fn imported_at(kit: &Kit, (w, h, dpi): (u16, u16, u16)) -> Run {
 }
 
 /// The boot stick pulled, and Files shown again.
-fn pulled(run: &mut Run) {
+pub(super) fn pulled(run: &mut Run) {
     run.fixtures
         .input(&[Scripted::Stick(StickId(Text::of("boot")), false)]);
     run.settle();
@@ -79,7 +79,7 @@ pub(super) fn drawn(run: &Run, text: &str) -> bool {
 
 /// Whether `text` is drawn now or comes up within the time of a few notes: a note waits its
 /// turn behind the one on show.
-fn comes(run: &mut Run, text: &str) -> bool {
+pub(super) fn comes(run: &mut Run, text: &str) -> bool {
     for _ in 0..60 {
         if drawn(run, text) {
             return true;
@@ -128,7 +128,7 @@ fn imported_toast(wallets: usize, keys: usize, files: usize) -> String {
     )
 }
 
-fn files_press(press: faraday_files_area::FilesPress) -> Press {
+pub(super) fn files_press(press: faraday_files_area::FilesPress) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Files(
         faraday_files_area::Press::Files(press),
     )))
@@ -259,10 +259,10 @@ fn offered(run: &Run) -> bool {
 }
 
 /// A window wide and tall enough for the sheet of a wallet of three keys whole.
-const WIDE: (u16, u16, u16) = (1920, 1080, 160);
+pub(super) const WIDE: (u16, u16, u16) = (1920, 1080, 160);
 
 /// The 2-of-3 test wallet on mainnet: none of its keys is loaded, so the session holds it back.
-fn savings() -> String {
+pub(super) fn savings() -> String {
     faraday_testkit::savings_on(faraday_bip::keys::Network::Mainnet)
 }
 

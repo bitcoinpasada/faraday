@@ -15,7 +15,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::SyncSender;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -197,11 +197,19 @@ impl Sink {
     }
 }
 
+/// How long dropping a [`Camera`] waits for the capture thread to release the device. A device
+/// that has stopped sending leaves the capture thread inside Media Foundation's read, where it
+/// cannot see the stop flag; the drop does not wait for it for ever.
+const RELEASE_WITHIN: Duration = Duration::from_secs(2);
+
 /// A camera that is open: its capture thread, which holds the device, and the flag that stops it.
-/// Dropping it stops the capture and waits until the device is released.
+/// Dropping it stops the capture and waits, for [`RELEASE_WITHIN`] at most, until the device is
+/// released.
 pub struct Camera {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    /// Disconnects when the capture thread ends, however it ends.
+    ended: Receiver<()>,
 }
 
 impl Camera {
@@ -212,28 +220,47 @@ impl Camera {
     pub fn start(link: Option<&str>, tx: SyncSender<Message>) -> Camera {
         let stop = Arc::new(AtomicBool::new(false));
         let sink = Sink::new(tx, Arc::clone(&stop));
-        let thread = capture(link, sink);
-        Camera { stop, thread }
+        let (over, ended) = mpsc::channel();
+        let thread = capture(link, sink, over);
+        Camera {
+            stop,
+            thread,
+            ended,
+        }
+    }
+
+    /// Stops the capture and waits up to `within` for the thread that holds the device to end. A
+    /// thread still inside a read that never returns is left to end by itself: the app goes on.
+    fn release(&mut self, within: Duration) {
+        self.stop.store(true, Ordering::Relaxed);
+        let Some(thread) = self.thread.take() else {
+            return;
+        };
+        match self.ended.recv_timeout(within) {
+            // The device is released on that thread, so its end is what closes it.
+            Ok(()) | Err(RecvTimeoutError::Disconnected) => {
+                let _ = thread.join();
+            }
+            Err(RecvTimeoutError::Timeout) => drop(thread),
+        }
     }
 }
 
 impl Drop for Camera {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-        if let Some(thread) = self.thread.take() {
-            // The device is released on that thread, so the join is what closes it.
-            let _ = thread.join();
-        }
+        self.release(RELEASE_WITHIN);
     }
 }
 
 /// Runs the capture on a thread of its own.
 #[cfg(windows)]
-fn capture(link: Option<&str>, mut sink: Sink) -> Option<JoinHandle<()>> {
+fn capture(link: Option<&str>, mut sink: Sink, over: Sender<()>) -> Option<JoinHandle<()>> {
     let link: Option<Vec<u16>> = link.map(|l| l.encode_utf16().chain([0]).collect());
     std::thread::Builder::new()
         .name(String::from("mediafoundation"))
         .spawn(move || {
+            // Dropped when the thread ends, which is what the drop of the `Camera` waits for.
+            let _over = over;
             let end = ffi::capture(link.as_deref(), &mut sink);
             if let Some(why) = ended(end) {
                 sink.ended(why);
@@ -245,7 +272,7 @@ fn capture(link: Option<&str>, mut sink: Sink) -> Option<JoinHandle<()>> {
 /// Off Windows there is no Media Foundation: the camera is not found, said at once, read as an end
 /// on Windows is read.
 #[cfg(not(windows))]
-fn capture(_link: Option<&str>, sink: Sink) -> Option<JoinHandle<()>> {
+fn capture(_link: Option<&str>, sink: Sink, _over: Sender<()>) -> Option<JoinHandle<()>> {
     if let Some(why) = ended(NO_CAMERA) {
         sink.ended(why);
     }
