@@ -100,10 +100,7 @@ fn a_judgement_is_filed_under_the_release_it_was_asked_for() {
         assert_eq!(f.boot_check(), Some(BootCheck::MatchesSigned));
         assert!(!f.can_check());
         // Another release is listed: the judgement was of the first, so no line shows.
-        let _ = f.own(
-            Own::Images(vec![release("other.img.xz", "cc33")]),
-            cx,
-        );
+        let _ = f.own(Own::Images(vec![release("other.img.xz", "cc33")]), cx);
         assert_eq!(f.boot_check(), None);
         assert!(f.can_check());
     });
@@ -138,4 +135,3 @@ fn a_stick_that_cannot_be_judged_says_so_and_is_not_offered_again() {
         assert_eq!(f.card(Making::Stick).failure, None);
     });
 }
-

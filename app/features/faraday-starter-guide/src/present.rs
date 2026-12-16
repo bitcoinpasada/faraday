@@ -247,8 +247,7 @@ pub fn sheet<'s>(state: &'s State, view: &View<'s>) -> Option<SheetModel<'s>> {
 }
 
 /// The sheet's body for a guide's sections.
-fn page_body(sections: Vec<GuideSection<'static>>,
-) -> SheetBody<'static, Press> {
+fn page_body(sections: Vec<GuideSection<'static>>) -> SheetBody<'static, Press> {
     SheetBody::Page(GuideBlockModel {
         look: guide::sheet_look().0,
         body: GuideBody::Page(guide::GuidePage {

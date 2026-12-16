@@ -10,13 +10,12 @@ use faraday_port::system::{
 };
 use faraday_text_field::{Msg as FieldMsg, Rules, State as Field};
 
+use crate::boot_check::Judged;
 use crate::found::{self, Image};
 use crate::pick::{self, Making, NameRefused, Refused};
 use crate::state::{
-    Boot, Chosen, DiskKey, Ended, NAME_CAP, Progress, Read, Seen, Stage, Unread, Versions,
-    Write,
+    Boot, Chosen, DiskKey, Ended, NAME_CAP, Progress, Read, Seen, Stage, Unread, Versions, Write,
 };
-use crate::boot_check::Judged;
 use crate::{MakeStick, Out, Own, Press};
 
 /// The flow's steps, in order (STARTER §3.2).
@@ -744,14 +743,12 @@ impl StepFlow for MakeStick {
             Notice::Facts(FactsChanged::System) => {
                 self.seen = Seen::of(&cx.view.facts.system, &self.versions);
                 // What was read or judged of a disk no longer attached is not kept.
-                self.versions
-                    .0
-                    .retain(|((i, s, z), _)| {
-                        self.seen
-                            .disks
-                            .iter()
-                            .any(|d| (&d.id, &d.serial, d.size) == (i, s, *z))
-                    });
+                self.versions.0.retain(|((i, s, z), _)| {
+                    self.seen
+                        .disks
+                        .iter()
+                        .any(|d| (&d.id, &d.serial, d.size) == (i, s, *z))
+                });
                 self.judged.keep_attached(&self.seen.disks);
                 Fx::none().shown().and(self.judge_boots())
             }

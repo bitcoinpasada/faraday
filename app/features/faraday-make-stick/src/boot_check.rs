@@ -6,7 +6,7 @@
 use faraday_kernel::FlowMsg;
 use faraday_port::Text;
 use faraday_port::system::{
-    BootCheck, Bus, Disk, JudgeBoot, Os, Reason, ReadVersion, Version, boot_check,
+    BootCheck, Bus, Disk, JudgeBoot, Os, ReadVersion, Reason, Version, boot_check,
 };
 
 use crate::found;
@@ -87,7 +87,11 @@ impl MakeStick {
 
     /// The release's stick image: its boot sum and where it is read from.
     fn release(&self) -> Option<(Text, faraday_port::system::Source)> {
-        let list = found::offered(&self.images.findings, self.seen.given.as_ref(), Making::Stick);
+        let list = found::offered(
+            &self.images.findings,
+            self.seen.given.as_ref(),
+            Making::Stick,
+        );
         let image = list.first()?;
         Some((Text::of(image.boot_sha256()?), image.source()))
     }
@@ -134,7 +138,11 @@ impl MakeStick {
     /// release that lists its sum, and not a stick already found to be beyond judging. A lookup.
     #[must_use]
     pub fn can_check(&self) -> bool {
-        let windows = self.seen.computer.as_ref().is_some_and(|c| c.os == Os::Windows);
+        let windows = self
+            .seen
+            .computer
+            .as_ref()
+            .is_some_and(|c| c.os == Os::Windows);
         windows
             && self.reading.is_none()
             && self
@@ -242,7 +250,12 @@ impl MakeStick {
     /// Says that the stick `key` cannot be judged against the release whose boot sum is `want`,
     /// and does not ask again.
     fn not_judged(&mut self, key: DiskKey, want: Text) {
-        if !self.judged.unjudged.iter().any(|(k, w)| *k == key && *w == want) {
+        if !self
+            .judged
+            .unjudged
+            .iter()
+            .any(|(k, w)| *k == key && *w == want)
+        {
             self.judged.unjudged.push((key, want));
         }
     }
@@ -251,7 +264,12 @@ impl MakeStick {
     /// partition is not the release's is the release's with a boot file the person signed. On
     /// Linux only: Windows' elevated read answers the judgement with the sum.
     pub(crate) fn judge_boots(&mut self) -> Fx {
-        if !self.seen.computer.as_ref().is_some_and(|c| c.os == Os::Linux) {
+        if !self
+            .seen
+            .computer
+            .as_ref()
+            .is_some_and(|c| c.os == Os::Linux)
+        {
             return Fx::none();
         }
         let Some((want, source)) = self.release() else {
@@ -313,9 +331,13 @@ impl MakeStick {
     /// is written.
     pub(crate) fn forget_judged(&mut self, id: &Text) {
         self.judged.unjudged.retain(|(k, _)| k.0 != *id);
-        if self.judged.failed.as_ref().is_some_and(|(k, ..)| k.0 == *id) {
+        if self
+            .judged
+            .failed
+            .as_ref()
+            .is_some_and(|(k, ..)| k.0 == *id)
+        {
             self.judged.failed = None;
         }
     }
 }
-

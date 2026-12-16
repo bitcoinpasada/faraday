@@ -3,11 +3,11 @@
 //! last cross-check run. One place builds them, for the device's How tab and the Starter's
 //! Cryptography sheet alike.
 
+use faraday_organisms::Shown;
 use faraday_organisms::guide;
 use faraday_organisms::how::{
     self, Construction, Field, FieldBody, HowBlock, HowModel, Kind, Part,
 };
-use faraday_organisms::Shown;
 use faraday_strings::Strings;
 use faraday_text::Text;
 
