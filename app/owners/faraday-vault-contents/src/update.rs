@@ -103,9 +103,9 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     find(state, cx);
                 }
             }
-            Msg::Older(id, mine, seen) => {
+            Msg::Older(id, mine, seen, plan) => {
                 state.place.older.retain(|o| o.0 != id);
-                state.place.older.push((id, mine, seen));
+                state.place.older.push((id, mine, seen, plan));
             }
             Msg::Closed(id) => {
                 state.place.older.retain(|o| o.0 != id);

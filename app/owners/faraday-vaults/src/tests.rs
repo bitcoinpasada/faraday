@@ -15,6 +15,8 @@ mod file_asked;
 mod flow_unlock;
 mod hand_tick;
 mod let_go;
+mod moved_first;
+mod plan_seals;
 mod put_every;
 mod save_panel;
 mod sealed_at_lock;
@@ -1256,7 +1258,7 @@ fn drive(state: &mut State, msg: Msg, cx: &faraday_kernel::Ctx<'_>) {
     }
 }
 
-fn contents(p: faraday_vault_contents::Press) -> Msg {
+pub(crate) fn contents(p: faraday_vault_contents::Press) -> Msg {
     Msg::Contents(faraday_vault_contents::Msg::Press(p))
 }
 
@@ -1384,7 +1386,7 @@ fn an_edit_from_the_contents_page_counts_the_vault_changed_where_it_was_made() {
 }
 
 /// Two vaults open and shown on the contents page, the first with a mail entry the page has chosen.
-fn two_vaults(
+pub(crate) fn two_vaults(
     view: &TestView,
     state: &mut State,
 ) -> (

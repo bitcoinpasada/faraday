@@ -29,7 +29,7 @@ pub(crate) fn asked(
         Some(_) | None => Effects::none(),
     };
     state.flow_live.forget();
-    if let Some(open) = state.open.each().iter().find(|o| o.source == file) {
+    if let Some(open) = state.open.opened_from(file) {
         return ended.and(answer(id, Ok(open.id)));
     }
     state.flow_unlock = Some((id, file));

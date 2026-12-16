@@ -1429,9 +1429,8 @@ puts back what was remembered of it. The counts read stay seen only for
 a vault that had a summary before the unlock; a vault first seen since
 power-on loses its new summary and the raised count. Until
 **Open**, nothing of the vault is loaded or shown. An open vault's backup
-plan records the counts of the plan's vaults, and is to name an older
-copy of one, in the dialog and, for a vault already open, in its head:
-not built (`docs/spec/09-manifest.md`, the `faraday-vault-unlock` row).
+plan records the counts of the plan's vaults, and names an older
+copy of one, in the dialog and, for a vault already open, in its head.
 The time shown is the sealing computer's clock, which can
 be wrong or unset (a Raspberry Pi keeps no time when off); it is shown
 and never compared. No one raises a count without the passphrase: it is
