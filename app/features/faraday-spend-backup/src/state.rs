@@ -87,6 +87,12 @@ pub struct SpendBackup {
     /// Start over waits on its question: the open spend is begun, and goes with the yes.
     #[lock(public)]
     start_over_asked: bool,
+    /// The wallet Start over's yes goes on to spend from, where its card asked.
+    #[lock(public)]
+    from_next: Option<WalletId>,
+    /// The session holds a key or a wallet.
+    #[lock(public)]
+    loaded: bool,
     /// Entered on a wallet already open, by Spend from this wallet.
     #[lock(public)]
     from_card: bool,
@@ -194,6 +200,8 @@ impl SpendBackup {
             key_asked: Waiting::default(),
             walkthrough: false,
             start_over_asked: false,
+            from_next: None,
+            loaded: false,
             from_card: false,
             from: None,
             came: Vec::new(),
@@ -321,8 +329,21 @@ impl SpendBackup {
     /// Whether the tab opens on what is loaded rather than on its walk-through: something is
     /// loaded, and no route has been taken.
     #[must_use]
-    pub fn overview(&self, loaded: bool) -> bool {
-        !self.walkthrough && self.route.is_none() && loaded
+    pub fn overview(&self) -> bool {
+        !self.walkthrough && self.route.is_none() && self.loaded
+    }
+
+    /// Whether the session holds a key or a wallet, as it says now.
+    pub(crate) fn follow_loaded(&mut self, view: &faraday_kernel::View<'_>) {
+        let session = view.session;
+        self.loaded = !session.keys().is_empty() || !session.wallets().is_empty();
+    }
+
+    /// Walk through from the start: the map opens, whatever is loaded.
+    pub(crate) fn walk_through(&mut self) {
+        self.walkthrough = true;
+        self.from_card = false;
+        self.card(Page::Map);
     }
 
     /// The pages before the spend's steps.
@@ -573,6 +594,7 @@ impl SpendBackup {
             closed,
             walkthrough: true,
             spend: self.spend.take(),
+            loaded: self.loaded,
             lasting: self.lasting.begun_again(),
             reading: self.reading.carry(),
             adding: self.adding.carry(),
@@ -603,6 +625,45 @@ impl SpendBackup {
     /// Start over's question, put up or away.
     pub(crate) fn ask_start_over(&mut self, asked: bool) {
         self.start_over_asked = asked;
+        self.from_next = None;
+    }
+
+    /// The same question before the tab turns to another wallet than the open spend's.
+    pub(crate) fn ask_to_spend_from(&mut self, from: WalletId) {
+        self.start_over_asked = true;
+        self.from_next = Some(from);
+    }
+
+    /// The wallet the question's yes goes on to spend from.
+    pub(crate) fn next_wallet(&self) -> Option<WalletId> {
+        self.from_next
+    }
+
+    /// The open spend was given up here: nothing of it is asked again before its owner says so.
+    pub(crate) fn given_up(&mut self) {
+        self.spend = None;
+        self.bringing = false;
+        self.spent = false;
+    }
+
+    /// The open spend of the wallet chosen goes on on Spend's page: the tab follows it from now
+    /// on, whoever began it.
+    pub(crate) fn carries_on(&mut self) {
+        self.bringing = true;
+        self.spent = self.spend.as_ref().is_some_and(|s| s.finished);
+        self.open = Some(Open::Page(self.bring_page()));
+    }
+
+    /// The loaded seed opens as a single-key wallet, guessed from now on; the map and the stick
+    /// count as seen.
+    pub(crate) fn seed_alone(&mut self, key: Fingerprint) {
+        self.from_card = false;
+        self.route = Some(Route::Words);
+        self.walkthrough = true;
+        self.closed[Page::Map.code()] = true;
+        self.closed[Page::Safe.code()] = true;
+        self.card(Page::Holding);
+        self.everything_pressed(Some(key));
     }
 
     /// The flow starts again for a wallet taken from file `file` that is not the one chosen: its
@@ -820,7 +881,7 @@ impl SpendBackup {
         self.spend = open;
         let Some(open) = &self.spend else {
             // Nothing is left for the question to ask of.
-            self.start_over_asked = false;
+            self.ask_start_over(false);
             return;
         };
         let (wallet, finished) = (open.wallet, open.finished);
@@ -848,6 +909,13 @@ impl SpendBackup {
     /// The wallet chosen before a lock, under its new handle: its pages stand.
     pub(crate) fn chosen_again(&mut self, id: WalletId) {
         self.wallet = Some(id);
+    }
+
+    /// The wallet that opens after a lock is not the one chosen before it: What do you have? leads
+    /// on from it.
+    pub(crate) fn another_than_kept(&mut self) {
+        self.open = Some(Open::Page(Page::Holding));
+        self.from_card = false;
     }
 
     /// The tab where a lock found it: its way in and page open, the pages closed, whether it was

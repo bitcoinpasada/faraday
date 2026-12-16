@@ -64,6 +64,21 @@ impl SpendBackup {
         }
     }
 
+    /// Costs a script derivation for each PSBT in Files and place stated. The transaction in Files
+    /// that spends from the wallet: of several, the one with the fewest signatures, so a
+    /// cosigner's signed copy never stands in for it (`main`'s `psbt_for`).
+    pub(crate) fn psbt_for(&self, w: &WalletView, cx: &Ctx<'_>) -> Option<FileId> {
+        let session = cx.view.session;
+        session
+            .inbox()
+            .iter()
+            .filter(|f| f.kind == FileKind::Psbt)
+            .filter_map(|f| session.psbt_seen(f.id).map(|seen| (f.id, seen)))
+            .filter(|(_, seen)| spends(seen, &w.policy, cx))
+            .min_by_key(|(_, seen)| seen.sigs)
+            .map(|(id, _)| id)
+    }
+
     /// Costs an account key and a script derivation for each single-key kind. A transaction that
     /// came in with one seed and nothing else: the single-key wallet of the kind it spends from
     /// opens, its kind shown by the transaction, not guessed. It does not start the spend; Bring

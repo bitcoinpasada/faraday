@@ -169,6 +169,7 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         }
         ScanFor::Sweep => Secrets::Sweep,
         ScanFor::Key
+        | ScanFor::WalletKey(_)
         | ScanFor::AddKey
         | ScanFor::Text
         | ScanFor::CheckCopy
@@ -430,6 +431,7 @@ impl State {
                 } else if matches!(
                     ask,
                     ScanFor::Key
+                        | ScanFor::WalletKey(_)
                         | ScanFor::AddKey
                         | ScanFor::Any
                         | ScanFor::Home
@@ -541,6 +543,7 @@ impl State {
         let seeds = matches!(
             ask,
             ScanFor::Key
+                | ScanFor::WalletKey(_)
                 | ScanFor::AddKey
                 | ScanFor::Any
                 | ScanFor::Home

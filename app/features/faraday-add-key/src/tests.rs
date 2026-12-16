@@ -451,6 +451,53 @@ mod slot {
         assert_eq!(entered(ABANDON).1, 1);
     }
 
+    /// Invariant: Add a key begun for a spend takes the words of a key of its wallet, the passphrase asked once, and refuses any other naming it, the words kept to be put right; left with the refusal, it drops the words and is for itself again, and takes any key.
+    /// Regression: Add a key opened for a spend took any key, or stayed open for that wallet after the person left it, its refused words still typed.
+    /// Owner: app
+    #[test]
+    fn a_spends_key_is_one_of_its_wallets_or_is_refused_and_dropped() {
+        let view = TestView::device()
+            .with_selftest_passed()
+            .with_loaded_wallet(faraday_testkit::TestWallet {
+                id: "spent",
+                name: "Spent",
+                descriptor: {
+                    let plain = TestView::device();
+                    let (fp, slot) = slot_of_abandon(&plain);
+                    let xpub = slot.key.expect("the key").1;
+                    format!(
+                        "wpkh([{fp}/{}]{}/<0;1>/*)",
+                        PATH.trim_start_matches("m/"),
+                        xpub.as_str()
+                    )
+                },
+                cosigner: None,
+                fee: 1_000,
+            });
+        let for_spend = || {
+            let cx = view.ctx();
+            let wallet = &cx.view.session.wallets()[0];
+            started(&view, Begin::for_spend(wallet.id, &wallet.policy))
+        };
+        let mut right = for_spend();
+        assert!(!right.pair(), "the passphrase is asked once");
+        type_text(&mut right, ABANDON);
+        assert_eq!(press(&mut right, Press::Add, &view), 1);
+
+        let mut wrong = for_spend();
+        type_text(&mut wrong, ZOO);
+        assert_eq!(press(&mut wrong, Press::Add, &view), 0, "nothing is sent");
+        assert!(matches!(
+            &wrong.problem,
+            Some(Problem::NotOfWallet { wallet, .. }) if wallet.as_str() == "Spent"
+        ));
+        assert!(wrong.typed(), "the words stay with the refusal");
+        let _ = AddKey::notice(&mut wrong, &faraday_kernel::Notice::Left, &view.ctx());
+        assert!(!wrong.typed() && wrong.problem.is_none() && !wrong.for_spend());
+        type_text(&mut wrong, ZOO);
+        assert_eq!(press(&mut wrong, Press::Add, &view), 1, "any key is taken");
+    }
+
     /// Invariant: A slot that names a fingerprint refuses a seed of another before it is sent, and takes the seed of that fingerprint.
     /// Regression: A wanted fingerprint is ignored and a key of another fingerprint is added for the slot.
     /// Owner: app

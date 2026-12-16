@@ -555,15 +555,13 @@ fn pass_seeds<'s>(
                 .read(faraday_pass_field::Which::First, true, view),
             Press::Pass,
         )));
+        let back = if p.seeds.len() > 1 {
+            (s.pass_seeds_other_seed, Press::PassOther)
+        } else {
+            (s.pass_seeds_cancel, Press::PassCancel)
+        };
         let foot = vec![
-            button(
-                state,
-                view,
-                s.pass_seeds_other_seed,
-                Style::Tonal,
-                Press::PassCancel,
-                true,
-            ),
+            button(state, view, back.0, Style::Tonal, back.1, true),
             button(
                 state,
                 view,

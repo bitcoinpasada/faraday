@@ -28,6 +28,7 @@ mod step;
 #[cfg(test)]
 mod tests;
 mod update;
+mod wallet_key;
 
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;

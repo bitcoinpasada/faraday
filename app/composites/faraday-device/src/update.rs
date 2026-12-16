@@ -355,7 +355,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 ),
                 // Nothing in the files area asks for a reveal (neither the boot import nor the
                 // stick visit sends one), nor does Home's Scan, so no answer is theirs.
-                Some(Area::Files | Area::Home) => Effects::none(),
+                Some(Area::Files | Area::Home | Area::WalletKey(_)) => Effects::none(),
                 // The vault owner's reveal goes up by the gate; it asks for a scan only.
                 Some(Area::Vaults(_)) => Effects::none(),
                 None => Effects::none().out(Out::Top(Top::Cleared(gate))),
@@ -391,7 +391,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             ),
             // Nothing in the files area asks for a scan (neither the boot import nor the stick
             // visit sends one), so no answer is its; Home's comes as `Read`, never as this.
-            Some(Area::Files | Area::Home) => Effects::none(),
+            Some(Area::Files | Area::Home | Area::WalletKey(_)) => Effects::none(),
             // What the camera read goes up to the vault owner, with the ticket it asked with.
             Some(Area::Vaults(ticket)) => {
                 Effects::none().out(Out::Top(Top::ScanRead(ticket, text)))
@@ -409,6 +409,13 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 Msg::Checks(faraday_checks_area::Msg::TypeWords),
                 cx,
             ),
+            Some(Area::WalletKey(wallet)) => {
+                Effects::none().then(Msg::Keys(faraday_keys_area::Msg::ForSpend {
+                    wallet,
+                    form: faraday_forms::Form::Words.code(),
+                    part: None,
+                }))
+            }
             Some(Area::Wallets) => <Device as Feature>::update(
                 state,
                 Msg::Wallets(faraday_wallets_area::Msg::TypeWords),
@@ -686,6 +693,53 @@ fn when<M: faraday_kernel::Message, O: faraday_kernel::Message>(
     if built { fx() } else { Effects::none() }
 }
 
+/// The key scanner of a loaded wallet a spend is short of a key for.
+fn wallet_key_scan(wallet: faraday_kernel::WalletId) -> Msg {
+    Msg::AreaAsked(
+        Area::WalletKey(wallet),
+        Ask::Scan(faraday_kernel::ScanFor::WalletKey(wallet)),
+    )
+}
+
+/// What a scan an area asked for read, as text: a wallet's key scanner routes it by its kind, and
+/// any other area takes it.
+pub(crate) fn area_read(
+    state: &mut State,
+    kind: faraday_scan::Kind,
+    text: faraday_text::secret::SecretText,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let fx = forget_carried(state, kind, cx);
+    let Some(wallet) = state.waiting.wallet_key() else {
+        return fx.and(<Device as Feature>::update(state, Msg::Scanned(text), cx));
+    };
+    let _ = state.waiting.scanned();
+    fx.and(crate::wallet_key::read(
+        wallet,
+        kind,
+        text.as_str().as_bytes(),
+    ))
+}
+
+/// The same for a code that is no text.
+pub(crate) fn area_read_code(
+    state: &mut State,
+    kind: faraday_scan::Kind,
+    code: faraday_port::bytes::Bytes,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let fx = forget_carried(state, kind, cx);
+    let Some(wallet) = state.waiting.wallet_key() else {
+        return fx.and(<Device as Feature>::update(
+            state,
+            Msg::ScannedCode(code),
+            cx,
+        ));
+    };
+    let _ = state.waiting.scanned();
+    fx.and(crate::wallet_key::read(wallet, kind, code.expose()))
+}
+
 /// The reveal an area asked for waits no more (the Devices sheet went without an answer): the
 /// area that asked is told, so its record goes too and a late answer clears nothing.
 fn dropped_ask(state: &mut State) -> Effects<Msg, Out> {
@@ -696,9 +750,15 @@ fn dropped_ask(state: &mut State) -> Effects<Msg, Out> {
         }
         // The signing area asks for no reveal, so it has none to drop.
         Some(Area::Tools) => Effects::none().then(Msg::Tools(faraday_tools_area::Msg::Dropped)),
-        Some(Area::Signing | Area::Checks | Area::Files | Area::Home | Area::Vaults(_)) | None => {
-            Effects::none()
-        }
+        Some(
+            Area::Signing
+            | Area::Checks
+            | Area::Files
+            | Area::Home
+            | Area::WalletKey(_)
+            | Area::Vaults(_),
+        )
+        | None => Effects::none(),
     }
 }
 
@@ -926,6 +986,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Scan(scan) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Scan(scan))),
         W::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Reveal(gate))),
         // The key Home's Scan read is in the session: Home, its row marked.
+        W::KeyScanOn(wallet) => Route::To(wallet_key_scan(wallet)),
         W::Landed(fp) => Route::To(Msg::Landed(faraday_kernel::session::Landed::Key(fp))),
         W::Sample(sample) => Route::Up(Out::Sample(sample)),
         W::Go(tool) => go(tool),
@@ -1022,6 +1083,28 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
             fingerprint,
             seed,
         })),
+        // Spend short of a key: Add a key opens for its wallet, or the wallet's key scanner.
+        S::SpendKey {
+            wallet,
+            form: Some(form),
+        } => Route::To(Msg::Keys(faraday_keys_area::Msg::ForSpend {
+            wallet,
+            form,
+            part: None,
+        })),
+        S::SpendKey { wallet, form: None } => Route::To(wallet_key_scan(wallet)),
+        S::Unlock(file, name) => Route::Up(Out::Top(Top::VaultFile(
+            file,
+            name,
+            faraday_kernel::feature::VaultAsk::UnlockAndBack,
+        ))),
+        S::Vaults => Route::Up(Out::Vaults),
+        // Finish's Lock and Power off, each with its sheet.
+        S::LockAsk => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true })),
+        S::PowerOff => Route::To(Msg::Power(faraday_power::Msg::Show(
+            faraday_power::Which::Power,
+        ))),
+        S::VaultSeeds(wallet) => Route::Up(Out::Top(Top::VaultSeeds(wallet))),
         // Spend's register sheet: the keys ticked there are the wallet's key checks.
         S::Ticked {
             wallet,

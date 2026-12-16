@@ -150,6 +150,19 @@ pub(crate) fn scanned_in(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> 
         fill_line(state, text.as_str().trim(), cx);
         read_xprv(state, cx);
     }
+    // A codex32 string or a SLIP-39 share is one more part, as if typed and added; the part that
+    // completes the key adds it.
+    if matches!(state.form(), Form::Codex32 | Form::Slip39) && state.clash.is_none() {
+        state.clear_problem();
+        fill_line(state, text.as_str().trim(), cx);
+        if add_part(state, cx) {
+            return recover(state, cx);
+        }
+        // Text the form does not take is wiped: only a part that went in stays.
+        if state.problem.is_some() {
+            clear_line(state, cx);
+        }
+    }
     Effects::none()
 }
 
@@ -591,8 +604,21 @@ pub(crate) fn added(
                 state.reset(begun);
                 return Effects::none();
             };
+            // A key of the spend's wallet says which it is and how many more the spend needs.
+            let keys = cx.view.session.keys();
+            let said = begun
+                .wallet
+                .filter(|_| begun.back == Back::Spend)
+                .and_then(|w| cx.view.session.wallet(w))
+                .and_then(|w| {
+                    let held = |fp| keys.find(fp).is_some();
+                    faraday_kernel::session::wallet_key(&w.policy, fingerprint, held)
+                })
+                .map_or(Said::Added(fingerprint), |(n, short)| {
+                    Said::WalletKey(fingerprint, n, short)
+                });
             state.reset(begun);
-            Effects::none().note(Said::Added(fingerprint)).out(told(
+            Effects::none().note(said).out(told(
                 back,
                 Added {
                     fingerprint,
@@ -614,6 +640,7 @@ pub(crate) fn added(
                         | Back::Wallets
                         | Back::SignerCheck
                         | Back::Create
+                        | Back::Spend
                         | Back::ChildSeeds
                         | Back::CreateSlot(_)
                 ) =>

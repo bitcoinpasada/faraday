@@ -5,7 +5,8 @@
 //! the flow's.
 
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::View;
+use faraday_kernel::session::FileKind;
+use faraday_kernel::{FileId, View, WalletId};
 use faraday_keys::vault::VaultId;
 use faraday_organisms::content::Block;
 use faraday_organisms::{ChoiceModel, Drawn, Offered, OptionRow, Shown};
@@ -25,26 +26,38 @@ pub struct VaultKeyRow {
     pub label: Text,
     /// The name the vault shows: its label, else the file it was opened from.
     pub vault_name: Text,
+    /// A seed kept with no passphrase (`vaults::VaultKey::no_passphrase`).
+    no_passphrase: bool,
 }
 
 /// The key records of the open vaults that the session does not hold, in the vaults' order, as
 /// the vault owner read them (`vaults::Read::vault_keys`). Each fingerprint is listed once, under
 /// the first vault that keeps it; a vault read at another version than the open one is left out
 /// until the vault owner reads it again. A lookup, private to the kernel: a screen reads one row by
-/// [`row_of`] and the list is drawn only by [`blocks`], so no screen can build the list itself.
+/// [`row_of`] or [`row_for`] and the list is drawn only by [`blocks`], so no screen can build the list itself.
 #[must_use]
 pub(crate) fn rows(view: &View<'_>) -> Vec<VaultKeyRow> {
-    let open = view.vaults.open();
     let mut out: Vec<VaultKeyRow> = Vec::new();
+    for (row, _) in every(view) {
+        if !out.iter().any(|o| o.fingerprint == row.fingerprint) {
+            out.push(row);
+        }
+    }
+    out
+}
+
+/// Every key record of the open vaults that the session does not hold, each with the session
+/// wallets it is a key of.
+fn every(view: &View<'_>) -> Vec<(VaultKeyRow, Vec<WalletId>)> {
+    let open = view.vaults.open();
+    let mut out = Vec::new();
     for read in view.vaults.vault_keys() {
         if !open.ids().any(|v| v == read.vault) || open.version(read.vault) != read.version {
             continue;
         }
         for key in &read.keys {
             let fingerprint = key.fingerprint;
-            if view.session.keys().position(fingerprint).is_some()
-                || out.iter().any(|o| o.fingerprint == fingerprint)
-            {
+            if view.session.keys().position(fingerprint).is_some() {
                 continue;
             }
             let label = open
@@ -53,25 +66,54 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<VaultKeyRow> {
                 .and_then(|r| r.public_text(field::KEY_LABEL))
                 .unwrap_or("")
                 .trim();
-            out.push(VaultKeyRow {
-                vault: read.vault,
-                record: key.record,
-                fingerprint,
-                label: Text::of(label),
-                vault_name: read.name.clone(),
-            });
+            let of = read.wallet_keys.iter().filter(|k| k.0 == key.record);
+            out.push((
+                VaultKeyRow {
+                    vault: read.vault,
+                    record: key.record,
+                    fingerprint,
+                    label: Text::of(label),
+                    vault_name: read.name.clone(),
+                    no_passphrase: key.no_passphrase,
+                },
+                of.map(|k| k.1).collect(),
+            ));
         }
     }
     out
 }
 
 /// The open vaults' key record of `fingerprint`, where the session does not hold it, as
-/// [`rows`] lists it; `None` for a key no open vault offers. A lookup.
+/// [`rows`] lists it; `None` for a key no open vault offers. For a slot any key may fill; the key
+/// of a wallet that is known is [`row_for`]'s. A lookup.
 #[must_use]
 pub fn row_of(view: &View<'_>, fingerprint: Fingerprint) -> Option<VaultKeyRow> {
     rows(view)
         .into_iter()
         .find(|r| r.fingerprint == fingerprint)
+}
+
+/// The open vaults' record of the key `fingerprint` of session wallet `wallet`, where the session
+/// does not hold it (`main`'s `vault_key_for`): the first, in any open vault, whose key at the
+/// wallet's path is the wallet's, public key and chain code both, as the vault owner worked it out
+/// (`vaults::VaultKeys::wallet_keys`). The fingerprint only finds a candidate, so another key of
+/// the same fingerprint is never it. A lookup.
+#[must_use]
+pub fn row_for(view: &View<'_>, wallet: WalletId, fingerprint: Fingerprint) -> Option<VaultKeyRow> {
+    every(view)
+        .into_iter()
+        .find(|(row, of)| row.fingerprint == fingerprint && of.contains(&wallet))
+        .map(|(row, _)| row)
+}
+
+/// The seeds the open vaults keep with no passphrase, which a wallet short of a key may use with
+/// one (F62, **Load with a passphrase**): what the vault owner's sheet of them lists, and empty
+/// where no page offers it. A lookup.
+#[must_use]
+pub fn passphrase_seeds(view: &View<'_>) -> Vec<VaultKeyRow> {
+    let mut rows = rows(view);
+    rows.retain(|r| r.no_passphrase);
+    rows
 }
 
 /// The rows of `rows(view)` under their vaults' names: each vault's heading, then its keys, the
@@ -132,4 +174,35 @@ pub fn blocks<'s, A>(
         close(&mut blocks, name, list, enabled);
     }
     blocks
+}
+
+/// A vault file held that no open vault came from: what **Unlock {name}** opens.
+pub struct LockedVault {
+    /// The file in the Inbox or the Outbox.
+    pub file: FileId,
+    /// Its name, as Files shows it.
+    pub name: Text,
+}
+
+/// The vault files held, the Outbox's first, each name once, and whether any is held at all
+/// (an open vault's file counts): the ways to the keys of a vault not open now (`main`'s
+/// `vault_files`). A lookup.
+#[must_use]
+pub fn locked(view: &View<'_>) -> (bool, Vec<LockedVault>) {
+    let mut seen: Vec<&Text> = Vec::new();
+    let mut out = Vec::new();
+    let session = view.session;
+    for file in session.outbox().iter().chain(session.inbox()) {
+        if file.kind != FileKind::Vault || seen.iter().any(|n| n.eq_ignore_ascii_case(&file.name)) {
+            continue;
+        }
+        seen.push(&file.name);
+        if !view.vaults.open_sources().contains(&file.id) {
+            out.push(LockedVault {
+                file: file.id,
+                name: file.name.clone(),
+            });
+        }
+    }
+    (!seen.is_empty(), out)
 }

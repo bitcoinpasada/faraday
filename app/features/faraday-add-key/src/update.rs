@@ -2,7 +2,7 @@ use faraday_forms::Form;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, SelfTest, View};
 
 use crate::add::{added, key_in, press_in, scanned_in};
-use crate::state::{Back, Begin, State};
+use crate::state::{Back, Begin, Problem, State};
 use crate::{AddKey as Feat, Msg, Out, Press};
 
 /// Why a message is refused before `update` sees it.
@@ -57,7 +57,7 @@ impl Feature for Feat {
                 if let Some(form) = Form::from_code(code).filter(|f| *f != Form::Krux) {
                     let begun = state.begun.clone();
                     state.reset(begun);
-                    state.ways.choose_form(form);
+                    state.choose_form(form);
                 }
                 Effects::none()
             }
@@ -79,6 +79,15 @@ impl Feature for Feat {
         if let Notice::Hide = notice {
             use faraday_kernel::AtLock;
             state.hide();
+        }
+        // Left for the spend it was begun for with a key refused or with nothing typed: a refused
+        // key is dropped, and Add a key opened next is for itself.
+        if let Notice::Left = notice
+            && state.for_spend()
+            && !state.adding()
+            && (matches!(state.problem, Some(Problem::NotOfWallet { .. })) || !state.holds_any())
+        {
+            state.reset(Begin::add_a_key());
         }
         Effects::none()
     }

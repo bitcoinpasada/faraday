@@ -46,6 +46,16 @@ pub enum Refusal {
     NoWay,
     /// Sign with no key of the way chosen on Path held here: its number, from 1.
     NoKeyOfWay(usize),
+    /// No key loads before the self-test has passed.
+    SelfTest,
+    /// No key loads while a stick is in (this medium): the ways to bring one wait, on Signers or on
+    /// a single key's Sign (`sign`).
+    StickIn {
+        /// What is in.
+        medium: faraday_port::values::Medium,
+        /// Asked on the Sign card.
+        sign: bool,
+    },
 }
 
 /// The value an answered step shows in Your choices.
@@ -290,7 +300,7 @@ impl StepFlow for Spend {
     /// session's, with its MuSig2 round, whose nonces are never made again).
     fn discard(&mut self) {}
 
-    fn refuses(&self, m: &Own, _view: &View<'_>) -> Option<Refusal> {
+    fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         match m {
             Own::Press(_) | Own::Collect { .. } | Own::Previous { .. } if self.open.is_none() => {
                 Some(Refusal::NoSpend)
@@ -302,6 +312,7 @@ impl StepFlow for Spend {
                 | Press::SignedToOutbox
                 | Press::Write
                 | Press::DecodeFinished
+                | Press::ToggleHex
                 | Press::QrPart
                 | Press::QrSigned
                 | Press::QrTx,
@@ -317,6 +328,13 @@ impl StepFlow for Spend {
                     .unwrap_or(NotFinished::Wrong);
                 Some(Refusal::NonceHeld(why))
             }
+            Own::Press(
+                Press::Ways(_)
+                | Press::LoadFromVault(_)
+                | Press::LoadWithPassphrase
+                | Press::Unlock(_)
+                | Press::OpenVaults,
+            ) => self.keys_wait(view),
             // A way the transaction has not aged enough for is shown and refused, never taken
             // (WALLETS §4).
             Own::Press(Press::Way(k)) => self
@@ -346,6 +364,7 @@ impl StepFlow for Spend {
                 | Press::SignedToOutbox
                 | Press::Write
                 | Press::DecodeFinished
+                | Press::ToggleHex
                 | Press::QrSigned
                 | Press::QrTx,
             ) => self
@@ -378,6 +397,43 @@ impl Spend {
         Some((Kind::of(policy), crate::kind::needed(policy)))
     }
 
+    /// Why no way to bring a key is open now: what Add a key itself waits for.
+    pub(crate) fn keys_wait(&self, view: &View<'_>) -> Option<Refusal> {
+        use faraday_present::{SessionPress, SessionRefusal};
+        Some(match SessionPress::AddKey.refuses(view)? {
+            SessionRefusal::Stick(medium) => Refusal::StickIn {
+                medium,
+                sign: self.at() == Step::Sign,
+            },
+            SessionRefusal::SelfTest => Refusal::SelfTest,
+        })
+    }
+
+    /// A way to bring a key the spend is short of: the key is asked for, and the spend stands as
+    /// it is until it comes or the person goes Back.
+    fn way(&mut self, p: faraday_ways_in::Press) -> FlowFx<Spend> {
+        use faraday_ways_in::Press as W;
+        let Some(o) = self.open.as_mut() else {
+            return FlowFx::<Spend>::none();
+        };
+        let form = match p {
+            W::Form(code) => Some(code),
+            W::Scan => None,
+            W::OtherForms => {
+                o.work.forms_open = !o.work.forms_open;
+                return FlowFx::<Spend>::none();
+            }
+            // Ways the cards do not draw.
+            W::SeedQr | W::AddAKey | W::Aezeed | W::Grid(_) | W::Field(_) => {
+                return FlowFx::<Spend>::none();
+            }
+        };
+        match o.work.spend.wallet_id {
+            Some(wallet) => FlowFx::<Spend>::none().out(Out::Key { wallet, form }),
+            None => FlowFx::<Spend>::none(),
+        }
+    }
+
     fn own_message(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<Spend> {
         match m {
             Own::Press(Press::Way(k)) => {
@@ -395,6 +451,12 @@ impl Spend {
                 FlowFx::<Spend>::none()
             }
             Own::Press(Press::SignHere) => self.sign_here(cx),
+            Own::Press(Press::Ways(p)) => self.way(p),
+            Own::Press(Press::LoadFromVault(fp)) => self.load_from_vault(fp, cx),
+            Own::Press(Press::LoadWithPassphrase) => self.vault_seeds(),
+            Own::Press(Press::Unlock(file)) => Self::unlock(file, cx),
+            Own::Press(Press::OpenVaults) => FlowFx::<Spend>::none().out(Out::Vaults),
+            Own::VaultKey { vault, done } => Self::loaded_from_vault(vault, done),
             Own::Press(Press::SignedToOutbox) => self.again(cx, crate::outbox::Piece::Signed),
             Own::Press(Press::CollectFile(id)) => {
                 if let Some(o) = self.open.as_mut() {
@@ -477,6 +539,18 @@ impl Spend {
                 }
                 FlowFx::<Spend>::none()
             }
+            Own::Press(Press::ToggleHex) => {
+                if let Some(o) = self.open.as_mut() {
+                    o.work.hex = match o.work.hex.take() {
+                        Some(_) => None,
+                        None => o.work.spend.finished_hex().map(|hex| spaced(hex.as_str())),
+                    };
+                }
+                FlowFx::<Spend>::none()
+            }
+            Own::Press(Press::SignAnother) => FlowFx::<Spend>::none().out(Out::Files),
+            Own::Press(Press::Lock) => FlowFx::<Spend>::none().out(Out::LockAsk),
+            Own::Press(Press::PowerOff) => FlowFx::<Spend>::none().out(Out::PowerOff),
             Own::Press(Press::RegisterOpen) => {
                 self.register_open(cx);
                 FlowFx::<Spend>::none()
@@ -1028,4 +1102,16 @@ fn first_addresses(cx: &Ctx<'_>, policy: &faraday_bip::policy::WalletPolicy) -> 
                 .map(|a| Text::of(&a.to_string()))
         })
         .collect()
+}
+
+/// Hex in groups of 16 digits, so that a long one wraps between them.
+fn spaced(hex: &str) -> faraday_port::Text {
+    let mut out = faraday_port::Text::with_room(hex.len() + hex.len() / 16);
+    for (i, c) in hex.chars().enumerate() {
+        if i > 0 && i % 16 == 0 {
+            out.push(' ');
+        }
+        out.push(c);
+    }
+    out
 }

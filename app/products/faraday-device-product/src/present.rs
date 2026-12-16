@@ -90,7 +90,9 @@ pub(crate) fn screen<'s>(
         .collect();
     // A vault page's own sheets (the Load sheet, the sheet of seeds kept with no passphrase) sit
     // under the frame's (06 §4.4).
-    if let (Page::Vaults(_), Some(vaults)) = (shown, vaults) {
+    if let Some(vaults) =
+        vaults.filter(|v| matches!(shown, Page::Vaults(_)) || faraday_vaults::seeds_asked(v))
+    {
         over.extend(
             faraday_vaults::sheets(vaults, view, show)
                 .into_iter()

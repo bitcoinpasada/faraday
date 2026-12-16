@@ -30,6 +30,7 @@ use crate::update::Refusal;
 use crate::{Ask, Msg, Out, Own, Press, State, Step, Why};
 
 mod kept;
+mod loaded;
 mod opens;
 mod payers;
 mod pick;
@@ -1085,6 +1086,14 @@ fn press_in(flow: &mut State, cx: &Ctx<'_>, label: &str) -> Seen<Msg, Out> {
     seen(route::<SpendBackup>(flow, found.1.into(), cx))
 }
 
+/// The walk-through started: What do you have?, past what is loaded where something is.
+fn start_walk_in(flow: &mut State, cx: &Ctx<'_>) {
+    if flow.inner().overview() {
+        let _ = press_in(flow, cx, EN.spend_backup_walk_through);
+    }
+    let _ = press_in(flow, cx, EN.spend_backup_start);
+}
+
 /// The wallet a press had the session mark checked: the one thing it asked for.
 fn marked(mut fx: Seen<Msg, Out>) -> WalletId {
     assert!(fx.outs.is_empty());
@@ -1112,7 +1121,7 @@ fn the_map_starts_the_walk_and_what_do_you_have_draws_the_ways_in() {
     let tv = TestView::device();
     let mut flow = started(&tv);
     assert_eq!(flow.inner().at(), Step::Map);
-    let _ = press(&mut flow, &tv, "Start");
+    start_walk_in(&mut flow, &tv.ctx());
     assert_eq!(flow.inner().at(), Step::Holding);
     let labels: Vec<String> = drawn(&flow, &tv).into_iter().map(|d| d.0).collect();
     for want in [
@@ -1131,7 +1140,7 @@ fn the_map_starts_the_walk_and_what_do_you_have_draws_the_ways_in() {
 fn type_the_words_waits_until_keys_may_load() {
     let blocked = TestView::device();
     let mut flow = started(&blocked);
-    let _ = press(&mut flow, &blocked, "Start");
+    start_walk_in(&mut flow, &blocked.ctx());
     let words = drawn(&flow, &blocked)
         .into_iter()
         .find(|d| d.0 == "Type the words you have")
@@ -1142,7 +1151,7 @@ fn type_the_words_waits_until_keys_may_load() {
     assert_eq!(refused.refused.len(), 1);
     let free = TestView::device().with_selftest_passed();
     let mut flow = started(&free);
-    let _ = press(&mut flow, &free, "Start");
+    start_walk_in(&mut flow, &free.ctx());
     let asked = press(&mut flow, &free, "Type the words you have");
     assert!(matches!(asked.outs.as_slice(), [Out::Ask(Ask::TypeWords)]));
 }
@@ -1154,7 +1163,7 @@ fn type_the_words_waits_until_keys_may_load() {
 fn scan_asks_for_anything_and_not_sure_opens_the_list() {
     let tv = TestView::device();
     let mut flow = started(&tv);
-    let _ = press(&mut flow, &tv, "Start");
+    start_walk_in(&mut flow, &tv.ctx());
     let scan = press(&mut flow, &tv, "Scan the QR codes you have");
     assert!(matches!(scan.outs.as_slice(), [Out::Scan(ScanFor::Any)]));
     assert!(!flow.inner().help());
@@ -1232,6 +1241,8 @@ struct Held {
     /// What each PSBT of `inbox` says, as the session reads it when it comes in.
     psbts: Vec<(FileId, faraday_psbt::verify::PsbtSeen)>,
     name: Text,
+    /// The wallets the files of `inbox` describe.
+    found: session::Found,
 }
 
 impl session::Read for Held {
@@ -1250,6 +1261,9 @@ impl session::Read for Held {
                 made_online: false,
             })
     }
+    fn key_ids(&self) -> Vec<KeyId> {
+        self.held.iter().map(|(id, _)| *id).collect()
+    }
     fn wallets(&self) -> &[WalletView] {
         &self.wallets
     }
@@ -1264,6 +1278,9 @@ impl session::Read for Held {
     }
     fn outbox(&self) -> &[session::FileView] {
         &[]
+    }
+    fn found(&self) -> &session::Found {
+        &self.found
     }
     fn psbt_seen(&self, id: FileId) -> Option<&faraday_psbt::verify::PsbtSeen> {
         self.psbts
@@ -1312,6 +1329,7 @@ fn held_session() -> (Held, [Fingerprint; 3]) {
             inbox: Vec::new(),
             psbts: Vec::new(),
             name: Text::of("key"),
+            found: session::Found::default(),
         },
         fps,
     )
@@ -1325,7 +1343,7 @@ fn savings_id() -> WalletId {
 /// chosen: Check the money.
 fn at_check(cx: &Ctx<'_>) -> State {
     let mut flow = <SpendBackup as Feature>::start(&mut Carried::empty(), cx).0;
-    let _ = press_in(&mut flow, cx, "Start");
+    start_walk_in(&mut flow, cx);
     let _ = send_in(&mut flow, cx, FlowMsg::Own(Own::Choose(savings_id())));
     assert_eq!(flow.inner().at(), Step::Check);
     flow
@@ -1445,7 +1463,7 @@ const COPY_FILES: &str = "Copy files in from a stick";
 fn copy_files_from_a_stick_waits_for_a_stick_and_for_a_lock() {
     let none = TestView::device();
     let mut flow = started(&none);
-    let _ = press(&mut flow, &none, "Start");
+    start_walk_in(&mut flow, &none.ctx());
     let d = drawn(&flow, &none);
     assert_eq!(
         d.iter().find(|d| d.0 == COPY_FILES).map(|d| d.2),
@@ -1459,7 +1477,7 @@ fn copy_files_from_a_stick_waits_for_a_stick_and_for_a_lock() {
         .with_sticks(vec![stick()])
         .with_key(test_seeds()[0]);
     let mut flow = started(&held);
-    let _ = press(&mut flow, &held, "Start");
+    start_walk_in(&mut flow, &held.ctx());
     let d = drawn(&flow, &held);
     assert_eq!(
         d.iter().find(|d| d.0 == COPY_FILES).map(|d| d.2),
@@ -1473,7 +1491,7 @@ fn copy_files_from_a_stick_waits_for_a_stick_and_for_a_lock() {
 
     let clear = TestView::device().with_sticks(vec![stick()]);
     let mut flow = started(&clear);
-    let _ = press(&mut flow, &clear, "Start");
+    start_walk_in(&mut flow, &clear.ctx());
     let asked = press(&mut flow, &clear, COPY_FILES);
     assert!(matches!(asked.outs.as_slice(), [Out::Ask(Ask::Stick)]));
 }
@@ -1506,7 +1524,7 @@ fn copy_files_from_a_stick_waits_for_a_lock_with_a_vault_open() {
         .with_sticks(vec![stick()])
         .with_vaults(Box::new(Shelf(store, id)));
     let mut flow = started(&open);
-    let _ = press(&mut flow, &open, "Start");
+    start_walk_in(&mut flow, &open.ctx());
     let d = drawn(&flow, &open);
     assert_eq!(
         d.iter().find(|d| d.0 == COPY_FILES).map(|d| d.2),
@@ -1528,7 +1546,7 @@ fn copy_files_from_a_stick_is_refused_as_none_while_it_is_attached_but_not_liste
             tv = tv.with_key(test_seeds()[0]);
         }
         let mut flow = started(&tv);
-        let _ = press(&mut flow, &tv, "Start");
+        start_walk_in(&mut flow, &tv.ctx());
         let d = drawn(&flow, &tv);
         assert_eq!(
             d.iter().find(|d| d.0 == COPY_FILES).map(|d| d.2),
@@ -1666,6 +1684,7 @@ fn no_money_takes_the_address_list_back_to_three() {
     let (mut held, _) = held_session();
     let id = typed_wallet(1, &mut held);
     let mut s = SpendBackup::new();
+    s.walk_through();
     s.guess_start(Guess::several(Kind::Multi));
     s.choose(id);
     SpendBackup::card(&mut s, Page::Check);
@@ -1704,7 +1723,7 @@ fn what_do_you_have_lists_the_wallets_and_choosing_one_opens_check_the_money() {
     let mut cx = tv.ctx();
     cx.view.session = &held;
     let mut flow = <SpendBackup as Feature>::start(&mut Carried::empty(), &cx).0;
-    let _ = press_in(&mut flow, &cx, "Start");
+    start_walk_in(&mut flow, &cx);
     let rows = picked(flow.inner(), &cx);
     let [(_, supporting, Some(press))] = rows.as_slice() else {
         panic!("one wallet, offered");

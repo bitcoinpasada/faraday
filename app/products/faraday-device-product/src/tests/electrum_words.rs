@@ -38,7 +38,7 @@ fn other_forms() -> impl Fn(&Press) -> bool {
 }
 
 /// The passphrase field's eye.
-fn eye() -> impl Fn(&Press) -> bool {
+pub(super) fn eye() -> impl Fn(&Press) -> bool {
     keys_press(|k| {
         matches!(
             k,
@@ -59,7 +59,7 @@ fn electrum_row() -> impl Fn(&Press) -> bool {
 }
 
 /// A press on the passphrase field's box `which`.
-fn pass_box(which: faraday_pass_field::Which) -> impl Fn(&Press) -> bool {
+pub(super) fn pass_box(which: faraday_pass_field::Which) -> impl Fn(&Press) -> bool {
     keys_press(move |k| {
         matches!(
             k,

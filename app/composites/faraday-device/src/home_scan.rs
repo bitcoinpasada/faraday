@@ -3,14 +3,14 @@
 //! the session ends on Home with its row marked (F356, §5.4); a cosigner's key a wallet being made
 //! waits for ends in its slot.
 
-use faraday_kernel::{Ctx, Effects, Feature, ScanFor};
+use faraday_kernel::{Ctx, Effects, ScanFor};
 use faraday_port::bytes::Bytes;
 use faraday_scan::Kind;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
-use crate::update::forget_carried;
-use crate::{Device, Msg, Out, State};
+use crate::update::{area_read, area_read_code, forget_carried};
+use crate::{Msg, Out, State};
 
 /// A code Home's Scan took, as read. A seed opens the seed sheet over the page, and lands on its
 /// key once the sheet has added it. A wallet description is loaded as a wallet (its confirmation
@@ -153,25 +153,20 @@ pub(crate) fn went(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Ou
             let fx = forget_carried(state, kind, cx);
             fx.and(key_read(state, kind, code.expose()))
         }
-        // Home's Scan routes what it read by its kind; any other ask's area takes it as before.
+        // Home's Scan routes what it read by its kind; any other ask's area takes it, a
+        // wallet's key scanner by its kind.
         Msg::Read(kind, text) if state.waiting.home_scans() => {
             let _ = state.waiting.scanned();
             let fx = forget_carried(state, kind, cx);
             fx.and(read(state, kind, text.as_str().as_bytes(), cx))
         }
-        Msg::Read(kind, text) => forget_carried(state, kind, cx).and(<Device as Feature>::update(
-            state,
-            Msg::Scanned(text),
-            cx,
-        )),
+        Msg::Read(kind, text) => area_read(state, kind, text, cx),
         Msg::ReadCode(kind, code) if state.waiting.home_scans() => {
             let _ = state.waiting.scanned();
             let fx = forget_carried(state, kind, cx);
             fx.and(read(state, kind, code.expose(), cx))
         }
-        Msg::ReadCode(kind, code) => forget_carried(state, kind, cx).and(
-            <Device as Feature>::update(state, Msg::ScannedCode(code), cx),
-        ),
+        Msg::ReadCode(kind, code) => area_read_code(state, kind, code, cx),
         _ => Effects::none(),
     }
 }

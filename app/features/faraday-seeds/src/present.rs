@@ -123,8 +123,12 @@ fn read<'s>(
             &[&n.to_string(), name],
         ))));
     }
-    if let Some(reason) = s.reason() {
-        blocks.push(Block::Heading(Shown::made(reason.clone())));
+    // Why a wallet's key scanner asks: the seed alone is none of the wallet's keys.
+    if let (Some(wallet), Some(fp)) = (s.wallet().and_then(|w| view.session.wallet(w)), s.plain())
+        && !s.plain_is_the_wallets()
+    {
+        let why = crate::words::not_a_key(fp, wallet);
+        blocks.push(Block::Heading(Shown::made(why)));
     }
     if let Some(fp) = s.plain() {
         blocks.push(Block::Fact {

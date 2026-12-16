@@ -1,7 +1,7 @@
 # The runtime: the queue, the memo, the workers, the lock and the restart
 
 **Kind:** Spec
-**Open:** what this section's own **Open:** lines name: the carry entries not yet ported (§7.4) and lines of the Lock and Power sheets (§1). The runtime is built.
+**Open:** what this section's own **Open:** lines name: New key's Make on a system that gives no randomness (§1), the hand-written carry codecs (§7.3), and in §7.4 the checked wallets' carry entry, the Make a new wallet and Restore vault wait entry and what the vaults' seal at a lock still lacks. The runtime is built.
 
 This section gives the runtime (section 01, R1 to R5): the crate that owns the model, takes every
 event, dispatches every effect, runs the worker pool, keeps the memo and the last frame, and
@@ -113,6 +113,14 @@ pub trait Root: Sized + 'static {
     /// Default empty: the ask is dropped.
     fn vault_file(&self, file: FileId, name: feature::UnlockName,
                   ask: feature::VaultAsk) -> Vec<Addr<Self>> { Vec::new() }
+    /// The Unlock a page asked for, to come back to it, was left with the vault locked
+    /// (`Top::UnlockLeft`): the message that shows that page again. Default `None`: the person
+    /// stays on the vaults.
+    fn unlock_left(&self) -> Option<Addr<Self>> { None }
+    /// A page short of a key of this wallet asks for the seeds the open vaults keep with no
+    /// passphrase (`Top::VaultSeeds`): the message that opens the vault owner's sheet of them over
+    /// the page. Default `None`: no sheet opens.
+    fn vault_seeds(&self, wallet: WalletId) -> Option<Addr<Self>> { None }
     /// The window's close button, as a message (desktop roots).
     fn close_asked(&self, tops: &Tops<'_, Self>) -> Option<Addr<Self>>;
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,
@@ -278,8 +286,16 @@ pub enum Top {
     UnlockAnswered(Ticket, UnlockAnswer),
     /// A vault file's line in Files (Unlock, View contents, Load wallet with keys): the file, its
     /// name and the ask, a small enum the vault owner matches once. `Root::vault_file`'s messages
-    /// open the Vaults page and give the owner the ask on that file.
+    /// open the Vaults page and give the owner the ask on that file. A spend short of a key asks with
+    /// `VaultAsk::UnlockAndBack`: the app keeps the page shown, to show it again.
     VaultFile(FileId, UnlockName, VaultAsk),
+    /// The Unlock asked for with `VaultAsk::UnlockAndBack` was left with the vault locked (Back,
+    /// Escape, Keep locked): `Root::unlock_left`'s message to the app shows again the page that
+    /// asked.
+    UnlockLeft,
+    /// Load with a passphrase, from a page short of a key of this wallet: `Root::vault_seeds`'s
+    /// message opens the vault owner's sheet of the seeds kept with no passphrase over that page.
+    VaultSeeds(WalletId),
     /// The Starter only: build the lock scope, after `PrepareDemoSticks` answers `Ok` (§7.9).
     Open,
 }
@@ -303,7 +319,9 @@ Cancel and Lock) and "Lock and use X" from it, and drops it when the sheet close
 **Built:** the Create flow whose keys are kept nowhere (`main`'s `lock_ends_create` and `lock_held`): `faraday-create`'s state sets `Holds::asks_first` (the Lock sheet asks first) and `Holds::holds_idle_off`, a yes or no the kernel merges by or and knows no feature behind. The runtime's facts fold it into `view.facts.holds`, and the idle lock holds off while it is set (`idle.rs`, `lock_held`; a key held for its backup is idle-locked, as in `main`).
 **Built:** an open vault with a key or wallet kept nowhere else makes the Lock sheet ask first (`lock_read::kept_nowhere`, `main`'s `unsaved_now` except that a wallet whose file is held in Files is not asked about: the file survives a Lock); the Power sheet's Kept list has a line for each open vault with no changes and a copy outside the Outbox (`vaults::Read::open_names`, `open_sources`), and a vault whose only copy is its Outbox file is on the wiped list; the idle warning counts the open vaults and names the changes the idle lock seals, and lists under Not sealed those it loses (no seed, seals waiting, past the ceiling); the Locked sheet says that a vault's changes were not saved (or, after an idle lock with no randomness, that none was there to seal them with) and that a vault was sealed at its earlier memory step (`vaults::Read::last_seal`); the idle power-off, and the Power sheet's count to it, wait while a step flow is on screen (`main`'s `flow_screen`): the flow template marks the frame's step (`FrameOut::step`), so every flow sets it by being drawn, and the runtime gives it as `Facts::flow_shown`, cleared at a lock; the Lock sheet's line for seals that wait says "The system gives no randomness" in place of "Waiting for randomness" once the seed is a minute late (F102): the session notes it at each tick and screens read it as `session::Read::gives_none`, never once seeded.
 **Built:** the Kept lists of `docs/VAULT.md` §6. The vault owner reads where each open vault stands (`vaults::Read::standings`: read-only, changed, and the stick the bytes it was opened from are on), from the sticks the stick visit tells it a vault file's bytes were written to or read from (`vaults::OnStick`, kept until power-off across locks as `vaults.on_stick`; `main`'s receipt and `vault-from`). The Power sheet keeps each open vault with no changes and a copy outside the Outbox as "{vault} · On {label} · current", else "{vault} · Unchanged". The plain Lock sheet's Kept section says what the lock does to each open vault ("Sealed with all its items before the lock" where it has changes the seal keeps, "Read only, closed as it is, nothing to seal", "Already sealed, no changes since, nothing more to seal" where its file waits in the Outbox and no stick holds it, else "Already written, nothing to seal") and keeps the files for the stick, which a plain lock carries; a vault whose changes the lock loses stays under Wiped. Each vault file no open vault came from (`vaults::Read::files_kept`, `main`'s `kept_wiped_now`, which listed every vault file seen) is named on both sheets by where its bytes stand: "{name} · On {label} · current" where a stick holds them, "Never written" for a file in the Outbox alone (listed under Wiped on the Power sheet, which loses it), else "Unchanged".
-**Open:** New key's Make on a system that gives none, which says "Not yet" where `main` said "The system gives no randomness" (the read is `session::Read::gives_none`; the making step is the key-making feature's). The Power sheet now shows, where it ended at once, for a vault with changes (`nothing_waits` reads `asks_first`), as `main`'s Power sheet asked; it names each such vault ("{vault} · Changes not sealed") and takes the hold for them (`main`'s `sheets.rs:1894`), as an end seals nothing (§7.7); the Lock sheet names one only while the seals wait for randomness, and not where its own block line names it; the idle warning, which draws no block lines, names one while the seals wait and also every vault a sealing lock would lose (`main`'s `kept_wiped_now(c, false)`). A Follow move is refused while a vault has changes (03 §7.4). Also open: the Secure Boot reminder and the BIOS key row of the Power sheet.
+**Built:** the Power sheet shows, where it ended at once, for a vault with changes (`nothing_waits` reads `asks_first`), as `main`'s Power sheet asked; it names each such vault ("{vault} · Changes not sealed") and takes the hold for them (`main`'s `sheets.rs:1894`), as an end seals nothing (§7.7); the Lock sheet names one only while the seals wait for randomness, and not where its own block line names it; the idle warning, which draws no block lines, names one while the seals wait and also every vault a sealing lock would lose (`main`'s `kept_wiped_now(c, false)`). A Follow move is refused while a vault has changes (03 §7.4). The Power sheet's Secure Boot reminder, the computer's usual BIOS key and the guide's code are built (`faraday-power`, `present.rs`, `secure_boot.rs`), on the PC stick only.
+
+**Open:** New key's Make on a system that gives none says "Not yet" (`keygen_not_yet`, `faraday_present::making::note_line`) where `main` said "The system gives no randomness" (`main`'s `keygen/mod.rs:723`, `:755`, `keygen/area.rs:565`; the read is `session::Read::gives_none`; the making step is the key-making feature's).
 
 **Decision: a move reaches the settings owner as a message through the root, and its lock waits
 its turn in the queue.** On `Top::ModeMove(mode)` the runtime pushes `Root::mode_moved(mode)`'s
@@ -986,8 +1004,7 @@ pub trait FilesOwner: Feature {
   read by the kernel's codec; a feature does not write its own byte layout for a carried record. The
   runtime does not name its top states one by one in five places: the list of tops is declared
   once (a derive over the root's `Tops`), and a derive crate that parses tokens by hand fails the
-  build when its expansion would give no impl, not silently. **Open:** about 30 hand carry
-  codecs remain; the five hand-written lists of tops and the derive crates' silent
+  build when its expansion would give no impl, not silently. **Open:** 23 hand-written `impl CarryValue` (each an `encode` and `decode`) stand in the apps, and no derive writes them (`faraday-kernel-derive` derives `Message`, `Public` and `AtLock` only); the five hand-written lists of tops and the derive crates' silent
   expansions are not changed.
 
 ### 7.4 What each feature carries
@@ -1022,11 +1039,11 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 | moved, `any_mode` | the runtime | that this lock was a move (`Top::ModeMove`); nothing else | the runtime, which sets `View::started` to `Moved` (§7.5) |
 
 **Built:** the vault owner's seal at a lock (`faraday-vault-seal`, driven by `faraday-vaults` for the runtime's `Close`): every changed open vault is sealed one at a time on the heavy lane (`Job::seal`) from one session `Draw`, the file goes to the Outbox over the copy the vault was opened from (`PutOutboxOver`, the copy told by its SHA-256, replaced in the same change and only after the seal's file read back whole) and over nothing else, any other file of its name keeping it and the seal going under the first name free in the Outbox and the Inbox, the vault closes when the Outbox has it, `Close` is answered when the last is met, and what became of each vault (sealed with its count and digest, closed unwritten, lost and why) is carried as `vault-seal.sealed`; a lock the person asked for stops at a vault it cannot seal (no seed, a short or refused draw, a full or unwritable vault, memory, a refused put) with it open, and the Lock sheet names a vault past the ceiling and the seals waiting for randomness; an idle lock lets such a vault go, or stops for memory after sealing again without a new memory step.
-**Built since:** the `vault-summaries` entry carries each vault's highest seal count seen with its file's SHA-256, raised at every unlock and every seal, and an unlock of an older copy asks **Open this copy?** (09, `faraday-vault-unlock`); the passphrase and memory dialogs and the lock of one vault after them (09, `faraday-vault-contents`). **Open:** `PLAN_ANSWERS` and a plan's `seals` lines (`plan_store.rs`); the memory check before a seal (`seal_refusal`: the job's own refusal stands in); a seal of a copy opened from the Inbox, which goes beside the stick's copy in the Outbox and leaves the write-back to replace it; the five-minute limit on a seal (the runtime's bound); the vault card's Lock (the list draws files, not open vaults); the working line while a seal runs.
+**Built since:** the `vault-summaries` entry carries each vault's highest seal count seen with its file's SHA-256, raised at every unlock and every seal, and an unlock of an older copy asks **Open this copy?** (09, `faraday-vault-unlock`); the passphrase and memory dialogs and the lock of one vault after them (09, `faraday-vault-contents`). The plan's `PLAN_ANSWERS` and `seals` lines are written and read (`faraday-vault-seal`, `plan.rs`; `faraday_plan::text::with_seals`). **Open:** the memory check before a seal (`seal_refusal`: the job's own refusal stands in); a seal of a copy opened from the Inbox, which goes beside the stick's copy in the Outbox and leaves the write-back to replace it; the five-minute limit on a seal (the runtime's bound); the vault card's Lock (the list draws files, not open vaults); the working line while a seal runs.
 
 **Open:** `main`'s checked-wallets entry (`memory/mod.rs:419-430`, key `checked-wallets`: the wallets whose check passed, which stay checked across a lock). A wallet's identity that is the same across builds exists: `WalletView::policy.id()` is the content-derived `WalletId` (`faraday-bip`, `to_hex`/`from_hex`), the value `main` carries, and the session already sets `WalletView::checked`. What is missing is the session putting the ids of its checked wallets in its `carry` and marking them again after its `start`, or when a wallet is added. The wallet's descriptor is not carried: its xpubs would cross a lock that wipes the wallet, which `main` keeps only as a hash.
 
-**Open:** the `create.vault_wait` entry and the resume it asks for (F351): Make a new wallet asks the Vault question and draws Lock and start again refused, Restore does not ask it yet, and neither carries the entry or resumes after the lock.
+**Open:** the `create.vault_wait` entry and the resume it asks for (F351): Make a new wallet and Restore both ask the Vault question (`faraday_present::vault_first`) and draw Lock and start again refused (`VaultWhy::NotBuilt`, which answers "Not yet"), and neither carries the entry or resumes after the lock. `main` has no such lock (it has no Vault question), so F351 alone asks for it.
 
 A feature not in this table carries nothing: what it holds goes with the scope. A feature that
 carries has its row here.

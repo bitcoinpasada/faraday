@@ -737,6 +737,11 @@ pub const CHOICES_ROW: f32 = 48.0;
 /// A flow's Your choices pane: the rows the room above a pinned foot holds at least; under it the
 /// foot stands in the scroll.
 pub const CHOICES_FOOT_ROWS: f32 = 3.0;
+/// The signatures box's line of text beside its dots: two thirds of `TOUCH` high.
+pub const SIGNATURES_LINE_H: f32 = TOUCH * 2.0 / 3.0;
+/// What the signatures box's line leaves of its width: a `PAD` before the dots, between them and
+/// the line, and after it.
+pub const SIGNATURES_LINE_INSETS: f32 = 3.0 * PAD;
 /// A flow's Your choices pane: the hairline over a pinned foot.
 pub const CHOICES_HAIRLINE: f32 = 1.0;
 

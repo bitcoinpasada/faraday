@@ -17,6 +17,7 @@ pub mod qr_grid;
 pub mod row_details;
 pub mod session_pane;
 pub mod sheet;
+pub mod signatures;
 pub mod snackbar;
 pub mod string_boxes;
 pub mod table;

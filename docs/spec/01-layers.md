@@ -536,7 +536,7 @@ Held by `lint-layers`: an edge from domain or adapter to the kit is refused unle
   import's own sheet keeps its ceiling); (j) in an app crate outside `faraday-present`, an open
   vault's key records read (`.vault_keys()`): the rows are `faraday-present`'s `vault_keys`
   (Convert's own list keeps its ceiling), whose list is crate-private, so a screen reads one row by
-  fingerprint (`row_of`) and the list only through `blocks`; (k) in an app crate outside the guide's own
+  fingerprint (`row_of`, or `row_for` a known wallet's key) and the list only through `blocks`; (k) in an app crate outside the guide's own
   (`faraday-guide-sheet`, `faraday-starter-guide`), a `Block::Para`: a working screen's line is a
   label, a value or an action (DESIGN §2.1), what explains is in the guide, a warning is a
   `Block::Caution`; (n) in an app crate, a `ButtonModel { .. }` or `RowModel { .. }` struct literal

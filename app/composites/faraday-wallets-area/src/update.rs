@@ -154,7 +154,7 @@ impl Feature for Wallets {
             Msg::SpendFrom(from) if built::SPEND_BACKUP => {
                 route::<faraday_spend_backup::SpendBackup>(
                     &mut state.spend_backup,
-                    faraday_kernel::FlowMsg::Own(faraday_spend_backup::Own::Begin { from }),
+                    faraday_kernel::FlowMsg::Own(faraday_spend_backup::Own::SpendFrom(from)),
                     cx,
                 )
                 .lift(Msg::SpendBackup, spend_backup_out)
@@ -970,6 +970,10 @@ fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
         S::Landed(fp) => Route::Up(Out::Landed(fp)),
         // The key a seed read on a slot's Scan made, to that slot of Make a new wallet.
         S::Slotted(slot, fp) => Route::To(Msg::SlotKey(slot, fp)),
+        // quiet: a wallet's missing key is in the session, said by its note, and the spend that
+        // asked reads the session again by itself.
+        S::WalletKey { tab: false, .. } => Route::Drop,
+        S::ScanOn(wallet) => Route::Up(Out::KeyScanOn(wallet)),
         // The rest is for the screen that opened the sheet (Restore, Spend, Create, child
         // seeds), none of which is built to take it yet.
         // Spend from a backup's: the seed its scanner read, one that is none, another read, the
@@ -985,9 +989,12 @@ fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
         S::NotLoaded(why) => spend_own(faraday_spend_backup::Own::NotLoaded(why)),
         S::NotASeed => spend_own(faraday_spend_backup::Own::NotASeed),
         S::Skipped => Route::To(Msg::Asked(Ask::Scan(Asker::SpendBackup, ScanFor::Any))),
-        S::WalletKey { key, stray, .. } => {
-            spend_own(faraday_spend_backup::Own::CameAs { key, from: stray })
-        }
+        S::WalletKey {
+            key,
+            stray,
+            tab: true,
+            ..
+        } => spend_own(faraday_spend_backup::Own::CameAs { key, from: stray }),
         S::Chosen(faraday_seeds::Chosen {
             passphrase,
             loaded: Some(plain),
@@ -1068,7 +1075,7 @@ fn spend_asks(
         A::ReplacePassphrase(fp) => (fp, F::Replace, None),
         A::Passphrase(fp) => {
             let wallet = flow.wallet().and_then(|id| cx.view.session.wallet(id));
-            let wallet = wallet.map(|w| (w.id, faraday_seeds::not_a_key(fp, w)));
+            let wallet = wallet.map(|w| w.id);
             (fp, F::Stray, wallet)
         }
     };
@@ -1303,6 +1310,9 @@ fn spend_backup_out(out: faraday_spend_backup::Out) -> Route<Msg, Out> {
         }
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
         S::GiveUp => Route::Up(Out::SpendGone(None)),
+        S::CarryOn => Route::Up(Out::Go(faraday_kernel::Tool::Sign)),
+        S::OpenWallet(wallet) => Route::To(Msg::open_wallet(wallet)),
+        S::Restore => Route::Up(Out::Open(Page::Restore)),
         // After a lock that found it on screen, its page shows.
         S::Open => Route::Up(Out::Open(Page::SpendBackup)),
         S::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::SpendBackup, gate))),

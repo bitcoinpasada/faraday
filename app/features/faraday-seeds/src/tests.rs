@@ -1195,7 +1195,7 @@ fn the_wallet_key_scanner_adds_the_loaded_keys_passphrase_key_only_when_it_is_th
     ] {
         let mut state = State::new();
         let mut open = opening(Source::Loaded(loaded));
-        open.wallet = Some((wallet, Text::of("Scan")));
+        open.wallet = Some(wallet);
         let _ = seen(Seeds::update(&mut state, Msg::Open(open), &view.ctx()));
         let _ = press(&mut state, &view, Press::AddPass);
         let _ = pass::update(
@@ -1253,7 +1253,7 @@ fn scanner_add_out_for(
     spend: Option<ForSpendBackup>,
 ) -> Msg {
     let mut open = opening(Source::Loaded(loaded));
-    open.wallet = Some((wallet, Text::of("Scan")));
+    open.wallet = Some(wallet);
     open.spend = spend;
     let _ = seen(Seeds::update(state, Msg::Open(open), &view.ctx()));
     let _ = press(state, view, Press::AddPass);
@@ -1392,7 +1392,7 @@ fn the_scanner_add_of_read_words_holds_the_sheet_until_its_answer() {
     let seeds = test_seeds();
     let mut state = State::new();
     let mut open = opening(Source::Words(SecretText::of(seeds[0].words)));
-    open.wallet = Some((wallet, Text::of("Scan")));
+    open.wallet = Some(wallet);
     let _ = seen(Seeds::update(&mut state, Msg::Open(open), &view.ctx()));
     let _ = press(&mut state, &view, Press::AddPass);
     let _ = pass::update(
@@ -1486,7 +1486,7 @@ fn a_late_scanner_add_answer_is_dropped() {
     // The page is left and the sheet opens again.
     let _ = Seeds::notice(&mut state, &Notice::Left, &view.ctx());
     let mut open = opening(Source::Loaded(loaded));
-    open.wallet = Some((wallet, Text::of("Scan")));
+    open.wallet = Some(wallet);
     let _ = seen(Seeds::update(&mut state, Msg::Open(open), &view.ctx()));
     let fx = seen(Seeds::update(&mut state, late, &view.ctx()));
     assert!(fx.outs.is_empty(), "the late answer takes nothing");
@@ -1750,4 +1750,99 @@ fn a_seed_the_spend_tab_reads_loads_as_its_wallet_asks() {
     let outs = spend_scan(&mut state, &view, read(Some(wallet), seeds[2].words));
     assert!(!tells(&outs));
     assert!(state.read().sheet().is_some(), "its passphrase is asked");
+}
+
+/// Invariant: A missing key of the wallet scanned with a passphrase carried from a Krux note opens the passphrase sheet, which does not say the seed is none of the wallet's keys; a seed that is none of them says so.
+/// Regression: The sheet said "is not one of {wallet}'s keys" of the wallet's own missing key.
+/// Owner: app
+#[test]
+fn a_carried_passphrase_does_not_deny_the_wallets_own_key() {
+    let seeds = test_seeds();
+    let view = TestView::demo()
+        .with_selftest_passed()
+        .with_loaded_wallet(faraday_testkit::kits()[0].clone());
+    let cx = view.ctx();
+    let wallet = &cx.view.session.wallets()[0];
+    let other = "abandon ".repeat(11) + "about";
+    for (words, denied) in [(seeds[1].words, false), (other.as_str(), true)] {
+        let mut state = State::new();
+        let _ = Seeds::update(&mut state, Msg::Carry(SecretText::of("note")), &cx);
+        let code = Bytes::new(words.as_bytes().to_vec());
+        let _ = Seeds::update(&mut state, Msg::Code(Scanned::Wallet(wallet.id), code), &cx);
+        let plain = state
+            .read()
+            .sheet()
+            .and_then(|s| s.plain())
+            .expect("the sheet");
+        let says = crate::words::not_a_key(plain, wallet);
+        let said = faraday_app_test::with_show(|show| {
+            let model = <Seeds as Present>::present(&state, &cx.view, show);
+            let sheet = model.sheet.expect("the sheet is drawn").sheet;
+            sheet.body.0.iter().any(|b| match b {
+                faraday_organisms::content::Block::Heading(h) => h.as_str() == says.as_str(),
+                _ => false,
+            })
+        });
+        assert_eq!(said, denied);
+    }
+}
+
+/// Invariant: What a wallet's key scanner reads: a missing key goes to the session with no sheet, and the scanner goes on while a spend still wants another, and ends with the last; a key already here, and words that are no seed, are said and the scanner goes on; a seed of no key of the wallet opens the passphrase sheet and ends it.
+/// Regression: The scanner closed after the first of two missing keys, asked a passphrase for a key of the wallet, or took any seed as one of them.
+/// Owner: app
+#[test]
+fn a_wallets_key_scanner_loads_its_missing_keys_and_goes_on_while_one_is_wanted() {
+    use faraday_kernel::session::{Change, Done as SessionDone};
+    use faraday_kernel::shared::{AnyChange, Done};
+    let seeds = test_seeds();
+    let shared = || {
+        let mut kits = faraday_testkit::kits_on(Network::Mainnet).into_iter();
+        kits.find(|k| k.id == "vault-nested").expect("a 2 of 3")
+    };
+    let view = |held: usize| {
+        let view = TestView::device().with_selftest_passed();
+        let view = seeds[..held].iter().fold(view, |v, s| v.with_key(*s));
+        view.with_loaded_wallet(shared())
+    };
+    let goes_on =
+        |fx: &faraday_app_test::Seen<Msg, Out>| fx.outs.iter().any(|o| matches!(o, Out::ScanOn(_)));
+    let read = |state: &mut State, view: &TestView, words: &str| {
+        let wallet = view.ctx().view.session.wallets()[0].id;
+        let code = Bytes::new(words.as_bytes().to_vec());
+        seen(Seeds::update(
+            state,
+            Msg::Code(Scanned::Wallet(wallet), code),
+            &view.ctx(),
+        ))
+    };
+    for (held, on) in [(0, true), (1, false)] {
+        let mut state = State::new();
+        let mut fx = read(&mut state, &view(held), seeds[held].words);
+        assert!(state.read().sheet().is_none(), "no passphrase is asked");
+        let (request, reply) = faraday_app_test::changed(fx.changes.remove(0));
+        assert!(matches!(
+            request,
+            AnyChange::Session(Change::AddKey(add)) if add.passphrase.is_none()
+        ));
+        let after = view(held + 1);
+        let key = after.ctx().view.session.key_ids().last().copied();
+        let key = key.expect("a key is loaded");
+        let (answer, _) = reply(Done::Session(SessionDone::AddKey(Ok(key))));
+        let fx = seen(Seeds::update(&mut state, answer, &after.ctx()));
+        assert_eq!(goes_on(&fx), on, "{held} here before");
+        assert_eq!(fx.notes.len(), 1, "it says which key came");
+    }
+    for words in [seeds[0].words, "these are no seed words at all"] {
+        let mut state = State::new();
+        let fx = read(&mut state, &view(1), words);
+        assert!(fx.changes.is_empty() && state.read().sheet().is_none());
+        assert!(goes_on(&fx) && fx.notes.len() == 1, "{words}");
+    }
+    let mut state = State::new();
+    let fx = {
+        let other = "abandon ".repeat(11) + "about";
+        read(&mut state, &view(1), &other)
+    };
+    assert!(fx.changes.is_empty() && !goes_on(&fx));
+    assert!(state.read().sheet().is_some_and(|s| s.wallet().is_some()));
 }

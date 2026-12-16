@@ -356,6 +356,7 @@ fn scan_label(opening: faraday_ways_in::Opening) -> &'static str {
         Opening::SeedMakesWallet | Opening::SeedAgainst => s.seed_check_scan,
         Opening::CheckSigner => s.keygen_scan_a_seedqr,
         Opening::SpendSign => s.step_scan_a_seedqr,
+        Opening::SpendSigners => s.step_scan_a_key,
         Opening::RestoreSlot => s.restore_open_slot_scan,
         Opening::MultisigSetup => s.mscheck_scan,
         // Convert's From has no scan of its own: a key is scanned in Add a key.
@@ -395,6 +396,7 @@ pub fn ways_model<'s, A: Pressed>(w: &Ways<A>) -> WaysInModel<'s, A> {
             label: Shown::plain(label),
             look: if chosen { Look::Selected } else { w.look },
             press: (w.to)(press),
+            refused: None,
         })
     };
     WaysInModel {
@@ -404,6 +406,19 @@ pub fn ways_model<'s, A: Pressed>(w: &Ways<A>) -> WaysInModel<'s, A> {
         other_open: w.open,
         sheet_only: w.opening.sheet_only(),
         open_others: (w.to)(Press::OtherForms),
+    }
+}
+
+/// What loading key `n` (from 0) of a wallet says, with how many more a spend from it needs
+/// (`main`'s `wallet_key_said`).
+#[must_use]
+pub fn wallet_key_added(n: usize, short: usize) -> Text {
+    let s = &faraday_strings::EN;
+    let n = Text::num(n as u64 + 1);
+    if short > 0 {
+        Text::fill(s.scan_key_key_added_more, &[&n, &Text::num(short as u64)])
+    } else {
+        Text::fill(s.scan_key_key_added, &[&n])
     }
 }
 
