@@ -1337,6 +1337,7 @@ fn spend_backup_out(out: faraday_spend_backup::Out) -> Route<Msg, Out> {
         )),
         S::Ask(ask) => Route::To(Msg::SpendAsks(ask)),
         S::UsePsbt(file) => Route::Up(Out::SignPsbt(file)),
+        S::Vault(file, name, ask) => Route::Up(Out::Vault(file, name, ask)),
         S::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::SpendBackup, scan))),
     }
 }
