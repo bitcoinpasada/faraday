@@ -38,7 +38,7 @@ fn make_a_gpg_key_in_the_vault_opens_the_backup_flow() {
     );
 }
 
-/// Invariant: a GPG key its backup flow made, shown on its page in the vault before any stick is written, says Not written, and has Back up first in place of Renew; its public key can be exported, and the person is told it waits, and shown as a code on the code sheet; and with another GPG key's flow begun since, Back up first shows the flow that made this key, on its Lock card.
+/// Invariant: a GPG key its backup flow made, shown on its page in the vault before any stick is written, says Not written, and has Back up first in place of Renew; its public key can be exported, and the person is told it waits, and shown as a code on the code sheet; and with another GPG key's flow begun since, Back up first shows the flow that made this key, on its Lock card, and Back from there shows the key's page again.
 /// Regression: the page knew nothing of the flow's backup: a key with no copy yet could be renewed and sign, and nothing led back to its backup. Then Back up first opened whichever GPG flow came first.
 /// Owner: app
 #[test]
@@ -94,6 +94,9 @@ fn a_key_whose_backup_waits_has_back_up_first_on_its_page() {
         "it is the flow that made the key: {:?}",
         run.texts()
     );
+    // Back looks at the card of the key made, then leaves the flow.
+    run.input(Input::Back);
+    run.rest();
     run.input(Input::Back);
     run.rest();
     assert!(
