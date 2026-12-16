@@ -35,7 +35,8 @@ pub(super) fn signed_off_its_codes(run: &mut Run) -> Vec<u8> {
     }
     run.touch_where(&sign);
     settle(run);
-    run.touch_where(&spend(|s| matches!(s, F::Own(S::QrSigned))));
+    // Collect's own Show as QR, where a key elsewhere signs next; else Finish's.
+    run.touch_where(&spend(|s| matches!(s, F::Own(S::QrSigned | S::QrPart))));
     settle(run);
     let done = device(|d| matches!(d, faraday_device::Press::Scan(faraday_scan::Press::QrDone)));
     assert!(run.draws_where(&done), "the code sheet stands");

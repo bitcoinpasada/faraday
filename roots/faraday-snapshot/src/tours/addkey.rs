@@ -21,7 +21,10 @@ pub fn run(t: &mut Tour) -> Result<(), String> {
         if t.count(ADD) > 0 {
             break;
         }
+        // The page glides there: the clock runs to the glide's end.
         t.input(&[Scripted::Wheel(at, 40)]);
+        t.refresh()?;
+        t.advance(400);
         t.refresh()?;
     }
     t.press(ADD)?;

@@ -175,11 +175,21 @@ fn a_samples_backup_signs_its_transaction_in_the_demo() {
     scanned(&mut run, savings.descriptor.as_bytes());
     confirm(&mut run);
     let [_, _, (bacon, _, key, _)] = samples();
-    // A key of the described wallet loads with nothing asked.
+    // The description opened the wallet, so the tab went on to Check the money: its key is read
+    // on What do you have?, a step back, and loads with nothing asked.
+    run.input(Input::Key(Key::Escape));
+    settle(&mut run);
     scanned(&mut run, &bacon);
+    // The camera comes back for the wallet's next key.
+    if run.fixtures.camera_running() {
+        run.input(Input::Key(Key::Escape));
+        settle(&mut run);
+    }
+    bring(&mut run, forward());
     bring(&mut run, forward());
     bring(&mut run, tab(|s| matches!(s, F::Own(B::UsePsbt(_)))));
     let signed = faraday_testkit::read_psbt(&signed_off_its_codes(&mut run)).expect("a PSBT");
+    assert!(!signed.inputs.is_empty());
     for input in &signed.inputs {
         let by = input.partial_sigs.keys().next().expect("a signature");
         let (from, _) = &input.bip32_derivation[&by.inner];
