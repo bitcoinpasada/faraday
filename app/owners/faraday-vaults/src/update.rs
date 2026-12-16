@@ -198,7 +198,22 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 ),
                 None => Effects::none(),
             },
-            Msg::List(m) => route::<VaultList>(&mut state.list, m, cx).lift(Msg::List, list_out),
+            Msg::Pressed => pressed(state, cx),
+            Msg::CreateLeft => {
+                let alone = core::mem::take(&mut state.alone);
+                Effects::none().then(ended()).out(Out::VaultsBack(alone))
+            }
+            Msg::List(m) => {
+                // A form begun anew is not the one Vaults opened by itself.
+                if matches!(
+                    m,
+                    faraday_vault_list::Msg::CreateThen(_)
+                        | faraday_vault_list::Msg::Press(faraday_vault_list::Press::Create)
+                ) {
+                    state.alone = false;
+                }
+                route::<VaultList>(&mut state.list, m, cx).lift(Msg::List, list_out)
+            }
             Msg::Dice(m) => route::<Randomness>(&mut state.dice, m, cx).lift(Msg::Dice, dice_out),
             Msg::SaveKey(key, fp) => save::key(state, key, fp, cx),
             Msg::SaveWallet(wallet) => save::wallet(state, wallet, cx),
@@ -236,7 +251,10 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     Some(_) | None => crate::flow_unlock::not_opened(state, file, why),
                 }
             }
-            Msg::Made(made) => made_vault(state, *made, cx),
+            Msg::Made(made) => {
+                state.alone = false;
+                made_vault(state, *made, cx)
+            }
             Msg::OpenFile(file, name) => open_file(state, file, name, cx),
             Msg::FileAsked(file, name, ask) => file_asked(state, file, name, ask, cx),
             Msg::FileRead(file, name, done) => crate::add_file::read(state, file, name, done, cx),
@@ -1236,6 +1254,28 @@ fn seal_out(out: faraday_vault_seal::Out) -> Route<Msg, Out> {
     match out {}
 }
 
+/// Vaults was pressed on another page (`main`'s `vaults_pressed_from`): with no vault file in
+/// Files, no vault open, no samples on offer and nothing else on the page, its one choice is taken
+/// and Make a new vault opens.
+fn pressed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let session = &cx.view.session;
+    let mut files = session.outbox().iter().chain(session.inbox());
+    if Up::of(state) != Up::List
+        || cx.view.mode.practice
+        || !state.open.each().is_empty()
+        || files.any(|f| f.kind == faraday_kernel::session::FileKind::Vault)
+    {
+        return Effects::none();
+    }
+    let fx = Vaults::update(
+        state,
+        Msg::List(faraday_vault_list::Press::Create.into()),
+        cx,
+    );
+    state.alone = state.list.inner().creating();
+    fx
+}
+
 /// What the list tells its parent: a made vault is unlocked once with its passphrase (F301), a
 /// vault file of the list is opened; Create left ends an item's wait.
 pub(crate) fn list_out(out: faraday_vault_list::Out) -> Route<Msg, Out> {
@@ -1244,7 +1284,7 @@ pub(crate) fn list_out(out: faraday_vault_list::Out) -> Route<Msg, Out> {
         faraday_vault_list::Out::Open(file, name) => Route::To(Msg::OpenFile(file, name)),
         // The wait of an item for a vault made ends with Create.
         faraday_vault_list::Out::KeyFileUsed(name) => Route::To(Msg::KeyFileUsed(name)),
-        faraday_vault_list::Out::Left => Route::To(ended()),
+        faraday_vault_list::Out::Left => Route::To(Msg::CreateLeft),
         // The dice entry is the randomness feature's, hosted here (`main`'s `vault/dice.rs`).
         faraday_vault_list::Out::Dice(i) => {
             Route::To(Msg::Dice(faraday_randomness::Press::DiceOpen(i).into()))

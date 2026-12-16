@@ -293,9 +293,24 @@ impl Root for Starter {
             .then_some(Addr::Vaults(faraday_vaults::Msg::Cleared(gate)))
     }
 
-    /// The codes screen is the vault owner's own page: it is opened with its device check.
+    /// The vault owner's own pages: the codes screen is opened with its device check, and Vaults
+    /// pressed with no vault file to list opens Make a new vault.
     fn vaults_shown(&self, page: faraday_vaults::Page) -> Option<Addr<Self>> {
-        (page == faraday_vaults::Page::Codes).then_some(Addr::Vaults(faraday_vaults::Msg::Codes))
+        match page {
+            faraday_vaults::Page::Codes => Some(Addr::Vaults(faraday_vaults::Msg::Codes)),
+            faraday_vaults::Page::Vaults => Some(Addr::Vaults(faraday_vaults::Msg::Pressed)),
+            _ => None,
+        }
+    }
+
+    /// Make a new vault was left: the bar's menu goes, and where it opened by itself the page
+    /// behind is shown again.
+    fn vaults_back(&self, alone: bool) -> Option<Addr<Self>> {
+        Some(Addr::App(if alone {
+            faraday_online::Msg::Leave
+        } else {
+            faraday_online::Msg::Away(faraday_kernel::FrameSheet::Menu)
+        }))
     }
 
     /// The vault owner's camera ask: the Demo's scan opens, and what it reads goes back to the

@@ -75,6 +75,8 @@ pub trait Root: Sized + 'static {
     fn cleared(&self, gate: Gate) -> Option<Addr<Self>> { None }
     /// The app shows a vault page (`Top::VaultsShown`). Default `None`.
     fn vaults_shown(&self, page: vaults::Page) -> Option<Addr<Self>> { None }
+    /// Make a new vault was left (`Top::VaultsBack`). Default `None`.
+    fn vaults_back(&self, alone: bool) -> Option<Addr<Self>> { None }
     /// A record's page in an open vault leads outside it (`Top::VaultLeads`). Default `None`.
     fn vault_leads(&self, lead: VaultLead) -> Option<Addr<Self>> { None }
     /// A vault page asks for Set the time (`Top::SetTime`), in order. Default none.
@@ -236,8 +238,13 @@ pub enum Top {
     /// state that asked.
     Cleared(Gate),
     /// The app's navigation shows a page of the vault owner: `Root::vaults_shown`'s message
-    /// opens it where the owner holds its page itself (the codes screen).
+    /// opens it where the owner holds its page itself (the codes screen), and tells the owner that
+    /// Vaults was pressed on another page, so that with no vault file to list Make a new vault
+    /// opens (`docs/VAULT.md` §8).
     VaultsShown(vaults::Page),
+    /// Make a new vault was left: `Root::vaults_back`'s message puts the bar's menu away (06 S17)
+    /// and, where the form opened that way (`true`), shows again the page Vaults was pressed on.
+    VaultsBack(bool),
     /// A record's page in an open vault leads to what it loaded, a wallet's page or its backup,
     /// Explore or Convert a seed on a key: `Root::vault_leads`' message to the app opens it.
     VaultLeads(VaultLead),

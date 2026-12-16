@@ -30,7 +30,7 @@ fn passphrase_box(which: Which) -> Press {
 
 impl Run {
     /// The device's runtime on a `width` by `height` display, the session's randomness given,
-    /// with Make a new vault opened from the vault list by its drawn New vault.
+    /// with Make a new vault open, as Vaults pressed with no vault file in Files opens it.
     pub(super) fn at_new_vault(width: u16, height: u16, dpi: u16) -> Run {
         Run::at_new_vault_on(std::path::Path::new(""), width, height, dpi)
     }
@@ -57,7 +57,6 @@ impl Run {
                 faraday_home::Press::Place(faraday_home::Place::Vaults),
             ))));
         }
-        run.touch(&list(ListPress::Create));
         run.watch_text();
         run
     }
@@ -128,7 +127,7 @@ fn create_vault_refuses_in_order() {
     });
 }
 
-/// Invariant: Cancel on Make a new vault with a passphrase typed asks first, and once confirmed the flow is left for the vault list with nothing of the form kept: New vault opens a blank one.
+/// Invariant: Cancel on Make a new vault with a passphrase typed asks first, and once confirmed the flow is left for the page Vaults was pressed on with nothing of the form kept: Vaults opens a blank one.
 /// Regression: Create a vault had its own Cancel, off the container, which asked nothing before a typed passphrase was lost.
 /// Owner: app
 #[test]
@@ -142,8 +141,13 @@ fn cancel_asks_then_leaves_nothing_kept() {
     let sure = flow(FlowPress::CancelSure);
     assert!(run.draws_where(|p| *p == sure));
     run.touch(&sure);
-    assert!(run.draws_where(|p| *p == list(ListPress::Create)));
-    run.touch(&list(ListPress::Create));
+    run.rest();
+    let home = faraday_home::ANCHORS[0];
+    assert_eq!(run.page(), (home.scope, home.n));
+    run.touch(&Press::App(AppPress::Open(crate::Page::Vaults(
+        faraday_vaults::Page::Vaults,
+    ))));
+    run.rest();
     run.touch(&flow(FlowPress::continue_hit()));
     run.rest();
     assert!(run.shows(EN.vaults_every_passphrase));

@@ -84,6 +84,11 @@ impl Feature for Online {
                     Page::Vaults(page @ faraday_kernel::vaults::Page::Codes) => {
                         fx.out(Top::VaultsShown(page))
                     }
+                    // Vaults pressed on another page: the owner opens Make a new vault where
+                    // there is no vault file to list.
+                    Page::Vaults(page @ faraday_kernel::vaults::Page::Vaults) if left.is_some() => {
+                        fx.out(Top::VaultsShown(page))
+                    }
                     _ => fx,
                 }
             }
@@ -137,6 +142,11 @@ impl Feature for Online {
             }
             Msg::Pulled(_) => Effects::none(),
             Msg::Press(Press::Back) => back(state, cx),
+            // Its Cancel is a row of the bar's menu on a compact window, which goes with it.
+            Msg::Leave => {
+                state.parts().2.take_menus();
+                back(state, cx)
+            }
             Msg::Press(Press::Forward) => {
                 let left = state.parts().2.nav_mut().forward();
                 left_settings(left, state)

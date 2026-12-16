@@ -100,7 +100,8 @@ fn adapters(
         .map_err(|failure| format!("the window did not open: {failure:?}"))?;
     let downloads = downloads.map_or_else(System::downloads, Text::of);
     let mut desktop = Desktop::new(Text::of(sticks), Some(downloads.clone()), window.waker())
-        .print_into(Text::of(&print_folder()));
+        .print_into(Text::of(&print_folder()))
+        .free_memory_by(faraday_os_adapter::free_memory_mib);
     if let Some(file) = System::settings_file() {
         desktop = desktop.keep_settings_in(file);
     }

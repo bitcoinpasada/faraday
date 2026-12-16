@@ -331,6 +331,10 @@ pub enum Top {
     /// the record's owner GUID. The runtime gives `Root::secure_boot`'s message to the app, whose
     /// keys area holds the Secure Boot keys sheet; with no such message no sheet opens.
     SecureBoot(SecureBootRecord),
+    /// Make a new vault was left: the bar's menu, whose first row is its Cancel on a compact
+    /// window, goes (06 S17). Where it opened by itself, as Vaults was pressed with no vault file
+    /// to list (`true`), the page Vaults was pressed on is shown again (`Root::vaults_back`).
+    VaultsBack(bool),
     /// A record's page in an open vault leads to the page of what it loaded (Open in Wallets,
     /// Open the key, Back it up, Convert). The runtime gives `Root::vault_leads`' message to the
     /// app; with no such message nothing opens.

@@ -39,10 +39,6 @@ fn a_new_vaults_passphrase_is_rolled_with_dice() {
         faraday_vaults::Page::Vaults,
     ))));
     run.rest();
-    press(
-        &mut run,
-        &Press::Vaults(faraday_vaults::Press::List(List::Create)),
-    );
     press(&mut run, &create(CreatePress::Dice(0)));
     let one = create(CreatePress::Pad(Pad::Face(1)));
     assert!(!word_drawn(&mut run));

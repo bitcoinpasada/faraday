@@ -491,6 +491,11 @@ impl<R: Root> Runtime<R> {
                     self.queue.push(Item::Msg(addr));
                 }
             }
+            Top::VaultsBack(alone) => {
+                if let Some(addr) = self.root.vaults_back(alone) {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
             Top::VaultLeads(lead) => {
                 if let Some(addr) = self.root.vault_leads(lead) {
                     self.queue.push(Item::Msg(addr));

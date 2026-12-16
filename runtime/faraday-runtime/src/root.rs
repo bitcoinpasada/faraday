@@ -75,6 +75,11 @@ pub trait Root: Sized + 'static {
     fn vaults_shown(&self, _page: faraday_kernel::vaults::Page) -> Option<Addr<Self>> {
         None
     }
+    /// Make a new vault was left (`Top::VaultsBack`): the message that puts the bar's menu away
+    /// and, where it opened by itself (`alone`), shows the page behind again. Default `None`.
+    fn vaults_back(&self, _alone: bool) -> Option<Addr<Self>> {
+        None
+    }
     /// A vault page asks for Set the time (`Top::SetTime`): the messages that show the settings
     /// page and open Set the time, in order. Default none: the ask is dropped.
     fn set_time_asked(&self) -> Vec<Addr<Self>> {

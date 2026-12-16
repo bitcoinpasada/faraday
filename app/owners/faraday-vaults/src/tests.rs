@@ -1494,13 +1494,14 @@ fn a_lock_without_saving_lets_the_original_go_with_its_target() {
 fn the_end_of_unlock_or_create_ends_the_wait_of_an_item() {
     use faraday_kernel::Route;
     let unlock = super::update::unlock_out(faraday_vault_unlock::Out::Left);
-    let list = super::update::list_out(faraday_vault_list::Out::Left);
-    for route in [unlock, list] {
-        assert!(matches!(
-            route,
-            Route::To(Msg::Contents(faraday_vault_contents::Msg::Ended))
-        ));
-    }
+    let ended = |m: &Msg| matches!(m, Msg::Contents(faraday_vault_contents::Msg::Ended));
+    assert!(matches!(unlock, Route::To(m) if ended(&m)));
+    let Route::To(left) = super::update::list_out(faraday_vault_list::Out::Left) else {
+        panic!("the list's Leave is dropped");
+    };
+    let view = TestView::device();
+    let told = seen(Vaults::update(&mut start(&view), left, &view.ctx()));
+    assert!(told.thens.iter().any(ended));
 }
 
 fn pending(

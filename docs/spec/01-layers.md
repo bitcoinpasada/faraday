@@ -765,7 +765,8 @@ each takes in `next`.
   refuses a crate that does not inherit the workspace lints unless it is on the list in its own
   file.
 - **Rule U2.** The list, carried from `main`: `faraday-crypto` (`pinned.rs`: page-aligned memory
-  and `mlock`), the storage adapter (on Windows, the free memory for a vault's Argon2id), the
+  and `mlock`), the storage adapter (none in it today: on Windows the free memory for a vault's
+  Argon2id is read by the Starter's operating-system adapter and handed to it), the
   grant helper, the V4L2 and Media Foundation camera adapters, the desktop window adapter
   (clipboard and the system library loading), the Starter's operating-system adapter, and the two
   test allocators. The stick adapter holds no `unsafe`: its two ioctls are `faraday-v4l2`'s. No crate of the application, the kit, the port or the runtime is on it.
