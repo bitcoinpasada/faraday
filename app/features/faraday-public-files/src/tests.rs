@@ -7,16 +7,19 @@
 
 use std::cell::Cell;
 
-use faraday_app_test::test_compute;
+use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::policy::WalletPolicy;
 use faraday_codec::qr::{Ecc, byte_capacity};
 use faraday_crypto::work::Compute;
+use faraday_kernel::{Carried, Feature, Line, Worded};
 use faraday_strings::EN;
+use faraday_text::Text;
 
 use crate::pictures::pictures;
 use crate::{
-    Backing, Codes, Inputs, Part, PublicFile, Shown, Then, answer_kept, files, made, parts_made,
+    Backing, Codes, Inputs, Msg, Part, Press, PublicFile, PublicFiles, Shown, Then, answer_kept,
+    files, made, parts_made,
 };
 
 const MULTI: &str = "wsh(sortedmulti(2,[6738736c/48h/0h/0h/2h]xpub6FC1fXFP1GXLX5TKtcjHGT4q89SDRehkQLtbKJ2PzWcvbBHtyDsJPLtpLtkGqYNYZdVVAjRQ5kug9CsapegmmeRutpP7PW4u4wVF9JfkDhw/<0;1>/*,[b2b1f0cf/48h/0h/0h/2h]xpub6EWhjpPa6FqrcaPBuGBZRJVjzGJ1ZsMygRF26RwN932Vfkn1gyCiTbECVitBjRCkexEvetLdiqzTcYimmzYxyR1BZ79KNevgt61PDcukmC7/<0;1>/*))";
@@ -359,4 +362,129 @@ fn the_silent_descriptor_is_not_written_here() {
     let d = files(c, &inp, &backing, PublicFile::Descriptor, true);
     assert_eq!(d.files[0].0, "joint-savings-descriptor.txt");
     assert!(String::from_utf8_lossy(&d.files[0].1).contains('#'));
+}
+
+/// Invariant: In Practice the sp() descriptor, which carries a silent payments wallet's scan key, is refused with the practice words, and the wallet's public descriptor is not; on the device neither is.
+/// Regression: The Public files sheet's press on it had no refusal, so a secret could be taken away from a demo.
+/// Owner: app
+#[test]
+fn practice_refuses_the_sp_descriptor() {
+    let refused = |view: &TestView, what| {
+        let cx = view.ctx();
+        let (state, _) = PublicFiles::start(&mut Carried::empty(), &cx);
+        PublicFiles::refuses(&state, &Msg::Press(Press::Make(what)), &cx.view)
+    };
+    let demo = TestView::demo();
+    let why = refused(&demo, PublicFile::SpDescriptor).expect("refused");
+    let said = demo.showing(|_, show| why.words(show));
+    assert!(matches!(said, Line::Fixed(t) if t == EN.practice_refused));
+    assert!(refused(&demo, PublicFile::Descriptor).is_none());
+    assert!(refused(&TestView::device(), PublicFile::SpDescriptor).is_none());
+}
+
+/// Invariant: A file or a code's picture the Outbox would not take is said not to be there, the file by its name.
+/// Regression: A put the Outbox refused had no words, so a press on PNG or on a key's row seemed to do nothing.
+/// Owner: app
+#[test]
+fn a_put_the_outbox_refuses_is_said() {
+    let view = TestView::device();
+    let said = |name: &str| {
+        let cx = view.ctx();
+        let (mut state, _) = PublicFiles::start(&mut Carried::empty(), &cx);
+        let fx = seen(PublicFiles::update(
+            &mut state,
+            Msg::Put(Text::of(name), false),
+            &cx,
+        ));
+        match view.showing(|_, show| fx.notes[0].words(show)) {
+            Line::Fixed(t) => t.to_owned(),
+            Line::Filled(t) => t.to_string(),
+        }
+    };
+    assert_eq!(said("xpub-6738736c.png"), EN.krux_not_saved);
+    assert_eq!(
+        said("xpub-6738736c.txt"),
+        "xpub-6738736c.txt is not in the Outbox."
+    );
+}
+
+/// Invariant: While a key of a wallet waits for its backup, the pictures of its codes the sheet makes say first to back up before receiving, the descriptor's and Specter DIY's; a backup's checklist's, which are kept once it is done, do not, and neither does the sheet's while no key waits.
+/// Regression: The picture of a new wallet's descriptor, given out or kept, said nothing of the key not yet backed up (main 6b6f01d22).
+/// Owner: app
+#[test]
+fn a_waiting_keys_wallet_says_so_on_its_pictures() {
+    let first = |held: bool, omit: Option<usize>, what: PublicFile| {
+        let kit = faraday_testkit::kits()
+            .into_iter()
+            .find(|k| k.id == "spending")
+            .expect("the test wallet");
+        let mut view = TestView::device()
+            .with_key(faraday_testkit::test_seeds()[0])
+            .with_loaded_wallet(kit);
+        if held {
+            view = view.with_held_key();
+        }
+        let cx = view.ctx();
+        let w = &cx.view.session.wallets()[0];
+        let inp = crate::inputs_of(w, omit, &cx);
+        let made = pictures(&inp, &Fake::rebuilding(), what);
+        made[0].lines[0] == EN.glance_back_up_before
+    };
+    for what in [PublicFile::DescriptorQr, PublicFile::SpecterDiyQr] {
+        assert!(first(true, None, what));
+        assert!(!first(true, Some(1), what));
+        assert!(!first(false, None, what));
+    }
+}
+
+/// Invariant: A key of a `wsh` multisig at BIP-87's account path has its own code and signed record from that path, as one at BIP-48's does, and the code is read back as that key.
+/// Regression: A multisig wallet at BIP-87's path gave no ur:crypto-account code and no signed BIP 129 key record (main 7299afb3b).
+/// Owner: app
+#[test]
+fn a_key_at_either_multisig_path_has_its_code_and_record() {
+    use faraday_bip::keys::MultisigScriptType::NativeSegwit;
+    let seeds = faraday_testkit::test_seeds();
+    let mut keys = faraday_keys::Keys::on(Network::Testnet, true);
+    for s in &seeds[..2] {
+        assert!(
+            keys.add_words(test_compute(), s.words, s.name, None)
+                .is_ok()
+        );
+    }
+    for (bip87, path) in [(false, "48h/1h/0h/2h"), (true, "87h/1h/0h")] {
+        let key = |place: usize| {
+            let a = keys
+                .multisig_account(test_compute(), place, NativeSegwit, 0, bip87)
+                .expect("the key")
+                .expect("its account");
+            let fp = faraday_keys::fp_text(a.fingerprint);
+            (
+                a.fingerprint.0,
+                format!("[{}/{path}]{}", fp.as_str(), a.xpub),
+            )
+        };
+        let (fp, own) = key(0);
+        let mut kit = faraday_testkit::kits().remove(0);
+        kit.descriptor = format!("wsh(sortedmulti(2,{own}/<0;1>/*,{}/<0;1>/*))", key(1).1);
+        let view = TestView::device_on(Network::Testnet)
+            .with_key(seeds[0])
+            .with_loaded_wallet(kit);
+        let cx = view.ctx();
+        let w = &cx.view.session.wallets()[0];
+        let code = crate::keys::key_code(w, fp, false, &cx).expect("its code");
+        let ur = code.key.flatten().expect("as ur:crypto-account");
+        let mut decoder = faraday_codec::ur::Decoder::new();
+        assert_eq!(decoder.receive(&ur), Ok(true));
+        let Some(faraday_codec::ur::Message::Other { cbor, .. }) = decoder.into_message() else {
+            panic!("an account");
+        };
+        let Ok(Some(faraday_qr::registry::Read::Keys(read))) =
+            faraday_qr::registry::read("crypto-account", &cbor)
+        else {
+            panic!("keys");
+        };
+        assert!(read.lines().any(|l| l == own), "{read}");
+        let record = crate::keys::key_code(w, fp, true, &cx).expect("its record");
+        assert!(record.text.as_str().contains(&own));
+    }
 }

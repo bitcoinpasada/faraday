@@ -21,6 +21,7 @@ pub mod lock_read;
 pub mod making;
 pub mod nonce_card;
 pub mod ots_words;
+mod parts;
 pub mod pick;
 pub mod psbt_words;
 pub mod randomness_row;
@@ -30,6 +31,7 @@ pub mod reveal;
 pub mod screen;
 pub mod session_press;
 pub mod stages;
+pub mod stick_way;
 pub mod take_away;
 pub mod vault_first;
 pub mod vault_keys;
@@ -95,6 +97,7 @@ pub use help::{
     text_field_model, text_size, ways_model, window_by,
 };
 pub use ots_words::ots_error_words;
+pub use parts::{part_clash, part_problem, parts_count};
 pub use pick::{PickDecl, PickTake};
 pub use psbt_words::{psbt_error_words, psbt_reason_words, psbt_unchecked_words};
 pub use randomness_row::{own_count, own_nouns, own_status, randomness_row};

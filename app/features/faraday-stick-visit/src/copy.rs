@@ -92,9 +92,11 @@ pub(crate) fn copy(state: &mut State, cx: &Ctx<'_>) -> Fx {
 
 /// Import and load: the ticked files are copied, and the keys and wallets among them load once
 /// the stick is pulled. One PSBT ticked alone is Import and sign: it loads nothing, and its
-/// review opens once the Inbox holds it (`put_answer`).
+/// review opens once the Inbox holds it (`put_answer`); a visit from Add a key signs nothing.
 pub(crate) fn copy_load(state: &mut State, cx: &Ctx<'_>) -> Fx {
-    let sign = crate::ticks::sign_one(&state.inn).cloned();
+    let sign = crate::ticks::sign_one(&state.inn)
+        .filter(|_| !state.for_key)
+        .cloned();
     let load = match sign {
         Some(_) => Vec::new(),
         None => state.inn.clone(),

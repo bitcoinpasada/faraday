@@ -1,10 +1,20 @@
-use faraday_kernel::{FileId, Gate, Message, ScanFor, Ticket};
+use faraday_kernel::{FileId, Gate, KeyId, Message, Public, ScanFor, Ticket};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
 use faraday_text::Text;
 
 use crate::Offer;
+
+/// What Add a key was begun for, for the key file its stick visit brings in.
+#[derive(Public, Default)]
+pub struct KeyFor {
+    /// What it takes: a key that is none of it does not load.
+    pub wants: faraday_ways_in::Wants,
+    /// A slot of Make a new wallet waits for the key: the key says so itself as it fills it, and
+    /// nothing is said over it.
+    pub slot: bool,
+}
 
 /// A message the area's update takes.
 #[derive(Message)]
@@ -80,7 +90,14 @@ pub enum Msg {
     AfterPull(Vec<Text>),
     /// The visit's last stick went, with the Inbox files its Import and load brought: they load,
     /// and "Stick removed" is said with the keys the pull loaded.
-    VisitPulled(Vec<FileId>),
+    VisitPulled {
+        /// The files.
+        load: Vec<FileId>,
+        /// The visit was Add a key's (`Out::KeyCame` answers it).
+        for_key: bool,
+    },
+    /// The visit Files shows is Add a key's, begun for this.
+    ForKey(KeyFor),
     /// The visit kept the Inbox files its Import and load brought until the self-test passed, and
     /// hands them on at a fact once it has and no stick is in: they load as a pull's do, with no
     /// "Stick removed" (the stick went before).
@@ -97,7 +114,7 @@ pub enum Msg {
     Fetched(Ticket, Result<Bytes, Text>),
     /// The session's answer to the `AddKey` of the load of this ticket: why not, in words where
     /// the session words it.
-    Loaded(Ticket, Result<(), faraday_keys::Refusal>),
+    Loaded(Ticket, Result<KeyId, faraday_keys::Refusal>),
     /// The session's answer to the `AddWallet` of the load of this ticket: a wallet of several
     /// keys waits for its confirmation sheet.
     WalletAdded(
@@ -167,6 +184,12 @@ pub enum Out {
     Landed(faraday_kernel::shared::session::Landed),
     /// The last stick went.
     Pulled,
+    /// Files opens on the visit a page's button asked for: the parent goes back to that page,
+    /// whichever it is, once the stick is pulled.
+    Asked,
+    /// The loads of Add a key's visit are over: the first key that loaded, for what Add a key was
+    /// begun for, or none.
+    KeyCame(Option<faraday_bip::keys::Fingerprint>),
     /// The visit's Write with the settings file's row ticked asks for the file's text: the
     /// parent asks the settings owner, and the text comes back as
     /// `Msg::StickVisit(faraday_stick_visit::Msg::Settings(text))`.

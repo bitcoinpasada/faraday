@@ -971,7 +971,8 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
         Press::SetupWallet(id) if f.for_check && f.open == step::SETUP => {
             crate::setup_pick::take_wallet(f, id, cx);
         }
-        Press::SetupFile(_) | Press::SetupWallet(_) => {}
+        Press::SetupStick if f.for_check => return FlowFx::<Flow>::none().out(Out::Stick),
+        Press::SetupFile(_) | Press::SetupWallet(_) | Press::SetupStick => {}
         Press::Tick(i) => return tick(f, usize::from(i), cx),
         Press::FirstCode => {
             let first = f.setup.as_ref().and_then(|s| s.worked.first.clone());

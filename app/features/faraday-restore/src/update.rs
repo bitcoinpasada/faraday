@@ -826,7 +826,9 @@ impl Restore {
             Own::UseTyped | Own::Field(_) => {
                 self.at != Step::Seeds || self.made.is_some() || self.typing.is_none()
             }
-            Own::Scan => !matches!(self.at, Step::Kind | Step::Description) || self.made.is_some(),
+            Own::Stick | Own::Lock | Own::Scan => {
+                !matches!(self.at, Step::Kind | Step::Description) || self.made.is_some()
+            }
             // A scan's text: a description on Kind or Description, a cosigner's key on Seeds.
             Own::Scanned(_) => {
                 self.made.is_some()
@@ -1174,10 +1176,12 @@ impl Restore {
         match m {
             // An answer moves on to Kind by itself; the warning keeps the step.
             Own::Vault(v) => {
-                if self.vault.refuses(&v, &cx.view).is_none()
-                    && self.vault.take(v, &cx.view) == Taken::Answered
-                {
-                    self.after_vault();
+                if self.vault.refuses(&v, &cx.view).is_none() {
+                    match self.vault.take(v, &cx.view) {
+                        Taken::Answered => self.after_vault(),
+                        Taken::Stays => {}
+                        Taken::Vaults => return FlowFx::<Restore>::none().out(Out::Vaults),
+                    }
                 }
             }
             Own::Loaded(fp) => return self.loaded(fp, cx),
@@ -1199,6 +1203,8 @@ impl Restore {
             Own::WalletAdded(done) => self.wallet_added(done, cx),
             Own::Confirmed(done) => self.confirmed(done, cx),
             Own::Marked(done) => self.marked(done),
+            Own::Stick => return FlowFx::<Restore>::none().out(Out::Stick),
+            Own::Lock => return FlowFx::<Restore>::none().out(Out::Lock),
             Own::Scan => {
                 return FlowFx::<Restore>::none().out(Out::Scan(faraday_kernel::ScanFor::Wallet));
             }

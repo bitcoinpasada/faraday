@@ -25,6 +25,9 @@ use faraday_forms::Form;
 
 mod card_making;
 mod in_place;
+mod names;
+mod scan_slot;
+mod slot_file;
 mod vault_first;
 
 /// The session a test reads: seeds added as keys, wallets given, and the keys it holds until
@@ -34,6 +37,7 @@ struct Session {
     wallets: Vec<WalletView>,
     held: Vec<usize>,
     waiting: Vec<session::WaitingItem>,
+    inbox: Vec<session::FileView>,
 }
 
 impl Session {
@@ -49,6 +53,7 @@ impl Session {
             wallets: Vec::new(),
             held: Vec::new(),
             waiting: Vec::new(),
+            inbox: Vec::new(),
         }
     }
 
@@ -143,7 +148,7 @@ impl session::Read for Session {
     }
 
     fn inbox(&self) -> &[session::FileView] {
-        &[]
+        &self.inbox
     }
 
     fn outbox(&self) -> &[session::FileView] {
@@ -235,9 +240,15 @@ fn here(f: &mut MakeWallet, c: &Ctx<'_>, slot: u8, fp: Fingerprint) {
     let _ = press(f, c, Press::SlotHere(slot, fp));
 }
 
-/// A cosigner's key text offered for the slot that waits, taken and followed.
+/// The slot being picked, whose Scan its xpub the card draws.
+fn picked(f: &MakeWallet) -> u8 {
+    u8::try_from(f.draft.pick_open().expect("a slot is picked")).expect("a slot's number")
+}
+
+/// A cosigner's key text scanned for the slot being picked, taken and followed.
 fn cosigner(f: &mut MakeWallet, c: &Ctx<'_>, text: &Text) {
-    let mut fx = seen(StepFlow::own(f, Own::Offered(text.clone()), c));
+    let slot = picked(f);
+    let mut fx = seen(StepFlow::own(f, Own::Offered(slot, text.clone()), c));
     let net = faraday_bip::keys::Network::Mainnet;
     let mut followed = false;
     let after = answer(
@@ -367,7 +378,7 @@ fn a_bare_xpub_without_its_origin_is_refused() {
     let c = cx(&tv, &s);
     let mut f = MakeWallet::past_vault();
     multi_keys(&mut f, &c);
-    let fx = seen(StepFlow::own(&mut f, Own::Offered(bare), &c));
+    let fx = seen(StepFlow::own(&mut f, Own::Offered(0, bare), &c));
     assert!(fx.changes.is_empty(), "no key is followed or taken");
     assert!(matches!(
         f.failed,
@@ -423,7 +434,8 @@ fn the_make_adds_the_wallet_and_check_marks_it() {
         session_done(Done::AddWallet(Ok(WalletId::minted(0)))),
         |ch| {
             added = matches!(some_change(ch), session::Change::AddWallet(a)
-                if matches!(a.source, WalletSource::Made) && a.name.is_none());
+                if matches!(a.source, WalletSource::Made)
+                    && a.name.as_ref().is_some_and(|n| n.as_str() == "New wallet 1"));
         },
     );
     assert!(added);
@@ -901,7 +913,7 @@ fn a_cosigner_of_another_network_leaves_the_slot_empty_and_is_carried() {
             .take::<crate::kept::Offered>(crate::kept::COSIGNER)
             .is_none()
     );
-    let mut fx = seen(StepFlow::own(&mut f, Own::Offered(text.clone()), &c));
+    let mut fx = seen(StepFlow::own(&mut f, Own::Offered(0, text.clone()), &c));
     let after = answer(
         &mut f,
         &c,
@@ -1006,6 +1018,7 @@ fn the_same_key_twice_stops_the_make() {
     multi_keys(&mut f, &c);
     here(&mut f, &c, 0, s.fp(0));
     let _ = press(&mut f, &c, Press::SlotLater(1));
+    let _ = press(&mut f, &c, Press::SlotPick(1));
     cosigner(&mut f, &c, &s.text(0, NewKind::Multi, 0));
     assert_eq!(f.draft.filled(), 2);
     assert!(matches!(
@@ -1050,7 +1063,7 @@ fn an_offered_key_fills_a_slot_only_at_the_kinds_derivation_and_one_key() {
     let mut f = MakeWallet::past_vault();
     multi_keys(&mut f, &c);
     let off_path = s.text(0, NewKind::Legacy, 0);
-    let fx = seen(StepFlow::own(&mut f, Own::Offered(off_path), &c));
+    let fx = seen(StepFlow::own(&mut f, Own::Offered(0, off_path), &c));
     assert!(fx.changes.is_empty(), "no key is followed or taken");
     assert!(matches!(
         f.failed,
@@ -1059,7 +1072,7 @@ fn an_offered_key_fills_a_slot_only_at_the_kinds_derivation_and_one_key() {
     assert_eq!(f.draft.filled(), 0);
     let keys = [s.text(0, NewKind::Multi, 0), s.text(1, NewKind::Multi, 0)];
     let two = NewKind::Multi.descriptor(2, &keys);
-    let fx = seen(StepFlow::own(&mut f, Own::Offered(Text::of(&two)), &c));
+    let fx = seen(StepFlow::own(&mut f, Own::Offered(0, Text::of(&two)), &c));
     assert!(fx.changes.is_empty(), "no key is followed or taken");
     assert!(matches!(
         f.failed,

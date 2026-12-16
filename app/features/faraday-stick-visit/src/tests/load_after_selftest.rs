@@ -11,7 +11,7 @@ use crate::{Msg, Out, Press, State, StickVisit};
 /// The files the pull handed on to load, and the files handed on to load later.
 fn loads(s: &Seen<Msg, Out>) -> (Option<Vec<FileId>>, Option<Vec<FileId>>) {
     let pulled = s.outs.iter().find_map(|o| match o {
-        Out::Pulled(load) => Some(load.clone()),
+        Out::Pulled { load, .. } => Some(load.clone()),
         _ => None,
     });
     let later = s.outs.iter().find_map(|o| match o {

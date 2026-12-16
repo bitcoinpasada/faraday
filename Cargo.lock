@@ -751,7 +751,6 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
- "faraday-entropy",
  "faraday-forms",
  "faraday-intake",
  "faraday-kernel",
@@ -1554,6 +1553,7 @@ dependencies = [
  "faraday-testkit",
  "faraday-text",
  "faraday-text-field",
+ "faraday-ways-in",
  "faraday-zeroing",
 ]
 
@@ -2272,6 +2272,7 @@ dependencies = [
  "faraday-qr",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
 ]
 
@@ -3282,9 +3283,11 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
+ "faraday-entropy",
  "faraday-forms",
  "faraday-intake",
  "faraday-kernel",
+ "faraday-keys",
  "faraday-port",
  "faraday-text",
  "faraday-text-field",
