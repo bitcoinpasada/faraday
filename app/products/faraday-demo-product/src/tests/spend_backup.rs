@@ -122,9 +122,21 @@ fn seed_scanned(run: &mut Run, code: &[u8]) {
     settle(run);
 }
 
-/// Holds the confirmation sheet's hold down until it is full.
+/// Holds the confirmation sheet's hold down until it is full, scrolled to where the sheet is
+/// taller than the screen.
 fn confirm(run: &mut Run) {
     let hold = own(B::Confirm);
+    for _ in 0..40 {
+        if run.draws_where(&hold) {
+            break;
+        }
+        run.input(Input::Wheel {
+            at: faraday_port::values::Point { x: 240, y: 300 },
+            dx: 0,
+            dy: 40,
+        });
+        settle(run);
+    }
     let hits = run.runtime.hits();
     let rect = hits.iter().find(|h| hold(&h.press)).map(|h| h.rect);
     let rect = rect.unwrap_or_else(|| panic!("the sheet is up: {:?}", texts(run)));
@@ -163,7 +175,8 @@ fn a_samples_backup_signs_its_transaction_in_the_demo() {
     scanned(&mut run, savings.descriptor.as_bytes());
     confirm(&mut run);
     let [_, _, (bacon, _, key, _)] = samples();
-    seed_scanned(&mut run, &bacon);
+    // A key of the described wallet loads with nothing asked.
+    scanned(&mut run, &bacon);
     bring(&mut run, forward());
     bring(&mut run, tab(|s| matches!(s, F::Own(B::UsePsbt(_)))));
     let signed = faraday_testkit::read_psbt(&signed_off_its_codes(&mut run)).expect("a PSBT");

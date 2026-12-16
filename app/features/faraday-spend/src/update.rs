@@ -176,8 +176,8 @@ impl StepFlow for Spend {
             Step::Transaction => Onward::of(
                 crate::review::review_stop(&o.work.inspection, &o.work.held).map(Refusal::Stopped),
             ),
-            // Signing and finishing press their own acts (Sign here, the files out).
-            Step::Sign | Step::Finish => Onward::Hidden,
+            // Signing presses its own act (Sign here).
+            Step::Sign => Onward::Hidden,
             // A way is chosen before the spend goes on.
             Step::Path => Onward::of(o.work.way.is_none().then_some(Refusal::NoWay)),
             Step::Wallet
@@ -185,7 +185,9 @@ impl StepFlow for Spend {
             | Step::Txid
             | Step::Signers
             | Step::Collect
-            | Step::Nonces => Onward::Ready,
+            | Step::Nonces
+            // Done: Back stops after a signature, so the last step has its own way out.
+            | Step::Finish => Onward::Ready,
         }
     }
 
@@ -203,6 +205,10 @@ impl StepFlow for Spend {
         }
         if at == Step::Path && o.work.way.is_none() {
             return Err(Refusal::NoWay);
+        }
+        // Done leaves the page and keeps the spend, as Back from its first step does.
+        if at == Step::Finish {
+            return Ok(FlowFx::<Spend>::none().out(Out::Leave(Ending::Finished)));
         }
         o.work.continue_step(at);
         Ok(FlowFx::<Spend>::none())

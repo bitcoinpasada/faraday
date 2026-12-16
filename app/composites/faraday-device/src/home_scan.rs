@@ -6,6 +6,7 @@ use faraday_kernel::{Ctx, Effects};
 use faraday_port::bytes::Bytes;
 use faraday_scan::Kind;
 use faraday_text::Text;
+use faraday_text::secret::SecretText;
 
 use crate::{Msg, Out, State};
 
@@ -53,7 +54,8 @@ fn psbt(state: &State, code: &[u8], cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 /// A code Spend from a backup's scanner took, as read: a seed opens the seed sheet, which says what
 /// it came to; a part of a key opens Add a key on its form with it in; a wallet's description, a split sheet and a PSBT are filed, and the tab takes them
-/// from Files. Its scans ask for no other kind (`faraday_scan_part::asked` for `ScanFor::Any`).
+/// from Files; a cosigner's account key goes to the form that asked for it. Its scans ask for no
+/// other kind (`faraday_scan_part::asked` for `ScanFor::Any`, `Psbt` and `Cosigner`).
 pub(crate) fn spend_read(kind: Kind, code: &[u8]) -> Effects<Msg, Out> {
     use faraday_wallets_area::Msg as W;
     let bytes = Bytes::new(code.to_vec());
@@ -62,6 +64,11 @@ pub(crate) fn spend_read(kind: Kind, code: &[u8]) -> Effects<Msg, Out> {
         Kind::Slip39Share | Kind::Codex32Share | Kind::Codex32Secret => W::SpendPart(bytes),
         Kind::Wallet | Kind::SplitSheets => W::SpendCode(false, bytes),
         Kind::Psbt => W::SpendCode(true, bytes),
+        // The form that shapes a wallet from seeds asked for a cosigner's key.
+        Kind::AccountKey => match core::str::from_utf8(code) {
+            Ok(text) => W::Scanned(SecretText::of(text)),
+            Err(_) => return Effects::none(),
+        },
         _ => return Effects::none(),
     };
     Effects::none().then(Msg::Wallets(to))

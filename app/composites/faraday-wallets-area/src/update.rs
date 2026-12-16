@@ -1007,7 +1007,7 @@ fn spend_asks(
         A::ReplacePassphrase(fp) => (fp, F::Replace, None),
         A::Passphrase(fp) => {
             let wallet = flow.wallet().and_then(|id| cx.view.session.wallet(id));
-            let wallet = wallet.map(|w| (w.id, faraday_seeds::not_a_key(fp, &w.name)));
+            let wallet = wallet.map(|w| (w.id, faraday_seeds::not_a_key(fp, w)));
             (fp, F::Stray, wallet)
         }
     };

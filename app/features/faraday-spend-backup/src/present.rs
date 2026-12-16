@@ -6,6 +6,7 @@ use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, ProgressLineModel, RowModel, Shown, Style,
 };
 use faraday_present::aids::Aids;
+use faraday_present::pick::wallet_name;
 use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -518,7 +519,7 @@ impl SpendBackup {
             for fp in strays(self, view) {
                 blocks.push(line(Text::fill(
                     s.spend_backup_seed_not_wallets,
-                    &[&faraday_organisms::fp_text(fp.0), w.name.as_str()],
+                    &[&faraday_organisms::fp_text(fp.0), &wallet_name(w, s)],
                 )));
                 blocks.push(Block::Buttons(vec![button(
                     self,
@@ -621,7 +622,7 @@ impl SpendBackup {
                         {
                             Some(w) => Text::fill(
                                 s.spend_backup_description_row_shape,
-                                &[w.name.as_str(), ""],
+                                &[&wallet_name(w, s), &faraday_kernel::session::shape(&w.policy, s)],
                             ),
                             None => Text::fill(s.spend_backup_description_row, &[file.name.as_str()]),
                         },

@@ -17,9 +17,10 @@ use faraday_strings::EN;
 use faraday_text::Text;
 
 use super::home_scan::{pane_keys, seed_sheet};
+use super::inbox_loader::{imported_at, kit, pulled};
 use super::restore_load_wallet::on_files_with;
 use super::{
-    AppPress, ORDINARY, Press, Run, SpendPress, at_place, files_press, spend_press,
+    AppPress, ORDINARY, Press, Run, SpendPress, at_place, files_press, go_to, spend_press,
     with_a_wallet_and_its_psbt_in_the_inbox_seen_by,
 };
 
@@ -46,14 +47,15 @@ const SEEDQR: &str = "101209810791018202801228107708041164059800370419";
 const SEEDQR_TOO: &str = "183500011057184206322043187818840550066810070599";
 
 /// Three cosigners' account keys at BIP-48's native SegWit path, and the first receive address
-/// of the wallet any two of them, [`ORDINARY`] and [`super::ORDINARY_TOO`] spend from, worked out
+/// of the wallet that any three of these and the keys of [`ORDINARY`] and [`super::ORDINARY_TOO`]
+/// spend from (a majority of five, as the form has it until the person says otherwise), worked out
 /// outside Faraday as [`DESCRIPTOR`] is.
 const COSIGNERS: [&str; 3] = [
     "[e3648d1b/48h/0h/0h/2h]xpub6ELk91LhbGpKrE3YA6CdXSHnxrLXFyTLhAvWFQUF9sTXPbRE2XhgsGW5xSZxR1mwBXZhTBHaxi5ufDAhxtfKqcto7oCj2K3q83jLEQziAAv",
     "[9fa70af4/48h/0h/0h/2h]xpub6DhMyRL4FfAbc74m62q4bPyj1ub2J9NoJQjvJwE8sRinMoFRhvmG3D4vsVPZQi2s6hmgZnMU1Q97iwsHyPfdWJzW7ApCSwRmKMKokNMHYx3",
     "[03554ffd/48h/0h/0h/2h]xpub6EKBexVe8cjaP5bQgfAoYVQ23YdN63XEyD7k8CFaAEHCZdAXLpG7QGprNv9uDRn1eioVQwk5VdzCwRfM1gURKZJShAYPMSEt6ksSgNYU5xx",
 ];
-const SHAPED: &str = "bc1qj3zmszr90r68pmgqwydddzaztm2p8lh5ds9dfklpgvk3pauahqksznkdc3";
+const SHAPED: &str = "bc1q4sg9hvelndxmhzkhphv49uhtjxete46md3v9tw0gswtnggg7xenq0eqk3w";
 
 /// A press of the tab that `is`.
 fn tab(is: impl Fn(&F<Step, B>) -> bool) -> impl Fn(&Press) -> bool {
@@ -151,16 +153,13 @@ fn signed(run: &mut Run) {
     run.rest();
 }
 
-/// Back pressed until the tab is up again.
+/// Finish's drawn Done pressed: the tab is up again, on Put everything away.
 fn back_to_the_tab(run: &mut Run) {
-    for _ in 0..10 {
-        if run.page() == tab_page() {
-            return;
-        }
-        run.input(Input::Key(Key::Escape));
-        run.rest();
-    }
-    panic!("Back comes to the tab: {:?}", run.page());
+    run.bring_where(spend_press(|s: &SpendPress| matches!(s, F::Forward(_))));
+    run.rest();
+    assert_eq!(run.page(), tab_page(), "{:?}", run.texts());
+    run.scroll_where(own(B::PowerOff));
+    assert!(run.draws_where(own(B::PowerOff)), "{:?}", run.texts());
 }
 
 /// The signed PSBT the lock keeps of the Outbox holds a signature of the seed's key over the
@@ -207,7 +206,7 @@ fn signature_verifies(run: &mut Run, sent: &[u8]) {
     }
 }
 
-/// Invariant: From Tools, a backup's seed and its wallet's description read by the camera open Check the money on the wallet's own first address; the PSBT read next opens Spend, and once it is signed there Back comes to the tab on Put everything away. The signature verifies against the key and the transaction brought in.
+/// Invariant: From Tools, a backup's seed and its wallet's description read by the camera open Check the money on the wallet's own first address; the PSBT read next opens Spend, and once it is signed there its Done comes to the tab on Put everything away. The signature verifies against the key and the transaction brought in.
 /// Regression: The tab's presses reached nothing, so a backup could be read and never spent from.
 /// Owner: app
 #[test]
@@ -233,7 +232,6 @@ fn a_backup_read_by_the_camera_signs_a_transaction() {
     psbt_scanned(&mut run, &psbt);
     signed(&mut run);
     back_to_the_tab(&mut run);
-    assert!(run.draws_where(own(B::StartOver)) || run.draws_where(own(B::PowerOff)));
     signature_verifies(&mut run, &psbt);
 }
 
@@ -389,8 +387,8 @@ fn seeds_with_no_description_are_shaped_into_their_wallet() {
     assert!(page.replace(' ', "").contains(SHAPED), "{page}");
 }
 
-/// Invariant: A seed that is none of a described wallet's keys gets the sheet that asks its passphrase; the sheet cancelled, the wallet's own seed read next opens Check the money, and both seeds are still loaded.
-/// Regression: The cancelled sheet left its seed marked, so the next seed read was taken for that one with a passphrase and the first was removed.
+/// Invariant: A seed that is none of a described wallet's keys is said, by the wallet's shown name, to be none of them, and gets the sheet that asks its passphrase; the sheet cancelled, the wallet's own seed read next loads with nothing asked, the wallet's row under Spend from opens Check the money, and both seeds are still loaded.
+/// Regression: The cancelled sheet left its seed marked, so the next seed read was taken for that one with a passphrase and the first was removed; a wallet with no name of its own was left out of the line.
 /// Owner: app
 #[test]
 fn a_seed_whose_passphrase_sheet_is_cancelled_stays_loaded() {
@@ -399,13 +397,27 @@ fn a_seed_whose_passphrase_sheet_is_cancelled_stays_loaded() {
     seed_read(&mut run, SEEDQR_TOO);
     run.fixtures.camera_sees_qr(DESCRIPTOR.as_bytes());
     run.rest();
+    let stray = faraday_strings::fill(
+        EN.spend_backup_seed_not_wallets,
+        &["331480db", EN.wallet_default_name],
+    );
+    let page = said(&mut run);
+    assert!(page.contains(&stray), "{page}");
     run.bring_where(tab(|s| matches!(s, F::Own(B::StrayPass(_)))));
     run.rest();
     run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::Cancel));
     run.rest();
     assert_eq!(run.page(), tab_page());
-    seed_read(&mut run, SEEDQR);
-    assert!(said(&mut run).replace(' ', "").contains(ADDRESS));
+    // The seed that is none of the wallet's is still said, so the page stays until the person
+    // goes on.
+    run.bring_where(own(B::Scan));
+    run.rest();
+    run.fixtures.camera_sees_qr(SEEDQR.as_bytes());
+    run.rest();
+    run.bring_where(tab(|s| matches!(s, F::Own(B::Choose(_)))));
+    run.rest();
+    let page = said(&mut run);
+    assert!(page.replace(' ', "").contains(ADDRESS), "{page}");
     run.touch(&Press::App(AppPress::Open(super::Page::Device(
         faraday_device::Page::Home,
     ))));
@@ -432,11 +444,8 @@ fn a_codex32_string_scanned_for_the_tab_is_its_seed() {
     assert!(said(&mut run).replace(' ', "").contains(CODEX32_ADDRESS));
 }
 
-/// On Files on the small panel with this one file, the Spend from a backup line of its menu
-/// pressed.
-fn offered_in_files(name: &str, text: &str) -> Run {
-    let mut run = on_files_with((480, 640, 286), name, text);
-    run.watch_text();
+/// The Spend from a backup line of the menu of Files' one file pressed.
+fn offered_in_files(run: &mut Run) {
     run.touch_where(files_press(|f| matches!(f, FilesPress::Menu(_))));
     run.rest();
     run.touch_where(files_press(|f| {
@@ -446,7 +455,6 @@ fn offered_in_files(name: &str, text: &str) -> Run {
         )
     }));
     run.rest();
-    run
 }
 
 /// Invariant: Spend from a backup in the menu of a wallet's file in Files opens the tab on Check the money, on that wallet's own first address.
@@ -454,19 +462,28 @@ fn offered_in_files(name: &str, text: &str) -> Run {
 /// Owner: app
 #[test]
 fn a_wallet_file_in_files_is_spent_from_by_its_menu() {
-    let mut run = offered_in_files("mine.txt", DESCRIPTOR);
+    let mut run = on_files_with((480, 640, 286), "mine.txt", DESCRIPTOR);
+    run.watch_text();
+    offered_in_files(&mut run);
     assert_eq!(run.page(), tab_page());
     assert!(said(&mut run).replace(' ', "").contains(ADDRESS));
 }
 
-/// Invariant: Spend from a backup in the menu of a file of seed words in Files loads the seed on its sheet and opens the tab with it: That's everything opens its wallet.
+/// Invariant: Spend from a backup in the menu of a file of seed words, brought in from the boot stick, opens the tab with its seed in: That's everything opens its wallet.
 /// Regression: The words' offer reached nothing, so a seed in Files had to be typed again.
 /// Owner: app
 #[test]
 fn a_words_file_in_files_is_spent_from_by_its_menu() {
-    let mut run = offered_in_files("words.txt", ORDINARY);
-    run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::Plain));
+    let words = kit("spend-words", &[("words.txt", ORDINARY.as_bytes())]);
+    let mut run = imported_at(&words, (480, 640, 286));
+    pulled(&mut run);
+    go_to(
+        &mut run,
+        faraday_device::Page::FILES,
+        faraday_home::Place::Files,
+    );
     run.rest();
+    offered_in_files(&mut run);
     assert_eq!(run.page(), tab_page());
     run.bring_where(own(B::Everything));
     run.rest();
