@@ -68,10 +68,16 @@ fn pane(s: &Sheet<'_>, ui: &mut Ui<'_, Press>) -> bool {
         title: Shown::plain(&s.title),
         body,
     };
-    session_pane::draw_scan_beside(&model, ui, SCROLL, Press::Cancel, (COVER, |l| match l {
-        Laid::Room(false) => Press::Covered,
-        _ => Press::Room(true),
-    }))
+    session_pane::draw_scan_beside(
+        &model,
+        ui,
+        SCROLL,
+        Press::Cancel,
+        (COVER, |l| match l {
+            Laid::Room(false) => Press::Covered,
+            _ => Press::Room(true),
+        }),
+    )
 }
 
 fn buttons<'a>(foot: &'a [Foot]) -> Vec<ButtonModel<'a, Press>> {
