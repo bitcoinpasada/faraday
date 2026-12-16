@@ -4,7 +4,7 @@
 //! Mac (`faraday_port::system::Os` is Linux or Windows), so `main`'s Mac rows are not here.
 
 use faraday_port::Text;
-use faraday_port::system::{Bus, Camera, Computer, Concern, ConcernKind, Disk, FaradayStick, Os};
+use faraday_port::system::{Bus, Camera, Computer, Concern, ConcernKind, Disk, Os};
 use faraday_strings::EN;
 
 /// How a check on This computer reads.

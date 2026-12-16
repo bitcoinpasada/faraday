@@ -2,7 +2,7 @@
 //! line it shows against the release: a judgement belongs to the release it was asked for, and a
 //! stick that could not be judged says so and is not offered the check again.
 
-use faraday_kernel::Ctx;
+use faraday_kernel::{Ctx, StepFlow};
 use faraday_port::Text;
 use faraday_port::system::{
     BootCheck, Camera, Computer, Disk, FaradayStick, FoundImage, ImageFinding, Os, Reason,
