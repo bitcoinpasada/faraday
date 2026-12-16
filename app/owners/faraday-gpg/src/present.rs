@@ -6,8 +6,8 @@ use faraday_organisms::{
     ButtonModel, ButtonsModel, CautionModel, Close, FieldModel, HoldModel, HoldTone, Icon, KeyFn,
     Offered, PublicField, QrModel, RevealForm, RowModel, Shown, Style, Typing,
 };
-use faraday_pgp::{fingerprint_text, utc_date};
 use faraday_paperkey::{Presses, fault_text};
+use faraday_pgp::{fingerprint_text, utc_date};
 use faraday_port::Text;
 use faraday_port::values::Anchor;
 use faraday_present::{Present, offer};

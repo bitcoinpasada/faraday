@@ -573,7 +573,11 @@ fn a_way_in_resumes_the_flow_of_its_kind() {
     f.made = true;
     f.begin(Kind::SecureBoot);
     assert_eq!((f.made, f.step), (false, Step::Where));
-    assert!(f.beside.iter().any(|b| b.kind == Kind::SecureBoot && b.made));
+    assert!(
+        f.beside
+            .iter()
+            .any(|b| b.kind == Kind::SecureBoot && b.made)
+    );
     // A shown flow not begun is put away, not kept beside.
     let mut f = key();
     f.begin(Kind::SecureBoot);

@@ -1262,7 +1262,9 @@ fn a_paperkey_scan_answers_only_the_ask_that_asked() {
 /// Owner: app
 #[test]
 fn a_time_reads_in_the_persons_zone() {
-    let date = |zone: Option<i16>| faraday_pgp::utc_date(faraday_paperkey::local_secs(u64::from(THEN), zone));
+    let date = |zone: Option<i16>| {
+        faraday_pgp::utc_date(faraday_paperkey::local_secs(u64::from(THEN), zone))
+    };
     assert_eq!(date(None).as_str(), "2023-11-14");
     assert_eq!(date(Some(0)).as_str(), "2023-11-14");
     assert_eq!(date(Some(120)).as_str(), "2023-11-15");

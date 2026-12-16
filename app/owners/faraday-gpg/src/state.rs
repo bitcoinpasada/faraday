@@ -5,11 +5,11 @@ use faraday_keys::Held;
 use faraday_keys::vault::{VaultId, gpg_facts};
 use faraday_port::Text;
 
-use faraday_paperkey::Fault;
 use crate::make::Making;
-use faraday_paperkey::Live;
 use crate::sheet::Sheet;
 use crate::sign::Page;
+use faraday_paperkey::Fault;
+use faraday_paperkey::Live;
 
 /// A revocation being made: the reason GnuPG's menu numbers and the description typed. Public:
 /// neither is a secret; the certificate made of them is.
