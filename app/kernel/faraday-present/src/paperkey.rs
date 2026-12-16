@@ -167,9 +167,7 @@ pub fn line_blocks<'s, A: Pressed>(
         presses.at,
         KeyFn::new(Typing::Private, presses.key),
     );
-    line.error = live
-        .error()
-        .map(|f| Shown::made(fault_text(s, f, names)));
+    line.error = live.error().map(|f| Shown::made(fault_text(s, f, names)));
     blocks.push(Block::Field(line));
     let mut buttons = vec![ButtonModel::new(
         Shown::plain(s.gpg_restore_next),

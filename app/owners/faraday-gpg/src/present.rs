@@ -371,7 +371,9 @@ fn restore_blocks<'s>(
         return;
     };
     blocks.push(Block::Heading(Shown::plain(s.gpg_restore_title)));
-    blocks.push(Block::Heading(Shown::made(Text::of(live.user_id().as_str()))));
+    blocks.push(Block::Heading(Shown::made(Text::of(
+        live.user_id().as_str(),
+    ))));
     let press = |p: Press| offer::<Press, Gpg>(state, &Msg::Press(p.clone()), p, view);
     blocks.extend(line_blocks(
         live,
