@@ -76,16 +76,6 @@ pub enum Answer {
     },
 }
 
-/// What a dropped vault tells the session: its salt, where the plan knew one.
-fn dropped_out(dropped: Dropped) -> Option<Out> {
-    let salts: Vec<[u8; 32]> = dropped
-        .vaults
-        .into_iter()
-        .filter_map(|(_, plan)| plan.salt)
-        .collect();
-    (!salts.is_empty()).then_some(Out::Dropped(salts))
-}
-
 impl BackupFlow {
     /// The card shown: the one the person opened, else the step.
     pub(crate) fn shown(&self) -> Step {
@@ -526,7 +516,8 @@ impl StepFlow for BackupFlow {
             | Own::ReadBack { .. }
             | Own::BackChecked { .. }
             | Own::SaveBeside
-            | Own::Released => Ok(Dropped::default()),
+            | Own::Released
+            | Own::LetGo => Ok(Dropped::default()),
             Own::Vaults(more) => self.layout_edit(|pl, r| crate::layout::vaults(pl, r, more)),
             Own::Sticks(more) => self.layout_edit(|pl, r| crate::layout::sticks(pl, r, more)),
             Own::Chip(v, p) => {
@@ -585,9 +576,9 @@ impl StepFlow for BackupFlow {
             Own::Put(ticket, put) => return self.put_answered(ticket, put),
             Own::KeysMade(ticket, made) => return self.keys_made(ticket, *made),
         };
-        match dropped.ok().and_then(dropped_out) {
-            Some(out) => fx.out(out),
-            None => fx,
+        match dropped {
+            Ok(dropped) => fx.and(self.let_go(dropped, &cx.view)),
+            Err(_) => fx,
         }
     }
 
@@ -710,6 +701,7 @@ fn gated(m: &Own) -> Gated {
         | Own::SaveBeside
         | Own::UseBoot(_)
         | Own::Released
+        | Own::LetGo
         | Own::Pass(_)
         | Own::Key(_)
         | Own::Unlocked(..)

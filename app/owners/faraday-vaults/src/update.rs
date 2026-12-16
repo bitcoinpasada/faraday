@@ -459,7 +459,7 @@ pub(crate) fn reading<'a>(
 /// of the vault only where it was made (a refused edit leaves the vault unchanged, so a lock does
 /// not write it), and answered to the page. A change that cannot be sealed is named by the Lock
 /// sheet on the next read.
-fn edit_vault(
+pub(crate) fn edit_vault(
     state: &mut State,
     id: faraday_keys::vault::VaultId,
     edit: faraday_vault_contents::Edit,
@@ -480,9 +480,13 @@ fn edit_vault(
             if *left {
                 state.open.edited(id);
                 state.open.moved_add(id, *to);
+                state.open.moved_key(*to);
             }
         }
-        Ok(_) => state.open.edited(id),
+        Ok(_) => {
+            state.open.edited(id);
+            state.open.moved_keys_kept();
+        }
         Err(_) => {}
     }
     // What the Lock card and the Power sheet say of the vaults follows the edit at once, not at
@@ -669,7 +673,7 @@ fn locked_vaults(state: &State, cx: &Ctx<'_>) -> Vec<faraday_vault_contents::Loc
 }
 
 /// The contents page drops each vault it lists that the store no longer holds.
-fn forget_closed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+pub(crate) fn forget_closed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let gone: Vec<_> = state
         .contents
         .listed()
@@ -780,6 +784,13 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             Effects::none()
                 .done(id, Done::Vaults(vaults::Done::PutEvery(answer)))
                 .and(told)
+        }
+        // The vaults a backup's plan let go of after its key was made.
+        AnyChange::Vaults(Change::LetGo(ask)) => {
+            let fx = crate::let_go::let_go(state, ask, cx);
+            Effects::none()
+                .done(id, Done::Vaults(vaults::Done::LetGo(())))
+                .and(fx)
         }
         // A plan saved, forgotten or noted, written by the seal's own functions on the store.
         AnyChange::Vaults(Change::Plan(plan)) => {
@@ -903,7 +914,7 @@ pub fn lock_one(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Option<Effects<
 
 /// `Changed::Closed` for each vault a seal let go and, where the lock's `Close` was answered as
 /// closed (`closed`), each vault still open, which the lock lets go unsealed (03 §7).
-fn told_closed(state: &State, mut gone: Vec<VaultId>, closed: bool) -> Effects<Msg, Out> {
+pub(crate) fn told_closed(state: &State, mut gone: Vec<VaultId>, closed: bool) -> Effects<Msg, Out> {
     if closed {
         gone.extend(state.open.each().iter().map(|o| o.id));
     }

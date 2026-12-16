@@ -26,6 +26,7 @@ mod history_tests;
 mod import_unlock_tests;
 mod keys_read;
 mod labels;
+mod let_go;
 mod model;
 mod msg;
 mod on_stick;

@@ -72,8 +72,8 @@ pub struct BackupFlow {
     pub(crate) live: Live,
 }
 
-/// What the flow's plan edits leave for the session: the vaults no place keeps any more, as
-/// `main` closes them (an open vault that holds only this flow's key is closed with it).
+/// What the flow's plan edits leave for the vault owner: the vaults no place keeps any more
+/// (`BackupFlow::let_go`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Dropped {
     /// Each vault dropped, by its number before the plan renumbered, with what the plan knew of

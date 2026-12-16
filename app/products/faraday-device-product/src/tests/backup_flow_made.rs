@@ -6,7 +6,6 @@
 
 use std::cell::Cell;
 use std::path::Path;
-use std::sync::Arc;
 
 use faraday_backup_flow::test_support::{kept_gpg_at_vaults, kept_secure_boot_in};
 use faraday_backup_flow::{Entry, Press as B, Step};
@@ -15,7 +14,7 @@ use faraday_port::bytes::Bytes;
 use faraday_port::event::{Input, Key};
 use faraday_port::storage::Carry;
 use faraday_present::FlowPress;
-use faraday_runtime::{Runtime, Workers};
+use faraday_runtime::Workers;
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -25,8 +24,8 @@ use super::backup_flow_make::{
 };
 use super::backup_flow_way_in::{after_the_lock, backup_flow_page, drawn, lock_now, started_given};
 use super::secure_boot_keys::{reads, to_vaults, waits_in_the_outbox};
-use super::{NoWake, Run, files_press, go_to, open_the_vault};
-use crate::{AppPress, Device, Press};
+use super::{Contents, Run, contents, files_press, go_to, open_the_vault};
+use crate::{AppPress, Press};
 
 /// A flow of `vaults` vaults as a lock kept it at its Vaults card: a GPG key's, Secure Boot keys'.
 type KeptFlow = fn(usize) -> (Text, Bytes);
@@ -83,25 +82,19 @@ fn until(run: &mut Run, what: &str, is: impl Fn(&Run) -> bool) {
     panic!("{what}: {:?}", run.texts());
 }
 
-/// The Secure Boot keys flow of two vaults, Make pressed and the keys still being made.
-fn being_made() -> Run {
+/// The flow `kept` of two vaults, Make pressed and the key still being made.
+fn being_made(kept: KeptFlow) -> Run {
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(480, 640, 286);
     fixtures.randomness([7; 32]);
-    fixtures.carrying(two_vault_files(kept_secure_boot_in(2)));
-    let mut run = Run {
-        runtime: Runtime::new(Device, Arc::new(NoWake), Workers::Threads),
-        fixtures,
-        last: Vec::new(),
-        size: (480, 640),
-    };
-    run.settle();
+    fixtures.carrying(two_vault_files(kept(2)));
+    let mut run = Run::start_on(Workers::Threads, fixtures, 480, 640);
     run.watch_text();
     assert_eq!(run.page(), backup_flow_page(), "the kept flow opens");
     at_make(&mut run, 2);
     HELD.set(true);
     forward(&mut run);
-    assert!(!at_lock(&run), "the keys are still being made");
+    assert!(!at_lock(&run), "the key is still being made");
     run
 }
 
@@ -129,6 +122,18 @@ fn open_card(run: &mut Run, step: Step) {
     }
     run.touch(&card);
     run.rest();
+}
+
+/// Back, until the flow is on the screen again.
+fn back_to_the_flow(run: &mut Run) {
+    for _ in 0..8 {
+        if run.page() == backup_flow_page() {
+            return;
+        }
+        run.input(Input::Back);
+        run.rest();
+    }
+    panic!("Back leads to the flow: {:?}", run.texts());
 }
 
 /// How many vaults the plan has, by the rows of its Sticks and vaults card.
@@ -163,13 +168,7 @@ fn a_vault_sealed_before_the_lock_is_written() {
     open_the_vault(&mut run);
     run.rest();
     super::vault_rekey::changed(&mut run, false);
-    for _ in 0..8 {
-        if run.page() == backup_flow_page() {
-            break;
-        }
-        run.input(Input::Back);
-        run.rest();
-    }
+    back_to_the_flow(&mut run);
     assert!(at_lock(&run), "Back to the flow: {:?}", run.texts());
     forward(&mut run);
     let next = after_the_lock(&run);
@@ -181,7 +180,7 @@ fn a_vault_sealed_before_the_lock_is_written() {
 /// Owner: app
 #[test]
 fn the_plan_does_not_change_while_the_keys_are_made() {
-    let mut run = being_made();
+    let mut run = being_made(kept_secure_boot_in);
     open_card(&mut run, Step::Where);
     run.touch(&own(B::Vaults(false)));
     run.rest();
@@ -220,6 +219,56 @@ fn a_new_vault_is_not_the_one_taken_away() {
             run.texts()
         );
         assert!(!at_lock(&run), "nothing is made: {:?}", run.texts());
+    }
+}
+
+/// How many keys of the contents' `kind` each of the two open vaults lists, in the order of their
+/// tabs.
+fn keys_listed(run: &mut Run, kind: usize) -> [usize; 2] {
+    to_vaults(run);
+    open_the_vault(run);
+    run.rest();
+    [0, 1].map(|v| {
+        run.touch_where(contents(move |c| matches!(c, Contents::Tab(t) if *t == v)));
+        run.rest();
+        let of_kind = contents(move |c| matches!(c, Contents::Kind(k) if *k == kind));
+        run.scroll_where(&of_kind);
+        // A kind the vault holds nothing of has no row.
+        if !run.draws_where(&of_kind) {
+            return 0;
+        }
+        run.touch_where(&of_kind);
+        run.rest();
+        let mut items: Vec<Press> = Vec::new();
+        run.down_the_page(24, |run| {
+            for h in run.runtime.hits() {
+                if contents(|c| matches!(c, Contents::Item(_)))(&h.press)
+                    && !items.contains(&h.press)
+                {
+                    items.push(h.press.clone());
+                }
+            }
+            false
+        });
+        items.len()
+    })
+}
+
+/// Invariant: A vault taken out of the plan after the key was made in it no longer lists the key, and the vault still in the plan does, for a GPG key and for Secure Boot keys; another key of the person's there stays.
+/// Regression: The vault taken out kept the key until the next lock, which sealed a copy of it into that vault.
+/// Owner: app
+#[test]
+fn a_vault_taken_out_after_the_key_is_made_loses_it() {
+    // gpg.kdbx, the second vault, holds a GPG key of its own.
+    for (kept, kind, own) in [(KINDS[0], 4, 1), (KINDS[1], 5, 0)] {
+        let mut run = ready(kept, 2);
+        forward(&mut run);
+        assert!(at_lock(&run), "the key is made: {:?}", run.texts());
+        assert_eq!(keys_listed(&mut run, kind), [1, 1 + own]);
+        back_to_the_flow(&mut run);
+        open_card(&mut run, Step::Where);
+        press(&mut run, B::Vaults(false));
+        assert_eq!(keys_listed(&mut run, kind), [1, own]);
     }
 }
 
@@ -328,7 +377,7 @@ fn keys_a_vault_refuses_leave_nothing_in_the_outbox() {
 /// Owner: app
 #[test]
 fn cancel_while_the_keys_are_made_leaves_none() {
-    let mut run = being_made();
+    let mut run = being_made(kept_secure_boot_in);
     let cancel = flow(FlowPress::Cancel);
     if !run.draws_where(|p| *p == cancel) {
         run.touch(&Press::App(AppPress::More));
@@ -350,7 +399,7 @@ fn cancel_while_the_keys_are_made_leaves_none() {
 /// Owner: app
 #[test]
 fn a_lock_while_the_keys_are_made_makes_none() {
-    let mut run = being_made();
+    let mut run = being_made(kept_secure_boot_in);
     lock_now(&mut run);
     the_answer_comes();
     for _ in 0..6_000 {

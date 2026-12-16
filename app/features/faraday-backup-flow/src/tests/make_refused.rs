@@ -1,8 +1,9 @@
 //! Make refused alike by its button and by Enter in the Make card's field (`main`'s
-//! `flow_make_ask` and `flow_make_work`): in Practice, and before the self-test has passed.
+//! `flow_make_ask` and `flow_make_work`): in Practice, before the self-test has passed, and while a
+//! key is being made, which a lock that stops ends.
 
 use faraday_app_test::TestView;
-use faraday_kernel::{StepFlow, View};
+use faraday_kernel::{Notice, StepFlow, View};
 use faraday_port::event::{Key, KeyBy, Typed};
 
 use crate::kind::{Kind, Step};
@@ -56,4 +57,30 @@ fn make_waits_for_the_self_test() {
     assert!(matches!(f.forward(&cx), Err(Refusal::SelfTest)));
     let passed = TestView::device().with_selftest_passed();
     assert!(enter(&f, &passed.ctx().view).is_none());
+}
+
+/// Invariant: A lock that stops while the key is being made ends the making: Make is refused until then, and after it can be pressed again, for a GPG key and for Secure Boot keys.
+/// Regression: The lock dropped the job and its answer with it, so a GPG key's Make said Making the key until the flow was cancelled.
+/// Owner: app
+#[test]
+fn a_lock_that_stops_lets_make_be_pressed_again() {
+    let v = TestView::device()
+        .with_selftest_passed()
+        .with_seeded()
+        .with_checked_clock(1_700_000_000);
+    let cx = v.ctx();
+    for kind in [Kind::Gpg, Kind::SecureBoot] {
+        let mut f = at_make(kind);
+        let _ = f.own(
+            Own::EntryKey(Typed {
+                key: Key::Char('T'),
+                by: KeyBy::Hardware,
+            }),
+            &cx,
+        );
+        assert!(f.forward(&cx).is_ok(), "Make makes the key");
+        assert!(matches!(f.forward(&cx), Err(Refusal::Making)));
+        let _ = f.notice(&Notice::LockStopped, &cx);
+        assert!(f.forward(&cx).is_ok(), "Make makes the key again");
+    }
 }

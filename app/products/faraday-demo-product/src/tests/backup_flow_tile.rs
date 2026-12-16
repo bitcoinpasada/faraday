@@ -120,16 +120,22 @@ fn back_from_a_flow_brought_back_by_a_lock_lands_on_tools_in_the_demo() {
     assert!(on_tools, "Back leaves to Tools");
 }
 
-/// Invariant: In Faraday Demo, at the Make card with the vault open, Enter in the owner's field makes no GPG key and no Secure Boot keys, as Make's button makes none: no time is asked for and the card does not wait.
+/// Invariant: In Faraday Demo, at the Make card with the vault open, Enter in the owner's field makes no GPG key and no Secure Boot keys, as Make's button makes none: no time is asked for and the card says Not made, not that it is making one.
 /// Regression: Practice refused Make's button only; Enter made a GPG key, and left the Secure Boot keys' card waiting for keys that never came.
 /// Owner: app
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the product test reads the text the page drew"
+)]
 fn enter_makes_no_key_in_the_demo() {
+    use super::messages_samples::texts;
     use faraday_backup_flow::{Entry, Press as B, test_support as kept};
     use faraday_fixture_adapters::Scripted;
     use faraday_port::bytes::Bytes;
     use faraday_port::event::{Input, Key};
     use faraday_present::FlowPress;
+    use faraday_strings::EN;
     use faraday_text::Text;
 
     let own = |is: fn(&B) -> bool| {
@@ -171,12 +177,17 @@ fn enter_makes_no_key_in_the_demo() {
         let name = own(|b| matches!(b, B::Entry(Entry::Name) | B::EntryAt(Entry::Name, _)));
         run.touch_where(&name);
         typed(&mut run, "Demo owner");
+        run.runtime.record_ink(true);
         run.input(Input::Key(Key::Enter));
         let flow = faraday_device::anchor(faraday_device::Page::Wallets(
             faraday_wallets_area::Page::BackupFlow,
         ));
         assert_eq!(run.page(), (flow.scope, flow.n), "no time is asked for");
-        // The field still takes typing: the card waits for no key.
-        assert!(run.draws_where(&name), "the field is drawn");
+        let lines = texts(&run);
+        let says = |line: &str| lines.iter().any(|t| t == line);
+        assert!(
+            says(EN.backup_flow_not_made) && !says(EN.backup_flow_making),
+            "no key is made, and none is waited for: {lines:?}"
+        );
     }
 }

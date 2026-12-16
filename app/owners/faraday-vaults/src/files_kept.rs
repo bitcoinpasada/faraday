@@ -15,6 +15,13 @@ use crate::{Msg, Out, State};
 #[derive(Default, Public)]
 pub(crate) struct FileShas(Vec<(FileId, Option<[u8; 32]>)>);
 
+impl FileShas {
+    /// A lookup. The SHA-256 of `file`, once read.
+    pub(crate) fn of(&self, file: FileId) -> Option<[u8; 32]> {
+        self.0.iter().find(|(f, _)| *f == file)?.1
+    }
+}
+
 /// Each vault file of Files not read yet is asked of the session, once; a file gone from Files is
 /// forgotten.
 pub(crate) fn ask(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {

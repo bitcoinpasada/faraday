@@ -128,6 +128,9 @@ pub struct Open {
     /// `moved`): the first must be sealed after the second, or the item is in neither file. Each
     /// pair goes when either vault closes.
     moved: Vec<(VaultId, VaultId)>,
+    /// What a GPG key or Secure Boot keys moved into a vault and not sealed there yet are known
+    /// by (`main`'s `moved_subjects`): a backup flow does not take them out of it.
+    moved_keys: Vec<(VaultId, Vec<u8>)>,
     /// The entry form up on the contents page came from the codes screen's Add an entry: the
     /// codes screen is shown again when it is saved or cancelled.
     pub(crate) from_codes: bool,
@@ -165,6 +168,34 @@ impl Open {
     /// An item moved from `from` into `to` waits for `to`'s seal.
     pub(crate) fn moved_add(&mut self, from: VaultId, to: VaultId) {
         self.moved.push((from, to));
+    }
+
+    /// The record moved last into `to` is noted by what its key is known by, where it is one a
+    /// backup flow keeps; a key since deleted from its vault, or moved on, is no longer one moved
+    /// there.
+    pub(crate) fn moved_key(&mut self, to: VaultId) {
+        self.moved_keys_kept();
+        let last = self.store.records(to).iter().last();
+        if let Some(known) = last.and_then(|(_, r)| crate::put_every::known_by(r)) {
+            self.moved_keys.push((to, known));
+        }
+    }
+
+    /// Lets go of each key moved that its vault no longer holds.
+    pub(crate) fn moved_keys_kept(&mut self) {
+        let store = &self.store;
+        self.moved_keys.retain(|(v, known)| {
+            let mut held = store.records(*v).iter();
+            held.any(|(_, r)| crate::put_every::known_by(r).as_ref() == Some(known))
+        });
+    }
+
+    /// Whether the key known by `known` was moved into `id` and waits for its seal (`main`'s
+    /// `moved_subject_in`).
+    pub(crate) fn moved_here(&self, id: VaultId, known: &[u8]) -> bool {
+        self.moved_keys
+            .iter()
+            .any(|(v, k)| *v == id && k.as_slice() == known)
     }
 
     /// The items moved out of one vault into another and not sealed yet, as the page reads them.
@@ -663,6 +694,9 @@ impl Open {
         let each = &self.each;
         self.moved
             .retain(|&(o, t)| each.iter().any(|e| e.id == o) && each.iter().any(|e| e.id == t));
+        let moved = &self.moved;
+        self.moved_keys
+            .retain(|(v, _)| moved.iter().any(|(_, t)| t == v));
         self.nonce_marks.retain(|m| each.iter().any(|e| e.id == *m));
         gone
     }

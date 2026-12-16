@@ -436,7 +436,9 @@ inserted before step 2.
 
 - **Before its write**: the key is taken out of that place's vault in
   memory; a vault that was new and held only this flow's keys is
-  dropped; the stick leaves step 6.
+  dropped, its file with it; the stick leaves step 6. So with a vault
+  the Vaults count takes away. The key stays where no other open vault
+  of the plan holds it, and a locked vault is left as it is.
 - **After its write**: the copy stays on the map as what it is until
   **I destroyed this copy** (NEW-WALLET §14.4 item 1, §9.4).
 - **The minimums hold**: a GPG or Secure Boot plan keeps two

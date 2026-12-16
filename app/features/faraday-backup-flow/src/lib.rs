@@ -16,6 +16,7 @@ mod kept;
 mod key_backup;
 mod kind;
 mod layout;
+mod let_go;
 mod live;
 mod lock_list;
 mod make;

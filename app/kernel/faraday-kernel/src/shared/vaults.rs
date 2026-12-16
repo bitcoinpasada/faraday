@@ -459,6 +459,26 @@ pub enum EveryKey {
     },
 }
 
+/// Vaults a backup flow's plan let go of after its key was made (`docs/BACKUP-FLOW.md` §4, "Removing
+/// a place"): the key is taken out of each that is open, or the vault is closed where it was the
+/// plan's own and holds nothing else. Answered `()` in every case; nothing is told the person.
+pub struct LetGo {
+    /// The vaults let go, each by its identifier.
+    pub vaults: Vec<LetGoVault>,
+    /// An open vault of the plan that holds the key: the key is never taken out of the last one.
+    pub kept_in: VaultId,
+    /// The key's record in `kept_in`: what the key is known by is read there.
+    pub record: usize,
+}
+
+/// A vault a [`LetGo`] names.
+pub struct LetGoVault {
+    /// The vault's identifier, as the plan knows it.
+    pub id: [u8; 32],
+    /// The vault was not made for this plan: it stays open, without the key.
+    pub existing: bool,
+}
+
 /// A backup flow's **Unlock {vault}** (`docs/BACKUP-FLOW.md` §4.3): the vault file the flow
 /// names, unlocked with the passphrase typed on its Vaults card, as the Files area's import
 /// unlocks one. Answered once: with the vault opened, or with why it stays locked; an ask made
@@ -661,6 +681,8 @@ pub enum Change {
     BackupSave(Box<BackupSave>),
     /// Writes a key made into every vault given, or into none.
     PutEvery(PutEvery),
+    /// Takes a key out of the vaults its backup's plan let go of.
+    LetGo(LetGo),
     /// Unlocks a vault file a backup flow names.
     FlowUnlock(FlowUnlock),
 }
@@ -821,6 +843,8 @@ pub enum Done {
     BackupSave(Result<(), BackupRefused>),
     /// The key made was written into every vault given, or into none.
     PutEvery(Result<(), PutEveryRefused>),
+    /// The vaults a backup's plan let go of were seen to.
+    LetGo(()),
     /// The vault a backup flow named was opened, or stays locked and why.
     FlowUnlock(Result<VaultId, crate::feature::UnlockAnswer>),
 }
@@ -851,6 +875,7 @@ change!(Vaults, Plan => Result<(), PlanRefusal>, Err(PlanRefusal::NoVault));
 change!(Vaults, NoteNonces => (), ());
 change!(Vaults, NoteAmounts => (), ());
 change!(Vaults, OnStick => (), ());
+change!(Vaults, LetGo => (), ());
 change!(Vaults, RaiseLabels => Result<(), LabelsRefusal>, Err(LabelsRefusal::NoVault));
 change!(Vaults, KeepTicks => Result<(), TicksRefusal>, Err(TicksRefusal::NoVault));
 change!(Vaults, SetTick => Result<(), TicksRefusal>, Err(TicksRefusal::NoVault));

@@ -276,7 +276,11 @@ impl Run {
     }
 
     fn start_with(fixtures: Fixtures, width: u16, height: u16) -> Run {
-        let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
+        Run::start_on(Workers::Inline, fixtures, width, height)
+    }
+
+    fn start_on(workers: Workers, fixtures: Fixtures, width: u16, height: u16) -> Run {
+        let runtime = Runtime::new(Device, Arc::new(NoWake), workers);
         let mut run = Run {
             runtime,
             fixtures,
