@@ -167,6 +167,39 @@ impl Keys {
         Ok(facts)
     }
 
+    /// Costs what `check_read_seed` costs. The key the master seed `seed`
+    /// makes, recovered from the strings `typed` of one codex32 set,
+    /// becomes the key the check holds, with the facts of the set and the
+    /// strings typed, for a key kept from the check to keep them as Add a
+    /// key does; the same refusals as `check_read_seed`.
+    pub fn check_read_codex32_set(
+        &mut self,
+        c: &Compute,
+        seed: &[u8],
+        typed: &[faraday_bip::codex32::Codex32],
+    ) -> Result<CheckFacts, Refusal> {
+        let facts = self.check_read_seed(c, seed)?;
+        if let Some(first) = typed.first() {
+            let set = faraday_vault::codex32::SetFacts {
+                threshold: first.threshold(),
+                identifier: first.identifier(),
+                length: u8::try_from(first.encode().as_str().len()).unwrap_or(0),
+                unknown: 0,
+                strings: typed
+                    .iter()
+                    .map(|s| (s.share_index(), faraday_vault::codex32::State::Made))
+                    .collect(),
+            };
+            let texts: Vec<Text> = typed
+                .iter()
+                .map(|s| Text::of(s.encode().as_str()))
+                .collect();
+            let refs: Vec<&str> = texts.iter().map(Text::as_str).collect();
+            self.check_set_codex32(set, &refs);
+        }
+        Ok(facts)
+    }
+
     /// Costs what `check_read` costs. The words the check holds are read
     /// again with `passphrase` in place of the one given before, so that
     /// the passphrase is taken again without the words coming out; refused

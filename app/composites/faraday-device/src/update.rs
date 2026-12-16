@@ -448,8 +448,8 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         },
         // A binary code goes to the area whose scan asked for one: a PSBT to the wallets
         // area's Sweep sheet or the signing area's Decode, a CompactSeedQR to the keys area's
-        // Convert, a block header's bytes to the tools area's Check a timestamp. Every other
-        // area's scan takes text, so its ask is done with and the code dropped.
+        // Convert and the checks area's Seed card, a block header's bytes to the tools area's
+        // Check a timestamp. Every other area's scan takes text, so its ask is done with and the code dropped.
         Msg::ScannedCode(code) => match state.waiting.scanned() {
             Some(Area::Keys) => <Device as Feature>::update(
                 state,
@@ -469,6 +469,11 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Some(Area::Tools) => <Device as Feature>::update(
                 state,
                 Msg::Tools(faraday_tools_area::Msg::ScannedCode(code)),
+                cx,
+            ),
+            Some(Area::Checks) => <Device as Feature>::update(
+                state,
+                Msg::Checks(faraday_checks_area::Msg::ScannedCode(code)),
                 cx,
             ),
             _ => Effects::none(),

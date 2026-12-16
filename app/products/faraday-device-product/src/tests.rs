@@ -201,6 +201,7 @@ mod secret_text_forms;
 mod secure_boot_keys;
 mod secure_boot_reminder;
 mod seed_compare;
+mod seed_forms;
 mod signer_check;
 mod silent;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's Other forms.

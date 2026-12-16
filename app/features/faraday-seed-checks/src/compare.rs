@@ -115,6 +115,7 @@ pub(crate) fn send(f: &mut Flow, cx: &Ctx<'_>) -> FlowFx<Flow> {
     if out(f) {
         return none();
     }
+    let loaded = f.loaded_key();
     let Some(c) = f.compare.as_mut() else {
         return none();
     };
@@ -130,14 +131,19 @@ pub(crate) fn send(f: &mut Flow, cx: &Ctx<'_>) -> FlowFx<Flow> {
     let Some(m) = &f.made else {
         return none();
     };
-    let Some(check) = f.keys.check_take() else {
-        return none();
+    // A loaded key stays the session's, named to it; the check's own key goes in whole.
+    let seed = match loaded {
+        Some(key) => CompareSeed::Loaded(key),
+        None => match f.keys.check_take() {
+            Some(check) => CompareSeed::Check(check),
+            None => return none(),
+        },
     };
     c.answer = None;
     c.scan = false;
     c.files = false;
     let change = Compare {
-        seed: CompareSeed::Check(check),
+        seed,
         fingerprint: m.fingerprint,
         without: m.without,
         derivation: m.derivation.clone(),
@@ -275,11 +281,14 @@ pub(crate) fn compared(
         return FlowFx::<Flow>::none();
     }
     let Comparison { result, check } = done;
-    let Some(check) = check else {
-        crate::update::restart_flow(f, cx);
-        return FlowFx::<Flow>::none();
-    };
-    f.keys.check_return(check);
+    match (check, f.loaded_key()) {
+        (Some(check), _) => f.keys.check_return(check),
+        (None, Some(key)) if cx.view.session.key(key).is_some() => {}
+        (None, _) => {
+            crate::update::restart_flow(f, cx);
+            return FlowFx::<Flow>::none();
+        }
+    }
     let answer = match result {
         Ok(Compared::Replaced) => return FlowFx::<Flow>::none(),
         Ok(answer) => answer,
