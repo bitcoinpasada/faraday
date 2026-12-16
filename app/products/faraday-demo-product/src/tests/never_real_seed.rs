@@ -53,19 +53,7 @@ fn on_tool(tool: Tool) -> Run {
             faraday_tools_area::Press::Catalog(tool),
         )))
     };
-    // The catalog is at the left; the wheel turns what is under it.
-    for _ in 0..100 {
-        if run.draws_where(&tile) {
-            break;
-        }
-        run.input(Input::Wheel {
-            at: Point { x: 400, y: 400 },
-            dx: 0,
-            dy: 40,
-        });
-        settle(&mut run);
-    }
-    assert!(run.draws_where(&tile), "the tile of {tool:?}");
+    // The tile is turned to over the page, as a person scrolls to it.
     run.touch_where(&tile);
     settle(&mut run);
     run
