@@ -85,6 +85,13 @@ impl State {
         &self.add_key
     }
 
+    /// Whether the scan in flight is Add a key's own: a seed or a share it reads is routed by its
+    /// kind.
+    #[must_use]
+    pub fn add_key_scans(&self) -> bool {
+        self.asked.add_key_scans()
+    }
+
     /// Convert a seed's state.
     #[must_use]
     pub fn convert(&self) -> &faraday_convert::State {

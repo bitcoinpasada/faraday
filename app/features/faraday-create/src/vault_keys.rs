@@ -11,13 +11,21 @@
 
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{LoadVaultKey, VaultKeyRefusal};
-use faraday_kernel::{FlowFx, FlowMsg, Public, Ticket, View};
+use faraday_kernel::{FileId, FlowFx, FlowMsg, Public, Ticket, View};
 use faraday_present::vault_keys::row_of;
 
 use crate::draft::Source;
 use crate::msg::Own;
 use crate::refusal::Refusal;
 use crate::state::MakeWallet;
+
+/// The locked vault of `file`, where Files holds one no open vault came from.
+pub(crate) fn locked_vault<'v>(
+    view: &View<'v>,
+    file: FileId,
+) -> Option<&'v faraday_kernel::vaults::FileKept> {
+    view.vaults.files_kept().iter().find(|v| v.file == file)
+}
 
 /// A vault key's load, as it was asked: what its answer is matched against.
 #[derive(Public, PartialEq, Eq)]

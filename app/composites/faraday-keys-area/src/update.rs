@@ -382,6 +382,13 @@ impl Feature for Keys {
                 }),
                 _ => Effects::none(),
             },
+            Msg::SeedScanned(code) => match state.asked.scanned() {
+                Some(Asker::AddKey) => when(built::ADD_KEY, || {
+                    let seed = Msg::AddKey(faraday_add_key::Msg::SeedCode(code));
+                    Self::update(state, seed, cx)
+                }),
+                _ => Effects::none(),
+            },
             Msg::Codex32ByHand => Self::update(
                 state,
                 Msg::SlotHeld(Some(faraday_forms::Form::Codex32.code())),
@@ -528,6 +535,7 @@ impl Feature for Keys {
             | Msg::SpendPart(..)
             | Msg::SlotPart(..)
             | Msg::PartScanned(..)
+            | Msg::SeedScanned(_)
             | Msg::LoadFor { .. }
             | Msg::OpenConvert(_)
             | Msg::OpenOn(..)
@@ -826,11 +834,10 @@ pub(crate) fn add_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
         A::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::AddKey, gate))),
         A::Checked(key) => Route::Up(Out::Checked(key)),
         A::Stick => Route::Up(Out::Stick),
+        A::Seed(code) => Route::Up(Out::EntrySeed(code)),
         // A key added, or taken as given where it was loaded already, ends Add a key as `main`
         // left it for Wallets (the parent says where the key stands).
-        A::Added(_) | A::AddedFor(..) => {
-            Route::Up(Out::Leave(faraday_kernel::Ending::Finished))
-        }
+        A::Added(_) | A::AddedFor(..) => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),
     }
 }
 

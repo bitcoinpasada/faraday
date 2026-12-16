@@ -710,9 +710,13 @@ fn take_out(state: &mut State, passphrase: SecretText, fp: Fingerprint) -> Effec
         source,
         loaded,
         spend,
+        entry,
         ..
     } = s;
     match (loaded, source, spend) {
+        (None, Source::Words(words), _) if entry => {
+            Effects::none().out(Out::Entered { words, passphrase })
+        }
         (None, Source::Words(words), _) => Effects::none().out(Out::Typed { words, passphrase }),
         (None, Source::Loaded(_), _) => Effects::none(),
         (Some(plain), source, None) if passphrase.is_empty() => {
@@ -1248,7 +1252,9 @@ fn code(state: &mut State, on: Scanned, bytes: &[u8], cx: &Ctx<'_>) -> Effects<M
             sweep_psbt(state, bytes, cx)
         }
         Scanned::Home if wif => sweep_from_card(state, &SecretText::of(text), cx),
-        Scanned::Slot(_) | Scanned::Other if wif => Effects::none().note(SweepProblem::Elsewhere),
+        Scanned::Slot(_) | Scanned::AddKey | Scanned::Other if wif => {
+            Effects::none().note(SweepProblem::Elsewhere)
+        }
         // Home's Scan read a seed: the sheet asks how it loads (`docs/SCANNING.md` §6).
         Scanned::Home | Scanned::Slot(_) => {
             let fx = open(state, home_seed(bytes, text), cx);
@@ -1257,6 +1263,13 @@ fn code(state: &mut State, on: Scanned, bytes: &[u8], cx: &Ctx<'_>) -> Effects<M
                 if let Scanned::Slot(slot) = on {
                     s.slot = Some(slot);
                 }
+            }
+            fx
+        }
+        Scanned::AddKey => {
+            let fx = open(state, home_seed(bytes, text), cx);
+            if let Some(s) = state.read_mut().sheet.as_mut() {
+                s.entry = true;
             }
             fx
         }

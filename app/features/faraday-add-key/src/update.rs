@@ -39,6 +39,7 @@ impl Feature for Feat {
             Msg::Key(key) => key_in(state, key, cx),
             Msg::Scanned(text) => scanned_in(state, &text, cx),
             Msg::Typed { words, passphrase } => crate::add::typed_in(state, words, passphrase, cx),
+            Msg::Entered { words, passphrase } => crate::add::entered(state, words, passphrase, cx),
             Msg::Begin(begun) => {
                 state.reset(begun);
                 Effects::none()
@@ -65,6 +66,7 @@ impl Feature for Feat {
                 Some(form) => crate::add::part_of(state, form, &text, cx),
                 None => Effects::none(),
             },
+            Msg::SeedCode(code) => crate::add::seed_code(state, code, cx),
             Msg::Pasted(ticket, answer) => crate::sample::pasted(state, ticket, answer, cx),
             Msg::Added(done) => added(state, done, cx),
             Msg::Brought(brought) => crate::add::brought(state, brought),
@@ -117,7 +119,9 @@ impl Feature for Feat {
             | Msg::Scanned(_)
             | Msg::Part(_)
             | Msg::PartOf(..)
+            | Msg::SeedCode(_)
             | Msg::Typed { .. }
+            | Msg::Entered { .. }
             | Msg::Begin(_)
             | Msg::Pasted(..)
             | Msg::Form(_)

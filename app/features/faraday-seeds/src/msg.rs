@@ -35,6 +35,9 @@ pub enum Scanned {
     /// Scan its xpub on this key slot (from 0) of Make a new wallet: a seed opens the seed sheet,
     /// and the key it loads goes to that slot ([`Out::Slotted`]).
     Slot(u8),
+    /// Add a key's own Scan: a seed opens the seed sheet, whose choice goes back to Add a key
+    /// ([`Out::Entered`]).
+    AddKey,
     /// Any other scanner: a private key there is refused.
     Other,
 }
@@ -189,6 +192,15 @@ pub enum Out {
     #[withheld]
     Typed {
         /// The seed words as typed.
+        words: SecretText,
+        /// The passphrase as typed.
+        passphrase: SecretText,
+    },
+    /// As [`Out::Typed`], for a seed Add a key's own Scan read: Add a key keeps what it was begun
+    /// for.
+    #[withheld]
+    Entered {
+        /// The seed words as read.
         words: SecretText,
         /// The passphrase as typed.
         passphrase: SecretText,

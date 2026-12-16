@@ -250,6 +250,19 @@ impl Feature for Wallets {
                 let own = faraday_create::Own::SlotKey(slot, fp);
                 Self::update(state, Msg::Create(FlowMsg::Own(own)), cx).out(Out::Open(Page::Create))
             }),
+            Msg::BackUpBegun { wallet, checksum } => {
+                let begun = faraday_backup_flow::Own::BackUpBegun { wallet, checksum };
+                let flow = Msg::BackupFlow(faraday_kernel::FlowMsg::Own(begun));
+                let told = when(built::CREATE, || {
+                    let begun = faraday_create::Own::BackUpBegun(wallet);
+                    Self::update(state, Msg::Create(faraday_kernel::FlowMsg::Own(begun)), cx)
+                });
+                told.and(Self::update(state, flow, cx))
+            }
+            Msg::EntrySeed(code) => {
+                let m = faraday_seeds::Msg::Code(faraday_seeds::Scanned::AddKey, code);
+                Self::update(state, Msg::Seeds(m), cx)
+            }
             Msg::SlotSeed(code) => match state.asked.slot_scanned() {
                 Some(slot) => {
                     let m = faraday_seeds::Msg::Code(faraday_seeds::Scanned::Slot(slot), code);
@@ -523,6 +536,8 @@ impl Feature for Wallets {
             | Msg::SlotTyped(_)
             | Msg::SlotKey(..)
             | Msg::SlotSeed(_)
+            | Msg::EntrySeed(_)
+            | Msg::BackUpBegun { .. }
             | Msg::SlotPart(..)
             | Msg::Checked(_)
             | Msg::Released
@@ -867,6 +882,7 @@ pub(crate) fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
         C::Open => Route::Up(Out::Open(Page::Create)),
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
         C::Vaults => Route::Up(Out::Go(Tool::Vaults)),
+        C::Unlock(file, name) => Route::Up(Out::Unlock(file, name)),
         C::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Create, scan))),
         C::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Create, gate))),
         // The wallet is checked: Back up begins on it, from Make a new wallet's end card.
@@ -901,7 +917,7 @@ fn create_kept(out: faraday_create::Out) -> Route<Msg, Out> {
 }
 
 /// What Restore asks of the composite.
-fn restore_out(out: faraday_restore::Out) -> Route<Msg, Out> {
+pub(crate) fn restore_out(out: faraday_restore::Out) -> Route<Msg, Out> {
     use faraday_restore::Out as R;
     match out {
         R::Leave(ending) => Route::Up(Out::Leave(ending)),
@@ -939,6 +955,7 @@ fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
         S::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Seeds, gate))),
         // Words none of the session's keys is made of go to Add a key, which loads them.
         S::Typed { words, passphrase } => Route::Up(Out::Typed { words, passphrase }),
+        S::Entered { words, passphrase } => Route::Up(Out::Entered { words, passphrase }),
         // The key Home's Scan read is in the session: the parent lands on its row.
         S::Landed(fp) => Route::Up(Out::Landed(fp)),
         // The key a seed read on a slot's Scan made, to that slot of Make a new wallet.
@@ -1178,11 +1195,9 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
         B::LockAndWrite(h) => Route::To(Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
             faraday_backup_flow::Own::Wallet(Box::new(handed(*h))),
         ))),
-        // Back up begun on a wallet: the wallet's backup flow answers with the marks it carried
-        // across its lock, where it is past it (`docs/BACKUP-FLOW.md` §10.2).
-        B::Begun { wallet, checksum } => Route::To(Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
-            faraday_backup_flow::Own::BackUpBegun { wallet, checksum },
-        ))),
+        // Back up begun on a wallet, from any of its ways in: Make a new wallet and the wallet's
+        // backup flow hear it.
+        B::Begun { wallet, checksum } => Route::To(Msg::BackUpBegun { wallet, checksum }),
     }
 }
 

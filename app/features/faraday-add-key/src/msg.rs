@@ -3,6 +3,7 @@ use faraday_kernel::{Gate, KeyId, Message, Public, ScanFor, Ticket};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_pass_field as pass;
 use faraday_port::Failure;
+use faraday_port::bytes::Bytes;
 use faraday_port::event::{Key, Typed};
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
@@ -34,6 +35,15 @@ pub enum Msg {
         /// The passphrase chosen on the sheet, empty for none.
         passphrase: SecretText,
     },
+    /// The seed sheet's choice for a seed Add a key's own Scan read: as [`Msg::Typed`], with what
+    /// Add a key was begun for kept, so the key goes back to the flow that waits for it.
+    #[withheld]
+    Entered {
+        /// The seed's words.
+        words: SecretText,
+        /// The passphrase chosen on the sheet, empty for none.
+        passphrase: SecretText,
+    },
     /// Add a key begun: the fields forgotten, the opener and where the key goes taken.
     Begin(Begin),
     /// Add a key opened for itself on the form of this code in the forms registry (New key's
@@ -52,6 +62,11 @@ pub enum Msg {
     /// and what Add a key was begun for stays.
     #[withheld]
     PartOf(u8, SecretText),
+    /// A whole seed Add a key's own Scan read, as the camera gave it (words, a SeedQR's digits, a
+    /// CompactSeedQR's bytes): the parent opens the seed sheet on it, or it is a part of the seed
+    /// on the Seed XOR form.
+    #[withheld]
+    SeedCode(Bytes),
     /// The clipboard's answer to Paste words: the words are a secret, so the variant is withheld.
     #[withheld]
     Pasted(Ticket, Result<SecretText, Failure>),
@@ -90,6 +105,10 @@ pub enum Out {
     /// key made here is checked. Whether that ends its wait is the parent's, which knows the
     /// wallets' backups that keep it too.
     Checked(KeyId),
+    /// A whole seed Add a key's own Scan read: the parent opens the seed sheet on it, whose
+    /// choice comes back as [`Msg::Entered`].
+    #[withheld]
+    Seed(Bytes),
     /// A key came in, or was in already and is taken as given.
     Added(Added),
     /// As [`Out::Added`], for the key slot (from 0) of Make a new wallet Add a key was begun for.

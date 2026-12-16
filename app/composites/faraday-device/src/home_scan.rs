@@ -100,10 +100,9 @@ pub(crate) fn spend_read(kind: Kind, code: &[u8]) -> Effects<Msg, Out> {
 }
 
 /// Whether the scan in flight sends `kind` to where it loads: a seed or a share read on a key
-/// slot's Scan of Make a new wallet, a share read on Add a key's own Scan.
+/// slot's Scan of Make a new wallet or on Add a key's own.
 pub(crate) fn loads_by_kind(state: &State, kind: Kind) -> bool {
-    let part = kind.part_form().is_some();
-    part && state.waiting.keys_scan() || (part || kind.seed()) && state.slot_scans()
+    (kind.part_form().is_some() || kind.seed()) && (state.add_key_scans() || state.slot_scans())
 }
 
 /// A seed or a share, as [`loads_by_kind`] says (`main`'s `read_into_slot` and the form's own
@@ -113,8 +112,12 @@ pub(crate) fn key_read(state: &mut State, kind: Kind, code: &[u8]) -> Effects<Ms
     let slot = state.slot_scans();
     let _ = state.waiting.scanned();
     let Some(form) = kind.part_form() else {
-        let seed = W::SlotSeed(Bytes::new(code.to_vec()));
-        return Effects::none().then(Msg::Wallets(seed));
+        let seed = Bytes::new(code.to_vec());
+        return Effects::none().then(if slot {
+            Msg::Wallets(W::SlotSeed(seed))
+        } else {
+            Msg::Keys(faraday_keys_area::Msg::SeedScanned(seed))
+        });
     };
     let Ok(text) = core::str::from_utf8(code) else {
         return Effects::none();
@@ -140,13 +143,15 @@ pub(crate) fn went(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Ou
             let _ = state.waiting.scanned();
             spend_read(kind, code.expose())
         }
-        // A seed or a share read on a key slot's Scan of Make a new wallet, and a share read on Add
-        // a key's own Scan, go by their kind; every other goes to the asker as text.
+        // A seed or a share read on a key slot's Scan of Make a new wallet or on Add a key's own go
+        // by their kind; every other goes to the asker as text.
         Msg::Read(kind, text) if loads_by_kind(state, kind) => {
-            key_read(state, kind, text.as_str().as_bytes())
+            let fx = forget_carried(state, kind, cx);
+            fx.and(key_read(state, kind, text.as_str().as_bytes()))
         }
         Msg::ReadCode(kind, code) if loads_by_kind(state, kind) => {
-            key_read(state, kind, code.expose())
+            let fx = forget_carried(state, kind, cx);
+            fx.and(key_read(state, kind, code.expose()))
         }
         // Home's Scan routes what it read by its kind; any other ask's area takes it as before.
         Msg::Read(kind, text) if state.waiting.home_scans() => {

@@ -419,6 +419,38 @@ mod slot {
         assert!(right.adding());
     }
 
+    /// Invariant: The seed sheet's choice for a seed Add a key's own Scan read is checked for Restore's slot as a typed one is: one that fills none is not sent and stands on the words form with the reason, one that does is sent; and Add a key still stands for the slot.
+    /// Regression: A scanned seed was loaded whatever the slot wanted, or Add a key forgot the slot and the key never came back to it.
+    /// Owner: app
+    #[test]
+    fn a_scanned_seed_is_checked_for_the_slot_and_the_slot_is_kept() {
+        let view = TestView::device().with_selftest_passed();
+        let (_, slot) = slot_of_abandon(&view);
+        let wants = Wants::Described(vec![slot]);
+        let entered = |words: &str| {
+            let mut s = started(&view, begun(wants.clone(), None));
+            choose(&mut s, Form::Codex32, &view);
+            let msg = Msg::Entered {
+                words: SecretText::of(words.trim()),
+                passphrase: SecretText::new(),
+            };
+            let sent = seen(AddKey::update(&mut s, msg, &view.ctx())).changes.len();
+            assert!(s.for_restore(), "the slot is kept");
+            (s, sent)
+        };
+        let (wrong, sent) = entered(ZOO);
+        assert_eq!(sent, 0, "nothing is sent");
+        assert!(matches!(
+            wrong.problem,
+            Some(Problem::Slot(SlotRefusal::NotAKey))
+        ));
+        assert!(
+            wrong.form() == Form::Words && wrong.typed(),
+            "the words stay"
+        );
+        assert_eq!(entered(ABANDON).1, 1);
+    }
+
     /// Invariant: A slot that names a fingerprint refuses a seed of another before it is sent, and takes the seed of that fingerprint.
     /// Regression: A wanted fingerprint is ignored and a key of another fingerprint is added for the slot.
     /// Owner: app
@@ -773,4 +805,53 @@ fn a_scan_of_electrums_words_opens_their_form_with_them_in() {
     let bip39 = "pear fury already drive snake deposit account sweet punch coast swim enhance";
     let _ = AddKey::update(&mut s, Msg::Scanned(SecretText::of(bip39)), &view.ctx());
     assert_eq!(s.form(), Form::Xprv);
+}
+
+/// Invariant: A share of a key read by Add a key's own Scan opens its form from whatever form stood, and the share that completes the set sends the key; the form that stands keeps the shares already in it.
+/// Regression: A share read while the words form stood did nothing, and nothing was said.
+/// Owner: app
+#[test]
+fn a_share_scanned_opens_its_form_and_the_set_makes_the_key() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = State::new();
+    let part = |s: &mut State, form: Form, text: &str| {
+        let msg = Msg::PartOf(form.code(), SecretText::of(text));
+        seen(AddKey::update(s, msg, &view.ctx())).changes.len()
+    };
+    assert_eq!(s.form(), Form::Words);
+    assert_eq!(part(&mut s, Form::Codex32, SHARE_A), 0);
+    assert_eq!(s.form(), Form::Codex32);
+    assert_eq!(part(&mut s, Form::Codex32, SHARE_C), 1, "the key is sent");
+    let mut s = State::new();
+    let _ = part(&mut s, Form::Slip39, &SLIP_A.to_uppercase());
+    assert_eq!(s.form(), Form::Slip39);
+    assert_eq!(s.parts.count(Form::Slip39), 1, "in, in either case");
+}
+
+/// Invariant: A whole seed read by Add a key's own Scan goes up for the seed sheet from every form but Seed XOR's, where a SeedQR's digits and typed words alike go in as a part.
+/// Regression: A SeedQR on Add a key's Scan did nothing; or a Seed XOR part scanned as a SeedQR was loaded as a seed of its own.
+/// Owner: app
+#[test]
+fn a_seed_scanned_goes_to_the_sheet_or_is_a_seed_xor_part() {
+    // BIP-39's "abandon" eleven times and "about", and "zoo" eleven times and "wrong".
+    let digits = format!("{}0003", "0000".repeat(11));
+    let words = format!("{}wrong", "zoo ".repeat(11));
+    let view = TestView::device().with_selftest_passed();
+    let mut s = State::new();
+    let scanned = |s: &mut State, code: &str| {
+        let msg = Msg::SeedCode(faraday_port::bytes::Bytes::new(code.as_bytes().to_vec()));
+        seen(AddKey::update(s, msg, &view.ctx()))
+    };
+    for form in [Form::Words, Form::Codex32] {
+        choose(&mut s, form, &view);
+        let fx = scanned(&mut s, &digits);
+        assert!(
+            matches!(fx.outs.as_slice(), [crate::Out::Seed(code)] if code.expose() == digits.as_bytes()),
+            "{form:?}"
+        );
+    }
+    choose(&mut s, Form::Xor, &view);
+    assert!(scanned(&mut s, &digits).outs.is_empty());
+    assert!(scanned(&mut s, &words).outs.is_empty());
+    assert_eq!(s.parts.count(Form::Xor), 2);
 }

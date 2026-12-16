@@ -852,12 +852,16 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::SpendTook(added) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::SpendCame(
             added.fingerprint,
         ))),
-        // Add a key's codex32 form, begun for Make a new wallet's single key, loaded the key of
-        // the shares typed there: back to the slot.
+        // A seed Add a key's own Scan read: the seed sheet, over its page.
+        K::EntrySeed(code) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::EntrySeed(code))),
+        // Add a key, opened by a share read on a slot's Scan of Make a new wallet, loaded the key
+        // of its set: to that slot.
         K::SlotKey(slot, added) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::SlotKey(
             slot,
             added.fingerprint,
         ))),
+        // Add a key's codex32 form, begun for Make a new wallet's single key, loaded the key of
+        // the shares typed there: back to the slot.
         K::SlotTyped(added) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::SlotTyped(
             added.fingerprint,
         ))),
@@ -940,6 +944,11 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Guide(key) => Route::To(Msg::GuideAt(key)),
         // The wallet card's Set the time: the card is shown again once it is left (F63's way).
         W::SetTime => Route::Up(Out::Top(Top::SetTimeAndBack)),
+        W::Unlock(file, name) => Route::Up(Out::Top(Top::VaultFile(
+            file,
+            name,
+            faraday_kernel::feature::VaultAsk::Unlock,
+        ))),
         // The backup flow's Make of Secure Boot keys: the Secure Boot feature, which the keys
         // area holds, makes them.
         W::MakeSecureBoot { by, owner } => Route::To(Msg::Keys(
@@ -947,15 +956,19 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         )),
         // The seed sheet's words none of the session's keys is made of: Add a key loads them,
         // behind its own gates.
+        W::Entered { words, passphrase } => Route::To(Msg::Keys(faraday_keys_area::Msg::AddKey(
+            faraday_add_key::Msg::Entered { words, passphrase },
+        ))),
         W::Typed { words, passphrase } => Route::To(Msg::Keys(faraday_keys_area::Msg::AddKey(
             faraday_add_key::Msg::Typed { words, passphrase },
         ))),
         // Spend from a backup's Type the words: Add a key, on its words, begun for the tab.
         W::TypeSeed => Route::To(Msg::Keys(faraday_keys_area::Msg::words_for_spend())),
+        // A share a slot's Scan of Make a new wallet read: the share's own form, begun for the slot.
+        W::SlotPart(slot, form, part) => Route::To(Msg::Keys(faraday_keys_area::Msg::SlotPart(
+            slot, form, part,
+        ))),
         // A part of a key its scanner read: the part's own form, begun for the tab.
-        W::SlotPart(slot, form, part) => {
-            Route::To(Msg::Keys(faraday_keys_area::Msg::SlotPart(slot, form, part)))
-        }
         W::SpendPart(form, part) => {
             Route::To(Msg::Keys(faraday_keys_area::Msg::SpendPart(form, part)))
         }
@@ -1500,7 +1513,11 @@ pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
 /// A passphrase a Krux code's note carried waits for the next seed read: a scan that reads
 /// something else (a codex32 string, a public code) forgets it, and a seed or another Krux code
 /// leaves it for the seed's sheet (`main` e867840c5).
-pub(crate) fn forget_carried(state: &mut State, kind: faraday_scan::Kind, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+pub(crate) fn forget_carried(
+    state: &mut State,
+    kind: faraday_scan::Kind,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
     use faraday_scan::Kind as K;
     if matches!(kind, K::SeedWords | K::SeedQr | K::CompactSeedQr | K::Kef) {
         return Effects::none();
