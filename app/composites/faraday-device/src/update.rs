@@ -102,14 +102,22 @@ impl Feature for Device {
     }
 }
 
-/// The open spend came, found its wallet or was finished: told to the wallets area, whose Spend
-/// from a backup follows the spend it began. Sent only when the answer changes.
+/// The open spend came, found its wallet, had a step done, was finished or went: told to the
+/// wallets area, whose Spend from a backup follows the spend it began and asks before it gives
+/// one up. Sent only when the answer changes.
 fn spending(state: &mut State) -> Effects<Msg, Out> {
     match state.spending_changed() {
-        Some((wallet, finished)) => Effects::none().then(Msg::Wallets(
-            faraday_wallets_area::Msg::spending(wallet, finished),
-        )),
+        Some(open) => Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::spending(open))),
         None => Effects::none(),
+    }
+}
+
+/// Spend from a backup started over, or ended with this ending: the open spend goes with it.
+fn spend_gone(ending: Option<faraday_kernel::Ending>) -> Effects<Msg, Out> {
+    let fx = Effects::none().then(Msg::Signing(faraday_signing_area::Msg::spend_given_up()));
+    match ending {
+        Some(ending) => fx.out(Out::Leave(ending)),
+        None => fx,
     }
 }
 
@@ -225,6 +233,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.land(what);
             Effects::none().out(Out::Open(Page::Home))
         }
+        Msg::SpendGone(ending) => spend_gone(ending),
         Msg::Published(press) => crate::published::update(press, &cx.view),
         Msg::PublishedDone | Msg::SetRecorded => Effects::none(),
         // A key goes to the area that owns the shown page: on Files, to the field of its
@@ -743,12 +752,9 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
         H::RestoreWallet => Route::Up(Out::Open(Page::Wallets(
             faraday_wallets_area::Page::Restore,
         ))),
-        // Home draws the way only while the page is wired (`faraday_kernel::wired`).
-        H::SpendBackup if faraday_kernel::wired::SPEND_BACKUP => Route::Up(Out::Open(
-            Page::Wallets(faraday_wallets_area::Page::SpendBackup),
-        )),
-        // quiet: a stale press of Home's Spend from a backup, which is drawn only while wired.
-        H::SpendBackup => Route::Drop,
+        H::SpendBackup => Route::Up(Out::Open(Page::Wallets(
+            faraday_wallets_area::Page::SpendBackup,
+        ))),
         H::Guide => Route::To(Msg::GuideHome),
         // Tips: the guide at its Tips page, where the guide opens for any place.
         H::Tips => Route::To(Msg::GuideTips),
@@ -931,6 +937,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
     match out {
         W::Open(page) => Route::Up(Out::Open(Page::Wallets(page))),
         W::Leave(ending) => Route::Up(Out::Leave(ending)),
+        W::SpendGone(ending) => Route::To(Msg::SpendGone(ending)),
         // As Home's lead: Spend opens on the file, and Review comes before its Sign.
         W::SignPsbt(id) => Route::To(Msg::Offered(faraday_files_area::Offer::Sign(id))),
         W::Scan(scan) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Scan(scan))),
@@ -1379,11 +1386,11 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
             Some(Page::Signing(faraday_signing_area::Page::Message)),
             Msg::Signing(faraday_signing_area::Msg::sign_message_file(id)),
         )),
-        O::SpendFromBackup(id) if faraday_kernel::wired::SPEND_BACKUP => Some((
+        O::SpendFromBackup(id) => Some((
             Some(Page::Wallets(faraday_wallets_area::Page::SpendBackup)),
             Msg::Wallets(faraday_wallets_area::Msg::SpendFile(id)),
         )),
-        O::SpendFromWords(id) if faraday_kernel::wired::SPEND_BACKUP => Some((
+        O::SpendFromWords(id) => Some((
             Some(Page::Wallets(faraday_wallets_area::Page::SpendBackup)),
             Msg::Wallets(faraday_wallets_area::Msg::SpendWords(id)),
         )),
@@ -1417,11 +1424,9 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         )),
         // Use the key and Make a wallet (a seed file) have no feature that takes their file
         // yet: their offers are not drawn.
-        O::SpendFromBackup(_)
-        | O::UseKey(_)
+        O::UseKey(_)
         | O::LoadKey(_)
         | O::Restore(_)
-        | O::SpendFromWords(_)
         | O::CheckBackup(_)
         | O::RestoreShares
         | O::OpenCode(_)

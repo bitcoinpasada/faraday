@@ -1,5 +1,5 @@
 use faraday_kernel::session::{FileKind, WaitingItem};
-use faraday_kernel::{Show, View, wired};
+use faraday_kernel::{Show, View};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::lead::LeadModel;
 use faraday_organisms::nav::{FirstActionsModel, Raise, WaysModel};
@@ -108,17 +108,11 @@ fn ways<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> WaysModel<'s, Pre
         ButtonModel::new(Shown::plain(label), style, gate(state, view, press))
     };
     WaysModel {
-        pills: [
+        pills: vec![
             button(s.home_ways_new_short, Press::Make, Style::Tonal),
             button(s.home_ways_restore_short, Press::Restore, Style::Tonal),
-        ]
-        .into_iter()
-        // A way whose page is not wired is not drawn (`faraday_kernel::wired`).
-        .chain(
-            wired::SPEND_BACKUP
-                .then(|| button(s.home_ways_spend_short, Press::SpendBackup, Style::Tonal)),
-        )
-        .collect(),
+            button(s.home_ways_spend_short, Press::SpendBackup, Style::Tonal),
+        ],
         start: ButtonModel::new(
             Shown::plain(s.home_ways_start),
             Style::Filled,
@@ -131,21 +125,18 @@ fn ways<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> WaysModel<'s, Pre
 
 /// Home's four first actions, which the menu page template stands as a row of pills at the top of
 /// the menu pane where the pair stands (F350 point 10): New wallet, Restore, Spend from a backup
-/// and Tips, tonal and text only. A way whose page is not wired is not drawn.
+/// and Tips, tonal and text only.
 fn first_row<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> FirstActionsModel<'s, Press> {
     let button = |label: &'static str, press: Press| {
         ButtonModel::new(Shown::plain(label), Style::Tonal, gate(state, view, press))
     };
     FirstActionsModel {
-        pills: [
-            Some(button(s.home_ways_new_short, Press::Make)),
-            Some(button(s.home_ways_restore_short, Press::Restore)),
-            wired::SPEND_BACKUP.then(|| button(s.home_ways_spend_short, Press::SpendBackup)),
-            Some(button(s.home_ways_tips, Press::Tips)),
-        ]
-        .into_iter()
-        .flatten()
-        .collect(),
+        pills: vec![
+            button(s.home_ways_new_short, Press::Make),
+            button(s.home_ways_restore_short, Press::Restore),
+            button(s.home_ways_spend_short, Press::SpendBackup),
+            button(s.home_ways_tips, Press::Tips),
+        ],
         raise: Some(Raise::Level),
     }
 }
@@ -162,7 +153,7 @@ fn lead_model<'s>(state: &State, view: &View<'s>, jobs: Vec<Lead>) -> Option<Lea
 }
 
 /// The phone's first actions while nothing is loaded: Make a new wallet, Restore an existing
-/// wallet and Spend from a backup (while its page is wired), each a face with its full heading and
+/// wallet and Spend from a backup, each a face with its full heading and
 /// no line, stacked as Wallets start's ways in are.
 fn first_actions<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> Section<'s, Press> {
     let way = |icon: Icon, name: &'static str, press: Press| Face {
@@ -173,13 +164,11 @@ fn first_actions<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> Section<
         tags: Vec::new(),
         offered: gate(state, view, press),
     };
-    let mut faces = vec![
+    let faces = vec![
         way(Icon::Flag, s.start_make_a_new_wallet, Press::Make),
         way(Icon::Wallet, s.start_restore_an_existing, Press::Restore),
+        way(Icon::Sign, s.catalog_spend_backup, Press::SpendBackup),
     ];
-    if wired::SPEND_BACKUP {
-        faces.push(way(Icon::Sign, s.catalog_spend_backup, Press::SpendBackup));
-    }
     Section {
         label: None,
         body: Body::Tiles(faces),

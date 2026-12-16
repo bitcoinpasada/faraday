@@ -148,6 +148,8 @@ pub enum Msg {
     /// What Home's Scan brought into the session is held (a key, a wallet, a PSBT): Home is shown
     /// and its row marked Just scanned (F356).
     Landed(faraday_kernel::session::Landed),
+    /// Spend from a backup started over, or ended with this ending: the open spend goes with it.
+    SpendGone(Option<faraday_kernel::Ending>),
     /// A way over taken from the scan's read card, with its code: the scan has ended, the area
     /// that asked is told so, and the way goes to the area that takes it.
     #[withheld]

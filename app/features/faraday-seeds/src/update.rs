@@ -1284,7 +1284,7 @@ fn spend_seed(
         if let Found::Here(_) = found(&cx.view, w.id, plain) {
             return Effects::none().out(Out::Came(plain));
         }
-        opening.wallet = Some((w.id, crate::words::not_a_key(plain, &w.name)));
+        opening.wallet = Some((w.id, crate::words::not_a_key(plain, w)));
     }
     let missing =
         described.is_some_and(|w| matches!(found(&cx.view, w.id, plain), Found::Missing(_)));

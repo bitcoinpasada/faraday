@@ -871,8 +871,13 @@ impl ShowFlow for Spend {
         })
     }
 
-    fn onward_label(&self, _at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
-        show.strings().signers_count_continue
+    fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
+        let s = show.strings();
+        if at == Step::Finish {
+            s.app_done
+        } else {
+            s.signers_count_continue
+        }
     }
 
     /// Collect's pick: each held PSBT other than the spend's own file, pressed to merge it in
