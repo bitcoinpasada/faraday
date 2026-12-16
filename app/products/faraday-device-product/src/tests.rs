@@ -3127,6 +3127,11 @@ fn back_up_continue() -> Press {
     back_up(faraday_present::FlowPress::continue_hit())
 }
 
+/// Make a key as shares' Continue, as the flow's container draws it.
+fn create_continue() -> Press {
+    create_flow(faraday_present::FlowPress::continue_hit())
+}
+
 /// Make a backup plan, the quick paper backup's row a new wallet's Back up opens on: the board.
 fn make_a_backup_plan(run: &mut Run) {
     run.touch(&back_up(faraday_present::FlowPress::Own(

@@ -1238,8 +1238,8 @@ pub(crate) fn list_out(out: faraday_vault_list::Out) -> Route<Msg, Out> {
     }
 }
 
-/// What the dice entry tells its host: Use's words go into the passphrase it was opened for. Add
-/// randomness, its camera and its page are not shown here.
+/// What the dice entry tells its host: Use's words go into the passphrase it was opened for.
+/// Add randomness's page, which takes the camera, is not shown here.
 pub(crate) fn dice_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
     match out {
         faraday_randomness::Out::Used {
@@ -1247,7 +1247,12 @@ pub(crate) fn dice_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
         } => Route::To(Msg::List(faraday_vault_list::Msg::Flow(FlowMsg::Own(
             faraday_vault_list::Own::Used(tag, phrase, bits),
         )))),
-        faraday_randomness::Out::Camera(_) | faraday_randomness::Out::Left => Route::Drop,
+        // The area holds no camera for it: one it asked for is told to be off.
+        faraday_randomness::Out::Camera(_) => {
+            Route::To(Msg::Dice(faraday_randomness::Msg::Taken))
+        }
+        // quiet: Back of Add randomness's own page, which no vault page draws.
+        faraday_randomness::Out::Left => Route::Drop,
     }
 }
 

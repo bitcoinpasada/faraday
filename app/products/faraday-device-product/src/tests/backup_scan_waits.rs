@@ -8,11 +8,10 @@ use faraday_backup::board::{BoardPress, Ready, Thing, Zone};
 use faraday_fixture_adapters::Fixtures;
 use faraday_plan::Item;
 use faraday_port::event::{Input, Key};
-use faraday_present::FlowPress;
 
 use super::backup_kef_paper::{board, own, plug, press, pull_sheet};
 use super::create_codex32::{HAND_MADE, on_keys_from, on_the_way_from, typing};
-use super::{Kit, Run, back_up_continue, back_ups_plan_on, create_flow, has};
+use super::{Kit, Run, back_up_continue, back_ups_plan_on, create_continue, has};
 use crate::{AppPress, Press};
 
 /// The device with a stick out, for a kit that has one, and a camera listed.
@@ -119,7 +118,7 @@ fn scan_my_copy_of_a_codex32_string_waits_for_the_stick_to_be_out() {
     run.rest();
     // Check's It matches, then Back up now: the plan opens filled with the set's strings.
     for _ in 0..2 {
-        press(&mut run, &create_flow(FlowPress::continue_hit()));
+        press(&mut run, &create_continue());
     }
     press(&mut run, &back_up_continue());
     press(&mut run, &own(B::Open(Item::Templates)));
