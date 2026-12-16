@@ -306,6 +306,35 @@ fn a_wallet_of_several_keys_waits_for_its_sheet_and_its_hold_adds_it() {
     }
 }
 
+/// Invariant: A key ticked on the sheet of a wallet the Inbox's loader holds back reads "Checked by you" there, and the wallet its hold adds keeps the tick: its page counts one key fewer not checked.
+/// Regression: The loader's sheet said "Not checked" of a cosigner's key and took no tick, where main's does, so the keys compared had to be ticked again on the wallet's page.
+/// Owner: app
+#[test]
+fn a_key_ticked_on_the_loaders_sheet_stays_ticked_in_the_added_wallet() {
+    let wallet = savings();
+    let mut run = imported_at(&kit("confirm-tick", &[("savings.txt", wallet.as_bytes())]), WIDE);
+    let count = |run: &Run, want: &str| run.texts().iter().filter(|t| *t == want).count();
+    assert_eq!(count(&run, EN.keycheck_unchecked), 3, "{:?}", run.texts());
+    run.touch(&files_press(faraday_files_area::FilesPress::WalletTick(1)));
+    run.rest();
+    assert_eq!(count(&run, EN.keycheck_checked), 1, "{:?}", run.texts());
+    run.hold(&files_press(faraday_files_area::FilesPress::WalletHold));
+    run.rest();
+    go_to(
+        &mut run,
+        faraday_device::Page::WALLETS,
+        faraday_home::Place::Wallets,
+    );
+    run.rest();
+    run.touch_where(super::wallet_card::card(|c| {
+        matches!(c, faraday_wallets::Press::Open(_))
+    }));
+    run.rest();
+    let line = faraday_strings::fill(EN.keycheck_line_many, &["2"]);
+    let shown = run.texts().join(" ");
+    assert!(shown.contains(&line), "{shown}");
+}
+
 /// Invariant: Two wallets of several keys brought in together come up on one sheet after the other, the first headed as the first of two and the next, once the first is answered, as the second of two.
 /// Regression: Both sheets had the same head, so the second read as the first not gone away, and nothing said another was to come.
 /// Owner: app

@@ -103,6 +103,13 @@ fn a_key_ticked_on_the_sheet_stays_ticked_in_the_made_wallet() {
     assert_eq!(count(&run, EN.keycheck_checked), 1, "{:?}", run.texts());
     run.hold(&create_press(C::Confirm));
     run.rest();
+    // The hold says the wallet added, and how many keys nobody has compared.
+    let said = faraday_strings::fill(EN.keycheck_added_many, &["", "2"]);
+    assert!(
+        run.texts().iter().any(|t| t.ends_with(&said)),
+        "{:?}",
+        run.texts()
+    );
     go_to(
         &mut run,
         faraday_device::Page::WALLETS,
