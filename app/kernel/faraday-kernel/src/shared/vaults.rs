@@ -122,6 +122,11 @@ pub trait Read {
     fn file_on_stick(&self, _file: crate::FileId) -> Option<&Text> {
         None
     }
+    /// The SHA-256 of the vault file `file` of Files, taken once when it came in (never worked
+    /// out while drawing); `None` while its read is out, and outside the vault owner.
+    fn file_sha(&self, _file: crate::FileId) -> Option<[u8; 32]> {
+        None
+    }
     /// Whether `file` is the `.keyx` of a key made for an open vault whose seal is under way and
     /// cannot take the key back: the file stays listed until the seal settles (`main`'s
     /// `outbox_may_remove`). False outside the vault owner.
@@ -223,6 +228,51 @@ pub struct FileKept {
     pub outbox: bool,
     /// The label of the stick its bytes are known to be on (`OnStick`).
     pub on_stick: Option<Text>,
+}
+
+/// Where a vault file stands against what was written to a stick (`main`'s `Currency`): the one
+/// rule is [`currency`], worked out from hashes already taken.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Currency {
+    /// Written to the stick with this label (or read from it) and unchanged since.
+    Current(Text),
+    /// The file is in the Outbox and no write has taken it.
+    NeverWritten,
+    /// The vault changed since it was written, or the file is not what the write wrote.
+    Changed,
+    /// Nothing has changed since it came in, and no stick is known to hold it.
+    Unchanged,
+}
+
+/// What the last write did with a vault file's name: the stick it was written to, and whether the
+/// file as Files holds it is the bytes written.
+#[derive(Clone, Copy)]
+pub struct Wrote<'a> {
+    /// The stick's label.
+    pub label: &'a Text,
+    /// The file's SHA-256 is the one the write matched.
+    pub same: bool,
+}
+
+/// Where a vault file stands (`main`'s `Faraday::currency`). `changed`: the vault open from it
+/// holds changes; `outbox`: the file is in the Outbox; `wrote`: the last write wrote a file of its
+/// name; `on_stick`: the stick its bytes are known to be on. A file the last write wrote is
+/// changed when its vault has changes or its bytes are not those written; one in the Outbox that
+/// no write took was never written; any other is changed when its open vault has changes.
+#[must_use]
+pub fn currency(
+    changed: bool,
+    outbox: bool,
+    wrote: Option<Wrote<'_>>,
+    on_stick: Option<&Text>,
+) -> Currency {
+    match wrote {
+        Some(w) if w.same && !changed => Currency::Current(w.label.clone()),
+        Some(_) => Currency::Changed,
+        None if outbox => Currency::NeverWritten,
+        None if changed => Currency::Changed,
+        None => on_stick.map_or(Currency::Unchanged, |l| Currency::Current(l.clone())),
+    }
 }
 
 /// A plan an open vault keeps for a session wallet, as read (`vaults::Read::kept_plan`).

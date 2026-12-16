@@ -51,7 +51,7 @@ pub fn present_with<'s>(
         let mut waiting = jobs(view, s, held, !loaded(view));
         waiting.push(make(s));
         (
-            lead_model(state, view, waiting),
+            lead_model(state, view, held, waiting),
             vec![places(state, view, show, false), foot(state, view, s)],
         )
     } else if phone {
@@ -63,7 +63,7 @@ pub fn present_with<'s>(
         }
         sections.push(places(state, view, show, true));
         (
-            lead_model(state, view, jobs(view, s, held, !loaded(view))),
+            lead_model(state, view, held, jobs(view, s, held, !loaded(view))),
             sections,
         )
     } else {
@@ -162,8 +162,15 @@ fn first_row<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> FirstActions
 }
 
 /// The lead as the one row the template places: the job's icon and line, what the gate offers.
-fn lead_model<'s>(state: &State, view: &View<'s>, jobs: Vec<Lead>) -> Option<LeadModel<'s, Press>> {
-    let lead = pick(jobs, state.shown())?;
+fn lead_model<'s>(
+    state: &State,
+    view: &View<'s>,
+    held: &Jobs,
+    jobs: Vec<Lead>,
+) -> Option<LeadModel<'s, Press>> {
+    // A flow whose row stands in the compact box is not the lead's too (`main`'s `lead_job`).
+    let shown: Vec<_> = held.progress.iter().map(|f| f.going).collect();
+    let lead = pick(jobs, &shown)?;
     Some(LeadModel {
         icon: lead.icon,
         line: Shown::made(lead.line),

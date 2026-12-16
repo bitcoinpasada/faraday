@@ -1149,6 +1149,10 @@ impl vaults::Read for State {
         self.on_stick.label(&self.file_shas.of(file)?)
     }
 
+    fn file_sha(&self, file: faraday_kernel::FileId) -> Option<[u8; 32]> {
+        self.file_shas.of(file)
+    }
+
     fn key_files_used(&self) -> &[Text] {
         self.unlock.key_files_used()
     }

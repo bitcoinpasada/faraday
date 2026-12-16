@@ -1,7 +1,7 @@
 //! Home's lead and the size the Pi's Home is chosen by (`main`'s Home §2, §3).
 
-use faraday_kernel::session::{FileKind, Jobs, WaitingItem};
-use faraday_kernel::{Public, View};
+use faraday_kernel::View;
+use faraday_kernel::session::{FileKind, Going, Jobs, WaitingItem};
 use faraday_organisms::{Glyph, Icon};
 use faraday_port::values::Display;
 use faraday_strings::Strings;
@@ -9,18 +9,6 @@ use faraday_templates::screen::{Nav, nav_of};
 use faraday_text::Text;
 
 use crate::Press;
-
-/// A flow a lead can carry on or start over: when its line already stands above the lead, the
-/// lead is the next job instead (`main`'s Flows in progress).
-#[derive(Public, Copy, PartialEq, Eq)]
-pub enum Going {
-    /// Make a new wallet.
-    Create,
-    /// A spend: signing a PSBT.
-    Spend,
-    /// A backup not finished.
-    Backup,
-}
 
 /// Whether the display gets the phone's Home (`Nav::Bar`: compact and tall), its size divided by
 /// `by`: the search row, the lead and the first actions in one column.

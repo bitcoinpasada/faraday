@@ -109,6 +109,9 @@ pub struct SessionRow<'s, A> {
     /// A job only Home's card shows (a backup not finished, the files to write or brought in): a
     /// page's own mode leaves it out of its band.
     pub home: bool,
+    /// A flow in progress, with Resume: Tools' and Check's modes draw these rows as a group of
+    /// their own after the others, every other mode keeps them in the band after the jobs.
+    pub flow: bool,
 }
 
 impl<A> SessionRow<'_, A> {
@@ -202,6 +205,9 @@ pub struct SessionPaneModel<'s, A> {
     groups: Vec<Group<'s, A>>,
     /// The files group Tools' and Check's panes add ([`SessionPaneModel::with_files`]).
     files: Option<Group<'s, A>>,
+    /// The label of the group Tools' and Check's panes lift the flows in progress into
+    /// ([`SessionPaneModel::in_mode`]).
+    progress_label: Option<Shown<'s>>,
     /// The groups beside a page in its mode, where it is not Home's ([`SessionPaneModel::in_mode`]);
     /// none: `groups`.
     page: Option<Vec<Group<'s, A>>>,
@@ -233,6 +239,7 @@ impl<'s, A> SessionPaneModel<'s, A> {
             in_bar,
             groups: Vec::new(),
             files: None,
+            progress_label: None,
             page: None,
             scan: None,
             compact: None,
@@ -285,6 +292,13 @@ impl<'s, A> SessionPaneModel<'s, A> {
         self
     }
 
+    /// The same pane with the label of the group the flows in progress stand in on Tools and
+    /// Check (everywhere else they are rows of the band).
+    pub fn with_progress_label(mut self, label: Shown<'s>) -> Self {
+        self.progress_label = Some(label);
+        self
+    }
+
     /// The same pane with the groups it shows beside a page in `mode` worked out once: the frame's
     /// fill keeps them, and Home's card and the one column keep every group.
     /// Wallets' mode has no Wallets group; every mode but Home's leaves Home's jobs out of the
@@ -313,6 +327,29 @@ impl<'s, A> SessionPaneModel<'s, A> {
             })
             .filter(|g| !g.rows.is_empty())
             .collect();
+        // Tools' and Check's flows in progress are a group of their own after the others.
+        if matches!(mode, Mode::Tools | Mode::Check) {
+            let mut flows = Vec::new();
+            for g in &mut page {
+                let (flow, rest): (Vec<_>, Vec<_>) = g.rows.drain(..).partition(|r| r.flow);
+                g.rows = rest;
+                flows.extend(flow);
+            }
+            page.retain(|g| !g.rows.is_empty());
+            if !flows.is_empty() {
+                let label = self.progress_label.clone();
+                let at = page.iter().position(|g| g.band).unwrap_or(page.len());
+                page.insert(
+                    at,
+                    Group {
+                        kind: Kind::Progress,
+                        band: false,
+                        label: label.unwrap_or(Shown::plain("")),
+                        rows: flows,
+                    },
+                );
+            }
+        }
         // Tools' files follow its wallets, Check's lead (`main`'s order of each page's groups).
         if let Some(files) = self.files.clone() {
             let at = match mode {
@@ -418,6 +455,7 @@ impl<'s, A> SessionPaneModel<'s, A> {
                 .map(|g| group_map(g, lift))
                 .collect(),
             files: self.files.map(|g| group_map(g, lift)),
+            progress_label: self.progress_label,
             page: self
                 .page
                 .map(|page| page.into_iter().map(|g| group_map(g, lift)).collect()),
@@ -472,6 +510,7 @@ fn row_map<'s, A, B>(r: SessionRow<'s, A>, lift: fn(A) -> B) -> SessionRow<'s, B
         scanned: r.scanned,
         open: r.open.map(lift),
         home: r.home,
+        flow: r.flow,
     }
 }
 
@@ -1549,6 +1588,7 @@ mod tests {
             scanned: None,
             open: None,
             home: false,
+            flow: false,
         }
     }
 
@@ -1586,6 +1626,7 @@ mod tests {
         };
         let job = SessionRow {
             home: true,
+            flow: false,
             ..row("backup", 3)
         };
         let waiting = group("Waiting", vec![job, row("signing", 4)], true);
@@ -1612,6 +1653,59 @@ mod tests {
         assert_eq!(
             home.groups.len(),
             held().in_mode(Mode::Wallets).groups.len()
+        );
+    }
+
+    /// Invariant: A flow in progress is a row of the Waiting band after the jobs on Home and Wallets, and on Tools and Check a group of its own after the others, Files before it on Tools and first on Check; no mode that has none of them draws the group.
+    /// Regression: The flows in progress stood in a group above the band on every page, where `main` has them in the band on Home and Wallets.
+    /// Owner: kit
+    #[test]
+    fn flows_in_progress_stand_in_the_band_but_on_tools_and_check() {
+        let keys = group("Keys", vec![row("key", 1)], false);
+        let flow = SessionRow {
+            flow: true,
+            ..row("flow", 5)
+        };
+        let waiting = group("Waiting", vec![row("signing", 4), flow], true);
+        let files = Group {
+            kind: Kind::Files,
+            ..group("Files", vec![row("file", 6)], false)
+        };
+        let held = || {
+            pane(vec![keys.clone(), waiting.clone()])
+                .with_files(files.clone())
+                .with_progress_label(Shown::plain("In progress"))
+        };
+        let shape = |m: &SessionPaneModel<'static, P>| {
+            m.page_groups()
+                .iter()
+                .map(|g| (g.kind, g.rows.len()))
+                .collect::<Vec<_>>()
+        };
+        for mode in [Mode::Home, Mode::Wallets, Mode::Page, Mode::Vaults] {
+            assert_eq!(
+                shape(&held().in_mode(mode)),
+                [(Kind::Keys, 1), (Kind::Waiting, 2)],
+                "{mode:?}: the flow is a row of the band"
+            );
+        }
+        assert_eq!(
+            shape(&held().in_mode(Mode::Tools)),
+            [
+                (Kind::Keys, 1),
+                (Kind::Files, 1),
+                (Kind::Progress, 1),
+                (Kind::Waiting, 1)
+            ]
+        );
+        assert_eq!(
+            shape(&held().in_mode(Mode::Check)),
+            [
+                (Kind::Files, 1),
+                (Kind::Keys, 1),
+                (Kind::Progress, 1),
+                (Kind::Waiting, 1)
+            ]
         );
     }
 

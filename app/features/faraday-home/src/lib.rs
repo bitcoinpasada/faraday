@@ -16,7 +16,7 @@ mod update;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
-pub use lead::{Going, small_panel};
+pub use lead::small_panel;
 pub use model::Model;
 pub use msg::{Msg, Out, Place, Press};
 pub use present::present_with;

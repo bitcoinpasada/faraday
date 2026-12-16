@@ -26,3 +26,4 @@ workspace = true
 [package.metadata.faraday]
 layer = "app"
 role = "feature"
+reexports = ["faraday_kernel::vaults::Currency"]

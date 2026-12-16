@@ -48,7 +48,6 @@ pub fn present_with<'s>(
     let keys = key_rows(state, show);
     let wallet_rows = wallet_rows(state, view, show, spend);
     let waiting = waiting_rows(state, view, show, jobs);
-    let progress = progress_rows(state, show, jobs);
     let files = file_rows(state, jobs);
     let marked = |rows: Vec<SessionRow<'s, Press>>| {
         let mut rows = rows;
@@ -58,7 +57,7 @@ pub fn present_with<'s>(
         rows
     };
     let (keys, wallet_rows, waiting) = (marked(keys), marked(wallet_rows), marked(waiting));
-    let (progress, files) = (marked(progress), marked(files));
+    let files = marked(files);
     let files_group = Group {
         kind: Kind::Files,
         band: false,
@@ -68,7 +67,6 @@ pub fn present_with<'s>(
     for (kind, label, rows) in [
         (Kind::Keys, s.session_group_keys, keys),
         (Kind::Wallets, s.session_group_wallets, wallet_rows),
-        (Kind::Progress, s.session_group_progress, progress),
         (Kind::Waiting, s.session_group_waiting, waiting),
     ] {
         if !rows.is_empty() {
@@ -80,7 +78,10 @@ pub fn present_with<'s>(
             });
         }
     }
-    let mut pane = pane.holding(groups).with_files(files_group);
+    let mut pane = pane
+        .holding(groups)
+        .with_files(files_group)
+        .with_progress_label(Shown::plain(s.session_group_progress));
     // The small panel's and the phone's box of what is loaded, from the same state.
     if compact_window(view) {
         let (rows, keys, all) = compact_rows(state, show, view.facts.medium, spend, jobs);
@@ -158,7 +159,7 @@ fn compact_rows<'s>(
         ..row(icon, head, sub, press)
     };
     // The flows in progress lead, one line and one press each (`main`'s `compact_rows`).
-    let mut rows: Vec<SessionRow<'s, Press>> = progress_rows(state, show, jobs)
+    let mut rows: Vec<SessionRow<'s, Press>> = progress_rows(state, show, jobs, false)
         .into_iter()
         .map(|r| SessionRow {
             button: None,
@@ -303,6 +304,7 @@ fn row<'s>(icon: Icon, head: Shown<'s>, sub: Shown<'s>, press: Press) -> Session
         scanned: None,
         open: None,
         home: false,
+        flow: false,
     }
 }
 
@@ -595,6 +597,10 @@ fn waiting_rows<'s>(
         r.button = Some((Shown::plain(s.home_btn_open), Offered::Yes(Press::Files)));
         rows.push(home(r));
     }
+    // The flows in progress follow the jobs, each not already one of them, then the files to
+    // write (`main`'s `waiting_rows`); Tools' and Check's modes lift them into a group of their
+    // own (`SessionPaneModel::in_mode`).
+    rows.extend(progress_rows(state, show, jobs, true));
     rows.extend(outbox_rows(state, show, medium));
     if let Some(line) = files_count(state, show, medium) {
         rows.push(SessionRow {
@@ -682,10 +688,16 @@ fn locked_rows<'s>(view: &View<'s>, show: &Show<'s>, jobs: &Jobs) -> Vec<Session
         .collect()
 }
 
-/// The flows in progress each with Resume, the ones no job above is the flow of left out (a spend
-/// under way or a PSBT waiting is Spend's; a key's backup not finished is Make a new wallet's or
-/// a wallet's own).
-fn progress_rows<'s>(state: &'s State, show: &Show<'s>, jobs: &Jobs) -> Vec<SessionRow<'s, Press>> {
+/// The flows in progress each with Resume. In the pane's band the ones no job above is the flow of
+/// are left out (`only_new`: a spend under way or a PSBT waiting is Spend's; a key's backup not
+/// finished is Make a new wallet's or a wallet's own); the compact box lists every one, and
+/// Home's lead gives way to the job's flow shown there (`main`'s `compact_rows`).
+fn progress_rows<'s>(
+    state: &'s State,
+    show: &Show<'s>,
+    jobs: &Jobs,
+    only_new: bool,
+) -> Vec<SessionRow<'s, Press>> {
     use faraday_kernel::session::{FileKind, Going, Read, Tab, WaitingItem};
     let s = show.strings();
     let spend_job = jobs.spend.is_some() || state.inbox().iter().any(|f| f.kind == FileKind::Psbt);
@@ -695,8 +707,8 @@ fn progress_rows<'s>(state: &'s State, show: &Show<'s>, jobs: &Jobs) -> Vec<Sess
         .any(|item| matches!(item, WaitingItem::Held(_)));
     jobs.progress
         .iter()
-        .filter(|f| !(f.going == Going::Spend && spend_job))
-        .filter(|f| !(matches!(f.going, Going::Create | Going::Backup) && backup_job))
+        .filter(|f| !(only_new && f.going == Going::Spend && spend_job))
+        .filter(|f| !(only_new && matches!(f.going, Going::Create | Going::Backup) && backup_job))
         .map(|f| {
             let name = match f.going {
                 Going::Create => s.sidebar_flow_create,
@@ -720,6 +732,7 @@ fn progress_rows<'s>(state: &'s State, show: &Show<'s>, jobs: &Jobs) -> Vec<Sess
                 Shown::plain(s.home_btn_resume),
                 Offered::Yes(Press::Resume(f.going)),
             ));
+            r.flow = true;
             r
         })
         .collect()

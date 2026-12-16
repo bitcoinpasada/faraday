@@ -12,6 +12,7 @@ use crate::{CameraChild, Device, Msg, Out, State};
 mod convert_scan;
 mod decode_scan;
 mod sweep_scan;
+mod vault_changed;
 mod vault_offers;
 
 /// Runs a message and every message it queues, as the runtime does, and gives what went up.
