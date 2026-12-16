@@ -183,6 +183,9 @@ pub struct State {
     /// The clipboard's answer to Paste words is waited for.
     #[lock(public)]
     pub(crate) paste: Waiting,
+    /// The bytes of the file Files gave, while they are asked for.
+    #[lock(session)]
+    pub(crate) filing: Waiting,
     /// A key is on its way to the session and its answer has not come.
     #[lock(session)]
     pub(crate) adding: bool,
@@ -218,6 +221,7 @@ impl State {
             refused: false,
             sample: Sample::default(),
             paste: Waiting::default(),
+            filing: Waiting::default(),
             adding: false,
             as_given: false,
         }

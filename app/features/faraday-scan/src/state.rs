@@ -52,6 +52,8 @@ pub struct State {
     pub(crate) qr: Option<crate::QrView>,
     /// The clipboard's answer, while Paste waits for one.
     pub(crate) pasting: Waiting,
+    /// The bytes of the file Files shows as a code, while they are asked for.
+    pub(crate) reading: Waiting,
 }
 
 impl State {
@@ -75,6 +77,7 @@ impl State {
             pane: false,
             qr: None,
             pasting: Waiting::default(),
+            reading: Waiting::default(),
         }
     }
 
@@ -246,6 +249,7 @@ impl AtLock for State {
     fn at_lock(&mut self) {
         self.qr = None;
         self.chosen = None;
+        self.reading.forget();
         self.end();
     }
 }

@@ -111,6 +111,7 @@ mod files_check_setup;
 mod files_delete;
 mod files_foot;
 mod files_in_faraday_rows;
+mod files_menu_offers;
 mod files_pane;
 mod files_stick;
 mod frame_rows;
