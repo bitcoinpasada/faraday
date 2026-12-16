@@ -374,6 +374,13 @@ impl<R: Root> Runtime<R> {
         );
     }
 
+    /// The message a root makes of a top state's ask, queued; nothing where it makes none.
+    fn give(&mut self, to: Option<Addr<R>>) {
+        if let Some(addr) = to {
+            self.queue.push(Item::Msg(addr));
+        }
+    }
+
     /// `Fx::Out`: handled as 05 §1.1 says.
     pub(crate) fn top(&mut self, from: Part, top: Top) {
         match top {
@@ -482,34 +489,32 @@ impl<R: Root> Runtime<R> {
                 }
             }
             Top::SecretCode(title, text) => {
-                if let Some(addr) = self.root.secret_code(title, text) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let to = self.root.secret_code(title, text);
+                self.give(to);
+            }
+            Top::PublicCode(code) => {
+                let to = self.root.public_code(*code);
+                self.give(to);
             }
             Top::SecureBoot(record) => {
-                if let Some(addr) = self.root.secure_boot(record) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let to = self.root.secure_boot(record);
+                self.give(to);
             }
             Top::KeyFlow(flow) => {
-                if let Some(addr) = self.root.key_flow(flow) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let to = self.root.key_flow(flow);
+                self.give(to);
             }
             Top::VaultsBack(alone) => {
-                if let Some(addr) = self.root.vaults_back(alone) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let to = self.root.vaults_back(alone);
+                self.give(to);
             }
             Top::VaultLeads(lead) => {
-                if let Some(addr) = self.root.vault_leads(lead) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let to = self.root.vault_leads(lead);
+                self.give(to);
             }
             Top::SecretOffered(secret) => {
-                if let Some(addr) = self.root.secret_offered(secret) {
-                    self.queue.push(Item::Msg(addr));
-                }
+                let to = self.root.secret_offered(secret);
+                self.give(to);
             }
             Top::UnlockAsked(ticket, file, name, passphrase) => {
                 if let Some(addr) = self.root.unlock_asked(ticket, file, name, passphrase) {

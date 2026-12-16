@@ -153,10 +153,12 @@ fn add(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         // decides first where it is kept (`main`'s `V::Add`).
         4 => {
             state.drop_form(Some(cx));
+            state.place.away = true;
             return Effects::none().out(Out::KeyFlow(KeyFlow::Gpg));
         }
         5 => {
             state.drop_form(Some(cx));
+            state.place.away = true;
             return Effects::none().out(Out::KeyFlow(KeyFlow::SecureBoot));
         }
         _ => {}

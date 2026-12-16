@@ -22,7 +22,7 @@ use crate::restore::Live;
 use crate::rules::{self, Unusable};
 use crate::sheet::Sheet;
 use crate::sign::{self, Page, Run, Written};
-use crate::state::{Paperkey, PublicCode, Revoking};
+use crate::state::{Paperkey, Revoking};
 use crate::told::Told;
 use crate::{Gpg, Msg, Out, Press, State};
 
@@ -155,7 +155,6 @@ impl Feature for Gpg {
                 // An answer to an eye asked before the page was left opens nothing.
                 state.reveal.forget();
                 state.begins.forget();
-                *state.public_code = None;
                 state.term = None;
                 state.revoking = None;
                 close_sheet(state);
@@ -168,7 +167,9 @@ impl Feature for Gpg {
                 // is given up, so no key is made while the page is not shown. A save asked goes
                 // on: its answer tells the key made apart.
                 state.draws.forget();
-                if !(away && set_aside(state)) {
+                // Back from the key's backup shows its page again, as it was left.
+                let kept = away && (state.sign.is_none() || set_aside(state));
+                if !kept {
                     end_sign(state);
                     state.shown = None;
                 }
@@ -189,7 +190,6 @@ impl Feature for Gpg {
             )) => {
                 if state.shown.is_some_and(|(v, _)| v == *id) {
                     *state.paperkey = None;
-                    *state.public_code = None;
                     state.reveal.forget();
                     // The place the page was opened for may have moved: it is opened again.
                     end_sign(state);
@@ -381,13 +381,13 @@ fn show(state: &mut State, vault: VaultId, record: usize, cx: &Ctx<'_>) {
         state.reveal.forget();
         state.term = None;
         state.revoking = None;
-        *state.public_code = None;
     }
     state.shown = Some((vault, record));
 }
 
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    // Only Set the time on the sheet makes the next leaving a trip there and back.
+    // Only Set the time on the sheet, and the key's own backup, make the next leaving a trip there
+    // and back.
     state.away = false;
     match press {
         Press::Back => {
@@ -549,12 +549,12 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Effects::none()
         }
         Press::ExportPublic => export_public(state, cx),
-        Press::PublicCode => {
-            public_code(state, cx);
-            Effects::none()
-        }
+        Press::PublicCode => public_code(state, cx),
         Press::Backup => match state.backup(&cx.view) {
-            Some(backup) => Effects::none().out(Out::Backup(backup.fingerprint)),
+            Some(backup) => {
+                state.away = true;
+                Effects::none().out(Out::Backup(backup.fingerprint))
+            }
             None => Effects::none(),
         },
         Press::SignatureCode(k) => {
@@ -657,17 +657,16 @@ fn offer_public(name: faraday_port::Text, text: &str, renewed: bool) -> Effects<
     Effects::none().change(put, Offer { name, renewed }, Msg::Placed)
 }
 
-/// Costs a QR encoding. **Show as QR** for the key shown: its public key as one code on the page,
-/// or why there is none; what is shown is put away.
-fn public_code(state: &mut State, cx: &Ctx<'_>) {
-    let code = match *state.public_code {
-        Some(_) => None,
-        None => public_file(state, &cx.view).map(|(_, text)| {
-            encode(cx.compute, Payload::Bytes(text.as_bytes()), Ecc::Low)
-                .map_or(PublicCode::TooLong, |code| PublicCode::Shown(Box::new(code)))
-        }),
+/// **Show as QR** for the key shown: its public key on the app's code sheet (`code.rs`).
+fn public_code(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some((file, text)) = public_file(state, &cx.view) else {
+        return Effects::none();
     };
-    *state.public_code = code;
+    let Some(facts) = shown_key(state, &cx.view).and_then(|(_, _, r)| gpg_facts(r)) else {
+        return Effects::none();
+    };
+    let code = crate::code::public_key(&facts, &file, text);
+    Effects::none().out(Out::PublicCode(Box::new(code)))
 }
 
 /// **Make a key** opens its form, empty, with GnuPG's term: the key shown, its signing page and a

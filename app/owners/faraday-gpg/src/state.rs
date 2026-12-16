@@ -1,4 +1,3 @@
-use faraday_codec::qr::QrMatrix;
 use faraday_kernel::reveal::Reveal;
 use faraday_kernel::vaults::GpgBackup;
 use faraday_kernel::{AtLock, Holds, Public, View, Waiting, Wiped};
@@ -46,14 +45,6 @@ fn sign_held(p: &Option<Page>) -> Holds {
 
 fn sign_wipe(p: &mut Option<Page>) {
     *p = None;
-}
-
-/// What **Show as QR** shows of a public key.
-pub(crate) enum PublicCode {
-    /// Its code.
-    Shown(Box<QrMatrix>),
-    /// The public key is too long for one code.
-    TooLong,
 }
 
 /// What GPG keys hold: the key shown, its paperkey while shown, a restore under way and **Make a
@@ -115,7 +106,7 @@ pub struct State {
     /// Why the public key chosen was not taken.
     #[lock(public)]
     pub(crate) begin_fault: Option<Fault>,
-    /// **Sign with {key}**'s Set the time was pressed: the page's leaving that follows is the trip
+    /// **Sign with {key}**'s Set the time was pressed, or the key's backup was asked: the page's leaving that follows is the trip
     /// to Set the time and back (F63), which keeps the key shown, its files and ticks and the
     /// sheet, without the files' text. Any other press forgets it; a lock builds it again unset.
     #[lock(public)]
@@ -142,10 +133,6 @@ pub struct State {
     /// (`Msg::Backups`): a key whose backup is not written everywhere neither signs nor renews.
     #[lock(public)]
     pub(crate) backups: Vec<GpgBackup>,
-    /// The key shown's public key as one code, while it is shown, or that it is too long for one.
-    /// Made in `update`, with the compute.
-    #[lock(kept)]
-    pub(crate) public_code: Wiped<Option<PublicCode>>,
 }
 
 impl State {
@@ -175,13 +162,13 @@ impl State {
             storing: None,
             unbacked: Vec::new(),
             backups: Vec::new(),
-            public_code: Wiped::new(None, |_| Holds::NONE, |c| *c = None),
         }
     }
 
     /// **Sign with {key}** has gone to Set the time and is to be shown again when it is done
-    /// (F63): the page's next leaving is that trip, not an end.
-    pub fn away_for_time(&self) -> bool {
+    /// (F63), or the key's page has gone to its backup flow: the page's next leaving is that trip,
+    /// not an end.
+    pub fn away_and_back(&self) -> bool {
         self.away
     }
 

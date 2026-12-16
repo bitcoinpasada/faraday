@@ -15,7 +15,7 @@ use faraday_strings::Strings;
 use crate::fault::Fault;
 use crate::make::{Making, On};
 use crate::rules::{self, Unusable};
-use crate::state::{PublicCode, Revoking};
+use crate::state::Revoking;
 use crate::{Gpg, Model, Msg, Press, Refusal, State};
 
 impl Worded for Refusal {
@@ -355,8 +355,6 @@ fn key_blocks<'s>(
         };
         blocks.extend(faraday_present::backup_row::backup_row(is, offered));
     }
-    let mut qr = button(state, view, s.show_as_qr, Style::Tonal, Press::PublicCode);
-    qr.chosen = state.public_code.is_some();
     blocks.push(Block::Buttons(vec![
         button(
             state,
@@ -365,16 +363,8 @@ fn key_blocks<'s>(
             Style::Tonal,
             Press::ExportPublic,
         ),
-        qr,
+        button(state, view, s.show_as_qr, Style::Tonal, Press::PublicCode),
     ]));
-    match state.public_code.as_ref() {
-        Some(PublicCode::Shown(code)) => blocks.push(Block::Code(QrModel {
-            code,
-            caption: Shown::plain(s.gpg_public_checks_signatures),
-        })),
-        Some(PublicCode::TooLong) => blocks.push(lost(Text::of(s.krux_too_big))),
-        None => {}
-    }
     blocks.push(Block::Hold(HoldModel {
         label: Shown::plain(s.vault_hold_to_mark_revoked),
         tone: HoldTone::Warning,

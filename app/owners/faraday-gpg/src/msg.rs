@@ -105,6 +105,8 @@ pub enum Out {
     /// **Continue the backup** of the key shown, by its fingerprint: the backup flow that made it,
     /// where it stands.
     Backup([u8; 20]),
+    /// The public key of the key shown, as a code: the app's code sheet.
+    PublicCode(Box<faraday_kernel::PublicCode>),
     /// The key's page is put away: its parent shows the item's page again.
     Back,
 }
@@ -215,7 +217,7 @@ pub enum Press {
     MakeCancel,
     /// **Export public key**: the key's public key goes to the Outbox as `{name}-{fp8}.asc`.
     ExportPublic,
-    /// **Show as QR** for the key's public key: its code is shown on the page, or put away.
+    /// **Show as QR** for the key's public key: the app's code sheet shows it.
     PublicCode,
     /// **Continue the backup**, or **Back up first** in place of Renew and Sign: the backup flow
     /// that made the key is shown where it stands.
