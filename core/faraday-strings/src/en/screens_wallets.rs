@@ -73,6 +73,8 @@ macro_rules! words_screens_wallets {
     wallets_chart_no_plan: "No open vault keeps this wallet's plan",
     /// Heading in a row's details: what the row says of the item.
     row_details_facts: "Facts",
+    /// Row in a key's details: the backup of a wallet that keeps its seed.
+    key_back_up_this_key: "Back up this key",
     /// Text in `wallets`.
     wallets_show_wallet: "Show wallet QR",
     /// Text in `wallets`.

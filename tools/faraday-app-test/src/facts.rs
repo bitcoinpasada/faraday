@@ -62,6 +62,7 @@ fn facts(medium: Medium, display: Display, abilities: Abilities) -> Facts {
         clean: true,
         holds: Holds::NONE,
         held_files: faraday_kernel::shared::HeldFiles::none(),
+        backups: faraday_kernel::shared::Backups::none(),
         lost_by_move: faraday_kernel::Losses::NONE,
         flow_shown: false,
         hiding: false,

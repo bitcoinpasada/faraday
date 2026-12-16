@@ -372,8 +372,8 @@ mod tests {
         ));
     }
 
-    /// Invariant: Settings' Remove every key shows its sheet while a key loaded is in no open vault, whether or not a vault is open, and otherwise asks the session to remove every key at once; a wallet kept nowhere else asks nothing, as the wallets stay.
-    /// Regression: Remove every key read the Lock sheet's rule (a vault open, wallets counted), so a key kept nowhere was removed at one press with no vault open, or a wallet the removal keeps made it ask.
+    /// Invariant: Settings' Remove every key shows its sheet while a key loaded is in no open vault and has no copy checked, whether or not a vault is open, and otherwise asks the session to remove every key at once; a wallet kept nowhere else asks nothing, as the wallets stay.
+    /// Regression: Remove every key read the Lock sheet's rule (a vault open, wallets counted), so a key kept nowhere was removed at one press with no vault open, or a wallet the removal keeps made it ask; and a key whose copy was checked was said to be nowhere else.
     /// Owner: app
     #[test]
     fn remove_every_key_asks_first_only_for_a_key_kept_nowhere_else() {
@@ -403,6 +403,30 @@ mod tests {
                 .with_loaded_wallet(kit)
                 .with_open_vaults(&["Home"])
                 .with_vault_holding("Home", &[], &[0])
+        ));
+        // In no vault, its copy by hand checked in the backup under way; and another key's copy
+        // checked, which says nothing of this one.
+        let fp = |n: usize| {
+            let view = TestView::device().with_key(faraday_testkit::test_seeds()[n]);
+            let key = view
+                .ctx()
+                .view
+                .session
+                .keys()
+                .all()
+                .next()
+                .map(|k| k.fingerprint);
+            key.expect("the key is loaded")
+        };
+        assert!(removes(
+            &TestView::device()
+                .with_key(seed)
+                .with_backups(|b| b.add_copied(fp(0)))
+        ));
+        assert!(!removes(
+            &TestView::device()
+                .with_key(seed)
+                .with_backups(|b| b.add_copied(fp(1)))
         ));
     }
 

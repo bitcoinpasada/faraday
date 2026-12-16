@@ -687,6 +687,39 @@ fn a_seedqr_copy_is_done_only_once_its_scan_matches_too() {
     );
 }
 
+/// Invariant: The backup says a key's copy is checked (what lets Remove every key take the key at one press) only once every form the plan copies it in has matched: not with the copy shown, its check open, the words typed back wrong, or the words right while the plan's SeedQR is not scanned, and never of another key.
+/// Regression: A key was said to have its copy checked as soon as its backup was opened or its words matched with the SeedQR still unread, so Remove every key took the last copy of it without asking.
+/// Owner: app
+#[test]
+fn a_key_is_said_to_have_its_copy_checked_only_once_every_form_matched() {
+    let view = TestView::device().with_cameras(vec![camera()]);
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let fps: Vec<_> = held.keys_ref().all().map(|k| k.fingerprint).collect();
+    let said = |state: &Run| {
+        let mut said = faraday_kernel::shared::Backups::none();
+        AtLock::backups(state, &mut said);
+        fps.iter().map(|fp| said.copied(*fp)).collect::<Vec<_>>()
+    };
+    let mut state = on_the_copy_with(&cx, &WITH_SEEDQR);
+    assert_eq!(said(&state), [false; 3], "the item is open");
+    show(&mut state, &cx);
+    assert_eq!(said(&state), [false; 3], "the seed is shown");
+    let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+    let wrong = format!("{} about ", [WORD; 23].join(" "));
+    typed(&mut state, &cx, &wrong);
+    key(&mut state, &cx, Key::Enter);
+    assert_eq!(said(&state), [false; 3], "the words typed back differ");
+    typed(&mut state, &cx, WORD);
+    key(&mut state, &cx, Key::Enter);
+    assert!(state.inner().marks().typed.contains(&0));
+    assert_eq!(said(&state), [false; 3], "the SeedQR is not scanned");
+    scanned(&mut state, &cx, &seedqr_digits("abandon"));
+    assert_eq!(said(&state), [false; 3], "another seed's SeedQR");
+    scanned(&mut state, &cx, &seedqr_digits(WORD));
+    assert_eq!(said(&state), [true, false, false]);
+}
+
 /// Invariant: Keep the words only on a SeedQR copy's item takes the seed's SeedQR off the plan: the scan is no longer asked, and the typed words alone mark the item done.
 /// Regression: A SeedQR copy that would not scan left the copy item with no way to be done.
 /// Owner: app
