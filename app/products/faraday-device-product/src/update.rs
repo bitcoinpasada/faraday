@@ -39,6 +39,10 @@ impl Feature for App {
             if let Some(msg) = state.sweep_page_changed(shown) {
                 effects = effects.then(Msg::Device(msg));
             }
+            // The scan that stands in the session pane's place ends with the page beside it.
+            if state.device().scan_in_pane() {
+                effects = effects.then(Msg::Device(faraday_device::Msg::scan_pane_left()));
+            }
             // And the Secure Boot keys sheet, up again when its vault page is.
             if let Some((msg, vaults_left)) = state.secure_boot_page_changed(shown) {
                 effects = effects.then(Msg::Device(msg));
@@ -335,7 +339,10 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         }
         // Any other press puts the menu away first, then does what it says (S17).
         Msg::Press(press) => {
-            state.parts().1.take_menus();
+            // A fact a page lays (the pane's scan ended by a menu) puts no menu away.
+            if !matches!(&press, AppPress::Device(p) if p.is_laid()) {
+                state.parts().1.take_menus();
+            }
             <App as Feature>::update(state, Msg::of_press(press), cx)
         }
     }

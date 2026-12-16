@@ -797,3 +797,66 @@ held = "gone: the boot import's list, drawn in On the stick's place, has no Rena
 [[fix]]
 commit = "d2fb2e5f1"
 held = "gone: the stick card's buttons are the kit's, and faraday-atoms hits.rs grows every press target to the touch floor, sharing any overlap with the targets before it"
+
+# The Demo offered a stick pill past the 255th, so a pill could select another stick's number.
+[[fix]]
+commit = "a05417db4"
+held = "compiler: faraday-stick-visit's `MAX_STICK_PILLS` is `u8::MAX`, the pills' count is clamped to it where they are made (`pills::pills`), and a pill's number is a `u8`, so none can name another stick's"
+
+# On the Pi panel the stick pills stayed on top of an open sheet, text scrolling under them, and took presses.
+[[fix]]
+commit = "728a62c09"
+held = "gone: the screen template draws the pills' strip before the sheets and each sheet clears the hits under it and frosts what is below (`screen::draw`'s sheet loop), so no pill stands over a sheet or takes a press under one"
+
+# On the small panel a step flow's title ran under the trailing actions; Add a key on Make codex32 shares was covered by the eye.
+[[fix]]
+commit = "687d8a29c"
+held = "gone: the bar's one fill places the trailing actions and gives the title the room before them, and a flow draws no bar part of its own"
+
+# A flow's heading chip could sit under the flow's buttons.
+[[fix]]
+commit = "3900b5959"
+held = "gone: the step-flow template stands the chip on its own line under the heading, and no flow places a chip or a button of its own"
+
+# On the Pi panel the bar's Cancel started past the panel's left edge in some flows; the Practice pill read "Practice · Testnet" and overflowed.
+[[fix]]
+commit = "114e71ae4"
+held = "gone: the bar's one fill places Cancel and the mode pill within the bar, and the mode sheet's Practice row is two pieces, its name and its network as the row's value (`Valued`), so neither runs past the row"
+
+# Off mainnet the mode pill sat in the wrong place on the top bar and a long name ran under it; in the compact bar FARADAY DEMO's name ran past the bar.
+[[fix]]
+commit = "5513530f1"
+held = "gone: `nav::draw_head` places the pill at the head's right end, centred in the bar's height (`HEAD_Y`), and fits the name between the mark and what stands at the right (`wordmark_fitted`), the app's word under FARADAY where the two do not fit side by side"
+
+[[fix]]
+commit = "58e461841"
+held = "gone: `nav::draw_head` draws the name through `wordmark_fitted`, on one line where it fits and the app's word under FARADAY where it does not, within the room before the pill and the receiver's mark"
+
+# A narrower reading page was centred only above 1360 dp; Scan beside the rail was not at the edge.
+[[fix]]
+commit = "83859ec2a"
+held = "gone: `menu_page::page_span` centres every page's width on any window, and Scan stands in the navigation (`nav::draw_sidebar`, the rail's `item`), so no page draws a Scan of its own beside the rail"
+
+# A flow in progress's sidebar row was not lit on the destination's rounded shape.
+[[fix]]
+commit = "5dff9eb8e"
+held = "gone: the sidebar's rows are all `nav::destination_row`, one pill shape for a destination and for the flow's row alike"
+
+# The lock tag under the sidebar was cut off when its sentence was too long.
+[[fix]]
+commit = "beb9798d4"
+held = "gone: `nav::draw_sidebar` fits the tag's text in the sidebar's room (`fit_as`), and the sentence is the shorter `lock_held_pill`"
+
+# On the small panel part of a flow's bar behind its tools kept the surface colour once scrolled; on the Pi a scrolled page redrew the bar and its fade for most of a step.
+[[fix]]
+commit = "cb040a64f"
+held = "gone: the bar is filled in one piece by `nav::fill_behind`, from the page's scroll, and the tools stand over that fill"
+
+[[fix]]
+commit = "a1bd591b0"
+held = "gone: `nav::fill_behind` tints the bar through `Ui::bar_tone(offset)`, which comes in over the page's first units only, so a scroll past them moves rows and redraws nothing of the bar"
+
+# A flow's noted heading stayed after the flow was left, in some frames.
+[[fix]]
+commit = "2c88d94a2"
+held = "gone: no state holds a flow's heading on next; the frame draws the heading the page's model declares in that frame, so a page left has none"

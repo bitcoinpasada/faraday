@@ -68,12 +68,23 @@ pub struct Sheet<'s> {
     /// The cameras to choose among, drawn under the picture where there is more than one.
     pub(crate) cameras: Vec<CameraRow>,
     pub(crate) card: Option<CardView<'s>>,
+    /// The scan stands in the session pane's place, not in the sheet.
+    pub(crate) pane: bool,
     /// The foot: Scan again (on a card), Cancel or Done, then the ways over, the last filled.
     pub(crate) foot: Vec<Foot>,
     /// Practice's sample pairs this scanner offers (MODES §5.3), each by whether it is the pair
     /// signed elsewhere: handed to the host strip ([`faraday_present::Present::aids`]), never drawn
     /// in the foot.
     pub(crate) samples: Vec<bool>,
+}
+
+impl Model<'_> {
+    /// Whether the scan stands in the session pane's place: the frame draws it there, beside the
+    /// live page, and not as a sheet over it.
+    #[must_use]
+    pub fn in_pane(&self) -> bool {
+        matches!(self, Model::Scan(s) if s.pane && !s.enlarged)
+    }
 }
 
 /// One camera of the choice: its name as the adapter gives it, and whether the scan reads it.
