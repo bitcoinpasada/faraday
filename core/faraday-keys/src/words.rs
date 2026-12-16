@@ -27,7 +27,7 @@ pub fn parse(c: &Compute, lang: Language, text: &str) -> Result<Mnemonic, Error>
 /// Costs a parse of the words. The mnemonic `words` are as the session reads them to load a key:
 /// spaces aside, in English if they read in it, else in the first of BIP-39's other lists that
 /// reads them.
-pub fn read(c: &Compute, words: &str) -> Option<Mnemonic> {
+pub fn parse_any(c: &Compute, words: &str) -> Option<Mnemonic> {
     crate::session::parse_words(c, words).ok()
 }
 

@@ -1338,6 +1338,7 @@ screens = [
   "faraday-session",
   "faraday-vaults",
   "faraday-public-files",
+  "faraday-files-area",
 ]
 functions = [
   "core/faraday-bip/src/keys.rs::MasterKey::derive",
@@ -1376,6 +1377,7 @@ functions = [
   "app/owners/faraday-session/src/compare.rs::compare",
   "app/features/faraday-seed-checks/src/made.rs::script_of",
   "app/features/faraday-add-key/src/check.rs::refusal",
+  "app/composites/faraday-files-area/src/for_key.rs::not_the_slots",
   "app/features/faraday-addresses/src/explore/make.rs::address_of",
   "app/features/faraday-addresses/src/explore/make.rs::existing",
   "app/features/faraday-addresses/src/explore/make.rs::offered",

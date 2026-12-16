@@ -576,6 +576,18 @@ fn recover(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
 }
 
+/// A key a stick's file brought in, for what Add a key was begun for. One for a slot of Make a new
+/// wallet says so; for any other the parent has said how many the pull loaded.
+pub(crate) fn brought(state: &State, brought: Added) -> Effects<Msg, Out> {
+    let fingerprint = brought.fingerprint;
+    let fx = Effects::none().out(Out::Added(brought));
+    if state.for_create() {
+        fx.note(Said::Added(fingerprint))
+    } else {
+        fx
+    }
+}
+
 /// The session's answer to the key sent.
 pub(crate) fn added(
     state: &mut State,
