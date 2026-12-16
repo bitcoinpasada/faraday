@@ -81,11 +81,12 @@ fn a_flow_raises_its_card_and_the_sidebar_stays_flat() {
     ))));
     let px = picture(&mut run);
     assert!(flat(&mut run), "the sidebar is flat in a flow");
-    // The card's shadow falls above its top, darker than the card's fill and the page.
-    let fill = pixel(&px, (800, 100))[1];
+    // The card's shadow falls above its top, darker than the card's fill and the page, read at a
+    // column right of every word and control.
+    let fill = pixel(&px, (1200, 100))[1];
     let page_ground = pixel(&px, page)[1];
     assert!(
-        (40..100).any(|y| pixel(&px, (800, y))[1] < fill.min(page_ground)),
+        (40..100).any(|y| pixel(&px, (1200, y))[1] < fill.min(page_ground)),
         "the card casts a shadow"
     );
     // The flow's own Back, at the foot of its card.

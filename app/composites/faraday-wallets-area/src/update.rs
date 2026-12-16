@@ -847,6 +847,7 @@ pub(crate) fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
                 wallet,
                 from: faraday_backup::From::Create,
             },
+        C::Vaults => Route::Up(Out::Go(Tool::Vaults)),
         ))),
         // Move the money of the old wallet: Spend from a backup begins on it.
         C::MoveMoney { from } => Route::To(Msg::SpendFrom(from)),
@@ -886,6 +887,7 @@ fn restore_out(out: faraday_restore::Out) -> Route<Msg, Out> {
         // The descriptor row's code: the QR sheet opens over the flow.
         R::Code(of, text) => Route::Up(Out::Code(of, text)),
         // Done's ways on: Back up begins on the wallet, Make a new wallet from it, or its page.
+        R::Vaults => Route::Up(Out::Go(Tool::Vaults)),
         R::BackUp(wallet) => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
             faraday_backup::Own::Begin {
                 wallet,

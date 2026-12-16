@@ -313,11 +313,11 @@ impl MakeWallet {
     fn press(&mut self, p: Press, cx: &Ctx<'_>) -> FlowFx<MakeWallet> {
         match p {
             // An answer moves on to Kind by itself; the warning keeps the step.
-            Press::Vault(v) => {
-                if self.draft.vault.take(v, &cx.view) == Taken::Answered {
-                    self.at = self.after(Step::Vault);
-                }
-            }
+            Press::Vault(v) => match self.draft.vault.take(v, &cx.view) {
+                Taken::Answered => self.at = self.after(Step::Vault),
+                Taken::Stays => {}
+                Taken::Vaults => return FlowFx::<MakeWallet>::none().out(Out::Vaults),
+            },
             Press::Kind(i) => {
                 if let Some(kind) = NewKind::at(i) {
                     // Another kind drops what the card was making (F282, Leaving); the kind

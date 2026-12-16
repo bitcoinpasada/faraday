@@ -105,6 +105,9 @@ pub enum Out {
     /// A press that would show a secret.
     Reveal(Gate),
     /// The wallet was checked (03 §6.1).
+    /// Open a vault on a stick, from the Vault question with nothing loaded: the parent shows
+    /// Vaults, and Back there comes back to the question.
+    Vaults,
     Checked {
         /// The wallet that was checked.
         wallet: WalletId,

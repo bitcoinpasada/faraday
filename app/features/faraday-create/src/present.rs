@@ -72,8 +72,8 @@ impl Worded for Refusal {
     }
 }
 
-/// Every refusal dims its control, a part not built yet (opening a vault on a stick from the
-/// Vault question, Lock and start again) as well: pressed, it still says "Not yet" (03 A10, 04
+/// Every refusal dims its control, a part not built yet (the Vault question's Lock and start
+/// again) as well: pressed, it still says "Not yet" (03 A10, 04
 /// V11).
 impl Refused for Refusal {}
 
