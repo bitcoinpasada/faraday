@@ -28,6 +28,7 @@ fn answer(run: &mut Run, press: faraday_device::GpgAskPress) {
 fn the_gpg_key_tile_asks_before_it_makes_or_restores() {
     use faraday_device::GpgAskPress as A;
     let mut run = Run::start_at(1280, 800, 96);
+    run.watch_text();
     open_keys_page(&mut run, Tool::GpgKey);
     assert!(asks(&run), "the question is up");
     let texts = run.texts();

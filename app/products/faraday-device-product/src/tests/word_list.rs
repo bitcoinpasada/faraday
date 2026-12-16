@@ -28,6 +28,7 @@ fn typed(run: &mut Run, text: &str) {
 #[test]
 fn a_word_list_tile_opens_the_sheet_and_its_search_and_tabs_and_back_work() {
     let mut run = Run::start_at(1280, 800, 96);
+    run.watch_text();
     open_keys_page(&mut run, Tool::Bip39Words);
     assert!(sheet_up(&run), "the tile opens the sheet");
     assert!(run.texts().iter().any(|t| t == "abandon"));

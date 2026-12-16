@@ -35,7 +35,7 @@ fn rises(run: &mut Run, field: impl Fn(&Press) -> bool, osk: impl Fn(&Press) -> 
 #[test]
 fn a_press_on_a_field_brings_the_keyboard_up_on_the_pi() {
     // The Sweep tile opens the sheet with its field up; Escape leaves the field.
-    let mut run = Run::start();
+    let mut run = Run::start_cameras(480, 640, 286, &["Camera"]);
     run.watch_text();
     open_keys_page(&mut run, Tool::Sweep);
     run.rest();
