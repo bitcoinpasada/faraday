@@ -48,7 +48,12 @@ fn applies(state: &State) -> bool {
     match begun.back {
         Back::Restore => begun.wants.checks() || begun.wanted.is_some(),
         Back::SignerCheck => begun.wanted.is_some(),
-        Back::Nowhere | Back::SpendBackup | Back::Wallets | Back::Create | Back::Other => false,
+        Back::Nowhere
+        | Back::SpendBackup
+        | Back::Wallets
+        | Back::Create
+        | Back::ChildSeeds
+        | Back::Other => false,
     }
 }
 

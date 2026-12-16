@@ -60,6 +60,8 @@ pub enum Out {
     Leave(Ending),
     /// A wallet of the file is in the session: its page opens.
     Took(WalletId),
+    /// **Open Files**: the page of Files is shown.
+    Files,
     /// **Bring in from** the stick that is in: its visit, from this page.
     Stick,
 }
@@ -75,6 +77,8 @@ impl core::convert::From<Ending> for Out {
 pub enum Press {
     /// This file of Files, from its row.
     File(FileId),
+    /// **Open Files**, where a file is brought in.
+    Files,
     /// **Bring in from** the stick that is in.
     Stick,
     /// The passphrase field's box and eye.

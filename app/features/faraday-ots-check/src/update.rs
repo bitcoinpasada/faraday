@@ -681,6 +681,7 @@ impl StepFlow for OtsCheck {
                 self.scanning = Some(Field::Header);
                 Effects::none().out(Out::Scan(ScanFor::OtsHeader))
             }
+            Own::Files => Effects::none().out(Out::Files),
             Own::Stick => Effects::none().out(Out::Stick),
             Own::ScanHash => {
                 self.scanning = Some(Field::Hash);
@@ -750,6 +751,7 @@ impl StepFlow for OtsCheck {
             | Own::Use(_)
             | Own::Scan
             | Own::ScanHash
+            | Own::Files
             | Own::Stick
             | Own::Another => None,
         }

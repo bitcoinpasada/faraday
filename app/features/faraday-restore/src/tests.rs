@@ -16,6 +16,7 @@ use crate::Kind;
 use crate::config::{Refusal, merge, readable};
 use crate::{Count, Msg, Out, Own, Press, Restore, State, Step};
 
+mod copy_in;
 mod pick;
 mod vault_first;
 
