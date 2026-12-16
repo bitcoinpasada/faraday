@@ -27,7 +27,7 @@ impl Drawn<Press> for Over<'_> {
             Over::Checks(over) => ui.within(Press::Checks, |ui| over.draw(ui)),
             Over::Tools(over) => ui.within(Press::Tools, |ui| over.draw(ui)),
             Over::Files(over) => ui.within(Press::Files, |ui| over.draw(ui)),
-            Over::Published(dialog) => {
+            Over::Published(dialog) | Over::GpgAsk(dialog) => {
                 let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
                 faraday_organisms::sheet::dialog(dialog, ui, (0.0, w, h));
             }

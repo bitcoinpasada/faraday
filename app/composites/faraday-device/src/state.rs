@@ -25,6 +25,10 @@ pub struct State {
     pub(crate) guide: faraday_guide_sheet::State,
     #[lock(kept)]
     pub(crate) word_list: faraday_word_list::State,
+    /// The GPG key tile's question (Make a key, Restore from a paperkey, Cancel) is up. Nothing
+    /// secret.
+    #[lock(public)]
+    pub(crate) gpg_ask: bool,
     #[lock(kept)]
     pub(crate) keys: Box<faraday_keys_area::State>,
     #[lock(kept)]
@@ -123,6 +127,7 @@ impl State {
             scan: <faraday_scan::Scan as Feature>::start(carried, cx).0,
             guide: <faraday_guide_sheet::GuideSheet as Feature>::start(carried, cx).0,
             word_list: <faraday_word_list::WordList as Feature>::start(carried, cx).0,
+            gpg_ask: false,
             keys: Box::new(<faraday_keys_area::Keys as Feature>::start(carried, cx).0),
             wallets: Box::new(wallets),
             signing: Box::new(signing),

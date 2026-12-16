@@ -34,9 +34,8 @@ fn opened(run: &Run, tool: Tool) -> bool {
                 matches!(d, D::Wallets(faraday_wallets_area::Press::Create(_)))
             }))
         }
-        Tool::GpgKey => run.draws_where(device(|d| {
-            matches!(d, D::Wallets(faraday_wallets_area::Press::BackupFlow(_)))
-        })),
+        // With no vault open the tile asks first (tests/gpg_ask.rs).
+        Tool::GpgKey => run.draws_where(device(|d| matches!(d, D::GpgAsk(_)))),
         Tool::Codes | Tool::Diceware | Tool::KeepassExport => {
             run.draws_where(|p| matches!(p, Press::Vaults(_)))
         }

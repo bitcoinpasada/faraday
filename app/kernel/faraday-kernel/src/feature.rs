@@ -331,6 +331,10 @@ pub enum Top {
     /// export) was pressed: the runtime gives each message of `Root::vault_tool` in turn, the
     /// app's Vaults page and the vault owner's open of the tile; with none, the press is dropped.
     VaultTool(crate::Tool),
+    /// The GPG key tile's question was answered with **Restore from a paperkey**: the runtime
+    /// gives each message of `Root::restore_gpg` in turn, the app's Vaults page and the vault
+    /// owner's Restore a GPG key sheet; with none, the press is dropped.
+    RestoreGpg,
     /// A Secure Boot record of an open vault was chosen and its page opened: the open vault and
     /// the record's owner GUID. The runtime gives `Root::secure_boot`'s message to the app, whose
     /// keys area holds the Secure Boot keys sheet; with no such message no sheet opens.

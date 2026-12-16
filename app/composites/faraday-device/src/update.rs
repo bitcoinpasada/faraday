@@ -88,6 +88,7 @@ impl Feature for Device {
                 faraday_word_list::WordList::refuses(&state.word_list, m, view).map(|r| match r {})
             }
             Msg::GuideHome | Msg::GuideAt(_) | Msg::GuideHelp(..) | Msg::GuideTips => None,
+            Msg::GpgAsk(_) => None,
             Msg::Devices(m) => Devices::refuses(&state.devices, m, view).map(Refusal::Devices),
             Msg::Keys(m) => Keys::refuses(&state.keys, m, view).map(Refusal::Keys),
             Msg::Wallets(m) => WalletsArea::refuses(&state.wallets, m, view).map(Refusal::Wallets),
@@ -227,6 +228,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Msg::NewKey => crate::after_pull::new_key(state, cx),
         Msg::NewShares => crate::after_pull::new_shares(state, cx),
         Msg::GpgTile => gpg_tile(state, cx),
+        Msg::GpgAsk(press) => crate::gpg_ask::update(press, state),
         Msg::PullAsked => crate::after_pull::pull(state, crate::after_pull::AfterPull::Vaults),
         Msg::Resume => crate::after_pull::resume(state),
         // The Pull sheet's Cancel: the press it held is dropped, so no later Pull sheet resumes it.
@@ -1261,13 +1263,17 @@ fn word_list(k: u8) -> Route<Msg, Out> {
 
 /// The GPG key tile: a key's flow in progress resumes, else the open vault's GPG keys show, else
 /// the flow begins (its steps decide and open the vaults first).
-fn gpg_tile(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    if cx.view.vaults.open().ids().next().is_some() && !state.wallets.gpg_resumable() {
+fn gpg_tile(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if state.wallets.gpg_resumable() {
+        Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::back_up_gpg()))
+    } else if cx.view.vaults.open().ids().next().is_some() {
         Effects::none().out(Out::Top(faraday_kernel::Top::VaultTool(
             faraday_kernel::Tool::GpgKey,
         )))
     } else {
-        Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::back_up_gpg()))
+        // No vault and no flow waiting: Make a key or Restore from a paperkey is asked first.
+        state.gpg_ask = true;
+        Effects::none()
     }
 }
 

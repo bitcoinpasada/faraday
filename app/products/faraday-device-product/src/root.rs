@@ -438,6 +438,15 @@ impl Root for Device {
         ]
     }
 
+    /// The GPG key tile's Restore from a paperkey: the frame shows Vaults, whose owner then opens
+    /// the Restore a GPG key sheet.
+    fn restore_gpg(&self) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(Msg::Open(Page::Vaults(faraday_vaults::Page::Vaults))),
+            Addr::Vaults(faraday_vaults::Msg::RestoreGpg),
+        ]
+    }
+
     /// Set the time is the settings owner's page: the frame shows Settings, which the owner then
     /// puts on Set the time.
     fn set_time_asked(&self) -> Vec<Addr<Self>> {

@@ -19,6 +19,8 @@ pub enum Msg {
     Scan(faraday_scan::Msg),
     /// A message for the guide sheet.
     Guide(faraday_guide_sheet::Msg),
+    /// A press on the GPG key tile's question.
+    GpgAsk(crate::GpgAskPress),
     /// A message for the word-list sheet.
     WordList(faraday_word_list::Msg),
     /// Home's Guide row: opens the guide at Home's page, or First start with nothing loaded.
@@ -348,6 +350,7 @@ impl From<Press> for Msg {
             Press::OpenScan => Msg::AreaAsked(Area::Home, Ask::Scan(faraday_kernel::ScanFor::Home)),
             Press::Guide(p) => Msg::Guide(p.into()),
             Press::WordList(p) => Msg::WordList(p.into()),
+            Press::GpgAsk(p) => Msg::GpgAsk(p),
             Press::Keys(p) => Msg::Keys(p.into()),
             Press::Wallets(p) => Msg::Wallets(p.into()),
             Press::Signing(p) => Msg::Signing(p.into()),
@@ -421,6 +424,8 @@ pub enum Press {
     Guide(faraday_guide_sheet::Press),
     /// A press on the word-list sheet.
     WordList(faraday_word_list::Press),
+    /// A press on the GPG key tile's question.
+    GpgAsk(crate::GpgAskPress),
     /// A press on the keys area.
     Keys(faraday_keys_area::Press),
     /// A press on the wallets area.

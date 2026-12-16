@@ -121,6 +121,10 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
     let published = crate::published::sheet(view, show)
         .map(|(anchor, dialog)| (anchor, Over::Published(dialog)))
         .into_iter();
+    // Tools' GPG key tile with nothing to resume asks Make or Restore first, over the page.
+    let gpg_ask = crate::gpg_ask::sheet(state)
+        .map(|(anchor, dialog)| (anchor, Over::GpgAsk(dialog)))
+        .into_iter();
     // Kept off the screen while the page that offered it is away (A13).
     let secrets = crate::sheet::secrets(&state.secrets, view)
         .filter(|_| !state.secrets_away)
@@ -140,6 +144,7 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
         .chain(tools)
         .chain(files)
         .chain(published)
+        .chain(gpg_ask)
         .chain(secrets)
         .chain(qr)
         .collect()
@@ -324,6 +329,7 @@ impl<'s> Hands<'s, Press> for Over<'s> {
             Over::Files(over) => over.aids(view, show).lifted(Press::Files),
             // Published and Secrets are the frame's own dialogs, no feature's page.
             Over::Published(dialog) => Aids::of_no_page(dialog),
+            Over::GpgAsk(dialog) => Aids::of_no_page(dialog),
             Over::Secrets(dialog) => Aids::of_no_page(&**dialog),
             Over::Scan(model) => {
                 <faraday_scan::Scan as faraday_present::Present>::aids(model, view, show)

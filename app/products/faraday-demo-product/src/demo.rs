@@ -414,6 +414,15 @@ impl Root for Demo {
         ]
     }
 
+    /// The GPG key tile's Restore from a paperkey: the frame shows Vaults, whose owner then opens
+    /// the Restore a GPG key sheet.
+    fn restore_gpg(&self) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(Msg::Open(Page::Vaults(faraday_vaults::Page::Vaults))),
+            Addr::Vaults(faraday_vaults::Msg::RestoreGpg),
+        ]
+    }
+
     /// A vault file's line in Files: the frame shows Vaults, whose owner then opens the vault on
     /// that file as asked; Add to vault is answered on Files, which stays shown.
     fn vault_file(
