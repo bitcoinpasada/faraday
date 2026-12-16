@@ -220,10 +220,17 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
             match page {
                 // The vault owner opens its codes screen itself, behind the device check.
                 Page::Vaults(page @ faraday_vaults::Page::Codes) => fx.out(Top::VaultsShown(page)),
+                // Vaults pressed on another page: the owner opens Make a new vault where there is
+                // no vault file to list.
+                Page::Vaults(page @ faraday_vaults::Page::Vaults) if left.is_some() => {
+                    fx.out(Top::VaultsShown(page))
+                }
                 _ => fx,
             }
         }
         Msg::Leave => {
+            // Its Cancel is a row of the bar's menu on a compact window, which goes with it.
+            state.parts().1.take_menus();
             let left = state.parts().1.nav_mut().leave();
             if let Some(Page::Device(left)) = left {
                 state.parts().0.ended_flow(left);

@@ -2,7 +2,7 @@
 //! that waits (`main`'s `create_scan_arrived`).
 
 use super::run::{Run, card, reply};
-use super::scan_slot::{change, loaded};
+use super::scan_slot::{change, loaded, said};
 use super::vault_key::{about, on_keys, shelf};
 use super::*;
 use crate::draft::Source;
@@ -156,4 +156,51 @@ fn a_key_the_waiting_slot_cannot_take_stays_in_files() {
         session_done(Done::Follow(Ok(Followed::Same))),
     );
     assert!(f.inner().awaits_cosigner());
+}
+
+/// Invariant: The key a seed or a share read on a slot's Scan loads fills that slot alone. A slot filled while it loaded keeps its key and the card says so; a key another slot holds fills no second one; and a key the session does not hold fills none.
+/// Regression: The key replaced a cosigner's that had come in meanwhile, or went to the first slot waiting instead of the one pressed.
+/// Owner: app
+#[test]
+fn a_key_read_on_a_slots_scan_fills_that_slot_alone() {
+    let other = Session::of(&[2]);
+    let cosigner = other.text(0, NewKind::Multi, 0);
+    let (tv, ses) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &ses);
+    let mut f = on_keys(&tv, &ses);
+    for slot in 0..3 {
+        let _ = card(&mut f, &tv, &ses, Press::SlotLater(slot));
+    }
+    let loaded = |f: &mut Run, slot, fp| {
+        let own = FlowMsg::Own(Own::SlotKey(slot, fp));
+        let _ = seen(faraday_kernel::route::<MakeWallet>(f, own, &c));
+    };
+    let [a, b] = [ses.fp(0), ses.fp(1)];
+    loaded(&mut f, 1, other.fp(0));
+    assert_eq!(
+        f.inner().draft.slots,
+        [Source::Later, Source::Later, Source::Later]
+    );
+    loaded(&mut f, 1, a);
+    let held = [Source::Later, Source::Here(a), Source::Later];
+    assert_eq!(f.inner().draft.slots, held);
+    assert_eq!(said(&f, &tv, &ses), None);
+    loaded(&mut f, 2, a);
+    assert_eq!(f.inner().draft.slots, held, "the same key twice");
+    assert!(said(&f, &tv, &ses).is_some());
+
+    let mut fx = scanned(&mut f, &c, &cosigner);
+    let _ = same(&mut f, &c, &mut fx);
+    let held = f.inner().draft.slots.clone();
+    assert!(matches!(held.first(), Some(Source::Cosigner(_))));
+    loaded(&mut f, 0, b);
+    assert_eq!(
+        f.inner().draft.slots,
+        held,
+        "Key 1 keeps the cosigner's key"
+    );
+    assert!(
+        said(&f, &tv, &ses).is_some_and(|t| t.contains('1')),
+        "the card says Key 1 was filled"
+    );
 }

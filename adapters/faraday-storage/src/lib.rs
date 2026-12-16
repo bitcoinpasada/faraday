@@ -37,6 +37,8 @@ use crate::worker::Worker;
 pub struct Storage {
     keeping: Keeping,
     worker: Worker,
+    /// The memory free now, in MiB, where the system this runs on has no reading here.
+    free_memory: fn() -> Option<u32>,
     /// Answers made on the caller's thread, and the worker's, in the order they are taken.
     ready: VecDeque<Event>,
 }
@@ -66,8 +68,15 @@ impl Storage {
         Storage {
             keeping,
             worker,
+            free_memory: || None,
             ready: VecDeque::new(),
         }
+    }
+
+    /// The free memory is read by `read` where this crate has no reading (Windows, whose call
+    /// needs `unsafe`, which this crate denies).
+    pub fn free_memory_by(&mut self, read: fn() -> Option<u32>) {
+        self.free_memory = read;
     }
 
     /// Lets the worker's thread wake the root's loop when it has an answer.
@@ -148,7 +157,10 @@ impl Adapters for Storage {
                 self.keeping.forget();
                 self.answer(id, Answer::Forgotten(Ok(())));
             }
-            Ask::Memory => self.answer(id, Answer::Memory(memory::available_mib())),
+            Ask::Memory => self.answer(
+                id,
+                Answer::Memory(memory::available_mib().or_else(self.free_memory)),
+            ),
             Ask::Host(ask) => self.answer(id, Answer::Host(serve::host_unsupported(&ask))),
             Ask::Print(_) => self.answer(id, Answer::Printed(Err(Failure::Unsupported))),
             // Not this adapter's: the root routes these elsewhere.

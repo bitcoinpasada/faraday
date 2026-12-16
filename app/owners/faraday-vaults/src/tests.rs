@@ -16,8 +16,10 @@ mod flow_unlock;
 mod hand_tick;
 mod let_go;
 mod put_every;
+mod save_panel;
 mod sealed_at_lock;
 mod stick_gate;
+mod unlock_waits;
 
 pub(crate) fn start(view: &TestView) -> State {
     let mut carried = faraday_kernel::Carried::empty();
@@ -1552,13 +1554,14 @@ fn a_lock_without_saving_lets_the_original_go_with_its_target() {
 fn the_end_of_unlock_or_create_ends_the_wait_of_an_item() {
     use faraday_kernel::Route;
     let unlock = super::update::unlock_out(faraday_vault_unlock::Out::Left);
-    let list = super::update::list_out(faraday_vault_list::Out::Left);
-    for route in [unlock, list] {
-        assert!(matches!(
-            route,
-            Route::To(Msg::Contents(faraday_vault_contents::Msg::Ended))
-        ));
-    }
+    let ended = |m: &Msg| matches!(m, Msg::Contents(faraday_vault_contents::Msg::Ended));
+    assert!(matches!(unlock, Route::To(m) if ended(&m)));
+    let Route::To(left) = super::update::list_out(faraday_vault_list::Out::Left) else {
+        panic!("the list's Leave is dropped");
+    };
+    let view = TestView::device();
+    let told = seen(Vaults::update(&mut start(&view), left, &view.ctx()));
+    assert!(told.thens.iter().any(ended));
 }
 
 fn pending(
@@ -1601,7 +1604,7 @@ fn a_key_files_files_follow_the_seal_of_their_vault() {
 }
 
 /// Invariant: a new key file of a vault takes back the earlier made key's `.keyx` from the Outbox, a chosen file stays in Files, and a made key whose `.keyx` the person removed from the Outbox is taken back before the seal, so that the seal never writes a key with no document.
-/// Regression: the old `.keyx` stayed in the Outbox beside the new one, or a seal wrote a key whose only copy had been deleted and the vault could not be opened.
+/// Regression: the old `.keyx` stayed in the Outbox beside the new one, or a seal wrote a key whose only copy had been deleted and the vault could not be opened (main f743e3c8d).
 /// Owner: app
 #[test]
 fn a_new_key_file_replaces_the_old_and_a_deleted_keyx_takes_its_key_back() {
@@ -1651,6 +1654,53 @@ fn a_new_key_file_replaces_the_old_and_a_deleted_keyx_takes_its_key_back() {
     ));
     assert!(!state.open.store.key_file_made(id) && state.open.key_files.is_empty());
     assert!(!state.open.store.rekeyed(id));
+}
+
+/// Invariant: a second `Close` given while the first waits for a seal ends the lock: it is answered as closed, the vault being sealed and a changed one not met are told lost, an unchanged one closed, and the made key's `.keyx` no vault was written under leaves the Outbox.
+/// Regression: a seal that never finished kept the lock waiting for ever (main 396702389), or the next build did not say that changes were lost.
+/// Owner: app
+#[test]
+fn a_second_close_lets_go_every_vault_a_stuck_seal_holds() {
+    use faraday_kernel::session::Change as SessionChange;
+    use faraday_vault_seal::{How, Why};
+    let view = TestView::device().with_selftest_passed().with_seeded();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let a = kept_open(&mut state, "a.kdbx");
+    let b = kept_open_for_tests(&mut state, "b.kdbx", 8, 2);
+    kept_open_for_tests(&mut state, "c.kdbx", 9, 3);
+    state.open.edited(a);
+    state.open.edited(b);
+    let close = |n| {
+        Msg::Given(
+            ChangeId { generation: 0, n },
+            AnyChange::Vaults(Change::Close(Close {
+                seal: true,
+                idle: false,
+            })),
+        )
+    };
+    let first = seen(Vaults::update(&mut state, close(1), &cx));
+    assert!(first.dones.is_empty() && faraday_vault_seal::is_sealing(&state.seal, a));
+    state.open.key_files = vec![pending(&state, a, 9, true)];
+    let second = seen(Vaults::update(&mut state, close(2), &cx));
+    let answered: Vec<u32> = second.dones.iter().map(|(id, _)| id.n).collect();
+    assert_eq!(answered, [2]);
+    let how: Vec<(&str, How)> = state
+        .seal
+        .outcomes()
+        .iter()
+        .map(|o| (o.name.as_str(), o.how))
+        .collect();
+    let lost = How::Lost(Why::Failed);
+    assert!(how == [("a.kdbx", lost), ("b.kdbx", lost), ("c.kdbx", How::Closed)]);
+    let removed = second.changes.into_iter().any(|c| {
+        matches!(
+            faraday_app_test::changed(c).0,
+            AnyChange::Session(SessionChange::RemoveFile(r)) if r.0 == faraday_kernel::FileId::minted(9)
+        )
+    });
+    assert!(removed, "the key file no vault was written under");
 }
 
 /// Invariant: the name the seal gave the file it wrote (the vault's own, or the first free `-2`, `-3` beside it) is recognised as the vault's, and another file's name is not.
@@ -2241,6 +2291,48 @@ fn a_save_into_a_full_vault_is_answered_full() {
         put_note(&mut state, &cx, 1),
         Some(vaults::Done::Put(Err(vaults::PutRefusal::NoRoom)))
     ));
+    assert_eq!(state.open.store.records(id).len(), before);
+}
+
+/// Invariant: a key put into a full vault that already holds it is answered as held, so the person is not told to make room for a key that is safe.
+/// Regression: a full vault answered "full" for a key it already held (main 6c130697a).
+/// Owner: app
+#[test]
+fn a_key_a_full_vault_already_holds_is_answered_as_held() {
+    use faraday_vault::records::kind;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    let put = |state: &mut State, n| {
+        let words = faraday_testkit::test_words("bacon");
+        let seed =
+            faraday_keys::words::parse(cx.compute, faraday_bip::bip39::Language::English, &words)
+                .expect("a seed");
+        let fx = seen(Vaults::update(
+            state,
+            Msg::Given(
+                ChangeId { generation: 0, n },
+                AnyChange::Vaults(Change::Put(Put {
+                    vault: None,
+                    record: Record::new(kind::KEY).with(
+                        faraday_vault::records::field::KEY,
+                        &faraday_vault::records::words_payload(&seed),
+                    ),
+                    also: false,
+                })),
+            ),
+            &cx,
+        ));
+        match fx.dones.into_iter().next() {
+            Some((_, Done::Vaults(vaults::Done::Put(said)))) => said,
+            _ => panic!("a Put is answered"),
+        }
+    };
+    assert!(put(&mut state, 1).is_ok());
+    let before = state.open.store.records(id).len();
+    state.open.store.lower_limit(1);
+    assert_eq!(put(&mut state, 2), Err(vaults::PutRefusal::Holds));
     assert_eq!(state.open.store.records(id).len(), before);
 }
 

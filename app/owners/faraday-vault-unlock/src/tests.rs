@@ -69,6 +69,7 @@ fn picked(made: bool) -> State {
             name: Text::of("a.kdbx"),
             made,
             parts: None,
+            waits: false,
         }),
         &cx,
     ));
@@ -457,6 +458,7 @@ fn a_made_vault_is_picked_while_busy() {
         name: Text::of("b.kdbx"),
         made,
         parts: faraday_keys::UnlockParts::read(Some(&[7; 32])).ok(),
+        waits: false,
     };
     let _ = seen(VaultUnlock::update(
         &mut state,
@@ -521,6 +523,7 @@ fn an_open_after_back_during_a_job_is_taken_and_the_old_answer_is_dropped() {
         name: Text::of("a.kdbx"),
         made: false,
         parts: None,
+        waits: false,
     };
     let _ = seen(VaultUnlock::update(&mut state, Msg::Open(open(2)), &cx));
     assert!(state.picked().is_some_and(|p| p.file == FileId::minted(2)));
@@ -673,6 +676,7 @@ fn brought_in(text: &str, view: &TestView) -> Msg {
             name: Text::of("a-2.kdbx"),
             made: false,
             parts: None,
+            waits: false,
         },
         passphrase: SecretText::of(text),
     }))
@@ -873,6 +877,7 @@ fn a_made_vault_picked_over_the_imports_unlock_job_tells_the_import() {
             name: Text::of("new.kdbx"),
             made: true,
             parts: None,
+            waits: false,
         }),
         &view.ctx(),
     ));

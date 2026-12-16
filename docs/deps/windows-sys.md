@@ -9,7 +9,7 @@ not make go through `windows-sys`: the IOCTLs on disks and volumes
 `QueryDosDeviceW`), the registry (`RegGetValueW` for HKLM's facts,
 `RegCreateKeyExW`, `RegSetValueExW`, `RegDeleteTreeW` and
 `RegOpenKeyExW` for the HKCU uninstall entry), `GetFirmwareType`,
-`IsWow64Process2`, the elevation (`ShellExecuteExW` with `runas`), the
+`GlobalMemoryStatusEx` (the memory free for a vault), `IsWow64Process2`, the elevation (`ShellExecuteExW` with `runas`), the
 writer's pipe (`CreateNamedPipeW` with a DACL from
 `ConvertStringSecurityDescriptorToSecurityDescriptorW`,
 `ConnectNamedPipe`, `GetNamedPipeClientProcessId`), the account's SID

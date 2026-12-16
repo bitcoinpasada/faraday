@@ -112,6 +112,7 @@ pub(crate) fn settle(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 name,
                 made: true,
                 parts,
+                waits: false,
             };
             Vaults::update(
                 state,

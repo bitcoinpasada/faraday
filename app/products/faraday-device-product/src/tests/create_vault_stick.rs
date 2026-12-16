@@ -3,6 +3,7 @@
 
 use faraday_create::{NewKind, Press as C};
 use faraday_port::event::Input;
+use faraday_present::Pressed as _;
 use faraday_present::vault_first::VaultPress as V;
 
 use super::{Press, Run, create_press, has, open_the_vault, vaults_list_page, with_the_vault};
@@ -64,5 +65,85 @@ fn a_vault_on_a_stick_is_opened_from_the_question_and_answers_it() {
     assert!(
         has(&run, &create_press(C::Kind(NewKind::Multi.index()))),
         "the answer moves on to Kind"
+    );
+}
+
+/// Invariant: With a locked vault among the session's files, the question where a key comes from offers Unlock on it by name; unlocked there with its passphrase, Back comes back to Make a new wallet's Keys card, which offers the vault's keys in place of its Unlock, and one pressed is loaded.
+/// Regression: The Keys card named no locked vault, so a key kept in one was reached only by leaving the wallet being made, and nothing on the card said so.
+/// Owner: app
+#[test]
+fn a_locked_vault_is_unlocked_from_a_slot_and_its_keys_stand_there() {
+    let unlock = |p: &Press| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Wallets(
+                faraday_wallets_area::Press::Create(faraday_present::FlowPress::Own(
+                    C::UnlockVault(_)
+                ))
+            )))
+        )
+    };
+    let vaults_key = |p: &Press| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Wallets(
+                faraday_wallets_area::Press::Create(faraday_present::FlowPress::Own(C::SlotVault(
+                    0,
+                    _
+                )))
+            )))
+        )
+    };
+    let mut run = with_the_vault((1280, 800, 160));
+    run.watch_text();
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Make,
+    ))));
+    run.rest();
+    for press in [C::Vault(V::No), C::Kind(NewKind::Multi.index())] {
+        run.touch(&create_press(press));
+        run.rest();
+    }
+    run.touch_where(|p| p.kind() == "faraday-present.Forward");
+    run.rest();
+    run.scroll_where(unlock);
+    assert!(
+        run.texts().iter().any(|t| t.starts_with("Unlock ")),
+        "the vault is named: {:?}",
+        run.texts()
+    );
+    run.touch_where(unlock);
+    run.rest();
+    run.typed("test vault");
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    run.rest();
+    let create = faraday_create::ANCHORS[0];
+    for _ in 0..4 {
+        if run.page() == (create.scope, create.n) {
+            break;
+        }
+        run.input(Input::Back);
+        run.rest();
+    }
+    run.scroll_where(vaults_key);
+    assert!(
+        !run.runtime.hits().iter().any(|h| unlock(&h.press)),
+        "an open vault is not offered to unlock"
+    );
+    run.touch_where(vaults_key);
+    run.rest();
+    // The vault's key is one of the published samples, which Mainnet does not keep: its sheet
+    // names the key the press loaded.
+    assert!(
+        run.texts().iter().any(|t| t == "9a6a2580"),
+        "the vault's key is loaded for the slot: {:?}",
+        run.texts()
     );
 }

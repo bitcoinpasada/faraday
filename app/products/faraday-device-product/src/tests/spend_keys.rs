@@ -452,6 +452,13 @@ fn unlocked_and_back(run: &mut Run, enter: bool) {
         run.bring_where(unlock);
         run.rest();
         assert_eq!(run.page(), page(1), "Unlock opened");
+        if matches!(leave, Input::Key(_)) {
+            // Unlock opens with the typing in its box: Escape leaves the box, then the page
+            // (04 §12.6.7).
+            run.input(Input::Key(faraday_port::event::Key::Escape));
+            run.rest();
+            assert_eq!(run.page(), page(1), "{said}: the first leaves the box only");
+        }
         run.input(leave);
         run.rest();
         assert_eq!(run.page(), spend_page(), "{said}");

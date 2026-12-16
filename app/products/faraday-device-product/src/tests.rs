@@ -73,11 +73,13 @@ mod codex32_slot_held;
 #[cfg(test)]
 mod convert_seedqr;
 mod core_wallet;
+mod create_back_up_elsewhere;
 mod create_card;
 mod create_choices;
 mod create_codex32;
 mod create_key_elsewhere;
 mod create_slot_ask;
+mod create_slot_scan;
 mod create_vault_first;
 mod create_vault_stick;
 // Marked again so the layer lint reads it as test-only: it presses the dice strip's info button.
@@ -245,12 +247,18 @@ mod stick_ways_in;
 mod sweep_left;
 mod take_away;
 mod vault_add_answer;
+#[cfg(test)]
+mod vault_alone;
 mod vault_dice;
+mod vault_field_keys;
 mod vault_file_offers;
 mod vault_head;
+#[cfg(test)]
+mod vault_loads;
 mod vault_memory;
 mod vault_older;
 mod vault_rekey;
+mod vault_save_panel;
 mod vault_seedqr;
 mod vault_stick;
 mod vaults_marks;
@@ -617,12 +625,12 @@ fn open_set_time(run: &mut Run) {
     assert_eq!(run.page(), set_time_page());
 }
 
-/// Invariant: Home's Vaults place opens the vault owner's list page, drawn from the vault owner's own model, and Back returns to Home.
+/// Invariant: With a vault file in Files, Home's Vaults place opens the vault owner's list page, drawn from the vault owner's own model, and Back returns to Home.
 /// Regression: The vaults' page was a `todo!()` in the frame, so opening Vaults panicked the app.
 /// Owner: app
 #[test]
 fn the_vaults_place_draws_the_vault_list() {
-    let mut run = Run::start();
+    let mut run = with_the_vault((480, 640, 286));
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Vaults),
     ))));
@@ -1046,14 +1054,12 @@ fn vaults_list_page() -> (&'static str, u32) {
     (a.scope, a.n)
 }
 
+/// Make a new vault, which Vaults opens by itself with no vault file to list.
 fn at_create() -> Run {
     let mut run = Run::start();
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Vaults),
     ))));
-    run.touch(&Press::Vaults(faraday_vaults::Press::List(
-        faraday_vault_list::Press::Create,
-    )));
     run
 }
 
@@ -1121,7 +1127,7 @@ fn with_vaults_given(
             .collect(),
         kept: Vec::new(),
     });
-    Run::start_with(fixtures, 1024, 600)
+    Run::start_with(fixtures, run_at.0, run_at.1)
 }
 
 impl Run {
@@ -6277,7 +6283,7 @@ fn the_frame_carries_the_line_of_a_vault_being_made() {
         let cx = view.ctx();
         let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
         view.showing(|v, show| {
-            crate::present::frame_model(&app, None, (None, None), false, (0, None), v, show)
+            crate::present::frame_model(&app, None, (None, None), false, (0, None, false), v, show)
                 .busy
                 .map(|b| b.line().as_str().to_string())
         })
@@ -6305,7 +6311,7 @@ fn a_tools_page_names_its_way_back_after_tools() {
     let (mut app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
     let words = |app: &crate::DeviceApp| {
         view.showing(|v, show| {
-            crate::present::frame_model(app, None, (None, None), false, (0, None), v, show)
+            crate::present::frame_model(app, None, (None, None), false, (0, None, false), v, show)
                 .top
                 .back
                 .map(|b| b.phrase.as_str().to_string())
