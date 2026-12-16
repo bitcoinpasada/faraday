@@ -31,6 +31,17 @@ pub use model::{Body, Model, Over};
 pub use msg::{FilesPress, KeyFor, Msg, Out, Press};
 pub use offers::Offer;
 pub use present::{anchor, body, over};
+
+/// The one offer a held file has as its row button in the session pane, with its words, for a
+/// kind with one obvious next step (`main`'s `Offer::button`); `None` for any other file.
+#[must_use]
+pub fn row_button(
+    view: &faraday_kernel::View<'_>,
+    file: &faraday_kernel::session::FileView,
+) -> Option<(Offer, faraday_text::Text)> {
+    let offer = offers::button(view, file)?;
+    Some((offer, offers::label(offer, 1)))
+}
 pub use state::State;
 pub use update::Refusal;
 

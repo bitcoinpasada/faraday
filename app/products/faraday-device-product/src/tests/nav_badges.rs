@@ -501,13 +501,17 @@ fn a_spend_under_way_is_a_number_on_wallets_until_it_is_finished() {
         vec!["1".to_string()],
         "the spend begun is the wallet's need"
     );
-    // The spend goes on from Home's Sign, through its steps, to its Finish.
+    // The spend goes on from Home, through its steps, to its Finish: from its Sign lead, or, the
+    // phone's box naming the flow in progress, its Resume row (the lead gives way to it).
     run.touch_where(|p| {
         matches!(
             p,
             Press::App(AppPress::Device(faraday_device::Press::Home(
                 faraday_home::Press::Sign(_)
             )))
+        ) || matches!(
+            super::session_press(p),
+            Some(faraday_present::SessionPress::Resume(_))
         )
     });
     run.rest();

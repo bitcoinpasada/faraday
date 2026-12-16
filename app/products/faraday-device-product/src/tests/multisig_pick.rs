@@ -16,7 +16,7 @@ use crate::{AppPress, Press};
 
 /// The small panel's width, tall enough for the Result whole, and a wide window that holds the
 /// sheet of a wallet of three keys whole.
-const SIZES: [(u16, u16, u16); 2] = [(480, 3200, 286), (1920, 1080, 160)];
+const SIZES: [(u16, u16, u16); 2] = [(480, 3200, 286), (1920, 1500, 160)];
 
 /// A press of the check's flow, as the device sends it.
 pub(super) fn check(p: FlowPress<faraday_seed_checks::Step, Check>) -> Press {

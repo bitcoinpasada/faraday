@@ -1,7 +1,7 @@
 # The Spend tab
 
 **Kind:** Spec
-**Open:** the one Your choices and one question a page of F351 (page 3 stacks its ways, `docs/FLOW-CONTAINER.md` §8.1); on next, a vault's Unlock and list on page 3, with what follows a vault's load (§6), and page 8 are not built; but for what the tab keeps over a lock (§2), what is loaded leading it (§2) and Spend from this wallet (§7), main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the one Your choices and one question a page of F351 (page 3 stacks its ways, `docs/FLOW-CONTAINER.md` §8.1); on next, page 8 is not built; but for what the tab keeps over a lock (§2), what is loaded leading it (§2), the vault on page 3 with what follows its load (§3, §6) and Spend from this wallet (§7), main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Built in `faraday-core/src/spend_backup/mod.rs` (state and logic),
 `spend_backup/screen.rs` and `spend_backup/text.rs`, tested in `tests/all/spend_backup.rs`;
@@ -71,7 +71,8 @@ Faraday's own parts: the vault, the stick rule and the lock cycle
   place of page 1: the spend open and **Continue signing**; in Your choices each wallet, one whose
   keys here can sign spent from by its row (§7) and another opened on its page, each key no loaded
   wallet uses, whose row is **Spend as a single-key wallet**, and beside such a key the wallet files
-  of Files, which open; **Restore its wallet** for such a key; and **Walk through from the start**,
+  of Files, which open; **Unlock {vault}** where a wallet lacks a key no open vault holds and a
+  locked vault, which its row names, may; **Restore its wallet** for such a key; and **Walk through from the start**,
   which opens page 1.
 - What the tab stores is the route what came in set, the page open
   (a page or the spend), the pages closed, the wallet chosen (by its
@@ -186,11 +187,12 @@ is for testing. For real money, start a computer from the Faraday stick.
 The card, top to bottom:
 
 1. **A vault, when one is found** in Files (the stick this computer
-   started from brings its own in): headed **Unlock {vault}**, the
-   locked vaults to pick from, Remove the stick, the passphrase,
-   **Unlock**, then the vault's list and **Load**, as the vault route
-   drew them. Then **Or bring in what is on paper**. With no vault in
-   Files, nothing of the vault shows.
+   started from brings its own in): **Unlock {vault}** for each locked
+   one, which opens the vault's own Unlock and comes back here once it is
+   open, or on Back; the vault's Load sheet then comes over this page.
+   **Load from {vault}** for each open one that keeps a key or a wallet
+   not loaded, which brings that sheet up again. Then **Or bring in what
+   is on paper**. With no vault in Files, nothing of the vault shows.
 2. **Scan the QR codes you have** (the intake scanner) and **Type the
    words you have** (Add a key, returning here).
    Under them, while no wallet is chosen: **Open {file}** for each
@@ -473,9 +475,11 @@ it, and `main` drew no more than that paragraph.)*
 
 ## 6. As built, beyond the proposal
 
-- **Loading after the unlock.** The vault's own list appears on page 3,
-  as on Files: every seed and wallet ticked, **Select all**, and a Load
-  button that counts what it loads. Nothing loads before Load.
+- **Loading after the unlock.** The vault's Load sheet comes over page 3:
+  everything in it ticked, whatever each record's Load at unlock says, as a
+  spend needs the wallet and its seeds both, and a Load button that counts
+  what it loads. It asks for a vault of one wallet too. Nothing loads before
+  Load, and once it is done the page goes on to what it needs next.
 - **Partial vaults.** Page 3 lists every wallet the vault loaded with how
   many of its keys are here. The signing card (9, titled *Who signs*
   unless on the paper route) lists every key of the wallet: **Signs

@@ -413,9 +413,9 @@ pub enum Out {
     Away(FrameSheet),
     /// Load a published sample (03 §4.4).
     Sample(SampleAsk),
-    /// A key's row of the session pane was pressed: the frame opens its details on the page shown,
-    /// or closes them where they stand open.
-    Row(faraday_kernel::KeyId),
+    /// A key's or a held file's row of the session pane was pressed: the frame opens its details on
+    /// the page shown, or closes them where they stand open.
+    Row(faraday_kernel::session::Opened),
     /// A stick's visit shows the Files page: the parent keeps the flow page it leaves
     /// (`Page::returns_after_visit`) and opens Files.
     Visit,

@@ -50,6 +50,7 @@ fn shown(view: &TestView, descriptor: &str, place: (usize, usize)) -> (String, b
         })
         .flatten()
         .map(|r| r.supporting.as_str().to_owned())
+        .filter(|s| !s.is_empty())
         .collect();
     (
         head.title.as_str().to_owned(),

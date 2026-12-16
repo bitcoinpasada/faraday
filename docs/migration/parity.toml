@@ -798,61 +798,6 @@ held = "gone: the boot import's list, drawn in On the stick's place, has no Rena
 commit = "d2fb2e5f1"
 held = "gone: the stick card's buttons are the kit's, and faraday-atoms hits.rs grows every press target to the touch floor, sharing any overlap with the targets before it"
 
-# Saving a second passphrase of one seed asked "already holds a passphrase for this key".
-[[fix]]
-commit = "9f695f85c"
-held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): only codex32 shares of one set are related (faraday-keys' share_set_of, as on main), which `relates` asks at every save and copy, and no release passes with that code changed since its last cross-check"
-
-# A vault write-back compared an entry's old and new password by stopping at the first difference.
-[[fix]]
-commit = "70b646b7c"
-held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is faraday-vault's same_value (kdbx/items/write.rs), copied from main unchanged, and no release passes with that code changed since its last cross-check"
-
-# A new vault's untouched Create form always started on Light.
-[[fix]]
-commit = "0b8d99cf8"
-held = "gone: replaced on main by F309, which starts Create on the same size everywhere, as next's CreateForm::starting does"
-
-# The vault item title on screen read a different form than the plan's title.
-[[fix]]
-commit = "b8920c0be"
-held = "gone: the item's title and the plan's are both \"Vault {} · {}\" (item_title_vault, plan_vault_names), the form main settled on"
-
-# Create a vault opened by a job's answer showed the eye open; the first Hide press did not hide.
-[[fix]]
-commit = "d31f89ac0"
-held = "gone: no eye is shared between forms: every way in begins the form by CreateForm::starting, whose passphrase fields are made new, each with its own eye, closed (faraday-pass-field's Eye::default)"
-
-# The time to unlock a vault was worked out on the drawing thread, so Create vault, Unlock and other screens froze while it ran.
-[[fix]]
-commit = "d03f74d36"
-held = "gone: no unlock is timed: Create's times are read from a table (faraday-vault-list cost.rs, MACHINE_SECONDS)"
-
-# Vault kind and add rows (and sidebar flow rows) were shorter than the touch target.
-[[fix]]
-commit = "113e59c56"
-held = "gone: no page sizes its own press: faraday-atoms hits.rs grows every press target to the touch floor, sharing any overlap with the targets before it"
-
-# Cancel cleared an agreed mode while a restart or seal was under way.
-[[fix]]
-commit = "81d63888a"
-held = "gone: the runtime drops every input while the session locks or ends (faraday-runtime's frame.rs, `input`), so no Cancel reaches an agreed mode then"
-
-# The vault file parser ignored record type 14; every slot of a new vault had the same label; a passphrase typed for Unlock stayed after Unlock was left; the memory rule was stated two ways.
-[[fix]]
-commit = "d247a5a2d"
-held = "gone: a vault is one KDBX database with one label and no slots, whose passphrase items open.py prints; a typed passphrase is kept until a lock by decision (A13); one function states the memory an unlock needs (faraday-present's unlock_need_mib)"
-
-# Vault contents and Sign a file drew slowly because reading the wiping text re-checked it.
-[[fix]]
-commit = "8baf03928"
-held = "compiler: Text's buffer is a String (faraday-text's text.rs), which lends its text as it is; a check on reading needs a buffer of bytes, which it does not hold"
-
-# The low-memory warning for Argon2id vaults was missing on Windows.
-[[fix]]
-commit = "52bc6f29d"
-held = "device: the Starter on Windows: Make a new vault says what this computer has free, and an unlock cost over it is refused"
-
 # The Demo offered a stick pill past the 255th, so a pill could select another stick's number.
 [[fix]]
 commit = "a05417db4"
@@ -975,3 +920,68 @@ held = "gone: each tab of Files on the small panel is the menu page template's o
 [[fix]]
 commit = "f43883d71"
 held = "gone: the small panel's Files is the menu page template's one region, drawn as a moved frame (Region::moves) and with no card of its own whose corners a move would drag"
+
+# While Make a new wallet held the idle lock, seed words, SeedQR and passphrase stayed on show at the warning; main put them away once and Show words showed them again.
+[[fix]]
+commit = "4f273508a"
+held = "gone: next's idle hide is the runtime's own rule (docs/spec/05-runtime.md, `Top::Hiding`): what a screen draws from entries on the screen is not drawn while the hide stands and is drawn again with no press when the person's next input ends it, so no Show words press exists to bring it back (the device-product test making_hide.rs drives it through Make a new wallet and New key)"
+
+# The vaults-first setup: a plan vault with none set up gave a dead Continue, Lock on a new vault did not lock its target, the lock that makes the process clean was not asked first, and Create and Restore returned past questions that should stay fixed once a setup vault is open (the fifth fault, a receive address before the backup, is held by a test).
+[[fix]]
+commit = "f50c4cf01"
+held = "gone: next's Make a new wallet and Restore hold no setup of a vault inside their flow; their Vault question answers only a vault already open or one on a stick, \"Vault: none\", or the warning's Continue without it and Lock and start again (faraday-create tests vault_first.rs; faraday-restore tests vault_first.rs), so a dead Continue, a new vault's lock target and a question returned past do not exist, and Make a vault is its own tool (features/create-wallet.md, Doubts)"
+
+# Saving a second passphrase of one seed asked "already holds a passphrase for this key".
+[[fix]]
+commit = "9f695f85c"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): only codex32 shares of one set are related (faraday-keys' share_set_of, as on main), which `relates` asks at every save and copy, and no release passes with that code changed since its last cross-check"
+
+# A vault write-back compared an entry's old and new password by stopping at the first difference.
+[[fix]]
+commit = "70b646b7c"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is faraday-vault's same_value (kdbx/items/write.rs), copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
+# A new vault's untouched Create form always started on Light.
+[[fix]]
+commit = "0b8d99cf8"
+held = "gone: replaced on main by F309, which starts Create on the same size everywhere, as next's CreateForm::starting does"
+
+# The vault item title on screen read a different form than the plan's title.
+[[fix]]
+commit = "b8920c0be"
+held = "gone: the item's title and the plan's are both \"Vault {} · {}\" (item_title_vault, plan_vault_names), the form main settled on"
+
+# Create a vault opened by a job's answer showed the eye open; the first Hide press did not hide.
+[[fix]]
+commit = "d31f89ac0"
+held = "gone: no eye is shared between forms: every way in begins the form by CreateForm::starting, whose passphrase fields are made new, each with its own eye, closed (faraday-pass-field's Eye::default)"
+
+# The time to unlock a vault was worked out on the drawing thread, so Create vault, Unlock and other screens froze while it ran.
+[[fix]]
+commit = "d03f74d36"
+held = "gone: no unlock is timed: Create's times are read from a table (faraday-vault-list cost.rs, MACHINE_SECONDS)"
+
+# Vault kind and add rows (and sidebar flow rows) were shorter than the touch target.
+[[fix]]
+commit = "113e59c56"
+held = "gone: no page sizes its own press: faraday-atoms hits.rs grows every press target to the touch floor, sharing any overlap with the targets before it"
+
+# Cancel cleared an agreed mode while a restart or seal was under way.
+[[fix]]
+commit = "81d63888a"
+held = "gone: the runtime drops every input while the session locks or ends (faraday-runtime's frame.rs, `input`), so no Cancel reaches an agreed mode then"
+
+# The vault file parser ignored record type 14; every slot of a new vault had the same label; a passphrase typed for Unlock stayed after Unlock was left; the memory rule was stated two ways.
+[[fix]]
+commit = "d247a5a2d"
+held = "gone: a vault is one KDBX database with one label and no slots, whose passphrase items open.py prints; a typed passphrase is kept until a lock by decision (A13); one function states the memory an unlock needs (faraday-present's unlock_need_mib)"
+
+# Vault contents and Sign a file drew slowly because reading the wiping text re-checked it.
+[[fix]]
+commit = "8baf03928"
+held = "compiler: Text's buffer is a String (faraday-text's text.rs), which lends its text as it is; a check on reading needs a buffer of bytes, which it does not hold"
+
+# The low-memory warning for Argon2id vaults was missing on Windows.
+[[fix]]
+commit = "52bc6f29d"
+held = "device: the Starter on Windows: Make a new vault says what this computer has free, and an unlock cost over it is refused"

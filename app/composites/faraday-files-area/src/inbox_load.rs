@@ -78,6 +78,9 @@ pub(crate) struct Loader {
     /// The wallet the hold asked for is the one Home's Scan read: it is landed on once added.
     #[lock(session)]
     confirming_scanned: bool,
+    /// The keys ticked on the sheet whose hold asked, until the session answers.
+    #[lock(session)]
+    confirming_ticked: Option<Ticked>,
     /// Keys, wallets and files that came in, and files not read, for the toast.
     #[lock(session)]
     keys: usize,
@@ -175,12 +178,23 @@ enum Plan {
     Wallet(FileId, Text),
 }
 
+/// What a hold of the sheet keeps until the session answers: the wallet it listed, the keys ticked
+/// on it and how many stay unchecked. Public text only.
+pub(crate) struct Ticked {
+    from: Box<faraday_bip::policy::WalletPolicy>,
+    ticks: Vec<bool>,
+    unchecked: usize,
+}
+
+faraday_kernel::plain_at_lock!(Ticked);
+
 /// The wallets the session held back for their sheet. Nothing of it is secret; a lock drops them
 /// unadded, as it ends any sheet.
 #[derive(Default)]
 pub(crate) struct HeldBack {
-    /// Each wallet, and whether Home's Scan read it.
-    waiting: Vec<(WalletConfirm, bool)>,
+    /// Each wallet, whether Home's Scan read it, and the keys the person ticked on its sheet (one
+    /// flag per key).
+    waiting: Vec<(WalletConfirm, bool, Vec<bool>)>,
     /// How many of this run of sheets were answered: none once no wallet waits.
     past: usize,
 }
@@ -189,7 +203,7 @@ faraday_kernel::reset_at_lock!(HeldBack => HeldBack::default());
 
 impl HeldBack {
     /// The first one's sheet is answered: the wallet is taken, and the next one's comes up.
-    fn take(&mut self) -> Option<(WalletConfirm, bool)> {
+    fn take(&mut self) -> Option<(WalletConfirm, bool, Vec<bool>)> {
         if self.waiting.is_empty() {
             return None;
         }
@@ -682,16 +696,15 @@ impl Loader {
         };
         let load = self.loads.remove(at);
         let fx = match done.map_err(|b| *b) {
-            Ok(id) if load.scanned => scanned_in(id, cx),
+            Ok(id) if load.scanned => scanned_in(id, 0, cx),
             Ok(_) => {
                 self.wallets += 1;
                 Effects::none()
             }
             Err(AddRefusal::Unconfirmed(confirm)) => {
-                self.held_back.waiting.push((
-                    WalletConfirm::of(cx, confirm).with_given(load.given),
-                    load.scanned,
-                ));
+                let sheet = WalletConfirm::of(cx, confirm).with_given(load.given);
+                let ticks = vec![false; sheet.keys().len()];
+                self.held_back.waiting.push((sheet, load.scanned, ticks));
                 Effects::none()
             }
             Err(AddRefusal::Refused(why)) => {
@@ -743,8 +756,24 @@ impl Loader {
     /// sheets it is, from 1, of how many.
     pub(crate) fn sheet(&self) -> Option<(&WalletConfirm, (usize, usize))> {
         let HeldBack { waiting, past } = &self.held_back;
-        let (sheet, _) = waiting.first()?;
+        let (sheet, ..) = waiting.first()?;
         Some((sheet, (past + 1, past + waiting.len())))
+    }
+
+    /// The keys ticked on the sheet that is up, one flag per key of it.
+    pub(crate) fn sheet_ticks(&self) -> &[bool] {
+        self.held_back
+            .waiting
+            .first()
+            .map_or(&[], |(_, _, ticks)| ticks.as_slice())
+    }
+
+    /// The person pressed key `key` of the sheet that is up: ticked, or unticked, where the key
+    /// is theirs to tick.
+    pub(crate) fn tick(&mut self, key: u8) {
+        if let Some((sheet, _, ticks)) = self.held_back.waiting.first_mut() {
+            sheet.tick(ticks, usize::from(key));
+        }
     }
 
     /// The sheet's hold, held through: the session checks the wallet again and adds it. Nothing
@@ -753,10 +782,16 @@ impl Loader {
         if self.confirming.live() {
             return Effects::none();
         }
-        let Some((sheet, scanned)) = self.held_back.take() else {
+        let Some((sheet, scanned, ticks)) = self.held_back.take() else {
             return Effects::none();
         };
+        let unchecked = sheet.unchecked(&ticks);
         let confirm = sheet.into_confirm();
+        self.confirming_ticked = Some(Ticked {
+            from: Box::new(confirm.policy.clone()),
+            ticks,
+            unchecked,
+        });
         self.confirming_scanned = scanned;
         self.confirming_name = confirm.name.clone().unwrap_or_default();
         let ticket = self.confirming.begin();
@@ -828,16 +863,28 @@ impl Loader {
         }
         let name = std::mem::take(&mut self.confirming_name);
         let scanned = std::mem::take(&mut self.confirming_scanned);
+        let ticked = self.confirming_ticked.take();
+        let unchecked = ticked.as_ref().map_or(0, |t| t.unchecked);
+        let added = done.as_ref().ok().copied();
         let fx = match done {
-            Ok(id) if scanned => scanned_in(id, cx),
+            Ok(id) if scanned => scanned_in(id, unchecked, cx),
             Ok(_) if self.said => {
                 self.wallets += 1;
                 Effects::none()
             }
-            Ok(_) => Effects::none().note(Refusal::WalletAdded(name)),
+            Ok(_) => Effects::none().note(Refusal::WalletAdded(name, unchecked)),
             Err(why) => Effects::none().note(Refusal::NotLoaded(name, words_of(&why))),
         };
-        fx.and(self.settle())
+        // The keys ticked on the sheet are the wallet's key checks (F286).
+        let ticked = match (added, ticked) {
+            (Some(id), Some(t)) if t.ticks.contains(&true) => Effects::none().out(Out::Ticked {
+                wallet: id,
+                from: t.from,
+                ticks: t.ticks,
+            }),
+            _ => Effects::none(),
+        };
+        fx.and(ticked).and(self.settle())
     }
 
     /// The last stick went: "Stick removed" is said now, or, while the keys its pull let load are
@@ -945,7 +992,7 @@ fn scanned_name(load: &Load) -> Text {
 }
 
 /// A wallet Home's Scan read is held now: said added, and landed on.
-fn scanned_in(id: WalletId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+fn scanned_in(id: WalletId, unchecked: usize, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let name = cx
         .view
         .session
@@ -953,7 +1000,7 @@ fn scanned_in(id: WalletId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         .map(|w| w.name.clone())
         .unwrap_or_default();
     Effects::none()
-        .note(Refusal::WalletAdded(name))
+        .note(Refusal::WalletAdded(name, unchecked))
         .out(Out::Landed(Landed::Wallet(id)))
 }
 

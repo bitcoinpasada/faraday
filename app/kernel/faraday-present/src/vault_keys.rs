@@ -12,7 +12,7 @@ use faraday_organisms::content::Block;
 use faraday_organisms::{ChoiceModel, Drawn, Offered, OptionRow, Shown};
 use faraday_strings::Strings;
 use faraday_text::Text;
-use faraday_vault::records::field;
+use faraday_vault::records::{field, kind};
 
 /// One key record of an open vault whose key the session does not hold. Nothing here is a secret.
 pub struct VaultKeyRow {
@@ -182,6 +182,50 @@ pub struct LockedVault {
     pub file: FileId,
     /// Its name, as Files shows it.
     pub name: Text,
+}
+
+/// An open vault and the file it was opened from: what **Load from {name}** loads.
+pub struct OpenVault {
+    /// The file in the Inbox or the Outbox.
+    pub file: FileId,
+    /// Its name, as Files shows it.
+    pub name: Text,
+}
+
+/// The open vaults whose file is held and that keep a key or a wallet the session does not hold,
+/// in Files' order, the Outbox's first. A lookup.
+#[must_use]
+pub fn to_load(view: &View<'_>) -> Vec<OpenVault> {
+    let keys = every(view);
+    let session = view.session;
+    let files = session.outbox().iter().chain(session.inbox());
+    let mut seen: Vec<VaultId> = Vec::new();
+    let mut out = Vec::new();
+    for file in files.filter(|f| f.kind == FileKind::Vault) {
+        let Some(vault) = view.vaults.opened_from(file.id) else {
+            continue;
+        };
+        if seen.contains(&vault) {
+            continue;
+        }
+        seen.push(vault);
+        if view.vaults.lends_wallet(file.id) || keys.iter().any(|(row, _)| row.vault == vault) {
+            out.push(OpenVault {
+                file: file.id,
+                name: file.name.clone(),
+            });
+        }
+    }
+    out
+}
+
+/// Whether a vault is open and no open vault keeps a wallet: what they hold is seeds alone, so
+/// the wallet's description comes from elsewhere. A lookup.
+#[must_use]
+pub fn only_seeds(view: &View<'_>) -> bool {
+    let open = view.vaults.open();
+    let mut vaults = open.ids().peekable();
+    vaults.peek().is_some() && vaults.all(|v| open.records(v).of(kind::WALLET).next().is_none())
 }
 
 /// The vault files held, the Outbox's first, each name once, and whether any is held at all

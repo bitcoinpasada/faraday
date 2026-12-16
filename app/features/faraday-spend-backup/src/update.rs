@@ -1,6 +1,6 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{self, PassphraseThen, WalletView, WithPassphrase};
-use faraday_kernel::shared::Changed;
+use faraday_kernel::shared::{Changed, vaults};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Loss, Notice, Onward, Public,
     StepFlow, Steps, View, WalletId,
@@ -533,7 +533,9 @@ impl StepFlow for SpendBackup {
             Own::Restore => fx.out(Out::Restore),
             Own::CarryOn => fx.out(Out::CarryOn),
             // That it is on screen is what `on_screen` above says.
-            Own::Shown => fx,
+            Own::Shown => self.shown(cx),
+            Own::Unlock(file) => self.unlock(file, cx),
+            Own::LoadFrom(file) => self.load_from(file, cx),
             Own::Scan => fx.out(Out::Scan(faraday_kernel::ScanFor::Any)),
             Own::ScanDescription => fx.out(Out::Scan(faraday_kernel::ScanFor::Description)),
             Own::ScanPsbt => fx.out(Out::Scan(faraday_kernel::ScanFor::Psbt)),
@@ -740,6 +742,7 @@ impl StepFlow for SpendBackup {
             Own::Sample => fx.out(Out::Sample(faraday_kernel::SampleAsk::Spend)),
         };
         self.settle(cx);
+        self.load_follows(cx);
         fx.and(self.sheets_follow(cx))
     }
 
@@ -754,6 +757,7 @@ impl StepFlow for SpendBackup {
                 .is_some_and(|id| cx.view.session.wallet(id).is_none())
             {
                 self.drop_wallet();
+                self.vault.wallet_went = true;
             }
             self.keys_follow(&cx.view);
             self.settle(cx);
@@ -767,13 +771,31 @@ impl StepFlow for SpendBackup {
         if let Notice::Left = n {
             self.lasting.left();
         }
+        if self.lasting.on_screen
+            && let Notice::Shared(Changed::Vaults(changed)) = n
+        {
+            return match changed {
+                vaults::Changed::Loaded(_) => self.vault_loaded(cx),
+                vaults::Changed::Keys(_) => self.vault_read(cx),
+                vaults::Changed::Opened(_)
+                | vaults::Changed::Closed(_)
+                | vaults::Changed::Edited(_)
+                | vaults::Changed::Nonces
+                | vaults::Changed::WalletSaved(..) => FlowFx::<SpendBackup>::none(),
+            };
+        }
         // A sheet that came in by a stick is read too, while What do you have? may show it.
         if let Notice::Shared(Changed::Session(
             session::Changed::FileCame(_) | session::Changed::FileGone(_),
         )) = n
             && self.open_page() == Page::Holding
         {
-            return self.sheets_follow(cx);
+            let fx = self.sheets_follow(cx);
+            return fx.and(if self.vault_lacks_wallet(cx) {
+                self.opens_itself(cx)
+            } else {
+                FlowFx::<SpendBackup>::none()
+            });
         }
         FlowFx::<SpendBackup>::none()
     }
@@ -838,6 +860,8 @@ impl StepFlow for SpendBackup {
             | Own::UseFile(_)
             | Own::Rebuild
             | Own::UsePsbt(_)
+            | Own::Unlock(_)
+            | Own::LoadFrom(_)
             | Own::Lock
             | Own::ShowWallet
             | Own::StartOver

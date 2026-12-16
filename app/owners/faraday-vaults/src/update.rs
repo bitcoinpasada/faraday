@@ -1727,6 +1727,15 @@ fn file_asked(
         }
         // Add to vault: the file read, then kept in the open vault as its kind's record.
         VaultAsk::Add => crate::add_file::ask(file, name),
+        // The page that asked stays: the sheet comes over it.
+        VaultAsk::LoadHere => match state.open.opened_from(file).map(|o| o.id) {
+            Some(id) => Vaults::update(
+                state,
+                Msg::Contents(faraday_vault_contents::Msg::OfferHere(id)),
+                cx,
+            ),
+            None => Effects::none(),
+        },
         VaultAsk::LoadWithKeys => {
             let Some(id) = state.open.opened_from(file).map(|o| o.id) else {
                 return Effects::none();
@@ -1783,6 +1792,9 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         }
         // A GPG key restored from its paperkey: the GPG page's sheet of Files' public keys.
         faraday_vault_contents::Out::RestoreGpg => Route::To(Msg::RestoreGpg),
+        faraday_vault_contents::Out::Loaded(id) => Route::Up(Out::Shared(
+            faraday_kernel::shared::Changed::Vaults(vaults::Changed::Loaded(id)),
+        )),
         // Set the time is the settings owner's page: the root opens it (`Top::SetTime`).
         faraday_vault_contents::Out::SetTime => Route::Up(Out::SetTime),
         // A secret as a code: the code sheet is the app's, drawn over the page.

@@ -582,6 +582,7 @@ fn out_of(fx: Fx) -> Vec<Offer> {
             | Out::SignFrom(..)
             | Out::Deleted { .. }
             | Out::Landed(_)
+            | Out::Ticked { .. }
             | Out::Emptied { .. } => None,
         })
         .collect()

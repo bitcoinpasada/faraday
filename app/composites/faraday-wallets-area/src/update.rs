@@ -1143,6 +1143,16 @@ fn core_import_out(out: faraday_core_import::Out) -> Route<Msg, Out> {
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
         C::Files => Route::Up(Out::Files),
         C::Stick => Route::Up(Out::Visit),
+        // The keys ticked on the confirmation sheet are the wallet's key checks.
+        C::Ticked {
+            wallet,
+            from,
+            ticks,
+        } => Route::To(Msg::Registered {
+            wallet,
+            from,
+            ticks,
+        }),
         // The wallet is in the session: its page opens.
         C::Took(id) => Route::To(Msg::Wallets(faraday_wallets::Msg::Press(
             faraday_wallets::Press::Open(id),
@@ -1352,6 +1362,7 @@ fn spend_backup_out(out: faraday_spend_backup::Out) -> Route<Msg, Out> {
         )),
         S::Ask(ask) => Route::To(Msg::SpendAsks(ask)),
         S::UsePsbt(file) => Route::Up(Out::SignPsbt(file)),
+        S::Vault(file, name, ask) => Route::Up(Out::Vault(file, name, ask)),
         S::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::SpendBackup, scan))),
     }
 }

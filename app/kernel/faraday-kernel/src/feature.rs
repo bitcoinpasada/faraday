@@ -198,6 +198,9 @@ pub enum VaultAsk {
     /// **Load wallet with keys** on the file an open vault came from: that vault's contents with
     /// its Load sheet offered again.
     LoadWithKeys,
+    /// **Load from {vault}** where a page wants what the open vault of this file holds (Spend from a
+    /// backup): that vault's Load sheet over the page that asked, which stays.
+    LoadHere,
     /// **Add to vault** on a text or words file, once its sheet said yes: the file kept in the
     /// open vault as a note or a key.
     Add,
@@ -206,9 +209,9 @@ pub enum VaultAsk {
 impl VaultAsk {
     /// Whether the ask shows a vault page: Unlock and the contents do; Add to vault is answered
     /// where it was asked, on Files, and the page stays (`main`'s `vault_add_file` toasted over
-    /// Files).
+    /// Files), and the Load sheet asked for here is over the page that asked.
     pub fn shows_a_vault(self) -> bool {
-        !matches!(self, VaultAsk::Add)
+        !matches!(self, VaultAsk::Add | VaultAsk::LoadHere)
     }
 }
 

@@ -1,6 +1,7 @@
 //! The key block (DESIGN §4, "Key block"; F286; 04 §12.6, K22): the keys of a wallet of more than
-//! one key, one entry each: "Key 2 · fingerprint · path" with its state under it, the extended
-//! public key whole beneath, and under them all how many are not checked. A flow declares each
+//! one key, one entry each: "Key 2 · fingerprint · path", the path whole (wrapped, never cut)
+//! with its state under it, the extended public key whole beneath, and under them all how many
+//! are not checked. A flow declares each
 //! key's facts and the press that ticks it; this draws the entries, so no screen words a key's
 //! state or places its extended key on its own.
 
@@ -79,7 +80,7 @@ pub fn entries_marked<'s, A: Clone>(
             head.push_str(" · ");
             head.push_str(faraday_organisms::fp_text(fp.0).as_str());
         }
-        if let Some(path) = k.path.as_ref() {
+        if let Some(path) = k.path.as_ref().filter(|p| !p.as_str().is_empty()) {
             head.push_str(" · ");
             head.push_str(path.as_str());
         }
@@ -107,13 +108,15 @@ pub fn entries_marked<'s, A: Clone>(
         } else {
             Offered::No
         };
+        // The path stands in the head, in the mono face and never cut: a person compares it with
+        // the key's own device, and a path of sixteen steps wraps to as many lines as it needs.
         blocks.push(Block::Rows(vec![RowModel {
             headline: Shown::made(head),
             supporting: Shown::made(state),
             trailing: None,
             offered: tick.clone(),
             chosen: k.state.vouched(),
-            whole: false,
+            whole: true,
             chevron: false,
         }]));
         blocks.push(Block::Address(
