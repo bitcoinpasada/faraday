@@ -71,8 +71,8 @@ Faraday's own parts: the vault, the stick rule and the lock cycle
   (a page or the spend), the pages closed, the wallet chosen (by its
   id, a hash of the whole descriptor, as names and checksums repeat), whether the walk began from a
   card and the names of the files that came in on page 3. That is not
-  secret; it is kept across a lock with the settings (`memory.rs`
-  `kept()`), so a lock for a stick visit or for idleness returns the
+  secret; it is kept across a lock (`spend_backup.kept`,
+  `docs/spec/05-runtime.md` §7.4), so a lock for a stick visit or for idleness returns the
   person to the same page after Unlock, with those files still listed.
   Seeds come back by a
   vault or not at all. A page 4 kept from before maps to page 3.

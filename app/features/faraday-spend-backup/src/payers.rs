@@ -51,6 +51,7 @@ impl SpendBackup {
             .iter()
             .filter(|w| !leaving.contains(&w.id))
             .collect();
+        self.wallet_comes_back(cx);
         let lead = lead(&cx.view);
         let pays = |w: &&&WalletView| lead.is_some_and(|seen| spends(seen, &w.policy, cx));
         let by_psbt = (wallets.len() > 1)
