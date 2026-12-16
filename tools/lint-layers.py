@@ -495,10 +495,17 @@ def target_roots(c):
 
 
 def read_toks(path, docs=False):
+    """The tokens of a file, read once and shared by the rules: no rule changes the list."""
     try:
-        return lex.tokenize(path.read_text(encoding="utf-8", errors="replace"), docs)
+        st = path.stat()
+        return _file_toks(path, docs, st.st_mtime_ns, st.st_size)
     except OSError:
         return []
+
+
+@functools.cache
+def _file_toks(path, docs, _mtime, _size):
+    return lex.tokenize(path.read_text(encoding="utf-8", errors="replace"), docs)
 
 
 def source_files(c, tests=False):
@@ -1140,7 +1147,9 @@ K8_FRAME_MODULES = ("badges", "nav")
 
 
 def _seq(toks, i, texts):
-    return all(i + k < len(toks) and toks[i + k].text == t for k, t in enumerate(texts))
+    if i >= len(toks) or toks[i].text != texts[0]:
+        return False
+    return i + len(texts) <= len(toks) and all(toks[i + k].text == t for k, t in enumerate(texts))
 
 
 def _k8_hits(c, sfs, flow_crate):
@@ -2694,7 +2703,11 @@ def _definitions(c, name):
     the crate implements a wipe for that name, and the paths a `use … as name` there stands for."""
     defs, wipes, via = [], False, []
     for f in source_files(c):
-        toks = lex.drop_test_items(read_toks(f))
+        toks = read_toks(f)
+        # A file that never writes the name defines, wipes and re-exports nothing under it.
+        if not any(t.text == name for t in toks):
+            continue
+        toks = lex.drop_test_items(toks)
         uses, _ = lex.split_uses(toks)
         for u in uses:
             if u.name == name and u.path and u.path[-1] != "*":
