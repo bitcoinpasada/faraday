@@ -73,11 +73,13 @@ mod codex32_slot_held;
 #[cfg(test)]
 mod convert_seedqr;
 mod core_wallet;
+mod create_back_up_elsewhere;
 mod create_card;
 mod create_choices;
 mod create_codex32;
 mod create_key_elsewhere;
 mod create_slot_ask;
+mod create_slot_scan;
 mod create_vault_first;
 mod create_vault_stick;
 // Marked again so the layer lint reads it as test-only: it presses the dice strip's info button.
@@ -144,6 +146,7 @@ mod key_mix;
 #[cfg(test)]
 mod keys_as_us;
 mod krux_reads;
+mod krux_sheet;
 mod lightning_out;
 mod lightning_pick;
 mod lock_truth;

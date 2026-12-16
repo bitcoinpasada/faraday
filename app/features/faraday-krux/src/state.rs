@@ -1,6 +1,5 @@
 use faraday_kernel::View;
 use faraday_kernel::reveal::Reveal;
-use faraday_kernel::session::FileKind;
 use faraday_kernel::{AtLock, Flow, KeyId, Public, Waiting};
 use faraday_keys::kef::SealError;
 use faraday_pass_field::{Kind, State as Pass, Where};
@@ -52,12 +51,6 @@ pub(crate) fn key_offered(
     let info = session.keys().all().find(|k| k.fingerprint == fp)?;
     info.kef_offered()
         .then(|| (fp.0, if info.word_count == Some(12) { 16 } else { 32 }))
-}
-
-/// A held file of a kind that may be a Krux code, which the Read step offers: `main`'s kinds
-/// Text, Other and KruxCode.
-pub(crate) fn may_be_code(kind: FileKind) -> bool {
-    matches!(kind, FileKind::KruxCode | FileKind::Text | FileKind::Other)
 }
 
 /// A key is loaded.

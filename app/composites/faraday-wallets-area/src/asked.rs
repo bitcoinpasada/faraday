@@ -70,6 +70,19 @@ impl Asked {
         self.scan.is_some_and(|s| s.who == Asker::SpendBackup)
     }
 
+    /// Whether the scan in flight is a key slot's of Make a new wallet.
+    pub(crate) fn slot_scans(&self) -> bool {
+        self.scan.is_some_and(|s| s.who == Asker::Create)
+    }
+
+    /// The slot (from 0) of Make a new wallet whose scan is answered, once.
+    pub(crate) fn slot_scanned(&mut self) -> Option<u8> {
+        match self.scanned_for() {
+            Some((Asker::Create, ScanFor::SlotKey(n @ 1..))) => Some(n - 1),
+            _ => None,
+        }
+    }
+
     /// Remember a reveal ask. One slot, as `main` had: the newest ask replaces the open one, so
     /// the older gate's answer clears nothing.
     pub(crate) fn ask_reveal(&mut self, who: Asker, gate: Gate) {

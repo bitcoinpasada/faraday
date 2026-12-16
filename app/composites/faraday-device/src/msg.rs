@@ -221,6 +221,13 @@ impl Msg {
         Msg::Keys(faraday_keys_area::Msg::secure_boot_back())
     }
 
+    /// Back over the sheet that opens a Krux code: its Cancel, which stops an open under way and
+    /// else closes it.
+    #[must_use]
+    pub fn krux_sheet_cancel() -> Msg {
+        Msg::Keys(faraday_keys_area::Msg::krux_sheet_cancel())
+    }
+
     /// Back over the Secure Boot keys sheet, or another page opened while it was away: it goes
     /// down.
     #[must_use]

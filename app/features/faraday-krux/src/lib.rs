@@ -11,6 +11,7 @@ mod present;
 mod read;
 mod rounds;
 mod rules;
+mod sheet;
 mod state;
 mod update;
 
@@ -24,6 +25,7 @@ pub use rules::{
     BY_HAND_MAX_SIDE, COUNT_ASKED, Code, DEPTH_MAX, IdChoice, Options, Problem, is_note_text, side,
     sizes, unhex,
 };
+pub use sheet::{no_code, sheet, up};
 pub use state::{Check, Field, Krux, Made, Said, Slot, Source, State, Took};
 pub use update::{Answer, Refusal, Step, Toast};
 
@@ -32,10 +34,17 @@ pub const JOBS: &[JobKind] = &[];
 /// The feature carries nothing across a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Each page (06 §4.2).
-pub const ANCHORS: &[Anchor] = &[Anchor {
-    scope: "krux.KefTool",
-    n: 0,
-}];
+pub const ANCHORS: &[Anchor] = &[
+    Anchor {
+        scope: "krux.KefTool",
+        n: 0,
+    },
+    Anchor {
+        scope: "krux.KefRead",
+        n: 0,
+    },
+    sheet::SCROLL,
+];
 
 #[cfg(test)]
 mod tests;

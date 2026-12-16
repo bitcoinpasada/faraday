@@ -30,6 +30,8 @@ pub enum Refusal {
     AddKey(<AddKey as Feature>::Refusal),
     /// A refusal from the krux page.
     Krux(<Krux as Feature>::Refusal),
+    /// The file asked for is no Krux code.
+    NoKruxCode,
     /// A refusal from the bip85 page.
     Bip85(<Bip85 as Feature>::Refusal),
     /// A refusal from the convert page.
@@ -114,6 +116,37 @@ impl Feature for Keys {
             Msg::Krux(m) => when(built::KRUX, || {
                 route::<Krux>(&mut state.krux, m, cx).lift(Msg::Krux, krux_out)
             }),
+            Msg::KruxSheet(m) => {
+                let file = matches!(&m, FlowMsg::Own(faraday_krux::Own::Taken { .. }));
+                let fx = route::<Krux>(&mut state.krux_sheet, m, cx)
+                    .lift(Msg::KruxSheet, krux_sheet_out);
+                if file && faraday_krux::no_code(&state.krux_sheet) {
+                    return fx.note(Refusal::NoKruxCode);
+                }
+                fx
+            }
+            Msg::KruxHeld(seed) => Effects::none().out(match state.krux_for {
+                crate::KruxFor::SeedCard => match seed.source {
+                    faraday_seeds::Source::Words(words) => Out::CardSeed(words),
+                    faraday_seeds::Source::Loaded(_) => return Effects::none(),
+                },
+                crate::KruxFor::Intake => Out::IntakeSeed(seed),
+                // A slot's own scan takes no seed yet, and nothing opens a code for one.
+                crate::KruxFor::SeedSheet | crate::KruxFor::Slot(_) => Out::Seed(seed),
+            }),
+            // The seed the note is the passphrase of is read next (`main`'s Scan a SeedQR).
+            Msg::KruxCarried(note) => Effects::none().out(Out::Carry(note)).out(Out::ScanSeed),
+            Msg::OpenKrux(page, from) => {
+                use faraday_kernel::KruxFrom as F;
+                use faraday_krux::{Own, Press};
+                state.krux_for = page;
+                let own = match from {
+                    F::Scan => Own::Press(Press::Scan),
+                    F::File(id) => Own::Press(Press::File(id)),
+                    F::Code(code) => Own::Code(code),
+                };
+                Self::update(state, Msg::KruxSheet(FlowMsg::Own(own)), cx)
+            }
             Msg::Bip85(m) => when(built::BIP85, || {
                 route::<Bip85>(&mut state.bip85, m, cx).lift(Msg::Bip85, bip85_out)
             }),
@@ -223,9 +256,17 @@ impl Feature for Keys {
                 Some(who) => scanned(state, who, text, cx),
                 None => Effects::none(),
             },
-            // Only Convert's Check my copy takes a code that is no text; to any other child it
-            // is dropped, as the scan's text is where nobody asked.
+            // Convert's Check my copy and a Krux code's scan take a code that is no text; to any
+            // other child it is dropped, as the scan's text is where nobody asked.
             Msg::ScannedCode(code) => match state.asked.scanned() {
+                Some(Asker::Krux) => {
+                    let own = faraday_krux::Own::Code(code);
+                    Self::update(state, Msg::Krux(FlowMsg::Own(own)), cx)
+                }
+                Some(Asker::KruxSheet) => {
+                    let own = faraday_krux::Own::Code(code);
+                    Self::update(state, Msg::KruxSheet(FlowMsg::Own(own)), cx)
+                }
                 Some(Asker::Convert) => when(built::CONVERT, || {
                     route::<Convert>(
                         &mut state.convert,
@@ -366,6 +407,29 @@ impl Feature for Keys {
                 let part = Msg::AddKey(faraday_add_key::Msg::Part(part));
                 fx.and(Self::update(state, part, cx))
             }),
+            Msg::SlotPart(slot, code, part) => when(built::ADD_KEY, || {
+                let begun = faraday_add_key::Begin {
+                    back: faraday_add_key::Back::CreateSlot(slot),
+                    ..faraday_add_key::Begin::add_a_key()
+                };
+                let fx = Self::update(state, Msg::ForSlot(begun, Some(code)), cx);
+                let part = Msg::AddKey(faraday_add_key::Msg::Part(part));
+                fx.and(Self::update(state, part, cx))
+            }),
+            Msg::PartScanned(code, part) => match state.asked.scanned() {
+                Some(Asker::AddKey) => when(built::ADD_KEY, || {
+                    let part = Msg::AddKey(faraday_add_key::Msg::PartOf(code, part));
+                    Self::update(state, part, cx)
+                }),
+                _ => Effects::none(),
+            },
+            Msg::SeedScanned(code) => match state.asked.scanned() {
+                Some(Asker::AddKey) => when(built::ADD_KEY, || {
+                    let seed = Msg::AddKey(faraday_add_key::Msg::SeedCode(code));
+                    Self::update(state, seed, cx)
+                }),
+                _ => Effects::none(),
+            },
             Msg::Codex32ByHand => Self::update(
                 state,
                 Msg::SlotHeld(Some(faraday_forms::Form::Codex32.code())),
@@ -480,6 +544,7 @@ impl Feature for Keys {
         if built::KRUX {
             <Krux as Feature>::carry(&mut state.krux, into);
         }
+        <Krux as Feature>::carry(&mut state.krux_sheet, into);
         if built::BIP85 {
             <Bip85 as Feature>::carry(&mut state.bip85, into);
         }
@@ -507,6 +572,7 @@ impl Feature for Keys {
                 AddKey::refuses(&state.add_key, m, view).map(Refusal::AddKey)
             }
             Msg::Krux(m) if built::KRUX => Krux::refuses(&state.krux, m, view).map(Refusal::Krux),
+            Msg::KruxSheet(m) => Krux::refuses(&state.krux_sheet, m, view).map(Refusal::Krux),
             Msg::Bip85(m) if built::BIP85 => {
                 Bip85::refuses(&state.bip85, m, view).map(Refusal::Bip85)
             }
@@ -524,6 +590,9 @@ impl Feature for Keys {
             | Msg::CodexShares(_)
             | Msg::AddKey(_)
             | Msg::Krux(_)
+            | Msg::OpenKrux(..)
+            | Msg::KruxHeld(_)
+            | Msg::KruxCarried(_)
             | Msg::Bip85(_)
             | Msg::Convert(_)
             | Msg::Vanity(_)
@@ -544,6 +613,9 @@ impl Feature for Keys {
             | Msg::SlotGone
             | Msg::ChildTook(_)
             | Msg::SpendPart(..)
+            | Msg::SlotPart(..)
+            | Msg::PartScanned(..)
+            | Msg::SeedScanned(_)
             | Msg::LoadFor { .. }
             | Msg::OpenConvert(_)
             | Msg::OpenOn(..)
@@ -661,6 +733,10 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
             )
             .lift(Msg::Krux, krux_out)
         }),
+        Asker::KruxSheet => {
+            let own = faraday_krux::Own::Reveal(faraday_kernel::reveal::Answer::cleared(gate));
+            Keys::update(state, Msg::KruxSheet(FlowMsg::Own(own)), cx)
+        }
         Asker::CodexShares => when(built::CODEX_SHARES, || {
             let out = codex_outs(state);
             route::<CodexShares>(
@@ -690,6 +766,10 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
             )
             .lift(Msg::Krux, krux_out)
         }),
+        Asker::KruxSheet => {
+            let own = faraday_krux::Own::Scanned(text);
+            Keys::update(state, Msg::KruxSheet(FlowMsg::Own(own)), cx)
+        }
         // Convert's Check my copy compares a SeedQR scanned back with the code made.
         Asker::Convert => when(built::CONVERT, || {
             route::<Convert>(
@@ -843,9 +923,10 @@ pub(crate) fn add_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
         A::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::AddKey, gate))),
         A::Checked(key) => Route::Up(Out::Checked(key)),
         A::Stick => Route::Up(Out::Stick),
+        A::Seed(code) => Route::Up(Out::EntrySeed(code)),
         // A key added, or taken as given where it was loaded already, ends Add a key as `main`
         // left it for Wallets (the parent says where the key stands).
-        A::Added(_) => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),
+        A::Added(_) | A::AddedFor(..) => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),
     }
 }
 
@@ -897,6 +978,7 @@ fn spend_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
 fn create_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
     match out {
         faraday_add_key::Out::Added(added) => Route::Up(Out::SlotTyped(added)),
+        faraday_add_key::Out::AddedFor(slot, added) => Route::Up(Out::SlotKey(slot, added)),
         other => add_key_out(other),
     }
 }
@@ -939,6 +1021,10 @@ fn tell(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>, all: bool) -> Effe
     .and(when(built::KRUX, || {
         <Krux as Feature>::notice(&mut state.krux, notice, cx).lift(Msg::Krux, krux_out)
     }))
+    .and(
+        <Krux as Feature>::notice(&mut state.krux_sheet, notice, cx)
+            .lift(Msg::KruxSheet, krux_sheet_out),
+    )
     .and(when(built::BIP85, || {
         <Bip85 as Feature>::notice(&mut state.bip85, notice, cx).lift(Msg::Bip85, bip85_out)
     }))
@@ -965,6 +1051,21 @@ fn krux_out(out: faraday_krux::Out) -> Route<Msg, Out> {
         K::Carry(note) => Route::Up(Out::Carry(note)),
         K::Forget => Route::Up(Out::Forget),
         K::Write(names) => Route::Up(Out::Write(names)),
+    }
+}
+
+/// What the sheet that opens a Krux code asks of the composite: its scan and reveal come back to
+/// it, and the seed the code held goes to the page it was opened for. It has no step to leave.
+fn krux_sheet_out(out: faraday_krux::Out) -> Route<Msg, Out> {
+    use faraday_krux::Out as K;
+    match out {
+        // quiet: the sheet has no step to leave; its Cancel closes it.
+        K::Leave(_) => Route::Drop,
+        K::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::KruxSheet, scan))),
+        K::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::KruxSheet, gate))),
+        K::Seed(seed) => Route::To(Msg::KruxHeld(Box::new(seed_opening(seed)))),
+        K::Carry(note) => Route::To(Msg::KruxCarried(note)),
+        K::Forget | K::Write(_) => krux_out(out),
     }
 }
 

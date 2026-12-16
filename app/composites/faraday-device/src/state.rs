@@ -170,6 +170,16 @@ impl State {
         self.waiting.wallets_scan() && self.wallets.spend_scans()
     }
 
+    /// Whether the scan in flight is Add a key's own.
+    pub(crate) fn add_key_scans(&self) -> bool {
+        self.waiting.keys_scan() && self.keys.add_key_scans()
+    }
+
+    /// Whether the scan in flight is a key slot's of Make a new wallet.
+    pub(crate) fn slot_scans(&self) -> bool {
+        self.waiting.wallets_scan() && self.wallets.slot_scans()
+    }
+
     /// The open spend, or that there is none, once it is not what the wallets area was last told.
     pub(crate) fn spending_changed(
         &mut self,
@@ -303,6 +313,12 @@ impl State {
     #[must_use]
     pub fn sweep_away(&self) -> bool {
         self.wallets.sweep_away()
+    }
+
+    /// Whether the sheet that opens a Krux code is up, over whatever page asked.
+    #[must_use]
+    pub fn krux_sheet_open(&self) -> bool {
+        self.keys.krux_sheet_up()
     }
 
     /// Whether the Secure Boot keys sheet is up, over the vault page whose record it is of.

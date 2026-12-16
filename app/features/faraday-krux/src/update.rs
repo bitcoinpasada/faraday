@@ -11,7 +11,7 @@ use faraday_keys::kef::WRITTEN_VERSIONS;
 
 use crate::read::{Go, Landing, OpenFailure, Read, Stage};
 use crate::rules::{Code, IdChoice, Problem, sizes};
-use crate::state::{Check, Field, Made, Said, Slot, Source, key_offer, may_be_code};
+use crate::state::{Check, Field, Made, Said, Slot, Source, key_offer};
 use crate::{Compared, Krux, Out, Own, Press, Sealed, Seed};
 
 /// What Cancel in the Krux flow loses.
@@ -234,7 +234,7 @@ impl Krux {
                         .session
                         .inbox()
                         .iter()
-                        .any(|f| f.id == id && may_be_code(f.kind))
+                        .any(|f| f.id == id && f.kind.may_be_krux())
                 {
                     return none;
                 }
@@ -940,12 +940,12 @@ impl Krux {
         }
     }
 
-    /// A scanned Krux code's text: a Krux code opens a read, else the card says it is not one.
-    fn scanned(&mut self, text: &faraday_text::secret::SecretText) -> FlowFx<Krux> {
+    /// A scanned code: a Krux code opens a read, else the card says it is not one.
+    fn code(&mut self, code: &[u8]) -> FlowFx<Krux> {
         if self.at != Step::Read || self.read.is_some() {
             return FlowFx::<Krux>::none();
         }
-        match Code::of(text.as_str().as_bytes()) {
+        match Code::of(code) {
             Some(code) => {
                 self.not_code = false;
                 self.handed = false;
@@ -1109,7 +1109,16 @@ impl StepFlow for Krux {
                 FlowFx::<Krux>::none()
             }
             Own::Field(f, msg) => self.field_msg(f, msg, cx),
-            Own::Scanned(text) => self.scanned(&text),
+            Own::Scanned(text) => self.code(text.as_str().as_bytes()),
+            Own::Code(code) => {
+                let stopped = self.read.as_mut().is_some_and(|r| r.stop(&mut self.open));
+                self.end_read(cx);
+                let fx = self.code(code.expose());
+                if stopped {
+                    return fx.change(StopKef(KefJob::Open), (), |(), ()| FlowMsg::Own(Own::Ended));
+                }
+                fx
+            }
             Own::Timed { ticket, got } => {
                 if self.timing.take(ticket) && got.is_some() {
                     self.rate = got;
@@ -1183,6 +1192,7 @@ impl StepFlow for Krux {
             | Own::Drawn { .. }
             | Own::Sealed { .. }
             | Own::Scanned(_)
+            | Own::Code(_)
             | Own::Timed { .. }
             | Own::Compared { .. }
             | Own::Saved { .. }

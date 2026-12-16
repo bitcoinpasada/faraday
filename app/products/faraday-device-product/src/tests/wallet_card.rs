@@ -7,7 +7,7 @@ use faraday_strings::EN;
 use super::{Run, open_wallets, vanity_press, vanity_searched};
 use crate::{AppPress, Press};
 
-fn card(p: impl Fn(&faraday_wallets::Press) -> bool) -> impl Fn(&Press) -> bool {
+pub(super) fn card(p: impl Fn(&faraday_wallets::Press) -> bool) -> impl Fn(&Press) -> bool {
     move |press| {
         matches!(
             press,

@@ -60,7 +60,11 @@ impl Feature for Seeds {
                 Effects::none()
             }
             Msg::SweepKey(text) => sweep_from_card(state, &text, cx),
-            Msg::SpendSeed(wallet, bytes) => spend_seed(state, wallet, bytes.expose(), cx),
+            Msg::SpendSeed(wallet, bytes) => {
+                let all = Text::from_utf8_lossy(bytes.expose());
+                spend_seed(state, wallet, home_seed(bytes.expose(), all.trim()), cx)
+            }
+            Msg::SpendOpened(wallet, opening) => spend_seed(state, wallet, opening, cx),
             Msg::SpendWords(file) => Effects::none().change(ReadFile(file), (), |(), done| {
                 Msg::SpendWordsRead(done.ok())
             }),
@@ -692,7 +696,7 @@ fn passphrased(
     }
     s.job = None;
     s.add_out = false;
-    let home = s.home;
+    let (home, slot) = (s.home, s.slot);
     match done {
         Passphrased::Refused(why) => {
             s.problem = Some(ReadProblem::Taken(why));
@@ -703,10 +707,10 @@ fn passphrased(
             let intake = s.spend == Some(crate::read::ForSpendBackup::Intake);
             close(state);
             let fx = Effects::none().note(crate::words::Said::Added(fp));
-            if intake {
-                fx.out(Out::Came(fp))
-            } else {
-                fx.out(Out::Landed(fp))
+            match slot {
+                _ if intake => fx.out(Out::Came(fp)),
+                Some(slot) => fx.out(Out::Slotted(slot, fp)),
+                None => fx.out(Out::Landed(fp)),
             }
         }
         Passphrased::Key(fp) => {
@@ -730,9 +734,13 @@ fn take_out(state: &mut State, passphrase: SecretText, fp: Fingerprint) -> Effec
         source,
         loaded,
         spend,
+        entry,
         ..
     } = s;
     match (loaded, source, spend) {
+        (None, Source::Words(words), _) if entry => {
+            Effects::none().out(Out::Entered { words, passphrase })
+        }
         (None, Source::Words(words), _) => Effects::none().out(Out::Typed { words, passphrase }),
         (None, Source::Loaded(_), _) => Effects::none(),
         (Some(plain), source, None) if passphrase.is_empty() => {
@@ -1424,12 +1432,24 @@ fn code(state: &mut State, on: Scanned, bytes: &[u8], cx: &Ctx<'_>) -> Effects<M
             sweep_psbt(state, bytes, cx)
         }
         Scanned::Home if wif => sweep_from_card(state, &SecretText::of(text), cx),
-        Scanned::Other | Scanned::Wallet(_) if wif => Effects::none().note(SweepProblem::Elsewhere),
+        Scanned::Slot(_) | Scanned::AddKey | Scanned::Other | Scanned::Wallet(_) if wif => {
+            Effects::none().note(SweepProblem::Elsewhere)
+        }
         // Home's Scan read a seed: the sheet asks how it loads (`docs/SCANNING.md` §6).
-        Scanned::Home => {
+        Scanned::Home | Scanned::Slot(_) => {
             let fx = open(state, home_seed(bytes, text), cx);
             if let Some(s) = state.read_mut().sheet.as_mut() {
                 s.home = true;
+                if let Scanned::Slot(slot) = on {
+                    s.slot = Some(slot);
+                }
+            }
+            fx
+        }
+        Scanned::AddKey => {
+            let fx = open(state, home_seed(bytes, text), cx);
+            if let Some(s) = state.read_mut().sheet.as_mut() {
+                s.entry = true;
             }
             fx
         }
@@ -1442,11 +1462,9 @@ fn code(state: &mut State, on: Scanned, bytes: &[u8], cx: &Ctx<'_>) -> Effects<M
 fn spend_seed(
     state: &mut State,
     wallet: Option<faraday_kernel::WalletId>,
-    bytes: &[u8],
+    mut opening: Opening,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
-    let all = Text::from_utf8_lossy(bytes);
-    let mut opening = home_seed(bytes, all.trim());
     let plain = match &opening.source {
         Source::Words(words) => fingerprint_of(cx.compute, words.as_str(), ""),
         Source::Loaded(fp) => Some(*fp),

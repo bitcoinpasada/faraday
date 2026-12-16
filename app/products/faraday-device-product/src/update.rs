@@ -464,6 +464,10 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         None if state.device().sweep_open() => {
             Effects::none().then(Msg::Device(faraday_device::Msg::sweep_close()))
         }
+        // Back over a Krux code's sheet is its Cancel: the page that asked stays.
+        None if state.device().krux_sheet_open() => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::krux_sheet_cancel()))
+        }
         // Back over the Secure Boot keys sheet takes it down: the record's page stays.
         None if state.device().secure_boot_open() => {
             Effects::none().then(Msg::Device(faraday_device::Msg::secure_boot_close()))
