@@ -48,18 +48,26 @@ struct Pending {
     gate: Gate,
 }
 
+/// A scan ask in flight: the child and what it asked for, which names the slot of a key scanned
+/// for one.
+#[derive(Clone, Copy)]
+struct Scanning {
+    who: Asker,
+    scan: ScanFor,
+}
+
 #[derive(Default, AtLock)]
 pub(crate) struct Asked {
     #[lock(session)]
     reveal: Option<Pending>,
     #[lock(session)]
-    scan: Option<Asker>,
+    scan: Option<Scanning>,
 }
 
 impl Asked {
     /// Whether the scan in flight is Spend from a backup's.
     pub(crate) fn spend_scans(&self) -> bool {
-        self.scan == Some(Asker::SpendBackup)
+        self.scan.is_some_and(|s| s.who == Asker::SpendBackup)
     }
 
     /// Remember a reveal ask. One slot, as `main` had: the newest ask replaces the open one, so
@@ -69,8 +77,8 @@ impl Asked {
     }
 
     /// Remember a scan ask, on the same terms.
-    pub(crate) fn ask_scan(&mut self, who: Asker) {
-        self.scan = Some(who);
+    pub(crate) fn ask_scan(&mut self, who: Asker, scan: ScanFor) {
+        self.scan = Some(Scanning { who, scan });
     }
 
     /// The child whose reveal this gate answers, once; none for any other gate.
@@ -86,7 +94,12 @@ impl Asked {
 
     /// The child whose scan this text answers, once.
     pub(crate) fn scanned(&mut self) -> Option<Asker> {
-        self.scan.take()
+        self.scanned_for().map(|(who, _)| who)
+    }
+
+    /// As [`Asked::scanned`], with what the child asked for.
+    pub(crate) fn scanned_for(&mut self) -> Option<(Asker, ScanFor)> {
+        self.scan.take().map(|s| (s.who, s.scan))
     }
 
     /// The Devices sheet was put away without an answer: the reveal waits no more.
@@ -102,4 +115,4 @@ impl Asked {
 }
 
 // A child's name and a gate hold no secret; the `Option` that holds them drops them at a lock.
-plain_at_lock!(Asker, Pending);
+plain_at_lock!(Asker, Pending, Scanning);

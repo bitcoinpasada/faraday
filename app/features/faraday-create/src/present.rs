@@ -13,6 +13,7 @@ use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
+use crate::cards::key_file;
 use crate::draft::{Paths, Source};
 use crate::kind::{NewKind, backup_forms};
 use crate::state::Shows;
@@ -57,6 +58,13 @@ impl Refusal {
             Refusal::VaultUnanswered => Text::of(s.create_not_answered),
             Refusal::Vault(why) => faraday_present::vault_first::words(*why, s),
             Refusal::Cosigner(why) => cosigner_words(why, s),
+            Refusal::FileNotInSlot(name, k, why) => Text::fill(
+                s.create_scan_not_in_slot,
+                &[name, &num(usize::from(*k) + 1), &cosigner_words(why, s)],
+            ),
+            Refusal::SlotFilled(k) => {
+                Text::fill(s.create_scan_slot_filled, &[&num(usize::from(*k) + 1)])
+            }
             Refusal::Session(_) => Text::of(s.create_not_made_yet),
             Refusal::Keys(why) => faraday_present::refused::refusal_words(s, why),
             Refusal::Lock(_) => Text::of(s.keygen_not_made_yet),
@@ -469,14 +477,14 @@ impl MakeWallet {
         {
             blocks.extend(self.making_blocks(card, view, s));
         }
-        let list = self
+        let mut list = self
             .ways(slot)
             .into_iter()
             .map(|way| match way {
                 SlotWay::ScanXpub => (
                     Shown::plain(s.create_scan_its_xpub),
                     Style::Tonal,
-                    Press::Scan,
+                    Press::Scan(slot_n),
                 ),
                 SlotWay::NewWords => (
                     Shown::plain(s.create_new_words),
@@ -501,7 +509,6 @@ impl MakeWallet {
             })
             .collect::<Vec<_>>();
         // A slot opened again from its row holds a key: Clear empties it.
-        let mut list = list;
         if d.slots.get(slot).is_some_and(|src| *src != Source::Empty) {
             list.push((
                 Shown::plain(s.create_clear),
@@ -811,7 +818,8 @@ impl ShowFlow for MakeWallet {
     }
 
     /// The Keys step's pick: the slot's held keys, the one standing in it ticked and one
-    /// standing in another slot refused, with that slot named (04 §12.6.10). The slot's other
+    /// standing in another slot refused, with that slot named, and the Inbox's files a cosigner's
+    /// key can come from, on a slot that takes one (04 §12.6.10). The slot's other
     /// ways in stay in the card.
     fn pick<'s>(
         &'s self,
@@ -825,7 +833,7 @@ impl ShowFlow for MakeWallet {
         let slot = self.pick_slot()?;
         let slot_n = u8::try_from(slot).unwrap_or(0);
         let s = show.strings();
-        Some(PickDecl::new(s.create_which_key).keys(move |_, k| {
+        let pick = PickDecl::new(s.create_which_key).keys(move |_, k| {
             let fp = k.fingerprint;
             let take = PickTake::of(
                 self.offer(slot, fp) == Offer::Chosen,
@@ -838,7 +846,15 @@ impl ShowFlow for MakeWallet {
                 )),
                 Offer::Free | Offer::Chosen => take,
             }]
-        }))
+        });
+        // The Inbox's key and wallet files, each read for this slot when pressed.
+        Some(if self.draft.takes_cosigner(slot_n) {
+            pick.files(move |f| {
+                key_file(f).then(|| PickTake::of(false, Press::SlotFile(slot_n, f.id)))
+            })
+        } else {
+            pick
+        })
     }
 
     /// Each key taken for a slot is a row under Keys in Your choices: its fingerprint, its name

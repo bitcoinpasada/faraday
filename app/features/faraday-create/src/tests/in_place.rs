@@ -170,7 +170,7 @@ fn a_multisigs_key_1_holds_the_making_and_the_next_slot_offers_new_words() {
     let mut f = multi_on_keys(&tv, &s);
     assert_eq!(count_row(&f, &tv, &s), Some(None), "Key 1's making");
     let drawn = drawn_presses(&f, &tv, &s);
-    for (i, p) in [Press::Scan, Press::XpubOpen(0), Press::SlotLater(0)]
+    for (i, p) in [Press::Scan(0), Press::XpubOpen(0), Press::SlotLater(0)]
         .iter()
         .enumerate()
     {
@@ -181,7 +181,7 @@ fn a_multisigs_key_1_holds_the_making_and_the_next_slot_offers_new_words() {
     assert_eq!(f.draft.pick_open(), Some(1));
     assert_eq!(count_row(&f, &tv, &s), None, "no making on Key 2");
     let drawn = drawn_presses(&f, &tv, &s);
-    assert!(drawn.contains(&Press::Scan));
+    assert!(drawn.contains(&Press::Scan(1)));
     assert_eq!(
         label_of(&f, &tv, &s, &Press::KeyOnCard(1)).as_deref(),
         Some(en.create_new_words)
@@ -222,7 +222,7 @@ fn key_1_makes_in_place_only_while_no_slot_holds_a_key_made_here() {
                 None,
                 "no making beside a key made here"
             );
-            assert!(drawn.contains(&Press::Scan));
+            assert!(drawn.contains(&Press::Scan(0)));
             assert!(drawn.contains(&Press::KeyOnCard(0)), "New words on Key 1");
         } else {
             assert_eq!(count_row(&f, &tv, &s), Some(None), "Key 1 makes in place");
@@ -494,7 +494,7 @@ fn a_cosigner_of_another_network_over_rolls_is_not_carried() {
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Words(12)));
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Typing(false)));
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Roll(1)));
-    let mut fx = seen(StepFlow::own(&mut f, Own::Offered(text), &c));
+    let mut fx = seen(StepFlow::own(&mut f, Own::Offered(0, text), &c));
     let (change, _) = changed(fx.changes.remove(0));
     assert!(matches!(
         some_change(&change),
