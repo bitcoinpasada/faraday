@@ -62,10 +62,14 @@ fn an_unlock_an_item_waits_on_has_a_cancel_that_returns_to_the_item() {
         id: [b'b'; 32],
         name: Text::of("Vault B"),
         entries: 1,
-        copies: Vec::new(),
+        copies: vec![faraday_crypto::sha256(b"vault b")],
         parents: Vec::new(),
         seen: None,
     });
+    // The file's bytes are a copy of the vault seen before: that is what finds it.
+    let file = view.ctx().view.session.inbox()[0].id;
+    let bytes = faraday_port::bytes::Bytes::new(b"vault b".to_vec());
+    drive(&mut state, Msg::FileHashed(file, Ok(bytes)), &view);
     drive(
         &mut state,
         Msg::Contents(faraday_vault_contents::Msg::Refresh),

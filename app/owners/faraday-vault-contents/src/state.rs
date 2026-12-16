@@ -419,6 +419,10 @@ pub struct State {
     /// wipes.
     #[lock(kept)]
     pub(crate) rekey: crate::rekey::Rekeys,
+    /// Save a key and Save a wallet: what the vault shown lacks of the session, and the sheet that
+    /// asks what a seed's record keeps. Handles only, no secret.
+    #[lock(kept)]
+    pub(crate) saving: crate::saving::Saving,
 }
 
 impl State {
@@ -434,6 +438,7 @@ impl State {
             key: KeyFiles::default(),
             export: Exports::default(),
             rekey: crate::rekey::Rekeys::default(),
+            saving: crate::saving::Saving::default(),
         }
     }
 
@@ -527,6 +532,7 @@ impl State {
             || self.copy.hold.is_some()
             || self.stick.save.is_some()
             || self.key.more.is_some()
+            || self.saving.ask.is_some()
     }
 
     /// A form, a saving panel or signing is up over the item: the page shows no secret. The one

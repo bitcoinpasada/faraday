@@ -21,6 +21,8 @@ use crate::copy::{Cannot, Dest, Hold, Locked};
 use crate::msg::Secret;
 use crate::{Msg, Out, Press, State, VaultContents};
 
+mod saving;
+
 const WORDS: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
