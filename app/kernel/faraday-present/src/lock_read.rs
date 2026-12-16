@@ -31,7 +31,8 @@ pub fn seal_waits(view: &View<'_>) -> bool {
 }
 
 /// Each session key by its name and where else it is: in the open vault that holds a record of
-/// it, else nowhere else (a copy checked is not built, `main`'s `seed_copy_checked`); then each
+/// it, with a copy by hand checked in the backup under way (`main`'s `seed_copy_checked`), or
+/// nowhere else; then each
 /// wallet: in the open vault that holds a record of its descriptor, in a file held, or nowhere
 /// else. Not sorted.
 #[must_use]
@@ -69,9 +70,12 @@ pub fn keys(view: &View<'_>, s: &Strings) -> Vec<Wiped> {
             )),
         };
         let vault = vault_of(kept, KeptOf::Key(key.id));
-        let (state, nowhere) = match vault {
-            Some(k) => (fill(s.vaults_kept_in_vault, &[k.vault.as_str()]), false),
-            None => (String::from(s.vaults_nowhere_else), true),
+        let copied = view.facts.backups.copied(key.fingerprint);
+        let (state, nowhere) = match (vault, copied) {
+            (Some(k), true) => (fill(s.vaults_in_copy_checked, &[k.vault.as_str()]), false),
+            (Some(k), false) => (fill(s.vaults_kept_in_vault, &[k.vault.as_str()]), false),
+            (None, true) => (String::from(s.vaults_copy_checked), false),
+            (None, false) => (String::from(s.vaults_nowhere_else), true),
         };
         lines.push(Wiped {
             line: Text::of(&format!("{} \u{b7} {state}", name.as_str())),
@@ -101,15 +105,14 @@ fn wallet_in_files(view: &View<'_>, wallet: &faraday_kernel::session::WalletView
     }
 }
 
-/// Whether the session holds a key that is in no open vault, with or without a vault open:
-/// Remove every key asks first then (`main`'s `keys_kept_nowhere`; a copy checked is not built).
+/// Whether the session holds a key that is in no open vault, with or without a vault open, and
+/// has no copy by hand checked: Remove every key asks first then (`main`'s `keys_kept_nowhere`).
 #[must_use]
 pub fn key_kept_nowhere(view: &View<'_>) -> bool {
     let kept = view.vaults.kept_in();
-    view.session
-        .keys()
-        .all()
-        .any(|key| vault_of(kept, KeptOf::Key(key.id)).is_none())
+    view.session.keys().all().any(|key| {
+        vault_of(kept, KeptOf::Key(key.id)).is_none() && !view.facts.backups.copied(key.fingerprint)
+    })
 }
 
 /// Whether the session holds a key or a wallet that is kept nowhere else: in no open vault and,

@@ -68,6 +68,8 @@ pub const ANCHORS: &[Anchor] = &[
 ];
 
 #[cfg(test)]
+mod parts_tests;
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]

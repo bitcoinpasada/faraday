@@ -1608,8 +1608,22 @@ with its backup finished.
   backup of the first ordinary wallet that places the key's seed, as a
   vault item's Back it up does; Back returns to the page. With no such
   wallet loaded the card has no button (saving the key
-  in a vault only marks it pending, which holds it again at unlock). While
-  the hold stands the plan of a silent payments wallet reads its
+  in a vault only marks it pending, which holds it again at unlock).
+- **Back up this key** (a key's details, `WORKSPACE.md` §7) is offered for
+  a key that a loaded ordinary wallet's plan places, kept in a vault or not,
+  and reads **Continue the backup** while one of those wallets' backups is
+  left part way (not for a key from a vault that is not held). It opens the
+  wallet's backup as it stands, or begins one, on the seed's first item not
+  done where every item before it is, ticking nothing; a wallet the short
+  path takes (`BACKUP-FLOW.md` §19.1) opens on its copy screen, one with no
+  checklist on the board. With several such wallets, the one picked is the
+  first with a backup under way, else one the key is held for, else a
+  single-key one whose seed alone gives it back, else the first. A key that
+  no such wallet places has no Back up this key.
+- **A copy checked.** A key whose copy by hand has matched in every form the
+  plan copies it in, in the backup under way, is kept somewhere: the Lock
+  and Power sheets say so, and Remove every key does not ask first for it.
+- **While the hold stands**, the plan of a silent payments wallet reads its
   description as the text file only, wherever the answers keep a QR
   picture: the checklist, Write to sticks, the public slot, the names, the
   files made, the board, the map, Backups and the plan record saved in a

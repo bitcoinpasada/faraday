@@ -418,8 +418,8 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         },
         // A binary code goes to the area whose scan asked for one: a PSBT to the wallets
         // area's Sweep sheet or the signing area's Decode, a CompactSeedQR to the keys area's
-        // Convert, a block header's bytes to the tools area's Check a timestamp. Every other
-        // area's scan takes text, so its ask is done with and the code dropped.
+        // Convert and the checks area's Seed card, a block header's bytes to the tools area's
+        // Check a timestamp. Every other area's scan takes text, so its ask is done with and the code dropped.
         Msg::ScannedCode(code) => match state.waiting.scanned() {
             Some(Area::Keys) => <Device as Feature>::update(
                 state,
@@ -439,6 +439,11 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Some(Area::Tools) => <Device as Feature>::update(
                 state,
                 Msg::Tools(faraday_tools_area::Msg::ScannedCode(code)),
+                cx,
+            ),
+            Some(Area::Checks) => <Device as Feature>::update(
+                state,
+                Msg::Checks(faraday_checks_area::Msg::ScannedCode(code)),
                 cx,
             ),
             _ => Effects::none(),
@@ -879,10 +884,10 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::Carry(note) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::carry(note))),
         K::Forget => Route::To(Msg::Wallets(faraday_wallets_area::Msg::forget_carried())),
         K::Write(names) => write(names),
-        // Back up first on the Secure Boot keys sheet: the backup flow of Secure Boot keys
+        // Back up first on the Secure Boot keys sheet: the backup flow that made these keys
         // resumes where it stands, and opens its page (`main`'s `flow_resume_selected`).
-        K::BackUpSecureBoot => Route::To(Msg::Wallets(
-            faraday_wallets_area::Msg::back_up_secure_boot(),
+        K::BackUpSecureBoot(owner) => Route::To(Msg::Wallets(
+            faraday_wallets_area::Msg::resume_backup(faraday_backup_flow::Kind::SecureBoot, &owner),
         )),
         // The sheet's enrolment hold with no clock set: the sheet is shown again once Set the
         // time is left, and the person holds again (F63's way).
@@ -1072,6 +1077,10 @@ fn session_pressed(press: faraday_present::SessionPress) -> Effects<Msg, Out> {
         }
         S::Use(tool, fp) => {
             Effects::none().then(Msg::Keys(faraday_keys_area::Msg::OpenOn(tool, fp)))
+        }
+        // Back up this key: the wallets area picks the wallet whose backup keeps its seed.
+        S::BackUpKey(id) => {
+            Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::BackUpKey(id)))
         }
         S::AddKey => Effects::none().out(Out::Open(Page::Keys(faraday_keys_area::Page::Entry))),
         S::Sign(id) => Effects::none().then(Msg::Offered(faraday_files_area::Offer::Sign(id))),

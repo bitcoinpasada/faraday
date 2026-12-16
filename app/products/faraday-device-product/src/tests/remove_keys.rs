@@ -7,7 +7,7 @@ use faraday_strings::{EN, fill};
 use super::{Page, Run, has, settings_page, with_the_key_loaded};
 use crate::{AppPress, Press};
 
-fn remove_every() -> Press {
+pub(super) fn remove_every() -> Press {
     Press::Settings(faraday_settings::Press::RemoveEvery)
 }
 

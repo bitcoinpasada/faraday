@@ -396,8 +396,12 @@ impl StepFlow for BackUp {
         fx
     }
 
+    fn backups_in(&self, into: &mut faraday_kernel::shared::Backups) {
+        self.say_backups(into);
+    }
+
     fn begins(m: &Own) -> bool {
-        matches!(m, Own::Begin { .. })
+        matches!(m, Own::Begin { .. } | Own::BeginKey { .. })
     }
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<BackUp> {
@@ -459,7 +463,7 @@ impl StepFlow for BackUp {
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         match m {
-            Own::Begin { wallet, .. } => view
+            Own::Begin { wallet, .. } | Own::BeginKey { wallet, .. } => view
                 .session
                 .wallet(*wallet)
                 .is_none()
@@ -547,6 +551,7 @@ impl BackUp {
     fn own_step(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         match m {
             Own::Begin { wallet, from } => self.begin_told(wallet, from, cx),
+            Own::BeginKey { wallet, key } => self.begin_key(wallet, key, cx),
             Own::Checklist => match self.make_checklist(cx) {
                 Ok(fx) => fx,
                 Err(_) => FlowFx::<BackUp>::none(),

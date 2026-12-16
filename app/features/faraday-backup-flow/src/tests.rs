@@ -33,6 +33,7 @@ mod pulled_while_writing;
 mod read_back_fails;
 mod read_only_stick;
 mod release_after_every_stick;
+mod resume_the_keys_flow;
 mod sealed_vaults;
 mod second_copy_is_held;
 mod stick_fixture;

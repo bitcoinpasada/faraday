@@ -1,4 +1,5 @@
 use faraday_kernel::{Ending, Message, ScanFor, Tool};
+use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 
@@ -17,6 +18,9 @@ pub enum Msg {
     /// The camera's answer to the scan in flight.
     #[withheld]
     Scanned(SecretText),
+    /// The camera's answer where the code is no text (a CompactSeedQR).
+    #[withheld]
+    ScannedCode(Bytes),
     /// The scan the seed checks asked ended with Type the words instead: they choose that way.
     TypeWords,
     /// A page of the area was left (A13): the seed checks drop what they held.

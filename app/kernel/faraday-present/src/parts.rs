@@ -4,21 +4,88 @@
 
 use faraday_forms::Form;
 use faraday_organisms::content::Block;
-use faraday_organisms::{ButtonModel, Offered, Shown, Style};
+use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, Shown, Style};
 use faraday_strings::{EN, Strings};
 use faraday_text::Text;
 use faraday_ways_in::{Clash, PartProblem, Parts, bad_checksum, share_letter};
 
-/// How many parts of `form` are in; nothing before the first.
-pub fn parts_count<'s, A>(parts: &Parts, form: Form) -> Option<Block<'s, A>> {
-    let count = parts.count(form);
-    (count > 0).then(|| {
-        Block::Heading(Shown::made(if count == 1 {
-            Text::of(EN.entry_form_count_one)
-        } else {
-            Text::fill(EN.entry_form_count_many, &[&Text::num(count as u64)])
-        }))
-    })
+/// What is in of `form` (`main`'s `lines`): how many, then a line for each, its place in the set and
+/// never its words, and how many more of a codex32 set the open vaults keep.
+pub fn parts_in<'s, A>(parts: &Parts, form: Form) -> Vec<Block<'s, A>> {
+    let lines = lines(parts, form);
+    let head = match lines.len() {
+        0 => Text::of(EN.entry_form_nothing),
+        1 => Text::of(EN.entry_form_count_one),
+        n => Text::fill(EN.entry_form_count_many, &[&Text::num(n as u64)]),
+    };
+    let mut blocks = vec![Block::Heading(Shown::made(head))];
+    blocks.extend(lines.into_iter().map(|line| {
+        Block::Good(CautionModel {
+            text: Shown::made(line),
+            size: CautionSize::Body,
+        })
+    }));
+    blocks
+}
+
+fn lines(parts: &Parts, form: Form) -> Vec<Text> {
+    let n = |n: u8| Text::num(u64::from(n));
+    match form {
+        Form::Slip39 => parts
+            .slip39()
+            .iter()
+            .map(|s| {
+                Text::fill(
+                    EN.forms_group_of_member,
+                    &[
+                        &Text::num(u64::from(s.group_index()) + 1),
+                        &n(s.group_count()),
+                        &Text::num(u64::from(s.member_index()) + 1),
+                        &n(s.member_threshold()),
+                        &Text::formatted(format_args!("{:04x}", s.identifier())),
+                    ],
+                )
+            })
+            .collect(),
+        Form::Codex32 => {
+            let more = parts.codex32_in_vaults();
+            parts
+                .codex32()
+                .iter()
+                .map(|c| {
+                    let id = Text::from_utf8_lossy(&c.identifier());
+                    if c.is_secret() {
+                        Text::fill(EN.forms_the_secret_id, &[&id])
+                    } else {
+                        let index = share_letter(c.share_index());
+                        Text::fill(
+                            EN.forms_share_id_needed,
+                            &[
+                                &Text::formatted(format_args!("{index}")),
+                                &id,
+                                &n(c.threshold()),
+                            ],
+                        )
+                    }
+                })
+                .chain(
+                    (more > 0).then(|| Text::fill(EN.c32r_in_vaults, &[&Text::num(more as u64)])),
+                )
+                .collect()
+        }
+        Form::Xor => (1..=parts.count(Form::Xor))
+            .map(|i| {
+                Text::fill(
+                    EN.forms_part_words,
+                    &[
+                        &Text::num(i as u64),
+                        &Text::num(parts.xor_part_words() as u64),
+                    ],
+                )
+            })
+            .collect(),
+        Form::Words | Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => Vec::new(),
+    }
 }
 
 /// Another string is in at the index of the one typed (`docs/CODEX32.md` §8.5): which index, and

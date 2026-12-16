@@ -54,6 +54,7 @@ On the device a lock ends the process and the kernel zeroes its pages. The wipe 
 | `hide` | take every secret on show off the screen, keeping what was typed | Lock pressed, the idle warning, every step change of a flow |
 | `at_lock` | wipe what a lock wipes | the lock's wipe (§4, step 6) |
 | `held_files` | the names of files held for something under way (a file in a backup) | the stick visit, through `Facts::held_files` |
+| `backups` | what the backups under way say of their seeds and wallets (a copy checked, a wallet left part way) | a key's details, the Lock sheet and Remove every key, through `Facts::backups` |
 | `lost_by_move` | what a lock that changes the mode would lose that a plain lock carries | a mode change, which refuses for it (03 §7.4) |
 
 ## 4. The derive and its marks

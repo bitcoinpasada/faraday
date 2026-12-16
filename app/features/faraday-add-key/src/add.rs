@@ -12,7 +12,7 @@ use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 use faraday_text_field as field;
-use faraday_ways_in::{self as ways, Took};
+use faraday_ways_in::{self as ways, LineKey, Took};
 use faraday_word_grid as grid;
 
 use crate::present::Said;
@@ -120,7 +120,7 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
         }
         Press::Replace => {
             let ready = match state.clash.take() {
-                Some(clash) => state.parts.replace(clash),
+                Some(clash) => state.parts.put_in_place(clash, cx),
                 None => false,
             };
             if ready {
@@ -375,97 +375,19 @@ fn clear_line(state: &mut State, cx: &Ctx<'_>) {
     let _ = ways::update(&mut state.ways, ways::Msg::Field(field::Msg::Clear), cx);
 }
 
-/// Whether the forms whose words are completed are the form: a share's or a part's words, the
-/// words of a list typed one at a time.
-fn completes(form: Form) -> bool {
-    matches!(form, Form::Xor | Form::Slip39)
-}
-
-/// The word just typed into the line, the way Tab completes it: the one word of the list this
-/// form's words come from that its letters can still become, if only one.
-fn tab_word(state: &State) -> Option<faraday_text::Text> {
-    match state.form() {
-        Form::Xor => grid::completion(Language::English, state.line()),
-        Form::Slip39 => grid::slip39_completion(state.line()),
-        Form::Words | Form::Codex32 | Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => {
-            None
-        }
-    }
-}
-
-/// The caret is at the end of the line and nothing is selected: where a word is typed.
-fn at_the_end(state: &State) -> bool {
-    let e = state.ways.field().edit();
-    e.caret.is_none() && e.anchor.is_none()
-}
-
-/// Whether Tab is the line's own: the form completes words, the caret is at the end and the word
-/// typed can become one word only.
-pub(crate) fn tab_ready(state: &State) -> bool {
-    completes(state.form()) && at_the_end(state) && tab_word(state).is_some()
-}
-
-/// Completes the word just typed into the line.
-fn complete_word(state: &mut State, cx: &Ctx<'_>) {
-    if !at_the_end(state) {
-        return;
-    }
-    if let Some(word) = tab_word(state) {
-        let line = state.line();
-        let cut = line.rfind(' ').map(|i| i + 1).unwrap_or(0);
-        let mut done = SecretText::of(&line[..cut]);
-        done.push_str(&word);
-        done.push(' ');
-        let _ = ways::update(
-            &mut state.ways,
-            ways::Msg::Field(field::Msg::Fill(done)),
-            cx,
-        );
-    }
-}
-
-/// A key typed into a form other than words, in the ways-in part's text field: a key or a seed on
-/// one line (kept as it is, with its case, `docs/KEY-FORMS.md` §6), a SLIP-39 share, a codex32
-/// string or Seed XOR parts. Letters complete a word that is whole and Tab completes the one a
-/// word can only be; Enter adds the part, or the key.
+/// A key typed into a form other than words, in the ways-in part's line
+/// (`faraday_ways_in::line_key`); Enter adds the part, or the key.
 fn line_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let form = state.form();
-    let one_line = matches!(form, Form::Xprv | Form::HexSeed);
-    match key {
-        Key::Enter if one_line || state.line().trim().is_empty() => return recover(state, cx),
-        Key::Enter => {
-            return if add_part(state, cx) {
-                recover(state, cx)
-            } else {
-                Effects::none()
-            };
-        }
-        Key::Tab if completes(form) => {
-            complete_word(state, cx);
-            return Effects::none();
-        }
-        // A word is followed by one space.
-        Key::Char(' ')
-            if completes(form)
-                && at_the_end(state)
-                && (state.line().is_empty() || state.line().ends_with(' ')) =>
-        {
-            return Effects::none();
-        }
-        _ => {}
-    }
-    let _ = ways::update(&mut state.ways, ways::Msg::Field(field::Msg::Key(key)), cx);
-    if state.ways.field().last() == field::Last::Typed {
-        state.already = false;
-        if completes(form) && matches!(key, Key::Char(_)) && at_the_end(state) {
-            let word = state.line().rsplit(' ').next().unwrap_or("");
-            if !word.is_empty() && tab_word(state).as_deref() == Some(word) {
-                complete_word(state, cx);
+    match ways::line_key(&mut state.ways, key, cx) {
+        LineKey::Make => return recover(state, cx),
+        LineKey::Part if add_part(state, cx) => return recover(state, cx),
+        LineKey::Typed => {
+            state.already = false;
+            if state.form() == Form::Xprv {
+                read_xprv(state, cx);
             }
         }
-        if form == Form::Xprv {
-            read_xprv(state, cx);
-        }
+        LineKey::Part | LineKey::Nothing => {}
     }
     Effects::none()
 }
