@@ -30,7 +30,9 @@ use crate::update::Refusal;
 use crate::{Ask, Msg, Out, Own, Press, State, Step, Why};
 
 mod opens;
+mod payers;
 mod pick;
+mod several;
 
 const SLIP39: &str = "duckling enlarge academic academic agency result length solution fridge kidney coal piece deal husband erode duke ajar critical decision keyboard";
 const CODEX32: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
@@ -1225,6 +1227,8 @@ struct Held {
     waiting: Vec<WaitingItem>,
     held: Vec<(KeyId, Fingerprint)>,
     inbox: Vec<session::FileView>,
+    /// What each PSBT of `inbox` says, as the session reads it when it comes in.
+    psbts: Vec<(FileId, faraday_psbt::verify::PsbtSeen)>,
     name: Text,
 }
 
@@ -1258,6 +1262,12 @@ impl session::Read for Held {
     }
     fn outbox(&self) -> &[session::FileView] {
         &[]
+    }
+    fn psbt_seen(&self, id: FileId) -> Option<&faraday_psbt::verify::PsbtSeen> {
+        self.psbts
+            .iter()
+            .find(|(file, _)| *file == id)
+            .map(|(_, seen)| seen)
     }
     fn seeded(&self) -> bool {
         false
@@ -1298,6 +1308,7 @@ fn held_session() -> (Held, [Fingerprint; 3]) {
             waiting: Vec::new(),
             held: Vec::new(),
             inbox: Vec::new(),
+            psbts: Vec::new(),
             name: Text::of("key"),
         },
         fps,

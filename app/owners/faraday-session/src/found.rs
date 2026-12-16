@@ -14,6 +14,7 @@ use faraday_kernel::session::{
 };
 use faraday_keys::Keys;
 use faraday_keys::identity::Material;
+use faraday_psbt::verify::PsbtSeen;
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -26,14 +27,14 @@ pub(crate) struct Gives {
     wallet: Option<GivenWallet>,
     seed: Option<Fingerprint>,
     xpub: Option<GivenXpub>,
-    /// The most signatures any input of a PSBT holds.
-    signed: Option<usize>,
+    /// What a PSBT says: its signatures and what its first input spends.
+    psbt: Option<PsbtSeen>,
 }
 
 impl Gives {
-    /// How many signatures the PSBT holds, the most on any one input; `None` for any other file.
-    pub(crate) fn signed(&self) -> Option<usize> {
-        self.signed
+    /// What the PSBT says, finished inputs' signatures counted as well; `None` for any other file.
+    pub(crate) fn psbt(&self) -> Option<&PsbtSeen> {
+        self.psbt.as_ref()
     }
 
     /// How many keys the wallet the file describes has; `None` for a file that describes none.
@@ -115,20 +116,8 @@ fn shape(policy: &WalletPolicy) -> Text {
 pub(crate) fn read(c: &Compute, name: &str, bytes: &[u8], kind: FileKind) -> Gives {
     if kind == FileKind::Psbt {
         // The one reading of a PSBT that came in: binary or base64, version 0 or 2.
-        let signed = faraday_psbt::Psbt::read(c, bytes).map(|psbt| {
-            psbt.inner()
-                .inputs
-                .iter()
-                .map(|i| {
-                    i.partial_sigs.len()
-                        + i.tap_script_sigs.len()
-                        + usize::from(i.tap_key_sig.is_some())
-                })
-                .max()
-                .unwrap_or(0)
-        });
         return Gives {
-            signed,
+            psbt: faraday_psbt::Psbt::read(c, bytes).map(|psbt| PsbtSeen::of(&psbt)),
             ..Gives::default()
         };
     }

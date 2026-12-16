@@ -70,9 +70,13 @@ pub enum Refusal {
     KeyNotTaken,
     /// The session refused the wallet, or the text is none: its own refusal.
     NotAdded(Box<faraday_keys::Refusal>),
-    /// Keys load only with the self-test passed and no stick in the way: Type the words and Add
-    /// its passphrase wait.
+    /// Keys load only with the self-test passed and no stick in the way: Type the words, Add its
+    /// passphrase and a part of a key wait.
     KeysMayNotLoad,
+    /// A cosigner's account key was not taken.
+    Cosigner(crate::NotTaken),
+    /// What the form lacks for a wallet.
+    Lacks(crate::Lacks),
     /// No stick is plugged in to copy from; the medium the device boots from.
     NoStick(faraday_port::values::Medium),
     /// A secret is held or a vault is open: Faraday asks to lock before a stick goes in; the medium
@@ -144,6 +148,7 @@ impl SpendBackup {
     fn settle(&mut self, cx: &Ctx<'_>) {
         let a = self.around(&cx.view);
         self.settle_cards(&a);
+        self.shape_follows(cx);
         let wallet = self
             .chosen(&cx.view)
             .map(|w| (w.id, w.policy.clone(), w.network));
@@ -151,7 +156,7 @@ impl SpendBackup {
     }
 
     /// The one seed that came in and is still held, when exactly one is: That's everything's key.
-    fn seed_held(&self, view: &View<'_>) -> Option<Fingerprint> {
+    pub(crate) fn seed_held(&self, view: &View<'_>) -> Option<Fingerprint> {
         let mut held = self.came().iter().filter_map(|c| match c {
             Came::Seed(fp) if view.session.keys().find(*fp).is_some() => Some(*fp),
             Came::Seed(_) | Came::File(_) => None,
@@ -178,12 +183,16 @@ impl SpendBackup {
         self.error = None;
         self.came_in(Came::Seed(seed));
         self.by_words();
+        let leaving = self.several_seeds(cx);
+        self.choose_only(&leaving, cx);
         self.onto_the_money(cx);
         let wants = self.chosen(&cx.view).is_none_or(|w| {
             let (m, stated) = needed(w);
             held_toward_quorum(&slots(w, cx.view.session.keys()), m, stated) < m
         });
-        let fx = FlowFx::<SpendBackup>::none();
+        let fx = leaving
+            .into_iter()
+            .fold(FlowFx::<SpendBackup>::none(), crate::opens::remove);
         if scanned && wants {
             fx.out(Out::Scan(faraday_kernel::ScanFor::Any))
         } else {
@@ -439,6 +448,16 @@ impl StepFlow for SpendBackup {
                 self.no_description_pressed();
                 fx
             }
+            Own::Shape(press) => self.form(press, cx),
+            Own::Field(m) => self.form_field(m, cx),
+            Own::KeyScanned(text) => {
+                self.key_scanned(&text, cx);
+                fx
+            }
+            Own::KeyRead { ticket, got } => {
+                self.key_read(ticket, got, cx);
+                fx
+            }
             // A stray seed of the described wallet is asked for (`main` drew nothing else).
             Own::StrayPass(fp) if strays(self, &cx.view).contains(&fp) => {
                 fx.out(Out::Ask(Ask::Passphrase(fp)))
@@ -520,6 +539,14 @@ impl StepFlow for SpendBackup {
             Own::Filed(None) => fx,
             Own::Read { ticket, got } => self.read(ticket, got, cx),
             Own::SheetRead { ticket, file, got } => self.sheet_read(ticket, file, got, cx),
+            Own::TakeFile(file) => {
+                self.taken_from_files();
+                self.use_file(file, true, cx)
+            }
+            Own::TakeWords => {
+                self.taken_from_files();
+                fx
+            }
             Own::Remake(way, key) => self.remake(way, key, cx),
             Own::Added { ticket, done } => self.added(ticket, done, cx),
             Own::Confirm => self.confirm_sheet(),
@@ -543,6 +570,14 @@ impl StepFlow for SpendBackup {
             },
             Own::NotASeed => {
                 self.error = Some(Refusal::NotASeed);
+                fx
+            }
+            Own::NotLoaded(why) => {
+                self.error = Some(Refusal::NotAdded(why));
+                fx
+            }
+            Own::KeysWait => {
+                self.error = Some(Refusal::KeysMayNotLoad);
                 fx
             }
             Own::UsePsbt(file) => {
@@ -615,6 +650,10 @@ impl StepFlow for SpendBackup {
             | Own::Everything
             | Own::NoDescription
             | Own::NoMoney
+            | Own::Shape(_)
+            | Own::Field(_)
+            | Own::KeyScanned(_)
+            | Own::KeyRead { .. }
             | Own::StrayPass(_)
             | Own::Passphrase(_)
             | Own::Again(_)
@@ -626,6 +665,8 @@ impl StepFlow for SpendBackup {
             | Own::Filed(_)
             | Own::Read { .. }
             | Own::SheetRead { .. }
+            | Own::TakeFile(_)
+            | Own::TakeWords
             | Own::Remake(..)
             | Own::Added { .. }
             | Own::Confirm
@@ -634,6 +675,8 @@ impl StepFlow for SpendBackup {
             | Own::Came { .. }
             | Own::CameAs { .. }
             | Own::NotASeed
+            | Own::KeysWait
+            | Own::NotLoaded(_)
             | Own::More(_)
             | Own::MoreAddresses
             | Own::Choose(_)

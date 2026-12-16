@@ -19,6 +19,17 @@ pub enum PartForm {
     Codex32,
 }
 
+impl PartForm {
+    /// The form's code in the forms registry.
+    #[must_use]
+    pub fn code(self) -> u8 {
+        match self {
+            PartForm::Slip39 => faraday_forms::Form::Slip39.code(),
+            PartForm::Codex32 => faraday_forms::Form::Codex32.code(),
+        }
+    }
+}
+
 /// What the scanner does with a code that may be a part of a key.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PartRead {

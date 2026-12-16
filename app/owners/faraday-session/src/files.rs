@@ -361,10 +361,15 @@ impl Files {
         Some(list.bytes[at].expose().len())
     }
 
-    /// How many signatures the PSBT `id` holds when it came in; `None` for any other file.
-    pub(crate) fn signatures_of(&self, id: FileId) -> Option<usize> {
+    /// What the PSBT `id` said when it came in; `None` for any other file.
+    pub(crate) fn psbt_seen(&self, id: FileId) -> Option<&faraday_psbt::verify::PsbtSeen> {
         let (list, at) = lists(self, id)?;
-        list.gives[at].signed()
+        list.gives[at].psbt()
+    }
+
+    /// How many signatures the PSBT `id` carried when it came in; `None` for any other file.
+    pub(crate) fn signatures_of(&self, id: FileId) -> Option<usize> {
+        self.psbt_seen(id).map(|seen| seen.sigs)
     }
 
     /// How many keys the wallet the file `id` describes has; `None` for any other file.
