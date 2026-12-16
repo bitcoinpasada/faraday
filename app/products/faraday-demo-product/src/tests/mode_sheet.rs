@@ -48,10 +48,6 @@ fn the_practice_row_names_its_network_beside_it() {
 /// Regression: The scan's end, laid by the page as a fact, put the mode menu away with it, so the pill took two presses (the commit that fixed it).
 /// Owner: app
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the product test reads the text the sheet drew"
-)]
 fn the_mode_sheet_over_the_panes_scan_ends_the_scan_and_stays() {
     let mut run = super::home_scan::scanning();
     let practice = count(&run, EN.mode_demo);
