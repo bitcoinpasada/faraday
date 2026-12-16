@@ -10,6 +10,7 @@ use faraday_strings::EN;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
+use crate::update::{area_read, area_read_code, forget_carried};
 use crate::{Msg, Out, State};
 
 /// A code Home's Scan took, as read. A seed opens the seed sheet over the page, and lands on its
@@ -124,4 +125,76 @@ pub(crate) fn spend_read(kind: Kind, code: &[u8]) -> Effects<Msg, Out> {
         _ => return Effects::none(),
     };
     Effects::none().then(Msg::Wallets(to))
+}
+
+/// Whether the scan in flight sends `kind` to where it loads: a seed or a share read on a key
+/// slot's Scan of Make a new wallet or on Add a key's own.
+pub(crate) fn loads_by_kind(state: &State, kind: Kind) -> bool {
+    (kind.part_form().is_some() || kind.seed()) && (state.add_key_scans() || state.slot_scans())
+}
+
+/// A seed or a share, as [`loads_by_kind`] says (`main`'s `read_into_slot` and the form's own
+/// scan): a seed to the seed sheet, a share to its form with it in.
+pub(crate) fn key_read(state: &mut State, kind: Kind, code: &[u8]) -> Effects<Msg, Out> {
+    use faraday_wallets_area::Msg as W;
+    let slot = state.slot_scans();
+    let _ = state.waiting.scanned();
+    let Some(form) = kind.part_form() else {
+        let seed = Bytes::new(code.to_vec());
+        return Effects::none().then(if slot {
+            Msg::Wallets(W::SlotSeed(seed))
+        } else {
+            Msg::Keys(faraday_keys_area::Msg::SeedScanned(seed))
+        });
+    };
+    let Ok(text) = core::str::from_utf8(code) else {
+        return Effects::none();
+    };
+    let part = faraday_text::secret::SecretText::of(text.trim());
+    Effects::none().then(if slot {
+        Msg::Wallets(W::SlotPart(form.code(), part))
+    } else {
+        Msg::Keys(faraday_keys_area::Msg::PartScanned(form.code(), part))
+    })
+}
+
+/// Where what a scan read goes: by its kind for Spend from a backup's scanner, a key's and Home's,
+/// else to the area that asked.
+pub(crate) fn went(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match msg {
+        // Spend from a backup's scanner takes what its cards name, each kind to its own place.
+        Msg::Read(kind, text) if state.spend_scans() => {
+            let _ = state.waiting.scanned();
+            spend_read(kind, text.as_str().as_bytes())
+        }
+        Msg::ReadCode(kind, code) if state.spend_scans() => {
+            let _ = state.waiting.scanned();
+            spend_read(kind, code.expose())
+        }
+        // A seed or a share read on a key slot's Scan of Make a new wallet or on Add a key's own go
+        // by their kind; every other goes to the asker as text.
+        Msg::Read(kind, text) if loads_by_kind(state, kind) => {
+            let fx = forget_carried(state, kind, cx);
+            fx.and(key_read(state, kind, text.as_str().as_bytes()))
+        }
+        Msg::ReadCode(kind, code) if loads_by_kind(state, kind) => {
+            let fx = forget_carried(state, kind, cx);
+            fx.and(key_read(state, kind, code.expose()))
+        }
+        // Home's Scan routes what it read by its kind; any other ask's area takes it, a
+        // wallet's key scanner by its kind.
+        Msg::Read(kind, text) if state.waiting.home_scans() => {
+            let _ = state.waiting.scanned();
+            let fx = forget_carried(state, kind, cx);
+            fx.and(read(state, kind, text.as_str().as_bytes(), cx))
+        }
+        Msg::Read(kind, text) => area_read(state, kind, text, cx),
+        Msg::ReadCode(kind, code) if state.waiting.home_scans() => {
+            let _ = state.waiting.scanned();
+            let fx = forget_carried(state, kind, cx);
+            fx.and(read(state, kind, code.expose(), cx))
+        }
+        Msg::ReadCode(kind, code) => area_read_code(state, kind, code, cx),
+        _ => Effects::none(),
+    }
 }

@@ -94,6 +94,13 @@ pub enum Msg {
     /// Save under a wallet's row of Vaults' pane: the session wallet, by its handle, into the one
     /// open vault.
     SaveWallet(faraday_kernel::WalletId),
+    /// A session key into the open vault named: the open vault's Save a key, or the sheet that
+    /// asked what a seed's record keeps.
+    #[withheld]
+    PutKey(Box<faraday_vault_contents::KeySave>),
+    /// A session wallet into the open vault named: the open vault's Save a wallet.
+    #[withheld]
+    PutWallet(faraday_keys::vault::VaultId, faraday_kernel::WalletId),
     /// A vault Unlock opened, to be kept.
     #[withheld]
     Opened(Box<faraday_vault_unlock::Opened>),

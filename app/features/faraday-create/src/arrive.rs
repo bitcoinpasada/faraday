@@ -1,8 +1,10 @@
-//! A cosigner's key file scanned at Home while a wallet is being made, for the slot that waits
-//! (`main`'s `create_scan_arrived`).
+//! Keys that reach a slot from a scan (`main`'s `create_scan_arrived`, `read_into_slot` and
+//! `create_slot_took`): a cosigner's key file scanned at Home, for the slot that waits, and a seed
+//! or a share scanned on a slot's Scan, whose key the session has loaded for that slot.
 
+use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{Arrived, PutInbox, ReadFile};
-use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg};
+use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, View};
 use faraday_port::bytes::Bytes;
 use faraday_strings::EN;
 use faraday_text::Text;
@@ -10,7 +12,7 @@ use faraday_text::Text;
 use crate::draft::Source;
 use crate::keyfile::CosignerRefusal;
 use crate::msg::{Out, Own};
-use crate::refusal::Told;
+use crate::refusal::{Refusal, Told};
 use crate::state::MakeWallet;
 
 impl MakeWallet {
@@ -97,6 +99,26 @@ impl MakeWallet {
                 fx.out(Out::Open)
             }
             Err(why) => FlowFx::<MakeWallet>::none().note(not(why)).out(Out::Open),
+        }
+    }
+
+    /// The key a seed or a share scanned on slot `slot`'s Scan made is in the session: it fills the
+    /// slot pressed and no other. A slot filled since keeps its key and the card says so, and a key
+    /// another slot holds is not put in twice; the key stays loaded either way.
+    pub(crate) fn slot_key(&mut self, slot: u8, fp: Fingerprint, view: &View<'_>) {
+        if self.draft.built() || view.session.keys().position(fp).is_none() {
+            return;
+        }
+        if self.draft.holds_key(slot) {
+            if self.draft.slots.get(usize::from(slot)) != Some(&Source::Here(fp)) {
+                self.failed = Some(Refusal::SlotFilled(slot));
+            }
+        } else if self.draft.slot_of(fp).is_some() {
+            self.failed = Some(Refusal::Cosigner(CosignerRefusal::SameKeyTwice));
+        } else if self.draft.takes_cosigner(slot) {
+            self.draft.set_slot(slot, Source::Here(fp));
+            self.close_card_of(slot);
+            self.failed = None;
         }
     }
 }

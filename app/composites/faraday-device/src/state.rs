@@ -178,6 +178,16 @@ impl State {
         self.waiting.wallets_scan() && self.wallets.spend_scans()
     }
 
+    /// Whether the scan in flight is Add a key's own.
+    pub(crate) fn add_key_scans(&self) -> bool {
+        self.waiting.keys_scan() && self.keys.add_key_scans()
+    }
+
+    /// Whether the scan in flight is a key slot's of Make a new wallet.
+    pub(crate) fn slot_scans(&self) -> bool {
+        self.waiting.wallets_scan() && self.wallets.slot_scans()
+    }
+
     /// The open spend, or that there is none, once it is not what the wallets area was last told.
     pub(crate) fn spending_changed(
         &mut self,

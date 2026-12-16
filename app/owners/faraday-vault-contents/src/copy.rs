@@ -222,7 +222,7 @@ fn keeps_of(store: &OpenVaults, from: VaultId, record: usize) -> Vec<(u8, bool)>
 }
 
 /// The fields the choices leave out of the copy.
-fn without(keeps: &[(u8, bool)]) -> Vec<u8> {
+pub(crate) fn without(keeps: &[(u8, bool)]) -> Vec<u8> {
     keeps.iter().filter(|k| !k.1).map(|k| k.0).collect()
 }
 

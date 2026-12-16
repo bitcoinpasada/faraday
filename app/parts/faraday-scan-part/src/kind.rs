@@ -221,7 +221,8 @@ impl Kind {
 /// comparison names what is not a SeedQR. A file or address scan takes every kind that is no
 /// secret; a PSBT scan
 /// takes a PSBT; a wallet scan takes a wallet description, split sheets and an account key; a
-/// key slot's scan an account key or a wallet, a cosigner's an account key; a key scan takes
+/// key slot's scan an account key or a wallet, and Make a new wallet's also a seed or a share; a
+/// cosigner's an account key; a key scan takes
 /// what a seed form routes (`Kind::route`), and Add a key's own Scan Electrum's seed words too;
 /// a sweep scan a WIF and a PSBT; a message scan takes text; the scans that file nothing
 /// (a tool's text, a timestamp's header and hash, a multisig setup, My seed's Compare, an
@@ -269,7 +270,13 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         ScanFor::Wallet => matches!(kind, Kind::Wallet | Kind::SplitSheets | Kind::AccountKey),
         // A key slot takes an account key or a wallet; a cosigner an account key
         // (`main`'s `scan_read::asked`).
-        ScanFor::Xpub(_) | ScanFor::SlotKey(_) => matches!(kind, Kind::AccountKey | Kind::Wallet),
+        ScanFor::Xpub(_) => matches!(kind, Kind::AccountKey | Kind::Wallet),
+        // Make a new wallet's slot also takes a seed, and a codex32 or SLIP-39 share: each loads
+        // the slot's key (`main`'s `read_into_slot`).
+        ScanFor::SlotKey(_) => {
+            matches!(kind, Kind::AccountKey | Kind::Wallet)
+                || matches!(kind.route(), Route::Load(_) | Route::Part(_))
+        }
         // Home's Scan while a slot of a wallet being made waits for a cosigner's key.
         ScanFor::HomeForSlot => kind == Kind::AccountKey || asked(ScanFor::Home, kind),
         ScanFor::Cosigner => kind == Kind::AccountKey,
@@ -334,6 +341,7 @@ pub fn loads_a_key(ask: ScanFor, kind: Kind) -> bool {
                 | ScanFor::Description
                 | ScanFor::Home
                 | ScanFor::HomeForSlot
+                | ScanFor::SlotKey(_)
                 | ScanFor::Krux
         ) && kind.route() != Route::Other
 }

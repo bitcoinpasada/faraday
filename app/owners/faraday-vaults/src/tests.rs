@@ -16,6 +16,7 @@ mod flow_unlock;
 mod hand_tick;
 mod let_go;
 mod put_every;
+mod save_panel;
 mod sealed_at_lock;
 mod stick_gate;
 mod unlock_waits;

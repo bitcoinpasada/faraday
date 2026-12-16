@@ -244,7 +244,8 @@ pub enum ScanFor {
     Cosigner,
     /// Key n's xpub (from 1), for Restore's key slot.
     Xpub(u8),
-    /// Key n (from 1) of the wallet being made, for Make a new wallet's slot: a cosigner's xpub.
+    /// Key n (from 1) of the wallet being made, for Make a new wallet's slot: a cosigner's xpub, or
+    /// a seed or a share that loads the slot's key.
     SlotKey(u8),
     /// A vault's Scan a setup code: a TOTP setup code or vault entries, no Paste.
     Entries,

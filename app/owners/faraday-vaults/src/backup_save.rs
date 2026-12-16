@@ -81,7 +81,7 @@ fn put_all(
         if holds(state, v, fp, with, cx) {
             continue;
         }
-        let Some(record) = key_record(key, fp, with, cx) else {
+        let Some(record) = key_record(key, fp, with, &[], cx) else {
             continue;
         };
         put(state, v, Staged::Held(record), cx, wrote)?;

@@ -491,6 +491,22 @@ impl MakeWallet {
         blocks.extend(faraday_present::vault_keys::blocks(view, s, |fp| {
             self.gate(view, Press::SlotVault(slot_n, fp))
         }));
+        // Each locked vault whose file Files holds: its Unlock, after which its keys stand here.
+        let locked: Vec<_> = view
+            .vaults
+            .files_kept()
+            .iter()
+            .map(|vault| {
+                (
+                    Shown::made(Text::fill(s.vaults_unlock, &[vault.name.as_str()])),
+                    Style::Tonal,
+                    Press::UnlockVault(vault.file),
+                )
+            })
+            .collect();
+        if !locked.is_empty() {
+            blocks.push(self.buttons(view, locked));
+        }
         if let Some(card) = self.card.as_ref()
             && card.slot == slot_n
         {

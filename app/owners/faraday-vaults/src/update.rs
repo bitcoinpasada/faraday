@@ -226,8 +226,13 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 route::<VaultList>(&mut state.list, m, cx).lift(Msg::List, list_out)
             }
             Msg::Dice(m) => route::<Randomness>(&mut state.dice, m, cx).lift(Msg::Dice, dice_out),
-            Msg::SaveKey(key, fp) => save::key(state, key, fp, cx),
-            Msg::SaveWallet(wallet) => save::wallet(state, wallet, cx),
+            Msg::SaveKey(key, fp) => save::key_shown(state, key, fp, cx),
+            Msg::SaveWallet(wallet) => match save::one(state) {
+                Some(v) => save::wallet(state, v, wallet, cx),
+                None => Effects::none(),
+            },
+            Msg::PutKey(save) => save::key(state, &save, cx),
+            Msg::PutWallet(v, wallet) => save::wallet(state, v, wallet, cx),
             Msg::Unlock(m) => {
                 route::<VaultUnlock>(&mut state.unlock, m, cx).lift(Msg::Unlock, unlock_out)
             }
@@ -728,9 +733,10 @@ pub(crate) fn remember_short(state: &mut State) {
 }
 
 /// The locked vaults this session knows, as the contents page lists them for Copy to: each with the
-/// vault file in Files that unlocks it, if one is at hand. A file is matched by its name (the file
-/// the vault was last seen in); a file's content hash is not known here.
-fn locked_vaults(state: &State, cx: &Ctx<'_>) -> Vec<faraday_vault_contents::Locked> {
+/// vault file in Files that unlocks it, if one is at hand: a file whose SHA-256 is a copy of that
+/// vault seen since power-on, whatever its name (`main`'s `summary_of_file`). A file of the vault's
+/// name with other bytes may be another vault and is not offered as this one.
+pub(crate) fn locked_vaults(state: &State, cx: &Ctx<'_>) -> Vec<faraday_vault_contents::Locked> {
     let session = cx.view.session;
     state
         .summaries
@@ -743,8 +749,12 @@ fn locked_vaults(state: &State, cx: &Ctx<'_>) -> Vec<faraday_vault_contents::Loc
                 .iter()
                 .chain(session.inbox())
                 .filter(|f| f.kind == faraday_kernel::session::FileKind::Vault)
-                .filter(|f| !state.open.each().iter().any(|o| o.source == f.id))
-                .find(|f| f.name.as_str().eq_ignore_ascii_case(s.file.as_str()))
+                .find(|f| {
+                    state
+                        .file_shas
+                        .of(f.id)
+                        .is_some_and(|sha| s.copies.contains(&sha))
+                })
                 .map(|f| (f.id, f.name.clone()));
             faraday_vault_contents::Locked {
                 id: s.id,
@@ -1795,6 +1805,8 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         }
         // The store is this composite's: the edit is made here and the page told.
         faraday_vault_contents::Out::Edit(id, edit) => Route::To(Msg::Edit(id, edit)),
+        faraday_vault_contents::Out::SaveKey(save) => Route::To(Msg::PutKey(save)),
+        faraday_vault_contents::Out::SaveWallet(v, wallet) => Route::To(Msg::PutWallet(v, wallet)),
         faraday_vault_contents::Out::KeyFile(ticket, id, edit) => {
             Route::To(Msg::KeyFile(ticket, id, edit))
         }

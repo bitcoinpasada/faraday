@@ -192,6 +192,13 @@ impl State {
         self.asked.spend_scans()
     }
 
+    /// Whether the scan in flight is a key slot's of Make a new wallet: a seed or a share it reads
+    /// is routed by its kind.
+    #[must_use]
+    pub fn slot_scans(&self) -> bool {
+        self.asked.slot_scans()
+    }
+
     /// Whether a slot of the wallet being made waits for a cosigner's key, which Home's Scan then
     /// takes too.
     #[must_use]

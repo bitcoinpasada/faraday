@@ -90,6 +90,11 @@ impl Asked {
         }
     }
 
+    /// Whether the scan in flight is Add a key's own.
+    pub(crate) fn add_key_scans(&self) -> bool {
+        self.scan == Some(Asker::AddKey)
+    }
+
     /// The child whose scan this text answers, once.
     pub(crate) fn scanned(&mut self) -> Option<Asker> {
         self.scan.take()
