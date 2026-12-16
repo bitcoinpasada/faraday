@@ -151,6 +151,14 @@ pub enum Msg {
     ScanWay(faraday_scan::Gone),
 }
 
+impl Press {
+    /// Whether the press is a fact a page lays, not a person's press: it puts no menu away.
+    #[must_use]
+    pub fn is_laid(&self) -> bool {
+        matches!(self, Press::Scan(p) if p.is_laid())
+    }
+}
+
 impl Msg {
     /// New key's page was left: the keys area drops what the worksheet held.
     #[must_use]

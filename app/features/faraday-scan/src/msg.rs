@@ -82,6 +82,15 @@ pub enum Msg {
     },
 }
 
+impl Press {
+    /// Whether the press is a fact the frame or the pane lays (`Room`, `Covered`), not a person's
+    /// press: it puts no menu away (`docs/SESSION-PANE.md`, the scan in the pane).
+    #[must_use]
+    pub fn is_laid(&self) -> bool {
+        matches!(self, Press::Room(_) | Press::Covered)
+    }
+}
+
 impl Msg {
     /// What a camera fact of the stream the scan holds is to the scan: a frame for the picture, a
     /// code read, a pass seen, the stream's end. The camera list is the facts', and is dropped.

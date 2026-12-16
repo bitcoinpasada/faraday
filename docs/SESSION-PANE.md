@@ -243,10 +243,9 @@ samples and Cancel (`ScanBody::Camera`), or after a read the card with its ways
 `SCAN_PANE_MIN_H` tall. It is the pane's own mode on Tools, Check, Wallets and Vaults
 (`draw_page`), and a card in the place of Home's (`scan_block`). A card taller than the pane is
 cut and scrolls within it. The page beside it stays live: a change of page, or any sheet the page
-opens, ends the scan and wipes what was read. A read card is kept under the idle warning, and under
-the sheet its own Scan again raises with a stick in or a device held (Pull, Devices, or the Lock
-that takes their place). A stick taken in under Pull opens Files, so the camera then comes back in
-the scan sheet there. Where the pane is not drawn (a compact window, a page without it, two
+opens, ends the scan and wipes what was read. A read card is kept under the idle warning (main's; not built here, see Open). Scan again
+with a stick in is refused by a line (`faraday-scan`'s `refuses`), so no sheet of its own comes
+over the card on next. Where the pane is not drawn (a compact window, a page without it, two
 cameras) the scan stands in the scan sheet, and it moves there if the window changes so while it
 runs.
 
@@ -265,8 +264,7 @@ more than one camera, stands in the pane's place (`Model::in_pane`, drawn as `dr
 `PANE_SCAN`, without a sheet's scrim or layer), Escape, Back and Cancel end it, and a change of
 the page shown ends it. A sheet or menu that comes over the page ends it too: the scan is drawn after the frame's sheets, finds one drawn (`Ui::sheets_drawn`, which a lifted `Ui` carries from its parent) and lays `Press::Covered` instead of drawing; a menu raised by that press closes with it and opens at its next press.
 
-**Open:** `main` kept a read card under the idle warning and under the sheet its own Scan again
-raises (a stick in, a device held); here any sheet over the page ends the scan and wipes the card.
+**Open:** `main` kept a read card under the idle warning; here any sheet over the page, the idle warning included, ends the scan and wipes the card (the scan lays `Covered` for any sheet and knows no kind; keeping the card needs the sheet's kind in the fact).
 Where a page stacks This session's strip above its tile (main's narrow Tools and Check), next draws no strip, so the scan stands in the sheet there. The enlarged viewfinder is built in the scan sheet only (`docs/QR.md` §8 item 4): the pane's own
 popout, which grows from the pane's place, is not, and no motion that grows a frame to the centre
 exists yet.

@@ -328,7 +328,10 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         }
         // Any other press puts the menu away first, then does what it says (S17).
         Msg::Press(press) => {
-            state.parts().1.take_menus();
+            // A fact a page lays (the pane's scan ended by a menu) puts no menu away.
+            if !matches!(&press, AppPress::Device(p) if p.is_laid()) {
+                state.parts().1.take_menus();
+            }
             <App as Feature>::update(state, Msg::of_press(press), cx)
         }
     }

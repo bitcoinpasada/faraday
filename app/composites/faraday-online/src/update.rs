@@ -190,7 +190,10 @@ impl Feature for Online {
             // Any other press puts the menu away first, then does what it says (06 §4.5). One
             // chosen from the strip's More (an aid of the sheet on show) closes More after it.
             Msg::Press(press) => {
-                state.parts().2.take_menus();
+                // A fact a page lays (the pane's scan ended by a menu) puts no menu away.
+                if !press.is_laid() {
+                    state.parts().2.take_menus();
+                }
                 let more = faraday_strip::Menu::More;
                 let chosen =
                     state.strip().menu() == Some(more) && !matches!(press, Press::Strip(_));
