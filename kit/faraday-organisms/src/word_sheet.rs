@@ -37,7 +37,11 @@ impl Code {
         match self {
             Code::Bits(_) => {
                 for (k, c) in buf.iter_mut().take(n).enumerate() {
-                    *c = if (index >> (n - 1 - k)) & 1 == 1 { b'1' } else { b'0' };
+                    *c = if (index >> (n - 1 - k)) & 1 == 1 {
+                        b'1'
+                    } else {
+                        b'0'
+                    };
                 }
             }
             Code::Dice(_) => {
@@ -115,7 +119,11 @@ pub fn draw<A: Pressed>(m: &WordSheetModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): (
     }
     // The tabs, and Back at the head's end; on a small panel the tabs take what Back leaves.
     let back_w = if ui.compact { 64.0 } else { 96.0 };
-    button::draw(&m.back, ui, (x + sw - pad - back_w, y + 14.0, Some(back_w), BUTTON_H));
+    button::draw(
+        &m.back,
+        ui,
+        (x + sw - pad - back_w, y + 14.0, Some(back_w), BUTTON_H),
+    );
     let tabs_w = sw - 2.0 * pad - back_w - GAP;
     let tabs_h = tabs::draw(&m.tabs, ui, (x + pad, y + 14.0, tabs_w, TAB_H));
     let (bx, bw) = (x + pad + 4.0, sw - 2.0 * pad - 8.0);
@@ -127,7 +135,12 @@ pub fn draw<A: Pressed>(m: &WordSheetModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): (
         find_field(ui, (bx, cy, fw), &m.find);
         let room = bw - fw - GAP;
         let about = ui.fit_as(BODY_M, m.about.as_str(), room);
-        ui.text_right_as((bx + bw, cy, TEXT_FIELD), BODY_M, Role::OnSurfaceVariant, &about);
+        ui.text_right_as(
+            (bx + bw, cy, TEXT_FIELD),
+            BODY_M,
+            Role::OnSurfaceVariant,
+            &about,
+        );
         cy += TEXT_FIELD + GAP;
     } else {
         ui.text_as(bx, cy, BODY_M, Role::OnSurfaceVariant, m.about.as_str());
@@ -148,32 +161,35 @@ pub fn draw<A: Pressed>(m: &WordSheetModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): (
     let row = ui.line_as(mono) + GRID;
     let clip = ui.rect(x, top, sw, view);
     let mark = ui.presses_mark();
-    ui.region(Region::new(m.scroll, clip).on(Role::SurfaceContainerHigh), |ui| {
-        let content = m.found.len() as f32 * row + 12.0;
-        let rows = visible(ui, top, row, m.found.len());
-        for (r, &i) in m.found.iter().enumerate().take(rows.end).skip(rows.start) {
-            let ry = top + 4.0 + r as f32 * row;
-            let marked = m.mark == Some(i);
-            if marked {
-                ui.fill(bx, ry, bw, row - 2.0, SHAPE_S, Role::SecondaryContainer);
-                let at = ui.rect(bx, ry, bw, row);
-                ui.anchor_at(m.target, at);
+    ui.region(
+        Region::new(m.scroll, clip).on(Role::SurfaceContainerHigh),
+        |ui| {
+            let content = m.found.len() as f32 * row + 12.0;
+            let rows = visible(ui, top, row, m.found.len());
+            for (r, &i) in m.found.iter().enumerate().take(rows.end).skip(rows.start) {
+                let ry = top + 4.0 + r as f32 * row;
+                let marked = m.mark == Some(i);
+                if marked {
+                    ui.fill(bx, ry, bw, row - 2.0, SHAPE_S, Role::SecondaryContainer);
+                    let at = ui.rect(bx, ry, bw, row);
+                    ui.anchor_at(m.target, at);
+                }
+                let (muted, ink) = if marked {
+                    (Role::OnSecondaryContainer, Role::OnSecondaryContainer)
+                } else {
+                    (Role::OnSurfaceVariant, Role::OnSurface)
+                };
+                let number = (usize::from(i) + 1).to_string();
+                let nw = ui.measure_as(mono, &number);
+                ui.text_mid_as((nx + num_w - nw, ry, row - 2.0), mono, muted, &number);
+                ui.text_mid_as((cx, ry, row - 2.0), mono, muted, &m.code.of(usize::from(i)));
+                let word = m.words.get(usize::from(i)).copied().unwrap_or("");
+                ui.text_fit_as((wx, ry, row - 2.0, bx + bw - wx), mono, ink, word);
+                ui.press_box(bx, ry, bw, row - 2.0, (m.pick)(i));
             }
-            let (muted, ink) = if marked {
-                (Role::OnSecondaryContainer, Role::OnSecondaryContainer)
-            } else {
-                (Role::OnSurfaceVariant, Role::OnSurface)
-            };
-            let number = (usize::from(i) + 1).to_string();
-            let nw = ui.measure_as(mono, &number);
-            ui.text_mid_as((nx + num_w - nw, ry, row - 2.0), mono, muted, &number);
-            ui.text_mid_as((cx, ry, row - 2.0), mono, muted, &m.code.of(usize::from(i)));
-            let word = m.words.get(usize::from(i)).copied().unwrap_or("");
-            ui.text_fit_as((wx, ry, row - 2.0, bx + bw - wx), mono, ink, word);
-            ui.press_box(bx, ry, bw, row - 2.0, (m.pick)(i));
-        }
-        (content - view).max(0.0)
-    });
+            (content - view).max(0.0)
+        },
+    );
     // What is scrolled out of the rows' view takes no press.
     ui.clip_presses_since(mark, clip);
     ui.close(m.close.clone());
@@ -181,7 +197,12 @@ pub fn draw<A: Pressed>(m: &WordSheetModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): (
 
 /// The rows of `count` that the region's view can show: the places (not words) from the first
 /// that meets the clip to the last.
-fn visible<A: Pressed>(ui: &Ui<'_, A>, top: f32, row: f32, count: usize) -> core::ops::Range<usize> {
+fn visible<A: Pressed>(
+    ui: &Ui<'_, A>,
+    top: f32,
+    row: f32,
+    count: usize,
+) -> core::ops::Range<usize> {
     let first = (0..count).find(|r| ui.shows(top + 4.0 + *r as f32 * row, row));
     let Some(first) = first else {
         return 0..0;

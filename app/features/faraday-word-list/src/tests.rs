@@ -83,7 +83,10 @@ fn backspace_takes_the_search_back_until_every_word_shows_again() {
 fn opening_at_a_word_marks_it_and_closing_forgets_it() {
     let mut state = State::new();
     let out = run(&mut state, Msg::Open(1, Some(100)));
-    assert!(matches!(out.outs[..], [Out::Front(Some(FrameSheet::WordList))]));
+    assert!(matches!(
+        out.outs[..],
+        [Out::Front(Some(FrameSheet::WordList))]
+    ));
     assert_eq!(state.mark(), Some(100));
     assert_eq!(out.orders.len(), 2, "back to the top, then to the mark");
     run(&mut state, Msg::Press(Press::Mark(7)));

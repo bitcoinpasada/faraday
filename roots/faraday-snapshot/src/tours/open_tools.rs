@@ -18,7 +18,9 @@ pub fn run(t: &mut Tour) -> Result<(), String> {
                 break;
             }
             if let Err(e) = back(t) {
-                let kinds: Vec<String> = t.look().map_or(vec![], |l| l.hits.iter().map(|h| h.message.to_string()).collect());
+                let kinds: Vec<String> = t.look().map_or(vec![], |l| {
+                    l.hits.iter().map(|h| h.message.to_string()).collect()
+                });
                 return Err(format!("tile {i}: {e}: {kinds:?}"));
             }
             t.refresh()?;

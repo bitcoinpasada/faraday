@@ -49,7 +49,10 @@ impl State {
     /// The list on show.
     #[must_use]
     pub fn list(&self) -> List {
-        LISTS.get(usize::from(self.list)).copied().unwrap_or(LISTS[0])
+        LISTS
+            .get(usize::from(self.list))
+            .copied()
+            .unwrap_or(LISTS[0])
     }
 
     /// The list on show, by its place in [`LISTS`].
