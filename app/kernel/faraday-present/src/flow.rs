@@ -136,6 +136,17 @@ where
         None
     }
 
+    /// The seeds a save into a vault waits on, each with what its record may leave out
+    /// (`docs/VAULT.md` §7), with the flow's presses for a tick, Save and Cancel. The template
+    /// places the sheet as the flow's dialog ([`crate::keep`]); the flow draws none of it.
+    fn keep_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<KeepLine<'_, <Self as ShowFlow>::Press>> {
+        None
+    }
+
     /// The next things a person would do from the flow's end card (Back up this wallet, Make
     /// another, Wallets), each a label and the flow's own press. The template draws them under the
     /// card's blocks, all secondary, since the container's Done is the step's one primary
@@ -476,6 +487,20 @@ pub struct AccountLine<'a, P> {
     pub ask: &'a crate::account::AccountAsk,
     /// What a choice of an account sends.
     pub choose: fn(crate::account::Account) -> P,
+    /// What Cancel and closing the sheet send.
+    pub cancel: P,
+}
+
+/// The sheet a flow declares before seeds are saved into a vault: what their records keep.
+pub struct KeepLine<'a, P> {
+    /// The seeds asked about.
+    pub asks: &'a [crate::keep::KeepAsk],
+    /// The name of the vault they go into.
+    pub into: Text,
+    /// What a tick sends: the seed's place in `asks`, and the field's in its `keeps`.
+    pub tick: fn(usize, usize) -> P,
+    /// What Save sends.
+    pub save: P,
     /// What Cancel and closing the sheet send.
     pub cancel: P,
 }
@@ -1031,6 +1056,14 @@ where
             strings,
             (move |a| FlowPress::Own(choose(a)), enabled),
             FlowPress::Own(line.cancel),
+        )));
+    } else if let Some(line) = inner.keep_line(view, show) {
+        model = model.with_asking(Box::new(crate::keep::dialog(
+            line.asks.iter().map(|a| (&a.label, a.keeps.as_slice())),
+            &line.into,
+            strings,
+            |i, k| own((line.tick)(i, k)),
+            (own(line.save), FlowPress::Own(line.cancel)),
         )));
     } else if let Some(q) = inner.question(view, show) {
         let own = |p: <F as ShowFlow>::Press| FlowPress::Own(p);

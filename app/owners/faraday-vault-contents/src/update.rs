@@ -81,6 +81,8 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     m.free = free;
                 }
             }
+            Msg::CopyFree(free) => copy::rows_free(state, free),
+            Msg::CopyShort(said, free) => return copy::short_said(*said, free),
             Msg::Open(id, name) => {
                 opened(state, id, name);
                 // An item waiting for this vault goes to it, before the Load sheet is offered.
@@ -139,6 +141,7 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::ExportDrew(ticket, drew) => return export::drew(state, ticket, drew, cx),
             Msg::ExportMade(ticket, made) => return export::made(state, ticket, *made),
             Msg::ExportPut(ticket, done) => return export::put(state, ticket, done, cx),
+            Msg::ExportFree(ticket, free) => return export::free(state, ticket, free, cx),
             Msg::ExportChecked(ticket, stretched) => {
                 return export::checked(state, ticket, *stretched);
             }
@@ -535,10 +538,15 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::KeepTick(k) => saving::tick(state, k),
         Press::KeepSave => return saving::go(state),
         Press::KeepCancel => state.saving.ask = None,
-        Press::CopyTo => copy::open(state, false, cx),
-        Press::MoveTo => copy::open(state, true, cx),
+        Press::CopyTo | Press::MoveTo => {
+            copy::open(state, matches!(press, Press::MoveTo), cx);
+            return copy::rows_short(state);
+        }
         Press::CopyPick(n) => return copy::pick(state, n, cx),
-        Press::CopyKeep(k) => copy::keep(state, k, cx),
+        Press::CopyKeep(k) => {
+            copy::keep(state, k, cx);
+            return copy::rows_short(state);
+        }
         Press::CopyGo => return copy::go(state, cx),
         Press::CopyCancel => copy::close(state),
         Press::SaveAlsoContinue => return copy::save_also(state, true, cx),

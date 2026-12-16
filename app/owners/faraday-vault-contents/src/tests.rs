@@ -2984,6 +2984,38 @@ fn a_copy_refused_for_memory_says_what_it_needs() {
     assert!(said.as_str().contains("16384"), "{}", said.as_str());
 }
 
+/// Invariant: a copy the vault has no memory for is said once, with what it needs beside what this computer has free.
+/// Regression: the refusal gave the need alone, so the person could not tell how far short the computer is.
+/// Owner: app
+#[test]
+fn a_copy_short_of_memory_is_said_beside_what_is_free() {
+    let h = held();
+    let mut state = with_both(&h, "Mail");
+    press(&h, &mut state, Press::CopyTo);
+    let _ = copy_outs(&h, &mut state, Press::CopyPick(0));
+    let cx = h.view.ctx();
+    let short = Msg::Edited(h.second, Err(Refused::Short(1 << 30)));
+    let mut fx = seen(VaultContents::update(&mut state, short, &cx));
+    assert!(fx.notes.is_empty(), "said once what is free is known");
+    let Some(ask) = fx.asks.pop() else {
+        panic!("the free memory asked")
+    };
+    let free = faraday_app_test::answer(ask, faraday_port::ask::Answer::Memory(Some(2048)));
+    let fx = seen(VaultContents::update(&mut state, free, &cx));
+    let said = faraday_app_test::with_show(|show| match fx.notes[0].words(show) {
+        faraday_kernel::Line::Fixed(t) => t.to_owned(),
+        faraday_kernel::Line::Filled(t) => t.as_str().to_owned(),
+    });
+    let (need, free) = (
+        faraday_present::mib(16384, &faraday_strings::EN),
+        faraday_present::mib(2048, &faraday_strings::EN),
+    );
+    assert!(
+        fx.notes.len() == 1 && said.contains(need.as_str()) && said.contains(free.as_str()),
+        "{said}"
+    );
+}
+
 // ---- Save to a stick and the key file ----
 
 /// The Outbox writes in `fx`, each with its answer: the file's name, its bytes and whether it is a secret let out.
@@ -3437,10 +3469,27 @@ mod export_tests {
         }
     }
 
-    /// The check: the passphrase typed and Check pressed, the job run, its answer given.
+    /// The check on a computer with plenty free: the passphrase typed and Check pressed, the job
+    /// run, its answer given.
     fn check(h: &Held, state: &mut State, typed: &str) -> faraday_app_test::Seen<Msg, crate::Out> {
+        check_with(h, state, typed, 8192)
+    }
+
+    /// [`check`] on a computer with `free` MiB free.
+    fn check_with(
+        h: &Held,
+        state: &mut State,
+        typed: &str,
+        free: u32,
+    ) -> faraday_app_test::Seen<Msg, crate::Out> {
         type_text(h, state, typed);
         let mut fx = sent(h, state, Msg::Press(Press::ExportGo));
+        assert!(fx.jobs.is_empty(), "what is free is asked first");
+        let Some(ask) = fx.asks.pop() else {
+            panic!("the free memory asked")
+        };
+        let answered = faraday_app_test::answer(ask, faraday_port::ask::Answer::Memory(Some(free)));
+        let mut fx = sent(h, state, answered);
         let Some(job) = fx.jobs.pop() else {
             panic!("the check's job")
         };
@@ -3586,6 +3635,14 @@ mod export_tests {
         let fx = check(&h, &mut state, PASS);
         assert_eq!(fx.notes.len(), 1);
         assert!(state.export.prompt.is_none() && !state.export.holds_file());
+        // A computer with too little free for the file's contents opens nothing and says so.
+        let mut state = prompt_with(&h, 0, (PASS, PASS));
+        let _ = seal(&h, &mut state);
+        let _ = check_with(&h, &mut state, PASS, 100);
+        assert!(matches!(
+            error(&state),
+            Some(Why::Failed(faraday_vault::file::Error::Memory(need))) if *need > 100
+        ));
         // A file that is no KeePass file: its own refusal, not a wrong passphrase.
         let mut state = prompt_with(&h, 0, (PASS, PASS));
         let _ = seal(&h, &mut state);
