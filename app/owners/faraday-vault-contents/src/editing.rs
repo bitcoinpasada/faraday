@@ -227,7 +227,7 @@ fn trim_ask(state: &mut State, number: u8, cx: &Ctx<'_>) {
 
 /// A key typed while the form is up. Enter on the last field saves, Escape gives the form up.
 pub(crate) fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let stick = !loading::takes_typing(&cx.view);
+    let stick = !loading::may_load(&cx.view);
     let Some(form) = state.forms.form.as_mut() else {
         return Effects::none();
     };

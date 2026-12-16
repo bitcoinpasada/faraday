@@ -797,6 +797,10 @@ pub struct State {
     pub(crate) totp: faraday_totp::State,
     #[lock(kept)]
     pub(crate) gpg: faraday_gpg::State,
+    /// Generate with dice on Make a new vault: the randomness feature's entry, hosted here, its
+    /// rolls wiped at a lock.
+    #[lock(kept)]
+    pub(crate) dice: faraday_randomness::State,
     /// The vaults open now, wiped at a lock.
     #[lock(kept)]
     pub(crate) open: Open,
@@ -848,6 +852,9 @@ pub struct State {
     /// opens for the one unlock with the new passphrase (F301).
     #[lock(public)]
     pub(crate) rekeying: Option<VaultId>,
+    /// The press that waits for the stick to be pulled, under the app's Pull sheet.
+    #[lock(session)]
+    pub(crate) held_press: Option<crate::stick::Held>,
 }
 
 /// A copy held at **Open this copy?**: the vault as it joins the open ones on **Open**, what was
@@ -862,6 +869,7 @@ pub(crate) struct HeldCopy {
 impl State {
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> State {
         State {
+            held_press: None,
             list: <faraday_vault_list::VaultList as Feature>::start(carried, cx).0,
             marks: faraday_vault_list::Marks::default(),
             unlock: <faraday_vault_unlock::VaultUnlock as Feature>::start(carried, cx).0,
@@ -869,6 +877,11 @@ impl State {
             seal: <faraday_vault_seal::VaultSeal as Feature>::start(carried, cx).0,
             totp: <faraday_totp::Totp as Feature>::start(carried, cx).0,
             gpg: <faraday_gpg::Gpg as Feature>::start(carried, cx).0,
+            // The roller is Faraday Demo's, in Practice (`main`'s `set_roller_offered`).
+            dice: faraday_randomness::State::new(faraday_randomness::Offers {
+                pointer_keys: false,
+                roller: cx.view.mode.online,
+            }),
             open: Open::default(),
             summaries: carried
                 .take::<Summaries>(crate::summaries::SUMMARIES)

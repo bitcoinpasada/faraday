@@ -29,7 +29,7 @@ pub use need::{APP_MIB, LIGHT_MIB, Need, need_mib, step_refusal};
 pub use problem::Problem;
 pub use sheet::{OLDER_SHEET, sheet};
 pub use state::{KeyFile, MadeParts, Older, Pick, Stage, State};
-pub use update::Refusal;
+pub use update::{Refusal, waits_for_the_stick};
 pub use words::problem_line;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.

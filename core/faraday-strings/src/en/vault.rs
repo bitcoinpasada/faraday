@@ -219,8 +219,6 @@ macro_rules! words_vault {
     vault_unlock_here: "Unlock here",
     /// Text in `create_summary`.
     vault_unlock_cost_adds: "Unlock cost adds",
-    /// Text in `create_summary`. `{}`: `cost`.
-    vault_bits: "≈{} bits",
     /// Text in `create_summary`.
     vault_strength: "Strength",
     /// Text in `create_summary`.

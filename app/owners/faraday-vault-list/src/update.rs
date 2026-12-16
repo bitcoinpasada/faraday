@@ -3,6 +3,7 @@
 
 use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
+use faraday_dice::Pad;
 use faraday_kernel::session::{
     Admit, Consent, Draw, FileKind, PublicFile, PutOutbox, RemoveFile, TakeFile,
 };
@@ -110,6 +111,7 @@ pub(crate) fn own(state: &mut NewVault, m: Own, cx: &Ctx<'_>) -> FlowFx<NewVault
             Effects::none().ask(Memory, false, |_, free| FlowMsg::Own(Own::Memory(free)))
         }
         Own::Press(press) => press_on(state, press, cx),
+        Own::Pad(pad) => pad_pressed(state, pad),
         Own::Key(key) => typed(state, key, cx),
         Own::Used(i, words, bits) => used(state, i, &words, bits, cx),
         Own::Memory(free) => {
@@ -160,7 +162,6 @@ pub(crate) fn discard(state: &mut NewVault) {
 }
 
 fn press_on(state: &mut NewVault, press: CreatePress, cx: &Ctx<'_>) -> FlowFx<NewVault> {
-    let may_load = !cx.view.facts.stick_in();
     if state.busy() {
         return Effects::none();
     }
@@ -173,7 +174,7 @@ fn press_on(state: &mut NewVault, press: CreatePress, cx: &Ctx<'_>) -> FlowFx<Ne
         CreatePress::Card(c) => {
             let free = state.free_mib;
             if let Some(form) = state.create.form.as_mut() {
-                if let Some(focus) = card(form, free, c, may_load) {
+                if let Some(focus) = card(form, free, c) {
                     state.create.focus = focus;
                 }
                 // A choice that decides its step moves on by itself (F103): a size, or a preset
@@ -206,8 +207,7 @@ fn press_on(state: &mut NewVault, press: CreatePress, cx: &Ctx<'_>) -> FlowFx<Ne
                 && let Some(field) = form.phrases.get_mut(i)
             {
                 if let pass::Press::Box(which) = &p {
-                    state.create.focus =
-                        may_load.then_some(Focus::Phrase(i, *which == pass::Which::Again));
+                    state.create.focus = Some(Focus::Phrase(i, *which == pass::Which::Again));
                 }
                 let _ = pass::update(field, pass::Msg::Press(p), cx);
             }
@@ -260,18 +260,13 @@ fn press_on(state: &mut NewVault, press: CreatePress, cx: &Ctx<'_>) -> FlowFx<Ne
         }
         CreatePress::KeyNone => set_key(state, KeyChoice::None),
         CreatePress::Dice(i) => {
-            // The dice are refused unless keys may be loaded (`may_load_keys`).
-            if may_load && state.create.form.is_some() {
+            if state.create.form.is_some() {
                 state.create.dice.start(i);
                 state.create.focus = Some(Focus::Dice);
+                return Effects::none().out(Out::Dice(i));
             }
         }
-        CreatePress::DiceClose => {
-            state.create.dice.close();
-            if matches!(state.create.focus, Some(Focus::Dice | Focus::Rolls)) {
-                state.create.focus = None;
-            }
-        }
+        CreatePress::Pad(pad) => return pad_pressed(state, pad),
         // A vault with a key file drawn for it is made only by the hold that saves the key file
         // without encryption: the container's Continue is not drawn for it.
         CreatePress::GoHold => {
@@ -299,6 +294,28 @@ fn set_key(state: &mut NewVault, key: KeyChoice) {
     }
 }
 
+/// A press on the dice entry: the entry's own, which the composite hosts. Cancel closes it here
+/// too, and a press on the roller takes the keys (`main`'s `dice_entry::press`).
+fn pad_pressed(state: &mut NewVault, pad: Pad) -> FlowFx<NewVault> {
+    if state.busy() || !state.create.dice.is_open() {
+        return Effects::none();
+    }
+    match pad {
+        Pad::Close => dice_shut(state),
+        Pad::Roller(_) => state.create.focus = Some(Focus::Dice),
+        Pad::Face(_) | Pad::List(_) | Pad::Use => {}
+    }
+    Effects::none().out(Out::Pad(pad))
+}
+
+/// The dice entry is put away: the keys leave it.
+fn dice_shut(state: &mut NewVault) {
+    state.create.dice.close();
+    if state.create.focus == Some(Focus::Dice) {
+        state.create.focus = None;
+    }
+}
+
 /// Use on the dice entry: fills an existing passphrase field with a non-empty phrase; Practice
 /// puts its public passphrase in place of the rolled words, which are dropped, at 0 bits.
 fn used(
@@ -308,6 +325,8 @@ fn used(
     bits: f32,
     cx: &Ctx<'_>,
 ) -> FlowFx<NewVault> {
+    // Use puts the entry away, with words or with none.
+    dice_shut(state);
     // The passphrase was taken at the press: the form takes no fill while a vault is made.
     if state.busy() {
         return Effects::none();
@@ -385,8 +404,8 @@ fn typed(state: &mut NewVault, key: Key, cx: &Ctx<'_>) -> FlowFx<NewVault> {
                 let _ = pass::update(field, pass::Msg::Key(key, pass::By::Hardware), cx);
             }
         }
-        // The dice entry's pad and rolls take their keys in the randomness feature.
-        Some(Focus::Dice | Focus::Rolls) | None => {}
+        // The composite sends the dice entry its keys (`NewVault::rolling`).
+        Some(Focus::Dice) | None => {}
     }
     Effects::none()
 }
@@ -402,11 +421,45 @@ pub(crate) fn create_refusal(
     before_key(form, stick).or_else(|| after_key(form, free))
 }
 
+/// A stick came in while the vault is being made: no press begins a make with one in
+/// ([`waits_for_the_stick`]), so this is for the answers a make waits for.
+fn stick_came(cx: &Ctx<'_>) -> bool {
+    cx.view.facts.stick_in()
+}
+
+/// Whether `msg` needs every stick out, so waits under the Pull sheet with one in: the dice entry
+/// of a passphrase, and the press or hold that makes the vault. A hold is of its one press: after
+/// the sheet it is held again.
+#[must_use]
+pub fn waits_for_the_stick(state: &State, msg: &Msg) -> bool {
+    match msg {
+        // The entry is not drawn with a stick in; a press on it already on its way waits too.
+        Msg::Flow(FlowMsg::Own(Own::Press(CreatePress::Dice(_)) | Own::Pad(_))) => true,
+        // What Create refuses for itself (a passphrase not typed) it says first.
+        Msg::Flow(
+            FlowMsg::Forward
+            | FlowMsg::ForwardAgain
+            | FlowMsg::Own(Own::Press(CreatePress::GoHold)),
+        ) => {
+            let flow = state.inner();
+            faraday_kernel::StepFlow::at(flow) == Step::Phrases
+                && flow.creating()
+                && flow.refusal().is_none()
+        }
+        _ => false,
+    }
+}
+
 /// What refuses Create before a chosen key file is read: a stick, a step not done, a passphrase.
 pub(crate) fn before_key(form: &CreateForm, stick: bool) -> Option<(Option<Step>, Problem)> {
     if stick {
         return Some((None, Problem::RemoveFirst));
     }
+    unfinished(form)
+}
+
+/// A step not done, or a passphrase not typed twice alike.
+pub(crate) fn unfinished(form: &CreateForm) -> Option<(Option<Step>, Problem)> {
     if let Some(n) = form
         .steps()
         .iter()
@@ -457,9 +510,7 @@ fn checked(state: &mut NewVault, free: Option<u32>, cx: &Ctx<'_>) -> FlowFx<NewV
     // `main` reads the chosen key file where `create_refusal` stands on it: after the passphrases,
     // before the memory.
     let file = state.create.form.as_ref().and_then(|form| match &form.key {
-        KeyChoice::File(file, _) if before_key(form, cx.view.facts.stick_in()).is_none() => {
-            Some(*file)
-        }
+        KeyChoice::File(file, _) if before_key(form, stick_came(cx)).is_none() => Some(*file),
         _ => None,
     });
     if let Some(file) = file {
@@ -533,7 +584,7 @@ pub(crate) fn begin_make(state: &mut NewVault, free: Option<u32>, cx: &Ctx<'_>) 
     if matches!(form.key, KeyChoice::Make) && held_go.is_none() {
         return None;
     }
-    if let Some((open, problem)) = create_refusal(form, cx.view.facts.stick_in(), free) {
+    if let Some((open, problem)) = create_refusal(form, stick_came(cx), free) {
         form.open = open.or(form.open);
         form.error = Some(problem);
         return None;
@@ -692,7 +743,7 @@ fn made(
         return Effects::none();
     };
     // A stick put in while the vault was made: the press's own refusal.
-    if cx.view.facts.stick_in() {
+    if stick_came(cx) {
         form.error = Some(Problem::RemoveFirst);
         return Effects::none();
     }

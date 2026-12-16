@@ -71,13 +71,18 @@ boundary is.
   itself `Private` whenever a stick is in (`faraday_device::notices`). A stick's arrival empties
   every secret text field once, whichever page holds it (`faraday-text-field`'s
   `AtLock::stick_arrived`); a vault entry's other fields, which hold what the vault keeps, stay
-  as edited. **Open:** features still
-  ask for themselves where a press that would load a key is refused before its work, a job's
-  answer is dropped or what was typed is let go at a stick's arrival, and the vault owners each
-  keep their own gate (`lint-layers`' GATE counts every `app/` crate's own `stick_in()`,
+  as edited. A vault page declares the same
+  (`Up::typing` in `faraday-vaults`, an exhaustive match), so the notice stands there with
+  nothing held too. A press on a vault page that loads a key, opens a vault or a form of
+  secrets, makes a vault or a key, or scans a paperkey or a setup code waits under the Pull sheet
+  and goes on once the stick is out: the vault area's one gate (`faraday-vaults`' `stick`), which
+  asks each vault owner which presses those are (`waits_for_the_stick`); what a press is refused
+  for besides the stick it says first. **Open:** features other than the vault pages still
+  ask for themselves where a press that would load a key is refused before its work; a job's
+  answer is dropped, or what was typed is let go at a stick's arrival, by each owner for itself,
+  the vault owners included (`lint-layers`' GATE counts every `app/` crate's own `stick_in()`,
   `may_load_keys()` and `no_stick()`, the shared pieces' included, a ratchet per crate that only
-  falls); a vault page declares no typing, so the frame's notice stands there only while the
-  session holds something; and the declaration is not yet a field every input has.
+  falls); and the declaration is not yet a field every input has.
 - **A secret the session needs again is kept until a lock** (owner, 2026-12-09). A vault's
   passphrase is kept in the open vault, in a wiping type and never read back by a screen, for as
   long as the vault is open, so that the vault is sealed again with it; it is wiped when the vault

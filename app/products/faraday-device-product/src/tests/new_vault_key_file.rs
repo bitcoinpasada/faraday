@@ -87,8 +87,11 @@ fn make_a_key_file_names_the_file_create_will_write() {
     press(&mut run, CreatePress::KeyMake);
     assert!(!dialog_up(&run), "Make closes the dialog");
     let made = fill(EN.vault_keyx_made_at_create, &["test-2"]);
+    // The keyboard is up for the name: the card is scrolled to what stands under its boxes.
+    run.scroll_to(&own(CreatePress::KeyNone));
     assert!(shows(&run, &made), "{:?}", run.texts());
     press(&mut run, CreatePress::KeyNone);
+    run.scroll_to(&own(CreatePress::KeyAsk));
     assert!(!shows(&run, &made), "{:?}", run.texts());
     assert!(run.draws_where(|p| *p == own(CreatePress::KeyAsk)));
 }

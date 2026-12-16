@@ -4,7 +4,8 @@
 //! up's copy scans and its Krux code's Make and Check). Every such press passes through here: New key from any page
 //! (`update::go`), a making on Make a new wallet's Keys card (`faraday_create::begins_a_making`),
 //! BIP-85's Load (`faraday_keys_area::Msg::waits_for_the_stick`) and Back up's presses
-//! (`faraday_backup::waits_for_the_stick`), so no feature keeps a gate of its own.
+//! (`faraday_backup::waits_for_the_stick`), so no feature keeps a gate of its own. A vault page's
+//! press is held by the vault owner, which asks for the same sheet (`Top::PullAsked`).
 
 use faraday_kernel::{Ctx, Effects};
 
@@ -23,6 +24,8 @@ pub(crate) enum AfterPull {
     Keys(faraday_keys_area::Msg),
     /// A seed taken on the Check page: the Seed card's Type the words or Scan a SeedQR.
     Checks(faraday_checks_area::Msg),
+    /// A press on a vault page, which the vault owner holds (`faraday_vaults`).
+    Vaults,
 }
 
 // It holds a press that opens a making, never a secret; a lock drops it (the `Option` that
@@ -103,6 +106,7 @@ pub(crate) fn resume(state: &mut crate::State) -> Effects<Msg, Out> {
         Some(AfterPull::Wallets(m)) => Effects::none().then(Msg::Wallets(m)),
         Some(AfterPull::Keys(m)) => Effects::none().then(Msg::Keys(m)),
         Some(AfterPull::Checks(m)) => Effects::none().then(Msg::Checks(m)),
+        Some(AfterPull::Vaults) => Effects::none().out(Out::Top(faraday_kernel::Top::StickOut)),
         None => Effects::none(),
     }
 }

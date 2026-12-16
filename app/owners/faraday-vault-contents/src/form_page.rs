@@ -63,7 +63,7 @@ pub(crate) fn page<'s>(
             _ => s.vault_edit,
         },
     )));
-    let typing = crate::loading::takes_typing(view) || !form.holds_secrets();
+    let typing = crate::loading::may_load(view) || !form.holds_secrets();
     for (i, f) in form.fields.iter().enumerate() {
         let focused = typing && form.focus == i;
         let label = Shown::plain(label(s, form.kind, f.number));
