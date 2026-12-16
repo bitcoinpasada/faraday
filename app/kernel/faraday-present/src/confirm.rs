@@ -445,10 +445,7 @@ pub fn added_words(s: &'static Strings, name: &str, unchecked: usize) -> Text {
     match unchecked {
         0 => Text::fill(s.wallet_confirm_added, &[name]),
         1 => Text::fill(s.keycheck_added_one, &[name]),
-        n => Text::fill(
-            s.keycheck_added_many,
-            &[name, Text::num(n as u64).as_str()],
-        ),
+        n => Text::fill(s.keycheck_added_many, &[name, Text::num(n as u64).as_str()]),
     }
 }
 

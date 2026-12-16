@@ -312,7 +312,10 @@ fn a_wallet_of_several_keys_waits_for_its_sheet_and_its_hold_adds_it() {
 #[test]
 fn a_key_ticked_on_the_loaders_sheet_stays_ticked_in_the_added_wallet() {
     let wallet = savings();
-    let mut run = imported_at(&kit("confirm-tick", &[("savings.txt", wallet.as_bytes())]), WIDE);
+    let mut run = imported_at(
+        &kit("confirm-tick", &[("savings.txt", wallet.as_bytes())]),
+        WIDE,
+    );
     let count = |run: &Run, want: &str| run.texts().iter().filter(|t| *t == want).count();
     assert_eq!(count(&run, EN.keycheck_unchecked), 3, "{:?}", run.texts());
     run.touch(&files_press(faraday_files_area::FilesPress::WalletTick(1)));
