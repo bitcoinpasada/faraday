@@ -60,6 +60,9 @@ pub struct Sheet<'s> {
     pub(crate) corner: Option<(&'static str, Press)>,
     /// The picture takes the window: only its foot's Put back is drawn beside it.
     pub(crate) enlarged: bool,
+    /// The scanner takes a seed and the product is online: the caution against a real one stands
+    /// under the picture (`main`'s `seed_scan`).
+    pub(crate) never_real: bool,
     /// The cameras to choose among, drawn under the picture where there is more than one.
     pub(crate) cameras: Vec<CameraRow>,
     pub(crate) card: Option<CardView<'s>>,

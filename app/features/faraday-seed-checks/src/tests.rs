@@ -218,6 +218,11 @@ fn a_stick_in_the_way_refuses_the_secret_entries() {
         <SeedChecks as Feature>::refuses(&s, &use_pass, &stick.ctx().view),
         Some(FlowRefusal::Own(Refusal::Stick(_)))
     ));
+    assert!(
+        <SeedChecks as Feature>::refuses(&s, &use_pass, &none.ctx().view).is_some(),
+        "typed on a hardware keyboard, it is shown once first"
+    );
+    press(&mut s, Press::Pass(pass::Press::Eye), &none);
     assert!(<SeedChecks as Feature>::refuses(&s, &use_pass, &none.ctx().view).is_none());
     assert!(
         <SeedChecks as Feature>::refuses(

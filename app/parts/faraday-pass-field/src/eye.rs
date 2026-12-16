@@ -44,6 +44,11 @@ impl Eye {
         self.shown
     }
 
+    /// Whether a character came from a hardware key.
+    pub(crate) fn by_hardware(&self) -> bool {
+        self.hardware
+    }
+
     /// Whether the step waits for the eye to be opened.
     pub(crate) fn waits(&self) -> bool {
         self.hardware && !self.opened

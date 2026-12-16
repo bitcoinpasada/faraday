@@ -37,8 +37,8 @@ impl State {
         self.backup_flow.inner().key_backup(kind, subject)
     }
 
-    /// A quorum of key `key`'s shares is typed back: its own wait ends, and never the one of a
-    /// wallet's backup, which lasts until every stick is written (`main`'s `release_made` beside
+    /// A quorum of key `key`'s shares is typed back, or its backup on paper is done: its own wait
+    /// ends, and never the one of a wallet's backup, which lasts until every stick is written (`main`'s `release_made` beside
     /// its `flow_held`).
     pub(crate) fn checked(&self, key: KeyId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         let kept = cx

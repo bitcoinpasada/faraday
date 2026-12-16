@@ -187,7 +187,7 @@ pub(crate) fn qr_fits(kind: FileKind, len: Option<usize>) -> bool {
 }
 
 /// The offers of a file waiting for the stick, likeliest first; `len` is its length in bytes.
-pub(crate) fn outbox(file: &FileView, len: Option<usize>) -> Vec<Offer> {
+pub(crate) fn outbox(file: &FileView, len: Option<usize>, keys: Option<usize>) -> Vec<Offer> {
     let id = file.id;
     let mut list = Vec::new();
     if qr_fits(file.kind, len) {
@@ -196,6 +196,10 @@ pub(crate) fn outbox(file: &FileView, len: Option<usize>) -> Vec<Offer> {
     if matches!(file.kind, FileKind::Psbt | FileKind::Transaction) {
         list.push(Offer::CheckSigner(id));
         list.push(Offer::Decode(id));
+    }
+    // `main`'s `multisig_check::menu_line`, which the Inbox's wallet files have too ([`wallet`]).
+    if file.kind == FileKind::Wallet && !file.secret && keys.is_some_and(|n| n > 1) {
+        list.push(Offer::CheckSetup(id));
     }
     list
 }

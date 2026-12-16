@@ -110,6 +110,12 @@ pub trait Read {
     fn key_files_used(&self) -> &[Text] {
         &[]
     }
+    /// The label of the stick that holds the vault file `file` of Files as it is, written there or
+    /// read from it (`OnStick`); `None` for a file whose bytes no stick is known to hold, or not
+    /// read yet. None outside the vault owner.
+    fn file_on_stick(&self, _file: crate::FileId) -> Option<&Text> {
+        None
+    }
     /// Whether `file` is the `.keyx` of a key made for an open vault whose seal is under way and
     /// cannot take the key back: the file stays listed until the seal settles (`main`'s
     /// `outbox_may_remove`). False outside the vault owner.

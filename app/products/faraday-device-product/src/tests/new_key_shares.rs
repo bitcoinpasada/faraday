@@ -46,13 +46,30 @@ fn press(run: &mut Run, p: &Press) {
     run.rest();
 }
 
+/// Turns the page from its top to its foot until a frame's lines are what `enough` asks for, and
+/// says whether one was.
+fn turned(run: &mut Run, enough: &mut dyn FnMut(&[String]) -> bool) -> bool {
+    let mut found = false;
+    run.down_the_page(24, |run| {
+        found = enough(&run.texts());
+        found
+    });
+    found
+}
+
 /// Every line the page draws, turned from its top to its foot, until turning on brings nothing new.
 fn page(run: &mut Run) -> Vec<String> {
     run.page_lines()
 }
 
+/// Whether a line of the page `is`: in the frame as it stands, else turned to.
+fn line_on_page(run: &mut Run, is: impl Fn(&str) -> bool) -> bool {
+    let mut any = |lines: &[String]| lines.iter().any(|t| is(t));
+    any(&run.texts()) || turned(run, &mut any)
+}
+
 fn says(run: &mut Run, what: &str) -> bool {
-    page(run).iter().any(|t| t.contains(what))
+    line_on_page(run, |t| t.contains(what))
 }
 
 fn slip39_word(t: &str) -> bool {
@@ -72,16 +89,22 @@ fn share_of(run: &mut Run, words: usize) -> Vec<String> {
         understood(run);
         run.rest();
     }
-    let lines = page(run);
-    (1..=words)
-        .map(|n| {
-            let n = n.to_string();
-            lines
-                .windows(2)
-                .find(|w| w[0] == n && slip39_word(&w[1]))
-                .map(|w| w[1].clone())
-                .unwrap_or_else(|| panic!("word {n} of the share: {lines:?}"))
-        })
+    let mut read: Vec<Option<String>> = vec![None; words];
+    turned(run, &mut |lines| {
+        for (n, word) in (1..).zip(&mut read) {
+            if word.is_none() {
+                let n = format!("{n}");
+                *word = lines
+                    .windows(2)
+                    .find(|w| w[0] == n && slip39_word(&w[1]))
+                    .map(|w| w[1].clone());
+            }
+        }
+        read.iter().all(Option::is_some)
+    });
+    (1..)
+        .zip(read)
+        .map(|(n, word)| word.unwrap_or_else(|| panic!("word {n} of the share: {:?}", run.texts())))
         .collect()
 }
 
@@ -137,14 +160,21 @@ fn dealt(run: &mut Run, tool: Tool) -> Vec<Vec<String>> {
 
 /// The place of the word the quiz asks, from 0, and the slot of `share`'s word among its choices.
 fn asked(run: &mut Run, share: &[String]) -> (usize, usize) {
-    // The question and its choices stand at the card's head.
-    run.wheel_until(&|_| false, -40);
-    let lines = run.texts();
     let before = EN.keygen_which_is_word.split("{}").next().unwrap_or("");
-    let at = lines
-        .iter()
-        .position(|t| t.starts_with(before) && t.ends_with('?'))
-        .unwrap_or_else(|| panic!("the quiz asks: {lines:?}"));
+    let question = |lines: &[String]| {
+        lines
+            .iter()
+            .position(|t| t.starts_with(before) && t.ends_with('?'))
+    };
+    let mut lines = run.texts();
+    let whole = question(&lines)
+        .is_some_and(|at| lines[at..].iter().filter(|t| slip39_word(t)).count() >= 4);
+    if !whole {
+        // The question and its choices stand at the card's head.
+        run.wheel_until(&|_| false, -40);
+        lines = run.texts();
+    }
+    let at = question(&lines).unwrap_or_else(|| panic!("the quiz asks: {lines:?}"));
     let place: usize = lines[at]
         .chars()
         .filter(char::is_ascii_digit)
@@ -170,10 +200,16 @@ fn answer(run: &mut Run, slot: usize) {
 }
 
 /// The fingerprint the page draws: a line of eight hex digits.
-fn fingerprint(run: &mut Run) -> Option<String> {
-    page(run)
-        .into_iter()
-        .find(|t| t.len() == 8 && t.chars().all(|c| c.is_ascii_hexdigit()))
+pub(super) fn fingerprint(run: &mut Run) -> Option<String> {
+    let mut found = None;
+    turned(run, &mut |lines| {
+        found = lines
+            .iter()
+            .find(|t| t.len() == 8 && t.chars().all(|c| c.is_ascii_hexdigit()))
+            .cloned();
+        found.is_some()
+    });
+    found
 }
 
 /// The fingerprint of the key `shares` restore, by the recovery checked against the standard's
@@ -193,7 +229,7 @@ fn recovered(shares: &[&Vec<String>]) -> String {
     faraday_organisms::fp_text(fp.0).as_str().to_owned()
 }
 
-fn not_backed_up(run: &mut Run) -> bool {
+pub(super) fn not_backed_up(run: &mut Run) -> bool {
     let home = Press::App(AppPress::Open(crate::Page::Device(
         faraday_device::Page::Home,
     )));
@@ -202,9 +238,9 @@ fn not_backed_up(run: &mut Run) -> bool {
         run.rest();
     }
     let of = EN.home_ways_not_backed.trim_start_matches("{} ");
-    page(run)
-        .iter()
-        .any(|t| t.contains(of) || t.contains(EN.home_card_not_backed_up))
+    line_on_page(run, |t| {
+        t.contains(of) || t.contains(EN.home_card_not_backed_up)
+    })
 }
 
 /// Invariant: New key deals 2 of 3 SLIP-39 shares of 20 words from the person's own flips, and the Tools tile opens on the same card; each share is read off its card, the quiz takes the words written down share by share, and the key then in the session is the one any two of the shares read restore, with nothing left to back up.
@@ -330,7 +366,7 @@ fn a_second_with(run: &mut Run, answers: usize) {
 }
 
 /// Invariant: While the system's randomness is late the shares wait to be dealt; a right answer on a share's last word is kept while the next share's order waits for its bytes, and that quiz opens by itself when they come.
-/// Regression: The tap that passed a share was dropped when the random bytes came late and had to be made again, or a quiz began in a fixed order; main 311d293ea
+/// Regression: The tap that passed a share was dropped when the random bytes came late and had to be made again, or a quiz began in a fixed order (main 311d293ea).
 /// Owner: app
 #[test]
 fn a_share_passed_stays_passed_while_the_next_quiz_waits_for_randomness() {

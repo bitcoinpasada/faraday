@@ -140,7 +140,7 @@ fn line_is_secret(c: &Compute, l: &str) -> bool {
 /// Whether `lines` hold a secret: a line that is one or has one in it, a
 /// SLIP-39 share wrapped over lines, or a seed's words among other text,
 /// punctuation read as a space.
-fn lines_hold_secret(c: &Compute, lines: &[&str]) -> bool {
+pub(crate) fn lines_hold_secret(c: &Compute, lines: &[&str]) -> bool {
     if lines.iter().any(|l| line_is_secret(c, l)) {
         return true;
     }

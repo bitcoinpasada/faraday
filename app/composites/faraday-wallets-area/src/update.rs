@@ -1102,6 +1102,7 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
         // quiet: begun elsewhere, nothing waits for the checklist but the end card's Open the wallet.
         B::Complete(_) => Route::Drop,
         B::Leave(ending) => Route::Up(Out::Leave(ending)),
+        B::OnPaper(key) => Route::To(Msg::Checked(key)),
         B::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Backup, scan))),
         B::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Backup, gate))),
         B::Code(of, text) => Route::Up(Out::Code(of, text)),

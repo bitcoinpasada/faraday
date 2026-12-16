@@ -120,10 +120,11 @@ pub enum Msg {
     /// Add a key, opened on its codex32 form for Make a new wallet's single key's shares made by
     /// hand, loaded the key: Make a new wallet takes it into the slot and its page opens again.
     SlotTyped(faraday_restore::Fingerprint),
-    /// The SLIP-39 shares of this key made here are typed back in Add a key: the session releases
-    /// it, unless a wallet's backup here keeps it until its last stick is written.
+    /// The SLIP-39 shares of this key made here are typed back in Add a key, or Back up's plan
+    /// keeps it only on paper and its other items are done: the session releases it, unless a
+    /// wallet's backup here keeps it until its last stick is written.
     Checked(faraday_kernel::KeyId),
-    /// The session released a key whose shares were typed back.
+    /// The session released such a key.
     Released,
     /// Back up's quick paper backup, begun from Make a new wallet, is complete at its match
     /// (`docs/BACKUP-FLOW.md` §19.7): the creation ends, so the idle lock comes back, while Back

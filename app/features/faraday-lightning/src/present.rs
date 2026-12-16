@@ -622,7 +622,7 @@ impl LightningFlow {
             Some((_, false)) => {}
             Some((_, true)) => blocks.push(self.pass_block(view)),
             None => {
-                blocks.extend(self.words_blocks(s, aezeed));
+                blocks.extend(self.words_blocks(s, aezeed, view.mode.online));
                 blocks.push(self.pass_block(view));
             }
         }
@@ -634,9 +634,15 @@ impl LightningFlow {
 
     /// The passphrase's field.
     fn pass_block<'s>(&'s self, view: &View<'s>) -> Block<'s, LightningOf> {
+        let mut read = self
+            .pass()
+            .read(faraday_pass_field::Which::First, true, view);
+        if self.file().is_none() {
+            // The words' field over it carries the caution.
+            read = read.cautioned();
+        }
         let mut pass = pass_model_keyed(
-            self.pass()
-                .read(faraday_pass_field::Which::First, true, view),
+            read,
             |p| FlowPress::Own(LightningPress::Pass(p)),
             faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
                 FlowPress::Own(LightningPress::PassKey(t))
@@ -647,11 +653,16 @@ impl LightningFlow {
     }
 
     /// The words' field and its count: LND's 24, or Core Lightning's 12 to 24.
-    fn words_blocks<'s>(&'s self, s: &'s Strings, aezeed: bool) -> Vec<Block<'s, LightningOf>> {
+    fn words_blocks<'s>(
+        &'s self,
+        s: &'s Strings,
+        aezeed: bool,
+        online: bool,
+    ) -> Vec<Block<'s, LightningOf>> {
         let r = self.words().read(0);
         let e = r.window_edit();
         let typed = num(self.words().secret().as_str().split_whitespace().count() as u64);
-        vec![
+        let mut blocks = vec![
             Block::Field(FieldModel {
                 keys: faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
                     FlowPress::Own(LightningPress::WordsKey(t))
@@ -682,7 +693,9 @@ impl LightningFlow {
                 },
                 &[typed.as_str()],
             ))),
-        ]
+        ];
+        blocks.extend(faraday_present::never_real_seed(online));
+        blocks
     }
 
     fn node_card<'s>(&'s self, view: &View<'s>, s: &'s Strings) -> Vec<Block<'s, LightningOf>> {

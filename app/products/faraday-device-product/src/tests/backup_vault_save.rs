@@ -173,7 +173,16 @@ fn add_a_passphrase_on_the_plan_opens_create_and_adds_it() {
         run.touch_where(pass_box(which));
         run.typed("correct horse");
     }
-    run.touch(&create_flow(FlowPress::Own(Create::SlotPassAdd)));
+    // Typed on a hardware keyboard, the passphrase is shown once before it is used.
+    let add = create_flow(FlowPress::Own(Create::SlotPassAdd));
+    run.touch(&add);
+    run.rest();
+    assert_eq!(boxes(&run), 2, "the eye is asked for: {:?}", run.texts());
+    run.touch(&create_flow(FlowPress::Own(Create::SlotPass(
+        PassPress::Eye,
+    ))));
+    run.rest();
+    run.touch(&add);
     run.rest();
     run.watch_text();
     assert_eq!(boxes(&run), 0, "the boxes are gone: {:?}", run.texts());

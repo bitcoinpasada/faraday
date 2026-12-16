@@ -12,7 +12,7 @@ use faraday_present::{Present, offer, pass_model_keyed};
 use faraday_strings::EN;
 use faraday_text::Text;
 
-use crate::read::{ReadAs, Sheet as ReadSheet};
+use crate::read::{ReadAs, Sheet as ReadSheet, Source};
 use crate::sweep::{Sheet as SweepSheet, Stop};
 use crate::{Model, Msg, Press, Seeds, State};
 
@@ -112,6 +112,8 @@ fn read<'s>(
     let title = match s.read_as() {
         Some(ReadAs::SeedQr) => EN.seed_read_seedqr_read,
         Some(ReadAs::Compact) => EN.seed_read_compact_read,
+        // Nothing was read: a loaded key is asked for its passphrase.
+        None if matches!(s.source, Source::Loaded(_)) => EN.seed_read_passphrase_label,
         Some(ReadAs::Words) | None => EN.seed_read_words_read,
     };
     let mut blocks = vec![Block::Headline(Shown::plain(title))];
@@ -229,6 +231,7 @@ fn sweep<'s>(
                     view,
                 ),
             }));
+            blocks.extend(faraday_present::never_real_seed(view.mode.online));
             foot.push(on(
                 EN.sweep_use,
                 if s.typed_count() > 0 {
