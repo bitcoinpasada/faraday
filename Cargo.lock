@@ -1252,6 +1252,7 @@ dependencies = [
  "faraday-backup-flow",
  "faraday-bip",
  "faraday-checks-area",
+ "faraday-codec",
  "faraday-codex-shares",
  "faraday-convert",
  "faraday-create",
@@ -1288,6 +1289,7 @@ dependencies = [
  "faraday-settings",
  "faraday-signing-area",
  "faraday-spend",
+ "faraday-spend-backup",
  "faraday-strings",
  "faraday-strip",
  "faraday-templates",
@@ -1426,6 +1428,7 @@ dependencies = [
  "faraday-signing-area",
  "faraday-silent",
  "faraday-spend",
+ "faraday-spend-backup",
  "faraday-stick-visit",
  "faraday-strings",
  "faraday-templates",
@@ -2834,6 +2837,7 @@ dependencies = [
  "faraday-present",
  "faraday-strings",
  "faraday-templates",
+ "faraday-text",
 ]
 
 [[package]]

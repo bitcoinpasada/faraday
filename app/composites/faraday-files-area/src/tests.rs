@@ -11,6 +11,7 @@ use crate::names::{NameRefusal, checked};
 use crate::{Body, Files, FilesPress, Msg, Offer, Out, Over, Page, Press, State, body, over};
 
 mod add_to_vault;
+mod rows_say;
 mod together_load;
 mod vault_offers;
 mod visit_loads;
@@ -602,18 +603,19 @@ fn each_kind_offers_what_main_offered_and_a_press_sends_its_out() {
     let menu = menu_of(&mut state, &view, psbt);
     assert_eq!(
         offers_of(&menu),
-        vec![
-            Offer::Sign(psbt),
-            Offer::CheckSigner(psbt),
-            Offer::Decode(psbt)
-        ]
+        vec![Offer::CheckSigner(psbt), Offer::Decode(psbt)],
+        "no loaded wallet can sign it"
     );
-    // A words file and a share have offers of features not built here: the menu draws none of
-    // them (`Offer::routed`). A signed message offers Check this message, which the Messages page
+    // A share has offers of features not built here: the menu draws none of them
+    // (`Offer::routed`). A signed message offers Check this message, which the Messages page
     // takes.
-    for id in [words, share, other] {
+    for id in [share, other] {
         assert!(offers_of(&menu_of(&mut state, &view, id)).is_empty());
     }
+    assert_eq!(
+        offers_of(&menu_of(&mut state, &view, words)),
+        vec![Offer::SpendFromWords(words)]
+    );
     assert_eq!(
         offers_of(&menu_of(&mut state, &view, message)),
         vec![Offer::CheckMessage(message)]
@@ -905,6 +907,28 @@ fn show_as_qr_is_offered_only_where_main_offered_it() {
     assert!(qr(FileKind::Wallet, None));
 }
 
+/// Invariant: A PSBT's menu leads with Sign while the session says a key here is left to sign it, and offers only Check a signer and Decode otherwise.
+/// Regression: Files offered Sign for a PSBT no loaded wallet can sign. (main 0ff5ce3f8)
+/// Owner: app
+#[test]
+fn a_psbt_offers_sign_only_while_it_is_one_to_sign() {
+    use faraday_kernel::session::Found;
+    let view = TestView::device().with_inbox_file("tx.psbt", FileKind::Psbt);
+    let ctx = view.ctx();
+    let file = &ctx.view.session.inbox()[0];
+    let id = file.id;
+    let offers = |to_sign| {
+        let found = Found {
+            to_sign,
+            ..Found::default()
+        };
+        crate::offers::inbox_with(&ctx.view, file, &found)
+    };
+    let checks = [Offer::CheckSigner(id), Offer::Decode(id)];
+    assert_eq!(offers(Vec::new()), checks);
+    assert_eq!(offers(vec![id]), [&[Offer::Sign(id)], &checks[..]].concat());
+}
+
 /// Invariant: A wallet file's menu offers Load the wallet and Add to vault only while its wallet is not loaded, and Check an address and Back up only for a loaded wallet's file.
 /// Regression: Load the wallet was offered for a wallet already loaded, so a second press loaded nothing and said nothing.
 /// Owner: app
@@ -1096,6 +1120,7 @@ fn the_inbox_panel_lists_what_the_files_give_and_a_press_asks_for_it() {
             files: vec![k],
         }],
         waiting: Vec::new(),
+        to_sign: Vec::new(),
     };
     let giving = Giving {
         inner: view.ctx().view.session,
@@ -1116,6 +1141,62 @@ fn the_inbox_panel_lists_what_the_files_give_and_a_press_asks_for_it() {
         let msg = Msg::Press(Press::Files(FilesPress::Found(offer)));
         assert!(refused(&seen(route::<Files>(&mut state, msg, &cx))));
     }
+}
+
+/// Invariant: A file's row has its menu's first offer as its button where that is the one obvious next step: Decode for a transaction, Check a signer for a PSBT no key here can sign, Load the wallet for a wallet file the panel above the files does not list; a text file, a loaded wallet's file and a wallet file that panel has a Load for have none.
+/// Regression: Files gave the same wallet two Loads, the panel's and its file's row's. (main f35bac78e)
+/// Owner: app
+#[test]
+fn a_files_row_has_a_button_only_for_its_one_obvious_step() {
+    use faraday_kernel::session::{Found, FoundWallet};
+    let view = TestView::device()
+        .with_inbox_file("t.txn", FileKind::Transaction)
+        .with_inbox_file("p.psbt", FileKind::Psbt)
+        .with_inbox_file("n.txt", FileKind::Text)
+        .with_inbox_file("listed.txt", FileKind::Wallet)
+        .with_inbox_file("loaded.txt", FileKind::Wallet)
+        .with_inbox_file("other.txt", FileKind::Wallet);
+    let ids = inbox(&view);
+    let wallet = |file, loaded| FoundWallet {
+        name: faraday_text::Text::of("W"),
+        descriptor: faraday_text::Text::of("d"),
+        files: vec![file],
+        keys: Vec::new(),
+        shape: faraday_text::Text::of("Single key"),
+        needed: 1,
+        seeds_here: 0,
+        loaded,
+    };
+    let giving = Giving {
+        inner: view.ctx().view.session,
+        found: Found {
+            wallets: vec![
+                wallet(ids[3], None),
+                wallet(ids[4], Some(faraday_kernel::WalletId::minted(0))),
+            ],
+            ..Found::default()
+        },
+    };
+    let mut cx = view.ctx();
+    cx.view.session = &giving;
+    let buttons: Vec<Option<Offer>> = cx
+        .view
+        .session
+        .inbox()
+        .iter()
+        .map(|f| crate::offers::button(&cx.view, f))
+        .collect();
+    assert_eq!(
+        buttons,
+        [
+            Some(Offer::Decode(ids[0])),
+            Some(Offer::CheckSigner(ids[1])),
+            None,
+            None,
+            None,
+            Some(Offer::LoadWallet(ids[5])),
+        ]
+    );
 }
 
 /// Invariant: The Files page lists a backup short of its parts as a line under "Not complete or sealed", with no press, and a words file with its passphrase file as one seed, whose only press is the Load of the two together; a press for the first file alone of that seed, which does not make the seed, is refused.
@@ -1144,6 +1225,7 @@ fn the_inbox_panel_lists_short_sets_and_pairs_without_offering_a_part() {
         }],
         xpubs: Vec::new(),
         waiting: vec![text("codex32 shares · 1 of 2 in Files")],
+        to_sign: Vec::new(),
     };
     let _ = part;
     let giving = Giving {
@@ -1273,7 +1355,7 @@ fn boot_press(press: faraday_boot_import::Press) -> Msg {
 }
 
 /// Invariant: Import on the stick's card (copy in) is refused, with its reason and nothing asked, from the boot stick's list coming up until Later is pressed; after Later it reads the stick's files.
-/// Regression: Copy in read a stick's files while the boot stick's list was up, or stayed refused after Later, which is what Later is for (`main`'s `import_tile_up`).
+/// Regression: Copy in read a stick's files while the boot stick's list was up, or stayed refused after Later, which is what Later is for (`main`'s `import_tile_up`) (main 0bab55cbf).
 /// Owner: app
 #[test]
 fn copy_in_is_refused_while_the_boot_imports_list_is_up_and_goes_on_after_later() {
@@ -2557,6 +2639,14 @@ fn at_the_boot_imports_passphrase_step_its_sheet_takes_the_keys_typed_on_files()
 /// Then the stick is pulled with the self-test passed: the effects of the pull, in the order the
 /// runtime takes them, and the view after it.
 fn copied_then_pulled(press: faraday_stick_visit::Press) -> (State, TestView, Fx) {
+    copied_then_pulled_in(start(&TestView::device()), press)
+}
+
+/// [`copied_then_pulled`] in an area that already stands as `state`.
+fn copied_then_pulled_in(
+    mut state: State,
+    press: faraday_stick_visit::Press,
+) -> (State, TestView, Fx) {
     use faraday_kernel::session::{Arrival, Arrived};
     use faraday_port::Answer;
     use faraday_port::storage::StorageAnswer;
@@ -2569,7 +2659,6 @@ fn copied_then_pulled(press: faraday_stick_visit::Press) -> (State, TestView, Fx
         .with_inbox_file("seed.txt", FileKind::Words);
     let id = inbox(&view)[0];
     assert_eq!(inbox(&pulled), [id]);
-    let mut state = start(&TestView::device());
     sticks_changed(&mut state, &view);
     let _ = send(&mut state, &view, Msg::Press(Press::StickVisit(P::InAll)));
     assert!(

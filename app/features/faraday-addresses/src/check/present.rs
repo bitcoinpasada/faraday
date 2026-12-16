@@ -150,9 +150,10 @@ impl Check {
                 CheckPress::Paste,
             ));
         }
-        ways.extend(faraday_present::stick_way::bring_in(
+        ways.extend(faraday_present::stick_way::files(
             view,
             show,
+            FlowPress::Own(CheckPress::Files),
             FlowPress::Own(CheckPress::Stick),
         ));
         blocks.push(Block::Buttons(ways));

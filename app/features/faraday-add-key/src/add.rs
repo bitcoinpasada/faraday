@@ -596,8 +596,9 @@ pub(crate) fn added(
                 }))
         }
         // Words already loaded are taken as given by a Restore slot, Spend from a backup,
-        // Wallets, Check a signer and Make a new wallet's slot, and by Add a key itself: the screen goes on as for a key just loaded. A key of
-        // any other form that is loaded already is refused with its text (`main`'s `form_key`).
+        // Wallets, Check a signer, Make a new wallet's slot and Child seeds, and by Add a key
+        // itself: the screen goes on as for a key just loaded. A key of any other form that is
+        // loaded already is refused with its text (`main`'s `form_key`).
         Err(KeysRefusal::Duplicate(fingerprint))
             if as_given
                 && matches!(
@@ -608,6 +609,7 @@ pub(crate) fn added(
                         | Back::Wallets
                         | Back::SignerCheck
                         | Back::Create
+                        | Back::ChildSeeds
                 ) =>
         {
             state.reset(begun);

@@ -43,6 +43,11 @@ pub struct State {
     pub(crate) chosen: Option<CameraId>,
     /// The viewfinder is enlarged over the page (`docs/SESSION-PANE.md`, the scan in the pane).
     pub(crate) enlarged: bool,
+    /// The page stood the session pane at its last frame (`Laid::Room`, a fact the frame lays).
+    pub(crate) room: bool,
+    /// The scan stands in the session pane's place, not in the sheet: the sidebar's Scan, begun
+    /// where the pane stood and no camera is to be chosen (`docs/SESSION-PANE.md`).
+    pub(crate) pane: bool,
     /// The Qr sheet's view, while one is on show.
     pub(crate) qr: Option<crate::QrView>,
     /// The clipboard's answer, while Paste waits for one.
@@ -66,6 +71,8 @@ impl State {
             hinted: false,
             chosen: None,
             enlarged: false,
+            room: false,
+            pane: false,
             qr: None,
             pasting: Waiting::default(),
         }
@@ -112,6 +119,12 @@ impl State {
         self.qr.as_ref()
     }
 
+    /// Whether the open scan stands in the session pane's place.
+    #[must_use]
+    pub fn in_pane(&self) -> bool {
+        self.pane && self.open()
+    }
+
     /// Whether a scan is open.
     pub fn open(&self) -> bool {
         self.ask.is_some()
@@ -131,6 +144,7 @@ impl State {
         self.failed = None;
         self.silent = false;
         self.enlarged = false;
+        self.pane = false;
         self.drop_picture();
         self.pasting.forget();
     }

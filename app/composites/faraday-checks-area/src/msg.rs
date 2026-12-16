@@ -63,6 +63,8 @@ impl From<Press> for Msg {
 /// What the composite tells its parent.
 #[derive(Message)]
 pub enum Out {
+    /// **Open Files** of a tool with nothing to work on: the page of Files is shown.
+    Files,
     /// **Bring in from** the stick that is in: its visit, from the page shown.
     Visit,
     /// Open a page of the area.

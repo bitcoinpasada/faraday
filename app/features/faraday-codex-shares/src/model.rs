@@ -10,6 +10,8 @@ pub struct Model<'s> {
     pub make: &'s Make,
     /// The blocks of the cards, laid out.
     pub blocks: Content<'s, Press>,
+    /// The sheet's tools, which the sheet's template draws at its head: the eye.
+    pub tools: Vec<faraday_organisms::nav::BarTool<'s, Press>>,
     /// The open cell's working, a dialog over the flow.
     pub cell: Option<faraday_organisms::sheet::DialogModel<'s, Press>>,
     /// Which begin of the worksheet this is: its scroll's place.

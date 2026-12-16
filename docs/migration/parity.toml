@@ -797,3 +797,136 @@ held = "compiler: the GPG key's page only lists its blocks (faraday-gpg's `prese
 [[fix]]
 commit = "b93cf328a"
 held = "gone: the GPG page's Show as QR is its public key's and waits for no device check, the paperkey's eye is one ticketed ask (`faraday_kernel::reveal::Reveal`), and faraday-devices drops the ask it holds at any change of the sticks (`Notice::Facts(FactsChanged::Sticks)`), so no press waits under a sheet another replaced"
+
+# Boot import's stick buttons and file menus were drawn off the stick card; a rename onto a vault's name was not refused while the list stands.
+[[fix]]
+commit = "5d9019486"
+held = "gone: the boot import's list, drawn in On the stick's place, has no Rename stick, Delete files or file menus, so no rename can be pressed while it stands; a file the import still reads once the list is past refuses its Rename and its Details (faraday-files-area's test a_file_the_boot_import_still_reads_has_no_rename_or_details)"
+
+# Stick card chip, Delete files and Unselect all were below the touch floor on a small panel.
+[[fix]]
+commit = "d2fb2e5f1"
+held = "gone: the stick card's buttons are the kit's, and faraday-atoms hits.rs grows every press target to the touch floor, sharing any overlap with the targets before it"
+
+# The Demo offered a stick pill past the 255th, so a pill could select another stick's number.
+[[fix]]
+commit = "a05417db4"
+held = "compiler: faraday-stick-visit's `MAX_STICK_PILLS` is `u8::MAX`, the pills' count is clamped to it where they are made (`pills::pills`), and a pill's number is a `u8`, so none can name another stick's"
+
+# On the Pi panel the stick pills stayed on top of an open sheet, text scrolling under them, and took presses.
+[[fix]]
+commit = "728a62c09"
+held = "gone: the screen template draws the pills' strip before the sheets and each sheet clears the hits under it and frosts what is below (`screen::draw`'s sheet loop), so no pill stands over a sheet or takes a press under one"
+
+# On the small panel a step flow's title ran under the trailing actions; Add a key on Make codex32 shares was covered by the eye.
+[[fix]]
+commit = "687d8a29c"
+held = "gone: the bar's one fill places the trailing actions and gives the title the room before them, and a flow draws no bar part of its own"
+
+# A flow's heading chip could sit under the flow's buttons.
+[[fix]]
+commit = "3900b5959"
+held = "gone: the step-flow template stands the chip on its own line under the heading, and no flow places a chip or a button of its own"
+
+# On the Pi panel the bar's Cancel started past the panel's left edge in some flows; the Practice pill read "Practice · Testnet" and overflowed.
+[[fix]]
+commit = "114e71ae4"
+held = "gone: the bar's one fill places Cancel and the mode pill within the bar, and the mode sheet's Practice row is two pieces, its name and its network as the row's value (`Valued`), so neither runs past the row"
+
+# Off mainnet the mode pill sat in the wrong place on the top bar and a long name ran under it; in the compact bar FARADAY DEMO's name ran past the bar.
+[[fix]]
+commit = "5513530f1"
+held = "gone: `nav::draw_head` places the pill at the head's right end, centred in the bar's height (`HEAD_Y`), and fits the name between the mark and what stands at the right (`wordmark_fitted`), the app's word under FARADAY where the two do not fit side by side"
+
+[[fix]]
+commit = "58e461841"
+held = "gone: `nav::draw_head` draws the name through `wordmark_fitted`, on one line where it fits and the app's word under FARADAY where it does not, within the room before the pill and the receiver's mark"
+
+# A narrower reading page was centred only above 1360 dp; Scan beside the rail was not at the edge.
+[[fix]]
+commit = "83859ec2a"
+held = "gone: `menu_page::page_span` centres every page's width on any window, and Scan stands in the navigation (`nav::draw_sidebar`, the rail's `item`), so no page draws a Scan of its own beside the rail"
+
+# A flow in progress's sidebar row was not lit on the destination's rounded shape.
+[[fix]]
+commit = "5dff9eb8e"
+held = "gone: the sidebar's rows are all `nav::destination_row`, one pill shape for a destination and for the flow's row alike"
+
+# The lock tag under the sidebar was cut off when its sentence was too long.
+[[fix]]
+commit = "beb9798d4"
+held = "gone: `nav::draw_sidebar` fits the tag's text in the sidebar's room (`fit_as`), and the sentence is the shorter `lock_held_pill`"
+
+# On the small panel part of a flow's bar behind its tools kept the surface colour once scrolled; on the Pi a scrolled page redrew the bar and its fade for most of a step.
+[[fix]]
+commit = "cb040a64f"
+held = "gone: the bar is filled in one piece by `nav::fill_behind`, from the page's scroll, and the tools stand over that fill"
+
+[[fix]]
+commit = "a1bd591b0"
+held = "gone: `nav::fill_behind` tints the bar through `Ui::bar_tone(offset)`, which comes in over the page's first units only, so a scroll past them moves rows and redraws nothing of the bar"
+
+# A flow's noted heading stayed after the flow was left, in some frames.
+[[fix]]
+commit = "2c88d94a2"
+held = "gone: no state holds a flow's heading on next; the frame draws the heading the page's model declares in that frame, so a page left has none"
+
+# The BitLocker group fields had no cursor: typing went to the end and Backspace removed the last digit.
+[[fix]]
+commit = "6cc0ab0f2"
+held = "gone: the typed-back groups of a recovery key were removed with the BitLocker guard (F33) and F49 does not bring them back (docs/STARTER.md §6.3), so next has no such fields: the key is only printed on the sheet"
+
+# After the first secret in a fresh process opened the reminders sheet, it replaced the boot import's Import sheet.
+[[fix]]
+commit = "22e77b5c3"
+held = "gone: the Devices sheet is the frame's own layer (faraday-device frame.rs) and the import's passphrase is the Files area's sheet (faraday-files-area Over::Import), drawn from the import's own state; neither is a value of one open sheet, so one coming up takes nothing from the other"
+
+# The Import button's words changed while a ticked file was read.
+[[fix]]
+commit = "a7c9aed6c"
+held = "gone: the boot import draws Later and Import only until Import is pressed (faraday-boot-import present.rs, `if !import.asked`), so no words stand while a file is answered; before the press every file is as the listing gave it, a vault it found counting as none"
+
+# After a stick file's read answer was taken by another handler, the file stayed marked as being read.
+[[fix]]
+commit = "dad3b6c94"
+held = "gone: a read's answer goes to the feature that asked, by the reply the ask carries, so no other handler can take it; the stick visit ends the name's wait in the one place its answers come in (faraday-stick-visit copy.rs `asked`)"
+
+# An encrypted backup needing more Argon2 memory than free reached its passphrase prompt.
+[[fix]]
+commit = "f47648598"
+held = "gone: the sealed `.oskb` backup and its two prompts left main before the branch (no reader of it is in next); a vault's memory is checked before it is read or its passphrase tried, by the boot import and the vault unlock, each with its own test"
+
+# The line under the In Faraday list said "1 more" for a row not hidden.
+[[fix]]
+commit = "01d598097"
+held = "gone: Files draws no such line: In Faraday is content of the menu page template, which scrolls it whole with a scrollbar"
+
+# In a file's details a no-icon row moved into the padding where its label did not fit.
+[[fix]]
+commit = "4629df472"
+held = "gone: a file's menu lines and its Details are the kit's buttons and facts, none of which has an icon (faraday-files-area sheets.rs), so there is no icon column to move out of"
+
+# At 1024x600 the notice button and Scan button had no gap.
+[[fix]]
+commit = "5db482b7c"
+held = "gone: Files draws no Scan button (nothing in Files asks for a scan; the frame's Scan is in the navigation), so none stands beside the notice's"
+
+# Files' wallet rows and stick rows ran under the scrollbar and each other, below the touch floor.
+[[fix]]
+commit = "77f4fb6f0"
+held = "gone: the rows are the kit's list rows, each placed below the last by the height it drew, and faraday-atoms hits.rs grows every press target to the touch floor, sharing any overlap with the targets before it"
+
+# On the small panel a vault's header in Files ended in "..." rather than wrapping.
+[[fix]]
+commit = "dc2bc0513"
+held = "gone: an open vault in Files is a tile of the menu page template, whose name and line wrap and whose height grows with them (faraday-templates menu_page.rs), as are Home's tiles"
+
+# The Stick tab on the small panel did not scroll as one page.
+[[fix]]
+commit = "e05d3b4c9"
+held = "gone: each tab of Files on the small panel is the menu page template's one scrolled region, which holds the whole card, its buttons, the notice and the log"
+
+# Small panel: the In Faraday list redrew the whole frame each scroll step.
+[[fix]]
+commit = "f43883d71"
+held = "gone: the small panel's Files is the menu page template's one region, drawn as a moved frame (Region::moves) and with no card of its own whose corners a move would drag"

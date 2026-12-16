@@ -132,6 +132,14 @@ a column at the right, in Guide's place and scrolling within itself, where
 `panes::column_stands` holds, the body narrowed by Guide's room; elsewhere
 it stands in the body where it is declared.
 
+A sheet that covers the window has no top app bar to declare its tools on
+(Make codex32 shares' dice sheet: the eye that masks the dice). Its page
+declares them as `BarTool`s and draws through `menu_page::draw_content_tools`:
+the tools stand in a row of icon actions at the sheet's right end, in the top
+bar's height and with the bar's tooltips, and the content scrolls under that
+row, its clip starting below it. A sheet with no tools draws as
+`draw_content`.
+
 ## 2. Width and centring
 
 - **On the wide layout** (where the pair stands, `docs/LAYOUT.md` §2) the

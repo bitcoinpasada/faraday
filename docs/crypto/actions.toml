@@ -10159,12 +10159,12 @@ screens = [
 ]
 
 [action.implementation]
-crate = "faraday/faraday-starter"
+crate = "adapters/faraday-os-adapter"
 libraries = []
-adds = "A key is taken only as eight groups of six digits joined by hyphens, for a drive that is a letter and a colon; it is held in a zeroizing string, printed on the sheet after the other rows with its drive, four groups to a line, and the rows' copies of its text are zeroized once the PDF is made; Debug prints none of it."
+adds = "A key is taken only as eight groups of six digits joined by hyphens, for a drive that is a letter and a colon; it is held as `SecretText`, printed on the sheet after the other rows with its drive, four groups to a line, and the rows' copies of its text are zeroized once the PDF is made; Debug prints none of it."
 
 [[action.implementation.written_here]]
-what = "The PDF writer (`faraday-paper::pdf`, `faraday-starter::sheets`)"
+what = "The PDF writer (`faraday-paper::pdf`)"
 why = "none-established"
 note = "No PDF library comes from a publisher Faraday's dependency review trusts."
 tier = "carries"
@@ -10178,17 +10178,17 @@ fuzz_none = "Takes one drive and one key text from the elevated copy; the shape 
 [action.secrets]
 reveal = "none"
 constant_time = "Not applicable: the key is read and printed, not used in a computation."
-wiped = "The key is a zeroizing string wiped when dropped, once the sheet is made; the rows' copies of its text are zeroized after the PDF is written, and the PDF is the caller's to wipe."
+wiped = "The key is wiped when dropped, once the sheet is made; the rows' copies of its text are zeroized after the PDF is written, and the PDF when it is dropped; the file the viewer opens is overwritten and removed when the Starter ends."
 
 [action.limits]
 lines = [
   "A key that is not eight groups of six digits, or a drive that is not a letter and a colon, is not taken.",
-  "The key is on the sheet only when the person ticked Include the BitLocker recovery key.",
+  "The key is on the sheet only when the person turned on Include the BitLocker recovery key.",
   "The sheet carries nothing else of BitLocker and no QR code of the key.",
 ]
 
 [[action.own]]
-text = "The sheet carries the key only when it is ticked, and holds it only until the sheet is made."
+text = "The sheet carries the key only when it is asked for, and holds it only until the sheet is made."
 kind = "Conservative"
 decision = "F49"
 

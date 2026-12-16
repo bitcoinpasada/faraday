@@ -71,8 +71,8 @@ Faraday's own parts: the vault, the stick rule and the lock cycle
   (a page or the spend), the pages closed, the wallet chosen (by its
   id, a hash of the whole descriptor, as names and checksums repeat), whether the walk began from a
   card and the names of the files that came in on page 3. That is not
-  secret; it is kept across a lock with the settings (`memory.rs`
-  `kept()`), so a lock for a stick visit or for idleness returns the
+  secret; it is kept across a lock (`spend_backup.kept`,
+  `docs/spec/05-runtime.md` §7.4), so a lock for a stick visit or for idleness returns the
   person to the same page after Unlock, with those files still listed.
   Seeds come back by a
   vault or not at all. A page 4 kept from before maps to page 3.
@@ -445,10 +445,12 @@ signatures, and a broken transaction is rejected, not redirected.
 
 ### 12 · Put everything away
 
-No lead: the page holds Done (the spend ends where it was opened from),
+No lead: the page holds Done (the spend ends where it was opened from; one
+whose transaction is not finished is kept, and the tab with it),
 Lock, Power off and Start over (which asks first once a step of
 the spend is done, on a sheet titled Start over, and then clears the spend
-and opens the tab's first page). **More about this**
+and opens What do you have?; the tab's Cancel asks the same way, and ends
+both). **More about this**
 says: Lock Faraday. The vault is sealed again with the keys inside
 it, and none is left in memory. If the Outbox holds anything you still need (the finished
 transaction, or a vault that changed), plug a stick in and the visit

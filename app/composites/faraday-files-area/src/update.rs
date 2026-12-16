@@ -105,6 +105,7 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         }
         // A file In Faraday's ⋮ on the visit's card opens the file's own menu, Files'.
         V::FileMenu(id) => Route::To(Msg::Press(Press::Files(FilesPress::Menu(id)))),
+        V::FileFirst(id) => Route::To(Msg::First(id)),
         // quiet: no press: the visit asks no scan.
         V::Scan(_) => Route::Drop,
         V::Show => Route::Up(Out::Show),
@@ -384,6 +385,17 @@ impl Feature for Files {
                 Self::update(state, Msg::StickVisit(faraday_stick_visit::Msg::ForKey), cx)
             }
             Msg::VisitLoad(load) => state.loader.visit_loaded(&load, &cx.view),
+            Msg::First(id) => {
+                let files = cx.view.session.inbox();
+                let first = files.iter().find(|f| f.id == id);
+                match first.and_then(|f| crate::offers::button(&cx.view, f)) {
+                    Some(offer) => {
+                        let press = Press::Files(FilesPress::Offer(offer));
+                        Self::update(state, Msg::Press(press), cx)
+                    }
+                    None => Effects::none(),
+                }
+            }
             Msg::Unlock(unlock) => state.loader.unlock(unlock),
             Msg::UnlockAnswered(ticket, answer) => state.loader.answered(ticket, answer),
             Msg::Put(asked, kind, answer) => state.loader.put(asked, kind, answer, &cx.view),
@@ -599,6 +611,7 @@ impl Feature for Files {
             | Msg::VisitPulled { .. }
             | Msg::ForKey(_)
             | Msg::VisitLoad(_)
+            | Msg::First(_)
             | Msg::ImportListed
             | Msg::Unlock(_)
             | Msg::UnlockAnswered(..)

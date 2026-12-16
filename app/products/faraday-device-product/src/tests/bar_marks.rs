@@ -42,7 +42,7 @@ fn reminded(run: &Run) -> bool {
 }
 
 /// Invariant: While a wireless receiver is attached every window's bar draws the Wireless keyboard mark, none is drawn before it is attached or once it is pulled, and a press on it tells the reminder again as a toast.
-/// Regression: The mark's state was read by nothing, so a receiver left no sign on the bar after its reminder was understood (the commit that fixed it).
+/// Regression: The mark's state was read by nothing, so a receiver left no sign on the bar after its reminder was understood (main b111ae501).
 /// Owner: app
 #[test]
 fn a_wireless_receiver_leaves_its_mark_on_the_bar() {
@@ -71,14 +71,13 @@ fn a_wireless_receiver_leaves_its_mark_on_the_bar() {
 }
 
 /// Invariant: On a compact window that carries the rail a flow's Cancel is not on the bar: the bar draws the ⋮, whose first row is Cancel, and a press on that row does what Cancel does elsewhere.
-/// Regression: The frame gave no ⋮ to a compact window with the rail, so Cancel stayed on the bar beside the title.
+/// Regression: The frame gave no ⋮ to a compact window with the rail, so Cancel stayed on the bar beside the title (main 07b61adb7).
 /// Owner: app
 #[test]
 fn cancel_is_the_overflows_first_row_on_a_compact_window_with_the_rail() {
     let mut run = Run::start_at(560, 540, 160);
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Make,
-    ))));
+    run.touch(&home_way(faraday_home::Press::Start));
+    run.touch(&home_way(faraday_home::Press::Make));
     run.rest();
     let page = run.page();
     let cancel = create_flow(faraday_present::FlowPress::Cancel);

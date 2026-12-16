@@ -373,3 +373,88 @@ fn unlock_pressed_with_a_stick_in_waits_under_the_pull_sheet_in_the_demo() {
         "the press carried on: {texts:?}"
     );
 }
+
+/// Invariant: In Faraday Demo, a stick put in while Add a key is shown opens Files on it, and the pull shows the page Add a key was opened from.
+/// Regression: The Demo kept no page across a stick's visit, so the pull left the person on Files where `main` went back.
+/// Owner: app
+#[test]
+fn the_pull_goes_back_to_the_page_the_visit_left_in_the_demo() {
+    let size = SIZES[1];
+    let kit = Kit::with_an_empty_stick(size);
+    let mut run = demo_with_a_stick_at_hand(&kit, size);
+    let tools = Press::App(faraday_online::Press::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Tools),
+    )));
+    let place = Press::App(faraday_online::Press::Open(faraday_online::Page::Device(
+        faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
+    )));
+    run.touch_where(&|p| *p == tools || *p == place);
+    rest(&mut run);
+    let tools = run.page();
+    let add = Press::App(faraday_online::Press::Device(faraday_device::Press::Tools(
+        faraday_tools_area::Press::Catalog(faraday_kernel::Tool::AddKey),
+    )));
+    assert!(reach(&mut run, &|p| *p == add), "Add a key's tile");
+    rest(&mut run);
+    let add_a_key = run.page();
+    assert_ne!(add_a_key, tools, "Add a key opens");
+    plug(&mut run, true);
+    let files = faraday_device::anchor(faraday_device::Page::FILES);
+    assert_eq!(run.page(), (files.scope, files.n), "Files shows the stick");
+    plug(&mut run, false);
+    assert_eq!(run.page(), tools, "back where Add a key was opened from");
+}
+
+/// Invariant: In Faraday Demo, a picture on a stick whose code is sixteen letters that also read as a seed asks as it is brought in: Leave as a file brings no words in, and Load as a key brings them into Files, still there after the pull.
+/// Regression: Such a code was passed over on a stick's visit with nothing asked, and the Demo had no test that it asks.
+/// Owner: app
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the fixture stick is a folder the test fills"
+)]
+fn a_code_that_may_be_text_or_a_seed_asks_in_the_demo() {
+    use faraday_codec::qr::{Ecc, Payload, encode};
+    let code = encode(
+        faraday_app_test::test_compute(),
+        Payload::Bytes(b"meet at 5 by sea"),
+        Ecc::Low,
+    )
+    .expect("a code");
+    let size = SIZES[1];
+    for load in [false, true] {
+        let kit = Kit::with_an_empty_stick(size);
+        std::fs::write(
+            kit.0.join("stick/note.png"),
+            faraday_codec::png::qr_png(&code, 4),
+        )
+        .expect("the picture");
+        let mut run = demo_with_a_stick_at_hand(&kit, size);
+        plug(&mut run, true);
+        let files = faraday_device::anchor(faraday_device::Page::FILES);
+        assert_eq!(run.page(), (files.scope, files.n), "Files shows the stick");
+        let press = |run: &mut Run, kind: &str| {
+            assert!(
+                reach(run, &|p| p.kind() == kind),
+                "{kind}: {:?}",
+                drawn_now(run)
+            );
+            rest(run);
+        };
+        press(&mut run, "faraday-stick-visit.Copy");
+        press(
+            &mut run,
+            if load {
+                "faraday-stick-visit.LoadText"
+            } else {
+                "faraday-stick-visit.LeaveText"
+            },
+        );
+        plug(&mut run, false);
+        // Practice takes no key but the samples: the words themselves are what Load brings.
+        let words = all_texts(&mut run)
+            .iter()
+            .any(|t| t.starts_with("note-words"));
+        assert_eq!(words, load, "{:?}", drawn_now(&mut run));
+    }
+}

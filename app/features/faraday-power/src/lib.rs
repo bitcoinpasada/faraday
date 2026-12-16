@@ -54,6 +54,7 @@ pub(crate) fn scroll(which: Which) -> Anchor {
         Which::Power => SCROLL_POWER,
         Which::IdleWarn => SCROLL_IDLE_WARN,
         Which::RemoveKeys => SCROLL_REMOVE_KEYS,
+        Which::Stick { .. } => SCROLL_STICK,
     }
 }
 const SCROLL_LOCK_ASK: Anchor = Anchor {
@@ -72,6 +73,10 @@ const SCROLL_IDLE_WARN: Anchor = Anchor {
     scope: "power.Scroll",
     n: 4,
 };
+const SCROLL_STICK: Anchor = Anchor {
+    scope: "power.Scroll",
+    n: 7,
+};
 const SCROLL_REMOVE_KEYS: Anchor = Anchor {
     scope: "power.Scroll",
     n: 6,
@@ -81,6 +86,12 @@ const SCROLL_REMOVE_KEYS: Anchor = Anchor {
 pub(crate) const FAILED_SCROLL: Anchor = Anchor {
     scope: "power.Scroll",
     n: 5,
+};
+
+/// The sheet of a stick that came in while something secret is held.
+pub(crate) const STICK: Anchor = Anchor {
+    scope: "power.Stick",
+    n: 8,
 };
 
 /// Each page and sheet (06 §4.2).
@@ -109,6 +120,7 @@ pub const ANCHORS: &[Anchor] = &[
         scope: "power.RemoveKeys",
         n: 5,
     },
+    STICK,
     HOLD_RESTART,
     HOLD_LEAVE,
     HOLD_REMOVE,
@@ -118,4 +130,5 @@ pub const ANCHORS: &[Anchor] = &[
     SCROLL_POWER,
     SCROLL_IDLE_WARN,
     SCROLL_REMOVE_KEYS,
+    SCROLL_STICK,
 ];

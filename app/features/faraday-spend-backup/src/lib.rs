@@ -9,6 +9,7 @@
 mod around;
 mod guess;
 mod intake;
+mod kept;
 mod model;
 mod msg;
 mod opens;
@@ -45,7 +46,7 @@ pub use update::{Answer, Refusal, Step, needed};
 /// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
 /// The entries this feature carries over a lock.
-pub const CARRY: &[CarryName] = &[];
+pub const CARRY: &[CarryName] = &[kept::KEPT];
 /// Each page (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[Anchor {
     scope: "spend_backup.SpendBackup",

@@ -8,6 +8,7 @@ use faraday_spend::Press as S;
 use faraday_strings::EN;
 
 use super::decode_ways::with_inbox_bytes;
+use super::home_sign_lead::sign_from_home;
 use super::*;
 
 /// The small panel.
@@ -20,33 +21,14 @@ fn own(p: S) -> impl Fn(&Press) -> bool {
     spend_press(move |s| matches!(s, F::Own(o) if *o == p))
 }
 
-/// The product on `size` with `name` in the Inbox and the key of `ORDINARY` typed in, the file's
-/// Sign offer touched on Files: Spend open on it.
+/// The product on `size` with `name` in the Inbox and the key of `ORDINARY` typed in, Home's
+/// Sign touched: Spend open on it.
 fn opened(size: (u16, u16, u16), name: &str, psbt: Vec<u8>) -> Run {
     let run = with_inbox_bytes(size, &[(name, psbt)]);
     let mut run = key_typed_on(run, ORDINARY);
     run.watch_text();
-    sign_from_files(&mut run);
+    sign_from_home(&mut run);
     run
-}
-
-fn sign_from_files(run: &mut Run) {
-    go_to(
-        run,
-        faraday_device::Page::Files(faraday_files_area::Page::Files),
-        faraday_home::Place::Files,
-    );
-    run.rest();
-    run.touch_where(files_press(|f| {
-        matches!(f, faraday_files_area::FilesPress::Menu(_))
-    }));
-    run.touch_where(files_press(|f| {
-        matches!(
-            f,
-            faraday_files_area::FilesPress::Offer(faraday_files_area::Offer::Sign(_))
-        )
-    }));
-    run.rest();
 }
 
 /// The steps gone through by their drawn Continues, and Sign here touched.
@@ -171,7 +153,7 @@ fn collects_show_as_qr_reads_back_on_the_wide_display() {
 
 fn the_results_read_back(mut run: Run, width: u16) {
     run.watch_text();
-    sign_from_files(&mut run);
+    sign_from_home(&mut run);
     signed(&mut run);
     let (signed, _) = scanned(&mut run, width, S::QrSigned, EN.act_signed_psbt);
     let (tx, _) = scanned(&mut run, width, S::QrTx, EN.act_finished_tx);

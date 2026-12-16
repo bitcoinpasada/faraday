@@ -31,6 +31,8 @@ pub enum Back {
     /// Make a new wallet's single key, backed up as codex32 shares made by hand: the key added
     /// fills that slot.
     Create,
+    /// Child seeds and passwords: the key added stands picked on its Key card.
+    ChildSeeds,
     /// Any other screen.
     Other,
 }
@@ -204,7 +206,12 @@ impl State {
         match b.back {
             Back::Restore => !(b.wants.tells_a_typo() || b.wanted.is_some()),
             Back::SignerCheck => b.wanted.is_none(),
-            Back::Nowhere | Back::SpendBackup | Back::Wallets | Back::Create | Back::Other => true,
+            Back::Nowhere
+            | Back::SpendBackup
+            | Back::Wallets
+            | Back::Create
+            | Back::ChildSeeds
+            | Back::Other => true,
         }
     }
 
@@ -233,13 +240,19 @@ impl State {
         self.begun.back == Back::Create
     }
 
+    /// Whether Add a key was begun for Child seeds: the key it adds is picked there.
+    #[must_use]
+    pub fn for_child_seeds(&self) -> bool {
+        self.begun.back == Back::ChildSeeds
+    }
+
     /// Whether a key a stick's file brings in goes back to the flow Add a key was begun for:
-    /// Restore, Spend from a backup or Make a new wallet (`main`'s `takes_added_key`).
+    /// Restore, Spend from a backup, Make a new wallet or Child seeds (`main`'s `takes_added_key`).
     #[must_use]
     pub fn goes_back(&self) -> bool {
         matches!(
             self.begun.back,
-            Back::Restore | Back::SpendBackup | Back::Create
+            Back::Restore | Back::SpendBackup | Back::Create | Back::ChildSeeds
         )
     }
 
@@ -249,10 +262,10 @@ impl State {
         &self.begun.wants
     }
 
-    /// Make a new wallet's slot waits for no key any more: Add a key is its own again, what was
-    /// typed kept. A begin for another flow stays.
+    /// The flow Add a key was begun for waits for no key any more: Add a key is its own again,
+    /// what was typed kept.
     pub fn slot_gone(&mut self) {
-        if self.for_create() {
+        if self.goes_back() {
             self.begun.back = Back::Nowhere;
         }
     }

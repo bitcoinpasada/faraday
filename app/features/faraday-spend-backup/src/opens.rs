@@ -121,7 +121,11 @@ impl SpendBackup {
             return Fx::none();
         }
         self.error = None;
-        self.came_in(Came::File(file));
+        // Files' offer is listed once it is read: it may be another wallet's, and wait on Start
+        // over's question.
+        if !fresh {
+            self.came_in(Came::File(file));
+        }
         self.opens = Some(Opens::File { file, fresh });
         let ticket = self.reading.begin();
         Fx::none().change(ReadFile(file), ticket, |ticket, done| {
@@ -139,7 +143,7 @@ impl SpendBackup {
         if !self.reading.take(ticket) {
             return Fx::none();
         }
-        let Some(Opens::File { file, .. }) = self.opens else {
+        let Some(Opens::File { file, fresh }) = self.opens else {
             return Fx::none();
         };
         let held = cx.view.session.inbox().iter().find(|f| f.id == file);
@@ -147,11 +151,32 @@ impl SpendBackup {
             return Fx::none();
         };
         let text = Text::from_utf8_lossy(bytes.expose());
+        if fresh {
+            // The file is taken when it is offered again, with the spend given up.
+            if self.spend_begun() && !self.spend_is_of(&text, cx) {
+                self.opens = None;
+                self.ask_start_over(true);
+                return Fx::none();
+            }
+            self.came_in(Came::File(file));
+        }
         let name = faraday_bip::multisig_config::parse_named(cx.compute, &text)
             .ok()
             .and_then(|(_, name)| name)
             .or_else(|| (!scanned(&held.name)).then(|| stem(&held.name)));
         self.add(&text, name, WalletSource::Named(held.name.clone()), cx)
+    }
+
+    /// Costs a read of a wallet description. Whether the open spend is of the wallet `text`
+    /// describes; a text that describes none takes nothing from it, and is refused as it is read.
+    fn spend_is_of(&self, text: &Text, cx: &Ctx<'_>) -> bool {
+        let Ok(policy) = faraday_intake::wallet::read_wallet(cx.compute, text) else {
+            return true;
+        };
+        self.spend()
+            .and_then(|s| s.wallet)
+            .and_then(|id| cx.view.session.wallet(id))
+            .is_some_and(|w| w.policy.same_text() == policy.same_text())
     }
 
     /// The next split sheet of Files not read yet is asked for, one at a time; a sheet that went
@@ -382,12 +407,17 @@ impl SpendBackup {
         let Some(opens) = self.opens.take() else {
             return Fx::none();
         };
+        self.wallet_comes_back(cx);
         let before = self.wallet();
         let mut fx = Fx::none();
         match opens {
             Opens::File { file, fresh } => {
                 if fresh {
                     self.fresh_for(id, file);
+                    // Another wallet's spend does not stay beside the one taken.
+                    if self.spend().is_some_and(|s| s.wallet != Some(id)) {
+                        fx = fx.out(crate::Out::GiveUp);
+                    }
                 }
                 self.choose(id);
                 self.described_in();

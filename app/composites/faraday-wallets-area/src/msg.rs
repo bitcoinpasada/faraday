@@ -208,12 +208,12 @@ impl Msg {
         ))
     }
 
-    /// The spend open on Spend's page changed: the wallet it spends from and whether it is
-    /// finished. Spend from a backup follows the one it began.
+    /// The spend open on Spend's page changed, or there is none now. Spend from a backup follows
+    /// the one it began, and asks before it gives one up.
     #[must_use]
-    pub fn spending(wallet: Option<faraday_kernel::WalletId>, finished: bool) -> Msg {
+    pub fn spending(open: Option<faraday_kernel::session::SpendOpen>) -> Msg {
         Msg::SpendBackup(faraday_kernel::FlowMsg::Own(
-            faraday_spend_backup::Own::Spending { wallet, finished },
+            faraday_spend_backup::Own::Spending(open),
         ))
     }
 
@@ -339,6 +339,9 @@ pub enum Out {
     SignPsbt(faraday_kernel::FileId),
     /// The composite was left with this ending.
     Leave(Ending),
+    /// The spend open on Spend's page is given up with Spend from a backup, which starts over, or
+    /// ends with this ending.
+    SpendGone(Option<Ending>),
     /// The key Home's Scan read is in the session (the seed sheet added it, or it was held): the
     /// parent lands on Home with its row marked.
     Landed(faraday_restore::Fingerprint),
@@ -380,6 +383,8 @@ pub enum Out {
     LockAsk,
     /// Power off: the Power sheet (Spend from a backup's, before the words come out).
     PowerOff,
+    /// **Open Files** of a tool with nothing to work on: the page of Files is shown.
+    Files,
     /// A stick's visit, begun from the page shown, which is kept to come back to (Spend from a
     /// backup's Copy files in from a stick).
     Visit,

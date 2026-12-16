@@ -124,10 +124,9 @@ impl Offer {
             | Offer::LoadWithKeys(..)
             | Offer::AddToVault(_)
             | Offer::Lock(_)
-            | Offer::LoadTogether(_) => true,
-            Offer::SpendFromBackup(_) | Offer::SpendFromWords(_) => {
-                faraday_kernel::wired::SPEND_BACKUP
-            }
+            | Offer::LoadTogether(_)
+            | Offer::SpendFromBackup(_)
+            | Offer::SpendFromWords(_) => true,
             Offer::UseKey(_)
             | Offer::LoadKey(_)
             | Offer::Restore(_)
@@ -220,7 +219,15 @@ pub(crate) fn inbox_with(view: &View<'_>, file: &FileView, found: &Found) -> Vec
         .is_some_and(|now| view.vaults.open().ids().any(|v| v == now));
     let into_vault = move || vault_open.then_some(Offer::AddToVault(id));
     match file.kind {
-        FileKind::Psbt => vec![Offer::Sign(id), Offer::CheckSigner(id), Offer::Decode(id)],
+        // Sign only while a loaded wallet can sign it and a key here is left to; else only the
+        // checks (`main`'s `items::psbt`).
+        FileKind::Psbt => found
+            .to_sign
+            .contains(&id)
+            .then_some(Offer::Sign(id))
+            .into_iter()
+            .chain([Offer::CheckSigner(id), Offer::Decode(id)])
+            .collect(),
         FileKind::Transaction => vec![Offer::Decode(id), Offer::CheckSigner(id)],
         FileKind::Wallet | FileKind::SecretWallet => {
             // A wallet file is not added to a vault here: the confirmation hold `main` asked
@@ -265,6 +272,24 @@ pub(crate) fn inbox_with(view: &View<'_>, file: &FileView, found: &Found) -> Vec
         | FileKind::Gpg
         | FileKind::Other => Vec::new(),
     }
+}
+
+/// The one offer a file from the stick has as its row's button: the first of its menu, for a kind
+/// with one obvious next step (`main`'s `Offer::button`). None for text, a loaded wallet's file
+/// and an open vault's, for a file whose first offer opens a feature not built here, and for a
+/// wallet file the Found panel above has a Load for.
+pub(crate) fn button(view: &View<'_>, file: &FileView) -> Option<Offer> {
+    let first = inbox(view, file).into_iter().next()?;
+    let has = match first {
+        Offer::LoadWallet(_) => !crate::panel::loads(view, file.id),
+        Offer::CheckSetup(_)
+        | Offer::SpendFromBackup(_)
+        | Offer::SignMessage(_)
+        | Offer::CheckAddress(_)
+        | Offer::ViewContents(_) => false,
+        _ => true,
+    };
+    (has && first.routed()).then_some(first)
 }
 
 /// A vault file, in `main`'s order, as the vault owner reads it (`vaults::Read::file_is`, which

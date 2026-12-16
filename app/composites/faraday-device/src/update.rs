@@ -102,14 +102,22 @@ impl Feature for Device {
     }
 }
 
-/// The open spend came, found its wallet or was finished: told to the wallets area, whose Spend
-/// from a backup follows the spend it began. Sent only when the answer changes.
+/// The open spend came, found its wallet, had a step done, was finished or went: told to the
+/// wallets area, whose Spend from a backup follows the spend it began and asks before it gives
+/// one up. Sent only when the answer changes.
 fn spending(state: &mut State) -> Effects<Msg, Out> {
     match state.spending_changed() {
-        Some((wallet, finished)) => Effects::none().then(Msg::Wallets(
-            faraday_wallets_area::Msg::spending(wallet, finished),
-        )),
+        Some(open) => Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::spending(open))),
         None => Effects::none(),
+    }
+}
+
+/// Spend from a backup started over, or ended with this ending: the open spend goes with it.
+fn spend_gone(ending: Option<faraday_kernel::Ending>) -> Effects<Msg, Out> {
+    let fx = Effects::none().then(Msg::Signing(faraday_signing_area::Msg::spend_given_up()));
+    match ending {
+        Some(ending) => fx.out(Out::Leave(ending)),
+        None => fx,
     }
 }
 
@@ -193,22 +201,9 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
         }
         Msg::Press(press) => <Device as Feature>::update(state, Msg::from(press), cx),
-        // The Lock sheet a stick raised (`LockFirst`) closes at the pull, as `main`'s did; a
-        // mode change's sheet is its own question and stays.
-        Msg::StickPulled => {
-            let away = if state.power.sheet() == Some(faraday_power::Which::LockAsk)
-                && state.power.mode_change().is_none()
-            {
-                <Device as Feature>::update(
-                    state,
-                    Msg::Power(faraday_power::Msg::Press(faraday_power::Press::Away)),
-                    cx,
-                )
-            } else {
-                Effects::none()
-            };
-            let unlock = state.files.unlock_at_pull(&cx.view);
-            away.out(Out::Pulled(unlock))
+        Msg::StickPulled => stick_pulled(state, cx),
+        Msg::StickWaits => {
+            Effects::none().then(Msg::Power(faraday_power::Msg::Show(stick_waits(state, cx))))
         }
         Msg::VisitForKey => {
             let add = state.keys.add_key();
@@ -238,6 +233,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.land(what);
             Effects::none().out(Out::Open(Page::Home))
         }
+        Msg::SpendGone(ending) => spend_gone(ending),
         Msg::Published(press) => crate::published::update(press, &cx.view),
         Msg::PublishedDone | Msg::SetRecorded => Effects::none(),
         // A key goes to the area that owns the shown page: on Files, to the field of its
@@ -738,6 +734,7 @@ fn lock_up(state: &State) -> bool {
         state.power.sheet(),
         Some(
             faraday_power::Which::LockAsk
+                | faraday_power::Which::Stick { .. }
                 | faraday_power::Which::Locked
                 | faraday_power::Which::Power
                 | faraday_power::Which::RemoveKeys
@@ -755,12 +752,9 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
         H::RestoreWallet => Route::Up(Out::Open(Page::Wallets(
             faraday_wallets_area::Page::Restore,
         ))),
-        // Home draws the way only while the page is wired (`faraday_kernel::wired`).
-        H::SpendBackup if faraday_kernel::wired::SPEND_BACKUP => Route::Up(Out::Open(
-            Page::Wallets(faraday_wallets_area::Page::SpendBackup),
-        )),
-        // quiet: a stale press of Home's Spend from a backup, which is drawn only while wired.
-        H::SpendBackup => Route::Drop,
+        H::SpendBackup => Route::Up(Out::Open(Page::Wallets(
+            faraday_wallets_area::Page::SpendBackup,
+        ))),
         H::Guide => Route::To(Msg::GuideHome),
         // Tips: the guide at its Tips page, where the guide opens for any place.
         H::Tips => Route::To(Msg::GuideTips),
@@ -832,6 +826,11 @@ pub(crate) fn power_out(out: faraday_power::Out) -> Route<Msg, Out> {
     match out {
         faraday_power::Out::Front(sheet) => Route::Up(Out::Front(sheet)),
         faraday_power::Out::Top(top) => Route::Up(Out::Top(top)),
+        // The open spend asks for its transaction, as its own Scan does.
+        faraday_power::Out::ScanInstead => Route::To(Msg::AreaAsked(
+            Area::Signing,
+            Ask::Scan(faraday_kernel::ScanFor::Psbt),
+        )),
     }
 }
 
@@ -938,6 +937,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
     match out {
         W::Open(page) => Route::Up(Out::Open(Page::Wallets(page))),
         W::Leave(ending) => Route::Up(Out::Leave(ending)),
+        W::SpendGone(ending) => Route::To(Msg::SpendGone(ending)),
         // As Home's lead: Spend opens on the file, and Review comes before its Sign.
         W::SignPsbt(id) => Route::To(Msg::Offered(faraday_files_area::Offer::Sign(id))),
         W::Scan(scan) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Scan(scan))),
@@ -960,6 +960,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::PowerOff => Route::To(Msg::Power(faraday_power::Msg::Show(
             faraday_power::Which::Power,
         ))),
+        W::Files => Route::Up(Out::Open(Page::FILES)),
         W::Visit => visit(faraday_stick_visit::Origin::Elsewhere),
         W::Write(names) => write(names),
         W::Guide(key) => Route::To(Msg::GuideAt(key)),
@@ -1044,6 +1045,31 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
     }
 }
 
+/// The last stick went out. The sheet it raised (`LockFirst`) closes, as `main`'s did; a Lock the
+/// person asked for, a mode change's too, is its own question and stays.
+fn stick_pulled(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let raised = matches!(
+        state.power.sheet(),
+        Some(faraday_power::Which::Stick { .. })
+    );
+    let away = if raised {
+        let away = Msg::Power(faraday_power::Msg::Press(faraday_power::Press::Away));
+        <Device as Feature>::update(state, away, cx)
+    } else {
+        Effects::none()
+    };
+    let unlock = state.files.unlock_at_pull(&cx.view);
+    away.out(Out::Pulled(unlock))
+}
+
+/// The sheet of a stick that came in while something secret is held: what the lock it waits for
+/// costs, with the camera offered where a spend waits for its transaction.
+fn stick_waits(state: &State, cx: &Ctx<'_>) -> faraday_power::Which {
+    faraday_power::Which::Stick {
+        scan: !cx.view.facts.cameras.is_empty() && state.signing.spend_open().is_some(),
+    }
+}
+
 /// A press on the session pane or on an open key's details (`docs/SESSION-PANE.md` §1, §2): a
 /// key's row goes up to the frame, which keeps the open row; a wallet's row opens the wallet's
 /// page; an offer opens its tool with the key picked.
@@ -1083,6 +1109,7 @@ pub(crate) fn checks_out(out: faraday_checks_area::Out) -> Route<Msg, Out> {
     use faraday_checks_area::Out as C;
     match out {
         C::Open(page) => Route::Up(Out::Open(Page::Checks(page))),
+        C::Files => Route::Up(Out::Open(Page::FILES)),
         C::Visit => visit(faraday_stick_visit::Origin::Elsewhere),
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
         C::Scan(scan) => Route::To(Msg::AreaAsked(Area::Checks, Ask::Scan(scan))),
@@ -1114,6 +1141,7 @@ pub(crate) fn tools_out(out: faraday_tools_area::Out) -> Route<Msg, Out> {
     use faraday_tools_area::Out as T;
     match out {
         T::Open(page) => Route::Up(Out::Open(Page::Tools(page))),
+        T::Files => Route::Up(Out::Open(Page::FILES)),
         T::Visit => visit(faraday_stick_visit::Origin::Elsewhere),
         T::Leave(ending) => Route::Up(Out::Leave(ending)),
         T::Scan(scan) => Route::To(Msg::AreaAsked(Area::Tools, Ask::Scan(scan))),
@@ -1270,9 +1298,7 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
         )))),
         // The boot import's Later leaves Files for Home, the list kept.
         F::Home => Route::Up(Out::Open(Page::Home)),
-        F::LockFirst => Route::To(Msg::Power(faraday_power::Msg::Show(
-            faraday_power::Which::LockAsk,
-        ))),
+        F::LockFirst => Route::To(Msg::StickWaits),
         F::Lock => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true })),
         // The visit's Write with the settings row ticked: the settings owner holds the text, so
         // the ask goes up to the runtime, whose root answers as `Msg::SettingsText`.
@@ -1360,11 +1386,11 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
             Some(Page::Signing(faraday_signing_area::Page::Message)),
             Msg::Signing(faraday_signing_area::Msg::sign_message_file(id)),
         )),
-        O::SpendFromBackup(id) if faraday_kernel::wired::SPEND_BACKUP => Some((
+        O::SpendFromBackup(id) => Some((
             Some(Page::Wallets(faraday_wallets_area::Page::SpendBackup)),
             Msg::Wallets(faraday_wallets_area::Msg::SpendFile(id)),
         )),
-        O::SpendFromWords(id) if faraday_kernel::wired::SPEND_BACKUP => Some((
+        O::SpendFromWords(id) => Some((
             Some(Page::Wallets(faraday_wallets_area::Page::SpendBackup)),
             Msg::Wallets(faraday_wallets_area::Msg::SpendWords(id)),
         )),
@@ -1398,11 +1424,9 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         )),
         // Use the key and Make a wallet (a seed file) have no feature that takes their file
         // yet: their offers are not drawn.
-        O::SpendFromBackup(_)
-        | O::UseKey(_)
+        O::UseKey(_)
         | O::LoadKey(_)
         | O::Restore(_)
-        | O::SpendFromWords(_)
         | O::CheckBackup(_)
         | O::RestoreShares
         | O::OpenCode(_)

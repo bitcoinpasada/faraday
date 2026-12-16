@@ -1,9 +1,13 @@
 //! The sheet to take to the computer (`docs/STARTER.md` §3.4, F47): what to write down, the keys
 //! to circle and the numbered steps, on the Start page as rows and as a one-page PDF to print.
 
+use faraday_crypto::Secret;
 use faraday_crypto::work::Compute;
-use faraday_port::system::{Computer, Os};
+use faraday_port::bytes::Bytes;
+use faraday_port::system::{Computer, Os, RecoveryKey};
 use faraday_strings::EN;
+
+use crate::key_sheet;
 
 /// The sheet's file name.
 pub(crate) const FILE_NAME: &str = "faraday-start-from-the-stick.pdf";
@@ -171,16 +175,22 @@ impl Notes {
     }
 
     /// Costs a picture drawn (through `faraday_paper::pdf::notes`): the title, the rows, a line to
-    /// write on for a value not known, the lines to circle the keys that worked, and the steps.
-    /// Holds nothing secret.
-    pub(crate) fn pdf(&self, c: &Compute) -> Vec<u8> {
-        let mut rows: Vec<(String, Option<String>)> = self
-            .rows
-            .iter()
-            .map(|r| (r.label.to_owned(), r.value.map(str::to_owned)))
-            .collect();
+    /// write on for a value not known, the lines to circle the keys that worked, the recovery keys
+    /// given, each with its ID, and the steps. `None` where a key is not one. The rows' copy of
+    /// the keys is wiped once the PDF is made, and the PDF when it is dropped.
+    pub(crate) fn pdf(&self, c: &Compute, keys: &[RecoveryKey]) -> Option<Bytes> {
+        let mut rows: Secret<Vec<(String, Option<String>)>> = Secret::new(
+            self.rows
+                .iter()
+                .map(|r| (r.label.to_owned(), r.value.map(str::to_owned)))
+                .collect(),
+        );
         for circle in &self.circles {
-            rows.push((circle.label.to_owned(), Some(circle.text())));
+            rows.expose_mut()
+                .push((circle.label.to_owned(), Some(circle.text())));
+        }
+        if !key_sheet::add_rows(rows.expose_mut(), keys) {
+            return None;
         }
         let steps: Vec<(String, Vec<String>)> = self
             .steps
@@ -192,6 +202,7 @@ impl Notes {
                 )
             })
             .collect();
-        faraday_paper::pdf::notes(c, EN.starter_item_start, &rows, &steps)
+        let pdf = faraday_paper::pdf::notes(c, EN.starter_item_start, rows.expose(), &steps);
+        Some(Bytes::new(pdf))
     }
 }

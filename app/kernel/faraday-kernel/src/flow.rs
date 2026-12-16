@@ -693,6 +693,11 @@ impl<F: StepFlow> Feature for F {
         if state.inner.at() != before {
             state.inner.hide();
             state.shut.clear();
+            // The flow's own press went back to an earlier step (Change the plan): that step
+            // starts at its top, as one Back reaches.
+            if !from_first && state.place() < from {
+                state.new_pane();
+            }
         }
         // The steps the flow went on from are done; one it cleared the answer of is not.
         state.keep_done(if from_first { 0 } else { from });

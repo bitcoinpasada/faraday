@@ -65,7 +65,8 @@ impl Feature for Wallets {
             .flow
             .lift(Msg::BackupFlow, backup_flow_out)
             .and(starts.create.lift(Msg::Create, create_out))
-            .and(starts.restore.lift(Msg::Restore, restore_out));
+            .and(starts.restore.lift(Msg::Restore, restore_out))
+            .and(starts.spend_backup.lift(Msg::SpendBackup, spend_backup_out));
         (state, effects)
     }
 
@@ -1019,7 +1020,7 @@ fn spend_asks(
         A::ReplacePassphrase(fp) => (fp, F::Replace, None),
         A::Passphrase(fp) => {
             let wallet = flow.wallet().and_then(|id| cx.view.session.wallet(id));
-            let wallet = wallet.map(|w| (w.id, faraday_seeds::not_a_key(fp, &w.name)));
+            let wallet = wallet.map(|w| (w.id, faraday_seeds::not_a_key(fp, w)));
             (fp, F::Stray, wallet)
         }
     };
@@ -1060,6 +1061,7 @@ fn core_import_out(out: faraday_core_import::Out) -> Route<Msg, Out> {
     use faraday_core_import::Out as C;
     match out {
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
+        C::Files => Route::Up(Out::Files),
         C::Stick => Route::Up(Out::Visit),
         // The wallet is in the session: its page opens.
         C::Took(id) => Route::To(Msg::Wallets(faraday_wallets::Msg::Press(
@@ -1085,6 +1087,7 @@ fn addresses_out(out: faraday_addresses::Out) -> Route<Msg, Out> {
         A::Code(of, text) => Route::Up(Out::Code(of, text)),
         A::Leave(ending) => Route::Up(Out::Leave(ending)),
         // Sign a message with this address: the signing area, which the parent holds, signs.
+        A::Files => Route::Up(Out::Files),
         A::Stick => Route::Up(Out::Visit),
         A::SignMessage(at) => Route::Up(Out::SignMessage(at)),
         A::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Explore, gate))),
@@ -1248,7 +1251,14 @@ fn backups_list_out(out: faraday_backups_list::Out) -> Route<Msg, Out> {
 fn spend_backup_out(out: faraday_spend_backup::Out) -> Route<Msg, Out> {
     use faraday_spend_backup::Out as S;
     match out {
+        // Its Cancel ends the spend as well: the tab and Spend's page are one flow on `main`.
+        S::Leave(faraday_kernel::Ending::Cancelled) => {
+            Route::Up(Out::SpendGone(Some(faraday_kernel::Ending::Cancelled)))
+        }
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
+        S::GiveUp => Route::Up(Out::SpendGone(None)),
+        // After a lock that found it on screen, its page shows.
+        S::Open => Route::Up(Out::Open(Page::SpendBackup)),
         S::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::SpendBackup, gate))),
         S::Sample(sample) => Route::Up(Out::Sample(sample)),
         // The wallet's own code, as its card's Show the wallet gives it.

@@ -135,9 +135,6 @@ impl Feature for Online {
                     fx
                 }
             }
-            Msg::KeyStands if matches!(state.frame().nav().shown(), Page::Device(p) if p.picks_a_key()) => {
-                Effects::none()
-            }
             Msg::KeyStands => {
                 let open = Msg::Open(Page::Device(faraday_device::Page::WALLETS));
                 Self::update(state, open, cx)
@@ -190,7 +187,10 @@ impl Feature for Online {
             // Any other press puts the menu away first, then does what it says (06 §4.5). One
             // chosen from the strip's More (an aid of the sheet on show) closes More after it.
             Msg::Press(press) => {
-                state.parts().2.take_menus();
+                // A fact a page lays (the pane's scan ended by a menu) puts no menu away.
+                if !press.is_laid() {
+                    state.parts().2.take_menus();
+                }
                 let more = faraday_strip::Menu::More;
                 let chosen =
                     state.strip().menu() == Some(more) && !matches!(press, Press::Strip(_));
@@ -447,6 +447,13 @@ fn left_settings(left: Option<Page>, state: &mut OnlineApp) -> Effects<Msg, Out>
         },
         _ => Effects::none(),
     };
+    // The scan that stands in the session pane's place ends with the page beside it.
+    let scan = match left {
+        Some(page) if page != shown && state.device().scan_in_pane() => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::scan_pane_left()))
+        }
+        _ => Effects::none(),
+    };
     let slot = match left {
         Some(page) if page != shown && state.visit_left(page) => {
             Effects::none().then(Msg::Device(faraday_device::Msg::SlotGone))
@@ -484,6 +491,7 @@ fn left_settings(left: Option<Page>, state: &mut OnlineApp) -> Effects<Msg, Out>
     };
     fx.and(sweep)
         .and(secrets)
+        .and(scan)
         .and(secure_boot)
         .and(slot)
         .and(kept)

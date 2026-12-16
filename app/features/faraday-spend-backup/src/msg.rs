@@ -1,5 +1,5 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::AddRefusal;
+use faraday_kernel::session::{AddRefusal, SpendOpen};
 use faraday_kernel::{
     Ending, FileId, FlowMsg, Gate, KeyId, Message, Public, SampleAsk, ScanFor, Ticket, WalletId,
 };
@@ -78,14 +78,9 @@ pub enum Own {
         /// The fingerprint of the key made, if the key store took it.
         made: Option<Fingerprint>,
     },
-    /// The spend open on Spend's page changed: the wallet it spends from, where one is loaded, and
-    /// whether the transaction is finished. Only the spend this tab began is followed.
-    Spending {
-        /// The wallet the open spend was read as spending from.
-        wallet: Option<WalletId>,
-        /// Every signature is in and the transaction is made.
-        finished: bool,
-    },
+    /// The spend open on Spend's page changed, or there is none now. The tab follows only the
+    /// spend it began, and asks before it gives up any.
+    Spending(Option<SpendOpen>),
     /// A code the intake scanner read that is kept in Files: a PSBT, or a wallet's description or
     /// split sheet.
     #[withheld]
@@ -182,8 +177,12 @@ pub enum Own {
     Lock,
     /// Show the chosen wallet as a QR code.
     ShowWallet,
-    /// Forget the route and the pages closed, and start again.
+    /// Forget the route and the pages closed, and start again: asks first with a begun spend open.
     StartOver,
+    /// The question's yes: start again, and the open spend goes.
+    StartOverSure,
+    /// The question's Keep going: nothing changes.
+    StartOverNot,
     /// Load the published sample PSBT (Faraday Demo's).
     Sample,
 }
@@ -234,6 +233,10 @@ pub enum Out {
     UsePsbt(FileId),
     /// Show the wallet as a QR code.
     ShowWallet(WalletId),
+    /// The spend open on Spend's page is given up.
+    GiveUp,
+    /// After a lock that found the tab on screen: its page shows again.
+    Open,
 }
 
 impl core::convert::From<Ending> for Out {
@@ -293,6 +296,10 @@ pub enum Press {
     ShowWallet,
     /// Returns the flow to its first step, dropping what was entered.
     StartOver,
+    /// Start over, on the question a begun spend has it ask.
+    StartOverSure,
+    /// Keep going, on the same question.
+    StartOverNot,
     /// Open the sample spend.
     Sample,
     /// The wallet confirmation sheet's hold.
@@ -328,6 +335,8 @@ impl core::convert::From<Press> for Own {
             Press::Lock => Own::Lock,
             Press::ShowWallet => Own::ShowWallet,
             Press::StartOver => Own::StartOver,
+            Press::StartOverSure => Own::StartOverSure,
+            Press::StartOverNot => Own::StartOverNot,
             Press::Sample => Own::Sample,
             Press::Confirm => Own::Confirm,
             Press::Decline => Own::Decline,

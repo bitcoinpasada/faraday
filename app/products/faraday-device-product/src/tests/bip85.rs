@@ -65,6 +65,60 @@ fn child_keys_opens_on_the_only_key_and_its_key_card_adds_another() {
     );
 }
 
+/// The fingerprints the Key card offers, as it prints them.
+fn offered(run: &Run) -> Vec<String> {
+    let mut all = Vec::new();
+    for hit in run.runtime.hits() {
+        if let Press::App(AppPress::Device(faraday_device::Press::Keys(KeysPress::Bip85(
+            FlowPress::Own(P::Pick(fp)),
+        )))) = &hit.press
+        {
+            all.push(fp.iter().map(|b| format!("{b:02x}")).collect());
+        }
+    }
+    all
+}
+
+/// Invariant: A key typed on the Add a key that Child keys' Key card opened brings the person back to that card, and the key chosen is the new one in place of the one before.
+/// Regression: The key was loaded and Add a key stayed up; Child keys kept the key picked before.
+/// Owner: app
+#[test]
+fn a_key_added_from_child_keys_stands_picked_there() {
+    let mut run = with_the_key_loaded();
+    run.watch_text();
+    open_keys_page(&mut run, faraday_kernel::Tool::Bip85);
+    run.input(Input::Back);
+    run.rest();
+    let before = offered(&run);
+    assert_eq!(before.len(), 1, "on the Key card with the key loaded");
+    run.touch_where(own(|p| *p == P::AddKey));
+    run.rest();
+    for c in ORDINARY_TOO.chars() {
+        run.input(Input::Key(Key::Char(c)));
+    }
+    run.rest();
+    run.touch_where(|p| p.kind() == "faraday-add-key.Add");
+    run.rest();
+    assert_eq!(
+        run.page(),
+        page_of(faraday_device::Page::Keys(faraday_keys_area::Page::Bip85))
+    );
+    let added: Vec<String> = offered(&run)
+        .into_iter()
+        .filter(|fp| !before.contains(fp))
+        .collect();
+    assert_eq!(added.len(), 1, "the new key is on the card");
+    // The choices made so far, which a small panel lists in a sheet.
+    run.touch_where(|p| p.kind() == "faraday-present.ChoicesOpen");
+    run.rest();
+    let lines = run.texts();
+    assert!(
+        lines.iter().any(|t| t.contains(&added[0]))
+            && !lines.iter().any(|t| t.contains(&before[0])),
+        "the choice is the key added: {lines:?}"
+    );
+}
+
 /// Invariant: "Record it as a child seed?" stands over the Value card as a sheet of its own: Back, Escape and a press beside it put it away unanswered and leave the card as it was; answered, the key is loaded and the card says so and offers Make a wallet and Explore in place of Load: Explore opens Explore, and Make a wallet opens Make a new wallet.
 /// Regression: The question was drawn in the Value card, so Back left the card for Index with the question still waiting; after Load a toast said the key was added and nothing led on from it, and Load stood again for a key already loaded.
 /// Owner: app
