@@ -65,7 +65,8 @@ impl Feature for Wallets {
             .flow
             .lift(Msg::BackupFlow, backup_flow_out)
             .and(starts.create.lift(Msg::Create, create_out))
-            .and(starts.restore.lift(Msg::Restore, restore_out));
+            .and(starts.restore.lift(Msg::Restore, restore_out))
+            .and(starts.spend_backup.lift(Msg::SpendBackup, spend_backup_out));
         (state, effects)
     }
 
@@ -248,6 +249,15 @@ impl Feature for Wallets {
                 .out(Out::Open(Page::Create))
             }),
             Msg::Checked(key) => state.checked(key, cx),
+            Msg::BackUpKey(key) => {
+                match crate::flows::wallet_for_key(key, &cx.view) {
+                    Some((wallet, key)) => Effects::none().then(Msg::Backup(FlowMsg::Own(
+                        faraday_backup::Own::BeginKey { wallet, key },
+                    ))),
+                    // quiet: the key or its wallets left since the details were drawn.
+                    None => Effects::none(),
+                }
+            }
             Msg::Released => Effects::none(),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::Key(page, key) => typed(state, page, key, cx),
@@ -509,6 +519,7 @@ impl Feature for Wallets {
             | Msg::Codex32Made(_)
             | Msg::SlotTyped(_)
             | Msg::Checked(_)
+            | Msg::BackUpKey(_)
             | Msg::Released
             | Msg::BackedUp
             | Msg::Press(_)
@@ -752,7 +763,7 @@ fn scanned(
         }),
         // A cosigner's key scanned, for the slot its scan was asked for (numbered from 1).
         Asker::Create => when(built::CREATE, || {
-            let ScanFor::Xpub(n @ 1..) = scan else {
+            let ScanFor::SlotKey(n @ 1..) = scan else {
                 return Effects::none();
             };
             let text = faraday_text::Text::of(text.as_str());
@@ -864,6 +875,7 @@ pub(crate) fn create_out(out: faraday_create::Out) -> Route<Msg, Out> {
         C::MoveMoney { from } => Route::To(Msg::SpendFrom(from)),
         // The descriptor row's code: the QR sheet opens over the flow.
         C::Code(of, text) => Route::Up(Out::Code(of, text)),
+        C::PublicCode(code) => Route::Up(Out::PublicCode(code)),
         // Codex32 shares are made on the worksheet, which the keys area holds: the parent opens
         // it for the slot, and carries its key back as `Own::Codex32Made`.
         C::Codex32 => Route::Up(Out::Codex32),
@@ -1266,6 +1278,8 @@ fn spend_backup_out(out: faraday_spend_backup::Out) -> Route<Msg, Out> {
         }
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
         S::GiveUp => Route::Up(Out::SpendGone(None)),
+        // After a lock that found it on screen, its page shows.
+        S::Open => Route::Up(Out::Open(Page::SpendBackup)),
         S::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::SpendBackup, gate))),
         S::Sample(sample) => Route::Up(Out::Sample(sample)),
         // The wallet's own code, as its card's Show the wallet gives it.

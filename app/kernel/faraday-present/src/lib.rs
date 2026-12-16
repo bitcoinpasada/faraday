@@ -8,9 +8,11 @@
 
 pub mod account;
 pub mod aids;
+pub mod backup_row;
 pub mod confirm;
 pub mod descriptor_row;
 pub mod fee_bump;
+pub mod file_says;
 pub mod file_sheet;
 pub mod flow;
 pub mod help;

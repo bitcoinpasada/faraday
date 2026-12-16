@@ -1436,6 +1436,9 @@ fn set_fat32(bytes: &mut [u8], c: u32, v: u32) {
     }
 }
 
+/// Invariant: Zeroing the free space of a crafted stick whose thousand entries share one looping chain ends after a bounded number of reads.
+/// Regression: Each entry's chain was walked past its file's end on its own, so a crafted stick kept the zeroing from ending (main d7492bfc2)
+/// Owner: domain
 #[test]
 fn zeroing_the_free_space_of_a_thousand_entries_on_one_looping_chain_reads_a_bounded_number_of_times()
  {

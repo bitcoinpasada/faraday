@@ -292,8 +292,8 @@ pub enum Out {
     /// stick's visit to write.
     Write(Vec<faraday_text::Text>),
     /// The Secure Boot keys sheet's Back up first: the keys wait for their backup, whose flow
-    /// opens, resumed where it stands.
-    BackUpSecureBoot,
+    /// opens, resumed where it stands: the one that made the keys of this owner GUID.
+    BackUpSecureBoot([u8; 16]),
     /// The Secure Boot keys sheet asks for Set the time before it makes enrolment files: the
     /// settings owner's page opens, and the sheet's page is shown again when it is done.
     SetTime,

@@ -1,8 +1,9 @@
 //! Home's Scan: what it read goes where its kind goes (`docs/SCANNING.md` §4.2), the kind the
 //! one classifier gave it at the read (§4.6), so nothing is read twice. Each kind that comes into
-//! the session ends on Home with its row marked (F356, §5.4).
+//! the session ends on Home with its row marked (F356, §5.4); a cosigner's key a wallet being made
+//! waits for ends in its slot.
 
-use faraday_kernel::{Ctx, Effects};
+use faraday_kernel::{Ctx, Effects, ScanFor};
 use faraday_port::bytes::Bytes;
 use faraday_scan::Kind;
 use faraday_text::Text;
@@ -13,15 +14,21 @@ use crate::{Msg, Out, State};
 /// A code Home's Scan took, as read. A seed opens the seed sheet over the page, and lands on its
 /// key once the sheet has added it. A wallet description is loaded as a wallet (its confirmation
 /// sheet first where the session asks for one) and landed on. A PSBT is filed, or where it is
-/// another device's copy of the spend under way, added to that spend; both are landed on. The
-/// scan takes no other kind (`faraday_scan_part::asked` for `ScanFor::Home` names the rest on its
-/// line), so nothing else comes here.
+/// another device's copy of the spend under way, added to that spend; both are landed on. While a
+/// slot of the wallet being made waits for a cosigner's key (`ScanFor::HomeForSlot`), an account
+/// key goes to it, as does a description that holds the slot's key. The scan takes no other kind
+/// (`faraday_scan_part::asked` names the rest on its line), so nothing else comes here.
 pub(crate) fn read(state: &State, kind: Kind, code: &[u8], cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match kind {
         Kind::SeedWords | Kind::SeedQr | Kind::CompactSeedQr => Effects::none().then(Msg::Wallets(
             faraday_wallets_area::Msg::home_seed(Bytes::new(code.to_vec())),
         )),
+        // A cosigner's key, while a wallet being made waits for one: it is filed and fills the slot
+        // that waits (`main`'s `create_scan_arrived`).
+        Kind::AccountKey => key_elsewhere(code),
         Kind::Wallet => match core::str::from_utf8(code) {
+            // So does a description the slot can take its key from; any other is a wallet's.
+            Ok(text) if state.wallets.awaits_key_of(text, cx) => key_elsewhere(code),
             Ok(text) => Effects::none().then(Msg::Files(faraday_files_area::Msg::Described(
                 Text::of(text.trim()),
             ))),
@@ -30,6 +37,23 @@ pub(crate) fn read(state: &State, kind: Kind, code: &[u8], cx: &Ctx<'_>) -> Effe
         Kind::Psbt => psbt(state, code, cx),
         _ => Effects::none(),
     }
+}
+
+/// What the scanner is asked for: while a wallet being made waits for a cosigner's key, Home's Scan
+/// takes one too.
+pub(crate) fn ask_of(state: &State, scan: ScanFor) -> ScanFor {
+    if scan == ScanFor::Home && state.wallets.awaits_cosigner() {
+        ScanFor::HomeForSlot
+    } else {
+        scan
+    }
+}
+
+/// A cosigner's key, to the wallet being made.
+fn key_elsewhere(code: &[u8]) -> Effects<Msg, Out> {
+    Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::home_key(
+        Bytes::new(code.to_vec()),
+    )))
 }
 
 /// A PSBT: another device's copy of the spend under way is added to its signatures, and the

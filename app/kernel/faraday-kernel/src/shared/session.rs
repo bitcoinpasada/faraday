@@ -180,6 +180,24 @@ pub fn seeds_of(policy: &WalletPolicy) -> Vec<Fingerprint> {
     fps
 }
 
+/// Whether the backup of `wallet` keeps the seed of `key`: the wallet uses the key and is no silent
+/// payments wallet (its plan places no seed), and the key has words or a set of shares known, so
+/// there is something to copy (`main`'s `backup_keys_of`).
+#[must_use]
+pub fn backs_up(wallet: &WalletView, key: &faraday_keys::KeyInfo) -> bool {
+    let policy = &wallet.policy;
+    policy.silent().is_none()
+        && policy
+            .keys()
+            .iter()
+            .any(|k| k.fingerprint() == Some(key.fingerprint))
+        && (key.has_words()
+            || key.electrum.is_some()
+            || key.codex32.is_some()
+            || key.xor.is_some()
+            || key.slip39.is_some())
+}
+
 /// What a wallet needs now that the session holds (`docs/HOME.md` section 3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Need {
@@ -494,6 +512,10 @@ pub struct Found {
     pub xpubs: Vec<FoundXpub>,
     /// Backups short of their parts, one line each (a count, a threshold).
     pub waiting: Vec<Text>,
+    /// The PSBTs a key of the session is left to sign: each spends from a loaded wallet, and is not
+    /// one signed already that no key here is left to sign (`main`'s `spends_from` and
+    /// `checked_not_signed`, which its Files offers Sign by).
+    pub to_sign: Vec<FileId>,
 }
 
 static NOTHING_FOUND: Found = Found {
@@ -501,6 +523,7 @@ static NOTHING_FOUND: Found = Found {
     seeds: Vec::new(),
     xpubs: Vec::new(),
     waiting: Vec::new(),
+    to_sign: Vec::new(),
 };
 
 /// The vault files the Inbox and the Outbox hold, by what the way to a vault needs of them.

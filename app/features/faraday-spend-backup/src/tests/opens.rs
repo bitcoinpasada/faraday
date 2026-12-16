@@ -30,7 +30,7 @@ pub(super) struct Desk {
 }
 
 impl Desk {
-    fn new() -> Desk {
+    pub(super) fn new() -> Desk {
         let (mut held, _) = held_session();
         held.wallets.clear();
         Desk {
@@ -127,6 +127,12 @@ impl Desk {
             Change::RemoveWallet(gone) => {
                 self.held.wallets.retain(|w| w.id != gone.0);
                 Done::RemoveWallet(Ok(()))
+            }
+            Change::MarkChecked(marked) => {
+                for w in self.held.wallets.iter_mut().filter(|w| w.id == marked.0) {
+                    w.checked = true;
+                }
+                Done::MarkChecked(Ok(()))
             }
             _ => panic!("the flow asks the session for nothing else here"),
         }

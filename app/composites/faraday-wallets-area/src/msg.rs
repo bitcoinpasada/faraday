@@ -127,6 +127,8 @@ pub enum Msg {
     /// keeps it only on paper and its other items are done: the session releases it, unless a
     /// wallet's backup here keeps it until its last stick is written.
     Checked(faraday_kernel::KeyId),
+    /// **Back up this key** on a key's details: Back up opens on the wallet picked for the key.
+    BackUpKey(faraday_kernel::KeyId),
     /// The session released such a key.
     Released,
     /// Back up's quick paper backup, begun from Make a new wallet, is complete at its match
@@ -161,6 +163,15 @@ impl Msg {
     #[must_use]
     pub fn home_seed(code: faraday_port::bytes::Bytes) -> Msg {
         Msg::Seeds(faraday_seeds::Msg::Code(faraday_seeds::Scanned::Home, code))
+    }
+
+    /// Home's Scan read a cosigner's key while a wallet being made waits for one
+    /// ([`crate::State::awaits_cosigner`]): it is filed and fills the slot that waits.
+    #[must_use]
+    pub fn home_key(code: faraday_port::bytes::Bytes) -> Msg {
+        Msg::Create(faraday_kernel::FlowMsg::Own(
+            faraday_create::Own::ScannedElsewhere(code),
+        ))
     }
 
     /// A passphrase an opened Krux code held, carried to the next seed's passphrase fields.
@@ -289,6 +300,15 @@ impl Msg {
     ) -> Msg {
         Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
             faraday_backup_flow::Own::KeysMade(by, Box::new(made)),
+        ))
+    }
+
+    /// A key's page asks for its backup: the flow that made the key of `kind` known by `id` (a GPG
+    /// fingerprint, a Secure Boot owner GUID) is shown on its step, and its page opens.
+    #[must_use]
+    pub fn resume_backup(kind: faraday_backup_flow::Kind, id: &[u8]) -> Msg {
+        Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
+            faraday_backup_flow::Own::Resume(kind, id.to_vec()),
         ))
     }
 

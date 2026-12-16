@@ -522,6 +522,35 @@ fn a_wallet_file_in_files_is_spent_from_by_its_menu() {
     assert!(said(&mut run).replace(' ', "").contains(ADDRESS));
 }
 
+/// Invariant: A lock with the tab on screen comes back to the tab, on What do you have?, with the file that came in still listed; its wallet opened again is asked of no money twice.
+/// Regression: The lock left the person on Home with the tab empty, so everything in the envelope was brought in again.
+/// Owner: app
+#[test]
+fn a_lock_comes_back_to_the_tab_with_what_came_in() {
+    let mut run = on_files_with((480, 640, 286), "mine.txt", DESCRIPTOR);
+    run.watch_text();
+    offered_in_files(&mut run);
+    run.bring_where(forward());
+    run.rest();
+    super::lock_truth::press_lock(&mut run);
+    let lock = Press::App(AppPress::Device(faraday_device::Press::Power(
+        faraday_power::Press::Lock,
+    )));
+    if super::has(&run, &lock) {
+        run.touch(&lock);
+    }
+    let mut next = super::lock_truth::after_the_lock_with(&run, None);
+    next.watch_text();
+    assert_eq!(next.page(), tab_page(), "{:?}", next.texts());
+    let page = said(&mut next);
+    assert!(page.contains(EN.spend_backup_what_do_you), "{page}");
+    assert!(!page.contains(EN.spend_backup_nothing_in_yet), "{page}");
+    next.bring_where(tab(|s| matches!(s, F::Own(B::UseFile(_)))));
+    next.rest();
+    let page = said(&mut next);
+    assert!(page.contains(EN.spend_backup_have_psbt_button), "{page}");
+}
+
 /// Invariant: Spend from a backup in the menu of a file of seed words, brought in from the boot stick, opens the tab with its seed in: That's everything opens its wallet.
 /// Regression: The words' offer reached nothing, so a seed in Files had to be typed again.
 /// Owner: app

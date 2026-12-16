@@ -31,6 +31,7 @@ use faraday_device::PublishedPress;
 
 use crate::{AppPress, Device, Page, Press};
 
+mod back_up_this_key;
 mod backup_board;
 mod backup_copy;
 mod backup_copy_scan;
@@ -75,6 +76,7 @@ mod core_wallet;
 mod create_card;
 mod create_choices;
 mod create_codex32;
+mod create_key_elsewhere;
 mod create_slot_ask;
 mod create_vault_first;
 mod create_vault_stick;
@@ -176,6 +178,7 @@ mod no_randomness;
 mod nonce_page;
 mod one_text;
 mod outbox_crossing;
+mod pane_presses;
 mod pane_shape;
 mod plain_fields;
 mod public_codes;
@@ -2657,6 +2660,7 @@ fn the_failed_self_test_page_draws_its_check_and_exit() {
         clean: true,
         holds: now.facts.holds,
         held_files: faraday_kernel::shared::HeldFiles::none(),
+        backups: faraday_kernel::shared::Backups::none(),
         lost_by_move: faraday_kernel::Losses::NONE,
         flow_shown: false,
         hiding: false,

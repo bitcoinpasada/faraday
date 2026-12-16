@@ -7,8 +7,8 @@ use faraday_text::{Text, text};
 use crate::draft::Draft;
 use crate::kind::NewKind;
 
-/// The kind's name, as a wallet takes it.
-fn kind_name(kind: NewKind) -> &'static str {
+/// The kind's name, as a wallet takes it and its cosigners read it.
+pub(crate) fn kind_name(kind: NewKind) -> &'static str {
     match kind {
         NewKind::NativeSegwit => EN.create_single_key_native,
         NewKind::Taproot => EN.create_single_key_taproot,

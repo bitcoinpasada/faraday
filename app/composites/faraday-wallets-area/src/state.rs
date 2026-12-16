@@ -20,11 +20,19 @@ pub(crate) type RestoreFx = faraday_kernel::Effects<
     <faraday_restore::Restore as Feature>::Out,
 >;
 
-/// The starts' effects that say something: the backup flow's, Make a new wallet's and Restore's.
+/// What Spend from a backup's start tells, in its own messages: after a lock, its page.
+pub(crate) type SpendBackupFx = faraday_kernel::Effects<
+    <faraday_spend_backup::SpendBackup as Feature>::Msg,
+    <faraday_spend_backup::SpendBackup as Feature>::Out,
+>;
+
+/// The starts' effects that say something: the backup flow's, Make a new wallet's, Restore's and
+/// Spend from a backup's.
 pub(crate) struct Starts {
     pub(crate) flow: FlowFx,
     pub(crate) create: CreateFx,
     pub(crate) restore: RestoreFx,
+    pub(crate) spend_backup: SpendBackupFx,
 }
 
 use crate::asked::Asked;
@@ -90,12 +98,15 @@ impl State {
     /// Every child started from what the last build carried. What a child's start tells is
     /// nothing yet but the backup flow's: it says once that a kept backup was dropped, and the
     /// composite lifts that.
-    /// The state, and the starts' effects: the backup flow's, Make a new wallet's and Restore's.
+    /// The state, and the starts' effects: the backup flow's, Make a new wallet's, Restore's and
+    /// Spend from a backup's.
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (State, Starts) {
         let (backup_flow, flow_fx) =
             <faraday_backup_flow::BackupFlow as Feature>::start(carried, cx);
         let (create, create_fx) = <faraday_create::MakeWallet as Feature>::start(carried, cx);
         let (restore, restore_fx) = <faraday_restore::Restore as Feature>::start(carried, cx);
+        let (spend_backup, spend_backup_fx) =
+            <faraday_spend_backup::SpendBackup as Feature>::start(carried, cx);
         let state = State {
             wallets: <faraday_wallets::Wallets as Feature>::start(carried, cx).0,
             create,
@@ -109,7 +120,7 @@ impl State {
             backup: <faraday_backup::BackUp as Feature>::start(carried, cx).0,
             backup_flow,
             backups_list: <faraday_backups_list::BackupsList as Feature>::start(carried, cx).0,
-            spend_backup: <faraday_spend_backup::SpendBackup as Feature>::start(carried, cx).0,
+            spend_backup,
             asked: Asked::default(),
             ticks: crate::ticks::TicksWaiting::default(),
         };
@@ -117,6 +128,7 @@ impl State {
             flow: flow_fx,
             create: create_fx,
             restore: restore_fx,
+            spend_backup: spend_backup_fx,
         };
         (state, starts)
     }
@@ -170,5 +182,19 @@ impl State {
     #[must_use]
     pub fn spend_scans(&self) -> bool {
         self.asked.spend_scans()
+    }
+
+    /// Whether a slot of the wallet being made waits for a cosigner's key, which Home's Scan then
+    /// takes too.
+    #[must_use]
+    pub fn awaits_cosigner(&self) -> bool {
+        self.create.inner().awaits_cosigner()
+    }
+
+    /// Costs a read of the text's keys, and for a descriptor a parse. Whether `text`, a wallet's
+    /// description, holds the key the slot that waits can take; any other loads as a wallet.
+    #[must_use]
+    pub fn awaits_key_of(&self, text: &str, cx: &Ctx<'_>) -> bool {
+        self.create.inner().awaits_key_of(text, cx)
     }
 }
