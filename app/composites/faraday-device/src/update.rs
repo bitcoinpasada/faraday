@@ -1258,6 +1258,9 @@ fn session_pressed(
         S::Use(Tool::KruxCode, _) => {
             Effects::none().out(Out::Open(Page::Keys(faraday_keys_area::Page::KefTool)))
         }
+        S::Use(Tool::SignMessage, fp) => {
+            Effects::none().then(Msg::Signing(faraday_signing_area::Msg::SignOfKey(fp)))
+        }
         S::Use(Tool::Silent, fp) => Effects::none()
             .then(Msg::Wallets(faraday_wallets_area::Msg::silent_key(fp)))
             .out(Out::Open(Page::Wallets(faraday_wallets_area::Page::Silent))),
@@ -1285,6 +1288,14 @@ fn session_pressed(
         S::Files => Effects::none().out(Out::Open(Page::FILES)),
         // Resume is answered where the state is (`Msg::Session`).
         S::Resume(_) | S::FileDo(_) => Effects::none(),
+        // A held file's details offer its menu in Files: the press names the offer by its place.
+        S::FileOffer(id, n) => match view.session.inbox().iter().find(|f| f.id == id) {
+            Some(file) => match faraday_files_area::menu(view, file).get(usize::from(n)) {
+                Some((offer, _)) => Effects::none().then(Msg::Offered(*offer)),
+                None => Effects::none(),
+            },
+            None => Effects::none(),
+        },
         // A held file's row opens its details, which the frame keeps like a key's.
         S::File(id) => Effects::none().out(Out::Row(faraday_kernel::session::Opened::File(id))),
         // A spend under way is carried on where it was left.

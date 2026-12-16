@@ -223,6 +223,22 @@ impl Feature for Signing {
             )
             .out(Out::Open(Page::SignerCheck)),
             // Sign a message begun at an address a check found, and its page opened.
+            Msg::SignOfKey(fp) => Self::update(
+                state,
+                Msg::Messages(faraday_messages::Msg::Show(faraday_messages::Page::Message)),
+                cx,
+            )
+            .and(Self::update(
+                state,
+                Msg::Messages(faraday_messages::Msg::Sign(FlowMsg::Own(
+                    faraday_messages::SignOwn::Begin {
+                        wallet: None,
+                        of_key: Some(fp),
+                    },
+                ))),
+                cx,
+            ))
+            .out(Out::Open(Page::Message)),
             Msg::SignAt(at) => {
                 Self::update(state, Msg::Messages(faraday_messages::Msg::sign_at(at)), cx)
                     .out(Out::Open(Page::Message))
@@ -305,6 +321,7 @@ impl Feature for Signing {
             | Msg::DecodeOpen(_)
             | Msg::SignerPair(..)
             | Msg::SignAt(_)
+            | Msg::SignOfKey(_)
             | Msg::Asked(_)
             | Msg::SpendAsked(_)
             | Msg::Scanned(_)

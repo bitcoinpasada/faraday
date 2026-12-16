@@ -25,7 +25,7 @@ pub(crate) struct SlotPass {
 impl MakeWallet {
     /// Opens Create on Keys with key `fp` in a single key's slot and the passphrase's fields open.
     pub(crate) fn begin_add_passphrase(&mut self, fp: Fingerprint, cx: &Ctx<'_>) {
-        self.begin_from_key(fp, cx);
+        self.begin_from_key(fp, 1, cx);
         self.slot_pass = Some(SlotPass {
             key: fp,
             field: faraday_pass_field::State::pair(

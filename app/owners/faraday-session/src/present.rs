@@ -340,21 +340,69 @@ pub fn details<'s>(
     open: &Press,
     view: &View<'_>,
     show: &Show<'s>,
+    jobs: &Jobs,
 ) -> Option<RowDetailsModel<'s, Press>> {
-    let Press::Key(open) = *open else {
-        return None;
-    };
+    match *open {
+        Press::Key(key) => key_details(state, key, view, show),
+        Press::File(file) => file_details(state, file, show, jobs),
+        _ => None,
+    }
+}
+
+/// A held file's details (`main`'s `file_offers`): what its menu in Files offers, each offer by its
+/// place in the menu, then its name and what kind of file it is. None once the file is gone.
+fn file_details<'s>(
+    state: &'s State,
+    file: faraday_kernel::FileId,
+    show: &Show<'s>,
+    jobs: &Jobs,
+) -> Option<RowDetailsModel<'s, Press>> {
+    use faraday_kernel::session::Read;
+    let s = show.strings();
+    let held = state.inbox().iter().find(|f| f.id == file)?;
+    let menu = jobs.menus.iter().find(|m| m.id == file)?;
+    let offers = menu
+        .offers
+        .iter()
+        .zip(0u8..)
+        .map(|(words, n)| OfferModel {
+            label: Shown::made(words.clone()),
+            icon: None,
+            press: Press::FileOffer(file, n),
+            opens: true,
+            danger: false,
+        })
+        .collect();
+    Some(RowDetailsModel::new(
+        Shown::plain(s.wallets_what_you_can_do),
+        offers,
+        Shown::plain(s.row_details_facts),
+        Some(FactsModel {
+            head: Shown::made(held.name.clone()),
+            line: Shown::made(menu.kind.clone()),
+            mono: false,
+        }),
+    ))
+}
+
+/// A key's details: see [`details`].
+fn key_details<'s>(
+    state: &'s State,
+    open: KeyId,
+    view: &View<'_>,
+    show: &Show<'s>,
+) -> Option<RowDetailsModel<'s, Press>> {
     let (_, k) = state.store.infos().find(|(id, _)| *id == open)?;
     let s = show.strings();
     let fp = k.fingerprint.0;
-    let offer = |label: &'s str, press: Press| OfferModel {
+    let offer = |label: &'static str, press: Press| OfferModel {
         label: Shown::plain(label),
         icon: None,
         press,
         opens: true,
         danger: false,
     };
-    let tool = |label: &'s str, tool: Tool| offer(label, Press::Use(tool, fp));
+    let tool = |label: &'static str, tool: Tool| offer(label, Press::Use(tool, fp));
     // In the order of `main`'s `key_offers`: the tools of Tools' sections, then the wallets.
     let mut offers = vec![
         tool(s.explore_explore, Tool::Explore),
@@ -372,6 +420,15 @@ pub fn details<'s>(
     // The node key is made from BIP-39 words.
     if k.has_words() {
         offers.push(tool(s.catalog_lightning_node, Tool::LightningNode));
+    }
+    // A single-key wallet of the key lets it sign a message, unless the key waits for its backup.
+    let signs = !state.store.is_held(open)
+        && state.wallets.views().iter().any(|w| {
+            w.policy.single_key()
+                && w.policy.keys().first().and_then(|k| k.fingerprint()).map(|f| f.0) == Some(fp)
+        });
+    if signs {
+        offers.push(tool(s.catalog_sign_a_message, Tool::SignMessage));
     }
     offers.extend([
         offer(s.app_wallet_from_key, Press::MakeWallet(fp)),

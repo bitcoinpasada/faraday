@@ -51,6 +51,9 @@ pub enum Msg {
     /// Sign a message opens begun at this address (Check an address's **Sign a message with this
     /// address**).
     SignAt(faraday_kernel::session::MessageAt),
+    /// A key's details' **Sign a message**: the page opens begun with the wallets of that key,
+    /// by its fingerprint, the only ones listed (`main`'s `SignMessageKey`).
+    SignOfKey([u8; 4]),
 }
 
 impl Msg {
