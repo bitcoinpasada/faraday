@@ -62,6 +62,10 @@ pub enum Own {
     /// A scanned code's text, answered to the scan this flow asked for.
     #[withheld]
     Scanned(SecretText),
+    /// A code read elsewhere, as its bytes: a scanned code that is no text, and what the sheet
+    /// over another page opens. It takes the place of a read that stands. Withheld as `Scanned`.
+    #[withheld]
+    Code(Bytes),
     /// The device check's answer to a reveal ask.
     Reveal(faraday_kernel::reveal::Answer),
     /// A key, a pointer press, Shift or what the last frame drew, for the Rounds or Label field: the

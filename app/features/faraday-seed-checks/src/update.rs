@@ -47,8 +47,10 @@ pub fn waits_for_the_stick(state: &crate::State, msg: &crate::Msg) -> bool {
             FlowMsg::Own(Own::Press(Press::Ways(ways::Press::Scan))) => true,
             FlowMsg::Own(Own::Press(Press::Ways(ways::Press::Form(code)))) => {
                 *code == Form::Words.code()
-                    || Form::from_code(*code).is_some_and(ways::Parts::takes)
+                    || Form::from_code(*code)
+                        .is_some_and(|f| f == Form::Krux || ways::Parts::takes(f))
             }
+            FlowMsg::Own(Own::Press(Press::KruxScan | Press::KruxFile(_))) => true,
             _ => false,
         }
 }
@@ -75,7 +77,7 @@ impl Flow {
             // A setup is taken by the press on its way: the card has no Continue.
             Step::Setup => None,
             Step::Seed if self.takes_parts() => Some(Press::Parts),
-            Step::Seed => self.typing.then_some(Press::Words),
+            Step::Seed => self.types_words().then_some(Press::Words),
             Step::Passphrase if self.facts.is_some() => Some(Press::Done),
             Step::Passphrase => self.adding.then_some(Press::UsePass),
             Step::Account => self.path_open.then_some(Press::UsePath),
@@ -222,7 +224,14 @@ impl StepFlow for Flow {
             Own::ScannedCode(code) => {
                 // Only a seed is read from bytes; the setup's and the compare's scans take text.
                 if self.begun && core::mem::take(&mut self.scanning) {
-                    seed_read(self, code.expose(), cx);
+                    return seed_read(self, code.expose(), cx);
+                }
+                FlowFx::<Flow>::none()
+            }
+            // The card that asked takes it: one left meanwhile does not.
+            Own::Opened(words) => {
+                if self.begun && self.open == step::SEED {
+                    take_words(self, words.as_str());
                 }
                 FlowFx::<Flow>::none()
             }
@@ -324,6 +333,7 @@ impl StepFlow for Flow {
             | Own::TypeWords
             | Own::Scanned(_)
             | Own::ScannedCode(_)
+            | Own::Opened(_)
             | Own::Kept { .. }
             | Own::Compared { .. }
             | Own::CompareTaken(..)
@@ -692,7 +702,7 @@ fn scanned(f: &mut Flow, text: &SecretText, cx: &Ctx<'_>) -> FlowFx<Flow> {
     if f.begun && f.open == step::SETUP && core::mem::take(&mut f.setup_scan) {
         setup_text(f, text.as_str(), multisig_check::scanned(), cx);
     } else if f.begun && core::mem::take(&mut f.scanning) {
-        seed_read(f, text.as_str().as_bytes(), cx);
+        return seed_read(f, text.as_str().as_bytes(), cx);
     }
     FlowFx::<Flow>::none()
 }
@@ -701,7 +711,7 @@ fn scanned(f: &mut Flow, text: &SecretText, cx: &Ctx<'_>) -> FlowFx<Flow> {
 /// read: a codex32 string or a SLIP-39 share goes to its form; a seed (its words, a SeedQR or a
 /// CompactSeedQR) is a part on the Seed XOR form, and elsewhere goes on as typed words do, to the
 /// Passphrase card, which asks how it loads.
-fn seed_read(f: &mut Flow, code: &[u8], cx: &Ctx<'_>) {
+fn seed_read(f: &mut Flow, code: &[u8], cx: &Ctx<'_>) -> FlowFx<Flow> {
     let text = core::str::from_utf8(code).unwrap_or_default();
     if is_codex32(text) {
         take_part(f, Form::Codex32, text, cx);
@@ -713,9 +723,14 @@ fn seed_read(f: &mut Flow, code: &[u8], cx: &Ctx<'_>) {
         } else {
             take_words(f, words.as_str());
         }
+    } else if faraday_intake::is_krux(code) {
+        // A Krux code: its sheet asks the passphrase, and the seed comes back as words.
+        let code = faraday_kernel::KruxFrom::Code(faraday_port::bytes::Bytes::new(code.to_vec()));
+        return FlowFx::<Flow>::none().out(Out::Krux(code));
     } else {
         f.problem = Some(Problem::NotSeed);
     }
+    FlowFx::<Flow>::none()
 }
 
 /// Costs what [`add_part`] costs. A share or a string a scanner read goes in as if typed on its
@@ -1026,7 +1041,9 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
             }
             // A form typed one part at a time, where the Seed card takes it.
             ways::Press::Form(code) if f.open == step::SEED => {
-                if let Some(form) = Form::from_code(code).filter(|x| ways::Parts::takes(*x)) {
+                if let Some(form) =
+                    Form::from_code(code).filter(|x| *x == Form::Krux || ways::Parts::takes(*x))
+                {
                     form_pick(f, form);
                 }
             }
@@ -1038,13 +1055,24 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
             | ways::Press::AddAKey
             | ways::Press::Aezeed => {}
         },
+        Press::KruxScan => {
+            if f.reads_krux() {
+                return FlowFx::<Flow>::none().out(Out::Krux(faraday_kernel::KruxFrom::Scan));
+            }
+        }
+        Press::KruxFile(id) => {
+            if f.reads_krux() {
+                let file = faraday_kernel::KruxFrom::File(id);
+                return FlowFx::<Flow>::none().out(Out::Krux(file));
+            }
+        }
         Press::Candidate(n) => {
-            if f.typing && f.open == step::SEED {
+            if f.types_words() && f.open == step::SEED {
                 let _ = grid::update(f.ways.grid_mut(), grid::Msg::Pick(n), cx);
             }
         }
         Press::WordsAt(to) => {
-            if f.typing && f.open == step::SEED {
+            if f.types_words() && f.open == step::SEED {
                 let _ = grid::update(f.ways.grid_mut(), grid::Msg::Place(to), cx);
             }
         }
@@ -1320,7 +1348,7 @@ fn typed(f: &mut Flow, field: Field, typed: Typed, cx: &Ctx<'_>) -> FlowFx<Flow>
         return FlowFx::<Flow>::none();
     }
     match field {
-        Field::Words if f.open == step::SEED && f.typing => {
+        Field::Words if f.open == step::SEED && f.types_words() => {
             let _ = grid::update(f.ways.grid_mut(), grid::Msg::Key(key, false), cx);
         }
         Field::Line if f.open == step::SEED && f.takes_parts() => {

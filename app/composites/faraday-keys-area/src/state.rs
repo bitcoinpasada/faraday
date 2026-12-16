@@ -38,6 +38,13 @@ pub struct State {
     pub(crate) add_key: faraday_add_key::State,
     #[lock(kept)]
     pub(crate) krux: faraday_krux::State,
+    /// The sheet that opens a Krux code over any page: a flow of its own that never leaves its
+    /// Read step, so what it asks comes back to it and not to the tool.
+    #[lock(kept)]
+    pub(crate) krux_sheet: faraday_krux::State,
+    /// The page the sheet's code is opened for.
+    #[lock(public)]
+    pub(crate) krux_for: crate::KruxFor,
     #[lock(kept)]
     pub(crate) bip85: faraday_bip85::State,
     #[lock(kept)]
@@ -98,6 +105,12 @@ impl State {
         &self.convert
     }
 
+    /// Whether the sheet that opens a Krux code is up.
+    #[must_use]
+    pub fn krux_sheet_up(&self) -> bool {
+        faraday_krux::up(&self.krux_sheet)
+    }
+
     /// The Secure Boot keys sheet's state.
     #[must_use]
     pub fn secure_boot(&self) -> &faraday_secure_boot::State {
@@ -119,6 +132,8 @@ impl State {
             codex_shares: <faraday_codex_shares::CodexShares as Feature>::start(carried, cx).0,
             add_key: <faraday_add_key::AddKey as Feature>::start(carried, cx).0,
             krux: <faraday_krux::Krux as Feature>::start(carried, cx).0,
+            krux_sheet: <faraday_krux::Krux as Feature>::start(carried, cx).0,
+            krux_for: crate::KruxFor::default(),
             bip85: <faraday_bip85::Bip85 as Feature>::start(carried, cx).0,
             convert: <faraday_convert::Convert as Feature>::start(carried, cx).0,
             vanity: <faraday_vanity::Vanity as Feature>::start(carried, cx).0,

@@ -1,7 +1,7 @@
 {
   "a": {"faraday-core-import": 1, "faraday-randomness": 1, "faraday-seeds": 4, "faraday-session": 1, "faraday-vault-list": 1, "faraday-vault-unlock": 1},
   "b": {},
-  "c": {"faraday-device": 1, "faraday-spend-backup": 5},
+  "c": {"faraday-device": 1, "faraday-spend-backup": 4},
   "d": {},
   "e": {},
   "f": {},

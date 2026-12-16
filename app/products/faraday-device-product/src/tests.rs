@@ -146,6 +146,7 @@ mod key_mix;
 #[cfg(test)]
 mod keys_as_us;
 mod krux_reads;
+mod krux_sheet;
 mod lightning_out;
 mod lightning_pick;
 mod lock_truth;

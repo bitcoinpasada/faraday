@@ -229,6 +229,9 @@ pub enum ScanFor {
     File,
     /// Anything the scanner can read.
     Any,
+    /// What do you have?'s Scan the descriptor: the tab's own scanner, titled for what the
+    /// question asks for; it takes what `Any` takes.
+    Description,
     /// Home's Scan: a seed in any form and a wallet description, each to where it goes
     /// (`docs/SCANNING.md` §4.2); every other kind is named on the scanner's line.
     Home,
@@ -275,6 +278,17 @@ pub enum ScanFor {
     /// My seed makes my wallet's Compare with the wallet app's: a key, an address or a wallet,
     /// never filed; every secret is named.
     SeedCompare,
+}
+
+/// Where the Krux code a page asks to open comes from: the sheet that opens one over any page
+/// reads it, and gives what it held back to the page that asked (`docs/KEF.md` §6).
+pub enum KruxFrom {
+    /// **Scan a Krux code**.
+    Scan,
+    /// **From Files**, on this file.
+    File(crate::FileId),
+    /// A scanner the page opened for a seed read one: its bytes.
+    Code(faraday_port::bytes::Bytes),
 }
 
 /// A public value a page offers as a code on the QR sheet (`docs/QR.md` §7.1): what the code

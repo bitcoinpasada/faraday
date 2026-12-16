@@ -31,6 +31,7 @@ fn seed_out(out: faraday_seed_checks::Out) -> Route<Msg, Out> {
             faraday_seed_checks::Page::MultisigCheck => Page::MultisigCheck,
         })),
         S::Scan(scan) => Route::To(Msg::SeedAsked(scan)),
+        S::Krux(from) => Route::Up(Out::Krux(from)),
         S::Files => Route::Up(Out::Files),
         S::Stick => Route::Up(Out::Visit),
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
@@ -74,6 +75,10 @@ impl Feature for Checks {
             Msg::Scanned(text) => scanned(state, faraday_seed_checks::Own::Scanned(text), cx),
             Msg::ScannedCode(code) => {
                 scanned(state, faraday_seed_checks::Own::ScannedCode(code), cx)
+            }
+            Msg::SeedOpened(words) => {
+                let own = faraday_kernel::FlowMsg::Own(faraday_seed_checks::Own::Opened(words));
+                Self::update(state, Msg::SeedChecks(own), cx)
             }
             Msg::TypeWords => {
                 if built::SEED_CHECKS && core::mem::take(&mut state.seed_scan) {
@@ -122,6 +127,7 @@ impl Feature for Checks {
             | Msg::SeedAsked(_)
             | Msg::Scanned(_)
             | Msg::ScannedCode(_)
+            | Msg::SeedOpened(_)
             | Msg::TypeWords
             | Msg::Left => None,
             // A press of the menu after it was put away is dropped, not refused.

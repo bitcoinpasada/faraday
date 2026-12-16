@@ -40,7 +40,7 @@ fn title(ask: ScanFor, view: &View<'_>) -> Text {
         ScanFor::Sweep => EN.catalog_sweep_key,
         ScanFor::Cosigner => EN.scan_title_cosigner,
         ScanFor::Krux => EN.scan_title_krux,
-        ScanFor::Wallet => EN.scan_title_description,
+        ScanFor::Wallet | ScanFor::Description => EN.scan_title_description,
         ScanFor::Address => EN.scan_title_address,
         ScanFor::Message | ScanFor::CheckMessage => EN.message_scan_title,
         ScanFor::Entries => EN.scan_title_totp,

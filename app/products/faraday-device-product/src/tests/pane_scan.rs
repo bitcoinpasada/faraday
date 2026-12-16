@@ -170,7 +170,7 @@ fn a_card_in_the_pane_stands_after_the_idle_warnings_stay() {
 }
 
 /// Invariant: A menu that comes over the page ends a read card in the pane's scan and wipes it.
-/// Regression: Letting the idle warning keep the card must not let another sheet keep it (the commit that fixed it).
+/// Regression: Letting the idle warning keep the card must not let another sheet keep it (main 2d49d0d20).
 /// Owner: app
 #[test]
 fn another_sheet_over_the_page_still_wipes_the_card_in_the_pane() {
