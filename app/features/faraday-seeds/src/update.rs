@@ -60,7 +60,11 @@ impl Feature for Seeds {
                 Effects::none()
             }
             Msg::SweepKey(text) => sweep_from_card(state, &text, cx),
-            Msg::SpendSeed(wallet, bytes) => spend_seed(state, wallet, bytes.expose(), cx),
+            Msg::SpendSeed(wallet, bytes) => {
+                let all = Text::from_utf8_lossy(bytes.expose());
+                spend_seed(state, wallet, home_seed(bytes.expose(), all.trim()), cx)
+            }
+            Msg::SpendOpened(wallet, opening) => spend_seed(state, wallet, opening, cx),
             Msg::SpendWords(file) => Effects::none().change(ReadFile(file), (), |(), done| {
                 Msg::SpendWordsRead(done.ok())
             }),
@@ -1442,11 +1446,9 @@ fn code(state: &mut State, on: Scanned, bytes: &[u8], cx: &Ctx<'_>) -> Effects<M
 fn spend_seed(
     state: &mut State,
     wallet: Option<faraday_kernel::WalletId>,
-    bytes: &[u8],
+    mut opening: Opening,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
-    let all = Text::from_utf8_lossy(bytes);
-    let mut opening = home_seed(bytes, all.trim());
     let plain = match &opening.source {
         Source::Words(words) => fingerprint_of(cx.compute, words.as_str(), ""),
         Source::Loaded(fp) => Some(*fp),

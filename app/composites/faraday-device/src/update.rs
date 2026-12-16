@@ -537,6 +537,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 None => Effects::none(),
             },
         },
+        Msg::VaultLeads(lead) => vault_leads(lead, &cx.view),
         Msg::SecureBoot(faraday_kernel::feature::SecureBootRecord { vault, owner }) => {
             let backup = state
                 .wallets
@@ -958,7 +959,16 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         // A Krux code's seed goes to the seed sheet, and its note used as a passphrase to the
         // next seed's fields: both are the wallets area's (`docs/KEF.md` §6).
         K::Seed(opening) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::seed_read(*opening))),
+        // The sheet's over a page that takes a seed itself: where a SeedQR read there goes.
+        K::CardSeed(words) => Route::To(Msg::Checks(faraday_checks_area::Msg::SeedOpened(words))),
+        K::IntakeSeed(seed) => {
+            Route::To(Msg::Wallets(faraday_wallets_area::Msg::SpendOpened(seed)))
+        }
         K::Carry(note) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::carry(note))),
+        K::ScanSeed => Route::To(Msg::AreaAsked(
+            Area::Home,
+            Ask::Scan(faraday_kernel::ScanFor::Home),
+        )),
         K::Forget => Route::To(Msg::Wallets(faraday_wallets_area::Msg::forget_carried())),
         K::Write(names) => write(names),
         // Back up first on the Secure Boot keys sheet: the backup flow that made these keys
@@ -1128,6 +1138,33 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
     }
 }
 
+/// A record's page in an open vault leads to what it loaded: a wallet's page or its backup, or
+/// Explore or Convert a seed on a key.
+fn vault_leads(
+    lead: faraday_kernel::feature::VaultLead,
+    view: &faraday_kernel::View<'_>,
+) -> Effects<Msg, Out> {
+    use faraday_kernel::feature::VaultLead as L;
+    use faraday_wallets_area::{Msg as W, Page as P};
+    match lead {
+        L::Wallet(id) => Effects::none().then(Msg::Wallets(W::open_wallet(id))),
+        L::BackUp(id) => Effects::none().then(Msg::Wallets(W::back_up(id))),
+        L::Explore(fp) => {
+            let place = view.session.keys().position_of(fp);
+            match place.and_then(|i| u8::try_from(i).ok()) {
+                Some(place) => Effects::none()
+                    .then(Msg::Wallets(W::explore_key(place)))
+                    .then(Msg::Wallets(W::Show(P::Explore))),
+                None => Effects::none(),
+            }
+        }
+        L::Convert(fp) => Effects::none().then(Msg::Keys(faraday_keys_area::Msg::OpenOn(
+            faraday_kernel::Tool::Convert,
+            fp,
+        ))),
+    }
+}
+
 /// The last stick went out. The sheet it raised (`LockFirst`) closes, as `main`'s did; a Lock the
 /// person asked for, a mode change's too, is its own question and stays.
 fn stick_pulled(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -1200,6 +1237,10 @@ pub(crate) fn checks_out(out: faraday_checks_area::Out) -> Route<Msg, Out> {
         C::Visit => visit(faraday_stick_visit::Origin::Elsewhere),
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
         C::Scan(scan) => Route::To(Msg::AreaAsked(Area::Checks, Ask::Scan(scan))),
+        C::Krux(from) => Route::To(Msg::Keys(faraday_keys_area::Msg::OpenKrux(
+            faraday_keys_area::KruxFor::SeedCard,
+            from,
+        ))),
         C::Go(tool) => go(tool),
         C::OpenWallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
         C::Code(of, text) => code(of, text),

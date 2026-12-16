@@ -12,6 +12,8 @@ pub enum Asker {
     AddKey,
     /// The krux feature, as the one that asked.
     Krux,
+    /// The sheet that opens a Krux code over any page, as the one that asked.
+    KruxSheet,
     /// The bip85 feature, as the one that asked.
     Bip85,
     /// The convert feature, as the one that asked.
@@ -22,6 +24,21 @@ pub enum Asker {
     SecureBoot,
     /// The codex32 worksheet, as the one that asked (its Eye).
     CodexShares,
+}
+
+/// The page a Krux code is opened for, over which its sheet comes: what the code held goes back to
+/// it, as a SeedQR read there does (`docs/KEF.md` §6).
+#[derive(Public, Copy, PartialEq, Eq, Default)]
+pub enum KruxFor {
+    /// No page that takes a seed itself: the seed sheet asks how it loads.
+    #[default]
+    SeedSheet,
+    /// The Seed card of My seed makes my wallet or Check a multisig setup.
+    SeedCard,
+    /// What do you have?, of Spend from a backup.
+    Intake,
+    /// This key slot (from 0) of Make a new wallet.
+    Slot(u8),
 }
 
 /// A child's ask, on its way up with the child that made it.
@@ -91,4 +108,4 @@ impl Asked {
 }
 
 // A child's name and a gate hold no secret; the `Option` that holds them drops them at a lock.
-plain_at_lock!(Asker, Pending);
+plain_at_lock!(KruxFor, Asker, Pending);

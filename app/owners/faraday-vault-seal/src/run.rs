@@ -174,6 +174,32 @@ pub(crate) fn begin_one(
     Some(advance(state, store, cx))
 }
 
+/// The run ends with the seal running given up, and the lock goes on: the vault being sealed and
+/// those not met that are changed are let go with their changes lost, the rest are closed.
+pub(crate) fn give_up(state: &mut State, close: ChangeId) -> Next {
+    if let Some(run) = state.run.take() {
+        let met = run.running.into_iter().map(|t| (t, true));
+        let rest = run.queue.into_iter().map(|t| {
+            let changed = t.edits > 0;
+            (t, changed)
+        });
+        for (target, lost) in met.chain(rest) {
+            state.outcomes.push(Outcome {
+                id: Some(target.id),
+                name: target.name,
+                how: if lost {
+                    How::Lost(Why::Failed)
+                } else {
+                    How::Closed
+                },
+            });
+        }
+    }
+    state.pending = None;
+    state.closed = true;
+    Next::Finish(close)
+}
+
 /// The run ends here: the vault named stays open with its changes, the rest are not met, and
 /// the lock is stopped.
 fn stop(state: &mut State, close: ChangeId, id: VaultId, name: Text, why: Why) -> Next {

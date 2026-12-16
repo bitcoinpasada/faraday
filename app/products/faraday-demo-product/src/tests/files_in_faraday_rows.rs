@@ -143,16 +143,6 @@ fn the_demos_open_vault_has_a_row_that_opens_its_contents() {
             .any(|h| matches!(h.press, Press::Vaults(faraday_vaults::Press::Contents(_)))),
         "the sample vault opened"
     );
-    // The Load sheet it offers is declined.
-    run.touch_where(&|p| {
-        matches!(
-            p,
-            Press::Vaults(faraday_vaults::Press::Contents(
-                faraday_vault_contents::Press::LoadNotNow
-            ))
-        )
-    });
-    rest(&mut run);
 
     run.touch_where(&files_way);
     rest(&mut run);

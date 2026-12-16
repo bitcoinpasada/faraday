@@ -18,6 +18,8 @@ pub struct Open {
     pub made: bool,
     /// The key file's key of a vault just made with a key file, moved in.
     pub parts: Option<UnlockParts>,
+    /// A flow waits for the vault: Unlock offers Cancel beside Unlock, which goes back to it.
+    pub waits: bool,
 }
 
 /// A vault the boot import brought into Files, to unlock with the passphrase typed on the
@@ -110,6 +112,8 @@ pub enum Out {
 pub enum Press {
     /// The passphrase's box or eye.
     Pass(faraday_pass_field::Press),
+    /// A key typed in the passphrase's box, by the field's own route.
+    PassKey(faraday_port::event::Typed),
     /// A file of Files chosen as the key file; the one chosen already is taken away.
     KeyPick(FileId, Text),
     /// Fill the passphrase with the sample's: Practice's **Use faraday**, handed to the host

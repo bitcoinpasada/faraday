@@ -156,6 +156,14 @@ impl Desktop {
         self
     }
 
+    /// The memory free for a vault is read by `read` where the storage adapter has no reading of
+    /// its own (Windows).
+    #[must_use]
+    pub fn free_memory_by(mut self, read: fn() -> Option<u32>) -> Self {
+        self.storage.free_memory_by(read);
+        self
+    }
+
     /// Where PDFs are saved, in place of `faraday-print` in the home folder.
     #[must_use]
     pub fn print_into(self, dir: Text) -> Self {

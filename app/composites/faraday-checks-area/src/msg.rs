@@ -21,6 +21,9 @@ pub enum Msg {
     /// The camera's answer where the code is no text (a CompactSeedQR).
     #[withheld]
     ScannedCode(Bytes),
+    /// The seed the Krux code opened for the Seed card held, in words.
+    #[withheld]
+    SeedOpened(faraday_text::secret::SecretText),
     /// The scan the seed checks asked ended with Type the words instead: they choose that way.
     TypeWords,
     /// A page of the area was left (A13): the seed checks drop what they held.
@@ -77,6 +80,10 @@ pub enum Out {
     Leave(Ending),
     /// Ask for a scan for this purpose.
     Scan(ScanFor),
+    /// Open a Krux code for the Seed card; its seed comes back as [`Msg::SeedOpened`]. Withheld:
+    /// the code is a secret's.
+    #[withheld]
+    Krux(faraday_kernel::KruxFrom),
     /// Go to this tool.
     Go(Tool),
     /// Open this wallet's page: Check a multisig setup's Open the wallet.

@@ -1,5 +1,6 @@
 use faraday_gpg::Gpg;
 use faraday_kernel::Never;
+use faraday_kernel::feature::VaultLead;
 use faraday_kernel::vaults::{self, Change};
 use faraday_kernel::{AnyChange, ChangeId, Done, Owner};
 use faraday_kernel::{
@@ -143,7 +144,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 let to = match up {
                     Up::Seeds => Msg::Contents(faraday_vault_contents::Msg::Key(key)),
                     Up::Unlock => Msg::Unlock(faraday_vault_unlock::Msg::Key(key)),
-                    Up::NewVault if rolling(state) && key != Key::Escape => {
+                    Up::NewVault if dice_typed(state) && key != Key::Escape => {
                         Msg::Dice(faraday_randomness::Msg::Key(key))
                     }
                     Up::NewVault | Up::List => Msg::List(faraday_vault_list::Msg::Key(key)),
@@ -208,7 +209,22 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 ),
                 None => Effects::none(),
             },
-            Msg::List(m) => route::<VaultList>(&mut state.list, m, cx).lift(Msg::List, list_out),
+            Msg::Pressed => pressed(state, cx),
+            Msg::CreateLeft => {
+                let alone = core::mem::take(&mut state.alone);
+                Effects::none().then(ended()).out(Out::VaultsBack(alone))
+            }
+            Msg::List(m) => {
+                // A form begun anew is not the one Vaults opened by itself.
+                if matches!(
+                    m,
+                    faraday_vault_list::Msg::CreateThen(_)
+                        | faraday_vault_list::Msg::Press(faraday_vault_list::Press::Create)
+                ) {
+                    state.alone = false;
+                }
+                route::<VaultList>(&mut state.list, m, cx).lift(Msg::List, list_out)
+            }
             Msg::Dice(m) => route::<Randomness>(&mut state.dice, m, cx).lift(Msg::Dice, dice_out),
             Msg::SaveKey(key, fp) => save::key(state, key, fp, cx),
             Msg::SaveWallet(wallet) => save::wallet(state, wallet, cx),
@@ -228,6 +244,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                                 name,
                                 made: false,
                                 parts: None,
+                                waits: false,
                             },
                             passphrase,
                         },
@@ -246,7 +263,10 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     Some(_) | None => crate::flow_unlock::not_opened(state, file, why),
                 }
             }
-            Msg::Made(made) => made_vault(state, *made, cx),
+            Msg::Made(made) => {
+                state.alone = false;
+                made_vault(state, *made, cx)
+            }
             Msg::OpenFile(file, name) => open_file(state, file, name, cx),
             Msg::FileAsked(file, name, ask) => file_asked(state, file, name, ask, cx),
             Msg::FileRead(file, name, done) => crate::add_file::read(state, file, name, done, cx),
@@ -658,6 +678,26 @@ fn record_seals(state: &mut State) {
     }
 }
 
+/// What the owner settles once a `Close` has met its vaults, the seal's own effects `fx` among it.
+fn close_met(
+    state: &mut State,
+    fx: Effects<faraday_vault_seal::Msg, faraday_vault_seal::Out>,
+) -> Effects<Msg, Out> {
+    record_seals(state);
+    let gone = state.open.sync();
+    let closed = state.seal.take_closed();
+    let before = state.nonces.generation();
+    history::closed(state);
+    signed::closed(state);
+    remember_short(state);
+    // A lock that stops reads the vaults again against the memory free then.
+    state.open.unread();
+    settle_key_files(state, closed)
+        .and(fx.lift(Msg::Seal, seal_out))
+        .and(history::told(state, before))
+        .and(told_closed(state, gone, closed))
+}
+
 /// The key files of vaults the lock has met: a vault that is closed was sealed (its seal wrote the
 /// key, so a made key's `.keyx` stays and a chosen file leaves Files) or let go unsealed (a made
 /// key's `.keyx` leaves the Outbox and a chosen file stays in Files), as the seal's outcome says
@@ -744,6 +784,12 @@ pub(crate) fn forget_closed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out
 /// built.
 fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match change {
+        // Given again while the first waits: the seal running never returned.
+        AnyChange::Vaults(Change::Close(_)) if faraday_vault_seal::awaits_close(&state.seal) => {
+            state.open.seals_read = 0;
+            let fx = faraday_vault_seal::give_up(&mut state.seal, id);
+            close_met(state, fx)
+        }
         AnyChange::Vaults(Change::Close(close)) => {
             // A copy held at Open this copy? is closed unread before anything is sealed.
             let held = older_at_lock(state, cx);
@@ -789,20 +835,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 id,
                 cx,
             );
-            record_seals(state);
-            let gone = state.open.sync();
-            let closed = state.seal.take_closed();
-            let before = state.nonces.generation();
-            history::closed(state);
-            signed::closed(state);
-            remember_short(state);
-            // A lock that stops reads the vaults again against the memory free then.
-            state.open.unread();
-            settle_key_files(state, closed)
-                .and(fx.lift(Msg::Seal, seal_out))
-                .and(history::told(state, before))
-                .and(told_closed(state, gone, closed))
-                .and(held)
+            close_met(state, fx).and(held)
         }
         // A record put in a feature's Save: written into the vault named, else the current one,
         // and answered with what `main`'s `vault_put_in` refused it for (03 §7.3).
@@ -1247,6 +1280,28 @@ fn seal_out(out: faraday_vault_seal::Out) -> Route<Msg, Out> {
     match out {}
 }
 
+/// Vaults was pressed on another page (`main`'s `vaults_pressed_from`): with no vault file in
+/// Files, no vault open, no samples on offer and nothing else on the page, its one choice is taken
+/// and Make a new vault opens.
+fn pressed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let session = &cx.view.session;
+    let mut files = session.outbox().iter().chain(session.inbox());
+    if Up::of(state) != Up::List
+        || cx.view.mode.practice
+        || !state.open.each().is_empty()
+        || files.any(|f| f.kind == faraday_kernel::session::FileKind::Vault)
+    {
+        return Effects::none();
+    }
+    let fx = Vaults::update(
+        state,
+        Msg::List(faraday_vault_list::Press::Create.into()),
+        cx,
+    );
+    state.alone = state.list.inner().creating();
+    fx
+}
+
 /// What the list tells its parent: a made vault is unlocked once with its passphrase (F301), a
 /// vault file of the list is opened; Create left ends an item's wait.
 pub(crate) fn list_out(out: faraday_vault_list::Out) -> Route<Msg, Out> {
@@ -1255,7 +1310,7 @@ pub(crate) fn list_out(out: faraday_vault_list::Out) -> Route<Msg, Out> {
         faraday_vault_list::Out::Open(file, name) => Route::To(Msg::OpenFile(file, name)),
         // The wait of an item for a vault made ends with Create.
         faraday_vault_list::Out::KeyFileUsed(name) => Route::To(Msg::KeyFileUsed(name)),
-        faraday_vault_list::Out::Left => Route::To(ended()),
+        faraday_vault_list::Out::Left => Route::To(Msg::CreateLeft),
         // The dice entry is the randomness feature's, hosted here (`main`'s `vault/dice.rs`).
         faraday_vault_list::Out::Dice(i) => {
             Route::To(Msg::Dice(faraday_randomness::Press::DiceOpen(i).into()))
@@ -1285,7 +1340,7 @@ pub(crate) fn dice_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
 }
 
 /// Whether the keys go to the dice entry on Make a new vault's card.
-fn rolling(state: &State) -> bool {
+pub fn dice_typed(state: &State) -> bool {
     state.list.inner().rolling().is_some_and(|r| r.focused)
 }
 
@@ -1331,6 +1386,7 @@ fn made_vault(
         name: made.name,
         made: true,
         parts: made.parts,
+        waits: faraday_vault_contents::item_waits(&state.contents),
     };
     // An item waiting for a new vault learns which vault it is.
     let told = Vaults::update(
@@ -1402,6 +1458,7 @@ fn older_answered(state: &mut State, open: bool, cx: &Ctx<'_>) -> Effects<Msg, O
     let Some(held) = state.open.held.take() else {
         return Effects::none();
     };
+    let (mine, seen) = held_counts(state, &held);
     let crate::state::HeldCopy {
         vault,
         prior,
@@ -1409,8 +1466,15 @@ fn older_answered(state: &mut State, open: bool, cx: &Ctx<'_>) -> Effects<Msg, O
     } = held;
     let from = vault.source;
     if open {
+        let id = vault.id;
         state.open.each.push(vault);
-        return opened_vault(state, from, key_file, cx);
+        let fx = opened_vault(state, from, key_file, cx);
+        // Its head goes on saying what was asked.
+        return fx.and(Vaults::update(
+            state,
+            Msg::Contents(faraday_vault_contents::Msg::Older(id, mine, seen)),
+            cx,
+        ));
     }
     state.open.store.close(vault.id);
     state.summaries.put_back(&vault.vault_id, prior);
@@ -1625,6 +1689,7 @@ fn open_file(
                 name,
                 made: false,
                 parts: None,
+                waits: faraday_vault_contents::item_waits(&state.contents),
             },
         )),
         cx,
@@ -1712,12 +1777,19 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         faraday_vault_contents::Out::SetTime => Route::Up(Out::SetTime),
         // A secret as a code: the code sheet is the app's, drawn over the page.
         faraday_vault_contents::Out::Code(title, text) => Route::Up(Out::SecretCode(title, text)),
-        // Where another area opens (Explore, the backup, Convert, Wallets): the device
-        // composite's pages for them are not built, so the frame has none to show and none opens.
-        faraday_vault_contents::Out::OpenKey(_)
-        | faraday_vault_contents::Out::BackUp(_)
-        | faraday_vault_contents::Out::Convert(_)
-        | faraday_vault_contents::Out::OpenWallet(_) => Route::Drop,
+        // Where another area opens on what the vault loaded: the root's page for it.
+        faraday_vault_contents::Out::OpenKey(fp) => {
+            Route::Up(Out::VaultLeads(VaultLead::Explore(fp.0)))
+        }
+        faraday_vault_contents::Out::BackUp(id) => {
+            Route::Up(Out::VaultLeads(VaultLead::BackUp(id)))
+        }
+        faraday_vault_contents::Out::Convert(fp) => {
+            Route::Up(Out::VaultLeads(VaultLead::Convert(fp.0)))
+        }
+        faraday_vault_contents::Out::OpenWallet(id) => {
+            Route::Up(Out::VaultLeads(VaultLead::Wallet(id)))
+        }
     }
 }
 

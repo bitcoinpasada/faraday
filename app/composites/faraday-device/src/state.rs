@@ -312,6 +312,12 @@ impl State {
         self.wallets.sweep_away()
     }
 
+    /// Whether the sheet that opens a Krux code is up, over whatever page asked.
+    #[must_use]
+    pub fn krux_sheet_open(&self) -> bool {
+        self.keys.krux_sheet_up()
+    }
+
     /// Whether the Secure Boot keys sheet is up, over the vault page whose record it is of.
     #[must_use]
     pub fn secure_boot_open(&self) -> bool {

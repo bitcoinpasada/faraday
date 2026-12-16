@@ -406,16 +406,27 @@ fn setup_card<'s>(view: &View<'_>, show: &Show<'_>) -> Vec<Block<'s, Pressing>> 
     blocks
 }
 
-fn seed_card<'s>(f: &'s Flow, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+fn seed_card<'s>(f: &'s Flow, view: &View<'s>, show: &Show<'_>) -> Vec<Block<'s, Pressing>> {
+    let s = show.strings();
+    if f.reads_krux() {
+        return vec![faraday_present::krux_way::ways(
+            view,
+            show,
+            |from| match from {
+                faraday_kernel::KruxFrom::Scan => gate(f, view, Press::KruxScan),
+                faraday_kernel::KruxFrom::File(id) => gate(f, view, Press::KruxFile(id)),
+                faraday_kernel::KruxFrom::Code(_) => Offered::No,
+            },
+        )];
+    }
     if f.takes_parts() {
         return parts_blocks(f, view, s);
     }
     if f.typing {
         return typing_blocks(f, view, s);
     }
-    // The ways in of My seed makes my wallet: the words, the scan of a SeedQR and the forms
-    // typed one part at a time (`main`'s `seed_check::FORMS`). The Krux code is not built here: no
-    // way is drawn that cannot be finished.
+    // The ways in of My seed makes my wallet: the words, the scan of a SeedQR, the forms typed
+    // one part at a time and the Krux code (`main`'s `seed_check::FORMS`).
     let opening = if f.for_check {
         faraday_ways_in::Opening::SeedAgainst
     } else {
@@ -426,7 +437,7 @@ fn seed_card<'s>(f: &'s Flow, view: &View<'s>, s: &'static Strings) -> Vec<Block
             opening,
             to: |p| FlowPress::Own(Press::Ways(p)),
             drawn: |w| match w {
-                Way::Scan | Way::Form(Form::Words) => true,
+                Way::Scan | Way::Form(Form::Words | Form::Krux) => true,
                 Way::Form(form) => faraday_ways_in::Parts::takes(form),
                 _ => false,
             },
@@ -1000,7 +1011,7 @@ impl ShowFlow for Flow {
         let f = self;
         let blocks = match self.open_card() {
             step::SETUP => setup_card(view, show),
-            step::SEED => seed_card(f, view, s),
+            step::SEED => seed_card(f, view, show),
             step::PASSPHRASE => passphrase_card(f, view, s),
             step::ACCOUNT => account_card(f, view, s),
             _ if f.for_check => check_result(f, view, s),

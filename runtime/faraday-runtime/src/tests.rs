@@ -24,6 +24,9 @@ use crate::facts::Kept;
 use crate::root::{Addr, Nothing, Root, Stream, Tops};
 use crate::runtime::{Phase, Runtime, Workers};
 
+/// Lets the seal `HoldSeal` runs return.
+static SEAL_RETURNS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// What a test root draws as its frame (none: nothing).
 type Draw = fn(&View<'_>, &mut Ui<'_, Press>);
 
@@ -32,6 +35,9 @@ thread_local! {
     static DRAW: core::cell::Cell<Option<Draw>> = const { core::cell::Cell::new(None) };
     /// The probe's vaults answer a Close as stopped (a vault that could not be sealed).
     static STOP_CLOSE: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    /// How many `Close`s the probe's vaults were given since `HoldSeal`'s seal began: the first waits
+    /// for it unanswered, as the vault owner's does.
+    static CLOSES_HELD: core::cell::Cell<Option<u32>> = const { core::cell::Cell::new(None) };
     /// The probes refuse `Fan`, the message every press of the test root sends, as `Busy`.
     static REFUSE_FAN: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
@@ -78,6 +84,8 @@ enum Msg {
     Loop,
     Job,
     Hold,
+    /// A seal that runs until `SEAL_RETURNS`.
+    HoldSeal,
     Stop,
     Held(u32),
     Share,
@@ -358,6 +366,14 @@ impl<P: Place> Feature for Probe<P> {
                     "{name}:Given, settings seen seal={}",
                     cx.view.settings.seal_amounts
                 ));
+                if matches!(*change, AnyChange::Vaults(vaults::Change::Close(_)))
+                    && let Some(given) = CLOSES_HELD.get()
+                {
+                    CLOSES_HELD.set(Some(given + 1));
+                    if given == 0 {
+                        return Effects::none();
+                    }
+                }
                 let done = match *change {
                     AnyChange::Settings(_) => {
                         state.settings.seal_amounts = false;
@@ -462,6 +478,19 @@ impl<P: Place> Feature for Probe<P> {
                 }
                 Msg::Held(u32::from(compute.stop_asked()))
             })),
+            Msg::HoldSeal => {
+                CLOSES_HELD.set(Some(0));
+                Effects::none().job(
+                    Job::new(JobKind("test.seal"), 0_u8, |_, _| {
+                        while !SEAL_RETURNS.load(std::sync::atomic::Ordering::Acquire) {
+                            std::thread::sleep(std::time::Duration::from_millis(1));
+                        }
+                        Msg::Held(9)
+                    })
+                    .heavy()
+                    .seal(),
+                )
+            }
             Msg::Stop => Effects::none().stop(JobKind("test.hold")),
             Msg::Held(stopped) => {
                 log(format!("{name}:Held({stopped})"));
@@ -1488,6 +1517,52 @@ fn a_job_running_when_a_lock_began_answers_no_one_after_the_lock_stops() {
     woken_until(&mut runtime, |runtime| runtime.pool.running().is_empty());
     woken_until(&mut runtime, |_| false);
     assert!(!take_log().iter().any(|l| l.starts_with("app:Held")));
+}
+
+/// Invariant: A lock waits for a seal under way, and goes on without it once it has run five minutes: the vault owner is given a second `Close`, the scope is wiped, and the answer the seal gives afterwards reaches no one. A seal that stays away with no lock asked for begins one itself.
+/// Regression: A seal that never finished kept the device open, its keys in memory, for as long as it was powered (main 396702389).
+/// Owner: runtime
+#[test]
+fn a_lock_goes_on_without_a_seal_that_never_returns() {
+    use std::sync::atomic::Ordering;
+    const MINUTE: u64 = 60_000;
+    let time = |runtime: &mut Runtime<Device>, now_ms: u64| {
+        runtime.event(Event::Time(Time {
+            now_ms,
+            unix_secs: now_ms / 1000,
+        }))
+    };
+    for asked in [true, false] {
+        SEAL_RETURNS.store(false, Ordering::Release);
+        let mut runtime = started_on_threads();
+        runtime.facts.facts.abilities.lock_ends_process = true;
+        send(&mut runtime, Addr::Vaults(Msg::HoldSeal));
+        if asked {
+            let lock = Lock {
+                seal: true,
+                idle: false,
+            };
+            assert!(keep_asked(send(&mut runtime, Addr::App(Msg::Lock(lock)))).is_none());
+        }
+        assert!(keep_asked(time(&mut runtime, 5 * MINUTE)).is_none());
+        assert!(
+            runtime.tops.app.is_some(),
+            "under the limit nothing is let go"
+        );
+        let mut kept = keep_asked(time(&mut runtime, 5 * MINUTE + 1));
+        if !asked {
+            assert!(kept.is_none() && runtime.phase() == Phase::Locking);
+            kept = keep_asked(time(&mut runtime, 5 * MINUTE + 1000));
+        }
+        assert!(kept.is_some(), "the lock went on, asked: {asked}");
+        assert_eq!(CLOSES_HELD.take(), Some(2));
+        assert!(runtime.tops.app.is_none() && runtime.tops.vaults.is_none());
+        take_log();
+        SEAL_RETURNS.store(true, Ordering::Release);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        runtime.woken();
+        assert_eq!(take_log(), Vec::<String>::new());
+    }
 }
 
 /// Invariant: A camera fact of a stream that is not the running one never reaches the root; the running stream's does until `CameraOff`.
@@ -2873,6 +2948,71 @@ fn draw_one_line(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
 
 fn draw_lines(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     draw_routed(ui, true);
+}
+
+thread_local! {
+    /// The field of `draw_two_fields` its page has focused.
+    static FOCUS: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// Two routed fields, the one `FOCUS` names drawn focused.
+fn draw_two_fields(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    for (field, y) in [(true, 10.0), (false, 60.0)] {
+        let keys = faraday_atoms::KeyFn::new(faraday_atoms::Typing::Private, |_| Press(true));
+        let m = faraday_atoms::field::FieldModel {
+            keys,
+            label: None,
+            text: faraday_atoms::Shown::plain("abcde"),
+            focused: FOCUS.get() == field,
+            error: None,
+            offered: faraday_atoms::Offered::Yes(Press(field)),
+            edit: None,
+        };
+        faraday_atoms::field::draw(&m, ui, (10.0, y, 200.0));
+    }
+}
+
+/// Invariant: With the focus ring on a field, a key its page answers by focusing another field takes the ring to that one; a key that leaves the page's focus where it was leaves the ring too.
+/// Regression: The ring stayed on the field Enter had left and typing follows the ring, so a passphrase typed next went into the field before it.
+/// Owner: runtime
+#[test]
+fn a_key_that_moves_the_pages_focus_takes_the_ring_along() {
+    use port::event::Key;
+    FOCUS.set(true);
+    let mut runtime = drawing(draw_two_fields);
+    at(&mut runtime, 1_000);
+    runtime.frame.pointer.focused = Some(Press(true));
+    key(&mut runtime, Key::Char('a'), true);
+    at(&mut runtime, 1_050);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(true)));
+    // The frame the key asks for is drawn with the page's answer.
+    FOCUS.set(false);
+    key(&mut runtime, Key::Enter, true);
+    at(&mut runtime, 1_100);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(false)));
+}
+
+/// One control drawn twice, then another.
+fn draw_one_twice(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    ui.press_box(10.0, 10.0, 150.0, 40.0, Press(true));
+    ui.press_box(10.0, 60.0, 150.0, 40.0, Press(true));
+    ui.press_box(10.0, 110.0, 150.0, 40.0, Press(false));
+}
+
+/// Invariant: Tab goes past a control drawn in two places to the one after it.
+/// Regression: The walk went on from the control's first place each time, so Tab never left the eye two passphrase boxes share.
+/// Owner: runtime
+#[test]
+fn tab_goes_past_a_control_drawn_twice() {
+    use port::event::Key;
+    let mut runtime = drawing(draw_one_twice);
+    at(&mut runtime, 1_000);
+    key(&mut runtime, Key::Tab, true);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(true)));
+    key(&mut runtime, Key::Tab, true);
+    assert_eq!(runtime.frame.pointer.focused, Some(Press(false)));
 }
 
 /// A field of "abcde" whose owner keeps the caret (`placed`), or one that keeps none.

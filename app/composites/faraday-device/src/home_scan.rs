@@ -109,6 +109,13 @@ pub(crate) fn spend_read(kind: Kind, code: &[u8]) -> Effects<Msg, Out> {
         Kind::Slip39Share | Kind::Codex32Share | Kind::Codex32Secret => W::SpendPart(bytes),
         Kind::Wallet | Kind::SplitSheets => W::SpendCode(false, bytes),
         Kind::Psbt => W::SpendCode(true, bytes),
+        // Its sheet asks the passphrase, and the seed it holds comes back to the intake.
+        Kind::Kef => {
+            return Effects::none().then(Msg::Keys(faraday_keys_area::Msg::OpenKrux(
+                faraday_keys_area::KruxFor::Intake,
+                faraday_kernel::KruxFrom::Code(bytes),
+            )));
+        }
         // The form that shapes a wallet from seeds asked for a cosigner's key.
         Kind::AccountKey => match core::str::from_utf8(code) {
             Ok(text) => W::Scanned(SecretText::of(text)),

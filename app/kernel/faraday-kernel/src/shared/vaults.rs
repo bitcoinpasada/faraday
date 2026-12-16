@@ -373,7 +373,9 @@ pub struct Put {
     pub also: bool,
 }
 
-/// The only change no feature gives: only the runtime gives it, at a lock (05 §7.2).
+/// The only change no feature gives: only the runtime gives it, at a lock (05 §7.2). Given again
+/// while the first still waits, a seal never returned: the owner lets every vault still open go
+/// with its changes lost, and answers the second alone.
 pub struct Close {
     /// Whether the vaults are sealed as they close.
     pub seal: bool,

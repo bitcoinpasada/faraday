@@ -47,8 +47,8 @@ pub use flow::{
     Owed, Reach, StepFlow, Steps, Width, withheld_own,
 };
 pub use handle::{
-    CodeOf, FileId, Gate, KeyId, NodeKind, SampleAsk, ScanFor, Ticket, Tool, Waiting, WaitingSet,
-    WalletId,
+    CodeOf, FileId, Gate, KeyId, KruxFrom, NodeKind, SampleAsk, ScanFor, Ticket, Tool, Waiting,
+    WaitingSet, WalletId,
 };
 pub use lock::{
     AtLock, Carried, CarriedFiles, CarryName, CarryValue, FileBox, Holds, Loss, Losses, MOVED,

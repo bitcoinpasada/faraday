@@ -38,6 +38,8 @@ pub enum Own {
     Shown,
     /// Scan the QR codes you have: the intake scanner.
     Scan,
+    /// Scan the descriptor: the intake scanner, titled for it.
+    ScanDescription,
     /// Scan the PSBT.
     ScanPsbt,
     /// Power off.
@@ -271,6 +273,8 @@ impl core::convert::From<Ending> for Out {
 pub enum Press {
     /// Scan the QR codes you have.
     Scan,
+    /// Scan the descriptor, where the question asks for it.
+    ScanDescription,
     /// Opens the scan of the PSBT to spend.
     ScanPsbt,
     /// Powers the computer off.
@@ -345,6 +349,7 @@ impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
         match press {
             Press::Scan => Own::Scan,
+            Press::ScanDescription => Own::ScanDescription,
             Press::ScanPsbt => Own::ScanPsbt,
             Press::PowerOff => Own::PowerOff,
             Press::TypeWords => Own::TypeWords,

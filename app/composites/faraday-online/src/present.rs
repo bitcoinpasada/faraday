@@ -127,8 +127,8 @@ pub fn guide_spot(app: &OnlineApp, page: Page, view: &View<'_>) -> (&'static str
 /// (`faraday_device::nav`); this declares how a press of the frame reaches the app. `lift` is
 /// the product's press for the online app's and `mode` its press that asks for a mode (the
 /// settings owner's); `owner` is the way back and the title the owner of the page shown gives,
-/// as the product has it. `sheet_up`: a sheet stands over the page. `vault_flows`
-/// and `owner_typing` are the vault owner's (`faraday_vaults::to_the_frame`).
+/// as the product has it. `sheet_up`: a sheet stands over the page. `vault_flows`,
+/// `owner_typing` and `owner_alone` are the vault owner's (`faraday_vaults::to_the_frame`).
 #[expect(
     clippy::too_many_arguments,
     reason = "the frame's parts are the product's declaration (04 §12.6)"
@@ -138,7 +138,7 @@ pub fn frame_model<'s, R: Pressed>(
     find: Option<&FindModel<'s, SearchPress>>,
     owner: (Option<BackLink<'s, R>>, Option<Shown<'s>>),
     sheet_up: bool,
-    (vault_flows, owner_typing): (usize, Option<faraday_organisms::Typing>),
+    (vault_flows, owner_typing, owner_alone): (usize, Option<faraday_organisms::Typing>, bool),
     view: &View<'s>,
     show: &Show<'s>,
     lift: fn(Press) -> R,
@@ -174,6 +174,7 @@ pub fn frame_model<'s, R: Pressed>(
             sheet_up,
             vault_flows,
             owner_typing,
+            owner_alone,
         },
         view,
         show,

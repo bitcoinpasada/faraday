@@ -30,6 +30,10 @@ impl Drawn<Press> for Over<'_> {
     fn draw(&self, ui: &mut Ui<'_, Press>) {
         match self {
             Over::CodexShares(m) => ui.within(Press::CodexShares, |ui| CodexShares::draw(m, ui)),
+            Over::Krux(m) => ui.within(Press::KruxSheet, |ui| {
+                let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
+                faraday_organisms::sheet::dialog(m, ui, (0.0, w, h));
+            }),
             Over::SecureBoot(m) => ui.within(Press::SecureBoot, |ui| SecureBoot::draw(m, ui)),
         }
     }

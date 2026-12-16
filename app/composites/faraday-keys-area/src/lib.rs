@@ -18,7 +18,7 @@ mod update;
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
-pub use asked::{Ask, Asker};
+pub use asked::{Ask, Asker, KruxFor};
 pub use model::{Body, Over};
 pub use msg::{Msg, Out, Press};
 pub use present::{anchor, body, over};
