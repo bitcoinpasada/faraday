@@ -17,7 +17,7 @@ use faraday_present::{
 use faraday_strings::Strings;
 use faraday_ways_in::{Opening, Way};
 
-use faraday_present::vault_keys::locked;
+use faraday_present::vault_keys::{locked, passphrase_seeds};
 
 use crate::register::{KeyRow, Mark};
 use crate::review::{Stop, review_stop};
@@ -299,6 +299,7 @@ impl Spend {
         w: &Work,
         at: Step,
     ) -> Block<'s, P> {
+        let bare = w.spend.wallet_id.is_some() && !passphrase_seeds(view).is_empty();
         let rows = w
             .listed_keys
             .iter()
@@ -348,8 +349,12 @@ impl Spend {
                 // A key an open vault keeps loads from it; any other not here says so.
                 let from_vault =
                     at == Step::Signers && !held && Self::in_vault(w, view, *fp).is_some();
+                // Else a seed an open vault keeps with no passphrase may be it with one (F62).
+                let with_pass = at == Step::Signers && !held && !from_vault && bare;
                 let (tag, role) = if from_vault {
                     (s.step_load_from_vault, Role::OnSurface)
+                } else if with_pass {
+                    (s.vault_load_with_a_passphrase, Role::OnSurface)
                 } else {
                     (tag, role)
                 };
@@ -359,6 +364,8 @@ impl Spend {
                     trailing: (!tag.is_empty()).then(|| (Shown::plain(tag), role.paint())),
                     offered: if from_vault {
                         self.offered(view, Press::LoadFromVault(*fp))
+                    } else if with_pass {
+                        self.offered(view, Press::LoadWithPassphrase)
                     } else {
                         Offered::No
                     },

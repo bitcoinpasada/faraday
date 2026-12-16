@@ -79,8 +79,13 @@ fn keys_removed(run: &mut Run) {
 
 /// A spend of a 2-of-3 wallet, one of whose keys is `ORDINARY`'s, gone through to Signers with the
 /// wallet loaded and no key here: the key registered the wallet from the spend and was removed.
-fn at_signers(run: Run) -> Run {
-    let mut run = key_typed_on(run, ORDINARY);
+/// The key is under `passphrase` where that is not empty.
+fn at_signers(run: Run, passphrase: &str) -> Run {
+    let mut run = if passphrase.is_empty() {
+        key_typed_on(run, ORDINARY)
+    } else {
+        key_typed_under(run, passphrase)
+    };
     run.watch_text();
     sign_from_files(&mut run);
     run.bring_where(own(S::RegisterOpen));
@@ -95,20 +100,52 @@ fn at_signers(run: Run) -> Run {
     run
 }
 
-fn shared() -> Vec<u8> {
-    faraday_testkit::registrable_with(ORDINARY).expect("a PSBT with its cosigners' keys")
+/// `ORDINARY` typed on Add a key with `passphrase` in both of its boxes, shown, and added.
+fn key_typed_under(mut run: Run, passphrase: &str) -> Run {
+    use faraday_pass_field::Which;
+    go_to(
+        &mut run,
+        faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
+        faraday_home::Place::Tools,
+    );
+    let tile = Press::App(AppPress::Device(faraday_device::Press::Tools(
+        faraday_tools_area::Press::Catalog(faraday_kernel::Tool::AddKey),
+    )));
+    run.scroll_to(&tile);
+    run.touch(&tile);
+    run.rest();
+    typed(&mut run, ORDINARY);
+    for which in [Which::First, Which::Again] {
+        run.bring_where(electrum_words::pass_box(which));
+        run.rest();
+        typed(&mut run, passphrase);
+    }
+    run.bring_where(electrum_words::eye());
+    run.rest();
+    run.bring_where(add);
+    run.rest();
+    run
+}
+
+fn shared(passphrase: &str) -> Vec<u8> {
+    faraday_testkit::registrable_under(ORDINARY, passphrase)
+        .expect("a PSBT with its cosigners' keys")
 }
 
 fn signers_on(size: (u16, u16, u16)) -> Run {
-    signers_beside(size, Vec::new())
+    signers_beside(size, Vec::new(), "")
 }
 
-/// [`signers_on`] with `files` in the Inbox after the PSBT.
-fn signers_beside((w, h, dpi): (u16, u16, u16), files: Vec<(&str, Vec<u8>)>) -> Run {
+/// [`signers_on`] with `files` in the Inbox after the PSBT, the key under `passphrase`.
+fn signers_beside(
+    (w, h, dpi): (u16, u16, u16),
+    files: Vec<(&str, Vec<u8>)>,
+    passphrase: &str,
+) -> Run {
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(w, h, dpi);
     fixtures.camera(&["Camera"]);
-    let inbox = core::iter::once(("shared.psbt", shared()))
+    let inbox = core::iter::once(("shared.psbt", shared(passphrase)))
         .chain(files)
         .map(|(name, file)| {
             let bytes = faraday_port::bytes::Bytes::new(file);
@@ -120,7 +157,7 @@ fn signers_beside((w, h, dpi): (u16, u16, u16), files: Vec<(&str, Vec<u8>)>) -> 
         outbox: Vec::new(),
         kept: Vec::new(),
     });
-    at_signers(Run::start_with(fixtures, w, h))
+    at_signers(Run::start_with(fixtures, w, h), passphrase)
 }
 
 fn spend_page() -> (&'static str, u32) {
@@ -382,14 +419,14 @@ fn the_ways_wait_while_a_stick_is_in() {
     fixtures.carrying(faraday_port::storage::Carry {
         inbox: vec![(
             faraday_text::Text::of("shared.psbt"),
-            faraday_port::bytes::Bytes::new(shared()),
+            faraday_port::bytes::Bytes::new(shared("")),
         )],
         outbox: Vec::new(),
         kept: Vec::new(),
     });
     let mut run = Run::start_with(fixtures, w, h);
     put(&mut run, false);
-    let mut run = at_signers(run);
+    let mut run = at_signers(run, "");
     put(&mut run, true);
     // The stick asks for a lock; Cancel keeps the session, with the stick in.
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Power(
@@ -482,7 +519,7 @@ fn unlocked_and_back(run: &mut Run, enter: bool) {
 #[test]
 fn a_vault_unlocked_from_signers_comes_back_and_loads_the_missing_key() {
     for (size, enter) in [(SIZES[0], false), (SIZES[1], true)] {
-        let mut run = signers_beside(size, key_vault());
+        let mut run = signers_beside(size, key_vault(), "");
         assert!(reads(&mut run, "Unlock vault.kdbx"), "{size:?}");
         unlocked_and_back(&mut run, enter);
         run.bring_where(load);
@@ -526,4 +563,56 @@ fn a_single_keys_vault_opened_from_sign_comes_back_and_loads_it() {
     run.rest();
     let vaults = faraday_vaults::ANCHORS[0];
     assert_eq!(run.page(), (vaults.scope, vaults.n), "Open a vault");
+}
+
+/// Invariant: On Signers of a spend short of a key, with an open vault that keeps its seed without the passphrase the wallet uses, Load with a passphrase on the key's row asks for it over the spend; Escape and Cancel come back to Signers with nothing loaded, a passphrase that gives another key loads nothing and says so with the field empty for another, and the right one, by the button or by Enter, loads the key, which signs here.
+/// Regression: The seed could not be used from the spend, the sheet's Cancel did nothing, or a wrong passphrase closed it or loaded another key.
+/// Owner: app
+#[test]
+fn a_seed_kept_without_its_passphrase_loads_with_it_from_signers() {
+    use faraday_vault_contents::Press as C;
+    let sheet =
+        |p: C| move |q: &Press| *q == Press::Vaults(faraday_vaults::Press::Contents(p.clone()));
+    let with = own(S::LoadWithPassphrase);
+    for (size, enter) in [(SIZES[0], false), (SIZES[1], true)] {
+        let mut run = signers_beside(size, key_vault(), "Blue Moon");
+        assert!(
+            !run.page_lines()
+                .join(" ")
+                .contains(EN.vault_load_with_a_passphrase)
+        );
+        unlocked_and_back(&mut run, enter);
+        for leave in 0..2 {
+            run.bring_where(&with);
+            run.rest();
+            assert!(shows(&run, EN.pass_seeds_passphrase), "{:?}", run.texts());
+            if leave == 0 {
+                run.input(Input::Key(faraday_port::event::Key::Escape));
+            } else {
+                run.bring_where(sheet(C::PassCancel));
+            }
+            run.rest();
+            assert_eq!(run.page(), spend_page(), "{size:?}");
+            assert!(!shows(&run, EN.pass_seeds_passphrase), "{size:?}: closed");
+        }
+        run.bring_where(&with);
+        run.rest();
+        let press_load = |run: &mut Run, text: &str| {
+            typed(run, text);
+            if enter {
+                run.input(Input::Key(faraday_port::event::Key::Enter));
+            } else {
+                run.bring_where(sheet(C::PassLoad));
+            }
+            run.rest();
+        };
+        press_load(&mut run, "Red Moon");
+        assert!(shows(&run, "not a key of"), "{:?}", run.texts());
+        assert!(shows(&run, EN.pass_seeds_passphrase), "{size:?}: it stays");
+        press_load(&mut run, "Blue Moon");
+        assert_eq!(run.page(), spend_page(), "{size:?}");
+        assert!(!shows(&run, EN.pass_seeds_passphrase), "{:?}", run.texts());
+        let page = run.page_lines().join(" ");
+        assert!(page.contains(EN.step_signs_here), "{size:?}: {page}");
+    }
 }

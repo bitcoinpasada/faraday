@@ -159,6 +159,7 @@ pub(crate) struct Start {
     sheet: bool,
     open: bool,
     wanted: Vec<faraday_bip::keys::Fingerprint>,
+    policy: Option<faraday_bip::policy::WalletPolicy>,
     wallet_name: Text,
     from_seeds: bool,
 }
@@ -229,6 +230,7 @@ fn begin(
         sheet: how.sheet,
         open: how.open,
         wanted: how.wanted,
+        policy: how.policy,
         wallet_name: how.wallet_name,
         from_seeds: how.from_seeds,
         key_fp: None,
@@ -272,11 +274,13 @@ pub(crate) fn worked(
     let Some(run) = state.loads.run.as_ref() else {
         return Effects::none();
     };
-    // A passphrase typed for a wallet's missing key loads only a key the wallet lacks; any other
+    // A passphrase typed for a wallet's missing key loads only a key the wallet lacks, the whole
+    // of it at the wallet's path and not its fingerprint alone; any other
     // key it gives loads nothing and the field says which it gave (`pass_seed_try`).
     if run.from_seeds {
         let got = loaded.fingerprints();
-        if let Some(fp) = got.iter().find(|f| !run.wanted.contains(f)) {
+        let whole = run.policy.as_ref().is_some_and(|w| loaded.is_key_of(w));
+        if let Some(fp) = got.iter().find(|f| !whole || !run.wanted.contains(f)) {
             let said = Said::NotAKey {
                 got: *fp,
                 wallet: run.wallet_name.clone(),
@@ -520,12 +524,17 @@ fn load_with_passphrase(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         state.loads.prompt = Some(prompt);
         return Effects::none();
     }
-    let (wanted, wallet_name, from_seeds) = match state.loads.pass_seeds.as_ref() {
-        Some(p) => (p.missing.clone(), p.wallet_name.clone(), true),
-        None => (Vec::new(), Text::new(), false),
+    let (wanted, policy, wallet_name, from_seeds) = match state.loads.pass_seeds.as_ref() {
+        Some(p) => (
+            p.missing.clone(),
+            Some(p.policy.clone()),
+            p.wallet_name.clone(),
+            true,
+        ),
+        None => (Vec::new(), None, Text::new(), false),
     };
     let store = cx.view.vaults.open();
-    let Some(job) = store.passphrase_job(
+    let Some(mut job) = store.passphrase_job(
         cx.compute,
         cx.view.mode.network,
         prompt.vault,
@@ -534,6 +543,9 @@ fn load_with_passphrase(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     ) else {
         return Effects::none();
     };
+    if let Some(policy) = policy.as_ref() {
+        job.check_at(policy);
+    }
     // The field is wiped as it drops; what the job holds wipes with the job.
     drop(prompt.pass);
     begin(
@@ -544,6 +556,7 @@ fn load_with_passphrase(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Vec::new(),
         Start {
             wanted,
+            policy,
             wallet_name,
             from_seeds,
             ..Start::default()
@@ -601,7 +614,7 @@ pub(crate) fn offer_seeds(state: &mut State, wallet: WalletId, cx: &Ctx<'_>) -> 
         })
         .collect();
     let one = seeds.len() == 1;
-    put_seeds(state, w.name.clone(), missing, seeds);
+    put_seeds(state, (w.name.clone(), w.policy.clone()), missing, seeds);
     if one {
         pick_seed(state, 0);
     }
@@ -612,7 +625,7 @@ pub(crate) fn offer_seeds(state: &mut State, wallet: WalletId, cx: &Ctx<'_>) -> 
 /// is dropped with what was typed in it.
 fn put_seeds(
     state: &mut State,
-    wallet_name: Text,
+    (wallet_name, policy): (Text, faraday_bip::policy::WalletPolicy),
     missing: Vec<faraday_bip::keys::Fingerprint>,
     seeds: Vec<PassSeed>,
 ) {
@@ -622,6 +635,7 @@ fn put_seeds(
     state.loads.drop_prompt();
     state.loads.pass_seeds = Some(PassSeeds {
         wallet_name,
+        policy,
         missing,
         seeds,
         picked: None,
@@ -665,7 +679,7 @@ fn opens(state: &State, press: crate::Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
 pub(crate) fn put_seeds_for_test(state: &mut State, id: VaultId) {
     put_seeds(
         state,
-        Text::of("w"),
+        (Text::of("w"), crate::tests::savings_policy()),
         Vec::new(),
         vec![PassSeed {
             vault: id,
