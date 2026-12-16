@@ -41,6 +41,8 @@ pub enum Msg {
     /// The frame's Forward (the mouse's forward button) over the make flow: opens again the step
     /// Back left, except Confirm, which is made afresh.
     Forward,
+    /// Home's Make row is told what Make's stick card judged of the boot partition.
+    Boot,
     /// The window was asked to close.
     Closing,
 }
@@ -134,6 +136,9 @@ pub enum Press {
     Uninstall,
     /// The ⋮'s Remove the boot entry row: the removal runs and the Install page shows its line.
     RemoveEntry,
+    /// The Guide icon on a task page's bar: the guide opens at the section the page names, which
+    /// the frame put in the press.
+    Help(faraday_port::Text),
     /// The window's own close button on Linux (F266): the product ends the Starter.
     Close,
 }

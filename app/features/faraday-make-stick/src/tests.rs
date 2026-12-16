@@ -13,6 +13,7 @@ use crate::pick::Making;
 use crate::state::Seen;
 use crate::{MakeStick, Own, Press};
 
+mod boot_check;
 mod choosing;
 mod drawing;
 mod ordering;
