@@ -30,6 +30,11 @@ pub struct PreparedImage<S> {
     work: u64,
     /// Set by the caller to end the search at the next budget check.
     stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    /// The centres of the corner squares the last search placed in no grid
+    /// ([`PreparedImage::loose_corners`]).
+    loose: Vec<Point>,
+    /// Whether the last search gave up ([`PreparedImage::gave_up`]).
+    pub(crate) unread: bool,
 }
 
 /// The regions coloured so far, indexed by region index, least recently
@@ -155,6 +160,8 @@ where
             regions: self.regions.clone(),
             work: self.work,
             stop: self.stop.clone(),
+            loose: self.loose.clone(),
+            unread: self.unread,
         }
     }
 }
@@ -356,6 +363,8 @@ where
             regions: RegionTable::new(),
             work: 0,
             stop: None,
+            loose: Vec::new(),
+            unread: false,
         }
     }
 
@@ -370,18 +379,26 @@ where
         S: Clone,
     {
         let mut res = Vec::new();
+        self.unread = false;
+        self.loose = Vec::new();
         let stones = crate::capstones_from_image(self);
+        let mut loose: Vec<Point> = stones.iter().map(|s| s.center).collect();
         let groups = self.find_groupings(stones);
         let locations: Vec<_> = groups
             .into_iter()
-            .filter_map(|v| crate::SkewedGridLocation::from_group(self, v))
+            .filter_map(|v| {
+                let corners = [v.0.center, v.1.center, v.2.center];
+                crate::SkewedGridLocation::from_group(self, v).map(|l| (corners, l))
+            })
             .collect();
         // A frame past its budget gives no read, whatever it found first:
         // the fills it stopped have left the image half painted.
         if self.out_of_work() {
+            self.unread = true;
             return res;
         }
-        for grid_location in locations {
+        let mut placed = Vec::new();
+        for (corners, grid_location) in locations {
             // A grid whose own four corners cannot be placed in the
             // image is not a grid worth reporting.
             let far = grid_location.grid_size as f64 + 1.0;
@@ -391,6 +408,11 @@ where
                 (Some(a), Some(b), Some(c), Some(d)) => [a, b, c, d],
                 _ => continue,
             };
+            loose.retain(|p| !corners.contains(p));
+            placed.push((grid_location, bounds));
+        }
+        self.loose = loose;
+        for (grid_location, bounds) in placed {
             let grid = grid_location.into_grid_image(self);
             res.push(crate::Grid { grid, bounds });
         }
@@ -422,6 +444,7 @@ where
                 // Every try copies the image: a frame past the budget is
                 // given up, with the groups found so far.
                 if tries == MAX_GROUP_TRIES {
+                    self.unread = true;
                     return groups;
                 }
                 tries += 1;
@@ -472,6 +495,8 @@ where
             regions: RegionTable::new(),
             work: 0,
             stop: None,
+            loose: Vec::new(),
+            unread: false,
         }
     }
 
@@ -505,6 +530,21 @@ where
     /// The most this frame's search may spend.
     fn work_allowed(&self) -> u64 {
         self.pixels().saturating_mul(WORK_PER_PIXEL).max(MIN_WORK)
+    }
+
+    /// The centres of the corner squares the last
+    /// [`PreparedImage::detect_grids`] found and placed in no grid it gave: a
+    /// code cut off or covered leaves some, and so does a pattern in a code's
+    /// own data that looks like one.
+    pub fn loose_corners(&self) -> &[Point] {
+        &self.loose
+    }
+
+    /// Whether the last [`PreparedImage::detect_grids`] gave up (its work
+    /// budget, the most corner squares, the most tries) before it had looked
+    /// at all of the image.
+    pub fn gave_up(&self) -> bool {
+        self.unread
     }
 
     /// The work spent on this frame so far, and the most it may spend.
@@ -784,6 +824,8 @@ mod tests {
             regions: RegionTable::new(),
             work: 0,
             stop: None,
+            loose: Vec::new(),
+            unread: false,
         }
     }
 

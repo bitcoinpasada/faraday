@@ -24,7 +24,7 @@ pub(super) fn unlock_page() -> (&'static str, u32) {
     (a.scope, a.n)
 }
 
-fn unlock() -> impl Fn(&Press) -> bool {
+pub(super) fn unlock() -> impl Fn(&Press) -> bool {
     |p| {
         matches!(
             p,

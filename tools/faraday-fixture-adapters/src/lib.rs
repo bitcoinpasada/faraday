@@ -25,7 +25,7 @@ use faraday_port::event::{
 use faraday_port::event::{Event, Start, TouchPhase};
 use faraday_port::host::HostAnswer;
 use faraday_port::storage::{
-    BootMedium, Carry, OnTaken, Room, Sha256, StickId, StickInfo, StorageAnswer, StorageAsk,
+    BootMedium, Carry, Codes, OnTaken, Room, Sha256, StickId, StickInfo, StorageAnswer, StorageAsk,
     Unrenamed, Wiped, Written, Zeroing,
 };
 use faraday_port::system::{ImageFinding, Reason, SystemAnswer, SystemAsk, Version, WriteStage};
@@ -852,7 +852,12 @@ impl Fixtures {
                     .map(|bytes| Secret::new(bytes.clone()))
                     .ok_or(Failure::Gone),
             ),
-            StorageAsk::ReadCodes { .. } => StorageAnswer::Codes(Err(Failure::Unsupported)),
+            StorageAsk::ReadCodes { stick, name } => StorageAnswer::Codes(
+                self.stick(&stick)
+                    .and_then(|s| s.files.get(name.as_str()))
+                    .map(|bytes| picture_codes(bytes))
+                    .ok_or(Failure::Gone),
+            ),
             StorageAsk::Write {
                 stick,
                 name,
@@ -1148,6 +1153,21 @@ pub enum Scripted {
 
 /// A camera's grey frame of a QR code of `payload`, four pixels a module inside its quiet zone.
 /// Digits are drawn in numeric mode, as a SeedQR is, and anything else as bytes.
+/// A stick's picture decoded as the disk process decodes it: its bytes and its codes, none when
+/// none read.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the token that counts nothing, for a fixture's picture (docs/COMPUTE.md §3)"
+)]
+fn picture_codes(bytes: &[u8]) -> Codes {
+    let c = faraday_crypto::work::Compute::unchecked();
+    let codes = faraday_files::qr_in_png(&c, bytes).unwrap_or_default();
+    Codes {
+        picture: Secret::new(bytes.to_vec()),
+        codes: codes.iter().map(|k| Secret::new(k.clone())).collect(),
+    }
+}
+
 #[expect(
     clippy::disallowed_methods,
     reason = "the token that counts nothing, for a fixture's picture (docs/COMPUTE.md §3)"

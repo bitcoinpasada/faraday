@@ -1484,6 +1484,65 @@ fn png_header_pixels(bytes: &[u8]) -> Option<u64> {
 /// bytes, dark on light or light on dark, wiped when dropped: a code may
 /// be a SeedQR.
 pub fn qr_in_png(c: &Compute, bytes: &[u8]) -> Result<zeroize::Zeroizing<Vec<Vec<u8>>>, Text> {
+    let (w, h, luma) = png_luma(c, bytes)?;
+    // A code printed light on dark is read too, in a picture small enough
+    // to be searched twice.
+    let found = if w.saturating_mul(h) > TWO_PASS_PIXELS {
+        faraday_codec::decode::decode_luma(c, w, h, &luma)
+    } else {
+        faraday_codec::decode::decode_picture(c, w, h, &luma)
+    };
+    Ok(payloads(found))
+}
+
+/// What [`codes_in_png`] read of a picture.
+pub struct PictureCodes {
+    /// The codes read, wiped when dropped: one may be a SeedQR.
+    pub codes: zeroize::Zeroizing<Vec<Vec<u8>>>,
+    /// Whether every code of the picture is among them; false too for a
+    /// picture over [`TWO_PASS_PIXELS`], which is searched once, so that a
+    /// code printed light on dark is missed.
+    pub whole: bool,
+}
+
+/// Costs a PNG decode and two searches of the picture, or one over
+/// [`TWO_PASS_PIXELS`]. The QR codes in a PNG's bytes, dark on light and
+/// light on dark, and whether one may be in it that was not read. Bytes that
+/// are no PNG are told by their header, at no cost.
+pub fn codes_in_png(c: &Compute, bytes: &[u8]) -> Result<PictureCodes, Text> {
+    if png_header_pixels(bytes).is_none() {
+        return Err(Text::of(EN.files_picture_unread));
+    }
+    let (w, h, luma) = png_luma(c, bytes)?;
+    if w.saturating_mul(h) > TWO_PASS_PIXELS {
+        return Ok(PictureCodes {
+            codes: payloads(faraday_codec::decode::decode_luma(c, w, h, &luma)),
+            whole: false,
+        });
+    }
+    let every = faraday_codec::decode::decode_every(c, w, h, &luma);
+    Ok(PictureCodes {
+        codes: payloads(every.codes),
+        whole: every.whole,
+    })
+}
+
+/// The codes' own bytes, moved out.
+fn payloads(found: Vec<faraday_codec::decode::Decoded>) -> zeroize::Zeroizing<Vec<Vec<u8>>> {
+    zeroize::Zeroizing::new(
+        found
+            .into_iter()
+            .map(|mut d| std::mem::take(&mut *d.bytes))
+            .collect(),
+    )
+}
+
+/// Costs a PNG decode. A PNG's width, height and luma, its pixels wiped
+/// when dropped: the picture may be of a SeedQR.
+fn png_luma(
+    c: &Compute,
+    bytes: &[u8],
+) -> Result<(usize, usize, zeroize::Zeroizing<Vec<u8>>), Text> {
     c.count(Work::PngDecode);
     // The size is judged from the header first: the decoder's own buffer
     // size overflows a 32-bit address space and would refuse it as unread.
@@ -1535,19 +1594,5 @@ pub fn qr_in_png(c: &Compute, bytes: &[u8]) -> Result<zeroize::Zeroizing<Vec<Vec
     if wrong {
         return Err(Text::of(EN.files_picture_unread));
     }
-    // A code printed light on dark is read too, in a picture small enough
-    // to be searched twice.
-    #[allow(clippy::arithmetic_side_effects, reason = "w * h is under MAX_PIXELS")]
-    let large = w * h > TWO_PASS_PIXELS;
-    let found = if large {
-        faraday_codec::decode::decode_luma(c, w, h, &luma)
-    } else {
-        faraday_codec::decode::decode_picture(c, w, h, &luma)
-    };
-    Ok(zeroize::Zeroizing::new(
-        found
-            .into_iter()
-            .map(|mut d| std::mem::take(&mut *d.bytes))
-            .collect(),
-    ))
+    Ok((w, h, luma))
 }

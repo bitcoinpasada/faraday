@@ -5,12 +5,12 @@ use faraday_organisms::{Offered, Shown, Style};
 use faraday_present::aids::Aids;
 use faraday_present::{Present, offer};
 use faraday_qr::send::Format;
-use faraday_scan_part::{Card, Way};
+use faraday_scan_part::{Card, Way, said};
 use faraday_strings::EN;
 use faraday_text::Text;
 
 use crate::model::{CameraRow, CardView, ChoiceRow, Foot, QrSheet, Sheet};
-use crate::{Model, Msg, Press, QrView, Refusal, Said, Scan, State, Title, label, way};
+use crate::{Model, Msg, Press, QrView, Refusal, Said, Scan, State, Title, way};
 
 impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
@@ -261,10 +261,11 @@ impl Present for Scan {
                     seen: None,
                     corner: None,
                     enlarged: false,
+                    never_real: false,
                     cameras: Vec::new(),
                     card: Some(CardView {
                         label: EN.read_label,
-                        kind: label(kind, &EN),
+                        kind: said::label(kind, &EN),
                         secret: kind.secret(),
                         facts: card.facts().iter().map(|f| crate::fact(f, &EN)).collect(),
                         masked: secret,
@@ -286,7 +287,7 @@ impl Present for Scan {
                 // The line inside the picture: what the scan last said, else why the camera gives
                 // none, else that it has sent nothing for `NO_PICTURE_MS`, else what it is doing.
                 let line = match read.note() {
-                    Some(note) => crate::note(note, &EN),
+                    Some(note) => said::note(note, &EN),
                     None => match state.failed {
                         Some(why) => crate::words::camera_failed(why, &EN),
                         None if state.silent => Text::of(EN.scan_no_picture),
@@ -304,6 +305,12 @@ impl Present for Scan {
                     parts: read.parts_read(),
                     corner: (!state.enlarged).then_some((EN.scan_enlarge, Press::Enlarge)),
                     enlarged: state.enlarged,
+                    never_real: view.mode.online
+                        && !state.enlarged
+                        && matches!(
+                            ask,
+                            ScanFor::Key | ScanFor::AddKey | ScanFor::Home | ScanFor::Sweep
+                        ),
                     // The choice is drawn where there is more than one camera, in the plain
                     // sheet; the enlarged picture holds nothing beside it but Put back.
                     cameras: if cameras.len() > 1 && !state.enlarged {

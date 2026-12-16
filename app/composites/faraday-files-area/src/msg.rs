@@ -44,6 +44,9 @@ pub enum Msg {
     /// their size and SHA-256 and dropped, or why not in the words a screen shows. Withheld: an Inbox file can be a seed.
     #[withheld]
     Read(Ticket, FileId, Result<Bytes, Text>),
+    /// The session answered whether the file whose menu opened is, byte for byte, what the last
+    /// write wrote under its name.
+    AsWritten(FileId, faraday_kernel::session::HeldDigest),
     /// A file came in outside a stick visit (a scan, a file another feature made): the Inbox is
     /// asked to hold it. Withheld: the file may be a seed.
     #[withheld]

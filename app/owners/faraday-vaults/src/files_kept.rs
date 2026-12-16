@@ -16,9 +16,12 @@ use crate::{Msg, Out, State};
 pub(crate) struct FileShas(Vec<(FileId, Option<[u8; 32]>)>);
 
 impl FileShas {
-    /// A lookup. The SHA-256 of `file`, once read.
-    pub(crate) fn of(&self, file: FileId) -> Option<[u8; 32]> {
-        self.0.iter().find(|(f, _)| *f == file)?.1
+    /// The SHA-256 of the vault file `id` of Files, once it is read.
+    pub(crate) fn of(&self, id: FileId) -> Option<[u8; 32]> {
+        self.0
+            .iter()
+            .find(|(f, _)| *f == id)
+            .and_then(|(_, sha)| *sha)
     }
 }
 
@@ -73,12 +76,7 @@ pub(crate) fn refresh(state: &mut State, cx: &Ctx<'_>) {
         .chain(inbox)
         .filter(|(f, _)| f.kind == FileKind::Vault && !open.contains(&f.id))
         .map(|(f, outbox)| {
-            let sha = state
-                .file_shas
-                .0
-                .iter()
-                .find(|(id, _)| *id == f.id)
-                .and_then(|(_, sha)| *sha);
+            let sha = state.file_shas.of(f.id);
             let remembered = sha.and_then(|sha| {
                 state
                     .summaries

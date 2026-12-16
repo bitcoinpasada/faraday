@@ -1,15 +1,15 @@
 //! The hold on a key the plan keeps only on paper (`docs/BACKUP-FLOW.md` §10.2, F6): once every
 //! item but Write to sticks is done, each key the session holds for this backup whose seed no
-//! stick keeps is released; a key a stick keeps (in a vault, or as a file) waits for that stick's
+//! stick keeps is released, unless another wallet's backup keeps it (the wallets area asks it); a key a stick keeps (in a vault, or as a file) waits for that stick's
 //! write, which the wallet's backup flow releases (`main`'s `backup_settle`).
 
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::{Release, WaitingItem};
-use faraday_kernel::{Ctx, FlowFx, FlowMsg, StepFlow};
+use faraday_kernel::session::WaitingItem;
+use faraday_kernel::{Ctx, FlowFx, StepFlow};
 use faraday_plan::Item;
 
 use crate::state::Stage;
-use crate::{BackUp, Own};
+use crate::{BackUp, Out};
 
 impl BackUp {
     /// The fingerprints of the seeds the plan keeps only on paper, once every item but Write to
@@ -33,8 +33,8 @@ impl BackUp {
             .collect()
     }
 
-    /// Releases each key the session holds whose seed [`BackUp::paper_only_done`] names: the
-    /// session's `Release`, once for each such key.
+    /// Says each key the session holds whose seed [`BackUp::paper_only_done`] names: the wallets
+    /// area releases it, unless a wallet's backup flow keeps it until its last stick is written.
     pub(crate) fn release_on_paper(&self, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         let mut fx = FlowFx::<BackUp>::none();
         let paper = self.paper_only_done();
@@ -50,7 +50,7 @@ impl BackUp {
                 .key(*id)
                 .is_some_and(|k| paper.contains(&k.fingerprint))
             {
-                fx = fx.change(Release(*id), (), |(), ()| FlowMsg::Own(Own::Released));
+                fx = fx.out(Out::OnPaper(*id));
             }
         }
         fx

@@ -481,6 +481,7 @@ impl crate::BackUp {
                             place: |to| FlowPress::Own(Press::CopyAt(to)),
                             field: Offered::Yes(FlowPress::Own(Press::CopyField)),
                             focused: true,
+                            online: view.mode.online,
                         },
                     ));
                 }

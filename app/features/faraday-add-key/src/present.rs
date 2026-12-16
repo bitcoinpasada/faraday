@@ -310,6 +310,7 @@ impl Present for AddKey {
         }
         if state.ways.types_in_field() {
             blocks.push(Block::Field(line_field(state, view)));
+            blocks.extend(faraday_present::never_real_seed(view.mode.online));
         }
         if matches!(form, Form::Words | Form::Electrum) {
             let count = |n: u8| {
@@ -332,6 +333,7 @@ impl Present for AddKey {
                     place: Press::WordsAt,
                     field: gate(state, view, Press::Field),
                     focused: state.grid_has_caret() && !state.on_passphrase,
+                    online: view.mode.online,
                 },
             ));
         }
@@ -345,14 +347,20 @@ impl Present for AddKey {
             // has them.
             let grid_has_keys = !state.on_passphrase;
             pass = Some(state.pass.read(which, true, view));
-            let mut first = pass_model(state.pass.read(which, true, view), Press::Pass);
+            // The part holds a pair all the while; the repeat is drawn only over some forms.
+            let mut read = state.pass.read(which, true, view).cautioned();
+            if !state.pair() {
+                read = read.alone();
+            }
+            let mut first = pass_model(read, Press::Pass);
             first.focused &= !grid_has_keys;
             blocks.push(Block::Pass(first));
             if state.pair() {
                 let mut again = pass_model(
                     state
                         .pass
-                        .read(faraday_pass_field::Which::Again, true, view),
+                        .read(faraday_pass_field::Which::Again, true, view)
+                        .cautioned(),
                     Press::Pass,
                 );
                 again.focused &= !grid_has_keys;

@@ -1,12 +1,17 @@
 //! Check a multisig setup's seed: what the seed the check holds is to a setup's cosigners, and the
 //! setups refused before they are read.
 
-use faraday_app_test::test_compute;
+use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::keys::Network;
 use faraday_intake::wallet::read_wallet;
+use faraday_kernel::StepFlow;
 use faraday_keys::Keys;
+use faraday_testkit::TestWallet;
+use faraday_text::Text;
 
+use crate::flow::Flow;
 use crate::multisig_check::{SeedAnswer, check_text, seed_given};
+use crate::{Out, Own, Press};
 
 const ABOUT: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
@@ -134,4 +139,45 @@ fn a_setup_with_a_wif_key_words_or_another_network_is_refused() {
         line.as_str(),
         faraday_strings::EN.seed_check_compare_network
     );
+}
+
+/// Invariant: A key ticked on the Result of a setup that is a wallet loaded here is that key of the wallet, where the wallet's keys stand in another order too; once the wallet is taken out of the session a tick is the setup's own and goes to no wallet.
+/// Regression: The ticks were taken by their place, so a key nobody had compared read as checked in a wallet loaded with its keys in another order, and a tick after a wallet was taken out could act on the wallet now at its place (main f1129cc72).
+/// Owner: app
+#[test]
+fn a_tick_goes_to_the_same_key_of_the_wallet_and_to_none_once_it_is_out() {
+    let (_, a_fp, a_key) = held(ABOUT, "");
+    let (_, b_fp, b_key) = held(ZOO, "");
+    let (a, b) = ((a_fp, a_key), (b_fp, b_key));
+    // A wallet has its receive and change branches.
+    let setup =
+        |a: &(String, String), b: &(String, String)| setup(a, b).replace("/0/*", "/<0;1>/*");
+    let other = TestWallet {
+        id: "other",
+        name: "Other",
+        descriptor: setup(&(held(THIRD, "").1, held(THIRD, "").2), &b),
+        cosigner: None,
+        fee: 0,
+    };
+    let reversed = TestWallet {
+        id: "reversed",
+        name: "Reversed",
+        descriptor: setup(&b, &a),
+        ..other.clone()
+    };
+    let with = TestView::device().with_loaded_wallet(reversed);
+    let without = TestView::device().with_loaded_wallet(other);
+    let mut f = Flow::new(Keys::on(Network::Mainnet, true), true, false);
+    f.begun = true;
+    crate::update::setup_text(&mut f, &setup(&a, &b), Text::of("setup"), &with.ctx());
+    let tick = |f: &mut Flow, v: &TestView| {
+        seen(StepFlow::own(f, Own::Press(Press::Tick(0)), &v.ctx())).outs
+    };
+    // The setup's first key is the wallet's second.
+    assert!(matches!(
+        tick(&mut f, &with).as_slice(),
+        [Out::TickKey { key: 1, .. }]
+    ));
+    assert!(tick(&mut f, &without).is_empty());
+    assert_eq!(f.shown_ticks(&without.ctx().view), [true, false]);
 }

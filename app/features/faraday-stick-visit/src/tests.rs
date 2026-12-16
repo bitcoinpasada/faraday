@@ -418,6 +418,7 @@ fn put_msg(ticket: u32, own: bool, file: FileId, name: &str, new: bool) -> Msg {
         ask: ask(ticket, "a", "n.txt"),
         own,
         size: 3,
+        from: crate::Putting::File,
         kept: Some(crate::Kept {
             file,
             name: Text::of(name),
@@ -506,6 +507,7 @@ fn a_copied_file_is_the_same_only_under_the_name_it_came_with() {
         ask: ask(1, "a", "n.txt"),
         own: false,
         size: 3,
+        from: crate::Putting::File,
         kept: None,
     };
     let _ = run(&mut state, &view, none);
@@ -1992,4 +1994,34 @@ fn a_held_signed_message_waits_and_another_held_file_does_not() {
         Msg::TakeWrite(vec![Text::of("signed.txt")]),
     );
     assert!(sent.notes.is_empty());
+}
+
+/// Invariant: A picture holding one part of a transfer in two parts leaves the visit holding a secret on its way, as the camera's scan does, until a lock wipes it.
+/// Regression: A part of a transfer read from a stick's picture was not held, so the process counted clean with a part of a secret in it (main bec169c60).
+/// Owner: app
+#[test]
+fn a_part_read_from_a_picture_is_held() {
+    use faraday_kernel::AtLock as _;
+    let words = b"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    let mut encoder = faraday_codec::ur::Encoder::bytes(words, 60).expect("the encoder");
+    let part = encoder.next_part();
+    let view = TestView::device().with_sticks(vec![stick("a", false, &[("part.png", 9)])]);
+    let mut state = State::new(None);
+    state.ticket = 1;
+    state.reading.push(Text::of("part.png"));
+    assert!(!state.holds().typed);
+    let _ = run(
+        &mut state,
+        &view,
+        Msg::Codes {
+            ask: ask(1, "a", "part.png"),
+            codes: Ok(Codes {
+                picture: Bytes::new(vec![9; 9]),
+                codes: vec![Bytes::new(part.as_bytes().to_vec())],
+            }),
+        },
+    );
+    assert!(state.holds().typed, "the part is not held");
+    state.at_lock();
+    assert!(!state.holds().typed, "the lock left the part");
 }
