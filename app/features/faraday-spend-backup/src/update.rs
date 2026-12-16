@@ -448,7 +448,7 @@ impl StepFlow for SpendBackup {
                 self.no_description_pressed();
                 fx
             }
-            Own::Form(press) => self.form(press, cx),
+            Own::Shape(press) => self.form(press, cx),
             Own::Field(m) => self.form_field(m, cx),
             Own::KeyScanned(text) => {
                 self.key_scanned(&text, cx);
@@ -650,7 +650,7 @@ impl StepFlow for SpendBackup {
             | Own::Everything
             | Own::NoDescription
             | Own::NoMoney
-            | Own::Form(_)
+            | Own::Shape(_)
             | Own::Field(_)
             | Own::KeyScanned(_)
             | Own::KeyRead { .. }

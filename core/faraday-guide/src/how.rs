@@ -841,7 +841,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("not stated by the library."), p("The account node's private key is lent to the signing closure and erased when it returns.")],
         limits: &[p("Encrypted records are refused by name."), p("A paths line other than /0/*,/1/* or No path restrictions is refused."), p("A record of a version other than BSMS 1.0 is refused.")],
         own_calls: &[p("Upper-case bech32 and No path restrictions are accepted. Neutral."), w("no decision"), p("A descriptor record whose paths line is neither /0/*,/1/* nor No path restrictions is refused. Conservative."), w("no decision")],
-        screens: &["faraday-create", "faraday-files-area", "faraday-restore", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-ots-check", "faraday-transfer", "faraday-seed-checks", "faraday-public-files"],
+        screens: &["faraday-create", "faraday-files-area", "faraday-restore", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-ots-check", "faraday-transfer", "faraday-seed-checks", "faraday-public-files", "faraday-spend-backup"],
         from_step: &[],
     },
     Block {
@@ -889,7 +889,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("Only public keys are read; nothing here holds a secret."), p("Nothing secret is held.")],
         limits: &[p("A key whose version disagrees with its script is refused.")],
         own_calls: &[p("A SLIP-132 version is checked against the script and the path around the key. Conservative, F155.")],
-        screens: &["faraday-calculators", "faraday-wallets", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-create", "faraday-device", "faraday-krux", "faraday-restore", "faraday-scan", "faraday-seed-checks", "faraday-seeds", "faraday-session", "faraday-vault-contents", "faraday-ots-check", "faraday-transfer"],
+        screens: &["faraday-calculators", "faraday-wallets", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-create", "faraday-device", "faraday-krux", "faraday-restore", "faraday-scan", "faraday-seed-checks", "faraday-seeds", "faraday-session", "faraday-vault-contents", "faraday-ots-check", "faraday-transfer", "faraday-spend-backup"],
         from_step: &[],
     },
     Block {
@@ -905,7 +905,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("Only public text is read; nothing here holds a secret."), p("Nothing secret is held.")],
         limits: &[p("An address of another network is refused."), p("A scanned address is looked for among 100 addresses on each chain of each loaded wallet.")],
         own_calls: &[p("none")],
-        screens: &["faraday-files-area", "faraday-spend", "faraday-calculators", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-ots-check", "faraday-transfer"],
+        screens: &["faraday-files-area", "faraday-spend", "faraday-calculators", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-ots-check", "faraday-transfer", "faraday-spend-backup"],
         from_step: &[("faraday-spend", 2)],
     },
     Block {
@@ -1225,7 +1225,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("AEZ's AES round is the aes crate's, which documents every backend as designed to run in constant time; the rest of AEZ is XOR, shifts and loops of fixed length, and the words are packed without a branch on their bits; the code states no other timing."), p("The deciphered entropy is held in a Secret that zeroizes on drop; the word bytes and the inner seed buffer are zeroized after use.")],
         limits: &[p("Version 0 only; a seed of another version or a failed checksum is refused before scrypt."), p("Reading only.")],
         own_calls: &[p("aezeed and AEZ are written here; the cross-check asks LND's own Go aezeed package, over Yawning Angel's AEZ, the same words and passphrases and requires the same answers or refusals, once with the processor's AES round on both sides and once with the aes crate's software round against AEZ built without assembly. Neutral."), w("no decision")],
-        screens: &["faraday-lightning", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-ots-check", "faraday-transfer"],
+        screens: &["faraday-lightning", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-ots-check", "faraday-transfer", "faraday-spend-backup"],
         from_step: &[],
     },
     Block {
@@ -1257,7 +1257,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[m("Reveal::PaperForm"), w("Not stated."), p("The words, the extension and the 64-byte seed are held in zeroizing buffers.")],
         limits: &[p("Only 12 or 13 English words are read; Electrum reads other counts and lists."), p("Load its Electrum wallet is not built.")],
         own_calls: &[p("none")],
-        screens: &["faraday-add-key", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-wallets", "faraday-ots-check", "faraday-transfer", "faraday-seed-checks"],
+        screens: &["faraday-add-key", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-wallets", "faraday-ots-check", "faraday-transfer", "faraday-seed-checks", "faraday-spend-backup"],
         from_step: &[],
     },
     Block {
@@ -1561,7 +1561,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("No secret is handled."), p("Nothing secret is held.")],
         limits: &[p("A raw transaction is read only when its bytes are exactly the serialisation of what was read."), p("A previous transaction with another id does not state the spent output."), p("Amounts that two PSBTs state differently for an input are not used."), p("A transaction with an amount or a total over 21,000,000 BTC, in its outputs or the amounts its inputs are stated to spend, is not decoded.")],
         own_calls: &[p("A previous transaction is attached to an input only when its id is the spent one. Conservative."), w("no decision")],
-        screens: &["faraday-spend", "faraday-decode", "faraday-silent", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-ots-check", "faraday-transfer"],
+        screens: &["faraday-spend", "faraday-decode", "faraday-silent", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-session", "faraday-vault-contents", "faraday-ots-check", "faraday-transfer", "faraday-spend-backup"],
         from_step: &[],
     },
     Block {
@@ -1849,7 +1849,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("Not stated; the seed and master key functions it calls state their own."), p("The text of a file read as a secret and the words made from it are zeroizing; an Inbox or Outbox file's bytes are held in wiping buffers, as are the messages that hand them to the disk process and back, and the text a wallet file is read from when it is added, restored or used; a file that may hold a secret is dropped from the Inbox at a lock.")],
         limits: &[p("Text of a seed's words is read only if the words are in a BIP 39 list and their checksum holds."), p("A scanner that loads a seed takes the seed's own forms and refuses a private key.")],
         own_calls: &[p("A secret pasted or scanned where a secret may not go is refused, whatever its form. Conservative."), w("no decision")],
-        screens: &["faraday-files-area", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-seeds", "faraday-session", "faraday-vault-contents", "faraday-seed-checks", "faraday-ots-check", "faraday-transfer"],
+        screens: &["faraday-files-area", "faraday-addresses", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-calculators", "faraday-create", "faraday-device", "faraday-krux", "faraday-scan", "faraday-seeds", "faraday-session", "faraday-vault-contents", "faraday-seed-checks", "faraday-ots-check", "faraday-transfer", "faraday-spend-backup"],
         from_step: &[],
     },
     Block {

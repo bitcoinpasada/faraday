@@ -57,18 +57,23 @@ pub(crate) fn button<'s>(
     style: Style,
     press: Press,
 ) -> ButtonModel<'s, Pressed> {
+    named_button(flow, view, Shown::plain(label), style, press)
+}
+
+/// [`button`] under a label that names a thing of the session, as a file of Files.
+pub(crate) fn named_button<'s>(
+    flow: &SpendBackup,
+    view: &View<'_>,
+    label: Shown<'s>,
+    style: Style,
+    press: Press,
+) -> ButtonModel<'s, Pressed> {
     let own = Own::from(press.clone());
     let offered = match <SpendBackup as StepFlow>::refuses(flow, &own, view) {
         None => Offered::Yes(FlowPress::Own(press)),
         Some(why) => Offered::Refused(FlowPress::Own(press), faraday_present::refused(&why)),
     };
-    ButtonModel {
-        label: Shown::plain(label),
-        style,
-        offered,
-        chosen: false,
-        icon: None,
-    }
+    ButtonModel::new(label, style, offered)
 }
 
 /// Where an address would be, while a key of the wallet waits for its backup.
@@ -390,7 +395,7 @@ impl SpendBackup {
 
     /// What do you have?: the ways in, what came in, the next question and the wallets open.
     fn holding_card<'s>(
-        &self,
+        &'s self,
         view: &View<'s>,
         s: &'s Strings,
         a: &Around,

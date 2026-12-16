@@ -5,15 +5,15 @@ use faraday_kernel::View;
 use faraday_kernel::session::FileKind;
 use faraday_organisms::content::Block;
 use faraday_organisms::{
-    ButtonModel, ChoiceModel, FieldEdit, FieldModel, KeyFn, KeyKind, Offered, OptionRow,
-    PublicField, Shown, StepperModel, Style, Typing as Types,
+    ChoiceModel, KeyFn, KeyKind, Offered, OptionRow, PublicField, Shown, StepperModel, Style,
+    Typing as Types,
 };
 use faraday_present::FlowPress;
 use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::guess::MULTI_ORDER;
-use crate::present::{Pressed, button, kind_name};
+use crate::present::{Pressed, button, kind_name, named_button};
 use crate::several::{First, Typing};
 use crate::{Form, Kind, Lacks, NotTaken, Press, Several, SpendBackup};
 
@@ -65,7 +65,7 @@ fn stepper<'s>(
 ) -> Block<'s, Pressed> {
     let step = |more: bool| {
         if goes(more) {
-            Offered::Yes(FlowPress::Own(Press::Form(press(more))))
+            Offered::Yes(FlowPress::Own(Press::Shape(press(more))))
         } else {
             Offered::No
         }
@@ -82,11 +82,15 @@ fn stepper<'s>(
 impl SpendBackup {
     /// The form: the quorum, the cosigners' keys, the kind, the path, the first address and Make
     /// the wallet.
-    pub(crate) fn shape_blocks<'s>(&self, view: &View<'_>, s: &Strings) -> Vec<Block<'s, Pressed>> {
+    pub(crate) fn shape_blocks<'s>(
+        &'s self,
+        view: &View<'_>,
+        s: &Strings,
+    ) -> Vec<Block<'s, Pressed>> {
         let Some(form) = self.several.as_ref() else {
             return Vec::new();
         };
-        let press = |label, style, form| button(self, view, label, style, Press::Form(form));
+        let press = |label, style, form| button(self, view, label, style, Press::Shape(form));
         let mut blocks = Vec::new();
         if form.n > form.seeds_here() {
             blocks.push(Block::Heading(Shown::made(Text::fill(
@@ -124,7 +128,7 @@ impl SpendBackup {
                     name: Shown::plain(kind_name(s, kind)),
                     line: Shown::plain(kind_line(kind, s)),
                     on: kind == form.kind,
-                    press: FlowPress::Own(Press::Form(Form::Kind(kind))),
+                    press: FlowPress::Own(Press::Shape(Form::Kind(kind))),
                     tip: None,
                 })
                 .collect(),
@@ -152,14 +156,14 @@ impl SpendBackup {
     /// field, the scanner and the key files of Files.
     fn cosigner_blocks<'s>(
         &self,
-        form: &Several,
+        form: &'s Several,
         view: &View<'_>,
         s: &Strings,
     ) -> Vec<Block<'s, Pressed>> {
         if form.cosigners.is_empty() {
             return Vec::new();
         }
-        let press = |label, style, form| button(self, view, label, style, Press::Form(form));
+        let press = |label, style, form| button(self, view, label, style, Press::Shape(form));
         let mut blocks = vec![Block::Heading(Shown::plain(s.seeds_cosigners_account))];
         for (at, cosigner) in form.cosigners.iter().enumerate() {
             let Some(cosigner) = cosigner else {
@@ -197,9 +201,10 @@ impl SpendBackup {
             ways.extend(
                 files
                     .filter(|f| matches!(f.kind, FileKind::Key | FileKind::KeyWithSecret))
-                    .map(|f| ButtonModel {
-                        label: Shown::made(Text::fill(s.seeds_use, &[f.name.as_str()])),
-                        ..press(s.seeds_scan, Style::Outlined, Form::FileKey(f.id))
+                    .map(|f| {
+                        let label = Shown::made(Text::fill(s.seeds_use, &[f.name.as_str()]));
+                        let press = Press::Shape(Form::FileKey(f.id));
+                        named_button(self, view, label, Style::Outlined, press)
                     }),
             );
             blocks.push(Block::Buttons(ways));
@@ -210,7 +215,7 @@ impl SpendBackup {
     /// The path the keys are taken at: the kind's standard one at its account, or one typed.
     fn path_blocks<'s>(
         &self,
-        form: &Several,
+        form: &'s Several,
         view: &View<'_>,
         s: &Strings,
     ) -> Vec<Block<'s, Pressed>> {
@@ -227,7 +232,7 @@ impl SpendBackup {
             view,
             s.seeds_custom_path,
             Style::Text,
-            Press::Form(Form::Path),
+            Press::Shape(Form::Path),
         )];
         if form.custom.is_some() {
             ways.push(button(
@@ -235,7 +240,7 @@ impl SpendBackup {
                 view,
                 s.seeds_standard,
                 Style::Text,
-                Press::Form(Form::Standard),
+                Press::Shape(Form::Standard),
             ));
         }
         blocks.push(Block::Buttons(ways));
@@ -255,48 +260,38 @@ impl SpendBackup {
     /// button that takes what is typed as Enter does.
     fn field_blocks<'s>(
         &self,
-        form: &Several,
+        form: &'s Several,
         view: &View<'_>,
         s: &Strings,
         (label, take): (&'static str, &'static str),
     ) -> Vec<Block<'s, Pressed>> {
         let read = form.field.read(view.clock.now_ms);
-        let edit = read.window_edit();
         let keyboard = if form.typing == Some(Typing::Path) {
             KeyKind::Path
         } else {
             KeyKind::Text
         };
+        let at = |p| FlowPress::Own(Press::FieldAt(p));
+        let mut field = faraday_present::text_field_model(
+            &read,
+            Some(Shown::plain(label)),
+            true,
+            Offered::Yes(at(faraday_text_field::Press::Field)),
+            at,
+            KeyFn::new(Types::Public(PublicField::Path), |t| {
+                FlowPress::Own(Press::FieldKey(t))
+            })
+            .of(keyboard),
+        );
+        field.error = form.note.map(|why| Shown::plain(not_taken(why, s)));
         vec![
-            Block::Field(FieldModel {
-                keys: KeyFn::new(Types::Public(PublicField::Path), |t| {
-                    FlowPress::Own(Press::FieldKey(t))
-                })
-                .of(keyboard)
-                .placed(|p| {
-                    FlowPress::Own(Press::FieldAt(faraday_text_field::Press::placed(
-                        p.to, p.double, p.drag,
-                    )))
-                }),
-                edit: Some(FieldEdit {
-                    first: read.first(),
-                    caret: edit.caret,
-                    anchor: edit.anchor,
-                }),
-                label: Some(Shown::plain(label)),
-                text: Shown::made(Text::of(read.window())),
-                focused: true,
-                error: form.note.map(|why| Shown::plain(not_taken(why, s))),
-                offered: Offered::Yes(FlowPress::Own(Press::FieldAt(
-                    faraday_text_field::Press::Field,
-                ))),
-            }),
+            Block::Field(field),
             Block::Buttons(vec![button(
                 self,
                 view,
                 take,
                 Style::Filled,
-                Press::Form(Form::UseTyped),
+                Press::Shape(Form::UseTyped),
             )]),
         ]
     }

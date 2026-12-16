@@ -2431,6 +2431,7 @@ functions = [
   "core/faraday-bip/src/core_import.rs::import_descriptors_pair",
   "app/features/faraday-seeds/src/update.rs::descriptor",
   "core/faraday-bip/src/policy.rs::WalletPolicy::same_text",
+  "app/features/faraday-spend-backup/src/several.rs::read_path",
 ]
 code = [
   "core/faraday-bip/src/policy.rs::WalletPolicy::parse",
@@ -2851,6 +2852,7 @@ screens = [
   "faraday-transfer",
   "faraday-seed-checks",
   "faraday-public-files",
+  "faraday-spend-backup",
 ]
 functions = [
   "core/faraday-bip/src/bsms.rs::SignerRecord::parse",
@@ -3120,6 +3122,7 @@ screens = [
   "faraday-vault-contents",
   "faraday-ots-check",
   "faraday-transfer",
+  "faraday-spend-backup",
 ]
 functions = [
   "core/faraday-bip/src/slip132.rs::version_bytes",
@@ -3212,6 +3215,7 @@ screens = [
   "faraday-vault-contents",
   "faraday-ots-check",
   "faraday-transfer",
+  "faraday-spend-backup",
 ]
 from_step = [{ screen = "faraday-spend", step = 2 }]
 functions = [
@@ -4611,6 +4615,7 @@ screens = [
   "faraday-vault-contents",
   "faraday-ots-check",
   "faraday-transfer",
+  "faraday-spend-backup",
 ]
 functions = [
   "core/faraday-bip/src/aezeed.rs::decode",
@@ -4794,6 +4799,7 @@ screens = [
   "faraday-ots-check",
   "faraday-transfer",
   "faraday-seed-checks",
+  "faraday-spend-backup",
 ]
 functions = [
   "core/faraday-bip/src/electrum.rs::seed_type",
@@ -6544,6 +6550,7 @@ screens = [
   "faraday-vault-contents",
   "faraday-ots-check",
   "faraday-transfer",
+  "faraday-spend-backup",
 ]
 functions = [
   "app/features/faraday-decode/src/flow.rs::DecodeFlow::transaction_hex",
@@ -8038,6 +8045,7 @@ screens = [
   "faraday-seed-checks",
   "faraday-ots-check",
   "faraday-transfer",
+  "faraday-spend-backup",
 ]
 functions = [
   "app/owners/faraday-session/src/compare.rs::refusal",
