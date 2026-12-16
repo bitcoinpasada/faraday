@@ -106,18 +106,28 @@ pub(crate) fn spend_read(kind: Kind, code: &[u8]) -> Effects<Msg, Out> {
     Effects::none().then(Msg::Wallets(to))
 }
 
-/// Whether the scan in flight sends `kind` to where it loads: a seed or a share read on a key
-/// slot's Scan of Make a new wallet or on Add a key's own.
+/// Whether the scan in flight sends `kind` to where it loads: a seed, a share or a Krux code read
+/// on a key slot's Scan of Make a new wallet or on Add a key's own.
 pub(crate) fn loads_by_kind(state: &State, kind: Kind) -> bool {
-    (kind.part_form().is_some() || kind.seed()) && (state.add_key_scans() || state.slot_scans())
+    (kind.part_form().is_some() || kind.seed() || kind == Kind::Kef)
+        && (state.add_key_scans() || state.slot_scans())
 }
 
-/// A seed or a share, as [`loads_by_kind`] says (`main`'s `read_into_slot` and the form's own
-/// scan): a seed to the seed sheet, a share to its form with it in.
+/// A seed, a share or a Krux code, as [`loads_by_kind`] says (`main`'s `read_into_slot`,
+/// `scan_lands` and the form's own scan): a seed to the seed sheet, a share to its form with it
+/// in, a Krux code to its passphrase sheet, whose seed goes where a SeedQR read there does.
 pub(crate) fn key_read(state: &mut State, kind: Kind, code: &[u8]) -> Effects<Msg, Out> {
     use faraday_wallets_area::Msg as W;
     let slot = state.slot_scans();
     let _ = state.waiting.scanned();
+    if kind == Kind::Kef {
+        let code = Bytes::new(code.to_vec());
+        return Effects::none().then(if slot {
+            Msg::Wallets(W::SlotKrux(code))
+        } else {
+            Msg::Keys(faraday_keys_area::Msg::KruxScanned(code))
+        });
+    }
     let Some(form) = kind.part_form() else {
         let seed = Bytes::new(code.to_vec());
         return Effects::none().then(if slot {
@@ -150,8 +160,8 @@ pub(crate) fn went(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Ou
             let _ = state.waiting.scanned();
             spend_read(kind, code.expose())
         }
-        // A seed or a share read on a key slot's Scan of Make a new wallet or on Add a key's own go
-        // by their kind; every other goes to the asker as text.
+        // A seed, a share or a Krux code read on a key slot's Scan of Make a new wallet or on Add a
+        // key's own go by their kind; every other goes to the asker as text.
         Msg::Read(kind, text) if loads_by_kind(state, kind) => {
             let fx = forget_carried(state, kind, cx);
             fx.and(key_read(state, kind, text.as_str().as_bytes()))

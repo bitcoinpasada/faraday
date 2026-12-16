@@ -118,6 +118,10 @@ pub enum Msg {
     /// key.
     #[withheld]
     Code(Scanned, Bytes),
+    /// The seed a Krux code held, once its passphrase opened it, by where the code was read: as a
+    /// seed read there.
+    #[withheld]
+    CodeOpened(Scanned, Opening),
     /// The Sweep sheet's own scanner closed.
     Back,
     /// The page the Sweep sheet is up over is left: the sheet goes off the screen, what it holds

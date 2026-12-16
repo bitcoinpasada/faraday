@@ -266,7 +266,8 @@ fn check_result<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Bl
     )];
     blocks.extend(w.rows.lead(s, None));
     let ticks = f.shown_ticks(view);
-    blocks.extend(w.rows.key_block(s, this_seed, &ticks, |i| {
+    let waits = faraday_present::confirm::held_keys(view);
+    blocks.extend(w.rows.key_block(s, this_seed, &waits, &ticks, |i| {
         gate(f, view, Press::Tick(u8::try_from(i).unwrap_or(u8::MAX)))
     }));
     blocks.extend(w.rows.foot(s, checksum_template(w, s)));

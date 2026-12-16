@@ -174,9 +174,30 @@ enum Plan {
 /// The wallets the session held back for their sheet. Nothing of it is secret; a lock drops them
 /// unadded, as it ends any sheet.
 #[derive(Default)]
-pub(crate) struct HeldBack(Vec<(WalletConfirm, bool)>);
+pub(crate) struct HeldBack {
+    /// Each wallet, and whether Home's Scan read it.
+    waiting: Vec<(WalletConfirm, bool)>,
+    /// How many of this run of sheets were answered: none once no wallet waits.
+    past: usize,
+}
 
-faraday_kernel::reset_at_lock!(HeldBack => HeldBack(Vec::new()));
+faraday_kernel::reset_at_lock!(HeldBack => HeldBack::default());
+
+impl HeldBack {
+    /// The first one's sheet is answered: the wallet is taken, and the next one's comes up.
+    fn take(&mut self) -> Option<(WalletConfirm, bool)> {
+        if self.waiting.is_empty() {
+            return None;
+        }
+        let first = self.waiting.remove(0);
+        self.past = if self.waiting.is_empty() {
+            0
+        } else {
+            self.past + 1
+        };
+        Some(first)
+    }
+}
 
 /// The exports waiting for their account, each with its file. Nothing of it is secret (a silent
 /// payments wallet's scan key sees payments and spends none, as its file does); a lock drops them
@@ -622,7 +643,7 @@ impl Loader {
                 Effects::none()
             }
             Err(AddRefusal::Unconfirmed(confirm)) => {
-                self.held_back.0.push((
+                self.held_back.waiting.push((
                     WalletConfirm::of(cx, confirm).with_given(load.given),
                     load.scanned,
                 ));
@@ -672,18 +693,23 @@ impl Loader {
         }
     }
 
-    /// The wallet whose confirmation sheet is up: the first one held back.
-    pub(crate) fn sheet(&self) -> Option<&WalletConfirm> {
-        self.held_back.0.first().map(|(sheet, _)| sheet)
+    /// The wallet whose confirmation sheet is up, the first one held back, and which of the run of
+    /// sheets it is, from 1, of how many.
+    pub(crate) fn sheet(&self) -> Option<(&WalletConfirm, (usize, usize))> {
+        let HeldBack { waiting, past } = &self.held_back;
+        let (sheet, _) = waiting.first()?;
+        Some((sheet, (past + 1, past + waiting.len())))
     }
 
     /// The sheet's hold, held through: the session checks the wallet again and adds it. Nothing
     /// while a hold's ask is under way.
     pub(crate) fn hold(&mut self) -> Effects<Msg, Out> {
-        if self.confirming.live() || self.held_back.0.is_empty() {
+        if self.confirming.live() {
             return Effects::none();
         }
-        let (sheet, scanned) = self.held_back.0.remove(0);
+        let Some((sheet, scanned)) = self.held_back.take() else {
+            return Effects::none();
+        };
         let confirm = sheet.into_confirm();
         self.confirming_scanned = scanned;
         self.confirming_name = confirm.name.clone().unwrap_or_default();
@@ -695,17 +721,16 @@ impl Loader {
 
     /// The sheet's Cancel: that wallet is not added, and the next one's sheet comes up.
     pub(crate) fn cancel(&mut self) -> Effects<Msg, Out> {
-        if self.confirming.live() || self.held_back.0.is_empty() {
+        if self.confirming.live() || self.held_back.take().is_none() {
             return Effects::none();
         }
-        self.held_back.0.remove(0);
         self.settle()
     }
 
     /// The export whose account sheet is up: the first one waiting, once no wallet waits for its
     /// confirmation sheet.
     pub(crate) fn account_sheet(&self) -> Option<&AccountAsk> {
-        if !self.held_back.0.is_empty() {
+        if !self.held_back.waiting.is_empty() {
             return None;
         }
         self.asking.0.first().map(|(_, ask)| ask)
@@ -844,7 +869,7 @@ impl Loader {
                 None => Effects::none().then(removed(self.keys)),
             };
         }
-        if !self.held_back.0.is_empty()
+        if !self.held_back.waiting.is_empty()
             || !self.asking.0.is_empty()
             || self.confirming.live()
             || !self.said

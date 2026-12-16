@@ -4,7 +4,7 @@
 
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::medium::Words;
-use faraday_kernel::session::{WaitingItem, WalletView};
+use faraday_kernel::session::WalletView;
 use faraday_kernel::{Show, View, WalletId};
 use faraday_organisms::chart::{
     CardLine, CardName, ChartModel, Direction, LineLook, LineModel, NodeModel, Signatures, Signing,
@@ -640,16 +640,7 @@ pub(crate) fn content<'s>(
     let s = show.strings();
     let loaded: Vec<Fingerprint> = view.session.keys().all().map(|k| k.fingerprint).collect();
     // The keys still held for their backup: a Yours key among them signs once it is done.
-    let held: Vec<Fingerprint> = view
-        .session
-        .waiting()
-        .iter()
-        .filter_map(|w| match w {
-            WaitingItem::Held(id) => view.session.key(*id).filter(|k| k.held),
-            _ => None,
-        })
-        .map(|k| k.fingerprint)
-        .collect();
+    let held: Vec<Fingerprint> = faraday_present::confirm::held_keys(view);
     // A key of this wallet held for its backup: it signs nothing until the backup is written.
     let waits = w
         .policy

@@ -68,8 +68,8 @@ fn a_vault_on_a_stick_is_opened_from_the_question_and_answers_it() {
     );
 }
 
-/// Invariant: With a locked vault among the session's files, the question where a key comes from offers Unlock on it by name; unlocked there with its passphrase, Back comes back to Make a new wallet's Keys card, which offers the vault's keys in place of its Unlock, and one pressed is loaded.
-/// Regression: The Keys card named no locked vault, so a key kept in one was reached only by leaving the wallet being made, and nothing on the card said so.
+/// Invariant: With a locked vault among the session's files, the question where a key comes from offers Unlock on it by name; left with Cancel or unlocked there with its passphrase, Make a new wallet's Keys card comes back by itself; once unlocked it offers the vault's keys in place of its Unlock, and one pressed is loaded.
+/// Regression: The Keys card named no locked vault, so a key kept in one was reached only by leaving the wallet being made; or the person was left on the vault's page, the wallet being made out of sight.
 /// Owner: app
 #[test]
 fn a_locked_vault_is_unlocked_from_a_slot_and_its_keys_stand_there() {
@@ -112,6 +112,14 @@ fn a_locked_vault_is_unlocked_from_a_slot_and_its_keys_stand_there() {
         "the vault is named: {:?}",
         run.texts()
     );
+    let create = faraday_create::ANCHORS[0];
+    run.touch_where(unlock);
+    run.rest();
+    assert_ne!(run.page(), (create.scope, create.n), "Unlock is up");
+    run.input(Input::Back);
+    run.rest();
+    assert_eq!(run.page(), (create.scope, create.n), "Keys is back");
+    run.scroll_where(unlock);
     run.touch_where(unlock);
     run.rest();
     run.typed("test vault");
@@ -124,14 +132,7 @@ fn a_locked_vault_is_unlocked_from_a_slot_and_its_keys_stand_there() {
         )
     });
     run.rest();
-    let create = faraday_create::ANCHORS[0];
-    for _ in 0..4 {
-        if run.page() == (create.scope, create.n) {
-            break;
-        }
-        run.input(Input::Back);
-        run.rest();
-    }
+    assert_eq!(run.page(), (create.scope, create.n), "Keys is back");
     run.scroll_where(vaults_key);
     assert!(
         !run.runtime.hits().iter().any(|h| unlock(&h.press)),

@@ -1,4 +1,4 @@
-//! A seed or a share read on a key slot's Scan of Make a new wallet, and one read on Add a key's own
+//! A seed, a share or a Krux code read on a key slot's Scan of Make a new wallet, and one read on Add a key's own
 //! Scan while it stands for that slot, by drawn presses and the fixture's camera
 //! (`docs/SCANNING.md` §4.3).
 
@@ -9,6 +9,7 @@ use faraday_strings::EN;
 
 use super::create_codex32::HAND_MADE;
 use super::home_scan::{WIDE, seed_sheet, seeds};
+use super::krux_sheet;
 use super::{AppPress, Press, Run, create_press, has};
 
 /// The master fingerprint of the key [`HAND_MADE`] makes, worked out outside Faraday (BIP-32's
@@ -139,4 +140,37 @@ fn a_seed_on_add_a_keys_own_scan_goes_where_add_a_key_was_begun_for() {
         "the seed's key stands in Key 2: {:?}",
         run.texts()
     );
+}
+
+/// Invariant: A Krux code read on Key 2's Scan asks its passphrase on a sheet over Make a new wallet: Cancel leaves the page with Key 2 still asked, and the right passphrase opens the seed sheet, whose key stands in Key 2. One read on the own Scan of Add a key, open for Key 2, ends in Key 2 as well.
+/// Regression: Both scans showed the code on the read card with no way into the slot, or its seed was loaded as a key of the session's with the slot forgotten (main 30d954098).
+/// Owner: app
+#[test]
+fn a_krux_code_on_a_key_slots_scan_and_on_add_a_keys_fills_that_slot() {
+    let passed = |run: &mut Run| {
+        krux_sheet::opened_with(run, krux_sheet::PASSPHRASE);
+        let id = faraday_strings::fill(EN.kef_id_line, &["paper"]);
+        assert!(run.texts().contains(&id), "{:?}", run.texts());
+        run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::Plain));
+        run.rest();
+        assert!(
+            slot_row(run, "2").contains(krux_sheet::KEY),
+            "the code's key stands in Key 2: {:?}",
+            run.texts()
+        );
+    };
+    let cancel = krux_sheet::sheet(|k| *k == faraday_krux::Press::CancelRead);
+    let mut run = on_key_2();
+    scan(&mut run, &create_press(C::Scan(1)), &krux_sheet::code());
+    run.touch_where(cancel);
+    run.rest();
+    assert!(!run.draws_where(krux_sheet::sheet(|_| true)), "it closed");
+    assert!(has(&run, &create_press(C::Scan(1))), "Key 2 is asked still");
+    scan(&mut run, &create_press(C::Scan(1)), &krux_sheet::code());
+    passed(&mut run);
+
+    let mut run = on_key_2();
+    scan(&mut run, &create_press(C::Scan(1)), HAND_MADE[0].as_bytes());
+    scan(&mut run, &add_key_scan(), &krux_sheet::code());
+    passed(&mut run);
 }

@@ -75,6 +75,7 @@ impl Feature for Seeds {
                 .out(Out::CameFromFile(fp)),
             Msg::SpendWordsAdded(_, Err(why)) => Effects::none().out(Out::NotLoaded(why)),
             Msg::Code(on, bytes) => code(state, on, bytes.expose().as_slice(), cx),
+            Msg::CodeOpened(on, opening) => seed_read(state, on, opening, cx),
             Msg::Back => {
                 if let Some(s) = state.sweep_mut().sheet.as_mut() {
                     s.scanning = false;
@@ -1436,26 +1437,32 @@ fn code(state: &mut State, on: Scanned, bytes: &[u8], cx: &Ctx<'_>) -> Effects<M
             Effects::none().note(SweepProblem::Elsewhere)
         }
         // Home's Scan read a seed: the sheet asks how it loads (`docs/SCANNING.md` §6).
-        Scanned::Home | Scanned::Slot(_) => {
-            let fx = open(state, home_seed(bytes, text), cx);
-            if let Some(s) = state.read_mut().sheet.as_mut() {
-                s.home = true;
-                if let Scanned::Slot(slot) = on {
-                    s.slot = Some(slot);
-                }
-            }
-            fx
+        Scanned::Home | Scanned::Slot(_) | Scanned::AddKey | Scanned::Wallet(_) => {
+            seed_read(state, on, home_seed(bytes, text), cx)
         }
-        Scanned::AddKey => {
-            let fx = open(state, home_seed(bytes, text), cx);
-            if let Some(s) = state.read_mut().sheet.as_mut() {
-                s.entry = true;
-            }
-            fx
-        }
-        Scanned::Wallet(wallet) => wallet_seed(state, wallet, home_seed(bytes, text), cx),
         Scanned::Other => Effects::none(),
     }
+}
+
+/// A seed read by the scanner `on`, or held by a Krux code it read (`main`'s `kef_seed_lands`): the
+/// sheet opens on it, and the key it loads goes where that scanner's does.
+fn seed_read(state: &mut State, on: Scanned, opening: Opening, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if let Scanned::Wallet(wallet) = on {
+        return wallet_seed(state, wallet, opening, cx);
+    }
+    let fx = open(state, opening, cx);
+    if let Some(s) = state.read_mut().sheet.as_mut() {
+        match on {
+            Scanned::Home => s.home = true,
+            Scanned::Slot(slot) => {
+                s.home = true;
+                s.slot = Some(slot);
+            }
+            Scanned::AddKey => s.entry = true,
+            Scanned::Sweep | Scanned::Wallet(_) | Scanned::Other => {}
+        }
+    }
+    fx
 }
 
 /// Spend from a backup's intake scanner read a seed (`main`'s `spend_backup_intake_seed`).
