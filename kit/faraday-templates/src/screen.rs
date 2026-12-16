@@ -546,22 +546,24 @@ fn draw_page_refusal<R: Pressed>(ui: &mut Ui<'_, R>, page: Anchor, oy: f32, area
 
 /// The sheets, the lowest first: each frosts what is under it and takes the presses alone, but
 /// the scan that stands in the session pane's place, which is the page's and takes none of a
-/// sheet's scrim or layer (`docs/SESSION-PANE.md`, the scan in the pane).
+/// sheet's scrim or layer (`docs/SESSION-PANE.md`, the scan in the pane). The scan is drawn
+/// after the sheets, so that it finds a sheet over the page (`Ui::sheets_drawn`) and stands
+/// aside for it.
 fn draw_sheets<R: Pressed, O>(
     over: &[(Anchor, O)],
     draw_over: &impl Fn(&O, &mut Ui<'_, R>),
     ui: &mut Ui<'_, R>,
 ) {
-    for (id, sheet) in over {
-        if *id == faraday_atoms::motion::PANE_SCAN {
-            draw_over(sheet, ui);
-            continue;
-        }
+    let pane = |id: &Anchor| *id == faraday_atoms::motion::PANE_SCAN;
+    for (id, sheet) in over.iter().filter(|(id, _)| !pane(id)) {
         ui.clear_hits();
         ui.backdrop(*id);
         ui.add_sheet(*id);
         ui.layer += 1;
         ui.refusal_shows(ui.layer, *id);
+        draw_over(sheet, ui);
+    }
+    for (_, sheet) in over.iter().filter(|(id, _)| pane(id)) {
         draw_over(sheet, ui);
     }
 }

@@ -71,7 +71,7 @@ fn a_wireless_receiver_leaves_its_mark_on_the_bar() {
 }
 
 /// Invariant: On a compact window that carries the rail a flow's Cancel is not on the bar: the bar draws the ⋮, whose first row is Cancel, and a press on that row does what Cancel does elsewhere.
-/// Regression: The frame gave no ⋮ to a compact window with the rail, so Cancel stayed on the bar beside the title.
+/// Regression: The frame gave no ⋮ to a compact window with the rail, so Cancel stayed on the bar beside the title (main 07b61adb7).
 /// Owner: app
 #[test]
 fn cancel_is_the_overflows_first_row_on_a_compact_window_with_the_rail() {

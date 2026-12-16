@@ -1079,10 +1079,14 @@ pub fn draw_scan_beside<A: Pressed>(
     let Some(at) = ui.session_pane_box() else {
         return false;
     };
-    ui.close(Close::Press(close));
     let free = !ui.sheets_drawn();
     ui.laid(covered.0, Laid::Room(free), covered.1);
-    draw_scan(m, ui, at, scroll);
+    // Under a sheet the scan stands aside: its own Cancel and Escape are the sheet's to answer
+    // for, and the update ends the scan on the fact laid above.
+    if free {
+        ui.close(Close::Press(close));
+        draw_scan(m, ui, at, scroll);
+    }
     true
 }
 

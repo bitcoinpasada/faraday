@@ -141,6 +141,9 @@ pub struct Ui<'f, A: Pressed> {
     /// The page drawn and the sheets over it, set by the templates.
     pub(crate) page: Anchor,
     pub(crate) sheets: Vec<Anchor>,
+    /// Whether a sheet was drawn before the child's own drawing began, in the `Ui` it was lifted
+    /// from ([`Ui::sheets_drawn`]).
+    sheets_before: bool,
     /// The step of the step flow drawn, set by its template (04 §8.3).
     pub(crate) step: Option<Anchor>,
     /// A secret was drawn (04 §11).
@@ -317,6 +320,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             laid: Vec::new(),
             page: Anchor { scope: "", n: 0 },
             sheets: Vec::new(),
+            sheets_before: false,
             step: None,
             secret: false,
             moving: false,
@@ -642,6 +646,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             Box::new(move |b| parent_down(&lift(b.clone())));
         let parent_left = &self.left;
         let left: Box<dyn Fn(&B) -> bool + '_> = Box::new(move |b| parent_left(&lift(b.clone())));
+        let sheets_before = self.sheets_drawn();
         let mut child: Ui<'_, B> = Ui {
             c: &mut *self.c,
             f: self.f,
@@ -675,6 +680,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             laid: Vec::new(),
             page: self.page,
             sheets: Vec::new(),
+            sheets_before,
             step: None,
             secret: false,
             moving: false,
@@ -910,7 +916,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// Whether a sheet was drawn over the page before this point of the frame.
     #[must_use]
     pub fn sheets_drawn(&self) -> bool {
-        !self.sheets.is_empty()
+        self.sheets_before || !self.sheets.is_empty()
     }
 
     /// A layout fact an update reads, sent as the press `press`: for a fact whose press the

@@ -263,11 +263,11 @@ Off (owner, 2026-11-26; written into `docs/WORKSPACE.md` §4 and §6 after `main
 scan feature's `Press::Room`); the sidebar's Scan (`ScanFor::Home`) begun where it did, with no
 more than one camera, stands in the pane's place (`Model::in_pane`, drawn as `draw_scan` under
 `PANE_SCAN`, without a sheet's scrim or layer), Escape, Back and Cancel end it, and a change of
-the page shown ends it. A sheet that comes over the page ends it too (`Press::Covered`).
+the page shown ends it. A sheet or menu that comes over the page ends it too: the scan is drawn after the frame's sheets, finds one drawn (`Ui::sheets_drawn`, which a lifted `Ui` carries from its parent) and lays `Press::Covered` instead of drawing; a menu raised by that press closes with it and opens at its next press.
 
 **Open:** `main` kept a read card under the idle warning and under the sheet its own Scan again
 raises (a stick in, a device held); here any sheet over the page ends the scan and wipes the card.
-The enlarged viewfinder is built in the scan sheet only (`docs/QR.md` §8 item 4): the pane's own
+Where a page stacks This session's strip above its tile (main's narrow Tools and Check), next draws no strip, so the scan stands in the sheet there. The enlarged viewfinder is built in the scan sheet only (`docs/QR.md` §8 item 4): the pane's own
 popout, which grows from the pane's place, is not, and no motion that grows a frame to the centre
 exists yet.
 
