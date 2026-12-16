@@ -109,7 +109,7 @@ fn keys_made(owner: &str) -> Run {
 }
 
 /// The vault list, from the navigation where it is drawn, else from Home's place.
-fn to_vaults(run: &mut Run) {
+pub(super) fn to_vaults(run: &mut Run) {
     let open = Press::App(AppPress::Open(Page::Vaults(faraday_vaults::Page::Vaults)));
     if run.draws_where(|p| *p == open) {
         run.touch(&open);
@@ -183,7 +183,7 @@ fn up(run: &Run) -> bool {
 
 /// Whether `line` is drawn, wrapped or not, the page or the sheet scrolled to its top and then to
 /// its foot as a person reads it.
-fn reads(run: &mut Run, line: &str) -> bool {
+pub(super) fn reads(run: &mut Run, line: &str) -> bool {
     run.watch_text();
     let drawn = |run: &Run| run.texts().join(" ").contains(line);
     if drawn(run) {
@@ -205,7 +205,7 @@ fn reads(run: &mut Run, line: &str) -> bool {
 }
 
 /// Each of `names` is listed on Files.
-fn waits_in_the_outbox(run: &mut Run, names: &[&str]) {
+pub(super) fn waits_in_the_outbox(run: &mut Run, names: &[&str]) {
     go_to(run, faraday_device::Page::FILES, faraday_home::Place::Files);
     run.rest();
     // On one column the card shown is In Faraday's tab.
@@ -236,11 +236,11 @@ fn sheet(p: faraday_secure_boot::Press) -> Press {
     )))
 }
 
-/// Invariant: Secure Boot keys made on the backup flow's Make card, with an owner typed and the time kept, go into the plan's vault: the flow goes on to its Lock card naming them by the owner, and their enrolment files wait in the Outbox.
+/// Invariant: Secure Boot keys made on the backup flow's Make card, with an owner typed and the time kept, move the flow on: it goes to its Lock card naming them by the owner, and their enrolment files wait in the Outbox.
 /// Regression: The Make card was refused for good on a Secure Boot keys flow, and the Secure Boot feature's answer was dropped: no keys could be made from a press.
 /// Owner: app
 #[test]
-fn keys_made_on_the_make_card_go_into_the_vault_and_the_outbox() {
+fn keys_made_on_the_make_card_reach_the_lock_card_and_the_outbox() {
     let mut run = keys_made("Test owner");
     assert!(
         drawn(&run, EN.backup_flow_lock_and_write),

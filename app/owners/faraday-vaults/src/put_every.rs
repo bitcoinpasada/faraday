@@ -135,7 +135,7 @@ pub(crate) fn put_every(
 /// Costs a GPG key's public key worked out, for a GPG key's record. What a GPG key's or Secure
 /// Boot keys' record is known by: the primary key's fingerprint, or the owner GUID; nothing for
 /// another record.
-fn known_by(r: RecordView<'_>) -> Option<Vec<u8>> {
+pub(crate) fn known_by(r: RecordView<'_>) -> Option<Vec<u8>> {
     match r.kind() {
         kind::GPG => gpg_facts(r).map(|f| f.fingerprint.to_vec()),
         kind::SECURE_BOOT => r.public(sb_field::OWNER).map(<[u8]>::to_vec),

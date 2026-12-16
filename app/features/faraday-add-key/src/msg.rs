@@ -44,6 +44,10 @@ pub enum Msg {
     /// (a Restore slot's begin among it). A code that is no form, or Krux code, leaves the form
     /// as it was.
     FormKept(u8),
+    /// A part of a key read for the form chosen, a SLIP-39 share or a codex32 string: it is added
+    /// as Add this share adds a typed one, and a key it completes is put together.
+    #[withheld]
+    Part(SecretText),
     /// The clipboard's answer to Paste words: the words are a secret, so the variant is withheld.
     #[withheld]
     Pasted(Ticket, Result<SecretText, Failure>),

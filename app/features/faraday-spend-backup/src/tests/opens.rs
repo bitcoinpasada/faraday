@@ -10,6 +10,8 @@ use faraday_kernel::session::{
 };
 use faraday_kernel::shared::{self, AnyChange};
 use faraday_kernel::{Carried, Feature, FileId, FlowMsg, ScanFor, StepFlow, WalletId, route};
+use faraday_organisms::Offered;
+use faraday_organisms::content::Block;
 use faraday_port::bytes::Bytes;
 use faraday_present::ShowFlow;
 use faraday_strings::EN;
@@ -20,9 +22,9 @@ use super::{Held, drawn_in, held_session, loaded_seeds_on, marked, press_in};
 use crate::{Came, Kind, Msg, Out, Own, SpendBackup, State, Step};
 
 /// The session's side of the tests: what it holds, the bytes of its files, and what it removed.
-struct Desk {
-    tv: TestView,
-    held: Held,
+pub(super) struct Desk {
+    pub(super) tv: TestView,
+    pub(super) held: Held,
     files: Vec<Vec<u8>>,
     minted: u32,
 }
@@ -40,9 +42,14 @@ impl Desk {
     }
 
     /// A file in the Inbox, its bytes kept.
-    fn file(&mut self, name: &str, kind: FileKind, bytes: &[u8]) -> FileId {
+    pub(super) fn file(&mut self, name: &str, kind: FileKind, bytes: &[u8]) -> FileId {
         let id = FileId::minted(u32::try_from(self.files.len()).unwrap_or(0));
         self.files.push(bytes.to_vec());
+        let c = faraday_app_test::test_compute();
+        if let Some(psbt) = faraday_psbt::Psbt::read(c, bytes) {
+            let seen = faraday_psbt::verify::PsbtSeen::of(&psbt);
+            self.held.psbts.push((id, seen));
+        }
         self.held.inbox.push(session::FileView {
             id,
             name: Text::of(name),
@@ -57,7 +64,7 @@ impl Desk {
         let id = WalletId::minted(self.minted);
         self.held.wallets.push(WalletView {
             id,
-            name: shown.name.unwrap_or_default(),
+            name: shown.name.unwrap_or_else(|| Text::of("Wallet 1")),
             policy: shown.policy,
             source: shown.source,
             checked: false,
@@ -135,7 +142,7 @@ impl Desk {
         outs
     }
 
-    fn send(&mut self, flow: &mut State, own: Own) -> Vec<Out> {
+    pub(super) fn send(&mut self, flow: &mut State, own: Own) -> Vec<Out> {
         let mut cx = self.tv.ctx();
         cx.view.session = &self.held;
         let fx = seen(route::<SpendBackup>(flow, FlowMsg::Own(own), &cx));
@@ -143,14 +150,14 @@ impl Desk {
     }
 
     /// Presses the button the card draws with this label.
-    fn press(&mut self, flow: &mut State, label: &str) -> Vec<Out> {
+    pub(super) fn press(&mut self, flow: &mut State, label: &str) -> Vec<Out> {
         let mut cx = self.tv.ctx();
         cx.view.session = &self.held;
         let fx = press_in(flow, &cx, label);
         self.settle(flow, fx)
     }
 
-    fn draws(&self, flow: &State, label: &str) -> bool {
+    pub(super) fn draws(&self, flow: &State, label: &str) -> bool {
         let mut cx = self.tv.ctx();
         cx.view.session = &self.held;
         drawn_in(flow.inner(), &cx)
@@ -159,7 +166,7 @@ impl Desk {
     }
 
     /// The wallet confirmation sheet's two presses, where it is up.
-    fn sheet(&self, flow: &State) -> Option<(crate::Press, crate::Press)> {
+    pub(super) fn sheet(&self, flow: &State) -> Option<(crate::Press, crate::Press)> {
         let mut cx = self.tv.ctx();
         cx.view.session = &self.held;
         faraday_app_test::with_show(|show| {
@@ -169,8 +176,56 @@ impl Desk {
         })
     }
 
+    /// The sheet's hold, with everything it leads to.
+    pub(super) fn hold(&mut self, flow: &mut State) {
+        let Some((hold, _)) = self.sheet(flow) else {
+            panic!("the wallet of several keys waits on its sheet");
+        };
+        let _ = self.send(flow, hold.into());
+    }
+
+    /// Presses the form's plus beside Keys.
+    pub(super) fn more_keys(&mut self, flow: &mut State) {
+        let mut cx = self.tv.ctx();
+        cx.view.session = &self.held;
+        let plus = faraday_app_test::with_show(|show| {
+            let card = ShowFlow::card(flow.inner(), &cx.view, show).0;
+            card.into_iter().find_map(|block| match block {
+                Block::Stepper(m) if m.label.as_str() == EN.seeds_keys => match m.plus {
+                    Offered::Yes(press) => Some(press),
+                    Offered::Refused(..) | Offered::No => None,
+                },
+                _ => None,
+            })
+        });
+        let press = plus.unwrap_or_else(|| panic!("the form offers one key more"));
+        let fx = seen(route::<SpendBackup>(flow, press.into(), &cx));
+        let _ = self.settle(flow, fx);
+    }
+
+    /// What the card says.
+    pub(super) fn said(&self, flow: &State) -> Vec<String> {
+        let mut cx = self.tv.ctx();
+        cx.view.session = &self.held;
+        super::said_in(flow.inner(), &cx)
+    }
+
+    /// Whether the card says why the last thing was refused, in these words.
+    pub(super) fn says(&self, flow: &State, words: &str) -> bool {
+        let mut cx = self.tv.ctx();
+        cx.view.session = &self.held;
+        faraday_app_test::with_show(|show| {
+            flow.inner()
+                .failure(&cx.view, show)
+                .is_some_and(|line| match line {
+                    faraday_kernel::Line::Fixed(t) => t == words,
+                    faraday_kernel::Line::Filled(t) => t.as_str() == words,
+                })
+        })
+    }
+
     /// The flow on What do you have?.
-    fn holding(&mut self) -> State {
+    pub(super) fn holding(&mut self) -> State {
         let mut flow = {
             let mut cx = self.tv.ctx();
             cx.view.session = &self.held;
@@ -206,7 +261,7 @@ fn sheet_of(which: &[usize], name: &str) -> String {
     out
 }
 
-/// Invariant: A scanned description of several keys is kept in Files and held on the sheet that shows its keys: the hold adds it, under the name the scan gave it, and opens Check the money; Cancel adds nothing and leaves the person on What do you have?.
+/// Invariant: A scanned description of several keys is kept in Files and held on the sheet that shows its keys: the hold adds it, named by the session and not for the file the scan made, and opens Check the money; Cancel adds nothing and leaves the person on What do you have?.
 /// Regression: The scan was read and nothing opened, or a wallet of several keys came in with no sheet, or its Cancel added it.
 /// Owner: app
 #[test]
@@ -231,6 +286,7 @@ fn a_scanned_description_waits_on_its_sheet_and_the_hold_opens_the_wallet() {
     let [wallet] = desk.held.wallets.as_slice() else {
         panic!("the hold adds the one wallet");
     };
+    assert_eq!(wallet.name.as_str(), "Wallet 1", "a scan is no name");
     assert_eq!(flow.inner().wallet(), Some(wallet.id));
     assert_eq!(flow.inner().at(), Step::Check);
 }
@@ -302,7 +358,7 @@ fn sheets_of_two_wallets_open_nothing_until_the_other_ones_go() {
 
 /// The first test seed loaded on the test network, where its published words stand behind no
 /// caution.
-fn one_seed() -> (Desk, Fingerprint) {
+pub(super) fn one_seed() -> (Desk, Fingerprint) {
     let mut desk = Desk::new();
     desk.held.keys = loaded_seeds_on(Network::Testnet, 1);
     (desk, held_session().1[0])

@@ -1446,6 +1446,61 @@ pub fn spent_output_of(psbt: &bitcoin::Psbt, index: usize) -> Option<TxOut> {
     spent_output(psbt, index).cloned()
 }
 
+/// The most distinct key places one input states before none is read (`main`'s
+/// `MAX_INPUT_PLACES`).
+pub const MAX_INPUT_PLACES: usize = 20;
+
+/// Costs a txid.
+/// The script the input `i` spends and the (change, index) places its key origins state, at most
+/// [`MAX_INPUT_PLACES`] of them: more than that, none are read.
+pub fn input_place(
+    inner: &bitcoin::Psbt,
+    i: usize,
+) -> Option<(bitcoin::ScriptBuf, Vec<(bool, u32)>)> {
+    let input = inner.inputs.get(i)?;
+    let spk = spent_output_of(inner, i)?.script_pubkey;
+    let mut places: Vec<(bool, u32)> = Vec::new();
+    let paths = input
+        .bip32_derivation
+        .values()
+        .map(|(_, p)| p.clone())
+        .chain(input.tap_key_origins.values().map(|(_, (_, p))| p.clone()));
+    for path in paths {
+        let n: Vec<u32> = path.into_iter().map(|c| u32::from(*c)).collect();
+        if n.len() >= 2 {
+            let (chain, index) = (n[n.len() - 2], n[n.len() - 1]);
+            if chain <= 1 && !places.contains(&(chain == 1, index)) {
+                if places.len() == MAX_INPUT_PLACES {
+                    return Some((spk, Vec::new()));
+                }
+                places.push((chain == 1, index));
+            }
+        }
+    }
+    Some((spk, places))
+}
+
+/// What a PSBT says that the screens read, taken once when its file comes in and held beside it
+/// (`main`'s `PsbtSeen`): public values of the transaction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PsbtSeen {
+    /// The signatures on all its inputs, those in final fields among them.
+    pub sigs: usize,
+    /// The first input's script and the places its key origins state ([`input_place`]), which
+    /// say which wallet it spends from, whatever wallets are loaded then.
+    pub first: Option<(bitcoin::ScriptBuf, Vec<(bool, u32)>)>,
+}
+
+impl PsbtSeen {
+    /// Costs a classification per input and a txid.
+    pub fn of(psbt: &Psbt) -> PsbtSeen {
+        PsbtSeen {
+            sigs: count_signatures(psbt),
+            first: input_place(psbt.inner(), 0),
+        }
+    }
+}
+
 /// Costs a classify. Whether input `index`, final or not, states
 /// something false of what it spends: a `witness_utxo` that states another
 /// output than its previous transaction of the right txid, a previous

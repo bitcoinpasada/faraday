@@ -77,6 +77,9 @@ pub enum Done {
     Renamed(Text),
     /// The record was taken out.
     Deleted,
+    /// The vault owner took records out for another feature (a backup flow whose plan let go of
+    /// the vault): what names one by its place is dropped, and nothing is said.
+    TakenOut,
     /// The record's load flag was toggled.
     LoadToggled,
     /// The codex32 set (`field::KEY_CODEX32`) or the origin (`field::KEY_CHILD`) was taken off.

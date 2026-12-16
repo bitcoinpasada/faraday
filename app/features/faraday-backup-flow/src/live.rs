@@ -225,9 +225,11 @@ pub struct Live {
     /// Why the last unlock of a vault left it locked, as the vault owner answered it.
     #[lock(public)]
     pub(crate) vault_why: Option<(usize, UnlockAnswer)>,
-    /// The plan's vaults open, each with the vault owner's handle of it: a lock closes them.
+    /// The vaults unlocked for the plan, each by its identifier (the plan vault's salt) with the
+    /// vault owner's handle of it: a lock closes them. Never by plan index: a vault taken out of
+    /// the plan stays open, and another may take its number.
     #[lock(public)]
-    pub(crate) opened: Vec<(usize, VaultId)>,
+    pub(crate) opened: Vec<([u8; 32], VaultId)>,
     /// The vault being made, while its form shows.
     #[lock(session)]
     pub(crate) creating: Option<usize>,

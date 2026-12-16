@@ -1,6 +1,6 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::Confirm;
-use faraday_kernel::{Gate, KeyId, Message, Public, ScanFor, WalletId};
+use faraday_kernel::{FileId, Gate, KeyId, Message, Public, ScanFor, WalletId};
 use faraday_keys::kef::Envelope;
 use faraday_pass_field as pass;
 use faraday_port::bytes::Bytes;
@@ -93,6 +93,15 @@ pub enum Msg {
     /// of them asks for the passphrase that makes it one.
     #[withheld]
     SpendSeed(Option<WalletId>, Bytes),
+    /// Files' Spend from backup on this file of seed words: the seed is loaded as it stands, with no
+    /// passphrase, and the tab is told.
+    SpendWords(FileId),
+    /// The session's answer to that file's bytes asked for.
+    #[withheld]
+    SpendWordsRead(Option<Bytes>),
+    /// The session's answer to the file's seed added: its fingerprint, and why it was not taken.
+    #[withheld]
+    SpendWordsAdded(Fingerprint, Result<(), Box<faraday_keys::Refusal>>),
     /// A code the camera read, for the Sweep sheet's scanner, or Home's Scan's seed or private
     /// key.
     #[withheld]
@@ -214,7 +223,11 @@ pub enum Out {
     Landed(Fingerprint),
     /// The seed Spend from a backup's intake scanner read is in the session.
     Came(Fingerprint),
-    /// What Spend from a backup's intake scanner read is no seed: no sheet opens.
+    /// The seed of the words file Spend from a backup was opened on is in the session.
+    CameFromFile(Fingerprint),
+    /// That seed was not taken: why.
+    NotLoaded(Box<faraday_keys::Refusal>),
+    /// What Spend from a backup read, by its scanner or from a file, is no seed: no sheet opens.
     NotASeed,
     /// The Sweep sheet closed, its key erased.
     Swept,
