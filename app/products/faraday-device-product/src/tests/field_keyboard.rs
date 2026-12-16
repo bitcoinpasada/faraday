@@ -1,9 +1,9 @@
 //! A press on a text field brings the on-screen keyboard up on the Pi's panel, which has no other
-//! way to type, on the sheets and pages with a field outside Add a key. Sweep's field is not among them:
-//! no press opens its sheet without a key read.
+//! way to type, on the sheets and pages with a field outside Add a key.
 
 #![cfg(test)]
 
+use faraday_kernel::Tool;
 use faraday_pass_field::{Press as Pass, Which};
 use faraday_port::event::{Input, Key, KeyBy, Typed};
 use faraday_present::Pressed as _;
@@ -11,7 +11,7 @@ use faraday_seed_checks::{Field, Press as Seed};
 use faraday_seeds::Press as Sheet;
 
 use super::home_scan::{seed_sheet, seeds};
-use super::{Run, at_seed_pass, keys_of, seed_continue, seed_osk, seed_press};
+use super::{Run, at_seed_pass, keys_of, open_keys_page, seed_continue, seed_osk, seed_press};
 use crate::Press;
 
 /// The on-screen keyboard's `5`, which every field here takes.
@@ -29,11 +29,29 @@ fn rises(run: &mut Run, field: impl Fn(&Press) -> bool, osk: impl Fn(&Press) -> 
     run.rest();
 }
 
-/// Invariant: On the Pi's panel Add a passphrase on a seed sheet, and a press on Check a seed's account path, left with Escape, each bring the on-screen keyboard up, and its keys type into that field.
+/// Invariant: On the Pi's panel a press on Sweep a key's field, left with Escape, Add a passphrase on a seed sheet, and a press on Check a seed's account path, left with Escape, each bring the on-screen keyboard up, and its keys type into that field.
 /// Regression: The press left the keyboard down, so on a panel with no other keyboard nothing could be typed there (main 23e467c86, 77649ed0e, e3e249aaf).
 /// Owner: app
 #[test]
 fn a_press_on_a_field_brings_the_keyboard_up_on_the_pi() {
+    // The Sweep tile opens the sheet with its field up; Escape leaves the field.
+    let mut run = Run::start();
+    run.watch_text();
+    open_keys_page(&mut run, Tool::Sweep);
+    run.rest();
+    run.input(Input::Key(Key::Escape));
+    run.rest();
+    rises(
+        &mut run,
+        seed_sheet(|s| *s == Sheet::SweepField),
+        seed_sheet(|s| matches!(s, Sheet::SweepKey(t) if five(t))),
+    );
+    assert!(
+        run.texts().iter().any(|t| t == "\u{2022}"),
+        "the key is in the field: {:?}",
+        run.texts()
+    );
+
     // The Pi's Home has its own Scan; the seed read opens the sheet.
     let mut run = Run::start_cameras(480, 640, 286, &["Camera"]);
     run.watch_text();

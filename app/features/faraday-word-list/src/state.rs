@@ -70,6 +70,12 @@ impl State {
         self.find.as_str()
     }
 
+    /// What is typed in the search field, as the text it is.
+    #[must_use]
+    pub fn find_text(&self) -> &Text {
+        &self.find
+    }
+
     /// The places of the words the search finds, in order.
     #[must_use]
     pub fn found(&self) -> &[u16] {

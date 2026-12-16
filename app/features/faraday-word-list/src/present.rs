@@ -58,7 +58,7 @@ impl Present for WordList {
                     gate(state, view, Press::Close),
                 ),
                 find: Find {
-                    typed: Shown::plain(state.find()),
+                    typed: Shown::plain(state.find_text()),
                     hint: Shown::plain(list.hint(s)),
                     offered: gate(state, view, Press::Focus),
                 },
