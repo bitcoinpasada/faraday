@@ -35,8 +35,8 @@ pub enum Refusal {
     NoKey,
     /// Practice makes no secrets: no key is restored in it (`main`'s `steps.rs:2384`).
     Practice,
-    /// A stick is in the way or the self-test has not passed (`may_load_keys`).
-    RemoveFirst,
+    /// The self-test has not passed.
+    SelfTest,
     /// This computer's clock is not known: no signature is made without it.
     NoClock,
     /// Renew needs the new term chosen first.
@@ -283,8 +283,8 @@ impl Feature for Gpg {
             Msg::Press(Press::Next | Press::Again(_) | Press::Restore) => {
                 if state.restore.is_none() {
                     Some(Refusal::NoRestore)
-                } else if matches!(msg, Msg::Press(Press::Restore)) && !keys_may_load(view) {
-                    Some(Refusal::RemoveFirst)
+                } else if matches!(msg, Msg::Press(Press::Restore)) && !self_tested(view) {
+                    Some(Refusal::SelfTest)
                 } else {
                     None
                 }
@@ -543,13 +543,32 @@ fn keys_may_load(view: &View<'_>) -> bool {
     view.facts.may_load_keys()
 }
 
+/// The self-test has passed.
+fn self_tested(view: &View<'_>) -> bool {
+    matches!(view.facts.selftest, faraday_kernel::SelfTest::Passed)
+}
+
+/// Whether `msg` needs every stick out, so waits under the Pull sheet with one in: a paperkey's
+/// scan, and a key restored or made, by its button or by Enter in the form. One refused for another reason says it first.
+#[must_use]
+pub fn waits_for_the_stick(state: &State, msg: &Msg, view: &View<'_>) -> bool {
+    let needs = match msg {
+        Msg::Make(_) | Msg::Press(Press::Scan | Press::Restore | Press::MakeKey) => true,
+        Msg::Press(Press::NameKey(t) | Press::EmailKey(t)) => {
+            matches!(t.key, Key::Enter) && state.making.is_some()
+        }
+        _ => false,
+    };
+    needs && <Gpg as Feature>::refuses(state, msg, view).is_none()
+}
+
 /// Why **Make a key** or **Make the key** is refused: in Practice and the Demo, which make no
-/// key; with a stick in the way; and, for the form `form`, with neither a name nor an email.
+/// key; before the self-test has passed; and, for the form `form`, with neither a name nor an email.
 fn make_refusal(form: Option<&Making>, view: &View<'_>) -> Option<Refusal> {
     if view.mode.practice {
         Some(Refusal::MakesNoKey)
-    } else if !keys_may_load(view) {
-        Some(Refusal::RemoveFirst)
+    } else if !self_tested(view) {
+        Some(Refusal::SelfTest)
     } else if form.is_some_and(|f| f.user_id().is_empty()) {
         Some(Refusal::NoName)
     } else {

@@ -16,6 +16,7 @@ use crate::flow::BackupFlow;
 use crate::kind::{Kind, Step};
 use crate::live::Live;
 use crate::plan::{Plan, PublicOn, Target, VaultPlan};
+use crate::sealings::SealedFile;
 use crate::sticks::{Bound, Confirm, Pick, Sealed, Slot, Subject, VaultRead, Written};
 use crate::wallet;
 
@@ -52,11 +53,12 @@ impl Kept {
 
     /// The flow to resume: the one on screen, else the first that reads, with the others beside
     /// it. The count is how many were dropped; an entry that was not readable is one dropped.
-    pub(crate) fn flow(&self) -> (Option<BackupFlow>, usize) {
+    /// The vaults the lock sealed (`sealed`) are recorded in it and in those beside it.
+    pub(crate) fn flow(&self, sealed: &[SealedFile]) -> (Option<BackupFlow>, usize) {
         if self.unread {
             return (None, 1);
         }
-        let (mut flows, dropped) = decode(self.body.as_bytes());
+        let (mut flows, dropped) = decode(self.body.as_bytes(), sealed);
         let at = flows.iter().position(|f| f.on_screen).unwrap_or(0);
         if at >= flows.len() {
             return (None, dropped);
@@ -288,7 +290,7 @@ fn encode_slot(out: &mut Text, k: usize, s: &Slot) {
 /// Read back what [`encode`] kept, and how many flows were dropped: a state of another version,
 /// one that does not read, or one whose parts do not agree (an index out of range, a stick that
 /// the plan does not name, a step past the key with nothing sealed) is dropped whole.
-pub(crate) fn decode(bytes: &[u8]) -> (Vec<BackupFlow>, usize) {
+pub(crate) fn decode(bytes: &[u8], sealed: &[SealedFile]) -> (Vec<BackupFlow>, usize) {
     let text = Text::from_utf8_lossy(bytes);
     if !has_version(text.as_str()) {
         return (Vec::new(), usize::from(!bytes.is_empty()));
@@ -332,6 +334,8 @@ pub(crate) fn decode(bytes: &[u8]) -> (Vec<BackupFlow>, usize) {
         .into_iter()
         .flatten()
         .filter_map(|mut f| {
+            // Before what is missing is repaired: a made key at Write needs each vault's sealing.
+            f.sealed(sealed);
             if !f.valid() {
                 return None;
             }

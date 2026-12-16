@@ -563,6 +563,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "faraday-dice"
+version = "0.0.0"
+dependencies = [
+ "faraday-entropy",
+ "zeroize",
+]
+
+[[package]]
 name = "faraday-draw"
 version = "0.0.0"
 dependencies = [
@@ -946,6 +954,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "faraday-randomness"
+version = "0.0.0"
+dependencies = [
+ "faraday-bip",
+ "faraday-dice",
+ "faraday-entropy",
+ "faraday-kernel",
+ "faraday-organisms",
+ "faraday-port",
+ "faraday-present",
+ "faraday-strings",
+ "faraday-templates",
+ "faraday-text",
+ "zeroize",
+]
+
+[[package]]
 name = "faraday-sb"
 version = "0.2.0"
 dependencies = [
@@ -1201,6 +1226,7 @@ dependencies = [
  "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
+ "faraday-dice",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
@@ -1262,6 +1288,7 @@ dependencies = [
  "faraday-organisms",
  "faraday-port",
  "faraday-present",
+ "faraday-randomness",
  "faraday-strings",
  "faraday-templates",
  "faraday-text",

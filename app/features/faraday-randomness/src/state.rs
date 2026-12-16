@@ -66,6 +66,12 @@ impl State {
         }
     }
 
+    /// The dice entry and the part of it the keys go to, for the composite that hosts it: its
+    /// blocks are `dice_entry_blocks`.
+    pub fn entry(&self) -> (&DiceEntry, Option<Part>) {
+        (&self.dice, self.focus)
+    }
+
     /// Whether the one-die roller is offered now: the product offers it, in Practice, with keys
     /// allowed to load (`main`'s `roller_offered`; never on the stick, the Pi or the website).
     pub fn roller_offered(&self, view: &faraday_kernel::View<'_>) -> bool {

@@ -32,7 +32,7 @@ pub use msg::{Msg, Out, Press, Which};
 pub use present::{RESTORE_SHEET, sheet};
 pub use rules::{DEFAULT_YEARS, SKEW, TEXT_MAX, Unusable, YEAR, small_text};
 pub use state::State;
-pub use update::Refusal;
+pub use update::{Refusal, waits_for_the_stick};
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Gpg;

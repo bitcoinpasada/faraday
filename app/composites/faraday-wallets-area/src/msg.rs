@@ -290,7 +290,7 @@ impl Msg {
     }
 
     /// The Secure Boot keys tile: the backup flow of Secure Boot keys begins, or the one in
-    /// progress resumes, and the flow opens its page (refused in Practice).
+    /// progress resumes, and the flow opens its page; in Practice only its Make is refused.
     #[must_use]
     pub fn back_up_secure_boot() -> Msg {
         Msg::BackupFlow(faraday_kernel::FlowMsg::Own(

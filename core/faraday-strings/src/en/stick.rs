@@ -9,9 +9,6 @@ macro_rules! words_stick {
     /// Text in `keys_load`, and the refusal of a key added with a stick
     /// attached. `{}`: `m.noun()`.
     stick_keys_keys_load: "Keys load only with no {} attached",
-    /// Said when a vault entry's or note's field is pressed, or the entry
-    /// opened to edit, with a stick attached. `{}`: `m.noun()`.
-    vaults_fields_with_stick: "Fields of a vault entry take no typing while a {} is attached",
     // ----- stick_settings (faraday-core/src/stick/settings.rs) -----
     /// Text in `settings_event`. `{}`: `wrote_as`.
     stick_settings_wrote: "Wrote {}, read back and matched",

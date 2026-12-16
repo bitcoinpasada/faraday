@@ -23,7 +23,16 @@ fn held<'a>(cx: &'a Ctx<'_>) -> impl Iterator<Item = (&'a FileView, bool)> {
 /// same name for, once. Nothing is asked while a secret is held, or before the boot stick's first
 /// look has settled.
 pub(crate) fn ask(state: &mut State, cx: &Ctx<'_>) -> Fx {
-    if holds_secret(cx) || !state.looked {
+    // Files the import has not listed yet are not read (F130).
+    let first_look = !state.looked
+        && cx
+            .view
+            .facts
+            .sticks
+            .listed
+            .iter()
+            .any(|s| s.boot && s.files.iter().any(|(n, _)| !is_settings(n)));
+    if holds_secret(cx) || first_look {
         return Effects::none();
     }
     let Some(stick) = cx.view.facts.sticks.listed.get(state.shown) else {

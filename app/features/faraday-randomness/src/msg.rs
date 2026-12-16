@@ -7,8 +7,7 @@ use faraday_port::event::Key;
 use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 
-use crate::dice::Pad;
-use faraday_dice::Sim;
+use faraday_dice::{Pad, Sim};
 
 #[derive(Message)]
 /// What the feature's `update` takes.

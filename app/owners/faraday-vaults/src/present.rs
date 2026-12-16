@@ -1,5 +1,6 @@
 use faraday_kernel::{Show, View};
 use faraday_organisms::Shown;
+use faraday_organisms::content::Block;
 use faraday_organisms::nav::BackLink;
 use faraday_port::values::Anchor;
 use faraday_present::aids::{Aids, Hands};
@@ -63,11 +64,10 @@ impl Present for Vaults {
         // Make a new vault stands over the page it was begun from: an item's page that waits
         // for the vault included (VAULT §7.2).
         if state.list.inner().creating() {
-            return Model::List(faraday_vault_list::VaultList::present(
-                &state.list,
-                view,
-                show,
-            ));
+            return Model::List(
+                faraday_vault_list::VaultList::present(&state.list, view, show)
+                    .with_dice(dice(state, view)),
+            );
         }
         // The codes screen is over the contents page under it.
         if state.totp.is_up() {
@@ -97,6 +97,31 @@ impl Present for Vaults {
             ),
         )
     }
+}
+
+/// Generate with dice's blocks while the entry is open on the card shown: none with a stick in,
+/// which the rolls and the words they make are kept from.
+fn dice<'s>(
+    state: &'s State,
+    view: &View<'_>,
+) -> Vec<Block<'s, faraday_present::PressOf<faraday_vault_list::NewVault>>> {
+    let Some(rolling) = state.list.inner().rolling() else {
+        return Vec::new();
+    };
+    if crate::stick::is_in(view) {
+        return Vec::new();
+    }
+    let (entry, part) = state.dice.entry();
+    faraday_randomness::dice_entry_blocks(
+        entry,
+        part.filter(|_| rolling.focused),
+        &faraday_randomness::Ask {
+            wrap: faraday_vault_list::Rolling::press,
+            on_rolls: rolling.on_rolls(),
+            roller: state.dice.roller_offered(view),
+            cost_bits: rolling.cost_bits,
+        },
+    )
 }
 
 /// The flows in progress under Vaults, for the navigation's second badge: Create a vault while
