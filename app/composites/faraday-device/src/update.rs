@@ -744,12 +744,9 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
         H::RestoreWallet => Route::Up(Out::Open(Page::Wallets(
             faraday_wallets_area::Page::Restore,
         ))),
-        // Home draws the way only while the page is wired (`faraday_kernel::wired`).
-        H::SpendBackup if faraday_kernel::wired::SPEND_BACKUP => Route::Up(Out::Open(
-            Page::Wallets(faraday_wallets_area::Page::SpendBackup),
-        )),
-        // quiet: a stale press of Home's Spend from a backup, which is drawn only while wired.
-        H::SpendBackup => Route::Drop,
+        H::SpendBackup => Route::Up(Out::Open(Page::Wallets(
+            faraday_wallets_area::Page::SpendBackup,
+        ))),
         H::Guide => Route::To(Msg::GuideHome),
         // Tips: the guide at its Tips page, where the guide opens for any place.
         H::Tips => Route::To(Msg::GuideTips),
@@ -1326,11 +1323,11 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
             Some(Page::Signing(faraday_signing_area::Page::Message)),
             Msg::Signing(faraday_signing_area::Msg::sign_message_file(id)),
         )),
-        O::SpendFromBackup(id) if faraday_kernel::wired::SPEND_BACKUP => Some((
+        O::SpendFromBackup(id) => Some((
             Some(Page::Wallets(faraday_wallets_area::Page::SpendBackup)),
             Msg::Wallets(faraday_wallets_area::Msg::SpendFile(id)),
         )),
-        O::SpendFromWords(id) if faraday_kernel::wired::SPEND_BACKUP => Some((
+        O::SpendFromWords(id) => Some((
             Some(Page::Wallets(faraday_wallets_area::Page::SpendBackup)),
             Msg::Wallets(faraday_wallets_area::Msg::SpendWords(id)),
         )),
@@ -1364,11 +1361,9 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         )),
         // Use the key and Make a wallet (a seed file) have no feature that takes their file
         // yet: their offers are not drawn.
-        O::SpendFromBackup(_)
-        | O::UseKey(_)
+        O::UseKey(_)
         | O::LoadKey(_)
         | O::Restore(_)
-        | O::SpendFromWords(_)
         | O::CheckBackup(_)
         | O::RestoreShares
         | O::OpenCode(_)

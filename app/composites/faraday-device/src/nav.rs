@@ -496,16 +496,11 @@ fn ways<'s, R: Pressed, L>(
     let button =
         |label: &'static str, p: H| ButtonModel::new(Shown::plain(label), Style::Tonal, offered(p));
     WaysModel {
-        pills: [
-            Some(button(s.home_ways_new_short, H::Make)),
-            Some(button(s.home_ways_restore_short, H::Restore)),
-            // A way whose page is not wired is not drawn (`faraday_kernel::wired`).
-            faraday_kernel::wired::SPEND_BACKUP
-                .then(|| button(s.home_ways_spend_short, H::SpendBackup)),
-        ]
-        .into_iter()
-        .flatten()
-        .collect(),
+        pills: vec![
+            button(s.home_ways_new_short, H::Make),
+            button(s.home_ways_restore_short, H::Restore),
+            button(s.home_ways_spend_short, H::SpendBackup),
+        ],
         start: ButtonModel::new(
             Shown::plain(s.home_ways_start),
             Style::Filled,
@@ -719,17 +714,17 @@ fn start_menu<'s, R: Pressed, L>(
             )
         }
     };
-    let rows = [
-        Some(row(s.home_ways_new_short, H::Make)),
-        Some(row(s.home_ways_restore_short, H::Restore)),
-        faraday_kernel::wired::SPEND_BACKUP.then(|| row(s.home_ways_spend_short, H::SpendBackup)),
+    let rows = vec![
+        row(s.home_ways_new_short, H::Make),
+        row(s.home_ways_restore_short, H::Restore),
+        row(s.home_ways_spend_short, H::SpendBackup),
     ];
     More {
         press: (d.press)(FramePress::StartMenu),
         tip: Shown::plain(s.home_ways_start),
         open,
         first: Vec::new(),
-        last: rows.into_iter().flatten().collect(),
+        last: rows,
         close: (d.press)(FramePress::Back),
         close_label: Shown::plain(s.nav_close),
     }

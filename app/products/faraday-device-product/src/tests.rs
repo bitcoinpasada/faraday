@@ -197,6 +197,9 @@ mod viewfinder_size;
 mod spend_codes;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
+mod spend_backup;
+// Marked again so the layer lint reads it as test-only: it finds the container's Continue.
+#[cfg(test)]
 mod spend_fee_bump;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
@@ -5009,18 +5012,20 @@ fn is_search_focus(press: &Press) -> bool {
     }
 }
 
-/// Invariant: Sign a transaction opens the Spend page from Tools; Spend from a backup, whose page is not wired, is drawn on neither Home nor Tools.
+/// Invariant: Sign a transaction opens the Spend page from Tools, and Spend from a backup opens its own page from Tools and from the wide Home.
 /// Regression: The Sign a transaction tile and Home's Spend from a backup opened a page whose drawing was a `todo!()`, and Spend from a backup opened the wrong page.
 /// Owner: app
 #[test]
-fn sign_a_transaction_opens_spend_and_spend_from_a_backup_is_not_drawn() {
+fn sign_a_transaction_and_spend_from_a_backup_each_open_their_page() {
+    let tab = faraday_device::anchor(faraday_device::Page::Wallets(
+        faraday_wallets_area::Page::SpendBackup,
+    ));
+    let mut run = Run::start_at(1280, 800, 96);
+    let way = home_press(faraday_home::Press::SpendBackup);
+    run.scroll_to(&way);
+    run.touch(&way);
+    assert_eq!(run.page(), (tab.scope, tab.n));
     let mut run = Run::start();
-    assert!(!run.draws_where(|p| matches!(
-        p,
-        Press::App(AppPress::Device(faraday_device::Press::Home(
-            faraday_home::Press::SpendBackup
-        )))
-    )));
     let _ = at_place(&mut run, Some(faraday_home::Place::Tools));
     let sign = Press::App(AppPress::Device(faraday_device::Press::Tools(
         faraday_tools_area::Press::Catalog(faraday_kernel::Tool::Sign),
@@ -5034,7 +5039,8 @@ fn sign_a_transaction_opens_spend_and_spend_from_a_backup_is_not_drawn() {
         faraday_tools_area::Press::Catalog(faraday_kernel::Tool::SpendBackup),
     )));
     run.scroll_to(&spend_backup);
-    assert!(!has(&run, &spend_backup));
+    run.touch(&spend_backup);
+    assert_eq!(run.page(), (tab.scope, tab.n));
 }
 
 fn home_press(press: faraday_home::Press) -> Press {
