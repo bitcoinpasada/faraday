@@ -541,11 +541,11 @@ impl State {
         let seeds = matches!(
             ask,
             ScanFor::Key
-            | ScanFor::WalletKey(_)
-            | ScanFor::AddKey
-            | ScanFor::Any
-            | ScanFor::Home
-            | ScanFor::HomeForSlot
+                | ScanFor::WalletKey(_)
+                | ScanFor::AddKey
+                | ScanFor::Any
+                | ScanFor::Home
+                | ScanFor::HomeForSlot
         );
         if let Some(why) = pasted_secret(c, t, seeds, ask == ScanFor::Sweep) {
             return self.refuse(Why::Pasted(why));
