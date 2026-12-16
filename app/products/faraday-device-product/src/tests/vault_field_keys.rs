@@ -42,6 +42,8 @@ fn escape_on_unlock_leaves_the_box_then_the_page_and_tab_reaches_the_eye() {
         "Tab, then Enter, opens the eye: {:?}",
         run.texts()
     );
+    // The first Escape puts away the tooltip Tab raised on the eye, the second leaves the box.
+    key(&mut run, Key::Escape);
     key(&mut run, Key::Escape);
     run.typed("zzz");
     run.touch(&on_unlock(Unlock::Pass(PassPress::Box(Which::First))));
