@@ -4,9 +4,10 @@
 
 use faraday_kernel::{FrameSheet, Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
-use faraday_organisms::{ButtonModel, Offered, Shown, Style};
+use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, Shown, Style};
 use faraday_port::values::Anchor;
-use faraday_present::{Present, offer};
+use faraday_present::{FlowPress, Present, offer};
+use faraday_starter_home::checks::BootLine;
 use faraday_strings::EN;
 use faraday_templates::menu_page::{Body as Sections, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
@@ -104,7 +105,7 @@ pub fn anchor(page: Page) -> Anchor {
 }
 
 /// The sheets over the page, each with its anchor, the lowest first: the Restart sheet while the
-/// frame's stack holds it, then the Let through sheet.
+/// frame's stack holds it, then the Let through sheet, then the guide's reading sheet.
 pub fn over<'s>(
     state: &'s State,
     sheets: &[FrameSheet],
@@ -122,6 +123,15 @@ pub fn over<'s>(
     {
         over.push((faraday_starter_start::ANCHORS[2], Over::Start(sheet)));
     }
+    // A guide opened from a sheet reads over it: it is the higher of the stack.
+    if sheets.contains(&FrameSheet::Guide)
+        && let Some(sheet) = faraday_starter_guide::sheet(&state.guide, view)
+    {
+        over.push((
+            faraday_starter_guide::ANCHORS[1],
+            Over::Guide(Box::new(sheet)),
+        ));
+    }
     over
 }
 
@@ -133,20 +143,49 @@ fn cards<'s>(state: &State, view: &View<'s>) -> Model<'s> {
     let card = |making: Making, heading: &'static str, open: &'static str, primary: bool| {
         let made = state.make.inner().card(making);
         let style = if primary { Style::Filled } else { Style::Tonal };
-        Content(vec![
+        let mut blocks = vec![
             Block::Heading(Shown::plain(heading)),
             Block::Heading(Shown::made(made.line)),
-            Block::Buttons(vec![faraday_present::button::<Press, Starter>(
-                Shown::plain(open),
-                style,
-                (
-                    state,
-                    &Msg::Press(Press::Begin(making)),
-                    Press::Begin(making),
-                ),
+        ];
+        // The stick's boot partition against the release (§10.4).
+        if let Some(check) = made.boot {
+            let line = BootLine::from(check);
+            let text = CautionModel {
+                text: Shown::plain(line.words()),
+                size: CautionSize::Body,
+            };
+            blocks.push(match line {
+                BootLine::Differs => Block::Lost(text),
+                BootLine::Matches | BootLine::MatchesSigned => Block::Good(text),
+            });
+        }
+        let mut buttons = vec![faraday_present::button::<Press, Starter>(
+            Shown::plain(open),
+            style,
+            (
+                state,
+                &Msg::Press(Press::Begin(making)),
+                Press::Begin(making),
+            ),
+            view,
+        )];
+        if made.check {
+            let check = Press::Make(FlowPress::Own(faraday_make_stick::Press::CheckStick));
+            buttons.push(faraday_present::button::<Press, Starter>(
+                Shown::plain(EN.starter_stick_check),
+                Style::Tonal,
+                (state, &Msg::from(check.clone()), check),
                 view,
-            )]),
-        ])
+            ));
+        }
+        blocks.push(Block::Buttons(buttons));
+        if let Some(why) = made.failure {
+            blocks.push(Block::Lost(CautionModel {
+                text: Shown::made(faraday_present::system_reason_words(&why, &EN)),
+                size: CautionSize::Body,
+            }));
+        }
+        Content(blocks)
     };
     let attached = state.make.inner().card(Making::Stick).ready;
     let page = MenuPageModel::new(
@@ -218,4 +257,16 @@ fn tools<'s>(state: &State, view: &View<'s>) -> Model<'s> {
         },
     );
     Model { page }
+}
+
+/// The guide's section the Guide icon on `page`'s bar opens: the step of the Make flow on show
+/// (the flow names its own, `StepFlow::guide_part`) and the Start page; none on any other page
+/// (`docs/STARTER.md` §3.1d). A lookup.
+#[must_use]
+pub fn guide_key(state: &State, page: Page) -> Option<&'static str> {
+    match page {
+        Page::Make(_) => state.make.guide_part(),
+        Page::Start => Some("starter-start.steps"),
+        _ => None,
+    }
 }

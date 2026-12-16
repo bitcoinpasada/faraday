@@ -22,6 +22,9 @@ pub struct State {
     /// The restart from the stick was tried and did not happen.
     #[lock(public)]
     pub(crate) stick_restart_failed: bool,
+    /// The attached stick's boot partition against the release, as Make judges it.
+    #[lock(public)]
+    pub(crate) boot: Option<crate::checks::BootLine>,
 }
 
 impl State {
@@ -31,6 +34,7 @@ impl State {
             let_through: Vec::new(),
             rescue_confirmed: false,
             stick_restart_failed: false,
+            boot: None,
         }
     }
 

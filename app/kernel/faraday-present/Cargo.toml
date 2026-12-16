@@ -28,6 +28,7 @@ faraday-codec = { path = "../../../core/faraday-codec" }
 faraday-intake = { path = "../../../core/faraday-intake" }
 faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-paper = { path = "../../../core/faraday-paper" }
+faraday-guide = { path = "../../../core/faraday-guide" }
 
 [features]
 # What only a test of a flow reads (the container's Continue); a dev-dependency turns it on, never a

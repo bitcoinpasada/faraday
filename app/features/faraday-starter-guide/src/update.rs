@@ -1,8 +1,7 @@
 use faraday_kernel::Never;
-use faraday_kernel::{Carried, Ctx, Effects, Feature, View};
-use faraday_port::Text;
+use faraday_kernel::{Carried, Ctx, Effects, Feature, FrameSheet, View, ViewOrder};
 
-use crate::{Msg, Out, PLACES, Press, StarterGuide, State};
+use crate::{Msg, Out, Press, READING, StarterGuide, State, TARGET, reading};
 
 impl Feature for StarterGuide {
     type State = State;
@@ -16,16 +15,27 @@ impl Feature for StarterGuide {
 
     fn update(state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            Msg::Press(Press::Open(i)) => {
-                state.open = PLACES.get(usize::from(i)).map(|p| Text::of(p));
+            // Only a guide there is opens; any other id leaves the page as it is.
+            Msg::Press(Press::Read(id)) | Msg::Show(id) => {
+                if reading(id.as_str()).is_none() {
+                    return Effects::none();
+                }
+                // The text starts at the top, or at the section a `<place>.<part>` id names.
+                let part = id.as_str().contains('.');
+                state.open = Some(id);
+                let fx = Effects::none().view(ViewOrder::Top(READING));
+                let fx = if part {
+                    fx.view(ViewOrder::Reveal(TARGET))
+                } else {
+                    fx
+                };
+                fx.out(Out::Front(Some(FrameSheet::Guide)))
             }
-            Msg::Press(Press::Close) => state.open = None,
-            // Only a page the guide carries opens; any other place leaves the list.
-            Msg::Show(place) => {
-                state.open = faraday_guide::guide_page(place.as_str()).map(|_| place);
+            Msg::Press(Press::Close) => {
+                state.open = None;
+                Effects::none().out(Out::TakeOut(FrameSheet::Guide))
             }
         }
-        Effects::none()
     }
 
     fn refuses(_state: &State, _msg: &Msg, _view: &View<'_>) -> Option<Never> {

@@ -10,7 +10,7 @@ use faraday_text::Text;
 use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
-use crate::state::{Answer, Finished, Pending, State};
+use crate::state::{Answer, Finished, InVault, Pending, State};
 
 /// What a press on the sheet sends; its owner's `Press` holds it.
 #[derive(Public, PartialEq, Eq)]
@@ -70,6 +70,7 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
             state.plain = None;
             state.answer = None;
             state.finished = None;
+            look_in_vault(state, cx);
             Effects::none()
         }
         Msg::AskPlain(plain) => {
@@ -138,6 +139,30 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
         }
         Msg::Outbox(done, earlier) => outbox_answered(state, done.ok(), earlier),
         Msg::Removed(done) => removed_answered(state, done.is_ok()),
+    }
+}
+
+/// Costs a parse of each key record's words in the open vault. Reads what that vault holds of the
+/// key waiting: done as the sheet comes up, never while it is drawn, and by its owner when a sheet
+/// put away is shown again, since a vault may have been opened or changed meanwhile.
+pub fn look_in_vault(state: &mut State, cx: &Ctx<'_>) {
+    state.held = InVault::default();
+    let keys = cx.view.session.keys();
+    let Some(Keep::Key { fp, .. }) = state.out.as_ref().map(|o| &o.keep) else {
+        return;
+    };
+    let (Some(k), Some(id)) = (keys.position(*fp), cx.view.vaults.current()) else {
+        return;
+    };
+    let store = cx.view.vaults.open();
+    for (i, r) in store.records(id).of(kind::KEY) {
+        let holds = |whole| store.key_record_holds(cx.compute, keys, id, (i, r), k, whole);
+        if holds(false) {
+            state.held.key = true;
+            // An extension is no BIP-39 passphrase: its record says it keeps one by its own field.
+            state.held.whole |=
+                holds(true) && (!keys.has_extension(k) || r.has(field::KEY_EXTENSION));
+        }
     }
 }
 
