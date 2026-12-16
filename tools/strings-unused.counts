@@ -5,14 +5,14 @@ address_check 1
 backups 2
 bip85 15
 boot_import 1
-codex32 113
+codex32 112
 common 208
 compact 64
 compare 0
 create 0
 decode 5
-explore 9
-forms 24
+explore 7
+forms 19
 glance 129
 gpg 11
 invoice 3
@@ -27,7 +27,7 @@ samples 1
 scan 17
 screens_backup 74
 screens_create 18
-screens_entry 24
+screens_entry 23
 screens_files 85
 screens_home 26
 screens_parts 11

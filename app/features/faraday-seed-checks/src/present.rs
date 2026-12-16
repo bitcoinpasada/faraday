@@ -93,6 +93,15 @@ fn problem_text(p: &Problem, s: &'static Strings) -> Text {
             ],
         ),
         Problem::Mnemonic(e) => faraday_strings::bip::bip39_error(e),
+        Problem::Part(why) => faraday_present::part_problem(why, s),
+        Problem::Shares(e) => Text::fill(
+            s.forms_the_shares_do,
+            &[&faraday_strings::bip::slip39_error(e)],
+        ),
+        Problem::Strings(e) => Text::fill(
+            s.forms_the_strings_do,
+            &[&faraday_strings::bip::codex32_error(e)],
+        ),
         Problem::Keys(r) => keys_text(r, s),
         Problem::Path(e) => Text::of(e.words()),
         Problem::Setup(line) => line.clone(),
@@ -170,6 +179,7 @@ fn summary(f: &Flow, k: u8, s: &'static Strings) -> Text {
             let shape = faraday_kernel::session::kind_line(&x.policy, s);
             Text::formatted(format_args!("{} · {}", x.source.as_str(), shape.as_str()))
         }),
+        step::SEED if f.loaded_key().is_some() => Text::of(s.seed_check_loaded),
         step::SEED => match f.facts {
             Some(Facts { words: Some(n), .. }) => {
                 Text::fill(s.seed_check_words_n, &[&Text::num(n as u64)])
@@ -393,12 +403,16 @@ fn setup_card<'s>(view: &View<'_>, show: &Show<'_>) -> Vec<Block<'s, Pressing>> 
     blocks
 }
 
-fn seed_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+fn seed_card<'s>(f: &'s Flow, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+    if f.takes_parts() {
+        return parts_blocks(f, view, s);
+    }
     if f.typing {
         return typing_blocks(f, view, s);
     }
-    // The ways in of My seed makes my wallet: the words and the scan of a SeedQR. Its other forms
-    // and the loaded keys are not built here: no way is drawn that cannot be finished.
+    // The ways in of My seed makes my wallet: the words, the scan of a SeedQR and the forms
+    // typed one part at a time (`main`'s `seed_check::FORMS`). The Krux code is not built here: no
+    // way is drawn that cannot be finished.
     let opening = if f.for_check {
         faraday_ways_in::Opening::SeedAgainst
     } else {
@@ -408,12 +422,49 @@ fn seed_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Block
         &faraday_present::Ways {
             opening,
             to: |p| FlowPress::Own(Press::Ways(p)),
-            drawn: |w| matches!(w, Way::Scan | Way::Form(Form::Words)),
+            drawn: |w| match w {
+                Way::Scan | Way::Form(Form::Words) => true,
+                Way::Form(form) => faraday_ways_in::Parts::takes(form),
+                _ => false,
+            },
             chosen: None,
-            open: false,
+            open: f.ways.other_forms(),
             look: Look::Tonal,
         },
     )))]
+}
+
+/// A form typed one part at a time, as Add a key draws it: how many are in, the question over a
+/// string at an index already in, the line and Add share. Continue puts the parts together.
+fn parts_blocks<'s>(f: &'s Flow, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
+    let form = f.ways.form();
+    let mut blocks: Vec<Block<'s, Pressing>> = faraday_present::parts_in(&f.parts, form);
+    if let Some(clash) = &f.clash {
+        blocks.extend(faraday_present::part_clash(
+            clash,
+            gate(f, view, Press::KeepString),
+            gate(f, view, Press::ReplaceString),
+        ));
+    }
+    let field = |p| Press::Ways(faraday_ways_in::Press::Field(p));
+    blocks.push(Block::Field(faraday_present::text_field_model(
+        &faraday_ways_in::Read::of(&f.ways).field(),
+        Some(Shown::plain(form.name())),
+        true,
+        gate(f, view, field(faraday_text_field::Press::Field)),
+        move |p| FlowPress::Own(field(p)),
+        faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+            FlowPress::Own(Press::Key(Field::Line, t))
+        })
+        .tab(faraday_ways_in::tab_ready(&f.ways)),
+    )));
+    blocks.extend(faraday_present::never_real_seed(view.mode.online));
+    let scan = Press::Ways(faraday_ways_in::Press::Scan);
+    blocks.push(Block::Buttons(vec![
+        button(f, view, s.entry_form_add_share, Style::Tonal, Press::Part),
+        button(f, view, s.entry_form_scan_a_qr, Style::Tonal, scan),
+    ]));
+    blocks
 }
 
 /// The word grid as the Seed card draws it: the count chips, the words taken in their places, the
@@ -671,13 +722,16 @@ fn result_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Blo
                 ..button(f, view, s.seed_check_compare, Style::Text, Press::Compare)
             });
         }
-        row.push(button(
-            f,
-            view,
-            s.seed_check_keep,
-            Style::Tonal,
-            Press::Keep,
-        ));
+        // A loaded key is kept already.
+        if f.loaded_key().is_none() {
+            row.push(button(
+                f,
+                view,
+                s.seed_check_keep,
+                Style::Tonal,
+                Press::Keep,
+            ));
+        }
     }
     if let Some(c) = f.compare.as_ref().filter(|_| !f.for_check) {
         blocks.extend(compare_blocks(f, c, view, s));
@@ -843,6 +897,13 @@ impl ShowFlow for Flow {
     ) -> Option<PickDecl<'s, Press>> {
         if self.for_check {
             return (at == Step::Setup).then(|| setup_pick(view, show.strings()));
+        }
+        if at == Step::Seed && !self.typing && self.facts.is_none() && self.begun {
+            let keys = view.session.key_ids().len();
+            return (keys > 0).then(|| {
+                PickDecl::new(show.strings().seed_check_which_key)
+                    .keys(|id, _| [PickTake::of(false, Press::Loaded(id))])
+            });
         }
         let open = self.compare.as_ref().is_some_and(|c| c.files);
         if at != Step::Result || self.for_check || !open {

@@ -2,7 +2,6 @@ use faraday_kernel::session::FileKind;
 use faraday_kernel::{
     Carried, Ctx, Effects, Feature, Message, Notice, Public, Route, Tool, View, route,
 };
-use faraday_text::secret::SecretText;
 
 use crate::rows::Backup;
 use crate::state::Menu;
@@ -71,21 +70,9 @@ impl Feature for Checks {
                 Effects::none().out(Out::Scan(scan))
             }),
             // The answer goes to the seed checks, once; with none waiting it is dropped.
-            Msg::Scanned(text) => {
-                if built::SEED_CHECKS && core::mem::take(&mut state.seed_scan) {
-                    Self::update(
-                        state,
-                        Msg::SeedChecks(faraday_seed_checks::Msg::Own(
-                            faraday_seed_checks::Own::Scanned {
-                                words: text,
-                                passphrase: SecretText::new(),
-                            },
-                        )),
-                        cx,
-                    )
-                } else {
-                    Effects::none()
-                }
+            Msg::Scanned(text) => scanned(state, faraday_seed_checks::Own::Scanned(text), cx),
+            Msg::ScannedCode(code) => {
+                scanned(state, faraday_seed_checks::Own::ScannedCode(code), cx)
             }
             Msg::TypeWords => {
                 if built::SEED_CHECKS && core::mem::take(&mut state.seed_scan) {
@@ -133,12 +120,25 @@ impl Feature for Checks {
             Msg::SeedChecks(_)
             | Msg::SeedAsked(_)
             | Msg::Scanned(_)
+            | Msg::ScannedCode(_)
             | Msg::TypeWords
             | Msg::Left => None,
             // A press of the menu after it was put away is dropped, not refused.
             Msg::Press(_) => None,
         }
     }
+}
+
+/// A scan's answer goes to the seed checks once, while the scan they asked is out.
+fn scanned(state: &mut State, read: faraday_seed_checks::Own, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if !built::SEED_CHECKS || !core::mem::take(&mut state.seed_scan) {
+        return Effects::none();
+    }
+    Checks::update(
+        state,
+        Msg::SeedChecks(faraday_seed_checks::Msg::Own(read)),
+        cx,
+    )
 }
 
 /// Check a signed message with no message file and no sample to paste: it has nothing to check.

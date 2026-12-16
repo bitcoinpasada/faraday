@@ -19,6 +19,8 @@ pub type Msg = FlowMsg<Step, Own>;
 pub enum Field {
     /// The words typed.
     Words,
+    /// The share, string or part typed.
+    Line,
     /// The passphrase pair: the box `pass_field` has focused, which a press on a box moves.
     Pass,
     /// The path typed.
@@ -56,14 +58,13 @@ pub enum Own {
     /// The scan of a seed ended with Type the words instead: the card goes on to its words,
     /// typed, as the words way does.
     TypeWords,
-    /// A SeedQR's words, scanned, with the passphrase of the sheet that asked.
+    /// What the scanner read, as text: a seed's words, a SLIP-39 share, a codex32 string; a setup
+    /// or a value to compare where the Setup card or the compare asked.
     #[withheld]
-    Scanned {
-        /// The words scanned.
-        words: SecretText,
-        /// The passphrase of the sheet that asked.
-        passphrase: SecretText,
-    },
+    Scanned(SecretText),
+    /// What the scanner read where it is no text: a CompactSeedQR's bytes.
+    #[withheld]
+    ScannedCode(Bytes),
     /// The session's answer to Keep this key, with the ticket of the change that asked. It holds
     /// the check where the key was not kept, so it is withheld.
     #[withheld]
@@ -165,16 +166,26 @@ impl From<Ending> for Out {
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
-    /// The ways in: on the Seed card the words, which open the word grid, and the scan of a
-    /// SeedQR (the other forms are not built); on the Setup card the scan of a setup.
+    /// The ways in: on the Seed card the words, which open the word grid, the forms typed one part
+    /// at a time, and the scan of a SeedQR; on the Setup card the scan of a setup.
     Ways(ways::Press),
     /// A word the keyed grid offers, by its place in the strip.
     Candidate(u8),
     /// A press on a cell of the grid, which places the caret: the characters of the words before
     /// it, or the place of the word of a keyed list to open again.
     WordsAt(usize),
+    /// A key loaded here is the seed, as it is loaded.
+    Loaded(KeyId),
     /// The words typed are taken.
     Words,
+    /// The line typed goes in as one more share, string or part.
+    Part,
+    /// The parts in are put together.
+    Parts,
+    /// The codex32 string held at the index typed stays.
+    KeepString,
+    /// The codex32 string typed takes the place of the one held.
+    ReplaceString,
     /// Passphrase card: no passphrase.
     NoPass,
     /// Passphrase card: add one.
