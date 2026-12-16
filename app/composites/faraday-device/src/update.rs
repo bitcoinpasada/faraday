@@ -321,6 +321,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             if scan == faraday_kernel::ScanFor::Home {
                 state.marked.forget();
             }
+            let scan = crate::home_scan::ask_of(state, scan);
             state.waiting.ask_scan(who);
             <Device as Feature>::update(state, Msg::Scan(faraday_scan::Msg::Ask(scan)), cx)
         }

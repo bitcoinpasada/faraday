@@ -23,18 +23,25 @@ pub const XPUB_MOST: usize = 400;
 #[derive(Public, PartialEq, Eq)]
 pub enum CosignerRefusal {
     /// The text holds no key the kind could take.
-    NoKey,
+    NoKey {
+        /// The kind the slot is of.
+        kind: NewKind,
+    },
     /// The key has no origin, `[fingerprint/path]`: its path would be a guess.
     OriginMissing,
     /// The key's origin is at a path other than the kind's: the path it names.
     OtherPath {
         /// The path the key's origin names.
         path: Text,
+        /// The kind the slot is of.
+        kind: NewKind,
     },
     /// The key's version names another script than the kind's: the path it names.
     OtherScript {
         /// The path the key's version names.
         path: Text,
+        /// The kind the slot is of.
+        kind: NewKind,
     },
     /// The key's path has the coin type of another network than its xpub's.
     OtherCoin,
@@ -176,7 +183,7 @@ pub fn key_for_slot(kind: NewKind, bip87: bool, text: &str) -> Result<Text, Cosi
     {
         if keys.len() == 1 && !named_agrees(kind, text) {
             let path = Text::of(origin_path(k).unwrap_or_default());
-            return Err(CosignerRefusal::OtherScript { path });
+            return Err(CosignerRefusal::OtherScript { path, kind });
         }
         return Ok(k.clone());
     }
@@ -185,10 +192,11 @@ pub fn key_for_slot(kind: NewKind, bip87: bool, text: &str) -> Result<Text, Cosi
             None => CosignerRefusal::OriginMissing,
             Some(path) if !at_kind(kind, k, bip87) => CosignerRefusal::OtherPath {
                 path: Text::of(path),
+                kind,
             },
             Some(_) => CosignerRefusal::OtherCoin,
         }),
-        _ => Err(CosignerRefusal::NoKey),
+        _ => Err(CosignerRefusal::NoKey { kind }),
     }
 }
 
@@ -217,11 +225,13 @@ pub fn key_of_wallet(
     if !at_kind(kind, &text, bip87) {
         return Err(CosignerRefusal::OtherPath {
             path: Text::of(path),
+            kind,
         });
     }
     if kind_script(kind) != policy.script_type() {
         return Err(CosignerRefusal::OtherScript {
             path: Text::of(path),
+            kind,
         });
     }
     let net = network_of_key(key, current);

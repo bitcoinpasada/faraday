@@ -10,7 +10,7 @@ use faraday_kernel::ScanFor;
 use faraday_strings::EN;
 
 /// A row of Your choices pressed: the slot's question opens again.
-fn change(f: &mut Run, tv: &TestView, ses: &Session, slot: u8) {
+pub(super) fn change(f: &mut Run, tv: &TestView, ses: &Session, slot: u8) {
     let c = cx(tv, ses);
     let drawn = faraday_app_test::with_show(|show| {
         f.inner()
@@ -46,7 +46,11 @@ fn followed(f: &mut Run, c: &Ctx<'_>, fx: &mut Fx) {
 }
 
 /// The vault key's load answered with the key.
-fn loaded(f: &mut Run, c: &Ctx<'_>, answer: faraday_kernel::ChangeReply<FlowMsg<Step, Own>>) {
+pub(super) fn loaded(
+    f: &mut Run,
+    c: &Ctx<'_>,
+    answer: faraday_kernel::ChangeReply<FlowMsg<Step, Own>>,
+) {
     let (msg, _) = answer(session_done(Done::LoadVaultKey(Ok(about()))));
     let _ = seen(faraday_kernel::route::<MakeWallet>(f, msg, c));
 }
@@ -81,7 +85,7 @@ fn a_scans_key_fills_the_slot_pressed_beside_a_vault_keys_load() {
         let mut fx = card(&mut f, &tv, &ses, Press::SlotVault(2, about()));
         let (_, vault) = changed(fx.changes.remove(0));
         change(&mut f, &tv, &ses, 1);
-        assert_eq!(scan_pressed(&mut f, &tv, &ses, 1), ScanFor::Xpub(2));
+        assert_eq!(scan_pressed(&mut f, &tv, &ses, 1), ScanFor::SlotKey(2));
         if vault_first {
             loaded(&mut f, &c, vault);
             let mut fx = scan_answers(&mut f, &c, 1, &text);
@@ -118,7 +122,7 @@ fn a_key_that_comes_second_replaces_nothing_and_the_step_says_so() {
     let begun = || {
         let mut f = on_keys(&tv, &ses);
         let vault = vault_pressed(&mut f, &tv, &ses);
-        assert_eq!(scan_pressed(&mut f, &tv, &ses, 0), ScanFor::Xpub(1));
+        assert_eq!(scan_pressed(&mut f, &tv, &ses, 0), ScanFor::SlotKey(1));
         (f, vault)
     };
 

@@ -45,6 +45,8 @@ pub enum Refusal {
     /// A cosigner's key answered for a slot that was filled since it was asked: the slot (from 0)
     /// keeps the key it holds.
     SlotFilled(u8),
+    /// A held key's account key makes no code for its picture.
+    NoPicture,
     /// The session refused the wallet.
     Session(Box<AddRefusal>),
     /// The session refused another change: a key, a removal, a mark.
@@ -57,4 +59,19 @@ pub enum Refusal {
     NotOffered,
     /// A control drawn for a part that is not built on this branch yet: refused, not live.
     NotBuilt,
+}
+
+/// What the flow says in passing: a note the frame shows, whatever page is on.
+#[derive(Public)]
+pub enum Told {
+    /// A cosigner's key scanned elsewhere fills a slot (from 0): its file's name and the slot.
+    IsKey(Text, u8),
+    /// One scanned elsewhere gave the slot (from 0) that waits no key: its file stays in Files.
+    NotInSlot(Text, u8, CosignerRefusal),
+    /// One scanned elsewhere is in Files, and no slot waits for it any more.
+    InFiles(Text),
+    /// One scanned elsewhere was not filed.
+    NotFiled(faraday_keys::Refusal),
+    /// A held key's file waits to be written.
+    Waits(Text, faraday_port::values::Medium),
 }
