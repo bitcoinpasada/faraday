@@ -145,12 +145,18 @@ impl BackupFlow {
         f
     }
 
-    /// A way in to a flow of `kind`: the flow shown if it is of that kind, else one beside of that
-    /// kind swapped in, else a new one (in place of a shown flow not begun, or with the shown one
-    /// moved beside). The flow shown is on screen.
+    /// A flow of `kind` that has not made its key: what the kind's way in resumes (`main`'s
+    /// `resumable`). One that made its key is opened from that key's page.
+    fn resumable(&self, kind: Kind) -> bool {
+        self.kind == kind && !self.made
+    }
+
+    /// A way in to a flow of `kind`: the flow shown if it is of that kind and its key is not made,
+    /// else one beside like that swapped in, else a new one (in place of a shown flow not begun,
+    /// or with the shown one moved beside). The flow shown is on screen.
     pub(crate) fn begin(&mut self, kind: Kind) {
-        if self.kind != kind {
-            let fresh = match self.beside.iter().position(|f| f.kind == kind) {
+        if !self.resumable(kind) {
+            let fresh = match self.beside.iter().position(|f| f.resumable(kind)) {
                 Some(at) => self.beside.remove(at),
                 None => BackupFlow::new(kind),
             };

@@ -48,6 +48,14 @@ fn sign_wipe(p: &mut Option<Page>) {
     *p = None;
 }
 
+/// What **Show as QR** shows of a public key.
+pub(crate) enum PublicCode {
+    /// Its code.
+    Shown(Box<QrMatrix>),
+    /// The public key is too long for one code.
+    TooLong,
+}
+
 /// What GPG keys hold: the key shown, its paperkey while shown, a restore under way and **Make a
 /// key**'s form.
 #[derive(AtLock)]
@@ -134,10 +142,10 @@ pub struct State {
     /// (`Msg::Backups`): a key whose backup is not written everywhere neither signs nor renews.
     #[lock(public)]
     pub(crate) backups: Vec<GpgBackup>,
-    /// The key shown's public key as one code, while it is shown. Made in `update`, with the
-    /// compute.
+    /// The key shown's public key as one code, while it is shown, or that it is too long for one.
+    /// Made in `update`, with the compute.
     #[lock(kept)]
-    pub(crate) public_code: Wiped<Option<QrMatrix>>,
+    pub(crate) public_code: Wiped<Option<PublicCode>>,
 }
 
 impl State {

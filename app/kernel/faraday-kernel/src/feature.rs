@@ -387,6 +387,8 @@ pub struct SecureBootRecord {
 pub enum KeyFlow {
     /// A GPG key.
     Gpg,
+    /// The backup of the GPG key with this fingerprint: the flow that made it, on its step.
+    GpgBackup([u8; 20]),
     /// Secure Boot keys.
     SecureBoot,
 }

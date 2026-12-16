@@ -45,8 +45,9 @@ pub enum Msg {
     Kept(Ticket, Result<(), PutRefusal>),
     /// The vault owner answered an edit of the key's record.
     Edited(Which, Result<(), GpgRefusal>),
-    /// The renewed key's public file was offered to the Outbox; whether it went in.
-    Placed(bool),
+    /// The Outbox answered the key's public file offered to it: in, and the person is told it
+    /// waits, or why it is not.
+    Placed(Offer, Result<FileId, faraday_keys::Refusal>),
     /// The app's backup flow's GPG keys and how far each one's backup is written, told by the
     /// root whenever it changes.
     Backups(Vec<GpgBackup>),
@@ -101,10 +102,20 @@ pub enum Out {
     /// copied. Withheld: whoever has it can revoke the key.
     #[withheld]
     Secret(Box<SecretOut>),
-    /// **Continue the backup** of the key shown: the app's backup flow, where it stands.
-    Backup,
+    /// **Continue the backup** of the key shown, by its fingerprint: the backup flow that made it,
+    /// where it stands.
+    Backup([u8; 20]),
     /// The key's page is put away: its parent shows the item's page again.
     Back,
+}
+
+/// A key's public file offered to the Outbox, whose answer is said once it comes.
+#[derive(Public, PartialEq, Eq)]
+pub struct Offer {
+    /// The file's name.
+    pub(crate) name: Text,
+    /// The key was renewed, not exported.
+    pub(crate) renewed: bool,
 }
 
 /// Which edit of the record an answer is for.

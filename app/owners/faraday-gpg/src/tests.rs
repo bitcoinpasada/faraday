@@ -24,6 +24,7 @@ use crate::{Fault, Gpg, Msg, Out, Press, Refusal, State};
 
 mod codes;
 mod make;
+mod public;
 
 const THEN: u32 = 1_700_000_000;
 const DAY: u32 = 86_400;
@@ -859,11 +860,20 @@ fn a_renewed_keys_file_goes_to_the_outbox_unless_its_name_waits() {
     let h = held(Some(&key), None);
     let (state, mut fx) = renew(&h);
     assert_eq!(state.term, None, "the choice is spent");
-    assert_eq!(fx.notes.len(), 1);
+    assert!(fx.notes.is_empty(), "nothing is said before it is in");
     let put = fx.changes.pop().expect("the file is offered");
-    let AnyChange::Session(SessionChange::PutOutbox(put)) = faraday_app_test::changed(put).0 else {
+    let (AnyChange::Session(SessionChange::PutOutbox(put)), reply) =
+        faraday_app_test::changed(put)
+    else {
         panic!("a file for the Outbox")
     };
+    let mut state = state;
+    let answer = reply(Done::Session(faraday_kernel::session::Done::PutOutbox(Ok(
+        faraday_kernel::FileId::minted(9),
+    ))));
+    let cx = checked_cx(&h, Some(THEN + DAY));
+    let fx = seen(route::<Gpg>(&mut state, answer.0, &cx));
+    assert_eq!(fx.notes.len(), 1, "then that it waits");
     assert!(put.name.as_str().starts_with("ann-") && put.name.as_str().ends_with(".asc"));
     assert!(
         put.bytes

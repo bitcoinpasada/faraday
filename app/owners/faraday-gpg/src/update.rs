@@ -17,12 +17,12 @@ use faraday_vault::records::kind;
 
 use crate::fault::Fault;
 use crate::make::{self, DRAW_LEN, Making, On};
-use crate::msg::Which;
+use crate::msg::{Offer, Which};
 use crate::restore::Live;
 use crate::rules::{self, Unusable};
 use crate::sheet::Sheet;
 use crate::sign::{self, Page, Run, Written};
-use crate::state::{Paperkey, Revoking};
+use crate::state::{Paperkey, PublicCode, Revoking};
 use crate::told::Told;
 use crate::{Gpg, Msg, Out, Press, State};
 
@@ -119,7 +119,14 @@ impl Feature for Gpg {
             }
             Msg::Kept(ticket, done) => kept(state, ticket, done),
             Msg::Edited(which, done) => edited(state, which, done, cx),
-            Msg::Placed(_) => Effects::none(),
+            Msg::Placed(Offer { name, renewed }, done) => {
+                let medium = cx.view.facts.medium;
+                Effects::none().note(match done {
+                    Ok(_) if renewed => Told::Renewed(name, medium),
+                    Ok(_) => Told::Waits(name, medium),
+                    Err(why) => Told::NotOut(why),
+                })
+            }
             Msg::Listed(ticket, id, read) => listed(state, ticket, id, read, cx),
             Msg::Read(ticket, name, hash, read) => signed_read(state, ticket, name, hash, read, cx),
             Msg::Put(ticket, at, went) => put(state, ticket, at, went, cx),
@@ -340,7 +347,7 @@ impl Feature for Gpg {
             | Msg::Key(_)
             | Msg::Code(_)
             | Msg::Edited(..)
-            | Msg::Placed(_)
+            | Msg::Placed(..)
             | Msg::Chosen(..)
             | Msg::Listed(..)
             | Msg::Read(..)
@@ -546,7 +553,10 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             public_code(state, cx);
             Effects::none()
         }
-        Press::Backup => Effects::none().out(Out::Backup),
+        Press::Backup => match state.backup(&cx.view) {
+            Some(backup) => Effects::none().out(Out::Backup(backup.fingerprint)),
+            None => Effects::none(),
+        },
         Press::SignatureCode(k) => {
             signature_code(state, k as usize, cx);
             Effects::none()
@@ -634,23 +644,27 @@ fn export_public(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if taken {
         return Effects::none().note(Told::Exists(name));
     }
+    offer_public(name, &text, false)
+}
+
+/// The key's public file offered to the Outbox: the person is told of it when the Outbox answers.
+fn offer_public(name: faraday_port::Text, text: &str, renewed: bool) -> Effects<Msg, Out> {
     let put = PutOutbox {
         name: name.clone(),
         bytes: Bytes::new(text.as_bytes().to_vec()),
         admit: Admit::Public(PublicFile::Gpg),
     };
-    Effects::none()
-        .change(put, (), |(), done| Msg::Placed(done.is_ok()))
-        .note(Told::Waits(name, cx.view.facts.medium))
+    Effects::none().change(put, Offer { name, renewed }, Msg::Placed)
 }
 
 /// Costs a QR encoding. **Show as QR** for the key shown: its public key as one code on the page,
-/// or the code put away where it is shown.
+/// or why there is none; what is shown is put away.
 fn public_code(state: &mut State, cx: &Ctx<'_>) {
     let code = match *state.public_code {
         Some(_) => None,
-        None => public_file(state, &cx.view).and_then(|(_, text)| {
-            encode(cx.compute, Payload::Bytes(text.as_bytes()), Ecc::Low).ok()
+        None => public_file(state, &cx.view).map(|(_, text)| {
+            encode(cx.compute, Payload::Bytes(text.as_bytes()), Ecc::Low)
+                .map_or(PublicCode::TooLong, |code| PublicCode::Shown(Box::new(code)))
         }),
     };
     *state.public_code = code;
@@ -1016,14 +1030,9 @@ fn edited(
         Which::Revoke => Effects::none().note(Told::MarkedRevoked),
         Which::Renew(_) => {
             state.term = None;
-            let Some((_, _, r)) = shown_key(state, &cx.view) else {
+            let Some((name, text)) = public_file(state, &cx.view) else {
                 return Effects::none();
             };
-            let (Some(facts), Some(cert)) = (gpg_facts(r), r.public(gpg_field::CERTIFICATE)) else {
-                return Effects::none();
-            };
-            let id = facts.user_ids.first().map_or("", |u| u.as_str());
-            let name = faraday_pgp::public_file_name(id, &facts.fingerprint);
             let taken = cx
                 .view
                 .session
@@ -1033,14 +1042,7 @@ fn edited(
             if taken {
                 return Effects::none().note(Told::Exists(name));
             }
-            let put = PutOutbox {
-                name: name.clone(),
-                bytes: Bytes::new(armor(Armor::PublicKey, cert).as_bytes().to_vec()),
-                admit: Admit::Public(PublicFile::Gpg),
-            };
-            Effects::none()
-                .change(put, (), |(), done| Msg::Placed(done.is_ok()))
-                .note(Told::Renewed(name, cx.view.facts.medium))
+            offer_public(name, &text, true)
         }
     }
 }

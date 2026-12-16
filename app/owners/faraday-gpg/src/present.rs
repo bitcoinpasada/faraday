@@ -1,4 +1,3 @@
-use faraday_kernel::vaults::GpgBackup;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_keys::vault::gpg_facts;
 use faraday_organisms::content::{Block, Content, EmptyModel};
@@ -16,7 +15,7 @@ use faraday_strings::Strings;
 use crate::fault::Fault;
 use crate::make::{Making, On};
 use crate::rules::{self, Unusable};
-use crate::state::Revoking;
+use crate::state::{PublicCode, Revoking};
 use crate::{Gpg, Model, Msg, Press, Refusal, State};
 
 impl Worded for Refusal {
@@ -129,45 +128,6 @@ fn button<'s>(
         (state, &Msg::Press(press.clone()), press),
         view,
     )
-}
-
-/// The Backup row of a key a backup flow made (`docs/BACKUP-FLOW.md` §8, `main`'s `backup_row`):
-/// how many places are written, and **Continue the backup** until every one is.
-fn backup_row<'s>(
-    state: &State,
-    view: &View<'_>,
-    s: &'static Strings,
-    backup: GpgBackup,
-) -> Vec<Block<'s, Press>> {
-    let label = Shown::plain(s.backup_flow_row);
-    if backup.all {
-        return vec![Block::Fact {
-            label,
-            value: Shown::plain(s.backup_flow_row_all),
-            mono: false,
-        }];
-    }
-    let value = if backup.written == 0 {
-        Shown::plain(s.backup_flow_row_none)
-    } else {
-        Shown::made(Text::fill(
-            s.backup_flow_row_some,
-            &[
-                &Text::num(backup.written as u64),
-                &Text::num(backup.places as u64),
-            ],
-        ))
-    };
-    vec![
-        Block::Warned { label, value },
-        Block::Buttons(vec![button(
-            state,
-            view,
-            s.backup_flow_continue,
-            Style::Tonal,
-            Press::Backup,
-        )]),
-    ]
 }
 
 fn lost<'s>(text: Text) -> Block<'s, Press> {
@@ -386,7 +346,14 @@ fn key_blocks<'s>(
         press,
     )]));
     if let Some(b) = backup {
-        blocks.extend(backup_row(state, view, s, b));
+        let press = Press::Backup;
+        let offered = offer::<Press, Gpg>(state, &Msg::Press(press.clone()), press, view);
+        let is = faraday_present::backup_row::Written {
+            written: b.written,
+            places: b.places,
+            all: b.all,
+        };
+        blocks.extend(faraday_present::backup_row::backup_row(is, offered));
     }
     let mut qr = button(state, view, s.show_as_qr, Style::Tonal, Press::PublicCode);
     qr.chosen = state.public_code.is_some();
@@ -400,11 +367,13 @@ fn key_blocks<'s>(
         ),
         qr,
     ]));
-    if let Some(code) = state.public_code.as_ref() {
-        blocks.push(Block::Code(QrModel {
+    match state.public_code.as_ref() {
+        Some(PublicCode::Shown(code)) => blocks.push(Block::Code(QrModel {
             code,
             caption: Shown::plain(s.gpg_public_checks_signatures),
-        }));
+        })),
+        Some(PublicCode::TooLong) => blocks.push(lost(Text::of(s.krux_too_big))),
+        None => {}
     }
     blocks.push(Block::Hold(HoldModel {
         label: Shown::plain(s.vault_hold_to_mark_revoked),
