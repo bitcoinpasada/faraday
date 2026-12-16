@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use faraday_bip::keys::Fingerprint;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{self, LoadVaultKey, VaultKeyRefusal};
-use faraday_kernel::{AtLock, ChangeId, Ctx, Effects, Job, JobKind, Public};
+use faraday_kernel::{AtLock, ChangeId, Ctx, Effects, Job, JobKind, Public, WalletId};
 use faraday_keys::Refusal;
 use faraday_keys::job::{KeysJob, KeysLoaded};
 use faraday_keys::vault::VaultId;
@@ -34,6 +34,8 @@ struct LoadOut {
     vault: VaultId,
     version: u64,
     chosen: Fingerprint,
+    /// The wallet the key is for, where it must be one of that wallet's.
+    wallet: Option<WalletId>,
 }
 
 /// The loads out, public values.
@@ -93,8 +95,9 @@ pub(crate) fn start(
         vault,
         record,
         fingerprint,
+        wallet,
     } = change;
-    let job = cx.view.vaults.open().load_job(
+    let mut job = cx.view.vaults.open().load_job(
         cx.compute,
         state.store.keys().network(),
         vault,
@@ -104,11 +107,18 @@ pub(crate) fn start(
     if job.is_empty() {
         return refused(id, VaultKeyRefusal::Gone);
     }
+    if let Some(wallet) = wallet {
+        let Some(w) = <State as session::Read>::wallet(state, wallet) else {
+            return refused(id, VaultKeyRefusal::Gone);
+        };
+        job.check_at(&w.policy);
+    }
     state.vault_keys.out.push(LoadOut {
         id,
         vault,
         version: cx.view.vaults.open().version(vault),
         chosen: fingerprint,
+        wallet,
     });
     Effects::none().job(
         Job::new(
@@ -126,7 +136,7 @@ pub(crate) fn start(
 
 /// The job ended. Dropped, and wiped, unless its load is still out; a vault closed or changed
 /// since the job was built answers `Gone`; a key of another fingerprint than the one chosen is
-/// not added; else the key joins and the answer is its fingerprint (a key
+/// not added, nor is one that is not a key of the wallet it was asked for; else the key joins and the answer is its fingerprint (a key
 /// already held answers the same).
 pub(crate) fn loaded(
     state: &mut State,
@@ -154,6 +164,13 @@ pub(crate) fn loaded(
             Some(why) => refused(id, VaultKeyRefusal::Keys(why.clone())),
             None => refused(id, VaultKeyRefusal::Gone),
         };
+    }
+    if let Some(wallet) = load.wallet
+        && !<State as session::Read>::wallet(state, wallet)
+            .is_some_and(|w| loaded.is_key_of(&w.policy))
+    {
+        // Another key under the wallet key's fingerprint, or the wallet is gone.
+        return refused(id, VaultKeyRefusal::Gone);
     }
     let (keys, left_out) = state.store.add_loaded(cx.compute, loaded);
     let came = keys.clone();

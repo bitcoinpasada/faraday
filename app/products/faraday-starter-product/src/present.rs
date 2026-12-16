@@ -77,7 +77,9 @@ pub(crate) fn demo_screen<'s>(
     };
     let mut over: Vec<(Anchor, DemoOver<'s>)> = Vec::new();
     // A vault page's own sheets sit under the app's.
-    if let (P::Vaults(_), Some(vaults)) = (shown, vaults) {
+    if let Some(vaults) =
+        vaults.filter(|v| matches!(shown, P::Vaults(_)) || faraday_vaults::seeds_asked(v))
+    {
         over.extend(
             faraday_vaults::sheets(vaults, view, show)
                 .into_iter()

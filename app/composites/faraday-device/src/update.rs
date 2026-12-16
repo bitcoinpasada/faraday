@@ -321,6 +321,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             if scan == faraday_kernel::ScanFor::Home {
                 state.marked.forget();
             }
+            let scan = crate::home_scan::ask_of(state, scan);
             state.waiting.ask_scan(who);
             <Device as Feature>::update(state, Msg::Scan(faraday_scan::Msg::Ask(scan)), cx)
         }
@@ -354,7 +355,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 ),
                 // Nothing in the files area asks for a reveal (neither the boot import nor the
                 // stick visit sends one), nor does Home's Scan, so no answer is theirs.
-                Some(Area::Files | Area::Home) => Effects::none(),
+                Some(Area::Files | Area::Home | Area::WalletKey(_)) => Effects::none(),
                 // The vault owner's reveal goes up by the gate; it asks for a scan only.
                 Some(Area::Vaults(_)) => Effects::none(),
                 None => Effects::none().out(Out::Top(Top::Cleared(gate))),
@@ -380,19 +381,13 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 cx,
             ))
         }
-        Msg::Read(kind, text) => forget_carried(state, kind, cx).and(<Device as Feature>::update(
-            state,
-            Msg::Scanned(text),
-            cx,
-        )),
+        Msg::Read(kind, text) => area_read(state, kind, text, cx),
         Msg::ReadCode(kind, code) if state.waiting.home_scans() => {
             let _ = state.waiting.scanned();
             let fx = forget_carried(state, kind, cx);
             fx.and(crate::home_scan::read(state, kind, code.expose(), cx))
         }
-        Msg::ReadCode(kind, code) => forget_carried(state, kind, cx).and(
-            <Device as Feature>::update(state, Msg::ScannedCode(code), cx),
-        ),
+        Msg::ReadCode(kind, code) => area_read_code(state, kind, code, cx),
         Msg::Scanned(text) => match state.waiting.scanned() {
             Some(Area::Keys) => <Device as Feature>::update(
                 state,
@@ -421,7 +416,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             ),
             // Nothing in the files area asks for a scan (neither the boot import nor the stick
             // visit sends one), so no answer is its; Home's comes as `Read`, never as this.
-            Some(Area::Files | Area::Home) => Effects::none(),
+            Some(Area::Files | Area::Home | Area::WalletKey(_)) => Effects::none(),
             // What the camera read goes up to the vault owner, with the ticket it asked with.
             Some(Area::Vaults(ticket)) => {
                 Effects::none().out(Out::Top(Top::ScanRead(ticket, text)))
@@ -439,6 +434,13 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 Msg::Checks(faraday_checks_area::Msg::TypeWords),
                 cx,
             ),
+            Some(Area::WalletKey(wallet)) => {
+                Effects::none().then(Msg::Keys(faraday_keys_area::Msg::ForSpend {
+                    wallet,
+                    form: faraday_forms::Form::Words.code(),
+                    part: None,
+                }))
+            }
             Some(Area::Wallets) => <Device as Feature>::update(
                 state,
                 Msg::Wallets(faraday_wallets_area::Msg::TypeWords),
@@ -448,8 +450,8 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         },
         // A binary code goes to the area whose scan asked for one: a PSBT to the wallets
         // area's Sweep sheet or the signing area's Decode, a CompactSeedQR to the keys area's
-        // Convert, a block header's bytes to the tools area's Check a timestamp. Every other
-        // area's scan takes text, so its ask is done with and the code dropped.
+        // Convert and the checks area's Seed card, a block header's bytes to the tools area's
+        // Check a timestamp. Every other area's scan takes text, so its ask is done with and the code dropped.
         Msg::ScannedCode(code) => match state.waiting.scanned() {
             Some(Area::Keys) => <Device as Feature>::update(
                 state,
@@ -469,6 +471,11 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Some(Area::Tools) => <Device as Feature>::update(
                 state,
                 Msg::Tools(faraday_tools_area::Msg::ScannedCode(code)),
+                cx,
+            ),
+            Some(Area::Checks) => <Device as Feature>::update(
+                state,
+                Msg::Checks(faraday_checks_area::Msg::ScannedCode(code)),
                 cx,
             ),
             _ => Effects::none(),
@@ -712,6 +719,53 @@ fn when<M: faraday_kernel::Message, O: faraday_kernel::Message>(
     if built { fx() } else { Effects::none() }
 }
 
+/// The key scanner of a loaded wallet a spend is short of a key for.
+fn wallet_key_scan(wallet: faraday_kernel::WalletId) -> Msg {
+    Msg::AreaAsked(
+        Area::WalletKey(wallet),
+        Ask::Scan(faraday_kernel::ScanFor::WalletKey(wallet)),
+    )
+}
+
+/// What a scan an area asked for read, as text: a wallet's key scanner routes it by its kind, and
+/// any other area takes it.
+fn area_read(
+    state: &mut State,
+    kind: faraday_scan::Kind,
+    text: faraday_text::secret::SecretText,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let fx = forget_carried(state, kind, cx);
+    let Some(wallet) = state.waiting.wallet_key() else {
+        return fx.and(<Device as Feature>::update(state, Msg::Scanned(text), cx));
+    };
+    let _ = state.waiting.scanned();
+    fx.and(crate::wallet_key::read(
+        wallet,
+        kind,
+        text.as_str().as_bytes(),
+    ))
+}
+
+/// The same for a code that is no text.
+fn area_read_code(
+    state: &mut State,
+    kind: faraday_scan::Kind,
+    code: faraday_port::bytes::Bytes,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let fx = forget_carried(state, kind, cx);
+    let Some(wallet) = state.waiting.wallet_key() else {
+        return fx.and(<Device as Feature>::update(
+            state,
+            Msg::ScannedCode(code),
+            cx,
+        ));
+    };
+    let _ = state.waiting.scanned();
+    fx.and(crate::wallet_key::read(wallet, kind, code.expose()))
+}
+
 /// The reveal an area asked for waits no more (the Devices sheet went without an answer): the
 /// area that asked is told, so its record goes too and a late answer clears nothing.
 fn dropped_ask(state: &mut State) -> Effects<Msg, Out> {
@@ -722,9 +776,15 @@ fn dropped_ask(state: &mut State) -> Effects<Msg, Out> {
         }
         // The signing area asks for no reveal, so it has none to drop.
         Some(Area::Tools) => Effects::none().then(Msg::Tools(faraday_tools_area::Msg::Dropped)),
-        Some(Area::Signing | Area::Checks | Area::Files | Area::Home | Area::Vaults(_)) | None => {
-            Effects::none()
-        }
+        Some(
+            Area::Signing
+            | Area::Checks
+            | Area::Files
+            | Area::Home
+            | Area::WalletKey(_)
+            | Area::Vaults(_),
+        )
+        | None => Effects::none(),
     }
 }
 
@@ -944,6 +1004,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Scan(scan) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Scan(scan))),
         W::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Reveal(gate))),
         // The key Home's Scan read is in the session: Home, its row marked.
+        W::KeyScanOn(wallet) => Route::To(wallet_key_scan(wallet)),
         W::Landed(fp) => Route::To(Msg::Landed(faraday_kernel::session::Landed::Key(fp))),
         W::Sample(sample) => Route::Up(Out::Sample(sample)),
         W::Go(tool) => go(tool),
@@ -1028,6 +1089,28 @@ pub(crate) fn signing_out(out: faraday_signing_area::Out) -> Route<Msg, Out> {
             fingerprint,
             seed,
         })),
+        // Spend short of a key: Add a key opens for its wallet, or the wallet's key scanner.
+        S::SpendKey {
+            wallet,
+            form: Some(form),
+        } => Route::To(Msg::Keys(faraday_keys_area::Msg::ForSpend {
+            wallet,
+            form,
+            part: None,
+        })),
+        S::SpendKey { wallet, form: None } => Route::To(wallet_key_scan(wallet)),
+        S::Unlock(file, name) => Route::Up(Out::Top(Top::VaultFile(
+            file,
+            name,
+            faraday_kernel::feature::VaultAsk::UnlockAndBack,
+        ))),
+        S::Vaults => Route::Up(Out::Vaults),
+        // Finish's Lock and Power off, each with its sheet.
+        S::LockAsk => Route::To(Msg::Power(faraday_power::Msg::Lock { asks_first: true })),
+        S::PowerOff => Route::To(Msg::Power(faraday_power::Msg::Show(
+            faraday_power::Which::Power,
+        ))),
+        S::VaultSeeds(wallet) => Route::Up(Out::Top(Top::VaultSeeds(wallet))),
         // Spend's register sheet: the keys ticked there are the wallet's key checks.
         S::Ticked {
             wallet,

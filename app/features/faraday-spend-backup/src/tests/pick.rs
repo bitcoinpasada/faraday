@@ -6,13 +6,13 @@ use faraday_app_test::{TestView, with_show};
 use faraday_kernel::{Carried, Ctx, Feature};
 use faraday_strings::EN;
 
-use super::{State, Step, held_session, loaded_keys, picked, press_in, rows_in, said_in};
+use super::{State, Step, held_session, loaded_keys, picked, rows_in, said_in, start_walk_in};
 use crate::SpendBackup;
 
 /// The flow opened on What do you have?.
 fn holding(cx: &Ctx<'_>) -> State {
     let mut flow = <SpendBackup as Feature>::start(&mut Carried::empty(), cx).0;
-    let _ = press_in(&mut flow, cx, "Start");
+    start_walk_in(&mut flow, cx);
     assert_eq!(faraday_kernel::StepFlow::at(flow.inner()), Step::Holding);
     flow
 }

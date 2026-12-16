@@ -183,4 +183,18 @@ impl State {
     pub fn spend_scans(&self) -> bool {
         self.asked.spend_scans()
     }
+
+    /// Whether a slot of the wallet being made waits for a cosigner's key, which Home's Scan then
+    /// takes too.
+    #[must_use]
+    pub fn awaits_cosigner(&self) -> bool {
+        self.create.inner().awaits_cosigner()
+    }
+
+    /// Costs a read of the text's keys, and for a descriptor a parse. Whether `text`, a wallet's
+    /// description, holds the key the slot that waits can take; any other loads as a wallet.
+    #[must_use]
+    pub fn awaits_key_of(&self, text: &str, cx: &Ctx<'_>) -> bool {
+        self.create.inner().awaits_key_of(text, cx)
+    }
 }

@@ -97,7 +97,17 @@ fn settle(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     } else {
         Effects::none()
     };
-    fx.and(covered(state, cx))
+    fx.and(covered(state, cx)).and(unlock_left(state))
+}
+
+/// Unlock, asked for by a page that waits for the vault (`unlock_back`), ended with the vault
+/// locked, by Back, Escape or Keep locked: that page is shown again.
+fn unlock_left(state: &mut State) -> Effects<Msg, Out> {
+    if state.unlock_back && state.unlock.picked().is_none() {
+        state.unlock_back = false;
+        return Effects::none().out(Out::UnlockLeft);
+    }
+    Effects::none()
 }
 
 /// Covers the contents page while the codes screen is up.
@@ -132,6 +142,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     return Effects::none();
                 }
                 let to = match up {
+                    Up::Seeds => Msg::Contents(faraday_vault_contents::Msg::Key(key)),
                     Up::Unlock => Msg::Unlock(faraday_vault_unlock::Msg::Key(key)),
                     Up::NewVault if dice_typed(state) && key != Key::Escape => {
                         Msg::Dice(faraday_randomness::Msg::Key(key))
@@ -327,8 +338,8 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::Edit(id, edit) => edit_vault(state, id, *edit, cx),
             Msg::KeyFile(ticket, id, edit) => key_file(state, ticket, id, *edit, cx),
             Msg::Rekey(id, rekey) => crate::rekey::asked(state, id, *rekey, cx),
-            Msg::KeysRead(vault, version, keys) => {
-                keys_read::answered(state, vault, version, keys, cx)
+            Msg::KeysRead(vault, version, keys, wallet_keys) => {
+                keys_read::answered(state, vault, version, keys, wallet_keys, cx)
             }
             Msg::KeyPending(id, file) => {
                 key_pending(state, id, file);
@@ -378,6 +389,7 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
     {
         // The pages are left: the camera ask of the GPG page ends, and its late answer is dropped.
         if matches!(notice, Notice::Left) {
+            state.unlock_back = false;
             state.scan.forget();
         }
         // The nonce history follows the setting as it is read at each change of the choices.
@@ -1520,6 +1532,8 @@ fn opened_vault(
             vaults::Changed::Opened(id),
         )));
     }
+    // The vault is open: Unlock ends here, and is not left.
+    let back = core::mem::take(&mut state.unlock_back);
     // Nothing of the passphrase or the key file is remembered, and the key file's copy
     // in Files is gone.
     let fx = fx.and(Vaults::update(
@@ -1529,8 +1543,8 @@ fn opened_vault(
     ));
     // The vault kept is shown: Unlock ends in its contents (`mod.rs:1212`). A backup
     // flow's unlock ends on the flow's card, with nothing offered over it: the vault has its tab,
-    // so View contents shows it.
-    let fx = if crate::flow_unlock::asks(state, from) {
+    // so View contents shows it. So does one that goes back to the page that asked for the vault.
+    let fx = if back || crate::flow_unlock::asks(state, from) {
         fx.and(keep_tab(state, cx))
     } else {
         fx.and(show_contents(state, cx))
@@ -1695,8 +1709,12 @@ fn file_asked(
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
     use faraday_kernel::feature::VaultAsk;
+    // Unlock for the page that asked: the vault opened next is not shown over the way back.
+    state.unlock_back = ask == VaultAsk::UnlockAndBack && state.open.opened_from(file).is_none();
     match ask {
-        VaultAsk::Unlock | VaultAsk::ViewContents => open_file(state, file, name, cx),
+        VaultAsk::Unlock | VaultAsk::UnlockAndBack | VaultAsk::ViewContents => {
+            open_file(state, file, name, cx)
+        }
         // Add to vault: the file read, then kept in the open vault as its kind's record.
         VaultAsk::Add => crate::add_file::ask(file, name),
         VaultAsk::LoadWithKeys => {

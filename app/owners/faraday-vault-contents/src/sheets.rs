@@ -556,15 +556,13 @@ fn pass_seeds<'s>(
             Press::Pass,
             faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::PassKey),
         )));
+        let back = if p.seeds.len() > 1 {
+            (s.pass_seeds_other_seed, Press::PassOther)
+        } else {
+            (s.pass_seeds_cancel, Press::PassCancel)
+        };
         let foot = vec![
-            button(
-                state,
-                view,
-                s.pass_seeds_other_seed,
-                Style::Tonal,
-                Press::PassCancel,
-                true,
-            ),
+            button(state, view, back.0, Style::Tonal, back.1, true),
             button(
                 state,
                 view,

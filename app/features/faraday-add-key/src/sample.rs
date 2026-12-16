@@ -57,14 +57,24 @@ fn pasting(view: &View<'_>) -> bool {
     ways::may_paste(view)
 }
 
-/// The words sample for the key Add a key was begun for, when it is for one key.
+/// The words sample for the key Add a key was begun for, when it is for one key, or for any key
+/// the spend's wallet is short of (`main`'s `entry_wanted_sample`).
 fn wanted(state: &State, view: &View<'_>) -> Option<&'static SampleText> {
-    let fp = state.begun.wanted?.0;
+    let wants = |fp: [u8; 4]| match state.begun.wanted {
+        Some(wanted) => wanted.0 == fp,
+        None => {
+            let fp = faraday_bip::keys::Fingerprint(fp);
+            let wallet = state.begun.wallet.and_then(|w| view.session.wallet(w));
+            view.session.keys().find(fp).is_none()
+                && wallet
+                    .is_some_and(|w| w.policy.keys().iter().any(|k| k.fingerprint() == Some(fp)))
+        }
+    };
     view.mode
         .samples?
         .texts
         .iter()
-        .find(|t| t.form == Form::Words.code() && t.plain == Some(fp))
+        .find(|t| t.form == Form::Words.code() && t.plain.is_some_and(wants))
 }
 
 /// A press of Use a sample.

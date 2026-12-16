@@ -104,7 +104,8 @@ pub(crate) fn pressed(state: &mut State, press: crate::Press, cx: &Ctx<'_>) -> E
         P::Load => return load_selected(state, cx),
         P::LoadWithPassphrase => prompt_selected(state, cx),
         // The prompt takes a press only on its key's own page, where it is drawn (A13).
-        P::Pass(_) | P::PassLoad | P::PassCancel if !state.prompt_shown() => {}
+        P::Pass(_) | P::PassLoad if !state.prompt_shown() => {}
+        P::PassCancel if !state.prompt_shown() && state.loads.pass_seeds.is_none() => {}
         P::Pass(p) => {
             if let Some(prompt) = state.loads.prompt.as_mut() {
                 let _ = faraday_pass_field::update(
@@ -115,8 +116,17 @@ pub(crate) fn pressed(state: &mut State, press: crate::Press, cx: &Ctx<'_>) -> E
             }
         }
         P::PassLoad => return load_with_passphrase(state, cx),
+        // The sheet of seeds closes with its field, and nothing typed is kept (`main`'s
+        // `pass_seeds_close`).
         P::PassCancel => {
             state.loads.prompt = None;
+            state.loads.pass_seeds = None;
+        }
+        P::PassOther => {
+            if let Some(p) = state.loads.pass_seeds.as_mut() {
+                p.picked = None;
+                state.loads.prompt = None;
+            }
         }
         P::SeedPick(k) => pick_seed(state, k),
         P::OpenKey | P::BackUp | P::Convert => return opens(state, press, cx),
@@ -156,6 +166,7 @@ pub(crate) struct Start {
     sheet: bool,
     open: bool,
     wanted: Vec<faraday_bip::keys::Fingerprint>,
+    policy: Option<faraday_bip::policy::WalletPolicy>,
     wallet_name: Text,
     from_seeds: bool,
 }
@@ -226,6 +237,7 @@ fn begin(
         sheet: how.sheet,
         open: how.open,
         wanted: how.wanted,
+        policy: how.policy,
         wallet_name: how.wallet_name,
         from_seeds: how.from_seeds,
         key_fp: None,
@@ -269,16 +281,19 @@ pub(crate) fn worked(
     let Some(run) = state.loads.run.as_ref() else {
         return Effects::none();
     };
-    // A passphrase typed for a wallet's missing key loads only a key the wallet lacks; any other
+    // A passphrase typed for a wallet's missing key loads only a key the wallet lacks, the whole
+    // of it at the wallet's path and not its fingerprint alone; any other
     // key it gives loads nothing and the field says which it gave (`pass_seed_try`).
     if run.from_seeds {
         let got = loaded.fingerprints();
-        if let Some(fp) = got.iter().find(|f| !run.wanted.contains(f)) {
+        let whole = run.policy.as_ref().is_some_and(|w| loaded.is_key_of(w));
+        if let Some(fp) = got.iter().find(|f| !whole || !run.wanted.contains(f)) {
             let said = Said::NotAKey {
                 got: *fp,
                 wallet: run.wallet_name.clone(),
             };
             state.loads.run = None;
+            seed_again(state);
             return Effects::none().note(said);
         }
     }
@@ -395,7 +410,11 @@ fn finish(state: &mut State, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
     state.loads.prompt = None;
     if run.from_seeds {
-        state.loads.pass_seeds = None;
+        if run.keys_in > 0 {
+            state.loads.pass_seeds = None;
+        } else {
+            seed_again(state);
+        }
     }
     let from = vault_name(state, Some(run.vault));
     let (keys, wallets) = (run.keys_in, run.wallets_in);
@@ -512,12 +531,17 @@ fn load_with_passphrase(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         state.loads.prompt = Some(prompt);
         return Effects::none();
     }
-    let (wanted, wallet_name, from_seeds) = match state.loads.pass_seeds.as_ref() {
-        Some(p) => (p.missing.clone(), p.wallet_name.clone(), true),
-        None => (Vec::new(), Text::new(), false),
+    let (wanted, policy, wallet_name, from_seeds) = match state.loads.pass_seeds.as_ref() {
+        Some(p) => (
+            p.missing.clone(),
+            Some(p.policy.clone()),
+            p.wallet_name.clone(),
+            true,
+        ),
+        None => (Vec::new(), None, Text::new(), false),
     };
     let store = cx.view.vaults.open();
-    let Some(job) = store.passphrase_job(
+    let Some(mut job) = store.passphrase_job(
         cx.compute,
         cx.view.mode.network,
         prompt.vault,
@@ -526,6 +550,9 @@ fn load_with_passphrase(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     ) else {
         return Effects::none();
     };
+    if let Some(policy) = policy.as_ref() {
+        job.check_at(policy);
+    }
     // The field is wiped as it drops; what the job holds wipes with the job.
     drop(prompt.pass);
     begin(
@@ -536,6 +563,7 @@ fn load_with_passphrase(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Vec::new(),
         Start {
             wanted,
+            policy,
             wallet_name,
             from_seeds,
             ..Start::default()
@@ -560,57 +588,38 @@ fn pick_seed(state: &mut State, k: usize) {
     });
 }
 
-/// A wallet is short of a key: the seeds the open vaults keep with no passphrase are listed.
-/// Costs a fingerprint for each key record and a parse of each wallet record, once.
+/// The passphrase typed for the seed picked loaded nothing: its field stands empty for another
+/// (`main`'s `pass_seed_try`).
+fn seed_again(state: &mut State) {
+    if let Some(k) = state.loads.pass_seeds.as_ref().and_then(|p| p.picked) {
+        pick_seed(state, k);
+    }
+}
+
+/// A wallet is short of a key: the seeds the open vaults keep with no passphrase are listed, as
+/// the vault owner read them; the only one is picked at once. A lookup.
 pub(crate) fn offer_seeds(state: &mut State, wallet: WalletId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(w) = cx.view.session.wallet(wallet) else {
         return Effects::none();
     };
     let keys = cx.view.session.keys();
     let held = |fp: faraday_bip::keys::Fingerprint| keys.all().any(|k| k.fingerprint == fp);
-    let missing: Vec<_> = w
-        .policy
-        .keys()
-        .iter()
-        .filter_map(|k| k.fingerprint())
-        .filter(|f| !held(*f))
+    let mut missing = faraday_kernel::shared::session::seeds_of(&w.policy);
+    missing.retain(|f| !held(*f));
+    let seeds: Vec<PassSeed> = faraday_present::vault_keys::passphrase_seeds(&cx.view)
+        .into_iter()
+        .map(|row| PassSeed {
+            line: faraday_keys::key_line(row.fingerprint, row.label.as_str()),
+            vault: row.vault,
+            record: row.record,
+            vault_name: row.vault_name,
+        })
         .collect();
-    let store = cx.view.vaults.open();
-    let network = cx.view.mode.network;
-    let mut seeds = Vec::new();
-    for (id, name) in &state.place.each {
-        // The fingerprints the vault's wallets name: such a key loads with its wallet.
-        let in_wallet: Vec<_> = store
-            .records(*id)
-            .of(kind::WALLET)
-            .filter_map(|(_, r)| r.public_text(field::WALLET))
-            .filter_map(|t| faraday_intake::wallet::read_wallet(cx.compute, t).ok())
-            .flat_map(|p| {
-                p.keys()
-                    .iter()
-                    .filter_map(|k| k.fingerprint())
-                    .collect::<Vec<_>>()
-            })
-            .collect();
-        for (i, r) in store.records(*id).of(kind::KEY) {
-            if r.has(field::KEY_PASSPHRASE) || store.record_word_count(cx.compute, r).is_none() {
-                continue;
-            }
-            let Some((fp, _)) = faraday_keys::vault::key_identity(cx.compute, network, r) else {
-                continue;
-            };
-            if held(fp) || in_wallet.contains(&fp) {
-                continue;
-            }
-            seeds.push(PassSeed {
-                vault: *id,
-                record: i,
-                vault_name: name.clone(),
-                line: faraday_keys::key_line(fp, r.public_text(field::KEY_LABEL).unwrap_or("")),
-            });
-        }
+    let one = seeds.len() == 1;
+    put_seeds(state, (w.name.clone(), w.policy.clone()), missing, seeds);
+    if one {
+        pick_seed(state, 0);
     }
-    put_seeds(state, w.name.clone(), missing, seeds);
     Effects::none()
 }
 
@@ -618,7 +627,7 @@ pub(crate) fn offer_seeds(state: &mut State, wallet: WalletId, cx: &Ctx<'_>) -> 
 /// is dropped with what was typed in it.
 fn put_seeds(
     state: &mut State,
-    wallet_name: Text,
+    (wallet_name, policy): (Text, faraday_bip::policy::WalletPolicy),
     missing: Vec<faraday_bip::keys::Fingerprint>,
     seeds: Vec<PassSeed>,
 ) {
@@ -628,6 +637,7 @@ fn put_seeds(
     state.loads.drop_prompt();
     state.loads.pass_seeds = Some(PassSeeds {
         wallet_name,
+        policy,
         missing,
         seeds,
         picked: None,
@@ -671,7 +681,7 @@ fn opens(state: &State, press: crate::Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
 pub(crate) fn put_seeds_for_test(state: &mut State, id: VaultId) {
     put_seeds(
         state,
-        Text::of("w"),
+        (Text::of("w"), crate::tests::savings_policy()),
         Vec::new(),
         vec![PassSeed {
             vault: id,

@@ -273,7 +273,12 @@ pub fn registrable(kit: &TestWallet) -> Result<Vec<u8>, KitError> {
 /// every cosigner's key and origin in the PSBT's global map: the PSBT whose wallet it offers to
 /// register, for a key no standard or sample publishes, as PSBT bytes.
 pub fn registrable_with(words: &str) -> Result<Vec<u8>, KitError> {
-    Ok(psbts::registrable_with(words)?.to_bytes())
+    registrable_under(words, "")
+}
+
+/// [`registrable_with`], the key of `words` under `passphrase`.
+pub fn registrable_under(words: &str, passphrase: &str) -> Result<Vec<u8>, KitError> {
+    Ok(psbts::registrable_with(words, passphrase)?.to_bytes())
 }
 
 /// The Savings spend: the unsigned and the cosigned PSBT bytes.
@@ -367,6 +372,11 @@ pub const VAULT_PASSPHRASE: &str = "test vault";
 /// and every test wallet.
 pub fn test_vault() -> Result<Vec<u8>, KitError> {
     Ok(vault::test_vault()?)
+}
+
+/// A vault labelled "Key vault" under the test vault's passphrase holding the key of `words` alone.
+pub fn key_vault(words: &str) -> Result<Vec<u8>, KitError> {
+    Ok(vault::key_vault(words)?)
 }
 
 /// A vault under the test vault's passphrase holding test key 1, the Savings wallet and a backup

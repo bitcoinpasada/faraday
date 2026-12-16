@@ -260,8 +260,10 @@ pub enum Press {
     Pass(faraday_pass_field::Press),
     /// Load the key with the passphrase typed.
     PassLoad,
-    /// Cancel the passphrase prompt.
+    /// Cancel the passphrase prompt, and the sheet of seeds with it.
     PassCancel,
+    /// Another seed: back from a seed's passphrase to the sheet's list.
+    PassOther,
     /// The sheet of seeds kept with no passphrase: the seed at this place in the sheet's list.
     SeedPick(usize),
     /// The key's page: its page in Explore.

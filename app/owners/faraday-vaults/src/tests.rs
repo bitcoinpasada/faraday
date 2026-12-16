@@ -828,6 +828,64 @@ fn an_edit_of_one_vault_reads_only_its_keys_again_and_in_a_job() {
     assert_eq!(of(&state, b), Some(1));
 }
 
+/// Invariant: the read of an open vault's keys names a key as a session wallet's only where it is that wallet's key at the wallet's path, not where the wallet names its fingerprint over another key; a wallet that comes after the read is matched without the vault changing, and once.
+/// Regression: a vault's key was taken as the wallet's by its four-byte fingerprint alone.
+/// Owner: app
+#[test]
+fn a_vaults_key_is_matched_with_the_wallets_whole_key() {
+    use faraday_kernel::vaults::Read;
+    use faraday_vault::records::{field, kind, words_payload};
+    let kits = faraday_testkit::kits();
+    let key_at = |descriptor: &str, i: usize| {
+        let after = descriptor.split(']').nth(i + 1).expect("a key");
+        after.split('/').next().unwrap_or_default().to_owned()
+    };
+    let mine = kits[1].clone();
+    // A wallet that names the same fingerprint over another key.
+    let mut other = mine.clone();
+    other.id = "other";
+    other.descriptor = mine.descriptor.replace(
+        &key_at(&mine.descriptor, 0),
+        &key_at(&kits[0].descriptor, 1),
+    );
+    assert_ne!(mine.descriptor, other.descriptor);
+
+    let none = TestView::demo().with_selftest_passed();
+    let mut state = start(&none);
+    let vault = kept_open(&mut state, "t.kdbx");
+    let Ok(words) = faraday_keys::words::parse(
+        faraday_app_test::test_compute(),
+        faraday_bip::bip39::Language::English,
+        faraday_testkit::test_seeds()[0].words,
+    ) else {
+        panic!("the words parse")
+    };
+    let record = Record::new(kind::KEY).with(field::KEY, &words_payload(&words));
+    state.open.store.insert(vault, record).expect("room");
+    assert_eq!(read_keys(&mut state, &none.ctx()), vec![vault]);
+    assert!(state.vault_keys()[0].wallet_keys.is_empty());
+
+    let view = TestView::demo()
+        .with_selftest_passed()
+        .with_loaded_wallet(mine)
+        .with_loaded_wallet(other);
+    let cx = view.ctx();
+    assert_eq!(read_keys(&mut state, &cx), vec![vault]);
+    let record = state.vault_keys()[0].keys[0].record;
+    let wallets = cx.view.session.wallets();
+    assert_eq!(wallets.len(), 2);
+    assert_eq!(
+        wallets[0].policy.keys()[0].fingerprint(),
+        wallets[1].policy.keys()[0].fingerprint(),
+        "both name the fingerprint"
+    );
+    assert_eq!(
+        state.vault_keys()[0].wallet_keys,
+        vec![(record, wallets[0].id)]
+    );
+    assert!(read_keys(&mut state, &cx).is_empty(), "matched once");
+}
+
 /// Invariant: the vault owner tells the parts when a vault's key read lands, by `Changed::Keys` and not `Edited`, and a lock that stopped lets the read start again.
 /// Regression: Convert never learned that the read had landed, and a stopped lock left the read out for good.
 /// Owner: app

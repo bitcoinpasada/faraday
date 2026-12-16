@@ -6,12 +6,13 @@
 
 use faraday_bip::bip39::Language;
 use faraday_bip::keys::{Fingerprint, ScriptType};
-use faraday_kernel::{AtLock, Holds, Public, Waiting};
+use faraday_forms::Form;
+use faraday_kernel::{AtLock, Holds, KeyId, Public, Waiting, Wiped};
 use faraday_keys::Keys;
 use faraday_pass_field as pass;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
-use faraday_ways_in as ways;
+use faraday_ways_in::{self as ways, Clash, PartProblem, Parts};
 
 use crate::account::Account;
 use crate::made::Made;
@@ -88,6 +89,8 @@ pub(crate) struct Facts {
     pub(crate) fingerprint: Fingerprint,
     pub(crate) with_pass: bool,
     pub(crate) words: Option<usize>,
+    /// The session's key this is, taken as loaded; `None` where the check holds a key of its own.
+    pub(crate) loaded: Option<KeyId>,
 }
 
 /// Why a card does not go on.
@@ -98,6 +101,12 @@ pub enum Problem {
     NotInList { at: u16, language: u8 },
     /// The words do not make a mnemonic.
     Mnemonic(faraday_bip::bip39::Error),
+    /// What was typed is no part of a key.
+    Part(PartProblem),
+    /// The SLIP-39 shares in make no seed.
+    Shares(faraday_bip::slip39::Error),
+    /// The codex32 strings in make no seed.
+    Strings(faraday_bip::codex32::Error),
     /// The key store refused.
     Keys(faraday_keys::Refusal),
     /// The path typed does not read.
@@ -135,8 +144,14 @@ pub struct Flow {
     /// The Setup card's scan was asked for and its answer is waited for: taken once.
     pub(crate) setup_scan: bool,
     pub(crate) ways: ways::State,
-    /// The words are being typed.
+    /// The words, or the parts of the form chosen, are being typed.
     pub(crate) typing: bool,
+    /// The shares, strings or parts typed on the Seed card, until they make the key.
+    pub(crate) parts: Wiped<Parts>,
+    /// A codex32 string at an index already in, waiting for its answer.
+    pub(crate) clash: Option<Clash>,
+    /// The SLIP-39 shares in are taken and wait for their passphrase.
+    pub(crate) shares: bool,
     /// A scan was asked for and its answer is waited for: one answer is taken, once.
     pub(crate) scanning: bool,
     /// The words taken, until the Passphrase card has read them.
@@ -198,6 +213,9 @@ impl Flow {
             setup_scan: false,
             ways: ways::State::new(on_keys),
             typing: false,
+            parts: Parts::held(),
+            clash: None,
+            shares: false,
             scanning: false,
             words: SecretText::new(),
             typed: false,
@@ -241,6 +259,20 @@ impl Flow {
         AtLock::at_lock(self);
     }
 
+    /// The shares, strings and parts in, and the line being typed, go: every way into the Seed
+    /// card but the parts' own starts clean.
+    pub(crate) fn drop_waiting(&mut self) {
+        self.parts.clear();
+        self.clash = None;
+        self.shares = false;
+        AtLock::at_lock(self.ways.field_mut());
+    }
+
+    /// The Seed card shows a form whose parts are typed one at a time.
+    pub(crate) fn takes_parts(&self) -> bool {
+        self.typing && self.ways.form() != Form::Words
+    }
+
     /// The flow's first card: Check a multisig setup's Setup card, else the Seed card.
     pub(crate) fn first(&self) -> u8 {
         if self.for_check {
@@ -261,8 +293,21 @@ impl Flow {
             }
             v
         } else {
-            (step::SEED..=step::RESULT).collect()
+            (step::SEED..=step::RESULT)
+                .filter(|&k| !(k == step::PASSPHRASE && self.no_passphrase_card()))
+                .collect()
         }
+    }
+
+    /// A key read with nothing to take a passphrase from, a loaded key or a codex32 set's, has no
+    /// Passphrase card to go through (`main`'s `no_pass`).
+    fn no_passphrase_card(&self) -> bool {
+        self.facts.is_some() && !self.typed && !self.shares
+    }
+
+    /// The session's key the check reads, where the seed is a key loaded here.
+    pub(crate) fn loaded_key(&self) -> Option<KeyId> {
+        self.facts.and_then(|x| x.loaded)
     }
 
     /// Where card `k` stands in [`Flow::order`].
@@ -288,7 +333,7 @@ impl Flow {
     pub(crate) fn answered(&self, k: u8) -> bool {
         match k {
             step::SETUP => self.setup.is_some(),
-            step::SEED => self.typed || self.facts.is_some(),
+            step::SEED => self.typed || self.shares || self.facts.is_some(),
             step::PASSPHRASE => self.facts.is_some(),
             step::ACCOUNT => self.picked.is_some(),
             _ if self.for_check => self.setup.is_some(),
@@ -372,7 +417,9 @@ impl AtLock for Flow {
             kept: self.keys.check_facts().is_some(),
             typed: !self.words.is_empty()
                 || self.pass.holds_any()
-                || self.ways.grid().holds_any()
+                || AtLock::holds(&self.ways).typed
+                || self.parts.holds_any()
+                || self.clash.is_some()
                 || self.compare.as_ref().is_some_and(|c| !c.field.is_empty()),
             session: false,
             asks_first: faraday_kernel::Losses::NONE,
@@ -401,6 +448,7 @@ impl AtLock for Flow {
         self.words.clear();
         AtLock::at_lock(&mut self.pass);
         AtLock::at_lock(&mut self.ways);
+        self.drop_waiting();
         // The flow is over: no card of it stays.
         self.begun = false;
         self.open = step::SEED;

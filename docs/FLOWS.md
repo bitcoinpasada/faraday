@@ -1,7 +1,7 @@
 # Flows
 
 **Kind:** Spec
-**Open:** F358's endings: Done still goes to where the flow was opened from or to what it made, and no flow called by another is told apart; F357's endings: no row is marked where a key, wallet, PSBT or file arriving lands (but Home's Scan's: a seed, a wallet description or a PSBT it reads lands on Home with its row marked Just scanned, F356), the stick is asked out by the Pull sheet only for New key, a wallet's making, a vault page's presses (Unlock, Create, Load, an entry's form, a GPG key's), BIP-85's Load and Check a seed's Type the words and Scan a SeedQR (Home's Unlock, Add a key, the other scans and a read card's way over still dim or say a line), a refusal of work under way comes as a toast, and a key typed or scanned in from Tools (Add a key, Home's Scan) or made as codex32 shares (its own Made card) ends with no Make a wallet or Another, and the result card of a key made here shows no name (`main` called it "Key {n}"; next's key add gives it none); the one Your choices and the one question a step of F351 (the Keys card of Make a new wallet and the other cards below that stack choices already made, defaults and several questions are still as `main` draws them: `docs/FLOW-CONTAINER.md` §8.1 lists each flow's questions, one a step); main's text, not yet checked against next's features (except New key's result card, Check a multisig setup, the stick visit's settings row and Restore's vault question asked first, a description begun from Files, Home's scan or a move included): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** F358's endings: Done still goes to where the flow was opened from or to what it made, and no flow called by another is told apart; F357's endings: no row is marked where a key, wallet, PSBT or file arriving lands (but Home's Scan's: a seed, a wallet description or a PSBT it reads lands on Home with its row marked Just scanned, F356), the stick is asked out by the Pull sheet only for New key, a wallet's making, a vault page's presses (Unlock, Create, Load, an entry's form, a GPG key's), BIP-85's Load and Check a seed's Type the words and Scan a SeedQR (Home's Unlock, Add a key, the other scans and a read card's way over still dim or say a line), a refusal of work under way comes as a toast, and a key typed or scanned in from Tools (Add a key, Home's Scan) or made as codex32 shares (its own Made card) ends with no Make a wallet or Another, and the result card of a key made here shows no name (`main` called it "Key {n}"; next's key add gives it none); the one Your choices and the one question a step of F351 (the Keys card of Make a new wallet and the other cards below that stack choices already made, defaults and several questions are still as `main` draws them: `docs/FLOW-CONTAINER.md` §8.1 lists each flow's questions, one a step); main's text, not yet checked against next's features (except New key's result card, Check a multisig setup, the stick visit's settings row and Restore's vault question asked first, a description begun from Files, Home's scan or a move included, and the ways a spend brings a key not here): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every flow, where it starts, and where it leaves the person.
 
@@ -1280,11 +1280,17 @@ A wallet of several keys that has a key not checked (F286) shows a second line o
 The Spend tab's pages and rules are in `docs/SPEND-FROM-BACKUP.md` (§4, the pages; §8, registering a wallet and MuSig2 spends). The review of a spend from a wallet with a key not checked (F286) shows the key block while any key is grey and one green line "Every key checked" once none is.
 
 A spend of a single-key wallet whose key is not loaded has no Signers
-and no Signatures step: its Sign card offers Type the words, Scan a
-SeedQR and Open a vault, and the foot's button reads Load the key and
-opens that card. A key that is not the wallet's is refused. With a stick
-attached the routes are dimmed under "Keys load once the stick is out".
-The multisig Signers card offers Type the words too.
+and no Signatures step: its Sign card says no key of this session signs
+and offers every way to type the key, **Scan a key**, and **Unlock** by
+each locked vault's name (**Open a vault** where none is held). The
+Signers card of a wallet of several keys offers **Type the words**, **Scan
+a key** and the locked vaults too, and on the row of a key not here
+**Load from vault** where an open vault keeps it, else **Load with a
+passphrase** while an open vault keeps a seed with no passphrase (F62):
+its sheet opens over the spend, and Cancel or Escape leaves the spend as
+it was. Each way comes back to the same step. A key that is not the
+wallet's own, its public key and chain code at the wallet's path, is
+refused. With a stick in, the ways are refused until it is out.
 
 The review's Continue is never passed: nothing is signed before it. After
 a Continue the spend goes on past a step with nothing to decide: Check
@@ -2171,9 +2177,8 @@ step flow (`Screen::SeedCheck`) of four cards: **Seed**, **Passphrase**,
    loaded.
 2. **Passphrase.** **No passphrase**, or **Passphrase** and **Passphrase
    again**, each behind its eye, as New key's Key card asks them, with
-   **Use this passphrase** once they match. A SeedQR read asks it on
-   decision 52's sheet (**Use without a passphrase**, **Add a
-   passphrase**), and this card is closed on the answer. The card closes
+   **Use this passphrase** once they match. A SeedQR read on the Seed
+   card asks it here, as typed words do. The card closes
    on "Fingerprint 73c5da0a", with " · with a passphrase" where one was
    given. **Change** on Seed or Passphrase takes the key again, and
    works out the Result again if an account is picked.

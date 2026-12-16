@@ -209,14 +209,16 @@ pub(crate) fn registrable_psbt(kit: &TestWallet) -> Result<Psbt, Text> {
 
 /// [`registrable_psbt`] of the Mainnet 2-of-3 native SegWit multisig over the key of `words` and
 /// test seeds 2 and 3, each at BIP-48 account 0: a wallet that holds a key a test loads from its
-/// words, which no standard and no sample publishes.
-pub(crate) fn registrable_with(words: &str) -> Result<Psbt, Text> {
+/// words, under `passphrase` ("" for none), which no standard and no sample publishes.
+pub(crate) fn registrable_with(words: &str, passphrase: &str) -> Result<Psbt, Text> {
     let c = compute();
     let path = "m/48'/0'/0'/2'";
     let p: DerivationPath = path.parse().map_err(|e| text!("{e}"))?;
     let mnemonic =
         Mnemonic::parse(&c, Language::English, &Text::of(words)).map_err(|e| text!("{e:?}"))?;
-    let seed = mnemonic.to_seed(&c, b"").map_err(|e| text!("{e:?}"))?;
+    let seed = mnemonic
+        .to_seed(&c, passphrase.as_bytes())
+        .map_err(|e| text!("{e:?}"))?;
     let master = MasterKey::from_seed(&c, &seed, Network::Mainnet);
     let own = text!(
         "[{}/48h/0h/0h/2h]{}",

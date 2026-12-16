@@ -833,6 +833,11 @@ fn loadable(held: &[usize], selftest: bool) -> Held {
     loadable_with(held, selftest, false)
 }
 
+/// The Savings wallet's policy.
+pub(crate) fn savings_policy() -> faraday_bip::policy::WalletPolicy {
+    faraday_intake::wallet::read_wallet(test_compute(), &savings()).expect("a wallet")
+}
+
 /// As `loadable`, the session holding the loose key too when `loose`.
 fn loadable_with(held: &[usize], selftest: bool, loose: bool) -> Held {
     loadable_n(held, selftest, loose, false)
@@ -1194,6 +1199,7 @@ fn a_passphrase_loads_only_a_key_the_wallet_lacks_and_is_never_kept() {
     let mut state = open(&h);
     state.loads.pass_seeds = Some(PassSeeds {
         wallet_name: Text::of("Savings"),
+        policy: savings_policy(),
         missing: vec![faraday_bip::keys::Fingerprint([1, 2, 3, 4])],
         seeds: vec![PassSeed {
             vault: h.id,
@@ -1425,6 +1431,60 @@ fn a_sheet_loads_answer_is_dropped_once_its_sheet_is_gone() {
     assert!(state.sheet_is_up());
 }
 
+/// Invariant: a passphrase that gives a key of the missing fingerprint which is not the wallet's key at its path loads nothing and says whose it is not; the wallet's own key goes to the session.
+/// Regression: the key was matched by its four-byte fingerprint alone, so another key loaded as the wallet's.
+/// Owner: app
+#[test]
+fn a_passphrase_loads_only_the_wallets_whole_key() {
+    use crate::load::{PassSeed, PassSeeds};
+    let h = loadable_with(&[], true, false);
+    let loose = at(&h, kind::KEY, 3);
+    let cx = h.view.ctx();
+    let c = test_compute();
+    let path: faraday_bip::bitcoin::bip32::DerivationPath =
+        "m/84'/0'/0'".parse().unwrap_or_default();
+    let account = |pass: &str| {
+        let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
+        let fp = keys
+            .add_words_with(c, WORDS, pass, "", None)
+            .expect("a key");
+        (fp, keys.xpub_at(c, 0, &path).expect("its account"))
+    };
+    let (fp, own) = account("pass");
+    let (_, other) = account("");
+    let named = String::from_utf8_lossy(&fp.to_hex()).into_owned();
+    for (xpub, loads) in [(other, false), (own, true)] {
+        let text = format!("wpkh([{named}/84'/0'/0']{xpub}/<0;1>/*)");
+        let mut state = open(&h);
+        state.loads.pass_seeds = Some(PassSeeds {
+            wallet_name: Text::of("Savings"),
+            policy: faraday_intake::wallet::read_wallet(c, &text).expect("a wallet"),
+            missing: vec![fp],
+            seeds: vec![PassSeed {
+                vault: h.id,
+                record: loose,
+                vault_name: Text::of("a.kdbx"),
+                line: Text::of("seed"),
+            }],
+            picked: None,
+        });
+        press(&h, &mut state, Press::SeedPick(0));
+        for ch in "pass".chars() {
+            let _ = VaultContents::update(&mut state, Msg::Key(Key::Char(ch)), &cx);
+        }
+        let mut fx = seen(VaultContents::update(
+            &mut state,
+            Msg::Press(Press::PassLoad),
+            &cx,
+        ));
+        let job = fx.jobs.pop().expect("a job");
+        let msg = faraday_app_test::work(job).1;
+        let fx = seen(VaultContents::update(&mut state, msg, &cx));
+        assert_eq!(fx.changes.len(), usize::from(loads));
+        assert_eq!(fx.notes.len(), usize::from(!loads), "it says why");
+    }
+}
+
 /// Invariant: the sheet of seeds with no passphrase, for a wallet that lacks no key, accepts no key: whatever a passphrase gives is refused as not the wallet's.
 /// Regression: with nothing missing the wanted check is skipped, and any key the passphrase gives loads.
 /// Owner: app
@@ -1437,6 +1497,7 @@ fn a_seeds_sheet_with_nothing_missing_refuses_every_key() {
     let mut state = open(&h);
     state.loads.pass_seeds = Some(PassSeeds {
         wallet_name: Text::of("Savings"),
+        policy: savings_policy(),
         missing: Vec::new(),
         seeds: vec![PassSeed {
             vault: h.id,
@@ -2748,6 +2809,7 @@ fn a_vault_unlocked_for_a_waiting_item_is_judged_like_an_open_one() {
     let mut state = waiting(&h);
     state.loads.pass_seeds = Some(crate::load::PassSeeds {
         wallet_name: Text::new(),
+        policy: savings_policy(),
         missing: Vec::new(),
         seeds: Vec::new(),
         picked: None,

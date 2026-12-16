@@ -64,6 +64,8 @@ pub(crate) struct KeyCard {
 /// it lists, worked out once when it opens, and the one whose passphrase is being typed.
 pub(crate) struct PassSeeds {
     pub(crate) wallet_name: Text,
+    /// The wallet's policy: the key a passphrase gives must be one of its keys, all of it.
+    pub(crate) policy: faraday_bip::policy::WalletPolicy,
     /// The fingerprints of the wallet's keys the session lacks, when it asked.
     pub(crate) missing: Vec<Fingerprint>,
     pub(crate) seeds: Vec<PassSeed>,
@@ -94,6 +96,8 @@ pub(crate) struct Run {
     /// The keys a passphrase load may add: any other key it gives is refused (`main`'s
     /// `pass_seed_try`). Empty: any.
     pub(crate) wanted: Vec<Fingerprint>,
+    /// The wallet the key is for: another key of a wanted fingerprint is refused too.
+    pub(crate) policy: Option<faraday_bip::policy::WalletPolicy>,
     /// The wallet's name, for the line a key that is not its own gets.
     pub(crate) wallet_name: Text,
     /// What came in so far.

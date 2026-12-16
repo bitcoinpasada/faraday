@@ -24,7 +24,9 @@ use crate::{CosignerRefusal, Refusal, from_kept_code, key_for_slot};
 use faraday_forms::Form;
 
 mod card_making;
+mod elsewhere;
 mod in_place;
+mod key_out;
 mod names;
 mod scan_slot;
 mod slot_file;
@@ -2221,7 +2223,9 @@ mod vault_key {
                     .next()
                     .unwrap_or_default(),
                 fingerprint: about(),
+                no_passphrase: false,
             }],
+            wallet_keys: Vec::new(),
         };
         Shelf(store, vec![read])
     }

@@ -586,6 +586,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         | Press::Pass(_)
         | Press::PassLoad
         | Press::PassCancel
+        | Press::PassOther
         | Press::SeedPick(_)
         | Press::OpenKey
         | Press::BackUp
@@ -793,7 +794,7 @@ fn typed(
         return export::typed(state, key, by, cx);
     }
     // A passphrase being typed for a load takes the keys, by its own rule; Enter loads.
-    if state.is_up() && state.prompt_shown() {
+    if (state.is_up() || state.seeds_asked()) && state.prompt_shown() {
         if key == Key::Enter {
             return loading::pressed(state, Press::PassLoad, cx);
         }

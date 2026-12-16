@@ -18,12 +18,15 @@ use crate::{AddKey, Model, Msg, Press, Refusal, State};
 pub enum Said {
     /// The key of this fingerprint was added.
     Added(Fingerprint),
+    /// A spend's missing key was added: its fingerprint, its place in the wallet from 0, and how
+    /// many more the wallet needs to spend.
+    WalletKey(Fingerprint, usize, usize),
 }
 
 impl Worded for Said {
     fn names_key(&self) -> Option<Fingerprint> {
         match self {
-            Said::Added(fp) => Some(*fp),
+            Said::Added(fp) | Said::WalletKey(fp, ..) => Some(*fp),
         }
     }
 
@@ -33,6 +36,9 @@ impl Worded for Said {
                 show.strings().entry_add_key_added,
                 &[&Text::formatted(format_args!("{fp}"))],
             )),
+            Said::WalletKey(_, n, short) => {
+                Line::Filled(faraday_present::wallet_key_added(*n, *short))
+            }
         }
     }
 }
@@ -63,6 +69,10 @@ fn problem_text(p: &Problem, s: &'static Strings) -> Text {
             faraday_ways_in::SlotRefusal::NotAKey => s.app_not_wallet_key,
             faraday_ways_in::SlotRefusal::EverySlot => s.restore_refusal_every,
         }),
+        Problem::NotOfWallet { got, wallet } => Text::fill(
+            s.wallet_these_words,
+            &[&Text::formatted(format_args!("{got}")), wallet],
+        ),
         Problem::WrongKey { wanted, got } => Text::fill(
             s.signer_wrong_seed,
             &[
@@ -186,7 +196,7 @@ fn line_field<'s>(state: &'s State, view: &View<'s>) -> faraday_organisms::Field
         ),
         |p| Press::Ways(faraday_ways_in::Press::Field(p)),
         faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::Line)
-            .tab(crate::add::tab_ready(state)),
+            .tab(faraday_ways_in::tab_ready(&state.ways)),
     )
 }
 
@@ -208,7 +218,11 @@ impl Present for AddKey {
                     s.signer_seed_of,
                     &[&Text::formatted(format_args!("{fp}"))],
                 )),
-                None => Shown::plain(s.entry_add_a_key),
+                // A spend's missing key names its wallet (`docs/WALLETS.md` §4).
+                None => match state.begun.wallet.and_then(|w| view.session.wallet(w)) {
+                    Some(w) => Shown::made(Text::fill(s.entry_add_key_title, &[&w.name])),
+                    None => Shown::plain(s.entry_add_a_key),
+                },
             },
         ));
         // The ways in: the forms the opener shows first, then Other forms. The Krux code form and
@@ -222,7 +236,9 @@ impl Present for AddKey {
             ),
         ))));
         let form = state.form();
-        blocks.extend(faraday_present::parts_count(&state.parts, form));
+        if matches!(form, Form::Slip39 | Form::Codex32 | Form::Xor) {
+            blocks.extend(faraday_present::parts_in(&state.parts, form));
+        }
         if state.typed() {
             let words = if matches!(form, Form::Words | Form::Electrum) {
                 state.ways.grid().filled()

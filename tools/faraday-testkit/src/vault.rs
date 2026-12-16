@@ -175,7 +175,8 @@ pub fn open_vault_of(records: Vec<Record>) -> Result<(OpenVaults, VaultId), Text
 }
 
 /// A vault labelled "Shares vault" under the test passphrase holding one codex32 share record:
-/// share A of BIP 93's second vector, the set `name`, kept for a key no test vault holds.
+/// share A of BIP 93's second vector, the set `name`, kept for that vector's key, which no test
+/// vault holds.
 pub(crate) fn codex32_share_vault() -> Result<Vec<u8>, Text> {
     let records = vec![
         Record::new(kind::CODEX32_SHARE)
@@ -183,7 +184,7 @@ pub(crate) fn codex32_share_vault() -> Result<Vec<u8>, Text> {
                 field::CODEX32_STRING,
                 b"ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm",
             )
-            .with(field::CODEX32_KEY, &[0xc0, 0xde, 0x32, 0x01]),
+            .with(field::CODEX32_KEY, &[0xfa, 0xb6, 0x86, 0x8a]),
     ];
     kdbx_vault("Shares vault", VAULT_PASSPHRASE, 0x7a, records)
 }
@@ -351,6 +352,14 @@ pub(crate) fn test_vault() -> Result<Vec<u8>, Text> {
         );
     }
     kdbx_vault("Test vault", VAULT_PASSPHRASE, 0x7a, records)
+}
+
+/// A vault under the test passphrase holding the key of `words` and nothing else.
+pub(crate) fn key_vault(words: &str) -> Result<Vec<u8>, Text> {
+    let words = Text::of(words);
+    let m = Mnemonic::parse(&compute(), Language::English, &words).map_err(|e| text!("{e:?}"))?;
+    let key = Record::new(kind::KEY).with(field::KEY, &records::words_payload(&m));
+    kdbx_vault("Key vault", VAULT_PASSPHRASE, 0x6b, vec![key])
 }
 
 /// A vault under the test passphrase, empty, that Faraday opens read-only: its format is newer

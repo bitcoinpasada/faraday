@@ -702,6 +702,41 @@ fn convert_s_add_a_key_opens_add_a_key() {
     assert!(matches!(outs.as_slice(), [Out::Open(Page::Entry)]));
 }
 
+/// Invariant: Words typed for a spend short of a key stay that spend's when a form is chosen from the scan, and Convert's Add a key opened after them takes any key, with nothing typed in it.
+/// Regression: Add a key begun for a spend stayed begun for its wallet when Convert opened it, so it refused every other key; or the scan's Type the words instead let a spend's slot take any key.
+/// Owner: app
+#[test]
+fn add_a_key_begun_for_a_spend_is_the_spends_alone() {
+    let view = TestView::demo().with_loaded_wallet(faraday_testkit::kits()[0].clone());
+    let cx = view.ctx();
+    let wallet = cx.view.session.wallets()[0].id;
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let form = faraday_forms::Form::Words.code();
+    let begin = Msg::ForSpend {
+        wallet,
+        form,
+        part: None,
+    };
+    let _ = settle(&mut state, begin, &cx);
+    assert!(state.add_key.for_spend());
+    let scan = Msg::Asked(Ask::Scan(Asker::AddKey, ScanFor::AddKey));
+    let _ = settle(&mut state, scan, &cx);
+    let _ = settle(&mut state, Msg::TypeWords, &cx);
+    assert!(state.add_key.for_spend(), "still the spend's");
+
+    let _ = Keys::update(&mut state, Msg::Key(Page::Entry, Key::Char('a')), &cx);
+    assert!(state.add_key.typed());
+    let add = faraday_convert::Press::Ways(faraday_ways_in::Press::AddAKey);
+    let outs = settle(
+        &mut state,
+        Msg::Convert(FlowMsg::Own(faraday_convert::Own::Press(add))),
+        &cx,
+    );
+    assert!(matches!(outs.as_slice(), [Out::Open(Page::Entry)]));
+    assert!(state.add_key.for_itself());
+    assert!(!state.add_key.typed());
+}
+
 /// Invariant: A key's details open Child seeds and passwords, Convert a seed and Vanity address with that key picked, each on its own page, and a tool the area does not hold opens nothing.
 /// Regression: An offer of a key's details opens its tool on the key card with no key picked, or opens the wrong page.
 /// Owner: app

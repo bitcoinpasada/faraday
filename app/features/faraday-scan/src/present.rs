@@ -23,15 +23,20 @@ impl Worded for Refusal {
 impl Refused for Refusal {}
 
 /// The scanner is titled for what its opener asked for.
-fn title(ask: ScanFor) -> Text {
-    if let ScanFor::Xpub(n) = ask {
+fn title(ask: ScanFor, view: &View<'_>) -> Text {
+    if let ScanFor::WalletKey(wallet) = ask
+        && let Some(w) = view.session.wallet(wallet)
+    {
+        return Text::fill(EN.scan_key_for_wallet, &[&w.name]);
+    }
+    if let ScanFor::Xpub(n) | ScanFor::SlotKey(n) = ask {
         return Text::fill(EN.scan_title_xpub, &[&Text::num(u64::from(n))]);
     }
     Text::of(match ask {
         ScanFor::Psbt => EN.scan_title_psbt,
         ScanFor::CheckSent => EN.signer_scan_sent,
         ScanFor::CheckReturned => EN.signer_scan_returned,
-        ScanFor::Key | ScanFor::AddKey => EN.scan_scan_a_seedqr,
+        ScanFor::Key | ScanFor::WalletKey(_) | ScanFor::AddKey => EN.scan_scan_a_seedqr,
         ScanFor::Sweep => EN.catalog_sweep_key,
         ScanFor::Cosigner => EN.scan_title_cosigner,
         ScanFor::Krux => EN.scan_title_krux,
@@ -42,16 +47,41 @@ fn title(ask: ScanFor) -> Text {
         ScanFor::Paperkey => EN.gpg_restore_scan_paperkey,
         ScanFor::Text | ScanFor::CheckCopy | ScanFor::CheckSeedQr { .. } => EN.scan_scan_your_copy,
         ScanFor::File => EN.scan_scan_what_you,
-        ScanFor::Any | ScanFor::Home | ScanFor::Invoice | ScanFor::SeedCompare => {
-            EN.scan_scan_a_qr_code
-        }
+        ScanFor::Any
+        | ScanFor::Home
+        | ScanFor::HomeForSlot
+        | ScanFor::Invoice
+        | ScanFor::SeedCompare => EN.scan_scan_a_qr_code,
         ScanFor::ToolText => EN.tools_scan_title,
         ScanFor::OtsHeader => EN.ots_scan_title,
         ScanFor::OtsFileHash => EN.ots_scan_hash_title,
         ScanFor::MultisigSetup => EN.mscheck_scan_title,
         // Named above, before the match: its title carries the key's number.
-        ScanFor::Xpub(_) => EN.scan_title_xpub,
+        ScanFor::Xpub(_) | ScanFor::SlotKey(_) => EN.scan_title_xpub,
     })
+}
+
+/// The keys a wallet's key scanner takes, a line per key not here: "Key 2 · 1A2B3C4D" (`main`'s
+/// `wallet_key_lines`). None for any other scan.
+fn wallet_keys(ask: ScanFor, view: &View<'_>) -> Vec<Text> {
+    let ScanFor::WalletKey(wallet) = ask else {
+        return Vec::new();
+    };
+    let Some(w) = view.session.wallet(wallet) else {
+        return Vec::new();
+    };
+    let held = view.session.keys();
+    let keys = w.policy.keys().iter().map(|k| k.fingerprint());
+    keys.enumerate()
+        .filter_map(|(n, fp)| Some((n, fp?)))
+        .filter(|(_, fp)| held.find(*fp).is_none())
+        .map(|(n, fp)| {
+            Text::fill(
+                EN.scan_key_key,
+                &[&Text::num(n as u64 + 1), &faraday_organisms::fp_text(fp.0)],
+            )
+        })
+        .collect()
 }
 
 /// The ways over, the last filled; one that loads a key is dimmed (offered with the refusal)
@@ -246,7 +276,7 @@ impl Present for Scan {
                         Press::Cancel,
                     ),
                 ];
-                if matches!(ask, ScanFor::Key | ScanFor::AddKey) {
+                if matches!(ask, ScanFor::Key | ScanFor::WalletKey(_) | ScanFor::AddKey) {
                     foot.insert(
                         1,
                         on(EN.scan_type_the_words, Style::Outlined, Press::WordsInstead),
@@ -254,7 +284,8 @@ impl Present for Scan {
                 }
                 foot.extend(ways(state, view, card));
                 Model::Scan(Box::new(Sheet {
-                    title: title(ask),
+                    title: title(ask, view),
+                    keys: Vec::new(),
                     state: Text::new(),
                     parts: None,
                     picture: None,
@@ -299,9 +330,15 @@ impl Present for Scan {
                 };
                 let cameras = &view.facts.cameras;
                 Model::Scan(Box::new(Sheet {
-                    title: title(ask),
+                    title: title(ask, view),
                     picture: picture(state),
                     seen: outline(state),
+                    // The enlarged picture holds nothing beside it but Put back.
+                    keys: if state.enlarged {
+                        Vec::new()
+                    } else {
+                        wallet_keys(ask, view)
+                    },
                     state: line,
                     parts: read.parts_read(),
                     corner: (!state.enlarged).then_some((EN.scan_enlarge, Press::Enlarge)),
@@ -310,7 +347,11 @@ impl Present for Scan {
                         && !state.enlarged
                         && matches!(
                             ask,
-                            ScanFor::Key | ScanFor::AddKey | ScanFor::Home | ScanFor::Sweep
+                            ScanFor::Key
+                                | ScanFor::AddKey
+                                | ScanFor::Home
+                                | ScanFor::HomeForSlot
+                                | ScanFor::Sweep
                         ),
                     // The choice is drawn where there is more than one camera, in the plain
                     // sheet; the enlarged picture holds nothing beside it but Put back.
@@ -335,7 +376,7 @@ impl Present for Scan {
                     } else {
                         let mut foot = Vec::new();
                         // A scan of a seed offers its typed way.
-                        if matches!(ask, ScanFor::Key | ScanFor::AddKey) {
+                        if matches!(ask, ScanFor::Key | ScanFor::WalletKey(_) | ScanFor::AddKey) {
                             foot.push(on(
                                 EN.scan_type_the_words,
                                 Style::Outlined,

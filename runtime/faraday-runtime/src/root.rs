@@ -189,6 +189,18 @@ pub trait Root: Sized + 'static {
     ) -> Vec<Addr<Self>> {
         Vec::new()
     }
+    /// The Unlock a page asked for, to come back to it, was left with the vault locked
+    /// (`Top::UnlockLeft`): the message that shows that page again. Default `None`: the person
+    /// stays on the vaults.
+    fn unlock_left(&self) -> Option<Addr<Self>> {
+        None
+    }
+    /// A page short of a key of this wallet asks for the seeds the open vaults keep with no
+    /// passphrase (`Top::VaultSeeds`): the message that opens the vault owner's sheet of them over
+    /// the page. Default `None`: no sheet opens.
+    fn vault_seeds(&self, _wallet: faraday_kernel::WalletId) -> Option<Addr<Self>> {
+        None
+    }
     /// A Secure Boot record of an open vault was chosen (`Top::SecureBoot`): the message that
     /// opens the app's Secure Boot keys sheet over it. Default `None`: no sheet opens.
     fn secure_boot(

@@ -7,9 +7,10 @@
 //! fingerprint it loads as); every secret it works out is wiped as the job ends. A lock drops the
 //! read out and the late answer is ignored.
 
+use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_kernel::vaults::VaultKey;
-use faraday_kernel::{Ctx, Effects, Job, JobKind};
+use faraday_kernel::{Ctx, Effects, Job, JobKind, WalletId};
 use faraday_keys::job::KeysJob;
 use faraday_keys::vault::VaultId;
 
@@ -23,34 +24,66 @@ pub(crate) struct Work {
     pub(crate) vault: VaultId,
     pub(crate) version: u64,
     pub(crate) jobs: Vec<(usize, KeysJob)>,
+    /// The records that keep words with no passphrase.
+    pub(crate) bare: Vec<usize>,
+    /// The vault's wallets, as it keeps them: public text.
+    pub(crate) wallets: Vec<faraday_text::Text>,
+    /// The session's wallets, each matched with the keys: public.
+    pub(crate) session: Vec<(WalletId, WalletPolicy)>,
 }
 
 /// Costs what `KeysJob::run` costs for each key record: a PBKDF2 and a master key (and one PBKDF2
 /// for each passphrase kept alone where the record stores none). A record that makes no key is
-/// left out.
+/// left out. A key derivation for each session wallet's key of a record's fingerprint, to tell the
+/// wallet's own key from another of that fingerprint. And a parse of each wallet the vault keeps, where a record keeps no passphrase.
 fn run(work: Work, c: &Compute) -> Msg {
+    let bare = work.bare;
+    // The fingerprints the vault's wallets name: such a key loads with its wallet.
+    let in_wallet: Vec<_> = work
+        .wallets
+        .iter()
+        .filter(|_| !bare.is_empty())
+        .filter_map(|text| faraday_intake::wallet::read_wallet(c, text.as_str()).ok())
+        .flat_map(|w| {
+            let fps = w.keys().iter().filter_map(|k| k.fingerprint());
+            fps.collect::<Vec<_>>()
+        })
+        .collect();
+    let mut wallet_keys = Vec::new();
+    let session = work.session;
     let keys = work
         .jobs
         .into_iter()
         .filter_map(|(record, job)| {
-            let fingerprint = job.run(c).fingerprints().first().copied()?;
+            let loaded = job.run(c);
+            let fingerprint = loaded.fingerprints().first().copied()?;
+            wallet_keys.extend(
+                session
+                    .iter()
+                    .filter(|(_, policy)| loaded.is_key_of(policy))
+                    .map(|(wallet, _)| (record, *wallet)),
+            );
             Some(VaultKey {
                 record,
                 fingerprint,
+                no_passphrase: bare.contains(&record) && !in_wallet.contains(&fingerprint),
             })
         })
         .collect();
-    Msg::KeysRead(work.vault, work.version, keys)
+    Msg::KeysRead(work.vault, work.version, keys, wallet_keys)
 }
 
 /// The read of the next vault whose keys are not answered at its version, if none is out: after
-/// a vault was opened, edited or closed.
+/// a vault was opened, edited or closed, or a wallet came that names one of its keys.
 pub(crate) fn start(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if state.seal.sealing() {
         return Effects::none();
     }
     let network = cx.view.session.keys().network();
-    match state.open.next_keys(cx.compute, network) {
+    match state
+        .open
+        .next_keys(cx.compute, network, cx.view.session.wallets())
+    {
         Some(work) => Effects::none().job(Job::new(KEYS_READ, work, run).quiet()),
         None => Effects::none(),
     }
@@ -62,9 +95,10 @@ pub(crate) fn answered(
     vault: VaultId,
     version: u64,
     keys: Vec<VaultKey>,
+    wallet_keys: Vec<(usize, WalletId)>,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
-    let taken = state.open.keys_answered(vault, version, keys);
+    let taken = state.open.keys_answered(vault, version, keys, wallet_keys);
     // Told to the parts that list the keys (Convert); not `Edited`, which other owners act on.
     let told = if taken {
         Effects::none().out(Out::Shared(faraday_kernel::shared::Changed::Vaults(

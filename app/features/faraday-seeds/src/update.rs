@@ -92,7 +92,23 @@ impl Feature for Seeds {
                 wallet,
                 n,
                 done,
-            } => added(state, ticket, wallet, n, done),
+            } => added(state, ticket, wallet, n, done, cx),
+            Msg::WalletAdded { wallet, n, done } => match done {
+                Added::Key(key) => {
+                    let fx = wallet_key_in(wallet, n, key, cx);
+                    if still_short(&cx.view, wallet) {
+                        fx.out(Out::ScanOn(wallet))
+                    } else {
+                        fx
+                    }
+                }
+                Added::Duplicate => Effects::none()
+                    .note(ReadProblem::KeyAlready(n + 1))
+                    .out(Out::ScanOn(wallet)),
+                Added::Refused(why) => Effects::none()
+                    .note(ReadProblem::Taken(why))
+                    .out(Out::ScanOn(wallet)),
+            },
             Msg::Passphrased {
                 ticket,
                 plain,
@@ -542,8 +558,17 @@ fn finish(
         return Effects::none();
     };
     // A wallet's key scanner adds only a missing key of that wallet.
-    if let Some((wallet, _)) = s.wallet.clone() {
+    if let Some(wallet) = s.wallet {
+        // Words that make a key of the wallet's fingerprint and not its key are none of its keys.
+        let whole = match &s.source {
+            Source::Words(words) => is_wallet_key(cx, wallet, words.as_str(), passphrase.as_str()),
+            Source::Loaded(_) => true,
+        };
         match found(view, wallet, fp) {
+            Found::Missing(_) if !whole => {
+                s.problem = Some(not_wallet_key(view, wallet, fp));
+                return Effects::none();
+            }
             Found::Missing(n) => {
                 let Source::Words(words) = &s.source else {
                     // A loaded key's words stay in the session, which adds the key they make
@@ -597,12 +622,7 @@ fn finish(
                 return Effects::none();
             }
             Found::None => {
-                let name = view
-                    .session
-                    .wallet(wallet)
-                    .map(|w| w.name.clone())
-                    .unwrap_or_default();
-                s.problem = Some(ReadProblem::NotWalletKey(fp, name));
+                s.problem = Some(not_wallet_key(view, wallet, fp));
                 return Effects::none();
             }
         }
@@ -733,6 +753,155 @@ fn take_out(state: &mut State, passphrase: SecretText, fp: Fingerprint) -> Effec
     }
 }
 
+/// A wallet's missing key is in the session: which key it is and how many more a spend needs
+/// (`main`'s `wallet_key_said`).
+fn wallet_key_in(
+    wallet: faraday_kernel::WalletId,
+    n: usize,
+    key: faraday_kernel::KeyId,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let session = cx.view.session;
+    let keys = session.keys();
+    let fx = Effects::none().out(Out::WalletKey {
+        wallet,
+        n,
+        key,
+        tab: false,
+        stray: None,
+    });
+    let said = session
+        .key(key)
+        .zip(session.wallet(wallet))
+        .and_then(|(k, w)| {
+            let held = |fp| keys.find(fp).is_some();
+            faraday_kernel::session::wallet_key(&w.policy, k.fingerprint, held)
+                .map(|(n, short)| crate::words::Said::WalletKey(k.fingerprint, n, short))
+        });
+    match said {
+        Some(said) => fx.note(said),
+        None => fx,
+    }
+}
+
+/// Whether a spend from the wallet still needs a key that is not here.
+fn still_short(view: &View<'_>, wallet: faraday_kernel::WalletId) -> bool {
+    let keys = view.session.keys();
+    view.session.wallet(wallet).is_some_and(|w| {
+        let held = |fp| keys.find(fp).is_some();
+        let mut fps = w.policy.keys().iter().filter_map(|k| k.fingerprint());
+        fps.any(|fp| {
+            faraday_kernel::session::wallet_key(&w.policy, fp, held)
+                .is_some_and(|(_, short)| short > 0)
+        })
+    })
+}
+
+/// The key `fp` is none of the wallet's, with the wallet's name.
+fn not_wallet_key(
+    view: &View<'_>,
+    wallet: faraday_kernel::WalletId,
+    fp: Fingerprint,
+) -> ReadProblem {
+    let wallet = view.session.wallet(wallet);
+    ReadProblem::NotWalletKey(fp, wallet.map(|w| w.name.clone()).unwrap_or_default())
+}
+
+/// Costs a PBKDF2 and a key derivation for each key of the seed's fingerprint. Whether the words
+/// with `passphrase` make one of the wallet's keys, the whole of it at its path.
+fn is_wallet_key(
+    cx: &Ctx<'_>,
+    wallet: faraday_kernel::WalletId,
+    words: &str,
+    passphrase: &str,
+) -> bool {
+    use faraday_bip::bip39::{Language, Mnemonic};
+    use faraday_keys::identity::{self, Material};
+    let Some(w) = cx.view.session.wallet(wallet) else {
+        return false;
+    };
+    let read = |lang: Language| faraday_keys::words::parse(cx.compute, lang, words).ok();
+    let Some(m): Option<Mnemonic> = Language::ALL.into_iter().find_map(read) else {
+        return false;
+    };
+    let network = cx.view.session.keys().network();
+    let at = |path: &faraday_bip::bitcoin::bip32::DerivationPath| {
+        identity::xpub_at(cx.compute, Material::Words(&m), passphrase, network, path)
+    };
+    fingerprint_of(cx.compute, words, passphrase).is_some_and(|fp| {
+        faraday_ways_in::Wants::wallet(&w.policy)
+            .refusal(fp, Some(&at))
+            .is_none()
+    })
+}
+
+/// A seed the key scanner of `wallet` read (`main`'s `wallet_key_scanned`): a missing key of the
+/// wallet goes to the session at once, one already here is said, and for any other seed the sheet
+/// asks the passphrase that makes it one of the wallet's keys.
+fn wallet_seed(
+    state: &mut State,
+    wallet: faraday_kernel::WalletId,
+    o: Opening,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let Source::Words(words) = &o.source else {
+        return Effects::none();
+    };
+    let Some(plain) = fingerprint_of(cx.compute, words.as_str(), "") else {
+        return Effects::none()
+            .note(crate::words::Said::NotASeed)
+            .out(Out::ScanOn(wallet));
+    };
+    match found(&cx.view, wallet, plain) {
+        Found::Here(n) => Effects::none()
+            .note(ReadProblem::KeyAlready(n + 1))
+            .out(Out::ScanOn(wallet)),
+        // A passphrase carried from a Krux note is for this seed: the sheet opens with it in, and
+        // does not say that a key which is the wallet's as it stands is none of them.
+        Found::Missing(n) if is_wallet_key(cx, wallet, words.as_str(), "") => {
+            if state.read().carried.is_some() {
+                let fx = open(
+                    state,
+                    Opening {
+                        wallet: Some(wallet),
+                        ..o
+                    },
+                    cx,
+                );
+                if let Some(sheet) = state.read_mut().sheet.as_mut() {
+                    sheet.plain_is_the_wallets = true;
+                }
+                return fx;
+            }
+            let key = KeyInput::Words(SecretText::of(words.as_str()));
+            Effects::none().change(
+                AddKey {
+                    key,
+                    passphrase: None,
+                },
+                (wallet, n),
+                |(wallet, n), done| Msg::WalletAdded {
+                    wallet,
+                    n,
+                    done: match done {
+                        Ok(id) => Added::Key(id),
+                        Err(faraday_keys::Refusal::Duplicate(_)) => Added::Duplicate,
+                        Err(e) => Added::Refused(taken(&e)),
+                    },
+                },
+            )
+        }
+        Found::Missing(_) | Found::None => open(
+            state,
+            Opening {
+                wallet: Some(wallet),
+                ..o
+            },
+            cx,
+        ),
+    }
+}
+
 /// The key store's answer to a key added for a wallet's missing key.
 fn added(
     state: &mut State,
@@ -740,6 +909,7 @@ fn added(
     wallet: faraday_kernel::WalletId,
     n: usize,
     done: Added,
+    cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
     let Some(s) = state.read_mut().sheet.as_mut() else {
         return Effects::none();
@@ -751,16 +921,22 @@ fn added(
     s.add_out = false;
     match done {
         Added::Key(key) => {
+            let tab = s.spend.is_some();
             let stray = (s.spend == Some(crate::read::ForSpendBackup::Stray))
                 .then_some(s.loaded)
                 .flatten();
             close(state);
-            Effects::none().out(Out::WalletKey {
-                wallet,
-                n,
-                key,
-                stray,
-            })
+            // Spend from a backup takes the key as its own and says so itself.
+            if tab {
+                return Effects::none().out(Out::WalletKey {
+                    wallet,
+                    n,
+                    key,
+                    tab,
+                    stray,
+                });
+            }
+            wallet_key_in(wallet, n, key, cx)
         }
         Added::Duplicate => {
             s.problem = Some(ReadProblem::KeyAlready(n + 1));
@@ -1248,7 +1424,7 @@ fn code(state: &mut State, on: Scanned, bytes: &[u8], cx: &Ctx<'_>) -> Effects<M
             sweep_psbt(state, bytes, cx)
         }
         Scanned::Home if wif => sweep_from_card(state, &SecretText::of(text), cx),
-        Scanned::Other if wif => Effects::none().note(SweepProblem::Elsewhere),
+        Scanned::Other | Scanned::Wallet(_) if wif => Effects::none().note(SweepProblem::Elsewhere),
         // Home's Scan read a seed: the sheet asks how it loads (`docs/SCANNING.md` §6).
         Scanned::Home => {
             let fx = open(state, home_seed(bytes, text), cx);
@@ -1257,6 +1433,7 @@ fn code(state: &mut State, on: Scanned, bytes: &[u8], cx: &Ctx<'_>) -> Effects<M
             }
             fx
         }
+        Scanned::Wallet(wallet) => wallet_seed(state, wallet, home_seed(bytes, text), cx),
         Scanned::Other => Effects::none(),
     }
 }
@@ -1284,7 +1461,7 @@ fn spend_seed(
         if let Found::Here(_) = found(&cx.view, w.id, plain) {
             return Effects::none().out(Out::Came(plain));
         }
-        opening.wallet = Some((w.id, crate::words::not_a_key(plain, w)));
+        opening.wallet = Some(w.id);
     }
     let missing =
         described.is_some_and(|w| matches!(found(&cx.view, w.id, plain), Found::Missing(_)));
