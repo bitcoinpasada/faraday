@@ -6,7 +6,7 @@
 //! part file of the same transaction replaces its earlier pass.
 
 use faraday_kernel::session::{Admit, FileView, PublicFile, PutOutbox, RemoveFile, TakeFile};
-use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, Ticket};
+use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, Ticket, View};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 
@@ -589,11 +589,11 @@ impl Spend {
 
     /// The finished spend's results still waiting in the Outbox, the finished transaction first:
     /// the take-away's Write sends them, and Decode it reads the transaction's.
-    pub(crate) fn waiting_results(&self, cx: &Ctx<'_>) -> Vec<(Piece, Text)> {
+    pub(crate) fn waiting_results(&self, view: &View<'_>) -> Vec<(Piece, Text)> {
         let Some(o) = self.open.as_ref() else {
             return Vec::new();
         };
-        let outbox = cx.view.session.outbox();
+        let outbox = view.session.outbox();
         [Piece::Tx, Piece::Signed]
             .into_iter()
             .filter_map(|p| o.work.waiting(outbox, p).map(|n| (p, n)))
@@ -621,7 +621,7 @@ impl Spend {
     /// has left the Outbox. A press while one is writing does nothing.
     pub(crate) fn write(&mut self, cx: &Ctx<'_>) -> FlowFx<Spend> {
         let outbox = cx.view.session.outbox();
-        let waiting = self.waiting_results(cx);
+        let waiting = self.waiting_results(&cx.view);
         let Some(o) = self.open.as_mut() else {
             return FlowFx::<Spend>::none();
         };

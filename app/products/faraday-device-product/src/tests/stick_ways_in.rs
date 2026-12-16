@@ -235,8 +235,8 @@ fn presses_words(run: &mut Run, words: &str) -> bool {
     false
 }
 
-/// Invariant: A tool with nothing to work on offers Open Files, which opens Files with or without a stick in, and with one in Bring in from it, which opens Files on the stick and shows the tool again at the pull: Check an address, the Bitcoin Core import, the timestamp check and Check a multisig setup.
-/// Regression: The four tools said nothing of theirs was in Files and had no way there.
+/// Invariant: A tool with nothing to work on offers Open Files, which opens Files with or without a stick in, and with one in Bring in from it, which opens Files on the stick and shows the tool again at the pull: Check an address, the Bitcoin Core import, the timestamp check, Check a multisig setup and Sign a transaction.
+/// Regression: The tools said nothing of theirs was in Files and had no way there, and Sign a transaction refused its own Bring in from.
 /// Owner: app
 #[test]
 fn a_tool_with_nothing_to_work_on_opens_files_and_brings_in_from_the_stick() {
@@ -250,6 +250,7 @@ fn a_tool_with_nothing_to_work_on_opens_files_and_brings_in_from_the_stick() {
         Tool::ReadCoreWallet,
         Tool::CheckTimestamp,
         Tool::MultisigCheck,
+        Tool::Sign,
     ] {
         let mut run = Run::start_kit(&kit.0, 480, 640, 286);
         run.watch_text();

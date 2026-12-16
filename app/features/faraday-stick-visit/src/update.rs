@@ -91,6 +91,11 @@ impl Feature for StickVisit {
             Msg::Took { send, bytes } => write::took(state, send, bytes, cx),
             Msg::Wrote { sent, how } => write::wrote(state, &sent, how, cx),
             Msg::TakeWrite(names) => write::take_write(state, &names, cx),
+            Msg::LockWrite { names, from } => write::lock_write(state, &names, from, cx),
+            Msg::NotLocked => {
+                write::drop_wait(state);
+                Effects::none()
+            }
             Msg::Put {
                 ask,
                 own,
@@ -207,6 +212,8 @@ impl Feature for StickVisit {
             | Msg::Took { .. }
             | Msg::Wrote { .. }
             | Msg::TakeWrite(_)
+            | Msg::LockWrite { .. }
+            | Msg::NotLocked
             | Msg::Put { .. }
             | Msg::Marked
             | Msg::Deleted { .. }
@@ -329,6 +336,8 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
             Effects::none()
         }
         Press::Lock => Effects::none().out(Out::Lock),
+        Press::SignAnother => Effects::none().out(Out::Files),
+        Press::PowerOff => Effects::none().out(Out::PowerOff),
         Press::DeleteFiles => cx
             .view
             .facts

@@ -15,7 +15,7 @@ use faraday_zeroing::Zeroing;
 use crate::names;
 use crate::rename;
 use crate::state::{Detailing, Renaming};
-use crate::{Files, FilesPress, Msg, Offer, Out, Press, State};
+use crate::{Files, FilesPress, Msg, Out, Press, State};
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -114,7 +114,7 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         V::Pulled { load, for_key } => Route::To(Msg::VisitPulled { load, for_key }),
         // Import and sign: the PSBT the visit copied is in the Inbox, and Sign's review opens on
         // it as the file's own menu opens it.
-        V::Sign(file) => Route::Up(Out::Open(Offer::Sign(file))),
+        V::Sign(file, stick) => Route::Up(Out::SignFrom(file, stick)),
         // Files kept for the self-test load now: the loader as a pull runs it, with no "Stick
         // removed" said again.
         V::Load(load) => Route::To(Msg::VisitLoad(load)),
@@ -124,6 +124,8 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         // The boot stick holds the settings file as written: the settings owner is told.
         V::SettingsWritten => Route::Up(Out::SettingsWritten),
         V::Lock => Route::Up(Out::Lock),
+        V::Files => Route::Up(Out::Files),
+        V::PowerOff => Route::Up(Out::PowerOff),
         V::Resume => Route::Up(Out::Resume),
         V::PullGivenUp => Route::Up(Out::PullGivenUp),
     }
