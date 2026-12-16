@@ -676,7 +676,9 @@ fn one_column_above<A: Pressed>(
         // the vault list's rows).
         // Files' pane stands under its tab on one column: the menu page template draws that
         // column itself and never comes here with one.
-        Left::Session(Mode::Page | Mode::Wallets | Mode::Vaults | Mode::Files) => 0.0,
+        Left::Session(
+            Mode::Page | Mode::Tools | Mode::Check | Mode::Wallets | Mode::Vaults | Mode::Files,
+        ) => 0.0,
         Left::Session(_) => session.map_or(0.0, |left| session_pane::draw(left, ui, at)),
     }
 }

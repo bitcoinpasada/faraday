@@ -98,6 +98,8 @@ The lead is the one next thing, the first that applies of the jobs below.
 | A vault changed since it was written | {vault} | Changed since it was written | Write |
 | A stick attached and not yet visited | Files on {stick} | A stick attached | Open |
 
+On `next` the row "An import put off with its vault locked" does not stand: the boot import's passphrase sheet stays over any page, so the vault's own row, Nothing loaded and a vault file locked, is the way to it once the sheet is left (`docs/SESSION-PANE.md` §1).
+
 The boot stick at start counts as visited at its first look when it holds no file but the settings file: an empty one gives no tile. A stick put in later, or the boot stick put in again, waits for its visit as any stick does.
 
 A job that would open or start over a flow whose line is in the box of

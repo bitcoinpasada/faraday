@@ -227,7 +227,7 @@ fn a_flow_keeps_the_tab_it_was_opened_from_lit() {
 }
 
 /// Make a new wallet begun by Home's tile with its kind chosen: the flow is in progress.
-fn begin_a_wallet(run: &mut Run) {
+pub(super) fn begin_a_wallet(run: &mut Run) {
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Make,
     ))));

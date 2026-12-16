@@ -33,7 +33,17 @@ fn change_is_not_offered_once_back_up_is_begun_on_the_wallets_page() {
         faraday_device::Page::Home,
     ))));
     run.rest();
-    run.touch_where(|p| p.kind() == "faraday-home.Make");
+    // Make a new wallet is the flow in progress there: its Resume row stands where Home's
+    // Make a new wallet lead gave way to it.
+    run.touch_where(|p| {
+        p.kind() == "faraday-home.Make"
+            || matches!(
+                super::session_press(p),
+                Some(faraday_present::SessionPress::Resume(
+                    faraday_kernel::session::Going::Create
+                ))
+            )
+    });
     run.rest();
     run.scroll_to(&descriptor);
     assert!(has(&run, &descriptor), "Check is up: {:?}", run.page());

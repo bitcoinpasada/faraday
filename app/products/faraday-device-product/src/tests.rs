@@ -124,6 +124,7 @@ mod guide_key;
 mod guide_step;
 mod held;
 mod home_actions;
+mod home_jobs;
 mod home_landing;
 mod home_pi_menu;
 mod home_scan;

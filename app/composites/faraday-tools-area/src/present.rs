@@ -91,7 +91,7 @@ impl Tools {
                 usize::MAX,
                 sections(state, view, show),
                 Panes {
-                    left: Left::Session(Mode::Page),
+                    left: Left::Session(Mode::Tools),
                     tile: Tile::Fill,
                     narrow: Narrow::OneColumn,
                     tile_scroll: TILE_SCROLL,

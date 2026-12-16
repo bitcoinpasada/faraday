@@ -1,6 +1,7 @@
 //! The Backups list, by what a person checking that every wallet is backed up would notice, and
 //! by what a lock keeps of it.
 
+use faraday_kernel::vaults::Currency;
 use faraday_kernel::{Carried, Feature};
 use faraday_plan::{At, Note, Tag, What};
 use faraday_port::values::Medium;

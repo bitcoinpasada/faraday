@@ -422,6 +422,12 @@ impl State {
         self.tile && self.import.is_some()
     }
 
+    /// The label of the stick the import waits on, while one does: Home's job "Import from {stick}".
+    #[must_use]
+    pub fn label(&self) -> Option<&Text> {
+        self.import.as_ref().map(|i| &i.label)
+    }
+
     /// Whether the list step stands: an import waits for Import to be pressed.
     #[must_use]
     pub fn listing(&self) -> bool {
