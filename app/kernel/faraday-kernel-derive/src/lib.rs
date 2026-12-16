@@ -632,6 +632,7 @@ pub fn at_lock(input: TokenStream) -> TokenStream {
     let mut hide = String::new();
     let mut wipe = String::new();
     let mut held = String::new();
+    let mut backups = String::new();
     let mut arrived = String::new();
     let mut moved = String::from("let l = ::faraday_kernel::Losses::NONE;");
     for (n, ty) in &public {
@@ -654,6 +655,7 @@ pub fn at_lock(input: TokenStream) -> TokenStream {
         held.push_str(&format!(
             "::faraday_kernel::AtLock::held_files(&{f}, into);"
         ));
+        backups.push_str(&format!("::faraday_kernel::AtLock::backups(&{f}, into);"));
         moved.push_str(&format!(
             "let l = l.merge(::faraday_kernel::AtLock::lost_by_move(&{f}));"
         ));
@@ -665,6 +667,7 @@ pub fn at_lock(input: TokenStream) -> TokenStream {
             fn at_lock(&mut self) {{ {wipe} }}
             fn stick_arrived(&mut self) {{ {arrived} }}
             fn held_files(&self, into: &mut ::faraday_kernel::shared::HeldFiles) {{ {held} }}
+            fn backups(&self, into: &mut ::faraday_kernel::shared::Backups) {{ {backups} }}
             fn lost_by_move(&self) -> ::faraday_kernel::Losses {{ {moved} l }}
         }}"
     );

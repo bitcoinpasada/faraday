@@ -814,6 +814,14 @@ impl TestView {
         self
     }
 
+    /// What the top states say of the backups under way, as the runtime collects it into
+    /// `Facts::backups`.
+    #[must_use]
+    pub fn with_backups(mut self, say: impl FnOnce(&mut faraday_kernel::shared::Backups)) -> Self {
+        say(&mut self.facts.backups);
+        self
+    }
+
     /// Files the top states hold for something under way (a file in a backup), as the runtime
     /// collects them into `Facts::held_files`.
     #[must_use]

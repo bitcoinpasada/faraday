@@ -246,6 +246,15 @@ impl Feature for Wallets {
                 .out(Out::Open(Page::Create))
             }),
             Msg::Checked(key) => state.checked(key, cx),
+            Msg::BackUpKey(key) => {
+                match crate::flows::wallet_for_key(key, &cx.view) {
+                    Some((wallet, key)) => Effects::none().then(Msg::Backup(FlowMsg::Own(
+                        faraday_backup::Own::BeginKey { wallet, key },
+                    ))),
+                    // quiet: the key or its wallets left since the details were drawn.
+                    None => Effects::none(),
+                }
+            }
             Msg::Released => Effects::none(),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::Key(page, key) => typed(state, page, key, cx),
@@ -506,6 +515,7 @@ impl Feature for Wallets {
             | Msg::Codex32Made(_)
             | Msg::SlotTyped(_)
             | Msg::Checked(_)
+            | Msg::BackUpKey(_)
             | Msg::Released
             | Msg::BackedUp
             | Msg::Press(_)

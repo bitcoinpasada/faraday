@@ -1139,7 +1139,10 @@ fn the_secure_boot_keys_sheet_comes_up_and_its_presses_go_up() {
     let _ = settle(&mut state, open(true), &cx);
     assert!(secure_boot_up(&state, &cx));
     let outs = settle(&mut state, press(faraday_secure_boot::Press::BackUp), &cx);
-    assert!(matches!(outs[..], [Out::BackUpSecureBoot]), "{outs:?}");
+    assert!(
+        matches!(outs[..], [Out::BackUpSecureBoot(of)] if of == owner),
+        "{outs:?}"
+    );
     assert!(
         !secure_boot_up(&state, &cx),
         "the flow's page opens in the sheet's place"

@@ -322,6 +322,7 @@ fn session_of(press: &Press) -> Option<SessionPress> {
             | S::Use(..)
             | S::MakeWallet(_)
             | S::ElectrumWallet(_)
+            | S::BackUpKey(_)
             | S::AllKeys
             | S::Backups
             | S::Sign(_)

@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** Just scanned stands only on the row of what Home's Scan brings in (a key, a wallet, a PSBT waiting, §1, F356), and on Home alone: no row carries Just added (F357), no landing but Home's scan names a row, and a held file has no row to mark. On the compact box a landing whose row the box does not list is marked in none. The window's compact layout draws no pane but Home's box (§3; Home, Tools and Check show the session in the pane on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), a key's details offer three of its tools and a held file has no row (§2), and the rest of the Waiting jobs, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2) are not built (the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built); Lightning, Child keys, Convert, Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet, Restore, Spend from a backup and Decode declare their pick (04 §12.6.10); Explore still lists the session's keys in the pane, since it is not a step flow, a flow begun from Check keeps the pane's order rather than Check's (06 §4.3, open in 04), and the wallets and files ways in are not yet the pick's (§4).
+**Open:** Just scanned stands only on the row of what Home's Scan brings in (a key, a wallet, a PSBT waiting, §1, F356), and on Home alone: no row carries Just added (F357), no landing but Home's scan names a row, and a held file has no row to mark. On the compact box a landing whose row the box does not list is marked in none. The window's compact layout draws no pane but Home's box (§3; Home, Tools and Check show the session in the pane on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list), a key's details offer three of its tools and Back up this key, and a held file has no row (§2), and the rest of the Waiting jobs, the scan in the pane, the compact box's flows in progress and the jobs its first rows read (§3), a row's details reaching the container with the session pane rather than through the page's model (§2) are not built (the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built); Lightning, Child keys, Convert, Vanity, Silent payments, Krux codes, Sign a message, Make a new wallet, Restore, Spend from a backup and Decode declare their pick (04 §12.6.10); Explore still lists the session's keys in the pane, since it is not a step flow, a flow begun from Check keeps the pane's order rather than Check's (06 §4.3, open in 04), and the wallets and files ways in are not yet the pick's (§4).
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -197,8 +197,8 @@ a row.
 A key's, a held file's or a PSBT's row opens its details in the page's second pane, which offer
 everything Faraday can do with that thing, the one list of it (F357 point 5): for a key, Explore,
 Child seeds and passwords, Convert a seed, Vanity address, Krux code, Silent payments, Lightning
-node key, Sign a message, Make a wallet with it, Add to a vault, Scan my copy, its xpub as a QR
-and as a file, and an Electrum key's Load its Electrum wallet; for a PSBT, Sign and Decode; for a
+node key, Sign a message, Make a wallet with it, Back up this key (`docs/WALLETS.md` §13), Add to a
+vault, Scan my copy, its xpub as a QR and as a file, and an Electrum key's Load its Electrum wallet; for a PSBT, Sign and Decode; for a
 held file, what `docs/SCANNING.md` §4.2's way over gives its kind (Decode it, Make a wallet with
 it, Restore from its paperkey, Restore the wallet, Check the signature, Save as a note, Show as QR,
 Write to a stick). Laid out as Tools (F358 point 5): the Tools and Check catalog's own sections,
@@ -229,7 +229,7 @@ through a `fill_details` on Home's (wide), Tools', Check's, Wallets' and Vaults'
 
 **Open:** no
 Files or In progress group, no file row buttons, so no held file opens details; a key's details offer Child seeds and passwords,
-Convert a seed and Vanity address (and an Electrum key's, Load its Electrum wallet), not yet the rest of the list above
+Convert a seed, Vanity address and Back up this key (and an Electrum key's, Load its Electrum wallet), not yet the rest of the list above
 (F357 point 5), a PSBT's row opens no details, the list is not Tools' sections nor worked out from each tool's statement of what it takes, there is no next-step button, backing out of a flow begun from them does not return to them, and
 Faraday Demo opens none.
 
