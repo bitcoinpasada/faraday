@@ -44,6 +44,10 @@ pub enum Mode {
     /// A page's own (Tools, Check, Settings): Keys, Wallets, and the band without the jobs only
     /// Home shows.
     Page,
+    /// Tools': a page's own, with the Files group after the Wallets group (`main`'s order).
+    Tools,
+    /// Check's: a page's own, with the Files group first.
+    Check,
     /// Wallets': the wallets are the page's tile, so Keys and the band, no Wallets group.
     Wallets,
     /// Vaults': Keys, Wallets, and the band without the jobs only Home shows.
@@ -63,6 +67,10 @@ pub enum Kind {
     Keys,
     /// The wallets the session holds.
     Wallets,
+    /// The files held that a tool takes, beside Tools' and Check's pages only.
+    Files,
+    /// The flows in progress, each with Resume, above the band.
+    Progress,
     /// What waits: the band at the foot.
     Waiting,
 }
@@ -192,6 +200,8 @@ pub struct SessionPaneModel<'s, A> {
     /// gap over it.
     in_bar: bool,
     groups: Vec<Group<'s, A>>,
+    /// The files group Tools' and Check's panes add ([`SessionPaneModel::with_files`]).
+    files: Option<Group<'s, A>>,
     /// The groups beside a page in its mode, where it is not Home's ([`SessionPaneModel::in_mode`]);
     /// none: `groups`.
     page: Option<Vec<Group<'s, A>>>,
@@ -222,6 +232,7 @@ impl<'s, A> SessionPaneModel<'s, A> {
             none,
             in_bar,
             groups: Vec::new(),
+            files: None,
             page: None,
             scan: None,
             compact: None,
@@ -267,6 +278,13 @@ impl<'s, A> SessionPaneModel<'s, A> {
         self
     }
 
+    /// The same pane with the files group of Tools' and Check's panes: the files held that a tool
+    /// takes (`docs/SESSION-PANE.md` §1). Home's card and the other modes do not show it.
+    pub fn with_files(mut self, files: Group<'s, A>) -> Self {
+        self.files = Some(files).filter(|g| !g.rows.is_empty());
+        self
+    }
+
     /// The same pane with the groups it shows beside a page in `mode` worked out once: the frame's
     /// fill keeps them, and Home's card and the one column keep every group.
     /// Wallets' mode has no Wallets group; every mode but Home's leaves Home's jobs out of the
@@ -284,7 +302,7 @@ impl<'s, A> SessionPaneModel<'s, A> {
             self.page = Some(Vec::new());
             return self;
         }
-        let page = self
+        let mut page: Vec<Group<'s, A>> = self
             .groups
             .iter()
             .filter(|g| !(mode == Mode::Wallets && g.kind == Kind::Wallets))
@@ -295,6 +313,21 @@ impl<'s, A> SessionPaneModel<'s, A> {
             })
             .filter(|g| !g.rows.is_empty())
             .collect();
+        // Tools' files follow its wallets, Check's lead (`main`'s order of each page's groups).
+        if let Some(files) = self.files.clone() {
+            let at = match mode {
+                Mode::Check => Some(0),
+                Mode::Tools => Some(
+                    page.iter()
+                        .position(|g| matches!(g.kind, Kind::Progress | Kind::Waiting))
+                        .unwrap_or(page.len()),
+                ),
+                _ => None,
+            };
+            if let Some(at) = at {
+                page.insert(at, files);
+            }
+        }
         self.page = Some(page);
         self
     }
@@ -384,6 +417,7 @@ impl<'s, A> SessionPaneModel<'s, A> {
                 .into_iter()
                 .map(|g| group_map(g, lift))
                 .collect(),
+            files: self.files.map(|g| group_map(g, lift)),
             page: self
                 .page
                 .map(|page| page.into_iter().map(|g| group_map(g, lift)).collect()),

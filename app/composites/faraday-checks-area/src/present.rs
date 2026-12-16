@@ -68,7 +68,7 @@ fn check<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
             usize::MAX,
             sections,
             Panes {
-                left: Left::Session(Mode::Page),
+                left: Left::Session(Mode::Check),
                 tile: Tile::Fill,
                 narrow: Narrow::OneColumn,
                 tile_scroll: TILE_SCROLL,

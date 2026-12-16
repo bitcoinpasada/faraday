@@ -118,6 +118,19 @@ impl Feature for BootImport {
             Msg::NotUnlocked(name, why) => not_unlocked(state, &name, why),
             Msg::Memory(reading, free) => memory(state, &reading, free, cx),
             Msg::Dropped(stick, name) => dropped(state, &stick, &name, cx),
+            // The list stands again while the stick is in; with it out the list comes back with
+            // the stick (`update` of the sticks).
+            Msg::Reopen => {
+                let here = state.import.as_ref().is_some_and(|i| {
+                    cx.view.facts.sticks.listed.iter().any(|s| s.id == i.stick)
+                });
+                if here {
+                    state.tile = true;
+                    Effects::none().out(Out::Listed)
+                } else {
+                    Effects::none()
+                }
+            }
         }
     }
 
@@ -170,6 +183,7 @@ impl Feature for BootImport {
             | Msg::Codes(..)
             | Msg::Memory(..)
             | Msg::Dropped(..)
+            | Msg::Reopen
             | Msg::Unlocked(_)
             | Msg::NotUnlocked(..) => None,
         }

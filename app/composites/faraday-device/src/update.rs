@@ -226,6 +226,12 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Msg::Session(press) => {
             // A press on a row: its details or its page open, and the mark has been seen.
             state.marked.forget();
+            if let faraday_present::SessionPress::Resume(going) = press {
+                return Effects::none().out(Out::Open(state.resume_page(going)));
+            }
+            if let faraday_present::SessionPress::FileDo(id) = press {
+                return file_do(id, &cx.view);
+            }
             session_pressed(press)
         }
         // Home's Scan brought something in: the person is taken to Home, its row marked.
@@ -1162,13 +1168,24 @@ fn stick_waits(state: &State, cx: &Ctx<'_>) -> faraday_power::Which {
     }
 }
 
+/// A held file's row button: the first offer of its menu, as Files' menu does it.
+fn file_do(id: faraday_kernel::FileId, view: &faraday_kernel::View<'_>) -> Effects<Msg, Out> {
+    let Some(file) = view.session.inbox().iter().find(|f| f.id == id) else {
+        return Effects::none();
+    };
+    match faraday_files_area::row_button(view, file) {
+        Some((offer, _)) => Effects::none().then(Msg::Offered(offer)),
+        None => Effects::none(),
+    }
+}
+
 /// A press on the session pane or on an open key's details (`docs/SESSION-PANE.md` §1, §2): a
 /// key's row goes up to the frame, which keeps the open row; a wallet's row opens the wallet's
 /// page; an offer opens its tool with the key picked.
 fn session_pressed(press: faraday_present::SessionPress) -> Effects<Msg, Out> {
     use faraday_present::SessionPress as S;
     match press {
-        S::Key(id) => Effects::none().out(Out::Row(id)),
+        S::Key(id) => Effects::none().out(Out::Row(faraday_kernel::session::Opened::Key(id))),
         S::Wallet(id) => {
             Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id)))
         }
@@ -1185,6 +1202,22 @@ fn session_pressed(press: faraday_present::SessionPress) -> Effects<Msg, Out> {
             faraday_wallets_area::Page::Backups,
         ))),
         S::Files => Effects::none().out(Out::Open(Page::FILES)),
+        // Resume is answered where the state is (`Msg::Session`).
+        S::Resume(_) | S::FileDo(_) => Effects::none(),
+        // A held file's row opens its details, which the frame keeps like a key's.
+        S::File(id) => Effects::none().out(Out::Row(faraday_kernel::session::Opened::File(id))),
+        // A spend under way is carried on where it was left.
+        S::CarryOn => {
+            Effects::none().out(Out::Open(Page::Signing(faraday_signing_area::Page::Spend)))
+        }
+        // A locked vault file's Unlock is the one Files' line of it makes.
+        S::UnlockFile(id) => {
+            Effects::none().then(Msg::Offered(faraday_files_area::Offer::Unlock(id)))
+        }
+        // The import put off: its list comes up on Files again.
+        S::Import => Effects::none()
+            .then(Msg::Files(faraday_files_area::Msg::reopen_import()))
+            .out(Out::Open(Page::FILES)),
         // Make a new wallet begins on the key, as Wallets start's Make a wallet from this key.
         S::MakeWallet(fp) => {
             Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::make_from_key(fp)))

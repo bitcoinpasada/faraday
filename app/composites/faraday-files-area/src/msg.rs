@@ -151,6 +151,12 @@ impl Msg {
     pub fn camera(on: bool) -> Msg {
         Msg::StickVisit(faraday_stick_visit::Msg::Camera(on))
     }
+
+    /// Home's job "Import from {stick}": the boot import put off by Later comes up again.
+    #[must_use]
+    pub fn reopen_import() -> Msg {
+        Msg::BootImport(faraday_boot_import::Msg::Reopen)
+    }
 }
 
 impl From<Press> for Msg {

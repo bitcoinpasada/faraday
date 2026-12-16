@@ -250,6 +250,88 @@ pub struct SpendUnder {
     pub of: usize,
 }
 
+/// A row of the session pane whose details stand open in the page's second pane: a key's or a held
+/// file's, by its handle.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Opened {
+    /// A key's row.
+    Key(KeyId),
+    /// A held file's row.
+    File(FileId),
+}
+
+/// What waits for the person that the session does not hold, which the frame works out from the
+/// owners that do and hands to Home's lead and the session pane's Waiting band (`main`'s
+/// `home_jobs`, `docs/SESSION-PANE.md` §1): a spend under way, an import put off, the last write,
+/// each locked vault file, a vault changed since it was written, a stick waiting and the flows in
+/// progress. Public data only: names, labels and handles.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Jobs {
+    /// A spend under way, with the name of the file or scan it was read from.
+    pub spend: Option<(SpendUnder, Text)>,
+    /// The boot stick's import, put off or begun: the stick's label.
+    pub import: Option<Text>,
+    /// The last write of this power-on: the stick it went to and the files it wrote.
+    pub written: Option<Written>,
+    /// Each vault file no open vault came from, by the name Files shows it under.
+    pub locked: Vec<(FileId, Text)>,
+    /// The first open vault changed since it was written to a stick: the name it shows.
+    pub changed: Option<Text>,
+    /// A stick waiting unvisited: its label.
+    pub stick: Option<Text>,
+    /// The flows in progress, in the order they were left.
+    pub progress: Vec<Resuming>,
+    /// The words of each held file's row button (Load wallet, Decode, Restore...), by file: the
+    /// first of its menu in Files, for a kind with one obvious next step. A file not here has none.
+    pub buttons: Vec<(FileId, Text)>,
+}
+
+/// The last write, as a job: "Written to {stick}" and the names of its files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Written {
+    /// The stick's label.
+    pub label: Text,
+    /// The files it wrote, by name.
+    pub names: Vec<Text>,
+}
+
+/// Which flow a row of the In progress group resumes.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Going {
+    /// Make a new wallet, with the vaults and the backup it ends in.
+    Create,
+    /// Restore a wallet.
+    Restore,
+    /// A wallet's Back up on its own.
+    Backup,
+    /// A spend, and Spend from a backup.
+    Spend,
+    /// Sign a message.
+    Message,
+    /// A GPG key's or Secure Boot keys' backup, begun from Tools.
+    Keys,
+}
+
+/// A flow in progress that the person left: its row of the In progress group, with Resume.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Resuming {
+    /// Which flow.
+    pub going: Going,
+    /// The destination it stands under.
+    pub tab: Tab,
+}
+
+/// The destination a flow in progress stands under.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Tab {
+    /// Wallets.
+    Wallets,
+    /// Tools.
+    Tools,
+    /// Vaults.
+    Vaults,
+}
+
 /// The spend open on Spend's page, finished or not, as Spend from a backup follows it: what it
 /// spends, and whether giving it up loses anything. Public data only; the spend's owner works it
 /// out.

@@ -1,4 +1,3 @@
-use faraday_home::Home;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_port::values::Anchor;
 use faraday_present::Present;
@@ -30,7 +29,12 @@ impl Refused for Refusal {}
 /// What `present` works out for the page the frame's navigation shows.
 pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) -> Body<'s> {
     match page {
-        Page::Home => Body::Home(Box::new(Home::present(&state.home, view, show))),
+        Page::Home => Body::Home(Box::new(faraday_home::present_with(
+            &state.home,
+            view,
+            show,
+            &state.jobs(view),
+        ))),
         Page::Keys(page) => Body::Keys(Box::new(faraday_keys_area::body(
             &state.keys,
             page,

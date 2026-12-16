@@ -550,6 +550,12 @@ impl State {
             })
     }
 
+    /// What the last write of this power-on did, for Home's job "Written to {stick}".
+    #[must_use]
+    pub fn last_write(&self) -> Option<&Receipt> {
+        self.receipt.as_ref()
+    }
+
     /// Whether the last write wrote the file named `name` and read it back matching (`main`'s
     /// `Receipt::wrote`): a vault so written is the one a pull unlocks.
     #[must_use]

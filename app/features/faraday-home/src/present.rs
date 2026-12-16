@@ -1,4 +1,4 @@
-use faraday_kernel::session::{FileKind, WaitingItem};
+use faraday_kernel::session::{FileKind, Jobs, WaitingItem};
 use faraday_kernel::{Show, View};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::lead::LeadModel;
@@ -16,6 +16,12 @@ use crate::{Home, Model, Msg, Place, Press, SCROLL, State, TILE_SCROLL};
 
 /// The offered press: the one gate decides (04 V11).
 fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
+    // A press of the session's rows (a job's) is gated by the session's own rule.
+    if let Press::Session(p) = &press
+        && let Some(why) = p.refuses(view)
+    {
+        return Offered::Refused(press, faraday_present::refused(&why));
+    }
     offer::<Press, Home>(state, &Msg::Press(press.clone()), press, view)
 }
 
@@ -23,61 +29,75 @@ impl Present for Home {
     type Model<'s> = Model<'s>;
 
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
-        let s = show.strings();
-        let by = faraday_present::window_by(view);
-        let small = small_panel(&view.facts.display, by);
-        let phone = phone(&view.facts.display, by);
-        let (lead, sections) = if small {
-            // The Pi's lead falls back to Make a new wallet, the last job; the places, then Lock
-            // and Power off at the foot.
-            let mut waiting = jobs(view, s);
-            waiting.push(make(s));
-            (
-                lead_model(state, view, waiting),
-                vec![places(state, view, show, false), foot(state, view, s)],
-            )
-        } else if phone {
-            // On the phone nothing leads but a job: Make a new wallet is the first of the first
-            // actions, which stand while nothing is loaded.
-            let mut sections = Vec::new();
-            if !loaded(view) {
-                sections.push(first_actions(state, view, s));
-            }
-            sections.push(places(state, view, show, true));
-            (lead_model(state, view, jobs(view, s)), sections)
-        } else {
-            // The wide Home's menu pane holds the first actions alone, which the template stands
-            // there: its jobs and wallets are the session pane's.
-            (None, Vec::new())
-        };
-        let page = MenuPageModel::new(
-            SCROLL,
-            2,
-            sections,
-            Panes {
-                left: Left::Session(Mode::Home),
-                tile: Tile::Fill,
-                narrow: Narrow::OneColumn,
-                tile_scroll: TILE_SCROLL,
-            },
-        )
-        .with_lead(lead);
-        // The Pi's Home draws no search row (`docs/HOME.md` §1): its head, the box, the lead, the
-        // places, one full-width row each, and the foot. The phone's row has its first actions
-        // under it; the others' search is in the bar, with the three first actions beside it
-        // where one column holds them, and the four are the menu pane's where the pair stands.
-        // Scan floats on the Pi's and the phone's, where there is no rail to hold it
-        // (`docs/LAYOUT.md` §15), and stands while the adapter lists a camera.
-        let page = if small {
-            page.with_floating(scan(state, view, s))
-        } else if phone {
-            page.with_floating(scan(state, view, s)).with_search(None)
-        } else {
-            page.with_first_actions(first_row(state, view, s))
-                .with_search(Some(ways(state, view, s)))
-        };
-        Model { page }
+        present_with(state, view, show, &Jobs::default())
     }
+}
+
+/// Home as [`Present::present`] builds it, with the jobs the other owners hold (the frame hands
+/// them in): the lead is the first of them (`docs/HOME.md` §2).
+pub fn present_with<'s>(
+    state: &'s State,
+    view: &View<'s>,
+    show: &Show<'s>,
+    held: &Jobs,
+) -> Model<'s> {
+    let s = show.strings();
+    let by = faraday_present::window_by(view);
+    let small = small_panel(&view.facts.display, by);
+    let phone = phone(&view.facts.display, by);
+    let (lead, sections) = if small {
+        // The Pi's lead falls back to Make a new wallet, the last job; the places, then Lock
+        // and Power off at the foot.
+        let mut waiting = jobs(view, s, held, !loaded(view));
+        waiting.push(make(s));
+        (
+            lead_model(state, view, waiting),
+            vec![places(state, view, show, false), foot(state, view, s)],
+        )
+    } else if phone {
+        // On the phone nothing leads but a job: Make a new wallet is the first of the first
+        // actions, which stand while nothing is loaded.
+        let mut sections = Vec::new();
+        if !loaded(view) {
+            sections.push(first_actions(state, view, s));
+        }
+        sections.push(places(state, view, show, true));
+        (
+            lead_model(state, view, jobs(view, s, held, !loaded(view))),
+            sections,
+        )
+    } else {
+        // The wide Home's menu pane holds the first actions alone, which the template stands
+        // there: its jobs and wallets are the session pane's.
+        (None, Vec::new())
+    };
+    let page = MenuPageModel::new(
+        SCROLL,
+        2,
+        sections,
+        Panes {
+            left: Left::Session(Mode::Home),
+            tile: Tile::Fill,
+            narrow: Narrow::OneColumn,
+            tile_scroll: TILE_SCROLL,
+        },
+    )
+    .with_lead(lead);
+    // The Pi's Home draws no search row (`docs/HOME.md` §1): its head, the box, the lead, the
+    // places, one full-width row each, and the foot. The phone's row has its first actions
+    // under it; the others' search is in the bar, with the three first actions beside it
+    // where one column holds them, and the four are the menu pane's where the pair stands.
+    // Scan floats on the Pi's and the phone's, where there is no rail to hold it
+    // (`docs/LAYOUT.md` §15), and stands while the adapter lists a camera.
+    let page = if small {
+        page.with_floating(scan(state, view, s))
+    } else if phone {
+        page.with_floating(scan(state, view, s)).with_search(None)
+    } else {
+        page.with_first_actions(first_row(state, view, s))
+            .with_search(Some(ways(state, view, s)))
+    };
+    Model { page }
 }
 
 /// The floating Scan: the camera's read goes where `docs/SCANNING.md` §4.2 sends it. Drawn only
@@ -145,7 +165,7 @@ fn first_row<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> FirstActions
 fn lead_model<'s>(state: &State, view: &View<'s>, jobs: Vec<Lead>) -> Option<LeadModel<'s, Press>> {
     let lead = pick(jobs, state.shown())?;
     Some(LeadModel {
-        icon: lead.icon.into(),
+        icon: lead.icon,
         line: Shown::made(lead.line),
         offered: gate(state, view, lead.press),
         why: Shown::plain(""),
