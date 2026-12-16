@@ -1091,7 +1091,7 @@ of the app's.
 | `faraday-disk` | `process` | the disk process | boot, crypto, fat, files, strings, text | none | as it is, but its freed-memory test `tests/leak.rs`, not carried (07 §6.1, F336) |
 | `faraday-grant` | `process` | the grant helper | boot | none | as it is |
 | `faraday-stick-adapter` | | framebuffer, evdev and touch, held-back input, the arrow, turns, sticks attached, the clean marker, the read-only root, the dev reports, the camera's lens and its capture thread (`ReadMode::Reduced`) | port, storage, camera, v4l2, scanner, crypto, boot, paper, text, tokens | leak-scan | `shells/stick/src/` but `main.rs`'s loop |
-| `faraday-desktop-adapter` | `online` | sticks as folders (the folder `Place` from `faraday-files`), `ToggleStick`, Downloads, opening, the print folder, the camera list | port, storage, files, fat, crypto, strings, text | codec (the folder `Place`'s moved test builds a vault file's head) | `shells/demo`'s adapter part, `faraday-storage`'s `Dirs` |
+| `faraday-desktop-adapter` | `online` | sticks as folders (the folder `Place` from `faraday-files`), `ToggleStick`, Downloads, opening, the print folder (Faraday Demo's) or the system's viewer (the Starter's: 02 §4.6), the camera list | port, storage, files, fat, crypto, strings, text | codec (the folder `Place`'s moved test builds a vault file's head) | `shells/demo`'s adapter part, `faraday-storage`'s `Dirs` |
 | `faraday-window` | `online` | the window, mouse, touch, keys, clipboard, `MovesWindow`, OS randomness, the lens (`ReadMode::Full`) | port, text, camera, scanner, tokens, paper, storage (its locks and the screen's EDID), v4l2 (Linux), mediafoundation (Windows) | none | `shells/window`, ~~core~~, ~~host~~ |
 | `faraday-os-adapter` | `online` | `SystemAsk`, `SystemFact`, `settings.txt`, the colour scheme, writing a stick (02 §4.10) | port, boot, crypto, fat, paper, payload, sb, strings, text, rustbus (Linux), windows-sys (Windows), the sha2, getrandom and zeroize of the workspace; build: payload | sb | `shells/starter/src/` but `main.rs` |
 | `faraday-camera` | | frames, NV12, scaling, the list | none | none | `shells/camera` |
@@ -1150,8 +1150,8 @@ carries) and `concern.rs` for the Starter (over what its adapter reads); the `--
 in `faraday-paper`'s `build` module, which the Starter's adapter and `faraday-settings` both read.
 
 **Open:** the Windows side is compiled for Windows and checked by clippy for it, and its readings are
-tested from recorded answers, but nothing has run on a Windows computer; the sheet that prints a BitLocker
-recovery key is not built (a Starter app feature), and the `.exe` is not built through `build/windows/build.sh`.
+tested from recorded answers, but nothing has run on a Windows computer, and the `.exe` is not built
+through `build/windows/build.sh`.
 
 The stick's capture and the scanner are tried against stand-in captures in the tests, and the V4L2 path against a real device
 only by `faraday-v4l2`'s test of the kernel's `vivid` driver, which skips where that driver is not

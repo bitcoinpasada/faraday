@@ -1,7 +1,7 @@
 # What is cryptography, and where it lives
 
 **Kind:** Spec
-**Open:** the files it cites in main's `faraday-core` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature; the sheet that prints a BitLocker recovery key (§4) is not built.
+**Open:** the files it cites in main's `faraday-core` are not on next yet and resolve at main's frozen commit (DOC5); its sections about an app screen wait for that feature.
 
 `core/` is Faraday's code. One row per crate
 that touches a key, a seed, a signature, a cipher or a passphrase,
@@ -148,7 +148,7 @@ used is written:
 - CMS SignedData, Authenticode's image hash and signature, EFI signature lists and `.auth` files (`faraday-sb`)
 - The FAT32 formatter for the Starter's data partition (`faraday-fat::format`) (carries)
 - GPT and MBR tables, read and rewritten (`faraday-boot::table`) (carries)
-- The PDF writer (`faraday-paper::pdf`, `faraday-starter::sheets`) (carries)
+- The PDF writer (`faraday-paper::pdf`) (carries)
 
 **One exists but does not fit the key rules** (5)
 

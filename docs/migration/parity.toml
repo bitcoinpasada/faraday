@@ -860,3 +860,8 @@ held = "gone: `nav::fill_behind` tints the bar through `Ui::bar_tone(offset)`, w
 [[fix]]
 commit = "2c88d94a2"
 held = "gone: no state holds a flow's heading on next; the frame draws the heading the page's model declares in that frame, so a page left has none"
+
+# The BitLocker group fields had no cursor: typing went to the end and Backspace removed the last digit.
+[[fix]]
+commit = "6cc0ab0f2"
+held = "gone: the typed-back groups of a recovery key were removed with the BitLocker guard (F33) and F49 does not bring them back (docs/STARTER.md §6.3), so next has no such fields: the key is only printed on the sheet"
