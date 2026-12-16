@@ -93,6 +93,18 @@ pub trait Read {
     fn open_sources(&self) -> &[crate::FileId] {
         &[]
     }
+    /// The place in `open_names` of the open vault the vault file `file` of Files is a copy of:
+    /// the file it was opened from or another seen since power-on to hold the same vault,
+    /// whatever its name (`main`'s `VaultFile::open`). A lookup.
+    fn open_at(&self, file: crate::FileId) -> Option<usize> {
+        self.open_sources().iter().position(|f| *f == file)
+    }
+    /// Whether two vault files of Files are known to be copies of one vault, by their SHA-256
+    /// and what was seen since power-on (`main`'s `same_vault_files`): one row stands for both.
+    /// A lookup.
+    fn same_vault(&self, a: crate::FileId, b: crate::FileId) -> bool {
+        a == b
+    }
     /// What the lock before this build did to the vaults it held, for the Locked sheet (`main`'s
     /// `vaults().unsaved` and `step_dropped`). Nothing outside the vault owner.
     fn last_seal(&self) -> LastSeal {
@@ -179,11 +191,10 @@ pub trait Read {
     fn vault_of_copy(&self, _sha: &[u8; 32]) -> Option<([u8; 32], Text)> {
         None
     }
-    /// What the vault file `file` of Files is now: open where a vault open now was unlocked from
-    /// that very file, with how many of that vault's wallets chosen to load at unlock the session
+    /// What the vault file `file` of Files is now: open where it is the file a vault open now was
+    /// unlocked from or another copy of that vault (`open_at`), with how many of that vault's wallets chosen to load at unlock the session
     /// still lacks, as read when a vault or the session changed (never worked out while
-    /// drawing); locked otherwise. A copy of an open vault under another handle reads locked: a
-    /// file of Files carries no hash to match it by. Locked outside the vault owner.
+    /// drawing); locked otherwise, and outside the vault owner.
     fn file_is(&self, _file: crate::FileId) -> FileIs {
         FileIs::Locked
     }

@@ -27,10 +27,11 @@ pub enum Msg {
     /// with the name it carries, and no page shown.
     #[withheld]
     OpenAside(VaultId, faraday_text::Text),
-    /// The vault just opened is a copy sealed this many times, where one sealed so many was open
-    /// since power-on (`docs/VAULT.md` §11): its head says so while it is open.
+    /// An open vault is a copy sealed this many times, where one sealed so many was open since
+    /// power-on, or is recorded by the backup plan of the vault named (`docs/VAULT.md` §11): its
+    /// head says so while it is open.
     #[withheld]
-    Older(VaultId, u64, u64),
+    Older(VaultId, u64, u64, Option<faraday_text::Text>),
     /// A vault was closed (its slot is gone): its tab goes.
     #[withheld]
     Closed(VaultId),

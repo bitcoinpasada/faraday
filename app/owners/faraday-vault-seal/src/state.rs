@@ -5,6 +5,7 @@ use faraday_keys::vault::VaultId;
 use faraday_text::Text;
 
 use crate::outcome::{Outcome, Outcomes};
+use crate::seals::Seen;
 
 /// An open vault the lock is to seal: its handle in the store and the name its file is written
 /// under.
@@ -71,6 +72,13 @@ pub struct State {
     /// sealed alone for a new passphrase is unlocked once from it (F301).
     #[lock(public)]
     pub(crate) written: Option<(VaultId, faraday_kernel::FileId)>,
+    /// What the session knows of every vault seen, for the `seals` lines the plans take as their
+    /// vaults are sealed: the composite's at the run's start, and each vault the run seals.
+    #[lock(public)]
+    pub(crate) seen: Vec<Seen>,
+    /// The vaults the run gave a new `seals` line, until the composite has counted the change.
+    #[lock(public)]
+    pub(crate) lined: Vec<VaultId>,
 }
 
 impl State {
@@ -83,7 +91,20 @@ impl State {
             last,
             closed: false,
             written: None,
+            seen: Vec::new(),
+            lined: Vec::new(),
         }
+    }
+
+    /// What the session knows of every vault seen, told before a run starts (`docs/VAULT.md` §11).
+    pub fn know(&mut self, seen: Vec<Seen>) {
+        self.seen = seen;
+    }
+
+    /// The vaults whose plans the run gave a new `seals` line since the last take: each holds a
+    /// change its owner counts.
+    pub fn take_lined(&mut self) -> Vec<VaultId> {
+        core::mem::take(&mut self.lined)
     }
 
     /// Whether a seal is under way: one run at a time (`main`: `vault_lock_one` is false while

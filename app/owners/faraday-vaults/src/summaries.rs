@@ -30,6 +30,9 @@ pub struct Summary {
     /// count, so that two seals of one count are told apart (VAULT §11): raised at every unlock
     /// and every seal.
     pub seen: Option<(u64, [u8; 32])>,
+    /// The ids, in hex, of the wallets it holds or keeps a plan of, when last seen open: a plan
+    /// of one kept in another vault records this vault's seals (VAULT §11).
+    pub wallets: Vec<Text>,
 }
 
 impl Summary {
@@ -98,16 +101,41 @@ impl Summaries {
         }
     }
 
+    /// The vault `id` was seen open with the wallets `wallets`; a vault with no summary kept keeps
+    /// nothing.
+    pub(crate) fn wallets_are(&mut self, id: &[u8; 32], wallets: Vec<Text>) {
+        if let Some(s) = self.0.iter_mut().find(|s| &s.id == id) {
+            s.wallets = wallets;
+        }
+    }
+
+    /// A copy of vault `id` sealed `count` times was seen, recorded by a backup plan (`main`'s
+    /// `seals_raise`); a vault with no summary kept keeps nothing.
+    pub(crate) fn copy_counted(&mut self, id: &[u8; 32], count: u64, digest: [u8; 32]) {
+        if let Some(s) = self.0.iter_mut().find(|s| &s.id == id) {
+            s.raise(Some((count, digest)));
+        }
+    }
+
     /// The summary kept of vault `id`, if any.
     pub fn of(&self, id: &[u8; 32]) -> Option<&Summary> {
         self.0.iter().find(|s| &s.id == id)
     }
 
+    /// The summary of the vault the file of SHA-256 `sha` is a copy of (`main`'s
+    /// `summary_of_file`); `None` for a file never opened or sealed here.
+    pub(crate) fn of_copy(&self, sha: &[u8; 32]) -> Option<&Summary> {
+        self.0.iter().find(|s| s.copies.contains(sha))
+    }
+
     /// What was remembered of vault `id` put back as it was, or forgotten where nothing was:
-    /// **Keep locked** on an older copy (VAULT §11).
+    /// **Keep locked** on an older copy (VAULT §11). The highest count seen of a vault that was
+    /// remembered stays seen.
     pub(crate) fn put_back(&mut self, id: &[u8; 32], prior: Option<Summary>) {
+        let seen = self.of(id).and_then(|s| s.seen);
         self.0.retain(|s| &s.id != id);
-        if let Some(prior) = prior {
+        if let Some(mut prior) = prior {
+            prior.raise(seen);
             self.0.push(prior);
         }
     }
@@ -204,7 +232,8 @@ impl CarryValue for Summaries {
     /// Per summary: the id (32 bytes), the file and the name (each its length in four bytes, then
     /// its bytes), the entry count in four bytes, then the copies and the parent pairs (each a
     /// count in four bytes, then 32 bytes a copy and 64 a pair), then the count seen: a 0, or a 1,
-    /// the count in eight bytes and the file's SHA-256.
+    /// the count in eight bytes and the file's SHA-256, then the wallets' ids (a count in four
+    /// bytes, then each as the name is).
     fn encode(&self) -> Bytes {
         let mut out = Vec::new();
         for s in &self.0 {
@@ -228,6 +257,10 @@ impl CarryValue for Summaries {
                     out.extend_from_slice(&digest);
                 }
                 None => out.push(0),
+            }
+            out.extend_from_slice(&(s.wallets.len() as u32).to_le_bytes());
+            for w in &s.wallets {
+                put_text(&mut out, w.as_str());
             }
         }
         Bytes::new(out)
@@ -257,6 +290,10 @@ impl CarryValue for Summaries {
                 }
                 _ => return None,
             };
+            let mut wallets = Vec::new();
+            for _ in 0..take_u32(bytes)? {
+                wallets.push(take_text(bytes)?);
+            }
             all.push(Summary {
                 file,
                 id,
@@ -265,6 +302,7 @@ impl CarryValue for Summaries {
                 copies,
                 parents,
                 seen,
+                wallets,
             });
         }
         Some(Summaries(all))

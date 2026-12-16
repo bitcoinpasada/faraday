@@ -184,20 +184,24 @@ pub struct LockedVault {
     pub name: Text,
 }
 
-/// The vault files held, the Outbox's first, each name once, and whether any is held at all
+/// The vault files held, the Outbox's first, each name and each vault's copies once, and whether any is held at all
 /// (an open vault's file counts): the ways to the keys of a vault not open now (`main`'s
 /// `vault_files`). A lookup.
 #[must_use]
 pub fn locked(view: &View<'_>) -> (bool, Vec<LockedVault>) {
-    let mut seen: Vec<&Text> = Vec::new();
+    let mut seen: Vec<(FileId, &Text)> = Vec::new();
     let mut out = Vec::new();
     let session = view.session;
     for file in session.outbox().iter().chain(session.inbox()) {
-        if file.kind != FileKind::Vault || seen.iter().any(|n| n.eq_ignore_ascii_case(&file.name)) {
+        if file.kind != FileKind::Vault
+            || seen.iter().any(|(id, n)| {
+                n.eq_ignore_ascii_case(&file.name) || view.vaults.same_vault(*id, file.id)
+            })
+        {
             continue;
         }
-        seen.push(&file.name);
-        if !view.vaults.open_sources().contains(&file.id) {
+        seen.push((file.id, &file.name));
+        if view.vaults.open_at(file.id).is_none() {
             out.push(LockedVault {
                 file: file.id,
                 name: file.name.clone(),

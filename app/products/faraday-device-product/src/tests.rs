@@ -1429,7 +1429,8 @@ fn wheeled_at(
 #[test]
 fn the_wheel_brings_the_last_vault_file_of_a_long_list_into_view() {
     const FILES: usize = 14;
-    let file = faraday_testkit::test_vault().unwrap_or_default();
+    // Each its own vault: copies of one are one row.
+    let file = |i| faraday_testkit::vault_of_codes(i + 1).unwrap_or_default();
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(480, 640, 286);
     fixtures.carrying(faraday_port::storage::Carry {
@@ -1438,7 +1439,7 @@ fn the_wheel_brings_the_last_vault_file_of_a_long_list_into_view() {
             .map(|i| {
                 (
                     faraday_text::Text::of(&format!("vault{i:02}.kdbx")),
-                    faraday_port::bytes::Bytes::new(file.clone()),
+                    faraday_port::bytes::Bytes::new(file(i)),
                 )
             })
             .collect(),

@@ -106,6 +106,7 @@ fn source<'a>(
         notes: None,
         edits: &[],
         replaced: &[],
+        seen: &[],
     }
 }
 

@@ -201,9 +201,14 @@ fn head<'s>(
             seals, zone, s,
         ))));
     }
-    if let Some((_, mine, seen)) = state.place.older.iter().find(|o| o.0 == id) {
+    if let Some((_, mine, seen, plan)) = state.place.older.iter().find(|o| o.0 == id) {
         blocks.push(Block::Caution(CautionModel {
-            text: Shown::made(faraday_present::vault_words::older_copy(*mine, *seen, s)),
+            text: Shown::made(faraday_present::vault_words::older_copy(
+                *mine,
+                *seen,
+                plan.as_ref(),
+                s,
+            )),
             size: CautionSize::Body,
         }));
     }

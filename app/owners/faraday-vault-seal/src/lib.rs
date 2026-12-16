@@ -22,6 +22,7 @@ pub mod plan;
 mod plan_tests;
 mod present;
 mod run;
+pub mod seals;
 mod state;
 #[cfg(test)]
 mod tests;

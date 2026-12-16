@@ -412,6 +412,12 @@ pub fn other_order_vaults() -> Result<[Vec<u8>; 2], KitError> {
     Ok(vault::other_order_vaults()?)
 }
 
+/// Two vaults under the test vault's passphrase for the Savings wallet: "Plan vault" keeps a plan
+/// of it that records the other sealed 99 times; "Savings copy" holds the wallet, an older copy.
+pub fn older_copy_vaults() -> Result<[Vec<u8>; 2], KitError> {
+    Ok(vault::older_copy_vaults()?)
+}
+
 /// A vault under the test vault's passphrase, empty, that Faraday opens read-only (a newer
 /// format): no Save is offered for it and a lock closes it as it is.
 pub fn read_only_vault() -> Result<Vec<u8>, KitError> {

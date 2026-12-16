@@ -65,6 +65,7 @@ fn an_unlock_an_item_waits_on_has_a_cancel_that_returns_to_the_item() {
         copies: vec![faraday_crypto::sha256(b"vault b")],
         parents: Vec::new(),
         seen: None,
+        wallets: Vec::new(),
     });
     // The file's bytes are a copy of the vault seen before: that is what finds it.
     let file = view.ctx().view.session.inbox()[0].id;
