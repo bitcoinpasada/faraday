@@ -213,6 +213,31 @@ fn a_lock_wipes_the_form() {
     assert!(!state.create.dice.is_open());
 }
 
+/// Invariant: a stick that comes takes the words the dice made with the passphrase they were filled in as, so the same words typed afterwards are a typed passphrase, not measured.
+/// Regression: the form kept the rolled words, the passphrase itself, beside a stick that had emptied its boxes.
+/// Owner: app
+#[test]
+fn a_stick_takes_the_rolled_words_with_the_passphrase() {
+    let mut create = crate::form::Create::none();
+    create.form = Some(CreateForm::starting());
+    let filled = |create: &mut crate::form::Create| {
+        if let Some(form) = create.form.as_mut() {
+            typed(form, "alphabravo", "alphabravo");
+        }
+    };
+    let bits = |create: &crate::form::Create| {
+        create.form.as_ref().and_then(|f| f.phrase_bits(0, "faraday"))
+    };
+    filled(&mut create);
+    if let Some(form) = create.form.as_mut() {
+        form.fill_from_dice(0, "alphabravo", 25.0, false);
+    }
+    assert_eq!(bits(&create), Some(25.0));
+    create.stick_arrived();
+    filled(&mut create);
+    assert_eq!(bits(&create), None);
+}
+
 /// Invariant: Practice's own passphrase is not measured, typed ones are not, and dice words are, for as long as the field holds them.
 /// Regression: a typed passphrase showed the strength of the dice words it replaced.
 /// Owner: app

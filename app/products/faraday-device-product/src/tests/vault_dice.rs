@@ -60,7 +60,7 @@ fn a_new_vaults_passphrase_is_rolled_with_dice() {
     press(&mut run, &create(CreatePress::Pad(Pad::Use)));
     let lines = run.page_lines();
     assert!(
-        lines.iter().any(|t| t.contains("bits from dice")),
+        lines.iter().any(|t| t.contains("77.5 bits from dice")),
         "the words' own bits: {lines:?}"
     );
     assert!(!run.draws_where(|p| *p == one), "the entry is put away");
