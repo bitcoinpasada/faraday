@@ -61,18 +61,45 @@ fn bring(run: &mut Run, is: impl Fn(&Press) -> bool) {
     settle(run);
 }
 
-/// The tab opened by Home's Spend from a backup, the map's Start pressed: What do you have?.
+/// Records what is drawn from here on.
 #[expect(
     clippy::disallowed_methods,
     reason = "the product test reads the text the page drew"
 )]
-fn from_home(run: &mut Run) {
+fn read_pages(run: &mut Run) {
     run.runtime.record_ink(true);
+}
+
+/// The tab opened by Home's Spend from a backup, the map's Start pressed: What do you have?.
+fn from_home(run: &mut Run) {
+    read_pages(run);
     bring(run, |p| {
         matches!(
             p,
             Press::App(faraday_online::Press::Device(faraday_device::Press::Home(
                 faraday_home::Press::SpendBackup
+            )))
+        )
+    });
+    bring(run, forward());
+}
+
+/// The same from its tile of Tools: the small panel's Home draws no way of its own to the tab.
+fn from_tools(run: &mut Run) {
+    read_pages(run);
+    bring(run, |p| {
+        matches!(
+            p,
+            Press::App(faraday_online::Press::Device(faraday_device::Press::Home(
+                faraday_home::Press::Place(faraday_home::Place::Tools)
+            )))
+        )
+    });
+    bring(run, |p| {
+        matches!(
+            p,
+            Press::App(faraday_online::Press::Device(faraday_device::Press::Tools(
+                faraday_tools_area::Press::Catalog(faraday_kernel::Tool::SpendBackup)
             )))
         )
     });
@@ -153,7 +180,7 @@ fn a_samples_backup_signs_its_transaction_in_the_demo() {
 #[test]
 fn samples_with_no_description_are_shaped_into_their_wallet_in_the_demo() {
     let mut run = Run::start_cameras(480, 640, 286, &["Camera"]);
-    from_home(&mut run);
+    from_tools(&mut run);
     let [(guide, ..), _, (bacon, ..)] = samples();
     seed_scanned(&mut run, &guide);
     seed_scanned(&mut run, &bacon);
@@ -162,13 +189,13 @@ fn samples_with_no_description_are_shaped_into_their_wallet_in_the_demo() {
         settle(&mut run);
     }
     bring(&mut run, own(B::NoDescription));
-    bring(&mut run, own(B::Form(Form::Keys(true))));
-    bring(&mut run, own(B::Form(Form::TypeKey)));
+    bring(&mut run, own(B::Shape(Form::Keys(true))));
+    bring(&mut run, own(B::Shape(Form::TypeKey)));
     for c in COSIGNER.chars() {
         run.input(Input::Key(Key::Char(c)));
     }
-    bring(&mut run, own(B::Form(Form::UseTyped)));
-    bring(&mut run, own(B::Form(Form::Make)));
+    bring(&mut run, own(B::Shape(Form::UseTyped)));
+    bring(&mut run, own(B::Shape(Form::Make)));
     confirm(&mut run);
     let mut page = String::new();
     for _ in 0..20 {

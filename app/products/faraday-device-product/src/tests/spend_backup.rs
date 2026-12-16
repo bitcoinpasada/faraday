@@ -352,7 +352,7 @@ fn seeds_with_no_description_are_shaped_into_their_wallet() {
         run.input(Input::Key(Key::Escape));
         run.rest();
     }
-    let form = |press| own(B::Form(press));
+    let form = |press| own(B::Shape(press));
     run.bring_where(own(B::NoDescription));
     run.rest();
     for _ in 0..3 {
@@ -370,7 +370,7 @@ fn seeds_with_no_description_are_shaped_into_their_wallet() {
     run.fixtures.camera_sees_qr(COSIGNERS[1].as_bytes());
     run.rest();
     assert!(!run.fixtures.camera_running(), "the key ended the scan");
-    run.bring_where(tab(|s| matches!(s, F::Own(B::Form(Form::FileKey(_))))));
+    run.bring_where(tab(|s| matches!(s, F::Own(B::Shape(Form::FileKey(_))))));
     run.rest();
     run.bring_where(form(Form::Change(0)));
     run.rest();
