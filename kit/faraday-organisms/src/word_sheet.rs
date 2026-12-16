@@ -11,6 +11,9 @@ use faraday_atoms::region::Region;
 use faraday_atoms::{Anchor, Plain, Pressed, Shown, Ui};
 use faraday_molecules::tabs::{self, TabsModel};
 use faraday_tokens::dims::{
+    WORD_BACK, WORD_BACK_SMALL, WORD_BODY_INSET, WORD_CODE_AT, WORD_HEADS_LINE, WORD_NUMBER_AT,
+    WORD_ROW_TOP, WORD_ROWS_TAIL, WORD_SHEET_ABOVE, WORD_SHEET_EDGE, WORD_SHEET_FOOT,
+    WORD_SHEET_HEAD, WORD_SHEET_MAX, WORD_SHEET_PAD, WORD_SHEET_SIDE, WORD_TABS_AFTER, WORD_WORD_AT,
     BODY_M, BUTTON_H, ELEVATION_DIALOG, GAP, GRID, LABEL_M, SEARCH_FIELD_MAX, SHAPE_S, SHAPE_XL,
     TAB_H, TEXT_FIELD,
 };
@@ -106,9 +109,9 @@ pub struct WordSheetModel<'s, A> {
 /// at most 860 wide.
 pub fn draw<A: Pressed>(m: &WordSheetModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): (f32, f32)) {
     let (sw, sh, pad) = if ui.compact {
-        (w - 16.0, h - 16.0, 14.0)
+        (w - 2.0 * WORD_SHEET_EDGE, h - 2.0 * WORD_SHEET_EDGE, WORD_SHEET_HEAD)
     } else {
-        ((w - 80.0).min(860.0), h - 64.0, 28.0)
+        ((w - WORD_SHEET_SIDE).min(WORD_SHEET_MAX), h - WORD_SHEET_ABOVE, WORD_SHEET_PAD)
     };
     let (x, y) = ((w - sw) / 2.0, (h - sh) / 2.0);
     ui.press_plain((x, y, sw, sh), Plain::Beside, m.beside.clone());
@@ -118,16 +121,16 @@ pub fn draw<A: Pressed>(m: &WordSheetModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): (
         ui.stroke(x, y, sw, sh, SHAPE_XL, Role::Outline);
     }
     // The tabs, and Back at the head's end; on a small panel the tabs take what Back leaves.
-    let back_w = if ui.compact { 64.0 } else { 96.0 };
+    let back_w = if ui.compact { WORD_BACK_SMALL } else { WORD_BACK };
     button::draw(
         &m.back,
         ui,
-        (x + sw - pad - back_w, y + 14.0, Some(back_w), BUTTON_H),
+        (x + sw - pad - back_w, y + WORD_SHEET_HEAD, Some(back_w), BUTTON_H),
     );
     let tabs_w = sw - 2.0 * pad - back_w - GAP;
-    let tabs_h = tabs::draw(&m.tabs, ui, (x + pad, y + 14.0, tabs_w, TAB_H));
-    let (bx, bw) = (x + pad + 4.0, sw - 2.0 * pad - 8.0);
-    let mut cy = y + 14.0 + tabs_h + 18.0;
+    let tabs_h = tabs::draw(&m.tabs, ui, (x + pad, y + WORD_SHEET_HEAD, tabs_w, TAB_H));
+    let (bx, bw) = (x + pad + WORD_BODY_INSET, sw - 2.0 * (pad + WORD_BODY_INSET));
+    let mut cy = y + WORD_SHEET_HEAD + tabs_h + WORD_TABS_AFTER;
     // The search field at the row's start, and what the list holds or the search found at its end.
     // A small panel has no keyboard to type in: it shows no field until something is typed.
     if !ui.compact || !m.find.typed.as_str().is_empty() {
@@ -150,24 +153,28 @@ pub fn draw<A: Pressed>(m: &WordSheetModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): (
     let mono = BODY_M.mono();
     let num_w = ui.measure_as(mono, "0000");
     let code_w = ui.measure_as(mono, &m.code.of(0));
-    let (nx, cx, wx) = (bx + 12.0, bx + 24.0 + num_w, bx + 48.0 + num_w + code_w);
+    let (nx, cx, wx) = (
+        bx + WORD_NUMBER_AT,
+        bx + WORD_CODE_AT + num_w,
+        bx + WORD_WORD_AT + num_w + code_w,
+    );
     for (at, head) in [nx, cx, wx].into_iter().zip(&m.heads) {
         ui.text_as(at, cy, LABEL_M, Role::OnSurfaceVariant, head.as_str());
     }
-    cy += ui.advance_as(LABEL_M, 22.0);
-    ui.rule(bx, cy - 4.0, bw, Role::OutlineVariant);
+    cy += ui.advance_as(LABEL_M, WORD_HEADS_LINE);
+    ui.rule(bx, cy - WORD_ROW_TOP, bw, Role::OutlineVariant);
     let top = cy;
-    let view = (y + sh - 20.0 - top).max(ui.line_as(mono) + GRID);
+    let view = (y + sh - WORD_SHEET_FOOT - top).max(ui.line_as(mono) + GRID);
     let row = ui.line_as(mono) + GRID;
     let clip = ui.rect(x, top, sw, view);
     let mark = ui.presses_mark();
     ui.region(
         Region::new(m.scroll, clip).on(Role::SurfaceContainerHigh),
         |ui| {
-            let content = m.found.len() as f32 * row + 12.0;
+            let content = m.found.len() as f32 * row + WORD_ROWS_TAIL;
             let rows = visible(ui, top, row, m.found.len());
             for (r, &i) in m.found.iter().enumerate().take(rows.end).skip(rows.start) {
-                let ry = top + 4.0 + r as f32 * row;
+                let ry = top + WORD_ROW_TOP + r as f32 * row;
                 let marked = m.mark == Some(i);
                 if marked {
                     ui.fill(bx, ry, bw, row - 2.0, SHAPE_S, Role::SecondaryContainer);
@@ -203,12 +210,12 @@ fn visible<A: Pressed>(
     row: f32,
     count: usize,
 ) -> core::ops::Range<usize> {
-    let first = (0..count).find(|r| ui.shows(top + 4.0 + *r as f32 * row, row));
+    let first = (0..count).find(|r| ui.shows(top + WORD_ROW_TOP + *r as f32 * row, row));
     let Some(first) = first else {
         return 0..0;
     };
     let last = (first..count)
-        .find(|r| !ui.shows(top + 4.0 + *r as f32 * row, row))
+        .find(|r| !ui.shows(top + WORD_ROW_TOP + *r as f32 * row, row))
         .unwrap_or(count);
     first..last
 }

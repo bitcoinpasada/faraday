@@ -1,5 +1,5 @@
 use faraday_kernel::Never;
-use faraday_kernel::{Carried, Ctx, Effects, Feature, FrameSheet, View, ViewOrder};
+use faraday_kernel::{Allow, Carried, Ctx, Effects, Feature, FrameSheet, View, ViewOrder};
 
 use crate::{Msg, Out, Press, SCROLL, State, TARGET, WordList};
 
@@ -67,6 +67,16 @@ impl Feature for WordList {
                 } else {
                     Effects::none()
                 }
+            }
+        }
+    }
+
+    fn allow(msg: &Msg) -> Allow {
+        match msg {
+            // Looking a word up asks nothing of the person's keys or the machine: it passes in
+            // Practice and while a job runs.
+            Msg::Press(_) | Msg::Open(..) | Msg::Typed(_) | Msg::Erase | Msg::Cancel => {
+                Allow::ALWAYS
             }
         }
     }

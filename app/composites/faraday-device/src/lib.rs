@@ -185,6 +185,7 @@ pub const CARRY: &[CarryName] = &[seen::SEEN];
 /// areas that name none of their own.
 pub const ANCHORS: &[Anchor] = &[
     published::SCROLL,
+    gpg_ask::SCROLL,
     published::HOLD,
     sheet::SCROLL,
     sheet::HOLD,
