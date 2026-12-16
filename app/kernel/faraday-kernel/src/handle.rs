@@ -268,6 +268,17 @@ pub enum ScanFor {
     SeedCompare,
 }
 
+/// Where the Krux code a page asks to open comes from: the sheet that opens one over any page
+/// reads it, and gives what it held back to the page that asked (`docs/KEF.md` §6).
+pub enum KruxFrom {
+    /// **Scan a Krux code**.
+    Scan,
+    /// **From Files**, on this file.
+    File(crate::FileId),
+    /// A scanner the page opened for a seed read one: its bytes.
+    Code(faraday_port::bytes::Bytes),
+}
+
 /// A public value a page offers as a code on the QR sheet (`docs/QR.md` §7.1): what the code
 /// holds, which the sheet's title names. The text itself travels beside it.
 #[derive(Public, Copy, PartialEq, Eq)]

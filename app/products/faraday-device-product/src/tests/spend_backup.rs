@@ -28,7 +28,7 @@ use super::{
 /// account's first receive address, worked out outside Faraday (BIP-39, BIP-32 and BIP-173 in
 /// Python's standard library, with its own secp256k1).
 const DESCRIPTOR: &str = "wpkh([bf459b98/84h/0h/0h]xpub6CZCBwAz93TuUWXu5bhhDeSYf4xEg7oAmAbNnKmAvX1AgSSmTuQSYMoZ3mUEQ3XFcRsXE1wHDYAdLngWBenoRTP3Zk4LLswexiQAnfMvbDv/<0;1>/*)";
-const ADDRESS: &str = "bc1qwuf9k5d5h6nvrz0dyzdf2ppdzt7plkzwyuslyl";
+pub(super) const ADDRESS: &str = "bc1qwuf9k5d5h6nvrz0dyzdf2ppdzt7plkzwyuslyl";
 
 /// The master fingerprints of [`ORDINARY`] and [`super::ORDINARY_TOO`], worked out the same way.
 const FINGERPRINT: [u8; 4] = [0xbf, 0x45, 0x9b, 0x98];
@@ -69,7 +69,7 @@ fn tab(is: impl Fn(&F<Step, B>) -> bool) -> impl Fn(&Press) -> bool {
     }
 }
 
-fn own(which: B) -> impl Fn(&Press) -> bool {
+pub(super) fn own(which: B) -> impl Fn(&Press) -> bool {
     tab(move |s| matches!(s, F::Own(p) if *p == which))
 }
 
@@ -86,7 +86,7 @@ fn tab_page() -> (&'static str, u32) {
 }
 
 /// Everything the page says, as one line.
-fn said(run: &mut Run) -> String {
+pub(super) fn said(run: &mut Run) -> String {
     run.page_lines().join(" ")
 }
 
@@ -102,7 +102,7 @@ fn tool(run: &mut Run, which: faraday_kernel::Tool) {
 }
 
 /// The tab opened from Tools, the map's Start pressed: What do you have?.
-fn from_tools(run: &mut Run) {
+pub(super) fn from_tools(run: &mut Run) {
     run.watch_text();
     tool(run, faraday_kernel::Tool::SpendBackup);
     assert_eq!(run.page(), tab_page());

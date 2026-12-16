@@ -163,11 +163,13 @@ impl Feature for Wallets {
             // The seed goes to the seeds sheet as read: its words never reach the flow.
             Msg::SpendSeed(code) => {
                 let _ = state.asked.scanned();
-                let flow = state.spend_backup.inner();
-                let described = flow
-                    .wallet()
-                    .filter(|_| faraday_spend_backup::Around::of(flow, &cx.view).described);
+                let described = spend_described(state, cx);
                 let m = faraday_seeds::Msg::SpendSeed(described, code);
+                Self::update(state, Msg::Seeds(m), cx)
+            }
+            Msg::SpendOpened(opening) => {
+                let _ = state.asked.scanned();
+                let m = faraday_seeds::Msg::SpendOpened(spend_described(state, cx), *opening);
                 Self::update(state, Msg::Seeds(m), cx)
             }
             Msg::SpendPart(code) => {
@@ -495,6 +497,7 @@ impl Feature for Wallets {
             | Msg::CreateFrom(_)
             | Msg::SpendFrom(_)
             | Msg::SpendSeed(_)
+            | Msg::SpendOpened(_)
             | Msg::SpendPart(_)
             | Msg::SpendFile(_)
             | Msg::SpendWords(_)
@@ -971,6 +974,13 @@ fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
 /// A message for Spend from a backup's flow.
 fn spend_own(own: faraday_spend_backup::Own) -> Route<Msg, Out> {
     Route::To(Msg::SpendBackup(FlowMsg::Own(own)))
+}
+
+/// The described wallet open in Spend from a backup, whose missing keys a seed read there loads as.
+fn spend_described(state: &State, cx: &Ctx<'_>) -> Option<faraday_kernel::WalletId> {
+    let flow = state.spend_backup.inner();
+    flow.wallet()
+        .filter(|_| faraday_spend_backup::Around::of(flow, &cx.view).described)
 }
 
 /// Whether Spend from a backup takes a key now: the flow's own answer to Type the words.

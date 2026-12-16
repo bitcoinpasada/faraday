@@ -903,7 +903,16 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         // A Krux code's seed goes to the seed sheet, and its note used as a passphrase to the
         // next seed's fields: both are the wallets area's (`docs/KEF.md` §6).
         K::Seed(opening) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::seed_read(*opening))),
+        // The sheet's over a page that takes a seed itself: where a SeedQR read there goes.
+        K::CardSeed(words) => Route::To(Msg::Checks(faraday_checks_area::Msg::SeedOpened(words))),
+        K::IntakeSeed(seed) => {
+            Route::To(Msg::Wallets(faraday_wallets_area::Msg::SpendOpened(seed)))
+        }
         K::Carry(note) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::carry(note))),
+        K::ScanSeed => Route::To(Msg::AreaAsked(
+            Area::Home,
+            Ask::Scan(faraday_kernel::ScanFor::Home),
+        )),
         K::Forget => Route::To(Msg::Wallets(faraday_wallets_area::Msg::forget_carried())),
         K::Write(names) => write(names),
         // Back up first on the Secure Boot keys sheet: the backup flow of Secure Boot keys
@@ -1118,6 +1127,10 @@ pub(crate) fn checks_out(out: faraday_checks_area::Out) -> Route<Msg, Out> {
         C::Visit => visit(faraday_stick_visit::Origin::Elsewhere),
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
         C::Scan(scan) => Route::To(Msg::AreaAsked(Area::Checks, Ask::Scan(scan))),
+        C::Krux(from) => Route::To(Msg::Keys(faraday_keys_area::Msg::OpenKrux(
+            faraday_keys_area::KruxFor::SeedCard,
+            from,
+        ))),
         C::Go(tool) => go(tool),
         C::OpenWallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
         C::Code(of, text) => code(of, text),

@@ -17,6 +17,19 @@ pub enum Msg {
     AddKey(faraday_add_key::Msg),
     /// A message from the krux page.
     Krux(faraday_krux::Msg),
+    /// A message from the sheet that opens a Krux code over any page.
+    KruxSheet(faraday_krux::Msg),
+    /// A page asks for a Krux code to be opened: the page it is for, and where the code is.
+    /// Withheld: the code is a secret's.
+    #[withheld]
+    OpenKrux(crate::KruxFor, faraday_kernel::KruxFrom),
+    /// The seed that sheet's code held, on its way to the page it was opened for. Withheld: it is
+    /// the seed.
+    #[withheld]
+    KruxHeld(Box<faraday_seeds::Opening>),
+    /// The note that sheet's code held, used as the next seed's passphrase. Withheld: it may be one.
+    #[withheld]
+    KruxCarried(SecretText),
     /// A message from the bip85 page.
     Bip85(faraday_bip85::Msg),
     /// A message from the convert page.
@@ -115,6 +128,14 @@ pub enum Msg {
 }
 
 impl Msg {
+    /// Back over the sheet that opens a Krux code: its Cancel, which stops an open under way and
+    /// else closes it.
+    #[must_use]
+    pub fn krux_sheet_cancel() -> Msg {
+        let cancel = faraday_krux::Own::Press(faraday_krux::Press::CancelRead);
+        Msg::KruxSheet(faraday_kernel::FlowMsg::Own(cancel))
+    }
+
     /// Add a key on its words, begun for Spend from a backup: its key goes back as
     /// `Out::SpendTook`.
     #[must_use]
@@ -195,6 +216,7 @@ impl From<Press> for Msg {
             Press::CodexShares(p) => Msg::CodexShares(p.into()),
             Press::AddKey(p) => Msg::AddKey(p.into()),
             Press::Krux(p) => Msg::Krux(p.into()),
+            Press::KruxSheet(p) => Msg::KruxSheet(p.into()),
             Press::Bip85(p) => Msg::Bip85(p.into()),
             Press::Convert(p) => Msg::Convert(p.into()),
             Press::Vanity(p) => Msg::Vanity(p.into()),
@@ -252,10 +274,18 @@ pub enum Out {
     /// A seed a Krux code held, for the seed sheet. Withheld: it is the seed.
     #[withheld]
     Seed(Box<faraday_seeds::Opening>),
+    /// The seed a Krux code opened for the Seed card held, in words. Withheld: it is the seed.
+    #[withheld]
+    CardSeed(SecretText),
+    /// The seed a Krux code opened for What do you have? held. Withheld: it is the seed.
+    #[withheld]
+    IntakeSeed(Box<faraday_seeds::Opening>),
     /// A note a Krux code held, used as a passphrase: carried to the next seed's passphrase
     /// fields. Withheld: it may be a passphrase.
     #[withheld]
     Carry(SecretText),
+    /// The seed a note carried is the passphrase of is read: the scanner opens for it.
+    ScanSeed,
     /// A Krux code that held something public was opened: a note carried is forgotten.
     Forget,
     /// A take-away's Write: the files of a Krux code that wait in the Outbox, by name, for the
@@ -289,6 +319,8 @@ pub enum Press {
     AddKey(faraday_add_key::Press),
     /// A press on the krux page.
     Krux(FlowPress<faraday_krux::Step, faraday_krux::Press>),
+    /// A press on the sheet that opens a Krux code.
+    KruxSheet(FlowPress<faraday_krux::Step, faraday_krux::Press>),
     /// A press on the bip85 page.
     Bip85(FlowPress<faraday_bip85::Step, faraday_bip85::Press>),
     /// A press on the convert page.

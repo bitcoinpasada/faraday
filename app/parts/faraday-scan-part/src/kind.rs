@@ -230,11 +230,12 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
     match ask {
         ScanFor::Text => true,
         // Spend from a backup's intake takes what its card names and can act on: a seed in any of
-        // its three forms, a SLIP-39 share or a codex32 string, a wallet's description or a split
-        // sheet of one, and a PSBT. The other kinds are named on the scanner's line.
+        // its three forms or in a Krux code, a SLIP-39 share or a codex32 string, a wallet's
+        // description or a split sheet of one, and a PSBT. The other kinds are named on the scanner's line.
         ScanFor::Any => matches!(
             kind,
-            Kind::SeedWords
+            Kind::Kef
+                | Kind::SeedWords
                 | Kind::SeedQr
                 | Kind::CompactSeedQr
                 | Kind::Slip39Share

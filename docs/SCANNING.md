@@ -43,7 +43,7 @@ binding list: every `ScanFor` and the feature that asks it.
 | `CheckMessage` | Check a message's **Scan** (`faraday-messages`) | a signed message or plain text | "Scan the message" | Paste (desktop), Cancel |
 | `ToolText` | Convert an xpub's, Descriptor checksum's and Miniscript's **Scan** (`faraday-calculators`) | every kind that is no secret, judged by the tool as typed text | "Scan the text" | Paste (desktop), Cancel |
 | `Invoice` | Decode a Lightning invoice's **Scan** (`faraday-lightning`) | a Lightning invoice or offer | "Scan a QR code" | Paste (desktop), Cancel |
-| `Krux` | **Scan a Krux code** on the Krux tool (`faraday-krux`) | a Krux encrypted code | "Scan a Krux code" | Cancel |
+| `Krux` | **Scan a Krux code** on the Krux tool (`faraday-krux`) and on the Krux code form of My seed makes my wallet's and Check a multisig setup's Seed card (`faraday-seed-checks`) | a Krux encrypted code | "Scan a Krux code" | Cancel |
 | `Sweep` | the Sweep sheet's **Scan** (`faraday-seeds`) | a WIF private key, then the sweep's PSBT | "Sweep a private key" | Paste (desktop), Cancel |
 | `Entries` | Codes' **Scan a setup code** (`faraday-vaults`) | a TOTP setup code, vault entries | "Scan a setup code" | Cancel |
 | `Paperkey` | a GPG restore's **Scan the paperkey** (`faraday-gpg`) | every code, to the restore to check | "Scan the paperkey" | Cancel |

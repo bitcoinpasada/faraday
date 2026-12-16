@@ -74,6 +74,9 @@ pub enum Msg {
     /// Spend from a backup's intake scanner read a seed.
     #[withheld]
     SpendSeed(faraday_port::bytes::Bytes),
+    /// The seed a Krux code that scanner read held, once its passphrase opened it.
+    #[withheld]
+    SpendOpened(Box<faraday_seeds::Opening>),
     /// Spend from a backup's scanner read a part of a key: a SLIP-39 share or a codex32 string.
     #[withheld]
     SpendPart(faraday_port::bytes::Bytes),

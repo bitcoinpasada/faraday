@@ -21,7 +21,7 @@ const SHARE_C: &str = "ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn";
 const SET_KEY: &str = "fab6868a";
 
 /// A press of the seed check's own.
-fn seed(is: impl Fn(&SeedPress) -> bool) -> impl Fn(&Press) -> bool {
+pub(super) fn seed(is: impl Fn(&SeedPress) -> bool) -> impl Fn(&Press) -> bool {
     move |p| {
         matches!(
             p,
@@ -47,14 +47,14 @@ fn form(p: &faraday_ways_in::Press) -> bool {
 }
 
 /// Presses what `is` picks, scrolled to as a person scrolls to it.
-fn tap(run: &mut Run, is: impl Fn(&Press) -> bool) {
+pub(super) fn tap(run: &mut Run, is: impl Fn(&Press) -> bool) {
     run.scroll_where(&is);
     run.touch_where(is);
     run.rest();
 }
 
 /// My seed makes my wallet, opened from the Check page: its Seed card.
-fn at_the_seed_card(run: &mut Run) {
+pub(super) fn at_the_seed_card(run: &mut Run) {
     let home = Press::App(AppPress::Open(Page::Device(faraday_device::Page::Home)));
     if has(run, &home) {
         run.touch(&home);
@@ -81,7 +81,7 @@ fn at_the_strings(run: &mut Run) {
 }
 
 /// Whether a line of the page reads `want`, from its top to its foot.
-fn reads(run: &mut Run, want: &str) -> bool {
+pub(super) fn reads(run: &mut Run, want: &str) -> bool {
     run.page_lines().join(" ").contains(want)
 }
 

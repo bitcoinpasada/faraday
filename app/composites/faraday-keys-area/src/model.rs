@@ -20,6 +20,12 @@ pub enum Body<'s> {
 pub enum Over<'s> {
     /// The codex shares sheet's model.
     CodexShares(faraday_codex_shares::Model<'s>),
+    /// The sheet that opens a Krux code.
+    Krux(
+        Box<
+            faraday_organisms::sheet::DialogModel<'s, faraday_present::PressOf<faraday_krux::Krux>>,
+        >,
+    ),
     /// The secure boot sheet's model.
     SecureBoot(faraday_secure_boot::Model<'s>),
 }
