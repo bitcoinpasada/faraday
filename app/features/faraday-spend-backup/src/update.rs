@@ -2,8 +2,8 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{self, PassphraseThen, WalletView, WithPassphrase};
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Notice, Onward, Public, StepFlow,
-    Steps, View,
+    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Loss, Notice, Onward, Public,
+    StepFlow, Steps, View,
 };
 use faraday_text::secret::SecretText;
 
@@ -58,6 +58,9 @@ impl Step {
         }
     }
 }
+
+/// What Cancel loses with a begun spend open.
+const SPEND: Loss = Loss::new("spend-backup.spend", |s| s.flow_loss_spend);
 
 /// Why a press or a read is refused.
 #[derive(Public, PartialEq)]
@@ -318,8 +321,14 @@ impl StepFlow for SpendBackup {
         self.route().is_some() || !self.came().is_empty() || self.wallet().is_some()
     }
 
+    /// The tab and Spend's page are one flow on `main`: a begun spend goes with the tab, so Cancel
+    /// asks first.
     fn cancel(&self) -> CancelOffer {
-        CancelOffer::Now
+        if self.spend_begun() {
+            CancelOffer::Ask(SPEND)
+        } else {
+            CancelOffer::Now
+        }
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (SpendBackup, FlowFx<SpendBackup>) {
@@ -348,7 +357,19 @@ impl StepFlow for SpendBackup {
         let page = self.open_page();
         match page {
             Page::Away => {
-                return Ok(FlowFx::<SpendBackup>::none().out(Out::Leave(Ending::Finished)));
+                let left = FlowFx::<SpendBackup>::none();
+                // A spend still under way is kept, and the tab with it: only Cancel and Start
+                // over give it up, and they ask.
+                let under_way = self.spend().is_some_and(|s| s.begun && !s.finished);
+                let left = if under_way {
+                    left
+                } else {
+                    let open = self.spend().is_some();
+                    self.forget_opening();
+                    self.start_over();
+                    if open { left.out(Out::GiveUp) } else { left }
+                };
+                return Ok(left.out(Out::Leave(Ending::Finished)));
             }
             Page::Holding | Page::Safe => return Ok(FlowFx::<SpendBackup>::none()),
             Page::Map | Page::Check | Page::Write | Page::Bring => {}
@@ -380,6 +401,11 @@ impl StepFlow for SpendBackup {
     }
 
     fn back(&mut self) -> Back {
+        // Back over Start over's question puts it away unanswered.
+        if self.start_over_asked() {
+            self.ask_start_over(false);
+            return Back::Stepped;
+        }
         // Back over the wallet confirmation sheet closes it: the wallet is not added.
         if self.confirm.take().is_some() {
             self.opens = None;
@@ -584,8 +610,8 @@ impl StepFlow for SpendBackup {
                 self.bring();
                 fx.out(Out::UsePsbt(file))
             }
-            Own::Spending { wallet, finished } => {
-                self.spending(wallet, finished);
+            Own::Spending(open) => {
+                self.spending(open);
                 fx
             }
             Own::Stick => fx.out(Out::Ask(Ask::Stick)),
@@ -594,9 +620,24 @@ impl StepFlow for SpendBackup {
                 Some(id) => fx.out(Out::ShowWallet(id)),
                 None => fx,
             },
+            Own::StartOver if self.spend_begun() => {
+                self.ask_start_over(true);
+                fx
+            }
             Own::StartOver => {
                 self.forget_opening();
                 self.start_over();
+                fx
+            }
+            Own::StartOverSure if self.start_over_asked() => {
+                self.forget_opening();
+                self.start_over();
+                fx.out(Out::GiveUp)
+            }
+            // A press on a question already put away.
+            Own::StartOverSure => fx,
+            Own::StartOverNot => {
+                self.ask_start_over(false);
                 fx
             }
             Own::Sample => fx.out(Out::Sample(faraday_kernel::SampleAsk::Spend)),
@@ -660,7 +701,7 @@ impl StepFlow for SpendBackup {
             | Own::Typed { .. }
             | Own::Made { .. }
             | Own::Marked
-            | Own::Spending { .. }
+            | Own::Spending(_)
             | Own::Scanned { .. }
             | Own::Filed(_)
             | Own::Read { .. }
@@ -686,11 +727,15 @@ impl StepFlow for SpendBackup {
             | Own::Lock
             | Own::ShowWallet
             | Own::StartOver
+            | Own::StartOverSure
+            | Own::StartOverNot
             | Own::Sample => None,
         }
     }
 
     fn cancelled(&mut self) -> Ending {
+        self.forget_opening();
+        self.start_over();
         Ending::Cancelled
     }
 }

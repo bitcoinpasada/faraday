@@ -1248,7 +1248,12 @@ fn backups_list_out(out: faraday_backups_list::Out) -> Route<Msg, Out> {
 fn spend_backup_out(out: faraday_spend_backup::Out) -> Route<Msg, Out> {
     use faraday_spend_backup::Out as S;
     match out {
+        // Its Cancel ends the spend as well: the tab and Spend's page are one flow on `main`.
+        S::Leave(faraday_kernel::Ending::Cancelled) => {
+            Route::Up(Out::SpendGone(Some(faraday_kernel::Ending::Cancelled)))
+        }
         S::Leave(ending) => Route::Up(Out::Leave(ending)),
+        S::GiveUp => Route::Up(Out::SpendGone(None)),
         S::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::SpendBackup, gate))),
         S::Sample(sample) => Route::Up(Out::Sample(sample)),
         // The wallet's own code, as its card's Show the wallet gives it.

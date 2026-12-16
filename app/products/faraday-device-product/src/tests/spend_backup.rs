@@ -90,16 +90,21 @@ fn said(run: &mut Run) -> String {
     run.page_lines().join(" ")
 }
 
-/// The tab opened from Tools, the map's Start pressed: What do you have?.
-fn from_tools(run: &mut Run) {
-    run.watch_text();
+/// This tool opened by its tile of Tools.
+fn tool(run: &mut Run, which: faraday_kernel::Tool) {
     let _ = at_place(run, Some(faraday_home::Place::Tools));
     let tile = Press::App(AppPress::Device(faraday_device::Press::Tools(
-        faraday_tools_area::Press::Catalog(faraday_kernel::Tool::SpendBackup),
+        faraday_tools_area::Press::Catalog(which),
     )));
     run.scroll_to(&tile);
     run.touch(&tile);
     run.rest();
+}
+
+/// The tab opened from Tools, the map's Start pressed: What do you have?.
+fn from_tools(run: &mut Run) {
+    run.watch_text();
+    tool(run, faraday_kernel::Tool::SpendBackup);
     assert_eq!(run.page(), tab_page());
     run.bring_where(forward());
     run.rest();
@@ -255,6 +260,54 @@ fn a_seed_alone_opens_its_wallet_and_signs() {
     psbt_scanned(&mut run, &psbt);
     signed(&mut run);
     signature_verifies(&mut run, &psbt);
+}
+
+/// Invariant: With a spend brought from the tab begun, Start over asks first and names what is lost: Keep going leaves the spend open on Sign a transaction, and the yes empties What do you have? and leaves no spend there.
+/// Regression: Start over forgot the backup beside a half-signed spend with no question asked.
+/// Owner: app
+#[test]
+fn start_over_asks_before_a_begun_spend_goes() {
+    let psbt = faraday_testkit::unsigned_for_address(ORDINARY, ADDRESS)
+        .expect("the spend is made")
+        .expect("the account of the key makes the address");
+    let mut run = Run::start_cameras(1280, 800, 96, &["Camera"]);
+    from_tools(&mut run);
+    seed_scanned(&mut run);
+    run.fixtures.camera_sees_qr(DESCRIPTOR.as_bytes());
+    run.rest();
+    psbt_scanned(&mut run, &psbt);
+    let going = spend_press(|s: &SpendPress| matches!(s, F::Forward(_)));
+    run.bring_where(&going);
+    run.rest();
+
+    for (yes, label) in [
+        (B::StartOverNot, EN.flow_keep_going),
+        (B::StartOverSure, EN.spend_backup_start_over),
+    ] {
+        tool(&mut run, faraday_kernel::Tool::SpendBackup);
+        assert_eq!(run.page(), tab_page());
+        run.bring_where(tab(|s| matches!(s, F::Open(Step::Holding))));
+        run.rest();
+        run.bring_where(own(B::StartOver));
+        run.rest();
+        let asked = said(&mut run);
+        assert!(asked.contains(EN.flow_lost_spend), "{label}: {asked}");
+        run.touch_where(own(yes.clone()));
+        run.rest();
+        let page = said(&mut run);
+        assert!(!page.contains(EN.flow_lost_spend), "{page}");
+        let kept = yes == B::StartOverNot;
+        assert_eq!(
+            page.contains(EN.spend_backup_nothing_in_yet),
+            !kept,
+            "{page}"
+        );
+        tool(&mut run, faraday_kernel::Tool::Sign);
+        assert_eq!(run.page().0, "device.Signing");
+        let sign =
+            spend_press(|s: &SpendPress| matches!(s, F::Own(faraday_spend::Press::SignHere)));
+        assert_eq!(run.draws_where(sign), kept, "{:?}", run.texts());
+    }
 }
 
 /// Invariant: Spend from this wallet, on the card of a wallet whose key is loaded, opens the tab on that wallet's Check the money; its transaction read by the camera is signed, and the signature verifies.

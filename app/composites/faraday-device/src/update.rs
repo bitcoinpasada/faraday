@@ -102,14 +102,22 @@ impl Feature for Device {
     }
 }
 
-/// The open spend came, found its wallet or was finished: told to the wallets area, whose Spend
-/// from a backup follows the spend it began. Sent only when the answer changes.
+/// The open spend came, found its wallet, had a step done, was finished or went: told to the
+/// wallets area, whose Spend from a backup follows the spend it began and asks before it gives
+/// one up. Sent only when the answer changes.
 fn spending(state: &mut State) -> Effects<Msg, Out> {
     match state.spending_changed() {
-        Some((wallet, finished)) => Effects::none().then(Msg::Wallets(
-            faraday_wallets_area::Msg::spending(wallet, finished),
-        )),
+        Some(open) => Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::spending(open))),
         None => Effects::none(),
+    }
+}
+
+/// Spend from a backup started over, or ended with this ending: the open spend goes with it.
+fn spend_gone(ending: Option<faraday_kernel::Ending>) -> Effects<Msg, Out> {
+    let fx = Effects::none().then(Msg::Signing(faraday_signing_area::Msg::spend_given_up()));
+    match ending {
+        Some(ending) => fx.out(Out::Leave(ending)),
+        None => fx,
     }
 }
 
@@ -238,6 +246,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.land(what);
             Effects::none().out(Out::Open(Page::Home))
         }
+        Msg::SpendGone(ending) => spend_gone(ending),
         Msg::Published(press) => crate::published::update(press, &cx.view),
         Msg::PublishedDone | Msg::SetRecorded => Effects::none(),
         // A key goes to the area that owns the shown page: on Files, to the field of its
@@ -934,6 +943,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
     match out {
         W::Open(page) => Route::Up(Out::Open(Page::Wallets(page))),
         W::Leave(ending) => Route::Up(Out::Leave(ending)),
+        W::SpendGone(ending) => Route::To(Msg::SpendGone(ending)),
         // As Home's lead: Spend opens on the file, and Review comes before its Sign.
         W::SignPsbt(id) => Route::To(Msg::Offered(faraday_files_area::Offer::Sign(id))),
         W::Scan(scan) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Scan(scan))),

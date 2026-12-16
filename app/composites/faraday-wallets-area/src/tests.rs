@@ -118,6 +118,31 @@ fn begin() -> Msg {
     }))
 }
 
+/// Invariant: Cancel of Spend from a backup beside a begun spend asks first, and its yes leaves the page and gives the spend up with it.
+/// Regression: The tab's Cancel left the half-signed spend open behind it, with the backup forgotten.
+/// Owner: app
+#[test]
+fn the_tabs_cancel_gives_up_the_begun_spend_after_its_question() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let (mut state, _) = Wallets::start(&mut Carried::empty(), &cx);
+    let begun = faraday_kernel::session::SpendOpen {
+        wallet: None,
+        source: Text::of("pay.psbt"),
+        begun: true,
+        finished: false,
+    };
+    let mut outs = |msg| seen(Wallets::update(&mut state, msg, &cx)).outs;
+    assert!(outs(Msg::spending(Some(begun))).is_empty());
+    assert!(outs(Msg::SpendBackup(FlowMsg::Cancel)).is_empty());
+    assert!(matches!(
+        outs(Msg::SpendBackup(FlowMsg::CancelSure)).as_slice(),
+        [crate::Out::SpendGone(Some(
+            faraday_kernel::Ending::Cancelled
+        ))]
+    ));
+}
+
 /// Invariant: A message for Back up reaches it and changes what the person sees: once a wallet's backup is begun the checklist can be made, where before there was no wallet to make it for.
 /// Regression: Back up was listed as not built, so the composite answered every message for it with nothing and its screen never left the plan.
 /// Owner: app

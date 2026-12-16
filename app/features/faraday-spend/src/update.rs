@@ -358,16 +358,21 @@ impl StepFlow for Spend {
     }
 
     fn cancelled(&mut self) -> Ending {
-        self.open = None;
-        self.others = crate::others::Others::default();
-        self.drop_signing();
-        self.outs.clear();
-        self.waits.forget_all();
+        self.give_up();
         Ending::Cancelled
     }
 }
 
 impl Spend {
+    /// The open spend goes, with everything asked for it.
+    fn give_up(&mut self) {
+        self.open = None;
+        self.others = crate::others::Others::default();
+        self.drop_signing();
+        self.outs.clear();
+        self.waits.forget_all();
+    }
+
     fn held_kind(h: &Held<'_>, w: &Work) -> Option<(Kind, usize)> {
         let policy = h.policy(w.wallet?)?;
         Some((Kind::of(policy), crate::kind::needed(policy)))
@@ -570,6 +575,10 @@ impl Spend {
                 // A held spend's files go back out of the Outbox.
                 let (taken_back, _lifted) = o.work.apply_nonce_hold(held);
                 self.take_back(cx, &taken_back)
+            }
+            Own::GivenUp => {
+                self.give_up();
+                FlowFx::<Spend>::none()
             }
             Own::Put { ticket, ok } => self.put_answered(ticket, ok, cx),
             Own::Waiting { ticket, got } => self.waiting_answered(ticket, got, cx),

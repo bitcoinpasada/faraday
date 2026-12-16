@@ -139,6 +139,33 @@ impl ShowFlow for SpendBackup {
         })
     }
 
+    /// Start over with a begun spend open asks first: the yes starts the tab again and the spend
+    /// goes, Keep going changes nothing.
+    fn question(
+        &self,
+        _view: &View<'_>,
+        show: &Show<'_>,
+    ) -> Option<faraday_present::Question<Press>> {
+        if !self.start_over_asked() {
+            return None;
+        }
+        let s = show.strings();
+        Some(faraday_present::Question {
+            head: Line::Fixed(s.spend_backup_start_over),
+            lines: vec![Text::fill(s.flow_lost_spend, &[])],
+            answers: vec![
+                (s.flow_keep_going, Press::StartOverNot),
+                (s.spend_backup_start_over, Press::StartOverSure),
+            ],
+            close: Press::StartOverNot,
+        })
+    }
+
+    /// The question on the Cancel sheet, in `main`'s words for a spend.
+    fn cancel_question(&self, show: &Show<'_>) -> &'static str {
+        show.strings().flow_cancel_spend
+    }
+
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
         match at {
