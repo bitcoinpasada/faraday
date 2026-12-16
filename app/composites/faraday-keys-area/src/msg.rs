@@ -17,6 +17,19 @@ pub enum Msg {
     AddKey(faraday_add_key::Msg),
     /// A message from the krux page.
     Krux(faraday_krux::Msg),
+    /// A message from the sheet that opens a Krux code over any page.
+    KruxSheet(faraday_krux::Msg),
+    /// A page asks for a Krux code to be opened: the page it is for, and where the code is.
+    /// Withheld: the code is a secret's.
+    #[withheld]
+    OpenKrux(crate::KruxFor, faraday_kernel::KruxFrom),
+    /// The seed that sheet's code held, on its way to the page it was opened for. Withheld: it is
+    /// the seed.
+    #[withheld]
+    KruxHeld(Box<faraday_seeds::Opening>),
+    /// The note that sheet's code held, used as the next seed's passphrase. Withheld: it may be one.
+    #[withheld]
+    KruxCarried(SecretText),
     /// A message from the bip85 page.
     Bip85(faraday_bip85::Msg),
     /// A message from the convert page.
@@ -128,6 +141,17 @@ pub enum Msg {
     /// code with it in, and the key it completes goes back as `Out::SpendTook`.
     #[withheld]
     SpendPart(u8, SecretText),
+    /// The Scan of this key slot (from 0) of Make a new wallet read a part of a key: Add a key
+    /// opens on the form of this code with it in, and the key its set makes goes back as
+    /// `Out::SlotKey`.
+    #[withheld]
+    SlotPart(u8, u8, SecretText),
+    /// Add a key's own Scan read a part of a key, with its form's code.
+    #[withheld]
+    PartScanned(u8, SecretText),
+    /// Add a key's own Scan read a whole seed, as the camera gave it.
+    #[withheld]
+    SeedScanned(faraday_port::bytes::Bytes),
     /// Check a signer asks for a key by its fingerprint: Add a key opens for it, on the ways in
     /// to its seed where it signed (`seed`), and the key loaded goes back to the Result
     /// (`docs/SIGNER-CHECK.md` §12).
@@ -140,6 +164,14 @@ pub enum Msg {
 }
 
 impl Msg {
+    /// Back over the sheet that opens a Krux code: its Cancel, which stops an open under way and
+    /// else closes it.
+    #[must_use]
+    pub fn krux_sheet_cancel() -> Msg {
+        let cancel = faraday_krux::Own::Press(faraday_krux::Press::CancelRead);
+        Msg::KruxSheet(faraday_kernel::FlowMsg::Own(cancel))
+    }
+
     /// Add a key on its words, begun for Spend from a backup: its key goes back as
     /// `Out::SpendTook`.
     #[must_use]
@@ -241,6 +273,7 @@ impl From<Press> for Msg {
             Press::CodexShares(p) => Msg::CodexShares(p.into()),
             Press::AddKey(p) => Msg::AddKey(p.into()),
             Press::Krux(p) => Msg::Krux(p.into()),
+            Press::KruxSheet(p) => Msg::KruxSheet(p.into()),
             Press::Bip85(p) => Msg::Bip85(p.into()),
             Press::Convert(p) => Msg::Convert(p.into()),
             Press::Vanity(p) => Msg::Vanity(p.into()),
@@ -285,6 +318,12 @@ pub enum Out {
     /// Add a key, begun for Make a new wallet's single key, has the key of the codex32 shares
     /// typed there: its fingerprint, for the slot.
     SlotTyped(faraday_add_key::Added),
+    /// Add a key's own Scan read a whole seed: the parent opens the seed sheet on it, whose choice
+    /// goes back to Add a key (`faraday_add_key::Msg::Entered`).
+    #[withheld]
+    EntrySeed(faraday_port::bytes::Bytes),
+    /// The key a share read on the Scan of this key slot (from 0) of Make a new wallet completed.
+    SlotKey(u8, faraday_add_key::Added),
     /// The key file Add a key's stick visit brought in loaded, and Add a key was begun for no flow
     /// that takes it: the parent shows where it stands.
     KeyStands,
@@ -298,10 +337,18 @@ pub enum Out {
     /// A seed a Krux code held, for the seed sheet. Withheld: it is the seed.
     #[withheld]
     Seed(Box<faraday_seeds::Opening>),
+    /// The seed a Krux code opened for the Seed card held, in words. Withheld: it is the seed.
+    #[withheld]
+    CardSeed(SecretText),
+    /// The seed a Krux code opened for What do you have? held. Withheld: it is the seed.
+    #[withheld]
+    IntakeSeed(Box<faraday_seeds::Opening>),
     /// A note a Krux code held, used as a passphrase: carried to the next seed's passphrase
     /// fields. Withheld: it may be a passphrase.
     #[withheld]
     Carry(SecretText),
+    /// The seed a note carried is the passphrase of is read: the scanner opens for it.
+    ScanSeed,
     /// A Krux code that held something public was opened: a note carried is forgotten.
     Forget,
     /// A take-away's Write: the files of a Krux code that wait in the Outbox, by name, for the
@@ -335,6 +382,8 @@ pub enum Press {
     AddKey(faraday_add_key::Press),
     /// A press on the krux page.
     Krux(FlowPress<faraday_krux::Step, faraday_krux::Press>),
+    /// A press on the sheet that opens a Krux code.
+    KruxSheet(FlowPress<faraday_krux::Step, faraday_krux::Press>),
     /// A press on the bip85 page.
     Bip85(FlowPress<faraday_bip85::Step, faraday_bip85::Press>),
     /// A press on the convert page.

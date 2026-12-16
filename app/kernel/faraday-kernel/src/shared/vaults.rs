@@ -373,7 +373,9 @@ pub struct Put {
     pub also: bool,
 }
 
-/// The only change no feature gives: only the runtime gives it, at a lock (05 §7.2).
+/// The only change no feature gives: only the runtime gives it, at a lock (05 §7.2). Given again
+/// while the first still waits, a seal never returned: the owner lets every vault still open go
+/// with its changes lost, and answers the second alone.
 pub struct Close {
     /// Whether the vaults are sealed as they close.
     pub seal: bool,
@@ -502,6 +504,19 @@ pub struct FlowUnlock {
     pub name: Text,
     /// The passphrase typed.
     pub passphrase: faraday_text::secret::SecretText,
+}
+
+/// How far the backup of a GPG key a backup flow made is written (`docs/BACKUP-FLOW.md` §8).
+#[derive(Public, Copy, PartialEq, Eq)]
+pub struct GpgBackup {
+    /// The key, by its fingerprint.
+    pub fingerprint: [u8; 20],
+    /// The places written.
+    pub written: usize,
+    /// The places the plan gives it.
+    pub places: usize,
+    /// Every place is written: the key no longer waits.
+    pub all: bool,
 }
 
 /// Why a [`PutEvery`] wrote nothing, with the name the vault that refused shows: the flow names

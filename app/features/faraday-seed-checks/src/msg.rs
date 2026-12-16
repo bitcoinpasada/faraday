@@ -65,6 +65,9 @@ pub enum Own {
     /// What the scanner read where it is no text: a CompactSeedQR's bytes.
     #[withheld]
     ScannedCode(Bytes),
+    /// The seed the Krux code this flow asked to open held, in words.
+    #[withheld]
+    Opened(SecretText),
     /// The session's answer to Keep this key, with the ticket of the change that asked. It holds
     /// the check where the key was not kept, so it is withheld.
     #[withheld]
@@ -125,6 +128,10 @@ pub enum Out {
     Open(Page),
     /// Ask for a scan.
     Scan(ScanFor),
+    /// Open a Krux code for the Seed card: its sheet asks the passphrase over this page, and the
+    /// seed it holds comes back as [`Own::Opened`]. Withheld: the code is a secret's.
+    #[withheld]
+    Krux(faraday_kernel::KruxFrom),
     /// **Open Files**: the page of Files is shown.
     Files,
     /// **Bring in from** the stick that is in: its visit, from this page.
@@ -171,6 +178,10 @@ pub enum Press {
     /// The ways in: on the Seed card the words, which open the word grid, the forms typed one part
     /// at a time, and the scan of a SeedQR; on the Setup card the scan of a setup.
     Ways(ways::Press),
+    /// The Krux code form's **Scan a Krux code**.
+    KruxScan,
+    /// The Krux code form's **From Files**, on this file.
+    KruxFile(faraday_kernel::FileId),
     /// A word the keyed grid offers, by its place in the strip.
     Candidate(u8),
     /// A press on a cell of the grid, which places the caret: the characters of the words before

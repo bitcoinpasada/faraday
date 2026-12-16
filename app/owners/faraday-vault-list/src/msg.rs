@@ -182,6 +182,8 @@ pub enum CreatePress {
     Card(Card),
     /// Passphrase `i`'s field or eye.
     Pass(usize, faraday_pass_field::Press),
+    /// A key typed in a passphrase's box, by the field's own route.
+    PassKey(faraday_port::event::Typed),
     /// A press on the name: the caret goes where it landed (the text-field part's own press).
     Name(faraday_text_field::Press),
     /// A key typed in the name's field.

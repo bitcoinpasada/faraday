@@ -9,7 +9,7 @@ use faraday_present::{SearchPress, SessionPress};
 use faraday_strings::EN;
 use faraday_vault_list::Press as ListPress;
 
-use super::{ORDINARY, Run, vanity_searched_on, with_typed_at};
+use super::{ORDINARY, Run, key_typed_on, vanity_searched_on, with_the_vault};
 use crate::{AppPress, Press};
 
 fn create() -> Press {
@@ -27,9 +27,9 @@ fn row(run: &Run, want: fn(&SessionPress) -> bool) -> Option<Press> {
         .map(|h| h.press.clone())
 }
 
-/// A run with a key loaded, on Vaults' list.
+/// A run with a key loaded and a vault file in Files, on Vaults' list.
 fn on_vaults(size: (u16, u16, u16), wallet: bool) -> Run {
-    let mut run = vanity_searched_on(with_typed_at(size, ORDINARY), 'q');
+    let mut run = vanity_searched_on(key_typed_on(with_the_vault(size), ORDINARY), 'q');
     if wallet {
         run.touch(&super::vanity_press(faraday_vanity::Press::Use));
         run.rest();

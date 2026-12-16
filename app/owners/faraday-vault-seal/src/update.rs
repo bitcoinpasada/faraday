@@ -56,6 +56,18 @@ pub fn lock(
     ))
 }
 
+/// Whether a lock's `Close` waits for the seals under way. A second one given meanwhile says that
+/// the seal running never returned (05 §7.2 step 3).
+pub fn awaits_close(state: &State) -> bool {
+    state.run.as_ref().is_some_and(|r| r.close.is_some())
+}
+
+/// The seal running never returned: each vault not sealed yet is let go with its changes lost, and
+/// `close` is answered, so the lock goes on (`main`'s `seal_given_up`).
+pub fn give_up(state: &mut State, close: ChangeId) -> Effects<Msg, Out> {
+    effects(run::give_up(state, close))
+}
+
 /// One vault sealed alone and closed, the rest left open: never the vault card's, whose Lock is
 /// the app's Lock and seals every open vault. `None` while a run is under way.
 pub fn lock_one(

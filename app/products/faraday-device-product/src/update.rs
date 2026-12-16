@@ -220,10 +220,17 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
             match page {
                 // The vault owner opens its codes screen itself, behind the device check.
                 Page::Vaults(page @ faraday_vaults::Page::Codes) => fx.out(Top::VaultsShown(page)),
+                // Vaults pressed on another page: the owner opens Make a new vault where there is
+                // no vault file to list.
+                Page::Vaults(page @ faraday_vaults::Page::Vaults) if left.is_some() => {
+                    fx.out(Top::VaultsShown(page))
+                }
                 _ => fx,
             }
         }
         Msg::Leave => {
+            // Its Cancel is a row of the bar's menu on a compact window, which goes with it.
+            state.parts().1.take_menus();
             let left = state.parts().1.nav_mut().leave();
             if let Some(Page::Device(left)) = left {
                 state.parts().0.ended_flow(left);
@@ -456,6 +463,10 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         // Back over the open Sweep sheet closes it and erases its key: the page stays.
         None if state.device().sweep_open() => {
             Effects::none().then(Msg::Device(faraday_device::Msg::sweep_close()))
+        }
+        // Back over a Krux code's sheet is its Cancel: the page that asked stays.
+        None if state.device().krux_sheet_open() => {
+            Effects::none().then(Msg::Device(faraday_device::Msg::krux_sheet_cancel()))
         }
         // Back over the Secure Boot keys sheet takes it down: the record's page stays.
         None if state.device().secure_boot_open() => {

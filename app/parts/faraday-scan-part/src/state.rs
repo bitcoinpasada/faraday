@@ -139,7 +139,7 @@ enum Secrets {
     Message,
     /// Sweep's: every secret kind is named but the WIF the scan is for.
     Sweep,
-    /// Home's Scan: a seed in any form, a share, an xprv, an aezeed, vault entries and a setup
+    /// Home's Scan and a new wallet's key slot: a seed in any form, a share, an xprv, an aezeed, vault entries and a setup
     /// code come back whole, for the owner to route; the others are named and refused.
     Routed,
     /// A scan for a key or for text to compare: every kind comes back whole.
@@ -155,7 +155,6 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         | ScanFor::Wallet
         | ScanFor::Cosigner
         | ScanFor::Xpub(_)
-        | ScanFor::SlotKey(_)
         | ScanFor::Krux
         | ScanFor::Address
         | ScanFor::Invoice
@@ -165,7 +164,11 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         | ScanFor::SeedCompare => Secrets::Named,
         // A tool's field takes text, and 16 or 32 bytes of it are text, as the message's are.
         ScanFor::Message | ScanFor::CheckMessage | ScanFor::ToolText => Secrets::Message,
-        ScanFor::Any | ScanFor::Home | ScanFor::HomeForSlot => Secrets::Routed,
+        ScanFor::Any
+        | ScanFor::Description
+        | ScanFor::Home
+        | ScanFor::HomeForSlot
+        | ScanFor::SlotKey(_) => Secrets::Routed,
         ScanFor::Sweep => Secrets::Sweep,
         ScanFor::Key
         | ScanFor::WalletKey(_)
@@ -433,8 +436,10 @@ impl State {
                         | ScanFor::WalletKey(_)
                         | ScanFor::AddKey
                         | ScanFor::Any
+                        | ScanFor::Description
                         | ScanFor::Home
                         | ScanFor::HomeForSlot
+                        | ScanFor::SlotKey(_)
                 ) && faraday_intake::compact_seedqr(code).is_some()
                 {
                     // A scan that loads a seed takes a CompactSeedQR's entropy as read: the
@@ -544,8 +549,10 @@ impl State {
                 | ScanFor::WalletKey(_)
                 | ScanFor::AddKey
                 | ScanFor::Any
+                | ScanFor::Description
                 | ScanFor::Home
                 | ScanFor::HomeForSlot
+                | ScanFor::SlotKey(_)
         );
         if let Some(why) = pasted_secret(c, t, seeds, ask == ScanFor::Sweep) {
             return self.refuse(Why::Pasted(why));

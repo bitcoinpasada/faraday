@@ -23,6 +23,7 @@ impl Worded for Refusal {
             Refusal::CodexShares(r) => r.words(show),
             Refusal::AddKey(r) => r.words(show),
             Refusal::Krux(r) => r.words(show),
+            Refusal::NoKruxCode => Line::Fixed(show.strings().kef_read_not_code),
             Refusal::Bip85(r) => r.words(show),
             Refusal::Convert(r) => r.words(show),
             Refusal::Vanity(r) => r.words(show),
@@ -61,8 +62,8 @@ pub fn anchor(page: Page) -> Anchor {
 }
 
 /// The sheets over the page, each with its anchor, the lowest first. The codex32 worksheet is up
-/// from its begin until it is done, left or locked; the Secure Boot keys sheet while its record is
-/// open.
+/// from its begin until it is done, left or locked; a Krux code's while it is read; the Secure Boot
+/// keys sheet while its record is open.
 pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anchor, Over<'s>)> {
     let mut sheets = Vec::new();
     if built::CODEX_SHARES && state.codex_shares.open() {
@@ -70,6 +71,9 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
             faraday_codex_shares::ANCHORS[0],
             Over::CodexShares(CodexShares::present(&state.codex_shares, view, show)),
         ));
+    }
+    if let Some(dialog) = faraday_krux::sheet(&state.krux_sheet, view, show) {
+        sheets.push((faraday_krux::ANCHORS[1], Over::Krux(Box::new(dialog))));
     }
     if state.secure_boot.up() {
         sheets.push((
@@ -112,6 +116,7 @@ impl<'s> Hands<'s, Press> for Over<'s> {
         match self {
             Over::CodexShares(m) => <CodexShares as faraday_present::Present>::aids(m, view, show)
                 .lifted(Press::CodexShares),
+            Over::Krux(m) => Aids::of_no_page(&**m),
             Over::SecureBoot(m) => {
                 <faraday_secure_boot::SecureBoot as faraday_present::Present>::aids(m, view, show)
                     .lifted(Press::SecureBoot)

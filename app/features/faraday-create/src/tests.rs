@@ -815,9 +815,26 @@ fn a_made_wallet_is_taken_back_only_while_nothing_uses_it() {
         refused(&f, &c, Press::TakeBack),
         Some(Refusal::NotOffered)
     ));
-    // It is the last: the session removes it and the card with the account opens.
+    // It is the last, and Back up is begun on it wherever it is begun: not offered. One begun on
+    // another wallet changes nothing.
     let last = Session::of(&[0, 1]).with_wallets(vec![mine]);
     let c = cx(&tv, &last);
+    let mut begun = made_two(&tv, &s);
+    let _ = seen(StepFlow::own(
+        &mut begun,
+        Own::BackUpBegun(WalletId::minted(0)),
+        &c,
+    ));
+    assert!(matches!(
+        refused(&begun, &c, Press::TakeBack),
+        Some(Refusal::NotOffered)
+    ));
+    let _ = seen(StepFlow::own(
+        &mut f,
+        Own::BackUpBegun(WalletId::minted(1)),
+        &c,
+    ));
+    // The session removes it and the card with the account opens.
     let mut fx = press(&mut f, &c, Press::TakeBack);
     let after = answer(
         &mut f,

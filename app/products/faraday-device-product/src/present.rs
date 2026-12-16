@@ -253,14 +253,14 @@ fn app_press(press: FramePress) -> Press {
 
 /// The frame of the page shown: the navigation, the top app bar, the search, the notices that
 /// stay and the busy line are the device composite's one fill (`faraday_device::nav`); this
-/// declares how a press of the frame reaches the app, and adds the on-screen keyboard. `vault_flows`
-/// and `owner_typing` are the vault owner's (`faraday_vaults::to_the_frame`).
+/// declares how a press of the frame reaches the app, and adds the on-screen keyboard. `vault_flows`,
+/// `owner_typing` and `owner_alone` are the vault owner's (`faraday_vaults::to_the_frame`).
 pub(crate) fn frame_model<'s>(
     app: &'s DeviceApp,
     find: Option<&FindModel<'s, SearchPress>>,
     owner: (Option<BackLink<'s, Press>>, Option<Shown<'s>>),
     sheet_up: bool,
-    (vault_flows, owner_typing): (usize, Option<faraday_organisms::Typing>),
+    (vault_flows, owner_typing, owner_alone): (usize, Option<faraday_organisms::Typing>, bool),
     view: &View<'s>,
     show: &Show<'s>,
 ) -> FrameModel<'s, Press> {
@@ -292,6 +292,7 @@ pub(crate) fn frame_model<'s>(
             sheet_up,
             vault_flows,
             owner_typing,
+            owner_alone,
         },
         view,
         show,
@@ -342,7 +343,15 @@ mod tests {
         let cx = view.ctx();
         let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
         view.showing(|view, show| {
-            let model = frame_model(&app, None, (None, None), false, (0, None), view, show);
+            let model = frame_model(
+                &app,
+                None,
+                (None, None),
+                false,
+                (0, None, false),
+                view,
+                show,
+            );
             let opens = |d: &Dest<'_, Press>| {
                 matches!(
                     d.offered,

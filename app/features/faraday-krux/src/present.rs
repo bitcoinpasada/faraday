@@ -359,6 +359,19 @@ impl Krux {
         blocks
     }
 
+    /// The Read card as the sheet over another page draws it: the code read, or that what the last
+    /// one held is not taken here. It offers no other code: the page under it does.
+    pub(crate) fn sheet_card<'s>(
+        &'s self,
+        view: &View<'_>,
+        s: &'static Strings,
+    ) -> Vec<Block<'s, Pressed>> {
+        if self.read.is_none() {
+            return vec![lost(s.krux_handed)];
+        }
+        self.read_card(view, s)
+    }
+
     /// The Make card: the passphrase twice, the options, and Make the code, which is not
     /// pressable until the session owner seals.
     fn make_card<'s>(&'s self, view: &View<'_>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
@@ -661,7 +674,7 @@ impl ShowFlow for Krux {
                     PickDecl::new(s.kef_read_files)
                         .none(s.kef_no_file_in_files)
                         .files(move |f| {
-                            let take = crate::state::may_be_code(f.kind).then(|| {
+                            let take = f.kind.may_be_krux().then(|| {
                                 PickTake::of(false, Press::File(f.id))
                                     .opens()
                                     .line(Text::of(s.kef_open_as))

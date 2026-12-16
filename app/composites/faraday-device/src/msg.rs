@@ -144,6 +144,9 @@ pub enum Msg {
     /// A Secure Boot record of an open vault was chosen (`Top::SecureBoot`): the keys area's
     /// Secure Boot keys sheet comes over its page, told how far the keys' backup is written.
     SecureBoot(faraday_kernel::feature::SecureBootRecord),
+    /// A record's page in an open vault leads to a wallet or a key the session holds
+    /// (`Top::VaultLeads`): its page opens.
+    VaultLeads(faraday_kernel::feature::VaultLead),
     /// The scan of a seed ended with Type the words instead: the area that asked for it is told.
     TypeWords,
     /// The scan feature read a whole code that is no UTF-8 (a binary PSBT): the area that asked
@@ -225,6 +228,13 @@ impl Msg {
         Msg::Keys(faraday_keys_area::Msg::secure_boot_back())
     }
 
+    /// Back over the sheet that opens a Krux code: its Cancel, which stops an open under way and
+    /// else closes it.
+    #[must_use]
+    pub fn krux_sheet_cancel() -> Msg {
+        Msg::Keys(faraday_keys_area::Msg::krux_sheet_cancel())
+    }
+
     /// Back over the Secure Boot keys sheet, or another page opened while it was away: it goes
     /// down.
     #[must_use]
@@ -255,6 +265,18 @@ impl Msg {
     #[must_use]
     pub fn secrets_back() -> Msg {
         Msg::SecretsBack
+    }
+
+    /// Vault contents' Add of a key its backup flow makes: the flow begins, or the one in progress
+    /// resumes, and opens its page.
+    #[must_use]
+    pub fn key_flow(flow: faraday_kernel::feature::KeyFlow) -> Msg {
+        use faraday_kernel::feature::KeyFlow;
+        use faraday_wallets_area::Msg as Area;
+        Msg::Wallets(match flow {
+            KeyFlow::Gpg => Area::back_up_gpg(),
+            KeyFlow::SecureBoot => Area::back_up_secure_boot(),
+        })
     }
 
     /// A secret offered to the Secret out sheet.

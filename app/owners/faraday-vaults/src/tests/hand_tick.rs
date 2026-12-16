@@ -97,7 +97,7 @@ fn edited(fx: &Seen, id: VaultId) -> bool {
 }
 
 /// Invariant: a key ticked by hand is written into every open vault's record of that wallet as the place of the record's own key, matched by the key and not by its place; unticked, that key alone is cleared and the record's other ticks stay; a record of another wallet is left as it was, and a tick the record already shows writes nothing.
-/// Regression: a tick toggled on the card was never written, so the vault forgot it at the lock; or an untick was never written, so the vault kept vouching for a key the person had unticked; or the tick went by place into a record listing its keys in another order and marked the wrong key.
+/// Regression: a tick toggled on the card was never written, so the vault forgot it at the lock; or an untick was never written, so the vault kept vouching for a key the person had unticked; or the tick went by place into a record listing its keys in another order and marked the wrong key (main b9a031e15).
 /// Owner: app
 #[test]
 fn a_hand_tick_is_set_and_cleared_by_the_key_in_every_record_of_the_wallet() {

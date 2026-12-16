@@ -108,13 +108,14 @@ impl Root for Demo {
             return Addr::App(Msg::Device(faraday_device::Msg::dice_word(list, word)));
         }
         match press {
-            // An open vault card's Lock is the app's Lock, which asks first on its Lock sheet and
+            // An open vault's Lock, its card's and its page's, is the app's Lock, which asks first on its Lock sheet and
             // seals every open vault, as Files' Lock on its file does.
-            Press::Vaults(faraday_vaults::Press::List(faraday_vaults::ListPress::Lock(_))) => {
-                Addr::App(Msg::Device(faraday_device::Msg::Power(
-                    faraday_power::Msg::Lock { asks_first: true },
-                )))
-            }
+            Press::Vaults(
+                faraday_vaults::Press::List(faraday_vaults::ListPress::Lock(_))
+                | faraday_vaults::Press::Contents(faraday_vaults::ContentsPress::Lock),
+            ) => Addr::App(Msg::Device(faraday_device::Msg::Power(
+                faraday_power::Msg::Lock { asks_first: true },
+            ))),
             // Settings' Lock, Remove every key and Power off buttons are the power feature's.
             Press::Settings(faraday_settings::Press::Lock) => Addr::App(Msg::Device(
                 faraday_device::Msg::Power(faraday_power::Msg::Lock { asks_first: true }),
@@ -155,6 +156,7 @@ impl Root for Demo {
                 Page::Vaults(_) => tops.vaults().is_some_and(faraday_vaults::on_list),
                 _ => false,
             };
+        let dice_typed = tops.vaults().is_some_and(faraday_vaults::dice_typed);
         // The vaults' sheet of seeds takes the keys over the page that asked for it.
         let seeds = tops.vaults().is_some_and(faraday_vaults::seeds_asked);
         let vaults_shown = no_sheet && (seeds || matches!(shown, Page::Vaults(_)));
@@ -230,13 +232,12 @@ impl Root for Demo {
                 Some(Addr::App(faraday_online::Press::Back.into()))
             }
             Input::Forward => Some(Addr::App(faraday_online::Press::Forward.into())),
-            // Typing on a vault page goes to the vault owner; Escape stays Back.
-            Input::Key(Key::Char(c)) if vaults_shown && !search_shown => {
+            // A vault page's fields take their keys by their own route; only Make a new vault's dice
+            // entry, which declares none, has them from here. Escape stays Back.
+            Input::Key(Key::Char(c)) if vaults_shown && dice_typed => {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(Key::Char(*c))))
             }
-            Input::Key(k @ (Key::Backspace | Key::Enter))
-                if vaults_shown && !(search_shown && *k == Key::Backspace) =>
-            {
+            Input::Key(k @ (Key::Backspace | Key::Enter)) if vaults_shown && dice_typed => {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(*k)))
             }
             // Typing on a menu page goes to the one search before the field was pressed; once it
@@ -264,6 +265,10 @@ impl Root for Demo {
         faraday_device::frame::guide_follow(app.device(), app.frame().sheets(), view, key, free)
             .map(|m| Addr::App(Msg::Device(m)))
             .into_iter()
+            .chain(tops.vaults().and_then(|vaults| {
+                faraday_vaults::Msg::gpg_backups(vaults, app.device().gpg_backups())
+                    .map(Addr::Vaults)
+            }))
             .collect()
     }
 
@@ -321,9 +326,24 @@ impl Root for Demo {
             .then_some(Addr::Vaults(faraday_vaults::Msg::Cleared(gate)))
     }
 
-    /// The codes screen is the vault owner's own page: it is opened with its device check.
+    /// The vault owner's own pages: the codes screen is opened with its device check, and Vaults
+    /// pressed with no vault file to list opens Make a new vault.
     fn vaults_shown(&self, page: faraday_vaults::Page) -> Option<Addr<Self>> {
-        (page == faraday_vaults::Page::Codes).then_some(Addr::Vaults(faraday_vaults::Msg::Codes))
+        match page {
+            faraday_vaults::Page::Codes => Some(Addr::Vaults(faraday_vaults::Msg::Codes)),
+            faraday_vaults::Page::Vaults => Some(Addr::Vaults(faraday_vaults::Msg::Pressed)),
+            _ => None,
+        }
+    }
+
+    /// Make a new vault was left: the bar's menu goes, and where it opened by itself the page
+    /// behind is shown again.
+    fn vaults_back(&self, alone: bool) -> Option<Addr<Self>> {
+        Some(Addr::App(if alone {
+            faraday_online::Msg::Leave
+        } else {
+            faraday_online::Msg::Away(faraday_kernel::FrameSheet::Menu)
+        }))
     }
 
     /// The vault owner's camera ask: the device's scan opens, and what it reads goes back to the
@@ -355,12 +375,25 @@ impl Root for Demo {
         ))))
     }
 
+    /// A record's page in an open vault leads to the page of the wallet or key it loaded.
+    fn vault_leads(&self, lead: faraday_kernel::feature::VaultLead) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::VaultLeads(
+            lead,
+        ))))
+    }
+
     /// A Secure Boot record of an open vault was chosen: the device's Secure Boot keys sheet comes
     /// over its page.
     fn secure_boot(&self, record: faraday_kernel::feature::SecureBootRecord) -> Option<Addr<Self>> {
         Some(Addr::App(Msg::Device(faraday_device::Msg::SecureBoot(
             record,
         ))))
+    }
+
+    /// Vault contents' Add of a key its backup flow makes: the wallets area's flow begins or
+    /// resumes.
+    fn key_flow(&self, flow: faraday_kernel::feature::KeyFlow) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::key_flow(flow))))
     }
 
     /// What the camera read for the vault owner's ask.

@@ -688,6 +688,15 @@ pub enum FileKind {
     Other,
 }
 
+impl FileKind {
+    /// Whether a file of this kind may hold a Krux code (`docs/KEF.md` §15.2): what **From
+    /// Files** offers. Whether it does is told when it is pressed.
+    #[must_use]
+    pub fn may_be_krux(self) -> bool {
+        matches!(self, FileKind::KruxCode | FileKind::Text | FileKind::Other)
+    }
+}
+
 /// One thing the session holds until it is dealt with.
 pub enum WaitingItem {
     /// A PSBT waiting to be signed.

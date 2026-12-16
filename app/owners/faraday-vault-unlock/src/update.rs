@@ -41,7 +41,7 @@ impl Feature for VaultUnlock {
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             Msg::Press(press) => press_on(state, press, cx),
-            Msg::Key(key) => typed(state, key, cx),
+            Msg::Key(key) => typed(state, key, pass::By::Hardware, cx),
             Msg::Open(open) => picked(state, open),
             Msg::Import(import) => imported(state, *import),
             Msg::Checked(free) => checked(state, free, cx),
@@ -123,7 +123,8 @@ impl Feature for VaultUnlock {
 
     fn refuses(state: &State, msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
         match msg {
-            Msg::Press(Press::Back) => None,
+            // A key typed while the vault unlocks goes nowhere, with no word.
+            Msg::Press(Press::Back | Press::PassKey(_)) => None,
             Msg::Press(_) if state.busy() => Some(Refusal::Busy),
             _ => None,
         }
@@ -233,13 +234,14 @@ fn press_on(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
             }
         }
         Press::Unlock => return go(state),
+        Press::PassKey(t) => return typed(state, t.key, t.by.into(), cx),
         Press::Back | Press::OlderOpen | Press::OlderKeep => {}
     }
     Effects::none()
 }
 
 /// A key typed: the passphrase's box takes it by its own rule; Enter starts the unlock.
-fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+fn typed(state: &mut State, key: Key, by: pass::By, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     // Under **Open this copy?** Escape is Keep locked; no key opens the copy.
     if state.older.is_some() {
         return if key == Key::Escape {
@@ -259,7 +261,7 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         pass::Msg::Press(pass::Press::Box(pass::Which::First)),
         cx,
     );
-    let _ = pass::update(&mut state.pass, pass::Msg::Key(key, pass::By::Hardware), cx);
+    let _ = pass::update(&mut state.pass, pass::Msg::Key(key, by), cx);
     Effects::none()
 }
 
@@ -282,6 +284,7 @@ fn picked(state: &mut State, open: Open) -> Effects<Msg, Out> {
         file: open.file,
         name: open.name,
         made: open.made,
+        waits: open.waits,
     });
     told
 }

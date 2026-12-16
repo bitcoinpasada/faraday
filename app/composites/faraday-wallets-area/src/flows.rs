@@ -26,6 +26,12 @@ impl State {
         self.backup_flow.inner().on_tools()
     }
 
+    /// Each GPG key a backup flow here made, by its fingerprint, with how far it is written.
+    #[must_use]
+    pub fn gpg_backups(&self) -> Vec<faraday_kernel::vaults::GpgBackup> {
+        self.backup_flow.inner().gpg_backups()
+    }
+
     /// The backup of the key of `kind` known by `subject`, where a backup flow here made it
     /// (a key's page says how far it is written, `docs/BACKUP-FLOW.md` §8).
     #[must_use]

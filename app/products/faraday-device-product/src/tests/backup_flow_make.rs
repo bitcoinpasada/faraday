@@ -15,6 +15,7 @@ use faraday_text::Text;
 
 use super::Run;
 use super::backup_flow_way_in::{backup_flow_page, drawn, started_given};
+use super::secure_boot_keys::waits_in_the_outbox;
 use crate::{AppPress, Press};
 
 pub(super) fn flow(p: FlowPress<Step, B>) -> Press {
@@ -189,8 +190,8 @@ fn make_asks_for_the_time_first() {
     );
 }
 
-/// Invariant: a GPG key made with a name, an email and the time checked goes into every vault of the plan at once: the flow goes on to its Lock card naming the key by its user ID, and the Make card lists the key in Vault 1 and in Vault 2.
-/// Regression: Make wrote nothing: a GPG key's flow could not get past its Make card.
+/// Invariant: a GPG key made with a name, an email and the time checked goes into every vault of the plan at once: the flow goes on to its Lock card naming the key by its user ID, the Make card lists the key in Vault 1 and in Vault 2, and its public key waits in the Outbox under the key's name.
+/// Regression: Make wrote nothing: a GPG key's flow could not get past its Make card; or the public key went to no stick, so nobody could check a signature.
 /// Owner: app
 #[test]
 fn make_writes_the_key_into_every_vault_of_the_plan() {
@@ -225,6 +226,7 @@ fn make_writes_the_key_into_every_vault_of_the_plan() {
         "the key is in both vaults: {:?}",
         run.texts()
     );
+    waits_in_the_outbox(&mut run, &["make-test-"]);
 }
 
 /// Invariant: in the round for a vault added after the key was made, Copy the key copies the key from the open vault that holds it into the new vault, and the flow goes on to its Lock card with the key in both.

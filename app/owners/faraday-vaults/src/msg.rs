@@ -9,6 +9,11 @@ use faraday_text::Text;
     reason = "the enum carries the domain's real types, which differ in size; a value is moved once"
 )]
 pub enum Msg {
+    /// Vaults was pressed on another page: with no vault file to list, Make a new vault opens, the
+    /// page's only choice (`docs/VAULT.md` §8).
+    Pressed,
+    /// Make a new vault was left, by Back, Cancel or its chip.
+    CreateLeft,
     /// A message for the vault list.
     List(faraday_vault_list::Msg),
     /// A message for the unlock page.
@@ -89,6 +94,13 @@ pub enum Msg {
     /// Save under a wallet's row of Vaults' pane: the session wallet, by its handle, into the one
     /// open vault.
     SaveWallet(faraday_kernel::WalletId),
+    /// A session key into the open vault named: the open vault's Save a key, or the sheet that
+    /// asked what a seed's record keeps.
+    #[withheld]
+    PutKey(Box<faraday_vault_contents::KeySave>),
+    /// A session wallet into the open vault named: the open vault's Save a wallet.
+    #[withheld]
+    PutWallet(faraday_keys::vault::VaultId, faraday_kernel::WalletId),
     /// A vault Unlock opened, to be kept.
     #[withheld]
     Opened(Box<faraday_vault_unlock::Opened>),
@@ -167,6 +179,18 @@ impl Msg {
     #[must_use]
     pub fn set_time_done() -> Msg {
         Msg::Gpg(faraday_gpg::Msg::TimeBack)
+    }
+}
+
+impl Msg {
+    /// The GPG keys the app's backup flow made and how far each is written, where that is not
+    /// what `state` was last told (`Root::follows`).
+    #[must_use]
+    pub fn gpg_backups(
+        state: &crate::State,
+        now: Vec<faraday_kernel::vaults::GpgBackup>,
+    ) -> Option<Msg> {
+        (state.gpg.backups() != now).then(|| Msg::Gpg(faraday_gpg::Msg::Backups(now)))
     }
 }
 

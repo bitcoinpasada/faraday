@@ -4,10 +4,10 @@ use faraday_keys::vault::{OpenVaults, RecordView, VaultId};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::nav::BackLink;
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, HoldModel, HoldTone, Offered, QrModel, RevealForm,
-    RowModel, Shown, Style,
+    ActionRowModel, ButtonModel, CautionModel, CautionSize, HoldModel, HoldTone, Offered, QrModel,
+    RevealForm, RowModel, Shown, Style,
 };
-use faraday_present::{Present, offer, pass_model, way_back as way_back_to};
+use faraday_present::{Present, offer, pass_model_keyed, way_back as way_back_to};
 use faraday_strings::Strings;
 use faraday_text::Text;
 use faraday_vault::records::{field, kind};
@@ -181,7 +181,8 @@ pub(crate) fn vault_name(state: &State, view: &View<'_>, id: VaultId) -> Text {
         .unwrap_or_default()
 }
 
-/// Rename, where the vault may be changed; and why the vault is read-only, and how many of its
+/// How often the vault was sealed and when last; Rename, where the vault may be changed, and Lock;
+/// and why the vault is read-only, and how many of its
 /// items this device could not read.
 fn head<'s>(
     state: &State,
@@ -191,7 +192,25 @@ fn head<'s>(
     blocks: &mut Vec<Block<'s, Press>>,
 ) {
     let store = view.vaults.open();
-    if store.read_only(id).is_none() && state.place.item.is_none() {
+    // On the vault's own page alone: a record's page is the record's.
+    if let Some((_, seals)) = store.seal_state(id)
+        && state.place.item.is_none()
+    {
+        let zone = view.settings.zone_min.unwrap_or(0);
+        blocks.push(Block::Heading(Shown::made(crate::seals::line(
+            seals, zone, s,
+        ))));
+    }
+    if let Some((_, mine, seen)) = state.place.older.iter().find(|o| o.0 == id) {
+        blocks.push(Block::Caution(CautionModel {
+            text: Shown::made(faraday_present::vault_words::older_copy(*mine, *seen, s)),
+            size: CautionSize::Body,
+        }));
+    }
+    let lock = button(state, view, s.vault_lock, Style::Filled, Press::Lock);
+    if store.read_only(id).is_some() && state.place.item.is_none() {
+        blocks.push(Block::Buttons(vec![lock]));
+    } else if state.place.item.is_none() {
         let mut actions = vec![button(
             state,
             view,
@@ -218,6 +237,7 @@ fn head<'s>(
             ));
             actions.push(button(state, view, s.tip_more, Style::Text, Press::More));
         }
+        actions.push(lock);
         // Each as wide as its label, wrapping, as a share of the row is narrower than "Change
         // passphrase" on the small panel (`main`'s `wrap_buttons`).
         blocks.push(Block::Wrapped(actions));
@@ -238,26 +258,7 @@ fn head<'s>(
             size: CautionSize::Body,
         }));
     }
-    let unread = store.unreadable(id);
-    if !unread.is_empty() {
-        blocks.push(Block::Heading(Shown::made(Text::fill(
-            s.vault_not_read,
-            &[&Text::num(unread.len() as u64)],
-        ))));
-        let rows = unread
-            .iter()
-            .map(|u| RowModel {
-                headline: Shown::made(Text::of(u.title.as_str())),
-                supporting: Shown::plain(""),
-                trailing: None,
-                offered: Offered::No,
-                chosen: false,
-                whole: false,
-                chevron: false,
-            })
-            .collect();
-        blocks.push(Block::Rows(rows));
-    }
+    crate::unread::rows(store, id, s, blocks);
 }
 
 /// The kinds the vault holds, the search box and the records of the kind chosen.
@@ -329,7 +330,7 @@ fn list<'s>(
         .into_iter()
         .filter_map(|i| {
             let r = store.records(id).get(i)?;
-            let (title, line) = heading(state, store, (id, store.version(id)), r, i, s);
+            let (title, line) = heading(state, (view, store), (id, store.version(id)), r, i, s);
             Some(row(state, view, title, line, Press::Item(i), false))
         })
         .collect();
@@ -371,7 +372,6 @@ fn add_rows<'s>(
     let empty = (0..kinds::KINDS.len()).all(|k| kinds::count(store, id, k) == 0);
     if empty {
         let mut each: Vec<_> = (0..kinds::KINDS.len())
-            .filter(|k| !matches!(k, 4 | 5))
             .map(|k| button(state, view, label(k), Style::Tonal, Press::AddKind(k)))
             .collect();
         // A GPG key comes back from its paperkey into an empty vault too.
@@ -383,18 +383,17 @@ fn add_rows<'s>(
             Press::RestoreGpg,
         ));
         blocks.push(Block::Buttons(each));
+        save_panel(state, view, s, blocks);
         return;
     }
     let k = state.place.category;
-    if !matches!(k, 4 | 5) {
-        blocks.push(Block::Buttons(vec![button(
-            state,
-            view,
-            label(k),
-            Style::Tonal,
-            Press::Add,
-        )]));
-    }
+    blocks.push(Block::Buttons(vec![button(
+        state,
+        view,
+        label(k),
+        Style::Tonal,
+        Press::Add,
+    )]));
     // A GPG key comes back from its paperkey (`docs/GPG-PAPERKEY.md` §4.1).
     if k == 4 {
         blocks.push(Block::Buttons(vec![button(
@@ -405,10 +404,78 @@ fn add_rows<'s>(
             Press::RestoreGpg,
         )]));
     }
-    if state.place.saving {
-        // What the session holds that can be saved comes with the keep choices.
-        blocks.push(Block::Heading(Shown::plain(label(k))));
+    save_panel(state, view, s, blocks);
+}
+
+/// The panel Save a key or Save a wallet puts up (`main`'s `save_panel`): the session's keys or
+/// wallets the vault does not hold, each with Save, and a key with a BIP-39 passphrase with Save
+/// with its passphrase too, each only while the vault lacks that form; with none left it says so.
+fn save_panel<'s>(
+    state: &State,
+    view: &View<'s>,
+    s: &'static Strings,
+    blocks: &mut Vec<Block<'s, Press>>,
+) {
+    if !state.place.saving {
+        return;
     }
+    let before = blocks.len();
+    let keys = state.place.category == 0;
+    let (title, none) = if keys {
+        (s.vault_save_a_key, s.vault_every_key_saved)
+    } else {
+        (s.vault_save_a_wallet, s.vault_every_wallet)
+    };
+    let save = |label, press| button(state, view, label, Style::Tonal, press);
+    if keys {
+        for k in &state.saving.keys {
+            let Some(key) = view.session.key(k.key).filter(|v| v.fingerprint == k.fp) else {
+                continue;
+            };
+            let held = view.session.keys();
+            let passphrase = held
+                .position(k.fp)
+                .and_then(|i| held.info(i))
+                .is_some_and(|i| i.has_passphrase);
+            let label = if passphrase {
+                Text::fill(s.vault_bip_39_passphrase_n, &[key.name])
+            } else {
+                key.name.clone()
+            };
+            let mut buttons = Vec::new();
+            if k.plain {
+                buttons.push(save(s.vault_save, Press::SaveKey(k.key, k.fp, false)));
+            }
+            if k.with_pass {
+                buttons.push(save(
+                    s.vault_save_passphrase_button,
+                    Press::SaveKey(k.key, k.fp, true),
+                ));
+            }
+            blocks.push(Block::Rows(vec![RowModel::info(
+                Shown::made(faraday_organisms::fp_text(k.fp.0)),
+                Shown::made(label),
+            )]));
+            blocks.push(Block::Wrapped(buttons));
+        }
+    } else {
+        for w in view.session.wallets() {
+            if state.saving.wallets.contains(&w.id) {
+                blocks.push(Block::Action(ActionRowModel {
+                    headline: Shown::made(faraday_present::pick::wallet_name(w, s)),
+                    supporting: Shown::made(faraday_kernel::session::kind_line(&w.policy, s)),
+                    action: save(s.vault_save, Press::SaveWallet(w.id)),
+                }));
+            }
+        }
+    }
+    if blocks.len() == before {
+        blocks.push(Block::Empty(EmptyModel {
+            line: Shown::plain(none),
+            ways: Vec::new(),
+        }));
+    }
+    blocks.insert(before, Block::Heading(Shown::plain(title)));
 }
 
 /// An item's title and its line. A note's title is its first line, up to 40 characters, with
@@ -417,7 +484,7 @@ fn add_rows<'s>(
 /// Every other kind's is from public fields.
 fn heading<'s>(
     state: &State,
-    store: &'s OpenVaults,
+    (view, store): (&View<'s>, &'s OpenVaults),
     at: (VaultId, u64),
     r: RecordView<'_>,
     i: usize,
@@ -443,7 +510,7 @@ fn heading<'s>(
             t => (Shown::secret(t), line),
         };
     }
-    let (title, line) = public_heading(state, at, r, i, s);
+    let (title, line) = public_heading(state, at, r, i, (view.settings.zone_min.unwrap_or(0), s));
     (Shown::made(title), line)
 }
 
@@ -453,7 +520,7 @@ fn public_heading(
     (id, version): (VaultId, u64),
     r: RecordView<'_>,
     i: usize,
-    s: &'static Strings,
+    (zone, s): (i16, &'static Strings),
 ) -> (Text, Text) {
     match r.kind() {
         kind::KEY => {
@@ -544,10 +611,34 @@ fn public_heading(
         }
         kind::GPG => (
             Text::of(kinds::public_title(r).unwrap_or(s.vault_gpg_key)),
-            Text::of(s.vault_gpg_key),
+            gpg_line(state, (id, version), i, zone, s),
         ),
         kind::SECURE_BOOT => (Text::of(s.vault_secure_boot), Text::of("")),
         _ => (Text::of(s.vault_record), Text::of("")),
+    }
+}
+
+/// What a GPG key's row says under its user ID: its kind, and the day it ends in the person's zone
+/// or that it does not (`main`'s `item_heading_of`); "GPG key" for a record with no signing subkey.
+fn gpg_line(
+    state: &State,
+    at: (VaultId, u64),
+    i: usize,
+    zone_min: i16,
+    s: &'static Strings,
+) -> Text {
+    let found = &state.place.found;
+    let known = found.gpg.iter().find(|g| g.0 == i);
+    match known.filter(|_| found.vault == Some(at)) {
+        Some((_, Some(end))) => {
+            let local = end.saturating_add_signed(i64::from(zone_min) * 60);
+            Text::fill(
+                s.vault_ed25519_expires,
+                &[faraday_pgp::utc_date(local).as_str()],
+            )
+        }
+        Some((_, None)) => Text::of(s.vault_ed25519_does),
+        None => Text::of(s.vault_gpg_key),
     }
 }
 
@@ -634,7 +725,7 @@ fn item<'s>(
     {
         (Shown::plain(s.vault_note), Text::new())
     } else {
-        heading(state, store, (id, store.version(id)), r, i, s)
+        heading(state, (view, store), (id, store.version(id)), r, i, s)
     };
     blocks.push(Block::Heading(title));
     if !line.is_empty() {
@@ -964,11 +1055,12 @@ fn key_actions<'s>(
         .filter(|p| p.record == i && p.vault == id)
     {
         blocks.push(Block::Heading(Shown::plain(s.pass_seeds_passphrase)));
-        blocks.push(Block::Pass(faraday_present::pass_model(
+        blocks.push(Block::Pass(pass_model_keyed(
             prompt
                 .pass
                 .read(faraday_pass_field::Which::First, true, view),
             Press::Pass,
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::PassKey),
         )));
         blocks.push(Block::Buttons(vec![
             ButtonModel {
@@ -1092,9 +1184,10 @@ fn export_prompt<'s>(
             (Which::First, true) => s.vault_export_check_pass,
             (Which::First, false) => s.vault_passphrase,
         })));
-        blocks.push(Block::Pass(pass_model(
+        blocks.push(Block::Pass(pass_model_keyed(
             p.pass.read(*which, true, view),
             Press::Pass,
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::PassKey),
         )));
     }
     if p.pass.differs_now() {

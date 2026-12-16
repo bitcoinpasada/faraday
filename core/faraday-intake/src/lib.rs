@@ -97,6 +97,12 @@ pub fn is_compact_text(payload: &[u8]) -> bool {
     compact_seedqr(payload) == Some(Compact::Text)
 }
 
+/// Whether a code is a Krux encrypted code (`docs/KEF.md` §8). Asked last: a code that is a seed
+/// or a share is that first.
+pub fn is_krux(payload: &[u8]) -> bool {
+    faraday_codec::kef::recognize(payload).is_some()
+}
+
 /// Costs what `parse` costs. The seed a code holds: a SeedQR, a
 /// CompactSeedQR, or a seed's words in English, as words; `None` for
 /// anything else.
