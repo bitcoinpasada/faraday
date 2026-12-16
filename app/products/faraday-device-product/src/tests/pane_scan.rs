@@ -94,7 +94,7 @@ fn a_menu_over_the_page_ends_the_scan_in_the_pane_and_stays() {
 /// Whether the read card stands: the line it opens with, an address read on Home's scan.
 fn card_up(run: &Run) -> bool {
     let line = fill(EN.read_not_here, &[EN.read_address]);
-    run.texts().iter().any(|t| *t == line)
+    run.texts().contains(&line)
 }
 
 /// The idle warning's Stay, as drawn.
@@ -120,7 +120,8 @@ fn warned(run: &mut Run) {
 /// The pane's scan on a wide window with an address read: its card stands.
 fn card_in_the_pane() -> Run {
     let mut run = scanning_at((1920, 1080, 160));
-    run.fixtures.camera_code(b"bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq");
+    run.fixtures
+        .camera_code(b"bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq");
     run.settle();
     run.rest();
     assert!(card_up(&run), "the read card stands: {:?}", run.texts());
