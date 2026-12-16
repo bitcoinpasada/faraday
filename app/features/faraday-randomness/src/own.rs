@@ -83,9 +83,10 @@ pub(crate) struct Own {
     /// Pointer moves and keys not yet added.
     #[lock(typed)]
     pk: Wiped<PointerKeys>,
-    /// Dice are entered by typing, with the box shown; or by buttons.
+    /// Dice are entered by typing, with the box shown, or by buttons, as the person chose; none:
+    /// the display chooses (`typing_or`).
     #[lock(session)]
-    typing: Wiped<bool>,
+    typing: Wiped<Option<bool>>,
     /// A card's rank, picked before its suit.
     #[lock(session)]
     rank: Option<u8>,
@@ -126,7 +127,7 @@ impl Own {
                 |p| Holds::secret(!p.is_empty()),
                 PointerKeys::clear,
             ),
-            typing: Wiped::new(true, |_| Holds::NONE, |t| *t = true),
+            typing: Wiped::new(None, |_| Holds::NONE, |t| *t = None),
             rank: None,
             frame: None,
             last_frame: Wiped::new(None, |_| Holds::NONE, |f| *f = None),
@@ -144,9 +145,10 @@ impl Own {
         self.chosen
     }
 
-    /// Dice are entered by typing (the box) rather than by buttons.
-    pub(crate) fn typing(&self) -> bool {
-        *self.typing
+    /// Dice are entered by typing (the box) rather than by buttons: as the person chose, else
+    /// `default`, the display's own.
+    pub(crate) fn typing_or(&self, default: bool) -> bool {
+        self.typing.unwrap_or(default)
     }
 
     /// The rank picked, waiting for its suit.
@@ -277,7 +279,7 @@ impl Own {
             Act::Rank(r) if self.source == OwnSource::Cards => self.rank = Some(r),
             Act::Suit(s) if self.source == OwnSource::Cards => self.suit(s),
             Act::Frame if self.source == OwnSource::Camera => return self.take_frame(),
-            Act::Typing(t) => *self.typing = t,
+            Act::Typing(t) => *self.typing = Some(t),
             Act::Undo => self.undo(),
             Act::Clear => self.clear_shown(),
             Act::Add => return self.take_batch(),

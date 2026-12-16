@@ -31,7 +31,8 @@ impl MakeWallet {
             field: faraday_pass_field::State::pair(
                 faraday_pass_field::Kind::Bip39,
                 faraday_pass_field::Where::MakeSlot,
-            ),
+            )
+            .waiting_for_eye(),
             asking: false,
         });
     }
@@ -58,12 +59,13 @@ impl MakeWallet {
             .lift(|m| FlowMsg::Own(Own::SlotPass(m)), |never| match never {})
     }
 
-    /// Why **Add a passphrase** does nothing: the two fields are empty or differ.
+    /// Why **Add a passphrase** does nothing: the two fields are empty or differ, or one typed
+    /// with a hardware keyboard was not shown once.
     pub(crate) fn refuses_slot_pass_add(&self) -> Option<Refusal> {
         self.refuses_slot_pass().or_else(|| {
             self.slot_pass
                 .as_ref()
-                .is_some_and(|p| !p.field.ready())
+                .is_some_and(|p| !p.field.ready() || p.field.waits())
                 .then_some(Refusal::NotOffered)
         })
     }

@@ -186,6 +186,9 @@ fn pad<'s>(state: &State, view: &View<'_>, page: &Own, blocks: &mut Vec<Block<'s
             blocks.push(para(Shown::made(Text::of(&line))));
         }
         OwnSource::Dice => {
+            // As New key's dice: Typed on a window of more than one column, Buttons on a compact
+            // one, until the person chooses.
+            let typing = page.typing_or(!faraday_present::help::compact_window(view));
             blocks.push(Block::Buttons(
                 [(EN.keygen_typed, true), (EN.keygen_buttons, false)]
                     .into_iter()
@@ -195,13 +198,13 @@ fn pad<'s>(state: &State, view: &View<'_>, page: &Own, blocks: &mut Vec<Block<'s
                             view,
                             label,
                             Style::Outlined,
-                            page.typing() == on,
+                            typing == on,
                             Press::Typing(on),
                         )
                     })
                     .collect(),
             ));
-            if page.typing() {
+            if typing {
                 blocks.push(Block::Field(FieldModel {
                     keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
                     edit: None,

@@ -476,7 +476,6 @@ impl StepFlow for BackUp {
             Own::Board(_)
             | Own::PastLock(_)
             | Own::MarksKept { .. }
-            | Own::Released
             | Own::Rename(_)
             | Own::OldDestroyed(_)
             | Own::OldKept(_)
@@ -663,7 +662,6 @@ impl BackUp {
                 self.marks_kept(wallet, &marks, cx);
                 FlowFx::<BackUp>::none()
             }
-            Own::Released => FlowFx::<BackUp>::none(),
             // An answer with no backup begun (one that ended) has nothing to mark.
             Own::Shown
             | Own::ShowDescriptor

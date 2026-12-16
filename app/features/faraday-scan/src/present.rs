@@ -261,6 +261,7 @@ impl Present for Scan {
                     seen: None,
                     corner: None,
                     enlarged: false,
+                    never_real: false,
                     cameras: Vec::new(),
                     card: Some(CardView {
                         label: EN.read_label,
@@ -304,6 +305,12 @@ impl Present for Scan {
                     parts: read.parts_read(),
                     corner: (!state.enlarged).then_some((EN.scan_enlarge, Press::Enlarge)),
                     enlarged: state.enlarged,
+                    never_real: view.mode.online
+                        && !state.enlarged
+                        && matches!(
+                            ask,
+                            ScanFor::Key | ScanFor::AddKey | ScanFor::Home | ScanFor::Sweep
+                        ),
                     // The choice is drawn where there is more than one camera, in the plain
                     // sheet; the enlarged picture holds nothing beside it but Put back.
                     cameras: if cameras.len() > 1 && !state.enlarged {

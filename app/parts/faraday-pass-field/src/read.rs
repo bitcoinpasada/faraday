@@ -12,7 +12,10 @@ pub struct Read<'s> {
     which: Which,
     typing: bool,
     practice: bool,
+    online: bool,
     stick: bool,
+    alone: bool,
+    cautioned: bool,
 }
 
 impl State {
@@ -27,7 +30,10 @@ impl State {
             which,
             typing: offered && !stick,
             practice: view.mode.practice,
+            online: view.mode.online,
             stick,
+            alone: false,
+            cautioned: false,
         }
     }
 }
@@ -38,6 +44,45 @@ impl<'s> Read<'s> {
             Which::First => self.state.text.as_str(),
             Which::Again => self.state.again.as_ref().map_or("", |a| a.as_str()),
         }
+    }
+
+    /// The owner draws this field without the repeat the part holds (a passphrase that is not
+    /// being made): the lines under a pair's last field stand under this one.
+    #[must_use]
+    pub fn alone(self) -> Read<'s> {
+        Read {
+            alone: true,
+            ..self
+        }
+    }
+
+    /// Another field of the same step carries the caution against a real seed, which is said once
+    /// a step.
+    #[must_use]
+    pub fn cautioned(self) -> Read<'s> {
+        Read {
+            cautioned: true,
+            ..self
+        }
+    }
+
+    /// The last field of the passphrase: the repeat of a pair, or a field with none. What is said
+    /// of the passphrase once stands under it.
+    fn last(&self) -> bool {
+        self.alone || self.which == Which::Again || !self.state.is_pair()
+    }
+
+    /// The line that hardware keys are read as a US keyboard's stands under this field: a
+    /// character of the passphrase came from one, and the step waits for the eye to be opened
+    /// once for it (`main`'s `keys_read_as_us_line`).
+    pub fn keys_read_as_us(&self) -> bool {
+        self.last() && self.state.by_hardware()
+    }
+
+    /// The caution against a real seed stands under this field: the product is online and the
+    /// field takes typing (`main`'s `never_real_seed_if`).
+    pub fn online(&self) -> bool {
+        self.last() && self.online && self.typing && !self.cautioned
     }
 
     /// Which field this is.

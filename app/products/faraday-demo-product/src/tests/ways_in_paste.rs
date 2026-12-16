@@ -49,7 +49,7 @@ fn drawn(run: &Run) -> String {
     clippy::disallowed_methods,
     reason = "the product test reads the text the page drew"
 )]
-fn on_form(form: Form) -> Run {
+pub(super) fn on_form(form: Form) -> Run {
     let mut run = Run::start_at(1280, 800, 96);
     run.runtime.record_ink(true);
     settle(&mut run);

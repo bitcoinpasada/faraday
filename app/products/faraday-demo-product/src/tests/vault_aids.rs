@@ -45,7 +45,7 @@ fn is_aid(p: &Press) -> bool {
     use_faraday(p)
 }
 
-fn settle(run: &mut Run) {
+pub(super) fn settle(run: &mut Run) {
     for _ in 0..10 {
         run.fixtures.advance(100);
         run.settle();
@@ -72,7 +72,7 @@ pub(super) fn on_unlock(run: &mut Run) {
     settle(run);
 }
 
-fn sample_vault() -> Run {
+pub(super) fn sample_vault() -> Run {
     Run::with_a_vault(faraday_samples::SAMPLES.inputs.vault.to_vec())
 }
 
