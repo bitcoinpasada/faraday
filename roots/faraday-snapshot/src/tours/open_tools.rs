@@ -1,7 +1,7 @@
 //! The `open-tools` tour: Tools, and each of its catalog's tiles opened and left by the
 //! navigation (06 §4).
 
-use super::nav::{Go, go};
+use super::nav::{Go, back, go};
 use crate::runner::Tour;
 
 pub fn run(t: &mut Tour) -> Result<(), String> {
@@ -12,6 +12,14 @@ pub fn run(t: &mut Tour) -> Result<(), String> {
     for i in 0..tiles {
         t.press_nth("faraday-tools-area.Catalog", i)?;
         t.step(&format!("tile-{i}"))?;
+        // A tile that opens a flow or a form is a page with no bar: its Back leads out.
+        for _ in 0..3 {
+            if t.count("faraday-device-product.Open") > 0 || t.count("faraday-home.Place") > 0 {
+                break;
+            }
+            back(t)?;
+            t.refresh()?;
+        }
         go(t, Go::Tools)?;
         t.refresh()?;
     }
