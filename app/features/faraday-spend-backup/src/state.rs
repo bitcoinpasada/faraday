@@ -51,6 +51,9 @@ pub struct SpendBackup {
     /// The spend open on Spend's page, whoever began it.
     #[lock(public)]
     spend: Option<SpendOpen>,
+    /// What a lock keeps that nothing else here holds.
+    #[lock(public)]
+    pub(crate) lasting: crate::kept::Lasting,
     /// The last refusal.
     #[lock(public)]
     pub(crate) error: Option<Refusal>,
@@ -179,6 +182,7 @@ impl SpendBackup {
             bringing: false,
             spent: false,
             spend: None,
+            lasting: crate::kept::Lasting::default(),
             error: None,
             opens: None,
             reading: Waiting::default(),
@@ -569,6 +573,7 @@ impl SpendBackup {
             closed,
             walkthrough: true,
             spend: self.spend.take(),
+            lasting: self.lasting.begun_again(),
             reading: self.reading.carry(),
             adding: self.adding.carry(),
             sheet_asked: self.sheet_asked.carry(),
@@ -837,6 +842,30 @@ impl SpendBackup {
     pub fn drop_wallet(&mut self) {
         self.wallet = None;
         self.guess = None;
+        self.lasting.forget_wallet();
+    }
+
+    /// The wallet chosen before a lock, under its new handle: its pages stand.
+    pub(crate) fn chosen_again(&mut self, id: WalletId) {
+        self.wallet = Some(id);
+    }
+
+    /// The tab where a lock found it: its way in and page open, the pages closed, whether it was
+    /// entered from a wallet's card, and the files that came in.
+    pub(crate) fn stands_at(
+        &mut self,
+        (route, open): (Option<Route>, Option<Open>),
+        closed: &[Page],
+        from_card: bool,
+        came: Vec<Came>,
+    ) {
+        self.route = route;
+        self.open = open;
+        for p in closed {
+            self.closed[p.code()] = true;
+        }
+        self.from_card = from_card;
+        self.came = came;
     }
 
     /// Done with the open page: closed, and the next one that is not done opens.

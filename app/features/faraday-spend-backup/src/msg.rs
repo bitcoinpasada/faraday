@@ -235,6 +235,8 @@ pub enum Out {
     ShowWallet(WalletId),
     /// The spend open on Spend's page is given up.
     GiveUp,
+    /// After a lock that found the tab on screen: its page shows again.
+    Open,
 }
 
 impl core::convert::From<Ending> for Out {

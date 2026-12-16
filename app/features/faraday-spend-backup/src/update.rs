@@ -148,7 +148,9 @@ impl SpendBackup {
     }
 
     /// Keeps the open card one that can be reached, and the addresses of the wallet chosen.
-    fn settle(&mut self, cx: &Ctx<'_>) {
+    pub(crate) fn settle(&mut self, cx: &Ctx<'_>) {
+        self.wallet_comes_back(cx);
+        self.remember(cx);
         let a = self.around(&cx.view);
         self.settle_cards(&a);
         self.shape_follows(cx);
@@ -331,10 +333,13 @@ impl StepFlow for SpendBackup {
         }
     }
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (SpendBackup, FlowFx<SpendBackup>) {
-        let mut flow = SpendBackup::new();
-        flow.card(Page::Map);
-        (flow, FlowFx::<SpendBackup>::none())
+    /// After a lock, the tab where it stood (`main`'s `spend_backup_restore`).
+    fn start(carried: &mut Carried, cx: &Ctx<'_>) -> (SpendBackup, FlowFx<SpendBackup>) {
+        SpendBackup::start_kept(carried, cx)
+    }
+
+    fn carry(&mut self, into: &mut Carried) {
+        self.keep(into);
     }
 
     /// Done with the open page: the next one that is not done opens. The last page's Done ends
@@ -354,6 +359,7 @@ impl StepFlow for SpendBackup {
     }
 
     fn forward(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<SpendBackup>, Refusal> {
+        self.lasting.on_screen = true;
         let page = self.open_page();
         match page {
             Page::Away => {
@@ -424,6 +430,7 @@ impl StepFlow for SpendBackup {
     /// A row of Your choices opens where its page is reachable: What do you have? and the map
     /// always, the later pages with a wallet chosen.
     fn open(&mut self, s: Step) -> bool {
+        self.lasting.on_screen = true;
         let reachable = match s {
             Step::Map | Step::Holding | Step::Away => true,
             Step::Check | Step::Write | Step::Bring => self.wallet().is_some(),
@@ -436,6 +443,12 @@ impl StepFlow for SpendBackup {
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<SpendBackup> {
         let fx = FlowFx::<SpendBackup>::none();
+        // What comes while another page may be up says nothing of this one; all else is a press
+        // on the tab or an answer given on it.
+        if !matches!(m, Own::Spending(_) | Own::Marked) {
+            self.lasting.on_screen = true;
+        }
+        self.lasting.typing = matches!(m, Own::TypeWords);
         let fx = match m {
             Own::Begin { from } => {
                 if let Some(w) = cx.view.session.wallet(from) {
@@ -660,6 +673,9 @@ impl StepFlow for SpendBackup {
             }
             self.keys_follow(&cx.view);
             self.settle(cx);
+        }
+        if let Notice::Left = n {
+            self.lasting.left();
         }
         // A sheet that came in by a stick is read too, while What do you have? may show it.
         if let Notice::Shared(Changed::Session(
