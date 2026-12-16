@@ -18,7 +18,7 @@
 use faraday_atoms::button::Look;
 use faraday_atoms::hits::Shape;
 use faraday_atoms::region::Region;
-use faraday_atoms::{Anchor, Glyph, Icon, Offered, Pressed, Shown, Ui};
+use faraday_atoms::{Anchor, Close, Glyph, Icon, Laid, Offered, Pressed, Shown, Ui};
 use faraday_molecules::buttons::{self, ButtonsModel};
 use faraday_tokens::dims::{
     BODY_L, BODY_M, BUTTON_H, COLUMN_MAX, DISABLED_CONTENT, ELEVATION_SHEET, GAP, GAP_SMALL, GRID,
@@ -1062,6 +1062,28 @@ pub fn draw_scan<A: Pressed>(
     let used = scan_content(m, ui, (x, y, w), h);
     ui.clip_presses_since(mark, clip);
     ui.region_close(open, (used - h).max(0.0));
+}
+
+/// The scan in the place the page's session pane stands in this frame, if one does: the title,
+/// the picture or the read card, the page beside it live. Escape and Back are `close`, and where
+/// a sheet was drawn over the page before this the scan lays that fact under `covered`, for the
+/// scan feature to end by. Returns false where the page stood no pane (the scan then stands in
+/// its sheet).
+pub fn draw_scan_beside<A: Pressed>(
+    m: &ScanModel<'_, A>,
+    ui: &mut Ui<'_, A>,
+    scroll: Anchor,
+    close: A,
+    covered: (Anchor, fn(Laid) -> A),
+) -> bool {
+    let Some(at) = ui.session_pane_box() else {
+        return false;
+    };
+    ui.close(Close::Press(close));
+    let free = !ui.sheets_drawn();
+    ui.laid(covered.0, Laid::Room(free), covered.1);
+    draw_scan(m, ui, at, scroll);
+    true
 }
 
 /// The pane in a page's mode in the box `(x, y, w, h)`: the heading, the groups scrolling

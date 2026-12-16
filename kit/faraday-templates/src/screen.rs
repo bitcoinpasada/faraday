@@ -544,6 +544,40 @@ fn draw_page_refusal<R: Pressed>(ui: &mut Ui<'_, R>, page: Anchor, oy: f32, area
     }
 }
 
+/// The sheets, the lowest first: each frosts what is under it and takes the presses alone, but
+/// the scan that stands in the session pane's place, which is the page's and takes none of a
+/// sheet's scrim or layer (`docs/SESSION-PANE.md`, the scan in the pane).
+fn draw_sheets<R: Pressed, O>(
+    over: &[(Anchor, O)],
+    draw_over: &impl Fn(&O, &mut Ui<'_, R>),
+    ui: &mut Ui<'_, R>,
+) {
+    for (id, sheet) in over {
+        if *id == faraday_atoms::motion::PANE_SCAN {
+            draw_over(sheet, ui);
+            continue;
+        }
+        ui.clear_hits();
+        ui.backdrop(*id);
+        ui.add_sheet(*id);
+        ui.layer += 1;
+        ui.refusal_shows(ui.layer, *id);
+        draw_over(sheet, ui);
+    }
+}
+
+/// Lays whether the page stood the session pane this frame, if the frame asks (`FrameModel::room`).
+fn lay_room<R: Pressed>(frame: &FrameModel<'_, R>, ui: &mut Ui<'_, R>) {
+    if let Some((id, stood, not)) = &frame.room {
+        let room = ui.session_pane_box().is_some();
+        ui.laid_press(
+            *id,
+            Laid::Room(room),
+            if room { stood.clone() } else { not.clone() },
+        );
+    }
+}
+
 /// Draws the frame: the page's anchor, the page under the sheets, the sheets over it (each with
 /// its anchor, the lowest first), the keyboard, the note on show and the tooltip. A sheet's
 /// presses are the only ones taken: what is under it is frosted and its hits are cleared.
@@ -632,14 +666,7 @@ pub fn draw<'s, R: Pressed, O>(
     ui.set_floating_room(ui.compact && frame.floating.is_some());
     body(ui);
     ui.set_floating_room(false);
-    if let Some((id, stood, not)) = &frame.room {
-        let room = ui.session_pane_box().is_some();
-        ui.laid_press(
-            *id,
-            Laid::Room(room),
-            if room { stood.clone() } else { not.clone() },
-        );
-    }
+    lay_room(frame, ui);
     // It is drawn last of the page, over what scrolled under it: its whole target is its own.
     if let (true, Some(button)) = (ui.compact, &frame.floating) {
         faraday_atoms::fab::draw(button, ui, (area_w - MARGIN_WIDE, page_h - MARGIN_WIDE));
@@ -782,21 +809,7 @@ pub fn draw<'s, R: Pressed, O>(
     if osk.is_some() && ui.compact && !over.is_empty() {
         ui.keyboard_stands_at(h - kb_h);
     }
-    // The sheets, the lowest first: each frosts what is under it and takes the presses alone.
-    for (id, sheet) in over {
-        // The scan in the session pane's place stands in the pane, the page beside it live: no
-        // scrim, no layer of its own (`docs/SESSION-PANE.md`, the scan in the pane).
-        if *id == faraday_atoms::motion::PANE_SCAN {
-            draw_over(sheet, ui);
-            continue;
-        }
-        ui.clear_hits();
-        ui.backdrop(*id);
-        ui.add_sheet(*id);
-        ui.layer += 1;
-        ui.refusal_shows(ui.layer, *id);
-        draw_over(sheet, ui);
-    }
+    draw_sheets(over, &draw_over, ui);
     // The window's own close stays pressable over a menu or a sheet, as a title bar's does
     // (F266): their scrim cleared its hit, so it is drawn again over them.
     if !held && ui.layer > first {

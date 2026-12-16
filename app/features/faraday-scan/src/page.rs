@@ -25,7 +25,7 @@ pub(crate) const SCROLL: Anchor = Anchor {
 };
 
 /// Where the pane's scan reports whether another sheet came over the page.
-const COVER: Anchor = Anchor {
+pub(crate) const COVER: Anchor = Anchor {
     scope: "scan.Pane",
     n: 3,
 };
@@ -45,17 +45,10 @@ fn finder<'a>(s: &'a Sheet<'_>) -> ViewfinderModel<'a, Press> {
     m
 }
 
-/// The scan in the session pane's place `at` (the box the page's template reported): the pane's
-/// card holds the title, the picture with Paste and Cancel or the read card with its ways, the
-/// page beside it live. Escape and Back end it, and a sheet drawn over the page lays that fact
-/// for the scan to end by.
-fn pane(s: &Sheet<'_>, ui: &mut Ui<'_, Press>, at: (f32, f32, f32, f32)) {
-    ui.close(Close::Press(Press::Cancel));
-    let free = !ui.sheets_drawn();
-    ui.laid(COVER, Laid::Room(free), |l| match l {
-        Laid::Room(false) => Press::Covered,
-        _ => Press::Room(true),
-    });
+/// The scan in the session pane's place, if the page stood one in this frame (the organism puts
+/// it where the pane stands): the pane's card holds the title, the picture with Paste and Cancel
+/// or the read card with its ways, the page beside it live. Returns false where no pane stands.
+fn pane(s: &Sheet<'_>, ui: &mut Ui<'_, Press>) -> bool {
     let body = match &s.card {
         // The read card: Scan again and Cancel or Done are its leaves, the ways over stand above.
         Some(c) => {
@@ -75,7 +68,10 @@ fn pane(s: &Sheet<'_>, ui: &mut Ui<'_, Press>, at: (f32, f32, f32, f32)) {
         title: Shown::plain(&s.title),
         body,
     };
-    session_pane::draw_scan(&model, ui, at, SCROLL);
+    session_pane::draw_scan_beside(&model, ui, SCROLL, Press::Cancel, (COVER, |l| match l {
+        Laid::Room(false) => Press::Covered,
+        _ => Press::Room(true),
+    }))
 }
 
 fn buttons<'a>(foot: &'a [Foot]) -> Vec<ButtonModel<'a, Press>> {
@@ -151,11 +147,8 @@ fn card<'a>(c: &'a CardView<'a>) -> Vec<Block<'a, Press>> {
 /// the page on a wide panel, the small panel's sheet on a small one; Back, Escape and a press
 /// beside it are its Cancel.
 fn sheet(s: &Sheet<'_>, ui: &mut Ui<'_, Press>) {
-    if s.pane
-        && !s.enlarged
-        && let Some(at) = ui.session_pane_box()
-    {
-        return pane(s, ui, at);
+    if s.pane && !s.enlarged && pane(s, ui) {
+        return;
     }
     let mut blocks = vec![Block::Headline(Shown::plain(&s.title))];
     match &s.card {

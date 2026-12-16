@@ -61,4 +61,6 @@ pub const ANCHORS: &[Anchor] = &[
         n: 1,
     },
     page::SCROLL,
+    page::COVER,
+    PANE_ROOM,
 ];
