@@ -19,6 +19,10 @@ fn card(p: impl Fn(&faraday_wallets::Press) -> bool) -> impl Fn(&Press) -> bool 
     wallets(move |w| matches!(w, faraday_wallets_area::Press::Wallets(c) if p(c)))
 }
 
+pub(super) fn sheet(press: faraday_public_files::Press) -> impl Fn(&Press) -> bool {
+    wallets(move |w| matches!(w, faraday_wallets_area::Press::PublicFiles(p) if *p == press))
+}
+
 pub(super) fn make(what: faraday_public_files::PublicFile) -> impl Fn(&Press) -> bool {
     wallets(move |w| {
         matches!(
@@ -39,8 +43,8 @@ fn sheet_up() -> Run {
     run
 }
 
-/// The session's one wallet's card opened on the Wallets page and its Public files sheet up.
-pub(super) fn open_sheet(run: &mut Run) {
+/// The session's one wallet's card opened on the Wallets page.
+pub(super) fn open_card(run: &mut Run) {
     go_to(
         run,
         faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart),
@@ -49,6 +53,11 @@ pub(super) fn open_sheet(run: &mut Run) {
     run.rest();
     run.touch_where(card(|c| matches!(c, faraday_wallets::Press::Open(_))));
     run.rest();
+}
+
+/// The session's one wallet's card opened on the Wallets page and its Public files sheet up.
+pub(super) fn open_sheet(run: &mut Run) {
+    open_card(run);
     let files = card(|c| matches!(c, faraday_wallets::Press::PublicFiles(_)));
     run.scroll_where(&files);
     run.touch_where(&files);

@@ -1049,6 +1049,9 @@ fn public_files_out(out: faraday_public_files::Out) -> Route<Msg, Out> {
                 names,
             },
         ))),
+        faraday_public_files::Out::Code(of, text) => Route::Up(Out::Code(of, text)),
+        faraday_public_files::Out::PublicCode(code) => Route::Up(Out::PublicCode(code)),
+        faraday_public_files::Out::Secret(secret) => Route::Up(Out::Secret(secret)),
     }
 }
 

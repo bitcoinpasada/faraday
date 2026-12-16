@@ -2,7 +2,7 @@
 //! checklist's **Make it** and **Make them**): the wallet's sheet or its split sheets for the
 //! Sheets item, and for the Public files item the files the software the plan names reads.
 
-use faraday_kernel::session::{WaitingItem, WalletView};
+use faraday_kernel::session::{Need, WaitingItem, WalletView, held_fingerprints, wallet_need};
 use faraday_kernel::shared::silent::{RecordCheck, record_check};
 use faraday_kernel::{Ctx, View, WalletId};
 use faraday_plan::Item;
@@ -171,12 +171,14 @@ pub(crate) fn address_waits(w: &WalletView, view: &View<'_>) -> bool {
 /// What the files of wallet `w` are made from, owned: its name, policy and network, each key's
 /// fingerprint, its shape in words, its quorum, how many keys a split sheet leaves off, whether a
 /// loaded key contradicts its silent payments record (it has no files then), and whether that
-/// record's key waits for its backup (its address has no code then).
+/// record's key waits for its backup (its address has no code then). With no `omit`, for the sheet
+/// and not a backup under way, its pictures say so while any key of the wallet waits.
 #[must_use]
 pub fn inputs_of(w: &WalletView, omit: Option<usize>, cx: &Ctx<'_>) -> Inputs {
     let keys = w.policy.keys();
     let session = cx.view.session;
     let silent = w.policy.silent();
+    let waits = wallet_need(w, &[], &held_fingerprints(session)) == Some(Need::NotBackedUp);
     let blank =
         silent.is_some_and(|r| record_check(cx.compute, session.keys(), r) == RecordCheck::Differs);
     Inputs::new(
@@ -190,4 +192,5 @@ pub fn inputs_of(w: &WalletView, omit: Option<usize>, cx: &Ctx<'_>) -> Inputs {
         blank,
         address_waits(w, &cx.view),
     )
+    .with_waits(omit.is_none() && waits)
 }
