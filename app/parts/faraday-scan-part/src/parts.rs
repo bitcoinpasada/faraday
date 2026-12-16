@@ -140,6 +140,29 @@ pub(crate) fn ur_kept(message: ur::Message, text_only: bool) -> Result<Kept, UrW
     })
 }
 
+/// What Transfer's Receive keeps of a whole UR message, and whether it is a secret the registry
+/// refused as a private key or a seed (`main`'s `read_any`): a type this build does not read and a
+/// registry shape it refuses are kept as the CBOR they carried, which the saved file no longer
+/// shows to be a secret.
+pub(crate) fn ur_received(message: ur::Message) -> (Kept, bool) {
+    use faraday_qr::registry::{Error, Read};
+    match message {
+        ur::Message::Psbt(p) => ((None, "psbt", p), false),
+        ur::Message::Bytes(b) => match core::str::from_utf8(&b) {
+            Ok(t) => (faraday_intake::arrival(faraday_qr::classify_text(t)), false),
+            Err(_) => ((None, "bin", b), false),
+        },
+        ur::Message::Other { ur_type, cbor } => match faraday_qr::registry::read(&ur_type, &cbor) {
+            Ok(Some(Read::Psbt(p))) => ((None, "psbt", Zeroizing::new(p)), false),
+            Ok(Some(Read::Keys(t) | Read::Descriptor(t))) => {
+                ((None, "txt", Zeroizing::new(t.into_bytes())), false)
+            }
+            Err(Error::Private | Error::Seed) => ((None, "cbor", cbor), true),
+            _ => ((None, "cbor", cbor), false),
+        },
+    }
+}
+
 /// Why a whole UR message is not taken.
 pub(crate) enum UrWhy {
     /// Bytes that are no text, for a scanner that takes text.

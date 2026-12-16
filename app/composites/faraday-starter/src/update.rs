@@ -1,10 +1,9 @@
 use faraday_kernel::{
-    Carried, Ctx, Effects, End, Feature, FlowMsg, FrameSheet, Message, Notice, Public, Route,
-    StepFlow, Top, View, route,
+    AtLock, Carried, CodeOf, Ctx, Effects, End, Feature, FlowMsg, FrameSheet, Notice, Public,
+    Route, ScanFor, StepFlow, Then, Top, View, route,
 };
 use faraday_make_stick::{MakeStick, Making, Own, Step};
 
-use crate::state::built;
 use crate::{Msg, Out, Page, Press, Starter, State, Tool};
 
 /// Why a message is refused before `update` sees it: a child's own refusal.
@@ -20,41 +19,28 @@ pub enum Refusal {
     Templates(<faraday_print_templates::PrintTemplates as Feature>::Refusal),
     /// The make flow's refusal.
     Make(<MakeStick as Feature>::Refusal),
-}
-
-/// What a child that is built does; a child that is not built does nothing.
-fn when<M: Message, O: Message>(built: bool, fx: impl FnOnce() -> Effects<M, O>) -> Effects<M, O> {
-    if built { fx() } else { Effects::none() }
+    /// Transfer's refusal.
+    Transfer(<faraday_transfer::Transfer as Feature>::Refusal),
 }
 
 /// What Home asks of the area.
 fn home_out(out: faraday_starter_home::Out) -> Route<Msg, Out> {
     use faraday_starter_home::Out as H;
     match out {
-        H::Make if built::MAKE => Route::To(Msg::Begin(Making::Stick)),
+        H::Make => Route::To(Msg::Begin(Making::Stick)),
         // Start this computer from the stick and its restarts are the start feature's: its page
-        // and its sheet, once it is built.
-        H::Start | H::SecureBootBack if built::START => Route::To(Msg::ShowStart),
+        // and its sheet.
+        H::Start | H::SecureBootBack => Route::To(Msg::ShowStart),
         // The restart asks once, on the Restart sheet over Home.
-        H::Restart(to) if built::START => {
-            Route::To(Msg::Start(faraday_starter_start::Msg::Ask(match to {
-                faraday_starter_home::RestartTo::Firmware => {
-                    faraday_starter_start::RestartTo::Firmware
-                }
-                faraday_starter_home::RestartTo::Stick => faraday_starter_start::RestartTo::Stick,
-            })))
-        }
-        H::LetThroughAsk(id) if built::START => {
+        H::Restart(to) => Route::To(Msg::Start(faraday_starter_start::Msg::Ask(match to {
+            faraday_starter_home::RestartTo::Firmware => faraday_starter_start::RestartTo::Firmware,
+            faraday_starter_home::RestartTo::Stick => faraday_starter_start::RestartTo::Stick,
+        }))),
+        H::LetThroughAsk(id) => {
             Route::To(Msg::Start(faraday_starter_start::Msg::AskLetThrough(id)))
         }
         H::Guide(id) => Route::To(Msg::ShowGuide(id)),
-        H::Rescued if built::START => Route::To(Msg::Start(faraday_starter_start::Msg::Rescued)),
-        H::Make
-        | H::Start
-        | H::SecureBootBack
-        | H::Restart(_)
-        | H::LetThroughAsk(_)
-        | H::Rescued => Route::Drop,
+        H::Rescued => Route::To(Msg::Start(faraday_starter_start::Msg::Rescued)),
         H::Appearance => Route::To(Msg::Show(Page::Appearance)),
         H::About => Route::To(Msg::Show(Page::About)),
         H::Update => Route::To(Msg::Update),
@@ -119,13 +105,57 @@ fn guide_out(out: faraday_starter_guide::Out) -> Route<Msg, Out> {
     }
 }
 
-/// The scan turns the camera on and off; what it reads is Transfer's, once that is built.
+/// What Transfer asks: a file sent shown as codes, the scan Receive reads by and its line, and the
+/// question before a received secret is saved.
+fn transfer_out(out: faraday_transfer::Out) -> Route<Msg, Out> {
+    use faraday_transfer::Out as T;
+    Route::To(match out {
+        T::Show {
+            name,
+            source,
+            secret,
+        } => Msg::Scan(faraday_scan::Msg::Show(faraday_scan::QrShow::file(
+            name, source, secret,
+        ))),
+        T::ShowText(text) => Msg::Scan(faraday_scan::Msg::Show(faraday_scan::QrShow::public(
+            CodeOf::SentText,
+            text,
+        ))),
+        T::Receive => Msg::Scan(faraday_scan::Msg::Ask(ScanFor::Transfer)),
+        T::Said(line) => Msg::Scan(faraday_scan::Msg::Say(line)),
+        T::Hold(plain) => Msg::Secrets(faraday_secrets::Msg::AskPlain(plain)),
+    })
+}
+
+/// The scan turns the camera on and off, and each whole file it reads is Transfer's.
 fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
+    use faraday_scan::Out as S;
     match out {
-        faraday_scan::Out::Camera(on) => Route::Up(Out::Camera(on)),
-        // quiet: no press: the Starter shows no scan until its Transfer is built.
-        _ => Route::Drop,
+        S::Camera(on) => Route::Up(Out::Camera(on)),
+        S::Received(whole) => Route::To(Msg::Transfer(faraday_transfer::Msg::Received(whole))),
+        S::Hide => Route::Up(Out::Top(Top::Hide)),
+        // quiet: no press: Receive's scan reads files whole, offers no way over and no words, and
+        // the page under it is there once it is closed.
+        S::Read(..) | S::Code(..) | S::TypeWords | S::Closed | S::Way(_) => Route::Drop,
     }
+}
+
+/// The sheet before a received secret is saved tells its owner nothing by an out.
+fn secrets_out(out: faraday_kernel::Never) -> Route<Msg, Out> {
+    match out {}
+}
+
+/// A message of the question before a received secret is saved: Transfer saves the file once the
+/// hold is held to its end, and drops it, wiped, at any other answer.
+fn secrets(state: &mut State, msg: faraday_secrets::Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    use faraday_secrets::Finished;
+    let fx = faraday_secrets::update(&mut state.secrets, msg, cx).lift(Msg::Secrets, secrets_out);
+    let told = match state.secrets.take_finished() {
+        None => return fx,
+        Some(Finished::Held(Then::Transfer)) => faraday_transfer::Msg::Held,
+        Some(_) => faraday_transfer::Msg::Declined,
+    };
+    fx.then(Msg::Transfer(told))
 }
 
 impl Feature for Starter {
@@ -166,7 +196,8 @@ impl Feature for Starter {
             Msg::Scan(m) => {
                 route::<faraday_scan::Scan>(&mut state.scan, m, cx).lift(Msg::Scan, scan_out)
             }
-            // Not built yet: told nothing (`state::built`).
+            Msg::Transfer(m) => route::<faraday_transfer::Transfer>(&mut state.transfer, m, cx)
+                .lift(Msg::Transfer, transfer_out),
             Msg::Start(m) => route::<faraday_starter_start::StarterStart>(&mut state.start, m, cx)
                 .lift(Msg::Start, start_out),
             Msg::Make(m) => {
@@ -178,7 +209,6 @@ impl Feature for Starter {
                 let line = state.make.inner().boot_check().map(Into::into);
                 Self::update(state, Msg::Home(faraday_starter_home::Msg::Boot(line)), cx)
             }
-            Msg::Transfer(_) => Effects::none(),
             // A write under way is shown, not begun again.
             Msg::Begin(making) => {
                 let begun = if state.make.inner().running() {
@@ -218,6 +248,22 @@ impl Feature for Starter {
                 cx,
             )
             .lift(Msg::Start, start_out),
+            Msg::Secrets(m) => secrets(state, m, cx),
+            Msg::CameraFact(fact) => match faraday_scan::Msg::camera(fact) {
+                Some(m) => Self::update(state, Msg::Scan(m), cx),
+                None => Effects::none(),
+            },
+            Msg::TransferLeft => {
+                <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
+                <faraday_transfer::Transfer as Feature>::notice(
+                    &mut state.transfer,
+                    &Notice::Left,
+                    cx,
+                )
+                .lift(Msg::Transfer, transfer_out)
+                .then(Msg::Scan(faraday_scan::Press::QrDone.into()))
+                .then(Msg::Scan(faraday_scan::Press::Cancel.into()))
+            }
             // A page's link to a guide: the reading sheet opens over the page, at the guide the
             // link names where there is one.
             Msg::ShowGuide(place) => Self::update(
@@ -230,9 +276,9 @@ impl Feature for Starter {
             Msg::Press(Press::Tool(Tool::Templates)) => Effects::none().out(Out::Open(
                 Page::Templates(faraday_print_templates::Page::Templates),
             )),
-            Msg::Press(Press::Tool(Tool::Transfer)) => when(built::TRANSFER, || {
+            Msg::Press(Press::Tool(Tool::Transfer)) => {
                 Effects::none().out(Out::Open(Page::Transfer))
-            }),
+            }
             Msg::Press(Press::Open(page)) => Effects::none().out(Out::Open(page)),
             // The Guide icon on the bar: the section its page named.
             Msg::Press(Press::Help(place)) => Self::update(state, Msg::ShowGuide(place), cx),
@@ -291,6 +337,10 @@ impl Feature for Starter {
                 .lift(Msg::Guide, guide_out),
             )
             .and(
+                <faraday_transfer::Transfer as Feature>::notice(&mut state.transfer, notice, cx)
+                    .lift(Msg::Transfer, transfer_out),
+            )
+            .and(
                 <faraday_scan::Scan as Feature>::notice(&mut state.scan, notice, cx)
                     .lift(Msg::Scan, scan_out),
             )
@@ -317,6 +367,9 @@ impl Feature for Starter {
             }
             Msg::Make(m) => {
                 <MakeStick as Feature>::refuses(&state.make, m, view).map(Refusal::Make)
+            }
+            Msg::Transfer(m) => {
+                faraday_transfer::Transfer::refuses(&state.transfer, m, view).map(Refusal::Transfer)
             }
             // The Pi card's button waits for its image.
             Msg::Press(Press::Begin(Making::PiCard))

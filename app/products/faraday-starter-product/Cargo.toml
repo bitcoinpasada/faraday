@@ -35,6 +35,9 @@ faraday-starter-home = { path = "../../features/faraday-starter-home" }
 faraday-starter-start = { path = "../../features/faraday-starter-start" }
 faraday-make-stick = { path = "../../features/faraday-make-stick" }
 faraday-starter-guide = { path = "../../features/faraday-starter-guide" }
+faraday-transfer = { path = "../../features/faraday-transfer" }
+faraday-scan = { path = "../../features/faraday-scan" }
+faraday-secrets = { path = "../../parts/faraday-secrets" }
 faraday-guide = { path = "../../../core/faraday-guide" }
 faraday-present = { path = "../../kernel/faraday-present", features = ["test-support"] }
 

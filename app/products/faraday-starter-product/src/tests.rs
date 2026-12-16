@@ -25,6 +25,7 @@ mod let_through;
 mod make_stick;
 mod mode;
 mod restart_sheet;
+mod transfer;
 
 struct NoWake;
 
@@ -187,6 +188,26 @@ impl Run {
             self.fixtures.carry(effect);
         }
         self.settle();
+    }
+
+    /// From here on the frames record what they draw, for [`Run::texts`].
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test reads the lines a person reads, which a run does not keep"
+    )]
+    fn record_ink(&mut self) {
+        self.runtime.record_ink(true);
+    }
+
+    /// The lines of text the frame on the window draws.
+    fn texts(&self) -> Vec<String> {
+        faraday_app_test::ink_texts(self.runtime.seen().ink)
+    }
+
+    /// Whether the window says `line` filled with `with`, on one line or wrapped.
+    fn says(&self, line: &str, with: &str) -> bool {
+        let line = faraday_port::Text::fill(line, &[with]);
+        self.texts().join(" ").contains(line.as_str())
     }
 
     /// Whether a page of Faraday Demo is the one shown, which the Starter's own pages are not.

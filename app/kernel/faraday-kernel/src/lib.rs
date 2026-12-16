@@ -59,4 +59,4 @@ pub use nav::{Frame, FrameSheet, Holder, Nav};
 pub use public_code::PublicCode;
 pub use secret::{Ack, Keep, Plain, SecretFile, SecretOut, Then};
 pub use shared::{AnyChange, Change, ChangeId, Done, Owner, session, settings, vaults};
-pub use words::{Allow, Drawn, Line, Refused, Withheld, Worded};
+pub use words::{Allow, Drawn, Line, Refused, Withheld, Worded, failure_words};

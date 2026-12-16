@@ -27,6 +27,7 @@ pub mod nonce_card;
 pub mod ots_words;
 mod parts;
 pub mod pick;
+pub mod plain_sheet;
 pub mod psbt_words;
 pub mod randomness_row;
 pub mod reason_words;

@@ -1,7 +1,10 @@
-use faraday_codec::qr::{Ecc, Payload, QrMatrix, encode};
 use faraday_crypto::work::Compute;
-use faraday_kernel::{AtLock, Public, Wiped};
+use faraday_kernel::{AtLock, Public, Ticket, Waiting, plain_at_lock};
+use faraday_port::Failure;
+use faraday_port::bytes::Bytes;
+use faraday_scan_part::Receive;
 use faraday_secrets::{MAX_TEXT, SecretKind, TextCheck, check};
+use faraday_text::Text;
 use faraday_text_field::Rules;
 
 /// The most the Send text field holds: four times what it shows as a code, so a longer paste is
@@ -84,35 +87,97 @@ impl Check {
     }
 }
 
-/// The text's code, shown under the field: it holds what was typed, so it counts as typed from
-/// the time it is made. A lock wipes the matrix and the `Option` that holds it goes to `None`;
-/// the matrix also wipes itself as it is dropped.
-#[derive(AtLock)]
-pub(crate) struct Code(#[lock(typed)] Wiped<QrMatrix>);
+/// The last part of a path.
+pub(crate) fn base_name(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
 
-impl Code {
-    /// The code of the text, held until it is put away or a lock wipes it.
-    fn new(m: QrMatrix) -> Code {
-        Code(Wiped::dropped(m))
+/// Why the last file picked was not sent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum NotSent {
+    /// Over what the file envelope carries.
+    Larger,
+    /// Nothing in it; the file's name.
+    Empty(Text),
+    /// The computer could not read it; the file's name and why.
+    Unread(Text, Failure),
+}
+
+/// What Receive did with one file, as the line under the Receive section says it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Saved {
+    /// Where it was saved, or why not.
+    pub(crate) result: Result<Text, Failure>,
+    /// It holds a secret: saved past its hold.
+    pub(crate) secret: bool,
+}
+
+plain_at_lock!(NotSent, Saved);
+
+impl Saved {
+    /// What Receive says of it.
+    pub(crate) fn said(&self) -> Receive {
+        match &self.result {
+            Ok(path) if self.secret => Receive::SavedSecret(path.clone()),
+            Ok(path) => Receive::Saved(path.clone()),
+            Err(why) => Receive::NotSaved(why.clone()),
+        }
     }
+}
 
-    /// The code's modules.
-    fn matrix(&self) -> &QrMatrix {
-        &self.0
+/// A received file that holds a secret, kept until its hold is held or declined: it is not saved
+/// before. A lock wipes it.
+#[derive(AtLock)]
+pub(crate) struct Held {
+    #[lock(public)]
+    name: Text,
+    #[lock(typed)]
+    data: Bytes,
+}
+
+impl Held {
+    /// The file's name and its bytes.
+    pub(crate) fn into_file(self) -> (Text, Bytes) {
+        (self.name, self.data)
     }
 }
 
 #[derive(AtLock)]
-/// The feature's own state: Send text's field, what its check found and the code shown.
+/// The feature's own state: Send text's field, and what its check found, and
+/// Send's and Receive's: the file being read, why one was not sent, what Receive saved.
 pub struct State {
     #[lock(typed)]
     text: faraday_text_field::State,
     #[lock(public)]
     check: Check,
+    /// The file being read to send, by its path.
+    #[lock(kept)]
+    reading: Option<Text>,
+    /// Why the last file picked was not sent.
+    #[lock(kept)]
+    refused: Option<NotSent>,
+    /// Files received without a name of their own so far, for `received-{n}`.
+    #[lock(kept)]
+    received: u32,
+    /// Saves asked for and not yet answered: whether each holds a secret.
+    #[lock(kept)]
+    saving: Vec<bool>,
+    /// The SHA-256 of the last file Receive took: the camera reads a code held up again and again,
+    /// and the device's animated code comes round again, and each file is saved once.
+    #[lock(kept)]
+    last: Option<[u8; 32]>,
+    /// What Receive said last of the file it took last, said again when its code comes round.
+    #[lock(kept)]
+    said: Option<Receive>,
+    /// What was saved this session.
+    #[lock(kept)]
+    saved: Vec<Saved>,
+    /// A received secret that waits for its hold.
     #[lock(typed)]
-    code: Option<Code>,
+    held: Option<Held>,
+    /// The clipboard's answer to Paste.
     #[lock(public)]
-    unfit: bool,
+    pasting: Waiting,
 }
 
 impl State {
@@ -121,8 +186,15 @@ impl State {
         State {
             text: faraday_text_field::State::new(Rules::public().capped(HOLD).multiline()),
             check: Check::Fine,
-            code: None,
-            unfit: false,
+            reading: None,
+            refused: None,
+            received: 0,
+            saving: Vec::new(),
+            last: None,
+            said: None,
+            saved: Vec::new(),
+            held: None,
+            pasting: Waiting::default(),
         }
     }
 
@@ -137,11 +209,9 @@ impl State {
     }
 
     /// Costs the text check (`faraday_secrets::check`). The text changed: its check is worked
-    /// out again, and a code of the text before goes.
+    /// out again.
     pub(crate) fn changed(&mut self, c: &Compute) {
         self.check = Check::of(check(c, self.text.secret().as_str()));
-        self.code = None;
-        self.unfit = false;
     }
 
     /// What the check found.
@@ -155,34 +225,122 @@ impl State {
         !self.text.secret().as_str().trim().is_empty() && self.check == Check::Fine
     }
 
-    /// Costs a QR encoding. Show as QR: the text as one code, at the level that holds the most;
-    /// a text no one code holds is said to be so and shows none.
-    pub(crate) fn show(&mut self, c: &Compute) {
-        let bytes = self.text.secret().as_str().trim().as_bytes();
-        match encode(c, Payload::Bytes(bytes), Ecc::Low) {
-            Ok(m) => {
-                self.code = Some(Code::new(m));
-                self.unfit = false;
-            }
-            Err(_) => {
-                self.code = None;
-                self.unfit = true;
-            }
+    /// The page is left: a paste and a file not answered yet, and a received secret that was not
+    /// saved, go.
+    pub(crate) fn left(&mut self) {
+        self.pasting.forget();
+        self.reading = None;
+        self.held = None;
+    }
+
+    /// Paste asks for the clipboard.
+    pub(crate) fn paste_begins(&mut self) -> Ticket {
+        self.pasting.begin()
+    }
+
+    /// Whether the clipboard's answer is the one waited for, once.
+    pub(crate) fn pasted(&mut self, ticket: Ticket) -> bool {
+        self.pasting.take(ticket)
+    }
+
+    /// The file being read to send, by its path.
+    pub(crate) fn reading(&self) -> Option<&Text> {
+        self.reading.as_ref()
+    }
+
+    /// Why the last file picked was not sent.
+    pub(crate) fn refused(&self) -> Option<&NotSent> {
+        self.refused.as_ref()
+    }
+
+    /// What Receive saved this session, oldest first.
+    pub(crate) fn saved(&self) -> &[Saved] {
+        &self.saved
+    }
+
+    /// The file asked for is being read.
+    pub(crate) fn read_begins(&mut self, path: Text) {
+        self.refused = None;
+        self.reading = Some(path);
+    }
+
+    /// The file is not sent, and why.
+    pub(crate) fn not_sent(&mut self, why: NotSent) {
+        self.reading = None;
+        self.refused = Some(why);
+    }
+
+    /// The file asked for came back: whether it is the one asked for, which ends the wait.
+    pub(crate) fn read_answers(&mut self, path: &Text) -> bool {
+        if self.reading.as_ref() != Some(path) {
+            return false;
         }
+        self.reading = None;
+        true
     }
 
-    /// The code shown, if any.
-    pub(crate) fn code(&self) -> Option<&QrMatrix> {
-        self.code.as_ref().map(Code::matrix)
+    /// Receive begins afresh: nothing taken last, nothing refused.
+    pub(crate) fn receive_begins(&mut self) {
+        self.last = None;
+        self.said = None;
+        self.refused = None;
     }
 
-    /// Whether the text shown is more than one code holds.
-    pub(crate) fn unfit(&self) -> bool {
-        self.unfit
+    /// Whether `digest` is the file Receive took last; else it becomes that.
+    pub(crate) fn took_before(&mut self, digest: [u8; 32]) -> bool {
+        if self.last == Some(digest) {
+            return true;
+        }
+        self.last = Some(digest);
+        self.said = None;
+        false
     }
 
-    /// The code is put away; the text stays.
-    pub(crate) fn hide_code(&mut self) {
-        self.code = None;
+    /// The name of the next file that brought none.
+    pub(crate) fn next_received(&mut self) -> u32 {
+        self.received += 1;
+        self.received
+    }
+
+    /// A save asked for: whether the file holds a secret, kept until the computer answers.
+    pub(crate) fn saving(&mut self, secret: bool) {
+        self.saving.push(secret);
+    }
+
+    /// The computer answered a save: what Receive says of it.
+    pub(crate) fn saved_as(&mut self, result: Result<Text, Failure>) -> &Saved {
+        let secret = if self.saving.is_empty() {
+            false
+        } else {
+            self.saving.remove(0)
+        };
+        self.saved.push(Saved { result, secret });
+        &self.saved[self.saved.len() - 1]
+    }
+
+    /// What Receive said last of the file it took last: nothing of a secret not saved.
+    pub(crate) fn said(&self) -> Option<&Receive> {
+        self.said.as_ref()
+    }
+
+    /// Receive says this of the file it took last.
+    pub(crate) fn says(&mut self, line: Receive) -> Receive {
+        self.said = Some(line.clone());
+        line
+    }
+
+    /// Whether a received secret waits for its hold: no other file is taken until it is answered.
+    pub(crate) fn holding(&self) -> bool {
+        self.held.is_some()
+    }
+
+    /// A received secret waits for its hold.
+    pub(crate) fn hold(&mut self, name: Text, data: Bytes) {
+        self.held = Some(Held { name, data });
+    }
+
+    /// The secret that waited for its hold, once.
+    pub(crate) fn take_held(&mut self) -> Option<Held> {
+        self.held.take()
     }
 }

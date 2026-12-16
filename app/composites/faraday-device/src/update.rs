@@ -1767,6 +1767,8 @@ pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
         faraday_scan::Out::Closed => Route::To(Msg::ScanClosed),
         faraday_scan::Out::Way(gone) => Route::To(Msg::ScanWay(gone)),
         faraday_scan::Out::Hide => Route::Up(Out::Top(faraday_kernel::Top::Hide)),
+        // quiet: no press: the device asks no Transfer scan, which alone reads files whole.
+        faraday_scan::Out::Received(_) => Route::Drop,
     }
 }
 

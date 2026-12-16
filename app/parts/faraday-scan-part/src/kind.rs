@@ -324,6 +324,8 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         // My seed's Compare takes a key, an address or a wallet, judged as typed text is: any
         // code that is no secret.
         ScanFor::SeedCompare => !kind.secret(),
+        // Every whole file goes to Transfer, a secret too: its hold decides.
+        ScanFor::Transfer => true,
     }
 }
 

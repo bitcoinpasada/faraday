@@ -53,6 +53,7 @@ fn title(ask: ScanFor, view: &View<'_>) -> Text {
         | ScanFor::Invoice
         | ScanFor::SeedCompare => EN.scan_scan_a_qr_code,
         ScanFor::ToolText => EN.tools_scan_title,
+        ScanFor::Transfer => EN.scan_receive_into_downloads,
         ScanFor::OtsHeader => EN.ots_scan_title,
         ScanFor::OtsFileHash => EN.ots_scan_hash_title,
         ScanFor::MultisigSetup => EN.mscheck_scan_title,
@@ -166,6 +167,7 @@ fn qr_sheet<'s>(q: &'s QrView, view: &View<'s>) -> QrSheet<'s> {
             CodeOf::PublicKey => Text::of(EN.explore_public_key),
             CodeOf::ExtendedKey => Text::of(EN.explore_extended_key),
             CodeOf::Message => Text::of(EN.message_signed_message),
+            CodeOf::SentText => Text::of(EN.transfer_text_sheet_title),
             // "Savings · wallet descriptor": the wallet's name while the session holds it.
             CodeOf::NodeId(_) => Text::of(EN.code_view_node_id),
             CodeOf::Transaction => Text::of(EN.decode_card_transaction),

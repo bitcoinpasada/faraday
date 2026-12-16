@@ -38,6 +38,8 @@ pub enum Body<'s> {
 pub enum Over<'s> {
     /// The scan sheet's model.
     Scan(Box<faraday_scan::Model<'s>>),
+    /// The sheet that asks for the hold before a received secret is saved.
+    Secrets(Box<faraday_organisms::sheet::DialogModel<'s, Press>>),
     /// The install sheet's model.
     Install(Box<faraday_install::Model<'s>>),
     /// The Restart sheet's model.

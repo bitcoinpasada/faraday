@@ -619,7 +619,7 @@ pub enum Stream { Devices(DevicesFact), Camera(CameraFact), Host(HostFact), Syst
 | `SystemFact`, but `WriteProgress` | `Facts::system` | never sent | never sent | `Facts::system` |
 | `DevicesFact::*` | `Root::fact` | devices | devices (only `Trust`, at start) | the Demo's devices; dropped while the scope is not built |
 | `CameraFact::Frame`, `Code`, `Seen`, `Ended` | `Root::fact` | the camera's holder (§6.2) | the same | the same: the Starter's scan, or one in the Demo |
-| `HostFact::Hovered`, `Dropped` | `Root::fact` | never sent | transfer; `Dropped` also opens Transfer | the Demo's transfer while it shows, else make-stick (an image file) |
+| `HostFact::Hovered`, `Dropped` | `Root::fact` | never sent | transfer; `Dropped` also opens Transfer | `Dropped`: the Starter's own transfer while its page is shown. `Hovered`: the Demo's frame while it shows. Either is dropped elsewhere; make-stick's take of a file dropped (an image, a signed boot file) is not built |
 | `SystemFact::WriteProgress` | `Root::fact` | never sent | never sent | make-stick, the only feature that writes a stick |
 
 Input does not pass through `Root::fact`:
@@ -651,8 +651,9 @@ holder (the device composite's `Msg::CameraFact`, withheld), so a frame (`Bytes`
 reaches exactly one feature, and drops it, wiping, where none holds the camera. The holder takes
 only facts of the stream its `Started` answer named; the runtime has already dropped those of a
 stream turned off (P21). In the device app and Faraday Demo the holders are the scan feature and
-Add randomness's camera; New key's camera noise holds none yet. The Starter's own scan and its
-record in the Starter's frame are not built (the Starter's `fact` takes no camera fact).
+Add randomness's camera; New key's camera noise holds none yet. In the Starter the holder is its own scan, which Transfer's
+Receive asks for (`ScanFor::Transfer`), recorded in the Starter's frame; while the Demo is shown
+the facts are its frame's holder's.
 
 **Decision: stream facts are routed by records the composites keep from their children's outs.**
 Reason: it holds inside section 03's routing (A6, A7) with no new kernel type. Turned down: a

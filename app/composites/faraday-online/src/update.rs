@@ -587,7 +587,11 @@ pub(crate) fn strip_out(out: faraday_strip::Out) -> Route<Msg, Out> {
     }
 }
 
-/// Transfer tells its parent nothing.
+/// What Transfer tells its parent: nothing here, where no press opens it yet.
 pub(crate) fn transfer_out(out: faraday_transfer::Out) -> Route<Msg, Out> {
-    match out {}
+    use faraday_transfer::Out as T;
+    match out {
+        // quiet: no press: Faraday Demo shows no Transfer page, so none of its presses is drawn.
+        T::Show { .. } | T::ShowText(_) | T::Receive | T::Said(_) | T::Hold(_) => Route::Drop,
+    }
 }
