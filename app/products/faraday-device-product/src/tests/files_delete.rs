@@ -37,7 +37,7 @@ fn on_files(kit: &Kit, inbox: usize) -> Run {
 }
 
 /// The ⋮ of each file drawn.
-fn menus(run: &Run) -> Vec<Press> {
+pub(super) fn menus(run: &Run) -> Vec<Press> {
     // With a stick in, the visit's rows; with none, Files' own.
     let files = files_press(|f| matches!(f, FilesPress::Menu(_)));
     let visit = files_press_visit(|v| matches!(v, Visit::FileMenu(_)));

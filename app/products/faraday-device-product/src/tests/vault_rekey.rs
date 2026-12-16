@@ -306,3 +306,68 @@ fn memory_unknown_refuses_a_step_above_light() {
     );
     assert!(!run.shows_text(lead(EN.vault_memory_next_seal)));
 }
+
+/// The open vault given a made key file by its ⋮, the hold held to its end: its `.keyx` is in the
+/// Outbox.
+fn key_file_made(run: &mut Run) {
+    for want in [Contents::More, Contents::KeyAsk, Contents::KeyMake] {
+        run.touch_where(contents(move |c| *c == want));
+        run.rest();
+    }
+    run.hold(&Press::Vaults(faraday_vaults::Press::Contents(
+        Contents::KeyHold,
+    )));
+}
+
+/// Files opened and its `.keyx` deleted, by the ⋮ whose menu names it and the hold that asks.
+fn key_file_deleted(run: &mut Run) {
+    use faraday_files_area::{FilesPress, Press as AreaPress};
+    super::stick_visit_routes::open_files(run);
+    for menu in super::files_delete::menus(run) {
+        run.touch(&menu);
+        run.rest();
+        if run.shows_text(".keyx") {
+            break;
+        }
+        run.touch_where(super::files_press(|f| matches!(f, FilesPress::Close)));
+        run.rest();
+    }
+    run.touch_where(super::files_press(|f| matches!(f, FilesPress::Remove(_))));
+    run.rest();
+    assert!(run.shows_text(".keyx"), "{:?}", run.texts());
+    run.hold(&Press::App(AppPress::Device(
+        faraday_device::Press::Files(AreaPress::Files(FilesPress::DeleteHold)),
+    )));
+    assert!(!run.shows_text(".keyx"), "{:?}", run.texts());
+}
+
+/// Invariant: after a key file made for an open vault is deleted from Files, Change passphrase seals the vault without it: the file the vault list then offers opens with the new passphrase alone.
+/// Regression: only a Lock took back a made key whose `.keyx` was gone, so Change passphrase sealed the vault under a key file nobody had and its file could never be opened again.
+/// Owner: app
+#[test]
+fn a_new_passphrase_never_seals_the_vault_under_a_deleted_key_file() {
+    let mut run = opened_at((1400, 1600, 96), Some([7; 32]));
+    key_file_made(&mut run);
+    key_file_deleted(&mut run);
+    run.touch(&Press::App(AppPress::Open(crate::Page::Vaults(
+        faraday_vaults::Page::Vaults,
+    ))));
+    run.rest();
+    if run.page() != contents_page() {
+        open_the_vault(&mut run);
+        run.rest();
+    }
+    assert_eq!(run.page(), contents_page());
+    changed(&mut run, false);
+    // From the list, and not the Unlock the change opened: that one holds the key it sealed with.
+    let copies = listed_vaults(&mut run);
+    assert_eq!(copies.len(), 1);
+    run.touch(&copies[0]);
+    run.typed("a new passphrase");
+    run.touch_where(unlock());
+    run.rest();
+    if run.draws_where(contents(|c| matches!(c, Contents::LoadNotNow))) {
+        run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
+    }
+    assert_eq!(run.page(), contents_page(), "{:?}", run.texts());
+}

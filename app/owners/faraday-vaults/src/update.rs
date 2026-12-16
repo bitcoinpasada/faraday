@@ -599,7 +599,7 @@ fn key_pending(state: &mut State, id: faraday_keys::vault::VaultId, file: farada
 /// A made key whose `.keyx` was taken out of the Outbox is taken back before a seal, so that the
 /// next seal writes the vault's own components and not a key with no document (`main`'s
 /// `outbox_removed`).
-fn take_back_lost_keys(state: &mut State, cx: &Ctx<'_>) {
+pub(crate) fn take_back_lost_keys(state: &mut State, cx: &Ctx<'_>) {
     let outbox: Vec<_> = cx.view.session.outbox().iter().map(|f| f.id).collect();
     let (lost, kept): (Vec<_>, Vec<_>) = core::mem::take(&mut state.open.key_files)
         .into_iter()
@@ -900,9 +900,11 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
 /// One vault sealed alone and closed, the rest left open: a rekey's or a flow's (VAULT §5), never
 /// the vault card's, whose Lock is the app's Lock and seals every open vault. What waits in the
 /// nonce history is written into the vault first, as at every seal (`None` while a seal is under
-/// way, or when `id` is not open). The seal's own messages come back as `Msg::Seal`.
+/// way, or when `id` is not open), and a made key whose `.keyx` was deleted is taken back, as at
+/// every seal. The seal's own messages come back as `Msg::Seal`.
 pub fn lock_one(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Option<Effects<Msg, Out>> {
     state.open.each().iter().find(|o| o.id == id)?;
+    take_back_lost_keys(state, cx);
     history::seal_one(state, cx.compute, id);
     signed::seal_one(state, cx.compute, id);
     let o = state.open.each().iter().find(|o| o.id == id)?;
