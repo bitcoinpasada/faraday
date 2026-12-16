@@ -40,7 +40,11 @@ fn a_press_on_a_field_brings_the_keyboard_up_on_the_pi() {
     open_keys_page(&mut run, Tool::Sweep);
     run.rest();
     let osk = seed_sheet(|s| matches!(s, Sheet::SweepKey(t) if five(t)));
-    assert!(run.draws_where(&osk), "up with the field: {:?}", run.texts());
+    assert!(
+        run.draws_where(&osk),
+        "up with the field: {:?}",
+        run.texts()
+    );
     run.touch_where(&osk);
     run.rest();
     assert!(

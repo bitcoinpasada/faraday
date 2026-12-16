@@ -15,9 +15,9 @@ fn asks(run: &Run) -> bool {
 }
 
 fn answer(run: &mut Run, press: faraday_device::GpgAskPress) {
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::GpgAsk(
-        press,
-    ))));
+    run.touch(&Press::App(AppPress::Device(
+        faraday_device::Press::GpgAsk(press),
+    )));
     run.rest();
 }
 
@@ -53,5 +53,8 @@ fn the_gpg_key_tile_asks_before_it_makes_or_restores() {
     let mut run = Run::start_at(1280, 800, 96);
     open_keys_page(&mut run, Tool::GpgKey);
     answer(&mut run, A::Restore);
-    assert!(run.draws_where(|p| matches!(p, Press::Vaults(_))), "the vault pages show");
+    assert!(
+        run.draws_where(|p| matches!(p, Press::Vaults(_))),
+        "the vault pages show"
+    );
 }

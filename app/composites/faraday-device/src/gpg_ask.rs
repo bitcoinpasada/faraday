@@ -38,9 +38,7 @@ pub(crate) fn sheet<'s>(state: &State) -> Option<(Anchor, DialogModel<'s, Press>
     if !state.gpg_ask {
         return None;
     }
-    let row = |label, press| {
-        RowModel::opens(Shown::plain(label), Shown::plain(""), offered(press))
-    };
+    let row = |label, press| RowModel::opens(Shown::plain(label), Shown::plain(""), offered(press));
     let body = vec![
         Block::Headline(Shown::plain(EN.catalog_gpg_key)),
         Block::Rows(vec![
@@ -77,9 +75,9 @@ pub(crate) fn update(press: GpgAskPress, state: &mut State) -> Effects<Msg, Out>
     state.gpg_ask = false;
     match press {
         GpgAskPress::Cancel => Effects::none(),
-        GpgAskPress::Make => Effects::none().then(Msg::Wallets(
-            faraday_wallets_area::Msg::back_up_gpg(),
-        )),
+        GpgAskPress::Make => {
+            Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::back_up_gpg()))
+        }
         GpgAskPress::Restore => Effects::none().out(Out::Top(Top::RestoreGpg)),
     }
 }
