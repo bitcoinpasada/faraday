@@ -5,7 +5,7 @@
 
 use faraday_atoms::region::Region;
 use faraday_atoms::{Pressed, Ui};
-use faraday_tokens::dims::{COLUMN_MAX, FLOW_END_PAD, FLOW_PIN_H, GAP, MARGIN_COMPACT};
+use faraday_tokens::dims::{COLUMN_MAX, FLOW_END_PAD, FLOW_PIN_H, FLOW_PIN_TOP, GAP, MARGIN_COMPACT};
 use faraday_tokens::palette::Role;
 
 use super::{FlowModel, Forward, card_scroll, column, foot};
@@ -31,9 +31,9 @@ fn pin_bar<A: Pressed>(
     ui.fill(0.0, y, cw, 1.0, 0.0, Role::OutlineVariant);
     let (x, w) = (MARGIN_COMPACT, cw - 2.0 * MARGIN_COMPACT);
     if notes > 0.0 {
-        foot(m, ui, (x, y + 10.0, w));
+        foot(m, ui, (x, y + FLOW_PIN_TOP, w));
     }
-    forward.draw(false, ui, (x, y + 10.0 + notes, w));
+    forward.draw(false, ui, (x, y + FLOW_PIN_TOP + notes, w));
 }
 
 /// The page of the open step in the room `cw` by `h`.
