@@ -28,7 +28,10 @@ fn the_sidebars_scan_stands_in_the_pane_beside_a_live_page_and_every_way_out_end
     assert!(has(&run, &cancel()), "Cancel is drawn in the pane");
     // Cancel ends it.
     run.touch(&cancel());
-    assert!(!run.fixtures.camera_running(), "Cancel turns the camera off");
+    assert!(
+        !run.fixtures.camera_running(),
+        "Cancel turns the camera off"
+    );
     // Escape ends it.
     run.touch(&open_scan());
     assert!(run.fixtures.camera_running());

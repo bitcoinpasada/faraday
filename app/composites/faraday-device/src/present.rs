@@ -130,9 +130,10 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
     // them; the scan feature gives one of them at a time.
     let qr = match <faraday_scan::Scan as Present>::present(&state.scan, view, show) {
         // The scan that stands in the session pane's place takes no sheet's scrim and layer.
-        model @ faraday_scan::Model::Scan(_) if model.in_pane() => {
-            Some((faraday_organisms::session_pane::PANE_SCAN, Over::Scan(model)))
-        }
+        model @ faraday_scan::Model::Scan(_) if model.in_pane() => Some((
+            faraday_organisms::session_pane::PANE_SCAN,
+            Over::Scan(model),
+        )),
         model @ faraday_scan::Model::Scan(_) => Some((faraday_scan::ANCHORS[0], Over::Scan(model))),
         model @ faraday_scan::Model::Qr(_) => Some((faraday_scan::ANCHORS[1], Over::Scan(model))),
         faraday_scan::Model::Closed => None,
