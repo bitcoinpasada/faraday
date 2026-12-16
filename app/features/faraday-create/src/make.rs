@@ -27,31 +27,13 @@ impl MakeWallet {
         if let Some(refusal) = self.cheap_refusal(&cx.view) {
             return Err(refusal);
         }
-        let keys = cx.view.session.keys();
-        let network = keys.network();
         let d = &self.draft;
         let mut out = Vec::new();
         for (i, s) in d.slots.iter().enumerate() {
             let slot = u8::try_from(i).unwrap_or(u8::MAX);
             match s {
                 Source::Empty | Source::Later => return Err(Refusal::SlotEmpty(slot)),
-                Source::Here(fp) => {
-                    let place = keys.position(*fp).ok_or(Refusal::KeyGone(slot))?;
-                    let spec = if d.at_bip87() {
-                        let path = d.kind.path_with(network, d.account, true);
-                        Spec::Path(
-                            path.parse()
-                                .map_err(|e| Refusal::Derive(faraday_text::text!("{e}")))?,
-                        )
-                    } else {
-                        d.kind.spec(network, d.account).map_err(Refusal::Derive)?
-                    };
-                    let text = keys
-                        .key_text(cx.compute, place, &spec)
-                        .ok_or(Refusal::KeyGone(slot))?
-                        .map_err(Refusal::Derive)?;
-                    out.push(text);
-                }
+                Source::Here(fp) => out.push(self.held_text(slot, *fp, cx)?),
                 Source::Cosigner(text) => out.push(text.clone()),
             }
         }
@@ -62,6 +44,32 @@ impl MakeWallet {
             return Err(Refusal::Cosigner(CosignerRefusal::SameKeyTwice));
         }
         Ok(out)
+    }
+
+    /// Costs a key derivation. The account key of the held key `fp` as slot `slot` takes it: at the
+    /// kind's path, or at BIP-87's when that is chosen.
+    pub(crate) fn held_text(
+        &self,
+        slot: u8,
+        fp: Fingerprint,
+        cx: &Ctx<'_>,
+    ) -> Result<Text, Refusal> {
+        let keys = cx.view.session.keys();
+        let network = keys.network();
+        let d = &self.draft;
+        let place = keys.position(fp).ok_or(Refusal::KeyGone(slot))?;
+        let spec = if d.at_bip87() {
+            let path = d.kind.path_with(network, d.account, true);
+            Spec::Path(
+                path.parse()
+                    .map_err(|e| Refusal::Derive(faraday_text::text!("{e}")))?,
+            )
+        } else {
+            d.kind.spec(network, d.account).map_err(Refusal::Derive)?
+        };
+        keys.key_text(cx.compute, place, &spec)
+            .ok_or(Refusal::KeyGone(slot))?
+            .map_err(Refusal::Derive)
     }
 
     /// Every check of the make that costs nothing, in one place: Keys' Continue is drawn from it

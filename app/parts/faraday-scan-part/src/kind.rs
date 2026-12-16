@@ -225,7 +225,8 @@ impl Kind {
 /// what a seed form routes (`Kind::route`), and Add a key's own Scan Electrum's seed words too;
 /// a sweep scan a WIF and a PSBT; a message scan takes text; the scans that file nothing
 /// (a tool's text, a timestamp's header and hash, a multisig setup, My seed's Compare, an
-/// invoice) take only what their asker judges (`docs/SCANNING.md` §1).
+/// invoice) take only what their asker judges (`docs/SCANNING.md` §1). Home's Scan takes an
+/// account key too while a wallet being made waits for one (`HomeForSlot`).
 pub fn asked(ask: ScanFor, kind: Kind) -> bool {
     match ask {
         ScanFor::Text => true,
@@ -262,7 +263,9 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         ScanFor::Wallet => matches!(kind, Kind::Wallet | Kind::SplitSheets | Kind::AccountKey),
         // A key slot takes an account key or a wallet; a cosigner an account key
         // (`main`'s `scan_read::asked`).
-        ScanFor::Xpub(_) => matches!(kind, Kind::AccountKey | Kind::Wallet),
+        ScanFor::Xpub(_) | ScanFor::SlotKey(_) => matches!(kind, Kind::AccountKey | Kind::Wallet),
+        // Home's Scan while a slot of a wallet being made waits for a cosigner's key.
+        ScanFor::HomeForSlot => kind == Kind::AccountKey || asked(ScanFor::Home, kind),
         ScanFor::Cosigner => kind == Kind::AccountKey,
         // A Krux scan answers a Krux encrypted code whole.
         ScanFor::Krux => kind == Kind::Kef,
@@ -315,6 +318,11 @@ pub fn loads_a_key(ask: ScanFor, kind: Kind) -> bool {
     ask == ScanFor::Paperkey
         || matches!(
             ask,
-            ScanFor::Key | ScanFor::AddKey | ScanFor::Any | ScanFor::Home | ScanFor::Krux
+            ScanFor::Key
+                | ScanFor::AddKey
+                | ScanFor::Any
+                | ScanFor::Home
+                | ScanFor::HomeForSlot
+                | ScanFor::Krux
         ) && kind.route() != Route::Other
 }
