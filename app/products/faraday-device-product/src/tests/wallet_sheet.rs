@@ -20,6 +20,11 @@ const KEYS: [&str; 3] = [
 /// Make a new wallet on its Keys card of a multisig, the three cosigners' keys typed into their
 /// slots and the wallet made: the session holds it back for its sheet.
 fn held_for_its_sheet(w: u16, h: u16, dpi: u16) -> Run {
+    held_with(w, h, dpi, &KEYS.map(str::to_owned))
+}
+
+/// [`held_for_its_sheet`] with the three keys as given.
+fn held_with(w: u16, h: u16, dpi: u16, keys: &[String; 3]) -> Run {
     let mut run = Run::start_at(w, h, dpi);
     run.watch_text();
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
@@ -34,7 +39,7 @@ fn held_for_its_sheet(w: u16, h: u16, dpi: u16) -> Run {
     run.rest();
     run.touch_where(|p| p.kind() == "faraday-present.Forward");
     run.rest();
-    for (slot, text) in (0u8..).zip(KEYS) {
+    for (slot, text) in (0u8..).zip(keys) {
         let open = create_press(C::XpubOpen(slot));
         run.scroll_to(&open);
         assert!(
@@ -109,4 +114,52 @@ fn a_key_ticked_on_the_sheet_stays_ticked_in_the_made_wallet() {
     let line = faraday_strings::fill(EN.keycheck_line_many, &["2"]);
     let shown = run.texts().join(" ");
     assert!(shown.contains(&line), "{shown}");
+}
+
+/// The key `KEYS[k]` as a cosigner with the longest origin a key here can have hands it over:
+/// sixteen steps of the largest index, the first one smaller by `k`. Its path as the sheet words
+/// it, with the apostrophe.
+fn far_key(k: usize) -> (String, String) {
+    let mut steps = vec!["2147483647".to_owned(); 16];
+    steps[0] = (2_147_483_647 - k).to_string();
+    let (origin, shown) = (steps.join("h/") + "h", steps.join("'/") + "'");
+    let (fp, xpub) = KEYS[k]
+        .strip_prefix('[')
+        .and_then(|r| r.split_once(']'))
+        .map(|(o, x)| (o.split('/').next().unwrap_or("").to_owned(), x.to_owned()))
+        .expect("a key with its origin");
+    (format!("[{fp}/{origin}]{xpub}"), shown)
+}
+
+/// Invariant: A key's path stands whole on the wallet confirmation sheet, the longest path a key here can have included, at the small panel and on a wide window: a person compares it with the key's own device.
+/// Regression: The key block cut a long path ("48'/0'/..."), so a person could not compare the path of a key with its device (main draws the fingerprint and the path as a row of their own).
+/// Owner: app
+#[test]
+fn a_key_s_path_stands_whole_on_the_sheet_the_longest_one_too() {
+    let far: Vec<(String, String)> = (0..3).map(far_key).collect();
+    let typed: [String; 3] = std::array::from_fn(|k| far[k].0.clone());
+    for (w, h, dpi) in [(480, 640, 286), (1920, 1080, 160)] {
+        for (keys, wanted) in [
+            (KEYS.map(str::to_owned), vec!["48'/0'/1'/2'".to_owned()]),
+            (typed.clone(), far.iter().map(|(_, p)| p.clone()).collect()),
+        ] {
+            let mut run = held_with(w, h, dpi, &keys);
+            assert!(
+                run.texts().iter().any(|t| t == EN.wallet_confirm_head),
+                "the sheet stands at {w}x{h}: {:?}",
+                run.texts()
+            );
+            let mut frames = Vec::new();
+            run.down_the_page(24, |run| {
+                frames.push(run.texts().concat());
+                false
+            });
+            for path in &wanted {
+                assert!(
+                    frames.iter().any(|f| f.contains(path.as_str())),
+                    "{path} whole at {w}x{h}: {frames:?}"
+                );
+            }
+        }
+    }
 }

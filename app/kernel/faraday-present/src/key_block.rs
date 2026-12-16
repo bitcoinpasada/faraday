@@ -1,6 +1,7 @@
 //! The key block (DESIGN §4, "Key block"; F286; 04 §12.6, K22): the keys of a wallet of more than
-//! one key, one entry each: "Key 2 · fingerprint · path" with its state under it, the extended
-//! public key whole beneath, and under them all how many are not checked. A flow declares each
+//! one key, one entry each: "Key 2 · fingerprint", its path whole on a row of its own with its
+//! state under it, the extended public key whole beneath, and under them all how many are not
+//! checked. A flow declares each
 //! key's facts and the press that ticks it; this draws the entries, so no screen words a key's
 //! state or places its extended key on its own.
 
@@ -79,10 +80,6 @@ pub fn entries_marked<'s, A: Clone>(
             head.push_str(" · ");
             head.push_str(faraday_organisms::fp_text(fp.0).as_str());
         }
-        if let Some(path) = k.path.as_ref() {
-            head.push_str(" · ");
-            head.push_str(path.as_str());
-        }
         let state = match k.state {
             KeyState::Yours => Text::of(s.mscheck_yours),
             KeyState::YoursSingle => Text::of(s.mscheck_yours_single),
@@ -107,15 +104,35 @@ pub fn entries_marked<'s, A: Clone>(
         } else {
             Offered::No
         };
-        blocks.push(Block::Rows(vec![RowModel {
+        // The path is a row of its own, in the mono face and never cut: a person compares it
+        // with the key's own device, and a path of sixteen steps wraps to as many lines as it
+        // needs. Its state stands under it; without a path the state stands under the head.
+        let path = k.path.filter(|p| !p.as_str().is_empty());
+        let mut rows = vec![RowModel {
             headline: Shown::made(head),
-            supporting: Shown::made(state),
+            supporting: if path.is_some() {
+                Shown::plain("")
+            } else {
+                Shown::made(state.clone())
+            },
             trailing: None,
             offered: tick.clone(),
             chosen: k.state.vouched(),
             whole: false,
             chevron: false,
-        }]));
+        }];
+        if let Some(path) = path {
+            rows.push(RowModel {
+                headline: Shown::made(path),
+                supporting: Shown::made(state),
+                trailing: None,
+                offered: tick.clone(),
+                chosen: k.state.vouched(),
+                whole: true,
+                chevron: false,
+            });
+        }
+        blocks.push(Block::Rows(rows));
         blocks.push(Block::Address(
             AddressModel {
                 label: Shown::plain(""),
