@@ -464,11 +464,10 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
             amounts: &state.amounts,
         };
         let reading = reading(cx, &reader);
-        // **Sign with {key}** gone to Set the time and back (F63), or a key's page to its backup
-        // flow: the contents keep their place
+        // **Sign with {key}** gone to Set the time and back (F63): the contents keep their place
         // under the key's page, and the runtime's Hide after the leave takes what they show off
         // the screen.
-        let contents = if matches!(notice, Notice::Left) && state.gpg.away_and_back() {
+        let contents = if matches!(notice, Notice::Left) && state.gpg.away_for_time() {
             Effects::none()
         } else {
             VaultContents::notice(&mut state.contents, notice, &reading)

@@ -530,7 +530,7 @@ fn a_joined_vault_rides_the_place_stick() {
     assert_eq!(f.vaults_of(0), vec![0]);
 }
 
-/// Invariant: A way in to a kind resumes the flow of that kind whose key is not made, where it is: the one shown, else one beside swapped in with the shown one kept beside it; a shown flow not begun gives way to a new flow of the kind; each flow is begun once and kept once.
+/// Invariant: A way in to a kind resumes the flow of that kind where it is, a GPG key's only until its key is made: the one shown, else one beside swapped in with the shown one kept beside it; a shown flow not begun gives way to a new flow of the kind; each flow is begun once and kept once.
 /// Regression: The Secure Boot keys tile started a fresh flow over one in progress, or lost the GPG flow it put aside.
 /// Owner: app
 #[test]

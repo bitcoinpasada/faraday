@@ -167,9 +167,7 @@ impl Feature for Gpg {
                 // is given up, so no key is made while the page is not shown. A save asked goes
                 // on: its answer tells the key made apart.
                 state.draws.forget();
-                // Back from the key's backup shows its page again, as it was left.
-                let kept = away && (state.sign.is_none() || set_aside(state));
-                if !kept {
+                if !(away && set_aside(state)) {
                     end_sign(state);
                     state.shown = None;
                 }
@@ -386,8 +384,7 @@ fn show(state: &mut State, vault: VaultId, record: usize, cx: &Ctx<'_>) {
 }
 
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    // Only Set the time on the sheet, and the key's own backup, make the next leaving a trip there
-    // and back.
+    // Only Set the time on the sheet makes the next leaving a trip there and back.
     state.away = false;
     match press {
         Press::Back => {
@@ -551,10 +548,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::ExportPublic => export_public(state, cx),
         Press::PublicCode => public_code(state, cx),
         Press::Backup => match state.backup(&cx.view) {
-            Some(backup) => {
-                state.away = true;
-                Effects::none().out(Out::Backup(backup.fingerprint))
-            }
+            Some(backup) => Effects::none().out(Out::Backup(backup.fingerprint)),
             None => Effects::none(),
         },
         Press::SignatureCode(k) => {
