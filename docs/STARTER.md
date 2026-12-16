@@ -257,9 +257,10 @@ samples compiled in (F126, §5.3).
   load in turn. `build.sh` fails the build when the flag or the structure's
   size is wrong, an import is not on the list, or the delay-loaded
   libraries are not exactly `uxtheme.dll` and `dwmapi.dll` with their
-  address tables and module handle slots in a writable section. The computer's free memory
-  is read only on Linux; elsewhere the vault offers its largest unlock
-  memory and checks none against this computer. The camera module the
+  address tables and module handle slots in a writable section. The Demo in the
+  Starter reads the computer's free memory for a vault
+  (`GlobalMemoryStatusEx`, in the operating-system adapter), as it does
+  on Linux. The camera module the
   desktop app shares with the Starter is §8's. The Windows Starter
   runs it in its own window (F126, §5.3).
 - Builds: Linux in the §1.2 container; Windows cross-compiled for

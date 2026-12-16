@@ -12,6 +12,28 @@ use faraday_vault::kdbx::Unsupported;
 
 use crate::help::{memory_short, mib};
 
+/// `count` seals in words: "once", "12 times".
+pub fn seal_times(count: u64, s: &Strings) -> Text {
+    if count == 1 {
+        Text::of(s.vault_once)
+    } else {
+        Text::fill(s.vault_times, &[Text::num(count).as_str()])
+    }
+}
+
+/// What the seal count says of a copy sealed `mine` times where one sealed `seen` times was open
+/// since power-on: older than it, or another copy of the same count (`docs/VAULT.md` §11).
+pub fn older_copy(mine: u64, seen: u64, s: &Strings) -> Text {
+    if mine < seen {
+        Text::fill(
+            s.vault_seals_older,
+            &[seal_times(mine, s).as_str(), seal_times(seen, s).as_str()],
+        )
+    } else {
+        Text::fill(s.vault_seals_same_count, &[seal_times(mine, s).as_str()])
+    }
+}
+
 /// The reason `e` gives, in a few words, for the screen.
 pub fn vault_error(e: &Error, s: &Strings) -> Text {
     match e {

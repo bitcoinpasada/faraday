@@ -315,3 +315,37 @@ fn two_vaults_of_one_name_sealed_in_one_lock_keep_their_own_digests() {
     assert_eq!(state.vault_copies(&a), of_a);
     assert_eq!(state.vault_copies(&b), of_b);
 }
+
+/// Invariant: Copy to finds a locked vault's file by its bytes, whatever its name: a renamed copy of the vault is offered, and a file of the vault's name with other bytes is not.
+/// Regression: The file was matched by its name, so another vault's file under that name was unlocked for the item, and a renamed copy was said not to be in Files.
+/// Owner: app
+#[test]
+fn a_locked_vaults_file_is_found_by_its_bytes() {
+    use faraday_port::bytes::Bytes;
+    for (renamed, want) in [(b"right".to_vec(), Some(1)), (b"other".to_vec(), None)] {
+        let view = faraday_app_test::TestView::device()
+            .with_selftest_passed()
+            .with_outbox_vault("a.kdbx")
+            .with_outbox_vault("b.kdbx");
+        let cx = view.ctx();
+        let mut state = crate::tests::start(&view);
+        state.summaries.merge(crate::summaries::Summary {
+            file: faraday_text::Text::of("a.kdbx"),
+            id: [3; 32],
+            name: faraday_text::Text::of("Mine"),
+            entries: 0,
+            copies: vec![faraday_crypto::sha256(b"right")],
+            parents: Vec::new(),
+            seen: None,
+        });
+        let files: Vec<_> = cx.view.session.outbox().iter().map(|f| f.id).collect();
+        for (n, bytes) in [(0, b"wrong".to_vec()), (1, renamed)] {
+            let read = Msg::FileHashed(files[n], Ok(Bytes::new(bytes)));
+            let _ = faraday_app_test::seen(Vaults::update(&mut state, read, &cx));
+        }
+        let locked = crate::update::locked_vaults(&state, &cx);
+        assert_eq!(locked.len(), 1);
+        let found = locked[0].file.as_ref().map(|(id, _)| *id);
+        assert_eq!(found, want.map(|n: usize| files[n]));
+    }
+}

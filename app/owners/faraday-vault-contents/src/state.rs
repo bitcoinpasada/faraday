@@ -22,6 +22,9 @@ use faraday_pass_field::State as PassField;
 pub struct Place {
     /// The vaults open, in the order they opened, with the name each shows.
     pub(crate) each: Vec<(VaultId, Text)>,
+    /// The open vaults whose copy is not the newest seen since power-on, opened at **Open this
+    /// copy?**: the copy's seal count and the highest seen.
+    pub(crate) older: Vec<(VaultId, u64, u64)>,
     /// The vault shown: an index of `each`.
     pub(crate) at: usize,
     /// The page is up.
@@ -48,6 +51,7 @@ impl Default for Place {
     fn default() -> Place {
         Place {
             each: Vec::new(),
+            older: Vec::new(),
             at: 0,
             up: false,
             category: 0,
@@ -85,6 +89,8 @@ pub(crate) struct Found {
     pub(crate) with_wallet: Vec<usize>,
     /// The key records whose words make a SeedQR: 12 or 24 words of the English list.
     pub(crate) seedqr: Vec<usize>,
+    /// When each GPG key ends, Unix seconds; none for one that does not expire.
+    pub(crate) gpg: Vec<(usize, Option<u64>)>,
 }
 
 impl Found {
@@ -413,6 +419,10 @@ pub struct State {
     /// wipes.
     #[lock(kept)]
     pub(crate) rekey: crate::rekey::Rekeys,
+    /// Save a key and Save a wallet: what the vault shown lacks of the session, and the sheet that
+    /// asks what a seed's record keeps. Handles only, no secret.
+    #[lock(kept)]
+    pub(crate) saving: crate::saving::Saving,
 }
 
 impl State {
@@ -428,6 +438,7 @@ impl State {
             key: KeyFiles::default(),
             export: Exports::default(),
             rekey: crate::rekey::Rekeys::default(),
+            saving: crate::saving::Saving::default(),
         }
     }
 
@@ -521,6 +532,7 @@ impl State {
             || self.copy.hold.is_some()
             || self.stick.save.is_some()
             || self.key.more.is_some()
+            || self.saving.ask.is_some()
     }
 
     /// A form, a saving panel or signing is up over the item: the page shows no secret. The one

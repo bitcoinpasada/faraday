@@ -127,7 +127,14 @@ fn a_silent_wallet_saved_twice_is_written_once() {
     let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
     let wallet = cx.view.session.wallets()[0].id;
     let fx = seen(Vaults::update(&mut state, Msg::SaveWallet(wallet), &cx));
-    assert!(fx.notes.is_empty(), "{:?}", said(&fx));
+    let name = cx.view.session.wallets()[0].name.clone();
+    assert_eq!(
+        said(&fx),
+        vec![faraday_strings::fill(
+            EN.vaults_is_in_the_vault,
+            &[name.as_str()]
+        )]
+    );
     assert_eq!(wallets_in(&state, id), 1);
     let _ = seen(Vaults::update(&mut state, Msg::SaveWallet(wallet), &cx));
     assert_eq!(wallets_in(&state, id), 1);

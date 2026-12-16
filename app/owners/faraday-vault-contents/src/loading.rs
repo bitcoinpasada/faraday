@@ -27,7 +27,10 @@ fn vault_of(state: &State, sheet: bool) -> Option<VaultId> {
     }
 }
 
-/// A vault was kept: its Load sheet is offered when it holds something the session lacks.
+/// Costs what [`Load::open`] costs, and what [`start`] costs for a vault of one wallet. A vault
+/// was kept: its Load sheet is offered when it holds something the session lacks. One wallet set
+/// to load at unlock, and nothing else, leaves nothing to ask: it loads under the sheet, which
+/// closes by itself, and the person stays in the vault (F280).
 pub(crate) fn offer(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let store = cx.view.vaults.open();
     let version = store.version(id);
@@ -39,7 +42,11 @@ pub(crate) fn offer(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Effects<Msg
     // A vault with nothing to load leaves another vault's sheet as it is (`main`'s
     // `load_sheet_offer` returns false and shows nothing).
     if let Some(sheet) = Load::open(cx.compute, &cx.view, id, &state.place.each, found, s) {
+        let alone = sheet.alone(&cx.view);
         state.loads.sheet = Some(sheet);
+        if !alone.is_empty() {
+            return start(state, cx, &alone, Start::sheet());
+        }
     }
     Effects::none()
 }

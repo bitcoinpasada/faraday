@@ -15,6 +15,7 @@ use crate::kinds;
 use crate::loading;
 use crate::msg::Secret;
 use crate::rekey;
+use crate::saving;
 use crate::state::{Found, Shown};
 use crate::stick;
 use crate::{Msg, Out, Press, State, VaultContents};
@@ -48,6 +49,7 @@ impl Feature for VaultContents {
         }
         let fx = updated(state, msg, cx);
         crate::code_row::refresh(state, cx, cx.compute);
+        saving::refresh(state, cx);
         export::settle(state);
         fx
     }
@@ -57,6 +59,7 @@ impl Feature for VaultContents {
         export::settle(state);
         // Each wall second moves the seconds left on, and a turned period makes the code again.
         crate::code_row::refresh(state, cx, cx.compute);
+        saving::refresh(state, cx);
         fx
     }
 
@@ -71,7 +74,7 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     {
         match msg {
             Msg::Press(press) => return pressed(state, press, cx),
-            Msg::Key(key) => return typed(state, key, cx),
+            Msg::Key(key) => return typed(state, key, faraday_pass_field::By::Hardware, cx),
             Msg::Answered(answer) => return answered(state, answer, cx),
             Msg::Memory(free) => {
                 if let Some(m) = state.forms.form.as_mut().and_then(|f| f.memory.as_mut()) {
@@ -100,7 +103,12 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     find(state, cx);
                 }
             }
+            Msg::Older(id, mine, seen) => {
+                state.place.older.retain(|o| o.0 != id);
+                state.place.older.push((id, mine, seen));
+            }
             Msg::Closed(id) => {
+                state.place.older.retain(|o| o.0 != id);
                 copy::closed(state, id);
                 closed(state, id);
                 find(state, cx);
@@ -147,6 +155,7 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::StepRoom(free) => return rekey::room(state, free, cx),
             Msg::MemoryFree(free) => rekey::free(state, free),
             Msg::Rekeyed(id, done) => rekey::answered(state, id, done),
+            Msg::Keep(save) => saving::ask(state, *save, cx),
             Msg::Edited(id, done) => {
                 let fx = match copy::answered(state, id, &done, cx) {
                     Some(fx) => fx,
@@ -173,6 +182,7 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
                 faraday_kernel::AtLock::hide(&mut state.forms);
                 // A sheet over the copy's is its Cancel.
                 state.copy.drop_sheets();
+                state.saving.ask = None;
                 state.stick.close();
                 state.key.more = None;
                 // Change passphrase or Memory put away: Cancel, what was typed dropped.
@@ -209,7 +219,13 @@ fn refused(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         // press while nothing is typed or the two differ: the reason stands at the dialog's foot.
         let saves = match msg {
             Msg::Press(Press::RekeySave) => true,
-            Msg::Press(Press::RekeyKey(t)) => matches!(t.key, Key::Enter),
+            Msg::Press(Press::RekeyKey(t)) => {
+                matches!(t.key, Key::Enter)
+                    && state
+                        .rekey
+                        .pass()
+                        .is_some_and(faraday_pass_field::State::on_again)
+            }
             _ => false,
         };
         if let Some(why) = saves.then(|| crate::rekey::refusal(state)).flatten() {
@@ -275,6 +291,7 @@ fn leave(state: &mut State) {
     state.key.drop_all();
     state.rekey.close();
     state.place.saving = false;
+    state.saving.ask = None;
     state.secrets.notes.hide();
     // A form kept stays put over the item, so no secret of the record shows beside it on return.
     let form_kept = state.forms.form.is_some();
@@ -330,6 +347,14 @@ fn closed(state: &mut State, id: VaultId) {
         state.stick.close();
     }
     state.key.drop_vault(id);
+    if state
+        .saving
+        .ask
+        .as_ref()
+        .is_some_and(|a| a.save.vault == id)
+    {
+        state.saving.ask = None;
+    }
     if state.rekey.up.as_ref().is_some_and(|u| u.vault == id) {
         state.rekey.close();
     }
@@ -407,11 +432,22 @@ fn find(state: &mut State, cx: &Ctx<'_>) {
         }
         keys.push((i, Text::formatted(format_args!("{fp}")), words, master));
     }
+    // Two Ed25519 public keys each, so once for each version of the vault.
+    let gpg = store
+        .records(id)
+        .of(kind::GPG)
+        .filter_map(|(i, r)| {
+            let facts = faraday_keys::vault::gpg_facts(r)?;
+            let end = u64::from(facts.created) + u64::from(facts.expiry);
+            Some((i, (facts.expiry > 0).then_some(end)))
+        })
+        .collect();
     state.place.found = Found {
         vault: Some((id, version)),
         keys,
         with_wallet,
         seedqr,
+        gpg,
     };
 }
 
@@ -462,6 +498,8 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::Eye(which) => return eye(state, which),
         Press::SeedQr => return crate::seedqr::press(state, cx),
         Press::SetTime => return Effects::none().out(Out::SetTime),
+        // The app's Lock: the product's root sends the press to the power feature.
+        Press::Lock => {}
         Press::OpenCodes => return Effects::none().out(Out::OpenCodes),
         Press::RestoreGpg => return Effects::none().out(Out::RestoreGpg),
         Press::Search => {
@@ -479,7 +517,9 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 );
             }
         }
-        Press::SearchKey(t) | Press::FormKey(t) => return typed(state, t.key, cx),
+        Press::SearchKey(t) | Press::FormKey(t) | Press::PassKey(t) => {
+            return typed(state, t.key, t.by.into(), cx);
+        }
         away @ (Press::SearchClear | Press::SearchAway) => {
             if away == Press::SearchAway {
                 state.place.typing = false;
@@ -490,6 +530,11 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.loads.put_aside();
         }
         Press::Back => leave(state),
+        Press::SaveKey(key, fp, with) => return saving::key(state, (key, fp, with), cx),
+        Press::SaveWallet(wallet) => return saving::wallet(state, wallet),
+        Press::KeepTick(k) => saving::tick(state, k),
+        Press::KeepSave => return saving::go(state),
+        Press::KeepCancel => state.saving.ask = None,
         Press::CopyTo => copy::open(state, false, cx),
         Press::MoveTo => copy::open(state, true, cx),
         Press::CopyPick(n) => return copy::pick(state, n, cx),
@@ -528,7 +573,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::ChangePassphrase => rekey::ask_passphrase(state, cx),
         Press::MemoryAsk => return rekey::ask_memory(state, cx),
         Press::RekeyPass(p) => rekey::pass(state, p, cx),
-        Press::RekeyKey(t) => return rekey::typed(state, t.key, cx),
+        Press::RekeyKey(t) => return rekey::typed(state, t.key, t.by.into(), cx),
         Press::RekeySave => return rekey::save(state, cx),
         Press::RekeyCancel => state.rekey.close(),
         Press::MemoryStep(k) => return rekey::step(state, k),
@@ -749,10 +794,15 @@ fn revealed(
 }
 
 /// A key typed in the search box. Every change to the query drops the chosen item.
-fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+fn typed(
+    state: &mut State,
+    key: Key,
+    by: faraday_pass_field::By,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
     // Change passphrase or Memory up over the page takes every key.
     if state.is_up() && state.rekey.up.is_some() {
-        return rekey::typed(state, key, cx);
+        return rekey::typed(state, key, by, cx);
     }
     // A form up over the page takes every key.
     if state.is_up() && state.forms.form.is_some() {
@@ -760,7 +810,7 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
     // The export's passphrase takes the keys, by its own rule; Enter goes on.
     if state.export_shown() {
-        return export::typed(state, key, cx);
+        return export::typed(state, key, by, cx);
     }
     // A passphrase being typed for a load takes the keys, by its own rule; Enter loads.
     if (state.is_up() || state.seeds_asked()) && state.prompt_shown() {
@@ -774,7 +824,7 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             let _ = faraday_pass_field::update(&mut prompt.pass, first, cx);
             let _ = faraday_pass_field::update(
                 &mut prompt.pass,
-                faraday_pass_field::Msg::Key(key, faraday_pass_field::By::Hardware),
+                faraday_pass_field::Msg::Key(key, by),
                 cx,
             );
         }

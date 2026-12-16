@@ -34,6 +34,8 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
             );
             Effects::none()
         }
+        // The way drawn for the scan is Add a key's own Scan.
+        Press::Ways(ways::Press::Scan) => press_in(state, Press::Scan, cx),
         Press::Ways(press) => {
             let before = state.form();
             let form_chosen = matches!(press, ways::Press::Form(_));
@@ -164,6 +166,26 @@ pub(crate) fn scanned_in(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> 
     Effects::none()
 }
 
+/// A part read by Add a key's own Scan: its form opens where another stood, held empty as its press
+/// opens it and what Add a key was begun for kept, and the part is added to that form's set
+/// (`main`'s `EntryForm`, then `form_add_part`).
+pub(crate) fn part_of(
+    state: &mut State,
+    form: Form,
+    text: &SecretText,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    if state.adding || state.clash.is_some() {
+        return Effects::none();
+    }
+    if state.form() != form {
+        let begun = state.begun.clone();
+        state.reset(begun);
+        state.choose_form(form);
+    }
+    part_in(state, text, cx)
+}
+
 /// A part read by a scanner for the form chosen: the line takes it, and it is added as Add this
 /// share adds it (`main`'s `set_typed`, then `form_add_part`).
 pub(crate) fn part_in(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -172,6 +194,56 @@ pub(crate) fn part_in(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> Eff
     }
     fill_line(state, text.as_str().trim(), cx);
     press_in(state, Press::Part, cx)
+}
+
+/// Costs a BIP-39 checksum. A whole seed read by Add a key's own Scan (`main`'s `part_scanned` and
+/// `seed_code_scanned`): on the Seed XOR form it is one part of the seed, and on every other form
+/// the seed sheet asks how it loads.
+pub(crate) fn seed_code(state: &mut State, code: Bytes, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if state.adding || state.clash.is_some() {
+        return Effects::none();
+    }
+    if state.form() != Form::Xor {
+        return Effects::none().out(Out::Seed(code));
+    }
+    match faraday_intake::seedqr_words(code.expose()) {
+        Some(words) => fill_line(state, words.as_str(), cx),
+        None => match core::str::from_utf8(code.expose()) {
+            Ok(text) => fill_line(state, text.trim(), cx),
+            Err(_) => return Effects::none(),
+        },
+    }
+    press_in(state, Press::Part, cx)
+}
+
+/// Costs a BIP-39 parse, and for a slot of Restore's what its check costs. The seed sheet's choice
+/// for a seed Add a key's own Scan read, loaded as [`typed_in`] loads one, with what Add a key was
+/// begun for kept (`main` leaves the form's way back as it was). A key the waiting slot does not
+/// take is refused before anything is sent, its words and passphrase on the words form.
+pub(crate) fn entered(
+    state: &mut State,
+    words: SecretText,
+    passphrase: SecretText,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    if state.adding {
+        return Effects::none();
+    }
+    if let Some(refusal) = blocked(state, &cx.view, false) {
+        return Effects::none().note(refusal);
+    }
+    let begun = state.begun.clone();
+    state.reset(begun);
+    let _ = pass::update(&mut state.pass, pass::Msg::Fill(passphrase.clone()), cx);
+    if let Some(m) = faraday_keys::words::parse_in_any_list(cx.compute, words.as_str())
+        && let Some(problem) = crate::check::words(state, cx, &m)
+    {
+        state.choose_form(Form::Words);
+        let _ = ways::update(&mut state.ways, ways::Msg::Grid(grid::Msg::Fill(words)), cx);
+        state.problem = Some(problem);
+        return Effects::none();
+    }
+    send(state, KeyInput::Words(words), Some(passphrase), true)
 }
 
 /// The seed sheet's words and passphrase, loaded as Add key on the words form loads typed ones:
@@ -495,11 +567,20 @@ fn recover(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
 }
 
+/// What the parent is told of a key added: the slot of Make a new wallet Add a key was begun for
+/// goes with it.
+fn told(back: Back, added: Added) -> Out {
+    match back {
+        Back::CreateSlot(slot) => Out::AddedFor(slot, added),
+        _ => Out::Added(added),
+    }
+}
+
 /// A key a stick's file brought in, for what Add a key was begun for. One for a slot of Make a new
 /// wallet says so; for any other the parent has said how many the pull loaded.
 pub(crate) fn brought(state: &State, brought: Added) -> Effects<Msg, Out> {
     let fingerprint = brought.fingerprint;
-    let fx = Effects::none().out(Out::Added(brought));
+    let fx = Effects::none().out(told(state.begun.back, brought));
     if state.for_create() {
         fx.note(Said::Added(fingerprint))
     } else {
@@ -516,6 +597,7 @@ pub(crate) fn added(
     state.adding = false;
     let as_given = core::mem::take(&mut state.as_given);
     let begun = state.begun.clone();
+    let back = begun.back;
     match done {
         Ok(id) => {
             let Some(fingerprint) = cx.view.session.key(id).map(|k| k.fingerprint) else {
@@ -536,10 +618,13 @@ pub(crate) fn added(
                     Said::WalletKey(fingerprint, n, short)
                 });
             state.reset(begun);
-            Effects::none().note(said).out(Out::Added(Added {
-                fingerprint,
-                key: Some(id),
-            }))
+            Effects::none().note(said).out(told(
+                back,
+                Added {
+                    fingerprint,
+                    key: Some(id),
+                },
+            ))
         }
         // Words already loaded are taken as given by a Restore slot, Spend from a backup,
         // Wallets, Check a signer, Make a new wallet's slot and Child seeds, and by Add a key
@@ -557,13 +642,17 @@ pub(crate) fn added(
                         | Back::Create
                         | Back::Spend
                         | Back::ChildSeeds
+                        | Back::CreateSlot(_)
                 ) =>
         {
             state.reset(begun);
-            Effects::none().out(Out::Added(Added {
-                fingerprint,
-                key: None,
-            }))
+            Effects::none().out(told(
+                back,
+                Added {
+                    fingerprint,
+                    key: None,
+                },
+            ))
         }
         // A SLIP-39 key made here waits for its backup where the quiz was skipped: a quorum of its
         // shares typed back with the same fingerprint is that copy checked, and it is released
@@ -576,10 +665,13 @@ pub(crate) fn added(
             Effects::none()
                 .note(Said::Added(fingerprint))
                 .out(Out::Checked(held))
-                .out(Out::Added(Added {
-                    fingerprint,
-                    key: None,
-                }))
+                .out(told(
+                    back,
+                    Added {
+                        fingerprint,
+                        key: None,
+                    },
+                ))
         }
         Err(e) => {
             state.problem = Some(Problem::Keys(e));

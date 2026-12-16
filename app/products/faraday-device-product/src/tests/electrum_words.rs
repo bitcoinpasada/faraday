@@ -128,8 +128,15 @@ pub(super) fn names(run: &Run, fingerprint: &str) -> bool {
 /// Owner: app
 #[test]
 fn electrum_words_with_their_extension_load_electrums_key() {
-    let small = on_the_electrum_form(Run::start_at(480, 640, 286));
+    let mut small = on_the_electrum_form(Run::start_at(480, 640, 286));
     let thirteen = fill(EN.entry_words_n, &["13"]);
+    // The grid stands under the ways in, Scan a SeedQR first among them: the page turned down to it.
+    for _ in 0..20 {
+        if small.texts().contains(&thirteen) {
+            break;
+        }
+        small.wheel(40);
+    }
     assert!(
         small.texts().contains(&thirteen),
         "the small panel's grid offers Electrum's 13 words: {:?}",

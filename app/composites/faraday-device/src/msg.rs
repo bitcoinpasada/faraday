@@ -137,6 +137,9 @@ pub enum Msg {
     /// A Secure Boot record of an open vault was chosen (`Top::SecureBoot`): the keys area's
     /// Secure Boot keys sheet comes over its page, told how far the keys' backup is written.
     SecureBoot(faraday_kernel::feature::SecureBootRecord),
+    /// A record's page in an open vault leads to a wallet or a key the session holds
+    /// (`Top::VaultLeads`): its page opens.
+    VaultLeads(faraday_kernel::feature::VaultLead),
     /// The scan of a seed ended with Type the words instead: the area that asked for it is told.
     TypeWords,
     /// The scan feature read a whole code that is no UTF-8 (a binary PSBT): the area that asked

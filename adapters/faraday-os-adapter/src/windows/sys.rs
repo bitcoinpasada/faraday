@@ -51,7 +51,8 @@ use windows_sys::Win32::System::Registry::{
     RegSetValueExW,
 };
 use windows_sys::Win32::System::SystemInformation::{
-    GetFirmwareType, GetSystemDirectoryW, GetSystemWindowsDirectoryW, IMAGE_FILE_MACHINE_UNKNOWN,
+    GetFirmwareType, GetSystemDirectoryW, GetSystemWindowsDirectoryW, GlobalMemoryStatusEx,
+    IMAGE_FILE_MACHINE_UNKNOWN, MEMORYSTATUSEX,
 };
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, GetExitCodeProcess, GetProcessId, IsWow64Process2, OpenProcessToken,
@@ -175,6 +176,26 @@ pub fn firmware_type() -> Option<u32> {
     // SAFETY: writes one FIRMWARE_TYPE to `t`.
     let ok = unsafe { GetFirmwareType(&mut t) };
     (ok != 0).then_some(t as u32)
+}
+
+/// `GlobalMemoryStatusEx`: the physical memory available now, in MiB.
+pub fn free_memory_mib() -> Option<u32> {
+    let mut status = MEMORYSTATUSEX {
+        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+        dwMemoryLoad: 0,
+        ullTotalPhys: 0,
+        ullAvailPhys: 0,
+        ullTotalPageFile: 0,
+        ullAvailPageFile: 0,
+        ullTotalVirtual: 0,
+        ullAvailVirtual: 0,
+        ullAvailExtendedVirtual: 0,
+    };
+    // SAFETY: `dwLength` is the size of the structure passed, which the call fills.
+    let ok = unsafe { GlobalMemoryStatusEx(&mut status) };
+    (ok != 0)
+        .then(|| u32::try_from(status.ullAvailPhys / (1024 * 1024)).ok())
+        .flatten()
 }
 
 /// The computer's own machine type, from `IsWow64Process2`.

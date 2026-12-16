@@ -572,7 +572,7 @@ fn the_key_is_needed_and_save_names_the_open_vault() {
 }
 
 /// Invariant: What Save puts into the vault is a password as an entry, words as a key, anything else as a note; the child seed mark is written only when the person answers Yes, and the made-online mark only for a key made online.
-/// Regression: Words were recorded as a child seed of their parent after No, a kind took another kind's arm, or the mark of a key made online was dropped.
+/// Regression: Words were recorded as a child seed of their parent after No, a kind took another kind's arm, or the mark of a key made online was dropped (main ef67367d4).
 /// Owner: app
 #[test]
 fn save_puts_the_kind_and_marks_main_does() {

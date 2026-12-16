@@ -541,6 +541,9 @@ pub(crate) struct Painted<R: Root> {
     /// Which tooltip shows or is coming, moved by the pointer, the keyboard and a finger and
     /// read by the next frame (`faraday_atoms::tips`).
     pub(crate) tips: faraday_atoms::tips::Tips<R::Press>,
+    /// The field the last key typed went to, until the next frame is drawn: where the page drew
+    /// another focused by then, the ring goes on with it (`ring_goes_on`).
+    typed_in: Option<R::Press>,
     /// The field the on-screen keyboard last brought into view: its press, and its top and
     /// height in its page's content, pixels (`Runtime::osk_follow`).
     followed: Option<(R::Press, i32, i32)>,
@@ -650,6 +653,7 @@ impl<R: Root> Painted<R> {
             hold_full: false,
             typing: None,
             tips: faraday_atoms::tips::Tips::default(),
+            typed_in: None,
             followed: None,
             brought: None,
             pan: None,
@@ -790,6 +794,30 @@ impl<R: Root> Painted<R> {
                 true
             }
             None => false,
+        }
+    }
+
+    /// A key that took the page on from the field it was typed in to the next one (Enter in the
+    /// first of two passphrase boxes) takes the focus ring along: typing follows the ring (04
+    /// §12.6.7), so left behind it would take what is typed next back to the first. Only a ring on
+    /// that very field moves, while the field is still drawn. Returns whether it moved.
+    fn ring_goes_on(&mut self) -> bool {
+        let Some(from) = self.typed_in.take() else {
+            return false;
+        };
+        let Some(out) = self.out.as_ref() else {
+            return false;
+        };
+        let to = out
+            .drawn_focus
+            .as_ref()
+            .filter(|to| **to != from && out.typed.contains(&from));
+        match to {
+            Some(to) if self.pointer.focused.as_ref() == Some(&from) => {
+                self.pointer.focused = Some(to.clone());
+                true
+            }
+            _ => false,
         }
     }
 
@@ -2116,6 +2144,7 @@ impl<R: Root> Runtime<R> {
         // power-off reads it (05 §1.1).
         facts.facts.flow_shown = out.step.is_some();
         frame.out = Some(out);
+        let gone_on = frame.ring_goes_on();
         if frame.carry_focus() {
             frame.want();
         }
@@ -2131,7 +2160,7 @@ impl<R: Root> Runtime<R> {
             frame.typing = typing;
             frame.want();
         }
-        if settled {
+        if settled || gone_on {
             frame.want();
         }
         frame.number += 1;
@@ -2308,7 +2337,7 @@ impl<R: Root> Runtime<R> {
                     // A key of the on-screen keyboard types into the field it was filled for:
                     // where the page has not drawn that field focused (the ring moved to it), the
                     // field's own press goes first, as for a key typed on the real keyboard. The
-                    // ring stays where it is.
+                    // ring stays where it is, unless the key takes the page on (`ring_goes_on`).
                     // With a stick in, a key of the on-screen keyboard raised for a field
                     // declared secret types nothing: the tap is dropped (SECURITY-MODEL).
                     let stick_in = self.facts.facts.stick_in();
@@ -2328,10 +2357,13 @@ impl<R: Root> Runtime<R> {
                     let to = self.frame.out.as_ref().and_then(|out| {
                         let (to, keys) = out.keyboard.as_ref()?;
                         let on_key = out.hits.get(keys.clone())?.iter().any(|h| h.press == up);
-                        (on_key && out.drawn_focus.as_ref() != Some(to)).then(|| to.clone())
+                        on_key.then(|| (to.clone(), out.drawn_focus.as_ref() != Some(to)))
                     });
-                    if let Some(to) = to {
-                        self.pressed(to);
+                    if let Some((to, unfocused)) = to {
+                        self.frame.typed_in = Some(to.clone());
+                        if unfocused {
+                            self.pressed(to);
+                        }
                     }
                     // A press on a field whose owner keeps the caret puts it between the two
                     // characters nearest where it landed, from the edges the last frame drew
@@ -2487,6 +2519,7 @@ impl<R: Root> Runtime<R> {
         }) else {
             return false;
         };
+        self.frame.typed_in = Some(field.press.clone());
         let out = self.frame.out.as_ref();
         if out.is_some_and(|out| out.drawn_focus.as_ref() != Some(&field.press)) {
             self.pressed(field.press);
@@ -2504,17 +2537,20 @@ impl<R: Root> Runtime<R> {
         let Some(out) = self.frame.out.as_ref() else {
             return;
         };
-        // A hold is not in the Tab order (04 V31): it is pressed only by holding it.
-        let reach: Vec<usize> = out
-            .reach
-            .iter()
-            .copied()
-            .filter(|&i| {
-                out.hits
-                    .get(i)
-                    .is_none_or(|hit| !out.holds.contains(&hit.press))
-            })
-            .collect();
+        // A hold is not in the Tab order (04 V31): it is pressed only by holding it. A control
+        // drawn twice (the one eye of two passphrase boxes) is in it once, where it comes first:
+        // the ring is kept by its press, so from the second the walk would go back to the first
+        // and never past it.
+        let mut reach: Vec<usize> = Vec::with_capacity(out.reach.len());
+        for &i in &out.reach {
+            let skip = out.hits.get(i).is_some_and(|hit| {
+                let before = |&j: &usize| out.hits.get(j).is_some_and(|h| h.press == hit.press);
+                out.holds.contains(&hit.press) || reach.iter().any(before)
+            });
+            if !skip {
+                reach.push(i);
+            }
+        }
         let count = reach.len();
         if count == 0 {
             return;
@@ -3213,6 +3249,7 @@ impl<R: Root> Runtime<R> {
         self.frame.down = None;
         self.frame.pointer.focused = None;
         self.frame.pointer.left = None;
+        self.frame.typed_in = None;
         self.frame.pointer.down = false;
     }
 }
