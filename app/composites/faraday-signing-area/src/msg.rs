@@ -73,6 +73,12 @@ impl Msg {
         }))
     }
 
+    /// The open spend is given up, where Spend from a backup starts over or ends.
+    #[must_use]
+    pub fn spend_given_up() -> Msg {
+        Msg::Spend(faraday_kernel::FlowMsg::Own(faraday_spend::Own::GivenUp))
+    }
+
     /// A held PSBT is given to Spend: the file is read and the flow opens on it.
     #[must_use]
     pub fn spend_file(id: faraday_kernel::FileId) -> Msg {

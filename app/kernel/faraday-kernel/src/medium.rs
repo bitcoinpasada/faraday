@@ -63,6 +63,16 @@ impl<'a> Words<'a> {
         }
     }
 
+    /// "A stick", "A card or stick": the start of a sentence.
+    #[must_use]
+    pub fn a_cap(self) -> &'static str {
+        if self.card {
+            self.s.medium_a_card_or_stick
+        } else {
+            self.s.medium_a_stick
+        }
+    }
+
     /// "for the stick", mid-sentence.
     #[must_use]
     pub fn for_the(self) -> &'static str {

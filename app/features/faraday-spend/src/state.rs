@@ -91,13 +91,18 @@ impl Spend {
         })
     }
 
-    /// The open spend: the wallet it was read as spending from, where one is loaded, and whether
-    /// its transaction is finished.
+    /// The open spend, finished or not, as Spend from a backup follows it. It is begun once any
+    /// step is done (`main`'s `cancel_loses`).
     #[must_use]
-    pub fn spends(&self) -> Option<(Option<faraday_kernel::WalletId>, bool)> {
+    pub fn spends(&self) -> Option<faraday_kernel::session::SpendOpen> {
         self.open
             .as_ref()
-            .map(|o| (o.work.spend.wallet_id, o.work.spend.finished.is_some()))
+            .map(|o| faraday_kernel::session::SpendOpen {
+                wallet: o.work.spend.wallet_id,
+                source: o.work.spend.source.clone(),
+                begun: o.work.done.iter().any(|done| *done),
+                finished: o.work.spend.finished.is_some(),
+            })
     }
 
     /// Costs a PSBT's parse. Whether `bytes` read as a PSBT of the transaction the open spend is

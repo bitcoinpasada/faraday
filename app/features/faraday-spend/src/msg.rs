@@ -65,6 +65,9 @@ pub enum Own {
     },
     /// The nonce check holds the spend (or no longer does).
     NonceHold(bool),
+    /// Spend from a backup starts over or ends, and the spend goes with it: given up as Cancel
+    /// does, with no page left.
+    GivenUp,
     /// The Outbox took, or refused, a file: the ticket it was put under.
     Put {
         /// The ticket the file was put under.

@@ -62,6 +62,9 @@ mod scan_stick;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod secure_boot_keys;
+// Marked again so the layer lint reads it as test-only: it finds the container's Continue.
+#[cfg(test)]
+mod spend_backup;
 #[cfg(test)]
 mod spend_codes;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
@@ -1184,6 +1187,7 @@ fn restores_custom_path_is_typed_in_the_demo() {
     };
     let mut run = Run::start();
     use faraday_present::Pressed as _;
+    run.touch(&Press::App(faraday_online::Press::StartMenu));
     run.touch_where(&|p: &Press| p.kind() == "faraday-home.Restore");
     run.touch_where(&|p: &Press| {
         *p == restore(faraday_restore::Press::Vault(

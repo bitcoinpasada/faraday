@@ -112,16 +112,19 @@ fn remove_from_session_on_the_card_takes_the_wallet_away() {
     assert!(!run.draws_where(card(|c| matches!(c, faraday_wallets::Press::Open(_)))));
 }
 
-/// Invariant: Spend from this wallet, on the card of a wallet whose key is loaded, opens Spend.
+/// Invariant: Spend from this wallet, on the card of a wallet whose key is loaded, opens Spend from a backup on the wallet.
 /// Regression: the card of a wallet that can spend offered no way to spend from it.
 /// Owner: app
 #[test]
-fn spend_from_this_wallet_on_the_card_opens_spend() {
+fn spend_from_this_wallet_on_the_card_opens_the_spend_tab() {
     let mut run = card_open();
     assert!(!run.draws_where(act(faraday_wallets::Act::AddKey)));
     run.touch_where(act(faraday_wallets::Act::Spend));
     run.rest();
-    assert_eq!(run.page().0, "device.Signing");
+    let tab = faraday_device::anchor(faraday_device::Page::Wallets(
+        faraday_wallets_area::Page::SpendBackup,
+    ));
+    assert_eq!(run.page(), (tab.scope, tab.n));
 }
 
 /// Invariant: Back up on a wallet's card opens Back up, and Show wallet QR opens the QR sheet over the card.

@@ -303,6 +303,31 @@ fn outbox_id(tv: &TestView, name: &str) -> FileId {
         .expect("in the Outbox")
 }
 
+/// Invariant: Finish ends in Done, which leaves for the page the spend was opened from as a flow that is finished, and the spend stays open.
+/// Regression: Finish had no way on and Back stops after a signature, so a spend signed from Spend from a backup could not come back to it.
+/// Owner: app
+#[test]
+fn finish_ends_in_done_and_keeps_the_spend() {
+    let tv = TestView::device().with_wallet(kits()[0].clone());
+    let mut s = finished(&tv);
+    let label = tv.showing(|view, show| {
+        faraday_present::onward_button(&s, view, show).map(|b| match b.offered {
+            Offered::Yes(_) => b.label.as_str().to_string(),
+            _ => String::new(),
+        })
+    });
+    assert_eq!(label.as_deref(), Some(EN.app_done));
+    let Ok(fx) = s.forward(&tv.ctx()) else {
+        panic!("Done is taken");
+    };
+    let outs = faraday_app_test::seen(fx).outs;
+    assert!(matches!(
+        outs.as_slice(),
+        [Out::Leave(faraday_kernel::Ending::Finished)]
+    ));
+    assert!(s.open().is_some());
+}
+
 /// Invariant: Finish of a finished spend states its transaction's id and size; while its results wait in the Outbox each has Remove, which takes that file back, and the finished transaction has Decode it, which opens Decode on that file; a result no longer waiting has Make again and no Decode it.
 /// Regression: Finish has only two Outbox buttons: no id, no way to take a result back or to see the finished transaction taken apart.
 /// Owner: app

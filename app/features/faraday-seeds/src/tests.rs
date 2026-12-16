@@ -1774,7 +1774,7 @@ fn a_carried_passphrase_does_not_deny_the_wallets_own_key() {
             .sheet()
             .and_then(|s| s.plain())
             .expect("the sheet");
-        let says = crate::words::not_a_key(plain, &wallet.name);
+        let says = crate::words::not_a_key(plain, wallet);
         let said = faraday_app_test::with_show(|show| {
             let model = <Seeds as Present>::present(&state, &cx.view, show);
             let sheet = model.sheet.expect("the sheet is drawn").sheet;

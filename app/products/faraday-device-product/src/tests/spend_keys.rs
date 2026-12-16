@@ -353,9 +353,10 @@ fn a_single_key_typed_from_sign_comes_back_and_signs() {
         on_to(&mut run, &own(S::SignHere));
         run.bring_where(own(S::SignHere));
         run.rest();
-        on_to(&mut run, &own(S::QrSigned));
+        // Signing goes on to Finish by itself; its Continue is Done, which would leave.
         let page = run.page_lines().join(" ");
         assert!(page.contains(EN.step_finished_transaction), "{page}");
+        run.bring_where(own(S::QrSigned));
     }
 }
 

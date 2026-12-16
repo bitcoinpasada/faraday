@@ -232,6 +232,21 @@ pub struct SpendUnder {
     pub of: usize,
 }
 
+/// The spend open on Spend's page, finished or not, as Spend from a backup follows it: what it
+/// spends, and whether giving it up loses anything. Public data only; the spend's owner works it
+/// out.
+#[derive(Public, PartialEq, Eq)]
+pub struct SpendOpen {
+    /// The loaded wallet the transaction was read as spending from.
+    pub wallet: Option<WalletId>,
+    /// The name of the file or scan the transaction came from.
+    pub source: Text,
+    /// A step of it is done, so giving it up loses something.
+    pub begun: bool,
+    /// Every signature is in and the transaction is made.
+    pub finished: bool,
+}
+
 /// What came into the session and the person landed on: the row the session pane marks
 /// "Just scanned" (`docs/SESSION-PANE.md` §1). It names the row by a fingerprint or a handle,
 /// never by what was read.

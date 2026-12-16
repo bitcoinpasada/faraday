@@ -157,15 +157,6 @@ impl Page {
         )
     }
 
-    /// Whether this page picks one of the session's keys itself, so a key file brought in from
-    /// its Add a key leaves the person here and not on Wallets (Child seeds and passwords, as
-    /// `main`'s `takes_added_key` has it; the flows a key fills are asked by what Add a key was
-    /// begun for).
-    #[must_use]
-    pub fn picks_a_key(&self) -> bool {
-        matches!(self, Page::Keys(faraday_keys_area::Page::Bip85))
-    }
-
     /// The page the Check destination opens.
     pub const CHECK: Page = Page::Checks(faraday_checks_area::Page::Check);
     /// The page the Wallets destination opens.

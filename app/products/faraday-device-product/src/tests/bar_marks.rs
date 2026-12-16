@@ -76,9 +76,8 @@ fn a_wireless_receiver_leaves_its_mark_on_the_bar() {
 #[test]
 fn cancel_is_the_overflows_first_row_on_a_compact_window_with_the_rail() {
     let mut run = Run::start_at(560, 540, 160);
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Make,
-    ))));
+    run.touch(&home_way(faraday_home::Press::Start));
+    run.touch(&home_way(faraday_home::Press::Make));
     run.rest();
     let page = run.page();
     let cancel = create_flow(faraday_present::FlowPress::Cancel);

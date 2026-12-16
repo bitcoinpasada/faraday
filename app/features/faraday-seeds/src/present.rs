@@ -127,7 +127,7 @@ fn read<'s>(
     if let (Some(wallet), Some(fp)) = (s.wallet().and_then(|w| view.session.wallet(w)), s.plain())
         && !s.plain_is_the_wallets()
     {
-        let why = crate::words::not_a_key(fp, &wallet.name);
+        let why = crate::words::not_a_key(fp, wallet);
         blocks.push(Block::Heading(Shown::made(why)));
     }
     if let Some(fp) = s.plain() {

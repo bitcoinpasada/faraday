@@ -30,6 +30,8 @@ pub enum Own {
     /// What this computer has free, MiB, after a put refused for want of memory: the ticket of
     /// the ask and the MiB the put needs.
     Memory((u32, u32), Option<u32>),
+    /// A key added from Add a key, by its fingerprint: on the Key card it stands picked.
+    Took([u8; 4]),
     /// The session's answer to the child added as a key, by the ticket of the ask.
     Loaded(u32, Result<faraday_kernel::KeyId, faraday_keys::Refusal>),
 }

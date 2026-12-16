@@ -24,10 +24,16 @@ fn stick(medium: faraday_port::values::Medium, show: &Show<'_>) -> Line {
 }
 
 /// "{fingerprint} is not one of {wallet}'s keys": why the sheet asks for a passphrase.
-pub(crate) fn not_a_key(fp: faraday_bip::keys::Fingerprint, wallet: &Text) -> Text {
+pub(crate) fn not_a_key(
+    fp: faraday_bip::keys::Fingerprint,
+    wallet: &faraday_kernel::session::WalletView,
+) -> Text {
     Text::fill(
         faraday_strings::EN.scan_key_is_not_one,
-        &[&fp.to_string().to_uppercase(), wallet],
+        &[
+            &fp.to_string().to_uppercase(),
+            &faraday_present::pick::wallet_name(wallet, &faraday_strings::EN),
+        ],
     )
 }
 
@@ -42,7 +48,14 @@ impl Worded for ReadProblem {
             }
             ReadProblem::NotWalletKey(fp, name) => Line::Filled(Text::fill(
                 s.scan_key_is_not_one,
-                &[&fp.to_string().to_uppercase(), name],
+                &[
+                    &fp.to_string().to_uppercase(),
+                    if name.is_empty() {
+                        s.wallet_default_name
+                    } else {
+                        name
+                    },
+                ],
             )),
             ReadProblem::Typing(Typing::Ascii) => Line::Fixed(s.passphrase_ascii_only),
             ReadProblem::Typing(Typing::TooLong) => Line::Fixed(s.passphrase_too_long),
