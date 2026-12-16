@@ -20,10 +20,10 @@ use crate::review_tests::{at_review, drawn_lines};
 use crate::sign_tests::{offered_flow, tap_continue};
 use crate::{Out, Own, Press, Spend, State, Step};
 
-type P = FlowPress<Step, Press>;
+pub(crate) type P = FlowPress<Step, Press>;
 
 /// Every press and text a frame of the flow draws at `size`.
-fn frame(flow: &State, tv: &TestView, size: (u16, u16)) -> (Vec<P>, Vec<String>) {
+pub(crate) fn frame(flow: &State, tv: &TestView, size: (u16, u16)) -> (Vec<P>, Vec<String>) {
     tv.showing(|v, s| {
         let model = <Spend as faraday_present::Present>::present(flow, v, s);
         let hits = faraday_app_test::hits_of(size, |ui| {
@@ -37,7 +37,7 @@ fn frame(flow: &State, tv: &TestView, size: (u16, u16)) -> (Vec<P>, Vec<String>)
 }
 
 /// The Savings spend offered as "spend.psbt" and taken by its drawn Continues to Signers.
-fn at_signers(tv: &TestView) -> State {
+pub(crate) fn at_signers(tv: &TestView) -> State {
     let (unsigned, _) = spend().expect("the Savings spend");
     let mut flow = offered_flow(tv, unsigned);
     for _ in 0..8 {
@@ -57,7 +57,7 @@ fn at_signers(tv: &TestView) -> State {
 }
 
 /// The drawn press `want`, sent through the flow's root; it must be drawn at `size`.
-fn touch(flow: &mut State, tv: &TestView, size: (u16, u16), want: &P) -> FlowFx<Spend> {
+pub(crate) fn touch(flow: &mut State, tv: &TestView, size: (u16, u16), want: &P) -> FlowFx<Spend> {
     let (hits, _) = frame(flow, tv, size);
     assert!(hits.contains(want), "drawn at {size:?}");
     route::<Spend>(flow, want.clone().into(), &tv.ctx())

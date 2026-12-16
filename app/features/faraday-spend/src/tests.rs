@@ -10,6 +10,7 @@ use faraday_testkit::{kits, spend, unsigned};
 
 use crate::{Cause, Own, Press, Problem, Spend};
 
+mod from_vault;
 mod your_choices;
 
 fn offered(cx: &Ctx<'_>, bytes: Vec<u8>) -> Spend {

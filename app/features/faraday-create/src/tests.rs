@@ -2223,6 +2223,7 @@ mod vault_key {
                 fingerprint: about(),
                 no_passphrase: false,
             }],
+            wallet_keys: Vec::new(),
         };
         Shelf(store, vec![read])
     }

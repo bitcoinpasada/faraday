@@ -6,7 +6,7 @@ use core::str::FromStr;
 
 use faraday_bip::bitcoin::bip32::{DerivationPath, Xpub};
 use faraday_bip::keys::Fingerprint;
-use faraday_bip::policy::{PolicyKey, WalletPolicy};
+use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::Public;
 use faraday_text::Text;
 
@@ -21,17 +21,14 @@ pub struct SlotKey {
 }
 
 impl SlotKey {
-    /// The slot of one key of a wallet's policy: its whole key at its own path. `None` for a key
-    /// that names no fingerprint or no path.
+    /// The slot of one key of a wallet's policy, from what the key states
+    /// (`faraday_bip::policy`): its whole key at its own path.
     #[must_use]
-    pub fn of(key: &PolicyKey) -> Option<SlotKey> {
-        let (fingerprint, path) = (key.fingerprint()?, key.path()?);
-        // As `DerivationPath` reads it back: `m`, then each step.
-        let at = faraday_text::text!("{}", faraday_bip::origin::Path::from(path));
-        Some(SlotKey {
+    pub fn of((fingerprint, path, xpub): (Fingerprint, Text, Text)) -> SlotKey {
+        SlotKey {
             fingerprint,
-            key: Some((at, faraday_text::text!("{}", key.xpub()))),
-        })
+            key: Some((path, xpub)),
+        }
     }
 }
 
@@ -78,7 +75,10 @@ impl Wants {
                 fingerprint: silent.fingerprint,
                 key: None,
             }],
-            None => policy.keys().iter().filter_map(SlotKey::of).collect(),
+            None => {
+                let stated = policy.keys().iter().filter_map(|k| k.stated());
+                stated.map(SlotKey::of).collect()
+            }
         })
     }
 

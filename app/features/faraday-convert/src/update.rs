@@ -266,6 +266,7 @@ impl Convert {
             vault: row.vault,
             record: row.record,
             fingerprint: fp,
+            wallet: None,
         };
         let ticket = self.loading.begin();
         none.change(change, ticket, |ticket, answer| {

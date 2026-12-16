@@ -100,6 +100,9 @@ pub enum Msg {
     OpenOn(faraday_kernel::Tool, [u8; 4]),
     /// New key chose a key already held: Add a key opens on the form of this code.
     OpenAddKey(u8),
+    /// A tool of the area (Convert, BIP-85, Vanity address) asks for a key: Add a key opens for
+    /// itself, and what was begun for a slot or a spend and left is dropped.
+    AddKeyForTool,
     /// Restore's open slot asks Add a key for its seed: it begins as this says, on the form of
     /// this code where one was pressed (the words otherwise), and its key goes back as `Out::Took`.
     ForSlot(faraday_add_key::Begin, Option<u8>),

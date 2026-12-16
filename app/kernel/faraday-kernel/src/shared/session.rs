@@ -1781,6 +1781,9 @@ pub struct LoadVaultKey {
     pub record: usize,
     /// The fingerprint of the key.
     pub fingerprint: Fingerprint,
+    /// The session wallet the key is loaded for: a key that is not this wallet's, at the wallet's
+    /// own path, is not loaded. `None` where any key is taken.
+    pub wallet: Option<WalletId>,
 }
 
 /// Why a [`LoadVaultKey`] loaded nothing.
@@ -1789,8 +1792,8 @@ pub enum VaultKeyRefusal {
     Moving,
     /// A lock came first.
     Stopped,
-    /// The vault is not open, the record is not a key with words or a seed, or it is a key of
-    /// another fingerprint than the one chosen.
+    /// The vault is not open, the record is not a key with words or a seed, it is a key of
+    /// another fingerprint than the one chosen, or it is not a key of the wallet it was for.
     Gone,
     /// The self-test has not passed: a vault's keys load once it has.
     SelfTest,

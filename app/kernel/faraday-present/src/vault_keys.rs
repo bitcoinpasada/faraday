@@ -6,7 +6,7 @@
 
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{FileId, View};
+use faraday_kernel::{FileId, View, WalletId};
 use faraday_keys::vault::VaultId;
 use faraday_organisms::content::Block;
 use faraday_organisms::{ChoiceModel, Drawn, Offered, OptionRow, Shown};
@@ -34,20 +34,30 @@ pub struct VaultKeyRow {
 /// the vault owner read them (`vaults::Read::vault_keys`). Each fingerprint is listed once, under
 /// the first vault that keeps it; a vault read at another version than the open one is left out
 /// until the vault owner reads it again. A lookup, private to the kernel: a screen reads one row by
-/// [`row_of`] and the list is drawn only by [`blocks`], so no screen can build the list itself.
+/// [`row_of`] or [`row_for`] and the list is drawn only by [`blocks`], so no screen can build the list itself.
 #[must_use]
 pub(crate) fn rows(view: &View<'_>) -> Vec<VaultKeyRow> {
-    let open = view.vaults.open();
     let mut out: Vec<VaultKeyRow> = Vec::new();
+    for (row, _) in every(view) {
+        if !out.iter().any(|o| o.fingerprint == row.fingerprint) {
+            out.push(row);
+        }
+    }
+    out
+}
+
+/// Every key record of the open vaults that the session does not hold, each with the session
+/// wallets it is a key of.
+fn every(view: &View<'_>) -> Vec<(VaultKeyRow, Vec<WalletId>)> {
+    let open = view.vaults.open();
+    let mut out = Vec::new();
     for read in view.vaults.vault_keys() {
         if !open.ids().any(|v| v == read.vault) || open.version(read.vault) != read.version {
             continue;
         }
         for key in &read.keys {
             let fingerprint = key.fingerprint;
-            if view.session.keys().position(fingerprint).is_some()
-                || out.iter().any(|o| o.fingerprint == fingerprint)
-            {
+            if view.session.keys().position(fingerprint).is_some() {
                 continue;
             }
             let label = open
@@ -56,26 +66,44 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<VaultKeyRow> {
                 .and_then(|r| r.public_text(field::KEY_LABEL))
                 .unwrap_or("")
                 .trim();
-            out.push(VaultKeyRow {
-                vault: read.vault,
-                record: key.record,
-                fingerprint,
-                label: Text::of(label),
-                vault_name: read.name.clone(),
-                no_passphrase: key.no_passphrase,
-            });
+            let of = read.wallet_keys.iter().filter(|k| k.0 == key.record);
+            out.push((
+                VaultKeyRow {
+                    vault: read.vault,
+                    record: key.record,
+                    fingerprint,
+                    label: Text::of(label),
+                    vault_name: read.name.clone(),
+                    no_passphrase: key.no_passphrase,
+                },
+                of.map(|k| k.1).collect(),
+            ));
         }
     }
     out
 }
 
 /// The open vaults' key record of `fingerprint`, where the session does not hold it, as
-/// [`rows`] lists it; `None` for a key no open vault offers. A lookup.
+/// [`rows`] lists it; `None` for a key no open vault offers. For a slot any key may fill; the key
+/// of a wallet that is known is [`row_for`]'s. A lookup.
 #[must_use]
 pub fn row_of(view: &View<'_>, fingerprint: Fingerprint) -> Option<VaultKeyRow> {
     rows(view)
         .into_iter()
         .find(|r| r.fingerprint == fingerprint)
+}
+
+/// The open vaults' record of the key `fingerprint` of session wallet `wallet`, where the session
+/// does not hold it (`main`'s `vault_key_for`): the first, in any open vault, whose key at the
+/// wallet's path is the wallet's, public key and chain code both, as the vault owner worked it out
+/// (`vaults::VaultKeys::wallet_keys`). The fingerprint only finds a candidate, so another key of
+/// the same fingerprint is never it. A lookup.
+#[must_use]
+pub fn row_for(view: &View<'_>, wallet: WalletId, fingerprint: Fingerprint) -> Option<VaultKeyRow> {
+    every(view)
+        .into_iter()
+        .find(|(row, of)| row.fingerprint == fingerprint && of.contains(&wallet))
+        .map(|(row, _)| row)
 }
 
 /// The seeds the open vaults keep with no passphrase, which a wallet short of a key may use with

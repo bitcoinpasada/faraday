@@ -124,7 +124,9 @@ fn read<'s>(
         ))));
     }
     // Why a wallet's key scanner asks: the seed alone is none of the wallet's keys.
-    if let (Some(wallet), Some(fp)) = (s.wallet().and_then(|w| view.session.wallet(w)), s.plain()) {
+    if let (Some(wallet), Some(fp)) = (s.wallet().and_then(|w| view.session.wallet(w)), s.plain())
+        && !s.plain_is_the_wallets()
+    {
         let why = crate::words::not_a_key(fp, &wallet.name);
         blocks.push(Block::Heading(Shown::made(why)));
     }

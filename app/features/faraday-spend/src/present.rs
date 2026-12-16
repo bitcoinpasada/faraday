@@ -17,7 +17,7 @@ use faraday_present::{
 use faraday_strings::Strings;
 use faraday_ways_in::{Opening, Way};
 
-use faraday_present::vault_keys::{locked, row_of};
+use faraday_present::vault_keys::locked;
 
 use crate::register::{KeyRow, Mark};
 use crate::review::{Stop, review_stop};
@@ -346,7 +346,8 @@ impl Spend {
                     (s.step_not_here, Role::OnSurfaceVariant)
                 };
                 // A key an open vault keeps loads from it; any other not here says so.
-                let from_vault = at == Step::Signers && !held && row_of(view, *fp).is_some();
+                let from_vault =
+                    at == Step::Signers && !held && Self::in_vault(w, view, *fp).is_some();
                 let (tag, role) = if from_vault {
                     (s.step_load_from_vault, Role::OnSurface)
                 } else {
@@ -496,7 +497,7 @@ impl Spend {
         if sign {
             let wallet = w.spend.wallet_id.and_then(|id| view.session.wallet(id));
             let of = wallet.and_then(|wallet| Self::only_key(&wallet.policy));
-            if let Some(fp) = of.filter(|fp| row_of(view, *fp).is_some()) {
+            if let Some(fp) = of.filter(|fp| Self::in_vault(w, view, *fp).is_some()) {
                 buttons.push(button(
                     Shown::plain(s.step_load_from_vault),
                     Press::LoadFromVault(fp),

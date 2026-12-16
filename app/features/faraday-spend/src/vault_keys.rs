@@ -4,14 +4,15 @@
 
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{LoadVaultKey, VaultKeyRefusal};
-use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, Public};
+use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, Public, View};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_port::Text;
-use faraday_present::vault_keys::{locked, row_of};
+use faraday_present::vault_keys::{VaultKeyRow, locked, row_for};
 
 use crate::msg::{Out, Own};
 use crate::register::Said;
 use crate::state::Spend;
+use crate::work::Work;
 
 /// Why a key an open vault keeps was not loaded, for the note.
 #[derive(Public, PartialEq, Eq)]
@@ -25,16 +26,24 @@ pub enum NoVaultKey {
 }
 
 impl Spend {
-    /// Load from vault: the session loads the key of this fingerprint from the open vault that
-    /// keeps it.
+    /// The open vault's record of the key `fp` of the spend's wallet, the wallet's own key and not
+    /// another of its fingerprint (F65); `None` where no wallet is loaded for the spend.
+    pub(crate) fn in_vault(w: &Work, view: &View<'_>, fp: Fingerprint) -> Option<VaultKeyRow> {
+        row_for(view, w.spend.wallet_id?, fp)
+    }
+
+    /// Load from vault: the session loads the wallet's key of this fingerprint from the open vault
+    /// that keeps it, and checks again that it is the wallet's.
     pub(crate) fn load_from_vault(&self, fp: Fingerprint, cx: &Ctx<'_>) -> FlowFx<Spend> {
-        let Some(row) = row_of(&cx.view, fp) else {
+        let work = self.open.as_ref().map(|o| &o.work);
+        let Some((row, w)) = work.and_then(|w| Some((Self::in_vault(w, &cx.view, fp)?, w))) else {
             return FlowFx::<Spend>::none().note(Said::NoVaultKey(NoVaultKey::Gone));
         };
         let change = LoadVaultKey {
             vault: row.vault,
             record: row.record,
             fingerprint: row.fingerprint,
+            wallet: w.spend.wallet_id,
         };
         FlowFx::<Spend>::none().change(change, row.vault_name, |vault, done| {
             FlowMsg::Own(Own::VaultKey { vault, done })

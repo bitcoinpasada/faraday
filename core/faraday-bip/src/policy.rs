@@ -356,6 +356,18 @@ impl PolicyKey {
         &self.xpub
     }
 
+    /// What the key states of where it comes from, as text: the master fingerprint, the path
+    /// from that master (`m/`, then each step, as `DerivationPath` reads it back) and the whole
+    /// extended public key. `None` for a key without an origin.
+    pub fn stated(&self) -> Option<(Fingerprint, Text, Text)> {
+        let path = self.path()?;
+        Some((
+            self.fingerprint()?,
+            text!("m/{path}"),
+            text!("{}", self.xpub),
+        ))
+    }
+
     /// Reads one key expression, `[fingerprint/path]xpub` or a bare
     /// xpub, without a multipath suffix: the form a BSMS key record's
     /// third line carries.

@@ -8448,6 +8448,7 @@ mod vault_key_source {
             vault,
             record,
             fingerprint,
+            wallet: None,
         })
     }
 
@@ -8519,6 +8520,50 @@ mod vault_key_source {
             Some(fp)
         );
         assert_eq!(state.keys().len(), 1);
+    }
+
+    /// A wallet of one key that names the fingerprint of [`WORDS`]' key, its extended public key
+    /// the one `words` give at the wallet's path.
+    fn wallet_of(words: &str) -> WalletPolicy {
+        let c = test_compute();
+        let mut keys = Keys::on(faraday_bip::keys::Network::Mainnet, true);
+        keys.add_words_with(c, words, "", "", None)
+            .expect("the words make a key");
+        let path: DerivationPath = "m/84'/0'/0'".parse().unwrap_or_default();
+        let xpub = keys.xpub_at(c, 0, &path).expect("a key at the path");
+        let fp = String::from_utf8_lossy(&key_of("").to_hex()).into_owned();
+        read(&format!("wpkh([{fp}/84'/0'/0']{xpub}/0/*)"))
+    }
+
+    /// Invariant: A vault key asked for a wallet joins the session only when it is that wallet's key at the wallet's path: one of the wallet key's fingerprint that is another key is refused and nothing is held, and the wallet's own loads.
+    /// Regression: The session checked only the four-byte fingerprint, so another key of it stood as the wallet's key.
+    /// Owner: app
+    #[test]
+    fn a_vault_key_for_a_wallet_is_the_wallets_own() {
+        for (words, own) in [(OTHER_WORDS, false), (WORDS, true)] {
+            let (store, vault) = vault_with(None);
+            let at = place(&store, vault);
+            let view = view_with(store);
+            let cx = view.ctx();
+            let mut state = started(&view);
+            let wallet = wallet_answer(add_wallet(&mut state, &cx, 1, wallet_of(words))).ok();
+            assert!(wallet.is_some(), "the wallet is loaded");
+            let fp = key_of("");
+            let change = Change::LoadVaultKey(LoadVaultKey {
+                vault,
+                record: at,
+                fingerprint: fp,
+                wallet,
+            });
+            let answer = loaded(&mut state, &cx, 2, change);
+            if own {
+                assert_eq!(answer.ok(), Some(fp));
+                assert_eq!(state.keys().len(), 1);
+            } else {
+                assert!(matches!(answer, Err(VaultKeyRefusal::Gone)));
+                assert_eq!(state.keys().len(), 0, "another key is not held");
+            }
+        }
     }
 
     /// Invariant: A vault key is not loaded with a stick attached, before the self-test has passed, in a moving session, or from a record that is not there; each says why and leaves the keys as they were.

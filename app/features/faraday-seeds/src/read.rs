@@ -94,6 +94,8 @@ pub struct Sheet {
     pub(crate) pass: pass::State,
     pub(crate) problem: Option<Problem>,
     pub(crate) wallet: Option<WalletId>,
+    /// The words alone, with no passphrase, are one of that wallet's keys, all of it.
+    pub(crate) plain_is_the_wallets: bool,
     pub(crate) spend: Option<ForSpendBackup>,
     /// The key the passphrase typed twice makes: worked out once typing has paused, never while
     /// drawing. A fingerprint: public.
@@ -149,6 +151,7 @@ impl Sheet {
             pass,
             problem: None,
             wallet: o.wallet,
+            plain_is_the_wallets: false,
             spend: o.spend,
             with: None,
             read_as: o.read_as,
@@ -241,6 +244,12 @@ impl Sheet {
     #[must_use]
     pub fn key_of(&self) -> Option<&(usize, Text)> {
         self.key_of.as_ref()
+    }
+
+    /// Whether the words alone are one of that wallet's keys.
+    #[must_use]
+    pub fn plain_is_the_wallets(&self) -> bool {
+        self.plain_is_the_wallets
     }
 
     /// The wallet whose key scanner read the seed.

@@ -326,6 +326,9 @@ pub struct VaultKeys {
     pub name: Text,
     /// The key records of the vault.
     pub keys: Vec<VaultKey>,
+    /// Which of them are a session wallet's key, by the record's place: the public key and the
+    /// chain code it gives at the wallet's own path are the wallet's, not its fingerprint alone.
+    pub wallet_keys: Vec<(usize, crate::handle::WalletId)>,
 }
 
 /// A key record of an open vault and the fingerprint it loads as.

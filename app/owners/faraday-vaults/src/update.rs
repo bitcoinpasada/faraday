@@ -318,8 +318,8 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::Edit(id, edit) => edit_vault(state, id, *edit, cx),
             Msg::KeyFile(ticket, id, edit) => key_file(state, ticket, id, *edit, cx),
             Msg::Rekey(id, rekey) => crate::rekey::asked(state, id, *rekey, cx),
-            Msg::KeysRead(vault, version, keys) => {
-                keys_read::answered(state, vault, version, keys, cx)
+            Msg::KeysRead(vault, version, keys, wallet_keys) => {
+                keys_read::answered(state, vault, version, keys, wallet_keys, cx)
             }
             Msg::KeyPending(id, file) => {
                 key_pending(state, id, file);

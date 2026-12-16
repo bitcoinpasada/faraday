@@ -359,9 +359,13 @@ where
 /// open vault that the session does not hold, under its vault's name, the record's label (or
 /// "Seed") over its fingerprint. `rows` is the lookup a flow checks a press against; `blocks`
 /// draws them, each row as the flow's gate offers its own press for the fingerprint (its
-/// refusal, 03 A10): a row refused dimmed dims its vault's list. No screen lists an open vault's
+/// refusal, 03 A10): a row refused dimmed dims its vault's list. A flow short of a known wallet's
+/// key reads its record by `row_for`: the first in any open vault that is the wallet's own key, as
+/// the vault owner's read says (`VaultKeys::wallet_keys`), never another key of its fingerprint.
+/// No screen lists an open vault's
 /// keys itself, nor builds the wallet confirmation sheet itself (`lint-layers` K9 rules i and j, 01 §6.4).
 pub fn rows(view: &View<'_>) -> Vec<VaultKeyRow>;
+pub fn row_for(view: &View<'_>, wallet: WalletId, fingerprint: Fingerprint) -> Option<VaultKeyRow>;
 pub fn blocks<'s, A>(view: &View<'_>, s: &'static Strings,
     offer: impl Fn(Fingerprint) -> Offered<A>) -> Vec<Block<'s, A>>;
 

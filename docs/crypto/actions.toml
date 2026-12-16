@@ -932,6 +932,7 @@ standards = [
   "BIP 39",
 ]
 screens = [
+  "faraday-spend",
   "faraday-seeds",
   "faraday-add-key",
   "faraday-restore",
@@ -976,10 +977,6 @@ code = [
   "core/faraday-keys/src/words.rs::parse",
 ]
 
-
-[[action.screens_not]]
-screen = "faraday-spend"
-reason = "it draws the ways to bring a key the spend is short of; the words are read on Add a key and by the key scanner"
 
 [action.implementation]
 crate = "core/faraday-bip"
@@ -2422,6 +2419,7 @@ functions = [
   "core/faraday-bip/src/policy.rs::PolicyKey::parse",
   "core/faraday-bip/src/policy.rs::PolicyKey::path",
   "core/faraday-bip/src/policy.rs::PolicyKey::xpub",
+  "core/faraday-bip/src/policy.rs::PolicyKey::stated",
   "core/faraday-bip/src/policy.rs::parse_script_descriptor",
   "core/faraday-bip/src/descriptor.rs::descriptor_checksum",
   "core/faraday-bip/src/descriptor.rs::verify_checksum",
@@ -2463,18 +2461,6 @@ reason = "the vault module serves every vault screen; a press on this screen doe
 [[action.screens_not]]
 screen = "faraday-vault-list"
 reason = "the vault module serves every vault screen; a press on this screen does not write a wallet's descriptor; it lists the vaults"
-
-[[action.screens_not]]
-screen = "faraday-add-key"
-reason = "a key typed for a spend is checked against the loaded wallet's own keys; no descriptor is read or written"
-
-[[action.screens_not]]
-screen = "faraday-checks-area"
-reason = "it shares the ways to bring a key with Add a key; no descriptor is read or written"
-
-[[action.screens_not]]
-screen = "faraday-convert"
-reason = "it shares the ways to bring a key with Add a key; no descriptor is read or written"
 
 [action.implementation]
 crate = "core/faraday-bip"
@@ -8946,6 +8932,7 @@ standards = [
   "BIP 32",
 ]
 screens = [
+  "faraday-session",
   "faraday-vault-contents",
   "faraday-vault-unlock",
   "faraday-vaults",
@@ -8953,6 +8940,7 @@ screens = [
 functions = [
   "core/faraday-keys/src/job.rs::KeysJob::check_at",
   "core/faraday-keys/src/job.rs::Derived::given_at",
+  "core/faraday-keys/src/job.rs::KeysLoaded::is_key_of",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::load_from_vault",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::load_key_record",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::load_key_with_passphrase",

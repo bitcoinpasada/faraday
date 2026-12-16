@@ -219,7 +219,7 @@ impl Described {
         }
         let mut slots = Vec::with_capacity(policy.keys().len());
         for k in policy.keys() {
-            let Some(slot) = SlotKey::of(k) else {
+            let Some(slot) = k.stated().map(SlotKey::of) else {
                 return Err(Unread::Piece(Refusal::NoOrigin));
             };
             if faraday_intake::wallet::network_of_key(k, network) != network {

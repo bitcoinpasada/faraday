@@ -254,9 +254,10 @@ impl Feature for Keys {
             Msg::TypeWords => match state.asked.scanned() {
                 Some(Asker::AddKey) => when(built::ADD_KEY, || {
                     let words = faraday_forms::Form::Words.code();
-                    // A form chosen by its press keeps a Restore or Make a new wallet slot's
-                    // begin.
-                    let msg = if state.add_key.for_restore() || state.add_key.for_create() {
+                    // A form chosen by its press keeps the begin of a Restore or Make a new wallet
+                    // slot and of a spend short of a key: the key is checked against it.
+                    let a = &state.add_key;
+                    let msg = if a.for_restore() || a.for_create() || a.for_spend() {
                         faraday_add_key::Msg::FormKept(words)
                     } else {
                         faraday_add_key::Msg::Form(words)
@@ -421,6 +422,15 @@ impl Feature for Keys {
                 let _ = route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Form(code), cx);
                 Effects::none().out(Out::Open(Page::Entry))
             }),
+            Msg::AddKeyForTool => when(built::ADD_KEY, || {
+                // What was typed for a slot or a spend stays with it only while it is what the
+                // page is open for.
+                if !state.add_key.for_itself() {
+                    let afresh = faraday_add_key::Msg::Begin(faraday_add_key::Begin::add_a_key());
+                    let _ = route::<AddKey>(&mut state.add_key, afresh, cx);
+                }
+                Effects::none().out(Out::Open(Page::Entry))
+            }),
             // Add a key begins for the key Check a signer names, then its page opens: the page
             // the Result stands on is the one the key loaded goes back to.
             Msg::LoadFor { fingerprint, seed } => when(built::ADD_KEY, || {
@@ -522,6 +532,7 @@ impl Feature for Keys {
             | Msg::CameraFact(_)
             | Msg::CameraTaken
             | Msg::OpenAddKey(_)
+            | Msg::AddKeyForTool
             | Msg::ForSlot(..)
             | Msg::Brought(_)
             | Msg::SlotGone
@@ -970,7 +981,7 @@ fn bip85_out(out: faraday_bip85::Out) -> Route<Msg, Out> {
         B::Go(tool) => Route::Up(Out::Go(tool)),
         B::Explore(place) => Route::Up(Out::Explore(place)),
         B::MakeWallet(fp) => Route::Up(Out::MakeWallet(fp)),
-        B::AddKey => Route::Up(Out::Open(Page::Entry)),
+        B::AddKey => Route::To(Msg::AddKeyForTool),
     }
 }
 
@@ -981,7 +992,7 @@ fn convert_out(out: faraday_convert::Out) -> Route<Msg, Out> {
     match out {
         C::Leave(ending) => Route::Up(Out::Leave(ending)),
         C::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Convert, scan))),
-        C::AddKey => Route::Up(Out::Open(Page::Entry)),
+        C::AddKey => Route::To(Msg::AddKeyForTool),
         C::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Convert, gate))),
         C::Secret(secret) => Route::Up(Out::Secret(secret)),
     }
@@ -993,7 +1004,7 @@ fn vanity_out(out: faraday_vanity::Out) -> Route<Msg, Out> {
     match out {
         V::Leave(ending) => Route::Up(Out::Leave(ending)),
         V::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Vanity, gate))),
-        V::AddKey => Route::Up(Out::Open(Page::Entry)),
+        V::AddKey => Route::To(Msg::AddKeyForTool),
         V::Code(of, text) => Route::Up(Out::Code(of, text)),
     }
 }

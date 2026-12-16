@@ -238,6 +238,12 @@ impl State {
         Self::asks_twice(&self.begun)
     }
 
+    /// Whether Add a key was opened for itself: for no slot, spend or check.
+    #[must_use]
+    pub fn for_itself(&self) -> bool {
+        self.begun.back == Back::Nowhere
+    }
+
     /// Whether Add a key was begun for Restore's open slot: the key it adds is the slot's.
     #[must_use]
     pub fn for_restore(&self) -> bool {

@@ -856,10 +856,23 @@ fn wallet_seed(
         Found::Here(n) => Effects::none()
             .note(ReadProblem::KeyAlready(n + 1))
             .out(Out::ScanOn(wallet)),
-        // A passphrase carried from a Krux note is for this seed: the sheet opens with it in.
-        Found::Missing(n)
-            if state.read().carried.is_none() && is_wallet_key(cx, wallet, words.as_str(), "") =>
-        {
+        // A passphrase carried from a Krux note is for this seed: the sheet opens with it in, and
+        // does not say that a key which is the wallet's as it stands is none of them.
+        Found::Missing(n) if is_wallet_key(cx, wallet, words.as_str(), "") => {
+            if state.read().carried.is_some() {
+                let fx = open(
+                    state,
+                    Opening {
+                        wallet: Some(wallet),
+                        ..o
+                    },
+                    cx,
+                );
+                if let Some(sheet) = state.read_mut().sheet.as_mut() {
+                    sheet.plain_is_the_wallets = true;
+                }
+                return fx;
+            }
             let key = KeyInput::Words(SecretText::of(words.as_str()));
             Effects::none().change(
                 AddKey {

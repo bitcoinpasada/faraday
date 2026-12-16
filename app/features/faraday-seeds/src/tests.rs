@@ -1752,6 +1752,41 @@ fn a_seed_the_spend_tab_reads_loads_as_its_wallet_asks() {
     assert!(state.read().sheet().is_some(), "its passphrase is asked");
 }
 
+/// Invariant: A missing key of the wallet scanned with a passphrase carried from a Krux note opens the passphrase sheet, which does not say the seed is none of the wallet's keys; a seed that is none of them says so.
+/// Regression: The sheet said "is not one of {wallet}'s keys" of the wallet's own missing key.
+/// Owner: app
+#[test]
+fn a_carried_passphrase_does_not_deny_the_wallets_own_key() {
+    let seeds = test_seeds();
+    let view = TestView::demo()
+        .with_selftest_passed()
+        .with_loaded_wallet(faraday_testkit::kits()[0].clone());
+    let cx = view.ctx();
+    let wallet = &cx.view.session.wallets()[0];
+    let other = "abandon ".repeat(11) + "about";
+    for (words, denied) in [(seeds[1].words, false), (other.as_str(), true)] {
+        let mut state = State::new();
+        let _ = Seeds::update(&mut state, Msg::Carry(SecretText::of("note")), &cx);
+        let code = Bytes::new(words.as_bytes().to_vec());
+        let _ = Seeds::update(&mut state, Msg::Code(Scanned::Wallet(wallet.id), code), &cx);
+        let plain = state
+            .read()
+            .sheet()
+            .and_then(|s| s.plain())
+            .expect("the sheet");
+        let says = crate::words::not_a_key(plain, &wallet.name);
+        let said = faraday_app_test::with_show(|show| {
+            let model = <Seeds as Present>::present(&state, &cx.view, show);
+            let sheet = model.sheet.expect("the sheet is drawn").sheet;
+            sheet.body.0.iter().any(|b| match b {
+                faraday_organisms::content::Block::Heading(h) => h.as_str() == says.as_str(),
+                _ => false,
+            })
+        });
+        assert_eq!(said, denied);
+    }
+}
+
 /// Invariant: What a wallet's key scanner reads: a missing key goes to the session with no sheet, and the scanner goes on while a spend still wants another, and ends with the last; a key already here, and words that are no seed, are said and the scanner goes on; a seed of no key of the wallet opens the passphrase sheet and ends it.
 /// Regression: The scanner closed after the first of two missing keys, asked a passphrase for a key of the wallet, or took any seed as one of them.
 /// Owner: app

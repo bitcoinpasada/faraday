@@ -1881,6 +1881,7 @@ mod vault_key {
                 fingerprint: about(),
                 no_passphrase: false,
             }],
+            wallet_keys: Vec::new(),
         };
         Shelf(store, vec![read])
     }
@@ -1937,6 +1938,7 @@ mod vault_key {
             vault,
             record,
             fingerprint,
+            wallet: None,
         })) = any
         else {
             panic!("the flow asks the session to load the key");
