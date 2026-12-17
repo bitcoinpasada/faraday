@@ -24,6 +24,8 @@ pub(crate) enum AfterPull {
     Keys(faraday_keys_area::Msg),
     /// A seed taken on the Check page: the Seed card's Type the words or Scan a SeedQR.
     Checks(faraday_checks_area::Msg),
+    /// A line of a file's menu in Files that takes the seed or key in the file.
+    Offer(faraday_files_area::Offer),
     /// A press on a vault page, which the vault owner holds (`faraday_vaults`).
     Vaults,
 }
@@ -66,8 +68,8 @@ fn opens(
 }
 
 /// Whether `msg`, pressed with a stick in, waits under the Pull sheet: a making begun on Make a
-/// new wallet's Keys card, Back up's copy scans and its Krux code's Make and Check, BIP-85's Load as a key, or a seed taken
-/// on the Check page. The one
+/// new wallet's Keys card, Back up's copy scans and its Krux code's Make and Check, BIP-85's Load as a key, a seed taken
+/// on the Check page, or a file's offer in Files that takes its seed. The one
 /// place a press asks for the stick to be pulled besides New key.
 pub(crate) fn waits(state: &crate::State, msg: &Msg, cx: &Ctx<'_>) -> bool {
     cx.view.facts.stick_in()
@@ -75,6 +77,7 @@ pub(crate) fn waits(state: &crate::State, msg: &Msg, cx: &Ctx<'_>) -> bool {
             Msg::Keys(m) => m.waits_for_the_stick(),
             Msg::Wallets(m) => m.begins_a_making() || state.wallets.waits_for_the_stick(m),
             Msg::Checks(m) => state.checks.waits_for_the_stick(m),
+            Msg::Offered(offer) => offer.takes_a_secret(),
             _ => false,
         }
 }
@@ -86,6 +89,7 @@ pub(crate) fn held(msg: Msg) -> Option<AfterPull> {
         Msg::Keys(m) => Some(AfterPull::Keys(m)),
         Msg::Wallets(m) => Some(AfterPull::Wallets(m)),
         Msg::Checks(m) => Some(AfterPull::Checks(m)),
+        Msg::Offered(offer) => Some(AfterPull::Offer(offer)),
         _ => None,
     }
 }
@@ -106,6 +110,7 @@ pub(crate) fn resume(state: &mut crate::State) -> Effects<Msg, Out> {
         Some(AfterPull::Wallets(m)) => Effects::none().then(Msg::Wallets(m)),
         Some(AfterPull::Keys(m)) => Effects::none().then(Msg::Keys(m)),
         Some(AfterPull::Checks(m)) => Effects::none().then(Msg::Checks(m)),
+        Some(AfterPull::Offer(offer)) => Effects::none().then(Msg::Offered(offer)),
         Some(AfterPull::Vaults) => Effects::none().out(Out::Top(faraday_kernel::Top::StickOut)),
         None => Effects::none(),
     }

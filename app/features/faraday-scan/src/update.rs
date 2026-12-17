@@ -1,6 +1,9 @@
-use faraday_kernel::session::{Admit, PublicFile, PutOutbox};
+use faraday_kernel::session::{Admit, FileKind, FileView, PublicFile, PutOutbox, ReadFile};
 use faraday_kernel::settings::{Choice, Set};
-use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, ScanFor, View};
+use faraday_kernel::shared::HeldFiles;
+use faraday_kernel::{
+    Carried, Ctx, Effects, FactsChanged, Feature, FileId, Notice, Public, ScanFor, View,
+};
 use faraday_port::Order;
 use faraday_port::ask::Clipboard;
 use faraday_port::bytes::Bytes;
@@ -265,6 +268,8 @@ pub enum Said {
     Waits(Text, faraday_port::values::Medium),
     /// The Outbox would not take the code's picture.
     NotKept,
+    /// The signed message's key waits for its backup, so its file is shown as no code.
+    WaitsBackup,
 }
 
 /// Why a message is refused before `update` sees it.
@@ -366,6 +371,33 @@ impl Feature for Scan {
                 }
                 Err(e) => Effects::none().note(Said::Cannot(e.into())),
             },
+            Msg::File(id) => {
+                match outbox_file(&cx.view, id) {
+                    // A signed message is no code while its key waits for its backup.
+                    Some(f) if message_waits(f, &cx.view.facts.held_files) => {
+                        Effects::none().note(Said::WaitsBackup)
+                    }
+                    Some(_) => {
+                        let ticket = state.reading.begin();
+                        Effects::none().change(ReadFile(id), (ticket, id), |(ticket, id), done| {
+                            Msg::FileRead(ticket, id, done.ok())
+                        })
+                    }
+                    None => Effects::none(),
+                }
+            }
+            // A late answer, or a file that went, shows nothing.
+            Msg::FileRead(ticket, id, got) => {
+                if !state.reading.take(ticket) {
+                    return Effects::none();
+                }
+                match (outbox_file(&cx.view, id), got) {
+                    (Some(f), Some(bytes)) => {
+                        Effects::none().then(Msg::Show(crate::QrShow::file(f, &bytes)))
+                    }
+                    _ => Effects::none(),
+                }
+            }
             Msg::Saved => Effects::none(),
             // The picture waits for the stick.
             Msg::Written(name, true) => {
@@ -446,6 +478,16 @@ impl Feature for Scan {
             | Press::QrPng => None,
         }
     }
+}
+
+/// Whether the file is a signed message whose key waits for its backup.
+pub(crate) fn message_waits(f: &FileView, held: &HeldFiles) -> bool {
+    f.kind == FileKind::Message && held.holds(f.name.as_str())
+}
+
+/// The file of the Outbox with this handle.
+fn outbox_file<'v>(view: &View<'v>, id: FileId) -> Option<&'v FileView> {
+    view.session.outbox().iter().find(|f| f.id == id)
 }
 
 /// One code of the scan's stream: the part puts it together and says what it is; a whole code

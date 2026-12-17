@@ -25,6 +25,8 @@ pub(crate) enum Part {
     Passphrase,
     /// One SLIP-39 share or codex32 string of a split seed.
     Share,
+    /// A key line: an extended private key, or a master seed in hex (KEY-FORMS §6.3).
+    Line,
 }
 
 /// The files of the seed the Found panel lists with `first` among them, each with what it holds:
@@ -120,6 +122,7 @@ pub(crate) fn held(part: Part, bytes: &Bytes) -> SecretText {
         Part::Words => SecretText::of(faraday_intake::file_words(text).as_str()),
         Part::Passphrase => passphrase_of(text),
         Part::Share => share_of(text),
+        Part::Line => SecretText::of(text.trim()),
     }
 }
 
@@ -130,12 +133,21 @@ pub(crate) fn key_of(parts: Vec<Part>, read: Vec<SecretText>) -> (KeyInput, Opti
     let mut words = SecretText::new();
     let mut kept_beside = None;
     let mut shares = Vec::new();
+    let mut line = None;
     for (part, text) in parts.into_iter().zip(read) {
         match part {
             Part::Words => words = text,
             Part::Passphrase => kept_beside = Some(text),
             Part::Share => shares.push(text),
+            Part::Line => line = Some(text),
         }
+    }
+    if let Some(line) = line {
+        // A key line is a key by itself and has no passphrase.
+        return match faraday_keys::xprv::parse_hex_seed(line.as_str()) {
+            Ok(seed) => (KeyInput::Seed(Bytes::new(seed.to_vec())), None),
+            Err(_) => (KeyInput::Xprv(line), None),
+        };
     }
     if shares.is_empty() {
         (KeyInput::Words(words), kept_beside)

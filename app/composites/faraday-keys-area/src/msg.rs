@@ -119,6 +119,10 @@ pub enum Msg {
     /// Restore's open slot asks Add a key for its seed: it begins as this says, on the form of
     /// this code where one was pressed (the words otherwise), and its key goes back as `Out::Took`.
     ForSlot(faraday_add_key::Begin, Option<u8>),
+    /// As `ForSlot`, with the file of Files the slot's seed, or a share of it, is in.
+    ForSlotFile(faraday_add_key::Begin, faraday_kernel::FileId),
+    /// Files' Load, on one share of a seed: Add a key opens on the share's form with it in.
+    AddFile(faraday_kernel::FileId),
     /// The loads of Add a key's stick visit are over: the first key that loaded goes where Add a
     /// key's would, and with none the slot it was begun for waits no more.
     Brought(Option<faraday_add_key::Added>),

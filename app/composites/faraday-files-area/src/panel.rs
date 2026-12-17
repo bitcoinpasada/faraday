@@ -96,13 +96,15 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<Row> {
         });
     }
     for x in &found.xpubs {
-        let Some(file) = first(&x.files) else {
+        if x.files.is_empty() {
             continue;
-        };
+        }
         rows.push(Row {
             name: hex(x.fingerprint),
             line: x.path.clone(),
-            offer: Some(Offer::UseKey(file)),
+            // `main` makes a watch-only wallet of the key on its Potential sheet, a page not built
+            // here; the file's own Use the key opens Make a new wallet, another thing.
+            offer: None,
         });
     }
     // Backups short of their parts, and pairs not tried: one line each, after the rest.

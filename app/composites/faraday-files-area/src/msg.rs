@@ -131,6 +131,9 @@ pub enum Msg {
     /// Load the seed several Inbox files make only together, by one of them (the Found panel's
     /// Load, which the device composite routes back here): each file read, then one `AddKey`.
     LoadTogether(FileId),
+    /// A file's Load: the key line or seed words it holds load as a key, and then the wallets of
+    /// the Inbox that name the key.
+    LoadKey(FileId),
     /// A file of that seed read back, under the ticket of the read. Withheld: it is a seed's.
     #[withheld]
     TogetherRead(Ticket, Result<Bytes, Text>),
@@ -181,6 +184,8 @@ pub enum Out {
     /// A file's menu opens another feature's page for the file: the parent routes it to the
     /// feature that answers.
     Open(Offer),
+    /// A file's Load loaded its key: the parent shows the wallets.
+    KeyLoaded,
     /// A stick came in and the visit is what Files shows: the parent shows the Files page.
     Show,
     /// The boot import's Later: the parent shows Home, the import waiting (F328 point 4).

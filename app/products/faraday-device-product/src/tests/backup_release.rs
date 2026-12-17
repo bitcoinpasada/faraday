@@ -77,7 +77,7 @@ fn open_backup(checksum: &str, name: &str, fp: &str, shown: bool) -> String {
 
 /// A key made by presses, its quiz skipped, then a lock: the key's words, and what the lock kept
 /// with `backups` open in it, each given the key's fingerprint.
-fn locked_with(backups: impl Fn(&str) -> Vec<String>) -> (String, Carry) {
+pub(super) fn locked_with(backups: impl Fn(&str) -> Vec<String>) -> (String, Carry) {
     let (mut run, lines) = on_the_card_with_lines();
     // Each word stands after its number; the same word may come twice.
     let words: Vec<&str> = (1..=12)
@@ -114,16 +114,26 @@ fn locked_with(backups: impl Fn(&str) -> Vec<String>) -> (String, Carry) {
 /// The next process, over `kit`'s stick, not in yet, with the key typed again: held for its
 /// backup once more.
 fn key_back(kit: &Path, words: &str, carry: Carry) -> Run {
-    let mut fixtures = Fixtures::device(kit);
-    fixtures.display_of(480, 640, 286);
-    fixtures.randomness([0x5a; 32]);
-    fixtures.carrying(carry);
-    let mut run = Run::start_with(fixtures, 480, 640);
-    stick(&mut run, false);
-    run.watch_text();
-    let mut run = key_typed_on(run, words);
+    let mut run = key_back_at((480, 640, 286), kit, words, carry);
     assert!(not_backed_up(&mut run), "held again: {:?}", run.texts());
     run
+}
+
+/// [`key_back`] on a display of `size` (width, height, dpi).
+pub(super) fn key_back_at(
+    (w, h, dpi): (u16, u16, u16),
+    kit: &Path,
+    words: &str,
+    carry: Carry,
+) -> Run {
+    let mut fixtures = Fixtures::device(kit);
+    fixtures.display_of(w, h, dpi);
+    fixtures.randomness([0x5a; 32]);
+    fixtures.carrying(carry);
+    let mut run = Run::start_with(fixtures, w, h);
+    stick(&mut run, false);
+    run.watch_text();
+    key_typed_on(run, words)
 }
 
 fn stick(run: &mut Run, put_in: bool) {
@@ -140,7 +150,7 @@ fn stick(run: &mut Run, put_in: bool) {
     }
 }
 
-fn press(run: &mut Run, p: &Press) {
+pub(super) fn press(run: &mut Run, p: &Press) {
     run.scroll_to(p);
     run.touch(p);
     run.rest();

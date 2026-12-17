@@ -111,6 +111,7 @@ mod files_check_setup;
 mod files_delete;
 mod files_foot;
 mod files_in_faraday_rows;
+mod files_menu_offers;
 mod files_pane;
 mod files_stick;
 mod frame_rows;
@@ -231,6 +232,7 @@ mod spend_fee_bump;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod spend_finish;
+mod spend_finish_backup;
 mod spend_register;
 mod spend_review;
 mod step_flow_runner;

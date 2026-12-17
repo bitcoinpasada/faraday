@@ -73,6 +73,12 @@ impl AccountAsk {
         &self.name
     }
 
+    /// The single-sig account's wallet: what the export is known by.
+    #[must_use]
+    pub fn single(&self) -> &WalletPolicy {
+        &self.single
+    }
+
     /// The wallet of `account`, the ask ended.
     #[must_use]
     pub fn chosen(self, account: Account) -> WalletPolicy {

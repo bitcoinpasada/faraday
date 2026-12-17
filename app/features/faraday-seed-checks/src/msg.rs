@@ -55,6 +55,17 @@ pub enum Own {
         /// Whether the words are typed on an on-screen keyboard.
         on_keys: bool,
     },
+    /// Files' Check a backup, on a file of seed words or one share: its bytes are asked for, and
+    /// the flow opens on them.
+    File(FileId),
+    /// The session's answer to that ask, under its ticket: none where the file went.
+    #[withheld]
+    FileRead {
+        /// The ticket of the ask that this answers.
+        ticket: Ticket,
+        /// The file's bytes, none where the file went.
+        got: Option<Bytes>,
+    },
     /// The scan of a seed ended with Type the words instead: the card goes on to its words,
     /// typed, as the words way does.
     TypeWords,

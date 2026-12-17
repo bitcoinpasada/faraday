@@ -6,6 +6,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod accounts;
 mod around;
 mod guess;
 mod intake;
@@ -28,6 +29,7 @@ mod vault;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use accounts::Accounts;
 pub use around::{Around, strays};
 pub use guess::{Guess, GuessWay, Kind, MULTI_ORDER, SINGLE, Stepped};
 pub use intake::{

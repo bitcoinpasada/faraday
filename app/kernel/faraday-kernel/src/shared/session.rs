@@ -479,7 +479,8 @@ pub fn spend_ways(policy: &WalletPolicy, fps: &[Fingerprint]) -> (usize, Vec<u64
 
 /// The quorum the script itself states, if it states one (a tree's leaf only where another key
 /// holds the key path).
-fn stated_quorum(policy: &WalletPolicy) -> Option<(usize, usize)> {
+#[must_use]
+pub fn stated_quorum(policy: &WalletPolicy) -> Option<(usize, usize)> {
     use faraday_bip::policy::KeyPath;
     policy
         .quorum()
