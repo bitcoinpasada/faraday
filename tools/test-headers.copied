@@ -172,7 +172,4 @@ core/faraday-plan/src/sets.rs
 core/faraday-plan/tests/note_text.rs
 core/faraday-samples/tests/all/published.rs
 core/faraday-samples/tests/all/vectors.rs
-kit/faraday-draw/src/ease.rs
-kit/faraday-draw/src/shapes.rs
-kit/faraday-draw/src/text.rs
 kit/faraday-tokens/src/theme.rs

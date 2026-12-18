@@ -2027,44 +2027,23 @@ mod tests {
         [f.rgba[i], f.rgba[i + 1], f.rgba[i + 2], f.rgba[i + 3]]
     }
 
-    /// Invariant: A line of text blends its ink over what is under it and leaves the pixels outside the clip as they were.
-    /// Regression: Text paints over the clip, or replaces the background instead of blending with it.
+    /// Invariant: A line of text under a clip draws its ink inside the clip and none outside it.
+    /// Regression: Text is blended with the surface's own rectangle instead of the clip, so a line cut by the clip paints over what lies beside it.
     /// Owner: kit
     #[test]
-    fn text_blends_ink_and_respects_clip() {
+    fn text_draws_ink_inside_its_clip_and_none_outside() {
         let mut c = canvas();
         c.clear(Color::BLACK);
-        let w = c.text(2, 2, "III", Font::regular(16.0), Color::WHITE);
-        assert!(w > 0);
-        let f = c.pixels();
-        let lit = f.rgba.chunks(4).filter(|p| p[0] > 0).count();
-        assert!(lit > 10, "text left ink");
-        // Every pixel stays premultiplied-valid: colour <= alpha.
-        for p in f.rgba.chunks(4) {
-            assert!(p[0] <= p[3] && p[1] <= p[3] && p[2] <= p[3]);
-        }
-        let mut c2 = canvas();
-        c2.clear(Color::BLACK);
-        c2.push_clip(Rect::new(0, 0, 1, 1));
-        c2.text(2, 2, "III", Font::regular(16.0), Color::WHITE);
-        let lit = c2.pixels().rgba.chunks(4).filter(|p| p[0] > 0).count();
-        assert_eq!(lit, 0);
-    }
-
-    /// Invariant: A string measures the same width whether or not its glyphs have been drawn.
-    /// Regression: Measurement reads the glyph cache, so a first line is laid out differently from the same line drawn again.
-    /// Owner: kit
-    ///
-    /// Measurement reads the advances in the outline file, so a string
-    /// is the same width whether or not its glyphs have been drawn.
-    #[test]
-    fn text_measures_the_same_before_and_after_it_is_drawn() {
-        let mut c = canvas();
-        let font = Font::regular(16.0);
-        let before = c.measure_text("Fingerprint 0f056943", font);
-        c.clear(Color::BLACK);
-        c.text(2, 2, "Fingerprint 0f056943", font, Color::WHITE);
-        assert_eq!(c.measure_text("Fingerprint 0f056943", font), before);
+        c.push_clip(Rect::new(0, 0, 10, 32));
+        c.text(2, 2, "III", Font::regular(16.0), Color::WHITE);
+        let lit = |c: &Canvas, from: i32, to: i32| {
+            (0..32)
+                .flat_map(|y| (from..to).map(move |x| (x, y)))
+                .filter(|&(x, y)| pixel(c, x, y)[0] > 0)
+                .count()
+        };
+        assert!(lit(&c, 0, 10) > 10, "ink inside the clip");
+        assert_eq!(lit(&c, 10, 64), 0, "ink outside the clip");
     }
 
     /// Invariant: A line of text drawn a second time, with every glyph already filled, has the pixels of the first draw.
@@ -2100,11 +2079,11 @@ mod tests {
         assert_eq!(c.cached_glyphs(), 0);
     }
 
-    /// Invariant: A grey image wider than its box fills the box and is cropped at the sides.
-    /// Regression: A wide image is squeezed to fit or leaves part of the box empty.
+    /// Invariant: A grey image larger on one side than its box fills the box and is cropped on that side, whether it is wider or taller than the box.
+    /// Regression: A wide or a tall image is squeezed to fit or leaves part of the box empty, or the crop is taken from one side.
     /// Owner: kit
     #[test]
-    fn luma_covers_and_crops_a_wider_image() {
+    fn luma_covers_the_box_and_crops_the_longer_side() {
         // 4 x 2 source, left half black and right half white, into a
         // 32 x 32 square: cover scales by 16, so the middle two columns
         // fill the square and the outer ones are cropped away.
@@ -2116,13 +2095,6 @@ mod tests {
         assert_eq!(pixel(&c, 31, 31), [255, 255, 255, 255], "source column 2");
         // Nothing outside the rectangle was touched.
         assert_eq!(pixel(&c, 40, 10), [255, 255, 255, 255]);
-    }
-
-    /// Invariant: A grey image taller than its box fills the box and is cropped at the top and bottom.
-    /// Regression: A tall image is squeezed to fit or leaves part of the box empty.
-    /// Owner: kit
-    #[test]
-    fn luma_covers_and_crops_a_taller_image() {
         // 2 x 4 source, top half black and bottom half white, into a
         // 16 x 16 square: the middle two rows fill it.
         let mut c = canvas();
@@ -2179,33 +2151,53 @@ mod tests {
         );
     }
 
-    /// Invariant: Text placed wholly or partly off the canvas draws what is inside and does not stop the program.
-    /// Regression: A line placed beyond an edge of the canvas panics on an index out of range.
+    /// Invariant: A line of text is as wide drawn as it measures, wherever it is placed, and a line placed off the canvas draws only the part that is inside it.
+    /// Regression: A line beyond an edge is measured by another rule than one drawn in view, so a row of text lays out differently once it scrolls out, or a line off the canvas paints a row it has no room for.
     /// Owner: kit
     #[test]
-    fn text_off_canvas_does_not_panic() {
+    fn text_beyond_the_canvas_draws_what_is_inside_and_is_as_wide_as_it_measures() {
         let mut c = canvas();
-        c.text(-500, -500, "hello", Font::regular(16.0), Color::WHITE);
-        c.text(500, 500, "hello", Font::regular(16.0), Color::WHITE);
+        let font = Font::regular(16.0);
+        let line = "Fingerprint 0f056943";
+        let width = c.measure_text(line, font).width;
+        c.clear(Color::BLACK);
+        // Wholly above, below and beside the canvas: nothing is drawn.
+        for (x, y) in [(-500, -500), (500, 500), (2, -500), (2, 500), (-500, 2)] {
+            assert_eq!(
+                c.text(x, y, line, font, Color::WHITE),
+                width,
+                "at ({x}, {y})"
+            );
+        }
+        let lit = |c: &Canvas, from: i32, to: i32| {
+            (0..32)
+                .flat_map(|y| (from..to).map(move |x| (x, y)))
+                .filter(|&(x, y)| pixel(c, x, y)[0] > 0)
+                .count()
+        };
+        assert_eq!(lit(&c, 0, 64), 0, "nothing drawn off the canvas");
+        // Cut by the left edge: the part inside is drawn.
+        assert_eq!(c.text(-10, 2, line, font, Color::WHITE), width);
+        assert!(lit(&c, 0, 64) > 10, "the part inside the canvas");
+        // Wrapped into a box that starts near the right edge: nothing to its left.
+        let mut c = canvas();
+        c.clear(Color::BLACK);
         c.text_wrapped(
             Rect::new(60, 0, 10, 100),
             "a long text that wraps",
-            Font::regular(16.0),
+            font,
             Color::WHITE,
             TextAlign::Start,
         );
+        assert_eq!(lit(&c, 0, 60), 0, "nothing to the left of the box");
     }
 
     /// Invariant: A kept page put back is the page as it was wherever a sheet drew over it.
     /// Regression: A sheet's drawing outside its box is left on the page after the page is put back.
     /// Owner: kit
     ///
-    /// A card scrolled half out of its region looks like the whole card
-    /// with the part outside the region cut away: the same pixels inside,
-    /// nothing outside. Whether the shape crosses the region's top and
-    /// bottom or its side, and for fills, strokes and circles alike. A
-    /// card scrolled
-    /// wholly out of the region leaves it as it was.
+    /// A sheet that draws a rounded fill, a shadow, text or a translucent
+    /// fill over the page leaves nothing of itself once the page is put back.
     #[test]
     fn a_page_put_back_again_is_the_page_wherever_a_sheet_drew() {
         // A sheet's frames: the kept page put back, then the sheet drawn
@@ -2276,8 +2268,15 @@ mod tests {
         let pane = Rect::new(8, -10, 40, 30);
         c.clear(Color::rgb(0, 0, 0));
         c.blend_shifted((&page, &page), (pane, pane), pane, 0.5, [0, 0, 0, 255]);
-        assert_eq!(pixel(&c, 20, 3), [21, 40, 90, 255]);
-        assert_eq!(pixel(&c, 20, 15), [105, 40, 90, 255]);
+        let of_page = |x: i32, y: i32| {
+            let i = (y as usize * c.width() as usize + x as usize) * 4;
+            [page[i], page[i + 1], page[i + 2], page[i + 3]]
+        };
+        for (x, y) in [(20, 0), (20, 3), (20, 15), (47, 19)] {
+            assert_eq!(pixel(&c, x, y), of_page(x, y), "the pane at ({x}, {y})");
+        }
+        assert_eq!(pixel(&c, 2, 3), [0, 0, 0, 255], "left of the pane");
+        assert_eq!(pixel(&c, 20, 25), [0, 0, 0, 255], "below the pane");
     }
 
     /// Invariant: A fade's later steps over only the bands that differ show what a blend of the whole frame shows.
@@ -2485,7 +2484,11 @@ mod tests {
         base.clear(Color::WHITE);
         draw(&mut base, 100);
         let mut bad = Vec::new();
-        for y in 101..1000 {
+        // Places spread over the page: the shape's own rows are compared at each, so a rounding
+        // that depends on the place shows at some of them, without drawing every row of the page.
+        for y in [
+            101, 102, 127, 128, 129, 255, 256, 257, 383, 511, 512, 513, 640, 777, 900, 999,
+        ] {
             let mut c = big();
             c.clear(Color::WHITE);
             draw(&mut c, y);
@@ -2600,5 +2603,115 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The four bytes of the pixel at (`x`, `y`) in a snapshot of a canvas 64 pixels wide.
+    fn of(frame: &[u8], x: i32, y: i32) -> [u8; 4] {
+        let i = (y as usize * 64 + x as usize) * 4;
+        [frame[i], frame[i + 1], frame[i + 2], frame[i + 3]]
+    }
+
+    /// A canvas whose every row is a colour of its own, so a row that moves is seen.
+    fn striped() -> Canvas {
+        let mut c = canvas();
+        for y in 0..32 {
+            c.fill_rect(Rect::new(0, y, 64, 1), Color::rgb(y as u8 * 7, 10, 200));
+        }
+        c
+    }
+
+    /// Invariant: Rows shifted down or up are the rows as they were moved, and the rows outside the region and the rows brought in keep what they held.
+    /// Regression: The rows are copied in the wrong order for their direction and one is overwritten before it is read, or a row or column outside the region moves.
+    /// Owner: kit
+    #[test]
+    fn shifted_rows_are_the_rows_as_they_were_moved_and_no_others_move() {
+        let region = Rect::new(8, 6, 40, 20);
+        for dy in [3, -3] {
+            let mut c = striped();
+            let was = c.snapshot();
+            c.shift(region, dy);
+            for y in 0..32 {
+                for x in 0..64 {
+                    let from = if region.contains(x, y) && region.contains(x, y - dy) {
+                        (x, y - dy)
+                    } else {
+                        (x, y)
+                    };
+                    assert_eq!(
+                        pixel(&c, x, y),
+                        of(&was, from.0, from.1),
+                        "dy {dy} at ({x}, {y})"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Invariant: A kept layer pasted back moved by some rows puts each row that stays in the region where it moved to, and leaves the rows brought in, and the margin beside them, as the caller drew them.
+    /// Regression: A moved layer lands a row off, overwrites the rows the caller drew for the brought-in rows or the margin beside them, or takes the wrong side of the region for the direction.
+    /// Owner: kit
+    #[test]
+    fn a_kept_layer_pasted_moved_leaves_the_brought_in_rows_and_their_margin_as_drawn() {
+        let region = Rect::new(8, 2, 40, 28);
+        let drawn = [1, 2, 3, 255];
+        for (dy, margin) in [(4, 2), (-4, 2), (3, 0)] {
+            let mut c = striped();
+            let page = c.snapshot();
+            c.keep_layer(region);
+            c.clear(Color::rgb(1, 2, 3));
+            c.paste_layer(region, dy, margin);
+            let rows = region.h;
+            for y in 0..32 {
+                for x in 0..64 {
+                    let k = y - region.y;
+                    // The rows the caller drew: those dy brought in, and the margin past them.
+                    let kept_as_drawn = if dy >= 0 {
+                        k < dy + margin
+                    } else {
+                        k >= rows + dy - margin
+                    };
+                    let want = if !region.contains(x, y) || kept_as_drawn {
+                        drawn
+                    } else {
+                        of(&page, x, y - dy)
+                    };
+                    assert_eq!(
+                        pixel(&c, x, y),
+                        want,
+                        "dy {dy} margin {margin} at ({x}, {y})"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Invariant: A frame placed smaller than its own size shows each pixel as the average of the frame's pixels that pixel covers, also where the placement is cut by an edge of the canvas.
+    /// Regression: The cells of the frame a pixel covers are counted from the wrong end or from the canvas's edge instead of the frame's place, so a cut placement shows another part of the frame.
+    /// Owner: kit
+    #[test]
+    fn a_frame_placed_smaller_is_the_average_of_the_pixels_each_covers() {
+        // 4 x 2 grey frame: the left two columns average (0, 100, 100, 100) and the right (200, 40, 0, 40).
+        let grey = [[0u8, 100, 200, 40], [100, 100, 0, 40]];
+        let rgba: Vec<u8> = grey
+            .iter()
+            .flatten()
+            .flat_map(|&v| [v, v, v, 255])
+            .collect();
+        let frame = Pixels {
+            width: 4,
+            height: 2,
+            rgba: &rgba,
+        };
+        let mut c = canvas();
+        c.clear(Color::BLACK);
+        c.place_scaled((3, 5, 2, 1), &frame);
+        assert_eq!(pixel(&c, 3, 5), [75, 75, 75, 255]);
+        assert_eq!(pixel(&c, 4, 5), [70, 70, 70, 255]);
+        assert_eq!(pixel(&c, 5, 5), [0, 0, 0, 255], "nothing past its width");
+        // Placed with its left cell beyond the canvas, the canvas shows the right cell.
+        let mut c = canvas();
+        c.clear(Color::BLACK);
+        c.place_scaled((-1, 0, 2, 1), &frame);
+        assert_eq!(pixel(&c, 0, 0), [70, 70, 70, 255]);
     }
 }

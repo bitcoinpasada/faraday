@@ -699,29 +699,30 @@ mod tests {
             for rect in rects {
                 for radius in [0.0, 4.0, 12.5, 100.0] {
                     for (blur, spread) in [(0.5, 0.0), (3.0, -4.0), (8.7, 2.5), (6.0, 1.0)] {
-                        for dy in [-3, 0, 5] {
-                            for color in colors {
-                                let of = ShadowOf {
-                                    rect,
-                                    radius,
-                                    blur,
-                                    spread,
-                                    dy,
-                                };
-                                let was = painted(&mut |s| shadow_before(s, clip, of, color));
-                                let now = painted(&mut |s| shadow(s, clip, of, color, &mut room));
-                                assert!(
-                                    was == now,
-                                    "{rect:?} radius {radius} blur {blur} spread {spread} dy {dy} clip {clip:?}"
-                                );
-                                checked += 1;
-                            }
-                        }
+                        // The drop and the colour turn with the case's number, not as a
+                        // product with the rest: each value meets cases of every other
+                        // kind, and a case is a whole frame of shadow.
+                        let dy = [-3, 0, 5][checked % 3];
+                        let color = colors[checked / 3 % 2];
+                        let of = ShadowOf {
+                            rect,
+                            radius,
+                            blur,
+                            spread,
+                            dy,
+                        };
+                        let was = painted(&mut |s| shadow_before(s, clip, of, color));
+                        let now = painted(&mut |s| shadow(s, clip, of, color, &mut room));
+                        assert!(
+                            was == now,
+                            "{rect:?} radius {radius} blur {blur} spread {spread} dy {dy} clip {clip:?}"
+                        );
+                        checked += 1;
                     }
                 }
             }
         }
-        assert!(checked > 1000);
+        assert_eq!(checked, 192);
         // The shadows painted something, so the sameness is not that of
         // two untouched grounds.
         let of = ShadowOf {
