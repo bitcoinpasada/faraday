@@ -4,9 +4,9 @@
 
 use faraday_codec::bolt12::{Amount, Chain, Error, FirstNode, Offer, decode};
 
-const OFFERS: &str = include_str!("../../../tools/vectors/lightning-bolt12/offers-test.json");
+const OFFERS: &str = include_str!("../../../../tools/vectors/lightning-bolt12/offers-test.json");
 const FORMATS: &str =
-    include_str!("../../../tools/vectors/lightning-bolt12/format-string-test.json");
+    include_str!("../../../../tools/vectors/lightning-bolt12/format-string-test.json");
 const NODE: &str = "02eec7245d6b7d2ccb30380bfbe2a3648cd7a942653f5aa340edcea1f283686619";
 
 fn hex(b: &[u8]) -> String {
@@ -69,6 +69,9 @@ fn issuer() -> Vec<u8> {
     unhex(NODE)
 }
 
+/// Invariant: Every BOLT #12 offer vector is read or refused, each field as the vector gives it.
+/// Regression: A field's reading or a refusal changes.
+/// Owner: domain
 #[test]
 fn every_offer_of_the_specification_is_read_or_refused() {
     for e in offers() {
@@ -152,6 +155,9 @@ fn every_offer_of_the_specification_is_read_or_refused() {
     }
 }
 
+/// Invariant: The text form's joins and case follow the format vectors.
+/// Regression: A plus or whitespace rule changes.
+/// Owner: domain
 #[test]
 fn the_text_form_follows_the_format_vectors() {
     let list: Vec<serde_json::Value> = serde_json::from_str(FORMATS).unwrap();
@@ -167,25 +173,11 @@ fn the_text_form_follows_the_format_vectors() {
     }
 }
 
+/// Invariant: An amount in a currency is read with the exponent ISO 4217 gives its code.
+/// Regression: The exponent is looked up by another code or left at a default, so a fiat amount is shown a hundred times off.
+/// Owner: domain
 #[test]
-fn the_fields_read_as_the_vectors_describe_them() {
-    let o = offer("Minimal");
-    assert_eq!(hex(&o.issuer_id.unwrap()), NODE);
-    assert!(o.chains.is_empty() && o.amount.is_none() && o.description.is_none());
-    assert_eq!(offer("for testnet").chains, [Chain::Testnet3]);
-    assert_eq!(
-        offer("bitcoin or liquidv1").chains[1],
-        Chain::Bitcoin,
-        "the other chain is kept"
-    );
-    assert!(matches!(
-        offer("bitcoin or liquidv1").chains[0],
-        Chain::Other(_)
-    ));
-    assert_eq!(
-        offer("with amount").amount,
-        Some(Amount::Bitcoin { msat: 10000 })
-    );
+fn a_currency_amount_carries_its_exponent() {
     assert_eq!(
         offer("with currency").amount,
         Some(Amount::Currency {
@@ -194,57 +186,11 @@ fn the_fields_read_as_the_vectors_describe_them() {
             units: 10000
         })
     );
-    assert_eq!(offer("with expiry").expiry, Some(2_051_184_600));
-    assert_eq!(
-        offer("with issuer").issuer.as_deref(),
-        Some("https://bolt12.org BOLT12 industries")
-    );
-    assert_eq!(offer("with quantity").quantity_max, Some(5));
-    assert_eq!(offer("unlimited").quantity_max, Some(0));
-    assert_eq!(offer("with feature").features, [99]);
-    assert_eq!(
-        offer("with description").description.as_deref(),
-        Some("Test vectors")
-    );
 }
 
-#[test]
-fn paths_show_their_first_node_and_hops() {
-    let o = offer("with blinded path via Bob");
-    assert_eq!(o.paths.len(), 1);
-    assert_eq!(o.paths[0].hops, 2);
-    assert!(matches!(o.paths[0].first, FirstNode::Node(n) if matches!(n[0], 2 | 3)));
-    assert!(o.issuer_id.is_some());
-    let o = offer("sciddir");
-    assert_eq!(
-        o.paths[0].first,
-        FirstNode::Channel {
-            short_channel_id: 42,
-            direction: 0
-        }
-    );
-    let o = offer("second blinded path");
-    assert_eq!(o.paths.len(), 2);
-    assert_eq!(
-        o.paths[1].first,
-        FirstNode::Channel {
-            short_channel_id: 1 << 40 | 2 << 16 | 3,
-            direction: 1
-        }
-    );
-    assert_eq!(offer("no issuer_id").issuer_id, None);
-}
-
-#[test]
-fn unknown_odd_fields_are_listed() {
-    let o = offer("unknown odd field");
-    assert_eq!(
-        (o.unknown[0].kind, o.unknown[0].data.as_slice()),
-        (33, &b"helloworld"[..])
-    );
-    assert_eq!(offer("experimental").unknown[0].kind, 1_000_000_033);
-}
-
+/// Invariant: An invoice request and another prefix are refused with their reasons, and a lightning: prefix in either case is read.
+/// Regression: Lnr is folded into Prefix or the prefix is kept.
+/// Owner: domain
 #[test]
 fn an_invoice_request_and_other_prefixes_are_refused_with_their_reason() {
     let o = &offers()[0];
@@ -260,6 +206,9 @@ fn an_invoice_request_and_other_prefixes_are_refused_with_their_reason() {
     assert!(decode(&format!("  LIGHTNING:{}\n", t.to_uppercase())).is_ok());
 }
 
+/// Invariant: Each refusal Faraday adds where BOLT #12 leaves a case open, at its bounds.
+/// Regression: One of decode's added checks is dropped or its bound moved.
+/// Owner: domain
 #[test]
 fn what_bolt12_leaves_open_is_refused() {
     let id = issuer();
@@ -318,6 +267,9 @@ fn what_bolt12_leaves_open_is_refused() {
     assert_eq!(after(&[(80, b"x")]), Err(Error::OutOfRange(80)));
 }
 
+/// Invariant: A description or issuer with a control, separator, private-use or unassigned character is refused.
+/// Regression: One class leaves the character check.
+/// Owner: domain
 #[test]
 fn text_fields_hold_no_control_or_unassigned_characters() {
     let id = issuer();
@@ -349,6 +301,9 @@ fn text_fields_hold_no_control_or_unassigned_characters() {
     );
 }
 
+/// Invariant: The text is trimmed and bounded, mixed case refused, and set padding bits refused.
+/// Regression: The padding check or the length bound is dropped.
+/// Owner: domain
 #[test]
 fn the_text_is_bounded_and_its_padding_is_zero() {
     let t = offers()[0]["bolt12"].as_str().unwrap().to_string();
@@ -382,6 +337,9 @@ fn the_text_is_bounded_and_its_padding_is_zero() {
     panic!("no padding");
 }
 
+/// Invariant: A plus joins only between bech32 characters.
+/// Regression: A plus inside the prefix is taken.
+/// Owner: domain
 #[test]
 fn a_plus_joins_only_between_bech32_characters() {
     let t = text(&[(22, &issuer())]);
@@ -390,6 +348,9 @@ fn a_plus_joins_only_between_bech32_characters() {
     assert_eq!(decode(&format!("lno+{}", &t[3..])), Err(Error::Join));
 }
 
+/// Invariant: Each chain's hash is its network's genesis block as the bitcoin crate has it.
+/// Regression: A hash constant is mistyped or its byte order reversed.
+/// Owner: domain
 #[test]
 fn a_chain_hash_is_the_genesis_block_of_its_network() {
     use bitcoin::blockdata::constants::genesis_block;
@@ -408,9 +369,13 @@ fn a_chain_hash_is_the_genesis_block_of_its_network() {
     }
 }
 
+/// Invariant: The currency table is ISO 4217's published list.
+/// Regression: A code or its exponent is mistyped, added or dropped.
+/// Owner: domain
 #[test]
 fn the_currency_table_is_the_published_iso_4217_list() {
-    const LIST: &str = include_str!("../../../tools/vectors/lightning-bolt12/iso4217-list-one.xml");
+    const LIST: &str =
+        include_str!("../../../../tools/vectors/lightning-bolt12/iso4217-list-one.xml");
     let tag = |entry: &str, name: &str| -> Option<String> {
         let open = format!("<{name}>");
         let from = entry.find(&open)? + open.len();

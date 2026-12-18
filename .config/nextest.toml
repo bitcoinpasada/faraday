@@ -11,11 +11,10 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 # The tests that assert a wall-clock limit are not part of the check: beside
 # other tests on a loaded machine their time is not the code's, and nothing is
 # retried (docs/spec/07-tests.md §1.4, rewrite category W2). `just
-# test-wall-clock` runs them. The same nine are listed in `quick`, in
+# test-wall-clock` runs them. The same ones are listed in `quick`, in
 # `wall-clock` and in the group below.
 default-filter = '''not (
     (package(faraday-bip) & test(an_object_of_many_members_is_checked_for_repeats_in_little_time))
-  | (package(faraday-codec) & test(a_very_long_base43_text_is_at_once_not_a_code))
   | (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
   | (package(faraday-psbt) & test(a_signed_file_with_many_uncompressed_derivations_is_written_out_quickly))
   | (package(faraday-window) & test(a_tool_that_hangs_is_cut_off))
@@ -37,7 +36,6 @@ slow-timeout = { period = "60s", terminate-after = 60 }
 [profile.quick]
 default-filter = '''not (
     (package(faraday-bip) & test(an_object_of_many_members_is_checked_for_repeats_in_little_time))
-  | (package(faraday-codec) & test(a_very_long_base43_text_is_at_once_not_a_code))
   | (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
   | (package(faraday-psbt) & test(a_signed_file_with_many_uncompressed_derivations_is_written_out_quickly))
   | (package(faraday-window) & test(a_tool_that_hangs_is_cut_off))
@@ -81,7 +79,6 @@ default-filter = '''not (
 [profile.wall-clock]
 default-filter = '''
     (package(faraday-bip) & test(an_object_of_many_members_is_checked_for_repeats_in_little_time))
-  | (package(faraday-codec) & test(a_very_long_base43_text_is_at_once_not_a_code))
   | (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
   | (package(faraday-psbt) & test(a_signed_file_with_many_uncompressed_derivations_is_written_out_quickly))
   | (package(faraday-window) & test(a_tool_that_hangs_is_cut_off))
@@ -99,7 +96,6 @@ wall-clock = { max-threads = 1 }
 [[profile.default.overrides]]
 filter = '''
     (package(faraday-bip) & test(an_object_of_many_members_is_checked_for_repeats_in_little_time))
-  | (package(faraday-codec) & test(a_very_long_base43_text_is_at_once_not_a_code))
   | (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
   | (package(faraday-psbt) & test(a_signed_file_with_many_uncompressed_derivations_is_written_out_quickly))
   | (package(faraday-window) & test(a_tool_that_hangs_is_cut_off))

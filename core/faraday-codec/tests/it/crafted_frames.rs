@@ -1,30 +1,40 @@
 //! A camera frame is the untrusted side's: a crafted one may be any
 //! picture, and the scanner must end it in bounded time, with no read,
 //! the same as any frame it cannot read. (The scanner's stop waits for
-//! the frame being decoded, so this bound is what a stop can cost.)
+//! the frame being decoded, so this bound is what a stop can cost.) The
+//! bound is the search's work budget, read from the search itself: no
+//! clock is asked, and a search that never ends is the runner's timeout.
 
-use faraday_codec::decode_luma;
 use faraday_codec::qr::{self, Ecc, Payload};
 use faraday_crypto::work::Compute;
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
 
 const W: usize = 1920;
 const H: usize = 1080;
 
-/// Decodes on another thread and waits up to `limit` for it: the time
-/// the decode took and the number of codes it read, or `None` when it
-/// did not end. The limit is far over what a loaded machine needs, so
-/// only a stall misses it.
-fn decode_within(frame: Vec<u8>, limit: Duration) -> Option<(Duration, usize)> {
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let c = Compute::unchecked();
-        let t = Instant::now();
-        let n = decode_luma(&c, W, H, &frame).len();
-        let _ = tx.send((t.elapsed(), n));
-    });
-    rx.recv_timeout(limit).ok()
+/// What one search of a frame did: the work it spent of what it was allowed, whether that was
+/// all of it, and how many codes it read.
+struct Search {
+    spent: u64,
+    allowed: u64,
+    out_of_work: bool,
+    read: usize,
+}
+
+/// Searches `frame` once, as the camera's reader does, and reads every grid it finds.
+fn search(frame: &[u8]) -> Search {
+    let mut image = rqrr::PreparedImage::prepare_from_greyscale(W, H, |x, y| frame[y * W + x]);
+    let read = image
+        .detect_grids()
+        .iter()
+        .filter(|grid| grid.decode_to(&mut Vec::new()).is_ok())
+        .count();
+    let (spent, allowed) = image.work();
+    Search {
+        spent,
+        allowed,
+        out_of_work: image.out_of_work(),
+        read,
+    }
 }
 
 /// Squares laid out in a lattice, each the 1:1:3:1:1 ring of a code's
@@ -49,17 +59,6 @@ fn capstone_lattice(pitch: usize) -> Vec<u8> {
         y0 += pitch;
     }
     img
-}
-
-/// How long the frames that hold the search to its budget may take, on a
-/// loaded machine in any build. They take about 150 ms alone.
-const LIMIT: Duration = Duration::from_secs(5);
-
-/// What the search alone spends on a frame, and whether that was all it may.
-fn spent(frame: &[u8]) -> (u64, bool) {
-    let mut image = rqrr::PreparedImage::prepare_from_greyscale(W, H, |x, y| frame[y * W + x]);
-    drop(image.detect_grids());
-    (image.work().0, image.out_of_work())
 }
 
 /// Full-height stripes, their runs of black and white repeating `runs`.
@@ -122,17 +121,13 @@ fn spokes() -> Vec<u8> {
 /// Owner: domain
 #[test]
 fn a_frame_of_repeating_stripes_ends_without_a_read() {
-    let patterns: [&[usize]; 2] = [&[1, 1, 3, 1, 1, 1], &[2, 2, 5, 2, 2, 1]];
-    for runs in patterns {
-        let frame = stripes(runs);
-        assert!(
-            spent(&frame).1,
-            "{runs:?} should have taken all of its budget"
-        );
-        let (_, read) = decode_within(frame, LIMIT)
-            .unwrap_or_else(|| panic!("{runs:?} still being decoded after {LIMIT:?}"));
-        assert_eq!(read, 0);
-    }
+    let runs = [1, 1, 3, 1, 1, 1];
+    let found = search(&stripes(&runs));
+    assert!(
+        found.out_of_work,
+        "the stripes should have taken all of the budget"
+    );
+    assert_eq!(found.read, 0);
 }
 
 /// Invariant: A frame of spokes around where the alignment search goes ends in bounded time with no read.
@@ -143,9 +138,10 @@ fn a_frame_of_spokes_around_the_alignment_search_ends_without_a_read() {
     let frame = spokes();
     // No grid is fitted here, so this is all fills, and many times what
     // finding a real dense code's regions takes (about 1.2 million).
-    assert!(spent(&frame).0 > 20_000_000, "the search crossed no spokes");
-    let (_, read) = decode_within(frame, LIMIT).expect("still being decoded");
-    assert_eq!(read, 0);
+    let found = search(&frame);
+    assert!(found.spent > 20_000_000, "the search crossed no spokes");
+    assert!(found.spent <= found.allowed);
+    assert_eq!(found.read, 0);
 }
 
 /// Invariant: A real dense code reads using under a quarter of a frame's work budget.
@@ -168,12 +164,14 @@ fn a_dense_code_reads_with_most_of_its_budget_left() {
             }
         }
     }
-    let mut image = rqrr::PreparedImage::prepare_from_greyscale(W, H, |x, y| img[y * W + x]);
-    drop(image.detect_grids());
-    let (spent, allowed) = image.work();
-    assert!(spent < allowed / 4, "{spent} of {allowed}");
-    let (_, read) = decode_within(img, LIMIT).expect("still being decoded");
-    assert_eq!(read, 1);
+    let found = search(&img);
+    assert!(
+        found.spent < found.allowed / 4,
+        "{} of {}",
+        found.spent,
+        found.allowed
+    );
+    assert_eq!(found.read, 1);
 }
 
 /// Invariant: A frame of tens of thousands of corner marks ends in bounded time with no read.
@@ -182,9 +180,9 @@ fn a_dense_code_reads_with_most_of_its_budget_left() {
 #[test]
 fn a_frame_of_tens_of_thousands_of_corner_marks_ends_without_a_read() {
     let frame = capstone_lattice(8);
-    let (_, read) = decode_within(frame, Duration::from_secs(120))
-        .expect("the frame was still being decoded after two minutes");
-    assert_eq!(read, 0);
+    let found = search(&frame);
+    assert!(found.spent <= found.allowed);
+    assert_eq!(found.read, 0);
 }
 
 /// Invariant: A frame of a few hundred corner marks in groups the search fits ends in bounded time with no read.
@@ -195,9 +193,9 @@ fn a_frame_of_tens_of_thousands_of_corner_marks_ends_without_a_read() {
 #[test]
 fn a_frame_of_a_few_hundred_corner_marks_ends_without_a_read() {
     for pitch in [100, 130, 200] {
-        let (_, read) = decode_within(capstone_lattice(pitch), LIMIT)
-            .unwrap_or_else(|| panic!("pitch {pitch} still being decoded after {LIMIT:?}"));
-        assert_eq!(read, 0);
+        let found = search(&capstone_lattice(pitch));
+        assert!(found.spent <= found.allowed, "pitch {pitch}");
+        assert_eq!(found.read, 0, "pitch {pitch}");
     }
 }
 
@@ -219,17 +217,13 @@ fn a_real_code_still_reads_beside_a_few_stray_corner_marks() {
         }
     }
     let marks = capstone_lattice(500);
-    let alone = decode_within(img.clone(), Duration::from_secs(120))
-        .unwrap()
-        .1;
-    assert_eq!(alone, 1, "the code alone");
+    assert_eq!(search(&img).read, 1, "the code alone");
     for y in 0..H {
         for x in 900..W {
             img[y * W + x] = marks[y * W + x];
         }
     }
-    let (_, read) = decode_within(img, Duration::from_secs(120)).expect("decode ended");
-    assert_eq!(read, 1);
+    assert_eq!(search(&img).read, 1);
 }
 
 /// A corner mark of `module` pixels a module, centred at `(cx, cy)` and
@@ -278,8 +272,6 @@ fn marks_with_nearly_parallel_edges_end_without_a_wrap() {
         for (i, (x, y)) in spots.into_iter().enumerate() {
             draw_mark(&mut img, x, y, module, base + hair * i as f64);
         }
-        let (_, read) = decode_within(img, LIMIT)
-            .unwrap_or_else(|| panic!("frame {n} still being decoded after {LIMIT:?}"));
-        assert!(read <= 1);
+        assert!(search(&img).read <= 1, "frame {n}");
     }
 }

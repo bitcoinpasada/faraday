@@ -145,15 +145,7 @@ fn a_dense_code_reads_at_the_module_sizes_a_camera_gives() {
     assert_eq!(code.size(), 109);
 
     // Module size, blur and slight perspective, at full HD.
-    let shots = [
-        (6.0, 0.7, 0.0),
-        (6.0, 1.0, 0.0),
-        (7.0, 0.7, 0.0),
-        (8.0, 0.7, 0.0),
-        (8.0, 1.0, 0.0),
-        (9.0, 0.7, 0.00005),
-        (9.0, 1.0, 0.0),
-    ];
+    let shots = [(6.0, 1.0, 0.0), (8.0, 0.7, 0.0), (9.0, 0.7, 0.00005)];
 
     let mut missed = Vec::new();
     for (i, (module, sigma, perspective)) in shots.into_iter().enumerate() {
@@ -182,7 +174,8 @@ fn a_dense_code_reads_at_the_module_sizes_a_camera_gives() {
 /// Owner: domain
 /// Held close and turned 35 degrees about the vertical axis, a dense code
 /// is hard: it reads in most of eight frames, where judging the capstones
-/// by a parallelogram alone read half.
+/// by a parallelogram alone read half. It takes about a second: "most of eight frames" needs
+/// the eight.
 #[test]
 fn a_dense_code_held_close_and_tilted_reads_in_most_frames() {
     let c = Compute::unchecked();

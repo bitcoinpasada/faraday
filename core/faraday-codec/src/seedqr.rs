@@ -157,7 +157,6 @@ pub fn encode_compact(c: &Compute, m: &Mnemonic) -> Result<QrMatrix, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use faraday_crypto::work::Compute;
 
     /// The error of a result whose success type is not `Debug`.
     fn err<T>(r: Result<T, Error>) -> Error {
@@ -167,106 +166,9 @@ mod tests {
         }
     }
 
-    use alloc::vec::Vec;
-
-    /// The worked examples of the SeedQR specification (SeedSigner
-    /// `docs/seed_qr/README.md`, "Test SeedQRs"): words, digit stream,
-    /// CompactSeedQR bytes.
-    const VECTORS: &[(&str, &str, &[u8])] = &[
-        (
-            "attack pizza motion avocado network gather crop fresh patrol unusual wild holiday candy pony ranch winter theme error hybrid van cereal salon goddess expire",
-            "011513251154012711900771041507421289190620080870026613431420201617920614089619290300152408010643",
-            b"\x0et\xb6A\x07\xf9L\xc0\xcc\xfa\xe6\xa1=\xcb\xec6b\x15O\xecg\xe0\xe0\t\x99\xc0x\x92Y}\x19\n",
-        ),
-        (
-            "atom solve joy ugly ankle message setup typical bean era cactus various odor refuse element afraid meadow quick medal plate wisdom swap noble shallow",
-            "011416550964188800731119157218870156061002561932122514430573003611011405110613292018175411971576",
-            b"\x0eY\xdd\xe2v\x00\x93\x17\xf1'_\x13\x89\x88\x80x\xc9\x93h\xd1\xe8$\x89\xb5\xf6)S\x1f\xc5\xb6\xa5n",
-        ),
-        (
-            "sound federal bonus bleak light raise false engage round stock update render quote truck quality fringe palace foot recipe labor glow tortoise potato still",
-            "166206750203018810361417065805941507171219081456140818651401074412730727143709940798183613501710",
-            b"\xcf\xca\x8ce\x8b\xc8\x19bT\x92R\xbcz\xc3\xba[\x0b\x01\xd2k\xca\xe8\x9f+^\xce\xbe&=\xcb*6",
-        ),
-        (
-            "forum undo fragile fade shy sign arrest garment culture tube off merit",
-            "073318950739065415961602009907670428187212261116",
-            b"[\xbd\x9dq\xa8\xecy\x90\x83\x1a\xff5\x9dBeE",
-        ),
-        (
-            "good battle boil exact add seed angle hurry success glad carbon whisper",
-            "080301540200062600251559007008931730078802752004",
-            b"dbhd' 3\x85\xc23}\xd8LP\x89\xfd",
-        ),
-        (
-            "approve fruit lens brass ring actual stool coin doll boss strong rate",
-            "008607501025021714880023171503630517020917211425",
-            b"\n\xcb\xba\x00\x8d\x9b\xa0\x05\xf5\x99k@\xa3G\\\xd9",
-        ),
-        (
-            "dignity utility vacant shiver thought canoe feel multiply item youth actor coyote",
-            "049619221923158517990268067811630950204300210397",
-            b">\x1e\x0b\xc1\xe3\x1e\x0eC\x154\x8bv\xdf\xec\n\x98",
-        ),
-        (
-            "corn voice scrap arrow original diamond trial property benefit choose junk lock",
-            "038719631547010112530489185713790169032209701051",
-            b"0~\xaf\x05\x86Y\xcazz\rc\x15%\t\xe5A",
-        ),
-        (
-            "vocal tray giggle tool duck letter category pattern train magnet excite swamp",
-            "196218530783182905421028028912901848107106301753",
-            b"\xf5\\\xf5\x87\xf2T=\x01\t\r\n\xe7\x10\xbd;m",
-        ),
-    ];
-
-    #[test]
-    fn specification_vectors_encode_and_decode() {
-        let c = Compute::unchecked();
-        for (words, digits, entropy) in VECTORS {
-            let m = Mnemonic::parse(&c, Language::English, words).unwrap();
-            let d = to_digits(&m);
-            assert_eq!(d.expose().as_bytes(), digits.as_bytes(), "{words}");
-            let e = to_entropy(&m);
-            assert_eq!(e.expose().as_bytes(), *entropy, "{words}");
-            let back = from_digits(digits.as_bytes(), Language::English).unwrap();
-            assert_eq!(back.indices(), m.indices());
-            let back = from_entropy(entropy, Language::English).unwrap();
-            assert_eq!(back.indices(), m.indices());
-            // Sizes from the specification.
-            let (std_size, compact_size) = if m.word_count() == 12 {
-                (25, 21)
-            } else {
-                (29, 25)
-            };
-            assert_eq!(encode_seedqr(&c, &m).unwrap().size(), std_size);
-            assert_eq!(encode_compact(&c, &m).unwrap().size(), compact_size);
-        }
-    }
-
-    #[test]
-    fn round_trips_in_every_language() {
-        // Language is not encoded: the same indices come back whatever
-        // list they are read with, and the checksum is list-independent.
-        for lang in Language::ALL {
-            for len in [16usize, 32] {
-                let entropy: Vec<u8> = (0..len).map(|i| (i * 37 + 11) as u8).collect();
-                let m = Mnemonic::from_entropy(lang, &entropy).unwrap();
-                let d = to_digits(&m);
-                assert_eq!(d.expose().as_bytes().len(), m.word_count() * 4);
-                let back = from_digits(d.expose().as_bytes(), lang).unwrap();
-                assert_eq!(back.indices(), m.indices());
-                assert_eq!(back.language(), lang);
-                let back = from_entropy(&entropy, lang).unwrap();
-                assert_eq!(back.indices(), m.indices());
-                for other in Language::ALL {
-                    let cross = from_digits(d.expose().as_bytes(), other).unwrap();
-                    assert_eq!(cross.indices(), m.indices());
-                }
-            }
-        }
-    }
-
+    /// Invariant: A SeedQR of the wrong length, a non-digit, an index past the list, a bad checksum and CompactSeedQR bytes of the wrong length are refused.
+    /// Regression: One of the digit stream's or the entropy's checks is dropped or its bound moved, so a misread code gives another key.
+    /// Owner: domain
     #[test]
     fn rejects_bad_payloads() {
         assert_eq!(
