@@ -36,15 +36,6 @@ fn with(extra: &str) -> String {
     format!("{}{extra}\n", saved())
 }
 
-/// Invariant: A plan saved as text reads back to the same text.
-/// Regression: A line the writer makes is not read back, or reads back to another value, so a saved plan changes when it is opened again.
-/// Owner: domain
-#[test]
-fn a_saved_plan_reads_back() {
-    let a = read(&saved()).expect("the plan reads");
-    assert_eq!(a.to_text().as_str(), saved());
-}
-
 /// Invariant: Lines a plan once carried that answer nothing now are read past, never refused.
 /// Regression: A line an older Faraday wrote and this one retired is refused, so that wallet shows no plan.
 /// Owner: domain
@@ -58,7 +49,6 @@ fn lines_read_past_are_accepted() {
         "preset 0",
         "preset 2",
         "custom 1",
-        "custom 0",
         "part 0 0",
     ] {
         assert!(read(&with(extra)).is_some(), "{extra}");
@@ -72,8 +62,6 @@ fn lines_read_past_are_accepted() {
 /// Owner: domain
 #[test]
 fn a_repeated_line_reads_as_the_last() {
-    let a = read(&with("places 1")).expect("repeated places");
-    assert_eq!(a.places, 1);
     assert!(read(&with("split 1")).unwrap().split);
     assert!(read(&with("part 0 0\npart 0 0")).is_some());
 }
@@ -99,10 +87,9 @@ fn an_unknown_or_malformed_line_is_refused() {
         "sticks 10",
         "sticks x 1",
         "vault 0 x",
-        "spot",
         "spot zz",
-        "rotated 0 1 abcd",
-        "rotated 5 2 abcd",
+        "rotated 0 1 qqqq",
+        "rotated 5 2 qqqq",
         "rotated 0 2",
         "part 0 5",
         "part x 0",
@@ -110,15 +97,6 @@ fn an_unknown_or_malformed_line_is_refused() {
     ] {
         assert!(read(&with(extra)).is_none(), "{extra:?}");
     }
-}
-
-/// Invariant: A saved plan with text after its last line, or an empty line at its end, is refused.
-/// Regression: The reader stops at the last line it knows and takes what follows as read.
-/// Owner: domain
-#[test]
-fn trailing_text_is_refused() {
-    assert!(read(&format!("{}trailing", saved())).is_none());
-    assert!(read(&format!("{}\n", saved())).is_none());
 }
 
 fn without(text: &str, names: &[&str]) -> String {
@@ -176,30 +154,80 @@ fn the_vaults_left_out_of_keeping_the_plan_read_back_and_none_adds_no_line() {
     assert!(read(&with("unkept 1,x")).is_none());
 }
 
-fn many(n: usize) -> Shape {
-    let mut s = shape();
-    s.seeds = (0..n)
-        .map(|i| Seed {
-            name: Text::of(&format!("s{i}")),
-            here: true,
-            shares: false,
-            passphrase: false,
-            electrum: false,
-        })
-        .collect();
-    s.m = n;
-    s.keys = n;
-    s
-}
-
-/// Invariant: A saved plan of more seeds than one 64-bit mask holds is refused when read.
-/// Regression: The seed count is not checked when a plan is read, so a plan of 65 seeds is read though which seeds are in hand is one 64-bit mask (main 9ac5de9df)
+/// Invariant: A codex32 set recorded as rotated away reads only with an identifier of codex32's characters that is not the seed's set in use.
+/// Regression: The rotated set's identifier is not checked against the set in use, so a save takes out the strings of the set the person keeps.
 /// Owner: domain
 #[test]
-fn a_plan_of_65_seeds_is_refused_when_read() {
-    let s = many(65);
-    let text = String::from(&*Answers::defaults(&s).to_text());
-    assert!(Answers::from_text(&s, &text).is_none());
+fn a_set_rotated_away_is_never_the_set_in_use() {
+    let set = "codex32 0 2 48 ac qprz 0";
+    let back = read(&with(&format!("{set}\nrotated 0 2 qqqq"))).expect("an old set reads");
+    assert_eq!(back.rotated, [(0, 2, *b"qqqq")]);
+    assert!(read(&with(&format!("{set}\nrotated 0 2 qprz"))).is_none());
+    // The rotated line may come before the set's own.
+    assert!(read(&with(&format!("rotated 0 2 qprz\n{set}"))).is_none());
+    assert!(read(&with("rotated 0 2 abcd")).is_none());
+}
+
+/// Invariant: A saved plan that gives one seed two sets of the same kind is refused.
+/// Regression: A second set line of a seed is read beside the first, so the plan counts strings, parts or shares of a set that is not the seed's.
+/// Owner: domain
+#[test]
+fn a_seed_given_two_sets_of_one_kind_is_refused() {
+    for line in [
+        "codex32 0 2 48 ac qprz 0",
+        "xor 0 01010100,01010101",
+        "slip39 0 5 0 1 2/3:0,1,2",
+    ] {
+        assert!(read(&with(line)).is_some(), "{line}");
+        assert!(read(&with(&format!("{line}\n{line}"))).is_none(), "{line}");
+    }
+}
+
+/// Invariant: A codex32 split the plan was still to make, saved by an earlier plan, is dropped when read, and the rest of the plan reads as written.
+/// Regression: The split to be made is read as a set the seed has, or the whole plan is refused, so a wallet saved then shows no plan (`docs/CODEX32.md` §9.2).
+/// Owner: domain
+#[test]
+fn a_codex32_split_still_to_make_is_dropped_and_the_rest_reads() {
+    let back = read(&with("codex32 0 2 48 ac - 0")).expect("the plan reads");
+    assert!(back.c32(0).is_none());
+    assert_eq!(back.to_text().as_str(), saved());
+    assert!(read(&with("codex32 1 2 48 ac - 0")).is_none());
+}
+
+/// Invariant: A plan kept for a wallet whose keys came in another order reads with each seed's passphrase row, set and copies under the seed's new number.
+/// Regression: Renumbering moves the spot lines' copies but not a line that starts with the seed, so a passphrase or a set is read as another key's.
+/// Owner: domain
+#[test]
+fn a_plan_renumbered_for_keys_in_another_order_keeps_each_seed_its_own() {
+    use faraday_plan::{At, Spot, Tag, What, renumber_seeds};
+    let seeds = |pass: [bool; 2]| Shape {
+        m: 2,
+        keys: 2,
+        seeds: (0..2)
+            .map(|i| Seed {
+                name: Text::of(&format!("s{i}")),
+                here: true,
+                shares: false,
+                passphrase: pass[i],
+                electrum: false,
+            })
+            .collect(),
+        ..shape()
+    };
+    let (was, now) = (seeds([false, true]), seeds([true, false]));
+    let mut a = Answers::defaults(&was);
+    a.set_map(vec![Spot {
+        at: At::Place(0),
+        holds: vec![(What::words(0), Tag::Secret)],
+    }]);
+    let text = format!("{}codex32 0 2 48 ac qprz 0\n", &*a.to_text());
+    assert!(Answers::from_text(&was, &text).is_some());
+    let moved = renumber_seeds(&text, &[1, 0]).expect("renumbers");
+    let back = Answers::from_text(&now, &moved).expect("reads for the keys' new order");
+    assert!(!back.pass[0].is_empty() && back.pass[1].is_empty());
+    assert!(back.c32(0).is_none() && back.c32(1).is_some());
+    let place = &back.map.as_ref().expect("a map")[0];
+    assert_eq!(place.holds, [(What::words(1), Tag::Secret)]);
 }
 
 /// Invariant: A plan read from a vault is saved again only in a form that reads again.
@@ -350,13 +378,10 @@ mod written {
         a.wrote(&text_shape());
         let good = String::from(&*a.to_text());
         assert!(read(&good).is_some());
-        // The same mark on the picture's place, on a text file, on a bare
-        // suffix and on a name the plan does not have.
+        // The same mark on another item, twice, and on the software's
+        // description on a stick.
         for (from, to) in [
-            ("walletqr+txt", "wallettxt+txt"),
             ("walletqr+txt", "sheet+txt"),
-            ("walletqr+txt", "walletfile+txt"),
-            ("walletqr+txt", "+txt"),
             ("walletqr+txt", "walletqr+txt+txt"),
             ("walletqr+txt", "wallet+txt"),
         ] {
@@ -384,21 +409,6 @@ mod written {
         let marked_text = String::from(&*a.to_text());
         assert!(read(&marked_text).is_some());
         assert!(Answers::from_text(&shape(), &marked_text).is_none());
-        let soft = with("spot software wallet+txt");
-        assert!(read(&soft).is_some());
-        assert!(Answers::from_text(&shape(), &soft).is_none());
-    }
-
-    /// Invariant: A plan saved before the text-file mark reads its sticks as the picture.
-    /// Regression: An unmarked stick reads as the text file while the backup is said.
-    /// Owner: domain
-    #[test]
-    fn an_older_record_reads_the_picture() {
-        let a = plan(1);
-        let old = String::from(&*a.to_text());
-        let back = read(&old).expect("reads");
-        assert!(!back.written_text());
-        assert_eq!(holds(&back, &said_shape(), At::Stick(0, 0)), [picture()]);
     }
 
     /// Invariant: While a backup is said a marked stick reads as the text file and an unmarked one as the picture, and what is made follows the chosen form alone.

@@ -7910,7 +7910,6 @@ functions = [
   "core/faraday-plan/src/lib.rs::reach",
   "core/faraday-plan/src/lib.rs::shares_kept",
   "core/faraday-plan/src/lib.rs::templates",
-  "core/faraday-plan/src/setup_sticks.rs::Answers::place_setup_sticks",
 ]
 code = ["app/owners/faraday-vault-contents/src/stick.rs::open"]
 [action.on_main]

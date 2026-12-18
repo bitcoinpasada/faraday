@@ -5,7 +5,7 @@
 passphrases, share counts and thresholds, every backup form restores to the
 same wallet, and a split restores from every sufficient subset and refuses
 every insufficient one; and the backup plan's sets
-(`core/faraday-plan/tests/set_round_trips.rs`): a plan made for a codex32,
+(`core/faraday-plan/tests/it/set_round_trips.rs`): a plan made for a codex32,
 SLIP-39 or Seed XOR set reads back as that set, and a set over the limits is
 refused. It makes the random inputs and shrinks a failing one
 to a small case. It brings `rand`, `rand_xorshift`, `regex-syntax`,

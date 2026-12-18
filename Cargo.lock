@@ -2170,6 +2170,7 @@ dependencies = [
  "faraday-entropy",
  "faraday-forms",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-text",
  "faraday-vault",
  "proptest",

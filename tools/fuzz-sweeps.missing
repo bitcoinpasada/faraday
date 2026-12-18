@@ -46,7 +46,6 @@ pgp_paperkey
 pgp_restore
 pgp_secret
 pgp_verify
-plan_text
 png_qr
 policy
 psbt_diff

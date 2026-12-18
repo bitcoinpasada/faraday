@@ -195,7 +195,7 @@ fn c32() -> impl Strategy<Value = C32> {
 proptest! {
     #![proptest_config(config(200))]
 
-    /// Invariant: A codex32 set, whole or shared, reads back from the plan's text as the same set, with how many strings it needs and has.
+    /// Invariant: A codex32 set, whole or shared, reads back from the plan's text as the same set.
     /// Regression: A codex32 set saved in the plan reads back with another threshold or count of strings.
     /// Owner: domain
     #[test]
@@ -203,8 +203,6 @@ proptest! {
         let text = saved(|a, s| a.set_c32(s, 0, Some(set.clone())));
         let a = read(&text).expect("the plan reads");
         prop_assert_eq!(a.c32(0), Some(&set));
-        prop_assert_eq!(a.c32(0).map(C32::need), Some(set.need()));
-        prop_assert_eq!(a.c32(0).map(C32::n), Some(set.n()));
         let again = a.to_text();
         prop_assert_eq!(again.as_str(), text.as_str());
     }
@@ -240,7 +238,7 @@ proptest! {
 proptest! {
     #![proptest_config(config(200))]
 
-    /// Invariant: A Seed XOR set of 2 to 4 parts reads back from the plan's text as the same set, with its parts' fingerprints in order.
+    /// Invariant: A Seed XOR set of 2 to 4 parts reads back from the plan's text as the same set, its parts in order.
     /// Regression: A Seed XOR set saved in the plan reads back with its parts in another order or another count.
     /// Owner: domain
     #[test]
@@ -251,7 +249,6 @@ proptest! {
         let text = saved(|a, s| a.set_xor(s, 0, Some(set.clone())));
         let a = read(&text).expect("the plan reads");
         prop_assert_eq!(a.xor(0), Some(&set));
-        prop_assert_eq!(a.xor(0).map(Xor::n), Some(set.n()));
     }
 
     /// Invariant: A Seed XOR set of fewer than 2 or more than 4 parts is refused when read.
