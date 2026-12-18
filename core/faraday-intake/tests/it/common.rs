@@ -52,10 +52,16 @@ pub fn unhex(s: &str) -> Vec<u8> {
 /// The English rows of the BIP-39 vectors: entropy hex, words, seed hex,
 /// xprv.
 pub fn bip39_english() -> Vec<[String; 4]> {
+    bip39_rows("english")
+}
+
+/// The rows of one list of the BIP-39 vectors (`english`, `spanish` …):
+/// entropy hex, words, seed hex, xprv.
+pub fn bip39_rows(list: &str) -> Vec<[String; 4]> {
     let v = parse(&tools_vector("bip39/vectors.json"));
-    v.get("english")
+    v.get(list)
         .and_then(Value::as_array)
-        .expect("english")
+        .unwrap_or_else(|| panic!("{list}"))
         .iter()
         .map(|row| {
             let r = row.as_array().expect("row");

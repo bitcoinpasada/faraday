@@ -54,7 +54,6 @@ psbt_v2
 qr_assembler
 qr_specter
 raw_hex
-read_wallet
 readings
 release_sums
 seed_parts

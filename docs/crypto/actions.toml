@@ -2318,7 +2318,7 @@ tests = [
   "core/faraday-bip/tests/all/accounts.rs::find_address_scans_both_chains",
   "core/faraday-bip/tests/all/accounts.rs::other_accounts_and_index_limits",
   "core/faraday-bip/src/policy.rs::a_wallet_over_a_bare_key_derives_the_published_addresses",
-  "core/faraday-intake/tests/all/multisig_first_address.rs::the_first_address_of_every_kind_is_the_one_bitcoin_core_derives",
+  "core/faraday-intake/tests/it/multisig_first_address.rs::the_first_address_of_every_kind_is_the_one_bitcoin_core_derives",
 ]
 crosscheck = "addr"
 independence = { class = "outside", author = "Bitcoin Core v31.1 itself (`deriveaddresses`) and its functional-test framework, by Bitcoin Core's contributors; btclib-wallet's `bip32` and `slip132`, by the btclib developers, on btclib's own curve, for the account keys, and its descriptors (`parse`, `script_pub_key`, `checksum`) for each account descriptor's kind, text, script at an index and checksum; BIP 380's own checksum code, as the BIP prints it; python-mnemonic, by Trezor (SatoshiLabs), for the seeds" }
@@ -2800,10 +2800,10 @@ tests = [
   "core/faraday-bip/src/multisig_config.rs::slip132_spellings_of_a_key_read_as_the_same_wallet",
   "core/faraday-bip/tests/all/json.rs::a_key_named_twice_too_deep_or_too_long_is_refused",
   "core/faraday-bip/tests/all/json.rs::a_key_written_two_ways_is_still_named_twice",
-  "core/faraday-intake/tests/all/wallet_files.rs::an_electrum_secret_is_found_wherever_the_file_puts_it",
-  "core/faraday-intake/tests/all/wallet_files.rs::sparrows_specter_diy_export_reads_as_its_2_of_3_named_sparrow_multisig",
-  "core/faraday-intake/tests/all/wallet_files.rs::faradays_addwallet_for_sparrows_wallet_is_sparrows_own_text",
-  "core/faraday-intake/tests/all/wallet_files.rs::an_addwallet_command_faraday_cannot_verify_is_refused",
+  "core/faraday-intake/tests/it/wallet_files.rs::an_electrum_secret_is_found_wherever_the_file_puts_it",
+  "core/faraday-intake/tests/it/wallet_files.rs::sparrows_specter_diy_export_reads_as_its_2_of_3_named_sparrow_multisig",
+  "core/faraday-intake/tests/it/wallet_files.rs::faradays_addwallet_for_sparrows_wallet_is_sparrows_own_text",
+  "core/faraday-intake/tests/it/wallet_files.rs::an_addwallet_command_faraday_cannot_verify_is_refused",
 ]
 crosscheck = "import"
 independence = { class = "outside-and-own", author = "Bitcoin Core v31.1 (`deriveaddresses`, and BIP-380's checksum in its `descriptors.py`), by the Bitcoin Core developers, for every wallet's addresses and checksums; btclib-wallet's BIP-32 and btclib's SLIP-132 versions, by the btclib developers, for the keys; and 93 real files from the wallets' own test suites (Sparrow, BlueWallet, Coldcard, Caravan, Liana), read in the same area", ours = "the files the area writes and what each format's fields mean, and the formats no test suite publishes a file for (Nunchuk's, Specter DIY's and Keystone's beyond Sparrow's copies) (Coldcard's export and multisig file, Caravan's, Electrum's, Cobo's, Keystone's, Wasabi's, Specter Desktop's, Specter DIY's `addwallet`, Core's `listdescriptors`), written in `area_import.py` from each format's documentation, which account of a Coldcard export and which pair of a `listdescriptors` is the wallet, and F155's SLIP-132 refusals" }

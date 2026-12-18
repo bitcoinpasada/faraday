@@ -3,6 +3,9 @@
 
 use faraday_intake::wallet::read_wallet;
 
+/// Invariant: A wallet whose key is a bare extended public key, with no origin, is refused.
+/// Regression: The description reader stops checking each key's fingerprint, so a key that names no seed or path is taken as a wallet.
+/// Owner: domain
 #[test]
 fn a_single_key_descriptor_with_a_bare_xpub_is_refused() {
     let c = crate::common::compute();

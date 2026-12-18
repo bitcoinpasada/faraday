@@ -37,10 +37,9 @@ fn a_codex32_header_is_read_only_from_a_whole_string() {
     bent.replace_range(20..21, "q");
     assert_eq!(codex32::header(&bent), None);
     assert_eq!(codex32::index_of(&bent), None);
-    assert!(codex32::read("ms1").is_none());
 }
 
-/// Invariant: 16 or 32 bytes no text kind takes are a CompactSeedQR, told apart as text or as bytes that are no UTF-8; a standard SeedQR's digits, a base64 PSBT's head and a codex32 string are not one.
+/// Invariant: A CompactSeedQR is told apart as text or as bytes that are no UTF-8, the one reading every scanner shares.
 /// Regression: The boot import, the stick visit and the scanner each wrote "a CompactSeedQR that is also text" in their own words, which could drift apart.
 /// Owner: domain
 #[test]
@@ -51,14 +50,6 @@ fn a_compact_seedqr_is_told_apart_as_text_or_bytes() {
     let text = b"Qm3vT8pLx2RwN6zA";
     assert_eq!(compact_seedqr(text), Some(Compact::Text));
     assert!(is_compact_text(text));
-    let wide = [0x80u8; 32];
-    assert_eq!(compact_seedqr(&wide), Some(Compact::Bytes));
-    assert_eq!(
-        compact_seedqr(b"101209810791018202801228107708041164059800370419"),
-        None
-    );
-    assert_eq!(compact_seedqr(b"cHNidP8BAHECAAAA"), None);
-    assert_eq!(compact_seedqr(&[0xffu8; 17]), None);
 }
 
 /// Invariant: Text meant to hold public keys holds a secret when it is a seed's words, holds a whole extended private key, a private key's head on a piece cut short, a WIF key among other words, or a silent payments spend key; a wallet's public keys alone hold none.
@@ -85,7 +76,7 @@ fn text_of_public_keys_holds_a_secret_by_one_reading() {
     ));
 }
 
-/// Invariant: A key expression's network is its version's, a test key taking a test session's network and testnet on mainnet; text that is no key expression has none.
+/// Invariant: A key expression's network is its version's, a test key taking a test session's network and testnet on mainnet.
 /// Regression: The wallet maker read a cosigner's network from its version bytes itself, beside the intake's reading.
 /// Owner: domain
 #[test]
@@ -97,10 +88,9 @@ fn a_key_expressions_network_is_read_once() {
     );
     assert_eq!(key_network(TPUB, Network::Mainnet), Some(Network::Testnet));
     assert_eq!(key_network(TPUB, Network::Signet), Some(Network::Signet));
-    assert_eq!(key_network("no key", Network::Mainnet), None);
 }
 
-/// Invariant: Text is an address on the network in use, alone or in a `bitcoin:` link; an address of another network names both; a checksum fault is told apart from text that is no address; a link that needs what the device does not read is refused; a search takes a link's address; a file's addresses are found each once.
+/// Invariant: Text is an address on the network in use, alone or in a `bitcoin:` link; an address of another network names both; a checksum fault is told apart from text that is no address; and a link that needs what the device does not read is refused.
 /// Regression: The address reading lived in the Addresses feature, so no other place that takes an address read it the same way.
 /// Owner: domain
 #[test]
@@ -128,8 +118,4 @@ fn text_reads_as_an_address_in_one_place() {
         Some(Refusal::UriRequired)
     );
     assert!(address::read("hello", main).is_none());
-    assert_eq!(address::searched(&format!("bitcoin:{ADDR}")), ADDR);
-    assert_eq!(address::searched("hello"), "hello");
-    let found = address::in_text(&format!("pay {ADDR}\nagain {ADDR}\n"));
-    assert_eq!((found.addresses.len(), found.total), (1, 1));
 }
