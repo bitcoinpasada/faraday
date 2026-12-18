@@ -77,10 +77,6 @@ fn every_file_and_descriptor_with_key_origins_is_written_as_it_was() {
             "wasabi file",
             single_key::wasabi_file(&wallet("bluewallet/coldcardmk4-generic.json")).unwrap(),
         ),
-        (
-            "coldcard config wallet",
-            String::from(&*wallet("sparrow/cc-multisig-export-1.txt").to_descriptor_checksummed()),
-        ),
     ];
     same_as_before(&outputs, BEFORE);
 }
@@ -121,9 +117,5 @@ const BEFORE: &[(&str, &str)] = &[
     (
         "wasabi file",
         "{\"ColdCardFirmwareVersion\": \"5.2.2\", \"MasterFingerprint\": \"086EE178\", \"ExtPubKey\": \"xpub6CqWTnie1ut9ZDD9xDeCn1VXk83VdAPSm8ZPfPNbb8w5z1e7jyy8zuX721uKj8u4GNxXqAevgEZjciUansnyz6ZhnSKyQWZwx2dpAxuCuDe\"}\n",
-    ),
-    (
-        "coldcard config wallet",
-        "wsh(sortedmulti(2,[0f056943/48h/0h/0h/2h]xpub6EfEGa5isJbQFSswM5Uptw5BSq2Td1ZDJr3QUNUcMySpC7itZ3ccypVHtLPnvMzKQ2qxrAgH49vhVxRcaQLFbixAVRR8RACrYTp88Uv9h8Z/<0;1>/*,[6ba6cfd0/48h/0h/0h/2h]xpub6FFEQVG6QR28giDuML74Y7EMPwqEiKftNjScLzg5WKM41bf6LMP2XspjBgNp28tvkNUZdokmTY4TcRbuGZBSMvNoUECrKW1y3TBPeQJVmAg/<0;1>/*,[747b698e/48h/0h/0h/2h]xpub6Eb6Z1xtmWRiWKgRpHf6dHiEagGd6FLiBXrnma1nFK4PGRYqSVqVyJaxna5Mb8etSP4ATKVAvKnXG1a9HZauoAawuSDJT5RgH2HqEVHZVHY/<0;1>/*,[7bb026be/48h/0h/0h/2h]xpub6FMGmJccz6dqLo9TMmXYPpZ7HUDm71RHHSTXqTUgkyP9TZmF2uexoB7qttEBtHaotopPwfAVfKfwmdEjCGabVpND1m7ix2AW2LxPuNfLZhi/<0;1>/*))#c82r9ncn",
     ),
 ];

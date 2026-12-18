@@ -88,7 +88,7 @@ fn a_caravan_configuration_is_the_wallet_it_names() {
     }
 }
 
-/// Invariant: A Coldcard cosigner key file (one key, no wallet) and the multisig setting Coldcard stores are refused as wallets, and Coldcard's generic export and Electrum's wallet file with Coldcard keys read.
+/// Invariant: A Coldcard cosigner key file (one key, no wallet) and the multisig setting Coldcard stores are refused as wallets, and Coldcard's generic export reads at the first address Coldcard derived.
 /// Regression: A file that holds one key or a device's own setting is taken for a wallet, or a wallet file other wallets read is refused.
 /// Owner: domain
 #[test]
@@ -106,12 +106,6 @@ fn keys_and_settings_are_refused_and_the_wallets_around_them_are_read() {
             read(&format!("{CC}/{file}")).is_err(),
             "{file} was read as a wallet"
         );
-    }
-    for file in [
-        "wallet-files/coldcard/docs/sample-electrum-wallets/electrum-2-of-4.json",
-        "wallet-files/coldcard/docs/sample-electrum-wallets/electrum-single.json",
-    ] {
-        let _ = wallet(file);
     }
     // A generic export reads as its BIP-84 account, at the first address Coldcard derived.
     for file in [

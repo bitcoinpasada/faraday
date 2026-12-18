@@ -362,7 +362,7 @@ pub fn carried_name(text: &str) -> Option<Text> {
 
 /// Whether text is another wallet's file that holds a secret beside its
 /// public keys: an Electrum wallet file with an `xprv`, a `seed` or
-/// imported private keys ([`electrum::holds_secret`]), or any text with
+/// imported private keys ([`electrum::text_holds_secret`]), or any text with
 /// BIP-392's `spspend1q…` in it, the silent payments spend private key.
 /// BIP-392's `spscan1q…` (an `sp()` descriptor, Specter DIY's key alone,
 /// Coldcard's `bip352` account) is no such secret: it lets its holder see

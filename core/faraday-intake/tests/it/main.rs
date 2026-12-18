@@ -1,12 +1,12 @@
 //! The integration tests of faraday-intake, one module per subject.
 
-mod arrival;
 mod coldcard_accounts;
 mod common;
+mod electrum_secrets;
+mod hostile;
 mod multisig_first_address;
 mod narrowed_reads;
 mod one_classifier;
-mod secret_buf;
 mod secret_text;
 mod seed_codes;
 mod split_seed;

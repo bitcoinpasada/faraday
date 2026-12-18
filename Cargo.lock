@@ -1694,6 +1694,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-qr",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-text",
  "serde",
  "serde_json",

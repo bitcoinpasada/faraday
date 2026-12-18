@@ -3,6 +3,8 @@
 
 use crate::common::interop;
 use faraday_intake::wallet::{Refusal, coldcard_accounts, read_wallet};
+use faraday_strings::EN;
+use faraday_text::Text;
 
 /// Invariant: Coldcard's export of a single-sig and a silent payments account gives both, named "BIP-84" and "BIP-352", and an export of single-sig accounts alone gives one; an export with either account damaged is refused with that account's sentence, and other text is no such export.
 /// Regression: A damaged account was dropped and the other given alone, or the refusal named neither account.
@@ -25,18 +27,17 @@ fn coldcards_export_gives_its_two_accounts_and_a_damaged_one_is_refused_by_name(
         Some(Err(Refusal::NotAWallet(why))) => String::from(&*why),
         other => panic!("{other:?}"),
     };
-    let first = export.replace(
-        "tb1qupyd58ndsh7lut0et0vtrq432jvu9jtdyws9n9",
-        "tb1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3q0sl5k7",
-    );
+    let other = "tb1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3q0sl5k7";
+    let first = export.replace("tb1qupyd58ndsh7lut0et0vtrq432jvu9jtdyws9n9", other);
+    let wrong_first = Text::fill(EN.wallet_its_first_address, &["bip84", other]);
     assert_eq!(
         why(&first),
-        "Coldcard export: its first bip84 address is not tb1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3q0sl5k7"
+        String::from(&*Text::fill(EN.wallet_coldcard_export, &[&wrong_first]))
     );
     let moved = export.replace("m/352'/1'/0'", "m/352'/0'/0'");
     assert_eq!(
         why(&moved),
-        "sp() descriptor: its key origin is not BIP-352's path on its network"
+        String::from(&*Text::fill(EN.wallet_sp, &[EN.wallet_sp_origin]))
     );
     assert!(coldcard_accounts(&c, "wpkh(xpub)").is_none());
 }
