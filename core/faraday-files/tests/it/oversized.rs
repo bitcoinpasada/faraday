@@ -3,28 +3,17 @@
 
 use std::collections::BTreeMap;
 
-use faraday_crypto::work::Compute;
+use crate::compute;
+
 use faraday_files::{OnTaken, Place, Zeroed, write_vault_over};
 use faraday_text::Text;
-
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a mint: faraday-files' tests, which cannot reach faraday-core's testkit"
-)]
-fn compute() -> Compute {
-    Compute::new(faraday_crypto::work::Hooks {
-        count: |_| {},
-        stop: || false,
-        progress: |_, _| {},
-    })
-}
 
 /// A stick whose listing can claim sizes the files do not have, and whose
 /// reads refuse what is larger than asked, as a real stick's do.
 #[derive(Default)]
-struct Claimed {
-    files: BTreeMap<String, (u64, Vec<u8>)>,
-    oversized_reads: usize,
+pub(crate) struct Claimed {
+    pub(crate) files: BTreeMap<String, (u64, Vec<u8>)>,
+    pub(crate) oversized_reads: usize,
 }
 
 impl Place for Claimed {
@@ -79,6 +68,9 @@ impl Place for Claimed {
     }
 }
 
+/// Invariant: A hidden part file that claims more bytes than any vault has is removed without being read, and the vault's write goes on.
+/// Regression: A part file is read whatever size it claims, so a crafted stick makes a save read a hundred megabytes before it refuses.
+/// Owner: domain
 #[test]
 fn a_part_file_of_a_hundred_megabytes_is_removed_unread_and_the_vault_is_written() {
     let mut stick = Claimed::default();
@@ -111,6 +103,9 @@ fn a_part_file_of_a_hundred_megabytes_is_removed_unread_and_the_vault_is_written
     assert_eq!(stick.oversized_reads, 0, "the part file was never read");
 }
 
+/// Invariant: A file under the vault's name that is longer than a frame and does not begin as a vault is not read for its SHA-256 when the person is asked about it.
+/// Regression: The read of the file under the vault's name takes a vault's limit for every file, so a long file of another kind is read whole and hashed.
+/// Owner: domain
 #[test]
 fn a_same_name_file_over_the_read_limit_is_asked_about_with_no_sha() {
     let mut stick = Claimed::default();

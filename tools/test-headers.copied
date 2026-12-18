@@ -104,12 +104,6 @@ core/faraday-boot/tests/layout.rs
 core/faraday-boot/tests/release.rs
 core/faraday-fat/tests/formatted.rs
 core/faraday-fat/tests/judged.rs
-core/faraday-files/src/proto.rs
-core/faraday-files/tests/head.rs
-core/faraday-files/tests/oversized.rs
-core/faraday-files/tests/pieces.rs
-core/faraday-files/tests/replace.rs
-core/faraday-files/tests/torn_vault_write.rs
 core/faraday-guide/src/guide.rs
 core/faraday-guide/tests/constructions.rs
 core/faraday-handwriting/src/mathf.rs

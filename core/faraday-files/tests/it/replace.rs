@@ -4,21 +4,10 @@
 
 use std::collections::BTreeMap;
 
-use faraday_crypto::work::Compute;
-use faraday_files::{Place, Zeroed, write_any, write_replacing};
-use faraday_text::Text;
+use crate::compute;
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a mint: faraday-files' tests, which cannot reach faraday-core's testkit"
-)]
-fn compute() -> Compute {
-    Compute::new(faraday_crypto::work::Hooks {
-        count: |_| {},
-        stop: || false,
-        progress: |_, _| {},
-    })
-}
+use faraday_files::{Place, SETTINGS_FILE, Zeroed, write_any, write_replacing};
+use faraday_text::Text;
 
 /// A stick's top level in memory. `garble` makes every read of a hidden
 /// temp file come back different from what was written, as a failing
@@ -97,6 +86,9 @@ fn stick(files: &[(&str, &[u8])]) -> Memory {
     }
 }
 
+/// Invariant: Replacing a file puts the new bytes under the name the file has on the stick, whatever its case, and leaves no other file.
+/// Regression: The replacing write keeps the asked name's case, or leaves its hidden copy or the old file beside the new one.
+/// Owner: domain
 #[test]
 fn replacing_writes_the_new_bytes_under_the_old_name_and_leaves_no_temp() {
     let mut s = stick(&[("Wallet.json", b"old"), ("other.txt", b"x")]);
@@ -108,6 +100,9 @@ fn replacing_writes_the_new_bytes_under_the_old_name_and_leaves_no_temp() {
     assert_eq!(s.files["Wallet.json"], b"new bytes");
 }
 
+/// Invariant: A replacing write whose copy does not read back as written leaves the old file as it was and no hidden copy.
+/// Regression: The old file is removed before the new copy is read back, or the copy that failed is left on the stick.
+/// Owner: domain
 #[test]
 fn a_failed_read_back_leaves_the_old_file() {
     let mut s = stick(&[("wallet.json", b"old")]);
@@ -118,6 +113,9 @@ fn a_failed_read_back_leaves_the_old_file() {
     assert_eq!(s.files["wallet.json"], b"old");
 }
 
+/// Invariant: A file written without Replace goes beside a file of its name, under the next free numbered name.
+/// Regression: A write that was not told to replace goes over the file of its name.
+/// Owner: domain
 #[test]
 fn keep_both_writes_beside_the_old_file() {
     let mut s = stick(&[("wallet.json", b"old")]);
@@ -125,4 +123,18 @@ fn keep_both_writes_beside_the_old_file() {
     assert_eq!(wrote, "wallet-2.json");
     assert_eq!(s.files["wallet.json"], b"old");
     assert_eq!(s.files["wallet-2.json"], b"new");
+}
+
+/// Invariant: Settings written to a stick go over its settings file, whatever case its name has, and leave one settings file.
+/// Regression: The settings are written as any other file, beside the old one, or only a file of the exact name is removed.
+/// Owner: domain
+#[test]
+fn settings_go_over_the_settings_file_and_leave_one() {
+    let mut s = stick(&[("FARADAY-SETTINGS.TXT", b"faraday-settings 1\nold")]);
+    let new = b"faraday-settings 1\nnew";
+    let wrote = write_any(&compute(), &mut s, SETTINGS_FILE, new, false).unwrap();
+    assert_eq!(wrote, SETTINGS_FILE);
+    let names: Vec<&String> = s.files.keys().collect();
+    assert_eq!(names, [SETTINGS_FILE]);
+    assert_eq!(s.files[SETTINGS_FILE], new);
 }

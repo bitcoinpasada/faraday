@@ -6,8 +6,9 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use crate::compute;
+
 use faraday_codec::vault_file::SIGNATURE;
-use faraday_crypto::work::Compute;
 use faraday_fat::{Disk, Error, Region, Volume, format32};
 use faraday_files::{Fat, Place, write_vault};
 
@@ -93,16 +94,4 @@ fn a_stick_with_a_hundred_other_files_of_a_vaults_size_still_takes_a_save() {
     let c = compute();
     let r = write_vault(&c, &mut place, "mine.kdbx", &vault(250), &[[1; 32]]);
     assert!(r.is_ok(), "{r:?}");
-}
-
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a mint: faraday-files' tests, which cannot reach faraday-core's testkit"
-)]
-fn compute() -> Compute {
-    Compute::new(faraday_crypto::work::Hooks {
-        count: |_| {},
-        stop: || false,
-        progress: |_, _| {},
-    })
 }

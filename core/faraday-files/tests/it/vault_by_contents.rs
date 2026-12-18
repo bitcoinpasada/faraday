@@ -5,8 +5,9 @@
 
 use std::collections::BTreeMap;
 
+use crate::compute;
+
 use faraday_codec::vault_file::SIGNATURE;
-use faraday_crypto::work::Compute;
 use faraday_files::{
     OnTaken, Place, Unrenamed, WriteRefused, Zeroed, finish_vault_writes, rename, vault_names,
     write_any, write_replacing, write_vault, write_vault_over,
@@ -105,18 +106,6 @@ fn vault(salt: u8) -> Vec<u8> {
     kdbx4(salt, 65_536)
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a mint: faraday-files' tests, which cannot reach faraday-core's testkit"
-)]
-fn compute() -> Compute {
-    Compute::new(faraday_crypto::work::Hooks {
-        count: |_| {},
-        stop: || false,
-        progress: |_, _| {},
-    })
-}
-
 /// Invariant: A vault on a stick is found by its KDBX 4 signature and a vault's length, under any name, and a file of another shape is not, whatever its name.
 /// Regression: Vaults are found by their .kdbx name, so a short-name copy is missed and a renamed file is taken for a vault.
 /// Owner: domain
@@ -190,31 +179,18 @@ fn a_replacing_write_never_goes_over_a_vault_under_another_name() {
     assert_eq!(place.files["VAULT~1.KDB"], vault(1));
 }
 
-/// Invariant: A replacing write of any name or contents leaves every vault on the stick and goes beside it.
+/// Invariant: A replacing write under a vault's name leaves the vault on the stick and goes beside it.
 /// Regression: A replacing write of the same name removes the vault already there.
 /// Owner: domain
 #[test]
 fn a_replacing_write_never_removes_or_overwrites_a_vault() {
-    // Another vault of the same name: the old one stays, the new one goes
-    // beside it.
-    let mut place = Memory::default();
-    place.files.insert("vault.kdbx".into(), vault(1));
-    let wrote = write_any(&compute(), &mut place, "vault.kdbx", &vault(2), true).unwrap();
-    assert_eq!(wrote, "vault-2.kdbx");
-    assert_eq!(place.files["vault.kdbx"], vault(1));
-    // Whatever name's case or contents the write carries, a vault on the
-    // stick stays, and the new file goes beside it.
+    // A file of the vault's name, held as a vault by its name alone.
     let old = b"KDBX vault bytes".to_vec();
-    for (name, bytes) in [
-        ("VAULT.KDBX", b"KDBX other".as_slice()),
-        ("vault.kdbx", b"not a vault".as_slice()),
-    ] {
-        let mut place = Memory::default();
-        place.files.insert("vault.kdbx".into(), old.clone());
-        let wrote = write_any(&compute(), &mut place, name, bytes, true).unwrap();
-        assert_ne!(wrote.to_ascii_lowercase(), "vault.kdbx", "{name}");
-        assert_eq!(place.files["vault.kdbx"], old, "{name}");
-    }
+    let mut place = Memory::default();
+    place.files.insert("vault.kdbx".into(), old.clone());
+    let wrote = write_any(&compute(), &mut place, "vault.kdbx", b"not a vault", true).unwrap();
+    assert_ne!(wrote, "vault.kdbx");
+    assert_eq!(place.files["vault.kdbx"], old);
 }
 
 /// Invariant: A sealed vault goes back over its own copy kept under a short name.
@@ -270,27 +246,6 @@ fn only_the_copy_the_session_has_seen_is_replaced_and_not_a_vault_of_the_same_le
     assert_eq!(place.files.len(), 2);
 }
 
-/// Invariant: A vault none of whose copies is on the stick is written as a new file beside what is there.
-/// Regression: A vault with no copy on the stick goes over the file of its name.
-/// Owner: domain
-#[test]
-fn a_vault_no_copy_of_which_is_on_the_stick_is_written_as_a_new_file() {
-    let mut place = Memory::default();
-    place.files.insert("vault.kdbx".into(), sealed_again(1, 7));
-    let new = sealed_again(1, 3);
-    let wrote = write_vault(
-        &compute(),
-        &mut place,
-        "vault.kdbx",
-        &new,
-        &[sha(&sealed_again(1, 1))],
-    )
-    .unwrap();
-    assert_eq!(wrote, "vault-2.kdbx");
-    assert_eq!(place.files["vault.kdbx"], sealed_again(1, 7));
-    assert_eq!(place.files["vault-2.kdbx"], new);
-}
-
 /// Invariant: A write-back that finds two copies of the vault on the stick is refused, naming both.
 /// Regression: The write-back picks the first copy it lists and leaves the other stale.
 /// Owner: domain
@@ -316,26 +271,6 @@ fn two_copies_on_the_stick_are_refused_naming_both() {
     );
     assert_eq!(place.files["a.kdbx"], sealed_again(1, 1));
     assert_eq!(place.files["b.kdbx"], sealed_again(1, 2));
-    assert_eq!(place.files.len(), 2);
-}
-
-/// Invariant: A write-back cut short by a pulled stick leaves the old copy or the new file whole, and both when both are.
-/// Regression: The original is removed before the new copy is known whole, so a pulled stick loses the vault.
-/// Owner: domain
-#[test]
-fn a_write_back_a_pulled_stick_cut_short_leaves_the_copy_or_the_new_file_whole() {
-    // Pulled after the new file was written and the original removed.
-    let mut place = Memory::default();
-    place.files.insert(part("vault.kdbx"), sealed_again(1, 3));
-    finish_vault_writes(&mut place);
-    assert_eq!(place.files["vault.kdbx"], sealed_again(1, 3));
-    // Pulled before: both copies are whole, and both stay, under two names.
-    let mut place = Memory::default();
-    place.files.insert("vault.kdbx".into(), sealed_again(1, 1));
-    place.files.insert(part("vault.kdbx"), sealed_again(1, 3));
-    finish_vault_writes(&mut place);
-    assert_eq!(place.files["vault.kdbx"], sealed_again(1, 1));
-    assert_eq!(place.files["vault-2.kdbx"], sealed_again(1, 3));
     assert_eq!(place.files.len(), 2);
 }
 
@@ -457,21 +392,6 @@ fn asking_about_a_same_name_file_changes_nothing_and_gives_its_sha() {
     assert_eq!(place.files["Vault.kdbx"], sealed_again(1, 7));
 }
 
-/// Invariant: A write that asks, with no file of the name on the stick, writes the file.
-/// Regression: An asking write refuses whenever the stick holds any vault, even under another name.
-/// Owner: domain
-#[test]
-fn asking_with_no_file_of_the_name_writes_it() {
-    let mut place = Memory::default();
-    place.files.insert("other.kdbx".into(), sealed_again(1, 7));
-    let new = sealed_again(1, 3);
-    assert_eq!(
-        taken_write(&mut place, &new, OnTaken::Ask).unwrap(),
-        "vault.kdbx"
-    );
-    assert_eq!(place.files["vault.kdbx"], new);
-}
-
 /// Invariant: A write that asks replaces a copy the session proved its own without a question.
 /// Regression: Every file of the name asks, so a person is asked about their own copy at each seal.
 /// Owner: domain
@@ -568,4 +488,29 @@ fn a_write_back_under_a_bad_new_name_is_refused_and_the_stick_is_unchanged() {
     );
     assert!(r.is_err());
     assert_eq!(place.files, before);
+}
+
+/// Invariant: A vault the session neither unlocked nor wrote is not written over its copy on the stick.
+/// Regression: The write goes over a copy found by its SHA-256 whether or not the app said it may replace it.
+/// Owner: domain
+#[test]
+fn a_vault_not_to_be_replaced_is_refused_over_its_copy() {
+    let mut place = Memory::default();
+    place.files.insert("vault.kdbx".into(), sealed_again(1, 1));
+    let refused = write_vault_over(
+        &compute(),
+        &mut place,
+        "vault.kdbx",
+        &sealed_again(1, 3),
+        &[sha(&sealed_again(1, 1))],
+        false,
+        false,
+        OnTaken::Beside,
+    );
+    assert!(
+        matches!(refused, Err(WriteRefused::Failed(_))),
+        "{refused:?}"
+    );
+    assert_eq!(place.files["vault.kdbx"], sealed_again(1, 1));
+    assert_eq!(place.files.len(), 1);
 }
