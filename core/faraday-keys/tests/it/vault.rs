@@ -1054,8 +1054,8 @@ fn packets_of(armoured: &str) -> Vec<u8> {
 /// paperkey 1.6's output for the key of [`paper_made`]: its base16 lines,
 /// comment header and all, and its raw form
 /// (`tools/vectors/paperkey/README.md`).
-const PRINTED: &str = include_str!("../../../tools/vectors/paperkey/faraday-key.txt");
-const RAW: &[u8] = include_bytes!("../../../tools/vectors/paperkey/faraday-key.raw");
+const PRINTED: &str = include_str!("../../../../tools/vectors/paperkey/faraday-key.txt");
+const RAW: &[u8] = include_bytes!("../../../../tools/vectors/paperkey/faraday-key.raw");
 
 /// The key paperkey printed [`PRINTED`] and [`RAW`] from, as Make makes it
 /// (`faraday-pgp`'s example `paperkey_inputs`).

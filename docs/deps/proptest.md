@@ -1,7 +1,7 @@
 # proptest
 
 **Purpose.** The property tests of the backup forms
-(`core/faraday-keys/tests/round_trips.rs`): for random seeds,
+(`core/faraday-keys/tests/it/round_trips.rs`): for random seeds,
 passphrases, share counts and thresholds, every backup form restores to the
 same wallet, and a split restores from every sufficient subset and refuses
 every insufficient one; and the backup plan's sets

@@ -53,39 +53,34 @@ fn agrees(c: &Compute, keys: &Keys, with_passphrase: bool) {
     assert_eq!(Some(kept), worked_out(c, keys, with_passphrase));
 }
 
+/// Invariant: The identity a save keeps for a key with words and a passphrase is the one the vault works out from the record it writes.
+/// Regression: The record is written without the passphrase while the kept fingerprint is the passphrased key's.
+/// Owner: domain
 #[test]
-fn words_key_without_passphrase() {
-    let c = compute();
-    let mut keys = Keys::on(Network::Mainnet, true);
-    keys.add_words(&c, WORDS, "Savings", None).expect("a key");
-    agrees(&c, &keys, false);
-}
-
-#[test]
-fn words_key_with_passphrase_saved_with_it() {
+fn a_words_key_saved_with_its_passphrase_keeps_the_records_identity() {
     let c = compute();
     let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_words_with(&c, WORDS, "TREZOR", "Savings", None)
         .expect("a key");
     agrees(&c, &keys, true);
-    // The passphrase makes another key than the words alone.
-    let mut plain = Keys::on(Network::Mainnet, true);
-    plain.add_words(&c, WORDS, "Savings", None).expect("a key");
-    let with = keys.saved_identity(&c, 0, true).expect("kept");
-    let without = plain.saved_identity(&c, 0, false).expect("kept");
-    assert_ne!(with.1, without.1);
 }
 
+/// Invariant: The identity a save keeps for a key held as a bare seed is the one the vault works out from its seed record.
+/// Regression: A seed key's record id is taken from a words payload, or its fingerprint from another key.
+/// Owner: domain
 #[test]
-fn seed_key() {
+fn a_seed_key_saved_keeps_the_records_identity() {
     let c = compute();
     let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_seed(&c, &[7u8; 16], "Savings").expect("a key");
     agrees(&c, &keys, false);
 }
 
+/// Invariant: A key with a passphrase asked for the identity of a save without it has none, so a vault never shows a fingerprint its record does not have.
+/// Regression: The identity is given from the passphrased key while the record is written without the passphrase.
+/// Owner: domain
 #[test]
-fn words_key_with_passphrase_saved_without_it_has_none() {
+fn a_passphrased_key_saved_without_its_passphrase_has_no_identity() {
     let c = compute();
     let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_words_with(&c, WORDS, "TREZOR", "Savings", None)

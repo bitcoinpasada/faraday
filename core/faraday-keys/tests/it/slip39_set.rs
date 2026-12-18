@@ -14,7 +14,7 @@ use faraday_keys::slip39_set::{RotateGroup, SetRefused, rotate_count};
 use faraday_keys::{Keys, Reveal};
 use serde_json::Value;
 
-const SLIP39: &str = include_str!("../../../tools/vectors/slip39/vectors.json");
+const SLIP39: &str = include_str!("../../../../tools/vectors/slip39/vectors.json");
 const PASS: &[u8] = b"TREZOR";
 
 /// A token for the tests' key work (`docs/COMPUTE.md` §3), counting

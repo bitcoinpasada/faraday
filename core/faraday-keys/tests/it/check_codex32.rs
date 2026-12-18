@@ -7,7 +7,7 @@ use faraday_crypto::work::Compute;
 use faraday_keys::{Keys, identity};
 use serde_json::Value;
 
-const BIP93: &str = include_str!("../../../tools/vectors/bip93/vectors.json");
+const BIP93: &str = include_str!("../../../../tools/vectors/bip93/vectors.json");
 
 #[expect(
     clippy::disallowed_methods,

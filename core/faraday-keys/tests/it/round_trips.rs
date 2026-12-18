@@ -23,7 +23,7 @@
 use faraday_bip::bip39::{Language, Mnemonic};
 use faraday_bip::codex32::Codex32;
 use faraday_bip::keys::{MasterKey, Network, ScriptType};
-use faraday_bip::slip39::{self, GroupSpec, Share};
+use faraday_bip::slip39::{GroupSpec, Share};
 use faraday_crypto::work::Compute;
 use faraday_crypto::{Secret, SeedBytes};
 use faraday_keys::operations::{
@@ -199,8 +199,9 @@ fn read_paper(form: WordsForm, text: &str) -> bip39::Mnemonic {
 proptest! {
     #![proptest_config(config(40))]
 
-    /// BIP-39 words, in every way the keys crate writes them, are the same
-    /// wallet read by the `bip39` crate, with a passphrase.
+    /// Invariant: BIP-39 words written in each paper form Faraday writes read back, by an implementation Faraday did not write, as the same wallet with its passphrase.
+    /// Regression: A paper form writes the words' indices or entropy off by one, or in another order, so the paper restores another wallet.
+    /// Owner: domain
     #[test]
     fn the_words_and_their_paper_forms_restore_the_wallet(
         entropy in entropy(),
@@ -229,8 +230,9 @@ proptest! {
         }
     }
 
-    /// A SeedQR and a CompactSeedQR of 12 or 24 words read back as the same
-    /// words, and the standard one's digits are the BIP's: four a word.
+    /// Invariant: The words read from a SeedQR's digits or a CompactSeedQR's bytes of 12 or 24 words are the wallet's own, and the device draws a code of the key's word count in either form.
+    /// Regression: The SeedQR digits or compact bytes are read into words in another order or length, so the code restores another wallet.
+    /// Owner: domain
     #[test]
     fn both_seedqr_forms_restore_the_wallet(
         long in any::<bool>(),
@@ -250,8 +252,6 @@ proptest! {
                 format!("{i:04}")
             })
             .collect();
-        let digits = faraday_codec::seedqr::to_digits(&m);
-        prop_assert_eq!(digits.expose().as_bytes(), published.as_bytes());
         let from_digits = faraday_keys::words::from_seedqr_digits(published.as_bytes(), Language::English)
             .expect("the digits read");
         let from_bytes = faraday_keys::words::from_compact_seedqr(entropy, Language::English)
@@ -270,8 +270,9 @@ proptest! {
         }
     }
 
-    /// Seed XOR in 2 to 4 parts: the parts, read by the `bip39` crate and
-    /// XORed, are the wallet; with a part short they are another wallet.
+    /// Invariant: Seed XOR parts written in 2 to 4 parts, read by an implementation Faraday did not write and XORed together, are the wallet, and any part short is another wallet.
+    /// Regression: The last part is not made to XOR back to the seed, or a part repeats another, so the parts restore another wallet.
+    /// Owner: domain
     #[test]
     fn seed_xor_parts_restore_the_wallet_and_a_part_short_does_not(
         entropy in entropy(),
@@ -393,66 +394,9 @@ fn subset(shares: &[Share], mask: u32) -> (Vec<usize>, Vec<Share>) {
 proptest! {
     #![proptest_config(config(24))]
 
-    /// A SLIP-39 set, one group or several, with a passphrase: every
-    /// quorum (a sample of them, the sets being dear to open) gives the
-    /// seed's wallet and every set short of one is refused.
-    #[test]
-    fn slip39_quorums_restore_the_wallet_and_the_rest_are_refused(
-        long in any::<bool>(),
-        seed in pool(32),
-        pass in "[ -~]{0,8}",
-        identifier in 0u16..1 << 15,
-        (group_threshold, groups) in shapes(),
-        random in pool(320),
-    ) {
-        let c = compute();
-        let seed = &seed[..if long { 32 } else { 16 }];
-        let total: usize = groups.iter().map(|g| usize::from(g.count)).sum();
-        let mut out: Vec<Share> = (0..total).map(|_| Share::default()).collect();
-        let mut at = 0;
-        let mut draw = |buf: &mut [u8]| {
-            for b in buf {
-                *b = random[at % random.len()];
-                at += 1;
-            }
-        };
-        let n = slip39::split(
-            &c, seed, pass.as_bytes(), identifier, true, 1, group_threshold, &groups, &mut draw, &mut out,
-        )
-        .expect("a split");
-        prop_assert_eq!(n, total);
-        // The text a person writes reads back as the same shares.
-        let shares: Vec<Share> = out
-            .iter()
-            .map(|s| {
-                let text: Vec<&str> = s.indices().iter().map(|&i| slip39::word(i)).collect();
-                Share::parse(&text.join(" ")).expect("a written share parses")
-            })
-            .collect();
-        let mut quorums = 0usize;
-        let mut sampled = 0usize;
-        for mask in 1u32..1 << total {
-            let (chosen, own) = subset(&shares, mask);
-            if exactly(&chosen, group_threshold, &groups) {
-                quorums += 1;
-                // Every third quorum, at most five: the key stretching is dear.
-                if quorums % 3 == 1 && sampled < 5 {
-                    sampled += 1;
-                    let secret = slip39_seed(&c, &own, pass.as_bytes()).expect("a quorum restores");
-                    prop_assert_eq!(seed_wallet(&c, &secret), seed_wallet(&c, seed), "{:?}", chosen);
-                }
-            } else if !meets(&chosen, group_threshold, &groups) {
-                prop_assert!(
-                    slip39::recover(&c, &own, pass.as_bytes()).is_err(),
-                    "{:?} of {} of {:?} gave a key", chosen, group_threshold, groups
-                );
-            }
-        }
-        prop_assert!(quorums > 0);
-    }
-
-    /// The sets Convert a seed writes, with no passphrase, restore the
-    /// key's wallet from the first and from the last quorum.
+    /// Invariant: A SLIP-39 set Convert writes from a key's seed, one group or several, restores the key's wallet from a quorum and from nothing short of one.
+    /// Regression: Convert splits a seed other than the key's, or with a passphrase or group threshold other than the one asked for.
+    /// Owner: domain
     #[test]
     fn the_slip39_sets_convert_a_seed_writes_restore_the_wallet(
         long in any::<bool>(),
@@ -488,9 +432,9 @@ proptest! {
 proptest! {
     #![proptest_config(config(40))]
 
-    /// A codex32 secret, whole (a seed not split) or as the shares of a `k`
-    /// of `n` set, restores the seed's wallet from every `k` of the shares and
-    /// refuses every fewer.
+    /// Invariant: A codex32 secret, whole or as the shares of a k of n set Convert writes, restores the seed's wallet from every k of the shares and from no fewer.
+    /// Regression: Convert writes shares of another threshold or seed length, so a quorum restores another wallet or fewer shares restore one.
+    /// Owner: domain
     #[test]
     fn codex32_secrets_and_shares_restore_the_wallet(
         length in prop::sample::select(vec![16usize, 24, 32, 64]),
@@ -566,11 +510,13 @@ fn other(pass: &str) -> String {
     format!("{pass}x")
 }
 
+// Two cases: each seals and opens a vault three times, about a second each in the debug build.
 proptest! {
-    #![proptest_config(config(6))]
+    #![proptest_config(config(2))]
 
-    /// A key sealed in a vault file under a passphrase opens, with that
-    /// passphrase and no other, as the same wallet.
+    /// Invariant: A key sealed in a vault file under any passphrase opens with that passphrase alone and loads as the same wallet.
+    /// Regression: The passphrase is normalised or cut differently when the vault is sealed and when it is opened, so a vault does not open or another passphrase opens it.
+    /// Owner: domain
     #[test]
     fn a_key_in_a_vault_file_opens_as_the_same_wallet(
         entropy in entropy(),

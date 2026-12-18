@@ -21,10 +21,10 @@ use faraday_keys::operations::WordsForm;
 use faraday_keys::{Convert, Keys, Material, Part, Reveal, bip85, identity};
 use serde_json::Value;
 
-const BIP85: &str = include_str!("../../../tools/vectors/bip85/vectors.json");
+const BIP85: &str = include_str!("../../../../tools/vectors/bip85/vectors.json");
 const BIP352: &str =
-    include_str!("../../../tools/vectors/bip352/send_and_receive_test_vectors.json");
-const BIP137: &str = include_str!("../../../tools/vectors/message/bip137.txt");
+    include_str!("../../../../tools/vectors/bip352/send_and_receive_test_vectors.json");
+const BIP137: &str = include_str!("../../../../tools/vectors/message/bip137.txt");
 
 /// A token for the tests' key work (`docs/COMPUTE.md` §3), counting
 /// nothing: faraday-core's `testkit::compute` is out of this crate's
@@ -479,7 +479,7 @@ mod explore {
     use faraday_keys::{Keys, Part, Reveal};
     use serde_json::Value;
 
-    const BIP93: &str = include_str!("../../../tools/vectors/bip93/vectors.json");
+    const BIP93: &str = include_str!("../../../../tools/vectors/bip93/vectors.json");
     fn path(p: &str) -> DerivationPath {
         DerivationPath::from_str(p).unwrap()
     }
@@ -764,9 +764,9 @@ mod explore {
     }
 }
 
-const BIP39: &str = include_str!("../../../tools/vectors/bip39/vectors.json");
-const BIP93: &str = include_str!("../../../tools/vectors/bip93/vectors.json");
-const SLIP39: &str = include_str!("../../../tools/vectors/slip39/vectors.json");
+const BIP39: &str = include_str!("../../../../tools/vectors/bip39/vectors.json");
+const BIP93: &str = include_str!("../../../../tools/vectors/bip93/vectors.json");
+const SLIP39: &str = include_str!("../../../../tools/vectors/slip39/vectors.json");
 const R: usize = 8 * 103;
 
 /// The master seeds, and the xprv where the vector gives one, of SLIP-39's
@@ -1045,7 +1045,7 @@ fn a_codex32_set_of_a_key_has_an_identifier_of_its_own_each_time() {
 fn seed_xor_is_not_given_for_a_key_on_another_list() {
     let c = compute();
     let jp: Value = serde_json::from_str(include_str!(
-        "../../../tools/vectors/bip39/test_JP_BIP39.json"
+        "../../../../tools/vectors/bip39/test_JP_BIP39.json"
     ))
     .unwrap();
     let words = jp[0]["mnemonic"].as_str().unwrap();
@@ -1394,7 +1394,7 @@ fn a_key_of_another_length_than_12_or_24_words_has_no_seedqr() {
 fn another_list_gives_words_and_numbers_but_no_codes_or_starts_and_seed_bytes_give_none() {
     let c = compute();
     let jp: Value = serde_json::from_str(include_str!(
-        "../../../tools/vectors/bip39/test_JP_BIP39.json"
+        "../../../../tools/vectors/bip39/test_JP_BIP39.json"
     ))
     .unwrap();
     let row = &jp[0];
@@ -1447,7 +1447,7 @@ fn another_list_gives_words_and_numbers_but_no_codes_or_starts_and_seed_bytes_gi
     ));
 }
 
-const XOR: &str = include_str!("../../../tools/vectors/xor/coldcard.json");
+const XOR: &str = include_str!("../../../../tools/vectors/xor/coldcard.json");
 
 /// Invariant: With Coldcard's published first Seed XOR parts given as the random ones, the last part is the one Coldcard publishes, and every part is words on the list.
 /// Regression: The last part was the XOR of the wrong bytes or had a bad checksum, so the parts did not restore on a Coldcard.
