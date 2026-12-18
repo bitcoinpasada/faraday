@@ -3,4 +3,3 @@
 # (07 §4.1), so each moves with its crate's judgement.
 core/faraday-fat/tests/formatted.rs
 core/faraday-fat/tests/judged.rs
-core/faraday-files/tests/head.rs

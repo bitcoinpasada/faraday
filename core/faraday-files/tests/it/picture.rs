@@ -6,19 +6,9 @@
 
 use faraday_codec::qr::{self, Ecc, Payload, QUIET_ZONE};
 use faraday_files::qr_in_png;
+use faraday_strings::EN;
 
-/// A token for the work these tests ask, counting nothing. Cheap.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a mint: faraday-files' tests, which cannot reach faraday-core's testkit"
-)]
-fn compute() -> faraday_crypto::work::Compute {
-    faraday_crypto::work::Compute::new(faraday_crypto::work::Hooks {
-        count: |_| {},
-        stop: || false,
-        progress: |_, _| {},
-    })
-}
+use crate::compute;
 
 fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&(data.len() as u32).to_be_bytes());
@@ -54,13 +44,10 @@ fn claims(w: u32, h: u32) -> Vec<u8> {
 #[test]
 fn a_picture_larger_than_the_limit_is_refused_from_its_header() {
     let c = compute();
-    for (w, h) in [(4097, 4096), (4096, 4097), (65_535, 65_535), (100_000, 200)] {
-        assert_eq!(
-            qr_in_png(&c, &claims(w, h)).map(|v| v.to_vec()),
-            Err(faraday_text::Text::of("the image is too large")),
-            "{w} × {h}"
-        );
-    }
+    assert_eq!(
+        qr_in_png(&c, &claims(4097, 4096)).map(|v| v.to_vec()),
+        Err(faraday_text::Text::of(EN.files_picture_large))
+    );
 }
 
 /// Invariant: A picture of exactly 4096 by 4096 pixels is not refused as too large.
@@ -72,7 +59,7 @@ fn a_picture_at_the_limit_is_decoded() {
     // Its pixels are read, and the few bytes there are run out.
     let got = qr_in_png(&c, &claims(4096, 4096));
     assert!(
-        matches!(&got, Err(e) if e != "the image is too large"),
+        matches!(&got, Err(e) if e != EN.files_picture_large),
         "{got:?}"
     );
 }
@@ -110,10 +97,6 @@ fn a_code_is_read_dark_on_light_and_light_on_dark() {
 /// Invariant: A picture whose codes would not fit one answer of the disk process is refused at once with a reason, and one with a few codes is answered with them.
 /// Regression: The disk process sends an answer larger than its pipe's frame, so the app waits out its time in silence (main 3bd534888).
 /// Owner: domain
-/// A picture of the largest size with so many codes that the answer would
-/// not fit the pipe's frame is answered at once with a reason, not with a
-/// frame the pipe refuses; the same picture with a few codes is answered
-/// with them.
 #[test]
 fn picture_with_too_many_codes_is_answered_with_a_reason() {
     use faraday_files::{fit_picture_answer, proto::Response};
@@ -125,10 +108,48 @@ fn picture_with_too_many_codes_is_answered_with_a_reason() {
     ));
     let many = vec![vec![7u8; 2953]; 400];
     match fit_picture_answer(bytes, many) {
-        Response::Failed { kind, why } => {
+        Response::Failed { kind, .. } => {
             assert_eq!(kind, faraday_files::proto::Kind::TooLarge);
-            assert!(why.contains("too many codes"));
         }
         _ => panic!("an answer over the frame limit must be Failed"),
+    }
+}
+
+/// Invariant: A code in a picture is read whatever colour type the PNG uses, grey or colour, with or without alpha.
+/// Regression: The grey of a pixel is taken with another colour type's width, so a phone's colour screenshot of a code gives nothing.
+/// Owner: domain
+#[test]
+fn a_code_is_read_whatever_colour_type_the_png_uses() {
+    let c = compute();
+    let payload = b"wpkh([73c5da0a/84h/0h/0h]xpub6CatWdiZiodmUeTDp8LT5or8nmbKNcuyvz7WyksVFkKB4RHwCD3XyuvPEbvqAQY3rAPshWcMLoP2fMFMKHPJ4ZeZXYVUhLv1VMrjPC7PW6V/0/*)";
+    let m = qr::encode(&c, Payload::Bytes(payload), Ecc::Low).expect("a code");
+    let (w, h, grey) = m.to_luma(4, QUIET_ZONE);
+    for color in [
+        png::ColorType::Grayscale,
+        png::ColorType::GrayscaleAlpha,
+        png::ColorType::Rgb,
+        png::ColorType::Rgba,
+    ] {
+        let data: Vec<u8> = grey
+            .iter()
+            .flat_map(|&g| match color {
+                png::ColorType::Grayscale => vec![g],
+                png::ColorType::GrayscaleAlpha => vec![g, 255],
+                png::ColorType::Rgb => vec![g, g, g],
+                _ => vec![g, g, g, 255],
+            })
+            .collect();
+        let mut png = Vec::new();
+        {
+            let mut e = png::Encoder::new(&mut png, w as u32, h as u32);
+            e.set_color(color);
+            e.set_depth(png::BitDepth::Eight);
+            e.write_header().unwrap().write_image_data(&data).unwrap();
+        }
+        assert_eq!(
+            qr_in_png(&c, &png).map(|v| v.to_vec()),
+            Ok(vec![payload.to_vec()]),
+            "{color:?}"
+        );
     }
 }

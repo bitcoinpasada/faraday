@@ -13,22 +13,12 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::compute;
+
 use faraday_fat::Volume;
 use faraday_files::{Fat, listing, read, write_any};
 
 const PSBT: &str = "savings-unsigned.psbt";
-
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a mint: faraday-files' tests, which cannot reach faraday-core's testkit"
-)]
-fn compute() -> faraday_crypto::work::Compute {
-    faraday_crypto::work::Compute::new(faraday_crypto::work::Hooks {
-        count: |_| {},
-        stop: || false,
-        progress: |_, _| {},
-    })
-}
 
 /// Folders Windows and macOS make at a volume's top level, and the
 /// attributes Windows gives its own.

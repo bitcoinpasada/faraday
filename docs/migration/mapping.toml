@@ -318,7 +318,7 @@ next = ["core/faraday-files"]
 changed = [
     "`Cargo.toml`: the `[package.metadata.faraday]` block; the workspace crates' dependency paths to `core/`'s layout",
     "`src/lib.rs`: the folder `Place` (`Dir`) and its `io_text` leave for `faraday-desktop-adapter` (`FolderPlace`); the module comment says so",
-    "`tests/names.rs`, `tests/pieces.rs`: the tests over `Dir` leave for `faraday-desktop-adapter/tests/folder.rs`, with headers (`a_folder_refuses_in_the_apps_words`, `a_vault_longer_than_a_frame_is_read_in_pieces_and_comes_whole`, `a_file_that_is_not_a_vault_is_not_read_past_a_frame_in_pieces_either`); `tests/names.rs` keeps the empty-name half as `an_empty_name_is_refused_in_the_apps_words`",
+    "`tests/names.rs`, `tests/pieces.rs`: the tests over `Dir` leave for `faraday-desktop-adapter/tests/folder.rs`, with headers (`a_folder_refuses_in_the_apps_words`, `a_vault_longer_than_a_frame_is_read_in_pieces_and_comes_whole`, `a_file_that_is_not_a_vault_is_not_read_past_a_frame_in_pieces_either`); `tests/names.rs` kept the empty-name half, since cut as code a reader checks (one comparison)",
     "`tests/crafted_save_cost.rs`, `foreign.rs`, `head.rs`, `oversized.rs`, `picture.rs`, `replace.rs`, `torn_vault_write.rs`, `vault_by_contents.rs`: the test token minted with `Compute::new(Hooks { .. })` (05 §5.2) in place of `Compute::new(count)`",
 ]
 

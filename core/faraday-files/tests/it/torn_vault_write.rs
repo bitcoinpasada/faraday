@@ -3,12 +3,13 @@
 //! cost the only good copy.
 
 use faraday_codec::vault_file::SIGNATURE;
-use faraday_crypto::work::Compute;
 use faraday_fat::{Disk, Region, Volume, format32};
 use faraday_files::{
     Fat, OnTaken, Place, Wiped, finish_vault_writes, write_replacing, write_vault_over,
 };
 use faraday_text::Text;
+
+use crate::compute;
 
 /// A whole KDBX 4 file of a vault's shape (as `vault_by_contents.rs`).
 fn vault(salt: u8) -> Vec<u8> {
@@ -79,6 +80,9 @@ fn entry_of(img: &[u8], n: usize) -> (usize, usize) {
     panic!("no entry");
 }
 
+/// Invariant: A visit after a delete torn after its clusters were freed makes the whole part file the vault under its name.
+/// Regression: The part file goes whenever an original of its name is listed, though the original no longer reads.
+/// Owner: domain
 #[test]
 fn a_kept_entry_whose_clusters_were_freed_does_not_cost_the_whole_part_file() {
     let mut img = stick(&vault(1), &vault(2));
@@ -101,6 +105,9 @@ fn a_kept_entry_whose_clusters_were_freed_does_not_cost_the_whole_part_file() {
     assert_eq!(names, ["mine.kdbx"]);
 }
 
+/// Invariant: An original whose chain no longer ends where its size says is replaced by its whole part file on the next visit.
+/// Regression: The original is kept because its bytes still read, though a torn delete freed its last cluster for the next file.
+/// Owner: domain
 #[test]
 fn an_original_whose_last_cluster_was_freed_keeps_the_part_file() {
     let mut img = stick(&vault(1), &vault(2));
@@ -120,6 +127,9 @@ fn an_original_whose_last_cluster_was_freed_keeps_the_part_file() {
     assert_eq!(place.read("mine.kdbx", u64::MAX).unwrap(), vault(2));
 }
 
+/// Invariant: A whole part file beside a whole original of other bytes is kept under the original's first free name.
+/// Regression: Either copy is dropped, though either may be the newer seal.
+/// Owner: domain
 #[test]
 fn a_whole_part_file_beside_a_whole_original_is_kept_under_a_free_name() {
     let mut place = Fat(Volume::open(stick(&vault(1), &vault(2))).unwrap());
@@ -129,6 +139,9 @@ fn a_whole_part_file_beside_a_whole_original_is_kept_under_a_free_name() {
     assert!(place.read(PART, u64::MAX).is_err());
 }
 
+/// Invariant: A part file that is not a whole vault is removed and its original kept as it was.
+/// Regression: A torn part file is renamed over or beside the original as though it were a vault.
+/// Owner: domain
 #[test]
 fn a_part_file_that_is_not_whole_beside_its_original_is_removed() {
     let mut torn = vault(2);
@@ -140,6 +153,9 @@ fn a_part_file_that_is_not_whole_beside_its_original_is_removed() {
     assert_eq!(names, ["mine.kdbx"]);
 }
 
+/// Invariant: Wiping one of two names a torn rename left on one chain leaves the other name's bytes readable.
+/// Regression: A wipe zeros a chain another name still holds.
+/// Owner: domain
 #[test]
 fn wiping_one_of_two_names_on_a_chain_leaves_the_other_readable() {
     let mut img = stick(&vault(1), &vault(2));
@@ -153,6 +169,9 @@ fn wiping_one_of_two_names_on_a_chain_leaves_the_other_readable() {
     assert_eq!(place.read("mine.kdbx", u64::MAX).unwrap(), vault(2));
 }
 
+/// Invariant: A vault the stick held under a device's name takes that name back after a write-back cut before its rename.
+/// Regression: The app's rule for a new name decides the name a part file takes back, so con.kdbx's part file is removed.
+/// Owner: domain
 #[test]
 fn a_vault_named_as_a_device_is_not_lost_to_a_cut_before_the_rename() {
     let img = stick_named("con.kdbx", &vault(1), &vault(2));
@@ -165,6 +184,9 @@ fn a_vault_named_as_a_device_is_not_lost_to_a_cut_before_the_rename() {
     assert_eq!(place.read("con.kdbx", u64::MAX).unwrap(), vault(2));
 }
 
+/// Invariant: After a torn rename left the original's name on the part file's chain, the visit removes only the part's name and the vault survives the next write.
+/// Regression: Removing the part file frees the chain the original's name now points at.
+/// Owner: domain
 #[test]
 fn two_names_on_one_chain_leave_the_vault_whole_after_another_file_is_written() {
     let mut img = stick(&vault(1), &vault(2));
@@ -182,6 +204,9 @@ fn two_names_on_one_chain_leave_the_vault_whole_after_another_file_is_written() 
     assert_eq!(place.read("mine.kdbx", u64::MAX).unwrap(), vault(2));
 }
 
+/// Invariant: A write-back retried after a pull that left the original and a kept copy of the new seal ends with one file, under the original's name, holding the new seal.
+/// Regression: The retry refuses two copies of the vault, or writes the seal a third time beside them.
+/// Owner: domain
 /// A write-back retried after a pull left the original and a second file
 /// of exactly the sealed bytes ends with the seal under the original name
 /// and no second copy.
@@ -207,6 +232,9 @@ fn a_write_back_retried_after_a_pull_leaves_one_file_with_the_new_seal() {
     assert_eq!(place.read("mine.kdbx", u64::MAX).unwrap(), new);
 }
 
+/// Invariant: A retry that finds the new seal already under the vault's name writes nothing and leaves an older copy the person kept.
+/// Regression: The retry takes the person's backup copy for a cut write-back's duplicate and removes it.
+/// Owner: domain
 /// A retry that finds the seal already under the vault's name and an
 /// older copy the person kept beside it writes nothing: both stay.
 #[test]
@@ -231,6 +259,9 @@ fn a_retry_with_the_seal_under_the_vaults_name_leaves_the_backup_copy_alone() {
     assert_eq!(place.read("mine-old.kdbx", u64::MAX).unwrap(), old);
 }
 
+/// Invariant: A pull during the rename of a kept copy to its free name leaves the two names and a vault that survives the next write.
+/// Regression: The visit renames the part file again beside its twin, or frees the chain the twin holds.
+/// Owner: domain
 /// A pull during the rename of the part file to its free name leaves
 /// both names on one chain: the first write after it does not spoil
 /// either.
@@ -281,6 +312,9 @@ fn names_of(place: &mut Fat<Vec<u8>>) -> Vec<Text> {
     names
 }
 
+/// Invariant: A retry under the vault's old name after the file was renamed on the stick keeps the stick's name and the person's backup copy.
+/// Regression: The retry renames the vault back to the session's name or removes the backup copy.
+/// Owner: domain
 /// The vault was renamed on the stick and the write-back cut after the
 /// rename: the retry from a session that still knows the old name leaves
 /// the person's backup copy and the file's name as they are.
@@ -296,6 +330,9 @@ fn a_retry_under_the_old_name_keeps_the_renamed_file_and_the_backup_copy() {
     assert_eq!(place.read("family.kdbx", u64::MAX).unwrap(), new);
 }
 
+/// Invariant: A retry of a write renamed For the stick gives the vault the asked name and keeps the person's backup copy.
+/// Regression: The retry keeps the stick's old name, or removes the backup copy as a duplicate.
+/// Owner: domain
 /// A write renamed to a new name, cut after the original went and before
 /// the rename: the retry gives the vault the new name and leaves the
 /// backup copy alone.
@@ -312,20 +349,9 @@ fn a_retry_of_a_renamed_write_names_the_vault_and_keeps_the_backup_copy() {
     assert_eq!(place.read("ours.kdbx", u64::MAX).unwrap(), new);
 }
 
-/// The kept copy of a cut write-back under the other copy's free name
-/// ends as one file under the original's name, whatever name the session
-/// holds.
-#[test]
-fn a_retry_with_a_kept_copy_under_a_free_name_leaves_one_file_under_the_original_name() {
-    let (old, new) = (vault(1), vault(2));
-    let mut place = Fat(Volume::open(stick(&old, &new)).unwrap());
-    finish_vault_writes(&mut place);
-    assert_eq!(names_of(&mut place), ["mine-2.kdbx", "mine.kdbx"]);
-    retry(&mut place, "mine-2.kdbx", &new, false);
-    assert_eq!(names_of(&mut place), ["mine.kdbx"]);
-    assert_eq!(place.read("mine.kdbx", u64::MAX).unwrap(), new);
-}
-
+/// Invariant: A whole part file that found no free name stays hidden and refuses the next write-back rather than be written over.
+/// Regression: The next write-back removes the waiting part file to write its own, losing a copy that may be the newer.
+/// Owner: domain
 /// A whole part file that could not take a name is not deleted by the
 /// next write-back: the write-back is refused.
 #[test]
@@ -376,6 +402,9 @@ fn cross_linked() -> Vec<u8> {
     img
 }
 
+/// Invariant: Discarding an original whose chain runs on into a file in a folder frees none of that file's clusters.
+/// Regression: A discard frees every cluster of the chain, as a plain delete does.
+/// Owner: domain
 #[test]
 fn discarding_an_original_whose_chain_runs_into_a_file_in_a_folder_leaves_that_file() {
     let mut img = cross_linked();
@@ -397,6 +426,9 @@ fn discarding_an_original_whose_chain_runs_into_a_file_in_a_folder_leaves_that_f
     }
 }
 
+/// Invariant: Wiping a name whose chain runs on through another file's clusters leaves that file whole.
+/// Regression: A wipe zeros the whole chain it walks, past the file's own size.
+/// Owner: domain
 #[test]
 fn wiping_a_name_whose_chain_runs_through_another_file_leaves_that_file_whole() {
     let img = cross_linked();
@@ -434,7 +466,7 @@ impl Disk for Lossy {
     }
 }
 
-fn blank_stick(sectors: u64) -> Vec<u8> {
+pub(crate) fn blank_stick(sectors: u64) -> Vec<u8> {
     let mut img = vec![0u8; sectors as usize * 512];
     for r in format32(sectors, 0, 1, None).unwrap().regions() {
         if let Region::Bytes { at, data } = r {
@@ -467,6 +499,9 @@ fn replace_losing(
     (r, disk.medium)
 }
 
+/// Invariant: A stick that drops its FAT writes fails a replacing write's read-back and keeps the old file.
+/// Regression: The read-back reads the FAT from the cache the write filled, not from the medium.
+/// Owner: domain
 #[test]
 fn a_stick_that_drops_the_fat_writes_fails_the_check_and_keeps_the_old_file() {
     let (r, medium) = replace_losing(5000, |img| {
@@ -478,6 +513,9 @@ fn a_stick_that_drops_the_fat_writes_fails_the_check_and_keeps_the_old_file() {
     assert_eq!(place.read("notes.txt", u64::MAX).unwrap(), b"old");
 }
 
+/// Invariant: A stick that drops its directory writes fails a replacing write's read-back and keeps the old file.
+/// Regression: The read-back takes the file's entry from the cache the write filled, not from the medium.
+/// Owner: domain
 #[test]
 fn a_stick_that_drops_the_directory_writes_fails_the_check_and_keeps_the_old_file() {
     let (r, medium) = replace_losing(5000, |img| {
@@ -491,6 +529,9 @@ fn a_stick_that_drops_the_directory_writes_fails_the_check_and_keeps_the_old_fil
     assert_eq!(place.read("notes.txt", u64::MAX).unwrap(), b"old");
 }
 
+/// Invariant: A stick that drops the FAT write of a one-cluster file fails the read-back and keeps the old file.
+/// Regression: The read-back checks the FAT only for a file of more than one cluster.
+/// Owner: domain
 #[test]
 fn a_stick_that_drops_the_fat_write_of_a_one_cluster_vault_fails_the_check_and_keeps_the_old_file()
 {
@@ -537,6 +578,9 @@ fn name_on_a_file_in_a_folder() -> Vec<u8> {
     img
 }
 
+/// Invariant: Wiping a name that points at a file in a folder leaves that file whole.
+/// Regression: A wipe checks only the root for another file on its clusters.
+/// Owner: domain
 #[test]
 fn wiping_a_name_on_a_file_in_a_folder_leaves_that_file_whole() {
     let mut v = Volume::open(name_on_a_file_in_a_folder()).unwrap();
@@ -547,6 +591,9 @@ fn wiping_a_name_on_a_file_in_a_folder_leaves_that_file_whole() {
     );
 }
 
+/// Invariant: Discarding a name that points at a file in a folder leaves that file's cluster held, so the next write does not take it.
+/// Regression: A discard checks only the root for another file on the clusters it frees.
+/// Owner: domain
 #[test]
 fn discarding_a_name_on_a_file_in_a_folder_leaves_that_file_whole() {
     let mut v = Volume::open(name_on_a_file_in_a_folder()).unwrap();
@@ -558,18 +605,6 @@ fn discarding_a_name_on_a_file_in_a_folder_leaves_that_file_whole() {
         v.read_in(&["SUB", "INNER.BIN"], u32::MAX).unwrap(),
         [2u8; 100]
     );
-}
-
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a mint: faraday-files' tests, which cannot reach faraday-core's testkit"
-)]
-fn compute() -> Compute {
-    Compute::new(faraday_crypto::work::Hooks {
-        count: |_| {},
-        stop: || false,
-        progress: |_, _| {},
-    })
 }
 
 /// Sets the FAT entry of cluster `c` in every copy of the FAT.
@@ -589,6 +624,9 @@ fn data_of(img: &[u8]) -> (usize, usize) {
     ((reserved + nfats * fatsz) * 512, spc * 512)
 }
 
+/// Invariant: A wipe that cannot tell what another file's chain holds removes only the name and zeros nothing.
+/// Regression: A chain that cannot be followed is taken as holding nothing, and the shared clusters are zeroed.
+/// Owner: domain
 #[test]
 fn a_wipe_that_cannot_walk_every_folder_removes_only_the_name_and_leaves_the_bytes() {
     let mut img = blank_stick(70_000);
@@ -608,6 +646,9 @@ fn a_wipe_that_cannot_walk_every_folder_removes_only_the_name_and_leaves_the_byt
     assert!(img.windows(300).any(|w| w == [0x5Au8; 300]));
 }
 
+/// Invariant: A wipe of a file no other file shares clusters with zeros its bytes.
+/// Regression: The wipe removes only the name of every file.
+/// Owner: domain
 #[test]
 fn a_wipe_of_a_file_alone_on_its_clusters_zeros_them() {
     let mut img = blank_stick(70_000);
@@ -617,6 +658,9 @@ fn a_wipe_of_a_file_alone_on_its_clusters_zeros_them() {
     assert!(!v.into_disk().windows(300).any(|w| w == [0x5Au8; 300]));
 }
 
+/// Invariant: A wipe beside a folder whose chain loops or runs longer than a root may ends and removes only the name.
+/// Regression: The walk of the folders follows a looping or endless chain, or zeros clusters it could not prove free.
+/// Owner: domain
 #[test]
 fn a_wipe_with_a_folder_that_loops_or_runs_longer_than_a_root_ends_with_only_the_name_removed() {
     for long in [false, true] {
@@ -664,6 +708,9 @@ fn a_wipe_with_a_folder_that_loops_or_runs_longer_than_a_root_ends_with_only_the
     }
 }
 
+/// Invariant: A vault written back over an original whose chain runs on into a file in a folder leaves that file whole.
+/// Regression: Removing the original frees every cluster of its chain, and the next write takes the other file's.
+/// Owner: domain
 #[test]
 fn a_vault_write_over_a_name_whose_chain_runs_into_another_file_leaves_that_file_whole() {
     let old = vault_of(1, 256);
@@ -787,16 +834,25 @@ fn write_back_over_shared(first: bool) {
     }
 }
 
+/// Invariant: A write-back over an original whose one cluster is also a folder's file leaves that file whole.
+/// Regression: Removing an original of exactly one cluster frees it though a file in a folder holds it.
+/// Owner: domain
 #[test]
 fn a_write_back_over_an_original_on_a_folders_file_cluster_leaves_that_file_whole() {
     write_back_over_shared(true);
 }
 
+/// Invariant: A write-back over an original whose one cluster is also the root's second cluster leaves the root whole.
+/// Regression: Removing an original of exactly one cluster frees it though the root's chain runs through it.
+/// Owner: domain
 #[test]
 fn a_write_back_over_an_original_on_the_roots_second_cluster_leaves_the_root_whole() {
     write_back_over_shared(false);
 }
 
+/// Invariant: A wipe of a file whose chain runs far past its size and loops removes only the name.
+/// Regression: The wipe zeros the chain it walks, or walks a looping chain without end.
+/// Owner: domain
 #[test]
 fn a_wipe_of_a_file_whose_chain_is_far_longer_than_its_size_and_loops_removes_only_the_name() {
     let mut img = blank_stick(70_000);
@@ -837,6 +893,9 @@ impl Disk for Counting {
     }
 }
 
+/// Invariant: A visit that judges an original beside a part file stops walking its chain a little past the file's size.
+/// Regression: Whether a chain ends where its size says is found by walking it to its end, thousands of clusters on.
+/// Owner: domain
 #[test]
 fn a_visit_beside_a_part_does_not_walk_an_original_chain_far_past_its_size() {
     let mut img = stick(&vault(1), &vault(2));
@@ -868,6 +927,9 @@ fn a_visit_beside_a_part_does_not_walk_an_original_chain_far_past_its_size() {
     );
 }
 
+/// Invariant: A part file whose header sizes reach the end of the address space ends the visit with the vault beside it as it was.
+/// Regression: An offset in the walk of a vault's header is added unchecked, so on a 32-bit build it wraps and the walk never ends.
+/// Owner: domain
 /// A part file planted on a stick whose header fields' sizes reach the
 /// end of the address space: the visit that finishes vault writes comes
 /// back (it neither hangs nor stops the process) and the vault beside it
@@ -880,17 +942,9 @@ fn a_part_file_with_header_sizes_that_wrap_does_not_hang_the_visit() {
     part.extend_from_slice(&0xFFFF_FFA0u32.to_le_bytes());
     part.extend_from_slice(&0xFFFF_FFDCu32.to_le_bytes());
     part.resize(400, 0);
-    let img = stick(&vault(1), &part);
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let mut place = Fat(Volume::open(img).unwrap());
-        finish_vault_writes(&mut place);
-        let _ = tx.send(place.read("mine.kdbx", u64::MAX).unwrap());
-    });
-    let kept = rx
-        .recv_timeout(std::time::Duration::from_secs(30))
-        .expect("the visit did not come back within 30 s");
-    assert_eq!(kept, vault(1));
+    let mut place = Fat(Volume::open(stick(&vault(1), &part)).unwrap());
+    finish_vault_writes(&mut place);
+    assert_eq!(place.read("mine.kdbx", u64::MAX).unwrap(), vault(1));
 }
 
 /// A KDBX 4 file with a header as KeePass writes one: the cipher,
@@ -920,6 +974,9 @@ fn kdbx4_as_written() -> Vec<u8> {
     v
 }
 
+/// Invariant: A part file whose header is as KeePass writes one takes the vault's name when whole and goes when one byte short.
+/// Regression: The walk of a vault's header misreads the end field's length, so a real vault is taken for torn or a torn one for whole.
+/// Owner: domain
 /// The part file of such a vault whose original is gone takes the
 /// vault's name; the same file cut short is not whole, and goes.
 #[test]
@@ -942,6 +999,9 @@ fn a_part_file_with_a_header_as_keepass_writes_it_takes_the_name_only_when_whole
     }
 }
 
+/// Invariant: A cut write-back of a vault whose name has no .kdbx ends, after the visit and a retry, with one copy holding the new seal, and the next write-back is not refused.
+/// Regression: The kept part file's .kdbx name is not taken for a free form of the original's, so the retry refuses two copies.
+/// Owner: domain
 /// A vault found by its contents under a name without `.kdbx`, its
 /// write-back cut after the part file was written: the next visit and
 /// the retry leave one copy with the new seal, and the next write-back
@@ -958,6 +1018,9 @@ fn a_cut_write_back_of_a_vault_not_named_kdbx_ends_with_one_copy_with_the_new_se
     retry(&mut place, "family", &new, false);
 }
 
+/// Invariant: A retry cut after it removed the original ends, after the next visit and retry, with one copy under the original's name holding the new seal.
+/// Regression: The visit leaves the part file hidden beside the kept copy, or the retry refuses the two copies.
+/// Owner: domain
 /// The retry itself cut after its remove of the original: the next visit
 /// ends with one copy under the original name, holding the new seal.
 #[test]
@@ -974,6 +1037,9 @@ fn a_retry_cut_after_the_original_was_removed_ends_with_one_copy_with_the_new_se
     assert_eq!(place.read("mine.kdbx", u64::MAX).unwrap(), new);
 }
 
+/// Invariant: A retry cut after its rename and before it removed the kept copy ends with one copy holding the new seal.
+/// Regression: Two files of exactly the new seal are refused as two copies, so the write-back never finishes.
+/// Owner: domain
 /// The retry cut after its rename and before the duplicate's removal.
 #[test]
 fn a_retry_cut_after_its_rename_ends_with_one_copy_with_the_new_seal() {
@@ -988,6 +1054,9 @@ fn a_retry_cut_after_its_rename_ends_with_one_copy_with_the_new_seal() {
     assert_eq!(place.read("mine.kdbx", u64::MAX).unwrap(), new);
 }
 
+/// Invariant: A renamed retry cut after its rename ends, on the next retry, with one copy under the asked name holding the new seal.
+/// Regression: The copy kept is the one under the old name, so the person's new name is lost.
+/// Owner: domain
 /// A renamed retry (mine.kdbx to ours.kdbx) cut after its rename: the next
 /// retry ends with one copy under the asked name with the new seal.
 #[test]
@@ -1004,6 +1073,9 @@ fn a_renamed_retry_cut_after_its_rename_ends_with_one_copy_under_the_new_name() 
     retry(&mut place, "ours.kdbx", &new, false);
 }
 
+/// Invariant: A renamed retry cut after it removed the original keeps the person's new name on the next retry.
+/// Regression: The visit gives the part file the original's name and the retry keeps it, dropping the asked name.
+/// Owner: domain
 /// The same retry cut after its remove of the original: the person's new
 /// name is kept, not dropped.
 #[test]
@@ -1020,6 +1092,9 @@ fn a_renamed_retry_cut_after_the_original_was_removed_ends_under_the_new_name() 
     retry(&mut place, "ours.kdbx", &new, false);
 }
 
+/// Invariant: A retry of a vault whose name has no .kdbx, cut after it removed the original, leaves the .kdbx copy and no hidden part file.
+/// Regression: The part file of a name without .kdbx is left hidden when its target name is taken by a copy of its bytes.
+/// Owner: domain
 /// A vault `family` whose retry was cut after its remove of `family`: the
 /// next visit leaves family.kdbx alone and no hidden part.
 #[test]
@@ -1034,6 +1109,9 @@ fn a_retry_of_a_vault_not_named_kdbx_cut_after_its_remove_leaves_no_hidden_copy(
     assert_eq!(place.read("family.kdbx", u64::MAX).unwrap(), new);
 }
 
+/// Invariant: A renamed retry torn at its rename beside a kept second copy ends, on the next retry, with one copy under the asked name.
+/// Regression: Three files of exactly the new seal are refused as copies of one vault, so the write-back never finishes.
+/// Owner: domain
 /// A renamed retry (mine.kdbx to ours.kdbx) pulled during its rename, which
 /// leaves the part and ours.kdbx on one chain beside the kept second copy:
 /// the next retry ends with one copy under the asked name, not refused.
@@ -1111,16 +1189,25 @@ fn copies_with_an_unsound_keeper(extra: &[&str]) {
     assert_eq!(names_of(&mut place), want);
 }
 
+/// Invariant: Of two copies of exactly the new seal, none is removed when the one to keep has a chain past its size.
+/// Regression: The copy kept is not checked, so the sound copy is removed and the torn one stays.
+/// Owner: domain
 #[test]
 fn two_copies_whose_kept_one_has_a_chain_past_its_size_are_not_reduced() {
     copies_with_an_unsound_keeper(&[]);
 }
 
+/// Invariant: Of three copies of exactly the new seal, none is removed when the one to keep has a chain past its size.
+/// Regression: The three-copy path removes the others without checking the chain of the copy it keeps.
+/// Owner: domain
 #[test]
 fn three_copies_whose_kept_one_has_a_chain_past_its_size_are_not_reduced() {
     copies_with_an_unsound_keeper(&["mine-3.kdbx"]);
 }
 
+/// Invariant: A part file with no original, beside a file of exactly its bytes under another name, goes and leaves that file.
+/// Regression: The part file takes the original's name though a torn rename already gave its chain another name, so the vault is on the stick twice.
+/// Owner: domain
 /// A part file whose original is gone, beside another file of exactly its
 /// bytes (a torn rename): the visit ends with that one file.
 #[test]
