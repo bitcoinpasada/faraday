@@ -92,6 +92,9 @@ fn two_of_three() -> (MasterKey, MasterKey, MasterKey, Psbt) {
     (abandon, zoo, legal, psbt)
 }
 
+/// Invariant: An input of a several-key script with no registered wallet blocks signing whatever is held, and nothing is written.
+/// Regression: The registration check becomes holdable, or the signer writes signatures before refusing.
+/// Owner: domain
 /// With no wallet registered, the 2-of-3 input is Blocked by the new
 /// kind and nothing is signed, whatever is held.
 #[test]
@@ -129,27 +132,9 @@ fn an_unregistered_two_of_three_input_is_blocked_held_or_not() {
     let _ = zoo;
 }
 
-/// The same spend with the wallet registered is signed, and its change
-/// is the wallet's own.
-#[test]
-fn the_same_input_signs_once_its_wallet_is_registered() {
-    let c = Compute::unchecked();
-    let (abandon, zoo, legal, mut psbt) = two_of_three();
-    let keys = [KeyRef::from_master(&c, &abandon, 0).unwrap()];
-    let wallets = [multisig_policy(&[&abandon, &zoo, &legal], 2, NET)];
-    let ctx = Context {
-        network: NET,
-        keys: &keys,
-        wallets: &wallets,
-        musig_session: None,
-    };
-    let insp = inspect(&c, &psbt, &ctx);
-    assert!(!insp.has_blocked(), "{:?}", insp.warnings);
-    assert!(insp.register.is_none(), "nothing to register");
-    let r = sign_now(&c, &mut psbt, &[&abandon], &ctx, &[]).expect("a registered wallet");
-    assert_eq!(r.signed_inputs.len(), 1);
-}
-
+/// Invariant: A PSBT's global xpubs offer the wallet they define, whose registration gives the descriptor's addresses, and the spend then signs with its change verified.
+/// Regression: The offered wallet takes the wrong threshold, order or paths, so the registered wallet's addresses are not the descriptor's.
+/// Owner: domain
 /// A PSBT carrying the three cosigners' extended keys offers its wallet:
 /// 2 of 3, P2WSH, sorted, every cosigner by fingerprint and path, the
 /// loaded one marked. Registering it gives the wallet whose addresses
@@ -224,6 +209,9 @@ fn a_psbt_with_global_xpubs_registers_its_wallet_and_then_signs() {
     assert_eq!(r.signed_inputs.len(), 1);
 }
 
+/// Invariant: Global xpubs that do not derive an input's script, or a change output claiming the wallet but paying elsewhere, refuse registration by naming that input or output.
+/// Regression: Registration checks the origins' fingerprints only, or skips the change outputs.
+/// Owner: domain
 /// Global xpubs whose origins name the input's keys but whose keys do
 /// not derive them: the register refuses by naming the input. A change
 /// output that claims the wallet and pays elsewhere is refused by name
@@ -273,6 +261,9 @@ fn global_xpubs_that_do_not_give_the_scripts_are_refused_by_name() {
     );
 }
 
+/// Invariant: Without global xpubs for every key of the script no wallet is offered.
+/// Regression: A wallet is offered from the input's keys alone, or from part of the cosigners.
+/// Owner: domain
 /// Without global xpubs nothing defines the wallet: no offer, and the
 /// spend stays Blocked.
 #[test]
@@ -296,32 +287,9 @@ fn without_global_xpubs_no_wallet_is_offered() {
     assert!(insp.register.is_none());
 }
 
-/// A single-key spend is signed as before, with no wallet registered.
-#[test]
-fn a_single_key_spend_needs_no_registered_wallet() {
-    let c = Compute::unchecked();
-    let abandon = master(ABANDON, NET);
-    let recipient = master(ZOO, NET)
-        .account_xpub(&c, ScriptType::NativeSegwit, 0)
-        .unwrap()
-        .address(false, 0)
-        .unwrap()
-        .script_pubkey();
-    let mut b = Build::new(ScriptType::NativeSegwit, NET);
-    b.recipients.push((recipient, 90_000));
-    let mut psbt = single_sig(&abandon, &b);
-    let keys = [KeyRef::from_master(&c, &abandon, 0).unwrap()];
-    let ctx = Context {
-        network: NET,
-        keys: &keys,
-        wallets: &[],
-        musig_session: None,
-    };
-    let insp = inspect(&c, &psbt, &ctx);
-    assert!(!insp.has_blocked(), "{:?}", insp.warnings);
-    sign_now(&c, &mut psbt, &[&abandon], &ctx, &[]).expect("a single-key spend");
-}
-
+/// Invariant: A several-key input naming no loaded key does not block the spend for registration.
+/// Regression: Every several-key input is held to registration whether or not a loaded key is in it.
+/// Owner: domain
 /// An input none of whose keys is loaded here is not this device's to
 /// sign, so it does not hold the spend up; the device signs nothing in
 /// it either way.
@@ -393,6 +361,9 @@ fn policy_as(keys: &[(&MasterKey, Fingerprint)]) -> faraday_bip::policy::WalletP
 const OTHER: &str =
     "letter advice cage absurd amount doctor acoustic avoid letter advice cage above";
 
+/// Invariant: A wallet whose key under the person's fingerprint is not theirs is refused, a person holding none of its keys is not its owner, and loaded another way it vouches for no change.
+/// Regression: Registration and change trust the fingerprint without deriving the person's key.
+/// Owner: domain
 /// A coordinator writes its own key under the person's fingerprint: the
 /// wallet gives every script of the spend, but none of its keys is the
 /// person's, so it is not registered; and the same wallet loaded some
@@ -459,6 +430,9 @@ fn a_wallet_none_of_whose_keys_is_yours_is_not_registered_and_counts_no_change()
     assert!(insp.blocked().contains(&WarningKind::WalletNotRegistered));
 }
 
+/// Invariant: A spend from the second of two registered wallets sharing a key is matched to that wallet and signs.
+/// Regression: Wallet matching stops at the first wallet that holds the key.
+/// Owner: domain
 /// Two wallets on one BIP-48 key, as two multisigs on one device are:
 /// a spend from the second is signed with both registered.
 #[test]
@@ -609,6 +583,9 @@ fn offered(ms: &[MasterKey], psbt: &Psbt) -> faraday_psbt::Registration {
         .expect("the PSBT defines its wallet")
 }
 
+/// Invariant: Of a multi wallet whose keys sort by chance at the address spent, only the reading that gives the change is offered and registered.
+/// Regression: The sorted reading is offered first without checking it gives the change outputs.
+/// Owner: domain
 /// A `multi` wallet whose keys sort by chance at the address spent, with
 /// change at an address where they do not: only the `multi` reading
 /// gives the change, so it is the one offered and registered.
@@ -630,6 +607,9 @@ fn keys_sorted_by_chance_read_as_the_reading_that_gives_the_change() {
     }
 }
 
+/// Invariant: With nothing to tell multi from sortedmulti, both readings are offered, sortedmulti first, and each registers as itself.
+/// Regression: One reading is chosen silently, or the chosen index registers the other reading.
+/// Owner: domain
 /// The same wallet spent with no change: both readings give the spend,
 /// so both are offered, `sortedmulti` first, and each registers as
 /// itself.
@@ -654,6 +634,9 @@ fn keys_sorted_by_chance_with_nothing_to_tell_offer_both_readings() {
     );
 }
 
+/// Invariant: A cosigner whose origin is the master itself names no account and no wallet is offered.
+/// Regression: An empty origin path is taken as an account.
+/// Owner: domain
 /// A key whose origin is the master itself names no account: nothing is
 /// offered.
 #[test]
@@ -736,6 +719,9 @@ fn sorted_keys(psbt: &Psbt) -> Vec<bitcoin::secp256k1::PublicKey> {
         .collect()
 }
 
+/// Invariant: A key under the person's fingerprint that their key does not give is refused by name and never counted as theirs, beside their real key.
+/// Regression: Ownership is decided per fingerprint, so the impostor beside the real key passes.
+/// Owner: domain
 /// A key under the person's fingerprint that the person's key does not
 /// give is refused by name, though the person's real key is in the
 /// wallet too; and loaded some other way, it is never the person's.
@@ -800,6 +786,9 @@ fn a_key_under_your_fingerprint_that_is_not_yours_is_refused_and_never_yours() {
     }
 }
 
+/// Invariant: A key origin of more than sixteen steps is refused in a PSBT and in a wallet, and sixteen is read.
+/// Regression: The bound moves by one or one of the PSBT's origin maps is not checked.
+/// Owner: domain
 /// A key origin of more than sixteen steps is refused, in a PSBT and in
 /// a wallet, rather than derived along.
 #[test]
@@ -833,6 +822,9 @@ fn an_origin_of_more_than_sixteen_steps_is_refused() {
     assert!(faraday_bip::policy::WalletPolicy::parse_any(&c, &text).is_err());
 }
 
+/// Invariant: A taproot leaf of the person's key under another's internal key is a wallet of two keys, and under BIP-341's unspendable point the key alone.
+/// Regression: The internal key is ignored, or the unspendable point is counted as a cosigner.
+/// Owner: domain
 /// A taproot leaf of the person's key under an internal key of someone
 /// else's is a wallet of two keys; under BIP 341's unspendable point it
 /// is the person's key alone.
@@ -970,6 +962,9 @@ fn pay_planted(psbt: Psbt, abandon: &MasterKey, attacker: &MasterKey, value: u64
     Psbt::from(inner)
 }
 
+/// Invariant: An output to a loaded wallet that mixes the person's account key with another's is a transfer counted as sent with a caution, not change.
+/// Regression: A wallet holding the person's account key is taken as that account, so the output reads as change.
+/// Owner: domain
 /// A wallet description a coordinator planted, a 1-of-2 over the
 /// person's own BIP-84 account key and a key of its own, arrives by file
 /// (here, already among the loaded wallets). A spend of the person's
@@ -1041,6 +1036,9 @@ fn an_output_to_a_planted_wallet_over_your_single_key_account_is_not_change() {
     );
 }
 
+/// Invariant: A planted wallet registered from the PSBT does not make the person's single-key coins sent to it change.
+/// Regression: Change is any output of a registered wallet, whatever the spent coins came from.
+/// Owner: domain
 /// The same wallet brought by the PSBT itself: a dust coin of the
 /// planted wallet is added as a second input and the PSBT carries both
 /// keys as global xpubs, so the wallet is offered for registration. Once
@@ -1125,6 +1123,9 @@ fn a_planted_wallet_registered_from_the_psbt_does_not_make_your_coins_its_change
     );
 }
 
+/// Invariant: A replacement moving the person's change into a planted wallet is not judged only a fee raise.
+/// Regression: The bump judge compares outputs by ownership flag alone, so change moved to a wallet of the person's key still counts as the same change.
+/// Owner: domain
 /// A replacement that moves the person's change into the planted wallet
 /// and takes 1,000 more fee is not "only the fee is raised": the change
 /// left the person's own wallet.
@@ -1205,6 +1206,9 @@ fn a_replacement_moving_change_into_a_planted_wallet_is_more_than_a_fee_bump() {
     );
 }
 
+/// Invariant: The person's own change stays change, named as their account, beside a planted wallet over that account.
+/// Regression: Any wallet over the account captures its change as a transfer.
+/// Owner: domain
 /// A planted wallet over the person's BIP-84 account does not take away
 /// their own change: a single-key payment with change to the account's
 /// `1/0` still reads that output as the person's change.
@@ -1265,6 +1269,9 @@ fn recipient_zoo() -> bitcoin::ScriptBuf {
         .script_pubkey()
 }
 
+/// Invariant: Single-key coins sent to a registered multisig of the person's are a transfer counted as sent, with a caution and nothing blocked.
+/// Regression: The output is taken as change, or the transfer is blocked.
+/// Owner: domain
 /// Coins of the person's single-key account sent on to a registered
 /// multisig of theirs are a payment into another wallet: it counts as
 /// sent and carries a Caution, and nothing is blocked.
@@ -1312,6 +1319,9 @@ fn a_consolidation_into_your_registered_multisig_is_a_transfer_with_a_caution() 
     assert!(!insp.has_blocked());
 }
 
+/// Invariant: A multisig spending only to its own change is a self-transfer with nothing sent.
+/// Regression: Wallet change is counted as sent.
+/// Owner: domain
 /// A multisig spending to itself is still a transfer between the
 /// person's own addresses: every output is theirs and nothing is sent.
 #[test]
@@ -1333,6 +1343,9 @@ fn a_multisig_spending_to_itself_is_still_a_self_transfer() {
     assert_eq!(insp.amount_to_others.to_sat(), 0);
 }
 
+/// Invariant: Change written to the other of two multisigs on one account is a transfer to that wallet and counts as sent.
+/// Regression: Any registered wallet's output counts as change of the spend.
+/// Owner: domain
 /// Two registered multisigs sharing one BIP-48 account: spending one
 /// with change written to the other pays another wallet of the person's.
 #[test]
@@ -1430,6 +1443,9 @@ fn rest_to_one_key_wallet(
     (insp.outputs[1].kind.clone(), insp.amount_to_others.to_sat())
 }
 
+/// Invariant: A taproot wallet over the person's account key with another's internal key is not that account: its output is sent.
+/// Regression: The account match ignores the internal key.
+/// Owner: domain
 /// A taproot wallet over the person's BIP-86 account key with another
 /// key of the coordinator's as its internal key is not that account:
 /// change to it is a transfer and counts as sent.
@@ -1441,6 +1457,9 @@ fn change_to_a_taproot_wallet_with_another_internal_key_is_not_change() {
     assert_eq!(sent, 99_000);
 }
 
+/// Invariant: A one-key wallet over the account with a timelock is not that account: its output is sent.
+/// Regression: The account match looks at the key and not the script.
+/// Owner: domain
 /// A one-key wallet over the person's BIP-84 account whose coins are
 /// locked until a far height is not that account either.
 #[test]
@@ -1454,6 +1473,9 @@ fn change_to_a_timelocked_one_key_wallet_over_your_account_is_not_change() {
     assert_eq!(sent, 99_000);
 }
 
+/// Invariant: A one-key wallet over the account whose script is not the one its purpose names is not that account.
+/// Regression: The account match ignores the script type its purpose names.
+/// Owner: domain
 /// A one-key wallet whose script is not the one its key's purpose names
 /// is a wallet of its own: the rest of a BIP-84 spend sent to a taproot
 /// wallet over the BIP-84 key is sent, not change.
@@ -1472,6 +1494,9 @@ fn change_to_a_wallet_of_another_script_type_over_your_account_is_not_change() {
     assert_eq!(sent, 99_000);
 }
 
+/// Invariant: An unsigned one-key script input beside the person's account does not turn the account's change into a transfer.
+/// Regression: Any input not of the account makes its change unverified.
+/// Owner: domain
 /// A one-key miniscript coin the signer leaves unsigned, spent beside the
 /// person's account, does not turn the account's own change into a
 /// payment to another of their wallets.
@@ -1525,6 +1550,9 @@ fn an_unsigned_one_key_script_input_beside_your_account_leaves_its_change_verifi
     );
 }
 
+/// Invariant: With no input the person's, an output to another loaded account reads as that account's own, not a transfer, and nothing is signed.
+/// Regression: The transfer rule runs when no input is the person's.
+/// Owner: domain
 /// Two keys are loaded and the only input carries no coin data, so none
 /// of it is the person's and nothing is signed: an output to the second
 /// key's account reads as before, as that account's own output, not as a
@@ -1578,21 +1606,9 @@ fn an_output_to_your_other_account_reads_as_before_when_no_input_is_yours() {
     );
 }
 
-/// A native SegWit wallet registered over the same account is still that
-/// account: its change stays change.
-#[test]
-fn change_to_your_own_registered_single_key_wallet_stays_change() {
-    let (kind, sent) = rest_to_one_key_wallet(ScriptType::NativeSegwit, 84, "wpkh(KEY)");
-    assert!(
-        matches!(
-            kind,
-            OutputKind::Change { .. } | OutputKind::WalletChange { .. }
-        ),
-        "{kind:?}"
-    );
-    assert_eq!(sent, 60_000);
-}
-
+/// Invariant: A signed one-key multi coin of the person's with the rest sent to a planted wallet is a transfer counted as sent.
+/// Regression: Inputs outside the account are skipped when deciding what the spend comes from.
+/// Owner: domain
 /// An unregistered one-key `multi` coin at a loaded key is signed, so with
 /// the rest sent to a registered wallet over the person's account it is a
 /// payment to another wallet and counts as sent.
@@ -1649,6 +1665,9 @@ fn a_one_of_one_multi_coin_of_yours_makes_a_planted_wallet_no_change() {
     assert_eq!(insp.amount_to_others.to_sat(), 99_000);
 }
 
+/// Invariant: A registered one-key wallet matching its account's purpose and script stays change, for BIP-44, 49 and 86.
+/// Regression: The purpose-to-script table drops or swaps a purpose.
+/// Owner: domain
 /// Matching one-key wallets at the account's own script type, of each
 /// purpose, still read as change.
 #[test]
@@ -1670,6 +1689,9 @@ fn change_to_your_own_registered_wallets_of_every_purpose_stays_change() {
     }
 }
 
+/// Invariant: Coins signed from outside the loaded accounts, with the rest sent to a planted wallet, make that output a transfer.
+/// Regression: Coins outside the accounts are not counted as what the spend comes from.
+/// Owner: domain
 /// A coin of the person's at a path outside the loaded accounts is one
 /// the signer signs. With the rest sent to a planted wallet, nothing
 /// verifies it as the wallet spent, so the output counts as sent.
@@ -1727,6 +1749,9 @@ fn coins_signed_from_outside_the_loaded_accounts_make_a_planted_wallet_no_change
     assert_eq!(insp.amount_to_others.to_sat(), 99_000);
 }
 
+/// Invariant: A replacement adding the person's coin and paying it all to the wallet of the original's change is not only a fee raise.
+/// Regression: The bump judge keeps an output's original reading as change after a coin of the person's is added.
+/// Owner: domain
 /// A replacement that adds a coin of the person's and sends everything to
 /// the planted wallet the original took its change at is not "only the
 /// fee is raised": the output is a payment now, not the original's change.

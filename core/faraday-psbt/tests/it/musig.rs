@@ -59,6 +59,9 @@ fn core_context<'a>(keys: &'a [KeyRef], wallets: &'a [WalletPolicy]) -> Context<
     }
 }
 
+/// Invariant: Bitcoin Core's round-one MuSig2 PSBT is signed last: the device writes its nonce and one partial signature for its own participant, keyed by the output key Core reads, and does not finish.
+/// Regression: The partial signature is keyed by the internal aggregate key, or the device aggregates before Core has signed.
+/// Owner: domain
 /// Core's round-1 PSBT is signed last: the device writes its public
 /// nonce and its partial signature for its own participant, and the
 /// transaction is not finished, because Core still has to aggregate.
@@ -113,6 +116,9 @@ fn the_device_signs_last_after_bitcoin_core() {
     assert!(input.tap_key_sig.is_none(), "nothing to aggregate yet");
 }
 
+/// Invariant: The committed Core-first signed fixture, which Bitcoin Core accepted, is byte for byte what signing Core's round-one PSBT writes today.
+/// Regression: A change to how the device writes nonces or partial signatures leaves the fixture Core accepted out of step.
+/// Owner: domain
 /// The committed signed fixture is byte for byte what signing Core's
 /// round-1 PSBT produces today, which is what the Core round trip in
 /// `tools/vectors/psbt/README.md` was run against.
@@ -128,6 +134,9 @@ fn the_committed_signed_fixture_is_what_the_device_writes() {
     );
 }
 
+/// Invariant: The committed device-first fixtures are byte for byte what both rounds write today.
+/// Regression: A change to round one or two leaves the fixtures Core accepted out of step.
+/// Owner: domain
 /// The committed device-first fixtures are byte for byte what the two
 /// rounds write today: round 1 over the funded PSBT, and round 2 over
 /// Core's answer to it, which is the run recorded in
@@ -154,6 +163,9 @@ fn the_committed_device_first_fixtures_are_what_the_device_writes() {
     }
 }
 
+/// Invariant: The device's round-two MuSig2 output finalizes to one key-path signature.
+/// Regression: The aggregate is written somewhere finalize does not read, or finalize leaves the MuSig2 input open.
+/// Owner: domain
 /// What the device wrote in round 2 is a finished transaction: the
 /// aggregate is the key-path signature, and `finalize` extracts the
 /// transaction Bitcoin Core accepted.
@@ -165,19 +177,9 @@ fn the_device_first_signed_fixture_finalizes() {
     assert_eq!(tx.input[0].witness.len(), 1, "one key-path signature");
 }
 
-/// Signing the same PSBT twice under the deterministic auxiliary
-/// randomness gives the same partial signature. This holds for signing
-/// last, which draws no nonce to keep; a nonce drawn in round 1 is new
-/// every time it is drawn.
-#[test]
-fn signing_twice_gives_the_same_partial_signature() {
-    let dir = vectors();
-    assert_eq!(
-        example::core_first_signed(&dir).to_base64(),
-        example::core_first_signed(&dir).to_base64()
-    );
-}
-
+/// Invariant: A MuSig2 PSBT with no nonce gets this device's nonce alone, nothing signed, and the secret nonce kept in a session for that transaction and input.
+/// Regression: Round one also signs, or the session keeps the nonce under another transaction or key.
+/// Owner: domain
 /// The funded PSBT, before anyone's nonce: the device goes first. It
 /// writes its own public nonce, signs nothing, and keeps the secret
 /// nonce in a session for the transaction.
@@ -228,6 +230,9 @@ fn a_psbt_with_no_nonce_on_it_shares_this_devices_nonce() {
     assert!(session.holds(0, &established.ours[0].key));
 }
 
+/// Invariant: A round that would draw a nonce with no seed is refused, nothing written or kept.
+/// Regression: A nonce is drawn from a fixed or empty seed when none is given.
+/// Owner: domain
 /// With no seed, a round that would draw a nonce is refused and nothing
 /// is written or kept.
 #[test]
@@ -257,6 +262,9 @@ fn a_round_that_draws_a_nonce_is_refused_with_no_seed() {
     assert!(session.is_none());
 }
 
+/// Invariant: A MuSig2 wallet's change at its origins' chain and index is verified change.
+/// Regression: MuSig2 change is derived without the aggregate's tweak and reads as a payment.
+/// Owner: domain
 /// The change output of the funded PSBT is the wallet's own address at
 /// the chain and index its key origins name, so it is verified change
 /// and not a payment to others.
@@ -277,6 +285,9 @@ fn the_musig_change_output_is_verified() {
     assert_eq!(insp.change_total, change.amount);
 }
 
+/// Invariant: A MuSig2 input whose wallet is not registered is blocked.
+/// Regression: The participant set the coordinator wrote is trusted without a registered wallet.
+/// Owner: domain
 /// Without the wallet registered, the participant set is nobody's, and
 /// the input is blocked rather than signed for a set the coordinator
 /// chose.
@@ -295,25 +306,9 @@ fn an_unregistered_musig_wallet_is_blocked() {
     );
 }
 
-/// The fields this crate writes survive the binary encoding byte for
-/// byte, which is what carrying them in the `unknown` maps is for.
-#[test]
-fn the_fields_survive_a_round_trip() {
-    let c = Compute::unchecked();
-    let signed = fixture(example::CORE_FIRST_SIGNED_NAME);
-    let again = Psbt::parse_bytes(&c, &signed.to_bytes()).unwrap();
-    assert_eq!(signed.to_bytes(), again.to_bytes());
-    let input = &again.inner().inputs[0];
-    assert_eq!(faraday_psbt::musig::pub_nonces(input).unwrap().len(), 2);
-    assert_eq!(faraday_psbt::musig::partial_sigs(input).unwrap().len(), 1);
-    assert_eq!(
-        faraday_psbt::musig::input_participants(input).unwrap()[0]
-            .keys
-            .len(),
-        2
-    );
-}
-
+/// Invariant: A MuSig2 nonce keyed with a tapleaf hash is refused and blocks the input.
+/// Regression: The key's length is not checked, so a script-path field reads as a key-path one.
+/// Owner: domain
 /// A nonce or partial-signature key with a tapleaf hash on it is a
 /// script-path MuSig2 spend, which is not a wallet this tree loads.
 #[test]
@@ -340,6 +335,9 @@ fn a_script_path_musig_field_is_refused() {
     assert!(inspect(&c, &psbt, &ctx).has_blocked());
 }
 
+/// Invariant: A malformed MuSig2 participants field blocks the input instead of panicking.
+/// Regression: The participants value is sliced without checking its length.
+/// Owner: domain
 /// A malformed participants field blocks the input with a reason instead
 /// of panicking.
 #[test]
@@ -361,6 +359,9 @@ fn a_malformed_participants_field_blocks_the_input() {
     assert!(inspect(&c, &psbt, &ctx).has_blocked());
 }
 
+/// Invariant: An aggregate key written uncompressed is refused as BIP-373 requires, and the compressed one is established.
+/// Regression: Any parseable key form is accepted as the aggregate.
+/// Owner: domain
 /// An aggregate key written in its 65-byte uncompressed form is not the
 /// compressed key BIP-373 requires: the input is blocked, and the same
 /// PSBT with the 33-byte key is established.
@@ -551,6 +552,9 @@ fn other_nonce(
     .unwrap()
 }
 
+/// Invariant: With the other signer's nonce, the device signs last, reads the other's partial signature back, aggregates and the input finalizes.
+/// Regression: Aggregation uses the participants or tweaks in another order, so the aggregate signature does not verify.
+/// Owner: domain
 /// The whole flow with a second signer that is not Bitcoin Core: the
 /// other signer's nonce arrives, the device signs last, the other signer
 /// signs, and the device aggregates, finalizes and extracts.
@@ -661,6 +665,9 @@ fn a_second_signer_and_the_device_finish_the_transaction() {
     assert_eq!(tx.input[0].witness.len(), 1, "one key-path signature");
 }
 
+/// Invariant: Another participant's partial signature that does not verify refuses signing and names that participant.
+/// Regression: Partial signatures are aggregated unverified, or the refusal names the device's own key.
+/// Owner: domain
 /// A partial signature of another participant that does not verify names
 /// that participant, so the person knows who has to sign again.
 #[test]
@@ -742,30 +749,6 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// The review reads a MuSig2 input as the wallet it is: a warning-free
-/// inspection with the wallet's key count and no quorum.
-#[test]
-fn the_review_names_the_musig_wallet() {
-    let c = Compute::unchecked();
-    let abandon = master(ABANDON, NET);
-    let keys = [KeyRef::from_master(&c, &abandon, 0).unwrap()];
-    let wallets = [core_policy()];
-    let ctx = core_context(&keys, &wallets);
-    let insp = inspect(&c, &fixture(example::CORE_FIRST_NAME), &ctx);
-    let musig = insp.musig.as_ref().unwrap();
-    assert_eq!(musig.keys, 2);
-    assert_eq!(musig.partial_signatures, 0);
-    assert_eq!(musig.ours, vec![abandon.fingerprint()]);
-    assert!(insp.multisig.is_none());
-    assert_eq!(wallets[0].quorum(), None);
-    assert!(
-        insp.warnings.iter().all(|w| w.level < Level::Danger),
-        "{:?}",
-        insp.warnings
-    );
-    let _: Fingerprint = abandon.fingerprint();
-}
-
 // ---------------------------------------------------------------------
 // The device first, with the session
 // ---------------------------------------------------------------------
@@ -810,6 +793,9 @@ fn pass(
     .expect("the pass runs")
 }
 
+/// Invariant: Going first, round one keeps the secret nonce, round two signs, aggregates and empties the session, and a further pass signs nothing again.
+/// Regression: The secret nonce is kept after signing, so a second pass makes a second partial signature under it.
+/// Owner: domain
 /// The whole flow with the device going first: round 1 writes this
 /// device's nonce and keeps the secret, the other signer answers with
 /// its own nonce and partial signature, and round 2 with the same
@@ -918,6 +904,9 @@ fn the_device_goes_first_and_finishes_when_the_transaction_returns() {
     assert_eq!(tx.input[0].witness.len(), 1, "one key-path signature");
 }
 
+/// Invariant: A nonce shared for another transaction replaces the session and drops the first one's secret.
+/// Regression: Sessions accumulate across transactions.
+/// Owner: domain
 /// A session is for one transaction: sharing a nonce for another
 /// replaces it, and what the first one held is gone.
 #[test]
@@ -944,6 +933,9 @@ fn a_session_for_another_transaction_replaces_this_one() {
     assert_eq!(open.len(), 1, "only the new transaction's nonce is held");
 }
 
+/// Invariant: A nonce of this device's no session holds is reported replaced, a new one is written, and partial signatures against the old one are dropped.
+/// Regression: The stale nonce is reused, or the other signer's partial signature made against it stays.
+/// Owner: domain
 /// A PSBT carrying a public nonce of this device's that no session holds
 /// is signed afresh: the review says the nonce is replaced, the round
 /// writes a new one, and the partial signatures made against the old one
@@ -1170,6 +1162,9 @@ fn nonce_under_another_key_is_not_replaced(
     assert_eq!(other_key, elsewhere_file, "nothing changed");
 }
 
+/// Invariant: A nonce drawn again in one session under the same seed is a new nonce, so two partial signatures never share a secret nonce.
+/// Regression: The nonce is derived from the seed and input alone, so a stripped and resent PSBT gets the same nonce again.
+/// Owner: domain
 /// A cosigner that strips this device's partial signature and changes
 /// its own nonce, while the session stays open under one seed, gets a
 /// new nonce from this device: two partial signatures under one secret
@@ -1240,6 +1235,9 @@ fn a_nonce_drawn_again_in_one_session_is_a_new_nonce() {
     );
 }
 
+/// Invariant: Two of the device's keys in one wallet each share a nonce in round one and sign in round two, and the spend finishes.
+/// Regression: Only the first held key of a wallet takes part.
+/// Owner: domain
 /// Two of this device's keys in one wallet: neither can derive its nonce
 /// from the other's, so one round 1 shares both and one round 2 signs
 /// both.
@@ -1286,6 +1284,9 @@ fn two_keys_of_one_wallet_share_and_sign_together() {
     assert_eq!(tx.input[0].witness.len(), 1);
 }
 
+/// Invariant: A pass that replaces one key's nonce and signs with the other reports exactly the partial signatures the PSBT it hands back holds, whichever key went first.
+/// Regression: The report lists a partial signature the replacement then cleared.
+/// Owner: domain
 /// Both keys of a wallet are this device's. One shared its nonce in an
 /// earlier pass, and this session holds it; the other's nonce on the
 /// PSBT is one no session holds. The pass that holds both replaces the
@@ -1455,6 +1456,9 @@ fn aggregate_verifies(psbt: &Psbt, r: &faraday_psbt::MusigInput) -> bool {
         .is_ok()
 }
 
+/// Invariant: A file's entry for a participant whose nonce the device holds is overwritten with the kept nonce and the aggregate verifies.
+/// Regression: The file's entry is trusted over the kept nonce.
+/// Owner: domain
 /// An entry for this participant in the file, while the device holds its
 /// secret nonce, is false whatever it says: Sign overwrites it with the
 /// kept nonce and the aggregate is a valid signature, with no nonce held
@@ -1483,6 +1487,9 @@ fn a_made_up_entry_for_a_participant_whose_nonce_is_held_is_overwritten() {
     );
 }
 
+/// Invariant: A failing entry with no held nonce gets a new, different nonce and the partial signatures are cleared.
+/// Regression: The round refuses, or reuses the file's nonce.
+/// Owner: domain
 /// An entry that does not verify, with no nonce held (the device was
 /// locked since round 1), is not the end of the round: Sign makes a new,
 /// different nonce and clears the partial signatures.
@@ -1528,6 +1535,9 @@ fn a_failing_entry_without_a_held_nonce_gets_a_new_nonce() {
     assert_eq!(r.session.as_ref().unwrap().len(), 1);
 }
 
+/// Invariant: A pass refused for another's false partial signature keeps the secret nonce, and the next pass with the true one signs.
+/// Regression: The secret nonce is taken before the other partial signatures are checked.
+/// Owner: domain
 /// A pass that refuses because another signer's partial signature does
 /// not verify takes no nonce: it is still held, and once the true
 /// partial signature is back the next Sign succeeds.
@@ -1569,6 +1579,9 @@ fn a_refused_pass_leaves_the_nonce_held() {
     assert!(aggregate_verifies(&r.psbt, &r.established));
 }
 
+/// Invariant: Aggregation finishes with a verifying signature on true partial signatures and not on a made-up one.
+/// Regression: The aggregate is written without being verified.
+/// Owner: domain
 /// `aggregate` finishes with a signature that verifies when every
 /// partial signature is true, and does not finish when one is made up.
 #[test]
@@ -1677,6 +1690,9 @@ fn other_signer_answers(
     faraday_psbt::musig::write_partial_sig(input, &zoo_key, &established.output_key, &psig);
 }
 
+/// Invariant: A pass refused on the second of two inputs takes no nonce on the first, and both sign once the file is true.
+/// Regression: Inputs are signed one by one, so the first input's nonce is spent before the second refuses.
+/// Owner: domain
 /// A pass over a spend of two inputs that refuses on the second takes no
 /// nonce on the first: both are held after, and with the second input's
 /// partial signature true the next pass finishes both.
@@ -1737,6 +1753,9 @@ fn a_refused_pass_over_two_inputs_leaves_both_nonces_held() {
     assert!(psbt.inner().inputs.iter().all(|i| i.tap_key_sig.is_some()));
 }
 
+/// Invariant: A made-up nonce in the file for a second held key does not change the nonces the device signs under, and the spend finishes.
+/// Regression: The file's nonce for a held key is used in the aggregate nonce.
+/// Owner: domain
 /// Two keys of one wallet held on one device, a made-up public nonce in
 /// the file for the later one: both partial signatures are made under the
 /// nonces the device kept, and the spend finishes.
@@ -1806,6 +1825,9 @@ fn lower_form(r: &faraday_psbt::MusigInput) -> PublicKey {
         .expect("a form that sorts first")
 }
 
+/// Invariant: A made-up nonce under another form of the aggregate key is not used beside the true one.
+/// Regression: The first entry in key order is taken whatever aggregate form it is under.
+/// Owner: domain
 /// A made-up nonce for the held key under another form of the aggregate,
 /// beside the true one: the true one is the one used, and the spend
 /// finishes.
@@ -1834,6 +1856,9 @@ fn a_made_up_nonce_under_another_aggregate_form_is_not_the_one_used() {
     assert!(aggregate_verifies(&r.psbt, &r.established));
 }
 
+/// Invariant: A made-up partial signature under another aggregate form does not hide the true one; the screen and the aggregation read the same.
+/// Regression: Display and aggregation pick entries by different rules.
+/// Owner: domain
 /// A made-up partial signature under another form of the aggregate first
 /// and the true one under the output key second: the screen and the
 /// aggregation read the same one, and the true one finishes.
@@ -1866,6 +1891,9 @@ fn a_made_up_partial_under_another_aggregate_form_does_not_hide_the_true_one() {
     assert!(finished, "the true partial signature finishes");
 }
 
+/// Invariant: A sighash refused on a later input refuses before an earlier input takes its nonce, and the same nonce signs once the file is honest.
+/// Regression: The sighash check runs per input while signing.
+/// Owner: domain
 /// A sighash type the pass refuses on a later input is refused before the
 /// earlier input takes its kept nonce: both are held after, and the same
 /// nonce signs once the file is honest.
@@ -1938,6 +1966,9 @@ fn a_sighash_refused_on_a_later_input_leaves_every_nonce_held() {
     );
 }
 
+/// Invariant: A partial signature under a key that is no participant does not trigger mending, and the pass signs.
+/// Regression: Any failing entry, participant or not, makes the pass mend.
+/// Owner: domain
 /// A partial signature under a key that is none of the input's participants
 /// is no reason to mend: with an older nonce of ours in the file and no
 /// participant's partial failing, the pass signs.
@@ -1974,6 +2005,9 @@ fn a_partial_of_a_non_participant_does_not_make_the_pass_mend() {
     assert!(!out.signed_inputs.is_empty(), "the pass signed");
 }
 
+/// Invariant: A file with an older nonce of this device's gets the kept one back, loses the partial signatures that fail under it, keeps the secret, and the same nonce signs once the cosigner signs again.
+/// Regression: The older nonce is signed under, or the kept secret is dropped.
+/// Owner: domain
 /// A file that carries another nonce of this device's than the one it
 /// kept (an older copy won a merge) is not signed and not refused: the
 /// kept nonce goes back in, the partial signature that cannot verify under

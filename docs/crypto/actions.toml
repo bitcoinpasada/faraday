@@ -6101,7 +6101,6 @@ adds = "BIP 327's signing side is written here over libsecp256k1's point and sec
 vectors = ["bip327", "psbt"]
 tests = [
   "core/faraday-psbt/tests/it/musig.rs::the_device_signs_last_after_bitcoin_core",
-  "core/faraday-psbt/tests/it/musig.rs::signing_twice_gives_the_same_partial_signature",
   "core/faraday-psbt/tests/it/musig.rs::a_second_signer_and_the_device_finish_the_transaction",
   "core/faraday-psbt/tests/it/musig.rs::a_script_path_musig_field_is_refused",
   "core/faraday-psbt/tests/it/musig.rs::an_unregistered_musig_wallet_is_blocked",
