@@ -86,9 +86,9 @@ fn core_wallet_a_changed_byte_fails_a_plain_wallets_key() {
     // In the private key: the stored hash no longer agrees.
     let mut bad = value.clone();
     bad[20] ^= 1;
-    assert_ne!(
+    assert_eq!(
         check_private_key(&c, &pubkey, Zeroizing::new(bad)),
-        KeyVerdict::Pass
+        KeyVerdict::HashDiffers
     );
 }
 

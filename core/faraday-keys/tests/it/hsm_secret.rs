@@ -255,3 +255,32 @@ fn lightning_typed_words_and_loaded_keys_give_core_lightnings_node() {
         "03653e90c1ce4660fd8505dd6d643356e93cfe202af109d382787639dd5890e87d"
     );
 }
+
+/// Invariant: Typed words that are a public sample's are refused as Core Lightning's node on Mainnet with no demo and taken on Testnet; in the demo a node it does not list is refused and a listed one taken.
+/// Regression: The sample or demo check is skipped on the words' way in, so a published node is taken on Mainnet or the demo opens a real node.
+/// Owner: domain
+#[test]
+fn lightning_a_sample_or_unlisted_node_from_words_is_refused() {
+    use faraday_bip::keys::Network;
+    use faraday_keys::Keys;
+    use faraday_keys::hsm_node::NodeRefusal;
+    let c = compute();
+    let abandon = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    let mainnet = Keys::on(Network::Mainnet, true);
+    assert!(matches!(
+        mainnet.hsm_words_node(&c, abandon, ""),
+        Err(NodeRefusal::Demo(_))
+    ));
+    let node = Keys::on(Network::Testnet, true)
+        .hsm_words_node(&c, abandon, "")
+        .expect("a sample is taken on Testnet");
+    let mut unlisted = Keys::on(Network::Testnet, true);
+    unlisted.set_demo(&[], &[], &[]);
+    assert!(matches!(
+        unlisted.hsm_words_node(&c, abandon, ""),
+        Err(NodeRefusal::Demo(_))
+    ));
+    let mut listed = Keys::on(Network::Testnet, true);
+    listed.set_demo(&[], &[], &[*node.public()]);
+    assert!(listed.hsm_words_node(&c, abandon, "").is_ok());
+}

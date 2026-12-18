@@ -68,9 +68,7 @@ core/faraday-handwriting/src/tests_order.rs
 core/faraday-handwriting/src/tests_page.rs
 core/faraday-handwriting/src/tests.rs
 core/faraday-kef/tests/kef.rs
-core/faraday-keys/tests/it/slip39_set.rs
 core/faraday-keys/tests/it/vault.rs
-core/faraday-keys/tests/it/vault_keyed.rs
 core/faraday-ots/tests/ots.rs
 core/faraday-paper/tests/edid_size.rs
 core/faraday-payload/tests/images.rs

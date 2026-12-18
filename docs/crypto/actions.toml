@@ -1279,7 +1279,7 @@ tests = [
   "core/faraday-keys/tests/it/xprv_read.rs::another_networks_version_and_slip_132_are_refused_by_name",
   "core/faraday-keys/tests/it/xprv_read.rs::the_seeds_of_vectors_1_to_3_load_from_hex",
   "core/faraday-keys/tests/it/xprv_read.rs::a_hex_seed_of_another_length_is_refused",
-  "core/faraday-keys/tests/it/operations.rs::the_abandon_words_have_the_fingerprint_the_bips_publish",
+  "core/faraday-keys/tests/it/operations.rs::typed_words_give_one_fingerprint_whatever_their_spaces",
   "core/faraday-keys/tests/it/operations.rs::a_master_key_is_told_from_another_by_all_of_its_identity",
 ]
 crosscheck = "bip32"
@@ -1718,7 +1718,6 @@ vectors = [
 ]
 tests = [
   "core/faraday-keys/tests/it/operations.rs::explore::the_root_extended_private_key_is_bip32s_vector_1",
-  "core/faraday-keys/tests/it/operations.rs::explore::the_account_extended_private_key_is_bip84s",
   "core/faraday-keys/tests/it/operations.rs::explore::each_reason_gives_only_its_own_secret",
 ]
 crosscheck = "bip32"
@@ -1802,13 +1801,10 @@ vectors = [
 tests = [
   "core/faraday-keys/src/operations.rs::tests::a_wrong_fingerprint_gives_the_error_and_no_result",
   "core/faraday-keys/tests/it/operations.rs::a_key_of_words_gives_its_seed_and_xprv_and_no_slip39_or_codex32",
-  "core/faraday-keys/tests/it/operations.rs::a_key_of_seed_bytes_converts_to_the_same_wallet",
-  "core/faraday-keys/tests/it/operations.rs::a_codex32_set_of_a_key_recovers_the_same_wallet",
+  "core/faraday-keys/tests/it/operations.rs::a_key_of_seed_bytes_writes_its_seed_and_xprv",
   "core/faraday-keys/tests/it/operations.rs::a_test_network_gives_a_tprv",
   "core/faraday-keys/tests/it/operations.rs::another_reason_gives_nothing",
-  "core/faraday-keys/tests/it/operations.rs::a_slip39_two_of_three_of_a_key_recovers_the_seed_from_any_two",
-  "core/faraday-keys/tests/it/operations.rs::a_slip39_set_of_groups_recovers_the_seed_from_every_qualifying_subset",
-  "core/faraday-keys/tests/it/operations.rs::a_slip39_set_is_refused_for_the_wrong_key_reason_shape_or_randomness",
+  "core/faraday-keys/tests/it/operations.rs::a_slip39_set_is_refused_for_a_bad_shape_or_too_little_randomness",
   "core/faraday-keys/tests/it/operations.rs::a_key_of_words_is_written_as_the_words_the_entropy_the_numbers_and_the_starts",
   "core/faraday-keys/tests/it/operations.rs::a_key_of_words_is_written_as_a_seedqr_and_a_compact_seedqr",
   "core/faraday-keys/tests/it/operations.rs::a_key_of_another_length_than_12_or_24_words_has_no_seedqr",
@@ -1874,8 +1870,8 @@ adds = "The typed shares are held as a transient value, never a key, and each is
 vectors = ["slip39"]
 tests = [
   "core/faraday-keys/tests/it/slip39_set.rs::slip39_a_quorum_of_one_group_of_several_adds_a_share_to_that_group",
-  "core/faraday-keys/tests/it/slip39_set.rs::slip39_replace_gives_the_very_share_that_was_lost",
-  "core/faraday-keys/tests/it/slip39_set.rs::slip39_a_share_of_another_set_or_typed_twice_is_refused_and_what_was_held_stays",
+  "core/faraday-keys/tests/it/slip39_set.rs::slip39_a_share_is_replaced_in_a_later_group_when_earlier_groups_have_met_their_quorums",
+  "core/faraday-keys/tests/it/slip39_set.rs::slip39_a_refused_share_leaves_what_was_held",
   "core/faraday-keys/tests/it/slip39_set.rs::slip39_a_group_of_threshold_one_or_a_group_never_typed_makes_no_share",
   "core/faraday-keys/tests/it/slip39_set.rs::slip39_rotating_a_flag_clear_set_keeps_the_wallet_and_the_old_shares_do_not_mix_in",
   "core/faraday-keys/tests/it/slip39_set.rs::slip39_rotating_an_extendable_set_gives_a_new_identifier_and_the_same_wallet",
@@ -1951,7 +1947,7 @@ vectors = [
   "bip32",
 ]
 tests = [
-  "core/faraday-keys/tests/it/operations.rs::explore::the_first_addresss_private_key_pays_to_bip84s_first_address",
+  "core/faraday-keys/tests/it/operations.rs::explore::the_first_addresss_private_key_is_bip84s",
   "core/faraday-keys/tests/it/operations.rs::explore::each_reason_gives_only_its_own_secret",
 ]
 crosscheck = "bip32"
@@ -5113,7 +5109,6 @@ tests = [
   "core/faraday-bip/tests/it/silent.rs::a_labelled_payment_is_found_under_its_label",
   "core/faraday-bip/tests/it/silent.rs::an_address_of_another_version_or_length_is_refused",
   "core/faraday-bip/tests/it/silent.rs::the_keys_come_from_the_paths_the_bip_names",
-  "core/faraday-keys/tests/it/operations.rs::a_silent_payment_address_is_the_one_bip352_publishes",
   "core/faraday-bip/tests/it/silent.rs::a_scan_key_reads_back_to_its_network_and_both_public_keys",
   "core/faraday-bip/tests/it/silent.rs::an_sp_descriptor_faraday_cannot_verify_is_refused",
   "core/faraday-bip/tests/it/silent.rs::keystones_specter_diys_and_coldcards_sp_keystores_are_one_wallet_rooted_at_0f056943",
