@@ -9,8 +9,6 @@ core_wallet_records
 decode_tx
 edid
 fat
-handwriting_crop
-handwriting_page
 hex_decode
 hid_ranges
 image_list
