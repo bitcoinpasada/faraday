@@ -14,8 +14,7 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 # test-wall-clock` runs them. The same ones are listed in `quick`, in
 # `wall-clock` and in the group below.
 default-filter = '''not (
-    (package(faraday-bip) & test(an_object_of_many_members_is_checked_for_repeats_in_little_time))
-  | (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
+    (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
   | (package(faraday-window) & test(a_tool_that_hangs_is_cut_off))
   | (package(faraday-stick-adapter) & test(a_frame_is_written_after_the_vblank_and_not_before))
   | (package(faraday-stick-adapter) & test(a_full_ring_waits_for_a_read_and_ends_with_the_senders))
@@ -34,8 +33,7 @@ slow-timeout = { period = "60s", terminate-after = 60 }
 # comes before a signature is never named here; a new test runs in both.
 [profile.quick]
 default-filter = '''not (
-    (package(faraday-bip) & test(an_object_of_many_members_is_checked_for_repeats_in_little_time))
-  | (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
+    (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
   | (package(faraday-window) & test(a_tool_that_hangs_is_cut_off))
   | (package(faraday-stick-adapter) & test(a_frame_is_written_after_the_vblank_and_not_before))
   | (package(faraday-stick-adapter) & test(a_full_ring_waits_for_a_read_and_ends_with_the_senders))
@@ -76,8 +74,7 @@ default-filter = '''not (
 # the check.
 [profile.wall-clock]
 default-filter = '''
-    (package(faraday-bip) & test(an_object_of_many_members_is_checked_for_repeats_in_little_time))
-  | (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
+    (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
   | (package(faraday-window) & test(a_tool_that_hangs_is_cut_off))
   | (package(faraday-stick-adapter) & test(a_frame_is_written_after_the_vblank_and_not_before))
   | (package(faraday-stick-adapter) & test(a_full_ring_waits_for_a_read_and_ends_with_the_senders))
@@ -92,8 +89,7 @@ wall-clock = { max-threads = 1 }
 
 [[profile.default.overrides]]
 filter = '''
-    (package(faraday-bip) & test(an_object_of_many_members_is_checked_for_repeats_in_little_time))
-  | (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
+    (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
   | (package(faraday-window) & test(a_tool_that_hangs_is_cut_off))
   | (package(faraday-stick-adapter) & test(a_frame_is_written_after_the_vblank_and_not_before))
   | (package(faraday-stick-adapter) & test(a_full_ring_waits_for_a_read_and_ends_with_the_senders))

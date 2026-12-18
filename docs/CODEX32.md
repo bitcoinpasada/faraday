@@ -295,10 +295,10 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   (the first 20 bits of the master fingerprint), `symbols_for` and
   `seed_symbols`. It detects errors; correcting them is the decoder's,
   below. Tested in
-  `core/faraday-bip/tests/all/codex32.rs` against every BIP 93 vector
+  `core/faraday-bip/tests/it/codex32.rs` against every BIP 93 vector
   (`tools/vectors/bip93/vectors.json`).
 - **The worksheets and fresh sets** (C1), in the same folder, tested in
-  `core/faraday-bip/tests/all/codex32_sheets.rs` and cross-checked
+  `core/faraday-bip/tests/it/codex32_sheets.rs` and cross-checked
   against python-codex32 (F79, `tools/crosscheck/area_codex32.py`):
   - `worksheet.rs`: `ChecksumWorksheet`, the booklet's checksum
     worksheet of one string (§7.1), every cell kept, filled one box at a
@@ -338,7 +338,7 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   the set already in, boxes 4 to 8 must read as its and are never
   changed. Anything else is refused: more unreadable boxes not in one
   run, more changes than the bound, a character neither bech32 nor `?`.
-  Tested in `core/faraday-bip/tests/all/codex32_correct.rs` against
+  Tested in `core/faraday-bip/tests/it/codex32_correct.rs` against
   python-codex32's frozen corpus of 57 cases
   (`tools/vectors/codex32-correction/`) and every mix and run within the
   bound at every length BIP 93 publishes a string of; cross-checked

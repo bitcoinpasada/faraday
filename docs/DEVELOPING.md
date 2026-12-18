@@ -258,7 +258,7 @@ just psbt-fixtures  the PSBTs the policy, wallet, MuSig2, taproot multisig and s
 
 Each rewrites files committed in the tree from their sources, and none runs in
 the check: run one when its source changes, then the check, whose tests hold
-what it wrote (the wordlists' digests in `core/faraday-bip/tests/all/wordlists.rs`,
+what it wrote (the wordlists' digests in `core/faraday-bip/tests/it/wordlists.rs`,
 the fonts' glyphs in `kit/faraday-draw/src/fonts.rs`, the fixtures in
 `core/faraday-psbt/tests/it/fixtures.rs`). `wordlists` downloads the lists
 from the BIP and SLIP repositories. `fonts` builds the baker

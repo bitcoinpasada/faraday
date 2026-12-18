@@ -1,10 +1,7 @@
 # The fuzz targets whose parsers have no mutation sweep yet (docs/spec/07-tests.md §7.4,
 # lint-fuzz-parsers). The list only falls; a new target comes with its sweep.
-address
-aezeed
 app_scanned
 bip39_words
-bsms
 classify_file
 contents
 core_text
@@ -19,7 +16,6 @@ hex_decode
 hid_ranges
 image_list
 inbox_found
-json
 kdbx_body
 kdbx_file
 kdbx_xml
@@ -27,10 +23,7 @@ kef
 key_file
 keyfile
 keys_xprv
-master_key
 message_verify
-multisig_config
-musig
 ots
 pe_image
 pe_transplant
@@ -40,18 +33,13 @@ pgp_restore
 pgp_secret
 pgp_verify
 png_qr
-policy
 qr_assembler
 qr_specter
 raw_hex
-read_wallet
 release_sums
-seed_parts
-silent
 sqlite
 transaction
 ur_registry
 vault_entries
 vault_header
 vault_parts
-xkey

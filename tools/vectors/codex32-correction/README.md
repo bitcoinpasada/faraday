@@ -14,7 +14,7 @@ correction in BlockstreamResearch/codex32 pull request 70 (head
 `haskell/test/Tests.hs`, each expected value by that implementation's
 own correctable property.
 
-Read by `core/faraday-bip/tests/all/codex32_correct.rs`, which runs
+Read by `core/faraday-bip/tests/it/codex32_correct.rs`, which runs
 Faraday's decoder over every case, and by the crypto cross-check's
 correction area (`tools/crosscheck/area_codex32_correct.py`), which
 runs Faraday's decoder and python-codex32's over every case.

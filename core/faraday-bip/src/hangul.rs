@@ -295,8 +295,9 @@ mod tests {
             .collect()
     }
 
-    /// Every Korean word types as a sequence of two-set keys, and those
-    /// keys compose back into the word a reader sees.
+    /// Invariant: Every Korean word's two-set keys compose back into the word a reader sees.
+    /// Regression: a jamo's keys or a step of the automaton changed (a final that moves, a compound medial, a compound final that splits), so a typed Korean word shows as another.
+    /// Owner: domain
     #[test]
     fn every_korean_word_types_and_reads_back() {
         for i in 0..2048u16 {
@@ -311,22 +312,11 @@ mod tests {
         }
     }
 
-    /// A consonant that ends one syllable and a vowel that starts the
-    /// next are the same keys either way, so the field follows the
-    /// fingers: `ㄱㅏㄱ` is 각 and one more vowel makes it 가거.
+    /// Invariant: A consonant typed with no vowel after it yet shows as itself on the field.
+    /// Regression: a bare initial was held back or dropped until a vowel came, so the field showed nothing for the first key of a word.
+    /// Owner: domain
     #[test]
-    fn a_final_moves_to_the_next_syllable_when_a_vowel_follows() {
-        assert_eq!(compose(['ㄱ', 'ㅏ']).as_chars(), ['가']);
-        assert_eq!(compose(['ㄱ', 'ㅏ', 'ㄱ']).as_chars(), ['각']);
-        assert_eq!(compose(['ㄱ', 'ㅏ', 'ㄱ', 'ㅓ']).as_chars(), ['가', '거']);
+    fn a_lone_consonant_shows_as_itself() {
         assert_eq!(compose(['ㄱ']).as_chars(), ['ㄱ']);
-        // A compound final splits: 앉 then ㅏ is 안자.
-        assert_eq!(compose(['ㅇ', 'ㅏ', 'ㄴ', 'ㅈ']).as_chars(), ['앉']);
-        assert_eq!(
-            compose(['ㅇ', 'ㅏ', 'ㄴ', 'ㅈ', 'ㅏ']).as_chars(),
-            ['안', '자']
-        );
-        // A compound medial is two vowel keys.
-        assert_eq!(compose(['ㄱ', 'ㅗ', 'ㅏ']).as_chars(), ['과']);
     }
 }

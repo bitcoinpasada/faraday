@@ -2,7 +2,6 @@
 # lint-test-headers). The list only falls: a crate is taken off in the change that moves its tests into
 # tests/it/.
 faraday-app-test
-faraday-bip
 faraday-boot
 faraday-core-wallet
 faraday-crypto
@@ -15,7 +14,6 @@ faraday-files
 faraday-fixture-adapters
 faraday-grant
 faraday-guide
-faraday-intake
 faraday-kef
 faraday-keys
 faraday-ots

@@ -30,6 +30,8 @@ faraday-leak-scan = { path = "../../tools/faraday-leak-scan" }
 # A token that counts nothing, for the tests (docs/COMPUTE.md §3).
 faraday-crypto = { path = "../faraday-crypto", features = ["unchecked"] }
 bip39.workspace = true
+# The mutation sweeps of its parsers, tests/it/hostile.rs (07 §7.4).
+faraday-test-support = { path = "../../tools/faraday-test-support" }
 
 [lints]
 workspace = true
