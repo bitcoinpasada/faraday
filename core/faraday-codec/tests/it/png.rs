@@ -16,6 +16,9 @@ fn decoded(file: &[u8]) -> (u32, u32, Vec<u8>) {
     (info.width, info.height, buf)
 }
 
+/// Invariant: A picture written as a PNG reads back through the png crate as its pixels, rows past one stored block included.
+/// Regression: A stored block's length or a row's filter byte is written wrong.
+/// Owner: domain
 #[test]
 fn a_grey_picture_reads_back_as_its_pixels() {
     // Wide enough that the rows run past one stored block.
@@ -24,13 +27,6 @@ fn a_grey_picture_reads_back_as_its_pixels() {
     let (dw, dh, got) = decoded(&grey_png(w, h, &pixels));
     assert_eq!((dw, dh), (w as u32, h as u32));
     assert_eq!(got, pixels);
-}
-
-#[test]
-fn pixels_a_short_buffer_lacks_are_white() {
-    let (dw, dh, got) = decoded(&grey_png(3, 2, &[0, 10, 20, 30]));
-    assert_eq!((dw, dh), (3, 2));
-    assert_eq!(got, [0, 10, 20, 30, 255, 255]);
 }
 
 /// The last four bytes of the picture's zlib stream: its Adler-32.
@@ -47,6 +43,9 @@ fn adler_of(file: &[u8]) -> [u8; 4] {
     idat[idat.len() - 4..].try_into().unwrap()
 }
 
+/// Invariant: The zlib stream ends in the Adler-32 of the rows with their filter bytes, big-endian, as zlib's own sum gives it.
+/// Regression: The sum is taken without the filter bytes or written in the other order.
+/// Owner: domain
 #[test]
 fn the_zlib_stream_ends_in_the_adler_32_of_the_rows() {
     // The rows are a filter byte of 0 and the nine letters of

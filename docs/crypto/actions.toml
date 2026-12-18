@@ -3335,10 +3335,9 @@ vectors = [
 ]
 tests = [
   "core/faraday-bip/tests/all/calculators.rs::the_hashes_match_the_published_vectors",
-  "core/faraday-codec/tests/encodings.rs::the_bech32_vectors_are_read_the_way_the_standards_say",
-  "core/faraday-codec/tests/encodings.rs::a_segwit_address_reads_as_its_witness_version_and_program",
-  "core/faraday-codec/tests/encodings.rs::bech32_text_that_is_not_a_segwit_address_has_no_version",
-  "core/faraday-codec/src/encodings.rs::bech32_and_bech32m_are_told_apart",
+  "core/faraday-codec/tests/it/encodings.rs::the_bech32_vectors_are_read_the_way_the_standards_say",
+  "core/faraday-codec/tests/it/encodings.rs::a_segwit_address_reads_as_its_witness_version_and_program",
+  "core/faraday-codec/tests/it/encodings.rs::bech32_text_that_is_not_a_segwit_address_has_no_version",
   "core/faraday-codec/src/encodings.rs::a_published_base58check_address_is_written_and_read_as_bitcoin_core_has_it",
 ]
 crosscheck = "hash"
@@ -4350,15 +4349,15 @@ vectors = [
   "lightning-bolt11",
 ]
 tests = [
-  "core/faraday-codec/tests/bolt11.rs::every_valid_example_is_read_and_every_invalid_one_refused",
-  "core/faraday-codec/tests/bolt11.rs::donation_of_any_amount",
-  "core/faraday-codec/tests/bolt11.rs::amounts_and_japanese_description",
-  "core/faraday-codec/tests/bolt11.rs::hashed_description_and_fallbacks",
-  "core/faraday-codec/tests/bolt11.rs::features_metadata_case_and_ignored_fields",
-  "core/faraday-codec/tests/bolt11.rs::recovered_key_with_high_s_and_the_n_field",
-  "core/faraday-codec/tests/bolt11.rs::refusals_say_why",
-  "core/faraday-codec/tests/bolt11.rs::prefix_and_length",
-  "core/faraday-codec/tests/bolt11.rs::expiry_cltv_and_features_with_a_leading_zero_are_refused",
+  "core/faraday-codec/tests/it/bolt11.rs::every_valid_example_is_read_and_every_invalid_one_refused",
+  "core/faraday-codec/tests/it/bolt11.rs::donation_of_any_amount",
+  "core/faraday-codec/tests/it/bolt11.rs::amounts_and_japanese_description",
+  "core/faraday-codec/tests/it/bolt11.rs::hashed_description_and_fallbacks",
+  "core/faraday-codec/tests/it/bolt11.rs::features_metadata_case_and_ignored_fields",
+  "core/faraday-codec/tests/it/bolt11.rs::recovered_key_with_high_s_and_the_n_field",
+  "core/faraday-codec/tests/it/bolt11.rs::refusals_say_why",
+  "core/faraday-codec/tests/it/bolt11.rs::prefix_and_length",
+  "core/faraday-codec/tests/it/bolt11.rs::expiry_cltv_and_features_with_a_leading_zero_are_refused",
 ]
 crosscheck = "lightning"
 against = "the `bolt11` package by lnbits, with a stand-in for its libsecp256k1 binding over btclib"
@@ -4414,10 +4413,9 @@ adds = "The link is read here, with no library; reading only, nothing is paid or
 [action.checked]
 vectors = []
 tests = [
-  "core/faraday-codec/src/bip21.rs::the_bips_own_examples",
+  "core/faraday-codec/src/bip21.rs::the_address_ends_at_the_query",
   "core/faraday-codec/src/bip21.rs::what_is_refused_says_why",
   "core/faraday-codec/src/bip21.rs::the_same_inputs_as_the_bip21_crate",
-  "core/faraday-codec/src/bip21.rs::a_text_that_is_no_uri",
 ]
 not_crosschecked = "no area compares it; the same 41 inputs were read by the `bip21` crate 0.5.0 (rust-bitcoin's, an implementation Faraday did not write) run in a scratch crate, which takes the last of a repeated parameter and does not decode a key, and the tests say where Faraday refuses what it takes."
 fuzz = [
@@ -4473,17 +4471,15 @@ vectors = [
   "lightning-bolt12",
 ]
 tests = [
-  "core/faraday-codec/tests/bolt12.rs::every_offer_of_the_specification_is_read_or_refused",
-  "core/faraday-codec/tests/bolt12.rs::the_text_form_follows_the_format_vectors",
-  "core/faraday-codec/tests/bolt12.rs::the_fields_read_as_the_vectors_describe_them",
-  "core/faraday-codec/tests/bolt12.rs::paths_show_their_first_node_and_hops",
-  "core/faraday-codec/tests/bolt12.rs::unknown_odd_fields_are_listed",
-  "core/faraday-codec/tests/bolt12.rs::an_invoice_request_and_other_prefixes_are_refused_with_their_reason",
-  "core/faraday-codec/tests/bolt12.rs::what_bolt12_leaves_open_is_refused",
-  "core/faraday-codec/tests/bolt12.rs::text_fields_hold_no_control_or_unassigned_characters",
-  "core/faraday-codec/tests/bolt12.rs::the_text_is_bounded_and_its_padding_is_zero",
-  "core/faraday-codec/tests/bolt12.rs::a_chain_hash_is_the_genesis_block_of_its_network",
-  "core/faraday-codec/tests/bolt12.rs::the_currency_table_is_the_published_iso_4217_list",
+  "core/faraday-codec/tests/it/bolt12.rs::every_offer_of_the_specification_is_read_or_refused",
+  "core/faraday-codec/tests/it/bolt12.rs::the_text_form_follows_the_format_vectors",
+  "core/faraday-codec/tests/it/bolt12.rs::a_currency_amount_carries_its_exponent",
+  "core/faraday-codec/tests/it/bolt12.rs::an_invoice_request_and_other_prefixes_are_refused_with_their_reason",
+  "core/faraday-codec/tests/it/bolt12.rs::what_bolt12_leaves_open_is_refused",
+  "core/faraday-codec/tests/it/bolt12.rs::text_fields_hold_no_control_or_unassigned_characters",
+  "core/faraday-codec/tests/it/bolt12.rs::the_text_is_bounded_and_its_padding_is_zero",
+  "core/faraday-codec/tests/it/bolt12.rs::a_chain_hash_is_the_genesis_block_of_its_network",
+  "core/faraday-codec/tests/it/bolt12.rs::the_currency_table_is_the_published_iso_4217_list",
 ]
 crosscheck = "lightning"
 against = "Core Lightning's own offer decoder, `devtools/bolt12-cli`, built from its v26.06.10 source release; the points are its libsecp256k1's and, in the area, btclib's"
@@ -6718,12 +6714,12 @@ decision = "F178"
 [action.checked]
 vectors = ["seedqr"]
 tests = [
-  "core/faraday-codec/src/qr.rs::known_answer_version_1",
+  "core/faraday-codec/tests/it/large_codes.rs::a_version_30_code_with_a_corner_lookalike_in_its_data_is_read",
   "core/faraday-codec/src/qr.rs::capacities_match_the_standard",
-  "core/faraday-codec/src/qr.rs::a_seedqr_matrix_is_wiped",
-  "core/faraday-codec/src/decode.rs::encoder_and_decoder_agree",
+  "core/faraday-codec/tests/leak.rs::a_dropped_qr_matrix_wipes_its_modules",
+  "core/faraday-codec/tests/it/seedqr_vectors.rs::every_published_seedqr_is_written_and_read_back",
   "core/faraday-codec/src/classify.rs::routing_table",
-  "core/faraday-codec/tests/png.rs::a_grey_picture_reads_back_as_its_pixels",
+  "core/faraday-codec/tests/it/png.rs::a_grey_picture_reads_back_as_its_pixels",
 ]
 crosscheck = "seedqr"
 independence = { class = "outside", author = "Project Nayuki's `qrcodegen.py`, by Nayuki, and segno, by Lars Heuer, and the pictures decoded by zbar, by the zbar developers, and zxing-cpp, by the zxing-cpp developers" }
@@ -6845,14 +6841,12 @@ decision = "F180"
 [action.checked]
 vectors = ["ur"]
 tests = [
-  "core/faraday-codec/src/ur/mod.rs::published_vectors",
+  "core/faraday-codec/tests/it/ur_vectors.rs::the_animation_parts_are_the_published_ones",
   "core/faraday-codec/src/ur/mod.rs::parts_recorded_from_the_reference_crate",
   "core/faraday-codec/src/ur/mod.rs::multi_part_out_of_order_and_with_losses",
-  "core/faraday-codec/src/ur/bytewords.rs::a_hundred_bytes_from_the_specification",
-  "core/faraday-codec/src/ur/fountain.rs::the_emitted_parts_match_the_specification",
-  "core/faraday-codec/src/ur/xoshiro.rs::the_stream_matches_the_reference_implementation",
-  "core/faraday-codec/src/ur/fountain.rs::an_encoder_and_a_qr_matrix_are_wiped_on_drop",
-  "core/faraday-codec/tests/ur_single.rs::a_single_part_ur_of_any_type_is_the_published_one_and_reads_back",
+  "core/faraday-codec/tests/it/ur_vectors.rs::the_single_part_ur_is_the_published_one",
+  "core/faraday-codec/tests/leak.rs::a_dropped_ur_encoder_wipes_its_fragments",
+  "core/faraday-codec/tests/it/ur_single.rs::a_single_part_ur_of_any_type_is_the_published_one_and_reads_back",
 ]
 crosscheck = "ur"
 independence = { class = "outside", author = "foundation-ur-py, by Foundation Devices, and CPython's `zlib.crc32` and cbor2, by the cbor2 developers, which judge the one CRC-32 and the one CBOR (the parts' and payloads' CBOR and the registry's types)" }
@@ -7303,10 +7297,9 @@ decision = "F180"
 [action.checked]
 vectors = ["seedqr"]
 tests = [
-  "core/faraday-codec/src/seedqr.rs::specification_vectors_encode_and_decode",
-  "core/faraday-codec/src/seedqr.rs::round_trips_in_every_language",
+  "core/faraday-codec/tests/it/seedqr_vectors.rs::every_published_seedqr_is_written_and_read_back",
   "core/faraday-codec/src/qr.rs::seedqr_sizes_follow_the_specification",
-  "core/faraday-codec/src/qr.rs::a_seedqr_matrix_is_wiped",
+  "core/faraday-codec/tests/leak.rs::a_dropped_qr_matrix_wipes_its_modules",
 ]
 crosscheck = "seedqr"
 independence = { class = "outside-and-own", author = "SeedSigner's encoders and `DecodeQR`, by the SeedSigner developers, over embit's BIP-39 code, by Stepan Snigirev, and Project Nayuki's `qrcodegen.py`, by Nayuki, and segno, by Lars Heuer, and the pictures decoded by zbar, by the zbar developers, and zxing-cpp, by the zxing-cpp developers", ours = "the CompactSeedQR of 15, 18 and 21 words, which SeedSigner does not define (the entropy itself)" }

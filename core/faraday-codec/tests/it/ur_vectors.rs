@@ -6,7 +6,7 @@
 use bitcoin::hashes::{Hash, sha256};
 use faraday_codec::ur::{Decoder, Encoder, Message, decode_single, encode_bytes};
 
-const VECTORS: &str = include_str!("../../../tools/vectors/ur/vectors.json");
+const VECTORS: &str = include_str!("../../../../tools/vectors/ur/vectors.json");
 
 /// The message the vector file's `source` names: `make_message(length,
 /// "Wolf")`, xoshiro256** seeded with the four big-endian words of

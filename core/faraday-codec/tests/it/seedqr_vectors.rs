@@ -9,7 +9,7 @@ use faraday_codec::seedqr::{
 };
 use faraday_crypto::work::Compute;
 
-const VECTORS: &str = include_str!("../../../tools/vectors/seedqr/vectors.json");
+const VECTORS: &str = include_str!("../../../../tools/vectors/seedqr/vectors.json");
 
 fn unhex(s: &str) -> Vec<u8> {
     (0..s.len())

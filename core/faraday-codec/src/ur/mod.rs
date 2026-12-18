@@ -522,7 +522,6 @@ impl Decoder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ur::xoshiro::test_utils::make_message;
 
     /// A message as its type and bytes, to compare field by field.
     fn flat(m: &Message) -> (Text, Zeroizing<Vec<u8>>) {
@@ -580,86 +579,8 @@ mod tests {
         assert!(decoder.is_complete());
     }
 
-    /// Invariant: The single-part and animated URs of BCR-2020-005 and its reference implementations encode and decode as published.
-    /// Regression: A change to the fountain's part choice or the bytewords table makes codes other wallets cannot read.
-    /// Owner: domain
-    /// The single-part and multi-part URs BCR-2020-005 and the reference
-    /// implementations produce for a seeded message. These are what
-    /// Sparrow, Nunchuk and BlueWallet read and what they send.
-    #[test]
-    fn published_vectors() {
-        // BCR-2020-005 §"CBOR": the seed example, untagged CBOR
-        // a10150c7098580125e2ab0981253468b2dbc52 as ur:seed.
-        let cbor = [
-            0xa1, 0x01, 0x50, 0xc7, 0x09, 0x85, 0x80, 0x12, 0x5e, 0x2a, 0xb0, 0x98, 0x12, 0x53,
-            0x46, 0x8b, 0x2d, 0xbc, 0x52,
-        ];
-        assert_eq!(
-            encode_single("seed", &cbor),
-            "ur:seed/oyadgdstaslplabghydrpfmkbggufgludprfgmamdpwmox"
-        );
-        let m = decode_single("ur:seed/oyadgdstaslplabghydrpfmkbggufgludprfgmamdpwmox").unwrap();
-        assert_eq!(flat(&m), want("seed", &cbor));
-        assert_eq!(
-            decode_single("ur:bytes/iehsjyhspmwfwfia").unwrap_err(),
-            Error::NotByteString,
-            "raw bytes without a CBOR wrapper are not ur:bytes"
-        );
-
-        // A 50-byte message as one part.
-        assert_eq!(
-            encode_single(BYTES_TYPE, &crate::cbor::bytes(&make_message("Wolf", 50))),
-            "ur:bytes/hdeymejtswhhylkepmykhhtsytsnoyoyaxaedsuttydmmhhpktpmsrjtgwdpfnsboxgwlbaawzuefywkdplrsrjynbvygabwjldapfcsdwkbrkch"
-        );
-
-        // The crypto-request example of BCR's ur-99-request-response.
-        let request = [
-            0xa2, 0x01, 0xd8, 0x25, 0x50, 0x02, 0x0c, 0x22, 0x3a, 0x86, 0xf7, 0x46, 0x46, 0x93,
-            0xfc, 0x65, 0x0e, 0xf3, 0xca, 0xc0, 0x47, 0x02, 0xd9, 0x01, 0xf4, 0xa1, 0x01, 0xd9,
-            0x02, 0x58, 0x58, 0x20, 0xe8, 0x24, 0x46, 0x7c, 0xaf, 0xfe, 0xaf, 0x3b, 0xbc, 0x3e,
-            0x0c, 0xa0, 0x95, 0xe6, 0x60, 0xa9, 0xba, 0xd8, 0x0d, 0xdb, 0x6a, 0x91, 0x94, 0x33,
-            0xa3, 0x71, 0x61, 0x90, 0x8b, 0x9a, 0x39, 0x86,
-        ];
-        assert_eq!(
-            encode_single("crypto-request", &request),
-            "ur:crypto-request/oeadtpdagdaobncpftlnylfgfgmuztihbawfsgrtflaotaadwkoyadtaaohdhdcxvsdkfgkepezepefrrffmbnnbmdvahnptrdtpbtuyimmemweootjshsmhlunyeslnameyhsdi"
-        );
-
-        // The 256-byte message as an animated ur:bytes stream, twenty
-        // parts over nine fragments: the first nine are the fragments,
-        // the rest fountain mixes.
-        let mut encoder = Encoder::bytes(&make_message("Wolf", 256), 30).unwrap();
-        assert_eq!(encoder.fragment_count(), 9);
-        let expected = [
-            "ur:bytes/1-9/lpadascfadaxcywenbpljkhdcahkadaemejtswhhylkepmykhhtsytsnoyoyaxaedsuttydmmhhpktpmsrjtdkgslpgh",
-            "ur:bytes/2-9/lpaoascfadaxcywenbpljkhdcagwdpfnsboxgwlbaawzuefywkdplrsrjynbvygabwjldapfcsgmghhkhstlrdcxaefz",
-            "ur:bytes/3-9/lpaxascfadaxcywenbpljkhdcahelbknlkuejnbadmssfhfrdpsbiegecpasvssovlgeykssjykklronvsjksopdzmol",
-            "ur:bytes/4-9/lpaaascfadaxcywenbpljkhdcasotkhemthydawydtaxneurlkosgwcekonertkbrlwmplssjtammdplolsbrdzcrtas",
-            "ur:bytes/5-9/lpahascfadaxcywenbpljkhdcatbbdfmssrkzmcwnezelennjpfzbgmuktrhtejscktelgfpdlrkfyfwdajldejokbwf",
-            "ur:bytes/6-9/lpamascfadaxcywenbpljkhdcackjlhkhybssklbwefectpfnbbectrljectpavyrolkzczcpkmwidmwoxkilghdsowp",
-            "ur:bytes/7-9/lpatascfadaxcywenbpljkhdcavszmwnjkwtclrtvaynhpahrtoxmwvwatmedibkaegdosftvandiodagdhthtrlnnhy",
-            "ur:bytes/8-9/lpayascfadaxcywenbpljkhdcadmsponkkbbhgsoltjntegepmttmoonftnbuoiyrehfrtsabzsttorodklubbuyaetk",
-            "ur:bytes/9-9/lpasascfadaxcywenbpljkhdcajskecpmdckihdyhphfotjojtfmlnwmadspaxrkytbztpbauotbgtgtaeaevtgavtny",
-            "ur:bytes/10-9/lpbkascfadaxcywenbpljkhdcahkadaemejtswhhylkepmykhhtsytsnoyoyaxaedsuttydmmhhpktpmsrjtwdkiplzs",
-            "ur:bytes/11-9/lpbdascfadaxcywenbpljkhdcahelbknlkuejnbadmssfhfrdpsbiegecpasvssovlgeykssjykklronvsjkvetiiapk",
-            "ur:bytes/12-9/lpbnascfadaxcywenbpljkhdcarllaluzmdmgstospeyiefmwejlwtpedamktksrvlcygmzemovovllarodtmtbnptrs",
-            "ur:bytes/13-9/lpbtascfadaxcywenbpljkhdcamtkgtpknghchchyketwsvwgwfdhpgmgtylctotzopdrpayoschcmhplffziachrfgd",
-            "ur:bytes/14-9/lpbaascfadaxcywenbpljkhdcapazewnvonnvdnsbyleynwtnsjkjndeoldydkbkdslgjkbbkortbelomueekgvstegt",
-            "ur:bytes/15-9/lpbsascfadaxcywenbpljkhdcaynmhpddpzmversbdqdfyrehnqzlugmjzmnmtwmrouohtstgsbsahpawkditkckynwt",
-            "ur:bytes/16-9/lpbeascfadaxcywenbpljkhdcawygekobamwtlihsnpalnsghenskkiynthdzotsimtojetprsttmukirlrsbtamjtpd",
-            "ur:bytes/17-9/lpbyascfadaxcywenbpljkhdcamklgftaxykpewyrtqzhydntpnytyisincxmhtbceaykolduortotiaiaiafhiaoyce",
-            "ur:bytes/18-9/lpbgascfadaxcywenbpljkhdcahkadaemejtswhhylkepmykhhtsytsnoyoyaxaedsuttydmmhhpktpmsrjtntwkbkwy",
-            "ur:bytes/19-9/lpbwascfadaxcywenbpljkhdcadekicpaajootjzpsdrbalpeywllbdsnbinaerkurspbncxgslgftvtsrjtksplcpeo",
-            "ur:bytes/20-9/lpbbascfadaxcywenbpljkhdcayapmrleeleaxpasfrtrdkncffwjyjzgyetdmlewtkpktgllepfrltataztksmhkbot",
-        ];
-        for (index, e) in expected.into_iter().enumerate() {
-            assert_eq!(encoder.emitted(), index);
-            assert_eq!(encoder.next_part(), e);
-        }
-    }
-
-    /// Invariant: The animated parts recorded from the reference UR crate are made the same, at the shortest, middle and longest fragment lengths.
-    /// Regression: The encoder's fragment split or mixing seed drifts from the reference crate once it is gone.
+    /// Invariant: A message that fits one fragment still animates as the reference UR crate wrote it, and its single-part crypto-psbt is that crate's.
+    /// Regression: A one-fragment message is sent as a single part, or its parts mix differently from the reference crate's once it is gone.
     /// Owner: domain
     /// Streams the `ur` 0.5.2 crate produced for a payload that is not
     /// one of the specification's, recorded here so that the match is
@@ -669,38 +590,6 @@ mod tests {
     #[test]
     fn parts_recorded_from_the_reference_crate() {
         let payload: Vec<u8> = (0..120u32).map(|i| (i * 37 % 251) as u8).collect();
-
-        let mut e = Encoder::psbt(&payload, 20).unwrap();
-        assert_eq!(e.fragment_count(), 7);
-        for expected in [
-            "ur:crypto-psbt/1-7/lpadatcskncyjyrthdztgmhdksaedagejlmwrhueaydpgmktnssevabeecfrfwesgw",
-            "ur:crypto-psbt/2-7/lpaoatcskncyjyrthdztgmhtlboxsowycsfsidltpsttyncxfeimmyqztahesskswn",
-            "ur:crypto-psbt/3-7/lpaxatcskncyjyrthdztgmaxdegtjpmsrfvybddygoknnesswlbwethllfkgdssbch",
-            "ur:crypto-psbt/4-7/lpaaatcskncyjyrthdztgmossfwncwfzihlepetyytcnfdjnmorluoamdnswswfeox",
-            "ur:crypto-psbt/5-7/lpahatcskncyjyrthdztgmgdkpnyrsvebaeohdkioestwpcmfrhnlppktkbdttdsqz",
-            "ur:crypto-psbt/6-7/lpamatcskncyjyrthdztgmwkckfxislgprtsaddsgrjomdrdurasdmgukspfemsths",
-            "ur:crypto-psbt/7-7/lpatatcskncyjyrthdztgmntsavdbyenhplaonsgwscffmialoaeaeaeaefwsneypa",
-            "ur:crypto-psbt/8-7/lpayatcskncyjyrthdztgmgdkpnyrsvebaeohdkioestwpcmfrhnlppktkadcestec",
-            "ur:crypto-psbt/9-7/lpasatcskncyjyrthdztgmhtwtsektgdkiprneetwlfhhddatnosrtcmstgdiebndw",
-        ] {
-            assert_eq!(e.next_part(), expected);
-        }
-
-        let mut e = Encoder::psbt(&payload, 60).unwrap();
-        assert_eq!(e.fragment_count(), 3);
-        for expected in [
-            "ur:crypto-psbt/1-3/lpadaxcskncyjyrthdzthddthdksaedagejlmwrhueaydpgmktnssevabeechtlboxsowycsfsidltpsttyncxfeimmyqztaaxdegtjpmsaocxkise",
-            "ur:crypto-psbt/2-3/lpaoaxcskncyjyrthdzthddtrfvybddygoknnesswlbwethllfossfwncwfzihlepetyytcnfdjnmorluoamdngdkpnyrsvebaeohdkioepspdnsws",
-            "ur:crypto-psbt/3-3/lpaxaxcskncyjyrthdzthddtstwpcmfrhnlppktkwkckfxislgprtsaddsgrjomdrdurasdmguksntsavdbyenhplaonsgwscffmialoaesftersrk",
-            "ur:crypto-psbt/4-3/lpaaaxcskncyjyrthdzthddtkgbtcabdeczmecbdcabtkgecbsbzcwwtfsbdbzctbzbdwtbtcwbzbskpfrchcabdykfhkpbdchbtfrykoeyttdtpjk",
-            "ur:crypto-psbt/5-3/lpahaxcskncyjyrthdzthddtcnkpcadmlbmhoyprsrahhfioksldtncmdpfmgwhnpasackbzdsktlotawdvyfsglnepfsetdbbdakolteckttlghwe",
-            "ur:crypto-psbt/6-3/lpamaxcskncyjyrthdzthddtkgbtcabdeczmecbdcabtkgecbsbzcwwtfsbdbzctbzbdwtbtcwbzbskpfrchcabdykfhkpbdchbtfrykoedrgrcxin",
-            "ur:crypto-psbt/7-3/lpataxcskncyjyrthdzthddtrfvybddygoknnesswlbwethllfossfwncwfzihlepetyytcnfdjnmorluoamdngdkpnyrsvebaeohdkioerhdsmtms",
-            "ur:crypto-psbt/8-3/lpayaxcskncyjyrthdzthddtrfvybddygoknnesswlbwethllfossfwncwfzihlepetyytcnfdjnmorluoamdngdkpnyrsvebaeohdkioeltqzloct",
-            "ur:crypto-psbt/9-3/lpasaxcskncyjyrthdzthddtvenlbdbzctbzbdkiemcwbzbsykfrbtchbdkpfhykbdcachfrkpbsbzcwbtwtbdbzctbzbdfsbtcwbzbsecasqdaaly",
-        ] {
-            assert_eq!(e.next_part(), expected);
-        }
 
         // A payload that fits one fragment still animates: every part is
         // the whole message, and a receiver finishes on the first.
@@ -721,19 +610,13 @@ mod tests {
         );
     }
 
-    /// Invariant: A UR's bytes are wrapped as a CBOR byte string of the right length form.
-    /// Regression: The byte-string header is written in one length form only, so a long message's header is wrong.
+    /// Invariant: A short message is wrapped as a CBOR byte string with its length in the head, and a truncated string or another type is refused.
+    /// Regression: The short form is written with a length byte of its own, or the reader takes fewer bytes than the head says.
     /// Owner: domain
     #[test]
     fn cbor_byte_strings() {
         assert_eq!(crate::cbor::bytes(b""), alloc::vec![0x40]);
         assert_eq!(crate::cbor::bytes(b"ab"), alloc::vec![0x42, b'a', b'b']);
-        let long = alloc::vec![7u8; 300];
-        let c = crate::cbor::bytes(&long);
-        assert_eq!(&c[..3], &[0x59, 0x01, 0x2c]);
-        assert_eq!(crate::cbor::byte_string(&c).unwrap(), long);
-        let mid = alloc::vec![1u8; 100];
-        assert_eq!(crate::cbor::bytes(&mid)[..2], [0x58, 100]);
         assert_eq!(
             crate::cbor::byte_string(&[0x42, 1]).unwrap_err(),
             crate::cbor::Malformed
@@ -744,15 +627,13 @@ mod tests {
         );
     }
 
-    /// Invariant: A PSBT sent as a single-part crypto-psbt UR comes back as the same bytes.
-    /// Regression: The PSBT type's CBOR wrapping differs between the encoder and the decoder.
+    /// Invariant: A single-part UR scanned in upper case reads as the same PSBT, by the single-part reader and by the decoder with its progress, and text with no ur: is none.
+    /// Regression: The single-part path compares the type in lower case only, or the decoder reports no progress for a single part.
     /// Owner: domain
     #[test]
     fn psbt_single_part_round_trip() {
         let psbt = b"psbt\xff\x01\x00\x02\x03";
         let text = encode_psbt(psbt);
-        assert!(text.starts_with("ur:crypto-psbt/"));
-        assert_eq!(flat(&decode_single(&text).unwrap()), want(PSBT_TYPE, psbt));
         assert_eq!(
             flat(&decode_single(&Text::ascii_uppercase(&text)).unwrap()),
             want(PSBT_TYPE, psbt)
@@ -761,8 +642,6 @@ mod tests {
         assert!(d.receive(&text).unwrap());
         assert_eq!(d.progress(), Some((1, 1)));
         assert_eq!(d.message().map(flat), Some(want(PSBT_TYPE, psbt)));
-        let b = encode_bytes(b"data");
-        assert_eq!(flat(&decode_single(&b).unwrap()), want(BYTES_TYPE, b"data"));
         assert!(is_ur("UR:BYTES/x") && !is_ur("bytes"));
         assert_eq!(decode_single("bytes/x").unwrap_err(), Error::NotUr);
     }

@@ -11,13 +11,13 @@ use faraday_codec::pieces::{Format, Piece, Pieces, Refusal, read};
 use faraday_crypto::work::Compute;
 use faraday_text::Text;
 
-const VECTORS: &str = include_str!("../../../tools/vectors/multisig-check/vectors.json");
+const VECTORS: &str = include_str!("../../../../tools/vectors/multisig-check/vectors.json");
 const CC_WHOLE: &str =
-    include_str!("../../../tools/vectors/interop/sparrow/cc-multisig-export-1.txt");
+    include_str!("../../../../tools/vectors/interop/sparrow/cc-multisig-export-1.txt");
 const CC_SHARE: &str =
-    include_str!("../../../tools/vectors/interop/sparrow/cc-multisig-export-missingkey.txt");
+    include_str!("../../../../tools/vectors/interop/sparrow/cc-multisig-export-missingkey.txt");
 const CC_EXPORT: &str =
-    include_str!("../../../tools/vectors/interop/bluewallet/coldcardmk4-generic.json");
+    include_str!("../../../../tools/vectors/interop/bluewallet/coldcardmk4-generic.json");
 
 const KEY: &str = "xpub6EeqK2JLwngrHJEQ4X4iqrySZV9qU3TgwMgf6NStLZa37AfNiHTtTE9ji1F9YQDLArJMLy8sw3Q2samVj5VQQjaaUHr5z2Hz57NWHJCfh31";
 const KEY_B: &str = "xpub6EFjRTDekDh2sARTm1vbBFeVFb8srMNspMpgypVTSRnzabCbm5ch3oqiw5K9ah7mo9gLub8yU6ciBnrbFwtrXRJY93CThvb9oqVCK47dBEx";

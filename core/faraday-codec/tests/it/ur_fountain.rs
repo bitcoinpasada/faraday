@@ -66,6 +66,9 @@ const PARTS: [&str; 50] = [
 const MESSAGE: &str =
     "824031fda0660a421fbdbdd3f1b34fb2199a267464363fb824a682edfb46d52fc240b6608b9d57c3af";
 
+/// Invariant: A mix is reduced by another mix whose fragments are a subset of its own, as foundation-ur-py's decoder does.
+/// Regression: Mixes are reduced only by resolved fragments.
+/// Owner: domain
 #[test]
 fn a_message_missing_fragments_is_completed_from_mixes_of_mixes() {
     let mut d = Decoder::new();

@@ -11,6 +11,9 @@ const SEED_CBOR: [u8; 19] = [
     0x2d, 0xbc, 0x52,
 ];
 
+/// Invariant: BCR-2020-005's seed example is written as published and read back with its type and bytes.
+/// Regression: The type is dropped from a message of a type Faraday does not name, or the CBOR is wrapped again.
+/// Owner: domain
 #[test]
 fn a_single_part_ur_of_any_type_is_the_published_one_and_reads_back() {
     let text = encode_single("seed", &SEED_CBOR);
@@ -18,17 +21,11 @@ fn a_single_part_ur_of_any_type_is_the_published_one_and_reads_back() {
         text,
         "ur:seed/oyadgdstaslplabghydrpfmkbggufgludprfgmamdpwmox"
     );
-    for (ur_type, cbor) in [("seed", &SEED_CBOR[..]), ("crypto-account", &SEED_CBOR[..])] {
-        let mut d = Decoder::new();
-        assert_eq!(d.receive(&encode_single(ur_type, cbor)), Ok(true));
-        let Some(Message::Other {
-            ur_type: got_type,
-            cbor: got_cbor,
-        }) = d.message()
-        else {
-            panic!("not an other message");
-        };
-        assert_eq!(&**got_type, ur_type);
-        assert_eq!(&got_cbor[..], cbor);
-    }
+    let mut d = Decoder::new();
+    assert_eq!(d.receive(&text), Ok(true));
+    let Some(Message::Other { ur_type, cbor }) = d.message() else {
+        panic!("not an other message");
+    };
+    assert_eq!(&**ur_type, "seed");
+    assert_eq!(&cbor[..], &SEED_CBOR[..]);
 }

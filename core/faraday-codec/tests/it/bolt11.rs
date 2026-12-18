@@ -5,7 +5,7 @@
 use faraday_bip::keys::Network;
 use faraday_codec::bolt11::{Error, Fallback, decode};
 
-const VECTORS: &str = include_str!("../../../tools/vectors/lightning-bolt11/invoice-test.json");
+const VECTORS: &str = include_str!("../../../../tools/vectors/lightning-bolt11/invoice-test.json");
 const NODE: &str = "03e7156ae33b0a208d0744199163177e909e80176e55d97a2f221ede0f934dd9ad";
 
 fn hex(b: &[u8]) -> String {
@@ -35,6 +35,9 @@ fn invoice(containing: &str) -> faraday_codec::bolt11::Invoice {
     decode(&text).unwrap()
 }
 
+/// Invariant: Every BOLT #11 example is read or refused as the specification says.
+/// Regression: A check is dropped or added.
+/// Owner: domain
 #[test]
 fn every_valid_example_is_read_and_every_invalid_one_refused() {
     for (what, valid, text) in vectors() {
@@ -43,6 +46,9 @@ fn every_valid_example_is_read_and_every_invalid_one_refused() {
     }
 }
 
+/// Invariant: The first example's fields read as published.
+/// Regression: A field's offset, width or the payee's recovery changes.
+/// Owner: domain
 #[test]
 fn donation_of_any_amount() {
     let i = invoice("donation of any amount");
@@ -64,6 +70,9 @@ fn donation_of_any_amount() {
     assert_eq!(i.expiry, 3600);
 }
 
+/// Invariant: Each multiplier's amount, a UTF-8 description and a route hint read as published.
+/// Regression: A multiplier's scale or a hop's field order changes.
+/// Owner: domain
 #[test]
 fn amounts_and_japanese_description() {
     assert_eq!(invoice("$3 for a cup").amount_msat, Some(250_000_000));
@@ -86,6 +95,9 @@ fn amounts_and_japanese_description() {
     );
 }
 
+/// Invariant: A hashed description and each kind of fallback address read as published.
+/// Regression: A fallback version maps to the wrong address kind or network.
+/// Owner: domain
 #[test]
 fn hashed_description_and_fallbacks() {
     let i = invoice("list of things (hashed)");
@@ -128,6 +140,9 @@ fn hashed_description_and_fallbacks() {
     );
 }
 
+/// Invariant: A fallback of an unknown version is set aside and the next one read.
+/// Regression: The unknown fallback stops the reading or is taken as an address.
+/// Owner: domain
 #[test]
 fn a_fallback_of_an_unknown_version_is_skipped_and_the_next_one_read() {
     // The first f field is of version 19, the second a version 0 program of 20 bytes.
@@ -149,6 +164,9 @@ fn a_fallback_of_an_unknown_version_is_skipped_and_the_next_one_read() {
     );
 }
 
+/// Invariant: Features, metadata, upper case and fields to ignore read as published.
+/// Regression: A feature bit is counted from the wrong end or an unknown field refused.
+/// Owner: domain
 #[test]
 fn features_metadata_case_and_ignored_fields() {
     let i = invoice("features 8, 14 and 99");
@@ -163,6 +181,9 @@ fn features_metadata_case_and_ignored_fields() {
     );
 }
 
+/// Invariant: A recovered key accepts high-S and a key in an n field needs low-S.
+/// Regression: The two signature rules are swapped or merged.
+/// Owner: domain
 #[test]
 fn recovered_key_with_high_s_and_the_n_field() {
     // The recovered key accepts a high-S signature.
@@ -183,6 +204,9 @@ fn recovered_key_with_high_s_and_the_n_field() {
     assert!(decode(&text).is_err());
 }
 
+/// Invariant: Each refusal of the invalid examples says its reason.
+/// Regression: A check's error is folded into another or its order changes.
+/// Owner: domain
 #[test]
 fn refusals_say_why() {
     let reason = |what: &str| {
@@ -209,6 +233,9 @@ fn refusals_say_why() {
     assert_eq!(reason("not recoverable"), Error::Signature);
 }
 
+/// Invariant: A lightning: prefix, upper case and edge whitespace are read, and an over-long text is refused.
+/// Regression: The prefix is kept or the length bound dropped.
+/// Owner: domain
 #[test]
 fn prefix_and_length() {
     let (_, _, text) = vectors().into_iter().next().unwrap();
@@ -242,6 +269,9 @@ fn unsigned(fields: &[(u8, Vec<u8>)]) -> String {
         .collect()
 }
 
+/// Invariant: An expiry, CLTV or feature field with a leading zero is refused.
+/// Regression: Number() reads a non-minimal value.
+/// Owner: domain
 #[test]
 fn expiry_cltv_and_features_with_a_leading_zero_are_refused() {
     // BOLT #11 says an invoice with such a field should be treated as invalid.
