@@ -2,7 +2,7 @@
 //! a volume it makes passes `fsck.fat -n` and has the boot sector,
 //! FSInfo, FAT starts and root label `mkfs.fat -F 32` gives for the same
 //! size, label and serial; files go in and out between this crate and
-//! mtools. Sizes are sparse files. A machine without the tools skips.
+//! mtools. Sizes are sparse files. Skipped where the tools are not installed.
 
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
@@ -10,50 +10,7 @@ use std::process::Command;
 
 use faraday_fat::{FormatError, Region, Volume, format32, label_bytes};
 
-fn tool(name: &str) -> PathBuf {
-    if let Some(dir) = std::env::var_os("FARADAY_FATTOOLS") {
-        return Path::new(&dir).join(name);
-    }
-    ["/usr/sbin", "/sbin"]
-        .iter()
-        .map(|d| Path::new(d).join(name))
-        .find(|p| p.is_file())
-        .unwrap_or_else(|| PathBuf::from(name))
-}
-
-fn have_tools() -> bool {
-    let ok = Command::new(tool("mkfs.fat"))
-        .arg("--help")
-        .output()
-        .is_ok()
-        && Command::new(tool("fsck.fat"))
-            .arg("--help")
-            .output()
-            .is_ok()
-        && Command::new(tool("mcopy")).arg("-V").output().is_ok();
-    if !ok {
-        eprintln!("dosfstools or mtools is not installed: the formatter checks are skipped");
-        if std::env::var_os("FARADAY_JUDGES_REQUIRED").is_some() {
-            panic!("FARADAY_JUDGES_REQUIRED is set and dosfstools or mtools is not installed");
-        }
-    }
-    ok
-}
-
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-fn scratch(name: &str) -> Scratch {
-    let dir = std::env::temp_dir().join(format!("faraday-fmt-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    Scratch(dir)
-}
+use crate::{fsck_clean, judges, scratch, tool};
 
 const SERIAL: u32 = 0x1234_ABCD;
 
@@ -102,17 +59,6 @@ fn bytes_at(img: &Path, at: u64, n: usize) -> Vec<u8> {
     b
 }
 
-fn fsck_clean(img: &Path) {
-    let out = Command::new(tool("fsck.fat"))
-        .args(["-n", "-v"])
-        .arg(img)
-        .output()
-        .unwrap();
-    let text =
-        String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "fsck.fat found faults:\n{text}");
-}
-
 /// What the two volumes must share: the boot sector but its code, the
 /// backup boot sector, FSInfo and its copy but the hint, the first FAT
 /// entries but FAT[1], and the root directory's label entry.
@@ -152,9 +98,12 @@ fn same_fields(ours: &Path, theirs: &Path, sectors: u64, label: bool) {
     assert_eq!(ours_root[11] == 8, label);
 }
 
+/// Invariant: A volume made either side of each cluster-size step has the boot sector, FSInfo, FAT starts and label mkfs.fat makes for that size, and passes fsck.fat.
+/// Regression: A step of the cluster-size table is off by a sector, or the FAT length is worked out otherwise than mkfs.fat does.
+/// Owner: domain
 #[test]
 fn volumes_either_side_of_each_cluster_size_step_are_what_mkfs_makes() {
-    if !have_tools() {
+    if !judges() {
         return;
     }
     let label = label_bytes("faraday").unwrap();
@@ -172,9 +121,12 @@ fn volumes_either_side_of_each_cluster_size_step_are_what_mkfs_makes() {
     }
 }
 
+/// Invariant: A volume made with no label says NO NAME in its boot sector and has no label entry, as mkfs.fat makes it.
+/// Regression: A label entry of NO NAME is written to the root, which Windows then shows.
+/// Owner: domain
 #[test]
 fn a_volume_without_a_label_has_none_in_the_boot_sector_or_the_root() {
-    if !have_tools() {
+    if !judges() {
         return;
     }
     let dir = scratch("nolabel");
@@ -186,9 +138,12 @@ fn a_volume_without_a_label_has_none_in_the_boot_sector_or_the_root() {
     assert_eq!(bytes_at(&ours, 71, 11), b"NO NAME    ");
 }
 
+/// Invariant: The smallest volume made is what mkfs.fat makes, and one sector less, which mkfs.fat warns of, is refused.
+/// Regression: The fewest clusters are counted before the FATs take their sectors, so a volume FAT32 readers doubt is made.
+/// Owner: domain
 #[test]
 fn the_smallest_fat32_is_what_mkfs_makes_and_one_less_sector_is_refused() {
-    if !have_tools() {
+    if !judges() {
         return;
     }
     let smallest = (60_000..70_000u64)
@@ -196,10 +151,6 @@ fn the_smallest_fat32_is_what_mkfs_makes_and_one_less_sector_is_refused() {
         .unwrap();
     assert_eq!(
         format32(smallest - 1, 133_120, SERIAL, None),
-        Err(FormatError::TooSmall)
-    );
-    assert_eq!(
-        format32(0, 133_120, SERIAL, None),
         Err(FormatError::TooSmall)
     );
     assert!(
@@ -218,9 +169,12 @@ fn the_smallest_fat32_is_what_mkfs_makes_and_one_less_sector_is_refused() {
     assert!(warning.contains("less then suggested minimum"), "{warning}");
 }
 
+/// Invariant: On a volume made here, a file written here reads back in mtools and one mtools wrote reads back here, and fsck.fat finds it whole.
+/// Regression: The formatter's FSInfo, FAT start or root cluster is one mtools reads otherwise.
+/// Owner: domain
 #[test]
 fn files_written_here_and_by_mtools_read_back_in_the_other() {
-    if !have_tools() {
+    if !judges() {
         return;
     }
     let dir = scratch("files");

@@ -282,7 +282,7 @@ fate = "copy"
 next = ["core/faraday-fat"]
 changed = [
     "`Cargo.toml`: the `[package.metadata.faraday]` block; the workspace crates' dependency paths to `core/`'s layout",
-    "`tests/judged.rs`: the fixture's path to `fuzz/faraday/corpus/fat/`",
+    "`tests/it/hostile.rs`: the fixture's path to `fuzz/faraday/corpus/fat/`",
 ]
 
 [[module]]

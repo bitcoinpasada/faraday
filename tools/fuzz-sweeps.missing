@@ -8,7 +8,6 @@ core_text
 core_wallet_records
 decode_tx
 edid
-fat
 hex_decode
 hid_ranges
 image_list
