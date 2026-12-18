@@ -144,7 +144,7 @@ decision = "F…"
 
 [action.checked]
 vectors = ["psbt"]           # folders under tools/vectors/
-tests = ["core/faraday-psbt/tests/all/sign.rs::rfc6979_vectors"]
+tests = ["core/faraday-psbt/tests/it/sign.rs::rfc6979_vectors"]
 crosscheck = "sign"          # tools/crosscheck/area_sign.py; or not_crosschecked = "<reason>"
 # against = "…"              # optional: what the Verified by cell names, where the area also compares another action with another reference
 independence = { class = "outside-and-own", author = "Bitcoin Core v31.1, by the Bitcoin Core developers …", ours = "Faraday's refusals …" }

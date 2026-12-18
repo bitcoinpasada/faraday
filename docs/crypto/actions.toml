@@ -5394,10 +5394,10 @@ decision = "F178"
 [action.checked]
 vectors = ["psbt", "psbt-bips"]
 tests = [
-  "core/faraday-psbt/tests/all/vectors.rs::bip174_round_trips_and_rejections",
-  "core/faraday-psbt/tests/all/vectors.rs::parse_errors",
-  "core/faraday-psbt/tests/all/vectors.rs::bip174_role_vectors_round_trip",
-  "core/faraday-psbt/tests/all/registered.rs::an_origin_of_more_than_sixteen_steps_is_refused",
+  "core/faraday-psbt/tests/it/vectors.rs::bip174_round_trips_and_rejections",
+  "core/faraday-psbt/tests/it/vectors.rs::parse_errors",
+  "core/faraday-psbt/tests/it/vectors.rs::bip174_role_vectors_round_trip",
+  "core/faraday-psbt/tests/it/registered.rs::an_origin_of_more_than_sixteen_steps_is_refused",
 ]
 crosscheck = "psbt"
 independence = { class = "outside", author = "Bitcoin Core v31.1 (`decodepsbt`, and `combinepsbt` as its writer), by Bitcoin Core's contributors; HWI's `psbt.py`, by Ava Chow and HWI's contributors, for the version 2 fields BIP-370 refuses in version 0; btclib-wallet's `Psbt.parse`, by the btclib developers, which also refuses a 65-byte taproot signature whose sighash byte is 0 (BIP-341)" }
@@ -5489,12 +5489,10 @@ decision = "F178"
 [action.checked]
 vectors = ["psbt-bips"]
 tests = [
-  "core/faraday-psbt/tests/all/bips.rs::every_bip_vector_is_read_as_its_bip_says",
-  "core/faraday-psbt/tests/all/bips.rs::bip370s_version_0_with_version_2_fields_are_refused",
-  "core/faraday-psbt/tests/all/bips.rs::bip370s_invalid_locktimes_and_a_missing_script_are_refused",
-  "core/faraday-psbt/tests/all/bips.rs::bytes_after_the_last_map_are_refused",
-  "core/faraday-psbt/tests/all/bips.rs::every_valid_version_0_vector_made_version_2_turns_back_into_its_bytes",
-  "core/faraday-psbt/tests/all/bips.rs::a_signing_pass_brings_back_its_signatures_and_nothing_else",
+  "core/faraday-psbt/tests/it/bips.rs::every_bip_vector_is_read_as_its_bip_says",
+  "core/faraday-psbt/tests/it/bips.rs::bytes_after_the_last_map_are_refused",
+  "core/faraday-psbt/tests/it/bips.rs::every_valid_version_0_vector_made_version_2_turns_back_into_its_bytes",
+  "core/faraday-psbt/tests/it/bips.rs::a_signing_pass_brings_back_its_signatures_and_nothing_else",
 ]
 crosscheck = "psbt"
 independence = { class = "outside-and-own", author = "HWI's `psbt.py` (reading, `compute_lock_time`, `get_unsigned_tx`, `convert_to_v0`, `convert_to_v2`), by Ava Chow and HWI's contributors, with both version 0 forms read by Bitcoin Core v31.1; btclib-wallet's `Psbt` (`parse`, `lock_time`, `tx`, `to_v0`, `to_v2`), by the btclib developers, which also refuses bytes after the last map, a stream that ends inside a map and a 65-byte taproot signature whose sighash byte is 0", ours = "the choice of the pairs Faraday leaves to the bridge to version 0, and the version 0 PSBT of a PSBT's own pairs that Core judges where HWI repairs a short value, written in `area_psbt.py`" }
@@ -5579,15 +5577,15 @@ adds = "Change is verified only when the output's script is the address a loaded
 [action.checked]
 vectors = ["psbt"]
 tests = [
-  "core/faraday-psbt/tests/all/inspect.rs::verified_change_for_every_script_type",
-  "core/faraday-psbt/tests/all/inspect.rs::spoofed_change_blocks_signing",
-  "core/faraday-psbt/tests/all/inspect.rs::foreign_fingerprint_is_unverified_change",
-  "core/faraday-psbt/tests/all/inspect.rs::high_fee_thresholds",
-  "core/faraday-psbt/tests/all/inspect.rs::missing_and_lying_utxo",
-  "core/faraday-psbt/tests/all/inspect.rs::network_mismatch",
-  "core/faraday-psbt/tests/all/inspect.rs::amounts_over_21_million_bitcoin_block_signing_as_core_refuses_them",
-  "core/faraday-psbt/tests/all/registered.rs::an_unregistered_two_of_three_input_is_blocked_held_or_not",
-  "core/faraday-psbt/tests/all/registered.rs::a_psbt_with_global_xpubs_registers_its_wallet_and_then_signs",
+  "core/faraday-psbt/tests/it/inspect.rs::verified_change_for_every_script_type",
+  "core/faraday-psbt/tests/it/inspect.rs::spoofed_change_blocks_signing",
+  "core/faraday-psbt/tests/it/inspect.rs::foreign_fingerprint_is_unverified_change",
+  "core/faraday-psbt/tests/it/inspect.rs::high_fee_thresholds",
+  "core/faraday-psbt/tests/it/inspect.rs::missing_and_lying_utxo",
+  "core/faraday-psbt/tests/it/inspect.rs::network_mismatch",
+  "core/faraday-psbt/tests/it/inspect.rs::amounts_over_21_million_bitcoin_block_signing_as_core_refuses_them",
+  "core/faraday-psbt/tests/it/registered.rs::an_unregistered_two_of_three_input_is_blocked_held_or_not",
+  "core/faraday-psbt/tests/it/registered.rs::a_psbt_with_global_xpubs_registers_its_wallet_and_then_signs",
 ]
 crosscheck = "review"
 independence = { class = "outside-and-own", author = "btclib-wallet's descriptor wallet (`update_psbt_output`, `index_of`), by the btclib developers, on btclib's own curve; Bitcoin Core v31.1 (`decodepsbt`, `analyzepsbt`, `deriveaddresses`, and a watch-only descriptor wallet's `getaddressinfo` and `walletprocesspsbt`), by the Bitcoin Core developers", ours = "the rule that a script of several keys, a miniscript or a taproot tree is change only for a registered wallet, which outputs claim a held key, and the account keys a registered wallet names, derived in the area" }
@@ -5672,10 +5670,10 @@ adds = "Names the sighash kind of every input; ALL|ANYONECANPAY is a caution, NO
 [action.checked]
 vectors = ["sighash"]
 tests = [
-  "core/faraday-psbt/tests/all/inspect.rs::unusual_sighash",
-  "core/faraday-psbt/tests/all/inspect.rs::single_on_an_input_with_no_output_of_its_index_is_refused_even_held",
-  "core/faraday-psbt/tests/all/inspect.rs::single_on_an_input_with_its_output_is_refused_even_held",
-  "core/faraday-psbt/tests/all/inspect.rs::all_and_default_still_sign_with_nothing_held",
+  "core/faraday-psbt/tests/it/inspect.rs::unusual_sighash",
+  "core/faraday-psbt/tests/it/inspect.rs::single_on_an_input_with_no_output_of_its_index_is_refused_even_held",
+  "core/faraday-psbt/tests/it/inspect.rs::single_on_an_input_with_its_output_is_refused_even_held",
+  "core/faraday-psbt/tests/it/inspect.rs::all_and_default_still_sign_with_nothing_held",
 ]
 crosscheck = "tx"
 independence = { class = "outside", author = "btclib's `sig_hash` (`legacy`, `segwit_v0` and `taproot`), by the btclib developers; and Bitcoin Core's functional-test framework, v31.1, by Bitcoin Core's contributors" }
@@ -5817,10 +5815,9 @@ adds = "An input is the key's when the output it spends pays one of the key's sc
 [action.checked]
 vectors = ["sighash"]
 tests = [
-  "core/faraday-psbt/tests/all/sweep.rs::bip143s_nested_segwit_example_sweeps_to_its_published_transaction",
-  "core/faraday-psbt/tests/all/sweep.rs::a_sweep_signs_the_keys_inputs_alone_and_finishes_them",
-  "core/faraday-psbt/tests/all/sweep.rs::an_uncompressed_key_sweeps_its_legacy_output_and_needs_its_previous_transaction",
-  "core/faraday-psbt/tests/all/sweep.rs::a_psbt_of_another_key_signs_nothing",
+  "core/faraday-psbt/tests/it/sweep.rs::bip143s_nested_segwit_example_sweeps_to_its_published_transaction",
+  "core/faraday-psbt/tests/it/sweep.rs::a_sweep_signs_the_keys_inputs_alone_and_finishes_them",
+  "core/faraday-psbt/tests/it/sweep.rs::an_uncompressed_key_sweeps_its_legacy_output_and_needs_its_previous_transaction",
 ]
 crosscheck = "sign"
 independence = { class = "outside", author = "Bitcoin Core v31.1, by the Bitcoin Core developers, which signs the same sweep from `pkh()`, `wpkh()` and `sh(wpkh())` descriptors of the WIF (`descriptorprocesspsbt`), finalizes it and judges it (`testmempoolaccept`); BIP-143's published P2SH-P2WPKH example signs to its transaction; Core shares libsecp256k1's curve maths with Faraday's, so python-ecdsa, by Brian Warner and Hubert Kario, signs each sweep again under the first RFC 6979 nonce byte for byte, and btclib, by the btclib developers, signs and finalizes each on its own curve" }
@@ -5883,13 +5880,12 @@ adds = "Derives the key at the origin's path from the matching master key and re
 [action.checked]
 vectors = ["psbt"]
 tests = [
-  "core/faraday-psbt/tests/all/nonce.rs::rfc6979_cross_implementation_vectors",
-  "core/faraday-psbt/tests/all/nonce.rs::signing_twice_is_byte_identical",
-  "core/faraday-psbt/tests/all/nonce.rs::low_r_gives_the_shortest_signature",
-  "core/faraday-psbt/tests/all/sign.rs::sign_verify_finalize_every_script_type",
-  "core/faraday-psbt/tests/all/sign.rs::key_origin_that_does_not_match_the_derived_key_is_refused",
-  "core/faraday-psbt/tests/all/sign.rs::signing_needs_a_matching_master_key",
-  "core/faraday-psbt/tests/all/multisig.rs::a_cosigner_key_under_a_loaded_fingerprint_is_not_ours",
+  "core/faraday-psbt/tests/it/nonce.rs::signing_twice_is_byte_identical",
+  "core/faraday-psbt/tests/it/nonce.rs::low_r_gives_the_shortest_signature",
+  "core/faraday-psbt/tests/it/sign.rs::sign_verify_finalize_every_script_type",
+  "core/faraday-psbt/tests/it/sign.rs::key_origin_that_does_not_match_the_derived_key_is_refused",
+  "core/faraday-psbt/tests/it/sign.rs::signing_needs_a_matching_master_key",
+  "core/faraday-psbt/tests/it/multisig.rs::a_cosigner_key_under_a_loaded_fingerprint_is_not_ours",
 ]
 crosscheck = "sign"
 independence = { class = "outside-and-own", author = "Bitcoin Core v31.1, by the Bitcoin Core developers (`descriptorprocesspsbt` signs, `testmempoolaccept` judges the spend), with Core's `key.py` and `script.py` for the first RFC 6979 nonce; python-ecdsa, by Brian Warner and Hubert Kario (no Bitcoin code), which makes that nonce's signature again byte for byte and verifies the low-R ones; Core shares libsecp256k1's curve maths with Faraday's", ours = "Faraday's refusals (F136, F141) and the inputs a wallet's rule leaves unsigned, the script code of the hash the first RFC 6979 nonce is checked under, in `area_sign.py`; the keys of those checks are btclib's" }
@@ -5964,12 +5960,12 @@ adds = "Signs the key path with the BIP 341 tweaked key and a leaf with the leaf
 [action.checked]
 vectors = ["psbt"]
 tests = [
-  "core/faraday-psbt/tests/all/nonce.rs::fresh_auxiliary_randomness_changes_a_taproot_signature",
-  "core/faraday-psbt/tests/all/miniscript.rs::the_tree_key_path_spend_signs_with_the_internal_key",
-  "core/faraday-psbt/tests/all/miniscript.rs::the_tree_leaf_spend_signs_under_the_leaf_hash",
-  "core/faraday-psbt/tests/all/miniscript.rs::a_miniscript_input_is_not_signed_without_its_wallet",
-  "core/faraday-psbt/tests/all/leaf_wallet.rs::a_leaf_without_its_wallet_alone_is_refused",
-  "core/faraday-psbt/tests/all/sign.rs::a_taproot_tree_with_no_way_into_it_is_refused",
+  "core/faraday-psbt/tests/it/nonce.rs::fresh_auxiliary_randomness_changes_a_taproot_signature",
+  "core/faraday-psbt/tests/it/miniscript.rs::the_tree_key_path_spend_signs_with_the_internal_key",
+  "core/faraday-psbt/tests/it/miniscript.rs::the_tree_leaf_spend_signs_under_the_leaf_hash",
+  "core/faraday-psbt/tests/it/miniscript.rs::a_miniscript_input_is_not_signed_without_its_wallet",
+  "core/faraday-psbt/tests/it/leaf_wallet.rs::a_leaf_without_its_wallet_alone_is_refused",
+  "core/faraday-psbt/tests/it/sign.rs::a_taproot_tree_with_no_way_into_it_is_refused",
 ]
 crosscheck = "sign"
 independence = { class = "outside-and-own", author = "Bitcoin Core v31.1, by the Bitcoin Core developers (`descriptorprocesspsbt` signs, `testmempoolaccept` judges the spend), with BIP-340's reference (`secp256k1lab`) and Core's `script.py` for the zero-randomness nonce; btclib, by the btclib developers, on its own curve, which verifies each signature and makes it again byte for byte; Core shares libsecp256k1's curve maths with Faraday's", ours = "Faraday's refusals (F136, F141) and the inputs a wallet's rule leaves unsigned, in `area_sign.py`; the keys of the zero-randomness check are btclib's" }
@@ -6069,25 +6065,24 @@ adds = "BIP 327's signing side is written here over libsecp256k1's point and sec
 [action.checked]
 vectors = ["bip327", "psbt"]
 tests = [
-  "core/faraday-psbt/tests/all/musig.rs::the_device_signs_last_after_bitcoin_core",
-  "core/faraday-psbt/tests/all/musig.rs::signing_twice_gives_the_same_partial_signature",
-  "core/faraday-psbt/tests/all/musig.rs::a_second_signer_and_the_device_finish_the_transaction",
-  "core/faraday-psbt/tests/all/musig.rs::a_script_path_musig_field_is_refused",
-  "core/faraday-psbt/tests/all/musig.rs::an_unregistered_musig_wallet_is_blocked",
-  "core/faraday-psbt/tests/all/musig.rs::a_nonce_no_session_holds_is_replaced_and_earlier_signatures_dropped",
+  "core/faraday-psbt/tests/it/musig.rs::the_device_signs_last_after_bitcoin_core",
+  "core/faraday-psbt/tests/it/musig.rs::a_second_signer_and_the_device_finish_the_transaction",
+  "core/faraday-psbt/tests/it/musig.rs::a_script_path_musig_field_is_refused",
+  "core/faraday-psbt/tests/it/musig.rs::an_unregistered_musig_wallet_is_blocked",
+  "core/faraday-psbt/tests/it/musig.rs::a_nonce_no_session_holds_is_replaced_and_earlier_signatures_dropped",
   "core/faraday-bip/tests/it/musig.rs::bip327_nonce_gen_vectors",
   "core/faraday-bip/tests/it/musig.rs::bip327_sign_vectors",
   "core/faraday-bip/tests/it/musig.rs::bip327_partial_sig_verify_vectors",
   "core/faraday-bip/tests/it/musig.rs::bip327_sig_agg_vectors",
   "core/faraday-bip/tests/it/musig.rs::bip327_det_sign_vectors",
-  "core/faraday-psbt/tests/all/musig.rs::a_made_up_entry_for_a_participant_whose_nonce_is_held_is_overwritten",
-  "core/faraday-psbt/tests/all/musig.rs::a_failing_entry_without_a_held_nonce_gets_a_new_nonce",
-  "core/faraday-psbt/tests/all/musig.rs::a_refused_pass_leaves_the_nonce_held",
-  "core/faraday-psbt/tests/all/musig.rs::a_refused_pass_over_two_inputs_leaves_both_nonces_held",
-  "core/faraday-psbt/tests/all/musig.rs::a_made_up_nonce_for_a_second_held_key_does_not_spoil_the_first_partial",
-  "core/faraday-psbt/tests/all/musig.rs::a_made_up_nonce_under_another_aggregate_form_is_not_the_one_used",
-  "core/faraday-psbt/tests/all/musig.rs::a_made_up_partial_under_another_aggregate_form_does_not_hide_the_true_one",
-  "core/faraday-psbt/tests/all/musig.rs::aggregate_finishes_on_true_partials_and_not_on_a_made_up_one",
+  "core/faraday-psbt/tests/it/musig.rs::a_made_up_entry_for_a_participant_whose_nonce_is_held_is_overwritten",
+  "core/faraday-psbt/tests/it/musig.rs::a_failing_entry_without_a_held_nonce_gets_a_new_nonce",
+  "core/faraday-psbt/tests/it/musig.rs::a_refused_pass_leaves_the_nonce_held",
+  "core/faraday-psbt/tests/it/musig.rs::a_refused_pass_over_two_inputs_leaves_both_nonces_held",
+  "core/faraday-psbt/tests/it/musig.rs::a_made_up_nonce_for_a_second_held_key_does_not_spoil_the_first_partial",
+  "core/faraday-psbt/tests/it/musig.rs::a_made_up_nonce_under_another_aggregate_form_is_not_the_one_used",
+  "core/faraday-psbt/tests/it/musig.rs::a_made_up_partial_under_another_aggregate_form_does_not_hide_the_true_one",
+  "core/faraday-psbt/tests/it/musig.rs::aggregate_finishes_on_true_partials_and_not_on_a_made_up_one",
 ]
 crosscheck = "musig"
 independence = { class = "outside", author = "BIP-327's `reference.py`, by the BIP's authors, and btclib's MuSig2 (`ecc.ecc.musig2`) and btclib-wallet's BIP-373 roles (Updater, Signer, Finalizer), by the btclib developers, on btclib's own curve: nonces, signing, verification and aggregation, and the Core round trip's PSBTs read, verified, signed last and finalized again; the Core 31.1 round trip stays as a judge of BIP-373 and the descriptor and shares libsecp256k1's scalar code with Faraday's" }
@@ -6216,15 +6211,15 @@ adds = "Each signature is checked against the key it is under and the sighash th
 [action.checked]
 vectors = ["psbt"]
 tests = [
-  "core/faraday-psbt/tests/all/verify.rs::every_signature_the_committed_fixtures_carry_verifies",
-  "core/faraday-psbt/tests/all/verify.rs::the_signatures_this_device_writes_verify_when_they_are_read_back",
-  "core/faraday-psbt/tests/all/verify.rs::one_byte_changed_in_a_signature_is_invalid",
-  "core/faraday-psbt/tests/all/verify.rs::two_signatures_under_one_nonce_are_found",
-  "core/faraday-psbt/tests/all/verify.rs::the_devices_own_signatures_are_recognised_by_their_nonce_rule",
-  "core/faraday-psbt/tests/all/verify.rs::two_transactions_are_compared_on_what_they_decode_to",
-  "core/faraday-psbt/tests/all/verify.rs::a_finalized_taproot_signature_with_sighash_byte_zero_is_invalid",
-  "core/faraday-psbt/tests/all/signer.rs::what_core_signed_is_clean",
-  "core/faraday-psbt/tests/all/signer.rs::what_core_finalized_is_clean_and_states_the_input",
+  "core/faraday-psbt/tests/it/verify.rs::every_signature_the_committed_fixtures_carry_verifies",
+  "core/faraday-psbt/tests/it/verify.rs::the_signatures_this_device_writes_verify_when_they_are_read_back",
+  "core/faraday-psbt/tests/it/verify.rs::one_byte_changed_in_a_signature_is_invalid",
+  "core/faraday-psbt/tests/it/verify.rs::two_signatures_under_one_nonce_are_found",
+  "core/faraday-psbt/tests/it/verify.rs::the_devices_own_signatures_are_recognised_by_their_nonce_rule",
+  "core/faraday-psbt/tests/it/verify.rs::two_transactions_are_compared_on_what_they_decode_to",
+  "core/faraday-psbt/tests/it/verify.rs::a_finalized_taproot_signature_with_sighash_byte_zero_is_invalid",
+  "core/faraday-psbt/tests/it/signer.rs::what_core_signed_is_clean",
+  "core/faraday-psbt/tests/it/signer.rs::what_core_finalized_is_clean_and_states_the_input",
 ]
 crosscheck = "sign_check"
 independence = { class = "outside-and-own", author = "python-ecdsa, by Brian Warner and Hubert Kario, and btclib, by the btclib developers, on btclib's own curve, verify every signature (ECDSA, and BIP-340 over python-ecdsa's points and btclib's `ssa`); the signature hashes are btclib's (`sig_hash.py`); btclib's script engine runs every complete input; Bitcoin Core v31.1 itself (`finalizepsbt`, `testmempoolaccept`), by Bitcoin Core's contributors, judges the complete inputs and the transaction, and shares libsecp256k1 with Faraday", ours = "the report of a reused nonce, written in `area_sign_check.py` from Faraday's own rule, failing closed (signatures that verify with one `r` or `R`, differing in key or in message), which no outside library reports" }
@@ -6287,12 +6282,12 @@ adds = "Two PSBTs are read and set side by side; the fee of each is worked out f
 [action.checked]
 vectors = ["psbt"]
 tests = [
-  "core/faraday-psbt/tests/all/bump.rs::only_the_fee_is_raised",
-  "core/faraday-psbt/tests/all/bump.rs::pay_less_and_pay_more",
-  "core/faraday-psbt/tests/all/bump.rs::other_script_and_payment_added",
-  "core/faraday-psbt/tests/all/bump.rs::inputs_added_dropped_foreign",
-  "core/faraday-psbt/tests/all/diff.rs::the_same_transaction_has_no_differences",
-  "core/faraday-psbt/tests/all/diff.rs::inputs_by_outpoint",
+  "core/faraday-psbt/tests/it/bump.rs::only_the_fee_is_raised",
+  "core/faraday-psbt/tests/it/bump.rs::pay_less_and_pay_more",
+  "core/faraday-psbt/tests/it/bump.rs::other_script_and_payment_added",
+  "core/faraday-psbt/tests/it/bump.rs::inputs_added_dropped_foreign",
+  "core/faraday-psbt/tests/it/diff.rs::the_same_transaction_has_no_differences",
+  "core/faraday-psbt/tests/it/diff.rs::inputs_by_outpoint",
 ]
 not_crosschecked = "No cross-check area runs it: the expected results are Bitcoin Core's psbtbumpfee pair (tools/vectors/psbt, bump-core-*), in the tests."
 fuzz_none = "No target runs the comparison; psbt_parse fuzzes the PSBTs it reads."
@@ -6345,15 +6340,15 @@ decision = "F178"
 [action.checked]
 vectors = ["psbt"]
 tests = [
-  "core/faraday-psbt/tests/all/sign.rs::sign_verify_finalize_every_script_type",
-  "core/faraday-psbt/tests/all/multisig.rs::bip174_signer_finalizer_extractor",
-  "core/faraday-psbt/tests/all/satisfaction.rs::or_b_carries_the_smaller_signature",
-  "core/faraday-psbt/tests/all/satisfaction.rs::multi_inside_or_d_keeps_the_smallest_signatures",
-  "core/faraday-psbt/tests/all/satisfaction.rs::legacy_multisig_keeps_the_first_signers",
-  "core/faraday-psbt/tests/all/satisfaction.rs::thresh_tie_satisfies_the_later_branches",
-  "core/faraday-psbt/tests/all/satisfaction.rs::taproot_leaves_that_weigh_the_same_keep_the_first_script_by_bytes",
-  "core/faraday-psbt/tests/all/miniscript.rs::the_liana_spend_completes_with_the_first_key_alone",
-  "core/faraday-psbt/tests/all/tapmulti.rs::two_of_the_three_keys_sign_and_the_input_finalizes",
+  "core/faraday-psbt/tests/it/sign.rs::sign_verify_finalize_every_script_type",
+  "core/faraday-psbt/tests/it/multisig.rs::bip174_signer_finalizer_extractor",
+  "core/faraday-psbt/tests/it/satisfaction.rs::or_b_carries_the_smaller_signature",
+  "core/faraday-psbt/tests/it/satisfaction.rs::multi_keeps_the_shortest_signature",
+  "core/faraday-psbt/tests/it/satisfaction.rs::legacy_multisig_keeps_the_first_signers",
+  "core/faraday-psbt/tests/it/satisfaction.rs::thresh_tie_satisfies_the_later_branches",
+  "core/faraday-psbt/tests/it/satisfaction.rs::taproot_leaves_that_weigh_the_same_keep_the_first_script_by_bytes",
+  "core/faraday-psbt/tests/it/miniscript.rs::the_liana_spend_completes_with_the_first_key_alone",
+  "core/faraday-psbt/tests/it/tapmulti.rs::two_of_the_three_keys_sign_and_the_input_finalizes",
 ]
 crosscheck = "sign"
 independence = { class = "outside-and-own", author = "Bitcoin Core v31.1, by the Bitcoin Core developers (`finalizepsbt` finalizes and extracts, `testmempoolaccept` judges the transaction over its funding on the node)", ours = "the signatures under a taproot `pkh` leaf taken off before Core finalizes, as Faraday leaves such a leaf to the coordinator, and the fields BIP-174 keeps on a finalized input, in `area_sign.py`" }
@@ -6430,11 +6425,11 @@ decision = "F178"
 [action.checked]
 vectors = ["message"]
 tests = [
-  "core/faraday-psbt/tests/all/message.rs::bip137_vectors",
-  "core/faraday-psbt/tests/all/message.rs::bip322_simple_vectors",
-  "core/faraday-psbt/tests/all/message.rs::bip322_transaction_vectors",
-  "core/faraday-psbt/tests/all/message.rs::sign_then_verify_round_trip",
-  "core/faraday-psbt/tests/all/message.rs::a_signature_belongs_to_one_address",
+  "core/faraday-psbt/tests/it/message.rs::bip137_vectors",
+  "core/faraday-psbt/tests/it/message.rs::bip322_simple_vectors",
+  "core/faraday-psbt/tests/it/message.rs::bip322_transaction_vectors",
+  "core/faraday-psbt/tests/it/message.rs::sign_then_verify_round_trip",
+  "core/faraday-psbt/tests/it/message.rs::a_signature_belongs_to_one_address",
 ]
 crosscheck = "msg"
 independence = { class = "outside", author = "Bitcoin Core v31.1 (`signmessagewithprivkey`, `verifymessage`, `signrawtransactionwithkey`); btclib's `bms` and btclib-wallet's `bip322`, by the btclib developers, on btclib's own curve; btcd's `bip322` (pull request 2521), by Oliver Gugger and the btcd developers; python-ecdsa, by Brian Warner and Hubert Kario, for the first-nonce ECDSA signature of BIP-137; Core shares libsecp256k1's curve maths with Faraday's" }
@@ -6482,12 +6477,12 @@ adds = "Reads the recovery id from the BIP 137 header and asks the address itsel
 [action.checked]
 vectors = ["message"]
 tests = [
-  "core/faraday-psbt/tests/all/message.rs::bip137_vectors",
-  "core/faraday-psbt/tests/all/message.rs::bip322_simple_vectors",
-  "core/faraday-psbt/tests/all/message.rs::bip322_error_vectors",
-  "core/faraday-psbt/tests/all/message.rs::a_signature_belongs_to_one_address",
-  "core/faraday-psbt/tests/all/message.rs::a_witness_signature_that_is_not_der_is_malformed",
-  "core/faraday-psbt/tests/all/message.rs::bip322_taproot_signature_with_sighash_byte_zero_is_refused",
+  "core/faraday-psbt/tests/it/message.rs::bip137_vectors",
+  "core/faraday-psbt/tests/it/message.rs::bip322_simple_vectors",
+  "core/faraday-psbt/tests/it/message.rs::bip322_error_vectors",
+  "core/faraday-psbt/tests/it/message.rs::a_signature_belongs_to_one_address",
+  "core/faraday-psbt/tests/it/message.rs::a_witness_signature_that_is_not_der_is_malformed",
+  "core/faraday-psbt/tests/it/message.rs::bip322_taproot_signature_with_sighash_byte_zero_is_refused",
 ]
 crosscheck = "msg"
 independence = { class = "outside", author = "Bitcoin Core v31.1 (`signmessagewithprivkey`, `verifymessage`, `signrawtransactionwithkey`); btclib's `bms` and btclib-wallet's `bip322`, by the btclib developers, on btclib's own curve; btcd's `bip322` (pull request 2521), by Oliver Gugger and the btcd developers; python-ecdsa, by Brian Warner and Hubert Kario, for the first-nonce ECDSA signature of BIP-137; Core shares libsecp256k1's curve maths with Faraday's" }
@@ -6583,9 +6578,9 @@ adds = "A raw transaction is read from hex or bytes by rust-bitcoin, and one it 
 
 [action.checked]
 tests = [
-  "core/faraday-psbt/tests/all/transaction.rs::a_raw_transaction_is_wrapped_and_keeps_its_id",
-  "core/faraday-psbt/tests/all/transaction.rs::a_previous_transaction_with_another_id_does_not_state_the_spent_output",
-  "core/faraday-psbt/tests/all/transaction.rs::a_transaction_core_refuses_for_a_superfluous_witness_flag_is_refused",
+  "core/faraday-psbt/tests/it/transaction.rs::a_raw_transaction_is_wrapped_and_keeps_its_id",
+  "core/faraday-psbt/tests/it/transaction.rs::a_previous_transaction_with_another_id_does_not_state_the_spent_output",
+  "core/faraday-psbt/tests/it/transaction.rs::a_transaction_core_refuses_for_a_superfluous_witness_flag_is_refused",
 ]
 crosscheck = "tx"
 independence = { class = "outside-and-own", author = "btclib's `Tx.parse`, by the btclib developers; and Bitcoin Core v31.1's `decoderawtransaction`, by Bitcoin Core's contributors", ours = "the refusal of a transaction with no inputs, which neither judge makes (Core's `decoderawtransaction` reads bytes that begin with the marker `00 01` as a legacy transaction of no inputs), written in `area_tx.py`" }

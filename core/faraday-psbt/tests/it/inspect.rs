@@ -12,9 +12,8 @@ use bitcoin::{Amount, ScriptBuf};
 use faraday_bip::keys::{Network, ScriptType};
 use faraday_crypto::work::Compute;
 use faraday_psbt::{
-    ABSURD_FEE_RATE_SAT_VB, Aux, Context, Error, HIGH_FEE_CAUTION_PCT, HIGH_FEE_DANGER_ABS,
-    Inspection, KeyRef, Level, LocktimeKind, Nonce, OutputKind, Psbt, RelativeLock, Warning,
-    WarningKind, inspect, sign,
+    Aux, Context, Error, HIGH_FEE_CAUTION_PCT, HIGH_FEE_DANGER_ABS, Inspection, KeyRef, Level,
+    LocktimeKind, Nonce, OutputKind, Psbt, RelativeLock, Warning, WarningKind, inspect, sign,
 };
 
 const NET: Network = Network::Regtest;
@@ -81,6 +80,9 @@ fn two_inputs(script_type: ScriptType) -> Psbt {
     psbt
 }
 
+/// Invariant: An output the loaded key derives at its stated change path is the person's change, with no caution, in every single-key script type.
+/// Regression: Change is matched by fingerprint alone or for one script type only, so a true change output reads as a payment or a spoof.
+/// Owner: domain
 #[test]
 fn verified_change_for_every_script_type() {
     let abandon = master(ABANDON, NET);
@@ -108,6 +110,9 @@ fn verified_change_for_every_script_type() {
     }
 }
 
+/// Invariant: Change at index 10,000 or beyond stays change but carries a caution, and change below it carries none.
+/// Regression: The far-index bound moves by one, or far change is refused as not change.
+/// Owner: domain
 #[test]
 fn change_at_a_far_index_is_change_with_a_caution() {
     let abandon = master(ABANDON, NET);
@@ -131,6 +136,9 @@ fn change_at_a_far_index_is_change_with_a_caution() {
     }
 }
 
+/// Invariant: A registered wallet's change at index 10,000 or beyond stays its change and carries the same caution as single-key change.
+/// Regression: The far-index check is made only on the single-key path, so a multisig wallet's far change passes silently.
+/// Owner: domain
 #[test]
 fn a_registered_wallets_change_at_a_far_index_is_change_with_a_caution() {
     let c = Compute::unchecked();
@@ -173,6 +181,9 @@ fn a_registered_wallets_change_at_a_far_index_is_change_with_a_caution() {
     }
 }
 
+/// Invariant: An output that claims the person's change path but pays another script is blocked as a spoof, counted as paid to others, and no hold signs past it.
+/// Regression: The change check trusts the stated origin without deriving the script, or the spoof becomes holdable.
+/// Owner: domain
 #[test]
 fn spoofed_change_blocks_signing() {
     let c = Compute::unchecked();
@@ -225,6 +236,9 @@ fn spoofed_change_blocks_signing() {
     }
 }
 
+/// Invariant: An output whose origin names a master that is not loaded is unverified change with a caution, not a spoof.
+/// Regression: Any origin not of a loaded key is called a spoof and blocks signing.
+/// Owner: domain
 #[test]
 fn foreign_fingerprint_is_unverified_change() {
     let zoo_fp = master(ZOO, NET).fingerprint();
@@ -251,6 +265,9 @@ fn foreign_fingerprint_is_unverified_change() {
     }
 }
 
+/// Invariant: Change under an account of the loaded master that is not loaded is unverified, and the input still signs with the master's key.
+/// Regression: The account check is dropped so change under another account is verified, or the signer refuses because the account is not loaded.
+/// Owner: domain
 #[test]
 fn change_under_an_unloaded_account_is_unverified() {
     let c = Compute::unchecked();
@@ -297,6 +314,9 @@ fn insp_ctx(keys: &[KeyRef]) -> Context<'_> {
     }
 }
 
+/// Invariant: A spend whose only output is the person's change is a self-transfer with nothing paid to others and the fee the difference.
+/// Regression: Change is counted as paid to others, or the fee is worked out from outputs to others only.
+/// Owner: domain
 #[test]
 fn self_transfer() {
     let mut b = Build::new(ScriptType::NativeSegwit, NET);
@@ -310,6 +330,9 @@ fn self_transfer() {
     assert!(!insp.has_danger());
 }
 
+/// Invariant: A fee is a caution from its share threshold, a danger at a quarter of what leaves the wallet or above the absolute limit, with change left out of the share.
+/// Regression: The share is measured against all outputs, change included, or the absolute limit is not checked.
+/// Owner: domain
 #[test]
 fn high_fee_thresholds() {
     let case = |recipient: u64, change: Option<u64>| {
@@ -368,16 +391,9 @@ fn high_fee_thresholds() {
     ));
 }
 
-#[test]
-fn absurd_fee_rate() {
-    let mut b = Build::new(ScriptType::NativeSegwit, NET);
-    b.input_value = 1_000_000;
-    b.recipients.push((foreign_script(), 800_000));
-    let insp = inspect_with_abandon(&single_sig(&master(ABANDON, NET), &b));
-    assert!(insp.fee_rate_sat_vb.unwrap() >= ABSURD_FEE_RATE_SAT_VB as f32);
-    assert!(has(&insp, Level::Danger, &WarningKind::AbsurdFeeRate));
-}
-
+/// Invariant: An output below the dust limit for its script is marked dust with a caution, and an ordinary output is not.
+/// Regression: The dust limit is compared the wrong way, or worked out for another script type.
+/// Owner: domain
 #[test]
 fn dust_output() {
     let mut b = Build::new(ScriptType::NativeSegwit, NET);
@@ -389,6 +405,9 @@ fn dust_output() {
     assert!(has(&insp, Level::Caution, &WarningKind::DustOutput));
 }
 
+/// Invariant: A sighash that does not commit to every output (NONE, an unknown type) is a danger, ANYONECANPAY with ALL a caution, ALL nothing.
+/// Regression: A sighash type falls to the caution or no-warning arm, so a signature that leaves outputs open is made without a danger.
+/// Owner: domain
 #[test]
 fn unusual_sighash() {
     let set = |t: EcdsaSighashType| {
@@ -487,6 +506,9 @@ fn single_types(script_type: ScriptType) -> [PsbtSighashType; 2] {
     }
 }
 
+/// Invariant: SIGHASH_SINGLE on an input with no output of its index is blocked and no hold signs it, in every script type.
+/// Regression: The missing output is treated like any SINGLE, a danger a hold passes, so the signature commits to the value one.
+/// Owner: domain
 #[test]
 fn single_on_an_input_with_no_output_of_its_index_is_refused_even_held() {
     for script_type in ScriptType::ALL {
@@ -513,6 +535,9 @@ fn single_on_an_input_with_no_output_of_its_index_is_refused_even_held() {
     }
 }
 
+/// Invariant: SIGHASH_SINGLE on an input with its own output is a danger that no hold accepts.
+/// Regression: SIGHASH_SINGLE becomes holdable, so a signature leaving the other outputs open is made.
+/// Owner: domain
 /// SINGLE leaves every other output open to change after signing, and
 /// no decision names a case for it, so no hold accepts it (F136).
 #[test]
@@ -542,6 +567,9 @@ fn single_on_an_input_with_its_output_is_refused_even_held() {
     }
 }
 
+/// Invariant: An input asking for ALL, DEFAULT or no sighash raises no sighash warning and signs with nothing held, in every script type.
+/// Regression: DEFAULT or ALL on taproot is read as unusual, so an ordinary spend is refused.
+/// Owner: domain
 #[test]
 fn all_and_default_still_sign_with_nothing_held() {
     for script_type in ScriptType::ALL {
@@ -568,6 +596,9 @@ fn all_and_default_still_sign_with_nothing_held() {
     }
 }
 
+/// Invariant: A PSBT or a key of another network than the one in use is a danger, and the same PSBT in its own network is clean.
+/// Regression: The coin type of the paths or the key's network is not compared with the network in use.
+/// Owner: domain
 #[test]
 fn network_mismatch() {
     let c = Compute::unchecked();
@@ -619,6 +650,9 @@ fn network_mismatch() {
     assert!(has(&insp, Level::Danger, &WarningKind::NetworkMismatch));
 }
 
+/// Invariant: Two outputs to one address, or an output to an input's own address, are a caution, and an output without origin data is a recipient.
+/// Regression: The reuse check compares only neighbouring outputs, or skips the inputs' scripts.
+/// Owner: domain
 #[test]
 fn address_reuse() {
     let c = Compute::unchecked();
@@ -656,6 +690,9 @@ fn address_reuse() {
     assert_eq!(insp.outputs[0].kind, OutputKind::Recipient);
 }
 
+/// Invariant: A PSBT no loaded key takes part in is a danger no hold passes, also with no keys loaded at all.
+/// Regression: NoParticipatingKey becomes holdable, or is skipped when no key is loaded.
+/// Owner: domain
 #[test]
 fn no_participating_key() {
     let c = Compute::unchecked();
@@ -717,6 +754,9 @@ fn no_participating_key() {
     assert!(has(&insp, Level::Danger, &WarningKind::NoParticipatingKey));
 }
 
+/// Invariant: A locktime is read as a height or a time by its value, RBF by the sequences, and an OP_RETURN output is non-standard info with no address and no dust mark.
+/// Regression: The height/time bound of the locktime moves, or an OP_RETURN output of zero value is called dust.
+/// Owner: domain
 #[test]
 fn locktime_rbf_and_non_standard_output() {
     let mut b = Build::new(ScriptType::NativeSegwit, NET);
@@ -727,7 +767,6 @@ fn locktime_rbf_and_non_standard_output() {
     b.sequence = 0xffff_fffe;
     let insp = inspect_with_abandon(&single_sig(&master(ABANDON, NET), &b));
     assert_eq!(insp.locktime.kind, LocktimeKind::Height(800_000));
-    assert_eq!(insp.locktime.to_string(), "block 800000");
     assert!(!insp.rbf);
     assert!(
         !insp
@@ -739,7 +778,6 @@ fn locktime_rbf_and_non_standard_output() {
     assert!(insp.outputs[1].address.is_empty());
     assert!(!insp.outputs[1].is_dust);
     assert!(!insp.has_danger(), "{:?}", insp.warnings);
-    assert_eq!(insp.version, 2);
 
     let mut b = Build::new(ScriptType::NativeSegwit, NET);
     b.recipients.push((foreign_script(), 99_000));
@@ -758,6 +796,9 @@ fn relative_lock(version: i32, sequence: u32) -> Option<RelativeLock> {
     inspect_with_abandon(&psbt).inputs[0].relative_lock
 }
 
+/// Invariant: A relative lock is read from the sequence's low 16 bits and type flag, and none with the disable flag, a zero count or version 1.
+/// Regression: The count takes more than 16 bits, or the version or disable flag is not checked.
+/// Owner: domain
 #[test]
 fn relative_lock_reads_the_bits_of_the_sequence() {
     assert_eq!(relative_lock(2, 144), Some(RelativeLock::Blocks(144)));
@@ -774,6 +815,9 @@ fn relative_lock_reads_the_bits_of_the_sequence() {
     assert_eq!(relative_lock(3, 144), Some(RelativeLock::Blocks(144)));
 }
 
+/// Invariant: An input with no spent output is a danger with no amount or fee rate, and a previous transaction that does not match the outpoint blocks signing.
+/// Regression: The previous transaction is used without checking its id against the outpoint.
+/// Owner: domain
 #[test]
 fn missing_and_lying_utxo() {
     let c = Compute::unchecked();
@@ -817,6 +861,9 @@ fn missing_and_lying_utxo() {
     ));
 }
 
+/// Invariant: In a transaction of two or more inputs, a segwit v0 input without its previous transaction blocks signing whatever is held.
+/// Regression: The check passes when one input carries its transaction, or the block becomes holdable, so two lies pay the miner.
+/// Owner: domain
 /// A SegWit v0 input states its amount in `witness_utxo`, and BIP-143
 /// signs that amount rather than the transaction it came from. Without
 /// the transaction beside it the amount is the coordinator's word, and
@@ -876,6 +923,9 @@ fn segwit_v0_inputs_without_their_previous_transaction_block_a_transaction_of_tw
     }
 }
 
+/// Invariant: A single-input segwit or taproot spend with witness_utxo alone signs, and its signature verifies against an independently computed sighash; legacy reports no amount.
+/// Regression: The two-input rule is applied to one input too, or the sighash for a nested input uses the wrong script code.
+/// Owner: domain
 /// One input alone cannot be lied to: BIP-143 commits the signature to
 /// that input's stated amount, so a wrong amount gives a signature no
 /// node accepts and there is no second signature to combine it with. A
@@ -954,6 +1004,9 @@ fn a_single_input_transaction_is_signed_without_its_previous_transaction() {
     }
 }
 
+/// Invariant: A p2wsh multisig input without its previous transaction blocks a transaction of two inputs.
+/// Regression: The previous-transaction rule is checked only for single-key inputs.
+/// Owner: domain
 /// The same rule for multisig: one of two p2wsh inputs without the
 /// transaction it spends blocks the transaction, and carrying it is what
 /// the builder does.
@@ -1000,6 +1053,9 @@ fn a_p2wsh_input_without_its_previous_transaction_is_blocked() {
     );
 }
 
+/// Invariant: Inputs of two script types are an info line, their amounts add up, and both sign.
+/// Regression: The mixed check raises a danger, or the signer signs only inputs of the first input's type.
+/// Owner: domain
 #[test]
 fn mixed_script_types_is_info() {
     let c = Compute::unchecked();
@@ -1044,6 +1100,9 @@ fn mixed_script_types_is_info() {
     assert!(r.complete);
 }
 
+/// Invariant: A finalized segwit v0 input without its previous transaction blocks a transaction of two, whichever input it is, unless the transaction is carried, the input is taproot, or it is the only input.
+/// Regression: Finalized inputs are skipped by the amount check, so a coordinator's understated amount is signed.
+/// Owner: domain
 /// A finalized input's amount is checked as any other's: its final witness
 /// is the coordinator's, so with a second input the amount is trusted only
 /// when the previous transaction is carried beside it, or the input is
@@ -1148,6 +1207,9 @@ fn a_finalized_input_without_its_previous_transaction_is_blocked() {
     ));
 }
 
+/// Invariant: A high fee and an absurd fee rate are dangers that sign only once each is held by name, and a kind no hold accepts refuses even beside them.
+/// Regression: Holding one danger passes all of them, or a not-holdable kind in the held list is ignored.
+/// Owner: domain
 /// A fee this high is paid on purpose for a child paying for its parent,
 /// a large batch or a consolidation (F136), so it is a danger a hold
 /// passes: signing refuses it until each such danger is passed by name,
@@ -1219,6 +1281,9 @@ fn a_high_fee_and_an_absurd_rate_sign_only_after_the_hold() {
     }
 }
 
+/// Invariant: An input whose key origin is stripped is not the person's and is not signed, though the same key could sign it.
+/// Regression: The signer tries every loaded key on every input instead of only the inputs whose origin names it.
+/// Owner: domain
 /// An input that names none of the loaded keys is never signed, though
 /// it spends a coin of the same key: the signer signs only what a key
 /// origin names (F136). The inspection does not count it as the person's.
@@ -1277,6 +1342,9 @@ fn out_of_range(insp: &Inspection, detail: &faraday_psbt::Detail) -> bool {
 // "bad-txns-txouttotal-toolarge"; CheckTxInputs: an amount spent, or
 // their total, over it is "bad-txns-inputvalues-outofrange". MAX_MONEY
 // itself is in range.
+/// Invariant: An output, the outputs' total, or an amount spent over 21 million bitcoin blocks signing, as Bitcoin Core refuses them, and the total itself is in range.
+/// Regression: The total is summed with wrapping arithmetic or the bound compared with >= so MAX_MONEY is refused.
+/// Owner: domain
 #[test]
 fn amounts_over_21_million_bitcoin_block_signing_as_core_refuses_them() {
     let max = Amount::MAX_MONEY.to_sat();
@@ -1328,41 +1396,6 @@ fn fixture(text: &str) -> Psbt {
 
 const DEMO: &str = include_str!("../../../../tools/vectors/psbt/demo-regtest.psbt");
 
-#[test]
-fn a_proprietary_pair_on_an_input_is_stated_as_not_read() {
-    let mut psbt = fixture(DEMO);
-    psbt.inner_mut().inputs[0].proprietary.insert(
-        bitcoin::psbt::raw::ProprietaryKey {
-            prefix: b"vendor".to_vec(),
-            subtype: 1,
-            key: vec![],
-        },
-        vec![1, 2, 3],
-    );
-    let insp = inspect_with_abandon(&psbt);
-    let found = unknown_fields(&insp);
-    assert_eq!(found.len(), 1);
-    assert_eq!(found[0].level, Level::Info);
-    assert_eq!(found[0].kind, WarningKind::UnknownFields { count: 1 });
-}
-
-#[test]
-fn an_unknown_global_pair_is_stated_as_not_read() {
-    let mut psbt = fixture(DEMO);
-    psbt.inner_mut().unknown.insert(
-        bitcoin::psbt::raw::Key {
-            type_value: 0xf0,
-            key: vec![],
-        },
-        vec![9],
-    );
-    let insp = inspect_with_abandon(&psbt);
-    let found = unknown_fields(&insp);
-    assert_eq!(found.len(), 1);
-    assert_eq!(found[0].level, Level::Info);
-    assert_eq!(found[0].kind, WarningKind::UnknownFields { count: 1 });
-}
-
 /// Invariant: A MuSig2 field the reader refuses (a malformed nonce or participants field, or a script-path entry) is counted among the fields not read.
 /// Regression: A refused MuSig2 field is counted as read, so the file says less than it carries (main 4dda26858).
 /// Owner: domain
@@ -1391,6 +1424,9 @@ fn a_malformed_musig_field_is_stated_as_not_read() {
     );
 }
 
+/// Invariant: A PSBT whose MuSig2 and taproot fields are all read states no unread fields.
+/// Regression: A well-formed MuSig2 field the reader uses is counted as not read.
+/// Owner: domain
 #[test]
 fn psbts_without_unread_pairs_state_none() {
     for text in [

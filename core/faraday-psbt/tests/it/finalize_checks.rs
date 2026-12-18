@@ -64,6 +64,9 @@ fn multi(m: i64, keys: &[PublicKey]) -> ScriptBuf {
         .into_script()
 }
 
+/// Invariant: An input whose previous transaction lacks the output it spends is refused before any input is finalized.
+/// Regression: The finalizer indexes the previous transaction's outputs by the spent index without checking it is there.
+/// Owner: domain
 /// Two inputs: the first a signed p2wpkh, the second names a previous
 /// transaction with one output while the transaction spends output 5.
 /// This is refused, before any input is finalized, and does not panic.
@@ -99,6 +102,9 @@ fn a_previous_transaction_without_the_spent_output_is_refused() {
     refused(&mut psbt, Reason::PrevTxNoOutput);
 }
 
+/// Invariant: A complete multisig that also states the script field of the other kind, a redeem script on a wsh or a witness script on an sh, is refused.
+/// Regression: The finalizer builds the witness from whichever script field it finds first and ignores the one that does not belong.
+/// Owner: domain
 /// A complete `wsh` multisig that also states a redeem script, and an
 /// `sh` multisig that also states a witness script, are refused.
 #[test]
@@ -167,6 +173,9 @@ fn a_multisig_with_the_other_script_field_is_refused() {
     }
 }
 
+/// Invariant: A multisig is finalized from the first valid signatures in script order, and a signature that signs another message is left out, as Bitcoin Core does.
+/// Regression: The finalizer takes the shortest signatures, or the first entries it holds, without checking each against the input.
+/// Owner: domain
 /// A 2-of-3 `wsh` where A and B signed validly and C's entry, shorter
 /// than theirs, signs another message: A and B finalize, the first two
 /// signers in script order, and C's invalid entry is left out, as Core
@@ -233,6 +242,9 @@ fn an_invalid_signature_beyond_the_first_signers_is_left_out() {
     );
 }
 
+/// Invariant: A taproot key-path signature is finalized only when it signs the input.
+/// Regression: The finalizer writes the key-path signature into the witness without verifying it.
+/// Owner: domain
 /// A taproot key-path signature is finalized when it signs the input and
 /// left partial when it signs another message.
 #[test]

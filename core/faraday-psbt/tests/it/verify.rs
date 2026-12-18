@@ -117,6 +117,9 @@ fn signed_single(script_type: ScriptType, nonce: Nonce, aux: Aux, change: u64) -
     psbt
 }
 
+/// Invariant: The signatures the committed fixtures arrived with (Bitcoin Core's taproot multisig) verify, and a MuSig2 partial signature is read as no signature of the transaction.
+/// Regression: The script-path sighash takes the wrong leaf or prevouts, or a BIP-373 partial signature is read as a signature and reported invalid.
+/// Owner: domain
 /// The signatures the committed fixtures arrived with verify against the
 /// keys they are under.
 #[test]
@@ -141,6 +144,9 @@ fn every_signature_the_committed_fixtures_carry_verifies() {
     );
 }
 
+/// Invariant: Every signature the device writes, for each single-key script type and for a miniscript and a taproot tree wallet, partly signed and finalized, verifies when read back.
+/// Regression: The reader's sighash for one script type or path differs from the signer's, so the device's own signatures read invalid.
+/// Owner: domain
 /// The wallets whose fixtures arrive unsigned are signed here, and every
 /// signature that leaves this device verifies when it is read back.
 #[test]
@@ -178,6 +184,9 @@ fn the_signatures_this_device_writes_verify_when_they_are_read_back() {
     }
 }
 
+/// Invariant: Signatures are read out of a finalized scriptSig or witness, for every single-key type, a 2-of-2 p2wsh and a taproot multisig leaf, and verify under the keys the script names.
+/// Regression: A finalized input is read as carrying no signature, or its signatures are checked under the witness's elements instead of the script's keys.
+/// Owner: domain
 /// A finalized transaction has no partial-signature fields left: the
 /// signatures are inside the witness or the scriptSig, and they are read
 /// back out of it and checked there.
@@ -238,6 +247,9 @@ fn the_signatures_inside_a_finalized_witness_are_read_back_and_verify() {
     assert_eq!(found, vec![Verdict::Valid, Verdict::Valid], "{found:?}");
 }
 
+/// Invariant: A 65-byte taproot signature ending in sighash byte 0 is invalid in a finalized witness, on the key path and in a leaf, and a key-path signature is named by the output key.
+/// Regression: The 65-byte form with byte 0 is read as DEFAULT, as BIP-341 forbids and Bitcoin Core refuses.
+/// Owner: domain
 /// BIP-341 makes a 65-byte taproot signature with sighash byte 0
 /// invalid, as Bitcoin Core refuses it: in a finalized witness too, for a
 /// key path and for a script-path leaf.
@@ -492,45 +504,8 @@ fn spoiled(mut sig: Vec<u8>) -> Vec<u8> {
     sig
 }
 
-/// Invariant: A 64-byte witness element whose hash the script leaf pushes is data, not an invalid signature; an element whose hash is not pushed is judged as a signature.
-/// Regression: Every 64-byte script-path witness element is read as a signature, so a hash preimage raises a false danger (main 6f3d8c9bf).
-/// Owner: domain
-/// A witness element whose hash the leaf pushes is data: a preimage of 64
-/// bytes is not called an invalid signature. An element whose hash is not
-/// pushed is judged as a signature, so a bad one is invalid.
-#[test]
-fn a_64_byte_preimage_in_a_finalized_script_path_witness_is_not_an_invalid_signature() {
-    let preimage = vec![0xab; 64];
-    let psbt = leaf_spend(hashlock_leaf(&preimage), |sig| vec![sig, preimage.clone()]);
-    let found = verdicts(&psbt);
-    assert!(found.contains(&Verdict::Valid), "{found:?}");
-    assert!(!found.contains(&Verdict::Invalid), "{found:?}");
-
-    // The leaf is no Tap miniscript, so it is not run: a bad signature
-    // beside the preimage reads as not run, as the preimage does.
-    let psbt = leaf_spend(hashlock_leaf(&preimage), |sig| {
-        vec![spoiled(sig), preimage.clone()]
-    });
-    let found = verdicts(&psbt);
-    assert_eq!(
-        found,
-        vec![Verdict::Unchecked(Unchecked::UnsupportedScript); 2],
-        "{found:?}"
-    );
-
-    // The 65-byte form ending 0x00 is no signature, and on a leaf not run
-    // it reads as not run, as any element there; Collect still refuses a
-    // file holding it for its sighash byte (it cannot be told from a
-    // signature).
-    let psbt = leaf_spend(hashlock_leaf(&preimage), |mut sig| {
-        sig.push(0);
-        vec![sig, preimage.clone()]
-    });
-    assert!(!verdicts(&psbt).contains(&Verdict::Invalid));
-}
-
-/// Invariant: On a script leaf Faraday does not run, no witness element reads invalid and no blocking or danger card stands, for a preimage of each hash the leaf may push and for an element hashing to nothing.
-/// Regression: A true signature on a leaf that is not miniscript reads Invalid, and Collect refuses a file Bitcoin Core accepts (main 477302144).
+/// Invariant: On a script leaf Faraday does not run, a true signature beside a 64-byte preimage of each hash the leaf may push reads valid, no element reads invalid, and no blocking or danger card stands, nor for an element hashing to nothing.
+/// Regression: A 64-byte preimage or a true signature on a leaf that is not miniscript reads Invalid, and Collect refuses a file Bitcoin Core accepts (main 477302144, 6f3d8c9bf).
 /// Owner: domain
 /// The same for the other hash the leaf may push; a 64-byte element whose
 /// hash is not the push reads as not run too, since the leaf is not run.
@@ -542,6 +517,7 @@ fn a_preimage_is_data_for_each_hash_and_so_is_an_element_hashing_to_nothing_on_a
             vec![sig, preimage.clone()]
         });
         let found = verdicts(&psbt);
+        assert!(found.contains(&Verdict::Valid), "{kind}: {found:?}");
         assert!(!found.contains(&Verdict::Invalid), "{kind}: {found:?}");
         let insp = leaf_cards(psbt, PsbtSighashType::from_u32(1));
         assert!(
@@ -598,6 +574,9 @@ fn a_preimage_on_a_leaf_not_run_is_reported_as_a_preimage_not_a_signature() {
     assert_eq!(flags, vec![false, true], "{:?}", insp.warnings);
 }
 
+/// Invariant: On a miniscript leaf that is run, a true signature beside its preimage is valid and a spoiled one, or one ending in sighash byte 0, is invalid.
+/// Regression: Every element on a leaf with a preimage is set aside as data, so a forged signature there passes unjudged.
+/// Owner: domain
 /// A bad signature beside a 32-byte preimage is invalid.
 #[test]
 fn a_bad_signature_in_a_finalized_miniscript_leaf_is_invalid() {
@@ -642,6 +621,9 @@ fn sighash_cards(insp: &faraday_psbt::Inspection) -> usize {
         .count()
 }
 
+/// Invariant: A 65-byte preimage the leaf hashes is not compared as a signature's sighash, whatever its last byte, and nothing is refused for it.
+/// Regression: A preimage's last byte is read as NONE or SINGLE, so a true spend is blocked.
+/// Owner: domain
 /// A data element whose hash the leaf pushes is not a signature,
 /// so the sighash its last byte would read as is not compared with what
 /// the input asks, and signing is not refused for it.
@@ -664,6 +646,9 @@ fn a_65_byte_preimage_is_not_read_as_a_signature_with_a_sighash() {
     }
 }
 
+/// Invariant: Where the input asks another sighash, the true signature gets its one card and a 64-byte preimage beside it adds none.
+/// Regression: A 64-byte preimage is read as a DEFAULT signature and adds a second sighash card.
+/// Owner: domain
 /// The real signature is DEFAULT and differs from ALL|ANYONECANPAY, so it
 /// gets one card; the 64-byte preimage adds none.
 #[test]
@@ -674,6 +659,9 @@ fn a_64_byte_preimage_has_no_sighash_card_when_the_input_asks_another() {
     assert_eq!(sighash_cards(&insp), 1, "{:?}", insp.warnings);
 }
 
+/// Invariant: A 65-byte element in a pk leaf that verifies under no key is an invalid signature whose NONE sighash still blocks signing.
+/// Regression: An element that fails to verify is set aside as data, so its NONE sighash card is lost.
+/// Owner: domain
 /// A `pk(K)` leaf holding a bad 65-byte element (sighash 0x02) is a bad
 /// signature, which the sighash cards still compare, under a key no
 /// element verified under.
@@ -715,6 +703,9 @@ fn pkh_leaf(key: &bitcoin::XOnlyPublicKey) -> ScriptBuf {
         .into_script()
 }
 
+/// Invariant: A signature in a pkh leaf is checked under the key the witness gives and the leaf hashes, and a true NONE signature there still blocks an input that asks ALL.
+/// Regression: The pkh leaf's key is not taken from the witness, so its signature reads unchecked and its NONE card is lost.
+/// Owner: domain
 /// The leaf's only key is a hash: the signature is checked under the key
 /// the witness gives (B), and a real NONE signature under B, which the
 /// input asking ALL does not, is refused.
@@ -772,6 +763,9 @@ fn assert_none_refused(psbt: Psbt) {
     assert!(insp.refuses());
 }
 
+/// Invariant: A true NONE signature blocks an input that asks ALL even where it cannot be verified (a key the leaf hashes with SHA256 or RIPEMD160, a CODESEPARATOR) and where it verifies over an annex.
+/// Regression: The NONE card is raised only for signatures that verify, so an unverifiable one that gives the outputs away is signed beside.
+/// Owner: domain
 /// Real NONE signatures that the code cannot verify stay refused when the
 /// input asks ALL: a leaf that hashes the key, a CODESEPARATOR; one over an annex verifies.
 #[test]
@@ -885,6 +879,9 @@ fn a_real_none_signature_it_cannot_verify_stays_refused() {
     assert_none_refused(psbt);
 }
 
+/// Invariant: A hash of a key in a leaf makes it the signature's key only in the pkh shape: elsewhere B's signature is invalid on a run leaf and unchecked on one not run, and its NONE card blocks.
+/// Regression: Any leaf pushing a key's hash is read as pkh of it, so a signature verifies under a key the leaf never checks.
+/// Owner: domain
 /// A hash of a key in the leaf is no `pkh` of it unless the leaf checks the
 /// signature against that key: B's signature is Invalid in a leaf whose
 /// only CHECKSIG is against A, and the NONE card refuses it.
@@ -951,6 +948,9 @@ fn a_hash_of_the_witness_key_outside_the_pkh_shape_makes_no_key() {
     }
 }
 
+/// Invariant: A 65-byte preimage ending 0x03 at an input with no output of its index is data: no sighash card and no refusal.
+/// Regression: SINGLE's sighash failing for a missing output turns a preimage into a refused signature.
+/// Owner: domain
 /// A 65-byte preimage ending 0x03, at an input with no output of the same
 /// index, is data: no sighash card, no refusal.
 #[test]
@@ -983,6 +983,9 @@ fn a_65_byte_preimage_ending_0x03_is_data_where_no_output_matches() {
     );
 }
 
+/// Invariant: In and_v(v:pk(A),pkh(B)) each signature is checked under its own key, and a spoiled one is the only invalid row.
+/// Regression: The pkh key is applied to every signature of the leaf, or one bad signature turns the other row invalid.
+/// Owner: domain
 /// `and_v(v:pk(A),pkh(B))`: A's signature is Valid under A, B's under B,
 /// and a spoiled one is the only Invalid.
 #[test]
@@ -1010,6 +1013,9 @@ fn a_pkh_signature_beside_a_pk_signature_is_checked_on_its_own() {
     assert_eq!(found, vec![Verdict::Valid, Verdict::Invalid], "{found:?}");
 }
 
+/// Invariant: A finalized key-path signature of 65 bytes with another sighash keeps its danger card.
+/// Regression: A 65-byte key-path element is set aside as data as a script-path preimage would be.
+/// Owner: domain
 /// A finalized key-path signature of 65 bytes ending 0x04 is no data
 /// element: its sighash card stays.
 #[test]
@@ -1034,6 +1040,9 @@ fn a_finalized_key_path_signature_with_another_sighash_keeps_its_card() {
     );
 }
 
+/// Invariant: A signature with one byte changed is invalid, and the review shows it as a danger.
+/// Regression: Signatures are matched to keys without being verified, or the invalid row raises no card.
+/// Owner: domain
 /// One byte of a signature changed: the key did not make it, and the
 /// review says so as a danger.
 #[test]
@@ -1132,6 +1141,9 @@ fn ecdsa_with_k(
     signature
 }
 
+/// Invariant: Two valid signatures under one nonce are found as a reuse naming both inputs, and the review shows it as a danger.
+/// Regression: Nonce reuse is looked for only within one input, or the reuse raises no card.
+/// Owner: domain
 /// Two inputs signed with one nonce: both signatures are good, and
 /// together they are the private key. The review blocks on it.
 #[test]
@@ -1207,6 +1219,9 @@ fn two_signatures_under_one_nonce_are_found() {
     );
 }
 
+/// Invariant: A signature the device made is recognised by the nonce rule that made it (low R, first nonce, BIP-340 with zero aux), and one made with fresh randomness by none.
+/// Regression: The low-R and first-nonce rules are confused, or fresh randomness is reported as deterministic.
+/// Owner: domain
 /// A signature this device made is recognised as the rule that made it:
 /// low R, the first nonce, BIP-340 with zero auxiliary randomness — and
 /// a taproot signature made with fresh randomness matches none of them.
@@ -1261,6 +1276,9 @@ fn the_devices_own_signatures_are_recognised_by_their_nonce_rule() {
     }
 }
 
+/// Invariant: A signature under a key the device does not hold has no determinism to report.
+/// Regression: The check recomputes under the held keys whatever key signed, and reports another device's signature as not deterministic.
+/// Owner: domain
 /// A key this device does not hold has no determinism to report: the
 /// check needs the key, and nothing else stands in for it.
 #[test]
@@ -1275,6 +1293,9 @@ fn a_signature_of_another_device_is_not_recomputed() {
     assert!(deterministic(&c, &psbt, &[&master(ZOO, NET)]).is_empty());
 }
 
+/// Invariant: Two PSBTs are compared on what they decode to: one written twice is the same, a changed amount is that output, a signature added is the signing state.
+/// Regression: The comparison reads bytes, or files a signature as a change to the transaction.
+/// Owner: domain
 /// Two PSBTs compared: the same transaction written twice is the same
 /// transaction, an output's amount changed is that output, and a
 /// signature added is the signing state.
@@ -1318,6 +1339,9 @@ fn two_transactions_are_compared_on_what_they_decode_to() {
     assert_eq!(diff.signing.len(), 1, "{:?}", diff.signing);
 }
 
+/// Invariant: An inscription envelope in an input's script is named with its content type and body size, as an Info card.
+/// Regression: The envelope's pushes are read in the wrong order, or no card is shown.
+/// Owner: domain
 /// An inscription envelope in a script is named, with the content type
 /// it states and the size of its body. Nothing of it is rendered.
 #[test]
@@ -1361,6 +1385,9 @@ fn an_inscription_envelope_is_stated() {
     );
 }
 
+/// Invariant: A signature on an input with no previous output reads not checked, with a card, rather than valid or invalid.
+/// Regression: A missing previous output is read as a zero amount and the signature judged against it.
+/// Owner: domain
 /// An input with no previous output states that its signature was not
 /// checked, rather than passing it off as either answer.
 #[test]
@@ -1466,7 +1493,7 @@ fn mismatch_levels(psbt: &Psbt) -> Vec<Level> {
         .collect()
 }
 
-/// Invariant: A signature under a sighash its input did not ask for is flagged: NONE or SINGLE where ALL was asked is a danger, one stricter than asked (ALL where ALL|ANYONECANPAY or SINGLE was asked) a caution, and the sighash asked for passes.
+/// Invariant: An ECDSA signature under a sighash its input did not ask for is flagged: NONE|ANYONECANPAY where nothing or ALL was asked blocks, SINGLE where ALL was asked is a danger, one stricter than asked a caution, and the sighash asked for passes.
 /// Regression: A signature stricter than its input asked for shows a Danger card, so a person is warned off a signature that gives away nothing (main 3723b1218).
 /// Owner: domain
 /// A signer asked for nothing (or for ALL) that answers with a good
@@ -1523,6 +1550,9 @@ fn a_signature_under_a_sighash_not_asked_for_is_flagged_ecdsa() {
     );
 }
 
+/// Invariant: A taproot key-path signature under a sighash not asked for is flagged as ECDSA's is, and DEFAULT and ALL answer each other.
+/// Regression: DEFAULT and ALL are compared as different types, so every default taproot signature raises a card.
+/// Owner: domain
 /// The same for a taproot key-path signature; DEFAULT and ALL commit to
 /// the same, so either answers an input that asks for nothing or ALL.
 #[test]
@@ -1610,6 +1640,9 @@ fn with_control(mut psbt: Psbt, change: impl Fn(&mut Vec<u8>)) -> Psbt {
     psbt
 }
 
+/// Invariant: A true script-path spend, at depths 0 to 2 and with an odd-parity output key, verifies and has no witness card.
+/// Regression: The control block check gets the parity or the merkle path wrong, so true spends are refused.
+/// Owner: domain
 #[test]
 fn a_true_script_path_spend_has_no_witness_card() {
     for depth in [0, 1, 2] {
@@ -1632,6 +1665,9 @@ fn a_true_script_path_spend_has_no_witness_card() {
     assert_eq!(mismatch_cards(odd), 0);
 }
 
+/// Invariant: A leaf the output does not commit to, signed by its own key, reads invalid and gets the witness card.
+/// Regression: Signatures are verified against the leaf the witness gives without checking the control block against the output.
+/// Owner: domain
 #[test]
 fn a_made_up_leaf_with_its_keys_real_signature_is_invalid() {
     // The output holds a leaf for key A; the witness spends a leaf of key
@@ -1662,6 +1698,9 @@ fn a_made_up_leaf_with_its_keys_real_signature_is_invalid() {
     assert_eq!(mismatch_cards(psbt), 1);
 }
 
+/// Invariant: An output key off the curve gets the witness card and no valid row.
+/// Regression: A control block is checked only when the output key parses, and passes otherwise.
+/// Owner: domain
 #[test]
 fn an_output_key_not_on_the_curve_gets_the_card() {
     // BIP-340's not-on-the-curve x-coordinate as the output key.
@@ -1697,6 +1736,9 @@ fn wrapped(hashed: Option<[u8; 20]>) -> Psbt {
     psbt
 }
 
+/// Invariant: A p2sh-wrapped taproot whose redeem script is not the hashed one gets the witness card and no valid row.
+/// Regression: The redeem script in the scriptSig is trusted without its hash being checked.
+/// Owner: domain
 #[test]
 fn a_p2sh_whose_redeem_script_is_not_the_hashed_one_gets_the_card() {
     // The online side's scriptSig names the output key; the output hashes
@@ -1707,6 +1749,9 @@ fn a_p2sh_whose_redeem_script_is_not_the_hashed_one_gets_the_card() {
     assert_eq!(mismatch_cards(psbt), 1);
 }
 
+/// Invariant: A p2sh-wrapped taproot with the right hash but a control block that does not commit still gets the card.
+/// Regression: The control block check is skipped for wrapped outputs, as consensus would.
+/// Owner: domain
 #[test]
 fn a_p2sh_with_the_right_hash_and_a_witness_that_does_not_commit_is_refused_all_the_same() {
     // Consensus would ignore the control block here; the card still stands.
@@ -1734,6 +1779,9 @@ fn with_annex(psbt: Psbt, annex: &[u8], spoil: bool) -> Psbt {
     psbt
 }
 
+/// Invariant: An annex is set aside before the witness shape is checked, on a script path and a key path, and a spoiled control block before an annex is still a mismatch.
+/// Regression: The annex is read as the control block, so every spend with an annex is a mismatch.
+/// Owner: domain
 #[test]
 fn an_annex_is_set_aside_before_the_witness_is_checked() {
     let annex = [0x50, 1, 2, 3];
@@ -1758,6 +1806,9 @@ fn an_annex_is_set_aside_before_the_witness_is_checked() {
     assert!(!witness_shape_mismatch(key_path.inner(), 0));
 }
 
+/// Invariant: A witness is no mismatch when there is no previous output to check it against, on a taproot key path, and on a segwit spend.
+/// Regression: An unknown previous output is read as a mismatch, or a key path is checked as a script path.
+/// Owner: domain
 #[test]
 fn a_witness_with_nothing_to_check_it_against_is_no_mismatch() {
     let mut no_prev = pk_spend(7, 0);
@@ -1778,6 +1829,9 @@ fn a_witness_with_nothing_to_check_it_against_is_no_mismatch() {
     assert!(!witness_mismatch(segwit.inner(), 0));
 }
 
+/// Invariant: A control block spoiled in its internal key, merkle node, parity, leaf version or length gets the card and an invalid row.
+/// Regression: One field of the control block is not checked.
+/// Owner: domain
 #[test]
 fn a_spoiled_control_block_gets_the_card_and_invalid_rows() {
     type Spoil = fn(&mut Vec<u8>);
@@ -1797,6 +1851,9 @@ fn a_spoiled_control_block_gets_the_card_and_invalid_rows() {
     }
 }
 
+/// Invariant: A true NONE signature before a junk leaf with a borrowed control block reads invalid and gets the witness card.
+/// Regression: A junk leaf is not run and not checked against the output, so the signature beside it passes.
+/// Owner: domain
 #[test]
 fn a_real_none_signature_hidden_before_a_junk_leaf_gets_the_card() {
     let psbt = leaf_spend_with(pk_leaf, |l| {
@@ -1810,6 +1867,9 @@ fn a_real_none_signature_hidden_before_a_junk_leaf_gets_the_card() {
     assert_eq!(mismatch_cards(psbt), 1);
 }
 
+/// Invariant: A script-path witness with no signature is still checked against the output: no rows, no card when it commits and the card when it does not.
+/// Regression: The control block check runs only when a signature is present.
+/// Owner: domain
 #[test]
 fn a_witness_with_no_signature_is_checked_against_the_output_too() {
     let preimage = vec![0xcd; 32];
@@ -1823,6 +1883,9 @@ fn a_witness_with_no_signature_is_checked_against_the_output_too() {
     assert_eq!(mismatch_cards(spoiled), 1);
 }
 
+/// Invariant: In a witness that does not commit, the signature reads invalid while a preimage stays unchecked, with one card.
+/// Regression: The failed commitment turns every element invalid, preimages included.
+/// Owner: domain
 #[test]
 fn a_proven_preimage_in_a_witness_that_does_not_commit_stays_unchecked() {
     let preimage = vec![0xcd; 64];
@@ -1838,6 +1901,9 @@ fn a_proven_preimage_in_a_witness_that_does_not_commit_stays_unchecked() {
     assert_eq!(mismatch_cards(psbt), 1);
 }
 
+/// Invariant: BIP-341's script-path vectors (an odd-parity key, a leaf one level down) commit, and one control block byte changed does not.
+/// Regression: Our control block check disagrees with the published vectors.
+/// Owner: domain
 /// BIP-341's wallet test vectors (`scriptPubKey`): the script-path spends
 /// of its tests 1 (odd parity) and 3 (a leaf one level down) commit.
 #[test]
@@ -1875,6 +1941,9 @@ fn bip_341_script_path_vectors_commit() {
     }
 }
 
+/// Invariant: BIP-341's vector of a leaf whose version is not 0xc0 commits.
+/// Regression: The leaf hash always takes version 0xc0.
+/// Owner: domain
 /// BIP-341's script-path vector whose leaf version is not 0xc0.
 #[test]
 fn a_true_spend_of_a_leaf_with_another_version_commits() {
@@ -1927,68 +1996,6 @@ fn final_input(spk: ScriptBuf, script_sig: ScriptBuf, witness: &[Vec<u8>]) -> bi
     psbt
 }
 
-#[test]
-fn a_true_final_spend_of_a_non_taproot_output_is_never_a_witness_mismatch() {
-    use bitcoin::opcodes::all::{OP_PUSHNUM_1, OP_PUSHNUM_2};
-    use bitcoin::script::{Builder, PushBytesBuf};
-    let push = |bytes: &[u8]| {
-        Builder::new()
-            .push_slice(PushBytesBuf::try_from(bytes.to_vec()).unwrap())
-            .into_script()
-    };
-    let (sig, sig2, key) = (some_sig(), sig_bytes(6, [9; 32]), key_bytes(5, true));
-    let pkh = bitcoin::PubkeyHash::hash(&key);
-    let p2wpkh =
-        ScriptBuf::new_p2wpkh(&bitcoin::WPubkeyHash::from_byte_array(*pkh.as_byte_array()));
-    let multisig = Builder::new()
-        .push_opcode(OP_PUSHNUM_2)
-        .push_slice(PushBytesBuf::try_from(key.clone()).unwrap())
-        .push_slice(PushBytesBuf::try_from(key_bytes(6, true)).unwrap())
-        .push_opcode(OP_PUSHNUM_2)
-        .push_opcode(bitcoin::opcodes::all::OP_CHECKMULTISIG)
-        .into_script();
-    let p2wsh = ScriptBuf::new_p2wsh(&multisig.wscript_hash());
-    let cases = [
-        (
-            "p2sh-p2wpkh",
-            ScriptBuf::new_p2sh(&p2wpkh.script_hash()),
-            push(p2wpkh.as_bytes()),
-            vec![sig.clone(), key.clone()],
-        ),
-        (
-            "p2sh-p2wsh",
-            ScriptBuf::new_p2sh(&p2wsh.script_hash()),
-            push(p2wsh.as_bytes()),
-            vec![vec![], sig.clone(), sig2.clone(), multisig.to_bytes()],
-        ),
-        (
-            "p2sh",
-            ScriptBuf::new_p2sh(
-                &Builder::new()
-                    .push_opcode(OP_PUSHNUM_1)
-                    .into_script()
-                    .script_hash(),
-            ),
-            push(&[OP_PUSHNUM_1.to_u8()]),
-            vec![],
-        ),
-        (
-            "p2wsh",
-            p2wsh,
-            ScriptBuf::new(),
-            vec![vec![], sig.clone(), sig2, multisig.to_bytes()],
-        ),
-    ];
-    for (what, spk, script_sig, witness) in cases {
-        let psbt = final_input(spk, script_sig, &witness);
-        assert!(
-            !faraday_psbt::verify::witness_shape_mismatch(&psbt, 0),
-            "{what}"
-        );
-        assert!(!faraday_psbt::verify::final_unread(&psbt, 0), "{what}");
-    }
-}
-
 /// A finalized single-signature input of `script_type` that states a
 /// previous transaction, with its `witness_utxo` stating `lie` sat where
 /// the previous transaction says 100,000.
@@ -2010,6 +2017,9 @@ fn finalized_with_witness_utxo(script_type: ScriptType, lie: Option<u64>) -> Psb
     psbt
 }
 
+/// Invariant: A witness_utxo that differs from a previous transaction of the right txid is read as the previous transaction: the input is neither sound nor finished, and a true signature stays valid over the transaction's amount.
+/// Regression: The witness_utxo's amount is trusted over the previous transaction, so a lying fee passes.
+/// Owner: domain
 /// A `witness_utxo` that differs from a previous transaction of the right
 /// txid is read as the previous transaction: the final input is neither
 /// sound nor finished, and a true signature is still Valid, since a node
@@ -2053,6 +2063,9 @@ fn a_witness_utxo_that_differs_from_its_previous_transaction_is_read_as_the_tran
     }
 }
 
+/// Invariant: A previous transaction of another txid, beside a witness_utxo or alone, states no output: its signature has nothing to check against, no fee is worked out, and finalize refuses with PrevTxNotSpent, as it refuses a disagreement with UtxosDisagree.
+/// Regression: The witness_utxo is used when the previous transaction is of another txid, so a false amount sets the fee.
+/// Owner: domain
 /// A previous transaction of another txid beside a `witness_utxo`, final or
 /// not, states no output: its signature has nothing to be checked against
 /// (not "unsupported script"), the fee is not worked out from the
@@ -2132,6 +2145,9 @@ fn a_false_previous_transaction_reads_as_no_output_and_is_never_finalized() {
     }
 }
 
+/// Invariant: No committed PSBT fixture (Core, BlueWallet, the samples) is read as stating a false output or as a witness mismatch, as read and finalized, except the two made to.
+/// Regression: A stricter output or shape check refuses real spends from other wallets.
+/// Owner: domain
 /// The committed fixtures (the PSBT vectors, the samples and the interop
 /// vectors) carry no false statement of what an input spends, as read and
 /// after `finalize`, but those named here: `warn-utxo-mismatch.psbt`
@@ -2195,25 +2211,12 @@ fn no_committed_fixture_is_refused_for_agreeing_outputs() {
     assert!(lying > 0, "the fixture meant to state a false output does");
 }
 
-/// `finalize` says why: a previous transaction of another txid is not
-/// spent, whatever else it lacks.
-#[test]
-fn finalize_names_a_previous_transaction_of_another_txid_as_it_is() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tools/vectors/psbt/warn-utxo-mismatch.psbt");
-    let text = std::fs::read_to_string(path).expect("the fixture");
-    let mut psbt = Psbt::parse_base64(&Compute::unchecked(), text.trim()).expect("parses");
-    match finalize(&mut psbt) {
-        Err(faraday_psbt::Error::Finalize { reason, .. }) => {
-            assert_eq!(reason, faraday_psbt::Reason::PrevTxNotSpent);
-        }
-        other => panic!("{other:?}"),
-    }
-}
-
 /// A row of the shapes table: what, output, scriptSig, witness, mismatch.
 type Row = (String, ScriptBuf, ScriptBuf, Vec<Vec<u8>>, bool);
 
+/// Invariant: A finalized non-taproot input is compared with the output it spends by hashes and shapes: each true shape reads no mismatch, each false one is one mismatch with one card.
+/// Regression: A shape check misses a wrapping, an extra push or a wrong hash, or refuses a true spend.
+/// Owner: domain
 /// A finalized non-taproot input is read against the output it spends by
 /// hashes and shapes: each true shape reads no mismatch, each of the
 /// others is one, and the review says so once.
@@ -2899,6 +2902,9 @@ fn rows_of(psbt: &bitcoin::Psbt) -> Vec<Verdict> {
     verdicts(&Psbt::from(psbt.clone()))
 }
 
+/// Invariant: A p2sh multisig holding an uncompressed key reads its signature valid and the input as no mismatch.
+/// Regression: Multisig parsing takes only compressed keys.
+/// Owner: domain
 /// A multisig script that holds an uncompressed key is read: the
 /// signature of the uncompressed key reads Valid, and `Spend::finish`
 /// takes the same input.
@@ -2915,6 +2921,9 @@ fn an_uncompressed_key_in_a_p2sh_multisig_checks_its_signature() {
     }
 }
 
+/// Invariant: A redeem_script or witness_script field beside a final input is not read: a signature over the stale field's script reads invalid, and the true input valid with any field.
+/// Regression: The PSBT's script field is used over the final scriptSig or witness, so a signature over another script passes.
+/// Owner: domain
 /// A `redeem_script` or `witness_script` field beside a final input is
 /// not read: the scripts are the ones in the `scriptSig` and the witness,
 /// so a signature made over another script reads Invalid, and the true
@@ -3033,6 +3042,9 @@ fn a_stale_script_field_beside_a_final_input_is_not_read() {
     assert_eq!(rows_of(&with_right), vec![Verdict::Valid]);
 }
 
+/// Invariant: A final multisig with fewer signatures than it asks for is a mismatch though each signature is true, and signatures must be in key order, each key once, exactly as many as asked.
+/// Regression: Signatures are counted without the threshold, or their order and repeats are not checked.
+/// Owner: domain
 /// A multisig input with fewer signatures than its script asks for is no
 /// spend a node takes: the input is a mismatch, whether or not the
 /// signature it holds is true. Two of three in key order are true.
@@ -3092,9 +3104,12 @@ fn a_final_multisig_with_fewer_signatures_than_it_asks_for_is_a_mismatch() {
     }
 }
 
-/// A taproot output's final witness is one signature of 64 or 65 bytes
-/// (with or without an annex) or a script path; a missing or empty
-/// witness, or one element of another size, is no spend.
+/// Invariant: A taproot key-path witness of one 64- or 65-byte element, with or without an annex, is no mismatch, and one of 63 or 66 bytes is.
+/// Regression: The signature size check is off by one, or an annex beside a true signature is a mismatch.
+/// Owner: domain
+/// A taproot output's final key-path witness is one signature of 64 or 65
+/// bytes, with or without an annex; one element of another size is no
+/// spend (`signature_origins` has the witnesses with no signature).
 #[test]
 fn a_final_taproot_witness_is_a_signature_or_a_script_path() {
     let secp = Secp256k1::new();
@@ -3122,10 +3137,6 @@ fn a_final_taproot_witness_is_a_signature_or_a_script_path() {
         ),
         ("63 bytes", w(&[&[1; 63]]), true),
         ("66 bytes", w(&[&[1; 66]]), true),
-        ("32 bytes", w(&[&[1; 32]]), true),
-        ("an empty element", w(&[&[]]), true),
-        ("an annex alone", w(&[&annex]), true),
-        ("63 bytes and an annex", w(&[&[1; 63], &annex]), true),
     ];
     for (what, witness, mismatch) in cases {
         let psbt = final_input(spk.clone(), ScriptBuf::new(), &witness);
@@ -3136,14 +3147,6 @@ fn a_final_taproot_witness_is_a_signature_or_a_script_path() {
             "{what}"
         );
     }
-    let mut empty_witness = final_input(spk.clone(), ScriptBuf::new(), &[]);
-    empty_witness.inputs[0].final_script_witness = Some(Witness::new());
-    assert!(witness_mismatch(&empty_witness, 0), "an empty witness");
-    let empty_sig = final_input(spk, ScriptBuf::new(), &[]);
-    assert!(
-        witness_mismatch(&empty_sig, 0),
-        "an empty scriptSig and no witness"
-    );
 }
 
 /// A multisig of `script` spent under `wrapper` ("p2sh", "p2wsh",
@@ -3206,6 +3209,9 @@ fn spend_in(
 
 const WRAPPERS: [&str; 4] = ["p2sh", "p2wsh", "p2sh-p2wsh", "bare"];
 
+/// Invariant: In every wrapping, a multisig stack with junk, a non-empty dummy, a sighash byte of 0, a repeat or keys out of order is refused, and a true stack is not.
+/// Regression: The multisig reader accepts junk or reorders signatures in one wrapping.
+/// Owner: domain
 /// A multisig stack padded with junk, a filler or a repeat in place of
 /// its signatures is no spend, and an input that is read as a spend is
 /// one signature of each key in the script's order.
@@ -3275,6 +3281,9 @@ fn a_multisig_stack_that_is_not_the_signatures_it_asks_for_is_a_mismatch() {
     }
 }
 
+/// Invariant: A final p2wpkh or multisig input with another key's signature is final_invalid in every wrapping, and a true signature after a CODESEPARATOR is not.
+/// Regression: Final signatures are not verified, or a CODESEPARATOR script is refused for a sighash worked out wrong.
+/// Owner: domain
 /// A finalized signature that does not verify makes the input refuse to
 /// finish: p2wpkh by another key, and a multisig with another key's.
 #[test]
@@ -3319,6 +3328,9 @@ fn a_final_input_with_an_invalid_signature_reads_invalid() {
     assert!(!final_invalid(&psbt, 0));
 }
 
+/// Invariant: The signatures of a bare p2pk and a bare multisig are read and each judged on its own row.
+/// Regression: Bare outputs are not read, so their signatures go unchecked.
+/// Owner: domain
 /// A bare p2pk and a bare multisig have their signatures read.
 #[test]
 fn the_signatures_of_a_bare_output_are_read() {
@@ -3349,6 +3361,9 @@ fn the_signatures_of_a_bare_output_are_read() {
     assert_eq!(rows_of(&psbt), vec![Verdict::Invalid, Verdict::Valid]);
 }
 
+/// Invariant: A segwit multisig of 17 to 20 keys is read: below its threshold is a mismatch, and up to the last key in order is a spend.
+/// Regression: The key count is read as a small-number opcode only, so a multisig over 16 keys is unread.
+/// Owner: domain
 /// A multisig of 17 to 20 keys is read: one signature of two is short,
 /// and every one of them in order is true.
 #[test]
@@ -3437,6 +3452,9 @@ fn pkh_script(a: &[u8]) -> ScriptBuf {
 
 const SEGWIT_AND_P2SH: [&str; 3] = ["p2wsh", "p2sh-p2wsh", "p2sh"];
 
+/// Invariant: A miniscript input (and_v, thresh, pk) is judged by the interpreter in each wrapping: a true spend stands, a short stack, junk or an empty signature is refused.
+/// Regression: Miniscript inputs are judged by shape alone, so a short stack passes.
+/// Owner: domain
 #[test]
 fn a_miniscript_input_is_judged_by_the_interpreter() {
     let (a, b, c) = (key_bytes(5, true), key_bytes(6, true), key_bytes(7, true));
@@ -3517,6 +3535,9 @@ fn a_miniscript_input_is_judged_by_the_interpreter() {
     check_all("pk, empty", &SEGWIT_AND_P2SH, &pk, &|_| vec![vec![]], true);
 }
 
+/// Invariant: A pkh input is judged by the interpreter: a true spend stands, junk, a wrong key or a forged signature is refused.
+/// Regression: The pkh key in the stack is not checked against the script's hash.
+/// Owner: domain
 #[test]
 fn a_pkh_input_is_judged_by_the_interpreter() {
     let (a, b) = (key_bytes(5, true), key_bytes(6, true));
@@ -3554,6 +3575,9 @@ fn a_pkh_input_is_judged_by_the_interpreter() {
     );
 }
 
+/// Invariant: A key named twice in a multisig takes its signature twice, in every wrapping and with ALL|ANYONECANPAY, while signatures still walk the keys forward.
+/// Regression: A repeated signature is refused even where the script names the key twice.
+/// Owner: domain
 #[test]
 fn a_key_named_twice_takes_its_signature_twice() {
     let (a, b) = (key_bytes(5, true), key_bytes(6, true));
@@ -3649,6 +3673,9 @@ fn typed_sig(seed: u8, digest: [u8; 32], ty: u8) -> Vec<u8> {
     sig
 }
 
+/// Invariant: A p2wsh multisig of uncompressed keys, not a miniscript, still takes its signatures in key order, each once and all of them.
+/// Regression: The non-miniscript reader accepts signatures in any order.
+/// Owner: domain
 /// Uncompressed keys in a p2wsh script are not read as a miniscript: the
 /// order of the signatures is still the script's.
 #[test]
@@ -3685,6 +3712,9 @@ fn signatures_out_of_the_keys_order_are_refused_where_the_script_is_not_a_minisc
     );
 }
 
+/// Invariant: A recovery path that takes its key from the witness stands only with the key the script hashes, after its delay and with that key's signature.
+/// Regression: The witness key is trusted, or the relative delay is not checked.
+/// Owner: domain
 /// The key is in the witness: a recovery path of `or_d(pk(A),
 /// and_v(v:pkh(B),older(144)))`.
 #[test]
@@ -3736,6 +3766,9 @@ fn a_key_given_in_the_witness_is_the_one_the_script_hashes() {
     }
 }
 
+/// Invariant: A redeem script over 520 bytes is a mismatch, so a 16-of-16 in p2sh is refused, and in p2wsh it stands.
+/// Regression: The 520-byte limit is applied to witness scripts too, or not to redeem scripts.
+/// Owner: domain
 #[test]
 fn a_redeem_script_over_520_bytes_is_a_mismatch_and_a_16_of_16_in_p2wsh_stands() {
     use bitcoin::opcodes::all::{OP_DROP, OP_PUSHNUM_1};
@@ -3759,6 +3792,9 @@ fn a_redeem_script_over_520_bytes_is_a_mismatch_and_a_16_of_16_in_p2wsh_stands()
     assert!(refused(&final_p2sh_multisig(&sixteen, &signers)));
 }
 
+/// Invariant: A witness script over 201 opcodes, over 1,000 stack elements or over 10,000 bytes is a mismatch, and one at the limit is not.
+/// Regression: A consensus limit is off by one or not checked.
+/// Owner: domain
 #[test]
 fn a_witness_script_over_consensus_limits_is_a_mismatch() {
     use bitcoin::opcodes::all::{OP_DROP, OP_NOP, OP_PUSHNUM_1};
@@ -3792,6 +3828,9 @@ fn a_witness_script_over_consensus_limits_is_a_mismatch() {
     assert!(witness_shape_mismatch(&spend(&big, 0), 0));
 }
 
+/// Invariant: A witness of many signature-shaped elements verifies a bounded number of them, and the rows past the bound read unchecked.
+/// Regression: Each row is verified, so a crafted file takes unbounded time.
+/// Owner: domain
 /// A file of many signature-shaped elements costs a bounded number of
 /// verifications: the rows past the bound read Unchecked.
 #[test]
@@ -3808,7 +3847,8 @@ fn rows_stop_verifying_at_a_bound_per_input() {
     let script = b.push_int(1).into_script();
     let mut psbt = final_input(p2wsh_of(&script), ScriptBuf::new(), &[]);
     let digest = digest_of(&psbt, &script, true);
-    let mut witness: Vec<Vec<u8>> = (0..400).map(|_| sig_bytes(250, digest)).collect();
+    // One signature made once and repeated: each row is verified on its own all the same.
+    let mut witness: Vec<Vec<u8>> = vec![sig_bytes(1, digest); 400];
     witness.push(script.to_bytes());
     psbt.inputs[0].final_script_witness = Some(Witness::from_slice(&witness));
     assert!(!witness_shape_mismatch(&psbt, 0));
@@ -3822,6 +3862,9 @@ fn rows_stop_verifying_at_a_bound_per_input() {
     );
 }
 
+/// Invariant: A bare multisig of 18 keys is read: a true spend stands and one signature short is refused.
+/// Regression: Bare multisig reading stops at 16 keys.
+/// Owner: domain
 #[test]
 fn a_bare_multisig_of_more_than_sixteen_keys_is_read() {
     let keys: Vec<Vec<u8>> = (1..=18).map(|s| key_bytes(s, true)).collect();
@@ -3842,6 +3885,9 @@ fn a_bare_multisig_of_more_than_sixteen_keys_is_read() {
     );
 }
 
+/// Invariant: A high-S signature in a final multisig is refused.
+/// Regression: Signatures are normalised before verifying, so a high-S one passes.
+/// Owner: domain
 /// A multisig by high-S signatures stays refused: Faraday's own rule.
 #[test]
 fn a_high_s_signature_in_a_final_multisig_stays_refused() {
@@ -3878,30 +3924,9 @@ fn a_high_s_signature_in_a_final_multisig_stays_refused() {
     );
 }
 
-/// A 1-of-16, and a 2-of-2 of uncompressed keys, are true in every wrapping
-/// that carries them.
-#[test]
-fn a_one_of_sixteen_and_uncompressed_multisigs_stand() {
-    let keys: Vec<Vec<u8>> = (1..=16).map(|s| key_bytes(s, true)).collect();
-    let one = multisig_script(1, &keys);
-    check_all(
-        "1-of-16, the last key",
-        &["p2wsh", "p2sh-p2wsh"],
-        &one,
-        &|d| vec![vec![], sig_bytes(16, d)],
-        false,
-    );
-    let ukeys = [key_bytes(5, false), key_bytes(6, false)];
-    let two = multisig_script(2, &ukeys);
-    check_all(
-        "2-of-2 uncompressed",
-        &["p2sh", "bare"],
-        &two,
-        &|d| vec![vec![], sig_bytes(5, d), sig_bytes(6, d)],
-        false,
-    );
-}
-
+/// Invariant: A bare p2pk of a compressed or an uncompressed key stands with its true signature.
+/// Regression: The p2pk reader takes only compressed keys.
+/// Owner: domain
 /// A bare p2pk of a compressed or an uncompressed key.
 #[test]
 fn a_p2pk_of_either_key_form_stands() {
@@ -3915,6 +3940,9 @@ fn a_p2pk_of_either_key_form_stands() {
     }
 }
 
+/// Invariant: A legacy SIGHASH_SINGLE signature of an input past the outputs, over the constant one, stands.
+/// Regression: The legacy sighash bug is not reproduced, so such a signature reads invalid.
+/// Owner: domain
 /// SIGHASH_SINGLE of an input past the outputs signs the constant one.
 #[test]
 fn a_legacy_sighash_single_past_the_outputs_stands() {
@@ -3936,6 +3964,9 @@ fn a_legacy_sighash_single_past_the_outputs_stands() {
     assert_eq!(rows_of(&psbt), vec![Verdict::Valid]);
 }
 
+/// Invariant: A final input beside one not yet final is read at its own index, in either order.
+/// Regression: The first input's index or signatures are used for every input.
+/// Owner: domain
 /// One input final and the other not, in each order.
 #[test]
 fn an_input_beside_an_unfinished_one_stands_in_either_order() {
@@ -3980,6 +4011,9 @@ fn an_input_beside_an_unfinished_one_stands_in_either_order() {
     }
 }
 
+/// Invariant: A p2wsh hash time lock stands on its hash branch and its time branch, each signature valid.
+/// Regression: One branch of an IF script is read for every spend.
+/// Owner: domain
 /// A p2wsh hash time lock on both branches.
 #[test]
 fn a_p2wsh_hash_time_lock_stands_on_both_branches() {
@@ -4017,6 +4051,9 @@ fn a_p2wsh_hash_time_lock_stands_on_both_branches() {
     assert_eq!(rows_of(&timed), vec![Verdict::Valid]);
 }
 
+/// Invariant: A p2sh puzzle whose scriptSig pushes with number opcodes, and an anchor output, are no mismatch.
+/// Regression: Number opcodes are not taken as pushes, or an anchor is read as a broken witness program.
+/// Owner: domain
 /// A p2sh puzzle whose scriptSig pushes with OP_2 and OP_3, and an anchor.
 #[test]
 fn a_p2sh_puzzle_with_number_pushes_and_an_anchor_stand() {
@@ -4038,6 +4075,9 @@ fn a_p2sh_puzzle_with_number_pushes_and_an_anchor_stand() {
     assert!(!refused(&psbt));
 }
 
+/// Invariant: A 2-of-2 signed under ALL|ANYONECANPAY, NONE, SINGLE or SINGLE|ANYONECANPAY stands in each wrapping with both rows valid.
+/// Regression: The sighash is worked out as ALL whatever the signature's byte.
+/// Owner: domain
 /// ALL|ACP, NONE, SINGLE and SINGLE|ACP on a 2-of-2, in each wrapping.
 #[test]
 fn every_sighash_type_stands_on_a_two_of_two_in_each_wrapping() {
@@ -4060,6 +4100,9 @@ fn every_sighash_type_stands_on_a_two_of_two_in_each_wrapping() {
     }
 }
 
+/// Invariant: A corrupt signature in a 3-of-3 refuses the input and reads invalid on its own row only, in every wrapping.
+/// Regression: Rows are matched to keys by position after a failure, so the wrong signature is named.
+/// Owner: domain
 /// A corrupt signature in a 3-of-3 reads Invalid on its own row only.
 #[test]
 fn a_corrupt_signature_in_a_three_of_three_keeps_the_rows() {
@@ -4083,6 +4126,9 @@ fn a_corrupt_signature_in_a_three_of_three_keeps_the_rows() {
     }
 }
 
+/// Invariant: The witness check and the final signature check each refuse a short or junk miniscript stack on their own, and accept a true spend.
+/// Regression: One of the two readers judges by shape and disagrees with the interpreter.
+/// Owner: domain
 /// The interpreter's answer is the one the signing state and `finish` both
 /// take: a short stack of a miniscript is refused by each reader alone, a
 /// spend it accepts by none.
@@ -4130,6 +4176,9 @@ fn locked(a: &[u8], n: i64, relative: bool) -> ScriptBuf {
         .into()
 }
 
+/// Invariant: A time lock is read in full: after needs a non-final sequence and older a version of 2 or more, read as unsigned, in each wrapping.
+/// Regression: The lock's value is checked without the sequence or version rule.
+/// Owner: domain
 /// A time lock is read in full: `after` needs this input's sequence not
 /// final (BIP-65) and `older` a transaction of version 2 or more
 /// (BIP-112), as well as the value, and the spend says so in each wrapping.
@@ -4167,6 +4216,9 @@ fn a_time_lock_the_transaction_does_not_meet_is_refused_in_full() {
     }
 }
 
+/// Invariant: The time lock on a branch not taken is not counted.
+/// Regression: Every lock in the script is applied whatever branch is taken.
+/// Owner: domain
 /// Of `or_i(and_v(v:pk(A),after(100)),pk(B))`, the branch not taken has
 /// its lock unread: the other branch spends with a final sequence.
 #[test]
@@ -4194,6 +4246,9 @@ fn a_time_lock_on_the_branch_not_taken_is_not_counted() {
     assert_eq!(rows_of(&psbt), vec![Verdict::Valid]);
 }
 
+/// Invariant: A script not run (a BOLT-3 HTLC, a lock signed by a key it does not name) is neither refused nor judged invalid, and a wrong script hash is still a mismatch.
+/// Regression: A script the interpreter does not run is refused, or its hash goes unchecked.
+/// Owner: domain
 /// A script that is not run is never refused and never reads wrong: a
 /// signature on it is Unchecked. Its spend by BOLT-3's offered HTLC
 /// revocation path, and a hash time lock given a signature of a key it
@@ -4272,6 +4327,9 @@ fn a_script_not_run_is_never_refused_and_no_row_reads_wrong() {
     assert!(!not_evaluated(&wrong, 0));
 }
 
+/// Invariant: A bare p2pk of a key off the curve is not run.
+/// Regression: An off-curve key makes the shape check refuse or pass the input.
+/// Owner: domain
 /// A bare p2pk of a key off the curve is spent by nothing and is not
 /// settled by a shape check: the script is not run.
 #[test]
@@ -4286,6 +4344,9 @@ fn a_bare_p2pk_of_a_key_off_the_curve_is_not_run() {
     assert!(!not_evaluated(&psbt, 0));
 }
 
+/// Invariant: A scriptSig over 10,000 bytes is a mismatch, and one under it is not.
+/// Regression: The scriptSig size limit is not checked.
+/// Owner: domain
 /// A scriptSig over 10,000 bytes is over consensus's limits: a p2sh
 /// puzzle (`<100 bytes> DROP 1`, not run) with filler pushes below its
 /// redeem script is a spend at 9,000 bytes of scriptSig and none at over
@@ -4312,6 +4373,9 @@ fn a_script_sig_over_ten_thousand_bytes_is_refused() {
     assert!(witness_mismatch(&over, 0));
 }
 
+/// Invariant: A signature in a partial field and again in a final witness counts once, and a preimage in a script-path witness not at all.
+/// Regression: Count of signatures adds partial and final copies, or counts preimages.
+/// Owner: domain
 /// A signature in a partial field and again in a final witness is one
 /// signature, and a hash preimage in a script-path witness is none.
 #[test]

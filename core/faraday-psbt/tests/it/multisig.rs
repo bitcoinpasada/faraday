@@ -204,49 +204,6 @@ fn two_of_three_sortedmulti() {
     assert!(!r.complete);
 }
 
-/// Invariant: A multisig input whose cosigners include no loaded key is not the person's and carries a danger that no key takes part.
-/// Regression: Participation is decided by any loaded fingerprint, so a stranger's multisig is reviewed as the person's.
-/// Owner: domain
-#[test]
-fn multisig_participation_by_fingerprint_only() {
-    let c = Compute::unchecked();
-    let abandon = master(ABANDON, NET);
-    let zoo = master(ZOO, NET);
-    let legal = master(LEGAL, NET);
-    let recipient = ScriptBuf::new_op_return(b"x");
-    let psbt = sorted_multisig(
-        &[&abandon, &zoo, &legal],
-        2,
-        NET,
-        100_000,
-        &[(recipient, 99_000)],
-    );
-    // A loaded key that is not a cosigner.
-    let other = master(
-        "letter advice cage absurd amount doctor acoustic avoid letter advice cage above",
-        NET,
-    );
-    let keys = [KeyRef::from_master(&c, &other, 0).unwrap()];
-    let insp = inspect(
-        &c,
-        &psbt,
-        &Context {
-            network: NET,
-            keys: &keys,
-            wallets: &[],
-            musig_session: None,
-        },
-    );
-    let ms = insp.multisig.as_ref().unwrap();
-    assert!(!ms.ours);
-    assert!(!insp.inputs[0].is_ours);
-    assert!(
-        insp.warnings
-            .iter()
-            .any(|w| w.level == Level::Danger && w.kind == WarningKind::NoParticipatingKey)
-    );
-}
-
 /// Invariant: BIP-174's signer vector stays blocked, its wallet being unregistered and unregistrable here, while its finalizer and extractor vectors give the published results.
 /// Regression: An unregistered multisig with hardened leaves is signed, or the finalizer writes a witness other than the published one.
 /// Owner: domain

@@ -136,6 +136,9 @@ fn assert_findings(report: &Report, want: &[(&'static str, Level, Where)], worst
     );
 }
 
+/// Invariant: Bitcoin Core's own signature of the sent PSBT reads clean, with one signature added and no Info line.
+/// Regression: The check finds something in what an honest signer returns, so every pair reads as findings.
+/// Owner: domain
 #[test]
 fn what_core_signed_is_clean() {
     let report = run("signer-core-sent.psbt", "signer-core-signed.psbt");
@@ -144,6 +147,9 @@ fn what_core_signed_is_clean() {
     assert_eq!(report.facts.added.len(), 1);
 }
 
+/// Invariant: An input Bitcoin Core signed and finalized reads clean, with one finalized input stated.
+/// Regression: The device's own finalizer writes another witness than Core's, so an honest final spend reads as F1.
+/// Owner: domain
 #[test]
 fn what_core_finalized_is_clean_and_states_the_input() {
     let report = run("demo-regtest.psbt", "signer-core-final.psbt");
@@ -151,6 +157,9 @@ fn what_core_finalized_is_clean_and_states_the_input() {
     assert_eq!(report.info, vec![Info::Finalized { input: 0 }]);
 }
 
+/// Invariant: Core's signed file against the 2-of-3 it came from is clean, with one Info line for the witness script Core added to the change output (SIGNER-CHECK §9.1's core-sent row).
+/// Regression: A script an honest signer adds to its change output reads as a field added.
+/// Owner: domain
 #[test]
 fn a_witness_script_core_added_to_a_change_output_is_stated() {
     let report = run("wallet-2of3.psbt", "signer-core-signed.psbt");
@@ -164,6 +173,9 @@ fn a_witness_script_core_added_to_a_change_output_is_stated() {
     );
 }
 
+/// Invariant: Two PSBTs with no input in common read Not the same transaction, with no findings and no Info.
+/// Regression: Two unrelated files are compared field by field, and a list of meaningless findings is shown.
+/// Owner: domain
 #[test]
 fn two_transactions_with_no_input_in_common_are_not_the_same() {
     let report = run("demo-regtest.psbt", "wallet-2of3.psbt");
@@ -172,6 +184,9 @@ fn two_transactions_with_no_input_in_common_are_not_the_same() {
     assert_eq!(report.info, vec![]);
 }
 
+/// Invariant: An output amount changed by the signer is T7 at Blocked, and the signature made over the old output reads S1.
+/// Regression: An output change goes unnoticed, or a signature over another transaction reads valid.
+/// Owner: domain
 #[test]
 fn a_changed_output_is_blocked() {
     let report = run("signer-core-sent.psbt", "signer-output-changed.psbt");
@@ -187,6 +202,9 @@ fn a_changed_output_is_blocked() {
     );
 }
 
+/// Invariant: A signature with one byte flipped is S1 alone (SIGNER-CHECK §9.1's invalid row).
+/// Regression: A signature that does not verify is taken as the signer's, or read as another finding.
+/// Owner: domain
 #[test]
 fn a_signature_byte_changed_is_not_a_signature_of_the_transaction() {
     let report = run("signer-core-sent.psbt", "signer-invalid.psbt");
@@ -197,6 +215,9 @@ fn a_signature_byte_changed_is_not_a_signature_of_the_transaction() {
     );
 }
 
+/// Invariant: A valid signature under a key no origin of the sent PSBT names is S3 at Danger, not S2.
+/// Regression: A signature of a key the wallet does not hold reads clean, or as unchecked.
+/// Owner: domain
 #[test]
 fn a_signature_under_a_key_no_origin_names_is_a_finding() {
     let report = run("signer-core-sent.psbt", "signer-foreign-key.psbt");
@@ -207,6 +228,9 @@ fn a_signature_under_a_key_no_origin_names_is_a_finding() {
     );
 }
 
+/// Invariant: A SIGHASH_NONE signature where ALL was asked is S4n at Blocked.
+/// Regression: A signature that lets anyone change the outputs reads as another sighash or as clean.
+/// Owner: domain
 #[test]
 fn a_none_sighash_commits_to_no_output_and_is_blocked() {
     let report = run("demo-regtest.psbt", "signer-sighash-none.psbt");
@@ -217,6 +241,9 @@ fn a_none_sighash_commits_to_no_output_and_is_blocked() {
     );
 }
 
+/// Invariant: A SIGHASH_SINGLE signature where ALL was asked is S4 at Danger.
+/// Regression: A signature committing to less than was asked reads clean.
+/// Owner: domain
 #[test]
 fn a_single_sighash_where_all_was_asked_is_danger() {
     let report = run("demo-regtest.psbt", "signer-sighash-single.psbt");
@@ -227,6 +254,9 @@ fn a_single_sighash_where_all_was_asked_is_danger() {
     );
 }
 
+/// Invariant: One nonce under one key on two inputs is S5 at Blocked, naming both inputs.
+/// Regression: A reused nonce, which gives the private key away, reads clean or names one input.
+/// Owner: domain
 #[test]
 fn one_nonce_on_two_inputs_is_blocked() {
     let report = run("signer-nonce-reuse-sent.psbt", "signer-nonce-reuse.psbt");
@@ -241,6 +271,9 @@ fn one_nonce_on_two_inputs_is_blocked() {
     assert_eq!(inputs, &[0, 1]);
 }
 
+/// Invariant: A loaded key's signature whose nonce result could not be hashed is S6u at Danger, even where Sent files it under no origin.
+/// Regression: A signature of a loaded key that was not recomputed is passed over because Sent names no fingerprint for it.
+/// Owner: domain
 /// A signature of a loaded key that could not be recomputed (no prevout
 /// to hash) is a finding even where Sent holds no origin to file it under.
 #[test]
@@ -268,6 +301,9 @@ fn a_loaded_keys_signature_that_could_not_be_hashed_is_never_clean() {
     );
 }
 
+/// Invariant: A random-nonce signature is clean without its key, with the key stated as not loaded, and S6 naming the key's fingerprint once the key is loaded.
+/// Regression: A nonce that is not the device's rule reads clean with the key loaded, or the not-loaded fact is lost.
+/// Owner: domain
 #[test]
 fn a_random_nonce_is_clean_without_the_key_and_a_finding_with_it() {
     let c = Compute::unchecked();
@@ -308,6 +344,9 @@ fn a_random_nonce_is_clean_without_the_key_and_a_finding_with_it() {
     );
 }
 
+/// Invariant: A signature the sent PSBT carried and the returned one lacks is S7, with S9 for nothing added, both at Caution.
+/// Regression: A signature removed by the signer goes unnoticed.
+/// Owner: domain
 #[test]
 fn a_signature_taken_out_is_caution() {
     let report = run("wallet-tapmulti-signed.psbt", "signer-sig-removed.psbt");
@@ -322,6 +361,9 @@ fn a_signature_taken_out_is_caution() {
     );
 }
 
+/// Invariant: A signature remade under the same key with another nonce is S8 at Danger, with S9.
+/// Regression: A changed signature is read as the same one, or as an added one.
+/// Owner: domain
 #[test]
 fn a_signature_remade_with_another_nonce_is_danger() {
     let report = run("signer-core-signed.psbt", "signer-sig-changed.psbt");
@@ -336,6 +378,9 @@ fn a_signature_remade_with_another_nonce_is_danger() {
     );
 }
 
+/// Invariant: A final witness with an extra item the finalizer would not write is F1 at Danger.
+/// Regression: The final fields are trusted without being rebuilt, so extra witness data passes.
+/// Owner: domain
 #[test]
 fn an_extra_witness_item_is_danger() {
     let report = run("demo-regtest.psbt", "signer-final-extra.psbt");
@@ -346,6 +391,9 @@ fn an_extra_witness_item_is_danger() {
     );
 }
 
+/// Invariant: Key origins removed from an input are M3 KeyOrigins at Caution.
+/// Regression: A removed field is not reported, or reported as another field.
+/// Owner: domain
 #[test]
 fn key_origins_taken_out_are_caution() {
     let report = run("signer-core-sent.psbt", "signer-origin-removed.psbt");
@@ -360,6 +408,9 @@ fn key_origins_taken_out_are_caution() {
     );
 }
 
+/// Invariant: A global xpub added by the signer is M1 Xpubs at Danger on the transaction.
+/// Regression: A field added to the global map goes unnoticed.
+/// Owner: domain
 #[test]
 fn a_global_xpub_added_is_danger() {
     let report = run("signer-core-sent.psbt", "signer-xpub-added.psbt");
@@ -374,6 +425,9 @@ fn a_global_xpub_added_is_danger() {
     );
 }
 
+/// Invariant: A global unknown pair added is P1 at Danger, named by its type, key length and value length.
+/// Regression: An unknown pair added is passed over, or named with the wrong sizes.
+/// Owner: domain
 #[test]
 fn an_unknown_pair_added_is_named_by_its_type_and_sizes() {
     let report = run("signer-core-sent.psbt", "signer-unknown-added.psbt");
@@ -392,6 +446,9 @@ fn an_unknown_pair_added_is_named_by_its_type_and_sizes() {
     );
 }
 
+/// Invariant: An unknown pair whose value grew is P2, with its old and new lengths.
+/// Regression: A changed unknown pair is read as unchanged, or as added and removed.
+/// Owner: domain
 #[test]
 fn an_unknown_pair_whose_value_grew_is_changed() {
     let report = run("signer-unknown-sent.psbt", "signer-unknown-changed.psbt");
@@ -410,6 +467,9 @@ fn an_unknown_pair_whose_value_grew_is_changed() {
     );
 }
 
+/// Invariant: An input proprietary pair added is P3 at Danger, named by its prefix length, subtype and value length.
+/// Regression: A proprietary pair added is passed over, or named with the wrong sizes.
+/// Owner: domain
 #[test]
 fn a_proprietary_pair_added_is_named_by_its_sizes() {
     let report = run("signer-core-sent.psbt", "signer-proprietary-added.psbt");
@@ -428,6 +488,9 @@ fn a_proprietary_pair_added_is_named_by_its_sizes() {
     );
 }
 
+/// Invariant: An `osk` record added by the signer is P3 like any proprietary pair (SIGNER-CHECK §9.1's osk-added row).
+/// Regression: Faraday's own record is let through the check as if Faraday had written it.
+/// Owner: domain
 #[test]
 fn an_osk_record_is_a_proprietary_pair_like_any_other() {
     let report = run("signer-core-sent.psbt", "signer-osk-added.psbt");
@@ -438,29 +501,9 @@ fn an_osk_record_is_a_proprietary_pair_like_any_other() {
     );
 }
 
-#[test]
-fn a_file_with_bytes_after_its_last_map_is_refused_at_read() {
-    let text = std::fs::read_to_string(
-        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tools/vectors/psbt/signer-trailing.psbt"),
-    )
-    .expect("the fixture");
-    assert!(Psbt::parse_base64(&Compute::unchecked(), text.trim()).is_err());
-}
-
-#[test]
-fn a_length_written_in_more_bytes_than_it_needs_is_refused_at_read() {
-    // The first key of the global map is one byte long (0x01); written as
-    // 0xfd 0x01 0x00 it says the same in three bytes.
-    let c = Compute::unchecked();
-    let mut bytes = read("signer-core-signed.psbt").to_bytes();
-    assert_eq!(bytes[5], 0x01);
-    bytes.splice(5..6, [0xfd, 0x01, 0x00]);
-    assert!(Psbt::parse_bytes(&c, &bytes).is_err(), "raw");
-    let text = faraday_psbt::base64::encode(&bytes);
-    assert!(Psbt::parse_base64(&c, &text).is_err(), "base64");
-}
-
+/// Invariant: Sent and Returned swapped give S7 for the signature and S9, at Caution, and no clean verdict (SIGNER-CHECK §9.2's Swap).
+/// Regression: Swap reads clean, so a person who picked the files the wrong way round is told nothing.
+/// Owner: domain
 #[test]
 fn swapping_a_clean_pair_gives_one_removal_per_signature() {
     let report = run("signer-core-signed.psbt", "signer-core-sent.psbt");
@@ -474,6 +517,9 @@ fn swapping_a_clean_pair_gives_one_removal_per_signature() {
     );
 }
 
+/// Invariant: A returned file with every map's pairs in another order is clean.
+/// Regression: The file's own bytes are compared in order, so an honest writer's ordering reads as unaccounted bytes or changed fields.
+/// Owner: domain
 #[test]
 fn a_pair_written_with_its_maps_in_another_order_is_clean() {
     let sent = read("signer-core-sent.psbt");
@@ -522,6 +568,9 @@ fn reverse_pairs(bytes: &[u8]) -> Vec<u8> {
     out
 }
 
+/// Invariant: With its MuSig2 wallet registered, a nonce and a partial signature added read clean, the nonce stated and one partial signature counted.
+/// Regression: An honest MuSig2 co-signer's round reads as findings.
+/// Owner: domain
 #[test]
 fn a_musig_nonce_and_partial_signature_added_is_clean() {
     let c = Compute::unchecked();
@@ -537,6 +586,9 @@ fn a_musig_nonce_and_partial_signature_added_is_clean() {
     assert_eq!(report.facts.partial_sigs_added, 1);
 }
 
+/// Invariant: A MuSig2 partial signature of a wallet not registered is S2 MusigWallet at Caution.
+/// Regression: A partial signature that cannot be checked reads clean.
+/// Owner: domain
 #[test]
 fn a_musig_partial_signature_of_an_unregistered_wallet_is_not_checked() {
     let report = run(
@@ -557,6 +609,9 @@ fn a_musig_partial_signature_of_an_unregistered_wallet_is_not_checked() {
     ));
 }
 
+/// Invariant: Two script-path signatures added to a taproot multisig read clean, both counted.
+/// Regression: A script-path signature is read as over another leaf or key and reported.
+/// Owner: domain
 #[test]
 fn two_script_path_signatures_added_are_clean() {
     let report = run("wallet-tapmulti-first.psbt", "wallet-tapmulti-signed.psbt");
@@ -564,6 +619,9 @@ fn two_script_path_signatures_added_are_clean() {
     assert_eq!(report.facts.added.len(), 2);
 }
 
+/// Invariant: A MuSig2 spend Bitcoin Core finalized, its BIP-373 pairs cleared, gives no finding.
+/// Regression: The finalizer's clearing of MuSig2 pairs reads as M3 removals.
+/// Owner: domain
 #[test]
 fn a_musig_spend_finalized_by_core_drops_its_pairs_without_a_finding() {
     let report = run(
@@ -573,23 +631,9 @@ fn a_musig_spend_finalized_by_core_drops_its_pairs_without_a_finding() {
     assert_eq!(report.findings, vec![], "findings");
 }
 
-#[test]
-fn musig_pairs_removed_from_an_input_that_is_not_final_are_caution() {
-    let sent = read("signer-core-musig-sent.psbt");
-    let mut returned = sent.clone();
-    let input = &mut returned.inner_mut().inputs[0];
-    input.unknown.clear();
-    input.tap_key_sig = None;
-    let report = run_with(&sent, &returned, &[]);
-    assert!(
-        found(&report).iter().any(|(id, level, at)| *id == "M3"
-            && *level == Level::Caution
-            && *at == Where::Input(0)),
-        "{:?}",
-        found(&report)
-    );
-}
-
+/// Invariant: A proprietary pair added to an input the signer finalized is P3 at Danger.
+/// Regression: Pairs on a finalized input are skipped with the fields the finalizer clears.
+/// Owner: domain
 #[test]
 fn a_proprietary_pair_added_to_a_finalized_input_is_still_a_finding() {
     let sent = read("demo-regtest.psbt");
@@ -808,6 +852,9 @@ fn assert_one(report: &Report, id_: &'static str, level: Level, at: Where) {
     assert_findings(report, &[(id_, level, at)], level);
 }
 
+/// Invariant: A partial signature under the key whose signature the sent PSBT's final fields carry, with other bytes, is S8 at Danger, with S9.
+/// Regression: A second signature beside final fields is read as the same one, or as a new signature.
+/// Owner: domain
 #[test]
 fn a_chosen_signature_beside_final_fields_is_changed() {
     let sent = finalized(&demo(), &abandon(), Nonce::Rfc6979);
@@ -827,6 +874,9 @@ fn a_chosen_signature_beside_final_fields_is_changed() {
     );
 }
 
+/// Invariant: Final fields dropped and replaced by another partial signature are F4, M1 and S8, with S9.
+/// Regression: The final spend taken away and another signature put in reads as a plain signature added.
+/// Owner: domain
 #[test]
 fn final_fields_dropped_for_another_signature_are_removed_and_changed() {
     let sent = finalized(&demo(), &abandon(), Nonce::Rfc6979);
@@ -844,6 +894,9 @@ fn final_fields_dropped_for_another_signature_are_removed_and_changed() {
     );
 }
 
+/// Invariant: A script-path signature over a leaf the sent PSBT does not hold is S3l at Danger, and S1 since it is over no leaf held.
+/// Regression: A signature over an unknown leaf is taken as the wallet's.
+/// Owner: domain
 #[test]
 fn a_script_path_signature_over_a_leaf_the_sent_psbt_lacks_is_danger() {
     let sent = read("wallet-tapmulti-first.psbt");
@@ -891,6 +944,9 @@ fn musig_policy() -> WalletPolicy {
     WalletPolicy::parse_any(&Compute::unchecked(), MUSIG_POLICY).expect("the MuSig2 wallet")
 }
 
+/// Invariant: A MuSig2 nonce whose key is longer than a participant's, or keyed by a leaf the sent PSBT does not hold, is an added field, not a nonce, and the pair is not clean.
+/// Regression: A malformed nonce key is read as a participant's nonce and the pair reads clean.
+/// Owner: domain
 #[test]
 fn a_musig_pair_keyed_by_more_than_a_participant_is_a_field_not_a_nonce() {
     let policy = musig_policy();
@@ -901,16 +957,6 @@ fn a_musig_pair_keyed_by_more_than_a_participant_is_a_field_not_a_nonce() {
         (
             "33 more bytes",
             Box::new(|k: &mut Vec<u8>| k.extend_from_slice(&[2; 33])) as Box<dyn Fn(&mut Vec<u8>)>,
-        ),
-        (
-            "an aggregate the sent PSBT does not name",
-            Box::new(|k: &mut Vec<u8>| {
-                let g = PublicKey::from_secret_key(
-                    &Secp256k1::new(),
-                    &SecretKey::from_slice(&[9; 32]).unwrap(),
-                );
-                k[33..66].copy_from_slice(&g.serialize());
-            }),
         ),
         (
             "a leaf hash the sent PSBT does not hold",
@@ -936,6 +982,9 @@ fn a_musig_pair_keyed_by_more_than_a_participant_is_a_field_not_a_nonce() {
     }
 }
 
+/// Invariant: A MuSig2 partial signature whose key is longer than a participant's is an added field at Danger and no partial signature is counted.
+/// Regression: A malformed partial-signature key is counted as a participant's signature.
+/// Owner: domain
 #[test]
 fn a_musig_partial_signature_keyed_by_more_than_a_participant_is_a_field() {
     let policy = musig_policy();
@@ -950,6 +999,9 @@ fn a_musig_partial_signature_keyed_by_more_than_a_participant_is_a_field() {
     assert!(!matches!(report.verdict, Verdict::Clean { .. }));
 }
 
+/// Invariant: A MuSig2 partial signature that does not verify is S1 at Blocked.
+/// Regression: A failing partial signature is counted as good.
+/// Owner: domain
 #[test]
 fn a_failing_musig_partial_signature_is_blocked() {
     let policy = musig_policy();
@@ -967,6 +1019,9 @@ fn a_failing_musig_partial_signature_is_blocked() {
     assert_one(&report, "S1", Level::Blocked, Where::Input(0));
 }
 
+/// Invariant: A MuSig2 nonce and partial signature taken out of an input that is not final are M3 each, with S9.
+/// Regression: The removal of MuSig2 pairs is passed over as a finalizer's.
+/// Owner: domain
 #[test]
 fn a_musig_nonce_and_partial_signature_taken_out_are_removed() {
     let policy = musig_policy();
@@ -987,6 +1042,9 @@ fn a_musig_nonce_and_partial_signature_taken_out_are_removed() {
     assert!(kinds.contains(&Kind::FieldRemoved(FieldName::MusigPartialSig)));
 }
 
+/// Invariant: A loaded key's RFC 6979 signature is recomputed from nonce_view, clean, one of one recomputed.
+/// Regression: The view carries the signature without its origin, so a deterministic nonce reads as not recomputed.
+/// Owner: domain
 #[test]
 fn a_nonce_a_loaded_key_makes_is_recomputed_from_the_view() {
     let c = Compute::unchecked();
@@ -1005,6 +1063,9 @@ fn a_nonce_a_loaded_key_makes_is_recomputed_from_the_view() {
     assert!(recomputed.not_loaded.is_empty());
 }
 
+/// Invariant: A signature found only in final fields is recomputed with the origins the sent PSBT held: an RFC 6979 nonce reads clean, a chosen one is S6 naming the key.
+/// Regression: The finalizer cleared the origins, so a nonce in final fields is never checked.
+/// Owner: domain
 #[test]
 fn a_nonce_in_final_fields_is_recomputed_with_the_sent_origins() {
     let c = Compute::unchecked();
@@ -1022,12 +1083,8 @@ fn a_nonce_in_final_fields_is_recomputed_with_the_sent_origins() {
     let recomputed = folded.facts.recomputed.expect("stated");
     assert_eq!((recomputed.recomputed, recomputed.of), (1, 1));
     assert!(recomputed.not_loaded.is_empty());
-}
 
-#[test]
-fn a_finalized_input_with_a_chosen_nonce_is_s6() {
-    let c = Compute::unchecked();
-    let sent = demo();
+    // A chosen nonce in final fields is S6, naming the key.
     let returned = finalized(&sent, &abandon(), Nonce::Chosen);
     let report = run_with(&sent, &returned, &[]);
     let found = deterministic_all(&c, &nonce_view(&sent, &returned), &[&abandon()]);
@@ -1046,6 +1103,9 @@ fn a_finalized_input_with_a_chosen_nonce_is_s6() {
     );
 }
 
+/// Invariant: One key's signature in a second leaf is judged on its own: two signatures, one recomputed, one S6.
+/// Regression: The second leaf's signature is matched to the first and its nonce is never judged.
+/// Owner: domain
 #[test]
 fn a_second_signature_under_one_key_in_another_leaf_is_judged_on_its_own() {
     let mut sent = read("wallet-tapmulti-first.psbt");
@@ -1115,6 +1175,9 @@ fn a_second_signature_under_one_key_in_another_leaf_is_judged_on_its_own() {
     assert_eq!((s6[0].level, s6[0].at), (Level::Danger, Where::Input(0)));
 }
 
+/// Invariant: A SIGHASH_SINGLE signature on an input with no output at its index is S4n at Blocked, whether ALL or NONE was asked.
+/// Regression: SINGLE's missing-output case, which signs a constant, reads as a lesser sighash.
+/// Owner: domain
 #[test]
 fn a_single_signature_with_no_output_at_its_index_commits_to_none() {
     let abandon = abandon();
@@ -1128,6 +1191,9 @@ fn a_single_signature_with_no_output_at_its_index_commits_to_none() {
     }
 }
 
+/// Invariant: A signature that commits to more than the sighash asked is S4m at Caution.
+/// Regression: A stricter signature is reported as Danger, or not at all.
+/// Owner: domain
 #[test]
 fn a_sighash_that_commits_to_more_than_asked_is_caution() {
     let mut sent = demo();
@@ -1143,6 +1209,9 @@ fn a_sighash_that_commits_to_more_than_asked_is_caution() {
     assert_one(&report, "S4m", Level::Caution, Where::Input(0));
 }
 
+/// Invariant: A sent signature replaced by one with the same nonce under another sighash is S5 at Blocked, with S8 and S9.
+/// Regression: A nonce repeated between the sent and returned files is not looked for.
+/// Owner: domain
 #[test]
 fn a_signature_changed_to_one_with_the_same_nonce_gives_the_key_away() {
     let abandon = abandon();
@@ -1166,6 +1235,9 @@ fn a_signature_changed_to_one_with_the_same_nonce_gives_the_key_away() {
     );
 }
 
+/// Invariant: A signature on an input whose spent output neither file holds is S2 NoPrevout at Caution.
+/// Regression: A signature that cannot be verified reads clean.
+/// Owner: domain
 #[test]
 fn a_signature_not_checked_is_caution() {
     let mut sent = core_sent();
@@ -1194,6 +1266,9 @@ fn multisig_with_one_signature() -> Psbt {
     signed(&psbt, 0, &a, EcdsaSighashType::All, Nonce::Rfc6979)
 }
 
+/// Invariant: A 2-of-3 finalized with the two other keys' signatures is S7 for the sent one, and no F1.
+/// Regression: An honest finalizer's choice of signatures reads as a forged final spend.
+/// Owner: domain
 #[test]
 fn finalizing_with_other_signatures_than_the_sent_ones_is_a_removal_only() {
     let (z, l) = (master(ZOO, NET), master(LEGAL, NET));
@@ -1208,6 +1283,43 @@ fn finalizing_with_other_signatures_than_the_sent_ones_is_a_removal_only() {
     assert_one(&report, "S7", Level::Caution, Where::Input(0));
 }
 
+/// Invariant: Final fields whose signatures the finalizer reads, with an element it would not write, are F1 at Danger.
+/// Regression: Final fields with readable signatures are trusted without being rebuilt.
+/// Owner: domain
+#[test]
+fn a_final_witness_the_finalizer_would_not_write_from_its_signatures_differs() {
+    let (z, l) = (master(ZOO, NET), master(LEGAL, NET));
+    let sent = multisig_with_one_signature();
+    let mut returned = sent.clone();
+    returned.inner_mut().inputs[0].partial_sigs.clear();
+    let returned = signed(&returned, 0, &z, EcdsaSighashType::All, Nonce::Rfc6979);
+    let mut returned = signed(&returned, 0, &l, EcdsaSighashType::All, Nonce::Rfc6979);
+    finalize(&mut returned).expect("finalizes");
+    // An element before the witness script, beside the two signatures.
+    let input = &mut returned.inner_mut().inputs[0];
+    let mut elements: Vec<Vec<u8>> = input
+        .final_script_witness
+        .as_ref()
+        .expect("final")
+        .iter()
+        .map(<[u8]>::to_vec)
+        .collect();
+    elements.insert(elements.len() - 1, vec![0xde, 0xad]);
+    input.final_script_witness = Some(Witness::from_slice(&elements));
+    let report = run_with(&sent, &returned, &[]);
+    assert_findings(
+        &report,
+        &[
+            ("F1", Level::Danger, Where::Input(0)),
+            ("S7", Level::Caution, Where::Input(0)),
+        ],
+        Level::Danger,
+    );
+}
+
+/// Invariant: Final fields carrying fewer signatures than the script needs are F2 at Danger.
+/// Regression: Final fields the finalizer cannot rebuild are trusted as they are.
+/// Owner: domain
 #[test]
 fn final_fields_with_too_few_signatures_cannot_be_compared() {
     let sent = multisig_with_one_signature();
@@ -1232,6 +1344,9 @@ fn final_fields_with_too_few_signatures_cannot_be_compared() {
     );
 }
 
+/// Invariant: Final fields changed are F3, and final fields removed are F4 with M1 for what replaced them.
+/// Regression: A final spend replaced or dropped by the signer reads as an ordinary change.
+/// Owner: domain
 #[test]
 fn final_fields_changed_or_removed_are_findings() {
     let changed = run("signer-core-final.psbt", "signer-final-extra.psbt");
@@ -1256,6 +1371,9 @@ fn final_fields_changed_or_removed_are_findings() {
     );
 }
 
+/// Invariant: A witness script changed or emptied is M2, and an empty redeem script added is M1.
+/// Regression: An empty script is read as no script, so a script swapped for nothing goes unnoticed.
+/// Owner: domain
 #[test]
 fn a_changed_script_is_changed_and_an_empty_one_is_not_absent() {
     let sent = core_sent();
@@ -1281,6 +1399,9 @@ fn a_changed_script_is_changed_and_an_empty_one_is_not_absent() {
     );
 }
 
+/// Invariant: A proprietary pair changed is P4 with its sizes, removed is P6, and an unknown pair removed is P5.
+/// Regression: A changed or removed pair is passed over.
+/// Owner: domain
 #[test]
 fn unknown_and_proprietary_pairs_changed_or_removed_are_findings() {
     let key = raw::ProprietaryKey {
@@ -1347,6 +1468,9 @@ fn with_uncompressed_key(psbt: &Psbt) -> Vec<u8> {
     out
 }
 
+/// Invariant: A key written as 65 uncompressed bytes that reads as the same map is E1, counting the 32 extra bytes.
+/// Regression: Bytes the parser accepts but the PSBT does not hold are not counted, so data can ride along unseen.
+/// Owner: domain
 #[test]
 fn a_key_written_in_more_bytes_than_it_needs_is_unaccounted_bytes() {
     let sent = core_sent();
@@ -1360,19 +1484,6 @@ fn a_key_written_in_more_bytes_than_it_needs_is_unaccounted_bytes() {
         report.findings[0].kind,
         Kind::UnaccountedBytes { count: 32 }
     );
-}
-
-#[test]
-fn an_explicit_version_of_zero_is_not_unaccounted_bytes() {
-    let sent = core_sent();
-    let signed = core_signed();
-    let mut bytes = signed.to_bytes();
-    // The global map's first pair, the version, before the others.
-    bytes.splice(5..5, [0x01, 0xfb, 0x04, 0, 0, 0, 0]);
-    let again = Psbt::parse_bytes(&Compute::unchecked(), &bytes).expect("it parses");
-    let report = run_bytes(&sent, &again, &bytes, &[]);
-    // Not E1; the explicit field itself is the one finding (M1).
-    assert_one(&report, "M1", Level::Danger, Where::Transaction);
 }
 
 // ---- Fields a signer adds that are checked in full (SIGNER-CHECK §6.9, F199)
@@ -1441,6 +1552,9 @@ fn p2wsh_of(script: &ScriptBuf) -> ScriptBuf {
     ScriptBuf::new_p2wsh(&script.wscript_hash())
 }
 
+/// Invariant: A witness script added to an input is stated when it hashes to the program of the output Sent spends, and M1 when it does not.
+/// Regression: An added script is trusted without being checked against the spent output.
+/// Owner: domain
 #[test]
 fn a_witness_script_added_to_an_input_is_stated_when_it_hashes_to_the_program() {
     let (sent, _) = sent_spending(p2wsh_of(&script_of(0x51)), Held::NonWitness);
@@ -1450,6 +1564,9 @@ fn a_witness_script_added_to_an_input_is_stated_when_it_hashes_to_the_program() 
     assert_added(&wrong, Where::Input(0));
 }
 
+/// Invariant: A witness script is not stated from a witness UTXO that sits beside a previous transaction of another txid: it is M1.
+/// Regression: A spent output Sent cannot prove anchors an added script.
+/// Owner: domain
 #[test]
 fn a_witness_script_is_not_stated_by_a_witness_utxo_beside_a_false_previous_transaction() {
     let (mut sent, _) = sent_spending(p2wsh_of(&script_of(0x51)), Held::Both);
@@ -1470,6 +1587,9 @@ fn a_witness_script_is_not_stated_by_a_witness_utxo_beside_a_false_previous_tran
     assert!(report.info.is_empty(), "{:?}", report.info);
 }
 
+/// Invariant: A witness script of a p2sh-p2wsh input is stated from the spent output alone, with no redeem script, and M1 when wrong.
+/// Regression: Nested SegWit is read only with a redeem script, so a right script reads M1 or a wrong one is stated.
+/// Owner: domain
 #[test]
 fn a_witness_script_of_a_p2sh_p2wsh_input_is_anchored_without_a_redeem_script() {
     let ws = script_of(0x51);
@@ -1481,6 +1601,9 @@ fn a_witness_script_of_a_p2sh_p2wsh_input_is_anchored_without_a_redeem_script() 
     assert_added(&wrong, Where::Input(0));
 }
 
+/// Invariant: A witness script added to an output is stated when it hashes to that output's program, and M1 when it does not.
+/// Regression: An output's added script is trusted without being checked.
+/// Owner: domain
 #[test]
 fn a_witness_script_added_to_an_output_is_stated_when_it_hashes_to_the_program() {
     let ws = script_of(0x51);
@@ -1498,6 +1621,9 @@ fn a_witness_script_added_to_an_output_is_stated_when_it_hashes_to_the_program()
     }
 }
 
+/// Invariant: A redeem script added to an input or an output is stated when its hash is the p2sh script's, and M1 when it is not.
+/// Regression: An added redeem script is trusted without being checked.
+/// Owner: domain
 #[test]
 fn a_redeem_script_added_is_stated_when_its_hash_is_in_the_p2sh_script() {
     let rs = script_of(0x51);
@@ -1521,6 +1647,9 @@ fn a_redeem_script_added_is_stated_when_its_hash_is_in_the_p2sh_script() {
     }
 }
 
+/// Invariant: A witness UTXO added is stated when it is the output Sent's previous transaction holds, and M1 when its amount differs.
+/// Regression: A false amount added by the signer is stated as the spent output.
+/// Owner: domain
 #[test]
 fn a_witness_utxo_added_is_stated_when_it_is_the_output_sent_holds() {
     let (sent, funding) = sent_spending(p2wsh_of(&script_of(0x51)), Held::NonWitness);
@@ -1534,6 +1663,9 @@ fn a_witness_utxo_added_is_stated_when_it_is_the_output_sent_holds() {
     assert_added(&wrong, Where::Input(0));
 }
 
+/// Invariant: A previous transaction added is stated when its txid is the one Sent spends, and M1 when it is another.
+/// Regression: A false previous transaction is taken as the spent one.
+/// Owner: domain
 #[test]
 fn a_non_witness_utxo_added_is_stated_when_the_txid_matches_and_no_witness_is_carried() {
     let (sent, funding) = sent_spending(p2wsh_of(&script_of(0x51)), Held::Nothing);
@@ -1544,6 +1676,9 @@ fn a_non_witness_utxo_added_is_stated_when_the_txid_matches_and_no_witness_is_ca
     assert_added(&wrong, Where::Input(0));
 }
 
+/// Invariant: A previous transaction with the right txid but carrying a witness is M1, not stated.
+/// Regression: Data carried in the witness, which the txid leaves out, rides along as a stated field.
+/// Owner: domain
 #[test]
 fn a_non_witness_utxo_with_the_right_txid_and_a_witness_is_danger() {
     let (sent, funding) = sent_spending(p2wsh_of(&script_of(0x51)), Held::Nothing);
@@ -1555,6 +1690,9 @@ fn a_non_witness_utxo_with_the_right_txid_and_a_witness_is_danger() {
     assert_added(&report, Where::Input(0));
 }
 
+/// Invariant: A taproot internal key and merkle root added are stated when they give the spent output key, each M1 when they do not, and a root added beside Sent's internal key is one line.
+/// Regression: A taproot key added by the signer is trusted without being checked against the output.
+/// Owner: domain
 #[test]
 fn an_internal_key_and_merkle_root_added_are_stated_when_they_give_the_output_key() {
     let secp = Secp256k1::new();
@@ -1590,6 +1728,9 @@ fn an_internal_key_and_merkle_root_added_are_stated_when_they_give_the_output_ke
     assert_stated(&held, Where::Input(0), Stated::TaprootKey);
 }
 
+/// Invariant: A sighash type added is stated when the signature has it, M1 when it differs, and M1 with no signature to compare.
+/// Regression: A sighash type the signature does not use is stated, misleading a later signer.
+/// Owner: domain
 #[test]
 fn a_sighash_type_added_is_stated_when_every_signature_has_it() {
     let (sent, _) = {
@@ -1627,14 +1768,9 @@ fn a_sighash_type_added_is_stated_when_every_signature_has_it() {
     assert_added(&run_with(&sent, &reparse(&none), &[]), Where::Input(0));
 }
 
-#[test]
-fn a_script_added_for_an_input_sent_holds_no_utxo_for_is_danger() {
-    let ws = script_of(0x51);
-    let (sent, _) = sent_spending(p2wsh_of(&ws), Held::Nothing);
-    let report = adding(&sent, |i| i.witness_script = Some(ws));
-    assert_added(&report, Where::Input(0));
-}
-
+/// Invariant: Fields judged only by the returned PSBT's own spent output are M1: the previous transaction is stated by Sent's txid, the witness UTXO and script are not.
+/// Regression: The returned file's own UTXO is used to vouch for its own additions.
+/// Owner: domain
 #[test]
 fn a_field_judged_only_by_the_returned_psbts_own_utxo_is_danger() {
     let ws = script_of(0x51);
@@ -1684,6 +1820,9 @@ fn musig_keyed_by(sent: &Psbt, aggregate: &PublicKey) -> Psbt {
     reparse(&returned)
 }
 
+/// Invariant: A MuSig2 pair keyed by the root aggregate, the derived aggregate or the output key is clean; keyed by a fourth key or the output key's other parity it is an added field.
+/// Regression: An honest co-signer's key form reads as a field, or a pair under a key Sent does not name reads clean.
+/// Owner: domain
 #[test]
 fn a_musig_pair_is_clean_under_each_of_the_three_aggregate_forms() {
     let policy = musig_policy();
@@ -1741,6 +1880,9 @@ fn uncompressed(pk: bitcoin::PublicKey) -> bitcoin::PublicKey {
     }
 }
 
+/// Invariant: One nonce under the compressed and the uncompressed form of one key is S5 at Blocked.
+/// Regression: Two forms of one key are taken as two keys, so a nonce reuse is missed.
+/// Owner: domain
 #[test]
 fn one_nonce_under_both_forms_of_a_key_is_blocked() {
     let sent = two_inputs_one_output();
@@ -1768,40 +1910,9 @@ fn one_nonce_under_both_forms_of_a_key_is_blocked() {
     ));
 }
 
-#[test]
-fn a_second_form_of_a_signed_key_is_not_clean() {
-    let sent = signed(
-        &demo(),
-        0,
-        &abandon(),
-        EcdsaSighashType::All,
-        Nonce::Rfc6979,
-    );
-    let (pk, _) = signature(
-        &demo(),
-        0,
-        &abandon(),
-        EcdsaSighashType::All,
-        Nonce::Rfc6979,
-    );
-    let (_, other) = signature(&demo(), 0, &abandon(), EcdsaSighashType::All, Nonce::Chosen);
-    let mut returned = sent.clone();
-    returned.inner_mut().inputs[0]
-        .partial_sigs
-        .insert(uncompressed(pk), other);
-    let report = run_with(&sent, &reparse(&returned), &[]);
-    assert!(
-        !matches!(report.verdict, Verdict::Clean { .. }),
-        "{:?}",
-        found(&report)
-    );
-    assert!(
-        report.findings.iter().any(|f| f.level >= Level::Danger),
-        "{:?}",
-        found(&report)
-    );
-}
-
+/// Invariant: A final signature and a partial one under one key are S8, one of two recomputed, and the partial one S6u once.
+/// Regression: The second signature is recomputed in the first's place, or reported twice.
+/// Owner: domain
 #[test]
 fn two_signatures_under_one_key_in_other_fields_are_changed_and_not_recomputed_twice() {
     let c = Compute::unchecked();
@@ -1841,6 +1952,9 @@ fn two_signatures_under_one_key_in_other_fields_are_changed_and_not_recomputed_t
     assert_eq!(ids, [("S6u", Level::Danger, Where::Input(0))]);
 }
 
+/// Invariant: A taproot key-path signature with a chosen nonce beside a final witness is S8 at Danger and is not all recomputed.
+/// Regression: The key-path signature beside the witness is read as the witness's own.
+/// Owner: domain
 #[test]
 fn a_chosen_key_path_signature_beside_a_final_taproot_witness_is_changed() {
     let c = Compute::unchecked();
@@ -1892,6 +2006,9 @@ fn a_chosen_key_path_signature_beside_a_final_taproot_witness_is_changed() {
     assert!(recomputed.recomputed < recomputed.of, "{recomputed:?}");
 }
 
+/// Invariant: A signature whose sighash needs a UTXO only Returned adds is recomputed (RFC 6979 clean, chosen S6), and with no UTXO anywhere is S6u.
+/// Regression: The nonce check uses Sent alone and reports an honest signature as not recomputed, or passes a chosen one.
+/// Owner: domain
 #[test]
 fn a_signature_that_needs_a_field_only_returned_has_is_recomputed_or_s6u() {
     let c = Compute::unchecked();
@@ -1954,45 +2071,9 @@ fn a_signature_that_needs_a_field_only_returned_has_is_recomputed_or_s6u() {
     );
 }
 
-#[test]
-fn final_fields_with_too_few_signatures_and_other_bytes_are_danger() {
-    let sent = multisig_with_one_signature();
-    let mut returned = sent.clone();
-    let input = &mut returned.inner_mut().inputs[0];
-    let sig = *input.partial_sigs.values().next().unwrap();
-    let script = input.witness_script.clone().unwrap();
-    let mut witness = Witness::new();
-    witness.push([]);
-    witness.push(sig.to_vec());
-    witness.push([0xde, 0xad]);
-    witness.push(script.as_bytes());
-    input.partial_sigs.clear();
-    input.final_script_witness = Some(witness);
-    let report = run_with(&sent, &returned, &[]);
-    assert!(
-        report
-            .findings
-            .iter()
-            .any(|f| f.kind == Kind::FinalNotCompared && f.level == Level::Danger),
-        "{:?}",
-        found(&report)
-    );
-}
-
-#[test]
-fn a_musig_partial_signature_keyed_with_a_leaf_hash_is_a_field_whichever_leaf() {
-    let policy = musig_policy();
-    let sent = read("wallet-musig-core-first.psbt");
-    let mut returned = read("wallet-musig-core-first-signed.psbt");
-    change_pair_key(&mut returned, 0x1c, |k| k.extend_from_slice(&[0x42; 32]));
-    let report = run_with(&sent, &reparse(&returned), std::slice::from_ref(&policy));
-    assert_eq!(report.facts.partial_sigs_added, 0);
-    assert!(report.findings.iter().any(
-        |f| f.kind == Kind::FieldAdded(FieldName::MusigPartialSig) && f.level == Level::Danger
-    ));
-    assert!(!matches!(report.verdict, Verdict::Clean { .. }));
-}
-
+/// Invariant: A finalized input's signature with no key loaded names its master, from Sent's origin, as not loaded.
+/// Regression: The person is not told which seed to load to check the nonce.
+/// Owner: domain
 #[test]
 fn an_added_signature_of_a_finalized_input_with_no_key_loaded_names_its_master() {
     let sent = demo();
@@ -2009,6 +2090,9 @@ fn an_added_signature_of_a_finalized_input_with_no_key_loaded_names_its_master()
     assert_eq!(r.not_loaded, vec![fp.into()]);
 }
 
+/// Invariant: A sighash type added is stated only when every signature on the input has it, and M1 when one differs.
+/// Regression: The sighash type is stated from the first signature alone.
+/// Owner: domain
 #[test]
 fn a_sighash_type_added_is_stated_for_two_signatures_only_when_both_have_it() {
     let sent = two_inputs_one_output();
@@ -2087,6 +2171,9 @@ fn cases(at: Where, field: Field, set: impl Fn(&mut Psbt, Option<u8>)) {
     }
 }
 
+/// Invariant: A preimage of each hash kind (RIPEMD160, SHA256, HASH160, HASH256) added, changed or removed is M1, M2 or M3.
+/// Regression: One preimage map is left out of the comparison.
+/// Owner: domain
 #[test]
 fn hash_preimages_of_every_kind_added_changed_and_removed_are_findings() {
     let at = Where::Input(0);
@@ -2129,6 +2216,9 @@ fn leaf_tree(n: u8) -> bitcoin::taproot::TapTree {
         .expect("a complete tree")
 }
 
+/// Invariant: An output's taproot tree added, changed or removed is M1, M2 or M3.
+/// Regression: The output's tap tree is not compared.
+/// Owner: domain
 #[test]
 fn an_output_tap_tree_added_changed_and_removed_is_a_finding() {
     cases(Where::Output(0), Field::TapTree, |p, v| {
@@ -2136,6 +2226,9 @@ fn an_output_tap_tree_added_changed_and_removed_is_a_finding() {
     });
 }
 
+/// Invariant: An output's taproot key origins added, changed or removed are M1, M2 or M3.
+/// Regression: The output's taproot key origins are not compared.
+/// Owner: domain
 #[test]
 fn an_output_taproot_key_origins_added_changed_and_removed_is_a_finding() {
     cases(Where::Output(0), Field::TaprootKeyOrigins, |p, v| {
@@ -2149,6 +2242,9 @@ fn an_output_taproot_key_origins_added_changed_and_removed_is_a_finding() {
     });
 }
 
+/// Invariant: Scripts that differ only after a truncated push are M2, in the redeem and witness scripts of an input and an output and in a previous transaction's output.
+/// Regression: Scripts are compared by their printed form, which stops at the push.
+/// Owner: domain
 #[test]
 fn two_scripts_that_differ_only_after_a_truncated_push_are_changed() {
     // 0x4c 0x05 says five bytes follow; two do, and `ScriptBuf`'s Debug
@@ -2200,6 +2296,9 @@ fn two_scripts_that_differ_only_after_a_truncated_push_are_changed() {
     }));
 }
 
+/// Invariant: A taproot leaf script that differs only after a truncated push is M2 LeafScripts.
+/// Regression: Leaf scripts are compared by their printed form, which stops at the push.
+/// Owner: domain
 #[test]
 fn a_taproot_leaf_script_that_differs_after_a_truncated_push_is_changed() {
     use bitcoin::taproot::{LeafVersion, TaprootBuilder};
@@ -2268,6 +2367,9 @@ fn core_v2_pair() -> (PsbtV2, PsbtV2) {
     )
 }
 
+/// Invariant: The PSBT version changed from 0 to 2 or from 2 to 0 is M2 PsbtVersion.
+/// Regression: A change of file version passes unseen.
+/// Owner: domain
 #[test]
 fn the_psbt_version_changed_either_way_is_changed() {
     let c = Compute::unchecked();
@@ -2304,6 +2406,9 @@ fn with_explicit_zero(psbt: &Psbt) -> (Psbt, Vec<u8>) {
     (again, bytes)
 }
 
+/// Invariant: An explicit version-0 field added is M1, not E1; removed is M3; on both sides it is clean.
+/// Regression: The explicit field is counted as unaccounted bytes, or ignored.
+/// Owner: domain
 #[test]
 fn an_explicit_version_of_zero_added_or_removed_is_a_finding() {
     let (plain_sent, plain_signed) = (core_sent(), core_signed());
@@ -2335,6 +2440,9 @@ fn an_explicit_version_of_zero_added_or_removed_is_a_finding() {
     assert_clean(&both, 0, false);
 }
 
+/// Invariant: A version 2 pair the signer returned with a signature merged is clean.
+/// Regression: Version 2 files read as findings because their extra fields are compared as version 0.
+/// Owner: domain
 #[test]
 fn a_conforming_version_2_pair_is_clean() {
     let (sent, returned) = core_v2_pair();
@@ -2373,6 +2481,9 @@ fn in_map(at: Where, p: &mut PsbtV2, edit: impl FnOnce(&mut faraday_psbt::v2::Ma
     });
 }
 
+/// Invariant: A pair only version 2 has (the fallback locktime, BIP-375's pairs) added, changed or removed is M1, M2 or M3 at its map.
+/// Regression: Fields version 0 has no name for are dropped from the comparison.
+/// Owner: domain
 #[test]
 fn every_version_2_only_pair_changed_added_or_removed_is_a_finding() {
     // (place, key, a value, another value): the fallback locktime, which
@@ -2428,6 +2539,9 @@ fn every_version_2_only_pair_changed_added_or_removed_is_a_finding() {
     }
 }
 
+/// Invariant: A required time locktime changed though the transaction's locktime stays is M2.
+/// Regression: The version 2 fields are compared only through the transaction they make.
+/// Owner: domain
 #[test]
 fn a_required_time_locktime_that_does_not_change_the_transaction_is_changed() {
     // Input 0 requires a height and a time; every input gives a height, so
@@ -2486,6 +2600,9 @@ fn flags_case(
     run_v2(&sent, &returned)
 }
 
+/// Invariant: Modifiable flags returned as BIP-370's signer rule gives for each ECDSA sighash type are no finding.
+/// Regression: An honest signer's flag update is reported.
+/// Owner: domain
 #[test]
 fn the_modifiable_flags_follow_the_rule_for_a_signer() {
     use EcdsaSighashType as T;
@@ -2516,6 +2633,9 @@ fn the_modifiable_flags_follow_the_rule_for_a_signer() {
     ok(T::SinglePlusAnyoneCanPay, Some(0b011), Some(0b101));
 }
 
+/// Invariant: Modifiable flags not updated as the rule gives, an undefined bit changed, the field gone or added with another value are M1, M2 or M3.
+/// Regression: A signer that leaves the transaction modifiable passes.
+/// Owner: domain
 #[test]
 fn modifiable_flags_that_break_the_rule_are_findings() {
     use EcdsaSighashType as T;
@@ -2536,6 +2656,9 @@ fn modifiable_flags_that_break_the_rule_are_findings() {
     assert_eq!(got(None, None, Some(0b100)), ["M1"]);
 }
 
+/// Invariant: Bytes past the last map of a version 2 file are E1 with their count.
+/// Regression: A version 2 file's length is not checked against what it holds.
+/// Owner: domain
 #[test]
 fn bytes_past_the_last_map_of_a_version_2_file_are_unaccounted() {
     let (sent, returned) = core_v2_pair();
@@ -2564,6 +2687,9 @@ fn bytes_past_the_last_map_of_a_version_2_file_are_unaccounted() {
     );
 }
 
+/// Invariant: A version 2 file with a length written in more bytes than it needs is refused at read, and the check handed its bytes is never clean.
+/// Regression: The check trusts that only a parsed file reaches it.
+/// Owner: domain
 #[test]
 fn a_version_2_pair_written_longer_than_it_needs_is_refused_and_never_clean() {
     let (sent, returned) = core_v2_pair();
@@ -2586,6 +2712,9 @@ fn a_version_2_pair_written_longer_than_it_needs_is_refused_and_never_clean() {
     assert!(!matches!(report.verdict, Verdict::Clean { .. }));
 }
 
+/// Invariant: A returned file whose bytes do not read is never clean.
+/// Regression: The check falls back to the parsed PSBT and reads clean.
+/// Owner: domain
 #[test]
 fn a_file_that_cannot_be_read_is_never_clean() {
     let (sent, returned) = core_v2_pair();
@@ -2676,6 +2805,9 @@ fn sibling_inputs() -> Psbt {
     reparse(&psbt)
 }
 
+/// Invariant: One nonce under two sibling keys of one chain is S5, naming both inputs and both keys.
+/// Regression: Nonce reuse is looked for under one key only.
+/// Owner: domain
 #[test]
 fn one_nonce_under_two_sibling_keys_is_blocked() {
     let sent = sibling_inputs();
@@ -2708,6 +2840,9 @@ fn one_nonce_under_two_sibling_keys_is_blocked() {
     assert_eq!(key.split(", ").count(), 2, "both keys are named: {key}");
 }
 
+/// Invariant: One nonce under an ECDSA key and a tapscript key of one point is S5.
+/// Regression: Signatures of two kinds are not compared for a shared nonce.
+/// Owner: domain
 #[test]
 fn one_nonce_under_an_ecdsa_key_and_a_tapscript_key_of_one_point_is_blocked() {
     let sent = two_inputs_one_output();
@@ -2722,6 +2857,9 @@ fn one_nonce_under_an_ecdsa_key_and_a_tapscript_key_of_one_point_is_blocked() {
     assert_s5(&run_with(&sent, &reparse(&returned), &[]));
 }
 
+/// Invariant: One nonce under a taproot output key and its internal key is S5.
+/// Regression: The tweaked and internal keys are taken as unrelated, so the reuse is missed.
+/// Owner: domain
 #[test]
 fn one_nonce_under_a_tweaked_and_an_internal_key_is_blocked() {
     let m = abandon();
@@ -2741,6 +2879,9 @@ fn one_nonce_under_a_tweaked_and_an_internal_key_is_blocked() {
     assert_s5(&run_with(&sent, &reparse(&returned), &[]));
 }
 
+/// Invariant: The same signature in the partial and the final fields of one input is not S5.
+/// Regression: One signature read twice is reported as a nonce reuse.
+/// Owner: domain
 #[test]
 fn the_same_signature_in_two_fields_of_one_input_is_not_a_reuse() {
     let sent = demo();
@@ -2760,6 +2901,9 @@ fn the_same_signature_in_two_fields_of_one_input_is_not_a_reuse() {
     );
 }
 
+/// Invariant: A key-path signature that reads under the output key once Returned adds the UTXO is one signature, not S5.
+/// Regression: The same signature read under two keys is reported as a nonce reuse.
+/// Owner: domain
 #[test]
 fn a_taproot_key_signature_that_reads_under_a_new_key_when_the_utxo_is_added_is_one_signature() {
     let mut b = Build::new(ScriptType::Taproot, NET);
@@ -2814,6 +2958,9 @@ fn musig_three_inputs() -> (Psbt, Psbt) {
     )
 }
 
+/// Invariant: One MuSig2 public nonce on three inputs is S5 naming all three.
+/// Regression: MuSig2 nonce reuse is looked for in pairs of inputs only.
+/// Owner: domain
 #[test]
 fn a_musig_nonce_on_three_inputs_is_blocked() {
     let policy = musig_policy();
@@ -2852,6 +2999,9 @@ fn musig_nonce_on_a_second_input(second: impl Fn(&mut [u8])) -> (Psbt, Psbt) {
     (reparse(&sent), reparse(&returned))
 }
 
+/// Invariant: One point of a MuSig2 nonce repeated on another input is S5, though Sent alone repeats nothing.
+/// Regression: A nonce is compared whole, so one point reused is missed.
+/// Owner: domain
 #[test]
 fn one_point_of_a_musig_nonce_on_two_inputs_is_blocked() {
     let policy = musig_policy();
@@ -2872,6 +3022,9 @@ fn one_point_of_a_musig_nonce_on_two_inputs_is_blocked() {
     assert_s5(&report);
 }
 
+/// Invariant: The negated points of a MuSig2 nonce on another input are S5.
+/// Regression: Points are compared with their sign, so a negated reuse is missed.
+/// Owner: domain
 #[test]
 fn the_negated_points_of_a_musig_nonce_on_another_input_are_blocked() {
     let policy = musig_policy();
@@ -2887,6 +3040,9 @@ fn the_negated_points_of_a_musig_nonce_on_another_input_are_blocked() {
     assert_s5(&run_with(&sent, &returned, std::slice::from_ref(&policy)));
 }
 
+/// Invariant: A MuSig2 nonce repeated under a key that is no point is still found, named by its key's first bytes.
+/// Regression: An unreadable key is skipped and the repeat goes unreported.
+/// Owner: domain
 #[test]
 fn a_musig_pair_whose_key_does_not_read_is_named_by_its_first_bytes() {
     let mut psbt = more_inputs(&read("wallet-musig-core-first.psbt"), 2);
@@ -2913,6 +3069,9 @@ fn nonce_pairs_of(input: &bitcoin::psbt::Input) -> Vec<(raw::Key, Vec<u8>)> {
         .collect()
 }
 
+/// Invariant: One MuSig2 nonce under two participants of one input is S5.
+/// Regression: Nonce reuse is looked for across inputs only.
+/// Owner: domain
 #[test]
 fn one_musig_nonce_under_two_participants_of_one_input_is_blocked() {
     let policy = musig_policy();
@@ -2928,6 +3087,9 @@ fn one_musig_nonce_under_two_participants_of_one_input_is_blocked() {
     assert_s5(&report);
 }
 
+/// Invariant: A MuSig2 nonce carried unchanged from Sent to Returned is not S5.
+/// Regression: A nonce counted once per file reads as a reuse in every pair.
+/// Owner: domain
 #[test]
 fn a_musig_nonce_unchanged_between_sent_and_returned_is_one_place() {
     let policy = musig_policy();
@@ -2973,6 +3135,9 @@ fn forms(
     run_with(&sent, &reparse(&returned), &[])
 }
 
+/// Invariant: A signature moved from the compressed to the uncompressed form of its key is S3 and S7.
+/// Regression: The two forms are taken as one key, so a signature under a form no script names reads clean.
+/// Owner: domain
 #[test]
 fn the_same_signature_moved_to_the_uncompressed_form_is_s3_and_s7() {
     let report = forms(false, |m, pk, sig| {
@@ -2988,19 +3153,6 @@ fn the_same_signature_moved_to_the_uncompressed_form_is_s3_and_s7() {
         "{:?}",
         found(&report)
     );
-}
-
-#[test]
-fn the_same_signature_under_both_forms_is_s3() {
-    let report = forms(true, |m, pk, sig| {
-        m.insert(uncompressed(pk), sig);
-    });
-    assert!(
-        has(&report, "S3", Level::Danger, Where::Input(0)),
-        "{:?}",
-        found(&report)
-    );
-    assert!(!matches!(report.verdict, Verdict::Clean { .. }));
 }
 
 /// A sent PSBT whose witness script holds the uncompressed form of the
@@ -3031,6 +3183,9 @@ fn uncompressed_script_sent() -> (Psbt, bitcoin::PublicKey, ecdsa::Signature) {
     (sent, pk, sig)
 }
 
+/// Invariant: A signature added under the uncompressed key a witness script holds is clean.
+/// Regression: Uncompressed keys are not read from the script, so an honest signature reads S3.
+/// Owner: domain
 #[test]
 fn a_signature_added_under_the_uncompressed_key_a_script_holds_is_clean() {
     let (sent, pk, sig) = uncompressed_script_sent();
@@ -3044,6 +3199,9 @@ fn a_signature_added_under_the_uncompressed_key_a_script_holds_is_clean() {
     assert_eq!(report.facts.added.len(), 1);
 }
 
+/// Invariant: A signature under the compressed form where the script holds the uncompressed one is S3, alone or beside the uncompressed form.
+/// Regression: A signature under a form the script cannot use is taken as the script's.
+/// Owner: domain
 #[test]
 fn a_signature_under_the_compressed_key_where_the_script_holds_the_uncompressed_is_s3() {
     let (sent, pk, sig) = uncompressed_script_sent();
@@ -3072,6 +3230,9 @@ fn a_signature_under_the_compressed_key_where_the_script_holds_the_uncompressed_
     assert!(!matches!(report.verdict, Verdict::Clean { .. }));
 }
 
+/// Invariant: A key-path signature of an unloaded key beside a loaded key's leaf signature leaves the leaf one judged: S6, its master not listed as not loaded.
+/// Regression: The first signature on an input decides for the others, so a loaded key's bad nonce is hidden.
+/// Owner: domain
 #[test]
 fn an_unloaded_key_path_signature_does_not_hide_a_leaf_signature_of_a_loaded_key() {
     let c = Compute::unchecked();
@@ -3155,25 +3316,9 @@ fn musig_finalized(sent: &Psbt) -> Psbt {
     reparse(&out)
 }
 
-#[test]
-fn musig_pairs_a_finalizer_clears_are_not_removed_on_a_finalized_input() {
-    let policy = musig_policy();
-    let sent = read("wallet-musig-core-first-signed.psbt");
-    let report = run_with(
-        &sent,
-        &musig_finalized(&sent),
-        std::slice::from_ref(&policy),
-    );
-    assert!(
-        !report
-            .findings
-            .iter()
-            .any(|f| matches!(f.kind, Kind::FieldRemoved(_))),
-        "{:?}",
-        found(&report)
-    );
-}
-
+/// Invariant: A MuSig2 input finalized from the device's signature, its BIP-373 pairs cleared as Core's finalizer clears them, is clean.
+/// Regression: The pairs a finalizer clears read as removed.
+/// Owner: domain
 #[test]
 fn a_finalized_musig_input_whose_pairs_the_finalizer_cleared_is_clean() {
     let policy = musig_policy();
@@ -3194,25 +3339,9 @@ fn a_finalized_musig_input_whose_pairs_the_finalizer_cleared_is_clean() {
     );
 }
 
-#[test]
-fn musig_pairs_removed_from_an_input_not_finalized_are_still_removed() {
-    // The existing check of a taken-out nonce and partial signature.
-    let policy = musig_policy();
-    let sent = read("wallet-musig-core-first-signed.psbt");
-    let mut returned = musig_finalized(&sent);
-    returned.inner_mut().inputs[0].final_script_witness = None;
-    let report = run_with(&sent, &reparse(&returned), std::slice::from_ref(&policy));
-    let kinds: Vec<_> = report.findings.iter().map(|f| f.kind.clone()).collect();
-    assert!(
-        kinds.contains(&Kind::FieldRemoved(FieldName::MusigNonce)),
-        "{kinds:?}"
-    );
-    assert!(
-        kinds.contains(&Kind::FieldRemoved(FieldName::MusigPartialSig)),
-        "{kinds:?}"
-    );
-}
-
+/// Invariant: A MuSig2 pair kept on a finalized input with another value is M2.
+/// Regression: Every MuSig2 pair on a finalized input is skipped, so a changed one passes.
+/// Owner: domain
 #[test]
 fn a_musig_pair_kept_on_a_finalized_input_is_compared() {
     let policy = musig_policy();
@@ -3229,6 +3358,9 @@ fn a_musig_pair_kept_on_a_finalized_input_is_compared() {
     );
 }
 
+/// Invariant: Modifiable flags added with the value the rule gives from 0, 0 included, are no finding; added with no signature, any value is M1.
+/// Regression: A zero result is read as no field, or a field added without a signature passes.
+/// Owner: domain
 #[test]
 fn modifiable_flags_added_by_the_rule_with_a_zero_result_are_no_finding() {
     use EcdsaSighashType as T;
@@ -3297,6 +3429,9 @@ fn taproot_pair() -> (Psbt, Psbt) {
     (sent, signed_)
 }
 
+/// Invariant: The flag rule holds for a 64-byte taproot signature, a MuSig2 partial signature (the input's sighash) and a signature only in final fields.
+/// Regression: The rule reads a sighash byte the signature does not have, so these signers' flags read as M2 or pass when wrong.
+/// Owner: domain
 #[test]
 fn the_modifiable_flags_follow_the_rule_for_each_kind_of_signature() {
     // A taproot signature with no sighash byte (SIGHASH_DEFAULT) commits
@@ -3333,17 +3468,9 @@ fn the_modifiable_flags_follow_the_rule_for_each_kind_of_signature() {
     assert_eq!(flags_between(&base, &done, &[], 0b011, 0b011).0, ["M2"]);
 }
 
-#[test]
-fn a_version_2_pair_with_its_flags_updated_by_the_rule_is_clean() {
-    let (mut sent, mut returned) = core_v2_pair();
-    sent.global.set(vec![0x06], vec![0b011]);
-    // core-signed signs with ALL: bits 0 and 1 cleared.
-    returned.global.set(vec![0x06], vec![0b000]);
-    let report = run_v2(&sent, &returned);
-    assert_clean(&report, 0, false);
-    assert_eq!(report.facts.added.len(), 1);
-}
-
+/// Invariant: A version 2 file signed with ALL goes back with bits 0 and 1 cleared and bit 2 as it was, in the bytes read back, and the check finds it clean.
+/// Regression: A v2 PSBT signed with SIGHASH_ALL comes back still modifiable (main 4f5492079).
+/// Owner: domain
 #[test]
 fn a_version_2_file_signed_with_all_goes_back_with_its_modifiable_flags_cleared() {
     // BIP-370, "Signer": a signature not using SIGHASH_ANYONECANPAY clears
@@ -3374,6 +3501,9 @@ fn a_version_2_file_signed_with_all_goes_back_with_its_modifiable_flags_cleared(
     assert_clean(&run_v2(&sent, &returned), 0, false);
 }
 
+/// Invariant: A loaded key's signature the view could not carry is S6u, not counted as not loaded.
+/// Regression: With no result, the signature is told as of a key not loaded.
+/// Owner: domain
 #[test]
 fn a_signature_that_cannot_be_filed_under_a_loaded_key_is_s6u_not_not_loaded() {
     let sent = demo();
@@ -3423,6 +3553,9 @@ fn modifiable_after_signing(
     (byte, flag_findings(&report))
 }
 
+/// Invariant: An ECDSA signature merged into a version 2 file leaves the flags its sighash type gives (ANYONECANPAY, NONE, SINGLE), and the ANYONECANPAY file checks clean.
+/// Regression: The writer clears the flags as for ALL whatever the sighash type.
+/// Owner: domain
 #[test]
 fn an_ecdsa_signature_returns_the_modifiable_flags_its_sighash_type_leaves() {
     let base = demo();
@@ -3454,6 +3587,9 @@ fn an_ecdsa_signature_returns_the_modifiable_flags_its_sighash_type_leaves() {
     assert_clean(&run_v2(&sent, &back), 0, false);
 }
 
+/// Invariant: A taproot key-path signature, 64 bytes or with a sighash byte, leaves the flags its sighash type gives.
+/// Regression: The writer reads the 64-byte form as no sighash type, or ignores the byte.
+/// Owner: domain
 #[test]
 fn a_taproot_key_path_signature_returns_the_modifiable_flags_its_sighash_type_leaves() {
     let (sent, signed_) = taproot_pair();
@@ -3491,6 +3627,9 @@ fn a_taproot_key_path_signature_returns_the_modifiable_flags_its_sighash_type_le
     assert_eq!(with(TapSighashType::Single), Some(0b100));
 }
 
+/// Invariant: A MuSig2 partial signature leaves the flags of the input's sighash type, ALL when there is none.
+/// Regression: The writer looks for a sighash byte the partial signature does not have.
+/// Owner: domain
 #[test]
 fn a_musig_partial_signature_returns_the_flags_of_the_inputs_sighash_type() {
     let policy = musig_policy();

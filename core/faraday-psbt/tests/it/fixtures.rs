@@ -8,6 +8,9 @@ mod warnings;
 
 use std::path::PathBuf;
 
+/// Invariant: The committed warning and signer-check PSBTs are what their builders make today, and none is committed that they no longer make.
+/// Regression: A builder in examples/ changes a script, an amount or a key and its committed file is not made again.
+/// Owner: domain
 /// Every `tools/vectors/psbt/warn-*.psbt` is byte for byte what
 /// `examples/warnings.rs` writes today, and every `signer-*.psbt` what
 /// `examples/signer.rs` writes, so the files cannot drift from

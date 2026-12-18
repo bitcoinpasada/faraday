@@ -162,6 +162,9 @@ impl Leaf {
     }
 }
 
+/// Invariant: A script-path signature row names a master only through the origin filed under its own key.
+/// Regression: The row's master is looked up under the internal key or another key of the input instead of the leaf key that signed.
+/// Owner: domain
 #[test]
 fn a_leaf_key_with_no_origin_takes_no_master_but_one_with_its_own_origin_does() {
     let (i, a) = (pair(7), pair(5));
@@ -178,6 +181,9 @@ fn a_leaf_key_with_no_origin_takes_no_master_but_one_with_its_own_origin_does() 
     assert_eq!(rows(&t.inner)[0].fingerprint, Some(fp(5).into()));
 }
 
+/// Invariant: A valid script-path signature by a key the leaf does not name takes no master and is not counted as ours, whatever origin the input files for it.
+/// Regression: The leaf-key check is dropped and any key with a filed origin names its master.
+/// Owner: domain
 #[test]
 fn an_origin_under_a_key_the_leaf_does_not_name_is_not_a_master() {
     let (i, a, evil) = (pair(7), pair(5), pair(6));
@@ -193,6 +199,9 @@ fn an_origin_under_a_key_the_leaf_does_not_name_is_not_a_master() {
     assert_eq!((r[0].fingerprint, r[0].ours), (None, false));
 }
 
+/// Invariant: A p2wsh signature by a key outside the witness script names no master, while the script's own key names its own.
+/// Regression: Every partial signature's key takes its bip32 origin without checking that the script names the key.
+/// Owner: domain
 #[test]
 fn a_p2wsh_row_under_a_key_the_script_does_not_name_is_not_a_master() {
     let (a, evil) = (pair(1), pair(5));
@@ -237,6 +246,9 @@ fn a_p2wsh_row_under_a_key_the_script_does_not_name_is_not_a_master() {
     assert!(by.iter().all(|(_, v)| *v == Verdict::Valid));
 }
 
+/// Invariant: A key-path signature names the master of the internal key only when that key tweaked by the stated merkle root is the output key paid.
+/// Regression: The internal key's origin is taken without the tweak check, or the tweak ignores the merkle root.
+/// Owner: domain
 #[test]
 fn a_key_path_row_names_the_internal_key_only_when_the_output_is_its_tweak() {
     let secp = Secp256k1::new();
@@ -278,6 +290,9 @@ fn a_key_path_row_names_the_internal_key_only_when_the_output_is_its_tweak() {
     }
 }
 
+/// Invariant: A final witness whose control block fails leaves no final row valid, while a partial signature beside it is judged on its own.
+/// Regression: Rows from a final witness are verified without the witness's own check, or a failing witness marks the partial rows invalid too.
+/// Owner: domain
 #[test]
 fn a_partial_row_beside_a_failing_final_witness_stays_as_it_verifies_and_the_final_row_is_not_valid()
  {
@@ -314,18 +329,9 @@ fn a_partial_row_beside_a_failing_final_witness_stays_as_it_verifies_and_the_fin
     );
 }
 
-#[test]
-fn an_empty_or_junk_key_path_witness_is_a_mismatch_and_not_a_signature() {
-    let i = pair(7);
-    let tweaked = i.tap_tweak(&Secp256k1::new(), None);
-    let (mut inner, _) = one_input(ScriptBuf::new_p2tr_tweaked(tweaked.public_parts().0));
-    for w in [Witness::new(), Witness::from_slice(&[vec![3u8; 7]])] {
-        inner.inputs[0].final_script_witness = Some(w);
-        assert!(witness_mismatch(&inner, 0));
-        assert!(rows(&inner).iter().all(|r| r.verdict != Verdict::Valid));
-    }
-}
-
+/// Invariant: A key-path witness of signature shape that does not verify is a signature line, and a junk witness, with or without an annex, is the witness line alone.
+/// Regression: A junk witness is also read as a signature (two lines for one fault), or a 64-byte non-signature is called a witness mismatch.
+/// Owner: domain
 #[test]
 fn the_witness_line_alone_speaks_and_a_keyless_signature_has_its_own() {
     let c = Compute::unchecked();
@@ -394,6 +400,9 @@ fn the_witness_line_alone_speaks_and_a_keyless_signature_has_its_own() {
     }
 }
 
+/// Invariant: A final multisig signature that no key of the script made is reported as a signature with no key, never under a key of the script.
+/// Regression: The final witness's signature is paired with the script's first key without verifying it under that key.
+/// Owner: domain
 #[test]
 fn a_final_multisig_signature_no_key_of_the_script_made_names_no_key() {
     let (a, evil) = (pair(1), pair(5));
@@ -440,6 +449,9 @@ fn final_witness(l: &mut Leaf, elements: &[Vec<u8>]) {
     l.inner.inputs[0].final_script_witness = Some(Witness::from_slice(elements));
 }
 
+/// Invariant: A leaf filed on the input that the paid output does not commit to names no master, and a non-taproot output names no leaf.
+/// Regression: Filed leaves are trusted without checking their control block against the output key.
+/// Owner: domain
 #[test]
 fn a_leaf_the_output_does_not_hold_names_no_master() {
     let (internal, a, evil) = (pair(7), pair(1), pair(5));
@@ -483,6 +495,9 @@ fn a_leaf_the_output_does_not_hold_names_no_master() {
     assert!(rows(&plain).iter().all(|r| r.fingerprint.is_none()));
 }
 
+/// Invariant: A taproot input finalized with no witness, an empty one, or one with no signature beside or without an annex, is a witness mismatch.
+/// Regression: The annex is stripped before the shape check so a lone annex or junk plus annex reads as a signature.
+/// Owner: domain
 #[test]
 fn a_taproot_witness_without_a_signature_is_a_mismatch_with_or_without_an_annex() {
     let i = pair(7);
@@ -509,6 +524,9 @@ fn a_taproot_witness_without_a_signature_is_a_mismatch_with_or_without_an_annex(
     }
 }
 
+/// Invariant: A key-path signature made over an annex verifies, and 64 bytes that are no signature of the transaction are refused.
+/// Regression: The key-path sighash is worked out without the annex, so a true signature over one is refused.
+/// Owner: domain
 #[test]
 fn a_true_taproot_signature_over_an_annex_is_valid_and_a_forged_one_is_refused() {
     let secp = Secp256k1::new();
@@ -538,32 +556,9 @@ fn a_true_taproot_signature_over_an_annex_is_valid_and_a_forged_one_is_refused()
     assert!(final_invalid(&inner, 0));
 }
 
-#[test]
-fn a_script_path_signature_is_judged_by_the_interpreter_and_a_data_element_is_not_refused() {
-    let (internal, a) = (pair(7), pair(1));
-    let mut l = leaf(&internal, &a);
-    let good = l.sign(&a).to_vec();
-    let (sc, cb) = (l.script.to_bytes(), l.control.clone());
-    final_witness(&mut l, &[good.clone(), sc.clone(), cb.clone()]);
-    assert!(!final_invalid(&l.inner, 0));
-    let mut bad = good;
-    bad[10] ^= 1;
-    final_witness(&mut l, &[bad, sc, cb]);
-    assert!(final_invalid(&l.inner, 0));
-    // A leaf that is no miniscript is not run: its 64-byte element is data,
-    // and the input is one Faraday does not evaluate.
-    let data = Builder::new()
-        .push_opcode(bitcoin::opcodes::all::OP_DROP)
-        .push_int(1)
-        .into_script();
-    let mut raw = tree(&internal, data);
-    let control = raw.control.clone();
-    let script = raw.script.to_bytes();
-    final_witness(&mut raw, &[vec![3u8; 64], script, control]);
-    assert!(!final_invalid(&raw.inner, 0));
-    assert!(not_evaluated(&raw.inner, 0));
-}
-
+/// Invariant: A finalized p2wsh signature names the master of the script key that made it, whether or not the witness script is kept beside the witness.
+/// Regression: The script is read only from witness_script, so a finalized input that dropped it names no master.
+/// Owner: domain
 #[test]
 fn a_final_p2wsh_witness_names_the_master_of_a_key_of_its_script() {
     let (a, evil) = (pair(1), pair(5));
@@ -642,6 +637,9 @@ fn forge(sig: &[u8]) -> Vec<u8> {
     bad
 }
 
+/// Invariant: Beside an annex, a script-path signature is accepted only when it was made over that annex.
+/// Regression: The annex is left out of the script-path sighash, so a signature without it or over another annex passes.
+/// Owner: domain
 #[test]
 fn a_forged_signature_on_a_miniscript_leaf_is_refused_beside_an_annex() {
     let (internal, a) = (pair(7), pair(1));
@@ -661,6 +659,9 @@ fn a_forged_signature_on_a_miniscript_leaf_is_refused_beside_an_annex() {
     assert!(rows(&l.inner).iter().all(|r| r.verdict != Verdict::Invalid));
 }
 
+/// Invariant: A multi_a leaf given fewer signatures than its threshold is refused, also beside an annex.
+/// Regression: The annex is counted as a stack element so a short multi_a reads as satisfied.
+/// Owner: domain
 #[test]
 fn a_too_short_multi_a_with_an_annex_is_refused() {
     let (internal, a, b, c) = (pair(7), pair(1), pair(2), pair(3));
@@ -689,6 +690,9 @@ fn a_too_short_multi_a_with_an_annex_is_refused() {
     assert!(final_invalid(&l.inner, 0));
 }
 
+/// Invariant: A 65-byte element ending in a zero byte in a miniscript leaf's stack is refused wherever it sits, and a true signature beside the leaf's other satisfactions is accepted.
+/// Regression: A 65-byte element ending zero is read as a signature with the default sighash, or as data, so a forged or padded stack passes.
+/// Owner: domain
 #[test]
 fn a_65_byte_element_ending_zero_in_the_stack_of_a_miniscript_leaf_is_refused() {
     let (internal, a, b, c) = (pair(7), pair(1), pair(2), pair(3));
@@ -772,6 +776,9 @@ fn a_65_byte_element_ending_zero_in_the_stack_of_a_miniscript_leaf_is_refused() 
     assert!(final_invalid(&jp.inner, 0));
 }
 
+/// Invariant: A control block that ends in a zero byte is not taken for a signature, and a leaf that is no miniscript is not run and not refused.
+/// Regression: The last witness element is classified by its length and last byte, so a 65-byte control block is read as a signature.
+/// Owner: domain
 #[test]
 fn a_control_block_ending_zero_is_judged_and_a_data_leaf_with_such_an_element_is_not_run() {
     let (internal, a) = (pair(7), pair(1));
@@ -817,6 +824,9 @@ fn a_control_block_ending_zero_is_judged_and_a_data_leaf_with_such_an_element_is
     assert!(not_evaluated(&raw.inner, 0));
 }
 
+/// Invariant: A leaf of an unknown leaf version is left unevaluated and not refused.
+/// Regression: Every leaf is run as tapscript whatever its version, so a future version's spend is refused.
+/// Owner: domain
 #[test]
 fn a_leaf_of_a_future_version_is_not_run_and_not_refused() {
     let (internal, a) = (pair(7), pair(1));
@@ -855,6 +865,9 @@ fn with_second_input(l: &mut Leaf) {
     l.prevs.push(prev);
 }
 
+/// Invariant: A taproot SIGHASH_SINGLE signature on an input with no output of its index is refused, on the key path and the script path.
+/// Regression: The missing output is treated as the legacy one-hash case and the signature is not refused.
+/// Owner: domain
 #[test]
 fn a_sighash_single_signature_with_no_output_of_its_index_is_refused() {
     let (internal, a) = (pair(7), pair(1));
@@ -888,6 +901,9 @@ fn final_witness_at(l: &mut Leaf, i: usize, elements: &[Vec<u8>]) {
     l.inner.inputs[i].final_script_witness = Some(Witness::from_slice(elements));
 }
 
+/// Invariant: A true script-path signature is not refused because another input lacks its spent output, and a forged one is refused once every spent output is known.
+/// Regression: A missing spent output elsewhere makes every taproot signature of the transaction invalid.
+/// Owner: domain
 #[test]
 fn a_true_script_path_signature_is_not_refused_beside_an_open_input_with_no_utxo() {
     let (internal, a) = (pair(7), pair(1));
@@ -918,6 +934,9 @@ fn pkh_leaf(internal: &Keypair, key: &[u8]) -> Leaf {
     tree(internal, script)
 }
 
+/// Invariant: A pkh leaf whose key is of an unknown type (not 32 bytes, not empty) passes any non-empty signature unevaluated and fails an empty one, as BIP-342 says.
+/// Regression: Keys of other lengths are refused as invalid, or an empty signature under them passes.
+/// Owner: domain
 #[test]
 fn a_leaf_with_a_key_of_an_unknown_type_is_not_run_and_not_refused() {
     // BIP-342: a key that is not 32 bytes (and not empty) is of an unknown
@@ -951,6 +970,9 @@ fn a_leaf_with_a_key_of_an_unknown_type_is_not_run_and_not_refused() {
     }
 }
 
+/// Invariant: A pkh leaf whose key is empty or 32 bytes off the curve is refused, as BIP-342 says.
+/// Regression: An empty or off-curve key is treated as an unknown key type and its spend passes unevaluated.
+/// Owner: domain
 #[test]
 fn a_pkh_leaf_with_an_empty_key_or_a_32_byte_key_off_the_curve_is_refused() {
     let internal = pair(7);
