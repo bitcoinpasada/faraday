@@ -25,12 +25,10 @@ fn installed() -> bool {
         && runs("fsck.fat", &["--help"])
         && runs("mcopy", &["--version"]);
     if !ok {
-        eprintln!("sfdisk, sgdisk, dosfstools or mtools is not installed: the check is skipped");
-        if std::env::var_os("FARADAY_JUDGES_REQUIRED").is_some() {
-            panic!(
-                "FARADAY_JUDGES_REQUIRED is set and sfdisk, sgdisk, dosfstools or mtools is not installed"
-            );
-        }
+        faraday_test_support::skip(
+            "JUDGES",
+            "sfdisk, sgdisk, dosfstools or mtools is not installed",
+        );
     }
     ok
 }

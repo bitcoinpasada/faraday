@@ -10,7 +10,7 @@ recipes are in `justfile`, which imports `build/build.just` and
 `fmt`, `deny`, `vet`, `test`, `test-doc`, `test-i686` and `lint-all`
 (`tools/lint-all.py --recipes`). `just lint` runs the lints that pass on
 next. `just lint-carried` runs the lints ported from `main` that still fail
-on next; each moves into `lint` when it passes.
+on next; each moves into `lint` when it passes, and none is left.
 
 ## Which folder
 
@@ -34,7 +34,12 @@ on next; each moves into `lint` when it passes.
 | `tools/lint-layers-allow.json` | ratchet | `tools/lint-layers.py` | the ALLOW count per crate: features and step flows that do not yet say in `allow` which presses Practice and a busy wait refuse (`docs/spec/03-application.md` A26, A32); a count only falls |
 | `tools/lint-layers-v30.json` | ratchet | `tools/lint-layers.py` | the V30 count: pages that still route keys outside the one route from the root, held to fall to zero |
 | `tools/rustlex.py` | lint | `tools/lint-layers.py`, `tools/lint-test-headers.py` | a small reader of Rust source: tokens with line numbers, `#[cfg(test)]` items dropped, `use` trees read; not a parser |
-| `tools/lint-test-headers.py` | lint | `just lint` | every test opens with its Invariant, Regression and Owner, the Owner is the crate's layer, and no invariant is named twice (`docs/spec/07-tests.md` §3, §4) |
+| `tools/lint-test-headers.py` | lint | `just lint` | every test opens with its Invariant, Regression and Owner, the Owner is the crate's layer, no invariant is named twice, a crate's tests are one binary, a test is skipped through the helper and a binary fixture is small (`docs/spec/07-tests.md` §3, §4) |
+| `tools/test-binaries.unmoved` | ratchet | `tools/lint-test-headers.py` | the crates whose integration tests are not yet one binary (07 §2.6); a list that only falls |
+| `tools/test-skips.unmoved` | ratchet | `tools/lint-test-headers.py` | the files that still skip a test by hand (07 §9.2); a list that only falls |
+| `tools/fixtures.large` | ratchet | `tools/lint-test-headers.py` | the binary fixtures over 100 KiB (07 §2.7); a list that only falls |
+| `tools/skips.py` | runner | `just`, `just test`, `just test-quick`, `just test-i686`, `just test-hostile` | runs a command of tests and lists at its end every test that skipped (07 §9.2) |
+| `tools/faraday-test-support/` | test | the crates whose tests sweep a parser or skip | the hostile-input sweep and the skip helper (07 §7.4, §9.2); a crate with no dependencies |
 | `tools/test-headers.copied` | ratchet | `tools/lint-test-headers.py` | the copied crates' test files that carry no header yet (07 §4.1); a list that only falls |
 | `tools/touch-targets.counts` | ratchet | `just lint-touch-targets` (`faraday-snapshot --ratchet`) | press targets under Material 3's floor per size, screen and message kind (07 §5.2); a count that rises fails, and a raise is a commit that says why |
 | `tools/lint-leak-reveals.py` | lint | `just lint` | every variant of `faraday_keys::Reveal` and its `Part` has an arm in the leak tests' `reveals.rs` that names a leak flow, and every flow named is a running test or a flow label; no function of faraday-keys ignores its `Reveal`; no reveal's text becomes a `Text` or reaches `Memo::get` in an app, kit, runtime, adapter or root crate; `--self-test` plants each case |
@@ -67,12 +72,13 @@ on next; each moves into `lint` when it passes.
 | `tools/costs-lint.json` | ratchet | `tools/costs-lint/` | the compute tokens minted in a shipped crate outside the sites `docs/COMPUTE.md` §3 lists, held at a count for each crate (none are held now); above it fails, below it fails until the line is lowered |
 | `tools/lint-upstream.py` | lint | `just lint` | the project Faraday was forked from is named only in LICENSE; prints paths and counts, never the name (F73) |
 | `tools/lint-builds.py` | lint | `just lint` | `build/builds.toml`, the list of builds and hardware, against the recipes, the board and panel directories and what a release publishes (below) |
-| `tools/lint-fuzz-parsers.py` | lint | `just lint-carried` | each fuzz crate's README target table against its Cargo.toml; fails while a fuzz folder has no crate |
+| `tools/lint-fuzz-parsers.py` | lint | `just lint` | each fuzz crate's README target table against its Cargo.toml, and each target's parser has its mutation sweep (07 §7.4) |
+| `tools/fuzz-sweeps.missing` | ratchet | `tools/lint-fuzz-parsers.py` | the fuzz targets whose parsers have no sweep yet; a list that only falls |
 | `tools/migration.py` | lint | `just lint-migration` (`check`), `just lint-parity` (`parity`); `done` and `diff` by hand | the mapping of `main` onto next, `docs/migration/mapping.toml`, read at the tag `history/main-2026-11` (`docs/spec/10-migration.md`) |
 | `tools/lint-stubs.py` | lint | `tools/lint-crosscheck.sh` (`just lint-release`) | no crate a root reaches holds a `todo!()` (08 §3.5) |
 | `tools/lint-crosscheck.sh` | release | `just lint-release` | before a release: no crypto action names code on `main` (MG10), no stub (`lint-stubs.py`), and the crypto has not changed since the last passing cross-check (`stamp.py check`, F197) |
 | `tools/lint-crypto.counts` | ratchet | `docs/crypto/check.py` (`check`) | the counts of the manifest's `[[not_crypto]]`, `screens_not` and `written_here` entries; each only falls, and raising one is the owner's decision |
-| `tools/tests/` | test | `just lint-tests` (`just lint`) | the lints' own tests, each rule refused on a fixture tree: `clippy.py`, the impact rules, `lint-all.py` and its `--recipes`, `lint-fuzz-parsers.py`, `lint-keys-tests.sh`, `lint-layers.py`, `lint-stubs.py`, `lint-test-headers.py` and `migration.py`; `fixture.py` makes the fixture workspaces |
+| `tools/tests/` | test | `just lint-tests` (`just lint`) | the lints' own tests, each rule refused on a fixture tree: `clippy.py`, the impact rules, `lint-all.py` and its `--recipes`, `lint-fuzz-parsers.py` and its sweeps, `lint-test-headers.py`, `skips.py`, `lint-keys-tests.sh`, `lint-layers.py`, `lint-stubs.py`, `lint-test-headers.py` and `migration.py`; `fixture.py` makes the fixture workspaces |
 | `tools/vet-refresh.py` | dev aid | `just vet-refresh` | fetches the imported audit sets and prunes (online), keeps the exemptions the fuzz and keepass-rs workspaces still need, then vets offline (F71) |
 | `tools/warm-compile.sh` | dev aid | nothing on next | compiles one check job's dependencies without running them; its job names are those of `main`'s check workflow, and next's workflow has no warm job |
 | `tools/fuzz-release.sh` | release | by hand | the fuzz run before a release: every target of `fuzz/` and `fuzz/faraday/`, each for SECONDS (600 by default), in parallel, corpus kept in a store between runs; writes `out/fuzz-release.txt`, and a full run ends with the coverage map |
@@ -134,12 +140,15 @@ The checks that run before a release is staged. None is part of `just`.
    a `todo!()` (`lint-stubs.py`), and the crypto has not changed since the
    cross-check's run (F197). `lint-stubs.py` fails while a ported feature
    still holds a `todo!()` body.
-4. The fuzz run, with the scripts and no recipe:
-   `tools/fuzz-release.sh`, then `tools/fuzz-corpus-export.sh`, and
+4. `just test-hostile`: every case of every parser's mutation sweep (07
+   §7.4). `just fuzz-release` runs it before the fuzz run, and GitHub's fuzz
+   workflow runs it as a job.
+5. The fuzz run: `tools/fuzz-release.sh`, then
+   `tools/fuzz-corpus-export.sh`, and
    `python3 -I -B tools/fuzz-join.py OUT PART...` for a run split into
    partitions. `fuzz/` and `fuzz/faraday/` hold the fuzz crates and their
    corpora; the fuzz documentation is `fuzz/README.md`.
-5. The release is staged: `tools/stage-release.sh VERSION` for the plain
+6. The release is staged: `tools/stage-release.sh VERSION` for the plain
    files and `IMAGES`, then a second pass with `--starter FILE` (and
    `--starter-windows FILE`) for the Starters built against that `IMAGES`;
    and signed.
@@ -154,7 +163,8 @@ In order, one command a line:
 - `lint-secrets.sh`: no printing or logging macros in the `src/` of `core/`, `app/`, `kit/` and `runtime/`; no heap text and no call that builds a `String` from other text in the files that hold a secret, which the script works out from the names in `tools/secret-names.txt`, less its `UNHELD` list, plus its `NAMELESS` list; the heap text still in the files of some crates is held at a count for each crate in `tools/lint-secrets.json`, which only falls.
 - `lint-strings.sh`: no wording literal in screen code; every user-facing string is in `core/faraday-strings/src/en/`, which is also checked for untidy strings; the strings no code reads are held at a count for each strings file in `tools/strings-unused.counts`, which only falls.
 - `cargo run -q --locked -p costs-lint`: a function that counts work takes `&Compute`; `Compute` is minted only at the sites `docs/COMPUTE.md` §3 lists (the runtime's two, and the thread of an adapter or a helper process that draws nothing); no `Compute` is stored but in `View`; drawing reaches the token only through `View`'s accessors (`docs/COMPUTE.md` §8); no `Clone`, `PartialEq` or `Debug` derive and no `Display` impl on a type that holds a secret (`docs/SECRET-LEAKS.md` §6); a token minted anywhere else would be held at a count for each crate in `tools/costs-lint.json`, which only falls and holds none now.
-- `lint-test-headers.py`: the eight checks of `docs/spec/07-tests.md` §4: each test's Invariant, Regression and Owner lines, the Owner the crate's layer, no invariant named twice, the copied list `tools/test-headers.copied`, no test naming the tokens crate, and every `#[ignore]` naming the recipe that runs it.
+- `lint-test-headers.py`: the eleven checks of `docs/spec/07-tests.md` §4: each test's Invariant, Regression and Owner lines, the Owner the crate's layer, no invariant named twice, the copied list `tools/test-headers.copied`, no test naming the tokens crate, every `#[ignore]` naming the recipe that runs it or what fails and where, one integration test binary a crate, a skip through the one helper, and a small binary fixture.
+- `lint-fuzz-parsers.py`: each fuzz crate's README table lists exactly its `[[bin]]` targets, and each target's parser has a mutation sweep or is on `tools/fuzz-sweeps.missing`.
 - `just lint-touch-targets`: every tour at the four sizes, no pictures, the targets under Material 3's floor held to `tools/touch-targets.counts`, which only falls (07 §5.2).
 - `lint-leak-reveals.py`: every `Reveal` and `Part` variant has an arm in `tools/faraday-leaks/tests/leaks/reveals.rs` that names its leak flows, and every flow named runs, no function of faraday-keys ignores its reason, and no reveal's text becomes a `Text` or reaches `Memo::get` (`docs/SECRET-LEAKS.md` §4); `--self-test` plants each case and runs in `just lint`.
 - `impact.py lint`: the registry `tools/impact.toml` reads, its paths match the tree, and each app consumer's reads match its root's crates (08 §6).
@@ -164,6 +174,7 @@ In order, one command a line:
 - `lint-tree.sh`: the top level holds only the entries the script lists; no editor, merge or operating-system leftover is tracked; no file is over 2 MiB; no tracked image carries metadata (`image-metadata.py --check`).
 - `op-cost.py`, its self-test first: builds `tools/op-cost/` and runs each operation under valgrind's callgrind; fails an operation more than 25% over its count in `tools/op-cost.counts`, an operation with no count and a count with no operation (F238). Needs valgrind.
 - `tools/crosscheck/facts.py check`: every `area_*.py` class states its facts, none empty, each path it names resolves, and `tools/crosscheck/README.md` between its marker lines is what the areas say (`docs/CRYPTO-LEARN.md` §10.1).
+- `tools/crosscheck/judges.py harness`: the cross-check harness's own tests, when every outside program the cross-check needs is present.
 - `lint-guide.py --self-test`: the guide lint on its own fixture tree.
 - `docs/crypto/verified.py --self-test`: the manifest's row check on its own fixture.
 - `docs/crypto/check.py --self-test`: the manifest's checker on a small fixture manifest and inventory.
@@ -181,10 +192,7 @@ Clippy, rustfmt, `cargo deny` and `cargo vet` are recipes of their own in `just`
 
 ### What `just lint-carried` runs
 
-These are lints ported from `main`. Each fails on next's tree now, so none of these is in `lint` yet; each moves into `lint` when it passes. `just lint-carried-all` runs them all to the end and lists what still fails. In order:
-
-- `tools/crosscheck/judges.py harness`: the cross-check harness's own tests, when every outside program the cross-check needs is present.
-- `lint-fuzz-parsers.py`: each fuzz crate's README table lists exactly its `[[bin]]` targets; fails while a fuzz folder has no crate.
+These are lints ported from `main` that fail on next's tree; each moves into `lint` when it passes, and `just lint-carried-all` runs them all to the end. None is left.
 
 ### The migration's reports
 

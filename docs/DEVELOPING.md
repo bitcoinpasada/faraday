@@ -135,7 +135,7 @@ just themes         make the colour tables in kit/faraday-tokens from the vendor
 just psbt-fixtures  write the PSBT fixtures of tools/vectors/psbt/ from faraday-psbt's examples
 just lint           every lint of tools/ over the whole workspace, then the lints' own tests
 just lint-tests     the lints' own tests, each rule refused on a fixture tree
-just lint-carried   the lints that do not pass on next yet
+just lint-carried   the lints that do not pass on next yet (none is left)
 just lint-migration the mapping of main's files (not in lint yet)
 just lint-parity    main's fixes in built features that no test or held entry accounts for (a report)
 just lint-release   before a release: the cross-check has run since the crypto last changed (F197), no crypto action names code on main (MG10), and no crate a root reaches holds a todo!() (08 §3.5)
@@ -164,8 +164,7 @@ breaks is held at a count, which only falls: heap text where a secret type is na
 (`tools/lint-secrets.json`), the compute tokens minted outside COMPUTE.md's sites for each crate
 (`tools/costs-lint.json`, which holds none now) and the strings no code reads for each strings file
 (`tools/strings-unused.counts`). `lint-carried` holds the checks of next's tree that fail until what
-they read is ported or the code is changed, such as the fuzz crates (each fuzz folder has only its
-corpus yet).
+they read is ported or the code is changed; none is left.
 
 ## Fuzzing
 
@@ -173,13 +172,15 @@ The fuzz targets of `fuzz/` and `fuzz/faraday/` (`fuzz/README.md`,
 `fuzz/faraday/README.md`) need `cargo-fuzz` and the dated nightly that
 `fuzz/rust-toolchain.toml` pins, both at user level. They run on a
 developer's machine, or on GitHub's runners when started by hand
-(`.github/workflows/fuzz.yml`, F210); nothing starts them on a push.
+(`.github/workflows/fuzz.yml`, F210); nothing starts them on a push. That
+workflow also runs `just test-hostile`, every case of every parser's mutation
+sweep (F360), as a job of its own.
 
 ```
 just fuzz-list                  the targets of both fuzz crates
 just fuzz fat                   one target, 60 seconds
 just fuzz classify_file 300     one target, 300 seconds
-just fuzz-release               every target, 10 minutes each (before a release)
+just fuzz-release               the sweeps in full, then every target, 10 minutes each (before a release)
 just fuzz-corpus-export         every target's corpus, minimized, in out/fuzz-corpus/
 just fuzz-join OUT PART...      the records and corpora of a run split into partitions, joined
 ```
@@ -206,17 +207,32 @@ just test [count:k/n]  every workspace test (or one nextest partition of them), 
 just test-quick [-p crate …]   the tests run on every change: all but the slow walks through screens .config/nextest.toml names
 just test-doc       the doc tests: the documentation's examples and its compile_fail blocks, which nextest does not run
 just test-i686      the parsers of untrusted input as 32-bit programs: faraday-sb, -fat, -files, -disk, -codec, -psbt, -bip and rqrr
+just test-hostile   every case of every parser's mutation sweep (in the run before a release)
+just test-wall-clock  the tests that assert a wall-clock limit, one at a time, outside the check
 ```
 
-nextest's settings are `.config/nextest.toml`. A test that fails is run once
-more, and one that then passes is reported as flaky, so it is seen and fixed;
-a test that fails twice fails the run. The tests that assert a wall-clock
-limit are in the `wall-clock` group and run one at a time, since beside other
-tests on a loaded machine their time is not the code's: a new test that
-asserts a time joins it there. The dev profile (`Cargo.toml`) builds the
+What a test is for, when one stays and when it goes is
+`docs/spec/07-tests.md`. nextest's settings are `.config/nextest.toml`. No
+test is retried, and one that has not ended at ten minutes is stopped and
+fails. The tests that assert a wall-clock
+limit are not part of the check, since beside other tests on a loaded machine
+their time is not the code's and nothing is retried: `just test-wall-clock` runs
+them, one at a time, and each is rewritten or cut when its crate is judged. No
+new test asserts a time (07 §1.4). The dev profile (`Cargo.toml`) builds the
 crates the tests drive hardest at `opt-level = 2`, and turns off the debug
 assertions and overflow checks of `crypto-bigint`, `crypto-primes` and `rsa`,
 whose RSA key generation is otherwise about 35 s a test.
+
+A parser of what the device takes in has a mutation sweep among its crate's
+tests (07 §7.4), which runs one case in 16. `FARADAY_HOSTILE_DIVISOR=N` runs
+one in N, and `1` every case.
+
+A test that needs a program or a device the machine lacks is skipped with a
+reason, and each recipe of tests lists the skips at its end.
+`FARADAY_<thing>_REQUIRED=1` makes such a skip a failure, and any other value
+but an empty one fails too: `FARADAY_JUDGES_REQUIRED` for the programs that
+judge Faraday's answers (below), `FARADAY_VIVID_REQUIRED` for the kernel's test
+camera (`modprobe vivid`).
 
 The release profile builds for size (`opt-level = "s"`), except what every
 frame passes through, which builds at `opt-level = 3`: the rasteriser

@@ -6,8 +6,8 @@
 //! `uuid` finds the GUIDs written on a stick to be version 4 and RFC 9562
 //! variant; CPython's `zlib.crc32` finds the header and partition-array CRCs of
 //! a GPT the Starter writes (both copies) to be CRC-32 of the bytes they
-//! cover. Without a tool a test is skipped with a note, and fails when
-//! `FARADAY_JUDGES_REQUIRED` is set.
+//! cover. Without a tool a test is skipped, and fails when
+//! `FARADAY_JUDGES_REQUIRED` is 1.
 
 use std::fs;
 use std::io::Cursor;
@@ -40,8 +40,8 @@ fn sevenzip() -> Option<PathBuf> {
     })
 }
 
-/// Whether every tool in `need` is installed; if not, says so, and
-/// panics when the judges are required.
+/// Whether every tool in `need` is installed; if not, the test is skipped,
+/// or fails where the judges are required.
 fn have(need: &[&str]) -> bool {
     let gone: Vec<&str> = need
         .iter()
@@ -57,10 +57,7 @@ fn have(need: &[&str]) -> bool {
         return true;
     }
     let list = gone.join(", ");
-    eprintln!("{list} is not installed: the check against it is skipped");
-    if std::env::var_os("FARADAY_JUDGES_REQUIRED").is_some() {
-        panic!("FARADAY_JUDGES_REQUIRED is set and {list} is not installed");
-    }
+    faraday_test_support::skip("JUDGES", &format!("{list} is not installed"));
     false
 }
 

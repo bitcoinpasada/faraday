@@ -1,10 +1,34 @@
 # Configuration of `cargo nextest run` (docs/DEVELOPING.md).
 
 [profile.default]
-# A test that fails is run once more; one that then passes is still reported
-# as flaky, so it is seen and fixed, not hidden. A test that fails twice
-# fails the run.
-retries = 1
+# No retry: a test that fails and then passes is flaky, and a run that passes
+# by asking again hides it (docs/spec/07-tests.md §9.1).
+retries = 0
+# A test that does not end fails: past a minute it is reported as slow, and at
+# ten it is stopped.
+slow-timeout = { period = "60s", terminate-after = 10 }
+
+# The tests that assert a wall-clock limit are not part of the check: beside
+# other tests on a loaded machine their time is not the code's, and nothing is
+# retried (docs/spec/07-tests.md §1.4, rewrite category W2). `just
+# test-wall-clock` runs them. The same nine are listed in `quick`, in
+# `wall-clock` and in the group below.
+default-filter = '''not (
+    (package(faraday-bip) & test(an_object_of_many_members_is_checked_for_repeats_in_little_time))
+  | (package(faraday-codec) & test(a_very_long_base43_text_is_at_once_not_a_code))
+  | (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
+  | (package(faraday-psbt) & test(a_signed_file_with_many_uncompressed_derivations_is_written_out_quickly))
+  | (package(faraday-window) & test(a_tool_that_hangs_is_cut_off))
+  | (package(faraday-stick-adapter) & test(a_frame_is_written_after_the_vblank_and_not_before))
+  | (package(faraday-stick-adapter) & test(a_full_ring_waits_for_a_read_and_ends_with_the_senders))
+  | (package(faraday-grant) & test(an_hdmi_screen_slow_to_read_connected_wins_over_the_panel_also_attached))
+  | (package(faraday-grant) & test(a_controller_that_answers_late_is_found_within_the_wait))
+)'''
+
+# `just test-hostile`: a sweep that runs every case is longer than a test, and
+# has a limit on each case of its own.
+[profile.hostile]
+slow-timeout = { period = "60s", terminate-after = 60 }
 
 # `just test-quick`: the tests run on every change. The slow walks through screens
 # named here, which hold how a screen looks and moves, are left to the whole check
@@ -12,6 +36,17 @@ retries = 1
 # comes before a signature is never named here; a new test runs in both.
 [profile.quick]
 default-filter = '''not (
+    (package(faraday-bip) & test(an_object_of_many_members_is_checked_for_repeats_in_little_time))
+  | (package(faraday-codec) & test(a_very_long_base43_text_is_at_once_not_a_code))
+  | (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
+  | (package(faraday-psbt) & test(a_signed_file_with_many_uncompressed_derivations_is_written_out_quickly))
+  | (package(faraday-window) & test(a_tool_that_hangs_is_cut_off))
+  | (package(faraday-stick-adapter) & test(a_frame_is_written_after_the_vblank_and_not_before))
+  | (package(faraday-stick-adapter) & test(a_full_ring_waits_for_a_read_and_ends_with_the_senders))
+  | (package(faraday-grant) & test(an_hdmi_screen_slow_to_read_connected_wins_over_the_panel_also_attached))
+  | (package(faraday-grant) & test(a_controller_that_answers_late_is_found_within_the_wait))
+)
+& not (
     (package(faraday-device-product) & (test(/^tests::(banded_paint|create_dice_working|dice_working|fade_steps|files_pane|frame_rows|guide_beside)::/)
       | test(/^tests::(guide_step|home_landing|home_session|key_flow_picks|motion_cost|motion_setting|nested_scroll)::/)
       | test(/^tests::(pane_shape|step_flow_runner|viewfinder|viewfinder_size)::/)
@@ -40,6 +75,21 @@ default-filter = '''not (
       | test(/::(the_demos_signed_psbt_reads_back_off_its_codes)$/)))
   | (package(faraday-draw) & test(/::paths_across_band_edges_and_below_the_first_band_are_painted_whole$/))
 )'''
+
+# `just test-wall-clock`: the tests that assert a wall-clock limit, alone, outside
+# the check.
+[profile.wall-clock]
+default-filter = '''
+    (package(faraday-bip) & test(an_object_of_many_members_is_checked_for_repeats_in_little_time))
+  | (package(faraday-codec) & test(a_very_long_base43_text_is_at_once_not_a_code))
+  | (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
+  | (package(faraday-psbt) & test(a_signed_file_with_many_uncompressed_derivations_is_written_out_quickly))
+  | (package(faraday-window) & test(a_tool_that_hangs_is_cut_off))
+  | (package(faraday-stick-adapter) & test(a_frame_is_written_after_the_vblank_and_not_before))
+  | (package(faraday-stick-adapter) & test(a_full_ring_waits_for_a_read_and_ends_with_the_senders))
+  | (package(faraday-grant) & test(an_hdmi_screen_slow_to_read_connected_wins_over_the_panel_also_attached))
+  | (package(faraday-grant) & test(a_controller_that_answers_late_is_found_within_the_wait))
+'''
 
 # Tests that assert a wall-clock limit run one at a time: beside other tests
 # on a loaded machine their time is not the code's.

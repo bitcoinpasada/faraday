@@ -78,10 +78,7 @@ fn have_tools() -> bool {
         .is_ok()
         && Command::new(tool("mcopy")).arg("-V").output().is_ok();
     if !ok {
-        eprintln!("mkfs.fat or mtools is not installed: the FAT check is skipped");
-        if std::env::var_os("FARADAY_JUDGES_REQUIRED").is_some() {
-            panic!("FARADAY_JUDGES_REQUIRED is set and mkfs.fat or mtools is not installed");
-        }
+        faraday_test_support::skip("JUDGES", "mkfs.fat or mtools is not installed");
     }
     ok
 }

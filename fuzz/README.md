@@ -13,7 +13,9 @@ are built cold. Every parser in
 `core/` that takes bytes or text has its target in the change that adds
 it (a review item, not a lint), and `just lint` fails on a
 target missing from the table below or a row with no target
-(`tools/lint-fuzz-parsers.py`).
+(`tools/lint-fuzz-parsers.py`). The same lint holds that each target's
+parser has a mutation sweep in its own crate, run on every push and, with
+every case, before a release (`docs/spec/07-tests.md` §7.4).
 
 The 2026-09-11 security review item M5 is why they exist. The Pi
 shell is the only process on the board and is built with
@@ -85,7 +87,7 @@ fuzz-release`). A crash, an out-of-memory or a timeout fails the run and
 names the input. The release notes quote the run's record.
 
 ```
-just fuzz-release              every target, 10 minutes each
+just fuzz-release              the sweeps in full, then every target, 10 minutes each
 just fuzz-corpus-export        then their corpora, minimized
 ```
 

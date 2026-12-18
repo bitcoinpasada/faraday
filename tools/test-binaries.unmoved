@@ -1,0 +1,38 @@
+# The crates whose integration tests are not yet one binary (docs/spec/07-tests.md §2.6, check 9 of
+# lint-test-headers). The list only falls: a crate is taken off in the change that moves its tests into
+# tests/it/.
+faraday-app-test
+faraday-bip
+faraday-boot
+faraday-codec
+faraday-core-wallet
+faraday-crypto
+faraday-demo-product
+faraday-desktop-adapter
+faraday-disk
+faraday-entropy
+faraday-fat
+faraday-files
+faraday-fixture-adapters
+faraday-grant
+faraday-guide
+faraday-intake
+faraday-kef
+faraday-keys
+faraday-ots
+faraday-paper
+faraday-payload
+faraday-pgp
+faraday-plan
+faraday-psbt
+faraday-qr
+faraday-samples
+faraday-sb
+faraday-scan-part
+faraday-sqlite
+faraday-testkit
+faraday-testkit-sticks
+faraday-text
+faraday-v4l2
+faraday-vault
+faraday-window

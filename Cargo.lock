@@ -948,6 +948,7 @@ version = "0.2.0"
 dependencies = [
  "faraday-crypto",
  "faraday-fat",
+ "faraday-test-support",
 ]
 
 [[package]]
@@ -1526,6 +1527,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-fat",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-text",
  "png",
  "subtle",
@@ -2070,6 +2072,7 @@ dependencies = [
  "faraday-port",
  "faraday-sb",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-text",
  "getrandom 0.4.3",
  "rustbus",
@@ -2389,6 +2392,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-pgp",
  "faraday-sb",
+ "faraday-test-support",
  "faraday-text",
  "rand_core",
  "rsa",
@@ -2951,6 +2955,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "faraday-test-support"
+version = "0.0.0"
+
+[[package]]
 name = "faraday-testkit"
 version = "0.0.0"
 dependencies = [
@@ -3066,6 +3074,7 @@ name = "faraday-v4l2"
 version = "0.0.0"
 dependencies = [
  "faraday-camera",
+ "faraday-test-support",
  "libc",
 ]
 
@@ -3101,6 +3110,7 @@ dependencies = [
  "faraday-codec",
  "faraday-crypto",
  "faraday-entropy",
+ "faraday-test-support",
  "faraday-text",
  "hmac",
  "miniz_oxide 0.8.9",
