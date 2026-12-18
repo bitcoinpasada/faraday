@@ -915,6 +915,7 @@ dependencies = [
  "bitcoin",
  "faraday-crypto",
  "faraday-leak-scan",
+ "faraday-test-support",
  "faraday-text",
  "miniscript",
  "serde",

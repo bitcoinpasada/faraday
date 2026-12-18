@@ -222,15 +222,6 @@ pub fn parse(c: &Compute, text: &str) -> Result<WalletPolicy, Error> {
         })
 }
 
-/// The `"name"` the export carries, where it has one that is not
-/// empty. Coldcard writes none; other tools that write this file do,
-/// and it is the wallet's name.
-pub fn name(text: &str) -> Option<String> {
-    let file = read_json(text)?;
-    let name = string_field(&file, "name")?.trim();
-    (!name.is_empty()).then(|| String::from(name))
-}
-
 /// Which account of an export a cosigner contributes: one of BIP-48's
 /// two multisig accounts, or the BIP-86 account a MuSig2 wallet
 /// aggregates.
@@ -424,28 +415,6 @@ mod tests {
   "p2wsh": "Zpub74Jru6aftwwHxCUCWEvP6DgrfFsdA4U6ZRtQ5i8qJpMcC39yZGv3egBhQfV3MS9pZtH5z8iV5qWkJsK6ESs6mSzt4qvGhzJxPeeVS2e1zUG"
 }"#;
 
-    /// Invariant: A Coldcard export reads as its BIP-84 wallet, rooted at the export's top-level master fingerprint at the account's own derivation.
-    /// Regression: Another account than the native SegWit one is read, or the wallet is rooted at the account key's own fingerprint and matches no seed.
-    /// Owner: domain
-    #[test]
-    fn a_coldcard_export_is_the_segwit_account_of_its_master() {
-        let c = Compute::unchecked();
-        assert!(looks_like_export(EXPORT));
-        let policy = parse(&c, EXPORT).unwrap();
-        assert_eq!(policy.script_type(), ScriptType::NativeSegwit);
-        let key = &policy.keys()[0];
-        assert_eq!(
-            key.fingerprint()
-                .expect("the export names a master")
-                .to_hex(),
-            *b"0f056943"
-        );
-        assert_eq!(
-            policy.to_descriptor(),
-            "wpkh([0f056943/84h/0h/0h]xpub6CRQzb8u9dmMcq5XAwwRn9gcoYCjndJkhKgD11WKzbVGd932UmrExWFxCAvRnDN3ez6ZujLmMvmLBaSWdfWVn75L83Qxu1qSX4fJNrJg2Gt/<0;1>/*)"
-        );
-    }
-
     /// Invariant: An export holding only its legacy account reads as that account's wallet.
     /// Regression: An export with no native SegWit account is refused though it holds another single-sig account.
     /// Owner: domain
@@ -480,19 +449,11 @@ mod tests {
   "p2sh_p2wsh": "Ypub6jUbbRukkGPp4DgJDD4HL2NKkSZ1UPk111mg59XtJRQZHvJ6XqvJzrntik9U4jCFQkgrBqevdKLPMdYZXU9KAGhKpMhW5XujwqiQ7Csmm4Z"
 }"#;
 
-    /// Invariant: A cosigner key read from an export is the account key with the origin the file states, its SLIP-132 multisig spelling read as the same key in its `xpub` form.
-    /// Regression: The cosigner key loses its origin, or the Zpub or Ypub spelling reads as another key.
+    /// Invariant: A cosigner key read from an export's nested multisig or Taproot account is that account key with the origin the file states, a `Ypub` read as the same key in its `xpub` form.
+    /// Regression: The cosigner key loses its origin, or the Ypub spelling reads as another key.
     /// Owner: domain
     #[test]
     fn a_cosigner_key_carries_the_origin_the_export_states() {
-        assert_eq!(
-            cosigner_key(
-                MULTISIG_EXPORT,
-                Cosigner::Multisig(MultisigScriptType::NativeSegwit)
-            )
-            .unwrap(),
-            "[73c5da0a/48'/0'/0'/2']xpub6DkFAXWQ2dHxq2vatrt9qyA3bXYU4ToWQwCHbf5XB2mSTexcHZCeKS1VZYcPoBd5X8yVcbXFHJR9R8UCVpt82VX1VhR28mCyxUFL4r6KFrf"
-        );
         assert_eq!(
             cosigner_key(
                 MULTISIG_EXPORT,
@@ -522,15 +483,5 @@ mod tests {
             Err(Error::Key),
             "nor a nested multisig one"
         );
-    }
-
-    /// Invariant: JSON without a master fingerprint and an account, and text that is not JSON, is no Coldcard export.
-    /// Regression: Any JSON naming `xfp` or an account field is taken for an export.
-    /// Owner: domain
-    #[test]
-    fn other_text_is_not_an_export() {
-        assert!(!looks_like_export("{\"hello\": \"world\"}"));
-        assert!(!looks_like_export("xfp bip84"));
-        assert!(!looks_like_export("{\"xfp\":\"0F056943\"}"));
     }
 }

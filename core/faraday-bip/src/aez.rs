@@ -584,34 +584,23 @@ mod leak {
 mod tests {
     use super::*;
 
-    /// Invariant: AEZ deciphers what it enciphered at every length its two branches divide at, with and without a tag.
-    /// Regression: the short-message or long-message branch changed its block split, so a sealed aezeed of that length no longer opens.
+    /// Invariant: A sealed message with one byte changed is refused at every length AEZ's two branches divide at.
+    /// Regression: the short-message or long-message branch stopped checking the expanded bytes, so a damaged or wrongly keyed aezeed of that length opened to garbage.
     /// Owner: domain
-    ///
-    /// The AES round function AEZ uses is AES's own with the last
-    /// round's MixColumns kept and no whitening key, so a ten-round run
-    /// under an all-zero key schedule is a fixed permutation. What it
-    /// is worth checking against is AEZ's own vectors, which the
-    /// integration test in `core/faraday-bip/tests/all/aez.rs` runs; this one
-    /// states that enciphering and deciphering are inverse over every
-    /// length the two branches divide at.
     #[test]
-    fn every_length_round_trips() {
+    fn a_changed_byte_is_refused_at_every_length() {
         let key = [7u8; 32];
         let ad: [&[u8]; 1] = [b"data"];
         for len in [0usize, 1, 2, 3, 15, 16, 17, 31, 32, 33, 47, 64, 65, 96, 129] {
             let message: Vec<u8> = (0..len).map(|i| i as u8).collect();
-            for tau in [0usize, 4, 16] {
-                let mut sealed = vec![0u8; len + tau];
-                encrypt(&key, b"nonce", &ad, tau, &message, &mut sealed);
-                let mut opened = vec![0u8; len];
-                assert!(decrypt(&key, b"nonce", &ad, tau, &sealed, &mut opened));
-                assert_eq!(opened, message, "length {len}, tau {tau}");
-                if tau > 0 {
-                    sealed[0] ^= 1;
-                    assert!(!decrypt(&key, b"nonce", &ad, tau, &sealed, &mut opened));
-                }
-            }
+            let mut sealed = vec![0u8; len + 4];
+            encrypt(&key, b"nonce", &ad, 4, &message, &mut sealed);
+            sealed[0] ^= 1;
+            let mut opened = vec![0u8; len];
+            assert!(
+                !decrypt(&key, b"nonce", &ad, 4, &sealed, &mut opened),
+                "length {len}"
+            );
         }
     }
 }

@@ -71,7 +71,7 @@
 
 The first two receive and change addresses of each, checked against
 Bitcoin Core v29.4.0 `deriveaddresses` on this machine on 2026-09-13 and
-against `miniscript` used directly (`core/faraday-bip/tests/all/miniscript.rs`).
+against `miniscript` used directly (`core/faraday-bip/tests/it/miniscript.rs`).
 
 | Wallet | Chain | 0 | 1 |
 |---|---|---|---|
@@ -91,7 +91,7 @@ Two taproot descriptors of Liana's shapes (one key now and one key after
 fixtures. Their first two receive and change addresses were checked against Bitcoin Core v31.1.0
 `deriveaddresses` on this machine on 2026-09-18, and the test reads the
 same descriptors as fixed text
-(`core/faraday-bip/tests/all/liana_shapes.rs`):
+(`core/faraday-bip/tests/it/liana_shapes.rs`):
 
 - **key path**, one primary key and one recovery key after 52 560
   blocks, the primary on the key path —

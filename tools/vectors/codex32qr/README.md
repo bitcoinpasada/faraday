@@ -3,7 +3,7 @@
 The Codex32QR profile's test vectors and QR pictures (`docs/CODEX32.md`
 §10.3, F95): one 48-character codex32 string in upper case in a QR code
 of version 3, error correction L. Read by
-`core/faraday-bip/tests/all/codex32_sheets.rs` and the crypto
+`core/faraday-bip/tests/it/codex32_sheets.rs` and the crypto
 cross-check's codex32 area (`tools/crosscheck/area_codex32.py`).
 
 Source: `https://github.com/FractalEncrypt/FractalEncrypt_seedsigner`,
