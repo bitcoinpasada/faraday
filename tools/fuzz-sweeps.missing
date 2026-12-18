@@ -47,7 +47,6 @@ raw_hex
 read_wallet
 release_sums
 seed_parts
-signer_check
 silent
 sqlite
 transaction

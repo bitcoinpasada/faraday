@@ -666,7 +666,8 @@ with the other two (S7, no F1).
 ### 9.2 The tests
 
 - core/faraday-psbt/tests/it/signer.rs: every row of §9.1 gives
-  its verdict and exactly its findings, at their levels (the Sent of the
+  its verdict and exactly its findings, at their levels (the trailing
+  row's refusal: `tests/it/bips.rs`) (the Sent of the
   core-signed rows is core-sent); Swap of a clean pair gives S7 per
   signature and S9, and no clean verdict; a pair written with
   its maps in another order is clean; the two Core fixtures are clean.

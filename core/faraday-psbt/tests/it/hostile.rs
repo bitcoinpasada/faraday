@@ -7,8 +7,9 @@ use std::sync::OnceLock;
 use faraday_bip::bip39::{Language, Mnemonic};
 use faraday_bip::keys::{MasterKey, Network};
 use faraday_crypto::work::Compute;
+use faraday_psbt::signer::{Kind, check, nonce_view};
 use faraday_psbt::v2::PsbtV2;
-use faraday_psbt::{Context, KeyRef, Psbt, inspect};
+use faraday_psbt::{Context, KeyRef, Level, Psbt, inspect};
 use faraday_test_support::sweep;
 
 /// The key of BIP-39's `abandon … about` mnemonic, account 0 on testnet, made once.
@@ -106,6 +107,58 @@ fn hostile_psbt_v2() {
             }
             if let Ok(text) = core::str::from_utf8(b) {
                 let _ = PsbtV2::parse_base64(&c, text);
+            }
+        },
+    );
+}
+
+/// A file as the crate reads one: version 0, else version 2 as version 0.
+fn read_either(c: &Compute, bytes: &[u8]) -> Option<Psbt> {
+    if let Ok(p) = Psbt::parse_bytes(c, bytes) {
+        return Some(p);
+    }
+    PsbtV2::parse_bytes(c, bytes).ok()?.to_v0(c).ok()
+}
+
+/// Invariant: No damaged pair of sent and returned files makes the signer check or its nonce view panic or hang, and a file checked against itself has no Blocked or Danger finding but a repeated nonce.
+/// Regression: An index read from the returned file reaches past the sent file's inputs or outputs.
+/// Owner: domain
+#[test]
+fn hostile_signer_check() {
+    sweep(
+        "signer_check",
+        &[include_bytes!(
+            "../../../../fuzz/corpus/signer_check/demo-regtest.psbt.seed"
+        )],
+        |data| {
+            if data.len() < 2 {
+                return;
+            }
+            let c = Compute::unchecked();
+            let ctx = Context {
+                network: Network::Regtest,
+                keys: &[],
+                wallets: &[],
+                musig_session: None,
+            };
+            let n = usize::from(u16::from_be_bytes([data[0], data[1]])).min(data.len() - 2);
+            let (sb, rb) = data[2..].split_at(n);
+            if let (Some(sent), Some(returned)) = (read_either(&c, sb), read_either(&c, rb)) {
+                let _ = check(&c, &sent, &returned, sb, rb, &ctx);
+                let _ = nonce_view(&sent, &returned);
+            }
+            if let Some(p) = read_either(&c, sb) {
+                let own = p.inner().serialize();
+                let report = check(&c, &p, &p, &own, &own, &ctx);
+                assert!(
+                    report
+                        .findings
+                        .iter()
+                        .all(|f| matches!(f.kind, Kind::RepeatedNonce { .. })
+                            || !matches!(f.level, Level::Blocked | Level::Danger)),
+                    "a file against itself: {:?}",
+                    report.findings
+                );
             }
         },
     );
