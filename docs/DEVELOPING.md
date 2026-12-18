@@ -260,7 +260,7 @@ Each rewrites files committed in the tree from their sources, and none runs in
 the check: run one when its source changes, then the check, whose tests hold
 what it wrote (the wordlists' digests in `core/faraday-bip/tests/all/wordlists.rs`,
 the fonts' glyphs in `kit/faraday-draw/src/fonts.rs`, the fixtures in
-`core/faraday-psbt/tests/all/fixtures.rs`). `wordlists` downloads the lists
+`core/faraday-psbt/tests/it/fixtures.rs`). `wordlists` downloads the lists
 from the BIP and SLIP repositories. `fonts` builds the baker
 (`tools/fontbake`); the mono face (Iosevka) and the CJK fallback (Noto Sans
 CJK) are not committed, and the baker downloads each into `tools/fonts/` the

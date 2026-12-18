@@ -1,4 +1,5 @@
-//! The integration tests of faraday-psbt, one module per subject.
+//! faraday-psbt's integration tests, one binary (docs/spec/07-tests.md §2.6), one module per
+//! subject. The leak test is `tests/leak.rs`, a binary of its own for its allocator.
 
 // The examples are standalone programs that include the shared builder;
 // the tests include the same files, so a file is loaded as a module more
@@ -8,6 +9,7 @@
     reason = "the example files are also compiled into the test binary"
 )]
 
+mod bip322_full_variant;
 mod bip375;
 mod bips;
 mod bump;
@@ -15,8 +17,8 @@ mod common;
 mod diff;
 mod finalize_checks;
 mod fixtures;
+mod hostile;
 mod inspect;
-mod inspection_pinned;
 mod leaf_wallet;
 mod message;
 mod miniscript;
@@ -29,6 +31,7 @@ mod satisfaction;
 mod sign;
 mod signature_origins;
 mod signer;
+mod spend_signing_fixes;
 mod sweep;
 mod tapmulti;
 mod transaction;

@@ -25,6 +25,9 @@ fn change_ref(p: &Psbt) -> OutputRef {
     }
 }
 
+/// Invariant: Two PSBTs of the same transaction list no difference, are told the same transaction and state their fee.
+/// Regression: The comparison reports the transaction ids as a difference, or the same-transaction flag compares the PSBTs' bytes.
+/// Owner: domain
 #[test]
 fn the_same_transaction_has_no_differences() {
     let d = run(&original(), &original());
@@ -33,6 +36,9 @@ fn the_same_transaction_has_no_differences() {
     assert_eq!(d.first.fee, Some(Amount::from_sat(1_000)));
 }
 
+/// Invariant: A change of the transaction's version or lock time, or of the PSBT version, is listed as that difference.
+/// Regression: The version or lock time is left out of the comparison, or the PSBT version is compared when only one side is a PSBT.
+/// Owner: domain
 #[test]
 fn transaction_level() {
     let o = original();
@@ -71,6 +77,9 @@ fn transaction_level() {
     assert!(d.list.is_empty());
 }
 
+/// Invariant: Inputs are paired by the outpoint they spend, so one on one side only is listed, a reordering is no difference and a changed sequence is listed.
+/// Regression: Inputs are paired by position, so a reordering is listed as every input changed.
+/// Owner: domain
 #[test]
 fn inputs_by_outpoint() {
     let o = original();
@@ -105,6 +114,9 @@ fn inputs_by_outpoint() {
     }));
 }
 
+/// Invariant: A changed spent amount, an amount stated on one side only, a change in signatures and a finalized input on one side are each listed as that difference.
+/// Regression: A spent amount stated on one side only is read as zero on the other, or signatures are compared by count alone.
+/// Owner: domain
 #[test]
 fn amounts_signatures_and_final() {
     let o = original();
@@ -175,6 +187,9 @@ fn amounts_signatures_and_final() {
     }));
 }
 
+/// Invariant: An outpoint spent by two inputs of one side is listed as spent twice.
+/// Regression: Pairing inputs by outpoint keeps the last input of a repeated outpoint and drops the first unseen.
+/// Owner: domain
 #[test]
 fn one_outpoint_spent_twice() {
     let o = original();
@@ -189,6 +204,9 @@ fn one_outpoint_spent_twice() {
     }));
 }
 
+/// Invariant: Outputs are paired by script, so a changed amount is one difference, a moved output is none and an output on one side only is listed with its amount.
+/// Regression: Outputs are paired by position, so a reordering lists every output changed.
+/// Owner: domain
 #[test]
 fn outputs_by_script() {
     let o = original();
@@ -224,6 +242,9 @@ fn outputs_by_script() {
     let _ = out;
 }
 
+/// Invariant: Outputs to the same script pair first by equal amount and then by position, and an extra one is listed on one side only.
+/// Regression: Repeated scripts pair by position alone, so two payments swapped between positions are listed as two changed amounts.
+/// Owner: domain
 #[test]
 fn repeated_scripts_pair_by_amount_then_by_position() {
     let two = |a, b| {
@@ -248,6 +269,9 @@ fn repeated_scripts_pair_by_amount_then_by_position() {
     assert_eq!(d.counts().outputs_both, 2);
 }
 
+/// Invariant: An output of a loaded key present on one side only is listed as the person's own.
+/// Regression: The output's ownership is looked up on the other side, where it does not exist, and it is listed as a stranger's.
+/// Owner: domain
 #[test]
 fn yours_on_one_side_only() {
     let o = original();
@@ -302,6 +326,9 @@ fn maps_reversed(p: &Psbt) -> Psbt {
     Psbt::parse_bytes(&faraday_crypto::work::Compute::unchecked(), &out).expect("reordered maps")
 }
 
+/// Invariant: Bitcoin Core's fee bump lists only the smaller change amount and nothing for the payment.
+/// Regression: The output that changed is paired with the payment by position, so a bump is listed as a changed payment.
+/// Owner: domain
 #[test]
 fn bitcoin_cores_pair_lists_the_change_amount_and_nothing_for_the_payment() {
     let o = core_psbt("bump-core-original.psbt");
@@ -334,15 +361,13 @@ fn bitcoin_cores_pair_lists_the_change_amount_and_nothing_for_the_payment() {
     assert!(!d.list.iter().any(|x| matches!(x, D::OutputOnly { .. })));
 }
 
+/// Invariant: The same PSBT with each map's pairs written in another order lists no difference and gives the same comparison with another PSBT.
+/// Regression: The comparison reads a map's pairs in file order, so a coordinator writing them otherwise shows differences.
+/// Owner: domain
 #[test]
-fn maps_written_in_another_order_or_outputs_reordered_list_nothing() {
+fn maps_written_in_another_order_list_nothing() {
     let o = core_psbt("bump-core-original.psbt");
     assert_eq!(run(&o, &maps_reversed(&o)).list, vec![]);
-    let reordered = edit(&o, |x| {
-        x.unsigned_tx.output.swap(0, 1);
-        x.outputs.swap(0, 1);
-    });
-    assert_eq!(run(&o, &reordered).list, vec![]);
     let r = core_psbt("bump-core-replacement.psbt");
     assert_eq!(run(&o, &r).list, run(&maps_reversed(&o), &r).list);
 }

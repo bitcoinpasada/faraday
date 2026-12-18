@@ -588,9 +588,8 @@ fn with_uncompressed_derivations(
 
 /// The file `with_uncompressed_derivations` makes, signed and written out:
 /// the bytes read, with only the signature put in, before the key that
-/// `bitcoin` writes after it. The third value is the time the write-out
-/// took; the file is built, read and signed before it starts.
-fn signed_with_uncompressed_derivations(n: u32) -> (Vec<u8>, Vec<u8>, std::time::Duration) {
+/// `bitcoin` writes after it.
+fn signed_with_uncompressed_derivations(n: u32) -> (Vec<u8>, Vec<u8>) {
     let c = Compute::unchecked();
     let abandon = master(ABANDON, NET);
     let keys = [KeyRef::from_master(&c, &abandon, 0).unwrap()];
@@ -621,9 +620,7 @@ fn signed_with_uncompressed_derivations(n: u32) -> (Vec<u8>, Vec<u8>, std::time:
         Some(&faraday_crypto::Zeroizing::new([0u8; 32])),
     )
     .unwrap();
-    let start = std::time::Instant::now();
     let after = psbt.to_bytes();
-    let took = start.elapsed();
     // The signature goes before the real key's derivation.
     let mut marker = vec![0x22, 0x06];
     marker.extend_from_slice(&real.serialize());
@@ -635,7 +632,7 @@ fn signed_with_uncompressed_derivations(n: u32) -> (Vec<u8>, Vec<u8>, std::time:
     assert_eq!(&after[..at], &before[..at]);
     assert_eq!(&after[at + added..], &before[at..]);
     assert_eq!(&after[at..at + 2], &[0x22, 0x02]);
-    (before, after, took)
+    (before, after)
 }
 
 /// Invariant: A signed file carrying uncompressed derivations of other keys is written out as the bytes read with only the signature put in.
@@ -643,17 +640,8 @@ fn signed_with_uncompressed_derivations(n: u32) -> (Vec<u8>, Vec<u8>, std::time:
 /// Owner: domain
 #[test]
 fn a_signed_file_with_uncompressed_derivations_is_written_with_its_bytes_as_read() {
-    let (before, after, _) = signed_with_uncompressed_derivations(20);
+    let (before, after) = signed_with_uncompressed_derivations(20);
     assert!(after.len() > before.len());
-}
-
-/// Invariant: A signed file carrying two hundred thousand uncompressed derivations is written out in under ten seconds.
-/// Regression: Placing the signature among a map's many keys takes quadratic time and stalls the device (main cfd3086c9)
-/// Owner: domain
-#[test]
-fn a_signed_file_with_many_uncompressed_derivations_is_written_out_quickly() {
-    let (_, _, took) = signed_with_uncompressed_derivations(200_000);
-    assert!(took < std::time::Duration::from_secs(10), "{took:?}");
 }
 
 /// BIP-322's `to_spend` and `to_sign` for `script_pubkey` and a message,

@@ -41,9 +41,6 @@ pgp_secret
 pgp_verify
 png_qr
 policy
-psbt_diff
-psbt_parse
-psbt_v2
 qr_assembler
 qr_specter
 raw_hex

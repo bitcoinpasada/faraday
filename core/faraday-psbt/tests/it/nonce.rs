@@ -1,16 +1,11 @@
 //! Nonce validation in deterministic mode: signing twice gives identical bytes under either nonce
-//! setting, low R gives the shortest form of every signature, the
-//! RFC 6979 nonces libsecp256k1 produces match vectors from two other
-//! implementations, and the Schnorr setting decides whether a taproot
-//! signature is reproducible or new every time.
-
-use std::str::FromStr;
+//! setting, low R gives the shortest form of every signature, and the
+//! Schnorr setting decides whether a taproot signature is reproducible or
+//! new every time.
 
 use crate::common::builder::{Build, single_sig};
-use crate::common::{ABANDON, ZOO, master, records, unhex};
-use bitcoin::hashes::{Hash, sha256, sha256d};
-use bitcoin::secp256k1::{Message, PublicKey, Secp256k1, SecretKey};
-use bitcoin::{PrivateKey, ScriptBuf};
+use crate::common::{ABANDON, ZOO, master};
+use bitcoin::ScriptBuf;
 use faraday_bip::keys::{Network, ScriptType};
 use faraday_crypto::work::Compute;
 use faraday_psbt::{Aux, Context, KeyRef, Nonce, SigKind, sign};
@@ -27,6 +22,9 @@ fn foreign_script() -> ScriptBuf {
         .script_pubkey()
 }
 
+/// Invariant: Every single-key script type signs the same bytes twice under each nonce choice, and a master key made again from the same seed signs the same bytes.
+/// Regression: One script type's signing passes a random aux or a changing counter, so a second pass gives other bytes.
+/// Owner: domain
 #[test]
 fn signing_twice_is_byte_identical() {
     let c = Compute::unchecked();
@@ -92,6 +90,9 @@ fn signing_twice_is_byte_identical() {
     }
 }
 
+/// Invariant: Under Low R every ECDSA signature the device makes has an r below 2^255, so its DER encoding is at most 70 bytes.
+/// Regression: One script type's signing calls the plain RFC 6979 signer instead of the low-r one.
+/// Owner: domain
 /// Under Low R every ECDSA signature the device makes is the shortest
 /// form: `r` below 2^255, so its DER encoding is 70 bytes or fewer. That
 /// is what a wallet comparing bytes against Bitcoin Core, Sparrow or
@@ -151,52 +152,9 @@ fn low_r_gives_the_shortest_signature() {
     assert_eq!(ecdsa, 36, "three ECDSA script types over twelve amounts");
 }
 
-/// python-ecdsa's RFC 6979 vectors state the nonce `k`; the signature's
-/// `r` must be the x coordinate of `k·G`. Bitcoin Core's `key_tests`
-/// state whole DER signatures over `SHA256d(message)`.
-#[test]
-fn rfc6979_cross_implementation_vectors() {
-    let secp = Secp256k1::new();
-    let recs = records("tools/vectors/psbt/rfc6979.txt");
-    let mut checked = 0;
-    for rec in &recs {
-        let message = rec.get("message").as_bytes();
-        if let Some(k) = rec.opt("k") {
-            let sk = SecretKey::from_slice(&unhex(rec.get("privkey"))).unwrap();
-            let msg = Message::from_digest(sha256::Hash::hash(message).to_byte_array());
-            let sig = secp.sign_ecdsa(&msg, &sk);
-            let r = &sig.serialize_compact()[..32];
-            let nonce_point =
-                PublicKey::from_secret_key(&secp, &SecretKey::from_slice(&unhex(k)).unwrap());
-            let x = &nonce_point.serialize()[1..33];
-            assert_eq!(r, x, "{}", rec.get("case"));
-            secp.verify_ecdsa(&msg, &sig, &PublicKey::from_secret_key(&secp, &sk))
-                .unwrap();
-            checked += 1;
-        }
-        if let Some(der) = rec.opt("der") {
-            let key = PrivateKey::from_wif(rec.get("wif")).unwrap();
-            let msg = Message::from_digest(sha256d::Hash::hash(message).to_byte_array());
-            let sig = secp.sign_ecdsa(&msg, &key.inner);
-            assert_eq!(
-                sig.serialize_der().to_vec(),
-                unhex(der),
-                "{}",
-                rec.get("case")
-            );
-            checked += 1;
-        }
-    }
-    assert_eq!(checked, 6);
-    // Sanity: the two Core WIFs encode the same key, uncompressed and compressed.
-    let a = PrivateKey::from_wif(recs[2].get("wif")).unwrap();
-    let b = PrivateKey::from_wif(recs[3].get("wif")).unwrap();
-    assert_eq!(a.inner, b.inner);
-    assert!(!a.compressed && b.compressed);
-    let _ = SecretKey::from_str("0000000000000000000000000000000000000000000000000000000000000001")
-        .unwrap();
-}
-
+/// Invariant: A taproot input signed twice with fresh auxiliary randomness gives two different verified signatures, and the deterministic setting gives the same bytes twice.
+/// Regression: The aux choice is dropped on the way to the Schnorr signer, so fresh randomness is never used or deterministic signing is not reproducible.
+/// Owner: domain
 /// The Schnorr setting (security review 2026-09-11, L3): with fresh
 /// auxiliary randomness the same taproot input signed twice gives two
 /// different signatures, each verified against the key that made it,

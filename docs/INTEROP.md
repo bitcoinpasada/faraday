@@ -478,7 +478,7 @@ Tests: BIP-370's valid vectors read in Files, binary and base64, and its
 invalid ones are refused; its locktime cases give their locktime, and
 the incompatible set is refused (`faraday-core/tests/all/psbt_v2.rs`);
 every testkit PSBT to v2 and back is byte-identical, and so is every
-BIP-174 version 0 vector (`faraday-psbt/tests/all/bips.rs`); v2 and v0
+BIP-174 version 0 vector (`faraday-psbt/tests/it/bips.rs`); v2 and v0
 of one transaction sign identically, and the v2 output without the
 signature fields equals the input; a signing pass brings back only the
 signing fields; a spend whose version 2 PSBT is of another transaction

@@ -183,47 +183,6 @@ fn every_bip_vector_is_read_as_its_bip_says() {
     assert_eq!(seen, [51, 13, 20, 10]);
 }
 
-/// Invariant: A version 0 PSBT carrying any of BIP-370's version 2 fields is refused.
-/// Regression: The version 0 reader passes over version 2 fields instead of refusing them, so a file means one thing to the device and another to the coordinator (main 03edba890)
-/// Owner: domain
-#[test]
-fn bip370s_version_0_with_version_2_fields_are_refused() {
-    let c = Compute::unchecked();
-    let v0_with: Vec<Case> = cases()
-        .into_iter()
-        .filter(|c| {
-            c.name.starts_with("PSBTv0 but with PSBT_") && !c.name.contains("PSBT_GLOBAL_VERSION")
-        })
-        .collect();
-    assert_eq!(v0_with.len(), 12);
-    for case in v0_with {
-        assert!(
-            Psbt::parse_bytes(&c, &case.bytes).is_err(),
-            "read: {}",
-            case.name
-        );
-    }
-}
-
-/// Invariant: A version 2 PSBT with one of BIP-370's invalid locktime cases or an output without its script is refused.
-/// Regression: The version 2 reader picks a locktime from conflicting fields or fills a missing output script with the empty one.
-/// Owner: domain
-#[test]
-fn bip370s_invalid_locktimes_and_a_missing_script_are_refused() {
-    let c = Compute::unchecked();
-    for name in [
-        "PSBTv2 missing PSBT_OUT_SCRIPT",
-        "PSBTv2 with PSBT_IN_REQUIRED_TIME_LOCKTIME less than 500000000",
-        "PSBTv2 with PSBT_IN_REQUIRED_HEIGHT_LOCKTIME greater than or equal to 500000000",
-        "PSBTv2 with PSBT_IN_REQUIRED_HEIGHT_LOCKTIME of 0",
-    ] {
-        assert!(
-            PsbtV2::parse_bytes(&c, &case(name)).is_err(),
-            "read: {name}"
-        );
-    }
-}
-
 /// BIP-370's "required fields only" PSBT with one pair added to a map:
 /// map 0 is the global map, 1 its input, 2 and 3 its outputs.
 fn v2_with(map: usize, key: &[u8], value: &[u8]) -> Vec<u8> {

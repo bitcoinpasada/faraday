@@ -39,6 +39,9 @@ fn master(words: &str) -> MasterKey {
     MasterKey::from_seed(&c, &m.to_seed(&c, b"").expect("empty passphrase"), NET)
 }
 
+/// Invariant: A miniscript wallet's change is verified by deriving the wallet's own script at the index its origins name, and is only claimed while the wallet is not in use.
+/// Regression: Miniscript change is accepted from the origins the coordinator states without deriving the wallet's script.
+/// Owner: domain
 /// The change of a miniscript wallet is verified the same way a
 /// multisig wallet's is: by re-deriving the wallet's own script at the
 /// index the key origins name. With the wallet not in use there is
@@ -87,6 +90,9 @@ fn the_change_of_a_miniscript_wallet_is_verified_while_it_is_in_use() {
     );
 }
 
+/// Invariant: A Liana spend down the primary key's way is signed by that key alone and comes out whole.
+/// Regression: Completeness of a miniscript input asks for every key it names instead of one satisfied way.
+/// Owner: domain
 /// A Liana spend the first key can make on its own: `pk(A)` is one of
 /// the script's two ways, the device signs it, and nothing else is
 /// waited for, so the transaction comes out whole.
@@ -141,6 +147,9 @@ fn the_liana_spend_completes_with_the_first_key_alone() {
     assert_eq!(tx.input[0].witness.len(), 2, "the signature and the script");
 }
 
+/// Invariant: A Liana recovery spend naming only the recovery key's origin is not signed by the primary key and stays partial until the recovery key signs.
+/// Regression: The primary key signs an input whose origins name only the recovery key, or the spend is reported whole without the recovery signature.
+/// Owner: domain
 /// The recovery spend is the same wallet down its other path. The
 /// coordinator states only the recovery key's origin, so the first key
 /// has nothing to sign and the transaction stays partial until the
@@ -227,6 +236,9 @@ fn the_liana_recovery_spend_waits_for_the_recovery_key() {
     assert_eq!(tx.input[0].sequence.to_consensus_u32(), 52_560);
 }
 
+/// Invariant: A recovery spend whose sequence is below the path's wait, held by the recovery key alone, is blocked and nothing is signed.
+/// Regression: The review reads the recovery path as open without comparing the sequence with the path's older.
+/// Owner: domain
 /// The same recovery spend with a sequence below the wait the path
 /// imposes, held by the recovery key alone: no way it takes part in is
 /// open, the chain would refuse whatever it signs, so the review blocks
@@ -281,6 +293,9 @@ fn a_recovery_spend_below_its_timelock_is_refused() {
     assert!(psbt.inner().inputs[0].partial_sigs.is_empty());
 }
 
+/// Invariant: A timelocked path read from the PSBT is not refused while another way of the person's, with no wait, is open, and the recovery signature alone does not finish the spend.
+/// Regression: The wait check refuses a spend as soon as one path's timelock is unmet, though another way the person holds is open.
+/// Owner: domain
 /// The same spend with the primary key loaded too: the PSBT names only
 /// the recovery key, but the primary key's way, which waits for nothing,
 /// is open, so the timelocked path read from the PSBT is not refused.
@@ -330,6 +345,9 @@ fn a_timelocked_path_is_not_refused_while_the_persons_other_way_is_open() {
     assert!(!result.complete, "the wait is not over");
 }
 
+/// Invariant: A taproot tree wallet spent by its key path gets one Schnorr signature by the internal key tweaked with the tree, in tap_key_sig.
+/// Regression: The key-path signature is made with the untweaked internal key or tweaked without the tree's root.
+/// Owner: domain
 /// The tree wallet spent by its key path: one Schnorr signature over the
 /// internal key tweaked by the tree, in `tap_key_sig`.
 #[test]
@@ -381,6 +399,9 @@ fn the_tree_key_path_spend_signs_with_the_internal_key() {
     );
 }
 
+/// Invariant: A taproot tree wallet spent through a leaf is signed under that leaf's hash, and the review names the path the leaf is.
+/// Regression: A leaf spend is signed under the key-path hash, or the review names another leaf's path.
+/// Owner: domain
 /// The tree wallet spent through the leaf that wants the third key: the
 /// signature goes under that leaf's hash, and the review names the path
 /// the leaf is.
@@ -604,6 +625,9 @@ fn recovery_review(version: i32) -> faraday_psbt::Inspection {
     inspect(&c, &psbt, &ctx)
 }
 
+/// Invariant: A relative wait is not met by a version 1 transaction, whatever its sequence says.
+/// Regression: The wait check reads the sequence for older without checking the transaction is version 2 (BIP 68).
+/// Owner: domain
 /// A relative wait is a rule of version 2 transactions (BIP 68): at
 /// version 1 the chain reads no wait from the sequence, so the
 /// recovery path's `older` is not met whatever the sequence says.
@@ -716,6 +740,9 @@ fn absolute_recovery(height: u32, sequence: u32) -> (WalletPolicy, Psbt) {
     (policy, psbt)
 }
 
+/// Invariant: An absolute wait is not met when the input's sequence is final, however late the lock time.
+/// Regression: The after check compares the lock time alone, without the final sequence turning it off.
+/// Owner: domain
 /// An absolute wait is met only when the input's sequence leaves the
 /// locktime in force: with the final sequence, 0xFFFFFFFF, the chain
 /// ignores the locktime and `after` fails, however late the locktime.
@@ -756,6 +783,9 @@ fn an_absolute_wait_is_not_met_with_a_final_sequence() {
     assert!(!not_met(0xFFFF_FFFE), "a sequence below final keeps it");
 }
 
+/// Invariant: A version 1 spend that could take either path is reviewed as the path with no wait, never the relative wait it cannot meet.
+/// Regression: The path named in the review is the first satisfiable one by sequence alone, ignoring the transaction's version.
+/// Owner: domain
 /// Where a spend could take either path, a version 1 transaction arms
 /// no relative wait, so the review names the path with no wait as the
 /// one it spends, not the recovery path that version cannot meet.
@@ -793,6 +823,9 @@ fn a_version_one_spend_does_not_take_a_path_its_version_cannot_meet() {
     );
 }
 
+/// Invariant: A miniscript input naming two keys is blocked from signing without its registered wallet, held or not, and nothing is written.
+/// Regression: A wsh miniscript input with a loaded key is signed without a registered wallet whose script it is.
+/// Owner: domain
 /// A miniscript input names two keys, so it is signed only while its
 /// wallet is registered: with none, the spend is Blocked and nothing is
 /// written, held or not.
@@ -856,6 +889,9 @@ fn held_without_wallet(psbt: &Psbt, words: &str) -> bool {
         .contains(&WarningKind::WalletNotRegistered)
 }
 
+/// Invariant: A taproot tree spent by its key path by the person's own internal key is not held for a registered wallet.
+/// Regression: Every input carrying a tree's root is held for a wallet, though the key path is the person's key alone.
+/// Owner: domain
 /// A taproot tree spent by its key path carries the tree's root and no
 /// leaf: the person's own internal key spends it alone, so it is not
 /// held for a registered wallet.
@@ -867,6 +903,9 @@ fn a_tree_key_path_spend_by_the_internal_key_is_not_held() {
     assert!(!held_without_wallet(&psbt, ABANDON));
 }
 
+/// Invariant: A tree of two single-key leaves, carried whole, is held without its wallet as a wallet of two keys.
+/// Regression: Each single-key leaf is judged alone, so a tree of two keys' leaves passes as single-key.
+/// Owner: domain
 /// Two leaves of one key each are a wallet of two keys between them:
 /// the tree's spend with both leaves carried, as `miniscript` fills a
 /// PSBT in from the wallet, is held without the wallet.
@@ -892,6 +931,9 @@ fn a_tree_of_single_key_leaves_is_held_without_its_wallet() {
     assert!(held_without_wallet(&both, LEGAL));
 }
 
+/// Invariant: A tree spend carrying only the one leaf it spends, of one key, is held without its wallet all the same.
+/// Regression: Holding is decided from the leaves the PSBT carries, so leaving the other leaf out makes the spend single-key.
+/// Owner: domain
 /// The tree's spend as the fixture carries it: the one leaf it spends,
 /// of one key, and not the other, so not the whole tree. Held all the
 /// same.

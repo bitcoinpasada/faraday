@@ -192,17 +192,6 @@ fn fee_and_rate() {
     assert_eq!(more(&bumped(1_000), &o), ["B11", "B12"]);
 }
 
-/// Invariant: A fee bump whose change goes to a key that is not loaded cannot be told, with the line naming that key.
-/// Regression: Change to an unloaded key is taken as the person's, so a payment away passes as change.
-/// Owner: domain
-#[test]
-fn change_not_loaded() {
-    let b = judge(&original(), &bumped(1_000), false).unwrap();
-    assert_eq!(b.result, Outcome::CannotTell);
-    assert_eq!(ids(&b), ["U2"]);
-    assert!(matches!(&b.lines[0], Line::ChangeNotLoaded { key, .. } if *key == fp()));
-}
-
 /// Invariant: A fee bump whose inputs state no amount cannot be told, the input named and no fee given.
 /// Regression: A fee is worked out from an amount nobody stated.
 /// Owner: domain

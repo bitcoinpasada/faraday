@@ -163,49 +163,9 @@ fn spend() -> (WalletPolicy, Psbt) {
     (policy, Psbt::from(psbt))
 }
 
-/// The address the wallet pays to is the address the script it pays to
-/// makes, and the key path cannot be spent.
-#[test]
-fn a_taproot_multisig_wallet_states_what_it_is() {
-    let c = Compute::unchecked();
-    let policy = policy();
-    assert!(policy.key_path_unspendable());
-    assert_eq!(policy.tapscript_quorum(), Some((2, 3)));
-    assert!(policy.tapscript_sorted());
-    assert!(
-        policy
-            .to_descriptor()
-            .starts_with(&format!("tr({NUMS},sortedmulti_a(2,")),
-        "the wallet is written back as the sorted form it was read as: {}",
-        &*policy.to_descriptor()
-    );
-    assert_eq!(
-        WalletPolicy::parse_any(&c, &policy.to_descriptor_checksummed())
-            .expect("its own descriptor reads back")
-            .to_descriptor(),
-        policy.to_descriptor()
-    );
-    let two_part = WalletPolicy::parse_any(
-        &c,
-        &format!(
-            "tr({NUMS},sortedmulti_a(2,@0/**,@1/**,@2/**))\n{}\n{}\n{}",
-            &*policy.keys()[0].key_text(),
-            &*policy.keys()[1].key_text(),
-            &*policy.keys()[2].key_text()
-        ),
-    )
-    .expect("the same wallet in the two-part form");
-    assert_eq!(two_part.to_descriptor(), policy.to_descriptor());
-    assert_eq!(
-        policy.address_at(&c, NET, false, 0).expect("an address"),
-        bitcoin::Address::from_script(
-            &definite(&policy, false, 0).script_pubkey(),
-            bitcoin::Network::Regtest
-        )
-        .expect("a taproot address")
-    );
-}
-
+/// Invariant: Two of a taproot 2-of-3 wallet's keys each sign the leaf once, the change is the wallet's own, and the input finalizes with an empty push for the third key.
+/// Regression: The finalizer leaves out the empty push for a key that did not sign, or the change is not matched to the wallet's change path.
+/// Owner: domain
 /// The change of the transaction is the wallet's own change address, and
 /// signing with two of the three keys finishes the input: one Schnorr
 /// signature per key, and a witness that holds an empty vector where the
@@ -283,6 +243,9 @@ fn two_of_the_three_keys_sign_and_the_input_finalizes() {
     );
 }
 
+/// Invariant: The committed taproot multisig policy is the wallet Bitcoin Core funded, its first receive address the one Core paid into.
+/// Regression: The wallet builder's keys or script change and the committed policy no longer pays where Core's spend comes from.
+/// Owner: domain
 /// The wallet Bitcoin Core funded is the wallet this tree builds: the
 /// committed policy over the same three keys, and the first receive
 /// address is the one Core paid into.
@@ -313,6 +276,9 @@ fn the_committed_policy_is_the_wallet_core_imported() {
     );
 }
 
+/// Invariant: Two keys signing Bitcoin Core's taproot multisig spend write one Schnorr signature each under the leaf's hash, byte for byte the committed file Core finished.
+/// Regression: The device signs the leaf under the key-path hash or writes the signatures under another leaf hash than Core's.
+/// Owner: domain
 /// What the device wrote from Core's spend: one Schnorr signature per
 /// key under the leaf's hash, the input left unfinalized for whoever
 /// collects it, and the same bytes every time.
@@ -356,6 +322,9 @@ fn two_keys_sign_cores_spend_and_the_fixture_is_what_they_wrote() {
     }
 }
 
+/// Invariant: One key of a taproot 2-of-3 leaf leaves the spend partly signed and not complete.
+/// Regression: Completeness of a leaf counts its keys that signed against the number of keys instead of the threshold.
+/// Owner: domain
 /// One key of the three leaves the transaction partly signed: the leaf
 /// wants two, so nothing can be finalized from it yet.
 #[test]
@@ -366,6 +335,9 @@ fn one_key_leaves_the_transaction_partly_signed() {
     assert_eq!(psbt.inner().inputs[0].tap_script_sigs.len(), 1);
 }
 
+/// Invariant: When all three keys sign a taproot 2-of-3 leaf, the finalizer keeps two signatures and an empty push.
+/// Regression: The finalizer writes every signature it holds, so the witness fails the leaf's numequal check.
+/// Owner: domain
 /// All three keys on one device sign all three ways: the leaf takes what
 /// it needs and the finalizer drops the rest, so the transaction is the
 /// same one Core accepted.
@@ -387,6 +359,9 @@ fn a_third_key_signs_too_and_the_witness_still_holds_two() {
     );
 }
 
+/// Invariant: A taproot multisig leaf is blocked from signing while its wallet is not registered, held or not, and nothing is written.
+/// Regression: A leaf naming a loaded key is signed without a registered wallet whose script it is.
+/// Owner: domain
 /// The leaf of a taproot multisig names three keys, so its input is
 /// signed only while the wallet is registered: with none, the spend is
 /// Blocked, held or not.

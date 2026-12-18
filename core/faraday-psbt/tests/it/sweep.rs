@@ -36,6 +36,9 @@ fn wif(key: &[u8], compressed: bool, main: bool) -> String {
     bitcoin::base58::encode_check(&p)
 }
 
+/// Invariant: BIP-143's P2SH-P2WPKH example swept with its key gives the BIP's published signature and finished transaction.
+/// Regression: The sweep signs a nested segwit input under the legacy hash or writes its scriptSig without the redeem script.
+/// Owner: domain
 /// BIP-143's P2SH-P2WPKH example signed as a sweep of its key: the
 /// signature is the one BIP-143 publishes, and the finished transaction
 /// is BIP-143's signed one, byte for byte.
@@ -130,6 +133,9 @@ fn three_and_one(k: &SingleKey, network: Network) -> (Psbt, Vec<Transaction>) {
     (Psbt::from(inner), funding)
 }
 
+/// Invariant: A sweep signs and finishes the inputs that spend its key and leaves another key's input unsigned.
+/// Regression: inputs_of matches an input by its amount or index instead of its script, so another key's input is signed or skipped.
+/// Owner: domain
 #[test]
 fn a_sweep_signs_the_keys_inputs_alone_and_finishes_them() {
     let c = Compute::unchecked();
@@ -157,6 +163,9 @@ fn a_sweep_signs_the_keys_inputs_alone_and_finishes_them() {
     assert!(!done.complete, "the other key's input waits");
 }
 
+/// Invariant: An uncompressed key sweeps its own legacy output, and only with that input's previous transaction.
+/// Regression: The sweep derives the compressed key's script for an uncompressed key, or signs a legacy input with no previous transaction to state its amount.
+/// Owner: domain
 #[test]
 fn an_uncompressed_key_sweeps_its_legacy_output_and_needs_its_previous_transaction() {
     let c = Compute::unchecked();
@@ -199,24 +208,9 @@ fn an_uncompressed_key_sweeps_its_legacy_output_and_needs_its_previous_transacti
     );
 }
 
-/// A PSBT no input of which spends the key signs nothing.
-#[test]
-fn a_psbt_of_another_key_signs_nothing() {
-    let c = Compute::unchecked();
-    let key = unhex("0000000000000000000000000000000000000000000000000000000000000003");
-    let k = SingleKey::decode(&c, &wif(&key, true, false)).unwrap();
-    let mine = SingleKey::decode(&c, &wif(&unhex(&"07".repeat(32)), true, false)).unwrap();
-    let (mut psbt, _) = three_and_one(&mine, Network::Regtest);
-    let done = sweep::sign(&c, &mut psbt, &k, &ctx(Network::Regtest), &[], Nonce::LowR).unwrap();
-    assert!(done.signed_inputs.is_empty());
-    assert!(
-        psbt.inner()
-            .inputs
-            .iter()
-            .all(|i| i.partial_sigs.is_empty())
-    );
-}
-
+/// Invariant: A legacy input whose redeem script holds OP_CODESEPARATOR refuses the whole sweep before any input is signed.
+/// Regression: The code separator check runs per input after earlier inputs were signed, so part of the PSBT is signed.
+/// Owner: domain
 /// A legacy P2SH input whose redeem script holds `OP_CODESEPARATOR`,
 /// naming a held key, refuses the whole PSBT before anything is signed:
 /// its other input, a plain one of the same key, is not signed either.

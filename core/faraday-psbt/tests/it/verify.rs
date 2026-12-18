@@ -3808,7 +3808,8 @@ fn rows_stop_verifying_at_a_bound_per_input() {
     let script = b.push_int(1).into_script();
     let mut psbt = final_input(p2wsh_of(&script), ScriptBuf::new(), &[]);
     let digest = digest_of(&psbt, &script, true);
-    let mut witness: Vec<Vec<u8>> = (0..400).map(|_| sig_bytes(250, digest)).collect();
+    // One signature made once and repeated: each row is verified on its own all the same.
+    let mut witness: Vec<Vec<u8>> = vec![sig_bytes(1, digest); 400];
     witness.push(script.to_bytes());
     psbt.inputs[0].final_script_witness = Some(Witness::from_slice(&witness));
     assert!(!witness_shape_mismatch(&psbt, 0));

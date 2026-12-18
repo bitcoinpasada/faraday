@@ -8,6 +8,9 @@ mod wallet;
 
 use std::path::PathBuf;
 
+/// Invariant: The committed wallet policies and their PSBTs are what the wallet builder makes today, so a policy and the spend it verifies stay one wallet.
+/// Regression: The wallet builder changes a key or a script and the committed policy or PSBT is not made again.
+/// Owner: domain
 /// The registered-wallet fixtures are byte for byte what
 /// `examples/wallet.rs` writes today, so the policy a person scans and
 /// the transaction it verifies stay one wallet.

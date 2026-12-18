@@ -18,8 +18,8 @@ message signing (`message`), and the MuSig2 signing rounds over
 
 Checked against: `tools/vectors/psbt/` (BIP-174 vectors, RFC 6979,
 Bitcoin Core's regtest PSBTs for MuSig2 and taproot multisig), read by
-`tests/all/vectors.rs`, `fixtures.rs`, `wallet_fixtures.rs`, `musig.rs`,
-`tapmulti.rs` and `signer.rs` (Core-signed pairs and one change each); `tools/vectors/message/` (`tests/all/message.rs`).
+`tests/it/vectors.rs`, `fixtures.rs`, `wallet_fixtures.rs`, `musig.rs`,
+`tapmulti.rs` and `signer.rs` (Core-signed pairs and one change each); `tools/vectors/message/` (`tests/it/message.rs`).
 
 `unsafe`: none (the workspace forbids it).
 
@@ -309,12 +309,12 @@ creator → extractor chain including the master `tprv` Bitcoin Core signed
 with) and RFC 6979 cross-check vectors (`rfc6979.txt`, from python-ecdsa
 and Bitcoin Core's `key_tests.cpp`). The files are blank-line separated
 records of `key: value` lines; each file's header lists its keys. Tests:
-`tests/all/vectors.rs`, `tests/all/sign.rs`, `tests/all/inspect.rs`,
-`tests/all/multisig.rs`, `tests/all/nonce.rs`.
+`tests/it/vectors.rs`, `tests/it/sign.rs`, `tests/it/inspect.rs`,
+`tests/it/multisig.rs`, `tests/it/nonce.rs`.
 
 The MuSig2 fixtures (`wallet-musig-*`) are Bitcoin Core 31.1's own PSBTs
 from a regtest round trip in both orders, with the commands and the
-accepted transaction in `tools/vectors/psbt/README.md`; `tests/all/musig.rs`
+accepted transaction in `tools/vectors/psbt/README.md`; `tests/it/musig.rs`
 reads them.
 
 ## Example

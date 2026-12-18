@@ -664,12 +664,12 @@ with the other two (S7, no F1).
 
 ### 9.2 The tests
 
-- core/faraday-psbt/tests/all/signer.rs: every row of §9.1 gives
+- core/faraday-psbt/tests/it/signer.rs: every row of §9.1 gives
   its verdict and exactly its findings, at their levels (the Sent of the
   core-signed rows is core-sent); Swap of a clean pair gives S7 per
   signature and S9, and no clean verdict; a pair written with
   its maps in another order is clean; the two Core fixtures are clean.
-- `core/faraday-psbt/tests/all/inspect.rs`: proprietary-added and
+- `core/faraday-psbt/tests/it/inspect.rs`: proprietary-added and
   unknown-added give one Info `UnknownFields` with count 1;
   `demo-regtest.psbt` gives none; the MuSig2 fixtures give none.
 - `app/products/faraday-device-product/src/tests/signer_check.rs`, by

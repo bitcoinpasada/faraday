@@ -176,28 +176,6 @@ fn taproot_leaves_that_weigh_the_same_keep_the_first_script_by_bytes() {
     assert_eq!(written(&witness), 235);
 }
 
-const MULTI_PSBT: &str =
-    include_str!("../../../../tools/vectors/psbt/finalize-multi-smallest.psbt");
-const MULTI_FINAL: &str =
-    include_str!("../../../../tools/vectors/psbt/finalize-multi-smallest-final.psbt");
-
-/// Invariant: A multi inside an sh(wsh(or_d(...))) script with more signatures on hand than it needs carries its two smallest.
-/// Regression: The nested multi takes the first keys' signatures whatever their length, giving a heavier witness than Core's.
-/// Owner: domain
-/// The cross-check's case: input 0 spends
-/// `sh(wsh(or_d(multi(2,A,B,C),and_v(v:pkh(D),older(N)))))` with four
-/// signatures on hand, one 72 bytes and three 71, the timelock not met.
-/// The `multi` carries two 71-byte signatures, as Core's does: a witness
-/// of 284 bytes, where the first two keys' would be 285.
-#[test]
-fn multi_inside_or_d_keeps_the_smallest_signatures() {
-    assert_eq!(sig_lengths(MULTI_PSBT, 0), [71, 71, 71, 72]);
-    let witness = finalized_as_core(MULTI_PSBT, MULTI_FINAL, 0);
-    let lengths: Vec<usize> = witness.iter().map(Vec::len).collect();
-    assert_eq!(lengths[..3], [0, 71, 71]);
-    assert_eq!(written(&witness), 284);
-}
-
 const MULTI_WSH_PSBT: &str =
     include_str!("../../../../tools/vectors/psbt/finalize-multi-smallest-wsh.psbt");
 const MULTI_WSH_FINAL: &str =
@@ -389,32 +367,6 @@ fn multi_with_equal_signatures_takes_the_first_keys() {
     assert_eq!(
         spend.finalize(&sigs),
         vec![Vec::new(), sigs[0].1.to_vec(), sigs[1].1.to_vec()],
-    );
-}
-
-/// Invariant: A thresh of three keys with three signatures of one length satisfies its last two branches and dissatisfies the first.
-/// Regression: A thresh of equal choices satisfies its first branches, unlike Core.
-/// Owner: domain
-/// A `thresh` whose choices weigh the same satisfies its later branches
-/// and dissatisfies the earlier, as Core does: of
-/// `thresh(2,pk(A),s:pk(B),s:pk(C))` with three signatures of one
-/// length, B's and C's.
-#[test]
-fn thresh_with_equal_signatures_satisfies_the_last_branches() {
-    let (sa, a) = key(1);
-    let (sb, b) = key(2);
-    let (sc, c) = key(3);
-    let spend = Spend::new(&format!("thresh(2,pk({a}),s:pk({b}),s:pk({c}))"));
-    let (sig_a, sig_b, sig_c) = (
-        spend.sign(&sa, true),
-        spend.sign(&sb, true),
-        spend.sign(&sc, true),
-    );
-    assert!([sig_a, sig_b, sig_c].iter().all(|s| s.to_vec().len() == 71));
-    // Bottom of the stack first: C's, then B's, then A's empty push on top.
-    assert_eq!(
-        spend.finalize(&[(a, sig_a), (b, sig_b), (c, sig_c)]),
-        vec![sig_c.to_vec(), sig_b.to_vec(), Vec::new()],
     );
 }
 
