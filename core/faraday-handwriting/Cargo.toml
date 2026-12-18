@@ -21,6 +21,8 @@ zeroize = { workspace = true, features = ["alloc"] }
 faraday-leak-scan = { path = "../../tools/faraday-leak-scan" }
 # The vectors' hashes.
 sha2 = { workspace = true }
+# The hostile-input sweeps of the crop and page readers.
+faraday-test-support = { path = "../../tools/faraday-test-support" }
 
 [lints]
 workspace = true

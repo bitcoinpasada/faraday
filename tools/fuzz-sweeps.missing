@@ -20,8 +20,6 @@ edid
 encodings
 fat
 files_proto
-handwriting_crop
-handwriting_page
 hex_decode
 hid_ranges
 image_list

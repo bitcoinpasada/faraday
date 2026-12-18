@@ -92,6 +92,9 @@ pub(crate) fn logf(x: f32) -> f32 {
 mod tests {
     use super::*;
 
+    /// Invariant: The exponential and the logarithm are the platform's to within a few parts in ten million over the range the decoder uses.
+    /// Regression: A reduction, a polynomial term or a constant of the replacement changes, so the decoder's scores drift from the published ones.
+    /// Owner: domain
     #[test]
     fn exp_and_ln_agree_with_the_platform_to_an_ulp() {
         let mut x = -30.0f32;
@@ -111,6 +114,9 @@ mod tests {
         }
     }
 
+    /// Invariant: The exponential and the logarithm take infinities, NaN, zero, negatives and subnormals to the values of the maths.
+    /// Regression: An edge of the range is not handled, so a score of an impossible path is NaN or the decoder panics.
+    /// Owner: domain
     #[test]
     fn edges_do_not_panic() {
         assert_eq!(expf(f32::NEG_INFINITY), 0.0);
