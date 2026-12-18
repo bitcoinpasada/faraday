@@ -608,8 +608,9 @@ implementation where one exists.
 
 ### 9.1 Fixtures
 
-Each row below is exact in `tests/all/signer.rs`: the verdict and the
-whole list of findings, in order, at their levels.
+Each row below is exact in `tests/it/signer.rs`: the verdict and the
+whole list of findings, in order, at their levels; the trailing row's
+refusal is the PSBT readers' own, tested in `tests/it/bips.rs`.
 
 In `tools/vectors/psbt/`, listed in its README. Existing pairs used as
 they are:
