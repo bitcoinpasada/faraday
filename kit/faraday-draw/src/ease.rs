@@ -61,9 +61,11 @@ mod tests {
         second: [0.208_333, 0.82, 0.25, 1.0],
     };
 
-    /// The curves agree with the cubic Bézier a browser draws for the
-    /// same control points: CSS's own definition, x solved for t by
-    /// bisection.
+    /// Invariant: Material's three single curves ease as the cubic Bézier of the same control points does in CSS.
+    /// Regression: The solver for x gives up early, loses a clamp or swaps a control point, so an animation runs on a different curve.
+    /// Owner: kit
+    ///
+    /// CSS's own definition, x solved for t by bisection.
     #[test]
     fn materials_curves_move_as_a_browsers_cubic_bezier_does() {
         fn reference(c: Easing, t: f32) -> f32 {
@@ -98,9 +100,11 @@ mod tests {
         }
     }
 
-    /// Material's emphasized path passes through its published points,
-    /// never goes back, and agrees with a bisection of its own two
-    /// Béziers.
+    /// Invariant: Material's emphasized path runs through its published points, never goes back, and follows its second Bézier as CSS defines it.
+    /// Regression: The path takes the wrong segment at its join, rescales x of a segment wrongly or lets the curve run back.
+    /// Owner: kit
+    ///
+    /// Agrees with a bisection of its own second Bézier.
     #[test]
     fn the_emphasized_path_runs_through_its_points_and_only_forward() {
         let [jx, jy] = EASE_EMPHASIZED.join;
