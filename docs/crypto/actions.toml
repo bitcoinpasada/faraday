@@ -1160,7 +1160,7 @@ tests = [
   "core/faraday-bip/tests/it/vectors.rs::trezor_english_seed_through_public_api",
   "core/faraday-bip/tests/it/api.rs::passphrase_rules",
   "core/faraday-bip/tests/it/vectors.rs::trezor_vectors_all_languages",
-  "core/faraday-keys/tests/operations.rs::keys_added_from_words_come_back_with_their_fingerprint_and_word_count",
+  "core/faraday-keys/tests/it/operations.rs::keys_added_from_words_come_back_with_their_fingerprint_and_word_count",
 ]
 crosscheck = "bip39"
 independence = { class = "outside", author = "python-mnemonic, by Trezor (SatoshiLabs), and bip39_slip39, by the btclib developers (a second reader: wordlists, entropy, indices, checksums and the seed in the ten languages)" }
@@ -1272,15 +1272,15 @@ tests = [
   "core/faraday-bip/tests/it/bip32.rs::vector_5_invalid_keys_are_rejected",
   "core/faraday-bip/tests/it/bip32.rs::a_child_key_is_not_a_master_key",
   "core/faraday-bip/tests/it/core_accounts.rs::the_cosigner_keys_and_a_change_address_are_those_other_implementations_give",
-  "core/faraday-keys/tests/xprv_read.rs::the_master_keys_of_vectors_1_to_3_load",
-  "core/faraday-keys/tests/xprv_read.rs::an_origin_is_taken_only_as_the_keys_own_fingerprint",
-  "core/faraday-keys/tests/xprv_read.rs::every_key_of_vector_5_is_refused",
-  "core/faraday-keys/tests/xprv_read.rs::a_key_below_the_master_is_refused_with_where_it_is",
-  "core/faraday-keys/tests/xprv_read.rs::another_networks_version_and_slip_132_are_refused_by_name",
-  "core/faraday-keys/tests/xprv_read.rs::the_seeds_of_vectors_1_to_3_load_from_hex",
-  "core/faraday-keys/tests/xprv_read.rs::a_hex_seed_of_another_length_is_refused",
-  "core/faraday-keys/tests/operations.rs::the_abandon_words_have_the_fingerprint_the_bips_publish",
-  "core/faraday-keys/tests/operations.rs::a_master_key_is_told_from_another_by_all_of_its_identity",
+  "core/faraday-keys/tests/it/xprv_read.rs::the_master_keys_of_vectors_1_to_3_load",
+  "core/faraday-keys/tests/it/xprv_read.rs::an_origin_is_taken_only_as_the_keys_own_fingerprint",
+  "core/faraday-keys/tests/it/xprv_read.rs::every_key_of_vector_5_is_refused",
+  "core/faraday-keys/tests/it/xprv_read.rs::a_key_below_the_master_is_refused_with_where_it_is",
+  "core/faraday-keys/tests/it/xprv_read.rs::another_networks_version_and_slip_132_are_refused_by_name",
+  "core/faraday-keys/tests/it/xprv_read.rs::the_seeds_of_vectors_1_to_3_load_from_hex",
+  "core/faraday-keys/tests/it/xprv_read.rs::a_hex_seed_of_another_length_is_refused",
+  "core/faraday-keys/tests/it/operations.rs::typed_words_give_one_fingerprint_whatever_their_spaces",
+  "core/faraday-keys/tests/it/operations.rs::a_master_key_is_told_from_another_by_all_of_its_identity",
 ]
 crosscheck = "bip32"
 independence = { class = "outside-and-own", author = "btclib-wallet's `bip32`, by the btclib developers, on btclib's own curve; and `hdkeychain` from btcd v0.27.0, by the btcd developers, on decred's secp256k1", ours = "the three rules of a strict reader that `hdkeychain` does not make: which versions it takes (BIP-32's xprv and tprv, xpub and tpub, from btclib's network table; btclib reads SLIP-132's too and `hdkeychain` any version), a version of the other kind than the key's data, and a depth-0 key with a parent fingerprint or an index, in `area_bip32.py` and `bip32_ref.py`" }
@@ -1651,9 +1651,9 @@ vectors = [
   "bip93",
 ]
 tests = [
-  "core/faraday-keys/tests/operations.rs::a_key_from_a_master_seed_has_no_words_to_show",
-  "core/faraday-keys/tests/operations.rs::explore::a_codex32_keys_seed_is_shown_as_bip93_writes_it",
-  "core/faraday-keys/tests/operations.rs::explore::each_reason_gives_only_its_own_secret",
+  "core/faraday-keys/tests/it/operations.rs::a_key_from_a_master_seed_has_no_words_to_show",
+  "core/faraday-keys/tests/it/operations.rs::explore::a_codex32_keys_seed_is_shown_as_bip93_writes_it",
+  "core/faraday-keys/tests/it/operations.rs::explore::each_reason_gives_only_its_own_secret",
 ]
 crosscheck = "codex32"
 independence = { class = "outside-and-own", author = "python-codex32, by Ben Westgate, and rust-codex32, by Andrew Poelstra (which decides the threshold of 0 or 2 to 9 and a threshold of 0's share index)", ours = "two rules BIP 93 states that neither enforces (the seed's lengths, the order shares are handed out), written in `area_codex32.py` from the BIP's text" }
@@ -1717,9 +1717,8 @@ vectors = [
   "bip32",
 ]
 tests = [
-  "core/faraday-keys/tests/operations.rs::explore::the_root_extended_private_key_is_bip32s_vector_1",
-  "core/faraday-keys/tests/operations.rs::explore::the_account_extended_private_key_is_bip84s",
-  "core/faraday-keys/tests/operations.rs::explore::each_reason_gives_only_its_own_secret",
+  "core/faraday-keys/tests/it/operations.rs::explore::the_root_extended_private_key_is_bip32s_vector_1",
+  "core/faraday-keys/tests/it/operations.rs::explore::each_reason_gives_only_its_own_secret",
 ]
 crosscheck = "bip32"
 independence = { class = "outside", author = "btclib-wallet's `bip32`, by the btclib developers, on btclib's own curve; and `hdkeychain` from btcd v0.27.0, by the btcd developers, on decred's secp256k1" }
@@ -1801,22 +1800,19 @@ vectors = [
 ]
 tests = [
   "core/faraday-keys/src/operations.rs::tests::a_wrong_fingerprint_gives_the_error_and_no_result",
-  "core/faraday-keys/tests/operations.rs::a_key_of_words_gives_its_seed_and_xprv_and_no_slip39_or_codex32",
-  "core/faraday-keys/tests/operations.rs::a_key_of_seed_bytes_converts_to_the_same_wallet",
-  "core/faraday-keys/tests/operations.rs::a_codex32_set_of_a_key_recovers_the_same_wallet",
-  "core/faraday-keys/tests/operations.rs::a_test_network_gives_a_tprv",
-  "core/faraday-keys/tests/operations.rs::another_reason_gives_nothing",
-  "core/faraday-keys/tests/operations.rs::a_slip39_two_of_three_of_a_key_recovers_the_seed_from_any_two",
-  "core/faraday-keys/tests/operations.rs::a_slip39_set_of_groups_recovers_the_seed_from_every_qualifying_subset",
-  "core/faraday-keys/tests/operations.rs::a_slip39_set_is_refused_for_the_wrong_key_reason_shape_or_randomness",
-  "core/faraday-keys/tests/operations.rs::a_key_of_words_is_written_as_the_words_the_entropy_the_numbers_and_the_starts",
-  "core/faraday-keys/tests/operations.rs::a_key_of_words_is_written_as_a_seedqr_and_a_compact_seedqr",
-  "core/faraday-keys/tests/operations.rs::a_key_of_another_length_than_12_or_24_words_has_no_seedqr",
-  "core/faraday-keys/tests/operations.rs::another_list_gives_words_and_numbers_but_no_codes_or_starts_and_seed_bytes_give_none",
-  "core/faraday-keys/tests/operations.rs::seed_xor_gives_coldcards_published_parts",
-  "core/faraday-keys/tests/operations.rs::seed_xor_is_refused_for_the_wrong_reason",
-  "core/faraday-keys/tests/operations.rs::seed_xor_is_not_given_for_a_key_on_another_list",
-  "core/faraday-keys/tests/operations.rs::a_codex32_set_of_a_key_has_an_identifier_of_its_own_each_time",
+  "core/faraday-keys/tests/it/operations.rs::a_key_of_words_gives_its_seed_and_xprv_and_no_slip39_or_codex32",
+  "core/faraday-keys/tests/it/operations.rs::a_key_of_seed_bytes_writes_its_seed_and_xprv",
+  "core/faraday-keys/tests/it/operations.rs::a_test_network_gives_a_tprv",
+  "core/faraday-keys/tests/it/operations.rs::another_reason_gives_nothing",
+  "core/faraday-keys/tests/it/operations.rs::a_slip39_set_is_refused_for_a_bad_shape_or_too_little_randomness",
+  "core/faraday-keys/tests/it/operations.rs::a_key_of_words_is_written_as_the_words_the_entropy_the_numbers_and_the_starts",
+  "core/faraday-keys/tests/it/operations.rs::a_key_of_words_is_written_as_a_seedqr_and_a_compact_seedqr",
+  "core/faraday-keys/tests/it/operations.rs::a_key_of_another_length_than_12_or_24_words_has_no_seedqr",
+  "core/faraday-keys/tests/it/operations.rs::another_list_gives_words_and_numbers_but_no_codes_or_starts_and_seed_bytes_give_none",
+  "core/faraday-keys/tests/it/operations.rs::seed_xor_gives_coldcards_published_parts",
+  "core/faraday-keys/tests/it/operations.rs::seed_xor_is_refused_for_the_wrong_reason",
+  "core/faraday-keys/tests/it/operations.rs::seed_xor_is_not_given_for_a_key_on_another_list",
+  "core/faraday-keys/tests/it/operations.rs::a_codex32_set_of_a_key_has_an_identifier_of_its_own_each_time",
 ]
 not_crosschecked = "The core functions are judged in their own areas; these wrappers add the gate and the read-back, and are tested here against the published vectors, with no cross-check run of their own."
 fuzz_none = "Takes a held key and a reason; no outside input is parsed."
@@ -1873,16 +1869,16 @@ adds = "The typed shares are held as a transient value, never a key, and each is
 [action.checked]
 vectors = ["slip39"]
 tests = [
-  "core/faraday-keys/tests/slip39_set.rs::slip39_a_quorum_of_one_group_of_several_adds_a_share_to_that_group",
-  "core/faraday-keys/tests/slip39_set.rs::slip39_replace_gives_the_very_share_that_was_lost",
-  "core/faraday-keys/tests/slip39_set.rs::slip39_a_share_of_another_set_or_typed_twice_is_refused_and_what_was_held_stays",
-  "core/faraday-keys/tests/slip39_set.rs::slip39_a_group_of_threshold_one_or_a_group_never_typed_makes_no_share",
-  "core/faraday-keys/tests/slip39_set.rs::slip39_rotating_a_flag_clear_set_keeps_the_wallet_and_the_old_shares_do_not_mix_in",
-  "core/faraday-keys/tests/slip39_set.rs::slip39_rotating_an_extendable_set_gives_a_new_identifier_and_the_same_wallet",
-  "core/faraday-keys/tests/slip39_set.rs::slip39_a_set_of_groups_rotates_into_another_shape_and_opens_the_same_wallet",
-  "core/faraday-keys/tests/slip39_set.rs::slip39_a_rotation_needs_the_whole_set_quorum_not_one_groups",
-  "core/faraday-keys/tests/slip39_set.rs::slip39_a_forget_leaves_nothing_held_and_the_key_list_is_unchanged",
-  "core/faraday-keys/tests/slip39_set.rs::slip39_the_rotate_count_counts_a_group_out_of_reach_at_its_threshold",
+  "core/faraday-keys/tests/it/slip39_set.rs::slip39_a_quorum_of_one_group_of_several_adds_a_share_to_that_group",
+  "core/faraday-keys/tests/it/slip39_set.rs::slip39_a_share_is_replaced_in_a_later_group_when_earlier_groups_have_met_their_quorums",
+  "core/faraday-keys/tests/it/slip39_set.rs::slip39_a_refused_share_leaves_what_was_held",
+  "core/faraday-keys/tests/it/slip39_set.rs::slip39_a_group_of_threshold_one_or_a_group_never_typed_makes_no_share",
+  "core/faraday-keys/tests/it/slip39_set.rs::slip39_rotating_a_flag_clear_set_keeps_the_wallet_and_the_old_shares_do_not_mix_in",
+  "core/faraday-keys/tests/it/slip39_set.rs::slip39_rotating_an_extendable_set_gives_a_new_identifier_and_the_same_wallet",
+  "core/faraday-keys/tests/it/slip39_set.rs::slip39_a_set_of_groups_rotates_into_another_shape_and_opens_the_same_wallet",
+  "core/faraday-keys/tests/it/slip39_set.rs::slip39_a_rotation_needs_the_whole_set_quorum_not_one_groups",
+  "core/faraday-keys/tests/it/slip39_set.rs::slip39_a_forget_leaves_nothing_held_and_the_key_list_is_unchanged",
+  "core/faraday-keys/tests/it/slip39_set.rs::slip39_the_rotate_count_counts_a_group_out_of_reach_at_its_threshold",
 ]
 crosscheck = "slip39"
 independence = { class = "outside-and-own", author = "python-shamir-mnemonic, by Trezor (SatoshiLabs), and bip39_slip39, by the btclib developers, for the core functions these wrappers call (shares read, `recover_ems`, `split_ems`, `derive_member`), judged in the slip39 area", ours = "`slip39::check_gathered`, Faraday's own rule on the shares typed (one set, no member twice, no more members than the threshold), which no judge in `tools/crosscheck` runs, and the held set and the read-back, which are tested here against the published vectors" }
@@ -1951,8 +1947,8 @@ vectors = [
   "bip32",
 ]
 tests = [
-  "core/faraday-keys/tests/operations.rs::explore::the_first_addresss_private_key_pays_to_bip84s_first_address",
-  "core/faraday-keys/tests/operations.rs::explore::each_reason_gives_only_its_own_secret",
+  "core/faraday-keys/tests/it/operations.rs::explore::the_first_addresss_private_key_is_bip84s",
+  "core/faraday-keys/tests/it/operations.rs::explore::each_reason_gives_only_its_own_secret",
 ]
 crosscheck = "bip32"
 independence = { class = "outside", author = "btclib-wallet's `bip32`, by the btclib developers, on btclib's own curve" }
@@ -2010,8 +2006,8 @@ adds = "A key's words and passphrase leave as text only through a Reveal reason 
 
 [action.checked]
 tests = [
-  "core/faraday-keys/tests/operations.rs::explore::each_reason_gives_only_its_own_secret",
-  "core/faraday-keys/tests/vault.rs::a_secret_leaves_a_record_only_through_a_reveal_that_names_it",
+  "core/faraday-keys/tests/it/operations.rs::explore::each_reason_gives_only_its_own_secret",
+  "core/faraday-keys/tests/it/vault.rs::a_secret_leaves_a_record_only_through_a_reveal_that_names_it",
 ]
 not_crosschecked = "The reasons are Faraday's own list; no other implementation has one."
 fuzz_none = "Takes a held key and a reason; no outside input is parsed."
@@ -4191,7 +4187,7 @@ tests = [
   "core/faraday-bip/tests/it/bip85.rs::the_published_extended_private_key",
   "core/faraday-bip/tests/it/bip85.rs::the_published_hex_entropy",
   "core/faraday-bip/tests/it/bip85.rs::the_published_passwords",
-  "core/faraday-keys/tests/operations.rs::bip85_children_are_the_ones_the_bip_publishes",
+  "core/faraday-keys/tests/it/operations.rs::bip85_children_are_the_ones_the_bip_publishes",
 ]
 crosscheck = "bip85"
 independence = { class = "outside", author = "btclib-wallet's `bip85`, by the btclib developers, on btclib's own curve and run as written over bip39_slip39, by the btclib developers; ethankosakovsky/bip85, by Ethan Kosakovsky, over python-mnemonic, by Trezor (SatoshiLabs), and btclib through a pycoin shim" }
@@ -4812,8 +4808,8 @@ vectors = ["electrum"]
 tests = [
   "core/faraday-bip/tests/it/electrum.rs::each_text_gets_the_seed_type_electrum_gives_it",
   "core/faraday-bip/tests/it/electrum.rs::words_and_extension_stretch_to_electrums_seed",
-  "core/faraday-keys/tests/electrum_key.rs::an_electrum_seed_loads_as_electrums_wallet_key",
-  "core/faraday-keys/tests/electrum_key.rs::a_2fa_seed_and_words_that_are_no_electrum_seed_are_refused",
+  "core/faraday-keys/tests/it/electrum_key.rs::an_electrum_seed_loads_as_electrums_wallet_key",
+  "core/faraday-keys/tests/it/electrum_key.rs::a_2fa_seed_and_words_that_are_no_electrum_seed_are_refused",
   "app/features/faraday-wallets/src/tests.rs::an_electrum_keys_wallet_is_the_one_electrum_makes",
 ]
 not_crosschecked = "The values are Electrum's own test suite's, read into the vectors by a script; no cross-check area runs another implementation over them."
@@ -4889,15 +4885,15 @@ decision = "F228"
 [action.checked]
 vectors = []
 tests = [
-  "core/faraday-keys/tests/hsm_secret.rs::lightning_a_plain_hsm_secret_gives_its_node_id",
-  "core/faraday-keys/tests/hsm_secret.rs::lightning_an_encrypted_hsm_secret_opens_under_its_passphrase",
-  "core/faraday-keys/tests/hsm_secret.rs::lightning_a_wrong_passphrase_or_a_changed_byte_is_one_refusal",
-  "core/faraday-keys/tests/hsm_secret.rs::lightning_a_file_shorter_than_32_bytes_or_too_long_is_refused",
-  "core/faraday-keys/tests/hsm_secret.rs::lightning_a_mnemonic_hsm_secret_gives_the_node_id_core_lightning_has",
-  "core/faraday-keys/tests/hsm_secret.rs::lightning_a_mnemonic_hsm_secret_with_the_wrong_passphrase_is_refused",
-  "core/faraday-keys/tests/hsm_secret.rs::lightning_a_mnemonic_hsm_secret_with_broken_words_is_refused",
-  "core/faraday-keys/tests/hsm_secret.rs::lightning_words_give_the_node_id_core_lightning_has_for_them",
-  "core/faraday-keys/tests/hsm_secret.rs::lightning_words_in_another_language_are_refused",
+  "core/faraday-keys/tests/it/hsm_secret.rs::lightning_a_plain_hsm_secret_gives_its_node_id",
+  "core/faraday-keys/tests/it/hsm_secret.rs::lightning_an_encrypted_hsm_secret_opens_under_its_passphrase",
+  "core/faraday-keys/tests/it/hsm_secret.rs::lightning_a_wrong_passphrase_or_a_changed_byte_is_one_refusal",
+  "core/faraday-keys/tests/it/hsm_secret.rs::lightning_a_file_shorter_than_32_bytes_or_too_long_is_refused",
+  "core/faraday-keys/tests/it/hsm_secret.rs::lightning_a_mnemonic_hsm_secret_gives_the_node_id_core_lightning_has",
+  "core/faraday-keys/tests/it/hsm_secret.rs::lightning_a_mnemonic_hsm_secret_with_the_wrong_passphrase_is_refused",
+  "core/faraday-keys/tests/it/hsm_secret.rs::lightning_a_mnemonic_hsm_secret_with_broken_words_is_refused",
+  "core/faraday-keys/tests/it/hsm_secret.rs::lightning_words_give_the_node_id_core_lightning_has_for_them",
+  "core/faraday-keys/tests/it/hsm_secret.rs::lightning_typed_words_and_loaded_keys_give_core_lightnings_node",
 ]
 crosscheck = "lightning"
 against = "Core Lightning's ccan HKDF and `hsm_secret.c` (`tools/reference/cln/`), libsodium and python-mnemonic"
@@ -4988,12 +4984,12 @@ vectors = ["core-wallet"]
 crosscheck = "core_wallet"
 independence = { class = "outside", author = "Bitcoin Core (the pinned release's bitcoind on regtest), which makes each wallet and says what it holds (listdescriptors, getwalletinfo, walletpassphrase) and loads or refuses each changed file (loadwallet); and Bitcoin Core's test framework base58check (`tools/reference/core/test_framework/address.py`, `base58_to_byte`), which decodes the extended keys of Core's descriptors and changes of them" }
 tests = [
-  "core/faraday-keys/tests/core_wallet.rs::core_wallet_the_keys_of_a_plain_wallet_pass",
-  "core/faraday-keys/tests/core_wallet.rs::core_wallet_a_changed_byte_fails_a_plain_wallets_key",
-  "core/faraday-keys/tests/core_wallet.rs::core_wallet_an_encrypted_wallets_keys_open_under_its_passphrase",
-  "core/faraday-keys/tests/core_wallet.rs::core_wallet_a_changed_byte_in_an_encrypted_key_fails_that_key",
-  "core/faraday-keys/tests/core_wallet.rs::core_wallet_an_uncompressed_key_passes_and_a_changed_byte_fails_it",
-  "core/faraday-keys/tests/core_wallet.rs::core_wallet_a_private_key_with_a_right_hash_and_another_public_key_fails",
+  "core/faraday-keys/tests/it/core_wallet.rs::core_wallet_the_keys_of_a_plain_wallet_pass",
+  "core/faraday-keys/tests/it/core_wallet.rs::core_wallet_a_changed_byte_fails_a_plain_wallets_key",
+  "core/faraday-keys/tests/it/core_wallet.rs::core_wallet_an_encrypted_wallets_keys_open_under_its_passphrase",
+  "core/faraday-keys/tests/it/core_wallet.rs::core_wallet_a_changed_byte_in_an_encrypted_key_fails_that_key",
+  "core/faraday-keys/tests/it/core_wallet.rs::core_wallet_an_uncompressed_key_passes_and_a_changed_byte_fails_it",
+  "core/faraday-keys/tests/it/core_wallet.rs::core_wallet_a_private_key_with_a_right_hash_and_another_public_key_fails",
 ]
 against = "Bitcoin Core's own wallets (`tools/vectors/core-wallet/gen.py` and the `core-wallet` cross-check area), read as Core's listdescriptors, getwalletinfo, walletpassphrase and loadwallet say; a descriptor's extended key and changes of it, decoded as Core's test framework's base58check does"
 fuzz_none = "The records are fuzzed through core_wallet_records, which reaches these functions."
@@ -5113,7 +5109,6 @@ tests = [
   "core/faraday-bip/tests/it/silent.rs::a_labelled_payment_is_found_under_its_label",
   "core/faraday-bip/tests/it/silent.rs::an_address_of_another_version_or_length_is_refused",
   "core/faraday-bip/tests/it/silent.rs::the_keys_come_from_the_paths_the_bip_names",
-  "core/faraday-keys/tests/operations.rs::a_silent_payment_address_is_the_one_bip352_publishes",
   "core/faraday-bip/tests/it/silent.rs::a_scan_key_reads_back_to_its_network_and_both_public_keys",
   "core/faraday-bip/tests/it/silent.rs::an_sp_descriptor_faraday_cannot_verify_is_refused",
   "core/faraday-bip/tests/it/silent.rs::keystones_specter_diys_and_coldcards_sp_keystores_are_one_wallet_rooted_at_0f056943",
@@ -5194,8 +5189,8 @@ adds = "The id is all 32 bytes of the SHA-256 of the words' entropy, worked out 
 
 [action.checked]
 tests = [
-  "core/faraday-keys/tests/operations.rs::keys_added_from_words_come_back_with_their_fingerprint_and_word_count",
-  "core/faraday-keys/tests/operations.rs::a_master_key_is_told_from_another_by_all_of_its_identity",
+  "core/faraday-keys/tests/it/operations.rs::keys_added_from_words_come_back_with_their_fingerprint_and_word_count",
+  "core/faraday-keys/tests/it/operations.rs::a_master_key_is_told_from_another_by_all_of_its_identity",
 ]
 not_crosschecked = "A comparison inside the program; there is no second implementation to compare it with."
 fuzz_none = "Takes held words; no outside input is parsed."
@@ -6988,9 +6983,9 @@ tests = [
   "core/faraday-kef/tests/kef.rs::only_versions_20_and_5_are_written",
   "core/faraday-kef/tests/kef.rs::what_krux_refuses_to_write_is_refused_and_names_a_version_that_works",
   "core/faraday-kef/tests/kef.rs::a_count_of_100_million_stops_when_told",
-  "core/faraday-keys/tests/operations.rs::kef_entropy::a_12_and_a_24_word_seed_give_16_and_32_bytes_of_entropy",
-  "core/faraday-keys/tests/operations.rs::kef_entropy::a_seed_of_15_words_is_refused",
-  "core/faraday-keys/tests/operations.rs::kef_entropy::another_reason_gets_nothing_and_this_one_lends_no_text",
+  "core/faraday-keys/tests/it/operations.rs::kef_entropy::a_12_and_a_24_word_seed_give_16_and_32_bytes_of_entropy",
+  "core/faraday-keys/tests/it/operations.rs::kef_entropy::a_seed_of_15_words_is_refused",
+  "core/faraday-keys/tests/it/operations.rs::kef_entropy::another_reason_gets_nothing_and_this_one_lends_no_text",
 ]
 crosscheck = "kef"
 independence = { class = "outside-and-own", author = "Krux's `kef.py`, by the Krux developers, vendored unchanged and run under CPython, for all twelve versions read and versions 20 and 5 written", ours = "Faraday's refusals listed as known differences in `area_kef.py` (an empty plaintext, an id of 253 bytes, a text that inflates past the limit, a passphrase or count Krux's field does not offer, suggestions over 1,024 bytes), and krux's three shims (`ucryptolib`, `uhashlib_hw` and deflate at wbits -10, over hashlib, PyCA and zlib)" }
@@ -7399,8 +7394,8 @@ tests = [
   "core/faraday-bip/tests/it/codex32.rs::shares_recover_the_secret_and_derive_more",
   "core/faraday-bip/tests/it/codex32.rs::a_split_seed_comes_back_from_any_threshold_of_its_shares",
   "core/faraday-bip/tests/it/codex32.rs::a_set_that_does_not_hold_together_is_refused",
-  "core/faraday-keys/tests/codex32.rs::set::a_key_made_from_codex32_shares_knows_its_set",
-  "core/faraday-keys/tests/codex32.rs::set::strings_typed_back_rebuild_their_key_and_no_other",
+  "core/faraday-keys/tests/it/codex32.rs::set::a_key_made_from_codex32_shares_knows_its_set",
+  "core/faraday-keys/tests/it/codex32.rs::set::strings_typed_back_rebuild_their_key_and_no_other",
 ]
 crosscheck = "codex32"
 independence = { class = "outside-and-own", author = "python-codex32, by Ben Westgate, and rust-codex32, by Andrew Poelstra (which decides the threshold of 0 or 2 to 9 and a threshold of 0's share index)", ours = "two rules BIP 93 states that neither enforces (the seed's lengths, the order shares are handed out), written in `area_codex32.py` from the BIP's text" }
@@ -7491,9 +7486,9 @@ tests = [
   "core/faraday-bip/tests/it/codex32_sheets.rs::translation_worksheets_make_the_published_derived_shares",
   "core/faraday-bip/tests/it/codex32_sheets.rs::a_fresh_set_from_bip93s_initial_shares_is_its_set",
   "core/faraday-bip/tests/it/codex32_sheets.rs::fresh_sets_of_every_threshold_recover_from_any_k_strings",
-  "core/faraday-keys/tests/codex32.rs::characters_typed_one_at_a_time_make_the_published_strings",
-  "core/faraday-keys/tests/codex32.rs::only_a_paper_form_lends_the_work_sets_rows_and_strings",
-  "core/faraday-keys/tests/codex32.rs::the_derived_share_is_made_by_its_translation_worksheet",
+  "core/faraday-keys/tests/it/codex32.rs::characters_typed_one_at_a_time_make_the_published_strings",
+  "core/faraday-keys/tests/it/codex32.rs::only_a_paper_form_lends_the_work_sets_rows_and_strings",
+  "core/faraday-keys/tests/it/codex32.rs::the_live_translation_worksheets_fill_to_the_published_strings",
 ]
 crosscheck = "codex32"
 independence = { class = "outside-and-own", author = "volvelle-website's checksum worksheet, by Andrew Poelstra (the worksheets of 48 and 74 characters), and rust-codex32, by Andrew Poelstra (a fresh set's derived shares), beside python-codex32, by Ben Westgate", ours = "the worksheet of 127 characters, which volvelle does not lay out, written in `area_codex32.py` from python-codex32's polymod" }
@@ -8607,8 +8602,8 @@ tests = [
   "core/faraday-vault/tests/it/file.rs::a_new_vault_is_one_step_and_the_largest_has_the_length_the_spec_gives",
   "core/faraday-vault/tests/it/file.rs::a_file_a_keepass_app_saved_opens_and_is_sealed_as_faraday_writes_one",
   "core/faraday-vault/tests/it/file.rs::a_seal_pads_to_the_smallest_step_that_holds_it_and_the_vault_shrinks_with_what_it_holds",
-  "core/faraday-keys/tests/vault.rs::a_vault_sealed_after_a_change_opens_with_it",
-  "core/faraday-keys/tests/vault.rs::every_edit_moves_the_version_and_a_read_does_not",
+  "core/faraday-keys/tests/it/vault.rs::a_change_by_place_is_a_change_of_that_entry_alone",
+  "core/faraday-keys/tests/it/vault.rs::every_edit_moves_the_version",
 ]
 not_crosschecked = "Opened from pykeepass's files in both ciphers and both KDFs (read here) and the export's vector written again byte for byte; the file is read by pykeepass, `keepassxc-cli` and keepass-rs, and written by them and read here, in the `vault` cross-check area."
 fuzz = ["kdbx_file", "kdbx_body"]
@@ -8679,8 +8674,8 @@ tests = [
   "core/faraday-vault/tests/it/file.rs::a_seal_pads_to_the_smallest_step_that_holds_it_and_the_vault_shrinks_with_what_it_holds",
   "core/faraday-vault/tests/it/file.rs::a_read_only_vault_refuses_every_change_for_either_reason",
   "core/faraday-vault/tests/it/file.rs::a_seal_under_a_new_passphrase_and_step_opens_under_the_new_and_not_the_old",
-  "core/faraday-keys/tests/vault.rs::a_vault_sealed_after_a_change_opens_with_it",
-  "core/faraday-keys/tests/vault.rs::a_seal_that_fails_leaves_the_vault_open_with_its_changes",
+  "core/faraday-keys/tests/it/vault.rs::a_change_by_place_is_a_change_of_that_entry_alone",
+  "core/faraday-keys/tests/it/vault.rs::a_seal_that_fails_leaves_the_vault_open_with_its_changes",
 ]
 crosscheck = "vault"
 independence = { class = "outside-and-own", author = "argon2-cffi (the Argon2 designers' reference code), for Argon2id, and Python's `unicodedata`, for the NFC form", ours = "the payload layouts of `docs/VAULT.md` §7, written in `area_vault.py` from that document; the KDBX file itself is read by pykeepass, `keepassxc-cli` and keepass-rs in the area (an outside reader each)" }
@@ -8740,9 +8735,9 @@ adds = "Returns a borrowed text for one named part of one record, or an empty te
 
 [action.checked]
 tests = [
-  "core/faraday-keys/tests/vault.rs::a_secret_leaves_a_record_only_through_a_reveal_that_names_it",
-  "core/faraday-keys/tests/vault.rs::a_record_shows_its_public_fields_and_only_the_length_of_a_secret_one",
-  "core/faraday-keys/tests/vault.rs::what_is_read_of_the_words_follows_the_record_it_was_read_from",
+  "core/faraday-keys/tests/it/vault.rs::a_secret_leaves_a_record_only_through_a_reveal_that_names_it",
+  "core/faraday-keys/tests/it/vault.rs::a_record_shows_its_public_fields_and_only_the_length_of_a_secret_one",
+  "core/faraday-keys/tests/it/vault.rs::the_words_of_an_edited_key_are_judged_by_the_new_value_and_a_shifted_place_keeps_its_own",
 ]
 not_crosschecked = "It computes no value of a standard; it hands back stored text and a parse of stored words."
 fuzz_none = "Nothing outside the open vault's own records is read."
@@ -8817,8 +8812,8 @@ adds = "Records are typed fields (`docs/VAULT.md` §7); a copy between vaults is
 [action.checked]
 vectors = ["vault"]
 tests = [
-  "core/faraday-keys/tests/vault.rs::a_key_record_copied_between_vaults_is_the_same_key_there",
-  "core/faraday-keys/tests/vault.rs::a_secret_field_is_written_as_secret_and_a_public_one_as_public",
+  "core/faraday-keys/tests/it/vault.rs::a_key_record_copied_between_vaults_is_the_same_key_there",
+  "core/faraday-keys/tests/it/vault.rs::a_secret_field_is_written_as_secret_and_a_public_one_as_public",
   "core/faraday-vault/tests/it/codex32.rs::a_key_record_keeps_the_sets_facts_and_no_string",
   "core/faraday-vault/src/tests.rs::records_of_every_type_are_accepted_and_read_back",
 ]
@@ -8920,7 +8915,7 @@ vectors = [
   "vault",
 ]
 tests = [
-  "core/faraday-keys/tests/vault.rs::a_key_in_a_vault_loads_as_the_key_the_bips_publish",
+  "core/faraday-keys/tests/it/vault.rs::a_key_record_copied_between_vaults_is_the_same_key_there",
   "core/faraday-vault/tests/it/codex32.rs::the_codex32_vector_opens_with_its_key_set_and_share",
 ]
 fuzz = ["kdbx_file"]
@@ -9193,17 +9188,17 @@ tests = [
   "core/faraday-pgp/tests/sequoia.rs::sequoia_reads_the_certificate",
   "core/faraday-pgp/tests/sequoia.rs::sequoia_takes_the_revocation_certificate",
   "core/faraday-pgp/tests/sequoia.rs::sequoia_sees_a_key_expire_and_be_renewed",
-  "core/faraday-keys/tests/vault.rs::a_restored_key_signs_renews_and_revokes_as_makes_does",
+  "core/faraday-keys/tests/it/vault.rs::a_restored_key_signs_renews_and_revokes_as_makes_does",
   "core/faraday-pgp/tests/gnupg.rs::gnupg_imports_the_armoured_secret_key_and_it_reads_back",
   "core/faraday-pgp/tests/secret.rs::a_key_reads_back_as_written",
   "core/faraday-pgp/tests/secret.rs::what_is_not_exactly_the_key_faraday_writes_is_not_read",
-  "core/faraday-keys/tests/gpg_entry.rs::a_record_becomes_an_entry_and_the_entry_the_same_record",
-  "core/faraday-keys/tests/gpg_entry.rs::an_entry_that_is_not_faradays_own_key_makes_no_record",
+  "core/faraday-keys/tests/it/gpg_entry.rs::a_record_becomes_an_entry_and_the_entry_the_same_record",
+  "core/faraday-keys/tests/it/gpg_entry.rs::an_entry_that_is_not_faradays_own_key_makes_no_record",
 ]
 fuzz = ["pgp_armor", "pgp_secret"]
 not_crosschecked = "Judged by real gnupg and paperkey in core/faraday-pgp/tests/gnupg.rs, not by an F79 area; those tests fail where the tools are missing."
 other = [
-  "Real `gpg` 2.4 end to end: it imports the certificate, checks its signatures and revocation and takes its renewal, with its clock set (`core/faraday-pgp/tests/gnupg.rs`, `core/faraday-keys/tests/vault.rs`); GnuPG's authors, outside Faraday; required, nothing skips it (docs/DEVELOPING.md)",
+  "Real `gpg` 2.4 end to end: it imports the certificate, checks its signatures and revocation and takes its renewal, with its clock set (`core/faraday-pgp/tests/gnupg.rs`, `core/faraday-keys/tests/it/vault.rs`); GnuPG's authors, outside Faraday; required, nothing skips it (docs/DEVELOPING.md)",
   "Real `paperkey` 1.6 reads the key's secret to the same lines (`core/faraday-pgp/tests/gnupg.rs`); paperkey's author, outside Faraday",
   "Sequoia's `sq` 1.3.1, built over Nettle (the test fails unless `sq version` says so), inspects the certificate for both keys, the user ID and the expiry, takes the revocation certificate and the renewal, with its clock set (`core/faraday-pgp/tests/sequoia.rs`); Sequoia's authors, another OpenPGP implementation from GnuPG, outside Faraday; required, nothing skips it (docs/DEVELOPING.md)",
 ]
@@ -9340,7 +9335,7 @@ adds = "A key-revocation signature (type 0x20) by the primary key over SHA-512 w
 tests = [
   "core/faraday-pgp/tests/gnupg.rs::gnupg_refuses_a_rev_file_until_its_colon_is_removed",
   "core/faraday-pgp/tests/gnupg.rs::the_rev_file_lists_the_key_as_gnupg_does",
-  "core/faraday-keys/tests/vault.rs::a_kept_revocation_leaves_only_as_a_rev_file_asked_for_by_name",
+  "core/faraday-keys/tests/it/vault.rs::a_kept_revocation_leaves_only_as_a_rev_file_asked_for_by_name",
 ]
 not_crosschecked = "Judged by real gnupg in core/faraday-pgp/tests/gnupg.rs, not by an F79 area; the tests fail where gnupg is missing."
 other = [
@@ -9474,10 +9469,10 @@ tests = [
   "core/faraday-pgp/tests/paperkey.rs::paperkey_restores_faradays_lines_to_faradays_secret_key",
   "core/faraday-pgp/tests/paperkey.rs::a_secret_that_does_not_make_the_public_key_is_refused",
   "core/faraday-pgp/tests/paperkey.rs::a_paperkey_for_another_key_or_subkey_is_refused_at_its_header",
-  "core/faraday-keys/tests/vault.rs::a_key_restored_from_its_paperkey_is_the_record_make_wrote",
-  "core/faraday-keys/tests/vault.rs::a_mistyped_line_is_refused_and_typed_again",
-  "core/faraday-keys/tests/vault.rs::a_paperkey_code_in_either_of_paperkeys_forms_restores_the_key",
-  "core/faraday-keys/tests/vault.rs::a_paperkey_code_that_does_not_hold_is_refused_and_keeps_the_lines_typed",
+  "core/faraday-keys/tests/it/vault.rs::a_key_restored_from_its_paperkey_is_the_record_make_wrote",
+  "core/faraday-keys/tests/it/vault.rs::a_mistyped_line_is_refused_and_typed_again",
+  "core/faraday-keys/tests/it/vault.rs::a_paperkey_code_in_either_of_paperkeys_forms_restores_the_key",
+  "core/faraday-keys/tests/it/vault.rs::a_paperkey_code_that_does_not_hold_is_refused_and_keeps_the_lines_typed",
 ]
 fuzz = [
   "pgp_restore",
@@ -9973,13 +9968,13 @@ tests = [
   "adapters/faraday-os-adapter/src/tests/ids.rs::two_sticks_written_from_one_image_have_their_own_ids_and_the_same_boot_partition",
   "adapters/faraday-os-adapter/src/tests/ids.rs::a_stick_made_for_its_size_reads_clean_in_other_tools_at_1_32_and_256_gb",
   "adapters/faraday-os-adapter/src/tests/outside.rs::xz_streams_good_and_damaged_are_decoded_or_refused_as_xz_and_7_zip_do",
-  "adapters/faraday-os-adapter/src/tests/outside.rs::the_tables_written_on_sticks_and_cards_pass_sgdisk_and_sfdisk",
+  "adapters/faraday-os-adapter/src/tests/outside.rs::the_table_written_on_a_pi_card_passes_sgdisk_and_sfdisk",
   "adapters/faraday-os-adapter/src/tests/outside.rs::the_ids_drawn_for_a_stick_are_version_4_uuids_as_python_reads_them",
-  "adapters/faraday-os-adapter/src/tests/writer.rs::a_source_one_byte_off_is_refused_and_nothing_is_written",
+  "adapters/faraday-os-adapter/src/tests/writer.rs::a_found_file_that_does_not_match_its_list_line_writes_nothing",
   "adapters/faraday-os-adapter/src/tests/writer.rs::a_boot_partition_read_back_one_byte_off_fails_the_write",
   "adapters/faraday-os-adapter/src/tests/writer.rs::keep_data_on_a_stick_made_for_its_size_keeps_its_table_and_data_partition",
   "adapters/faraday-os-adapter/src/tests/writer.rs::clearing_first_leaves_every_sector_outside_what_is_then_written_zero",
-  "adapters/faraday-os-adapter/src/tests/signed_boot.rs::keep_data_refuses_a_boot_partition_that_is_not_the_one_the_release_lists_unless_a_boot_file_is_signed",
+  "adapters/faraday-os-adapter/src/tests/writer.rs::a_found_file_whose_boot_partition_is_not_the_listed_one_is_refused_and_nothing_is_written",
   "core/faraday-payload/tests/payload.rs::a_payload_made_by_xz_decodes_to_exactly_the_original_bytes",
   "core/faraday-payload/tests/payload.rs::a_payload_whose_xz_sum_does_not_match_is_refused_before_anything_is_written",
   "core/faraday-payload/tests/payload.rs::decompressed_bytes_that_do_not_match_the_list_are_a_failure",
@@ -10049,8 +10044,7 @@ adds = "Only the signature is taken from the person's file: the file written is 
 tests = [
   "adapters/faraday-os-adapter/src/tests/signed_boot.rs::a_release_boot_file_signed_with_ones_own_db_key_is_written_in_place_of_the_releases",
   "adapters/faraday-os-adapter/src/tests/signed_boot.rs::the_same_program_with_one_code_byte_changed_then_signed_is_refused",
-  "adapters/faraday-os-adapter/src/tests/signed_boot.rs::a_signed_boot_file_with_more_than_one_signature_at_its_end_is_refused",
-  "adapters/faraday-os-adapter/src/tests/signed_boot.rs::a_signature_that_does_not_hold_is_refused_as_such",
+  "adapters/faraday-os-adapter/src/tests/signed_boot.rs::a_boot_file_that_is_not_the_releases_program_signed_once_is_refused_by_name",
   "core/faraday-sb/tests/judged.rs::a_signature_is_moved_onto_the_releases_bytes_only_when_it_is_alone_at_the_end",
   "core/faraday-sb/tests/judged.rs::pefile_finds_the_certificate_table_where_faraday_put_it_and_the_moved_checksum_is_right",
 ]

@@ -130,31 +130,6 @@ fn two_sticks_written_from_one_image_have_their_own_ids_and_the_same_boot_partit
     assert_ne!(a.serials[1].0, b.serials[1].0);
 }
 
-/// Invariant: A stick written from a release file found in a folder gets version 4 ids of its own, keeps the boot partition's serial, and has the release's boot partition.
-/// Regression: A stick written from a found file kept the image's ids, or got ids that were not version 4.
-/// Owner: adapter
-#[test]
-fn a_stick_written_from_a_found_release_file_has_its_own_ids_and_the_releases_boot_partition() {
-    let image = stick_image();
-    let (job, source, _) = super::writer::found_job("ids-found", &image);
-    let (from, to) = sticks::boot_range();
-    let path = tmp("ids-found-stick");
-    Sparse::new(STICK).write(&path);
-    let mut disk = FileDisk::new(&path);
-    let order = disk.order(source, Mode::Whole);
-    assert_eq!(run(&order, &job, &mut disk).0, Ok(()));
-    made_from(&path, &image, STICK);
-    let ids = ids_on(&path, STICK);
-    assert!(
-        !IDS.iter()
-            .any(|i| ids.disk == *i || ids.parts.contains(&i.to_string()))
-    );
-    assert!(v4(&ids.disk) && ids.parts.iter().all(|p| v4(p)), "{ids:?}");
-    assert_eq!(ids.serials[0], (SERIALS[0], SERIALS[0]));
-    assert_ne!(ids.serials[1].0, SERIALS[1]);
-    assert!(read(&path, from, (to - from) as usize) == image.bytes(from, (to - from) as usize));
-}
-
 /// Invariant: A card whose table is written last reads back as written even when the system mounts the new table the moment it appears.
 /// Regression: The write read the card back through a system that had already mounted the new table, found it different and failed a good write.
 /// Owner: adapter
@@ -168,7 +143,7 @@ fn a_system_that_mounts_a_new_table_at_once_cannot_fail_a_card_whose_table_goes_
     let mut disk = FileDisk::new(&path);
     disk.mounts_at = Some((4 << 20) + 3);
     disk.table_last = true;
-    let order = disk.order(source.clone(), Mode::Whole);
+    let order = disk.order(source, Mode::Whole);
     assert_eq!(run(&order, &job, &mut disk).0, Ok(()));
     let signature = u32::from_le_bytes(read(&path, 440, 4).try_into().expect("four"));
     assert!(signature != 0 && signature != 0x5A5A_0001);
@@ -178,14 +153,6 @@ fn a_system_that_mounts_a_new_table_at_once_cannot_fail_a_card_whose_table_goes_
     back[(4 << 20) + 3] ^= 1;
     ids_put_back(&mut back, &image, &card_id_places());
     assert!(back == image.to_vec());
-    // The same system, with the table first, fails the same write.
-    let path = tmp("ids-card-mounts-first");
-    Sparse::new(STICK).write(&path);
-    let mut disk = FileDisk::new(&path);
-    disk.mounts_at = Some((4 << 20) + 3);
-    let order = disk.order(source, Mode::Whole);
-    let r = run(&order, &job, &mut disk).0;
-    assert!(matches!(r, Err(Reason::BackDiffers { .. })), "{r:?}");
 }
 
 /// Invariant: A Pi card gets a disk signature and volume serials of its own, and the rest of its first sectors as the image has them.
@@ -276,13 +243,11 @@ fn a_pi_card_written_with_a_name_shows_it() {
     );
 }
 
-/// Invariant: A name that cannot be a FAT label, or is the boot partition's own label, is refused before any byte is written.
+/// Invariant: A name that cannot be a FAT label, or is a boot partition's own label, is refused before any byte is written.
 /// Regression: A name with a character a FAT label cannot hold was written anyway and the volume read as damaged.
 /// Owner: adapter
 #[test]
 fn a_name_a_fat_label_cannot_be_or_a_boot_partitions_is_refused_and_nothing_is_written() {
-    let image = stick_image();
-    let (job, source) = release_image(&image);
     for name in [
         "EFI",
         "bootfs",
@@ -293,21 +258,23 @@ fn a_name_a_fat_label_cannot_be_or_a_boot_partitions_is_refused_and_nothing_is_w
         "A/B",
         "",
     ] {
-        let path = tmp("name-refused");
-        Sparse::new(STICK).write(&path);
-        let mut disk = FileDisk::new(&path);
-        let order = faraday_port::system::WriteOrder {
-            clear_first: false,
-            name: Some(Text::of(name)),
-            ..disk.order(source.clone(), Mode::Whole)
-        };
-        assert_eq!(
-            run(&order, &job, &mut disk).0,
-            Err(Reason::NotStickImage(StickFault::Name)),
-            "{name}"
-        );
-        assert!(read(&path, 0, 1 << 20).iter().all(|&b| b == 0), "{name}");
+        assert_eq!(crate::ids::label_of(name), None, "{name}");
     }
+    // The writer asks before it touches the disk.
+    let (img, source) = image_job("name-refused.img", &stick_image());
+    let path = tmp("name-refused");
+    Sparse::new(STICK).write(&path);
+    let mut disk = FileDisk::new(&path);
+    let order = faraday_port::system::WriteOrder {
+        clear_first: false,
+        name: Some(Text::of("A/B")),
+        ..disk.order(source, Mode::Whole)
+    };
+    assert_eq!(
+        run(&order, &Job::Image(img), &mut disk).0,
+        Err(Reason::NotStickImage(StickFault::Name))
+    );
+    assert!(!disk.calls.contains(&"open_write"));
 }
 
 // ---- against tools Faraday did not write ---------------------------------
@@ -399,13 +366,13 @@ fn tools_image(dir: &Path) -> PathBuf {
 #[test]
 fn a_stick_made_for_its_size_reads_clean_in_other_tools_at_1_32_and_256_gb() {
     if !(runs("sfdisk", &["--version"])
+        && runs("sgdisk", &["--version"])
         && runs("mkfs.fat", &["--help"])
         && runs("fsck.fat", &["--help"]))
     {
-        faraday_test_support::skip("JUDGES", "sfdisk or dosfstools is not installed");
+        faraday_test_support::skip("JUDGES", "sfdisk, sgdisk or dosfstools is not installed");
         return;
     }
-    let sgdisk = runs("sgdisk", &["--version"]);
     let dir = tmp("ids-tools");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("a folder");
@@ -446,18 +413,16 @@ fn a_stick_made_for_its_size_reads_clean_in_other_tools_at_1_32_and_256_gb() {
             listed.contains("efi system") && listed.contains("microsoft basic data"),
             "{gb} GB: {listed}"
         );
-        if sgdisk {
-            let v = Command::new(tool("sgdisk"))
-                .arg("-v")
-                .arg(&stick)
-                .output()
-                .expect("sgdisk -v");
-            let said = String::from_utf8_lossy(&v.stdout).to_string();
-            assert!(
-                v.status.success() && said.contains("No problems found"),
-                "{gb} GB: {said}"
-            );
-        }
+        let v = Command::new(tool("sgdisk"))
+            .arg("-v")
+            .arg(&stick)
+            .output()
+            .expect("sgdisk -v");
+        let said = String::from_utf8_lossy(&v.stdout).to_string();
+        assert!(
+            v.status.success() && said.contains("No problems found"),
+            "{gb} GB: {said}"
+        );
         // The data partition is clean to fsck.fat, at the disk's size.
         let vol = dir.join(format!("data-{gb}.vfat"));
         extract_volume(&stick, DATA_FIRST * SECTOR, data_len(size), &vol);

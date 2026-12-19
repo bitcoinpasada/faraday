@@ -7,14 +7,12 @@ core_text
 core_wallet_records
 decode_tx
 edid
-fat
 hex_decode
 hid_ranges
 image_list
 inbox_found
 kef
 key_file
-keys_xprv
 message_verify
 ots
 pe_image

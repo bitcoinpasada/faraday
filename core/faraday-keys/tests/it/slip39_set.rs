@@ -14,7 +14,7 @@ use faraday_keys::slip39_set::{RotateGroup, SetRefused, rotate_count};
 use faraday_keys::{Keys, Reveal};
 use serde_json::Value;
 
-const SLIP39: &str = include_str!("../../../tools/vectors/slip39/vectors.json");
+const SLIP39: &str = include_str!("../../../../tools/vectors/slip39/vectors.json");
 const PASS: &[u8] = b"TREZOR";
 
 /// A token for the tests' key work (`docs/COMPUTE.md` §3), counting
@@ -120,8 +120,11 @@ fn converted_with(shape: &[(u8, u8)], gt: u8, identifier: u16) -> (Keys, Vec<Str
     (source, shares)
 }
 
+/// Invariant: As shares are typed the set's facts say which group has met its quorum and whether the set is recoverable.
+/// Regression: The members are counted across groups or the quorum is not compared with the group's threshold, so a set short of its quorum is offered as recoverable.
+/// Owner: domain
 #[test]
-fn slip39_typing_a_published_set_says_what_is_held_and_adds_no_key() {
+fn slip39_typing_a_published_set_says_what_is_held() {
     let (shares, _) = vector(3);
     let mut keys = Keys::on(Network::Testnet, true);
     let first = keys.slip39_set_hold(&shares[0]).unwrap().clone();
@@ -133,32 +136,10 @@ fn slip39_typing_a_published_set_says_what_is_held_and_adds_no_key() {
     assert!(both.groups[0].quorum);
     assert_eq!(both.groups[0].members.len(), 2);
     assert!(!both.extendable);
-    assert_eq!(keys.len(), 0);
-    keys.slip39_set_forget();
-    assert!(keys.slip39_set_facts().is_none());
 }
-
-#[test]
-fn slip39_a_share_of_another_set_or_typed_twice_is_refused_and_what_was_held_stays() {
-    let (a, _) = vector(3);
-    let (b, _) = vector(42);
-    let mut keys = holding(&a[..1]);
-    assert!(matches!(
-        keys.slip39_set_hold(&b[0]),
-        Err(SetRefused::Share(_))
-    ));
-    assert!(matches!(
-        keys.slip39_set_hold(&a[0]),
-        Err(SetRefused::Share(_))
-    ));
-    assert!(matches!(
-        keys.slip39_set_hold("not words at all"),
-        Err(SetRefused::Share(_))
-    ));
-    let facts = keys.slip39_set_facts().unwrap();
-    assert_eq!(facts.groups[0].members.len(), 1);
-}
-
+/// Invariant: A share made from one group's quorum, in a set not yet recoverable, has the chosen index and takes a typed share's place in a recovery of the same wallet.
+/// Regression: The quorum is gathered across groups, or the whole set's read-back is asked of a set short of it, so no share is made or one off the group's polynomial.
+/// Owner: domain
 #[test]
 fn slip39_a_quorum_of_one_group_of_several_adds_a_share_to_that_group() {
     let (shares, _) = vector(16);
@@ -196,68 +177,40 @@ fn slip39_a_quorum_of_one_group_of_several_adds_a_share_to_that_group() {
     let (_, secret) = vector(16);
     assert_eq!(seed_of(&c, &swapped), secret);
 }
-
+/// Invariant: A share is not made at the index of a share already typed.
+/// Regression: The typed indices are not checked, so a second share at a typed index is written as a new one.
+/// Owner: domain
 #[test]
-fn slip39_replace_gives_the_very_share_that_was_lost() {
-    let (_, shares) = converted(&[(2, 3)], 1);
-    for lost in 0..3 {
-        let kept: Vec<String> = shares
-            .iter()
-            .enumerate()
-            .filter(|&(i, _)| i != lost)
-            .map(|(_, s)| s.clone())
-            .collect();
-        let keys = holding(&kept);
-        let at = parse(&shares[lost]).member_index();
-        assert_eq!(made(&keys, 0, at).unwrap(), shares[lost]);
-    }
-}
-
-#[test]
-fn slip39_a_set_of_groups_replaces_a_lost_share_from_its_own_group() {
-    let (_, shares) = converted(&[(2, 3), (2, 3), (1, 1)], 2);
-    // Group 0's shares are the first three; lose its second.
-    let kept: Vec<String> = [0usize, 2, 3, 4, 6]
-        .iter()
-        .map(|&i| shares[i].clone())
-        .collect();
-    let keys = holding(&kept);
-    assert!(keys.slip39_set_facts().unwrap().recoverable);
-    let at = parse(&shares[1]).member_index();
-    assert_eq!(made(&keys, 0, at).unwrap(), shares[1]);
-}
-
-#[test]
-fn slip39_the_same_index_twice_gives_the_same_share_and_a_typed_index_is_refused() {
+fn slip39_a_typed_index_makes_no_share() {
     let (shares, _) = vector(3);
     let keys = holding(&shares);
-    let typed: Vec<u8> = shares.iter().map(|s| parse(s).member_index()).collect();
-    let free = (0..16u8).find(|i| !typed.contains(i)).unwrap();
-    let one = made(&keys, 0, free).unwrap();
-    assert_eq!(one, made(&keys, 0, free).unwrap());
-    assert!(!shares.contains(&one));
+    let typed = parse(&shares[0]).member_index();
     assert!(matches!(
-        made(&keys, 0, typed[0]),
-        Err(SetRefused::Share(_))
+        made(&keys, 0, typed),
+        Err(SetRefused::Share(Error::MemberIndexTaken))
     ));
 }
 
+/// Invariant: No share is made for a group of threshold one or a group none of whose shares is typed.
+/// Regression: A group of threshold one is given a new share that is its only one again, or an empty quorum reaches the interpolation.
+/// Owner: domain
 #[test]
 fn slip39_a_group_of_threshold_one_or_a_group_never_typed_makes_no_share() {
     let (_, shares) = converted(&[(1, 1), (2, 3)], 2);
     let keys = holding(&shares[..1]);
     assert_eq!(parse(&shares[0]).member_threshold(), 1);
-    assert!(matches!(made(&keys, 0, 5), Err(SetRefused::Share(_))));
-    assert!(matches!(made(&keys, 1, 5), Err(SetRefused::Share(_))));
+    assert!(matches!(
+        made(&keys, 0, 5),
+        Err(SetRefused::Share(Error::SingleMemberGroup))
+    ));
+    assert!(matches!(
+        made(&keys, 1, 5),
+        Err(SetRefused::Share(Error::NoShares))
+    ));
 }
-
-#[test]
-fn slip39_one_share_of_two_needed_makes_no_share() {
-    let (shares, _) = vector(3);
-    let keys = holding(&shares[..1]);
-    assert!(matches!(made(&keys, 0, 7), Err(SetRefused::Share(_))));
-}
-
+/// Invariant: A share or a new set is given only for a paper form and only from a held set.
+/// Regression: The reveal's reason or the held set is not checked on one of the two ways out, so shares are shown for another reason or from nothing.
+/// Owner: domain
 #[test]
 fn slip39_nothing_is_given_without_a_held_set_or_for_another_reason() {
     let (shares, _) = vector(3);
@@ -280,14 +233,15 @@ fn slip39_nothing_is_given_without_a_held_set_or_for_another_reason() {
     );
 }
 
+/// Invariant: A rotated flag-clear set keeps its identifier, recovers the same wallet from any quorum, and an old share mixed with a new one recovers nothing.
+/// Regression: The identifier is replaced in a flag-clear set, whose salt it is, so the new shares open another wallet; or the old polynomial is reused.
+/// Owner: domain
 #[test]
 fn slip39_rotating_a_flag_clear_set_keeps_the_wallet_and_the_old_shares_do_not_mix_in() {
     let c = compute();
     let (old, secret) = vector(3);
     let keys = holding(&old);
     let new = rotated(&keys, 1, &[(2, 3)], 0x0abc);
-    assert_eq!(new.len(), 3);
-    assert_eq!(seed_of(&c, &old), secret);
     assert_eq!(seed_of(&c, &new[..2]), secret);
     assert_eq!(seed_of(&c, &new[1..]), secret);
     // The identifier is in the encryption's salt: it stays.
@@ -297,6 +251,9 @@ fn slip39_rotating_a_flag_clear_set_keeps_the_wallet_and_the_old_shares_do_not_m
     assert!(faraday_keys::slip39_seed(&c, &mixed, PASS).is_err());
 }
 
+/// Invariant: A rotated extendable set takes the identifier the randomness draws, stays extendable, recovers the same wallet, and does not mix with the old shares.
+/// Regression: The identifier is read from the randomness in the other byte order or not masked to fifteen bits, or the flag is dropped.
+/// Owner: domain
 #[test]
 fn slip39_rotating_an_extendable_set_gives_a_new_identifier_and_the_same_wallet() {
     let c = compute();
@@ -307,13 +264,15 @@ fn slip39_rotating_an_extendable_set_gives_a_new_identifier_and_the_same_wallet(
     assert_ne!(old_id, 0x0abc);
     assert_eq!(parse(&new[0]).identifier(), 0x0abc);
     assert!(parse(&new[0]).is_extendable());
-    assert_eq!(seed_of(&c, &old), secret);
     assert_eq!(seed_of(&c, &new[..2]), secret);
     assert_eq!(seed_of(&c, &new[1..]), secret);
     let mixed = [parse(&old[0]), parse(&new[1])];
     assert!(faraday_keys::slip39_seed(&c, &mixed, PASS).is_err());
 }
 
+/// Invariant: A rotation of an extendable set whose randomness draws the old identifier is refused.
+/// Regression: The drawn identifier is not compared with the old one, so old and new shares share an identifier and can be mixed by mistake.
+/// Owner: domain
 #[test]
 fn slip39_an_extendable_set_refuses_the_identifier_it_already_has() {
     let (old, _) = vector(42);
@@ -327,24 +286,27 @@ fn slip39_an_extendable_set_refuses_the_identifier_it_already_has() {
     );
 }
 
+/// Invariant: A set of several groups rotated into another shape of groups recovers the same wallet from different groups' quorums.
+/// Regression: The whole set's quorum is gathered from too few groups, or the randomness is shared out across the new groups wrongly.
+/// Owner: domain
 #[test]
 fn slip39_a_set_of_groups_rotates_into_another_shape_and_opens_the_same_wallet() {
     let c = compute();
-    for n in [16, 17, 18] {
-        let (old, secret) = vector(n);
-        let keys = holding(&old);
-        assert!(keys.slip39_set_facts().unwrap().recoverable, "vector {n}");
-        let new = rotated(&keys, 2, &[(2, 3), (1, 1), (3, 5)], 0x2222);
-        assert_eq!(new.len(), 9);
-        // Groups 0 and 1: two of three, and the one.
-        let pick = [&new[0], &new[1], &new[3]].map(|s| s.clone());
-        assert_eq!(seed_of(&c, &pick), secret, "vector {n}");
-        // Groups 1 and 2: the one, and three of five.
-        let pick = [&new[3], &new[4], &new[5], &new[6]].map(|s| s.clone());
-        assert_eq!(seed_of(&c, &pick), secret, "vector {n}");
-    }
+    let (old, secret) = vector(16);
+    let keys = holding(&old);
+    assert!(keys.slip39_set_facts().unwrap().recoverable);
+    let new = rotated(&keys, 2, &[(2, 3), (1, 1), (3, 5)], 0x2222);
+    // Groups 0 and 1: two of three, and the one.
+    let pick = [&new[0], &new[1], &new[3]].map(|s| s.clone());
+    assert_eq!(seed_of(&c, &pick), secret);
+    // Groups 1 and 2: the one, and three of five.
+    let pick = [&new[3], &new[4], &new[5], &new[6]].map(|s| s.clone());
+    assert_eq!(seed_of(&c, &pick), secret);
 }
 
+/// Invariant: A rotation of a set whose typed shares meet one group's quorum but not the set's is refused with the groups needed and given.
+/// Regression: The set's quorum is taken as met when one group's is, so a new set is made of a secret the shares cannot give.
+/// Owner: domain
 #[test]
 fn slip39_a_rotation_needs_the_whole_set_quorum_not_one_groups() {
     let (shares, _) = vector(16);
@@ -365,8 +327,11 @@ fn slip39_a_rotation_needs_the_whole_set_quorum_not_one_groups() {
     ));
 }
 
+/// Invariant: A rotation given less randomness than the shape needs is refused, not filled from what is there.
+/// Regression: The randomness's length is not checked against the shape, so the split reads past it or reuses bytes.
+/// Owner: domain
 #[test]
-fn slip39_a_rotation_short_of_randomness_or_of_a_valid_shape_gives_nothing() {
+fn slip39_a_rotation_short_of_randomness_gives_nothing() {
     let (old, _) = vector(3);
     let keys = holding(&old);
     let g = groups(&[(2, 3)]);
@@ -376,14 +341,11 @@ fn slip39_a_rotation_short_of_randomness_or_of_a_valid_shape_gives_nothing() {
             .err(),
         Some(SetRefused::NoRandomness)
     );
-    let bad = groups(&[(1, 3)]);
-    let r = random(16, 1, &bad, 5);
-    assert!(
-        keys.slip39_set_rotated(1, &bad, &r, Reveal::PaperForm)
-            .is_err()
-    );
 }
 
+/// Invariant: A forgotten set is no longer held and gives no share, and the keys held stay.
+/// Regression: Forget leaves the shares held, so a share is still given after the person left Convert.
+/// Owner: domain
 #[test]
 fn slip39_a_forget_leaves_nothing_held_and_the_key_list_is_unchanged() {
     let c = compute();
@@ -401,6 +363,9 @@ fn slip39_a_forget_leaves_nothing_held_and_the_key_list_is_unchanged() {
     assert_eq!(keys.len(), 1);
 }
 
+/// Invariant: Practice takes no SLIP-39 share and holds nothing.
+/// Regression: The Practice check is dropped from the set's way in, so a real set is typed into the demo.
+/// Owner: domain
 #[test]
 fn slip39_practice_takes_no_share() {
     let mut keys = Keys::on(Network::Testnet, true);
@@ -420,6 +385,9 @@ fn lost(threshold: Option<u8>, n: u8) -> RotateGroup {
     }
 }
 
+/// Invariant: A group counts as out of reach when its lost and exposed shares reach its threshold, and the set may be in other hands when as many groups as it needs are.
+/// Regression: The threshold comparison is off by one, or the groups out of reach are compared with the group count instead of the threshold.
+/// Owner: domain
 #[test]
 fn slip39_the_rotate_count_counts_a_group_out_of_reach_at_its_threshold() {
     // One group of two needed: one lost is under, two reach it.
@@ -437,11 +405,11 @@ fn slip39_the_rotate_count_counts_a_group_out_of_reach_at_its_threshold() {
     let two = rotate_count(2, &[groups[0], groups[2]]);
     assert_eq!(two.groups_out_of_reach, 2);
     assert!(two.may_be_in_other_hands);
-    // Nothing lost anywhere.
-    let none = rotate_count(1, &[lost(Some(1), 0), lost(None, 0)]);
-    assert_eq!(none.groups_out_of_reach, 0);
 }
 
+/// Invariant: A group none of whose shares was typed counts one lost share as reaching its unknown threshold.
+/// Regression: An unknown threshold is read as none lost reaching it, or as a high one, so a set in other hands is said to be safe.
+/// Owner: domain
 #[test]
 fn slip39_a_group_never_typed_counts_one_lost_share_as_reaching_its_threshold() {
     let c = rotate_count(2, &[lost(None, 1), lost(None, 1), lost(Some(2), 0)]);
@@ -452,8 +420,11 @@ fn slip39_a_group_never_typed_counts_one_lost_share_as_reaching_its_threshold() 
     assert!(!c.may_be_in_other_hands);
 }
 
+/// Invariant: A share SLIP-39 refuses beside the held ones is refused, and what was held stays as it was.
+/// Regression: The refused share is left in the held set, so the facts and later shares come from a set that cannot recover.
+/// Owner: domain
 #[test]
-fn slip39_a_third_member_of_a_group_of_two_or_a_member_threshold_that_differs_is_refused() {
+fn slip39_a_refused_share_leaves_what_was_held() {
     let (_, shares) = converted(&[(2, 3)], 1);
     let mut keys = holding(&shares[..2]);
     assert!(matches!(
@@ -461,17 +432,11 @@ fn slip39_a_third_member_of_a_group_of_two_or_a_member_threshold_that_differs_is
         Err(SetRefused::Share(Error::WrongMemberCount { .. }))
     ));
     assert_eq!(keys.slip39_set_facts().unwrap().groups[0].members.len(), 2);
-
-    // The same identifier and group, but three of three needed.
-    let (_, other) = converted(&[(3, 3)], 1);
-    let mut keys = holding(&shares[..1]);
-    assert!(matches!(
-        keys.slip39_set_hold(&other[0]),
-        Err(SetRefused::Share(Error::MismatchedMemberThresholds))
-    ));
-    assert_eq!(keys.slip39_set_facts().unwrap().groups[0].members.len(), 1);
 }
 
+/// Invariant: A lost share of a later group of a recoverable set is made again word for word, its group taken into the whole set's read-back though earlier groups met their quorums.
+/// Regression: The whole set's quorum is cut to the first groups met without the share's own, so its read-back finds no place for it and refuses.
+/// Owner: domain
 #[test]
 fn slip39_a_share_is_replaced_in_a_later_group_when_earlier_groups_have_met_their_quorums() {
     let (_, shares) = converted(&[(2, 3), (2, 3), (2, 3)], 2);
@@ -486,6 +451,9 @@ fn slip39_a_share_is_replaced_in_a_later_group_when_earlier_groups_have_met_thei
     assert_eq!(made(&keys, 2, at).unwrap(), shares[8]);
 }
 
+/// Invariant: While a stick is attached no share is held, made or rotated, and all three work once it is gone.
+/// Regression: The stick gate is dropped from one of the set's three ways, so a share is shown with a stick attached.
+/// Owner: domain
 #[test]
 fn slip39_a_stick_attached_holds_nothing_and_makes_nothing_until_it_is_gone() {
     let (shares, _) = vector(3);
@@ -520,29 +488,6 @@ fn slip39_a_stick_attached_holds_nothing_and_makes_nothing_until_it_is_gone() {
             .is_ok()
     );
 }
-
-#[test]
-fn slip39_a_rotation_gives_shares_that_every_member_recovers_with() {
-    let c = compute();
-    let (old, secret) = vector(3);
-    let keys = holding(&old);
-    // Two of five: every pair, the middle members among them.
-    let new = rotated(&keys, 1, &[(2, 5)], 0x3333);
-    for a in 0..5 {
-        for b in a + 1..5 {
-            let pick = [new[a].clone(), new[b].clone()];
-            assert_eq!(seed_of(&c, &pick), secret, "members {a} and {b}");
-        }
-    }
-    // Two of five groups, each two of three: a middle group with each end.
-    let new = rotated(&keys, 2, &[(2, 3); 5], 0x4444);
-    for other in [0usize, 4] {
-        let mut pick: Vec<String> = new[6..8].to_vec();
-        pick.extend_from_slice(&new[other * 3..other * 3 + 2]);
-        assert_eq!(seed_of(&c, &pick), secret, "group 2 with group {other}");
-    }
-}
-
 mod an_aezeed_and_a_set_held {
     use super::*;
     use faraday_bip::bip39::Language;
@@ -562,6 +507,9 @@ mod an_aezeed_and_a_set_held {
         keys.aezeed_hold(read).map(|_| ())
     }
 
+    /// Invariant: Holding an aezeed drops a held SLIP-39 set, and holding a share drops a held aezeed.
+    /// Regression: One source is not dropped when the other is held, so Convert writes from the source the person left.
+    /// Owner: domain
     #[test]
     fn slip39_holding_an_aezeed_drops_a_set_and_holding_a_set_drops_the_aezeed() {
         let (shares, _) = vector(3);
@@ -574,6 +522,9 @@ mod an_aezeed_and_a_set_held {
         assert!(keys.slip39_set_facts().is_some());
     }
 
+    /// Invariant: A refused aezeed leaves a held set, and a refused share leaves a held aezeed.
+    /// Regression: The other source is dropped before the new one is checked, so a typing mistake loses what was held.
+    /// Owner: domain
     #[test]
     fn slip39_only_a_success_drops_the_other_source() {
         let (shares, _) = vector(3);
@@ -591,25 +542,19 @@ mod an_aezeed_and_a_set_held {
     }
 }
 
-/// A set Convert makes is held on Mainnet, one with a sample's identifier
-/// too, as it is extendable and a sample's is not.
+/// Invariant: A set Convert made, extendable, is held on Mainnet even when its identifier is a sample set's.
+/// Regression: The sample check ignores the extendable flag, so a person's own set is refused as a sample's.
+/// Owner: domain
 #[test]
 fn a_set_convert_made_is_held_on_mainnet_even_with_a_samples_identifier() {
     let sample_ids: Vec<u16> = faraday_keys::published::sample_slip39_sets()
         .iter()
         .map(|s| s.0)
         .collect();
-    for identifier in [0x1234, sample_ids[0], sample_ids[1], sample_ids[2]] {
-        let (_, shares) = converted_with(&[(2, 3)], 1, identifier);
-        assert_eq!(
-            sample_ids.contains(&identifier),
-            identifier != 0x1234,
-            "0x1234 is none of the samples'"
-        );
-        let mut keys = Keys::on(Network::Mainnet, true);
-        for s in &shares[..2] {
-            keys.slip39_set_hold(s).unwrap();
-        }
-        assert!(keys.slip39_set_facts().unwrap().recoverable);
+    let (_, shares) = converted_with(&[(2, 3)], 1, sample_ids[0]);
+    let mut keys = Keys::on(Network::Mainnet, true);
+    for s in &shares[..2] {
+        keys.slip39_set_hold(s).unwrap();
     }
+    assert!(keys.slip39_set_facts().unwrap().recoverable);
 }

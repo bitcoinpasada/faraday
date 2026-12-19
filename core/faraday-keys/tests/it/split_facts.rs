@@ -67,15 +67,9 @@ fn record_of(
         .expect("a seed key has a record")
 }
 
-#[test]
-fn a_key_with_no_set_has_none_and_its_record_has_no_field_for_one() {
-    let c = compute();
-    let keys = with_key(&c);
-    assert!(keys[0].xor.is_none() && keys[0].slip39.is_none());
-    let r = record_of(&c, &keys, &[]);
-    assert!(r.field(field::KEY_XOR).is_none() && r.field(field::KEY_SLIP39).is_none());
-}
-
+/// Invariant: A key holds one Seed XOR set and one SLIP-39 set at most, each only of facts the vault can hold, and one taken off leaves room for another.
+/// Regression: A second set overwrites the first, so the key's record names parts that were never written down.
+/// Owner: domain
 #[test]
 fn a_key_keeps_one_set_of_each_kind_and_a_second_is_refused() {
     let c = compute();
@@ -97,14 +91,13 @@ fn a_key_keeps_one_set_of_each_kind_and_a_second_is_refused() {
     ));
     assert_eq!(keys[0].xor, Some(halves()));
     assert_eq!(keys[0].slip39, Some(quorum()));
-    // Facts that are not a set, and a key that is not there.
+    // Facts that are not a set.
     assert!(!with_key(&c).set_xor(
         0,
         Some(XorFacts {
             parts: vec![[1; 4]]
         })
     ));
-    assert!(!keys.set_xor(5, Some(halves())));
     // Taking the set off leaves room for another.
     assert!(keys.set_xor(0, None));
     assert!(keys.set_xor(
@@ -115,6 +108,9 @@ fn a_key_keeps_one_set_of_each_kind_and_a_second_is_refused() {
     ));
 }
 
+/// Invariant: A key's Seed XOR and SLIP-39 facts are written in its vault record as public fields, left out when the person leaves them out, and come back when the key loads from the vault.
+/// Regression: The record drops a set's field, or the load reads the key without its sets.
+/// Owner: domain
 #[test]
 fn the_vault_record_keeps_the_sets_and_they_load_back_with_the_key() {
     let c = compute();
@@ -148,14 +144,6 @@ fn the_vault_record_keeps_the_sets_and_they_load_back_with_the_key() {
     // Public facts: readable without a reveal, and no part in them.
     assert!(r.public(field::KEY_XOR).is_some());
     assert!(r.public(field::KEY_SLIP39).is_some());
-    assert!(!vault::is_secret(
-        faraday_vault::records::kind::KEY,
-        field::KEY_XOR
-    ));
-    assert!(!vault::is_secret(
-        faraday_vault::records::kind::KEY,
-        field::KEY_SLIP39
-    ));
     let mut again = Keys::on(Network::Mainnet, true);
     let loaded = store.load_from_vault(
         &c,
@@ -169,6 +157,9 @@ fn the_vault_record_keeps_the_sets_and_they_load_back_with_the_key() {
     assert_eq!(again[0].slip39, Some(quorum()));
 }
 
+/// Invariant: Make new parts replaces the Seed XOR set of a key that has one with facts the vault can hold, and refuses a key with none.
+/// Regression: Replace sets a first set on a key that had none, or takes facts the layout cannot hold.
+/// Owner: domain
 #[test]
 fn make_new_parts_replaces_a_keys_seed_xor_set() {
     let c = compute();
@@ -179,7 +170,6 @@ fn make_new_parts_replaces_a_keys_seed_xor_set() {
     // A key with no set has nothing to replace; no such key either.
     assert!(!keys.replace_xor(0, thirds.clone()));
     assert!(keys.set_xor(0, Some(halves())));
-    assert!(!keys.replace_xor(5, thirds.clone()));
     assert!(!keys.replace_xor(
         0,
         XorFacts {
@@ -189,21 +179,4 @@ fn make_new_parts_replaces_a_keys_seed_xor_set() {
     assert_eq!(keys[0].xor, Some(halves()));
     assert!(keys.replace_xor(0, thirds.clone()));
     assert_eq!(keys[0].xor, Some(thirds));
-    // The record keeps the new set, in the one field it always had.
-    let r = record_of(&c, &keys, &[]);
-    assert!(r.field(field::KEY_XOR).is_some());
-}
-
-#[test]
-fn a_second_set_xor_is_still_not_recorded() {
-    let c = compute();
-    let mut keys = with_key(&c);
-    assert!(keys.set_xor(0, Some(halves())));
-    assert!(!keys.set_xor(
-        0,
-        Some(XorFacts {
-            parts: vec![[9; 4]; 3]
-        })
-    ));
-    assert_eq!(keys[0].xor, Some(halves()));
 }

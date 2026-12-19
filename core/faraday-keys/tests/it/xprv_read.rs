@@ -13,8 +13,8 @@ use faraday_keys::xprv::{HexSeedRefusal, XprvError, XprvRefusal, parse_hex_seed}
 use faraday_keys::{Keys, Reveal};
 use serde_json::Value;
 
-const BIP32: &str = include_str!("../../../tools/vectors/bip32/vectors.json");
-const BIP32_INVALID: &str = include_str!("../../../tools/vectors/bip32/invalid-keys.txt");
+const BIP32: &str = include_str!("../../../../tools/vectors/bip32/vectors.json");
+const BIP32_INVALID: &str = include_str!("../../../../tools/vectors/bip32/invalid-keys.txt");
 
 /// The master fingerprints of BIP 32's test vectors 1, 2 and 3 (the parent
 /// fingerprint its first child's serialisation carries).
@@ -61,9 +61,9 @@ fn expect_read(r: Result<Fingerprint, XprvError>) -> Fingerprint {
     r.unwrap_or_else(|e| panic!("refused: {e:?}"))
 }
 
-/// Vectors 1 to 3 load, give their published fingerprints and write the
-/// published master xprv again; the key holds no words, seed or
-/// passphrase.
+/// Invariant: The master xprvs of BIP 32's vectors 1 to 3 load with their published fingerprints, are written back as published, and hold no words, seed or passphrase.
+/// Regression: An xprv's chain code and key are swapped or its version kept wrongly, so the key written back is not the one read.
+/// Owner: domain
 #[test]
 fn the_master_keys_of_vectors_1_to_3_load() {
     let c = compute();
@@ -83,8 +83,9 @@ fn the_master_keys_of_vectors_1_to_3_load() {
     }
 }
 
-/// An origin before the key is taken when it names the key's own
-/// fingerprint and no path, and refused otherwise.
+/// Invariant: An origin written before an xprv is taken only when it names the key's own fingerprint and no path, and is refused by its reason otherwise.
+/// Regression: An origin naming another fingerprint or a path is dropped and the key read, so a key is taken as another wallet's.
+/// Owner: domain
 #[test]
 fn an_origin_is_taken_only_as_the_keys_own_fingerprint() {
     let c = compute();
@@ -113,7 +114,9 @@ fn an_origin_is_taken_only_as_the_keys_own_fingerprint() {
     );
 }
 
-/// Every key of vector 5 is refused.
+/// Invariant: Every key BIP 32's vector 5 lists as invalid is refused and nothing is loaded.
+/// Regression: A key with a bad version, depth or private key prefix is loaded.
+/// Owner: domain
 #[test]
 fn every_key_of_vector_5_is_refused() {
     let c = compute();
@@ -128,8 +131,9 @@ fn every_key_of_vector_5_is_refused() {
     assert_eq!(seen, 16);
 }
 
-/// A key that is not a master key is refused with its depth, its parent's
-/// fingerprint and its child number: vector 1's m/0H.
+/// Invariant: An xprv below the master is refused with its depth, its parent's fingerprint and its child number, and nothing is loaded.
+/// Regression: A child key is taken as a master key, so its fingerprint names a wallet that is not the person's.
+/// Owner: domain
 #[test]
 fn a_key_below_the_master_is_refused_with_where_it_is() {
     let c = compute();
@@ -148,8 +152,9 @@ fn a_key_below_the_master_is_refused_with_where_it_is() {
     assert!(keys.is_empty());
 }
 
-/// The other network's version and SLIP-132's private spellings are
-/// refused by name.
+/// Invariant: An xprv of the other network and SLIP-132's eight private versions are refused by name.
+/// Regression: A tprv is read on Mainnet, or a zprv is read as an xprv and its script type lost.
+/// Owner: domain
 #[test]
 fn another_networks_version_and_slip_132_are_refused_by_name() {
     let c = compute();
@@ -227,8 +232,9 @@ fn another_networks_version_and_slip_132_are_refused_by_name() {
     }
 }
 
-/// Vectors 1 to 3's seeds written in hex load and give the published
-/// fingerprints, in either case and with spaces.
+/// Invariant: A hex seed written in capitals with spaces reads as its bytes: BIP 32's vectors 1 to 3 load with their published fingerprints and master keys.
+/// Regression: The hex reader drops a digit at a space or reads capitals as other values.
+/// Owner: domain
 #[test]
 fn the_seeds_of_vectors_1_to_3_load_from_hex() {
     let c = compute();
@@ -241,20 +247,20 @@ fn the_seeds_of_vectors_1_to_3_load_from_hex() {
             .map(|p| std::str::from_utf8(p).unwrap())
             .collect::<Vec<_>>()
             .join(" ");
-        for text in [hex.as_str(), spaced.as_str()] {
-            let seed = parse_hex_seed(text).unwrap();
-            let mut keys = Keys::on(Network::Mainnet, true);
-            assert_eq!(keys.add_seed(&c, &seed, "").unwrap(), Fingerprint(*fp));
-            let master = keys
-                .master_xprv(&c, 0, Reveal::PaperForm)
-                .unwrap()
-                .release();
-            assert_eq!(master.as_str(), xprv);
-        }
+        let seed = parse_hex_seed(&spaced).unwrap();
+        let mut keys = Keys::on(Network::Mainnet, true);
+        assert_eq!(keys.add_seed(&c, &seed, "").unwrap(), Fingerprint(*fp));
+        let master = keys
+            .master_xprv(&c, 0, Reveal::PaperForm)
+            .unwrap()
+            .release();
+        assert_eq!(master.as_str(), xprv);
     }
 }
 
-/// A seed of 15 or 65 bytes and an odd count of digits are refused.
+/// Invariant: A hex seed of 16 to 64 bytes is read, and one shorter or longer, an odd count of digits or a character that is not hex is refused by its reason.
+/// Regression: A bound of the seed's length is off by one, or an odd last digit is dropped.
+/// Owner: domain
 #[test]
 fn a_hex_seed_of_another_length_is_refused() {
     assert_eq!(

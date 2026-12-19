@@ -21,7 +21,7 @@ use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use serde_json::Value;
 
-const SLIP39: &str = include_str!("../../../tools/vectors/slip39/vectors.json");
+const SLIP39: &str = include_str!("../../../../tools/vectors/slip39/vectors.json");
 
 /// LND's published cipher seed (`cipherseed_test.go`), held on the test
 /// network, where a sample is taken.

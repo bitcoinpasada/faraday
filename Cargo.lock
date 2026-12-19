@@ -1517,6 +1517,7 @@ dependencies = [
 name = "faraday-fat"
 version = "0.2.0"
 dependencies = [
+ "faraday-test-support",
  "faraday-text",
  "zeroize",
 ]
@@ -1802,6 +1803,7 @@ dependencies = [
  "faraday-psbt",
  "faraday-sb",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-text",
  "faraday-vault",
  "poly1305",
