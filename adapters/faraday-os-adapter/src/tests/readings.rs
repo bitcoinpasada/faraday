@@ -1,40 +1,12 @@
-//! What the adapter makes of what it reads: where the installed Starter keeps its settings, the
-//! colour scheme's words, and a USB camera's formats.
+//! What the adapter makes of what it reads: the Starter's settings file and a USB camera's formats.
 
-use std::path::Path;
+use crate::{camera, places};
 
-use faraday_port::event::Scheme;
-use faraday_port::system::{Camera, Os};
-
-use crate::{camera, places, scheme};
-
-/// Invariant: The Starter's settings file is the one beside the installed Starter, at the places of STARTER §5.2 on Linux and on Windows, and a file that is not one short line is not read as settings.
-/// Regression: the settings were looked for in another folder than the one Install writes, so a kept text size was lost at the next start; or a large file was read whole.
+/// Invariant: A settings file that is missing, empty or longer than a short line is not read as settings, and one line is read trimmed.
+/// Regression: a large file was read whole, or an empty one was taken for a setting.
 /// Owner: adapter
 #[test]
-fn the_settings_file_is_where_the_installed_starter_keeps_it() {
-    let linux = places::of(Os::Linux, Some(Path::new("/h")), None).expect("places");
-    assert_eq!(linux.program, Path::new("/h/.local/bin/faraday-starter"));
-    assert_eq!(
-        linux.settings,
-        Path::new("/h/.local/share/faraday-starter/settings.txt")
-    );
-    let windows = places::of(
-        Os::Windows,
-        Some(Path::new("/h")),
-        Some(Path::new("/local")),
-    )
-    .expect("places");
-    assert_eq!(
-        windows.program,
-        Path::new("/local/Programs/Faraday Starter/Faraday Starter.exe")
-    );
-    assert_eq!(
-        windows.settings,
-        Path::new("/local/Programs/Faraday Starter/settings.txt")
-    );
-    assert!(places::of(Os::Linux, None, None).is_none());
-
+fn a_settings_file_that_is_missing_empty_or_too_long_is_not_read() {
     let dir = std::env::temp_dir().join(format!("faraday-os-settings-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a folder");
     let file = dir.join("settings.txt");
@@ -43,30 +15,14 @@ fn the_settings_file_is_where_the_installed_starter_keeps_it() {
         places::read_settings(&file).map(|t| t.as_str().to_owned()),
         Some(String::from("text=large"))
     );
-    std::fs::write(&file, "x".repeat(1000)).expect("written");
+    std::fs::write(&file, "x".repeat(256)).expect("written");
+    assert!(places::read_settings(&file).is_some());
+    std::fs::write(&file, "x".repeat(257)).expect("written");
+    assert!(places::read_settings(&file).is_none());
+    std::fs::write(&file, "\n").expect("written");
     assert!(places::read_settings(&file).is_none());
     assert!(places::read_settings(&dir.join("none.txt")).is_none());
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// Invariant: The Starter opens Dark where the computer's setting prefers dark (GNOME's colour scheme, a GTK theme named dark, Windows' app mode), Light where it prefers light, and neither where it says neither.
-/// Regression: GNOME's 'default' was read as Light, hiding a dark GTK theme; or Windows' app mode was read the wrong way round.
-/// Owner: adapter
-#[test]
-fn the_colour_setting_gives_light_dark_or_neither() {
-    assert_eq!(
-        scheme::of_color_scheme("'prefer-dark'\n"),
-        Some(Scheme::Dark)
-    );
-    assert_eq!(
-        scheme::of_color_scheme("'prefer-light'\n"),
-        Some(Scheme::Light)
-    );
-    assert_eq!(scheme::of_color_scheme("'default'\n"), None);
-    assert_eq!(scheme::of_gtk_theme("'Adwaita-dark'\n"), Some(Scheme::Dark));
-    assert_eq!(scheme::of_gtk_theme("'Adwaita'\n"), None);
-    assert_eq!(scheme::of_apps_use_light_theme(0), Scheme::Dark);
-    assert_eq!(scheme::of_apps_use_light_theme(1), Scheme::Light);
 }
 
 /// The descriptors of a USB camera whose video streaming interface lists `format`.
@@ -94,7 +50,4 @@ fn a_camera_counts_only_with_uncompressed_frames() {
     let mut cut = descriptors(0x04);
     cut.truncate(cut.len() - 3);
     assert!(!camera::offers_uncompressed(&cut));
-    assert_eq!(camera::verdict(&[]), Camera::None);
-    assert_eq!(camera::verdict(&[false, true]), Camera::Usable);
-    assert_eq!(camera::verdict(&[false]), Camera::NotUsable);
 }

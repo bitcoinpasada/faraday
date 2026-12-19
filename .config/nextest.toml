@@ -15,7 +15,6 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 # `wall-clock` and in the group below.
 default-filter = '''not (
     (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
-  | (package(faraday-psbt) & test(a_signed_file_with_many_uncompressed_derivations_is_written_out_quickly))
   | (package(faraday-window) & test(a_tool_that_hangs_is_cut_off))
   | (package(faraday-stick-adapter) & test(a_frame_is_written_after_the_vblank_and_not_before))
   | (package(faraday-stick-adapter) & test(a_full_ring_waits_for_a_read_and_ends_with_the_senders))
@@ -35,7 +34,6 @@ slow-timeout = { period = "60s", terminate-after = 60 }
 [profile.quick]
 default-filter = '''not (
     (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
-  | (package(faraday-psbt) & test(a_signed_file_with_many_uncompressed_derivations_is_written_out_quickly))
   | (package(faraday-window) & test(a_tool_that_hangs_is_cut_off))
   | (package(faraday-stick-adapter) & test(a_frame_is_written_after_the_vblank_and_not_before))
   | (package(faraday-stick-adapter) & test(a_full_ring_waits_for_a_read_and_ends_with_the_senders))
@@ -77,7 +75,6 @@ default-filter = '''not (
 [profile.wall-clock]
 default-filter = '''
     (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
-  | (package(faraday-psbt) & test(a_signed_file_with_many_uncompressed_derivations_is_written_out_quickly))
   | (package(faraday-window) & test(a_tool_that_hangs_is_cut_off))
   | (package(faraday-stick-adapter) & test(a_frame_is_written_after_the_vblank_and_not_before))
   | (package(faraday-stick-adapter) & test(a_full_ring_waits_for_a_read_and_ends_with_the_senders))
@@ -93,7 +90,6 @@ wall-clock = { max-threads = 1 }
 [[profile.default.overrides]]
 filter = '''
     (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
-  | (package(faraday-psbt) & test(a_signed_file_with_many_uncompressed_derivations_is_written_out_quickly))
   | (package(faraday-window) & test(a_tool_that_hangs_is_cut_off))
   | (package(faraday-stick-adapter) & test(a_frame_is_written_after_the_vblank_and_not_before))
   | (package(faraday-stick-adapter) & test(a_full_ring_waits_for_a_read_and_ends_with_the_senders))

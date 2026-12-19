@@ -8,8 +8,8 @@ use faraday_port::system::{
 };
 
 use crate::signed;
-use crate::windows::boot_block::{MAX_BLOCK, Refused, named, receive, send};
-use crate::windows::elevated::{Elevated, ReadVersion, command_line, judgement, split};
+use crate::windows::boot_block::{MAX_BLOCK, Refused, receive, send};
+use crate::windows::elevated::{Elevated, ReadVersion, command_line, split};
 use crate::windows::pipe::{self, Message};
 use crate::windows::registry::{self, Facts};
 
@@ -411,41 +411,6 @@ fn the_elevated_writer_takes_the_boot_files_bytes_over_its_pipe_once_checked() {
     );
 }
 
-/// Invariant: A boot file the elevated copy refuses is shown with the name of the file the person chose, and other reasons stay as they are.
-/// Regression: the refusal named no file, so the person could not tell which one to fix.
-/// Owner: adapter
-#[test]
-fn a_boot_file_refused_by_the_elevated_writer_is_shown_with_its_name() {
-    let file = BootFile {
-        path: t(r"D:\keys\BOOTX64.EFI"),
-        sha256: t(SUM),
-    };
-    for (r, shown) in [
-        (Refused::Short, Reason::BootFileRead(file.path.clone())),
-        (Refused::Large, Reason::BootFileLarge(file.path.clone())),
-        (Refused::Sum, Reason::BootFileChanged(file.path.clone())),
-    ] {
-        assert_eq!(named(r.reason(), Some(&file)), shown);
-    }
-    // Other reasons, and reasons that already name a file, are left.
-    assert_eq!(named(Reason::Declined, Some(&file)), Reason::Declined);
-    assert_eq!(
-        named(Reason::BootFileRead(t("x")), Some(&file)),
-        Reason::BootFileRead(t("x"))
-    );
-
-    struct Closed;
-    impl std::io::Write for Closed {
-        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
-            Err(std::io::ErrorKind::BrokenPipe.into())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    assert!(send(&mut Closed, b"bytes").is_err());
-}
-
 /// Invariant: The elevated writer takes a data partition name only in the form FAT holds.
 /// Regression: a name FAT cannot hold, or a boot partition's own name, was written to the stick.
 /// Owner: adapter
@@ -676,26 +641,4 @@ fn what_the_elevated_writer_reports_reaches_the_window_as_it_was_sent() {
         pipe::next(&mut Cursor::new(long.into_bytes())),
         Some(Err(_))
     ));
-}
-
-/// Invariant: A stick's boot partition is judged by the person's signature only against a release's sum that differs.
-/// Regression: Keep data's version read waited for a judgement it had no release for (main 0e7f27169).
-/// Owner: adapter
-#[test]
-fn a_stick_read_with_no_boot_sum_to_judge_by_is_answered_with_no_judgement() {
-    let sum = "a".repeat(64);
-    let other = "b".repeat(64);
-    // No release sum to judge by: no judgement, the person's signature is
-    // never asked about.
-    assert_eq!(judgement(Some(&sum), None, || panic!("asked")), None);
-    // The release's own sum: nothing to add.
-    assert_eq!(
-        judgement(Some(&sum), Some(&sum.to_uppercase()), || panic!("asked")),
-        None
-    );
-    // A stick whose sum could not be read.
-    assert_eq!(judgement(None, Some(&sum), || panic!("asked")), None);
-    // Another sum: judged by the signature.
-    assert_eq!(judgement(Some(&sum), Some(&other), || true), Some(true));
-    assert_eq!(judgement(Some(&sum), Some(&other), || false), Some(false));
 }

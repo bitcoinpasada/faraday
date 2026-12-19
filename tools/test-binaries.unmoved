@@ -10,7 +10,6 @@ faraday-desktop-adapter
 faraday-disk
 faraday-entropy
 faraday-fat
-faraday-files
 faraday-fixture-adapters
 faraday-grant
 faraday-guide
@@ -19,7 +18,6 @@ faraday-ots
 faraday-paper
 faraday-payload
 faraday-pgp
-faraday-psbt
 faraday-qr
 faraday-samples
 faraday-sb

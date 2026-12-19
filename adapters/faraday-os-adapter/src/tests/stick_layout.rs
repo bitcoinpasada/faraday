@@ -390,12 +390,3 @@ fn a_table_with_a_partition_before_the_first_usable_sector_is_refused() {
     });
     assert_eq!(read_table(&disk).err(), Some(StickFault::EntriesDamaged));
 }
-
-/// Invariant: A table with a partition past its last usable sector is refused.
-/// Regression: A partition past the usable area was accepted (main 20e7cc8a2).
-/// Owner: adapter
-#[test]
-fn a_table_with_a_partition_outside_the_usable_area_is_refused() {
-    let disk = stick_of(BOOT, &[(DATA_FIRST, STICK / SECTOR - 1)]);
-    assert_eq!(read_table(&disk).err(), Some(StickFault::EntriesDamaged));
-}

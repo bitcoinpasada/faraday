@@ -1653,6 +1653,7 @@ version = "0.2.0"
 dependencies = [
  "faraday-bip",
  "faraday-leak-scan",
+ "faraday-test-support",
  "faraday-text",
  "sha2",
  "zeroize",
@@ -2259,6 +2260,7 @@ dependencies = [
  "faraday-bip",
  "faraday-crypto",
  "faraday-leak-scan",
+ "faraday-test-support",
  "faraday-text",
  "miniscript",
  "serde_json",

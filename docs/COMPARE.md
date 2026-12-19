@@ -470,7 +470,7 @@ broadcasts it, and `psbtbumpfee` makes its replacement.
 | bump-core-added.psbt | `psbtbumpfee` at a rate the change cannot pay, so Core adds an input of the wallet's | Only the fee is raised; "Inputs added: 1" |
 
 The rest are built in the test from those or from Faraday's own test
-builder, one change each (`core/faraday-psbt/tests/all/bump.rs`), and
+builder, one change each (`core/faraday-psbt/tests/it/bump.rs`), and
 are not committed as files:
 
 | Fixture | From the replacement, | Expect |
@@ -501,11 +501,11 @@ result); the pair swapped (B11, B12).
 
 ### 6.2 The tests
 
-- core/faraday-psbt/tests/all/bump.rs: every row of §6.1 gives
+- core/faraday-psbt/tests/it/bump.rs: every row of §6.1 gives
   exactly its result and lines; the Core pairs give Only the fee is
   raised with "abandon" loaded, against the PSBT original and against
   the finished one.
-- core/faraday-psbt/tests/all/diff.rs: each difference of §2.5
+- core/faraday-psbt/tests/it/diff.rs: each difference of §2.5
   from a pair built for it, and none for a pair with its maps in another
   order or its outputs reordered; the Core pair lists C10 or C11 for the
   change and nothing for the payment.

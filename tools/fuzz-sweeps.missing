@@ -9,9 +9,6 @@ core_wallet_records
 decode_tx
 edid
 fat
-files_proto
-handwriting_crop
-handwriting_page
 hex_decode
 hid_ranges
 image_list
@@ -32,14 +29,10 @@ pgp_restore
 pgp_secret
 pgp_verify
 png_qr
-psbt_diff
-psbt_parse
-psbt_v2
 qr_assembler
 qr_specter
 raw_hex
 release_sums
-signer_check
 sqlite
 transaction
 ur_registry
