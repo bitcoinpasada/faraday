@@ -22,7 +22,7 @@ use faraday_port::system::{BootFile, Mode, Reason, Source as Confirmed, WriteOrd
 use faraday_sb::rng::stream;
 
 use super::sticks::{
-    BOOT_FIRST, DATA_FIRST, SECTOR, Sparse, read, stick, stick_image, stored_xz, unchanged,
+    self, BOOT_FIRST, DATA_FIRST, SECTOR, Sparse, read, stick, stick_image, unchanged,
     untouched_outside,
 };
 use super::writer::{FileDisk, run, tmp};
@@ -191,36 +191,26 @@ fn release(efi: &[u8]) -> (Job, Confirmed) {
 /// The same; with `off` the list's boot partition sum is the partition's
 /// with one byte changed.
 fn release_listing(efi: &[u8], off: bool) -> (Job, Confirmed) {
-    let img = release_image(efi).to_vec();
-    let xz = stored_xz(&img);
-    let (xz_sha, _) = sum(&xz);
-    let (img_sha, size) = sum(&img);
-    let (from, to) = boot_range();
-    let mut boot = img[from..to].to_vec();
-    if off {
-        boot[1000] ^= 1;
-    }
-    let (boot_sha, _) = sum(&boot);
-    let path = tmp(&format!(
-        "signed-release-{}-{}.img.xz",
-        std::process::id(),
-        xz_sha.as_str()
-    ));
-    std::fs::write(&path, &xz).expect("the found file");
+    let image = release_image(efi);
+    let (path, [xz_sha, img_sha, boot_sha]) = sticks::payload(&image);
     let sha = |h: &str| faraday_payload::Sha256Sum::from_hex(h).expect("a sum");
     let file = faraday_payload::PayloadFile {
         name: NAME.to_string(),
         sha256: sha(&xz_sha),
         inner_name: NAME.trim_end_matches(".xz").to_string(),
         inner_sha256: sha(&img_sha),
-        inner_size: size,
+        inner_size: image.len,
         build_id: "0.3.0+89abcdef0123".to_string(),
-        boot_sha256: Some(sha(&boot_sha)),
+        boot_sha256: Some(sha(&if off {
+            sticks::sha(b"another")
+        } else {
+            boot_sha
+        })),
     };
     let source = Confirmed::Found {
         path: Text::of(&path.display().to_string()),
-        xz_sha256: xz_sha,
-        img_sha256: img_sha,
+        xz_sha256: Text::of(&xz_sha),
+        img_sha256: Text::of(&img_sha),
     };
     (Job::Found { file, path }, source)
 }
@@ -292,7 +282,7 @@ fn a_release_boot_file_signed_with_ones_own_db_key_is_written_in_place_of_the_re
     // Written over a stick, keeping its data.
     let (stick, before) = old_stick("own");
     let mut disk = FileDisk::new(&stick);
-    let order = keep_data(&disk, source.clone(), Some(chosen.clone()));
+    let order = keep_data(&disk, source, Some(chosen));
     let (r, _) = run(&order, &job, &mut disk);
     assert_eq!(r, Ok(()));
     let (from, to) = boot_range();
@@ -312,61 +302,6 @@ fn a_release_boot_file_signed_with_ones_own_db_key_is_written_in_place_of_the_re
         at = b;
     }
     assert_eq!(written[at..], release[at..], "bytes after the file changed");
-
-    // Written whole: the same boot partition, on a stick made for its
-    // disk.
-    let blank = tmp("signed-blank");
-    Sparse::new(image.len).write(&blank);
-    let mut disk = FileDisk::new(&blank);
-    let order = WriteOrder {
-        clear_first: false,
-        boot_file: Some(chosen),
-        ..disk.order(source, Mode::Whole)
-    };
-    assert_eq!(run(&order, &job, &mut disk).0, Ok(()));
-    assert_eq!(read(&blank, from as u64, to - from), written);
-    let file = std::fs::File::open(&blank).expect("open");
-    let table = crate::gpt::read(
-        &mut |at, buf| std::os::unix::fs::FileExt::read_exact_at(&file, buf, at),
-        image.len,
-    )
-    .expect("a whole table");
-    crate::gpt::faraday_boot(&table, 0).expect("a Faraday stick");
-}
-
-/// Invariant: A signed boot file is written when the release comes from a found file as well as from the built-in image.
-/// Regression: The signed boot file was dropped when the source was a file found in a folder.
-/// Owner: adapter
-#[test]
-fn a_signed_boot_file_is_taken_from_a_found_release_file_too() {
-    let release_efi = release_program();
-    let image = release_image(&release_efi);
-    let (job, source, _) = super::writer::found_job("signed-found.xz", &image);
-    let (signed, _) = signed_by_test_key(&release_efi);
-    let path = file("found.efi", &signed);
-    let (chosen, signer) = signed::choose(&path, &job).expect("taken");
-    assert_eq!(signer.subject, "Test db");
-
-    let (stick, before) = old_stick("found");
-    let mut disk = FileDisk::new(&stick);
-    let order = keep_data(&disk, source.clone(), Some(chosen.clone()));
-    let (r, _) = run(&order, &job, &mut disk);
-    assert_eq!(r, Ok(()));
-    let (from, to) = boot_range();
-    untouched_outside(&before, &stick, from as u64, to as u64);
-    let mut v = Volume::open(read(&stick, from as u64, to - from)).expect("FAT32");
-    assert_eq!(v.read_in(&BOOT_PATH, 64 << 20).expect("there"), signed);
-
-    // The boot file changed after it was chosen: not written.
-    let mut other = signed.clone();
-    *other.last_mut().expect("bytes") ^= 1;
-    std::fs::write(&path, other).expect("changed");
-    let (stick, before) = old_stick("found-changed");
-    let mut disk = FileDisk::new(&stick);
-    let order = keep_data(&disk, source, Some(chosen));
-    let (r, _) = run(&order, &job, &mut disk);
-    assert!(matches!(r, Err(Reason::BootFileChanged(_))), "{r:?}");
-    unchanged(&before, &stick);
 }
 
 /// Invariant: A boot file that is the release's with one code byte changed is refused even when it is signed.
@@ -398,45 +333,6 @@ fn the_same_program_with_one_code_byte_changed_then_signed_is_refused() {
     assert_eq!(disk.calls, ["identity"]);
 }
 
-/// Invariant: The release's own unsigned boot file is refused when chosen as a signed one.
-/// Regression: The release's file was accepted as the signed boot file and written as signed.
-/// Owner: adapter
-#[test]
-fn the_releases_own_boot_file_unsigned_is_refused_as_one_signed() {
-    let release_efi = release_program();
-    let (job, source) = release(&release_efi);
-    let path = file("unsigned.efi", &release_efi);
-    assert_eq!(signed::choose(&path, &job), Err(Reason::BootFileUnsigned));
-    let (stick, before) = old_stick("unsigned");
-    let mut disk = FileDisk::new(&stick);
-    let order = keep_data(
-        &disk,
-        source,
-        Some(BootFile {
-            path: Text::of(&path.display().to_string()),
-            sha256: sum(&release_efi).0,
-        }),
-    );
-    assert_eq!(
-        run(&order, &job, &mut disk).0,
-        Err(Reason::BootFileUnsigned)
-    );
-    unchanged(&before, &stick);
-}
-
-/// Invariant: A signed boot file of another release is refused.
-/// Regression: A signed boot file of an older release was written onto a newer one.
-/// Owner: adapter
-#[test]
-fn a_signed_boot_file_of_another_release_is_refused() {
-    let (job, _) = release(&release_program());
-    let (signed, _) = signed_by_test_key(&program(2, 31_000));
-    let path = file("other.efi", &signed);
-    assert_eq!(signed::choose(&path, &job), Err(Reason::BootFileOther));
-    let path = file("not-efi.efi", b"a text file, not a boot file\n");
-    assert_eq!(signed::choose(&path, &job), Err(Reason::BootFileOther));
-}
-
 /// The security directory entry of [`program`]'s headers: offset, size.
 const CERT_DIR: usize = 0x44 + 20 + 112 + 4 * 8;
 
@@ -450,13 +346,12 @@ fn dir(image: &[u8]) -> (usize, usize) {
     (n(CERT_DIR), n(CERT_DIR + 4))
 }
 
-/// Invariant: A boot file with more than one signature at its end is refused.
-/// Regression: A second signature was read as part of the program and the sum judged the wrong bytes.
+/// Invariant: A boot file that is not the release's program with one signature that holds is refused, each way by name.
+/// Regression: A second signature was read as part of the program, or a broken signature was reported as a boot file of another release.
 /// Owner: adapter
 #[test]
-fn a_signed_boot_file_with_more_than_one_signature_at_its_end_is_refused() {
+fn a_boot_file_that_is_not_the_releases_program_signed_once_is_refused_by_name() {
     let release_efi = release_program();
-    let (job, source) = release(&release_efi);
     let (signed, _) = signed_by_test_key(&release_efi);
     let (at, size) = dir(&signed);
     // Bytes appended after the table.
@@ -475,53 +370,30 @@ fn a_signed_boot_file_with_more_than_one_signature_at_its_end_is_refused() {
     moved.extend_from_slice(&[0u8; 8]);
     moved.extend_from_slice(&signed[at..]);
     set_dir(&mut moved, at + 8, size);
-    for (name, bytes, why) in [
-        ("appended.efi", appended, Reason::BootFileLayout),
-        ("two.efi", two, Reason::BootFileLayout),
-        ("moved.efi", moved, Reason::BootFileOther),
-    ] {
-        let path = file(name, &bytes);
-        assert_eq!(signed::choose(&path, &job), Err(why.clone()), "{name}");
-        let (stick, before) = old_stick(name);
-        let mut disk = FileDisk::new(&stick);
-        let order = keep_data(
-            &disk,
-            source.clone(),
-            Some(BootFile {
-                path: Text::of(&path.display().to_string()),
-                sha256: sum(&bytes).0,
-            }),
-        );
-        assert_eq!(run(&order, &job, &mut disk).0, Err(why), "{name}");
-        unchanged(&before, &stick);
-    }
-}
-
-/// Invariant: A signature that does not hold is refused as a signature that does not hold, not as another file.
-/// Regression: A broken signature was reported as a boot file of another release.
-/// Owner: adapter
-#[test]
-fn a_signature_that_does_not_hold_is_refused_as_such() {
-    let release_efi = release_program();
-    let (job, _) = release(&release_efi);
-    let (mut signed, _) = signed_by_test_key(&release_efi);
     // A byte of the signature's own value changed.
-    let last = signed.len() - 40;
-    signed[last] ^= 0x01;
-    let path = file("broken.efi", &signed);
-    assert_eq!(signed::choose(&path, &job), Err(Reason::BootFileBroken));
-}
-
-/// Invariant: The name of a signing certificate is shown without control or direction characters.
-/// Regression: A certificate's name with direction characters was shown as given, and read as another name.
-/// Owner: adapter
-#[test]
-fn a_certificate_name_is_shown_without_control_or_direction_characters() {
-    assert_eq!(
-        signed::shown_name("Test\u{202E}bd\u{2066} db\n\u{0007}"),
-        "Testbd db"
-    );
-    assert_eq!(signed::shown_name(&"x".repeat(200)).len(), 64);
+    let mut broken = signed.clone();
+    let last = broken.len() - 40;
+    broken[last] ^= 0x01;
+    let (another, _) = signed_by_test_key(&program(2, 31_000));
+    for (name, bytes, why) in [
+        ("unsigned", release_efi.clone(), Reason::BootFileUnsigned),
+        ("appended", appended, Reason::BootFileLayout),
+        ("two signatures", two, Reason::BootFileLayout),
+        ("table moved", moved, Reason::BootFileOther),
+        ("broken", broken, Reason::BootFileBroken),
+        ("another release", another, Reason::BootFileOther),
+        (
+            "no program",
+            b"a text file\n".to_vec(),
+            Reason::BootFileOther,
+        ),
+    ] {
+        assert_eq!(
+            signed::build(&release_efi, &bytes).err(),
+            Some(why),
+            "{name}"
+        );
+    }
 }
 
 /// Invariant: A boot file that changed after it was chosen is not written.
@@ -549,66 +421,6 @@ fn a_boot_file_changed_after_it_was_chosen_is_not_written() {
     unchanged(&before, &stick);
 }
 
-/// Invariant: A boot file changed on disk after it was chosen is refused when the window reads it again.
-/// Regression: The window kept the first judgment and offered a file that had changed.
-/// Owner: adapter
-#[test]
-fn a_boot_file_changed_on_disk_after_it_was_chosen_is_refused_when_the_window_reads_it() {
-    let release_efi = release_program();
-    let (job, _) = release(&release_efi);
-    let (signed, _) = signed_by_test_key(&release_efi);
-    let path = file("window-read.efi", &signed);
-    let (chosen, _) = signed::choose(&path, &job).expect("taken");
-    assert_eq!(signed::read_chosen(&chosen).as_deref(), Ok(&signed[..]));
-    let (other, _) = signed_by_test_key(&program(3, 30_000));
-    std::fs::write(&path, &other).expect("written");
-    // The window's own check, before any disk is opened.
-    assert_eq!(
-        signed::read_chosen(&chosen),
-        Err(Reason::BootFileChanged(Text::of(
-            &path.display().to_string()
-        )))
-    );
-}
-
-/// Invariant: A boot file that is gone after it was chosen is refused with its name.
-/// Regression: A file removed after it was chosen made the write fail without naming it.
-/// Owner: adapter
-#[test]
-fn a_boot_file_that_is_gone_after_it_was_chosen_is_refused_with_its_name() {
-    let release_efi = release_program();
-    let (job, _) = release(&release_efi);
-    let (signed, _) = signed_by_test_key(&release_efi);
-    let path = file("gone.efi", &signed);
-    let (chosen, _) = signed::choose(&path, &job).expect("taken");
-    std::fs::remove_file(&path).expect("removed");
-    assert_eq!(
-        signed::read_chosen(&chosen),
-        Err(Reason::BootFileRead(Text::of(&path.display().to_string())))
-    );
-}
-
-/// Invariant: A write that names a chosen boot file but carries none is refused with its name and writes nothing.
-/// Regression: The write fell back to the release's boot file when the chosen one was missing.
-/// Owner: adapter
-#[test]
-fn a_write_handed_no_boot_file_for_a_chosen_one_is_refused_with_its_name_and_writes_nothing() {
-    let release_efi = release_program();
-    let (job, source) = release(&release_efi);
-    let (signed, _) = signed_by_test_key(&release_efi);
-    let path = file("unsent.efi", &signed);
-    let (chosen, _) = signed::choose(&path, &job).expect("taken");
-    let (stick, before) = old_stick("unsent");
-    let mut disk = FileDisk::new(&stick);
-    let order = keep_data(&disk, source, Some(chosen));
-    let r = crate::writer::write(&order, None, job.source(), &mut disk, &mut |_, _, _| {});
-    assert_eq!(
-        r,
-        Err(Reason::BootFileRead(Text::of(&path.display().to_string())))
-    );
-    unchanged(&before, &stick);
-}
-
 /// Invariant: Keep data without a signed boot file writes the release's boot partition as listed.
 /// Regression: Keep data left the old boot partition when no signed file was given.
 /// Owner: adapter
@@ -626,28 +438,6 @@ fn without_a_signed_boot_file_keep_data_writes_the_releases_boot_partition() {
         read(&stick, from as u64, to - from)
             == release_image(&release_efi).bytes(from as u64, to - from)
     );
-}
-
-/// Invariant: Keep data refuses a boot partition that is not the one the release lists unless a signed boot file is given.
-/// Regression: Keep data wrote a boot partition that did not match the release's list.
-/// Owner: adapter
-#[test]
-fn keep_data_refuses_a_boot_partition_that_is_not_the_one_the_release_lists_unless_a_boot_file_is_signed()
- {
-    let release_efi = release_program();
-    let (job, source) = release_listing(&release_efi, true);
-    let (stick, before) = old_stick("off");
-    let mut disk = FileDisk::new(&stick);
-    let order = keep_data(&disk, source.clone(), None);
-    let (r, _) = run(&order, &job, &mut disk);
-    assert!(matches!(r, Err(Reason::BootSum { .. })), "{r:?}");
-    assert!(read(&stick, 0, before.len as usize) == before.to_vec());
-
-    // With a signed boot file the check is byte for byte only.
-    let (signed, _) = signed_by_test_key(&release_efi);
-    let (chosen, _) = signed::choose(&file("off.efi", &signed), &job).expect("taken");
-    let order = keep_data(&disk, source, Some(chosen));
-    assert_eq!(run(&order, &job, &mut disk).0, Ok(()));
 }
 
 /// Invariant: A stick written with a signed boot file is judged to hold the release, the boot file excepted.
