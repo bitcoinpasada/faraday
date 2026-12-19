@@ -4,12 +4,8 @@
 //! sealed and the other way. Where pykeepass is not installed the
 //! checks are skipped, and said, under plain `just`, and fail under
 //! `just crosscheck` (`judges`).
-#![allow(
-    clippy::disallowed_methods,
-    reason = "tests and examples mint their own work token and keys; library code does not"
-)]
 
-mod judges;
+use crate::judges;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

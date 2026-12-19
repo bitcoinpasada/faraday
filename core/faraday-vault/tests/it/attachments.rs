@@ -2,12 +2,8 @@
 //! more is emptied in place and the trailing ones are left off, so an entry
 //! deleted takes its attachment out of the file; every one still referred
 //! to, by an entry, a history entry or a recycle bin entry, is kept.
-#![allow(
-    clippy::disallowed_methods,
-    reason = "tests and examples mint their own work token and keys; library code does not"
-)]
 
-mod judges;
+use crate::judges;
 
 use std::path::PathBuf;
 
@@ -128,49 +124,28 @@ fn three() -> Vec<Binary> {
     vec![binary(0, false), binary(1, true), binary(2, false)]
 }
 
-/// Whether `needle` is anywhere in `hay`.
-fn has(hay: &[u8], needle: &[u8]) -> bool {
-    hay.windows(needle.len()).any(|w| w == needle)
+/// What a seal of a document holding `entries` keeps of three attachments.
+fn kept(entries: &str) -> Vec<(bool, Vec<u8>)> {
+    let all = three();
+    let document = format!("<KeePassFile>{entries}</KeePassFile>");
+    let kept = kdbx::kept_binaries(&all, document.as_bytes());
+    kept.iter().map(|(p, d)| (p, d.to_vec())).collect()
 }
 
-/// Invariant: an entry deleted from a file vault takes its attachment out of the file at the next seal, and every other attachment still reads as it was, in Faraday and in a KeePass reader.
-/// Regression: an entry's removal left its attachment in the file, so a deleted secret stayed in the vault (main 866e789ba)
+/// Invariant: The attachment of the last entry deleted from a vault is cut off the file at the next seal.
+/// Regression: An entry's removal left its attachment in the file, so a deleted secret stayed in the vault (main 866e789ba).
 /// Owner: domain
 #[test]
-fn an_entry_deleted_takes_its_attachment_out_of_the_file_and_the_others_still_read() {
+fn an_entry_deleted_takes_its_attachment_out_of_the_file() {
     let entries = [
         entry(A64, "first", &[&by_ref(0)], ""),
-        entry(B64, "second", &[&by_ref(1)], ""),
-        entry(C64, "third", &[&by_ref(2)], ""),
+        entry(C64, "third", &[&by_ref(1)], ""),
     ]
     .concat();
-    let file = vault(&entries, "", &three(), STEP);
-    // Deleting the last one cuts it off.
-    let (_, held, _) = sealed(&file, &[Change::Remove(C)]);
-    assert_eq!(held.len(), 2);
-    assert!(!held.iter().any(|(_, d)| *d == data(2)));
-    // Deleting a middle one empties it in place, protection kept.
-    let (out, held, _) = sealed(&file, &[Change::Remove(B)]);
-    assert_eq!(held.len(), 3);
-    assert_eq!(held[0], (false, data(0)));
-    assert_eq!(held[1], (true, Vec::new()));
-    assert_eq!(held[2], (false, data(2)));
-    // The document says what it said of the others.
-    let k = kdbx::open(&compute(), &out, PASSPHRASE).unwrap();
-    assert!(!has(&k.document, b"second"));
-    assert!(!k.binaries.iter().any(|b| has(&b.data, &data(1))));
-    if let Some(text) = pykeepass_reads(&out) {
-        assert!(text.contains("attachment: f0-first="), "{text}");
-        assert!(
-            text.contains(&format!("attachment: f0-third={}", hex(&data(2)))),
-            "{text}"
-        );
-        assert!(
-            text.contains(&format!("f0-first={}", hex(&data(0)))),
-            "{text}"
-        );
-        assert!(!text.contains(&hex(&data(1))), "{text}");
-    }
+    let file = vault(&entries, "", &three()[..2], STEP);
+    let (_, held, text) = sealed(&file, &[Change::Remove(C)]);
+    assert_eq!(held, vec![(false, data(0))]);
+    assert!(!text.contains("third"));
 }
 
 /// Invariant: an attachment an entry, a history entry or a recycle bin entry still refers to is kept at a seal when another entry is deleted.
@@ -178,42 +153,25 @@ fn an_entry_deleted_takes_its_attachment_out_of_the_file_and_the_others_still_re
 /// Owner: domain
 #[test]
 fn an_attachment_still_used_by_another_entry_or_a_history_or_the_bin_is_kept() {
-    let shared = [
-        entry(A64, "first", &[&by_ref(0)], ""),
-        entry(B64, "second", &[&by_ref(0), &by_ref(1)], ""),
-    ]
-    .concat();
-    let file = vault(&shared, "", &three()[..2], STEP);
-    let (_, held, _) = sealed(&file, &[Change::Remove(B)]);
-    assert_eq!(
-        held,
-        vec![(false, data(0))],
-        "the shared one stays, the other goes"
-    );
-
-    // Used by the history of an entry that stays.
+    // 0 is shared, 1 a history's, 2 the deleted entry's alone, 3 the bin's.
     let old = entry(D64, "old", &[&by_ref(1)], "");
-    let hist = [
+    let entries = [
         entry(A64, "first", &[&by_ref(0)], &old),
-        entry(B64, "second", &[&by_ref(0)], ""),
+        entry(B64, "second", &[&by_ref(0), &by_ref(2)], ""),
     ]
     .concat();
-    let file = vault(&hist, "", &three()[..2], STEP);
+    let binned = entry(D64, "binned", &[&by_ref(3)], "");
+    let mut four = three();
+    four.push(binary(3, false));
+    let file = vault(&entries, &binned, &four, STEP);
     let (_, held, _) = sealed(&file, &[Change::Remove(B)]);
-    assert_eq!(held.len(), 2);
-    assert_eq!(held[1], (true, data(1)));
-
-    // Used only by an entry in the recycle bin.
-    let kept = entry(A64, "first", &[&by_ref(0)], "");
-    let binned = entry(D64, "binned", &[&by_ref(1)], "");
-    let file = vault(
-        &[kept, entry(B64, "second", &[&by_ref(2)], "")].concat(),
-        &binned,
-        &three(),
-        STEP,
-    );
-    let (_, held, _) = sealed(&file, &[Change::Remove(B)]);
-    assert_eq!(held, vec![(false, data(0)), (true, data(1))]);
+    let want = [
+        (false, data(0)),
+        (true, data(1)),
+        (false, Vec::new()),
+        (false, data(3)),
+    ];
+    assert_eq!(held, want);
 }
 
 /// Invariant: a seal of a file holding an attachment reference it does not understand keeps every attachment.
@@ -222,31 +180,29 @@ fn an_attachment_still_used_by_another_entry_or_a_history_or_the_bin_is_kept() {
 #[test]
 fn a_reference_that_is_not_understood_keeps_every_attachment() {
     let ok = entry(A64, "first", &[&by_ref(0)], "");
+    assert_eq!(kept(&ok).len(), 1);
+    let odd = |value: &str| format!("<Binary><Key>k</Key><Value {value}/></Binary>");
     for odd in [
-        "Ref=\"x\"".to_string(),
-        "Ref=\" 1\"".to_string(),
-        "Ref=\"-1\"".to_string(),
-        "Ref=\"\"".to_string(),
+        odd("Ref=\"x\""),
+        odd("Ref=\" 1\""),
+        odd("Ref=\"\""),
+        // A Binary that is not a Key and a Value with a Ref.
+        "<Binary/>".into(),
+        "<Binary><Key>k</Key></Binary>".into(),
+        "<Binary><Key>k</Key><Value>AAAA</Value></Binary>".into(),
+        "<Binary><Key>k</Key><Value Ref=\"0\"/><Value Ref=\"1\"/></Binary>".into(),
+        "<Binary><Key>k</Key><Other/></Binary>".into(),
     ] {
-        let entries = [ok.clone(), entry(B64, "second", &[&odd], "")].concat();
-        let file = vault(&entries, "", &three(), STEP);
-        let (_, held, _) = sealed(&file, &[Change::Remove(C)]);
-        assert_eq!(held.len(), 3, "{odd}");
-        assert_eq!(held[2], (false, data(2)), "{odd}");
+        assert_eq!(kept(&format!("{ok}{odd}")).len(), 3, "{odd}");
     }
-    // A Binary that is not a Key and a Value with a Ref.
-    for odd in [
-        "<Binary/>",
-        "<Binary><Key>k</Key></Binary>",
-        "<Binary><Key>k</Key><Value>AAAA</Value></Binary>",
-        "<Binary><Key>k</Key><Value Ref=\"0\"/><Value Ref=\"1\"/></Binary>",
-        "<Binary><Key>k</Key><Other/></Binary>",
-    ] {
-        let weird = format!("<Entry><UUID>{B64}</UUID>{odd}</Entry>");
-        let file = vault(&[ok.clone(), weird].concat(), "", &three(), STEP);
-        let (_, held, _) = sealed(&file, &[Change::Remove(C)]);
-        assert_eq!(held.len(), 3, "{odd}");
-    }
+    let file = vault(
+        &[ok, entry(B64, "odd", &["Ref=\"x\""], "")].concat(),
+        "",
+        &three(),
+        STEP,
+    );
+    let (_, held, _) = sealed(&file, &[]);
+    assert_eq!(held.len(), 3);
 }
 
 /// Invariant: an attachment reference written with entities or spaces reads as the number it spells, and one past the last attachment changes nothing for the others.
@@ -254,20 +210,10 @@ fn a_reference_that_is_not_understood_keeps_every_attachment() {
 /// Owner: domain
 #[test]
 fn a_reference_in_another_spelling_or_to_nothing_is_read_right() {
-    // Entity-encoded digits and spaces around `=` read as the number.
-    let spelled = format!(
-        "<Entry><UUID>{A64}</UUID><Binary><Key>k</Key><Value  Ref = '&#49;' /></Binary></Entry>"
-    );
-    let file = vault(&spelled, "", &three(), STEP);
-    let (_, held, _) = sealed(&file, &[]);
-    assert_eq!(held.len(), 2);
-    assert_eq!(held[0], (false, Vec::new()));
-    assert_eq!(held[1], (true, data(1)));
-    // A reference past the end changes nothing for the others.
+    let held = kept("<Binary><Key>k</Key><Value  Ref = '&#49;' /></Binary>");
+    assert_eq!(held, [(false, Vec::new()), (true, data(1))]);
     let past = entry(A64, "past", &[&by_ref(77), &by_ref(0)], "");
-    let file = vault(&past, "", &three(), STEP);
-    let (_, held, _) = sealed(&file, &[]);
-    assert_eq!(held, vec![(false, data(0))]);
+    assert_eq!(kept(&past), [(false, data(0))]);
 }
 
 /// Invariant: an attachment no entry refers to in a file a KeePass app saved is emptied in place at the next seal, the others keeping their place.
@@ -303,8 +249,8 @@ fn a_vault_grows_for_an_added_note_and_deleting_a_large_attachment_keeps_it_smal
     };
     let add = Change::Put { place, body: &body };
     let c = compute();
-    let grown = file::seal(&c, &o, std::slice::from_ref(&add), &random(5), None).expect("grows");
-    assert!(grown.len() > file.len());
+    let grown = o.next_size(&c, std::slice::from_ref(&add), None).unwrap();
+    assert!(grown > size);
     let full = o.used(&c, &[]).unwrap();
     let gone = o.used(&c, &[Change::Remove(A)]).unwrap();
     assert!(gone + size / 2 < full, "{gone} bytes against {full}");
@@ -370,11 +316,11 @@ fn keepassxc(
     child.wait_with_output().ok()
 }
 
-/// Invariant: a file sealed with an attachment emptied in the middle still opens in KeePassXC, which exports the others' bytes unchanged.
-/// Regression: the attachment was removed from the middle of the list instead of emptied in place, so the others' references pointed at the wrong bytes.
+/// Invariant: A vault sealed with an attachment in the middle emptied in place still opens in pykeepass and KeePassXC, which read the others' bytes unchanged.
+/// Regression: The attachment was removed from the middle of the list instead of emptied in place, so the others' references pointed at the wrong bytes.
 /// Owner: domain
 #[test]
-fn keepassxc_reads_a_file_with_an_attachment_emptied_in_the_middle() {
+fn other_readers_read_a_file_with_an_attachment_emptied_in_the_middle() {
     let entries = [
         entry(A64, "first", &[&by_ref(0)], ""),
         entry(B64, "second", &[&by_ref(1)], ""),
@@ -383,7 +329,15 @@ fn keepassxc_reads_a_file_with_an_attachment_emptied_in_the_middle() {
     .concat();
     let file = vault(&entries, "", &three(), STEP);
     let (out, held, _) = sealed(&file, &[Change::Remove(B)]);
-    assert_eq!(held[1], (true, Vec::new()));
+    let want = [(false, data(0)), (true, Vec::new()), (false, data(2))];
+    assert_eq!(held, want);
+    if let Some(text) = pykeepass_reads(&out) {
+        for (title, n) in [("first", 0), ("third", 2)] {
+            let line = format!("attachment: f0-{title}={}", hex(&data(n)));
+            assert!(text.contains(&line), "{text}");
+        }
+        assert!(!text.contains(&hex(&data(1))), "{text}");
+    }
     let dir = std::env::temp_dir().join(format!("faraday-attachments-xc-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();

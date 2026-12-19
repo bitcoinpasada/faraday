@@ -8242,17 +8242,16 @@ vectors = [
   "kdf",
 ]
 tests = [
-  "core/faraday-vault/tests/vectors.rs::the_committed_vectors_are_what_this_build_writes",
-  "core/faraday-vault/tests/vectors.rs::an_empty_passphrase_is_refused_at_create",
-  "core/faraday-vault/tests/file.rs::a_vault_is_made_opened_and_sealed_again_with_its_count_going_up",
-  "core/faraday-vault/tests/file.rs::a_new_vault_is_one_step_and_the_largest_has_the_length_the_spec_gives",
-  "core/faraday-vault/tests/file.rs::two_seals_with_different_random_bytes_are_different_files",
-  "core/faraday-vault/tests/file.rs::a_wrong_passphrase_is_named_and_the_two_forms_of_a_passphrase_are_one",
+  "core/faraday-vault/tests/it/vectors.rs::the_committed_vectors_are_what_this_build_writes",
+  "core/faraday-vault/tests/it/vectors.rs::an_empty_passphrase_is_refused_at_create",
+  "core/faraday-vault/tests/it/file.rs::a_vault_is_made_opened_and_sealed_again_with_its_count_going_up",
+  "core/faraday-vault/tests/it/file.rs::a_new_vault_is_one_step_and_the_largest_has_the_length_the_spec_gives",
+  "core/faraday-vault/tests/it/vectors.rs::the_nfd_vector_opens_under_either_form",
 ]
 not_crosschecked = "The `vault` cross-check area judges the Argon2id step (argon2-cffi and PyCA) and the NFC step (Python's `unicodedata`) a vault is made with. The KDBX file `file::create` makes, and the one an export makes (`file::create_holding`), is read by pykeepass, `keepassxc-cli` and keepass-rs in that area, and its changes by them too."
 fuzz_none = "Creation takes no outside bytes but the passphrase and the caller's answer; kdbx_file and kdbx_body fuzz what a vault is read from."
 other = [
-  "tools/vault/open.py, a reader over pykeepass, opens the vectors the same code wrote (`core/faraday-vault/tests/open_py.rs`); the primitives under it are argon2-cffi's and OpenSSL's answers in `tools/vectors/kdf`",
+  "tools/vault/open.py, a reader over pykeepass, opens the vectors the same code wrote (`core/faraday-vault/tests/it/open_py.rs`); the primitives under it are argon2-cffi's and OpenSSL's answers in `tools/vectors/kdf`",
 ]
 
 [action.secrets]
@@ -8338,16 +8337,15 @@ vectors = [
   "kdf",
 ]
 tests = [
-  "core/faraday-vault/tests/vectors.rs::the_vault_of_every_kind_opens_to_what_it_was_made_from",
-  "core/faraday-vault/tests/vectors.rs::the_small_and_the_codex32_vaults_open",
-  "core/faraday-vault/tests/vectors.rs::the_nfd_vector_opens_under_either_form",
-  "core/faraday-vault/tests/vectors.rs::each_refused_file_is_refused_under_its_name",
-  "core/faraday-vault/tests/vectors.rs::a_stream_that_ends_early_is_damage",
-  "core/faraday-vault/tests/file.rs::a_wrong_passphrase_is_named_and_the_two_forms_of_a_passphrase_are_one",
-  "core/faraday-vault/tests/file.rs::a_file_a_keepass_app_saved_opens_and_is_sealed_as_faraday_writes_one",
-  "core/faraday-vault/tests/open_py.rs::open_py_prints_every_item_under_its_name_with_the_values_pykeepass_reads",
-  "core/faraday-vault/tests/open_py.rs::open_py_opens_the_nfd_vector_under_either_form",
-  "core/faraday-vault/tests/open_py.rs::open_py_refuses_damage_and_an_older_version",
+  "core/faraday-vault/tests/it/vectors.rs::the_vault_of_every_kind_opens_to_what_it_was_made_from",
+  "core/faraday-vault/tests/it/codex32.rs::the_codex32_vector_opens_with_its_key_set_and_share",
+  "core/faraday-vault/tests/it/vectors.rs::the_nfd_vector_opens_under_either_form",
+  "core/faraday-vault/tests/it/vectors.rs::each_refused_file_is_refused_under_its_name",
+  "core/faraday-vault/tests/it/vectors.rs::a_stream_that_ends_early_is_damage",
+  "core/faraday-vault/tests/it/file.rs::a_file_a_keepass_app_saved_opens_and_is_sealed_as_faraday_writes_one",
+  "core/faraday-vault/tests/it/open_py.rs::open_py_prints_every_item_under_its_name_with_the_values_pykeepass_reads",
+  "core/faraday-vault/tests/it/open_py.rs::open_py_opens_the_nfd_vector_under_either_form",
+  "core/faraday-vault/tests/it/open_py.rs::open_py_refuses_damage_and_an_older_version",
 ]
 crosscheck = "vault"
 independence = { class = "outside-and-own", author = "argon2-cffi (the Argon2 designers' reference code), for Argon2id, and Python's `unicodedata`, for the NFC form", ours = "the payload layouts of `docs/VAULT.md` §7, written in `area_vault.py` from that document; the KDBX file itself is read by pykeepass, `keepassxc-cli` and keepass-rs in the area (an outside reader each)" }
@@ -8356,7 +8354,7 @@ fuzz = [
   "kdbx_file",
 ]
 other = [
-  "tools/vault/open.py reads the vectors with pykeepass (`core/faraday-vault/tests/open_py.rs`); Faraday's reader and pykeepass agree on every item's value there",
+  "tools/vault/open.py reads the vectors with pykeepass (`core/faraday-vault/tests/it/open_py.rs`); Faraday's reader and pykeepass agree on every item's value there",
 ]
 
 [action.secrets]
@@ -8437,31 +8435,31 @@ decision = "F190"
 [action.checked]
 vectors = ["toml"]
 tests = [
-  "core/faraday-vault/tests/contents.rs::a_plan_is_written_and_read_back_with_every_field",
-  "core/faraday-vault/tests/contents.rs::a_hand_edited_plan_reads_as_the_written_one",
-  "core/faraday-vault/tests/contents.rs::a_plan_refuses_what_section_7_does_not_name",
-  "core/faraday-vault/tests/contents.rs::a_codex32_set_is_written_and_read_back",
-  "core/faraday-vault/tests/contents.rs::a_codex32_set_may_be_written_another_way_and_refuses_what_it_does_not_name",
-  "core/faraday-vault/tests/contents.rs::a_bip85_origin_is_written_and_read_back",
-  "core/faraday-vault/tests/contents.rs::a_bip85_origin_refuses_what_it_does_not_name",
+  "core/faraday-vault/tests/it/contents.rs::a_plan_is_written_and_read_back_with_every_field",
+  "core/faraday-vault/tests/it/contents.rs::a_hand_edited_plan_reads_as_the_written_one",
+  "core/faraday-vault/tests/it/contents.rs::a_plan_refuses_what_section_7_does_not_name",
+  "core/faraday-vault/tests/it/contents.rs::a_codex32_set_is_written_and_read_back",
+  "core/faraday-vault/tests/it/contents.rs::a_codex32_set_may_be_written_another_way_and_refuses_what_it_does_not_name",
+  "core/faraday-vault/tests/it/contents.rs::a_bip85_origin_is_written_and_read_back",
+  "core/faraday-vault/tests/it/contents.rs::a_bip85_origin_refuses_what_it_does_not_name",
   "core/faraday-vault/src/contents/tree/toml_test.rs::every_invalid_case_of_toml_test_is_refused",
-  "core/faraday-vault/src/contents/tree/toml_test.rs::every_valid_case_of_toml_test_is_accepted_but_what_faradays_rules_refuse",
+  "core/faraday-vault/src/contents/tree/toml_test.rs::every_valid_case_of_toml_test_is_accepted",
   "core/faraday-vault/src/contents/tree/toml_test.rs::a_key_part_over_128_bytes_is_refused",
-  "core/faraday-vault/tests/kdbx_items.rs::a_vault_of_every_kind_reads_back_to_the_same_records",
-  "core/faraday-vault/tests/kdbx_items.rs::an_item_is_written_in_its_published_form",
-  "core/faraday-vault/tests/kdbx_items.rs::a_damaged_item_is_unreadable_and_the_others_read",
-  "core/faraday-vault/tests/kdbx_items.rs::a_damaged_entry_is_written_back_as_it_was",
-  "core/faraday-vault/tests/kdbx_items.rs::entries_sharing_a_uuid_are_unreadable",
-  "core/faraday-vault/tests/kdbx_items.rs::a_newer_format_is_read_only_and_its_items_unreadable",
-  "core/faraday-vault/tests/kdbx_items.rs::custom_data_that_does_not_read_is_named_and_kept",
-  "core/faraday-vault/tests/kdbx_items.rs::a_file_pykeepass_wrote_opens_with_its_entry",
-  "core/faraday-vault/tests/kdbx_items.rs::a_persons_entry_keeps_its_other_fields_across_a_change",
-  "core/faraday-vault/tests/kdbx_items.rs::an_item_moved_or_renamed_in_a_keepass_app_keeps_its_kind",
-  "core/faraday-vault/tests/kdbx_items.rs::an_entry_with_two_fields_of_one_key_or_in_a_group_sharing_a_uuid_is_unreadable",
-  "core/faraday-vault/tests/kdbx_items.rs::another_passphrase_of_a_key_is_kept_unlabelled_and_a_second_share_is_labelled",
-  "core/faraday-vault/tests/kdbx_items.rs::entries_of_one_key_read_unlabelled_and_of_one_share_index_are_labelled",
-  "core/faraday-vault/tests/kdbx_items.rs::a_persons_entry_with_a_field_of_any_length_reads_and_keeps_it",
-  "core/faraday-vault/tests/kdbx_items.rs::a_plan_or_signed_amount_that_does_not_read_is_neither_replaced_nor_removed",
+  "core/faraday-vault/tests/it/kdbx_items.rs::a_vault_of_every_kind_reads_back_to_the_same_records",
+  "core/faraday-vault/tests/it/kdbx_items.rs::an_item_is_written_in_its_published_form",
+  "core/faraday-vault/tests/it/kdbx_items.rs::a_damaged_item_is_unreadable_and_the_others_read",
+  "core/faraday-vault/tests/it/kdbx_items.rs::a_damaged_entry_is_written_back_as_it_was",
+  "core/faraday-vault/tests/it/kdbx_items.rs::entries_sharing_a_uuid_are_unreadable",
+  "core/faraday-vault/tests/it/kdbx_items.rs::a_newer_format_is_read_only_and_its_items_unreadable",
+  "core/faraday-vault/tests/it/kdbx_items.rs::custom_data_that_does_not_read_is_named_and_kept",
+  "core/faraday-vault/tests/it/kdbx_items.rs::a_file_pykeepass_wrote_opens_with_its_entry",
+  "core/faraday-vault/tests/it/kdbx_items.rs::a_persons_entry_keeps_its_other_fields_across_a_change",
+  "core/faraday-vault/tests/it/kdbx_items.rs::an_item_moved_or_renamed_in_a_keepass_app_keeps_its_kind",
+  "core/faraday-vault/tests/it/kdbx_items.rs::an_entry_with_two_fields_of_one_key_or_in_a_group_sharing_a_uuid_is_unreadable",
+  "core/faraday-vault/tests/it/kdbx_items.rs::another_passphrase_of_a_key_is_kept_unlabelled_and_a_second_share_is_labelled",
+  "core/faraday-vault/tests/it/kdbx_items.rs::entries_of_one_key_read_unlabelled_and_of_one_share_index_are_labelled",
+  "core/faraday-vault/tests/it/kdbx_items.rs::a_persons_entry_with_a_field_of_any_length_reads_and_keeps_it",
+  "core/faraday-vault/tests/it/kdbx_items.rs::a_plan_or_signed_amount_that_does_not_read_is_neither_replaced_nor_removed",
 ]
 not_crosschecked = "The TOML syntax is checked against toml-test's published cases for TOML v1.0.0, made by the TOML authors' test suite; the vault's own rules (its keys, limits and values) are Faraday's and are not checked against an outside source. The action is not cross-checked as one, since the KDBX vault's items have no such judge."
 fuzz = ["contents", "kdbx_xml"]
@@ -8585,34 +8583,34 @@ vectors = [
   "kdbx",
 ]
 tests = [
-  "core/faraday-vault/tests/kdbx.rs::files_pykeepass_wrote_open_with_what_their_headers_state",
-  "core/faraday-vault/tests/kdbx.rs::the_export_vector_opens_and_is_written_again_byte_for_byte",
-  "core/faraday-vault/tests/kdbx.rs::a_sealed_file_opens_with_everything_it_was_given",
-  "core/faraday-vault/tests/kdbx.rs::a_passphrase_opens_in_either_form_of_its_text",
-  "core/faraday-vault/tests/kdbx.rs::what_is_refused_is_named",
-  "core/faraday-vault/tests/kdbx.rs::a_file_that_needs_another_passphrase_is_the_wrong_passphrase",
-  "core/faraday-vault/tests/kdbx.rs::a_cost_outside_the_limits_is_refused_before_any_work",
-  "core/faraday-vault/tests/kdbx.rs::a_cipher_kdf_or_compression_this_reader_does_not_take_is_named",
-  "core/faraday-vault/tests/kdbx.rs::a_version_or_field_this_reader_does_not_know_is_refused",
-  "core/faraday-vault/tests/kdbx.rs::a_file_with_one_byte_changed_or_cut_is_not_opened",
-  "core/faraday-vault/tests/kdbx.rs::what_does_not_fit_is_not_sealed",
+  "core/faraday-vault/tests/it/kdbx.rs::files_pykeepass_wrote_open_with_what_their_headers_state",
+  "core/faraday-vault/tests/it/kdbx.rs::the_export_vector_opens_and_is_written_again_byte_for_byte",
+  "core/faraday-vault/tests/it/kdbx.rs::a_sealed_file_opens_with_everything_it_was_given",
+  "core/faraday-vault/tests/it/kdbx.rs::a_passphrase_opens_in_either_form_of_its_text",
+  "core/faraday-vault/tests/it/kdbx.rs::what_is_refused_is_named",
+  "core/faraday-vault/tests/it/kdbx.rs::a_file_that_needs_another_passphrase_is_the_wrong_passphrase",
+  "core/faraday-vault/tests/it/kdbx.rs::a_cost_outside_the_limits_is_refused_before_any_work",
+  "core/faraday-vault/tests/it/kdbx.rs::a_cipher_kdf_or_compression_this_reader_does_not_take_is_named",
+  "core/faraday-vault/tests/it/kdbx.rs::a_version_or_field_this_reader_does_not_know_is_refused",
+  "core/faraday-vault/tests/it/kdbx.rs::a_file_with_one_byte_changed_or_cut_is_not_opened",
+  "core/faraday-vault/tests/it/kdbx.rs::what_does_not_fit_is_not_sealed",
   "core/faraday-vault/src/kdbx/tests.rs::a_gzip_member_is_inflated_and_checked",
   "core/faraday-vault/src/kdbx/tests.rs::an_inner_header_that_is_not_chacha20_is_refused_by_name",
   "core/faraday-vault/src/kdbx/tests.rs::aes_padding_is_taken_off_only_when_it_is_whole",
-  "core/faraday-vault/tests/kdbx.rs::a_vault_of_several_blocks_is_sealed_and_opened",
-  "core/faraday-vault/tests/kdbx.rs::a_file_pykeepass_wrote_with_a_megabyte_attachment_opens",
-  "core/faraday-vault/tests/kdbx_xml.rs::every_file_pykeepass_wrote_opens_to_its_entry",
-  "core/faraday-vault/tests/kdbx_xml.rs::a_document_not_changed_is_written_as_it_was",
-  "core/faraday-vault/tests/kdbx_xml.rs::a_document_written_again_is_read_by_pykeepass",
-  "core/faraday-vault/tests/kdbx_xml.rs::history_and_the_recycle_bin_are_kept_out_of_the_model_and_written_back",
-  "core/faraday-vault/tests/kdbx_xml.rs::what_a_program_wrote_and_is_not_read_is_kept_in_its_place",
-  "core/faraday-vault/tests/kdbx_xml.rs::a_new_vault_is_written_and_reads_back",
-  "core/faraday-vault/tests/kdbx_xml.rs::what_is_refused_is_named",
-  "core/faraday-vault/tests/kdbx_xml.rs::a_value_a_uuid_or_a_key_that_is_wrong_is_refused",
-  "core/faraday-vault/tests/file.rs::a_vault_is_made_opened_and_sealed_again_with_its_count_going_up",
-  "core/faraday-vault/tests/file.rs::a_new_vault_is_one_step_and_the_largest_has_the_length_the_spec_gives",
-  "core/faraday-vault/tests/file.rs::a_file_a_keepass_app_saved_opens_and_is_sealed_as_faraday_writes_one",
-  "core/faraday-vault/tests/file.rs::a_seal_pads_to_the_smallest_step_that_holds_it_and_the_vault_shrinks_with_what_it_holds",
+  "core/faraday-vault/tests/it/kdbx.rs::a_vault_of_several_blocks_is_sealed_and_opened",
+  "core/faraday-vault/tests/it/kdbx.rs::a_file_pykeepass_wrote_with_a_megabyte_attachment_opens",
+  "core/faraday-vault/tests/it/kdbx_xml.rs::every_file_pykeepass_wrote_opens_to_its_entry",
+  "core/faraday-vault/tests/it/kdbx_xml.rs::a_document_not_changed_is_written_as_it_was",
+  "core/faraday-vault/tests/it/kdbx_xml.rs::a_document_written_again_is_read_by_pykeepass",
+  "core/faraday-vault/tests/it/kdbx_xml.rs::history_and_the_recycle_bin_are_kept_out_of_the_model_and_written_back",
+  "core/faraday-vault/tests/it/kdbx_xml.rs::what_a_program_wrote_and_is_not_read_is_kept_in_its_place",
+  "core/faraday-vault/tests/it/kdbx_xml.rs::a_new_vault_is_written_and_reads_back",
+  "core/faraday-vault/tests/it/kdbx_xml.rs::what_is_refused_is_named",
+  "core/faraday-vault/tests/it/kdbx_xml.rs::a_value_a_uuid_or_a_key_that_is_wrong_is_refused",
+  "core/faraday-vault/tests/it/file.rs::a_vault_is_made_opened_and_sealed_again_with_its_count_going_up",
+  "core/faraday-vault/tests/it/file.rs::a_new_vault_is_one_step_and_the_largest_has_the_length_the_spec_gives",
+  "core/faraday-vault/tests/it/file.rs::a_file_a_keepass_app_saved_opens_and_is_sealed_as_faraday_writes_one",
+  "core/faraday-vault/tests/it/file.rs::a_seal_pads_to_the_smallest_step_that_holds_it_and_the_vault_shrinks_with_what_it_holds",
   "core/faraday-keys/tests/vault.rs::a_vault_sealed_after_a_change_opens_with_it",
   "core/faraday-keys/tests/vault.rs::every_edit_moves_the_version_and_a_read_does_not",
 ]
@@ -8680,11 +8678,11 @@ adds = "The container is `kdbx::seal` (the `vault-kdbx` action); the seal count 
 [action.checked]
 vectors = ["vault"]
 tests = [
-  "core/faraday-vault/tests/file.rs::a_vault_is_made_opened_and_sealed_again_with_its_count_going_up",
-  "core/faraday-vault/tests/file.rs::the_clock_is_written_as_utc_across_a_leap_day",
-  "core/faraday-vault/tests/file.rs::a_seal_pads_to_the_smallest_step_that_holds_it_and_the_vault_shrinks_with_what_it_holds",
-  "core/faraday-vault/tests/file.rs::a_read_only_vault_refuses_every_change_for_either_reason",
-  "core/faraday-vault/tests/vectors.rs::the_vault_sealed_through_file_seal_is_at_the_cost_a_seal_writes",
+  "core/faraday-vault/tests/it/file.rs::a_vault_is_made_opened_and_sealed_again_with_its_count_going_up",
+  "core/faraday-vault/tests/it/file.rs::the_clock_is_written_as_utc_across_a_leap_day",
+  "core/faraday-vault/tests/it/file.rs::a_seal_pads_to_the_smallest_step_that_holds_it_and_the_vault_shrinks_with_what_it_holds",
+  "core/faraday-vault/tests/it/file.rs::a_read_only_vault_refuses_every_change_for_either_reason",
+  "core/faraday-vault/tests/it/file.rs::a_seal_under_a_new_passphrase_and_step_opens_under_the_new_and_not_the_old",
   "core/faraday-keys/tests/vault.rs::a_vault_sealed_after_a_change_opens_with_it",
   "core/faraday-keys/tests/vault.rs::a_seal_that_fails_leaves_the_vault_open_with_its_changes",
 ]
@@ -8825,7 +8823,7 @@ vectors = ["vault"]
 tests = [
   "core/faraday-keys/tests/vault.rs::a_key_record_copied_between_vaults_is_the_same_key_there",
   "core/faraday-keys/tests/vault.rs::a_secret_field_is_written_as_secret_and_a_public_one_as_public",
-  "core/faraday-vault/tests/codex32.rs::a_key_record_keeps_the_sets_facts_and_no_string",
+  "core/faraday-vault/tests/it/codex32.rs::a_key_record_keeps_the_sets_facts_and_no_string",
   "core/faraday-vault/src/tests.rs::records_of_every_type_are_accepted_and_read_back",
 ]
 fuzz = ["kdbx_file"]
@@ -8927,7 +8925,7 @@ vectors = [
 ]
 tests = [
   "core/faraday-keys/tests/vault.rs::a_key_in_a_vault_loads_as_the_key_the_bips_publish",
-  "core/faraday-vault/tests/codex32.rs::the_codex32_vector_opens_with_its_key_set_and_share",
+  "core/faraday-vault/tests/it/codex32.rs::the_codex32_vector_opens_with_its_key_set_and_share",
 ]
 fuzz = ["kdbx_file"]
 crosscheck = "bip39"
@@ -9005,11 +9003,11 @@ vectors = [
   "kdf",
 ]
 tests = [
-  "core/faraday-vault/tests/kdbx.rs::the_export_vector_opens_and_is_written_again_byte_for_byte",
-  "core/faraday-vault/tests/kdbx.rs::a_file_with_one_byte_changed_or_cut_is_not_opened",
-  "core/faraday-vault/tests/kdbx.rs::a_version_or_field_this_reader_does_not_know_is_refused",
-  "core/faraday-vault/tests/kdbx.rs::a_cost_outside_the_limits_is_refused_before_any_work",
-  "core/faraday-vault/tests/kdbx.rs::a_file_that_needs_another_passphrase_is_the_wrong_passphrase",
+  "core/faraday-vault/tests/it/kdbx.rs::the_export_vector_opens_and_is_written_again_byte_for_byte",
+  "core/faraday-vault/tests/it/kdbx.rs::a_file_with_one_byte_changed_or_cut_is_not_opened",
+  "core/faraday-vault/tests/it/kdbx.rs::a_version_or_field_this_reader_does_not_know_is_refused",
+  "core/faraday-vault/tests/it/kdbx.rs::a_cost_outside_the_limits_is_refused_before_any_work",
+  "core/faraday-vault/tests/it/kdbx.rs::a_file_that_needs_another_passphrase_is_the_wrong_passphrase",
 ]
 crosscheck = "vault"
 independence = { class = "outside", author = "pykeepass, by the libkeepass project, and KeePassXC's keepassxc-cli (the distribution's packages), and argon2-cffi and PyCA's cryptography over OpenSSL for the Argon2id" }
@@ -9080,15 +9078,15 @@ decision = "F178"
 [action.checked]
 vectors = []
 tests = [
-  "core/faraday-vault/tests/totp.rs::rfc_6238_appendix_b_vectors",
-  "core/faraday-vault/tests/totp.rs::rfc_4226_appendix_d_vectors",
-  "core/faraday-vault/tests/totp.rs::the_key_uri_example_and_its_typed_form_agree",
-  "core/faraday-vault/tests/totp.rs::unreadable_and_hotp_values_are_told_apart",
-  "core/faraday-vault/tests/totp.rs::a_parameter_written_twice_is_not_read",
-  "core/faraday-vault/tests/totp.rs::every_form_an_entry_holds_gives_rfc_6238_codes",
-  "core/faraday-vault/tests/totp.rs::keepass_two_algorithm_and_period_fields",
-  "core/faraday-vault/tests/totp.rs::the_first_form_present_decides",
-  "core/faraday-vault/tests/totp.rs::hotp_steam_and_malformed_forms_are_not_read",
+  "core/faraday-vault/tests/it/totp.rs::rfc_6238_appendix_b_vectors",
+  "core/faraday-vault/tests/it/totp.rs::rfc_4226_appendix_d_vectors",
+  "core/faraday-vault/tests/it/totp.rs::normalise_of_a_bare_key_and_of_garbage",
+  "core/faraday-vault/tests/it/totp.rs::unreadable_and_hotp_values_are_told_apart",
+  "core/faraday-vault/tests/it/totp.rs::a_parameter_written_twice_is_not_read",
+  "core/faraday-vault/tests/it/totp.rs::every_form_an_entry_holds_gives_rfc_6238_codes",
+  "core/faraday-vault/tests/it/totp.rs::keepass_two_algorithm_and_period_fields",
+  "core/faraday-vault/tests/it/totp.rs::the_first_form_present_decides",
+  "core/faraday-vault/tests/it/totp.rs::hotp_steam_and_malformed_forms_are_not_read",
 ]
 crosscheck = "totp"
 independence = { class = "outside", author = "pyotp, by the pyotp developers, which judges the code, the seconds left, the period and the reading of an otpauth URI's key, digits, period and hash; Faraday's stricter and wider readings of a URI are stated differences of the area" }

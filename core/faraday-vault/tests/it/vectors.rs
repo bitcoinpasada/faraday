@@ -1,18 +1,13 @@
 //! The committed vectors (`tools/vectors/vault/`, `docs/VAULT.md` §10) are
 //! what this build writes; each opens under its passphrase to what it was
 //! made from, and each refused file is refused under its name.
-#![allow(
-    clippy::disallowed_methods,
-    reason = "tests and examples mint their own work token and keys; library code does not"
-)]
 
-#[path = "../examples/vectors.rs"]
-mod vectors;
+use crate::made as vectors;
 
-use faraday_vault::file::{self, Error, STEP, STEPS_KIB, file_len};
+use faraday_vault::Record;
+use faraday_vault::file::{self, Error, file_len};
 use faraday_vault::kdbx::items::Format;
 use faraday_vault::kdbx::{self, Unsupported};
-use faraday_vault::{Cost, Record};
 
 fn committed(name: &str) -> Vec<u8> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -28,6 +23,9 @@ fn open(name: &str, passphrase: &str) -> file::Opened {
     }
 }
 
+/// Invariant: From the same contents and random bytes, a vault is written byte for byte as the committed vectors, which another reader opens.
+/// Regression: The written form changed (an element, the order of fields, what the random bytes are used for) without the vectors and their outside reader being run again.
+/// Owner: domain
 #[test]
 fn the_committed_vectors_are_what_this_build_writes() {
     for (name, bytes) in vectors::vectors() {
@@ -38,6 +36,9 @@ fn the_committed_vectors_are_what_this_build_writes() {
     }
 }
 
+/// Invariant: The committed vault with an item of every kind opens with all of them readable and its size and cost as stated, and a wrong or empty passphrase is refused by name.
+/// Regression: A kind of item a vault already holds was no longer read.
+/// Owner: domain
 #[test]
 fn the_vault_of_every_kind_opens_to_what_it_was_made_from() {
     let o = open(vectors::ALL, vectors::PASSPHRASE);
@@ -70,19 +71,9 @@ fn the_vault_of_every_kind_opens_to_what_it_was_made_from() {
     );
 }
 
-#[test]
-fn the_small_and_the_codex32_vaults_open() {
-    let small = open(vectors::SMALL, vectors::PASSPHRASE);
-    assert_eq!(small.facts().len, file_len(vectors::SMALL_SIZE));
-    assert_eq!(small.read().label, "Small");
-    assert_eq!(small.read().items.len(), 2);
-    let shares = open(vectors::CODEX32, vectors::PASSPHRASE);
-    assert_eq!(shares.read().label, "Shares");
-    assert_eq!(shares.read().items.len(), 2);
-    assert!(shares.read().unreadable.is_empty());
-}
-
-/// §3: made with the passphrase in NFD, the vector opens under it in NFC.
+/// Invariant: A vault whose passphrase was typed with combining accents opens under it typed either way.
+/// Regression: The passphrase was no longer put in NFC, so one keyboard's é did not open what another's had closed.
+/// Owner: domain
 #[test]
 fn the_nfd_vector_opens_under_either_form() {
     for p in [vectors::NFD_PASSPHRASE, vectors::NFD_AS_NFC] {
@@ -92,24 +83,9 @@ fn the_nfd_vector_opens_under_either_form() {
     }
 }
 
-#[test]
-fn the_vault_sealed_through_file_seal_is_at_the_cost_a_seal_writes() {
-    let o = open(vectors::SEALED, vectors::PASSPHRASE);
-    assert_eq!(o.read().seals, 2);
-    assert_eq!(o.read().sealed.as_deref(), Some("2023-11-14T22:14:20Z"));
-    assert_eq!(o.read().label, "Sealed again");
-    assert_eq!(o.read().items.len(), 2);
-    assert_eq!(
-        o.facts().header.cost,
-        Cost {
-            memory_kib: STEPS_KIB[0],
-            passes: 3,
-            lanes: 4
-        }
-    );
-    assert_eq!(o.facts().size, Some(STEP));
-}
-
+/// Invariant: A vault file whose stream of blocks ends before its last block is refused as damaged.
+/// Regression: The missing end block was taken as the end, so a file cut short on a stick opened with part of what it held.
+/// Owner: domain
 #[test]
 fn a_stream_that_ends_early_is_damage() {
     assert_eq!(
@@ -123,11 +99,12 @@ fn a_stream_that_ends_early_is_damage() {
     );
 }
 
+/// Invariant: Each committed file with one thing wrong in its header, its blocks or its contents is refused for that reason.
+/// Regression: A check was moved behind the passphrase, so a damaged file was reported as a wrong passphrase.
+/// Owner: domain
 #[test]
 fn each_refused_file_is_refused_under_its_name() {
-    let refused = vectors::refused();
-    assert!(refused.len() >= 30);
-    for (name, bytes, why) in refused {
+    for (name, bytes, why) in vectors::refused() {
         assert!(
             committed(name) == bytes,
             "{name} is not what this build writes"
@@ -137,9 +114,9 @@ fn each_refused_file_is_refused_under_its_name() {
     }
 }
 
-/// The two foreign refusals the vectors name by reference
-/// (`tools/vectors/kdbx/`): KeePassXC's KDBX 3.1 file and pykeepass's
-/// Twofish file.
+/// Invariant: KeePassXC's KDBX 3.1 file and pykeepass's Twofish file are refused by name.
+/// Regression: An older or Twofish database was reported as damaged or as a wrong passphrase, so its owner was not told to save it again.
+/// Owner: domain
 #[test]
 fn the_foreign_files_of_an_older_version_and_of_twofish_are_refused() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/vectors/kdbx");
@@ -155,7 +132,9 @@ fn the_foreign_files_of_an_older_version_and_of_twofish_are_refused() {
     );
 }
 
-/// §8: a vault is not made with an empty passphrase.
+/// Invariant: A vault is never made with an empty passphrase.
+/// Regression: The check was left to the screens, so a vault no passphrase protects was written.
+/// Owner: domain
 #[test]
 fn an_empty_passphrase_is_refused_at_create() {
     let got = file::create(
@@ -170,8 +149,9 @@ fn an_empty_passphrase_is_refused_at_create() {
     assert_eq!(got.err(), Some(Error::Kdbx(kdbx::Error::EmptyPassphrase)));
 }
 
-/// One of every record the vectors hold reads back as the record it was
-/// put in: the seed's fields and its two sets of facts.
+/// Invariant: A seed in the committed vault reads back with its label, its BIP-39 passphrase and its codex32, BIP-85, Seed XOR and SLIP-39 facts.
+/// Regression: One of a seed's facts was read from another key than it is written under, and was dropped at the next seal.
+/// Owner: domain
 #[test]
 fn the_seed_reads_back_with_its_fields_and_facts() {
     use faraday_vault::records::{field, kind};

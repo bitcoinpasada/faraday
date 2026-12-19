@@ -3,7 +3,6 @@
 app_scanned
 bip39_words
 classify_file
-contents
 core_text
 core_wallet_records
 decode_tx
@@ -18,7 +17,6 @@ kdbx_file
 kdbx_xml
 kef
 key_file
-keyfile
 keys_xprv
 message_verify
 ots
@@ -37,6 +35,4 @@ release_sums
 sqlite
 transaction
 ur_registry
-vault_entries
-vault_header
 vault_parts

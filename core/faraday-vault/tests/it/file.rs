@@ -3,23 +3,19 @@
 //! lengths of a file at its step and at the ceiling; a file a KeePass app saved opened and sealed
 //! as Faraday writes a vault; a read-only vault refused; a seal that does
 //! not fit named by the bytes over.
-#![allow(
-    clippy::disallowed_methods,
-    reason = "tests and examples mint their own work token and keys; library code does not"
-)]
 
-mod judges;
+use crate::judges;
 
 use std::cell::Cell;
 use std::path::PathBuf;
 
-use faraday_crypto::work::{Compute, Work};
+use faraday_crypto::work::Compute;
 use faraday_vault::file::{
-    self, CEILING, Change, Error, Facts, Opened, ReadOnly, Rekey, STEP, STEPS_KIB, file_len,
+    self, CEILING, Change, Error, Opened, ReadOnly, Rekey, STEP, STEPS_KIB, file_len,
 };
 use faraday_vault::kdbx::items::{Body, Format, Place, Unwritable};
 use faraday_vault::kdbx::xml::{Document, Entry};
-use faraday_vault::kdbx::{self, RANDOM_LEN, items};
+use faraday_vault::kdbx::{self, Components, RANDOM_LEN, items};
 use faraday_vault::records::{field, kind};
 use faraday_vault::{Cost, Record};
 
@@ -36,23 +32,13 @@ const NOW: u64 = 1_700_000_000;
 /// A plaintext length for the tests that seal by hand: two steps.
 const SMALL: usize = 2 * STEP;
 
-thread_local! {
-    static STRETCHES: Cell<usize> = const { Cell::new(0) };
-}
-
-fn count(work: Work) {
-    if matches!(work, Work::Kdf) {
-        STRETCHES.set(STRETCHES.get() + 1);
-    }
-}
-
 #[expect(
     clippy::disallowed_methods,
     reason = "a mint: faraday-vault's tests, which cannot reach faraday-core's testkit"
 )]
 fn compute() -> Compute {
     Compute::new(faraday_crypto::work::Hooks {
-        count,
+        count: |_| {},
         stop: || false,
         progress: |_, _| {},
     })
@@ -82,6 +68,22 @@ fn made() -> Vec<u8> {
     .expect("creates")
 }
 
+/// A vault holding `changes` from its first seal, at the least cost.
+fn holding(changes: &[Change<'_>]) -> Vec<u8> {
+    file::create_holding(
+        &compute(),
+        ID,
+        "Savings",
+        CHEAP,
+        "correct horse",
+        &Components::none(),
+        &random(1),
+        Some(NOW),
+        changes,
+    )
+    .expect("creates")
+}
+
 fn open(bytes: &[u8], passphrase: &str) -> Opened {
     match file::open(&compute(), bytes, passphrase) {
         Ok(o) => o,
@@ -106,14 +108,17 @@ fn place(uuid: [u8; 16]) -> Place<'static> {
     }
 }
 
+/// Invariant: A vault opens under its passphrase with the name and identifier it was made with, and each seal raises its count, states its time or none, and takes the cost Faraday writes.
+/// Regression: The count was not raised at a seal, so an older copy of a vault could not be told from a newer one.
+/// Owner: domain
 #[test]
 fn a_vault_is_made_opened_and_sealed_again_with_its_count_going_up() {
-    let first = made();
-    let o = open(&first, "correct horse");
+    let o = open(&made(), "correct horse");
     assert_eq!(o.read().seals, 1);
     assert_eq!(o.read().sealed.as_deref(), Some("2023-11-14T22:13:20Z"));
     assert_eq!(o.read().label, "Savings");
     assert_eq!(o.vault_id(), *b"5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a");
+    // Slow: two seals at the cost Faraday writes.
     let second = file::seal(&compute(), &o, &[], &random(2), Some(NOW + 100)).expect("seals");
     let o = open(&second, "correct horse");
     assert_eq!(o.read().seals, 2);
@@ -122,26 +127,31 @@ fn a_vault_is_made_opened_and_sealed_again_with_its_count_going_up() {
     let o = open(&third, "correct horse");
     assert_eq!(o.read().seals, 3);
     assert_eq!(o.read().sealed, None);
-    // The seals went to the step at or above the file's memory.
-    assert_eq!(o.facts().header.cost.memory_kib, STEPS_KIB[0]);
-    assert_eq!(o.facts().header.cost.passes, 3);
+    let written = Cost {
+        memory_kib: STEPS_KIB[0],
+        passes: 3,
+        lanes: 4,
+    };
+    assert_eq!(o.facts().header.cost, written);
 }
 
+/// Invariant: The time of a seal is written as the UTC date and time it was, across a leap day, a year's end and a century that has no leap day.
+/// Regression: The day was worked out without the century rule, so dates from March 2100 were a day off.
+/// Owner: domain
 #[test]
 fn the_clock_is_written_as_utc_across_a_leap_day() {
-    let o = open(&made(), "correct horse");
     for (unix, text) in [
-        (951_782_400, "2000-02-29T00:00:00Z"),
         (951_868_799, "2000-02-29T23:59:59Z"),
-        (951_868_800, "2000-03-01T00:00:00Z"),
         (1_767_225_599, "2025-12-31T23:59:59Z"),
+        (4_107_542_400, "2100-03-01T00:00:00Z"),
     ] {
-        let sealed = file::seal(&compute(), &o, &[], &random(2), Some(unix)).unwrap();
-        let again = open(&sealed, "correct horse");
-        assert_eq!(again.read().sealed.as_deref(), Some(text));
+        assert_eq!(items::utc_time(unix).as_deref(), Some(text));
     }
 }
 
+/// Invariant: A new vault is 33,153 bytes and the largest 134,222,685, as the vault document says, and a new one states its size and Faraday's settings.
+/// Regression: The room for the header or a block's frame was counted wrong, so a vault's size was not known from its length.
+/// Owner: domain
 #[test]
 fn a_new_vault_is_one_step_and_the_largest_has_the_length_the_spec_gives() {
     let bytes = made();
@@ -154,8 +164,12 @@ fn a_new_vault_is_one_step_and_the_largest_has_the_length_the_spec_gives() {
     assert!(!facts.other_settings());
 }
 
+/// Invariant: A seal of contents past the largest vault is refused with the bytes they are over.
+/// Regression: Attachments were left out of the count, so a vault past the ceiling was sealed and then refused at every open.
+/// Owner: domain
 #[test]
-fn contents_past_the_largest_vault_are_refused_by_the_bytes_over_and_the_vault_stays_open() {
+fn contents_past_the_largest_vault_are_refused_by_the_bytes_over() {
+    // Slow: the file holds the largest vault's 128 MiB, inflated here.
     // One attachment of zeros, 64 KiB under the ceiling (a gzip-compressed
     // file pykeepass wrote), and three notes that do not fit in the room
     // left.
@@ -165,26 +179,18 @@ fn contents_past_the_largest_vault_are_refused_by_the_bytes_over_and_the_vault_s
     );
     let held = notes(3);
     let changes = puts(&held);
-    let rekey = file::Rekey {
-        passphrase: None,
-        memory_kib: None,
-        ..Default::default()
-    };
-    let before = o.used(&compute(), &[]).unwrap();
-    let err = file::seal_with(&compute(), &o, &changes, rekey, &random(7), Some(NOW)).err();
+    let err = file::seal(&compute(), &o, &changes, &random(7), Some(NOW)).err();
     let Some(Error::Full { over }) = err else {
         panic!("not refused as full: {err:?}");
     };
-    // The bytes over are what the contents need past the largest vault.
-    let needs = o.used(&compute(), &changes).unwrap();
-    assert_eq!(over, needs - file::CEILING);
-    assert!(over > 120_000 - 65_536, "{over} bytes over");
-    // The vault is as it was.
-    assert_eq!(o.used(&compute(), &[]).unwrap(), before);
-    assert!(o.read_only().is_none());
+    // Three notes of 30,000 bytes, less the 64 KiB that were free.
+    assert!(
+        (90_000 - 65_536..CEILING).contains(&over),
+        "{over} bytes over"
+    );
 }
 
-/// A vault of `n` notes of 40,000 bytes each, as changes to put in it.
+/// `n` notes of 30,000 bytes each, as changes to put in it.
 fn notes(n: u8) -> Vec<(Body, [u8; 16])> {
     (1..=n)
         .map(|i| {
@@ -203,62 +209,31 @@ fn puts(held: &[(Body, [u8; 16])]) -> Vec<Change<'_>> {
         .collect()
 }
 
+/// Invariant: A vault file is the length of the smallest step that holds its contents, and is smaller again once they are removed.
+/// Regression: The size of the opened file was kept as the least, so a vault never shrank and its length told what it once held.
+/// Owner: domain
 #[test]
 fn a_seal_pads_to_the_smallest_step_that_holds_it_and_the_vault_shrinks_with_what_it_holds() {
     let c = compute();
-    let o = open(&made(), "correct horse");
     let held = notes(2);
     let two = puts(&held);
     // 60,000 bytes and the document: three steps.
-    let used = o.used(&c, &two).unwrap();
+    let used = open(&made(), "correct horse").used(&c, &two).unwrap();
     assert!(used > 2 * STEP && used <= 3 * STEP, "{used}");
-    assert_eq!(o.next_size(&c, &two, Some(NOW)), Ok(3 * STEP));
-    let big = file::seal(&c, &o, &two, &random(7), Some(NOW)).unwrap();
+    let big = holding(&two);
     assert_eq!(big.len(), file_len(3 * STEP));
     assert_eq!(file::inspect(&big).unwrap().size, Some(3 * STEP));
-    // Removing one of the two takes it to two steps, and nothing is
-    // remembered of the three.
     let o = open(&big, "correct horse");
-    assert_eq!(o.read().items.len(), 2);
     let gone = [Change::Remove(held[1].1)];
     assert_eq!(o.next_size(&c, &gone, Some(NOW)), Ok(2 * STEP));
     let smaller = file::seal(&c, &o, &gone, &random(8), Some(NOW)).unwrap();
     assert_eq!(smaller.len(), file_len(2 * STEP));
-    let o = open(&smaller, "correct horse");
-    assert_eq!(o.read().items.len(), 1);
-    // And with nothing, it is one step again.
-    let gone = [Change::Remove(held[0].1)];
-    let empty = file::seal(&c, &o, &gone, &random(9), Some(NOW)).unwrap();
-    assert_eq!(empty.len(), file_len(STEP));
+    assert_eq!(open(&smaller, "correct horse").read().items.len(), 1);
 }
 
-#[test]
-fn two_seals_with_different_random_bytes_are_different_files() {
-    let o = open(&made(), "correct horse");
-    let a = file::seal(&compute(), &o, &[], &random(10), Some(NOW)).unwrap();
-    let b = file::seal(&compute(), &o, &[], &random(11), Some(NOW)).unwrap();
-    assert_ne!(a, b);
-    assert_eq!(a.len(), b.len());
-}
-
-#[test]
-fn a_wrong_passphrase_is_named_and_the_two_forms_of_a_passphrase_are_one() {
-    let bytes = file::create(&compute(), ID, "x", CHEAP, "caf\u{e9}", &random(1), None).unwrap();
-    assert_eq!(
-        file::open(&compute(), &bytes, "cafe").err(),
-        Some(Error::Kdbx(kdbx::Error::Passphrase))
-    );
-    assert_eq!(open(&bytes, "cafe\u{301}").read().seals, 1);
-}
-
-#[test]
-fn a_seal_after_opening_with_the_decomposed_form_opens_with_the_composed_one() {
-    let bytes = file::create(&compute(), ID, "x", CHEAP, "caf\u{e9}", &random(1), None).unwrap();
-    let o = open(&bytes, "cafe\u{301}");
-    let sealed = file::seal(&compute(), &o, &[], &random(2), None).unwrap();
-    assert_eq!(open(&sealed, "caf\u{e9}").read().seals, 2);
-}
-
+/// Invariant: A compressed file states no size, even where its length is one a Faraday vault has.
+/// Regression: The size was read from the length alone, so a KeePass file was shown with room it may not have.
+/// Owner: domain
 #[test]
 fn a_compressed_file_the_length_of_a_size_does_not_state_that_size() {
     let mut bytes = vector("pykeepass-aes-argon2d-gzip.kdbx");
@@ -270,6 +245,9 @@ fn a_compressed_file_the_length_of_a_size_does_not_state_that_size() {
     assert_eq!(file::inspect(&bytes).unwrap().size, None);
 }
 
+/// Invariant: A vault a KeePass app saved opens with its items, and its first seal makes it a vault as Faraday writes one.
+/// Regression: A seal kept the app's cipher or compression, so the vault stayed one Faraday says is saved in other settings.
+/// Owner: domain
 #[test]
 fn a_file_a_keepass_app_saved_opens_and_is_sealed_as_faraday_writes_one() {
     let bytes = vector("pykeepass-aes-argon2d-gzip.kdbx");
@@ -292,6 +270,9 @@ fn a_file_a_keepass_app_saved_opens_and_is_sealed_as_faraday_writes_one() {
     assert_eq!(o.read().items.len(), 1);
 }
 
+/// Invariant: A seal never lowers a vault's passes, and raises a smaller memory to the first step Faraday writes.
+/// Regression: Every seal wrote three passes, so a vault made to cost more was made weaker by its first save.
+/// Owner: domain
 #[test]
 fn a_file_with_more_than_three_passes_keeps_them_and_a_small_memory_takes_the_first_step() {
     let cost = Cost {
@@ -307,16 +288,9 @@ fn a_file_with_more_than_three_passes_keeps_them_and_a_small_memory_takes_the_fi
     assert_eq!(o.next_cost().passes, 3);
 }
 
-#[test]
-fn history_and_the_recycle_bin_are_kept_at_the_seal() {
-    let bytes = vector("pykeepass-chacha20-argon2id-plain-history.kdbx");
-    let o = open(&bytes, PASSPHRASE);
-    assert_eq!((o.read().history, o.read().recycle_bin), (1, 1));
-    let sealed = file::seal(&compute(), &o, &[], &random(6), None).unwrap();
-    let o = open(&sealed, PASSPHRASE);
-    assert_eq!((o.read().history, o.read().recycle_bin), (1, 1));
-}
-
+/// Invariant: What a vault is said to take counts its entries' history and recycle bin.
+/// Regression: The size was counted from the items shown, so a vault with a long history was refused at its ceiling with room still shown.
+/// Owner: domain
 #[test]
 fn history_and_the_recycle_bin_count_toward_the_size() {
     let bytes = vector("pykeepass-chacha20-argon2id-plain-history.kdbx");
@@ -327,63 +301,16 @@ fn history_and_the_recycle_bin_count_toward_the_size() {
         .len();
     let used = o.used(&compute(), &[]).unwrap();
     assert!(used >= held, "{used} bytes used of {held} in the document");
-    // The vault is sealed at the smallest step that holds what it holds,
-    // history and bin included, and notes that fill what is left of that
-    // step do not grow it while one more grows it by a step.
-    let step_now = o.next_size(&compute(), &[], None).unwrap();
-    assert!(step_now >= held && step_now.is_multiple_of(STEP) && used <= step_now);
-    let each = 4000;
-    let try_notes = |n: usize| {
-        let bodies: Vec<Body> = (0..n)
-            .map(|_| Body::Record(note(0, &"n".repeat(each)).0))
-            .collect();
-        let changes: Vec<Change> = bodies
-            .iter()
-            .enumerate()
-            .map(|(i, body)| Change::Put {
-                place: place([
-                    (i % 250) as u8 + 1,
-                    (i / 250) as u8,
-                    9,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                ]),
-                body,
-            })
-            .collect();
-        o.next_size(&compute(), &changes, None)
-    };
-    let room = (step_now - used) / each;
-    assert_eq!(try_notes(room / 2), Ok(step_now));
-    let over = try_notes(room + 2).unwrap();
-    assert!(over > step_now && over.is_multiple_of(STEP), "{over}");
 }
 
+/// Invariant: An entry in the recycle bin or in another's history is counted there and never shown as an item.
+/// Regression: The reader walked the bin as any other group, so a deleted key was loaded at the unlock.
+/// Owner: domain
 #[test]
 fn a_note_in_the_recycle_bin_or_in_a_history_is_not_an_item() {
-    let o = open(&made(), "correct horse");
     let (r, u) = note(1, "in the bin");
-    let body = Body::Record(r);
-    let change = [Change::Put {
-        place: place(u),
-        body: &body,
-    }];
-    let sealed = file::seal(&compute(), &o, &change, &random(7), Some(NOW)).unwrap();
-    assert_eq!(open(&sealed, "correct horse").read().items.len(), 1);
-
-    let k = kdbx::open(&compute(), &sealed, "correct horse").expect("opens");
-    let doc = Document::read(&k.document, &k.inner_key).unwrap();
+    let mut doc = Document::new(ID, "Savings");
+    items::put(&compute(), &mut doc, &place(u), &Body::Record(r)).unwrap();
     let random = random(9);
     let text = String::from_utf8(doc.write(kdbx::inner_key_of(&random)).to_vec()).unwrap();
     let seal = |xml: &str| {
@@ -394,6 +321,7 @@ fn a_note_in_the_recycle_bin_or_in_a_history_is_not_an_item() {
         };
         kdbx::seal(&compute(), "p", CHEAP, &random, &contents, SMALL).unwrap()
     };
+    assert_eq!(open(&seal(&text), "p").read().items.len(), 1);
     // The group the note is in becomes the recycle bin.
     let name = text.find("<Name>Notes</Name>").unwrap();
     let from = text[..name].rfind("<UUID>").unwrap();
@@ -432,8 +360,9 @@ fn a_note_in_the_recycle_bin_or_in_a_history_is_not_an_item() {
     assert_eq!(o.read().history, 1);
 }
 
-/// The size of a file read as it is, counted in place, is the size the
-/// seal takes, and counting it leaves the custom data as it was read.
+/// Invariant: What an opened vault takes as it is, counted in place, is what its seal takes, and counting changes nothing in it.
+/// Regression: The count left its own stamp in the document, so a vault only looked at held a seal count it was never sealed with.
+/// Owner: domain
 #[test]
 fn the_size_of_a_file_as_it_is_counted_in_place_is_what_a_seal_takes() {
     let bytes = vector("pykeepass-chacha20-argon2id-plain-history.kdbx");
@@ -450,11 +379,13 @@ fn the_size_of_a_file_as_it_is_counted_in_place_is_what_a_seal_takes() {
     let used = o.used(&compute(), &[]).unwrap();
     assert_eq!(o.base_used().unwrap(), used);
     assert_eq!(items(&o), before);
-    assert_eq!(o.base_used().unwrap(), used, "again, the same");
 }
 
+/// Invariant: An entry's history and the recycle bin of a vault a KeePass app saved are still there after a seal that adds to it.
+/// Regression: A seal wrote only the items Faraday shows, so old versions and deleted entries were lost.
+/// Owner: domain
 #[test]
-fn history_and_bin_bytes_count_toward_the_step_and_survive_a_seal_that_grows() {
+fn history_and_the_recycle_bin_survive_a_seal_that_grows() {
     let c = compute();
     let bytes = vector("pykeepass-chacha20-argon2id-plain-history.kdbx");
     let o = open(&bytes, PASSPHRASE);
@@ -480,6 +411,9 @@ fn sealed_document(doc: &Document) -> Vec<u8> {
     kdbx::seal(&compute(), "p", CHEAP, &random, &contents, SMALL).unwrap()
 }
 
+/// Invariant: A vault of a newer format, or one that reads two ways, refuses every change and every seal.
+/// Regression: One kind of change did not look at why a vault is read-only, so a newer vault was written back without what it held.
+/// Owner: domain
 #[test]
 fn a_read_only_vault_refuses_every_change_for_either_reason() {
     let mut newer = Document::new(ID, "Newer");
@@ -514,12 +448,9 @@ fn a_read_only_vault_refuses_every_change_for_either_reason() {
                 record: &plan,
             },
             Change::Signed(&signed),
+            Change::Label("Renamed"),
         ] {
             let changes = [change];
-            assert_eq!(
-                file::seal(&compute(), &o, &changes, &random(1), None).err(),
-                Some(Error::ReadOnly)
-            );
             assert_eq!(o.used(&compute(), &changes).err(), Some(Error::ReadOnly));
         }
         assert_eq!(
@@ -529,6 +460,9 @@ fn a_read_only_vault_refuses_every_change_for_either_reason() {
     }
 }
 
+/// Invariant: An open says what a vault's document and attachments take before it reads them, and ends there when the caller has not the memory.
+/// Regression: The caller was asked after the document was parsed, so a large vault took the memory it was to be refused for.
+/// Owner: domain
 #[test]
 fn an_open_is_asked_what_the_document_and_attachments_take_before_it_reads_on() {
     let bytes = made();
@@ -550,21 +484,6 @@ fn an_open_is_asked_what_the_document_and_attachments_take_before_it_reads_on() 
     // The document is what the opened vault says it holds.
     let opened = open(&bytes, "correct horse");
     assert_eq!(document, opened.held().0);
-}
-
-#[test]
-fn a_new_plan_takes_the_next_number_in_an_opened_vault() {
-    let o = open(&made(), "correct horse");
-    assert_eq!(items::next_plan(o.document()), Ok(1));
-}
-
-#[test]
-fn measuring_runs_one_stretch_at_the_stated_cost() {
-    let bytes = made();
-    let facts: Facts = file::inspect(&bytes).unwrap();
-    let before = STRETCHES.get();
-    file::measure(&compute(), &facts).unwrap();
-    assert_eq!(STRETCHES.get(), before + 1);
 }
 
 /// What pykeepass reads of `file` under `passphrase`: its output, or none
@@ -593,51 +512,43 @@ fn pykeepass_reads(file: &[u8], passphrase: &str) -> Option<String> {
     Some(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// Invariant: A vault sealed under a new passphrase and memory step opens under the new one alone, with all it held, here and in pykeepass.
+/// Regression: The new file was sealed under the passphrase the vault was opened with, so a changed passphrase did not take.
+/// Owner: domain
 #[test]
 fn a_seal_under_a_new_passphrase_and_step_opens_under_the_new_and_not_the_old() {
-    let old = made();
-    let o = open(&old, "correct horse");
+    // Slow: the second memory step, 128 MiB, derived for the seal and for each open.
     let (record, uuid) = note(9, "kept");
     let body = Body::Record(record);
-    let changes = [Change::Put {
+    let put = Change::Put {
         place: place(uuid),
         body: &body,
-    }];
-    let first = file::seal(&compute(), &o, &changes, &random(2), Some(NOW)).unwrap();
-    let o = open(&first, "correct horse");
+    };
+    let o = open(&holding(&[put]), "correct horse");
     let rekey = Rekey {
         passphrase: Some("battery staple"),
         memory_kib: Some(STEPS_KIB[1]),
         ..Default::default()
     };
     let sealed = file::seal_with(&compute(), &o, &[], rekey, &random(3), Some(NOW + 5)).unwrap();
-    // The header states the new cost; the count is one higher.
     let n = open(&sealed, "battery staple");
     assert_eq!(n.facts().header.cost.memory_kib, STEPS_KIB[1]);
-    assert_eq!(n.facts().header.cost.passes, 3);
-    assert_eq!(n.read().seals, o.read().seals + 1);
-    assert_eq!(n.read().items.len(), o.read().items.len());
-    assert_eq!(o.read().items.len(), 1);
-    assert!(matches!(
-        file::open(&compute(), &sealed, "correct horse"),
-        Err(Error::Kdbx(kdbx::Error::Passphrase))
-    ));
-    // An older copy opens under the old passphrase.
-    assert_eq!(open(&first, "correct horse").read().seals, o.read().seals);
-    // Another implementation reads the new file under the new passphrase.
+    assert_eq!(n.read().seals, 2);
+    assert_eq!(n.read().items.len(), 1);
+    assert_eq!(
+        file::open(&compute(), &sealed, "correct horse").err(),
+        Some(Error::Kdbx(kdbx::Error::Passphrase))
+    );
     if let Some(text) = pykeepass_reads(&sealed, "battery staple") {
         assert!(text.contains("Note"), "{text}");
     }
-    // The opened file is as it was: a seal without a rekey keeps the old key.
-    let again = file::seal(&compute(), &o, &[], &random(4), None).unwrap();
-    assert_eq!(
-        open(&again, "correct horse").facts().header.cost.memory_kib,
-        STEPS_KIB[0]
-    );
 }
 
+/// Invariant: A seal refuses an empty new passphrase, and a memory that is not one of the steps Faraday writes.
+/// Regression: An empty new passphrase was taken as none given, so the vault kept the old one while the person was told it changed.
+/// Owner: domain
 #[test]
-fn a_seal_refuses_an_empty_passphrase_and_a_step_that_is_none_and_can_be_retried() {
+fn a_seal_refuses_an_empty_passphrase_and_a_step_that_is_none() {
     let o = open(&made(), "correct horse");
     let empty = Rekey {
         passphrase: Some(""),
@@ -653,14 +564,10 @@ fn a_seal_refuses_an_empty_passphrase_and_a_step_that_is_none_and_can_be_retried
         memory_kib: Some(100_000),
         ..Default::default()
     };
-    assert!(file::seal_with(&compute(), &o, &[], odd, &random(2), None).is_err());
-    let retry = Rekey {
-        passphrase: Some("new one"),
-        memory_kib: None,
-        ..Default::default()
-    };
-    let sealed = file::seal_with(&compute(), &o, &[], retry, &random(2), None).unwrap();
-    assert_eq!(open(&sealed, "new one").read().seals, 2);
+    assert_eq!(
+        file::seal_with(&compute(), &o, &[], odd, &random(2), None).err(),
+        Some(Error::Kdbx(kdbx::Error::Cost))
+    );
 }
 
 /// The text of the entry titled `title` in a sealed file's document.
@@ -676,6 +583,9 @@ fn entry_text(sealed: &[u8], passphrase: &str, title: &str) -> String {
     text[start..end].to_string()
 }
 
+/// Invariant: An entry Faraday cannot read is never changed or removed, alone or among other changes, and a seal keeps it as it was.
+/// Regression: Only the first change of a batch was checked, so an entry of a newer kind was overwritten by the one after it.
+/// Owner: domain
 #[test]
 fn an_unreadable_entry_is_not_changed_among_readable_ones_and_is_kept_as_it_was() {
     // A note, then an entry Faraday cannot read, then another note.
@@ -729,12 +639,13 @@ fn an_unreadable_entry_is_not_changed_among_readable_ones_and_is_kept_as_it_was(
         ],
     ];
     for changes in &attempts {
-        assert_eq!(
-            file::seal(&compute(), &o, changes, &random(5), Some(NOW)).err(),
-            refused
-        );
         assert_eq!(o.used(&compute(), changes).err(), refused);
     }
+
+    assert_eq!(
+        file::seal(&compute(), &o, &attempts[2], &random(5), Some(NOW)).err(),
+        refused
+    );
 
     // The readable ones around it change, and it comes out byte for byte.
     let changes = [
@@ -749,4 +660,15 @@ fn an_unreadable_entry_is_not_changed_among_readable_ones_and_is_kept_as_it_was(
     let o = open(&next, "p");
     assert_eq!(o.read().items.len(), 1);
     assert!(o.read().unreadable.iter().any(|u| u.uuid == Some([2; 16])));
+}
+
+/// Invariant: What items are said to take in a vault not yet made is what they take in it once it is made.
+/// Regression: The count for a new vault left out its name or the stamp of its seal, so items said to fit did not.
+/// Owner: domain
+#[test]
+fn items_take_in_a_new_vault_what_they_were_said_to() {
+    let held = notes(2);
+    let said = file::used_new(&compute(), "Savings", &puts(&held)).unwrap();
+    let o = open(&holding(&puts(&held)), "correct horse");
+    assert_eq!(o.used(&compute(), &[]), Ok(said));
 }

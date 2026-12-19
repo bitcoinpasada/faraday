@@ -5,15 +5,10 @@
 //! (`docs/VAULT.md` §10). Where Python or pykeepass is missing
 //! (DEVELOPING.md) the file vectors are skipped, and it is said, under plain
 //! `just`, and fail under `just crosscheck` (`judges`).
-#![allow(
-    clippy::disallowed_methods,
-    reason = "tests and examples mint their own work token and keys; library code does not"
-)]
 
-mod judges;
+use crate::judges;
 
-#[path = "../examples/vectors.rs"]
-mod vectors;
+use crate::made as vectors;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

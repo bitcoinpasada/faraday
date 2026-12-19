@@ -1,6 +1,6 @@
 #!/bin/sh
 # Two KDBX 4 databases that keepassxc-cli (2.7.10) locks with a key file, for
-# `faraday/faraday-vault/tests/keyed.rs`, and the key file it makes for them:
+# `faraday/faraday-vault/tests/it/keyed.rs`, and the key file it makes for them:
 #   keepassxc-keyfile-password.kdbx  passphrase `kdbx vector passphrase` and the key file
 #   keepassxc-keyfile-only.kdbx      the key file alone (no passphrase)
 #   keepassxc.keyx                   KeePassXC's key file (a KeyFile 2.0 document)

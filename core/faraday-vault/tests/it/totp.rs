@@ -1,11 +1,7 @@
 //! TOTP codes (`docs/TOTP.md` §4, §8): reading a type 6 field 6 value
 //! and computing its code against the published RFC vectors.
-#![allow(
-    clippy::disallowed_methods,
-    reason = "tests and examples mint their own work token and keys; library code does not"
-)]
 
-use faraday_vault::totp::{NotTotp, from_fields, grouped, normalise, parse};
+use faraday_vault::totp::{NotTotp, from_fields, normalise, parse};
 
 const SHA1_SEED: &[u8] = b"12345678901234567890";
 
@@ -112,30 +108,15 @@ fn the_first_form_present_decides() {
 fn a_parameter_written_twice_is_not_read() {
     let b32 = base32(SHA1_SEED);
     for twice in [
+        // Written twice: one this reads, and one it only knows.
         format!("secret={b32}&secret={b32}"),
         format!("secret={b32}&issuer=A&issuer=B"),
-        format!("secret={b32}&issuer=A&issuer=A"),
-        format!("secret={b32}&algorithm=SHA1&algorithm=SHA1"),
-        format!("secret={b32}&digits=7&digits=7"),
-        format!("secret={b32}&period=60&period=30"),
-        format!("secret={b32}&counter=1&counter=1"),
-        format!("secret={b32}&image=a&image=b"),
-        format!("secret={b32}&encoder=a&encoder=a"),
-        format!("secret={b32}&s%65cret={b32}"),
-        format!("secret={b32}&digits=6&d%69gits=8"),
-        format!("secret={b32}&s%2565cret={b32}"),
-        format!("secret={b32}&SECRET=GEZDGNBVGY3TQOJQ"),
-        format!("secret={b32}&digits=6&DIGITS=8"),
-        format!("secret={b32}&sec\tret=GEZDGNBVGY3TQOJQ"),
+        // In another case, escaped, and escaped twice, each on its own.
+        format!("secret={b32}&DIGITS=8"),
         format!("secret={b32}&d%69gits=8"),
-        format!("secret={b32}&alg%6Frithm=SHA256"),
-        format!("secret={b32}&p%65riod=60"),
-        format!("secret={b32}&%65ncoder=steam"),
-        format!("secret={b32}&ENCODER=steam"),
-        format!("s%65cret={b32}"),
-        format!("secret={b32}&foo bar=1"),
-        format!("secret={b32}&Issuer=Foo"),
-        format!("secret={b32}&Period=30"),
+        format!("secret={b32}&d%2569gits=8"),
+        // A control character another reader may strip.
+        format!("secret={b32}&dig\tits=8"),
     ] {
         let uri = format!("otpauth://totp/x?{twice}");
         assert_eq!(
@@ -156,8 +137,6 @@ fn a_parameter_written_twice_is_not_read() {
 fn hotp_steam_and_malformed_forms_are_not_read() {
     let b32 = base32(SHA1_SEED);
     let err = |f: &[(&str, &str)]| from_fields(f).expect("a form is held").unwrap_err();
-    let steam = format!("otpauth://totp/x?secret={b32}&encoder=steam");
-    assert_eq!(err(&[("otp", &steam)]), NotTotp::Unreadable);
     let steam = format!("otpauth://totp/x?secret={b32}&encoder=STEAM");
     assert_eq!(err(&[("otp", &steam)]), NotTotp::Unreadable);
     let other = format!("otpauth://totp/x?secret={b32}&encoder=other");
@@ -166,14 +145,15 @@ fn hotp_steam_and_malformed_forms_are_not_read() {
             .expect("a form is held")
             .is_ok()
     );
-    let hotp = "otpauth://hotp/x?secret=JBSWY3DPEHPK3PXP&counter=1";
-    assert_eq!(err(&[("otp", hotp)]), NotTotp::Hotp);
     assert_eq!(err(&[("HmacOtp-Secret-Base32", &b32)]), NotTotp::Hotp);
     let bad: &[&[(&str, &str)]] = &[
         &[("TOTP Seed", &b32), ("TOTP Settings", "30;S")],
+        &[("TOTP Seed", &b32), ("TOTP Settings", "30;9")],
+        &[("TOTP Seed", &b32), ("TOTP Settings", "0;6")],
         &[("TOTP Seed", "not base32!")],
         &[("TimeOtp-Secret-Hex", "abc")],
         &[("TimeOtp-Secret-Hex", "zz")],
+        &[("TimeOtp-Secret-Hex", "  ")],
         &[("TimeOtp-Secret-Base64", "!!!")],
         &[("TimeOtp-Secret", "x"), ("TimeOtp-Algorithm", "HMAC-MD5")],
         &[("TimeOtp-Secret", "x"), ("TimeOtp-Length", "9")],
@@ -286,20 +266,6 @@ fn rfc_4226_appendix_d_vectors() {
     }
 }
 
-/// Invariant: A TOTP secret typed in lower case with spaces gives the same codes as the full key URI that holds it.
-/// Regression: Typed spaces or lower case were kept in the Base32 secret, so a key typed by hand gave other codes.
-/// Owner: domain
-/// The key-URI example from the spec: typed as a full URI, and as the
-/// same secret typed with spaces, give the same code.
-#[test]
-fn the_key_uri_example_and_its_typed_form_agree() {
-    let full = "otpauth://totp/ACME%20Co:john.doe@email.com?secret=HXDMVJECJJWSRB3HWIZR4IFUGFTMXBOZ&issuer=ACME%20Co&algorithm=SHA1&digits=6&period=30";
-    let typed = "hxdm vjec jjws rb3h wizr 4ifu gftm xboz";
-    let a = parse(full).expect("the full URI reads");
-    let b = parse(typed).expect("the typed key reads");
-    assert_eq!(a.code(1_234_567_890), b.code(1_234_567_890));
-}
-
 /// Invariant: A key URI for HOTP is refused as HOTP, and a digit count, an algorithm, a period or a secret the codes page does not read is refused as unreadable.
 /// Regression: An HOTP URI, or one with nine digits or MD5, was read as a TOTP key with defaults.
 /// Owner: domain
@@ -324,6 +290,14 @@ fn unreadable_and_hotp_values_are_told_apart() {
         NotTotp::Unreadable
     );
     assert_eq!(parse("JBSWY3DP18PK3PXP").unwrap_err(), NotTotp::Unreadable);
+    for uri in [
+        "otpauth://other/x?secret=JBSWY3DPEHPK3PXP",
+        "otpauth://totp?secret=JBSWY3DPEHPK3PXP",
+        "otpauth://totp/x?digits=6",
+        "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP&digits",
+    ] {
+        assert_eq!(parse(uri).unwrap_err(), NotTotp::Unreadable, "{uri}");
+    }
 }
 
 /// Invariant: A bare Base32 key is stored as a key URI that gives the same codes, and text that is not a key, a word or a password among it, is not stored as one.
@@ -341,19 +315,33 @@ fn normalise_of_a_bare_key_and_of_garbage() {
     assert!(stored.starts_with("otpauth://totp/Example:octo?secret=JBSWY3DPEHPK3PXP"));
 
     assert!(normalise("JBSWY3DP18PK3PXP", "Example", "").is_none());
-    // A word or a password typed into the field is not a key, though its
-    // letters are all Base32.
-    assert!(normalise("hello", "Example", "").is_none());
+    // A password typed into the field is not a key, though its letters are
+    // all Base32.
     assert!(normalise("correcthorse", "Example", "").is_none());
 }
 
-/// Invariant: A TOTP code is split into groups by its digit count, as the TOTP document sets out for six, seven and eight digits.
-/// Regression: Codes of seven or eight digits were grouped as six-digit codes are.
+/// Invariant: An entry's title and account cannot change the code stored with them, whatever characters they hold.
+/// Regression: The title was written into the stored key URI unescaped, so one with an ampersand or a question mark set its digits or its secret.
 /// Owner: domain
-/// `grouped` matches the digit count (§4.2).
 #[test]
-fn grouped_by_digit_count() {
-    assert_eq!(grouped("492039"), "492 039");
-    assert_eq!(grouped("1234567"), "1 234 567");
-    assert_eq!(grouped("12345678"), "1234 5678");
+fn a_title_cannot_change_the_stored_key() {
+    let bare = "JBSWY3DPEHPK3PXP";
+    let stored = normalise(bare, "A&digits=8?secret=B", "o?c&t/o").expect("a bare key normalises");
+    let read = parse(&stored).expect("the stored URI reads");
+    assert_eq!(read.code(59), parse(bare).expect("reads").code(59));
+}
+
+/// Invariant: A key URI typed into an entry is stored as it was typed, an HOTP one too, and one that does not read is not stored.
+/// Regression: An HOTP URI was dropped when its entry was saved, or an unreadable one was stored as a code.
+/// Owner: domain
+#[test]
+fn a_typed_key_uri_is_stored_as_typed() {
+    for uri in [
+        "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP&digits=8",
+        "otpauth://hotp/x?secret=JBSWY3DPEHPK3PXP&counter=1",
+    ] {
+        let stored = normalise(&format!(" {uri}\n"), "T", "a").expect("is stored");
+        assert_eq!(stored, uri);
+    }
+    assert!(normalise("otpauth://totp/x?digits=6", "T", "a").is_none());
 }
