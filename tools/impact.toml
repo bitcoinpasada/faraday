@@ -370,8 +370,6 @@ when = [
   "core/faraday-sqlite/tests/sqlite.rs",
   "core/faraday-strings/src/bip.rs",
   "core/faraday-strings/src/lib.rs",
-  "core/faraday-vault/tests/it/kdbx_items.rs",
-  "core/faraday-vault/tests/it/kdbx_xml.rs",
   "core/faraday-forms/src/lib.rs",
   "core/faraday-core-wallet/src/normal.rs",
   "core/faraday-plan/src/copies.rs",
