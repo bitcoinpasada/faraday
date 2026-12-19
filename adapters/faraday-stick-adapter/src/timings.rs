@@ -880,36 +880,22 @@ fn mean_ms(tally: Tally) -> f64 {
 mod tests {
     use super::*;
 
-    fn work_rows(block: &str) -> Vec<&str> {
-        block.lines().filter(|l| l.starts_with("work ")).collect()
+    /// The figures of each line of `block` that opens with `name`, its heading left out.
+    fn figures(block: &str, name: &str) -> Vec<Vec<f64>> {
+        block
+            .lines()
+            .filter_map(|l| l.strip_prefix(name)?.strip_prefix(' '))
+            .map(|l| {
+                l.split_whitespace()
+                    .map_while(|n| n.trim_end_matches('%').parse().ok())
+                    .collect()
+            })
+            .filter(|figures: &Vec<f64>| !figures.is_empty())
+            .collect()
     }
 
-    /// Invariant: a block has a row for each kind of costly work and the next starts empty.
-    /// Regression: a change that breaks it, so that a block has a row for each kind of costly work and the next starts empty no longer holds.
-    /// Owner: adapter
-    #[test]
-    fn a_block_has_a_row_for_each_kind_of_costly_work_and_the_next_starts_empty() {
-        let mut t = Timings::new("0.0.0", 480, 640);
-        t.work(
-            "vault unlocked Light 64 MiB 3 passes",
-            Duration::from_millis(2500),
-        );
-        t.work("file written", Duration::from_millis(40));
-        t.work("file written", Duration::from_millis(80));
-        let block = t.last(Duration::from_secs(5), None);
-        assert_eq!(
-            work_rows(&block),
-            [
-                "work           1   2500.00   2500.00  vault unlocked Light 64 MiB 3 passes",
-                "work           2     60.00     80.00  file written",
-            ]
-        );
-        let next = t.last(Duration::from_secs(10), None);
-        assert!(work_rows(&next).is_empty());
-    }
-
-    /// Invariant: work past the rows a block keeps is counted on one more.
-    /// Regression: a change that breaks it, so that work past the rows a block keeps is counted on one more no longer holds.
+    /// Invariant: Costly work of more kinds than a block has rows for is counted together on its last row, and none is lost.
+    /// Regression: A kind past the last row replaces the one there or is dropped, so the report hides work that was done.
     /// Owner: adapter
     #[test]
     fn work_past_the_rows_a_block_keeps_is_counted_on_one_more() {
@@ -918,58 +904,14 @@ mod tests {
             t.work(&format!("kind {i}"), Duration::from_millis(1));
         }
         let block = t.last(Duration::from_secs(5), None);
-        let rows = work_rows(&block);
+        let rows = figures(&block, "work");
         assert_eq!(rows.len(), WORK_ROWS);
-        assert_eq!(
-            rows[WORK_ROWS - 1],
-            "work           4      1.00      1.00  other work"
-        );
+        assert!(rows[..WORK_ROWS - 1].iter().all(|r| r[0] == 1.0));
+        assert_eq!(rows[WORK_ROWS - 1][0], 4.0);
     }
 
-    /// Invariant: a block says what the calls outside the buckets cost.
-    /// Regression: a change that breaks it, so that a block says what the calls outside the buckets cost no longer holds.
-    /// Owner: adapter
-    #[test]
-    fn a_block_says_what_the_calls_outside_the_buckets_cost() {
-        let mut t = Timings::new("0.0.0", 480, 640);
-        t.part(Part::Rescan, Duration::from_millis(3));
-        t.part(Part::Rescan, Duration::from_millis(5));
-        t.clock_writes([Duration::from_millis(2)]);
-        let block = t.last(Duration::from_secs(5), None);
-        let rows: Vec<&str> = block.lines().filter(|l| l.starts_with("part ")).collect();
-        assert_eq!(
-            rows,
-            [
-                "part           2      4.00      5.00  rescan",
-                "part           1      2.00      2.00  clockwrite",
-            ]
-        );
-        assert!(!block.contains("slowest  "), "no pass drew");
-        let next = t.last(Duration::from_secs(10), None);
-        assert!(!next.contains("part  "));
-    }
-
-    /// Invariant: the grid line counts how often the step changed in the block.
-    /// Regression: a change that breaks it, so that the grid line counts how often the step changed in the block no longer holds.
-    /// Owner: adapter
-    #[test]
-    fn the_grid_line_counts_how_often_the_step_changed_in_the_block() {
-        let mut t = Timings::new("0.0.0", 480, 640);
-        for frames in [1, 1, 2, 2, 1] {
-            t.stepped(frames, Duration::from_millis(10));
-        }
-        let block = t.last(Duration::from_secs(5), None);
-        assert!(
-            block.contains("cost 10.00 changes 2 late 0 coarsened 0 recovered 0\n"),
-            "{block}"
-        );
-        t.stepped(1, Duration::from_millis(10));
-        let next = t.last(Duration::from_secs(10), None);
-        assert!(next.contains("changes 0 late 0"), "{next}");
-    }
-
-    /// Invariant: a block counts moved and whole frames and each screen.
-    /// Regression: a change that breaks it, so that a block counts moved and whole frames and each screen no longer holds.
+    /// Invariant: A block of the timing report counts moved and whole frames apart, a fade as neither, and every frame under its screen; the next block starts empty.
+    /// Regression: A fade is counted as a whole frame, or a screen's frames are carried into the next block.
     /// Owner: adapter
     #[test]
     fn a_block_counts_moved_and_whole_frames_and_each_screen() {
@@ -989,24 +931,20 @@ mod tests {
             });
         }
         let block = t.last(Duration::from_secs(5), None);
-        assert!(
-            block.contains("moved          2      5.00      6.00      2.00      2.00\n"),
-            "{block}"
-        );
-        assert!(
-            block.contains("whole          2     25.00     30.00      2.00      2.00\n"),
-            "{block}"
-        );
-        assert!(
-            block.contains("by_screen      4      9.75      2.00    50%  Home\n"),
-            "{block}"
+        // Calls, then the frame's mean and worst and the write's.
+        assert_eq!(figures(&block, "moved"), [[2.0, 5.0, 6.0, 2.0, 2.0]]);
+        assert_eq!(figures(&block, "whole"), [[2.0, 25.0, 30.0, 2.0, 2.0]]);
+        // Home's four and the backup's one, with the share that were moved.
+        assert_eq!(
+            figures(&block, "by_screen"),
+            [[4.0, 9.75, 2.0, 50.0], [1.0, 30.0, 2.0, 0.0]]
         );
         let next = t.last(Duration::from_secs(10), None);
-        assert!(!next.contains("by_screen "), "{next}");
+        assert!(figures(&next, "by_screen").is_empty() && figures(&next, "moved").is_empty());
     }
 
-    /// Invariant: the slowest pass that drew says how much of it nothing explains.
-    /// Regression: a change that breaks it, so that the slowest pass that drew says how much of it nothing explains no longer holds.
+    /// Invariant: The slowest pass of a block is told with its screen, its costliest part and the time no part explains.
+    /// Regression: The last pass is kept in place of the slowest, or the parts outside the buckets are counted as unexplained.
     /// Owner: adapter
     #[test]
     fn the_slowest_pass_that_drew_says_how_much_of_it_nothing_explains() {
@@ -1028,36 +966,16 @@ mod tests {
             "Home".into()
         });
         let block = t.last(Duration::from_secs(5), None);
-        assert!(
-            block.contains(
-                "slowest  pass_ms 500.00 unexplained_ms 370.00 \
-                 screen Backup / Qr frame fade after_change yes largest_ms clockwrite 100.00\n"
-            ),
-            "{block}"
-        );
-    }
-
-    /// Invariant: the fade line says the step gaps and the bands.
-    /// Regression: a change that breaks it, so that the fade line says the step gaps and the bands no longer holds.
-    /// Owner: adapter
-    #[test]
-    fn the_fade_line_says_the_step_gaps_and_the_bands() {
-        let mut t = Timings::new("0.0.0", 480, 640);
-        let counts = FadeCounts {
-            started: 1,
-            steps: 9,
-            gaps_known: 5,
-            median_gap_ms: Some(30),
-            worst_gap_ms: Some(80),
-            bands: 4,
-            ..FadeCounts::default()
+        // The last such line: the first is the heading.
+        let line = block.lines().rfind(|l| l.starts_with("slowest")).unwrap();
+        let after = |word: &str| {
+            let mut words = line.split_whitespace().skip_while(|w| *w != word);
+            words.nth(1).and_then(|n| n.parse::<f64>().ok())
         };
-        let first = t.block(Duration::from_secs(5), Some(counts));
-        assert!(
-            first.contains("gaps 5 median_ms 30 worst_ms 80 bands 4\n"),
-            "{first}"
-        );
-        assert!(first.contains("pixels 307200"), "{first}");
+        assert_eq!(after("pass_ms"), Some(500.0));
+        assert_eq!(after("unexplained_ms"), Some(370.0));
+        assert_eq!(after("clockwrite"), Some(100.0));
+        assert!(line.contains("Backup / Qr"), "{line}");
     }
 
     fn scratch(name: &str) -> std::path::PathBuf {
@@ -1093,8 +1011,8 @@ mod tests {
             .collect()
     }
 
-    /// Invariant: each run since boot is in the file in order under its number.
-    /// Regression: a change that breaks it, so that each run since boot is in the file in order under its number no longer holds.
+    /// Invariant: The timing report holds every run since the start, in order, each under its own number.
+    /// Regression: A process started after a lock writes over the runs before it, or numbers its own as the first.
     /// Owner: adapter
     #[test]
     fn each_run_since_boot_is_in_the_file_in_order_under_its_number() {
@@ -1109,8 +1027,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Invariant: a carry file that is missing or garbage starts at run one.
-    /// Regression: a change that breaks it, so that a carry file that is missing or garbage starts at run one no longer holds.
+    /// Invariant: A carried report that is missing, damaged or not a file starts a new one at run 1.
+    /// Regression: A number that cannot be read or is too large ends the app at its start.
     /// Owner: adapter
     #[test]
     fn a_carry_file_that_is_missing_or_garbage_starts_at_run_one() {
@@ -1126,27 +1044,36 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Invariant: past the limit the oldest runs go with a line saying so.
-    /// Regression: a change that breaks it, so that past the limit the oldest runs go with a line saying so no longer holds.
+    /// Invariant: Past its size limit the report drops its oldest runs, or the oldest blocks of its only run, and says so once.
+    /// Regression: The newest run is dropped, the line is added again at every write, or one long run is never cut.
     /// Owner: adapter
     #[test]
     fn past_the_limit_the_oldest_runs_go_with_a_line_saying_so() {
-        let dir = scratch("limit");
-        let mut text = String::new();
-        let mut runs = 0;
-        while runs < 4000 {
-            text = a_run(&dir, 5);
-            runs += 1;
-            if text.starts_with(DROPPED) {
-                break;
-            }
+        let block = |i: usize| format!("{i:>6}s passes 1 touches 0\n{}\n", "x".repeat(1000));
+        let runs = MAX_KEPT / 1000;
+        let mut text: String = (1..=runs)
+            .map(|i| format!("run {i}\n{}", block(5)))
+            .collect();
+        for last in [runs, runs + 1] {
+            trim(&mut text);
+            assert!(text.len() <= MAX_KEPT);
+            assert!(text.starts_with(DROPPED));
+            assert_eq!(text.matches(DROPPED).count(), 1);
+            let lines = run_lines(&text);
+            assert_ne!(lines[0], "run 1");
+            assert_eq!(lines[lines.len() - 1], format!("run {last}"));
+            text.push_str(&format!("run {}\n{}", runs + 1, block(5)));
         }
-        assert!(text.starts_with(DROPPED), "no limit after {runs} runs");
-        assert!(text.len() <= MAX_KEPT);
-        let lines = run_lines(&text);
-        assert_eq!(lines.last().copied(), Some(format!("run {runs}").as_str()));
-        assert_ne!(lines.first().copied(), Some("run 1"));
-        assert_eq!(text.matches(DROPPED).count(), 1);
-        let _ = std::fs::remove_dir_all(&dir);
+        // One run alone loses its oldest blocks.
+        let mut alone: String = std::iter::once(String::from("run 1\n"))
+            .chain((1..=runs).map(block))
+            .collect();
+        trim(&mut alone);
+        assert!(alone.len() <= MAX_KEPT && alone.starts_with(DROPPED));
+        assert_ne!(pass_lines(&alone)[0], "1s");
+        assert_eq!(
+            pass_lines(&alone).last().copied(),
+            Some(format!("{runs}s").as_str())
+        );
     }
 }

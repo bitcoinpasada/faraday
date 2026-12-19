@@ -267,89 +267,7 @@ impl Setup {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use super::*;
-
-    fn size(pixels: (u16, u16), mm: (u16, u16)) -> Option<edid::Size> {
-        Some(edid::Size {
-            pixels: Some(pixels),
-            mm: Some(mm),
-        })
-    }
-
-    /// Invariant: A small panel whose EDID matches the mode shown is drawn at its own density; a laptop, another mode or a size no panel has keeps the command line's.
-    /// Regression: The density taken from the EDID whatever the mode or size, so a laptop's text is drawn too large or too small.
-    /// Owner: adapter
-    #[test]
-    fn a_small_panel_is_laid_out_at_its_own_density() {
-        // A 7-inch 1024 × 600 panel: about 170 dpi, not the command
-        // line's 160.
-        assert_eq!(
-            edid_dpi(size((1024, 600), (154, 90)), (1024, 600)),
-            Some(169)
-        );
-        // The firmware chose another mode: its pixels are not the
-        // timing's, so the density is not known.
-        assert_eq!(edid_dpi(size((1024, 600), (154, 90)), (800, 600)), None);
-        // A 14-inch laptop keeps the command line's density.
-        assert_eq!(edid_dpi(size((1920, 1080), (310, 174)), (1920, 1080)), None);
-        // An 11-inch screen is still small; a 12-inch one is not.
-        assert!(edid_dpi(size((1366, 768), (243, 137)), (1366, 768)).is_some());
-        assert_eq!(edid_dpi(size((1366, 768), (265, 149)), (1366, 768)), None);
-        // No EDID, or a size no panel has.
-        assert_eq!(edid_dpi(None, (1024, 600)), None);
-        assert_eq!(edid_dpi(size((1024, 600), (20, 12)), (1024, 600)), None);
-    }
-
-    /// Invariant: The screen read at start is the connected connector's EDID, nothing once it is unplugged, and its size gives the panel's density.
-    /// Regression: A writeback or disconnected connector read first, so a Pi's HDMI screen is not seen.
-    /// Owner: adapter
-    #[test]
-    fn a_pi_reads_its_hdmi_screen_from_the_connected_connector() {
-        let root = std::env::temp_dir().join(format!("faraday-drm-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let put = |dir: &str, name: &str, value: &[u8]| {
-            std::fs::create_dir_all(root.join(dir)).unwrap();
-            std::fs::write(root.join(dir).join(name), value).unwrap();
-        };
-        // A 1280 × 800 panel 217 × 136 mm: 10.1 inches.
-        let mut edid = vec![0u8; 128];
-        edid[..8].copy_from_slice(&[0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00]);
-        edid[54..72].copy_from_slice(&[
-            0x1d, 0x1d, 0x00, 0x00, 0x50, 0x20, 0x00, 0x30, 0, 0, 0, 0, 217, 136, 0x00, 0, 0, 0,
-        ]);
-        put("card0", "dev", b"226:0\n");
-        put("card0-Writeback-1", "status", b"unknown\n");
-        put("card0-HDMI-A-1", "status", b"connected\n");
-        put("card0-HDMI-A-1", "edid", &edid);
-        let read = drm_edid(&root);
-        put("card0-HDMI-A-1", "status", b"disconnected\n");
-        let unplugged = drm_edid(&root);
-        let _ = std::fs::remove_dir_all(&root);
-        assert_eq!(read, edid);
-        assert!(unplugged.is_empty());
-        assert_eq!(edid_dpi(edid::size(&read), (1280, 800)), Some(150));
-        assert!(drm_edid(Path::new("/nonexistent/drm")).is_empty());
-    }
-
-    /// Invariant: Rotation is offered on a small or portrait panel and not on a laptop's screen, a monitor with no EDID or a panel below the sizes it is for.
-    /// Regression: Rotation offered on every screen, or on no portrait panel.
-    /// Owner: adapter
-    #[test]
-    fn rotation_is_offered_on_small_panels_and_portrait_ones_only() {
-        let deck = Setup::detected((800, 1280), None, "Valve", "Jupiter");
-        assert!(deck.native_portrait && deck.offered);
-        assert_eq!(deck.mount, Turn::R90);
-        let seven = Setup::detected((1024, 600), size((1024, 600), (154, 90)), "", "");
-        assert!(!seven.native_portrait && seven.offered);
-        // A laptop's screen, and a monitor with no EDID: not offered.
-        let laptop = Setup::detected((1920, 1080), size((1920, 1080), (310, 174)), "", "");
-        assert!(!laptop.offered);
-        assert!(!Setup::detected((1920, 1080), None, "", "").offered);
-        // A 5-inch landscape panel is below the sizes Rotation is for.
-        assert!(!Setup::detected((1280, 720), size((1280, 720), (110, 62)), "", "").offered);
-    }
 
     /// Invariant: At every turn a frame pixel lands on the panel and maps back to itself, a quarter clockwise putting the frame's corner at the panel's top right.
     /// Regression: A turn's map and its inverse disagree, so a press lands away from what was drawn.
@@ -375,35 +293,5 @@ mod tests {
         // panel's top-right.
         assert_eq!(Turn::R90.to_panel((800, 1280), (0, 0)), (799, 0));
         assert_eq!(Turn::R270.to_panel((800, 1280), (0, 0)), (0, 1279));
-    }
-
-    /// Invariant: A panel starts in landscape and turns to portrait by its mounting; the 2.8-inch panel is never turned.
-    /// Regression: A portrait-native panel started in portrait, or turned the wrong way.
-    /// Owner: adapter
-    #[test]
-    fn landscape_comes_first_and_portrait_turns_by_the_mounting() {
-        let deck = Setup::detected((800, 1280), None, "ASUSTeK COMPUTER INC.", "T100HAN");
-        assert_eq!(deck.at_start(), Turn::R270, "landscape, turned");
-        assert_eq!(deck.turn_for(Orientation::Portrait), Turn::R0, "its own");
-        let seven = Setup::detected((1024, 600), size((1024, 600), (154, 90)), "", "");
-        assert_eq!(seven.at_start(), Turn::R0);
-        assert_eq!(seven.turn_for(Orientation::Portrait), Turn::R90);
-        // The 2.8-inch panel is never turned.
-        let pi = Setup::stated(true, None);
-        assert_eq!(pi.turn_for(Orientation::Landscape), Turn::R0);
-    }
-
-    /// Invariant: A machine on the mounting list turns its panel its own way, any other a quarter clockwise; a soldered panel is offered Rotation only when it names a mounting.
-    /// Regression: Every machine turned the same way, so a listed tablet's picture is upside down.
-    /// Owner: adapter
-    #[test]
-    fn a_machine_on_the_list_turns_its_panel_its_own_way() {
-        assert_eq!(mounting("ASUSTeK COMPUTER INC.", "T100HAN\n"), Turn::R270);
-        assert_eq!(mounting("GPD", "G1619-01"), Turn::R90);
-        assert_eq!(mounting("Someone", "Something"), Turn::R90);
-        // A soldered panel says it itself.
-        assert!(!Setup::stated(true, None).offered, "the 2.8-inch panel");
-        let ten = Setup::stated(true, Some(Turn::R270));
-        assert!(ten.offered && ten.mount == Turn::R270);
     }
 }

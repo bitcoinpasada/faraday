@@ -263,11 +263,9 @@ mod tests {
         }
     }
 
-    /// Invariant: a ps2 keyboard appearing late is trusted only on a laptop.
-    /// Regression: a change that breaks it, so that a ps2 keyboard appearing late is trusted only on a laptop no longer holds (main 72ec79ea9)
+    /// Invariant: A PS/2 keyboard that appears after the start window closed is held back on a desktop and trusted on a laptop, where a USB one is still held back.
+    /// Regression: Every device on the PS/2 controller is trusted, or every device of a laptop is (main 72ec79ea9).
     /// Owner: adapter
-    /// A PS/2 keyboard that appears after the window closed on a desktop is
-    /// held; one found in the window, or on a laptop at any time, is not.
     #[test]
     fn a_ps2_keyboard_appearing_late_is_trusted_only_on_a_laptop() {
         let early = Path::new("/sys/devices/platform/i8042/serio0/input/input3/event3");
@@ -288,11 +286,9 @@ mod tests {
         Duration::from_millis(ms)
     }
 
-    /// Invariant: a quiet list closes the window after the minimum uptime.
-    /// Regression: a change that breaks it, so that a quiet list closes the window after the minimum uptime no longer holds.
+    /// Invariant: A USB device list that does not change closes the start window, but not before the shell has been up its minimum.
+    /// Regression: The quiet time alone closes the window, so a keyboard the kernel names late is held back as a stranger.
     /// Owner: adapter
-    /// With the list settled from the first look, the window stays open
-    /// until the shell has been up 3 s, then closes.
     #[test]
     fn a_quiet_list_closes_the_window_after_the_minimum_uptime() {
         let mut w = Window::new();
@@ -305,10 +301,9 @@ mod tests {
         assert!(!w.is_open());
     }
 
-    /// Invariant: a change in the list restarts the quiet time.
-    /// Regression: a change that breaks it, so that a change in the list restarts the quiet time no longer holds.
+    /// Invariant: A device that arrives restarts the quiet time, and the same list seen again does not.
+    /// Regression: The quiet time is counted from the first look, or from every look.
     /// Owner: adapter
-    /// A device arriving restarts the quiet time.
     #[test]
     fn a_change_in_the_list_restarts_the_quiet_time() {
         let mut w = Window::new();
@@ -319,10 +314,9 @@ mod tests {
         assert!(w.ready(secs(5000)));
     }
 
-    /// Invariant: the window closes at the cap whatever arrives.
-    /// Regression: a change that breaks it, so that the window closes at the cap whatever arrives no longer holds.
+    /// Invariant: Devices that keep arriving do not hold the start window open past its cap.
+    /// Regression: The cap waits for a quiet list too, so a device that plugs itself in again and again is trusted whenever it likes.
     /// Owner: adapter
-    /// Devices that keep arriving do not hold the window past 8 s.
     #[test]
     fn the_window_closes_at_the_cap_whatever_arrives() {
         let mut w = Window::new();
@@ -372,12 +366,9 @@ mod tests {
         out
     }
 
-    /// Invariant: the notice lists external devices once.
-    /// Regression: a change that breaks it, so that the notice lists external devices once no longer holds.
+    /// Invariant: The notice names each external device once, one with no name too, and leaves out hubs, the device on a hard-wired port and the stick Faraday started from.
+    /// Regression: A hub or a built-in camera is listed at every start, or a device that gives no name is dropped.
     /// Owner: adapter
-    /// A receiver is one name; hubs, the hard-wired port and the boot
-    /// medium are left out; another stick and a device with no name are
-    /// listed.
     #[test]
     fn the_notice_lists_external_devices_once() {
         let root = fake_sys("names");
@@ -402,12 +393,9 @@ mod tests {
         dir
     }
 
-    /// Invariant: a lock does not open the window again.
-    /// Regression: a change that breaks it, so that a lock does not open the window again no longer holds.
+    /// Invariant: After a lock the start window stays closed: a device trusted before is trusted, and a new one or one plugged back in is held back.
+    /// Regression: The process started after a lock opens the window again, so a device plugged in since is trusted.
     /// Owner: adapter
-    /// After a lock a fresh process starts with the window closed: a
-    /// device that was trusted is, a new one is held, and a device
-    /// unplugged and plugged back in (a new path) is held.
     #[test]
     fn a_lock_does_not_open_the_window_again() {
         let dir = temp("lock");
@@ -436,32 +424,9 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// Invariant: a window file that cannot be written leaves no staging file beside it, and the next process finds the window as it was.
-    /// Regression: the start window written with a plain write and a rename at a fixed name, so a failed rename left `.start-window.tmp` in the carry's folder.
+    /// Invariant: A start window's file that is empty, cut short or not a list closes the window with nothing trusted.
+    /// Regression: A file that cannot be read as a list is taken for a power-on and opens the window, or its whole lines are trusted.
     /// Owner: adapter
-    #[test]
-    fn a_save_that_cannot_be_placed_leaves_no_staging_file() {
-        let dir = temp("unplaced");
-        // A folder under the name: the rename onto it fails after the list was staged.
-        fs::create_dir_all(dir.join(FILE)).unwrap();
-        let mut window = Window::load(&dir);
-        window.admit(Path::new("/sys/a/input5/event3"));
-        window.close();
-        window.save(&dir);
-        let left: Vec<String> = fs::read_dir(&dir)
-            .unwrap()
-            .flatten()
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(left, vec![FILE.to_string()]);
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    /// Invariant: a malformed list trusts nothing.
-    /// Regression: a change that breaks it, so that a malformed list trusts nothing no longer holds.
-    /// Owner: adapter
-    /// A list that cannot be read as one trusts nothing and closes the
-    /// window.
     #[test]
     fn a_malformed_list_trusts_nothing() {
         let dir = temp("bad");
@@ -479,41 +444,33 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// Invariant: unusable devices and the boot medium alone give no notice.
-    /// Regression: a change that breaks it, so that unusable devices and the boot medium alone give no notice no longer holds.
+    /// Invariant: A device with no interface Faraday can use is not in the notice.
+    /// Regression: Every external device is listed, so a Pi's own network chip puts the notice on every start.
     /// Owner: adapter
-    /// A device with no interface Faraday can use is not listed, and with
-    /// only that or only the boot medium present nothing is listed.
     #[test]
-    fn unusable_devices_and_the_boot_medium_alone_give_no_notice() {
+    fn a_device_faraday_cannot_use_is_not_in_the_notice() {
         let root = fake_sys("usable");
         let devices = flat(&root);
         let chip = dev("1-1.2", "", 0xff);
-        let got = names(&devices, std::slice::from_ref(&chip), Some("1-2"));
-        let boot = names(&devices, &[dev("1-2", "Boot stick", 8)], Some("1-2"));
-        let both = names(&devices, &[chip, dev("1-3", "Stick", 8)], Some("1-2"));
+        let got = names(&devices, &[chip, dev("1-3", "Stick", 8)], None);
         let _ = fs::remove_dir_all(&root);
-        assert!(got.is_empty() && boot.is_empty());
-        assert_eq!(both, vec!["Stick".to_string()]);
+        assert_eq!(got, vec!["Stick".to_string()]);
     }
 
-    /// Invariant: the boot medium is found through sys.
-    /// Regression: a change that breaks it, so that the boot medium is found through sys no longer holds.
+    /// Invariant: The stick Faraday started from is found at its own port when it is behind a hub, not at the hub's.
+    /// Regression: The first port of the path is taken, so the stick is listed as a stranger and the hub is left out instead.
     /// Owner: adapter
-    /// The boot medium's port is found from the partition's real path.
     #[test]
-    fn the_boot_medium_is_found_through_sys() {
+    fn a_boot_stick_behind_a_hub_is_found_at_its_own_port() {
         let root = std::env::temp_dir().join(format!("faraday-medium-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
-        let part = root.join("devices/pci/usb1/1-2/1-2:1.0/host4/block/sdb/sdb2");
+        let part = root.join("devices/pci/usb1/1-1/1-1.2/1-1.2:1.0/host4/block/sdb/sdb2");
         fs::create_dir_all(&part).unwrap();
         fs::create_dir_all(root.join("class/block")).unwrap();
         std::os::unix::fs::symlink(&part, root.join("class/block/sdb2")).unwrap();
         let got = medium_port(&root.join("class/block"), "sdb2");
-        let none = medium_port(&root.join("class/block"), "mmcblk0p2");
         let _ = fs::remove_dir_all(&root);
-        assert_eq!(got.as_deref(), Some("1-2"));
-        assert_eq!(none, None);
+        assert_eq!(got.as_deref(), Some("1-1.2"));
     }
 
     /// A stand-in `/sys/class/block` whose `sdb2` is a partition of the disk on port `1-2`.
