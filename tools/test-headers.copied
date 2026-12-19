@@ -41,7 +41,6 @@ core/faraday-fat/tests/judged.rs
 core/faraday-guide/src/guide.rs
 core/faraday-guide/tests/constructions.rs
 core/faraday-kef/tests/kef.rs
-core/faraday-keys/tests/it/vault.rs
 core/faraday-ots/tests/ots.rs
 core/faraday-paper/tests/edid_size.rs
 core/faraday-payload/tests/images.rs

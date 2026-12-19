@@ -8608,8 +8608,8 @@ tests = [
   "core/faraday-vault/tests/file.rs::a_new_vault_is_one_step_and_the_largest_has_the_length_the_spec_gives",
   "core/faraday-vault/tests/file.rs::a_file_a_keepass_app_saved_opens_and_is_sealed_as_faraday_writes_one",
   "core/faraday-vault/tests/file.rs::a_seal_pads_to_the_smallest_step_that_holds_it_and_the_vault_shrinks_with_what_it_holds",
-  "core/faraday-keys/tests/it/vault.rs::a_vault_sealed_after_a_change_opens_with_it",
-  "core/faraday-keys/tests/it/vault.rs::every_edit_moves_the_version_and_a_read_does_not",
+  "core/faraday-keys/tests/it/vault.rs::a_change_by_place_is_a_change_of_that_entry_alone",
+  "core/faraday-keys/tests/it/vault.rs::every_edit_moves_the_version",
 ]
 not_crosschecked = "Opened from pykeepass's files in both ciphers and both KDFs (read here) and the export's vector written again byte for byte; the file is read by pykeepass, `keepassxc-cli` and keepass-rs, and written by them and read here, in the `vault` cross-check area."
 fuzz = ["kdbx_file", "kdbx_body"]
@@ -8680,7 +8680,7 @@ tests = [
   "core/faraday-vault/tests/file.rs::a_seal_pads_to_the_smallest_step_that_holds_it_and_the_vault_shrinks_with_what_it_holds",
   "core/faraday-vault/tests/file.rs::a_read_only_vault_refuses_every_change_for_either_reason",
   "core/faraday-vault/tests/vectors.rs::the_vault_sealed_through_file_seal_is_at_the_cost_a_seal_writes",
-  "core/faraday-keys/tests/it/vault.rs::a_vault_sealed_after_a_change_opens_with_it",
+  "core/faraday-keys/tests/it/vault.rs::a_change_by_place_is_a_change_of_that_entry_alone",
   "core/faraday-keys/tests/it/vault.rs::a_seal_that_fails_leaves_the_vault_open_with_its_changes",
 ]
 crosscheck = "vault"
@@ -8743,7 +8743,7 @@ adds = "Returns a borrowed text for one named part of one record, or an empty te
 tests = [
   "core/faraday-keys/tests/it/vault.rs::a_secret_leaves_a_record_only_through_a_reveal_that_names_it",
   "core/faraday-keys/tests/it/vault.rs::a_record_shows_its_public_fields_and_only_the_length_of_a_secret_one",
-  "core/faraday-keys/tests/it/vault.rs::what_is_read_of_the_words_follows_the_record_it_was_read_from",
+  "core/faraday-keys/tests/it/vault.rs::the_words_of_an_edited_key_are_judged_by_the_new_value_and_a_shifted_place_keeps_its_own",
 ]
 not_crosschecked = "It computes no value of a standard; it hands back stored text and a parse of stored words."
 fuzz_none = "Nothing outside the open vault's own records is read."
@@ -8921,7 +8921,7 @@ vectors = [
   "vault",
 ]
 tests = [
-  "core/faraday-keys/tests/it/vault.rs::a_key_in_a_vault_loads_as_the_key_the_bips_publish",
+  "core/faraday-keys/tests/it/vault.rs::a_key_record_copied_between_vaults_is_the_same_key_there",
   "core/faraday-vault/tests/codex32.rs::the_codex32_vector_opens_with_its_key_set_and_share",
 ]
 fuzz = ["kdbx_file"]

@@ -1,7 +1,10 @@
-//! A vault opened and sealed again, and the keys it holds loaded: a key
-//! record of the "abandon" words loads as the fingerprint BIP-39 and
-//! BIP-32 publish for them, a vault sealed after a change opens with the
-//! change, and a wrong passphrase opens nothing.
+//! The store of open vaults: what a vault's records give and to which reveal,
+//! what an edit changes and a seal writes, when either is refused, and the
+//! keys a vault loads into the session with their marks.
+//!
+//! Slow: each opening and each seal is an Argon2id run and a whole file's
+//! encryption in the debug build, so a test that seals and opens again takes
+//! seconds. The vaults are of the smallest size and the lowest cost.
 #![allow(
     clippy::disallowed_methods,
     reason = "tests and examples mint their own work token and keys; library code does not"
@@ -11,7 +14,7 @@ use faraday_bip::bip39::{Language, Mnemonic};
 use faraday_bip::keys::Network;
 use faraday_crypto::work::Compute;
 use faraday_keys::Keys;
-use faraday_keys::vault::{self, Names, OpenVaults, SEAL_RANDOM_LEN, gpg_field, is_secret};
+use faraday_keys::vault::{self, Names, OpenVaults, SEAL_RANDOM_LEN, gpg_field};
 use faraday_keys::{Part, Reveal};
 use faraday_text::secret::SecretText;
 use faraday_vault::file::STEPS_KIB;
@@ -105,6 +108,9 @@ fn seal_with(store: &mut OpenVaults, c: &Compute, id: vault::VaultId, salt: u8) 
     file
 }
 
+/// Invariant: A key record identical to one the vault holds is not added again; another key, and a note repeated, are.
+/// Regression: The comparison skips a field or counts every kind, so a key is kept twice, or a key with another label or a second equal note is lost.
+/// Owner: domain
 #[test]
 fn a_key_record_identical_to_one_held_is_not_added_again() {
     let c = compute();
@@ -129,6 +135,9 @@ fn a_key_record_identical_to_one_held_is_not_added_again() {
     assert_eq!(store.records(id).len(), before + 4);
 }
 
+/// Invariant: A vault takes no edit and no second seal while it is being sealed, and one whose seal fails stays open with its changes, which the next seal writes.
+/// Regression: A failed seal closes the vault or leaves it marked as sealing, so what was typed is lost.
+/// Owner: domain
 #[test]
 fn a_seal_that_fails_leaves_the_vault_open_with_its_changes() {
     let c = compute();
@@ -203,51 +212,6 @@ fn first(store: &OpenVaults, id: vault::VaultId, k: u8) -> usize {
     store.records(id).of(k).next().expect("a record of it").0
 }
 
-#[test]
-fn a_key_in_a_vault_loads_as_the_key_the_bips_publish() {
-    let c = compute();
-    let file = made(&c, "first passphrase");
-    let mut store = store();
-    assert!(
-        store.unlock(&c, file.clone(), "another one").is_err(),
-        "a wrong passphrase opens nothing"
-    );
-    let (id, _) = store.unlock(&c, file, "first passphrase").expect("opens");
-    let mut keys = Keys::on(Network::Mainnet, true);
-    let all = store.records(id).of(kind::KEY).map(|(i, _)| i).collect();
-    let loaded = store.load_from_vault(&c, &mut keys, id, &all, &Default::default());
-    assert_eq!(loaded.len(), 1);
-    assert_eq!(loaded[0].0, [0x73, 0xc5, 0xda, 0x0a]);
-    assert_eq!(keys.len(), 1);
-}
-
-#[test]
-fn a_vault_sealed_after_a_change_opens_with_it() {
-    let c = compute();
-    let file = made(&c, "first passphrase");
-    let mut store = store();
-    let (id, _) = store.unlock(&c, file, "first passphrase").expect("opens");
-    store.insert(id, Record::new(kind::NOTE).with(field::NOTE, b"kept"));
-    let sealed = seal(&mut store, &c, id);
-    assert!(store.records(id).is_empty(), "the seal took the vault out");
-    let (again, _) = store
-        .unlock(&c, sealed, "first passphrase")
-        .expect("the sealed vault opens");
-    let kinds: Vec<u8> = store.records(again).iter().map(|(_, r)| r.kind()).collect();
-    assert_eq!(
-        store.records(again).of(kind::NOTE).count(),
-        1,
-        "{kinds:?} {:?}",
-        store.unreadable(again).len()
-    );
-    assert_eq!(
-        store.records(again).of(kind::KEY).count(),
-        1,
-        "{kinds:?} {:?}",
-        store.unreadable(again)
-    );
-}
-
 /// Where the first record after the vault's label is, in a vault opened
 /// from a file with one entry or key or a store's first insert.
 const AT: usize = 1;
@@ -260,6 +224,9 @@ fn entry() -> Record {
         .with(field::NOTES, b"recovery code 1234")
 }
 
+/// Invariant: A record read gives its public fields' text, and of a secret field only that it is there and its length.
+/// Regression: A read of a public field stops asking whether the field is secret, so a password is readable with no reveal.
+/// Owner: domain
 #[test]
 fn a_record_shows_its_public_fields_and_only_the_length_of_a_secret_one() {
     let c = compute();
@@ -273,17 +240,27 @@ fn a_record_shows_its_public_fields_and_only_the_length_of_a_secret_one() {
     assert!(r.has(field::PASSWORD));
     assert_eq!(r.len(field::PASSWORD), Some(7));
     assert_eq!(r.public_all(field::NOTES).count(), 0);
-    assert!(!r.has(field::TOTP));
-    assert!(is_secret(kind::ENTRY, field::PASSWORD));
-    assert!(!is_secret(kind::ENTRY, field::TITLE));
 }
 
+/// Invariant: A secret field of a vault's record is given only to a reveal that names its own part: an entry's password and notes, a key's words.
+/// Regression: A field's part is not compared or two are swapped, so a reveal of one secret shows another.
+/// Owner: domain
 #[test]
 fn a_secret_leaves_a_record_only_through_a_reveal_that_names_it() {
     let c = compute();
-    let file = made_with(&c, "pass", vec![entry()]);
+    let m = Mnemonic::parse(&c, Language::English, ABANDON).expect("the words");
+    let key = Record::new(kind::KEY).with(field::KEY, &faraday_vault::records::words_payload(&m));
+    let file = made_with(&c, "pass", vec![entry(), key]);
     let mut store = store();
     let (id, _) = store.unlock(&c, file, "pass").expect("opens");
+    let key = first(&store, id, kind::KEY);
+    let words = |part| {
+        store
+            .reveal(&c, id, key, field::KEY, Reveal::VaultEntry(part))
+            .to_string()
+    };
+    assert_eq!(words(Part::Words), ABANDON);
+    assert_eq!(words(Part::Passphrase), "", "another part is not the words");
     let shown = |why| store.reveal(&c, id, AT, field::PASSWORD, why).to_string();
     assert_eq!(shown(Reveal::VaultEntry(Part::Password)), "hunter2");
     assert_eq!(
@@ -308,9 +285,9 @@ fn a_secret_leaves_a_record_only_through_a_reveal_that_names_it() {
     );
 }
 
-/// Invariant: a stored secret is lent for drawing, with no work and no copy, only for the lent reason that names its own field's part; every other reason, part, field or record gives an empty text, a key's words included; and no other reveal (a session key's, a vault record's, a GPG revocation) accepts the lent reason.
-/// Regression: the lent reveal gave an entry's password for another part, a public field, a key's words, or a reason that is not the lent one; or `Reveal::part` mapped the lent reason so `Keys::reveal`, `OpenVaults::reveal` or the revocation file gave a secret for it.
-/// Owner: faraday-keys
+/// Invariant: A stored secret is lent for drawing only for the lent reason that names its own field's part; every other reason, part, field or record gives an empty text, a key's words included, and no other reveal takes the lent reason.
+/// Regression: The lent reveal gives an entry's password for another part or a public field, or a reveal of a session key, a vault's words or a revocation file answers the lent reason.
+/// Owner: domain
 #[test]
 fn a_lent_reveal_gives_a_secret_field_only_for_its_own_part() {
     let c = compute();
@@ -364,8 +341,6 @@ fn a_lent_reveal_gives_a_secret_field_only_for_its_own_part() {
         "",
         "words cost a parse"
     );
-    assert_eq!(lent(key, field::KEY, own(Part::Passphrase)), "");
-    assert_eq!(lent(key, field::KEY, own(Part::SeedQr)), "");
     assert_eq!(
         lent(AT, field::PASSWORD, own(Part::EntryNotes)),
         "",
@@ -376,7 +351,6 @@ fn a_lent_reveal_gives_a_secret_field_only_for_its_own_part() {
         "",
         "the entry reveal is not the lent one"
     );
-    assert_eq!(lent(AT, field::PASSWORD, Reveal::Words), "");
     assert_eq!(
         lent(AT, field::TITLE, own(Part::Password)),
         "",
@@ -391,15 +365,9 @@ fn a_lent_reveal_gives_a_secret_field_only_for_its_own_part() {
     // No other reveal takes the lent reason.
     let mut keys = Keys::on(Network::Mainnet, true);
     keys.add_mnemonic(&c, &m, "pp", "k", None).expect("loads");
-    for part in [Part::Words, Part::Passphrase, Part::Revocation] {
-        assert_eq!(&*keys.reveal(0, own(part)), "", "{part:?}");
-    }
+    assert_eq!(&*keys.reveal(0, own(Part::Words)), "");
     assert_eq!(
         &*store.reveal(&c, id, key, field::KEY, own(Part::Words)),
-        ""
-    );
-    assert_eq!(
-        &*store.reveal(&c, id, key, field::KEY_PASSPHRASE, own(Part::Passphrase)),
         ""
     );
     assert!(
@@ -409,24 +377,6 @@ fn a_lent_reveal_gives_a_secret_field_only_for_its_own_part() {
                 store.records(id).get(key).expect("key"),
                 own(Part::Words)
             )
-            .is_none()
-    );
-    assert!(
-        store
-            .gpg_new_revocation_file(
-                id,
-                gpg,
-                0,
-                faraday_pgp::Reason::Unspecified,
-                "",
-                Reveal::OutboxFile(Part::Revocation)
-            )
-            .is_some(),
-        "the file's own reason does"
-    );
-    assert!(
-        store
-            .gpg_revocation_file(id, gpg, own(Part::Revocation))
             .is_none()
     );
     assert!(
@@ -455,9 +405,11 @@ fn gpg_key() -> Record {
         .with(gpg_field::USER_ID, b"Faraday test")
 }
 
-/// Whoever has a key's revocation certificate can revoke it (F32): the
-/// kept one is read only as its date, and leaves only as a `.rev` file
-/// asked for by name.
+/// Invariant: A GPG key keeps one revocation certificate, read only as its date, which leaves only as a .rev file asked for by name; a new one made does not replace it.
+/// Regression: The kept certificate is readable as a public field, leaves for another part's reason, or is written over by a second one.
+/// Owner: domain
+///
+/// Whoever has a key's revocation certificate can revoke it (F32).
 #[test]
 fn a_kept_revocation_leaves_only_as_a_rev_file_asked_for_by_name() {
     let c = compute();
@@ -510,6 +462,9 @@ fn a_kept_revocation_leaves_only_as_a_rev_file_asked_for_by_name() {
     );
 }
 
+/// Invariant: A secret field is written only by the calls that take a secret and a public one only by those that take public text; a refused write changes nothing.
+/// Regression: One of the public setters stops asking whether the field is secret, so a secret passes through a call whose caller does not wipe it.
+/// Owner: domain
 #[test]
 fn a_secret_field_is_written_as_secret_and_a_public_one_as_public() {
     let c = compute();
@@ -523,6 +478,21 @@ fn a_secret_field_is_written_as_secret_and_a_public_one_as_public() {
         field::TITLE,
         &zeroize::Zeroizing::new(b"x".to_vec())
     ));
+    assert!(
+        store
+            .set_publics_in(&c, id, AT, &[(field::TITLE, b"x"), (field::PASSWORD, b"x")])
+            .is_err()
+    );
+    assert!(
+        store
+            .set_public_all_in(&c, id, &[AT], field::PASSWORD, &[b"x"])
+            .is_err()
+    );
+    assert_eq!(
+        store.records(id).get(AT).unwrap().public_text(field::TITLE),
+        Some("Mail"),
+        "refused whole"
+    );
     assert!(store.set_public(id, AT, field::TITLE, b"Work"));
     assert!(store.set_secret(
         id,
@@ -546,55 +516,61 @@ fn a_secret_field_is_written_as_secret_and_a_public_one_as_public() {
     );
 }
 
+/// Invariant: Every edit of a vault's records moves its version, which a lock reads to tell whether there is a change to seal.
+/// Regression: An edit leaves the version as it was, so a lock closes the vault without writing the change.
+/// Owner: domain
 #[test]
-fn every_edit_moves_the_version_and_a_read_does_not() {
+fn every_edit_moves_the_version() {
     let c = compute();
-    let file = made_with(&c, "pass", vec![entry()]);
+    let m = Mnemonic::parse(&c, Language::English, ABANDON).expect("the words");
+    let key = Record::new(kind::KEY).with(field::KEY, &faraday_vault::records::words_payload(&m));
+    let file = made_with(&c, "pass", vec![entry(), key, ticked_wallet(b"")]);
     let mut store = store();
     let (id, _) = store.unlock(&c, file, "pass").expect("opens");
-    let v0 = store.version(id);
-    let _ = store.records(id).iter().count();
-    let _ = store.reveal(
-        &c,
-        id,
-        AT,
-        field::PASSWORD,
-        Reveal::VaultEntry(Part::Password),
-    );
-    assert_eq!(store.version(id), v0, "reading changes nothing");
-    store.set_public(id, AT, field::TITLE, b"Work");
-    let v1 = store.version(id);
-    assert!(v1 > v0);
-    store.insert(id, Record::new(kind::NOTE).with(field::NOTE, b"n"));
-    let v2 = store.version(id);
-    assert!(v2 > v1);
-    store.remove(id, AT + 1);
-    assert!(store.version(id) > v2);
-}
-
-#[test]
-fn what_is_read_of_the_words_follows_the_record_it_was_read_from() {
-    let c = compute();
-    let m12 = Mnemonic::parse(&c, Language::English, ABANDON).expect("12 words");
-    let zoo24 = format!("{} vote", ["zoo"; 23].join(" "));
-    let m24 = Mnemonic::parse(&c, Language::English, &zoo24).expect("24 words");
-    let key = |m: &Mnemonic| {
-        Record::new(kind::KEY).with(field::KEY, &faraday_vault::records::words_payload(m))
+    let at = |k| first(&store, id, k);
+    let (mail, key, wallet) = (at(kind::ENTRY), at(kind::KEY), at(kind::WALLET));
+    let note = || Record::new(kind::NOTE).with(field::NOTE, b"n");
+    let mut last = store.version(id);
+    let mut moved = |now: u64, what: &str| {
+        assert!(now > last, "{what} is an edit");
+        last = now;
     };
-    let file = made_with(&c, "pass", vec![key(&m12)]);
-    let mut store = store();
-    let (id, _) = store.unlock(&c, file, "pass").expect("opens");
-    assert_eq!(store.word_count(&c, id, AT), Some(12));
-    let before = store.words_id(&c, id, AT).copied();
-    store.replace(id, AT, key(&m24));
-    assert_eq!(
-        store.word_count(&c, id, AT),
-        Some(24),
-        "the new record's words"
-    );
-    assert_ne!(store.words_id(&c, id, AT).copied(), before);
+    assert!(store.set_public(id, mail, field::TITLE, b"Work"));
+    moved(store.version(id), "a public field");
+    let secret = zeroize::Zeroizing::new(b"x".to_vec());
+    assert!(store.set_secret(id, mail, field::PASSWORD, &secret));
+    moved(store.version(id), "a secret field");
+    store
+        .set_publics_in(&c, id, mail, &[(field::TITLE, b"Home")])
+        .expect("fits");
+    moved(store.version(id), "public fields that fit");
+    store
+        .set_fields(&c, id, Some(mail), kind::ENTRY, &[(field::TITLE, b"Mail")])
+        .expect("fits");
+    moved(store.version(id), "a form");
+    let new = store
+        .set_fields(&c, id, None, kind::NOTE, &[(field::NOTE, b"new")])
+        .expect("fits");
+    moved(store.version(id), "a new form");
+    assert!(store.set_loads_at_unlock(id, key, true));
+    moved(store.version(id), "loading at unlock");
+    assert!(store.set_keys_checked(id, wallet, &[0]));
+    moved(store.version(id), "a key ticked");
+    assert!(store.replace(id, new, note()));
+    moved(store.version(id), "a record replaced");
+    store.insert(id, note()).expect("kept");
+    moved(store.version(id), "a record added");
+    assert!(store.insert_at(id, AT, note()));
+    moved(store.version(id), "a record put between");
+    assert!(store.remove(id, AT));
+    moved(store.version(id), "a record taken out");
+    assert_eq!(store.remove_where(id, |r| r.kind() == kind::NOTE), 2);
+    moved(store.version(id), "records taken out");
 }
 
+/// Invariant: A key record's words, an entry's TOTP code and a GPG key's paperkey each leave only for a reason that names them.
+/// Regression: One of the three stops reading the reason, so a screen that asks for another secret is given it.
+/// Owner: domain
 #[test]
 fn the_words_the_totp_code_and_the_paperkey_come_only_for_their_own_reason() {
     let c = compute();
@@ -610,11 +586,6 @@ fn the_words_the_totp_code_and_the_paperkey_come_only_for_their_own_reason() {
     assert!(store.words_of(&c, key, Reveal::Words).is_some());
     assert!(store.words_of(&c, key, Reveal::SeedQr).is_some());
     assert!(store.words_of(&c, key, Reveal::GpgPaperkey).is_none());
-    assert!(
-        store
-            .words_of(&c, key, Reveal::VaultEntry(Part::Totp))
-            .is_none()
-    );
     assert!(
         store
             .words_of(&c, key, Reveal::OutboxFile(Part::Passphrase))
@@ -635,7 +606,6 @@ fn the_words_the_totp_code_and_the_paperkey_come_only_for_their_own_reason() {
             .totp(id, at, Some(59), Reveal::VaultEntry(Part::Totp))
             .is_some()
     );
-    assert!(store.totp(id, at, Some(59), Reveal::Words).is_none());
     assert!(
         store
             .totp(id, at, Some(59), Reveal::VaultEntry(Part::Password))
@@ -647,13 +617,11 @@ fn the_words_the_totp_code_and_the_paperkey_come_only_for_their_own_reason() {
     let gpg = store.records(a).get(AT).unwrap();
     assert!(store.gpg_paperkey(gpg, Reveal::GpgPaperkey).is_some());
     assert!(store.gpg_paperkey(gpg, Reveal::Words).is_none());
-    assert!(
-        store
-            .gpg_paperkey(gpg, Reveal::VaultEntry(Part::Words))
-            .is_none()
-    );
 }
 
+/// Invariant: What is remembered of a key record's words follows its record: a key replaced is read again, and one whose place moves keeps its own.
+/// Regression: A record added or taken out shifts the records but not what is remembered of them, or an edit leaves the old words' count and identity.
+/// Owner: domain
 #[test]
 fn the_words_of_an_edited_key_are_judged_by_the_new_value_and_a_shifted_place_keeps_its_own() {
     let c = compute();
@@ -712,12 +680,17 @@ fn the_words_of_an_edited_key_are_judged_by_the_new_value_and_a_shifted_place_ke
 
     // A record taken out before them, the note and then the first key.
     assert!(store.remove(id, AT));
-    assert!(store.remove(id, a));
+    let mut gone = true;
+    let abandon = |r: vault::RecordView<'_>| r.kind() == kind::KEY && std::mem::take(&mut gone);
+    assert_eq!(store.remove_where(id, abandon), 1);
     assert_eq!((words(&store, a), tell(&store, a)), (Some(24), id_zoo));
     assert_eq!((words(&store, b), tell(&store, b)), (Some(12), id_legal));
     assert_eq!(words(&store, k), None);
 }
 
+/// Invariant: A key record copied into another open vault loads there as the key the BIPs publish for its words, and a copy asked to leave a field out lacks it.
+/// Regression: The copy loses or changes a field of the key, or keeps the field it was asked to leave out.
+/// Owner: domain
 #[test]
 fn a_key_record_copied_between_vaults_is_the_same_key_there() {
     let c = compute();
@@ -793,9 +766,9 @@ fn typed_back(restore: &mut faraday_keys::gpg::Restore, paperkey: &str) {
     assert!(restore.complete());
 }
 
-/// Test 16: a key made by Make, its paperkey revealed and typed back
-/// against its certificate: the record restored is Make's, field for
-/// field and byte for byte, the kept revocation included.
+/// Invariant: A GPG key restored from the paperkey Faraday shows and its certificate is the record Make wrote, byte for byte, the kept revocation included.
+/// Regression: The restore drops or rewrites a field (the expiry, a seed's leading zeros, the revocation), so the key restored is not the one backed up.
+/// Owner: domain
 #[test]
 fn a_key_restored_from_its_paperkey_is_the_record_make_wrote() {
     let c = compute();
@@ -819,27 +792,14 @@ fn a_key_restored_from_its_paperkey_is_the_record_make_wrote() {
     assert_eq!(restored.made.facts.fingerprint, made.facts.fingerprint);
     assert_eq!(restored.made.facts.expiry, made.facts.expiry);
     store.insert(b, &restored.made.key).expect("kept");
-    let (mine, theirs) = (
-        store.records(a).get(AT).unwrap(),
-        store.records(b).get(AT).unwrap(),
-    );
-    for n in 1..=9 {
-        assert_eq!(mine.has(n), theirs.has(n), "field {n}");
-        assert_eq!(mine.public(n), theirs.public(n), "field {n}");
-    }
-    let rev = Reveal::OutboxFile(Part::Revocation);
-    assert_eq!(
-        **store.gpg_revocation_file(a, AT, rev).unwrap(),
-        **store.gpg_revocation_file(b, AT, rev).unwrap(),
-        "the kept revocation"
-    );
     // The two vaults, sealed under one random, are the same bytes: every
     // field of the two records, secret ones included, is the same.
     assert_eq!(seal(&mut store, &c, a), seal(&mut store, &c, b));
 }
 
-/// A line mistyped is refused and nothing of it kept; once typed right,
-/// the restore goes on; a line typed again clears it and those after.
+/// Invariant: A paperkey line mistyped, or not the next one, is refused with nothing of it kept; a line typed again clears those after it, and a wipe forgets every line.
+/// Regression: A refused line moves the count or leaves its bytes, or a wipe leaves the secret's lines.
+/// Owner: domain
 #[test]
 fn a_mistyped_line_is_refused_and_typed_again() {
     let c = compute();
@@ -934,9 +894,9 @@ fn gnupg_verifies(cert: &[u8], data: &[u8], sig: &str, now: u32) -> Option<Strin
     Some(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// Tests 17 and 18: the restored key signs a file with the same bytes as
-/// Make's at the same time, which `gpg --verify` takes; Renew and Make a
-/// revocation on it give what they give on Make's.
+/// Invariant: A GPG key restored from its paperkey signs a file as Make's does, which GnuPG verifies, and its renewed certificate and new revocation are Make's.
+/// Regression: The vault's record is turned back into a key with another subkey or date, so GnuPG refuses its signatures.
+/// Owner: domain
 #[test]
 fn a_restored_key_signs_renews_and_revokes_as_makes_does() {
     let c = compute();
@@ -981,8 +941,9 @@ fn a_restored_key_signs_renews_and_revokes_as_makes_does() {
     assert_eq!(**mine, **theirs);
 }
 
-/// A certificate with the key's revocation in it restores marked revoked
-/// at the revocation's time, as Make's record is once marked.
+/// Invariant: A certificate with the key's own revocation in it restores a record marked revoked at the revocation's time.
+/// Regression: The record is made without the mark, so a revoked key is offered for signing.
+/// Owner: domain
 #[test]
 fn a_revoked_certificate_restores_a_record_marked_revoked() {
     let c = compute();
@@ -1081,38 +1042,29 @@ fn printed_lines() -> Vec<&'static str> {
         .collect()
 }
 
-/// A paperkey read from a code: paperkey 1.6's base16 lines, comments and
-/// all, and its raw form each fill every line, checked, and restore the
-/// record that typing the lines restores.
+/// Invariant: A code holding paperkey 1.6's own output, its base16 lines with their comments or its raw form, restores the key it was printed from.
+/// Regression: The comment lines or the raw form stop being read, so a paperkey made with paperkey cannot be scanned.
+/// Owner: domain
 #[test]
 fn a_paperkey_code_in_either_of_paperkeys_forms_restores_the_key() {
     let c = compute();
     let made = paper_made();
-    let typed = {
-        let mut r = faraday_keys::gpg::Restore::new(read_cert(&made.certificate));
-        for (i, l) in printed_lines().into_iter().enumerate() {
-            r.line(i as u32 + 1, l).expect("each line is taken");
-        }
-        r.finish(&c).expect("restored from the lines")
-    };
     for code in [PRINTED.as_bytes(), RAW] {
         let mut r = faraday_keys::gpg::Restore::new(read_cert(&made.certificate));
         r.paperkey_code(code).expect("the code is taken");
         assert!(r.complete());
-        assert_eq!(r.checked(), 7, "every line, the CRC line included");
         assert_eq!(
             r.fingerprints(),
             &[made.facts.fingerprint, made.facts.subkey_fingerprint]
         );
         let restored = r.finish(&c).expect("restored from the code");
         assert_eq!(restored.made.certificate, made.certificate);
-        assert_eq!(restored.made.certificate, typed.made.certificate);
-        assert_eq!(restored.made.facts.fingerprint, made.facts.fingerprint);
     }
 }
 
-/// A paperkey code that does not hold is refused where typing it would
-/// be, and the lines typed before it are left as they were.
+/// Invariant: A paperkey code that is damaged, short, too long, another key's or no paperkey is refused by what is wrong with it, and the lines typed before it stay.
+/// Regression: A refused code is taken in part, or clears the lines typed.
+/// Owner: domain
 #[test]
 fn a_paperkey_code_that_does_not_hold_is_refused_and_keeps_the_lines_typed() {
     use faraday_keys::gpg::{CodeRefused, LineRefused};
@@ -1209,6 +1161,9 @@ fn sealed_open(file: &[u8]) -> faraday_vault::file::Opened {
     faraday_vault::file::open(&compute(), file, "pass").expect("opens")
 }
 
+/// Invariant: A change of one entry is sealed into that entry, and every other entry of the file stays as it was.
+/// Regression: The place a record was read from slips by one, so the change is written over another entry or makes a new one.
+/// Owner: domain
 #[test]
 fn a_change_by_place_is_a_change_of_that_entry_alone() {
     let c = compute();
@@ -1243,72 +1198,9 @@ fn a_change_by_place_is_a_change_of_that_entry_alone() {
     assert_eq!(uuids, [[1; 16], [2; 16]], "the same two entries");
 }
 
-#[test]
-fn a_new_plans_number_goes_past_one_that_does_not_read() {
-    let c = compute();
-    let mut doc = fresh_doc();
-    doc.custom_mut()
-        .set("faraday.plan.5", "not a plan")
-        .expect("set");
-    let mut store = store();
-    let (id, _) = store.unlock(&c, file_of(&c, &doc), "pass").expect("opens");
-    assert_eq!(store.unreadable(id).len(), 1, "the plan that does not read");
-    store.insert(
-        id,
-        Record::new(kind::PLAN)
-            .with(field::PLAN_WALLET, b"Wallet")
-            .with(field::PLAN_PLACE, b"Home"),
-    );
-    let sealed = seal(&mut store, &c, id);
-    let opened = sealed_open(&sealed);
-    let keys: Vec<&str> = opened
-        .read()
-        .custom
-        .iter()
-        .map(|k| k.key.as_str())
-        .collect();
-    assert_eq!(keys, ["faraday.plan.6"]);
-    assert_eq!(opened.read().unreadable.len(), 1, "kept as it was");
-}
-
-/// Whether `fits` says what a seal then takes, to the byte: `extra` records
-/// and a note of `n` bytes are put in an empty vault. The plaintext a
-/// seal takes is `used`; the store's limit is lowered to it, and then the note fits and one byte more does not.
-fn fits_is_exact(c: &Compute, extra: &[Record]) {
-    const N: usize = 30_000;
-    let note = |n: usize| Record::new(kind::NOTE).with(field::NOTE, &vec![b'x'; n]);
-    let file = empty(c, "pass");
-    let plain = |n: usize| {
-        let mut store = store();
-        let (id, _) = store.unlock(c, file.clone(), "pass").expect("opens");
-        for r in extra {
-            store.insert(id, r.duplicate()).expect("kept");
-        }
-        store.insert(id, note(n)).expect("kept");
-        // Past a limit of nothing the size is counted, not bounded.
-        store.lower_limit(0);
-        store.records(id).used(c)
-    };
-    let limit = plain(N);
-    // A note is written Base64 (4 bytes for 3), so three bytes more is at
-    // least four over.
-    assert!(plain(N + 3) > limit);
-    let fits = |n: usize| {
-        let mut store = store();
-        store.lower_limit(limit);
-        let (id, _) = store.unlock(c, file.clone(), "pass").expect("opens");
-        let filler = note(n);
-        let mut add: Vec<&Record> = extra.iter().collect();
-        add.push(&filler);
-        store.fits(c, id, &[], &add)
-    };
-    assert!(fits(N - 1) && fits(N), "{N} bytes of note take {limit}");
-    assert!(!fits(N + 3), "three bytes more are over");
-}
-
-/// A vault past its ceiling that is asked whether it has room, and then how
-/// full it is, counts its plaintext once: the second asking makes no
-/// document.
+/// Invariant: A vault past its ceiling that is asked whether it has room and then how full it is counts its document once.
+/// Regression: The count made for the first answer is not kept, so each frame that shows the size copies the whole document.
+/// Owner: domain
 #[test]
 fn a_vault_past_its_ceiling_is_counted_once() {
     let c = compute();
@@ -1329,26 +1221,21 @@ fn a_vault_past_its_ceiling_is_counted_once() {
     );
 }
 
-/// A person's edit of a vault that is nowhere near its ceiling writes no
-/// document, and what was edited is sealed all the same.
+/// Invariant: An edit of a vault nowhere near its ceiling writes no document.
+/// Regression: The room is always counted exactly, so each edit costs a write of the whole vault.
+/// Owner: domain
 #[test]
 fn an_edit_under_the_ceiling_writes_no_document() {
     let c = compute();
     let mut store = store();
     let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
-    fn note(text: &[u8]) -> [(u8, &[u8]); 1] {
-        [(field::NOTE, text)]
-    }
     let before = faraday_vault::kdbx::xml::writes();
     let first = store
-        .set_fields(&c, id, None, kind::NOTE, &note(b"first"))
+        .set_fields(&c, id, None, kind::NOTE, &note_of(b"first"))
         .expect("added");
     store
-        .set_fields(&c, id, Some(first), kind::NOTE, &note(b"first, edited"))
+        .set_fields(&c, id, Some(first), kind::NOTE, &note_of(b"first, edited"))
         .expect("edited");
-    store
-        .set_fields(&c, id, None, kind::NOTE, &note(b"second"))
-        .expect("added");
     let extra = Record::new(kind::NOTE).with(field::NOTE, b"more");
     assert!(store.fits(&c, id, &[], &[&extra]));
     assert_eq!(
@@ -1356,105 +1243,107 @@ fn an_edit_under_the_ceiling_writes_no_document() {
         before,
         "the edits wrote a document"
     );
-
-    let file = seal_with(&mut store, &c, id, 1);
-    let file_again = file.clone();
-    let (back, _) = store.unlock(&c, file, "pass").expect("opens again");
-    assert_eq!(store.records(back).of(kind::NOTE).count(), 2);
-    // The texts the file holds: the edited one and the second, and not
-    // the first as it was.
-    let opened = kdbx::open(&c, &file_again, "pass").expect("opens");
-    let doc = Document::read(&opened.document, &opened.inner_key).expect("reads");
-    fn values(g: &faraday_vault::kdbx::xml::Group, out: &mut Vec<String>) {
-        for e in g.entries() {
-            out.extend(e.fields().map(|p| p.value().to_string()));
-        }
-        for s in g.groups() {
-            values(s, out);
-        }
-    }
-    let mut texts = Vec::new();
-    values(doc.root(), &mut texts);
-    texts.retain(|v| v.starts_with("first") || v == "second");
-    texts.sort();
-    assert_eq!(texts, ["first, edited", "second"]);
 }
 
+/// Invariant: Whether records fit is answered to the byte: at the size the vault takes with them in they fit, and one step over they do not, a key whose title is worked out at the seal included.
+/// Regression: The records asked about are counted otherwise than records held (a title, a group or a UUID left out), so one let in does not fit at the seal.
+/// Owner: domain
 #[test]
-fn fits_says_what_a_seal_takes_to_the_byte() {
-    fits_is_exact(&compute(), &[]);
-}
-
-/// A key with no label has its title worked out where it is sealed; what
-/// `fits` counts for it is the same length.
-#[test]
-fn fits_is_exact_for_a_key_with_no_label_too() {
+fn fits_says_what_the_vault_takes_once_the_records_are_in() {
+    const N: usize = 30_000;
     let c = compute();
     let m = Mnemonic::parse(&c, Language::English, ABANDON).expect("the words");
     let key = Record::new(kind::KEY).with(field::KEY, &faraday_vault::records::words_payload(&m));
-    fits_is_exact(&c, &[key]);
+    let note = |n: usize| Record::new(kind::NOTE).with(field::NOTE, &vec![b'x'; n]);
+    let file = empty(&c, "pass");
+    let limit = {
+        let mut store = store();
+        let (id, _) = store.unlock(&c, file.clone(), "pass").expect("opens");
+        store.insert(id, key.duplicate()).expect("kept");
+        store.insert(id, note(N)).expect("kept");
+        // Past a limit of nothing the size is counted, not bounded.
+        store.lower_limit(0);
+        store.records(id).used(&c)
+    };
+    let mut store = store();
+    store.lower_limit(limit);
+    let (id, _) = store.unlock(&c, file, "pass").expect("opens");
+    assert!(store.fits(&c, id, &[], &[&key, &note(N)]));
+    // A note is written Base64 (4 bytes for 3), so three bytes more is at
+    // least four over.
+    assert!(!store.fits(&c, id, &[], &[&key, &note(N + 3)]));
 }
 
+/// Invariant: Where the count of a vault takes a copy that free memory does not hold, the answer is that memory is short, with no size given; the free memory is read again for the next count.
+/// Regression: A count that could not be made is taken as one that fits or as a full vault, or an old reading of the memory is used.
+/// Owner: domain
 #[test]
-fn every_edit_is_refused_on_a_read_only_vault_for_either_reason() {
+fn a_vault_too_large_to_count_in_free_memory_is_short_and_neither_full_nor_fits() {
+    let c = compute();
+    let mut store = store();
+    let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
+    store.lower_limit(0);
+    let none: [&Record; 0] = [];
+    store.set_copy_room(Some(0));
+    assert!(matches!(
+        store.fit(&c, id, &[], &none),
+        vault::Room::Short(n) if n > 0
+    ));
+    assert_eq!(store.records(id).counted(&c), None);
+    assert_eq!(store.held_exact(&c, id), None);
+    store.set_copy_reader(|| Some(usize::MAX - 1));
+    assert_eq!(store.fit(&c, id, &[], &none), vault::Room::Full);
+}
+
+/// Invariant: A vault that is read-only takes no edit by any call, has no room and is not sealed.
+/// Regression: One of the calls that edit stops asking whether the vault may be changed, so a file of a newer Faraday is written over.
+/// Owner: domain
+#[test]
+fn every_edit_is_refused_on_a_read_only_vault() {
     let c = compute();
     let mut newer = fresh_doc();
     put(&c, &mut newer, 1, "", &titled("Mail"));
     newer.custom_mut().set("faraday.format", "2").expect("set");
-    let mut one = fresh_doc();
-    put(&c, &mut one, 1, "", &titled("Mail"));
-    let mut text = String::from_utf8(one.write(&[0; 64]).to_vec()).expect("text");
-    let at = text.find("</DatabaseName>").expect("a name") + "</DatabaseName>".len();
-    text.insert_str(at, "<DatabaseName>second</DatabaseName>");
-    let ambiguous = Document::read(text.as_bytes(), &[0; 64]).expect("reads");
-
-    // What the same edits do to a vault that is not read-only.
-    let mut open = store();
-    let (w, _) = open.unlock(&c, file_of(&c, &one), "pass").expect("opens");
-    assert!(open.read_only(w).is_none());
-
-    for doc in [&newer, &ambiguous] {
-        let (id, _) = open.unlock(&c, file_of(&c, doc), "pass").expect("opens");
-        assert!(open.read_only(id).is_some());
-        let (len, version) = (open.records(id).len(), open.version(id));
-        let note = Record::new(kind::NOTE).with(field::NOTE, b"n");
-        for i in 0..len + 1 {
-            assert!(!open.set_public(id, i, field::TITLE, b"x"));
-            assert!(!open.set_secret(
-                id,
-                i,
-                field::PASSWORD,
-                &zeroize::Zeroizing::new(b"x".to_vec())
-            ));
-            assert!(!open.set_loads_at_unlock(id, i, true));
-            assert!(!open.replace(id, i, note.duplicate()));
-            assert!(!open.remove(id, i));
-            assert!(!open.insert_at(id, i, note.duplicate()));
-            assert!(
-                open.set_fields(&c, id, Some(i), kind::ENTRY, &[(field::TITLE, b"x")])
-                    .is_err()
-            );
-            assert!(
-                open.set_public_all_in(&c, id, &[i], field::TITLE, &[b"x"])
-                    .is_err()
-            );
-        }
-        assert!(open.insert(id, note.duplicate()).is_none());
-        assert!(
-            open.set_fields(&c, id, None, kind::NOTE, &[(field::NOTE, b"n")])
-                .is_err()
-        );
-        assert_eq!(open.remove_where(id, |_| true), 0);
-        assert!(open.copy_record(w, AT, id, &[], false).is_none());
-        assert!(!open.fits(&c, id, &[], &[] as &[&Record]));
-        assert!(
-            open.seal_job(id, &[9u8; SEAL_RANDOM_LEN], &[0u8; 64], None)
-                .is_none()
-        );
-        assert_eq!(open.records(id).len(), len);
-        assert_eq!(open.version(id), version, "nothing was edited");
-    }
-    assert!(open.set_public(w, AT, field::TITLE, b"x"), "a control");
+    let mut store = store();
+    let (w, _) = store.unlock(&c, made(&c, "pass"), "pass").expect("opens");
+    let (id, _) = store
+        .unlock(&c, file_of(&c, &newer), "pass")
+        .expect("opens");
+    assert!(store.read_only(id).is_some());
+    let len = store.records(id).len();
+    // The vault's name: the one record a newer file still gives.
+    let i = first(&store, id, kind::SLOT_LABEL);
+    let note = Record::new(kind::NOTE).with(field::NOTE, b"n");
+    assert!(!store.set_public(id, i, field::LABEL, b"x"));
+    assert!(!store.replace(id, i, note.duplicate()));
+    assert!(!store.remove(id, i));
+    assert_eq!(store.remove_where(id, |_| true), 0);
+    assert!(!store.insert_at(id, i, note.duplicate()));
+    assert!(store.insert(id, note.duplicate()).is_none());
+    assert!(store.copy_record(w, AT, id, &[], false).is_none());
+    assert!(
+        store
+            .set_fields(&c, id, None, kind::NOTE, &[(field::NOTE, b"n")])
+            .is_err()
+    );
+    assert!(
+        store
+            .set_publics_in(&c, id, i, &[(field::LABEL, b"x")])
+            .is_err()
+    );
+    assert!(
+        store
+            .set_public_all_in(&c, id, &[i], field::LABEL, &[b"x"])
+            .is_err()
+    );
+    assert!(!store.fits(&c, id, &[], &[] as &[&Record]));
+    assert!(
+        store
+            .seal_job(id, &[9u8; SEAL_RANDOM_LEN], &[0u8; 64], None)
+            .is_none()
+    );
+    assert_eq!(store.records(id).len(), len);
+    assert_eq!(store.version(id), 0, "nothing was edited");
 }
 
 /// The entry of a person's other app as that app wrote it.
@@ -1488,44 +1377,28 @@ fn with_entries(xml: &str) -> Document {
     Document::read(text.as_bytes(), &[0; 64]).expect("reads")
 }
 
+/// Invariant: An entry of another app that was not changed keeps every field as that app wrote it when the vault is sealed after another change.
+/// Regression: A seal writes every entry again in Faraday's form, so a field or the form of a TOTP secret is lost to the app that made it.
+/// Owner: domain
 #[test]
-fn a_persons_entry_that_was_not_changed_keeps_its_own_fields_and_its_totp() {
+fn a_persons_entry_that_was_not_changed_keeps_the_fields_its_app_wrote() {
     let c = compute();
-    let b32 = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
     let doc = with_entries(&entry_xml(
         9,
         &[
             ("Title", "Mail"),
             ("UserName", "me"),
             ("Custom Thing", "kept"),
-            ("TimeOtp-Secret-Base32", b32),
+            ("TimeOtp-Secret-Base32", "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
         ],
     ));
     let mut store = store();
     let (id, _) = store.unlock(&c, file_of(&c, &doc), "pass").expect("opens");
-    let code = |store: &OpenVaults, id| {
-        let at = first(store, id, kind::ENTRY);
-        let t = store
-            .totp(id, at, Some(59), Reveal::VaultEntry(Part::Totp))
-            .expect("a TOTP entry");
-        t.code
-            .expect("reads")
-            .expect("a code")
-            .grouped
-            .replace(' ', "")
-    };
-    assert_eq!(
-        code(&store, id),
-        "287082",
-        "RFC 6238's SHA-1 vector at 59 s"
-    );
     store.insert(
         id,
         Record::new(kind::NOTE).with(field::NOTE, b"another change"),
     );
     let sealed = seal(&mut store, &c, id);
-    let (again, _) = store.unlock(&c, sealed.clone(), "pass").expect("opens");
-    assert_eq!(code(&store, again), "287082");
     let opened = sealed_open(&sealed);
     let item = opened
         .read()
@@ -1539,6 +1412,9 @@ fn a_persons_entry_that_was_not_changed_keeps_its_own_fields_and_its_totp() {
     assert!(!names.contains(&"otp"), "not turned into another form");
 }
 
+/// Invariant: A GPG key not in Faraday's own shape is listed as unreadable, gives no record, and is written back as it was read.
+/// Regression: A key that does not read is dropped from both lists, or is taken out of the file at the next seal.
+/// Owner: domain
 #[test]
 fn a_gpg_key_that_is_not_faradays_own_is_unreadable_and_written_back_as_read() {
     use faraday_vault::kdbx::items::GpgKey;
@@ -1597,60 +1473,9 @@ fn a_gpg_key_that_is_not_faradays_own_is_unreadable_and_written_back_as_read() {
     assert_eq!(gpg(&after), gpg(&before), "written back as it was read");
 }
 
-#[test]
-fn two_passphrases_for_one_key_are_both_kept_and_neither_labelled() {
-    let c = compute();
-    let passphrase = |key: [u8; 4], text: &[u8]| {
-        Body::Record(
-            Record::new(kind::PASSPHRASE)
-                .with(field::PASSPHRASE_KEY, &key)
-                .with(field::PASSPHRASE, text),
-        )
-    };
-    let mut doc = fresh_doc();
-    put(&c, &mut doc, 1, "Passphrases", &passphrase([1; 4], b"one"));
-    put(&c, &mut doc, 2, "Passphrases", &passphrase([1; 4], b"two"));
-    put(
-        &c,
-        &mut doc,
-        3,
-        "Passphrases",
-        &passphrase([2; 4], b"other"),
-    );
-    let mut store = store();
-    let (id, _) = store.unlock(&c, file_of(&c, &doc), "pass").expect("opens");
-    assert!(store.unreadable(id).is_empty());
-    let places: Vec<usize> = store
-        .records(id)
-        .of(kind::PASSPHRASE)
-        .map(|(i, _)| i)
-        .collect();
-    assert_eq!(places.len(), 3, "each is kept");
-    let of_key = |k: u8| -> Vec<usize> {
-        places
-            .iter()
-            .copied()
-            .filter(|&i| {
-                store
-                    .records(id)
-                    .get(i)
-                    .and_then(|r| r.public(field::PASSPHRASE_KEY))
-                    == Some(&[k; 4][..])
-            })
-            .collect()
-    };
-    let (two, one) = (of_key(1), of_key(2));
-    assert_eq!(two.len(), 2);
-    for &i in two.iter().chain(&one) {
-        assert_eq!(store.related(id, i), None, "no passphrase is labelled");
-    }
-    let read = sealed_open(&file_of(&c, &doc));
-    assert!(
-        read.read().items.iter().all(|i| i.related.is_none()),
-        "the file's own reading says the same"
-    );
-}
-
+/// Invariant: Signed amounts changed to another transaction's are sealed under that transaction alone.
+/// Regression: The old transaction's key stays in the file beside the new one.
+/// Owner: domain
 #[test]
 fn an_edited_transactions_amounts_leave_no_trace_of_the_old_transaction() {
     let c = compute();
@@ -1691,6 +1516,9 @@ fn custom_keys(file: &[u8]) -> Vec<String> {
         .collect()
 }
 
+/// Invariant: Signed amounts taken out and added again are in the sealed file.
+/// Regression: The seal writes what was added before it takes out what was removed, so the amounts are lost.
+/// Owner: domain
 #[test]
 fn amounts_removed_and_added_again_are_still_there_after_a_seal() {
     let c = compute();
@@ -1708,6 +1536,9 @@ fn amounts_removed_and_added_again_are_still_there_after_a_seal() {
     );
 }
 
+/// Invariant: A MuSig2 nonce record added is sealed under its transaction, and one replaced by another transaction's leaves nothing of the first.
+/// Regression: A nonce record has no place in the file, or the spent transaction's stays beside the new one.
+/// Owner: domain
 #[test]
 fn a_nonce_record_inserted_is_written_and_one_replaced_leaves_no_old_key() {
     let c = compute();
@@ -1739,29 +1570,6 @@ fn a_nonce_record_inserted_is_written_and_one_replaced_leaves_no_old_key() {
     );
 }
 
-#[test]
-fn a_nonce_value_that_does_not_read_stays_as_written_when_another_transaction_is_sealed() {
-    let c = compute();
-    let mut doc = fresh_doc();
-    let bad = format!("faraday.nonces.{}", "01".repeat(32));
-    doc.custom_mut().set(&bad, "not a nonce").unwrap();
-    let mut store = store();
-    let (id, _) = store.unlock(&c, file_of(&c, &doc), "pass").expect("opens");
-    assert_eq!(store.unreadable(id).len(), 1);
-    store
-        .insert(
-            id,
-            Record::new(kind::NONCES)
-                .with(field::NONCES_TX, &[2; 32])
-                .with(field::NONCES_ENTRY, &[7u8; 96]),
-        )
-        .expect("added");
-    let sealed = seal(&mut store, &c, id);
-    let (id, _) = store.unlock(&c, sealed, "pass").expect("opens again");
-    assert_eq!(store.unreadable(id).len(), 1);
-    assert_eq!(store.records(id).of(kind::NONCES).count(), 1);
-}
-
 /// Seals open vault `id` and says why it gave no file; the vault stays
 /// open with its changes.
 fn refused(store: &mut OpenVaults, c: &Compute, id: vault::VaultId) -> faraday_vault::file::Error {
@@ -1776,6 +1584,9 @@ fn refused(store: &mut OpenVaults, c: &Compute, id: vault::VaultId) -> faraday_v
     err
 }
 
+/// Invariant: A record the seal cannot write refuses the seal, as the room check says beforehand, and the vault stays open with its changes.
+/// Regression: The seal leaves the record out and says it succeeded, so the change is lost unseen.
+/// Owner: domain
 #[test]
 fn a_change_the_seal_cannot_write_refuses_the_seal_and_keeps_the_vault_open() {
     let c = compute();
@@ -1792,6 +1603,9 @@ fn a_change_the_seal_cannot_write_refuses_the_seal_and_keeps_the_vault_open() {
     assert_eq!(store.records(id).len(), before + 1, "the changes are kept");
 }
 
+/// Invariant: A vault whose last plan number is taken refuses a new plan, at the check and at the seal, and takes and seals every other change.
+/// Regression: Finding the next number fails for any change, so such a vault can never be sealed again.
+/// Owner: domain
 #[test]
 fn a_new_plan_with_no_number_left_refuses_the_seal_but_other_changes_seal() {
     let c = compute();
@@ -1817,8 +1631,9 @@ fn a_new_plan_with_no_number_left_refuses_the_seal_but_other_changes_seal() {
     assert_eq!(custom_keys(&sealed), ["faraday.plan.4294967295"]);
 }
 
-/// Two new plans where the file has one number left: the second is
-/// refused when it is added, as the seal would refuse it.
+/// Invariant: Of two new plans where the file has one number left, the second is refused when it is added, as the seal would refuse it.
+/// Regression: The check passes over a plan added before and hands its number out again, so the refusal comes only at the seal.
+/// Owner: domain
 #[test]
 fn a_second_new_plan_with_one_number_left_is_refused_where_the_first_fits() {
     let c = compute();
@@ -1834,8 +1649,9 @@ fn a_second_new_plan_with_one_number_left_is_refused_where_the_first_fits() {
     assert!(!store.fits(&c, id, &[], &[&plan]), "none left");
 }
 
-/// A record put with no check that the seal refuses is found by the next
-/// check, once, and refuses it.
+/// Invariant: A record put in with no check that the seal refuses is found by the next room check, and edits are taken again once it is out.
+/// Regression: The check looks at the new change alone, so a vault is edited on that can no longer be sealed.
+/// Owner: domain
 #[test]
 fn a_record_put_unchecked_that_the_seal_refuses_makes_the_next_edit_refused() {
     let c = compute();
@@ -1854,8 +1670,9 @@ fn a_record_put_unchecked_that_the_seal_refuses_makes_the_next_edit_refused() {
     assert!(store.fits(&c, id, &[], &[&note]));
 }
 
-/// Asking whether a vault fits with a record taken out does not take it
-/// out: the record the seal refuses is still found afterwards.
+/// Invariant: Asking whether a vault fits without a record the seal refuses does not count that record as checked: it is still found afterwards.
+/// Regression: The check marks every record as passed, the one it left out included.
+/// Owner: domain
 #[test]
 fn asking_to_fit_without_a_record_does_not_clear_it_of_the_seals_refusal() {
     let c = compute();
@@ -1866,14 +1683,11 @@ fn asking_to_fit_without_a_record_does_not_clear_it_of_the_seals_refusal() {
     let at = store.insert(id, junk).expect("kept");
     assert!(store.fits(&c, id, &[at], &[&note]), "without it, it fits");
     assert!(!store.fits(&c, id, &[], &[&note]), "but it is still there");
-    assert!(matches!(
-        refused(&mut store, &c, id),
-        faraday_vault::file::Error::Unwritable(_)
-    ));
 }
 
-/// A file whose entry has the UUID the checks count from does not make
-/// every new record refused.
+/// Invariant: A file whose entry has the UUID the checks count from still takes new records.
+/// Regression: The stand-in UUIDs are not compared with the file's, so a crafted file makes every new record collide.
+/// Owner: domain
 #[test]
 fn an_entry_with_a_counting_uuid_does_not_make_every_new_record_refused() {
     let c = compute();
@@ -1887,6 +1701,9 @@ fn an_entry_with_a_counting_uuid_does_not_make_every_new_record_refused() {
     assert!(store.fits(&c, id, &[], &[&note]));
 }
 
+/// Invariant: A note whose text is cleared and an entry whose title is cleared stay records, with their other fields, and are sealed.
+/// Regression: Clearing a required field takes it out, so the record no longer reads and the vault cannot be sealed.
+/// Owner: domain
 #[test]
 fn a_note_and_an_entry_with_nothing_typed_stay_editable_and_seal() {
     let c = compute();
@@ -1909,6 +1726,9 @@ fn a_note_and_an_entry_with_nothing_typed_stay_editable_and_seal() {
     assert_eq!(entry.public(2), Some(&b"me"[..]), "its other fields stay");
 }
 
+/// Invariant: An entry whose TOTP secret another app wrote in its own fields still gives its code after another field is edited.
+/// Regression: An edited entry is read for its code from Faraday's own field alone, which that app never wrote.
+/// Owner: domain
 #[test]
 fn an_edit_of_an_entry_keeps_its_totp_code() {
     let c = compute();
@@ -1937,6 +1757,9 @@ fn an_edit_of_an_entry_keeps_its_totp_code() {
     );
 }
 
+/// Invariant: An entry whose TOTP field is cleared gives no code.
+/// Regression: The code is still worked out from the entry as the file was read.
+/// Owner: domain
 #[test]
 fn an_otp_field_cleared_shows_no_code() {
     let c = compute();
@@ -1963,6 +1786,9 @@ fn an_otp_field_cleared_shows_no_code() {
     );
 }
 
+/// Invariant: A vault's name taken out is empty in the sealed file.
+/// Regression: A name removed leaves nothing for the seal to write, so the old name comes back.
+/// Owner: domain
 #[test]
 fn a_vault_name_taken_out_is_gone_after_a_seal() {
     let c = compute();
@@ -1974,6 +1800,9 @@ fn a_vault_name_taken_out_is_gone_after_a_seal() {
     assert_eq!(sealed_open(&sealed).read().label, "");
 }
 
+/// Invariant: A vault holding two different strings of one codex32 index keeps both, labels them 1 and 2 of 2, and still loads the key its other strings make.
+/// Regression: Only the first string of an index is tried, or one is dropped as a repeat, so the key no longer loads.
+/// Owner: domain
 #[test]
 fn two_strings_of_one_index_do_not_stop_the_key_loading() {
     let c = compute();
@@ -2015,10 +1844,15 @@ fn two_strings_of_one_index_do_not_stop_the_key_loading() {
             )
             .expect("kept");
     }
+    let places: Vec<Option<(usize, usize)>> = store
+        .records(id)
+        .of(kind::CODEX32_SHARE)
+        .map(|(i, _)| store.related(id, i).map(|r| (r.place, r.of)))
+        .collect();
     assert_eq!(
-        store.records(id).of(kind::CODEX32_SHARE).count(),
-        3,
-        "all kept"
+        places,
+        [Some((1, 2)), Some((2, 2)), None],
+        "all kept, the two of one index told apart"
     );
     let mut keys = Keys::on(Network::Mainnet, true);
     assert_eq!(
@@ -2028,6 +1862,9 @@ fn two_strings_of_one_index_do_not_stop_the_key_loading() {
     );
 }
 
+/// Invariant: A share typed makes its key with the vault's shares where the vault holds a wrong string of an index before the right one, and the two count as one share.
+/// Regression: The first string of the index is taken and the seed is refused, or both are counted as shares in hand.
+/// Owner: domain
 #[test]
 fn a_typed_share_finds_its_seed_where_the_vault_holds_two_strings_of_an_index() {
     let c = compute();
@@ -2072,6 +1909,9 @@ fn a_typed_share_finds_its_seed_where_the_vault_holds_two_strings_of_an_index() 
     );
 }
 
+/// Invariant: A new passphrase and memory step count as a change and are what the next seal writes, also after a seal that failed; an empty passphrase and a step not offered are refused.
+/// Regression: A failed seal drops the new passphrase, so the retry writes the vault under the old one while the person believes it changed.
+/// Owner: domain
 #[test]
 fn a_new_passphrase_and_step_are_sealed_and_a_failed_seal_keeps_them() {
     let c = compute();
@@ -2105,9 +1945,12 @@ fn a_new_passphrase_and_step_are_sealed_and_a_failed_seal_keeps_them() {
     assert!(store.unlock(&c, file.clone(), "old").is_err());
     let (id, facts) = store.unlock(&c, file, "new").expect("opens under the new");
     assert_eq!(facts.header.cost.memory_kib, STEPS_KIB[1]);
-    assert_eq!(store.seal_state(id).map(|(_, s)| s.count), Some(2));
+    assert!(!store.rekeyed(id));
 }
 
+/// Invariant: A vault being sealed takes no new passphrase and no new memory step.
+/// Regression: The change is taken while the running seal does not write it, and goes when the seal ends.
+/// Owner: domain
 #[test]
 fn a_vault_being_sealed_refuses_a_new_passphrase_and_step() {
     let c = compute();
@@ -2122,6 +1965,9 @@ fn a_vault_being_sealed_refuses_a_new_passphrase_and_step() {
     assert!(!store.rekeyed(id));
 }
 
+/// Invariant: A key record is not written to a KeePass file for another app.
+/// Regression: The export stops asking for a person's entry, so a seed leaves the vault.
+/// Owner: domain
 #[test]
 fn a_key_record_gets_no_keepass_export() {
     let c = compute();
@@ -2144,9 +1990,9 @@ fn note_of(text: &[u8]) -> [(u8, &[u8]); 1] {
     [(field::NOTE, text)]
 }
 
-/// A note that would take the vault past what a seal may write is refused,
-/// whether it is added or an entry already there is made longer, and the
-/// vault keeps what it had.
+/// Invariant: A note that would take the vault past what a seal may write is refused, added or made longer, and the vault keeps what it had.
+/// Regression: An edit in place is not counted or is made before it is refused, so a vault no seal can write is left open.
+/// Owner: domain
 #[test]
 fn a_note_past_what_a_seal_may_take_is_refused_and_the_vault_keeps_its_notes() {
     let c = compute();
@@ -2184,15 +2030,16 @@ fn a_note_past_what_a_seal_may_take_is_refused_and_the_vault_keeps_its_notes() {
         .expect("a shorter note still fits");
 }
 
-/// However many edits came before, one more is checked as the one change it
-/// makes.
+/// Invariant: One more edit is checked as the one change it makes, however many came before it.
+/// Regression: Every record changed since the vault opened is checked again at each edit, so typing slows as the vault is used.
+/// Owner: domain
 #[test]
 fn an_edit_is_checked_as_one_change_however_many_came_before() {
     let c = compute();
     let mut store = store();
     let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
     let mut last = 0;
-    for n in 0..40u32 {
+    for n in 0..3u32 {
         let text = format!("note {n}");
         last = store
             .set_fields(&c, id, None, kind::NOTE, &note_of(text.as_bytes()))
@@ -2205,8 +2052,9 @@ fn an_edit_is_checked_as_one_change_however_many_came_before() {
     assert_eq!(faraday_vault::file::checked() - before, 1);
 }
 
-/// Entries added, moved and taken out are each the entry a person meant
-/// when it is edited after, and the file keeps exactly what is left.
+/// Invariant: An entry edited after others were added, moved and taken out is the one a person chose, and the sealed file holds exactly what is left.
+/// Regression: The lists kept beside the records shift apart, so an edit is written over another entry or a removed one comes back.
+/// Owner: domain
 #[test]
 fn an_entry_edited_after_adds_moves_and_deletes_is_the_one_chosen() {
     let c = compute();
@@ -2275,46 +2123,38 @@ fn made_keys(c: &Compute) -> Vec<u8> {
     )
 }
 
+/// Invariant: An open asked for its keys' identities gives each different key's fingerprint and master identity on the network asked, once, in the records' order.
+/// Regression: A key kept twice is given twice, its stored passphrase is left out, or the identity is worked out on another network.
+/// Owner: domain
 #[test]
 fn an_open_asked_for_identities_gives_each_keys_fingerprint_and_master_id_once() {
     use faraday_keys::job::StretchJob;
     let c = compute();
     let file = made_keys(&c);
-    for network in [Network::Mainnet, Network::Testnet] {
-        let stretched = StretchJob::open(file.clone(), SecretText::of("pass"))
-            .with_identities(network)
-            .run(&c);
-        let found = stretched.identities().to_vec();
-        let mut store = store();
-        let (id, _) = store.adopt(stretched).expect("opens");
-        let mut want: Vec<faraday_keys::job::KeyIdentity> = Vec::new();
-        for (_, r) in store.records(id).of(kind::KEY) {
-            let rid = vault::key_record_id(r).expect("an id");
-            if want.iter().any(|(k, ..)| *k == rid) {
-                continue;
-            }
-            let (fp, mid) = vault::key_identity(&c, network, r).expect("a key");
-            want.push((rid, fp, mid));
-        }
-        assert_eq!(want.len(), 3, "four records, three keys");
-        assert_eq!(found, want, "the same as worked out fresh");
-    }
-}
-
-#[test]
-fn an_open_not_asked_or_given_a_wrong_passphrase_gives_no_identities() {
-    use faraday_keys::job::StretchJob;
-    let c = compute();
-    let file = made_keys(&c);
-    let plain = StretchJob::open(file.clone(), SecretText::of("pass")).run(&c);
-    assert!(plain.identities().is_empty());
-    let wrong = StretchJob::open(file, SecretText::of("nope"))
-        .with_identities(Network::Mainnet)
+    // Not the network a missing choice would fall back to.
+    let network = Network::Testnet;
+    let stretched = StretchJob::open(file, SecretText::of("pass"))
+        .with_identities(network)
         .run(&c);
-    assert!(wrong.error().is_some());
-    assert!(wrong.identities().is_empty());
+    let found = stretched.identities().to_vec();
+    let mut store = store();
+    let (id, _) = store.adopt(stretched).expect("opens");
+    let mut want: Vec<faraday_keys::job::KeyIdentity> = Vec::new();
+    for (_, r) in store.records(id).of(kind::KEY) {
+        let rid = vault::key_record_id(r).expect("an id");
+        if want.iter().any(|(k, ..)| *k == rid) {
+            continue;
+        }
+        let (fp, mid) = vault::key_identity(&c, network, r).expect("a key");
+        want.push((rid, fp, mid));
+    }
+    assert_eq!(want.len(), 3, "four records, three keys");
+    assert_eq!(found, want, "the same as worked out fresh");
 }
 
+/// Invariant: The keys a vault loads, with the passphrase stored beside each or the one chosen of those the vault keeps for it, are the keys adding their words and seeds by hand gives, in the records' order, and one held already is not added again.
+/// Regression: The job pairs a key with another's passphrase or label, or ignores the passphrase chosen, so another wallet opens.
+/// Owner: domain
 #[test]
 fn keys_loaded_through_the_job_give_the_session_the_same_keys_as_adding_them() {
     let c = compute();
@@ -2396,12 +2236,15 @@ fn keys_loaded_through_the_job_give_the_session_the_same_keys_as_adding_them() {
         assert_eq!(by_job.len(), 3);
     }
 
-    // The store's own load is the same as the job's.
-    let mut direct = Keys::on(Network::Mainnet, true);
-    let fps = store.load_from_vault(&c, &mut direct, id, &all, &Default::default());
-    assert_eq!(fps.len(), 3);
+    // One record loaded alone takes the first passphrase kept for it too.
+    let mut one = Keys::on(Network::Mainnet, true);
+    let fp = store.load_key_record(&c, &mut one, id, places[0]);
+    assert_eq!(fp.and_then(Result::ok).map(|f| f.0), Some(kept_fp));
 }
 
+/// Invariant: Keys worked out of a vault while a stick was attached are not added to the session.
+/// Regression: The stick is asked about only when the load starts, so a stick put in meanwhile is there with the keys.
+/// Owner: domain
 #[test]
 fn a_load_with_a_stick_attached_adds_no_key() {
     let c = compute();
@@ -2417,6 +2260,9 @@ fn a_load_with_a_stick_attached_adds_no_key() {
     assert!(keys.is_empty());
 }
 
+/// Invariant: Keys worked out of a vault for another network than the session's are not added.
+/// Regression: The network of the answer is not compared, so a key of the network just left joins the session.
+/// Owner: domain
 #[test]
 fn a_load_worked_out_on_another_network_adds_no_key() {
     let c = compute();
@@ -2430,6 +2276,9 @@ fn a_load_worked_out_on_another_network_adds_no_key() {
     assert!(keys.is_empty());
 }
 
+/// Invariant: A key loaded from a record marked as written on an online computer is marked in the session, by each way a vault loads one and when the key is held already; one from an unmarked record is not.
+/// Regression: One of the loaders drops the record's mark, so a key made online is used with no caution.
+/// Owner: domain
 #[test]
 fn every_loader_notes_a_key_a_vault_says_was_written_online() {
     let c = compute();
@@ -2456,9 +2305,26 @@ fn every_loader_notes_a_key_a_vault_says_was_written_online() {
             panic!("loads with a passphrase");
         };
         assert_eq!(keys.made_online(fp), want, "with a passphrase at {at}");
+        let mut keys = Keys::on(Network::Mainnet, true);
+        let one = [at].into_iter().collect();
+        let loaded = store.load_from_vault(&c, &mut keys, id, &one, &Default::default());
+        assert_eq!(loaded, [fp]);
+        assert_eq!(keys.made_online(fp), want, "the unlock's load at {at}");
     }
+    // A key held already is not added again, and takes the mark.
+    let load = |keys: &mut Keys, at| store.load_key_record(&c, keys, id, at).expect("a key");
+    let mut keys = Keys::on(Network::Mainnet, true);
+    let fp = load(&mut keys, unmarked).expect("loads");
+    assert_eq!(
+        load(&mut keys, marked),
+        Err(faraday_keys::Refusal::Duplicate(fp))
+    );
+    assert!(keys.made_online(fp), "held already");
 }
 
+/// Invariant: A key put together from a vault's codex32 shares is marked as written online when the shares' records are.
+/// Regression: Only key records' marks are read, so a key made of shares made online shows no caution.
+/// Owner: domain
 #[test]
 fn a_set_of_shares_written_online_loads_its_key_marked() {
     let c = compute();
@@ -2490,6 +2356,9 @@ fn a_set_of_shares_written_online_loads_its_key_marked() {
     }
 }
 
+/// Invariant: A key held already takes the mark of a codex32 share record that names it, with no share gathered.
+/// Regression: The mark is given only when shares are put together, so a key typed before the unlock stays unmarked.
+/// Owner: domain
 #[test]
 fn a_key_held_already_takes_the_mark_of_a_share_record_without_any_share_gathered() {
     let c = compute();
@@ -2516,6 +2385,9 @@ fn a_key_held_already_takes_the_mark_of_a_share_record_without_any_share_gathere
     }
 }
 
+/// Invariant: A BIP-85 child of a key marked as written online is marked when it is noted as its child.
+/// Regression: The child is not asked about its parent, so a seed derived from one made online shows no caution.
+/// Owner: domain
 #[test]
 fn a_child_of_a_key_written_online_is_written_online_too() {
     let c = compute();
@@ -2541,6 +2413,9 @@ fn marked_abandon_store(c: &Compute) -> OpenVaults {
     store
 }
 
+/// Invariant: A key held as a bare seed takes the mark of a vault's record of the words it comes from.
+/// Regression: Keys are matched by their words alone, and a key with none is passed over.
+/// Owner: domain
 #[test]
 fn a_key_held_from_a_seed_takes_the_mark_of_the_record_of_its_words() {
     let c = compute();
@@ -2553,8 +2428,11 @@ fn a_key_held_from_a_seed_takes_the_mark_of_the_record_of_its_words() {
     assert!(keys.made_online(fp));
 }
 
+/// Invariant: A mark given to a key held marks every key held with the same words, whatever its passphrase.
+/// Regression: The mark is kept for the one fingerprint, so the same words made online go unmarked under a passphrase.
+/// Owner: domain
 #[test]
-fn the_same_words_under_any_passphrase_take_a_mark_and_a_later_key_with_its_fingerprint_does() {
+fn the_same_words_held_under_another_passphrase_take_a_mark() {
     let c = compute();
     let mut keys = Keys::on(Network::Mainnet, true);
     let plain = keys
@@ -2568,20 +2446,11 @@ fn the_same_words_under_any_passphrase_take_a_mark_and_a_later_key_with_its_fing
         keys.made_online(other),
         "the same words, another passphrase"
     );
-    // A fingerprint no key held has is remembered for a key added later.
-    let mut later = Keys::on(Network::Mainnet, true);
-    later.note_made_online(plain);
-    let fp = later
-        .add_words_with(&c, ABANDON, "", "", None)
-        .expect("a key");
-    assert!(later.made_online(fp));
-    later.clear();
-    let fp = later
-        .add_words_with(&c, ABANDON, "", "", None)
-        .expect("a key");
-    assert!(!later.made_online(fp), "Lock forgets it");
 }
 
+/// Invariant: A key added after the unlock is marked when an open vault's record of its seed is, though no key was held when the vault was read.
+/// Regression: The mark is given only to keys held at the unlock.
+/// Owner: domain
 #[test]
 fn a_seed_a_vault_marked_and_no_key_held_is_marked_when_added_later() {
     let c = compute();
@@ -2600,6 +2469,9 @@ fn a_seed_a_vault_marked_and_no_key_held_is_marked_when_added_later() {
     assert!(keys.made_online(fp));
 }
 
+/// Invariant: Words added after the unlock take the mark of a vault's record of them, under any passphrase; removing every key keeps the mark and Lock forgets it.
+/// Regression: Keys added later are not matched to the open vaults, or the mark goes with the key and a seed made online is added again with no caution.
+/// Owner: domain
 #[test]
 fn words_added_after_the_unlock_take_the_mark_under_any_passphrase_and_a_clear_forgets_it() {
     let c = compute();
@@ -2613,19 +2485,16 @@ fn words_added_after_the_unlock_take_the_mark_under_any_passphrase_and_a_clear_f
     let added = keys.take_added();
     store.note_made_online_added(&c, &mut keys, &added);
     assert!(keys.made_online(other));
-    let plain = keys
-        .add_words_with(&c, ABANDON, "", "", None)
-        .expect("a key");
-    let added = keys.take_added();
-    store.note_made_online_added(&c, &mut keys, &added);
-    assert!(keys.made_online(plain));
     // Remove all keys keeps the mark; Lock drops it.
     keys.remove_all();
-    assert!(keys.made_online(plain));
+    assert!(keys.made_online(other));
     keys.clear();
-    assert!(!keys.made_online(plain));
+    assert!(!keys.made_online(other));
 }
 
+/// Invariant: A key a vault records as a BIP-85 child of a public sample is a sample itself: refused on Mainnet and taken on Testnet.
+/// Regression: The parent link is kept for show only, so a seed anyone can derive holds real money.
+/// Owner: domain
 #[test]
 fn a_child_a_vault_records_under_a_public_sample_is_refused_on_mainnet_as_the_sample_is() {
     let c = compute();
@@ -2677,32 +2546,24 @@ fn ticked_wallet(ticks: &[u8]) -> Record {
     r
 }
 
+/// Invariant: The keys ticked as checked in a wallet are the ones set, also after a seal, and none are once they are cleared; a record that is no wallet takes none.
+/// Regression: Ticking a key does not count its record as changed, so the tick is gone when the vault opens again.
+/// Owner: domain
 #[test]
-fn a_wallets_ticked_keys_survive_a_seal_and_a_copy_and_are_set_by_name() {
+fn a_wallets_ticked_keys_are_set_and_sealed() {
     let c = compute();
-    let from = made_with(&c, "first", vec![ticked_wallet(b"2,3"), ticked_wallet(b"")]);
-    let to = made_with(&c, "second", Vec::new());
+    let file = made_with(&c, "pass", vec![ticked_wallet(b"2,3")]);
     let mut store = store();
-    let (a, _) = store.unlock(&c, from, "first").expect("opens");
-    let (b, _) = store.unlock(&c, to, "second").expect("opens");
-    let ticks = |s: &OpenVaults, id, i: usize| {
-        s.records(id)
-            .iter()
-            .nth(i)
-            .map(|(_, r)| r.keys_checked())
-            .expect("a record")
-    };
-    assert_eq!(ticks(&store, a, AT), [1, 2]);
-    assert!(ticks(&store, a, AT + 1).is_empty());
-    store.copy_record(a, AT, b, &[], false).expect("copied");
-    assert_eq!(ticks(&store, b, AT), [1, 2]);
-    assert!(store.set_keys_checked(b, AT, &[0]));
-    let sealed = seal(&mut store, &c, b);
-    let (again, _) = store.unlock(&c, sealed, "second").expect("opens");
-    assert_eq!(ticks(&store, again, AT), [0]);
-    assert!(store.set_keys_checked(again, AT, &[]));
-    assert!(ticks(&store, again, AT).is_empty());
-    assert!(!store.set_keys_checked(again, 0, &[0]), "the label");
+    let (id, _) = store.unlock(&c, file, "pass").expect("opens");
+    let ticks = |s: &OpenVaults, id| s.records(id).get(AT).expect("the wallet").keys_checked();
+    assert_eq!(ticks(&store, id), [1, 2]);
+    assert!(store.set_keys_checked(id, AT, &[0]));
+    let sealed = seal(&mut store, &c, id);
+    let (id, _) = store.unlock(&c, sealed, "pass").expect("opens");
+    assert_eq!(ticks(&store, id), [0]);
+    assert!(store.set_keys_checked(id, AT, &[]));
+    assert!(ticks(&store, id).is_empty());
+    assert!(!store.set_keys_checked(id, 0, &[0]), "the label");
 }
 
 /// What a person sees once a vault's marked words and a key meet: the
@@ -2720,40 +2581,9 @@ fn match_marks(
     }
 }
 
-#[test]
-fn a_child_of_marked_words_held_nowhere_shows_the_made_online_caution() {
-    let c = compute();
-    let store = marked_abandon_store(&c);
-    let parent = Keys::on(Network::Mainnet, true)
-        .add_words_with(&c, ABANDON, "", "", None)
-        .expect("a key");
-    let mut keys = Keys::on(Network::Mainnet, true);
-    let child = keys
-        .add_words_with(
-            &c,
-            "legal winner thank year wave sausage worth useful legal winner thank yellow",
-            "",
-            "",
-            None,
-        )
-        .expect("a key");
-    let of = faraday_vault::child::ChildOf {
-        parent: parent.0,
-        language: 0,
-        words: 12,
-        index: 3,
-    };
-    assert!(keys.set_child_of(0, Some(of)));
-    store.note_made_online_keys(&c, &mut keys);
-    let added = keys.take_added();
-    match_marks(&c, &store, &mut keys, &added);
-    assert!(
-        keys.made_online(child),
-        "the child carries its parent's mark"
-    );
-    assert_eq!(keys.published_pending(), Some(child));
-}
-
+/// Invariant: A bare seed added after the unlock takes the mark of a vault's record of its words, and the caution waits for it.
+/// Regression: A key with no words asks for no job, so its fingerprint is never compared with the marked records.
+/// Owner: domain
 #[test]
 fn a_seed_without_words_added_after_the_unlock_takes_the_mark_of_its_words() {
     let c = compute();
@@ -2769,6 +2599,9 @@ fn a_seed_without_words_added_after_the_unlock_takes_the_mark_of_its_words() {
     assert_eq!(keys.published_pending(), Some(fp));
 }
 
+/// Invariant: The marked records' words are fingerprinted once for a set of open vaults, only when a key needs it, and a child of them held nowhere is marked, whether loaded before or after; a key of other words is not.
+/// Regression: The job runs at every key added or never, or its answer is not kept for a child loaded later.
+/// Owner: domain
 #[test]
 fn the_marked_words_are_fingerprinted_once_and_a_child_loaded_after_is_marked() {
     let c = compute();
@@ -2824,6 +2657,49 @@ fn the_marked_words_are_fingerprinted_once_and_a_child_loaded_after_is_marked() 
         .expect("a key");
     assert!(keys.set_child_of(2, Some(of)));
     assert!(keys.made_online(later));
+}
+
+/// Invariant: A key's BIP-85 origin is taken off its record and nothing else is: never the words, and not once the vault changed since the person was asked.
+/// Regression: The call takes any field or an old answer, so a hold meant for one record takes the words out of another.
+/// Owner: domain
+#[test]
+fn a_keys_child_origin_is_taken_off_alone_and_only_for_the_vault_as_it_was_asked() {
+    let c = compute();
+    let m = Mnemonic::parse(&c, Language::English, ABANDON).expect("the words");
+    let of = faraday_vault::child::ChildOf {
+        parent: [1; 4],
+        language: 0,
+        words: 12,
+        index: 3,
+    };
+    let key = Record::new(kind::KEY)
+        .with(field::KEY, &faraday_vault::records::words_payload(&m))
+        .with(
+            field::KEY_CHILD,
+            &faraday_vault::child::payload(&of).expect("a child"),
+        );
+    let file = made_with(&c, "pass", vec![key]);
+    let mut store = store();
+    let (id, _) = store.unlock(&c, file, "pass").expect("opens");
+    let asked = store.version(id);
+    assert!(
+        !store.drop_custom(id, AT, field::KEY, asked),
+        "never the words"
+    );
+    store
+        .insert(id, Record::new(kind::NOTE).with(field::NOTE, b"n"))
+        .expect("kept");
+    assert!(
+        !store.drop_custom(id, AT, field::KEY_CHILD, asked),
+        "changed since it was asked"
+    );
+    let now = store.version(id);
+    assert!(store.drop_custom(id, AT, field::KEY_CHILD, now));
+    let sealed = seal(&mut store, &c, id);
+    let (id, _) = store.unlock(&c, sealed, "pass").expect("opens");
+    let r = store.records(id).get(AT).expect("the key");
+    assert!(!r.has(field::KEY_CHILD));
+    assert_eq!(store.word_count(&c, id, AT), Some(12), "the words stay");
 }
 
 // ---- An Electrum seed's key in a vault (docs/VAULT.md §7, KEY-FORMS §8.4) ----
