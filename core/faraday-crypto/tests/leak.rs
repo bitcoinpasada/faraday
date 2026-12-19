@@ -4,7 +4,7 @@
     reason = "a leak test copies the secret it plants, to name the form it looks for"
 )]
 
-use faraday_crypto::{MnemonicBytes, Pinned, Secret, SeedBytes};
+use faraday_crypto::{MnemonicBytes, Pinned, Secret, SeedBytes, WipedBytes};
 use faraday_leak_scan::Leak;
 
 #[global_allocator]
@@ -18,6 +18,18 @@ const SEED: [u8; 32] = *b"faraday-test-seed-0123456789abcd";
 #[test]
 fn a_dropped_secret_wipes_its_bytes() {
     assert!(Leak::wiped(&SEED, || Secret::new(SEED)));
+}
+
+/// Invariant: a `WipedBytes` wipes its whole block when it drops, the spare capacity past its length included.
+/// Regression: the wipe went over the buffer's length alone, so a picture emptied for the next one stayed in the freed block.
+/// Owner: domain
+#[test]
+fn a_dropped_buffer_wipes_its_spare_capacity() {
+    assert!(Leak::wiped(&SEED, || {
+        let mut bytes = SEED.to_vec();
+        bytes.clear();
+        WipedBytes::new(bytes)
+    }));
 }
 
 /// Invariant: a `SeedBytes` wipes the seed it held when it drops.

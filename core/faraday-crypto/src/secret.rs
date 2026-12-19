@@ -1,3 +1,5 @@
+use alloc::vec::Vec;
+
 use subtle::ConstantTimeEq;
 use zeroize::Zeroize;
 
@@ -65,6 +67,36 @@ impl<T: Zeroize + AsRef<[u8]>> PartialEq for Secret<T> {
 }
 
 impl<T: Zeroize + AsRef<[u8]>> Eq for Secret<T> {}
+
+/// A large byte buffer that may hold a secret, such as a drawn frame: every byte of it, its spare
+/// capacity included, is zeroized when it is dropped, as in a `Secret<Vec<u8>>`.
+///
+/// It is a type of its own because it is not generic. A `Secret<Vec<u8>>` dropped in another crate
+/// is wiped by code compiled there, byte by byte and unoptimised in a development build; this
+/// type's wipe is compiled here, where every build optimises it.
+#[derive(Wipe)]
+#[wipe(no_debug)]
+pub struct WipedBytes(Vec<u8>);
+
+impl WipedBytes {
+    /// Wraps `bytes`. They are zeroized when the wrapper is dropped.
+    #[inline]
+    pub fn new(bytes: Vec<u8>) -> Self {
+        Self(bytes)
+    }
+
+    /// Borrows the bytes.
+    #[inline]
+    pub fn expose(&self) -> &Vec<u8> {
+        &self.0
+    }
+
+    /// Mutably borrows the buffer, for filling it in place or taking it.
+    #[inline]
+    pub fn expose_mut(&mut self) -> &mut Vec<u8> {
+        &mut self.0
+    }
+}
 
 /// Most words a [`MnemonicBytes`] holds (BIP-39's maximum).
 pub const MAX_MNEMONIC_WORDS: usize = 24;
