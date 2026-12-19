@@ -70,13 +70,8 @@ core/faraday-sb/tests/release.rs
 core/faraday-sqlite/tests/sqlite.rs
 core/faraday-strings/src/bip.rs
 core/faraday-strings/src/lib.rs
-core/faraday-vault/tests/it/kdbx.rs
 core/faraday-vault/tests/it/kdbx_items.rs
 core/faraday-vault/tests/it/kdbx_xml.rs
-core/faraday-vault/tests/it/keyed.rs
-core/faraday-vault/tests/it/keyfile_write.rs
-core/faraday-vault/tests/it/open_py.rs
-core/faraday-vault/tests/reader_memory.rs
 core/faraday-core-wallet/src/normal.rs
 core/faraday-samples/tests/all/published.rs
 core/faraday-samples/tests/all/vectors.rs

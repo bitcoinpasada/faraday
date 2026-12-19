@@ -12,9 +12,6 @@ hex_decode
 hid_ranges
 image_list
 inbox_found
-kdbx_body
-kdbx_file
-kdbx_xml
 kef
 key_file
 keys_xprv

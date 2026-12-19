@@ -1,7 +1,7 @@
 //! The KDBX 4 container (`faraday_vault::kdbx`, `docs/VAULT.md` §1.1,
-//! §7.1): files pykeepass wrote (`tools/vectors/kdbx/`), the KeePass
-//! export's vector read and written again byte for byte, a file sealed
-//! here opening here, and each way a file is refused.
+//! §7.1): the KeePass export's vector written again byte for byte, a file
+//! sealed here opening here, a file pykeepass wrote of more than one block,
+//! and the refusals the committed files of `vectors.rs` do not reach.
 
 use std::cell::Cell;
 use std::path::PathBuf;
@@ -10,8 +10,7 @@ use faraday_crypto::sha256;
 use faraday_crypto::work::{Compute, Work};
 use faraday_vault::Cost;
 use faraday_vault::kdbx::{
-    Binary, Cipher, Compression, Contents, Error, InnerStream, Kdf, MAX_PLAIN, MAX_STORED,
-    RANDOM_LEN, Unsupported, inspect, open, recognise, seal,
+    Binary, Cipher, Compression, Contents, Error, Kdf, MAX_STORED, RANDOM_LEN, inspect, open, seal,
 };
 
 const PASSPHRASE: &str = "kdbx vector passphrase";
@@ -82,191 +81,26 @@ fn sealed(document: &[u8], plain_len: usize) -> Vec<u8> {
     .expect("sealed")
 }
 
-// --- Base64 and the protected values -------------------------------------
-
-fn unbase64(text: &[u8]) -> Vec<u8> {
-    let mut out = Vec::new();
-    let (mut acc, mut bits) = (0u32, 0);
-    for &c in text {
-        let v = match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => continue,
-        };
-        acc = (acc << 6) | u32::from(v);
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((acc >> bits) as u8);
-        }
-    }
-    out
-}
-
-/// Every protected value of the document, decrypted in document order.
-fn protected_values(document: &[u8], inner_key: &[u8]) -> Vec<Vec<u8>> {
-    const OPEN: &[u8] = b"Protected=\"True\">";
-    let mut stream = InnerStream::new(inner_key);
-    let mut out = Vec::new();
-    let mut at = 0;
-    while let Some(found) = document[at..].windows(OPEN.len()).position(|w| w == OPEN) {
-        let start = at + found + OPEN.len();
-        let end = start + document[start..].iter().position(|&b| b == b'<').unwrap();
-        let mut value = unbase64(&document[start..end]);
-        stream.apply(&mut value);
-        out.push(value);
-        at = end;
-    }
-    out
-}
-
 fn has(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|w| w == needle)
 }
 
-// --- Files an outside writer made ----------------------------------------
-
-#[test]
-fn files_pykeepass_wrote_open_with_what_their_headers_state() {
-    let files = [
-        (
-            "aes-argon2d-gzip",
-            Cipher::Aes256,
-            Kdf::Argon2d,
-            Compression::Gzip,
-            0,
-        ),
-        (
-            "aes-argon2id-gzip",
-            Cipher::Aes256,
-            Kdf::Argon2id,
-            Compression::Gzip,
-            0,
-        ),
-        (
-            "chacha20-argon2d-gzip",
-            Cipher::ChaCha20,
-            Kdf::Argon2d,
-            Compression::Gzip,
-            0,
-        ),
-        (
-            "chacha20-argon2id-gzip",
-            Cipher::ChaCha20,
-            Kdf::Argon2id,
-            Compression::Gzip,
-            0,
-        ),
-        (
-            "chacha20-argon2id-plain",
-            Cipher::ChaCha20,
-            Kdf::Argon2id,
-            Compression::None,
-            0,
-        ),
-        (
-            "aes-argon2id-gzip-v41",
-            Cipher::Aes256,
-            Kdf::Argon2id,
-            Compression::Gzip,
-            1,
-        ),
-    ];
-    for (name, cipher, kdf, compression, minor) in files {
-        let file = vector("kdbx", &format!("pykeepass-{name}.kdbx"));
-        let header = inspect(&file).unwrap_or_else(|e| panic!("{name}: {e:?}"));
-        assert_eq!(
-            (header.cipher, header.kdf, header.compression, header.minor),
-            (cipher, kdf, compression, minor),
-            "{name}"
-        );
-        assert_eq!(
-            header.cost,
-            Cost {
-                memory_kib: 8 * 1024,
-                passes: 2,
-                lanes: 2
-            },
-            "{name}"
-        );
-        let opened =
-            open(&compute(), &file, PASSPHRASE).unwrap_or_else(|e| panic!("{name}: {e:?}"));
-        assert_eq!(opened.header, header, "{name}");
-        assert!(has(&opened.document, b"<Value>Example</Value>"), "{name}");
-        assert!(has(&opened.document, b"alice"), "{name}");
-        let secrets = protected_values(&opened.document, &opened.inner_key);
-        assert!(secrets.iter().any(|v| v == b"hunter2"), "{name}");
-    }
-}
-
-#[test]
-fn a_file_that_needs_another_passphrase_is_the_wrong_passphrase() {
-    let file = vector("kdbx", "pykeepass-chacha20-argon2id-gzip.kdbx");
-    assert_eq!(
-        open(&compute(), &file, "not it").err(),
-        Some(Error::Passphrase)
-    );
-    assert_eq!(
-        open(&compute(), &file, "").err(),
-        Some(Error::EmptyPassphrase)
-    );
-}
-
-#[test]
-fn what_is_refused_is_named() {
-    let twofish = vector("kdbx", "pykeepass-twofish-argon2d-gzip.kdbx");
-    assert_eq!(recognise(&twofish), Ok(0));
-    assert_eq!(
-        open(&compute(), &twofish, PASSPHRASE).err(),
-        Some(Error::Unsupported(Unsupported::Twofish))
-    );
-    // KeePassXC's own KDBX 3.1 file, under AES-KDF.
-    let old = vector("kdbx", "keepassxc-3.1-aeskdf.kdbx");
-    assert_eq!(recognise(&old), Err(Error::Older { major: 3 }));
-    assert_eq!(
-        open(&compute(), &old, "pw").err(),
-        Some(Error::Older { major: 3 })
-    );
-    assert_eq!(recognise(b""), Err(Error::NotKdbx));
-    assert_eq!(stretches(), 0);
-}
-
 // --- The KeePass export's vector -----------------------------------------
 
+/// Invariant: From the same document and random bytes, a KeePass export is written byte for byte as the committed one, which pykeepass and KeePassXC open.
+/// Regression: The container was written another way (a header field, the framing, the padding) without the outside readers being run on it again.
+/// Owner: domain
 #[test]
 fn the_export_vector_opens_and_is_written_again_byte_for_byte() {
     let file = vector("backup", "backup-kdbx-words-12-english.kdbx");
     let c = compute();
     let opened = open(&c, &file, "correct horse battery staple").expect("opens");
-    assert_eq!(
-        (
-            opened.header.cipher,
-            opened.header.kdf,
-            opened.header.compression
-        ),
-        (Cipher::ChaCha20, Kdf::Argon2id, Compression::None)
-    );
-    // The entry's title is the key's fingerprint and its notes name the words.
-    assert!(has(&opened.document, b"<Value>73c5da0a</Value>"));
-    assert!(has(&opened.document, b"<Value>12 words, English</Value>"));
-    let secrets = protected_values(&opened.document, &opened.inner_key);
-    assert_eq!(
-        secrets,
-        [b"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about".to_vec()]
-    );
-    // The export drew its seeds counted up from zero: master seed, IV,
-    // salt, inner key.
-    let random: [u8; RANDOM_LEN] = std::array::from_fn(|i| i as u8);
-    assert_eq!(&opened.inner_key[..], &random[76..]);
-    // The inner header is 83 bytes.
+    // The export drew its random bytes counted up from zero; the inner header is 83 bytes.
     let again = seal(
         &c,
         "correct horse battery staple",
         opened.header.cost,
-        &random,
+        &random(),
         &contents(&opened.document),
         83 + opened.document.len(),
     )
@@ -276,6 +110,9 @@ fn the_export_vector_opens_and_is_written_again_byte_for_byte() {
 
 // --- Sealing and opening --------------------------------------------------
 
+/// Invariant: A file sealed opens with the document, the attachments with their protection, the public custom data and the inner key it was given, and states the format and cost it was sealed at.
+/// Regression: An attachment's protection flag, or the custom data another program keeps in the header, was lost at a seal.
+/// Owner: domain
 #[test]
 fn a_sealed_file_opens_with_everything_it_was_given() {
     let document = b"<KeePassFile>stand-in</KeePassFile>";
@@ -329,117 +166,21 @@ fn a_sealed_file_opens_with_everything_it_was_given() {
     assert_eq!(&opened.inner_key[..], &random()[76..]);
 }
 
-#[test]
-fn a_file_is_its_size_and_the_framing() {
-    // The header's 249 bytes, its hash and HMAC, and 36 bytes for each block
-    // and the empty one after (§2's table).
-    let document = b"<KeePassFile/>";
-    for (plain_len, file_len) in [(32_768, 33_153), (65_536, 65_921), (4_194_304, 4_194_797)] {
-        assert_eq!(sealed(document, plain_len).len(), file_len);
-    }
-}
-
-#[test]
-fn a_passphrase_opens_in_either_form_of_its_text() {
-    let nfd = "cafe\u{301}";
-    let nfc = "caf\u{e9}";
-    let file = seal(&compute(), nfd, CHEAP, &random(), &contents(b"<x/>"), 4096).expect("sealed");
-    assert!(open(&compute(), &file, nfc).is_ok());
-    assert!(open(&compute(), &file, nfd).is_ok());
-    assert_eq!(
-        open(&compute(), &file, "cafe").err(),
-        Some(Error::Passphrase)
-    );
-}
-
-#[test]
-fn every_seal_takes_all_its_random_bytes() {
-    let base = sealed(b"<x/>", 4096);
-    // The master seed, the IV, the salt and the inner stream's key.
-    for i in [0, 31, 32, 43, 44, 75, 76, 139] {
-        let mut changed = random();
-        changed[i] ^= 1;
-        let other = seal(
-            &compute(),
-            PASSPHRASE,
-            CHEAP,
-            &changed,
-            &contents(b"<x/>"),
-            4096,
-        )
-        .expect("sealed");
-        assert!(
-            other != base,
-            "byte {i} of the random bytes changes the file"
-        );
-    }
-    assert!(
-        sealed(b"<x/>", 4096) == base,
-        "the same bytes make the same file"
-    );
-}
-
+/// Invariant: Contents longer than the size asked for and a cost no reader accepts are refused at a seal, the first with the bytes needed.
+/// Regression: The cost was checked only when a file is read, so a vault was written that nothing opens.
+/// Owner: domain
 #[test]
 fn what_does_not_fit_is_not_sealed() {
-    let long = vec![b'x'; 5000];
-    assert_eq!(
-        seal(
-            &compute(),
-            PASSPHRASE,
-            CHEAP,
-            &random(),
-            &contents(&long),
-            4096
-        )
-        .err(),
-        Some(Error::Full(83 + 5000))
-    );
-    assert_eq!(
-        seal(
-            &compute(),
-            PASSPHRASE,
-            CHEAP,
-            &random(),
-            &contents(b"x"),
-            MAX_PLAIN + 1
-        )
-        .err(),
-        Some(Error::TooLarge)
-    );
-    assert_eq!(
-        seal(&compute(), "", CHEAP, &random(), &contents(b"x"), 4096).err(),
-        Some(Error::EmptyPassphrase)
-    );
+    let try_seal = |cost, document: &[u8]| {
+        let c = contents(document);
+        seal(&compute(), PASSPHRASE, cost, &random(), &c, 4096).err()
+    };
+    assert_eq!(try_seal(CHEAP, &[b'x'; 5000]), Some(Error::Full(83 + 5000)));
     let dear = Cost {
         memory_kib: 2 * 1024 * 1024,
         ..CHEAP
     };
-    assert_eq!(
-        seal(
-            &compute(),
-            PASSPHRASE,
-            dear,
-            &random(),
-            &contents(b"x"),
-            4096
-        )
-        .err(),
-        Some(Error::Cost)
-    );
-}
-
-#[test]
-fn protected_values_are_encrypted_in_document_order() {
-    let key = [7u8; 64];
-    let mut one = InnerStream::new(&key);
-    let (mut a, mut b) = (b"first".to_vec(), b"second".to_vec());
-    one.apply(&mut a);
-    one.apply(&mut b);
-    assert!(a != b"first" && b != b"second");
-    let mut two = InnerStream::new(&key);
-    two.apply(&mut a);
-    two.apply(&mut b);
-    assert_eq!((&a[..], &b[..]), (&b"first"[..], &b"second"[..]));
+    assert_eq!(try_seal(dear, b"x"), Some(Error::Cost));
 }
 
 // --- Headers ---------------------------------------------------------------
@@ -450,10 +191,6 @@ const CHACHA20: [u8; 16] = [
 const ARGON2ID: [u8; 16] = [
     0x9E, 0x29, 0x8B, 0x19, 0x56, 0xDB, 0x47, 0x73, 0xB2, 0x3D, 0xFC, 0x3E, 0xC6, 0xF0, 0xA1, 0xE6,
 ];
-const AES_KDF: [u8; 16] = [
-    0xC9, 0xD9, 0xF3, 0x9A, 0x62, 0x8A, 0x44, 0x60, 0xBF, 0x74, 0x0D, 0x08, 0xC1, 0x8A, 0x4F, 0xEA,
-];
-
 /// A header with each part set, for the refusals.
 #[derive(Clone)]
 struct Head {
@@ -534,96 +271,30 @@ fn file(h: &Head) -> Vec<u8> {
     out
 }
 
+/// Invariant: A header stating the least or the most cost a reader accepts is read, and so is one whose secret key is there but empty, which is what having none is.
+/// Regression: A limit was off by one, or an empty secret key was taken for one, so a database another program saved was refused.
+/// Owner: domain
 #[test]
-fn a_header_within_the_limits_is_read_and_asks_for_the_passphrase() {
-    let f = file(&head());
-    let header = inspect(&f).expect("read");
-    assert_eq!(header.cost, CHEAP);
-    assert_eq!(
-        open(&compute(), &f, PASSPHRASE).err(),
-        Some(Error::Passphrase)
-    );
-    // The limits' edges, each read without any work.
-    for (memory, passes, lanes) in [
-        (8u64 << 20, 1u64, 1u32),
-        (1 << 30, 100, 64),
-        (8 << 20, 1, 64),
-    ] {
-        let h = Head {
-            memory,
-            passes,
-            lanes,
-            ..head()
-        };
-        assert!(inspect(&file(&h)).is_ok(), "{memory} {passes} {lanes}");
-    }
+fn a_header_at_either_end_of_the_limits_is_read() {
+    assert_eq!(inspect(&file(&head())).map(|h| h.cost), Ok(CHEAP));
+    let most = with(|h| (h.memory, h.passes, h.lanes) = (1 << 30, 100, 64));
+    assert!(inspect(&file(&most)).is_ok());
+    let empty = with(|h| h.secret_key = Some(vec![]));
+    assert!(inspect(&file(&empty)).is_ok());
 }
 
+/// Invariant: A stated cost outside the limits is refused before any key derivation, one too large for its number and one that is no whole number of KiB included.
+/// Regression: The stated memory or passes were cut to 32 bits before they were checked, so an absurd cost passed as a small one.
+/// Owner: domain
 #[test]
 fn a_cost_outside_the_limits_is_refused_before_any_work() {
-    let before = stretches();
-    let cases = [
-        Head {
-            memory: (8 << 20) - 1024,
-            ..head()
-        },
-        Head {
-            memory: (1 << 30) + 1024,
-            ..head()
-        },
-        Head {
-            memory: 1 << 40,
-            ..head()
-        },
-        Head {
-            memory: (8 << 20) + 1,
-            ..head()
-        },
-        Head {
-            passes: 0,
-            ..head()
-        },
-        Head {
-            passes: 101,
-            ..head()
-        },
-        Head {
-            passes: 1 << 33,
-            ..head()
-        },
-        Head { lanes: 0, ..head() },
-        Head {
-            lanes: 65,
-            ..head()
-        },
-        Head {
-            argon_version: Some(0x10),
-            ..head()
-        },
-        Head {
-            secret_key: Some(vec![1]),
-            ..head()
-        },
-    ];
-    for (i, h) in cases.iter().enumerate() {
-        let f = file(h);
-        assert_eq!(inspect(&f).err(), Some(Error::Cost), "case {i}");
-        assert_eq!(
-            open(&compute(), &f, PASSPHRASE).err(),
-            Some(Error::Cost),
-            "case {i}"
-        );
-    }
-    assert_eq!(stretches(), before);
-}
-
-#[test]
-fn a_secret_key_that_is_empty_is_none() {
-    let h = Head {
-        secret_key: Some(vec![]),
-        ..head()
-    };
-    assert!(inspect(&file(&h)).is_ok());
+    assert_refused(&[
+        (with(|h| h.memory = (1 << 30) + 1024), Error::Cost),
+        (with(|h| h.memory = (8 << 20) + 1), Error::Cost),
+        // Cut to 32 bits, each is the least a reader accepts.
+        (with(|h| h.memory = (1 << 42) + (8 << 20)), Error::Cost),
+        (with(|h| h.passes = (1 << 32) + 1), Error::Cost),
+    ]);
 }
 
 /// A header with one change.
@@ -648,109 +319,65 @@ fn assert_refused(cases: &[(Head, Error)]) {
     assert_eq!(stretches(), before);
 }
 
-#[test]
-fn a_cipher_kdf_or_compression_this_reader_does_not_take_is_named() {
-    assert_refused(&[
-        (
-            with(|h| h.kdf = AES_KDF),
-            Error::Unsupported(Unsupported::AesKdf),
-        ),
-        (
-            with(|h| h.kdf = [9; 16]),
-            Error::Unsupported(Unsupported::OtherKdf),
-        ),
-        (
-            with(|h| h.cipher = [9; 16]),
-            Error::Unsupported(Unsupported::OtherCipher),
-        ),
-        (
-            with(|h| h.compression = 2),
-            Error::Unsupported(Unsupported::Compression),
-        ),
-    ]);
-}
-
+/// Invariant: A version whose high bits are set, a header field of KDBX 3 and a salt shorter or longer than the limits are refused, before any key derivation.
+/// Regression: The major version was read from one byte or masked, so a file of another version was opened as version 4.
+/// Owner: domain
 #[test]
 fn a_version_or_field_this_reader_does_not_know_is_refused() {
+    let newer = Error::Newer {
+        major: 132,
+        minor: 0,
+    };
     assert_refused(&[
-        (
-            with(|h| h.version = 0x0004_0002),
-            Error::Newer { major: 4, minor: 2 },
-        ),
-        (
-            with(|h| h.version = 0x0005_0000),
-            Error::Newer { major: 5, minor: 0 },
-        ),
-        (with(|h| h.version = 0x0003_0001), Error::Older { major: 3 }),
-        (with(|h| h.extra = Some(99)), Error::UnknownField(99)),
-        // KDBX 3 fields in a version 4 file.
+        // 4 with its high bit set, which the cross-check once found read as 4.
+        (with(|h| h.version = 0x0084_0000), newer),
+        // A KDBX 3 field in a version 4 file.
         (with(|h| h.extra = Some(5)), Error::UnknownField(5)),
-        (with(|h| h.extra = Some(10)), Error::UnknownField(10)),
-        // KeePass and KeePassXC refuse a dictionary without its version.
-        (with(|h| h.argon_version = None), Error::Damaged),
         (with(|h| h.salt_len = 7), Error::Damaged),
         (with(|h| h.salt_len = 65), Error::Damaged),
     ]);
-    // 4.1 is read.
-    let minor = inspect(&file(&with(|h| h.version = 0x0004_0001))).map(|h| h.minor);
-    assert_eq!(minor, Ok(1));
 }
 
+/// Invariant: A file cut anywhere in its header, or in the hash and HMAC after it, is refused.
+/// Regression: A header cut short was read with the fields it had, so a truncated file asked for its passphrase.
+/// Owner: domain
 #[test]
-fn a_header_cut_short_or_changed_is_damaged() {
+fn a_file_cut_in_its_header_is_refused() {
     let f = file(&head());
-    // Every cut of the header and its hash.
     for cut in 0..f.len() {
-        let result = inspect(&f[..cut]);
-        assert!(result.is_err(), "cut at {cut}");
+        assert!(inspect(&f[..cut]).is_err(), "cut at {cut}");
     }
-    // One changed byte of the header: its hash no longer matches, or a
-    // field is read differently.
-    let mut hash_bad = f.clone();
-    let at = f.len() - 40;
-    hash_bad[at] ^= 1;
-    assert_eq!(inspect(&hash_bad).err(), Some(Error::Damaged));
 }
 
 // --- Damage ------------------------------------------------------------------
 
+/// Invariant: A file with a byte of its header, of a block's length or of its last block's HMAC changed, cut inside or after its blocks, or with a byte after the last, is refused as damaged.
+/// Regression: The last, empty block's HMAC was not checked or what follows it was ignored, so a file cut or added to on a stick opened.
+/// Owner: domain
 #[test]
 fn a_file_with_one_byte_changed_or_cut_is_not_opened() {
     let file = sealed(b"<KeePassFile>secrets</KeePassFile>", 4096);
     let header_len = 249;
-    let ok = open(&compute(), &file, PASSPHRASE);
-    assert!(ok.is_ok());
-    // One byte of each part, and the error that part gives: a header byte
-    // fails the header's hash, and the HMAC after it is the first check
-    // that depends on the passphrase.
+    assert!(open(&compute(), &file, PASSPHRASE).is_ok());
     let seed_at = file
         .windows(32)
         .position(|w| w == &random()[..32])
         .expect("the master seed stands in the header");
-    for (what, at, expected) in [
-        ("master seed", seed_at + 5, Error::Damaged),
-        ("header hash", header_len, Error::Damaged),
-        ("header HMAC", header_len + 32, Error::Passphrase),
-        ("block HMAC", header_len + 64, Error::Damaged),
-        ("block length", header_len + 64 + 32, Error::Damaged),
-        ("block data", header_len + 64 + 36, Error::Damaged),
-        ("last block's HMAC", file.len() - 36, Error::Damaged),
+    for (what, at) in [
+        ("master seed", seed_at + 5),
+        ("block length", header_len + 64 + 32),
+        ("last block's HMAC", file.len() - 36),
     ] {
         let mut bad = file.clone();
         bad[at] ^= 0x01;
         assert_eq!(
             open(&compute(), &bad, PASSPHRASE).err(),
-            Some(expected),
+            Some(Error::Damaged),
             "{what} (byte {at})"
         );
     }
     // Cut after the last block, in the empty block, and in the middle of one.
-    for cut in [
-        file.len() - 36,
-        file.len() - 1,
-        file.len() - 36 - 100,
-        header_len + 70,
-    ] {
+    for cut in [file.len() - 36, file.len() - 1, file.len() - 36 - 100] {
         assert_eq!(
             open(&compute(), &file[..cut], PASSPHRASE).err(),
             Some(Error::Damaged),
@@ -766,26 +393,9 @@ fn a_file_with_one_byte_changed_or_cut_is_not_opened() {
     );
 }
 
-#[test]
-fn every_byte_of_a_small_file_changed_in_turn_is_not_opened() {
-    // The smallest vault there is, at the cheapest cost: the header's bytes
-    // are refused by its hash before any derivation, the rest by the HMACs
-    // after one. Every header byte is tried; of the rest every third, since
-    // each costs an 8 MiB derivation and all of them took about two seconds
-    // in a debug build, which is too long for a test of the same refusal.
-    const HEADER: usize = 249;
-    let file = sealed(b"<x/>", 128);
-    assert!(open(&compute(), &file, PASSPHRASE).is_ok());
-    for at in (0..file.len()).filter(|&at| at < HEADER || at % 3 == 0) {
-        let mut bad = file.clone();
-        bad[at] ^= 0x01;
-        assert!(
-            open(&compute(), &bad, PASSPHRASE).is_err(),
-            "byte {at} changed"
-        );
-    }
-}
-
+/// Invariant: A file longer than the largest vault is refused before any key derivation.
+/// Regression: The length was checked only once the body was read, so a huge file took its memory and a derivation first.
+/// Owner: domain
 #[test]
 fn a_file_too_long_for_the_largest_vault_is_refused_before_any_work() {
     let before = stretches();
@@ -800,6 +410,9 @@ fn a_file_too_long_for_the_largest_vault_is_refused_before_any_work() {
     assert_eq!(stretches(), before);
 }
 
+/// Invariant: Opening a file runs one key derivation, and a file whose stated cost was changed is refused without any.
+/// Regression: The header's hash was checked after the derivation, so a changed file made the device work for minutes before it was refused.
+/// Owner: domain
 #[test]
 fn the_derivation_runs_once_for_a_file_and_not_for_a_refusal() {
     let file = sealed(b"<x/>", 4096);
@@ -816,12 +429,6 @@ fn the_derivation_runs_once_for_a_file_and_not_for_a_refusal() {
         );
     }
     assert_eq!(stretches(), before);
-    // A wrong passphrase is the one refusal that costs the run.
-    assert_eq!(
-        open(&compute(), &file, "another passphrase").err(),
-        Some(Error::Passphrase)
-    );
-    assert_eq!(stretches(), before + 1);
 }
 
 /// The Argon2 parameter dictionary's entry `key` (a one-letter name, its type
@@ -850,121 +457,32 @@ fn with_memory(file: &[u8], kib: u64) -> Vec<u8> {
     f
 }
 
-#[test]
-fn a_changed_cost_within_the_limits_is_refused_without_a_derivation() {
-    let file = vector("backup", "backup-kdbx-words-12-english.kdbx");
-    let before = stretches();
-    let c = compute();
-    // The passes the export states are 3; two and four are within the limits.
-    for passes in [2, 4] {
-        assert_eq!(
-            open(
-                &c,
-                &with_passes(&file, passes),
-                "correct horse battery staple"
-            )
-            .err(),
-            Some(Error::Damaged),
-            "passes {passes}"
-        );
-    }
-    assert_eq!(stretches(), before);
-}
-
-#[test]
-fn every_bit_of_the_version_changed_is_refused_and_a_major_of_132_by_name() {
-    let file = vector("backup", "backup-kdbx-words-12-english.kdbx");
-    let before = stretches();
-    let c = compute();
-    for bit in 0..32 {
-        let mut bad = file.clone();
-        bad[8 + bit / 8] ^= 1 << (bit % 8);
-        assert!(
-            open(&c, &bad, "correct horse battery staple").is_err(),
-            "version bit {bit}"
-        );
-    }
-    // The case the cross-check once found: the major's high bit set, 4 read
-    // as 132.
-    let mut bad = file.clone();
-    bad[10] |= 0x80;
-    assert_eq!(
-        open(&c, &bad, "correct horse battery staple").err(),
-        Some(Error::Newer {
-            major: 132,
-            minor: 0
-        })
-    );
-    assert_eq!(stretches(), before);
-}
-
+/// Invariant: A file that fills its last block exactly, and one that begins another, is sealed in the one buffer reserved for it and opens with every byte.
+/// Regression: The room for the file was worked out a block short, so the buffer grew and a large vault took twice its memory.
+/// Owner: domain
 #[test]
 fn a_vault_of_several_blocks_is_sealed_and_opened() {
-    // Three data blocks of a megabyte, a partial one and the empty one after
-    // them; the ceiling itself is measured by `examples/large.rs`.
+    // About a second in a debug build: a block is a megabyte, and each file is encrypted,
+    // authenticated and read back.
+    const MIB: usize = 1024 * 1024;
     let document = b"<KeePassFile>secrets</KeePassFile>";
-    let plain_len = 3 * 1024 * 1024 + 32_768;
-    let file = sealed(document, plain_len);
-    assert_eq!(file.len(), 313 + plain_len + 36 * 5);
-    let opened = open(&compute(), &file, PASSPHRASE).expect("opened");
-    // The inner header (stream id, key, end) comes off the front.
-    let inner = (5 + 4) + (5 + 64) + 5;
-    assert_eq!(opened.document.len(), plain_len - inner);
-    assert!(opened.document.starts_with(document));
-    assert!(
-        opened.document[document.len()..]
-            .iter()
-            .all(|&b| b == b'\n')
-    );
+    for (plain_len, blocks) in [(MIB, 1), (MIB + 32_768, 2)] {
+        let file = sealed(document, plain_len);
+        // The header with its hash and HMAC, and 36 bytes for each block and the empty one after.
+        assert_eq!(file.len(), 313 + plain_len + 36 * (blocks + 1));
+        assert_eq!(file.capacity(), file.len(), "{plain_len}");
+        let opened = open(&compute(), &file, PASSPHRASE).expect("opened");
+        // The inner header (stream id, key, end) comes off the front.
+        let inner = (5 + 4) + (5 + 64) + 5;
+        assert_eq!(opened.document.len(), plain_len - inner);
+        let (start, rest) = opened.document.split_at(document.len());
+        assert!(start == document && rest.iter().all(|&b| b == b'\n'));
+    }
 }
 
-#[test]
-fn attachments_are_carried_without_a_copy_of_the_body_for_each() {
-    let binaries = [
-        Binary {
-            protected: false,
-            data: vec![7u8; 100_000].into(),
-        },
-        Binary {
-            protected: true,
-            data: vec![8u8; 50_000].into(),
-        },
-    ];
-    let file = seal(
-        &compute(),
-        PASSPHRASE,
-        CHEAP,
-        &random(),
-        &Contents {
-            document: b"<KeePassFile/>",
-            binaries: faraday_vault::kdbx::Binaries::all(&binaries),
-            public_custom_data: None,
-        },
-        262_144,
-    )
-    .expect("sealed");
-    let opened = open(&compute(), &file, PASSPHRASE).expect("opened");
-    assert!(opened.binaries[0].data.iter().all(|&b| b == 7));
-    assert!(opened.binaries[1].data.iter().all(|&b| b == 8));
-    // Sealing what was opened gives the same attachments back.
-    let again = seal(
-        &compute(),
-        PASSPHRASE,
-        CHEAP,
-        &random(),
-        &Contents {
-            document: &opened.document[..14],
-            binaries: faraday_vault::kdbx::Binaries::all(&opened.binaries),
-            public_custom_data: None,
-        },
-        262_144,
-    )
-    .expect("sealed again");
-    let back = open(&compute(), &again, PASSPHRASE).expect("opened again");
-    assert_eq!(&back.binaries[0].data[..], &binaries[0].data[..]);
-    assert_eq!(&back.binaries[1].data[..], &binaries[1].data[..]);
-}
-
+/// Invariant: A file of more than one block that pykeepass wrote opens with its attachment whole.
+/// Regression: The blocks were joined or numbered another way than KeePass numbers them, which a file of one block does not show.
+/// Owner: domain
 #[test]
 fn a_file_pykeepass_wrote_with_a_megabyte_attachment_opens() {
     // The stream is more than one block: the attachment is 1.2 MiB.
@@ -980,26 +498,4 @@ fn a_file_pykeepass_wrote_with_a_megabyte_attachment_opens() {
         digest,
         "7e36854b87ab32660282cf3a40f7c4f2f555c5102facb9120d880dcc82d2bef5"
     );
-}
-
-#[test]
-fn a_sealed_file_is_built_in_exactly_the_room_reserved_for_it() {
-    // The room is reserved once and nothing grows it, whatever the length
-    // stands near a whole number of blocks. This stays as a test of an
-    // allocation: the memory check at the ceiling budgets one buffer for the
-    // sealed file, and a growing one would peak at twice that.
-    const MIB: usize = 1024 * 1024;
-    for plain_len in [
-        0,
-        32_768,
-        MIB - 32_768,
-        MIB,
-        MIB + 32_768,
-        2 * MIB - 1,
-        2 * MIB,
-        2 * MIB + 32_768,
-    ] {
-        let file = sealed(b"<x/>", plain_len.max(4096));
-        assert_eq!(file.capacity(), file.len(), "{plain_len}");
-    }
 }

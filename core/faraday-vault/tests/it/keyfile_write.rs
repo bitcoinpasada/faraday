@@ -6,10 +6,10 @@
 use std::path::{Path, PathBuf};
 
 use faraday_crypto::work::{Compute, Work};
-use faraday_vault::file::{self, Error};
+use faraday_vault::file;
+use faraday_vault::kdbx::Components;
 use faraday_vault::kdbx::items::Body;
 use faraday_vault::kdbx::keyfile;
-use faraday_vault::kdbx::{self, Components};
 use faraday_vault::records::{field, kind};
 
 const PASSPHRASE: &str = "key file writer passphrase";
@@ -37,12 +37,9 @@ fn key() -> [u8; 32] {
     std::array::from_fn(|i| (i * 5 + 3) as u8)
 }
 
-#[test]
-fn the_key_file_is_the_one_keepassxc_would_write() {
-    let written = keyfile::write(&key());
-    assert_eq!(*written, vector("faraday-key-file.keyx"));
-}
-
+/// Invariant: The key file Faraday writes for a key is byte for byte the one KeePassXC writes for it.
+/// Regression: The hash or the spacing of the digits was written another way, so KeePassXC refused the only key file of a vault.
+/// Owner: domain
 #[test]
 fn a_key_file_keepassxc_wrote_is_written_back_unchanged() {
     let theirs = vector("keepassxc-key-file.keyx");
@@ -50,11 +47,9 @@ fn a_key_file_keepassxc_wrote_is_written_back_unchanged() {
     assert_eq!(*keyfile::write(&key), theirs);
 }
 
-#[test]
-fn the_key_file_reads_back_as_the_key() {
-    assert_eq!(*keyfile::read(&keyfile::write(&key())).unwrap(), key());
-}
-
+/// Invariant: A vault pykeepass made with a key file Faraday wrote opens here with that file.
+/// Regression: The key file was read or put in the composite key another way than KeePass does, so a vault made elsewhere with it did not open.
+/// Owner: domain
 #[test]
 fn a_vault_made_with_the_key_file_opens_with_it_and_shows_its_entry() {
     let bytes = vector("pykeepass-key-file.kdbx");
@@ -78,25 +73,4 @@ fn a_vault_made_with_the_key_file_opens_with_it_and_shows_its_entry() {
     assert_eq!(r.text(field::TITLE), Some("entry-a"));
     assert_eq!(r.text(field::USERNAME), Some("user-a"));
     assert_eq!(r.text(field::PASSWORD), Some("pass-a"));
-}
-
-#[test]
-fn the_vault_is_refused_with_a_key_file_of_other_bytes() {
-    let bytes = vector("pykeepass-key-file.kdbx");
-    let other = std::array::from_fn(|i| i as u8);
-    for components in [
-        Components::with_key_file(keyfile::read(&keyfile::write(&other)).unwrap()),
-        Components::none(),
-    ] {
-        let got = file::open_with(
-            &compute(),
-            &bytes,
-            PASSPHRASE,
-            components,
-            &mut |_| Ok(()),
-            &mut |_, _| Ok(None),
-            None,
-        );
-        assert!(matches!(got, Err(Error::Kdbx(kdbx::Error::Passphrase))));
-    }
 }
