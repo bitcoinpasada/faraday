@@ -84,11 +84,9 @@ fn scan(root: &Path, strict: bool) -> Option<Vec<UsbDevice>> {
 mod tests {
     use super::*;
 
-    /// Invariant: a receiver reads as its identity and interfaces.
-    /// Regression: a change that breaks it, so that a receiver reads as its identity and interfaces no longer holds.
+    /// Invariant: A USB device reads as its own identity and interfaces, and a device behind it on a hub keeps its own.
+    /// Regression: Interfaces are matched by the start of the port's name, so a hub is read with the interfaces of the keyboard behind it.
     /// Owner: adapter
-    /// A receiver as sysfs lays it out: the device's attributes, and an
-    /// interface beside it; a root hub's interface-less entry too.
     #[test]
     fn a_receiver_reads_as_its_identity_and_interfaces() {
         let root = std::env::temp_dir().join(format!("faraday-usb-{}", std::process::id()));
@@ -106,9 +104,12 @@ mod tests {
         put("1-2:1.0", "bInterfaceClass", "03");
         put("1-2:1.0", "bInterfaceSubClass", "01");
         put("1-2:1.0", "bInterfaceProtocol", "01");
+        put("1-2.4", "idVendor", "1d6b");
+        put("1-2.4", "idProduct", "0104");
+        put("1-2.4:1.0", "bInterfaceClass", "08");
         let found = devices(&root);
         let _ = fs::remove_dir_all(&root);
-        assert_eq!(found.len(), 2);
+        assert_eq!(found.len(), 3);
         let r = &found[0];
         assert_eq!(
             (r.port.as_str(), r.vendor, r.product),
@@ -123,6 +124,7 @@ mod tests {
                 protocol: 1
             }]
         );
-        assert!(found[1].interfaces.is_empty());
+        assert_eq!(found[1].interfaces.len(), 1);
+        assert!(found[2].interfaces.is_empty());
     }
 }

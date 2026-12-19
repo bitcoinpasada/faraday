@@ -2880,6 +2880,7 @@ dependencies = [
  "faraday-port",
  "faraday-scanner",
  "faraday-storage",
+ "faraday-test-support",
  "faraday-text",
  "faraday-tokens",
  "faraday-v4l2",

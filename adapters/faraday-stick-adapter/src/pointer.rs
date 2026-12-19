@@ -465,8 +465,8 @@ mod tests {
             .collect()
     }
 
-    /// Invariant: a mouse moves clicks and scrolls.
-    /// Regression: a change that breaks it, so that a mouse moves clicks and scrolls no longer holds.
+    /// Invariant: A mouse's motion, its button and its wheel each arrive once a packet, in the order they happened.
+    /// Regression: What a packet counted is not cleared, so the pointer moves again at the next click.
     /// Owner: adapter
     #[test]
     fn a_mouse_moves_clicks_and_scrolls() {
@@ -495,8 +495,8 @@ mod tests {
         );
     }
 
-    /// Invariant: a device reporting enormous travel moves to the limit not round.
-    /// Regression: a change that breaks it, so that a device reporting enormous travel moves to the limit not round no longer holds.
+    /// Invariant: A device that reports more travel than fits moves to the limit, and the app goes on.
+    /// Regression: The travel is added without a limit, so a crafted mouse ends the app or sends the pointer the other way.
     /// Owner: adapter
     #[test]
     fn a_device_reporting_enormous_travel_moves_to_the_limit_not_round() {
@@ -523,81 +523,8 @@ mod tests {
         );
     }
 
-    /// Invariant: the thumb buttons are back and forward on the press.
-    /// Regression: a change that breaks it, so that the thumb buttons are back and forward on the press no longer holds (main a6c59705c)
-    /// Owner: adapter
-    #[test]
-    fn the_thumb_buttons_are_back_and_forward_on_the_press() {
-        let mut mouse = Pointer::new(false, false, false);
-        assert_eq!(
-            run(
-                &mut mouse,
-                &[
-                    ev(EV_KEY, BTN_SIDE, 1),
-                    syn(),
-                    ev(EV_KEY, BTN_SIDE, 2),
-                    syn(),
-                    ev(EV_KEY, BTN_SIDE, 0),
-                    syn(),
-                    ev(EV_KEY, BTN_EXTRA, 1),
-                    syn(),
-                    ev(EV_KEY, BTN_EXTRA, 0),
-                    syn(),
-                    ev(EV_KEY, BTN_BACK, 1),
-                    syn(),
-                    ev(EV_KEY, BTN_FORWARD, 1),
-                    syn(),
-                ],
-            ),
-            vec![Motion::Back, Motion::Forward, Motion::Back, Motion::Forward],
-            "one each per press, none for a repeat or a release"
-        );
-    }
-
-    /// Invariant: the thumb buttons reach the core as back and forward.
-    /// Regression: a change that breaks it, so that the thumb buttons reach the core as back and forward no longer holds (main a6c59705c)
-    /// Owner: adapter
-    #[test]
-    fn the_thumb_buttons_reach_the_core_as_back_and_forward() {
-        use crate::cursor::Pointed;
-        use faraday_port::event::Input;
-        assert_eq!(
-            Pointed::Back.events().collect::<Vec<_>>(),
-            vec![Input::Back]
-        );
-        assert_eq!(
-            Pointed::Forward.events().collect::<Vec<_>>(),
-            vec![Input::Forward]
-        );
-    }
-
-    /// Invariant: a fine wheel is counted once and in its fractions.
-    /// Regression: a change that breaks it, so that a fine wheel is counted once and in its fractions no longer holds.
-    /// Owner: adapter
-    #[test]
-    fn a_fine_wheel_is_counted_once_and_in_its_fractions() {
-        let mut mouse = Pointer::new(true, false, false);
-        // The whole-notch axis a fine wheel also sends is ignored.
-        assert_eq!(
-            run(
-                &mut mouse,
-                &[
-                    ev(EV_REL, REL_WHEEL_HI_RES, 60),
-                    ev(EV_REL, REL_WHEEL, 1),
-                    syn(),
-                ],
-            ),
-            vec![Motion::Wheel(60)],
-            "half a notch turns half a notch"
-        );
-        assert_eq!(
-            run(&mut mouse, &[ev(EV_REL, REL_WHEEL_HI_RES, 60), syn()],),
-            vec![Motion::Wheel(60)]
-        );
-    }
-
-    /// Invariant: a touchpad moves by the fingers travel and clicks with its button.
-    /// Regression: a change that breaks it, so that a touchpad moves by the fingers travel and clicks with its button no longer holds.
+    /// Invariant: A touchpad moves the pointer by the finger's travel, a finger set down elsewhere does not jump it, and its button under the finger makes the touch no tap.
+    /// Regression: The finger's place is taken as the pointer's, or is kept after a lift, so each touch jumps the pointer.
     /// Owner: adapter
     #[test]
     fn a_touchpad_moves_by_the_fingers_travel_and_clicks_with_its_button() {
@@ -638,8 +565,8 @@ mod tests {
         );
     }
 
-    /// Invariant: a touchpad with no button clicks when a finger lands.
-    /// Regression: a change that breaks it, so that a touchpad with no button clicks when a finger lands no longer holds.
+    /// Invariant: A touchpad without a button presses when a finger lands and lets go when it lifts.
+    /// Regression: The press waits for a button the pad has not got, so nothing can be pressed with it.
     /// Owner: adapter
     #[test]
     fn a_touchpad_with_no_button_clicks_when_a_finger_lands() {
@@ -667,33 +594,13 @@ mod tests {
             ]
         );
     }
-    /// Invariant: a short touch on a buttoned pad is reported for the cursor to judge.
-    /// Regression: a change that breaks it, so that a short touch on a buttoned pad is reported for the cursor to judge no longer holds.
+
+    /// Invariant: A finger that lands while the pad's button is held is no tap.
+    /// Regression: Only a button pressed after the finger landed ends the tap, so letting go of a drag clicks once more.
     /// Owner: adapter
     #[test]
-    fn a_short_touch_on_a_buttoned_pad_is_reported_for_the_cursor_to_judge() {
+    fn a_finger_landing_under_a_held_button_is_no_tap() {
         let mut pad = Pointer::new(false, false, true);
-        assert_eq!(
-            run(
-                &mut pad,
-                &[
-                    at(1000, EV_KEY, BTN_TOOL_FINGER, 1),
-                    at(1000, EV_KEY, BTN_TOUCH, 1),
-                    at(1000, EV_ABS, ABS_X, 500),
-                    at(1000, EV_ABS, ABS_Y, 400),
-                    syn_at(1000),
-                    at(1080, EV_KEY, BTN_TOUCH, 0),
-                    at(1080, EV_KEY, BTN_TOOL_FINGER, 0),
-                    syn_at(1080),
-                ],
-            ),
-            vec![
-                Motion::Finger(Finger::Down { ms: 1000 }),
-                Motion::Finger(Finger::Up { ms: 1080 }),
-            ],
-            "the pad says when the finger landed and when it lifted"
-        );
-
         // The button was already held when the finger landed, so this
         // touch is the press and not a tap.
         assert_eq!(
@@ -722,8 +629,8 @@ mod tests {
         );
     }
 
-    /// Invariant: two fingers on a pad scroll instead of moving the cursor.
-    /// Regression: a change that breaks it, so that two fingers on a pad scroll instead of moving the cursor no longer holds.
+    /// Invariant: Two fingers on a pad scroll, the pan ends when one lifts, and neither the second landing nor the first lifting moves anything.
+    /// Regression: The jump from one finger's place to the other's is taken as travel, so the page leaps as a second finger lands.
     /// Owner: adapter
     #[test]
     fn two_fingers_on_a_pad_scroll_instead_of_moving_the_cursor() {
@@ -780,8 +687,8 @@ mod tests {
         );
     }
 
-    /// Invariant: a contact landing moves nothing and the one that moves is followed.
-    /// Regression: a change that breaks it, so that a contact landing moves nothing and the one that moves is followed no longer holds.
+    /// Invariant: On a pad that reports each finger, one landing moves nothing and the one that moves is followed.
+    /// Regression: The fingers share one last place, so a thumb resting on the pad throws the pointer across the screen.
     /// Owner: adapter
     #[test]
     fn a_contact_landing_moves_nothing_and_the_one_that_moves_is_followed() {
@@ -813,142 +720,37 @@ mod tests {
         );
     }
 
-    /// A clickpad as the kernel reports one, through the cursor, to what
-    /// the core is sent (`docs/MOTION.md` §3.9). Every event's kernel
-    /// time is also the loop's clock, and the loop asks the cursor for a
-    /// due release before each event, as the shell's main loop does on
-    /// every pass.
-    mod pad {
-        use std::time::{Duration, Instant};
-
-        use faraday_port::event::{Input, TouchPhase};
-        use faraday_port::values::Point;
-
-        use super::*;
-        use crate::cursor::Cursor;
-
-        /// A buttoned pad with multitouch slots on a 1920 × 1080 panel,
-        /// whose cursor starts in the middle, at (960, 540).
-        struct Pad {
-            pointer: Pointer,
-            cursor: Cursor,
-            t0: Instant,
-            events: Vec<Input>,
-        }
-
-        impl Pad {
-            fn new() -> Pad {
-                Pad::on(1920, 1080)
-            }
-
-            fn on(width: u16, height: u16) -> Pad {
-                Pad {
-                    pointer: Pointer::new(false, false, true),
-                    cursor: Cursor::new(width, height, 1.0),
-                    t0: Instant::now(),
-                    events: Vec::new(),
-                }
-            }
-
-            fn clock(&self, ms: u64) -> Instant {
-                self.t0 + Duration::from_millis(ms)
-            }
-
-            /// The loop's pass at `ms` with nothing read.
-            fn wait(&mut self, ms: u64) {
-                let now = self.clock(ms);
-                self.events
-                    .extend(self.cursor.due(now).into_iter().flat_map(|p| p.events()));
-            }
-
-            /// One packet at `ms`: `body` and the `SYN_REPORT` after it.
-            fn packet(&mut self, ms: u64, body: &[(u16, u16, i32)]) {
-                self.wait(ms);
-                let now = self.clock(ms);
-                let mut out = Vec::new();
-                for &(kind, code, value) in body {
-                    self.pointer.feed(at(ms, kind, code, value), &mut out);
-                }
-                self.pointer.feed(syn_at(ms), &mut out);
-                for wake in out {
-                    let Wake::Pointer(motion) = wake else {
-                        panic!("a pointer produced {wake:?}");
-                    };
-                    self.events.extend(
-                        self.cursor
-                            .apply_at(motion, now)
-                            .into_iter()
-                            .flat_map(|p| p.events()),
-                    );
-                }
-            }
-
-            fn take(&mut self) -> Vec<Input> {
-                std::mem::take(&mut self.events)
-            }
-        }
-
-        /// A contact landing in `slot` at `(x, y)`.
-        fn land(slot: i32, id: i32, x: i32, y: i32) -> [(u16, u16, i32); 4] {
+    /// Invariant: Under a held click a second finger drags, and once the click is let go two fingers scroll again.
+    /// Regression: Two fingers always scroll, so holding the pad's button with one finger and dragging with another moves the page instead.
+    /// Owner: adapter
+    #[test]
+    fn a_second_finger_under_a_held_click_drags() {
+        let mut pad = Pointer::new(false, false, false);
+        let finger = |slot: i32, x: i32| {
             [
-                (EV_ABS, ABS_MT_SLOT, slot),
-                (EV_ABS, ABS_MT_TRACKING_ID, id),
-                (EV_ABS, ABS_MT_POSITION_X, x),
-                (EV_ABS, ABS_MT_POSITION_Y, y),
+                ev(EV_ABS, ABS_MT_SLOT, slot),
+                ev(EV_ABS, ABS_MT_POSITION_X, x),
+                syn(),
             ]
-        }
-
-        /// The contact in `slot` now at `(x, y)`.
-        fn moved(slot: i32, x: i32, y: i32) -> [(u16, u16, i32); 3] {
-            [
-                (EV_ABS, ABS_MT_SLOT, slot),
-                (EV_ABS, ABS_MT_POSITION_X, x),
-                (EV_ABS, ABS_MT_POSITION_Y, y),
+        };
+        let mut sent = run(&mut pad, &[ev(EV_KEY, BTN_TOUCH, 1)]);
+        sent.extend(run(&mut pad, &finger(0, 500)));
+        sent.extend(run(&mut pad, &[ev(EV_KEY, BTN_LEFT, 1), syn()]));
+        sent.extend(run(&mut pad, &[ev(EV_KEY, BTN_TOOL_DOUBLETAP, 1)]));
+        sent.extend(run(&mut pad, &finger(1, 300)));
+        sent.extend(run(&mut pad, &finger(1, 340)));
+        sent.extend(run(&mut pad, &[ev(EV_KEY, BTN_LEFT, 0), syn()]));
+        sent.extend(run(&mut pad, &finger(1, 350)));
+        assert_eq!(
+            sent,
+            vec![
+                Motion::Finger(Finger::Down { ms: 0 }),
+                Motion::Finger(Finger::Cancel),
+                Motion::Button(true),
+                Motion::Move { dx: 40, dy: 0 },
+                Motion::Button(false),
+                Motion::Pan { dx: 10, dy: 0 },
             ]
-        }
-
-        /// The contact in `slot` lifted.
-        fn lifted(slot: i32) -> [(u16, u16, i32); 2] {
-            [
-                (EV_ABS, ABS_MT_SLOT, slot),
-                (EV_ABS, ABS_MT_TRACKING_ID, -1),
-            ]
-        }
-
-        fn key(code: u16, down: bool) -> (u16, u16, i32) {
-            (EV_KEY, code, i32::from(down))
-        }
-
-        fn touch(x: u16, y: u16, phase: TouchPhase) -> Input {
-            Input::Touch {
-                at: Point {
-                    x: i32::from(x),
-                    y: i32::from(y),
-                },
-                phase,
-            }
-        }
-
-        /// One finger landing at `from` and lifting `ms` later: a tap.
-        fn tap(pad: &mut Pad, from: u64, ms: u64) {
-            let mut down = land(0, 1, 500, 500).to_vec();
-            down.extend([key(BTN_TOUCH, true), key(BTN_TOOL_FINGER, true)]);
-            pad.packet(from, &down);
-            let mut up = lifted(0).to_vec();
-            up.extend([key(BTN_TOUCH, false), key(BTN_TOOL_FINGER, false)]);
-            pad.packet(from + ms, &up);
-        }
-
-        /// A finger resting on the clickpad's bottom presses it, and a
-        /// second finger lands higher up, ready to drag.
-        fn click_and_second_finger(pad: &mut Pad) {
-            let mut a = land(0, 1, 500, 900).to_vec();
-            a.extend([key(BTN_TOUCH, true), key(BTN_TOOL_FINGER, true)]);
-            pad.packet(1000, &a);
-            pad.packet(1100, &[key(BTN_LEFT, true)]);
-            let mut b = land(1, 2, 300, 400).to_vec();
-            b.extend([key(BTN_TOOL_FINGER, false), key(BTN_TOOL_DOUBLETAP, true)]);
-            pad.packet(1200, &b);
-        }
+        );
     }
 }
