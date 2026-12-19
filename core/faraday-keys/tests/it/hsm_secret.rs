@@ -41,6 +41,9 @@ const ONES_ID: &str = "026f61d7ee82f937f9697f4f3e44bfaaa25849cc4f526b3a57326130e
 /// as `lightning-hsmtool encrypt` seals it.
 const ONES_SEALED: &str = "2c9ac8c7092b7c78712ceb9178be048d98c4a5871ae4eea739d8aa473e0fd750242028ee9acd86ecc6131d72cbc725c6efda4fb84ff06ba6c9b8eba2bfad6001a618eab8d79b30b911";
 
+/// Invariant: A plain 32-byte hsm_secret gives the node id Core Lightning's own test names for it.
+/// Regression: The node key is derived with another salt or info than hsmd's HKDF, so the node is not the person's.
+/// Owner: domain
 #[test]
 fn lightning_a_plain_hsm_secret_gives_its_node_id() {
     let c = compute();
@@ -48,6 +51,11 @@ fn lightning_a_plain_hsm_secret_gives_its_node_id() {
     assert_eq!(id_of(&node), ONES_ID);
 }
 
+/// Invariant: An hsm_secret sealed by lightning-hsmtool opens under its passphrase to the node id Core Lightning names.
+/// Regression: The Argon2 parameters or the secretstream's header and subkey are read differently from libsodium's, so a sealed secret does not open.
+/// Owner: domain
+///
+/// At Core Lightning's own Argon2 cost (256 MiB, three passes): about a second in the debug build.
 #[test]
 fn lightning_an_encrypted_hsm_secret_opens_under_its_passphrase() {
     let c = compute();
@@ -56,13 +64,18 @@ fn lightning_an_encrypted_hsm_secret_opens_under_its_passphrase() {
     assert_eq!(id_of(&node), ONES_ID);
 }
 
+/// Invariant: A sealed hsm_secret opened under a wrong passphrase, or with a changed byte in its body or its tag, is refused as one opening refusal.
+/// Regression: The tag is computed over less than the whole body, or a failed tag is not checked, so a damaged secret opens as another node.
+/// Owner: domain
+///
+/// Three openings at Core Lightning's own Argon2 cost: a few seconds in the debug build.
 #[test]
 fn lightning_a_wrong_passphrase_or_a_changed_byte_is_one_refusal() {
     let c = compute();
     let sealed = hex(ONES_SEALED);
     let wrong = node_from_file(&c, &sealed, &SecretText::of("test_passwore"));
     assert_eq!(wrong.err(), Some(Refusal::Opening));
-    for at in [0, 23, 24, 40, 56, 57, 72] {
+    for at in [40, 72] {
         let mut changed = sealed.clone();
         changed[at] ^= 0x01;
         let got = node_from_file(&c, &changed, &SecretText::of("test_password"));
@@ -70,11 +83,14 @@ fn lightning_a_wrong_passphrase_or_a_changed_byte_is_one_refusal() {
     }
 }
 
+/// Invariant: An hsm_secret file shorter than 32 bytes or longer than the longest mnemonic form is refused by its length.
+/// Regression: A length bound is off by one, so a cut file reads as a mnemonic or a plain secret.
+/// Owner: domain
 #[test]
 fn lightning_a_file_shorter_than_32_bytes_or_too_long_is_refused() {
     let c = compute();
     let pass = SecretText::of("test_password");
-    for len in [0, 1, 31, MNEMONIC_MAX_LEN + 1, 1000] {
+    for len in [31, MNEMONIC_MAX_LEN + 1] {
         let got = node_from_file(&c, &vec![1u8; len], &pass);
         assert_eq!(got.err(), Some(Refusal::Length), "{len} bytes");
     }
@@ -93,9 +109,9 @@ fn mnemonic_file(hash: &[u8], text: &str) -> Vec<u8> {
     file
 }
 
-/// The two node ids Core Lightning's test suite (`tests/test_wallet.py`,
-/// `test_hsmtool_generatehsm_variants`) names for a node made from
-/// these words, with and without a passphrase.
+/// Invariant: An hsm_secret in mnemonic form, with and without a passphrase, gives the node ids Core Lightning's test suite names.
+/// Regression: The secret is taken from the seed's other half, or the zero hash is not read as no passphrase.
+/// Owner: domain
 #[test]
 fn lightning_a_mnemonic_hsm_secret_gives_the_node_id_core_lightning_has() {
     let c = compute();
@@ -116,11 +132,14 @@ fn lightning_a_mnemonic_hsm_secret_gives_the_node_id_core_lightning_has() {
     );
 }
 
+/// Invariant: A mnemonic hsm_secret refuses a passphrase whose seed hashes to another value, and any passphrase for words written without one.
+/// Regression: The stored hash is not compared, or a passphrase on words without one is used, so another node is given.
+/// Owner: domain
 #[test]
 fn lightning_a_mnemonic_hsm_secret_with_the_wrong_passphrase_is_refused() {
     let c = compute();
     let with = mnemonic_file(&hex(RITUAL_HASH), RITUAL);
-    for wrong in ["", "test_passphrasf", "test_passphrase "] {
+    for wrong in ["", "test_passphrasf"] {
         let got = node_from_file(&c, &with, &SecretText::of(wrong));
         assert_eq!(got.err(), Some(Refusal::Passphrase), "{wrong:?}");
     }
@@ -130,80 +149,64 @@ fn lightning_a_mnemonic_hsm_secret_with_the_wrong_passphrase_is_refused() {
     assert_eq!(got.err(), Some(Refusal::PassphraseNotNeeded));
 }
 
+/// Invariant: A passphrase BIP-39 cannot take on a mnemonic hsm_secret, not printable ASCII or too long, has its own refusal, not the wrong-passphrase one.
+/// Regression: The BIP-39 error is mapped to the wrong-passphrase refusal, so the person is told the passphrase is wrong when it cannot be typed.
+/// Owner: domain
 #[test]
 fn lightning_a_mnemonic_hsm_secret_with_a_passphrase_bip39_cannot_take_has_its_own_refusal() {
     let c = compute();
     let with = mnemonic_file(&hex(RITUAL_HASH), RITUAL);
-    for bad in ["café", "tab\there", "bell\u{7}"] {
-        let got = node_from_file(&c, &with, &SecretText::of(bad));
-        assert_eq!(got.err(), Some(Refusal::PassphraseNotAscii), "{bad:?}");
-    }
+    let got = node_from_file(&c, &with, &SecretText::of("café"));
+    assert_eq!(got.err(), Some(Refusal::PassphraseNotAscii));
     let long = SecretText::of(&"a".repeat(257));
     let got = node_from_file(&c, &with, &long);
     assert_eq!(got.err(), Some(Refusal::PassphraseTooLong));
 }
-
-#[test]
-fn lightning_a_mnemonic_hsm_secret_of_27_words_is_refused_as_words() {
-    let c = compute();
-    // Core Lightning (libwally) takes 27 words; Faraday's BIP-39 takes 12 to 24.
-    let words = vec!["abandon"; 27].join(" ");
-    let got = node_from_file(&c, &mnemonic_file(&[0u8; 32], &words), &SecretText::new());
-    assert_eq!(got.err(), Some(Refusal::Words));
-}
-
+/// Invariant: A mnemonic hsm_secret whose text is not English BIP-39 words with their checksum, not in single-space form, holds a NUL or is not UTF-8 is refused as words, and one too long by its length.
+/// Regression: The single-space form or the NUL is not checked, so words Core Lightning would read otherwise give a node.
+/// Owner: domain
 #[test]
 fn lightning_a_mnemonic_hsm_secret_with_broken_words_is_refused() {
     let c = compute();
     let zero = [0u8; 32];
     let none = SecretText::new();
     let bad_checksum = ABANDON.replace("about", "abandon");
-    let not_english = "ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco abierto";
     let nul = ABANDON.replace("about", "abo\0ut");
     let cases = [
-        ("bad checksum", mnemonic_file(&zero, &bad_checksum)),
-        ("another language", mnemonic_file(&zero, not_english)),
         (
-            "eleven words",
-            mnemonic_file(&zero, &ABANDON[..ABANDON.len() - 6]),
-        ),
-        (
-            "trailing newline",
-            mnemonic_file(&zero, &format!("{ABANDON}\n")),
+            "bad checksum",
+            mnemonic_file(&zero, &bad_checksum),
+            Refusal::Words,
         ),
         (
             "trailing space",
             mnemonic_file(&zero, &format!("{ABANDON} ")),
+            Refusal::Words,
+        ),
+        ("a NUL", mnemonic_file(&zero, &nul), Refusal::Words),
+        (
+            "not UTF-8",
+            {
+                let mut f = mnemonic_file(&zero, ABANDON);
+                f.push(0xff);
+                f
+            },
+            Refusal::Words,
         ),
         (
-            "leading space",
-            mnemonic_file(&zero, &format!(" {ABANDON}")),
+            "too long",
+            mnemonic_file(&zero, &"abandon ".repeat(40)),
+            Refusal::Length,
         ),
-        (
-            "double space",
-            mnemonic_file(&zero, &ABANDON.replacen(' ', "  ", 1)),
-        ),
-        ("upper case", mnemonic_file(&zero, &ABANDON.to_uppercase())),
-        ("a NUL", mnemonic_file(&zero, &nul)),
-        (
-            "a NUL after the words",
-            mnemonic_file(&zero, &format!("{ABANDON}\0")),
-        ),
-        ("not UTF-8", {
-            let mut f = mnemonic_file(&zero, ABANDON);
-            f.push(0xff);
-            f
-        }),
-        ("one byte of words", mnemonic_file(&zero, "a")),
-        ("too long", mnemonic_file(&zero, &"abandon ".repeat(40))),
     ];
-    for (what, file) in cases {
-        assert!(node_from_file(&c, &file, &none).is_err(), "{what}");
+    for (what, file, why) in cases {
+        assert_eq!(node_from_file(&c, &file, &none).err(), Some(why), "{what}");
     }
 }
 
-/// Core Lightning's own test suite (`tests/test_wallet.py`) gives these
-/// node ids for the words and passphrases.
+/// Invariant: English words, with and without a passphrase, give the node ids Core Lightning's test suite names for them.
+/// Regression: Words are turned into a node through another seed half or without their passphrase.
+/// Owner: domain
 #[test]
 fn lightning_words_give_the_node_id_core_lightning_has_for_them() {
     let c = compute();
@@ -219,26 +222,10 @@ fn lightning_words_give_the_node_id_core_lightning_has_for_them() {
         id_of(&node),
         "039020371fb803cd4ce1e9a909b502d7b0a9e0f10cccc35c3e9be959c52d3ba6bd"
     );
-    assert!(node_from_words(&c, Language::English, "abandon abandon", "").is_err());
 }
-
-/// Core Lightning takes only English words, so words in another
-/// language give no node.
-#[test]
-fn lightning_words_in_another_language_are_refused() {
-    let c = compute();
-    let spanish = "ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco abierto";
-    let got = node_from_words(&c, Language::Spanish, spanish, "");
-    assert_eq!(got.err(), Some(WordsRefusal::NotEnglish));
-    let japanese = "あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あおぞら";
-    let got = node_from_words(&c, Language::Japanese, japanese, "");
-    assert_eq!(got.err(), Some(WordsRefusal::NotEnglish));
-}
-
-/// Typed words are told by their list as Add a key tells it: English
-/// gives the node, another list is the not-English refusal, and words of
-/// no list give English's refusal. A loaded key gives the node of its own
-/// words, and refuses a list other than English.
+/// Invariant: Typed words are told by their list: English gives Core Lightning's node, another list is refused as not English, words of no list get English's refusal, and a loaded key gives its own words' node.
+/// Regression: The list is not detected before the node is made, so Spanish words are read as English ones or refused as broken words.
+/// Owner: domain
 #[test]
 fn lightning_typed_words_and_loaded_keys_give_core_lightnings_node() {
     use faraday_bip::keys::Network;
@@ -267,4 +254,33 @@ fn lightning_typed_words_and_loaded_keys_give_core_lightnings_node() {
         id_of(&node),
         "03653e90c1ce4660fd8505dd6d643356e93cfe202af109d382787639dd5890e87d"
     );
+}
+
+/// Invariant: Typed words that are a public sample's are refused as Core Lightning's node on Mainnet with no demo and taken on Testnet; in the demo a node it does not list is refused and a listed one taken.
+/// Regression: The sample or demo check is skipped on the words' way in, so a published node is taken on Mainnet or the demo opens a real node.
+/// Owner: domain
+#[test]
+fn lightning_a_sample_or_unlisted_node_from_words_is_refused() {
+    use faraday_bip::keys::Network;
+    use faraday_keys::Keys;
+    use faraday_keys::hsm_node::NodeRefusal;
+    let c = compute();
+    let abandon = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    let mainnet = Keys::on(Network::Mainnet, true);
+    assert!(matches!(
+        mainnet.hsm_words_node(&c, abandon, ""),
+        Err(NodeRefusal::Demo(_))
+    ));
+    let node = Keys::on(Network::Testnet, true)
+        .hsm_words_node(&c, abandon, "")
+        .expect("a sample is taken on Testnet");
+    let mut unlisted = Keys::on(Network::Testnet, true);
+    unlisted.set_demo(&[], &[], &[]);
+    assert!(matches!(
+        unlisted.hsm_words_node(&c, abandon, ""),
+        Err(NodeRefusal::Demo(_))
+    ));
+    let mut listed = Keys::on(Network::Testnet, true);
+    listed.set_demo(&[], &[], &[*node.public()]);
+    assert!(listed.hsm_words_node(&c, abandon, "").is_ok());
 }

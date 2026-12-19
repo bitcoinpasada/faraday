@@ -10,9 +10,9 @@ use faraday_crypto::work::Compute;
 use faraday_keys::Keys;
 use serde_json::Value;
 
-const BIP32: &str = include_str!("../../../tools/vectors/bip32/vectors.json");
-const BIP93: &str = include_str!("../../../tools/vectors/bip93/vectors.json");
-const BIP85: &str = include_str!("../../../tools/vectors/bip85/vectors.json");
+const BIP32: &str = include_str!("../../../../tools/vectors/bip32/vectors.json");
+const BIP93: &str = include_str!("../../../../tools/vectors/bip93/vectors.json");
+const BIP85: &str = include_str!("../../../../tools/vectors/bip85/vectors.json");
 
 /// A token for the tests' key work (`docs/COMPUTE.md` §3), counting nothing.
 fn compute() -> Compute {

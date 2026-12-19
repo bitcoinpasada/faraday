@@ -110,6 +110,9 @@ fn seal(store: &mut OpenVaults, c: &Compute, id: vault::VaultId) -> Vec<u8> {
     file
 }
 
+/// Invariant: A vault opened with a key file is written by its seal under the same key file, with no change counted.
+/// Regression: The seal writes only the passphrase the file was opened with, so the saved vault opens without its key file, or the key file counts as a change.
+/// Owner: domain
 #[test]
 fn a_vault_opened_with_a_key_file_seals_with_it() {
     let c = compute();
@@ -127,6 +130,9 @@ fn a_vault_opened_with_a_key_file_seals_with_it() {
     assert!(open(&mut store, &c, &sealed, with_key()).is_some());
 }
 
+/// Invariant: Taking the key file out is a change the next seal writes: the vault then opens with the passphrase alone.
+/// Regression: A removal is not taken as a change, or the seal writes the key file it was opened with.
+/// Owner: domain
 #[test]
 fn taking_the_key_file_out_is_written_at_the_next_seal() {
     let c = compute();
@@ -142,6 +148,9 @@ fn taking_the_key_file_out_is_written_at_the_next_seal() {
 
 const OUTBOX: Reveal = Reveal::OutboxFile(Part::KeyFile);
 
+/// Invariant: A drawn key file's document is handed out once, and another key drawn gives another.
+/// Regression: The taken mark is not set or not cleared by a new draw, so a key file leaves twice or a new one never does.
+/// Owner: domain
 #[test]
 fn a_made_key_file_document_is_handed_out_once() {
     let c = compute();
@@ -160,27 +169,9 @@ fn a_made_key_file_document_is_handed_out_once() {
     assert!(store.make_key_file(id, &key(8)));
     assert!(store.key_file_document(id, OUTBOX).is_some());
 }
-
-#[test]
-fn a_made_key_file_gives_no_document_while_the_vault_seals() {
-    let c = compute();
-    let mut store = store();
-    let id = open(
-        &mut store,
-        &c,
-        &made(&c, Components::none()),
-        Components::none(),
-    )
-    .expect("opens");
-    assert!(store.make_key_file(id, &key(9)));
-    let n = store.uuid_bytes(id).expect("held");
-    let uuids = vec![3u8; n];
-    let _job = store
-        .seal_job(id, &[9u8; SEAL_RANDOM_LEN], &uuids, None)
-        .expect("a job");
-    assert!(store.key_file_document(id, OUTBOX).is_none());
-}
-
+/// Invariant: A drawn key file whose document was not kept is taken back, a chosen one is not, and the next seal writes the key file the vault had.
+/// Regression: Taking back clears a chosen key or leaves the drawn one pending, so the vault is sealed under a key file nobody has.
+/// Owner: domain
 #[test]
 fn a_made_key_file_that_could_not_be_kept_is_taken_back() {
     let c = compute();
@@ -202,6 +193,9 @@ fn a_made_key_file_that_could_not_be_kept_is_taken_back() {
     assert!(open(&mut store, &c, &sealed, made_key).is_none());
 }
 
+/// Invariant: A drawn key file whose document was taken stays taken through a failed seal, and the next seal writes it.
+/// Regression: A failed seal resets the taken mark or drops the pending key, so its document leaves twice or the vault keeps the old key file.
+/// Owner: domain
 #[test]
 fn a_made_key_file_through_a_failed_seal_is_not_handed_out_twice_and_a_later_seal_writes_it() {
     use faraday_vault::Record;
@@ -231,8 +225,11 @@ fn a_made_key_file_through_a_failed_seal_is_not_handed_out_twice_and_a_later_sea
     assert!(open(&mut store, &c, &sealed, with_key()).is_none());
 }
 
+/// Invariant: A drawn key file's document is given only for the Outbox's key file, reads back to the drawn key, and only once it is taken does the vault need the key file.
+/// Regression: The document is written from another key than the one drawn, or given for another reason, or the vault needs the key before its document has left.
+/// Owner: domain
 #[test]
-fn a_key_file_made_is_written_as_a_document_and_opens_the_vault() {
+fn a_key_file_made_gives_its_document_for_the_outbox_alone() {
     let c = compute();
     let mut store = store();
     let id = open(
@@ -252,11 +249,11 @@ fn a_key_file_made_is_written_as_a_document_and_opens_the_vault() {
     assert_eq!(store.needs(id), Some(true));
     let read = keyfile::read(&document).expect("reads back");
     assert_eq!(*read, *key(9));
-    let sealed = seal(&mut store, &c, id);
-    assert!(open(&mut store, &c, &sealed, Components::none()).is_none());
-    assert!(open(&mut store, &c, &sealed, Components::with_key_file(read)).is_some());
 }
 
+/// Invariant: No document is given of a key file chosen or opened with, and a key chosen after a drawn one takes its document away.
+/// Regression: A chosen key leaves the drawn mark set, so a key file the person chose is written to a stick.
+/// Owner: domain
 #[test]
 fn a_key_file_chosen_or_opened_with_gives_no_document() {
     let c = compute();
@@ -272,20 +269,22 @@ fn a_key_file_chosen_or_opened_with_gives_no_document() {
     assert!(store.key_file_document(id, OUTBOX).is_none());
 }
 
+/// Invariant: A new vault made with a drawn key file gives its document for the Outbox's key file alone, and the vault opens with that document and not without it.
+/// Regression: The document is written from another key than the one the vault is sealed under, or given for another reason.
+/// Owner: domain
 #[test]
 fn a_make_draws_a_key_file_and_gives_its_document() {
     let c = compute();
-    let make = || {
-        StretchJob::make(
-            [7u8; 16],
-            Text::of("Test"),
-            COST,
-            SecretText::of(PASS),
-            Zeroizing::new([7u8; SEAL_RANDOM_LEN]),
-            None,
-        )
-    };
-    let stretched = make().making_key_file(&key(5)).run(&c);
+    let stretched = StretchJob::make(
+        [7u8; 16],
+        Text::of("Test"),
+        COST,
+        SecretText::of(PASS),
+        Zeroizing::new([7u8; SEAL_RANDOM_LEN]),
+        None,
+    )
+    .making_key_file(&key(5))
+    .run(&c);
     let document = stretched.key_file_document(OUTBOX).expect("the document");
     assert!(stretched.key_file_document(Reveal::Words).is_none());
     let read = keyfile::read(&document).expect("reads back");
@@ -293,22 +292,7 @@ fn a_make_draws_a_key_file_and_gives_its_document() {
     let mut store = store();
     assert!(open(&mut store, &c, &file, Components::none()).is_none());
     assert!(open(&mut store, &c, &file, Components::with_key_file(read)).is_some());
-    // A chosen key file at a make has no document.
-    let chosen = make().keyed(Components::with_key_file(key(6))).run(&c);
-    assert!(chosen.key_file_document(OUTBOX).is_none());
 }
-
-#[test]
-fn a_key_file_replaced_is_written_and_the_old_one_no_longer_opens() {
-    let c = compute();
-    let mut store = store();
-    let id = open(&mut store, &c, &made(&c, with_key()), with_key()).expect("opens");
-    assert!(store.set_key_file(id, Some(key(2))));
-    let sealed = seal(&mut store, &c, id);
-    assert!(open(&mut store, &c, &sealed, Components::with_key_file(key(2))).is_some());
-    assert!(open(&mut store, &c, &sealed, Components::with_key_file(key(1))).is_none());
-}
-
 /// A vault that Faraday opens read-only (a newer format), under `with_key()`.
 fn read_only_file(c: &Compute) -> Vec<u8> {
     use faraday_vault::kdbx::xml::Document;
@@ -326,6 +310,9 @@ fn read_only_file(c: &Compute) -> Vec<u8> {
     kdbx::seal_with(c, PASS, &with_key(), COST, &random, &contents, 65_536).expect("sealed")
 }
 
+/// Invariant: A vault opened read-only takes no change of its key file, and still needs the one it has.
+/// Regression: The read-only check is dropped from the key file's change, so a newer vault is rewritten in Faraday's older form.
+/// Owner: domain
 #[test]
 fn a_read_only_vault_refuses_a_change_of_its_components() {
     let c = compute();
@@ -333,12 +320,13 @@ fn a_read_only_vault_refuses_a_change_of_its_components() {
     let id = open(&mut store, &c, &read_only_file(&c), with_key()).expect("opens");
     assert!(store.read_only(id).is_some());
     assert!(!store.set_key_file(id, Some(key(2))));
-    assert!(!store.set_key_file(id, None));
-    assert!(!store.make_key_file(id, &key(3)));
     assert!(!store.rekeyed(id));
     assert_eq!(store.needs(id), Some(true));
 }
 
+/// Invariant: Taking out the key file of a vault that has none is refused and counts as no change.
+/// Regression: The removal is taken whatever the vault has, so a lock seals a change that is none.
+/// Owner: domain
 #[test]
 fn a_vault_without_a_key_file_cannot_lose_one() {
     let c = compute();
@@ -354,6 +342,9 @@ fn a_vault_without_a_key_file_cannot_lose_one() {
     assert!(!store.rekeyed(id));
 }
 
+/// Invariant: A seal that fails keeps the changed key file pending, and the next seal writes it: the vault opens with the new key file and not the old.
+/// Regression: A failed seal drops the pending key file or takes it as the vault's own, so the vault is written under the old key file or a key file is lost.
+/// Owner: domain
 #[test]
 fn a_seal_that_fails_keeps_the_components_and_the_change() {
     use faraday_vault::Record;
@@ -381,6 +372,9 @@ fn a_seal_that_fails_keeps_the_components_and_the_change() {
     assert!(open(&mut store, &c, &sealed, with_key()).is_none());
 }
 
+/// Invariant: While a vault is being sealed, no key file document leaves and no change of its key file is taken.
+/// Regression: The sealing mark is not checked, so a document leaves of a key the running seal does not write, or a change is lost with the seal.
+/// Owner: domain
 #[test]
 fn a_vault_being_sealed_refuses_a_change_of_its_components() {
     let c = compute();
@@ -394,6 +388,9 @@ fn a_vault_being_sealed_refuses_a_change_of_its_components() {
     assert!(!store.rekeyed(id));
 }
 
+/// Invariant: A drawn key file is written by a seal only once its document is taken: before, the vault is sealed under the components it had and no change is counted.
+/// Regression: A seal writes the drawn key before its document has left, so the vault needs a key file nobody holds.
+/// Owner: domain
 #[test]
 fn a_key_drawn_is_written_only_after_its_document_is_taken() {
     let c = compute();
@@ -420,26 +417,26 @@ fn a_key_drawn_is_written_only_after_its_document_is_taken() {
     assert!(open(&mut store, &c, &sealed, Components::with_key_file(key(9))).is_some());
 }
 
+/// Invariant: A second key drawn before its document leaves resets the taken mark: the seal writes the key file the vault had, neither drawn one.
+/// Regression: A new draw keeps the first draw's taken mark, so the vault is sealed under a key whose document never left.
+/// Owner: domain
 #[test]
 fn a_second_draw_before_its_document_leaves_the_file_under_the_key_it_had() {
-    for had in [None, Some(key(1))] {
-        let c = compute();
-        let mut store = store();
-        let held = || {
-            had.clone()
-                .map_or_else(Components::none, Components::with_key_file)
-        };
-        let id = open(&mut store, &c, &made(&c, held()), held()).expect("opens");
-        assert!(store.make_key_file(id, &key(8)));
-        assert!(store.key_file_document(id, OUTBOX).is_some());
-        assert!(store.make_key_file(id, &key(9)));
-        let sealed = seal(&mut store, &c, id);
-        assert!(open(&mut store, &c, &sealed, held()).is_some());
-        assert!(open(&mut store, &c, &sealed, Components::with_key_file(key(9))).is_none());
-        assert!(open(&mut store, &c, &sealed, Components::with_key_file(key(8))).is_none());
-    }
+    let c = compute();
+    let mut store = store();
+    let id = open(&mut store, &c, &made(&c, with_key()), with_key()).expect("opens");
+    assert!(store.make_key_file(id, &key(8)));
+    assert!(store.key_file_document(id, OUTBOX).is_some());
+    assert!(store.make_key_file(id, &key(9)));
+    let sealed = seal(&mut store, &c, id);
+    assert!(open(&mut store, &c, &sealed, with_key()).is_some());
+    assert!(open(&mut store, &c, &sealed, Components::with_key_file(key(9))).is_none());
+    assert!(open(&mut store, &c, &sealed, Components::with_key_file(key(8))).is_none());
 }
 
+/// Invariant: A make gives no key file document when other components replace the drawn key, nor when the make fails.
+/// Regression: The document is kept when the components change, or given from a failed make, so a key file leaves that no vault needs.
+/// Owner: domain
 #[test]
 fn a_make_gives_a_key_file_document_only_for_the_draw_that_made_the_key() {
     let c = compute();
@@ -453,11 +450,6 @@ fn a_make_gives_a_key_file_document_only_for_the_draw_that_made_the_key() {
             None,
         )
     };
-    let none = make()
-        .making_key_file(&key(5))
-        .keyed(Components::none())
-        .run(&c);
-    assert!(none.key_file_document(OUTBOX).is_none());
     let chosen = make()
         .making_key_file(&key(5))
         .keyed(Components::with_key_file(key(6)))

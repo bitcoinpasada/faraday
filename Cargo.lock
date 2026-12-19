@@ -1803,6 +1803,7 @@ dependencies = [
  "faraday-psbt",
  "faraday-sb",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-text",
  "faraday-vault",
  "poly1305",

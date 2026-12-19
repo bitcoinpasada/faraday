@@ -109,7 +109,7 @@ boundary is.
   drawing while its eye is open (`VaultLent`): only `OpenVaults::lend`
   takes it, and it lends the store's own text for the borrow's life,
   with no copy made or kept (a key's words are not lent; its leak test
-  is in `core/faraday-keys/tests/vault.rs`). A new reason is a new
+  is in `core/faraday-keys/tests/it/vault.rs`). A new reason is a new
   variant, seen in review.
   A reason gives only its own text: `Reveal::part` names the stored
   text a reason lends, and Explore's three lend none, so `reveal` and
@@ -206,7 +206,7 @@ boundary is.
   to an open vault is read in faraday-keys by `OpenVaults::set_key_file_from`,
   so faraday-core never holds its key; the `impl Into<UnlockParts>` argument
   of `StretchJob::keyed` and `From<Components> for UnlockParts` stay public
-  only because faraday-keys/tests/vault_keyed.rs and
+  only because faraday-keys/tests/it/vault_keyed.rs and
   `testkit::kdbx_vault_keyed` build a `Components` directly): every seal writes them back
   unless `set_key_file` (add, replace or remove) is
   pending, and a `SealJob` gets one copy of a pending key file that wipes
