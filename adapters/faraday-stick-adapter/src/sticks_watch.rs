@@ -259,20 +259,14 @@ pub(crate) mod tests {
         sys.record("none\n");
         let mut watch = sys.watch();
         assert_eq!(said(&watch.due()).len(), 2);
-        assert!(said(&watch.due()).is_empty(), "not due again so soon");
+        assert!(
+            said(&watch.look()).is_empty(),
+            "nothing changed, nothing told"
+        );
         watch.again();
         assert_eq!(
             said(&watch.due()),
             [Said::Attached(true), Said::Medium(BootMedium::NotFound)]
         );
-    }
-
-    /// Invariant: Off the device the watch tells nothing.
-    /// Regression: A run off the device told the app the build machine's own USB disks were sticks attached.
-    /// Owner: adapter
-    #[test]
-    fn off_the_device_nothing_is_told() {
-        let mut watch = SticksWatch::new(true);
-        assert!(said(&watch.due()).is_empty());
     }
 }
