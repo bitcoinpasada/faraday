@@ -51,9 +51,6 @@ core/faraday-pgp/tests/verify_refusals.rs
 core/faraday-pgp/tests/verify.rs
 core/faraday-qr/tests/formats.rs
 core/faraday-qr/tests/interop.rs
-core/faraday-sb/tests/certificates.rs
-core/faraday-sb/tests/golden.rs
-core/faraday-sb/tests/release.rs
 core/faraday-sqlite/tests/sqlite.rs
 core/faraday-strings/src/bip.rs
 core/faraday-strings/src/lib.rs

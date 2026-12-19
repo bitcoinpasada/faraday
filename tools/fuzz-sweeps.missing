@@ -20,8 +20,6 @@ key_file
 keyfile
 message_verify
 ots
-pe_image
-pe_transplant
 pgp_armor
 pgp_paperkey
 pgp_restore
@@ -31,7 +29,6 @@ png_qr
 qr_assembler
 qr_specter
 raw_hex
-release_sums
 sqlite
 transaction
 ur_registry

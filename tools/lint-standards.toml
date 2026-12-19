@@ -56,7 +56,7 @@ reason = "OpenPGP keys, signatures, revocations and paperkey, judged end to end 
 
 [[uncovered]]
 crate = "core/faraday-sb"
-reason = "Secure Boot keys and signed images (RSA, X.509, PKCS #7), judged by openssl, sbverify, sbsign and osslsigncode in `core/faraday-sb/tests/judged.rs`, not by an F79 area."
+reason = "Secure Boot keys and signed images (RSA, X.509, PKCS #7), judged by openssl, sbverify, sbsign and osslsigncode in `core/faraday-sb/tests/it/judged.rs`, not by an F79 area."
 
 [[uncovered]]
 crate = "app/features/faraday-add-key"

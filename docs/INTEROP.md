@@ -43,7 +43,7 @@ it: Bitcoin Core 31.1 for wallets and PSBTs
 `sign` and `miniscript` areas), GnuPG 2.4 and paperkey 1.6 for GPG keys
 (`core/faraday-pgp/tests/gnupg.rs`,
 `core/faraday-pgp/tests/paperkey.rs`), OpenSSL and sbverify for
-Secure Boot keys (`core/faraday-sb/tests/judged.rs`), pykeepass for
+Secure Boot keys (`core/faraday-sb/tests/it/judged.rs`), pykeepass for
 KeePass files (the cross-check's `vault` area), and other wallets' own
 files (`faraday/faraday-core/tests/all/interop.rs`). The GnuPG,
 paperkey, OpenSSL and sbverify tests run in `just` and fail where the

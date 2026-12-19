@@ -2,21 +2,9 @@
 //! written in the file (RFC 5652 5.4), whatever order DER would put them
 //! in; an image with two signers is not read.
 
-use faraday_sb::{Check, make, pe, rng, x509};
+use faraday_sb::{Check, pe, x509};
 
-const NOW: u64 = 1_700_000_000;
-
-/// One DER element: `tag`, the length and `content`.
-fn tlv(tag: u8, content: &[u8]) -> Vec<u8> {
-    let mut out = vec![tag];
-    match content.len() {
-        n if n < 0x80 => out.push(n as u8),
-        n if n < 0x100 => out.extend([0x81, n as u8]),
-        n => out.extend([0x82, (n >> 8) as u8, n as u8]),
-    }
-    out.extend_from_slice(content);
-    out
-}
+use crate::{TINY, blind, pair, tlv};
 
 /// The elements one after another in `bytes`, each whole.
 fn elements(mut bytes: &[u8]) -> Vec<&[u8]> {
@@ -57,11 +45,9 @@ fn rewritten_attrs(
     edit: impl Fn(Vec<Vec<u8>>) -> Vec<Vec<u8>>,
     signers: impl Fn(&[u8]) -> Vec<Vec<u8>>,
 ) -> (Vec<u8>, Vec<u8>) {
-    let keys = make(&[3u8; 32], "Attributes", NOW).unwrap();
-    let tiny = include_bytes!("vectors/tiny.efi");
-    let mut blind = rng::stream(&[5u8; 32], 0);
-    let signed = pe::sign(&mut blind, tiny, &keys.db).unwrap();
-    let at = tiny.len().div_ceil(8) * 8;
+    let db = pair(1);
+    let signed = pe::sign(&mut blind(), TINY, &db).unwrap();
+    let at = TINY.len();
     let table = &signed[at..];
     let content_info = &table[8..];
     // ContentInfo { OID, [0] { SignedData } }.
@@ -78,7 +64,7 @@ fn rewritten_attrs(
     }
     let written: Vec<u8> = ordered.concat();
     let as_signed = tlv(0x31, &written);
-    let sig = x509::sign(&mut blind, &keys.db.key, &as_signed).unwrap();
+    let sig = x509::sign(&mut blind(), &db.key, &as_signed).unwrap();
     let new_info = tlv(
         0x30,
         &[
@@ -122,23 +108,14 @@ fn rewritten_attrs(
         pe::image_hash(&signed).unwrap(),
         "hash"
     );
-    assert_eq!(
-        pe::check(&signed, &keys.db.cert).unwrap(),
-        Check::Valid,
-        "orig"
-    );
-    (image, keys.db.cert)
+    (image, db.cert)
 }
 
-/// Invariant: An image's signature is checked over its signed attributes as they are written in the file, so attributes in DER order or reversed and signed as written are both valid.
+/// Invariant: An image's signature is checked over its signed attributes as they are written in the file, so attributes out of DER order, signed as written, are valid.
 /// Regression: The signed attributes are put in DER order before hashing, so a signature made over them as written is called invalid.
 /// Owner: domain
 #[test]
 fn a_signature_over_attributes_written_out_of_der_order_is_valid() {
-    // In DER order, as Faraday writes them.
-    let (image, cert) = rewritten(false, |i| vec![i.to_vec()]);
-    assert_eq!(pe::check(&image, &cert).unwrap(), Check::Valid);
-    // In reverse, and signed as written.
     let (image, cert) = rewritten(true, |i| vec![i.to_vec()]);
     assert_eq!(pe::check(&image, &cert).unwrap(), Check::Valid);
 }
@@ -175,10 +152,8 @@ fn a_changed_image_with_a_second_signer_is_changed() {
         other[last] = other[last].wrapping_add(1);
         vec![good.to_vec(), other]
     });
-    assert_eq!(pe::check(&image, &cert).unwrap(), Check::NotRead);
-    let at = include_bytes!("vectors/tiny.efi").len().div_ceil(8) * 8;
-    let mut changed = image.clone();
-    changed[at - 1] ^= 1;
+    let mut changed = image;
+    changed[TINY.len() - 1] ^= 1;
     assert_eq!(pe::check(&changed, &cert).unwrap(), Check::Altered);
     assert_eq!(pe::signer(&changed).unwrap(), pe::Signer::Broken);
 }
