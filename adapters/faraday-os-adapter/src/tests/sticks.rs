@@ -4,8 +4,9 @@
 //! file as a disk.
 
 use std::fs::{File, OpenOptions};
+use std::hash::{Hash, Hasher};
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub const SECTOR: u64 = 512;
 /// The boot partition's first sector, and its sectors (64 MiB).
@@ -431,6 +432,88 @@ pub fn ids_put_back(read: &mut [u8], image: &Sparse, places: &[(u64, u64)]) {
     for &(from, to) in places {
         let (a, b) = (from as usize, to as usize);
         read[a..b].copy_from_slice(&image.bytes(from, b - a));
+    }
+}
+
+/// What is costly to work out of an image, worked out once and kept beside
+/// the test binary for every test that uses that image: each test runs in
+/// a process of its own, and a whole image is 193 MiB. `make` writes the
+/// file it keeps, if any, at the path it is given, and returns the sums to
+/// keep. An entry is named for what the image holds, and a rebuilt test
+/// binary starts afresh. The file is read-only: it is every test's.
+pub fn once(
+    image: &Sparse,
+    what: &str,
+    make: impl FnOnce(&Path) -> Vec<String>,
+) -> (PathBuf, Vec<String>) {
+    let exe = std::env::current_exe().expect("the test binary");
+    let built = std::fs::metadata(&exe)
+        .and_then(|m| m.modified())
+        .expect("when it was built");
+    let root = exe.with_file_name("os-adapter-test-images");
+    let dir = root.join(format!(
+        "{:x}",
+        built
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("after 1970")
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    for old in std::fs::read_dir(&root).expect("listed").flatten() {
+        if old.path() != dir {
+            // Another test may be removing it too.
+            let _ = std::fs::remove_dir_all(old.path());
+        }
+    }
+    let mut key = std::hash::DefaultHasher::new();
+    image.len.hash(&mut key);
+    image.pieces.hash(&mut key);
+    let key = format!("{:016x}.{what}", key.finish());
+    let path = dir.join(&key);
+    let sums = dir.join(format!("{key}.sums"));
+    // One test makes it; the others that want it wait.
+    let lock = File::create(dir.join(format!("{key}.lock"))).expect("a lock file");
+    lock.lock().expect("locked");
+    if !sums.exists() {
+        let part = dir.join(format!("{key}.part"));
+        let made = make(&part);
+        if part.exists() {
+            let mut only_read = std::fs::metadata(&part).expect("there").permissions();
+            only_read.set_readonly(true);
+            std::fs::rename(&part, &path).expect("kept");
+            std::fs::set_permissions(&path, only_read).expect("read-only");
+        }
+        let part = dir.join(format!("{key}.sums.part"));
+        std::fs::write(&part, made.join("\n")).expect("the sums");
+        std::fs::rename(&part, &sums).expect("kept");
+    }
+    let sums = std::fs::read_to_string(&sums).expect("the sums");
+    (path, sums.lines().map(String::from).collect())
+}
+
+/// `image`'s [`stored_xz`], and the SHA-256s a release's list gives for it:
+/// the file's, the image's and its boot partition's.
+pub fn payload(image: &Sparse) -> (PathBuf, [String; 3]) {
+    let (path, sums) = once(image, "img.xz", |to| {
+        let img = image.to_vec();
+        let xz = stored_xz(&img);
+        write_sparse(to, &xz);
+        let (from, end) = boot_range();
+        let boot = &img[(from as usize).min(img.len())..(end as usize).min(img.len())];
+        vec![sha(&xz), sha(&img), sha(boot)]
+    });
+    (path, sums.try_into().expect("three sums"))
+}
+
+/// `bytes` at `path`, its runs of zeros left as holes.
+fn write_sparse(path: &Path, bytes: &[u8]) {
+    let mut f = File::create(path).expect("a file");
+    f.set_len(bytes.len() as u64).expect("its length");
+    for (k, block) in bytes.chunks(4096).enumerate() {
+        if block.iter().any(|&b| b != 0) {
+            f.seek(SeekFrom::Start(4096 * k as u64)).expect("seek");
+            f.write_all(block).expect("written");
+        }
     }
 }
 

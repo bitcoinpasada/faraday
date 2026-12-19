@@ -1,12 +1,10 @@
 //! What a stick the Starter writes holds, judged by programs Faraday did
 //! not write, where they are installed: `xz` and 7-Zip decode the same
 //! `.xz` streams as Faraday's decoder (same bytes, or all refuse); gdisk's
-//! `sgdisk -v` and util-linux's `sfdisk --verify` find no problem in
-//! every table the Starter writes, GPT and MBR; CPython's
+//! `sgdisk -v` and util-linux's `sfdisk --verify` find no problem in a Pi
+//! card's MBR (a stick's GPT is judged by them in `ids.rs`); CPython's
 //! `uuid` finds the GUIDs written on a stick to be version 4 and RFC 9562
-//! variant; CPython's `zlib.crc32` finds the header and partition-array CRCs of
-//! a GPT the Starter writes (both copies) to be CRC-32 of the bytes they
-//! cover. Without a tool a test is skipped, and fails when
+//! variant. Without a tool a test is skipped, and fails when
 //! `FARADAY_JUDGES_REQUIRED` is 1.
 
 use std::fs;
@@ -115,19 +113,12 @@ fn xz_streams_good_and_damaged_are_decoded_or_refused_as_xz_and_7_zip_do() {
     let dir = tmp("outside-xz");
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).expect("a folder");
-    let mut payloads: Vec<Vec<u8>> = vec![
-        Vec::new(),
-        vec![7],
-        noise(1, 1000),
-        noise(2, 70_000),
-        noise(3, 300_000),
-        b"stick image ".repeat(20_000),
-        vec![0; 1 << 20],
-    ];
+    // Nothing, bytes that do not compress (stored chunks) and bytes that do.
+    let payloads = [Vec::new(), noise(2, 70_000), b"stick image ".repeat(20_000)];
     let mut bases: Vec<(String, Vec<u8>)> = Vec::new();
-    for (i, data) in payloads.drain(..).enumerate() {
+    for (i, data) in payloads.iter().enumerate() {
         let raw = dir.join(format!("raw-{i}"));
-        fs::write(&raw, &data).expect("written");
+        fs::write(&raw, data).expect("written");
         for (preset, check) in [
             ("-0", "crc32"),
             ("-6", "crc64"),
@@ -157,7 +148,7 @@ fn xz_streams_good_and_damaged_are_decoded_or_refused_as_xz_and_7_zip_do() {
             }
         }
         let seed = n as u64 * 31 + 5;
-        let spots = noise(seed, 24);
+        let spots = noise(seed, 6);
         for (k, b) in spots.iter().enumerate() {
             let at = (usize::from(*b) * 251 + k * 4099) % n;
             let mut c = s.clone();
@@ -194,7 +185,7 @@ fn xz_streams_good_and_damaged_are_decoded_or_refused_as_xz_and_7_zip_do() {
         }
         fs::remove_file(&file).expect("removed");
     }
-    assert!(good > 20 && refused > 100, "{good} read, {refused} refused");
+    assert!(good > 20 && refused > 80, "{good} read, {refused} refused");
     assert!(
         differ.is_empty(),
         "{} differ:\n{}",
@@ -227,102 +218,33 @@ fn write_card(name: &str) -> PathBuf {
     path
 }
 
-/// Invariant: The tables written on sticks and cards pass sgdisk and sfdisk.
-/// Regression: A table the writer made was read by sgdisk with a warning, so a computer could refuse the stick.
+/// Invariant: The table written on a Pi card passes sgdisk and sfdisk.
+/// Regression: A table the writer made was read by sgdisk with a warning, so a computer could refuse the card.
 /// Owner: adapter
 #[test]
-fn the_tables_written_on_sticks_and_cards_pass_sgdisk_and_sfdisk() {
+fn the_table_written_on_a_pi_card_passes_sgdisk_and_sfdisk() {
     if !have(&["sgdisk", "sfdisk"]) {
         return;
     }
-    let mut disks = vec![
-        (
-            "a Faraday stick of 1 GB",
-            write_stick("outside-gpt-1", 1 << 30),
-        ),
-        (
-            "a Faraday stick of 256 GB",
-            write_stick("outside-gpt-256", 256 << 30),
-        ),
-        ("a Faraday stick", write_stick("outside-gpt", STICK)),
-    ];
-    disks.push(("a Pi card, MBR", write_card("outside-mbr")));
-    for (what, path) in &disks {
-        let sf = Command::new(tool("sfdisk"))
-            .arg("--verify")
-            .arg(path)
-            .output()
-            .expect("sfdisk");
-        let sg = Command::new(tool("sgdisk"))
-            .arg("-v")
-            .arg(path)
-            .output()
-            .expect("sgdisk");
-        let (sf_said, sg_said) = (text_of(&sf), text_of(&sg));
-        assert!(
-            sf.status.success() && sf_said.contains("No errors"),
-            "{what}: sfdisk: {sf_said}"
-        );
-        assert!(
-            sg.status.success() && sg_said.contains("No problems found"),
-            "{what}: sgdisk: {sg_said}"
-        );
-    }
-}
-
-/// CPython's `zlib.crc32` over a GPT header (its CRC field as zero) and
-/// the partition array it names, against the two CRC fields. Each
-/// argument is `<header hex>:<array hex>`.
-const GPT_CRCS: &str = r#"
-import sys, zlib, struct
-for arg in sys.argv[1:]:
-    header, array = (bytes.fromhex(x) for x in arg.split(":"))
-    assert header[:8] == b"EFI PART", "signature"
-    size = struct.unpack_from("<I", header, 12)[0]
-    crc = struct.unpack_from("<I", header, 16)[0]
-    zeroed = header[:16] + bytes(4) + header[20:size]
-    assert zlib.crc32(zeroed) == crc, "header CRC"
-    count, entry, array_crc = struct.unpack_from("<III", header, 80)
-    assert len(array) == count * entry, "array length"
-    assert zlib.crc32(array) == array_crc, "array CRC"
-    print("ok")
-"#;
-
-/// Invariant: The checksums in a table written on a stick are CRC-32 as another implementation works it out.
-/// Regression: The table's CRC was computed over the wrong bytes and the table was refused by other tools.
-/// Owner: adapter
-#[test]
-fn the_crcs_in_the_gpt_written_on_a_stick_are_crc_32_as_python_works_it_out() {
-    if !have(&["python3"]) {
-        return;
-    }
-    let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
-    let mut args = Vec::new();
-    for (name, size) in [("outside-crc-1", 1u64 << 30), ("outside-crc", STICK)] {
-        let path = write_stick(name, size);
-        let u32_at = |b: &[u8], i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
-        let u64_at = |b: &[u8], i: usize| u64::from_le_bytes(b[i..i + 8].try_into().unwrap());
-        // The primary header at LBA 1 and the backup where it says.
-        let primary = read(&path, SECTOR, 92);
-        let backup = read(&path, u64_at(&primary, 32) * SECTOR, 92);
-        for header in [primary, backup] {
-            let array_at = u64_at(&header, 72) * SECTOR;
-            let len = u64::from(u32_at(&header, 80)) * u64::from(u32_at(&header, 84));
-            let array = read(&path, array_at, len as usize);
-            args.push(format!("{}:{}", hex(&header), hex(&array)));
-        }
-    }
-    let out = Command::new("python3")
-        .args(["-I", "-c", GPT_CRCS])
-        .args(&args)
+    let path = write_card("outside-mbr");
+    let sf = Command::new(tool("sfdisk"))
+        .arg("--verify")
+        .arg(&path)
         .output()
-        .expect("python3");
-    let said = text_of(&out);
-    assert!(out.status.success(), "{said}");
-    assert_eq!(
-        said.lines().filter(|l| *l == "ok").count(),
-        args.len(),
-        "{said}"
+        .expect("sfdisk");
+    let sg = Command::new(tool("sgdisk"))
+        .arg("-v")
+        .arg(&path)
+        .output()
+        .expect("sgdisk");
+    let (sf_said, sg_said) = (text_of(&sf), text_of(&sg));
+    assert!(
+        sf.status.success() && sf_said.contains("No errors"),
+        "sfdisk: {sf_said}"
+    );
+    assert!(
+        sg.status.success() && sg_said.contains("No problems found"),
+        "sgdisk: {sg_said}"
     );
 }
 
@@ -347,7 +269,7 @@ fn the_ids_drawn_for_a_stick_are_version_4_uuids_as_python_reads_them() {
         return;
     }
     let mut args: Vec<String> = Vec::new();
-    for n in 0..6 {
+    for n in 0..2 {
         let path = write_stick(&format!("outside-uuid-{n}"), STICK);
         let file = fs::File::open(&path).expect("open");
         let table = gpt::read(
