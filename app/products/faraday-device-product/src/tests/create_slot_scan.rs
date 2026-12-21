@@ -174,3 +174,21 @@ fn a_krux_code_on_a_key_slots_scan_and_on_add_a_keys_fills_that_slot() {
     scan(&mut run, &add_key_scan(), &krux_sheet::code());
     passed(&mut run);
 }
+
+/// Invariant: A codex32 share a Krux code held, read on Key 2's Scan of Make a new wallet, opens Add a key's codex32 form for that slot with the share in; the share that completes the set, read on the form's own Scan, puts the key in Key 2.
+/// Regression: What the code held went to Add a key for itself, so the set's key was loaded and Key 2 still waited (main's `scan_part_routed` for a slot).
+/// Owner: app
+#[test]
+fn a_share_a_krux_code_held_on_a_key_slots_scan_fills_that_slot() {
+    let mut run = on_key_2();
+    let held = super::krux_contents::sealed(HAND_MADE[0].as_bytes());
+    scan(&mut run, &create_press(C::Scan(1)), &held);
+    krux_sheet::opened_with(&mut run, krux_sheet::PASSPHRASE);
+    assert!(has(&run, &add_key_scan()), "Add a key's form is up");
+    scan(&mut run, &add_key_scan(), HAND_MADE[1].as_bytes());
+    assert!(
+        slot_row(&run, "2").contains(HAND_KEY),
+        "the shares' key stands in Key 2: {:?}",
+        run.texts()
+    );
+}

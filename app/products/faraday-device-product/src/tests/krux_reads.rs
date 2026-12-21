@@ -324,3 +324,18 @@ fn a_public_krux_code_opened_forgets_a_note_carried_as_a_passphrase() {
     open(&mut run, 2);
     the_seed_sheet_asks_afresh(&mut run);
 }
+
+/// Invariant: An address a Krux code held, opened by the Krux codes tool's own read, is named on the tool as not taken, the address not shown, and the person stays on the tool.
+/// Regression: The tool's read ended on nothing said, or drew the address (main's `kef_road_after_seed` handed it on; next has no place for it).
+/// Owner: app
+#[test]
+fn an_address_the_tools_read_opened_is_named_not_taken() {
+    use super::spend_backup::ADDRESS;
+    let (mut run, _kit) = at_krux("address", &[("address.kef", code(ADDRESS.as_bytes(), "addr"))]);
+    let page = run.page();
+    open(&mut run, 0);
+    let line = super::krux_contents::not_taken(EN.read_address);
+    assert!(shows(&run, &line), "{:?}", run.texts());
+    assert!(!run.texts().iter().any(|t| t.contains(ADDRESS)));
+    assert_eq!(run.page(), page, "the person stays on the Krux tool");
+}

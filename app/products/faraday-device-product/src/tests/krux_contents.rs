@@ -11,7 +11,7 @@ use super::seed_forms::tap;
 use super::{Run, open_keys_page};
 
 /// The sheet's line that names `label` as not taken here.
-fn not_taken(label: &str) -> String {
+pub(super) fn not_taken(label: &str) -> String {
     faraday_text::Text::fill(EN.krux_handed, &[label]).to_string()
 }
 
@@ -29,7 +29,7 @@ fn scan_press(is: impl Fn(&faraday_scan::Press) -> bool) -> impl Fn(&crate::Pres
 }
 
 /// `held` sealed in a Krux code under [`PASSPHRASE`].
-fn sealed(held: &[u8]) -> Vec<u8> {
+pub(super) fn sealed(held: &[u8]) -> Vec<u8> {
     faraday_testkit::krux_code(held, PASSPHRASE, b"paper").expect("it is sealed")
 }
 
@@ -195,4 +195,47 @@ fn a_code_still_sealed_stands_as_the_read_card() {
     assert!(!run.draws_where(sheet(|_| true)), "the sheet is gone");
     assert!(!run.draws_where(scan_press(|p| matches!(p, faraday_scan::Press::Go(_)))));
     assert!(!says_not_taken(&texts), "{texts:?}");
+}
+
+/// Invariant: A BIP-32 master extended private key a Krux code held, opened on Add a key's Krux code form, loads as the key it is.
+/// Regression: The key was dropped with "not taken here", where main's scanner sent a master xprv to Add a key's xprv form (F356 point 2).
+/// Owner: app
+#[test]
+fn a_master_xprv_a_code_held_loads_its_key() {
+    // BIP-32's test vector 1: its master key, whose fingerprint is 3442193e.
+    const XPRV: &str = "xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi";
+    let mut run = opened_on_the_form(PI, XPRV.as_bytes());
+    assert!(
+        super::seed_forms::reads(&mut run, "3442193e"),
+        "{:?}",
+        run.page_lines()
+    );
+    assert!(!says_not_taken(&run.texts()));
+}
+
+/// Invariant: A codex32 share a Krux code held, read by What do you have?'s scanner, opens Add a key's codex32 form with the share in; the share that completes the set, read on the form's own Scan, brings the person back to the tab.
+/// Regression: The share was dropped with "not taken here", or Add a key forgot it was begun for the tab (main's `intake_key_part`).
+/// Owner: app
+#[test]
+fn a_share_a_code_held_opens_its_form_for_what_do_you_have() {
+    use super::create_codex32::HAND_MADE;
+    use super::spend_backup::{from_tools, own, said, tab_page};
+    use faraday_add_key::Press as Add;
+    let mut run = Run::start_cameras(1280, 800, 96, &["Camera"]);
+    from_tools(&mut run);
+    run.bring_where(own(faraday_spend_backup::Press::Scan));
+    run.rest();
+    run.fixtures.camera_sees_qr(&sealed(HAND_MADE[0].as_bytes()));
+    run.rest();
+    opened_with(&mut run, PASSPHRASE);
+    let texts = run.texts();
+    assert!(
+        texts.iter().any(|t| t == EN.entry_form_count_one),
+        "the share is in its form: {texts:?}"
+    );
+    run.bring_where(add(|p| *p == Add::Ways(faraday_ways_in::Press::Scan)));
+    run.rest();
+    run.fixtures.camera_sees_qr(HAND_MADE[1].as_bytes());
+    run.rest();
+    assert_eq!(run.page(), tab_page(), "{:?}", said(&mut run));
 }
