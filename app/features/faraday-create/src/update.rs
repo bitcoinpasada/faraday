@@ -938,7 +938,7 @@ impl MakeWallet {
             Own::KeyPlaced(done) => self.key_placed(done, cx),
             Own::From(id) => {
                 self.begin_from(id, cx);
-                FlowFx::<MakeWallet>::none()
+                self.load_wanted(&cx.view)
             }
             Own::FromKey(fp) => {
                 self.begin_from_key(fp, 1, cx);
@@ -978,7 +978,10 @@ impl MakeWallet {
             Own::Codex32Typed(fp) => self.codex32_typed(fp, cx),
             Own::Followed(slot, key, answer) => self.followed(slot, key, answer),
             Own::Added(slot, done) => self.card_added(slot, done, cx),
-            Own::VaultLoaded(ask, done) => self.vault_key_loaded(ask, done),
+            Own::VaultLoaded(ask, done) => {
+                self.vault_key_loaded(ask, done);
+                self.load_wanted(&cx.view)
+            }
             Own::Held => FlowFx::<MakeWallet>::none(),
             Own::WalletAdded(done) => self.wallet_added(done, cx),
             Own::Confirmed(done) => self.confirmed(done, cx),

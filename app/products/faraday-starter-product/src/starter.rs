@@ -265,6 +265,11 @@ impl Root for Starter {
         }
     }
 
+    /// The Starter's own pages keep what was pressed in place; the Demo's do not.
+    fn keeps_pressed(&self, tops: &Tops<'_, Self>) -> bool {
+        !tops.outside().demo_shown()
+    }
+
     /// An open guide of the Demo's follows the page, the step and the window (06 section 4.4), as
     /// Faraday Demo's does.
     fn follows(&self, tops: &Tops<'_, Self>, view: &View<'_>) -> Vec<Addr<Self>> {

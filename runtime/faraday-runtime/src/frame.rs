@@ -65,6 +65,8 @@ pub(crate) struct BarHeld {
     grab: i32,
 }
 
+mod kept_place;
+
 /// A frosted page kept under a sheet (04 K16), in a wiping buffer (02 P13).
 pub(crate) struct KeptCopy {
     pub(crate) sheet: Anchor,
@@ -552,6 +554,8 @@ pub(crate) struct Painted<R: Root> {
     /// first press has the focus, or a scroll of the person's ended it). Kept across frames that
     /// draw no ask, so a serial is taken once; a lock forgets it (`Runtime::bring_follow`).
     brought: Option<(Anchor, u32, bool)>,
+    /// What was last pressed on the page, for a root that keeps it in place; a lock forgets it.
+    place: Option<kept_place::KeptPlace<R::Press>>,
     /// The region the fingers are moving.
     pan: Option<PanState>,
     /// The scrollbar a press took, until the lift.
@@ -656,6 +660,7 @@ impl<R: Root> Painted<R> {
             typed_in: None,
             followed: None,
             brought: None,
+            place: None,
             pan: None,
             bar: None,
             drag_last: None,
@@ -1633,7 +1638,10 @@ impl<R: Root> Runtime<R> {
         {
             return;
         }
-        let laid = self.draw(true);
+        let mut laid = self.draw(true);
+        if self.keep_place() {
+            laid.extend(self.draw(true));
+        }
         self.osk_follow();
         self.bring_follow();
         self.carry_views();
@@ -1652,6 +1660,9 @@ impl<R: Root> Runtime<R> {
         self.drain();
         if self.queue.dispatched > before {
             self.draw(false);
+            if self.keep_place() {
+                self.draw(false);
+            }
             self.osk_follow();
             self.bring_follow();
             self.carry_views();
@@ -2139,10 +2150,30 @@ impl<R: Root> Runtime<R> {
             }
         }
         debug_assert!(send || pending.is_empty(), "layout settles in one frame");
+        // A frame that reports a changed fact is drawn again once the app has it, and the page
+        // under a sheet with it: its frost is not kept, nor the one it was drawn over.
+        if !pending.is_empty() {
+            for kept in &mut frame.frosts {
+                kept.wipe();
+            }
+            frame.frosts.clear();
+        }
         notes.refused_still_shown(&out);
         // Whether a step flow is on screen, as the flow template marked the frame: the idle
         // power-off reads it (05 §1.1).
         facts.facts.flow_shown = out.step.is_some();
+        // A sheet closed since the last frame opens at its top the next time: what its
+        // regions were scrolled to goes with it.
+        if let Some(last) = frame.out.as_ref() {
+            for region in &last.regions {
+                let sheet = usize::from(region.layer)
+                    .checked_sub(1)
+                    .and_then(|i| last.sheets.get(i));
+                if sheet.is_some_and(|sheet| !out.sheets.contains(sheet)) {
+                    motion.remove(&ComponentId(last.page, region.id));
+                }
+            }
+        }
         frame.out = Some(out);
         let gone_on = frame.ring_goes_on();
         if frame.carry_focus() {
@@ -2381,6 +2412,7 @@ impl<R: Root> Runtime<R> {
                     if place.is_some() && !double {
                         self.frame.placed_last = Some((up.clone(), now));
                     }
+                    self.mark_place(&up);
                     self.pressed(up);
                     if let Some(place) = place {
                         self.pressed(place);
@@ -3229,6 +3261,7 @@ impl<R: Root> Runtime<R> {
         self.frame.zone.clear();
         self.frame.glyphs_found = 0;
         self.frame.brought = None;
+        self.frame.place = None;
         self.frame.drop_kept();
         self.frame.hold_ready = None;
         self.frame.hold_sent = false;
