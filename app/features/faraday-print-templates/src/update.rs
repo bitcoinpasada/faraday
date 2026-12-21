@@ -7,15 +7,16 @@ use faraday_port::host::Save;
 
 use crate::{CopyOnto, Msg, Out, Press, PrintTemplates, State};
 
-/// The most places a template lists.
-pub(crate) const PLACES_MAX: u8 = 9;
+/// The most places a template lists: the rows its places page holds (`faraday_paper::pdf`), so
+/// every place counted is printed.
+pub(crate) const PLACES_MAX: usize = faraday_paper::pdf::PLACES_MAX;
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
 pub enum Refusal {
     /// A save or a print is under way.
     Busy,
-    /// One place is the fewest; nine the most.
+    /// One place is the fewest; the rows the places page holds the most.
     Bounds,
 }
 
@@ -33,7 +34,7 @@ impl State {
             copy,
             None,
             "mainnet",
-            usize::from(self.places),
+            self.places,
         );
         sheet.push_str("paths: blank\n");
         sheet
