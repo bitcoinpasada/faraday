@@ -30,12 +30,13 @@ pub(crate) fn landed(
         Some(KruxFor::SeedCard) => part(kind, code.expose()).map(|(_, part)| {
             Effects::none().then(Msg::Checks(faraday_checks_area::Msg::SeedPartOpened(part)))
         }),
-        // A key slot of Make a new wallet: a part opens Add a key's form for the slot.
+        // A key slot of Make a new wallet: a part opens Add a key's form for the slot; any other
+        // kind goes as from any page, since no form of Add a key stands open for the slot.
         Some(KruxFor::Slot(slot)) => match part(kind, code.expose()) {
             Some((form, part)) => Some(Effects::none().then(Msg::Keys(
                 faraday_keys_area::Msg::SlotPart(slot, form.code(), part),
             ))),
-            None => elsewhere(state, kind, code.expose(), true, cx),
+            None => elsewhere(state, kind, code.expose(), false, cx),
         },
         // Add a key's own form: what it was begun for is kept.
         Some(KruxFor::AddKey) => elsewhere(state, kind, code.expose(), true, cx),
