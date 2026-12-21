@@ -1197,6 +1197,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-crypto-derive",
  "faraday-leak-scan",
+ "faraday-test-support",
  "faraday-text",
  "hmac",
  "libc",
@@ -2100,6 +2101,7 @@ name = "faraday-ots"
 version = "0.2.0"
 dependencies = [
  "faraday-crypto",
+ "faraday-test-support",
  "ripemd",
  "sha1",
  "sha2",
@@ -2311,6 +2313,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-files",
  "faraday-leak-scan",
+ "faraday-test-support",
  "faraday-text",
  "miniz_oxide 0.8.9",
  "zeroize",

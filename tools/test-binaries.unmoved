@@ -4,7 +4,6 @@
 faraday-app-test
 faraday-boot
 faraday-core-wallet
-faraday-crypto
 faraday-demo-product
 faraday-desktop-adapter
 faraday-disk
@@ -12,11 +11,9 @@ faraday-fixture-adapters
 faraday-grant
 faraday-guide
 faraday-kef
-faraday-ots
 faraday-paper
 faraday-payload
 faraday-pgp
-faraday-qr
 faraday-samples
 faraday-scan-part
 faraday-sqlite
