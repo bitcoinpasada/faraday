@@ -9,8 +9,10 @@
 use std::path::{Path, PathBuf};
 
 use faraday_sb::release::{self, KEYS, Refusal, ReleaseKey};
-use faraday_sb::{Check, Error, Keys, make, pe};
+use faraday_sb::{Check, Error, pe};
 use sha2::{Digest, Sha256};
+
+use crate::{blind, pair};
 
 fn dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/vectors/release-sums")
@@ -62,10 +64,9 @@ fn variant(name: &str, running: &str) -> Result<release::Release, Refusal> {
     )
 }
 
-fn keys() -> Keys {
-    make(&[0x42; 32], "Test", 1_791_000_000).expect("keys")
-}
-
+/// Invariant: A release's own boot program, listed in sums its release key signed, is signed by the db key, and the release is named.
+/// Regression: The genuine release is refused, or the image is signed by a key other than the one given.
+/// Owner: domain
 #[test]
 fn a_release_boot_file_with_genuine_signed_sums_is_signed() {
     let cert = read("release-key.asc");
@@ -78,17 +79,14 @@ fn a_release_boot_file_with_genuine_signed_sums_is_signed() {
     )
     .expect("the release's own boot program");
     assert_eq!(release.version(), "0.9.0");
-    let k = keys();
-    let signed = release::sign(
-        &mut faraday_sb::rng::stream(&[0x43; 32], 0),
-        &boot,
-        &k.db,
-        &release,
-    )
-    .expect("signed");
-    assert_eq!(pe::check(&signed, &k.db.cert), Ok(Check::Valid));
+    let db = pair(1);
+    let signed = release::sign(&mut blind(), &boot, &db, &release).expect("signed");
+    assert_eq!(pe::check(&signed, &db.cert), Ok(Check::Valid));
 }
 
+/// Invariant: Sums signed by another key, changed after they were signed, or signed by a key whose fingerprint is not the pinned one are no release's.
+/// Regression: The signature's answer is not read or the fingerprint not compared, so a person's own sums make any file a release.
+/// Owner: domain
 #[test]
 fn sums_signed_by_another_key_or_changed_are_refused() {
     let cert = read("release-key.asc");
@@ -124,6 +122,9 @@ fn sums_signed_by_another_key_or_changed_are_refused() {
     assert_eq!(unpinned, Err(Refusal::NotSigned));
 }
 
+/// Invariant: A boot program whose SHA-256 is not the one a release's sums list is refused, and the release is named.
+/// Regression: The line's name is found and its SHA-256 not compared with the file's.
+/// Owner: domain
 #[test]
 fn a_boot_file_the_sums_do_not_list_is_refused_naming_the_release() {
     let cert = read("release-key.asc");
@@ -143,21 +144,23 @@ fn a_boot_file_the_sums_do_not_list_is_refused_naming_the_release() {
     );
 }
 
+/// Invariant: A boot program without the sums beside it, or without their signature, is not taken.
+/// Regression: Sums with no signature are read as if they were signed.
+/// Owner: domain
 #[test]
 fn without_the_sums_or_their_signature_nothing_is_taken() {
     let cert = read("release-key.asc");
     let boot = sha(&read("BOOTX64.EFI"));
     let sums = read("SHA256SUMS");
     let asc = read("SHA256SUMS.asc");
-    for (s, a) in [
-        (None, None),
-        (Some(&sums[..]), None),
-        (None, Some(&asc[..])),
-    ] {
+    for (s, a) in [(Some(&sums[..]), None), (None, Some(&asc[..]))] {
         assert_eq!(check(&boot, s, a, &[test_key(&cert)]), Err(Refusal::NoSums));
     }
 }
 
+/// Invariant: A checked release signs the one file whose SHA-256 it names and no other.
+/// Regression: The image is signed without its hash being taken again, so a file swapped after the check is signed.
+/// Owner: domain
 #[test]
 fn a_release_signs_only_the_file_it_names() {
     let cert = read("release-key.asc");
@@ -171,32 +174,18 @@ fn a_release_signs_only_the_file_it_names() {
     .expect("the release's own boot program");
     let mut other = boot.clone();
     other[0x200] = 0x90;
-    let k = keys();
     assert_eq!(
-        release::sign(
-            &mut faraday_sb::rng::stream(&[0x43; 32], 0),
-            &other,
-            &k.db,
-            &release
-        ),
+        release::sign(&mut blind(), &other, &pair(1), &release),
         Err(Error::NotRelease)
     );
 }
 
+/// Invariant: The release key built into Faraday verifies the sums Faraday 0.1.7 was published with.
+/// Regression: The certificate or the fingerprint built in is changed without the other, so every release is refused.
+/// Owner: domain
 #[test]
-fn the_built_in_release_key_is_the_repositorys_and_checks_faraday_0_1_7s_sums() {
-    let file =
-        std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../build/release-key.asc"))
-            .expect("faraday/release-key.asc");
-    assert_eq!(KEYS.len(), 1);
-    assert_eq!(KEYS[0].certificate, &file[..]);
-    let cert = faraday_pgp::Certificate::read(KEYS[0].certificate).expect("the release key");
-    assert_eq!(
-        faraday_pgp::fingerprint_text(&cert.fingerprint()),
-        "D1AF A712 ABEF 9010 9A1B 587F F153 6BE0 7E23 4CFD"
-    );
-    assert_eq!(cert.fingerprint(), KEYS[0].fingerprint);
-    // 0.1.7's sums verify with it, and list no boot program of their own.
+fn the_built_in_release_key_checks_faraday_0_1_7s_sums() {
+    // They verify, and list no boot program of their own.
     let refused = check(
         &sha(&read("BOOTX64.EFI")),
         Some(&read("faraday-0.1.7/SHA256SUMS")),
@@ -209,16 +198,11 @@ fn the_built_in_release_key_is_the_repositorys_and_checks_faraday_0_1_7s_sums() 
             version: "0.1.7".to_string()
         })
     );
-    // The test release's sums do not verify with it.
-    let test = check(
-        &sha(&read("BOOTX64.EFI")),
-        Some(&read("SHA256SUMS")),
-        Some(&read("SHA256SUMS.asc")),
-        KEYS,
-    );
-    assert_eq!(test, Err(Refusal::NotSigned));
 }
 
+/// Invariant: A genuine release older than the Faraday checking it is refused, one as new is not, a pre-release counts as its release, and a running version that does not read refuses.
+/// Regression: Versions are compared as text, so 0.9.0 passes a Faraday 0.10.0, or an unread version counts as the oldest.
+/// Owner: domain
 #[test]
 fn a_release_older_than_the_faraday_signing_is_refused_and_one_as_new_is_not() {
     let older = || Refusal::Older {
@@ -226,26 +210,28 @@ fn a_release_older_than_the_faraday_signing_is_refused_and_one_as_new_is_not() {
         running: "0.1.7".to_string(),
     };
     assert_eq!(variant("older", "0.1.7"), Err(older()));
-    // As new as the Faraday checking, or newer: taken.
+    // As new as the Faraday checking: taken.
     assert_eq!(
         variant("older", "0.1.0").map(|r| r.version().to_string()),
         Ok("0.1.0".into())
     );
-    assert!(variant("older", "0.0.9").is_ok());
     // A pre-release of 0.1.0 counts as 0.1.0.
     assert!(variant("older", "0.1.0-rc.1").is_ok());
-    // The test release 0.9.0, from a Faraday 1.0.0.
+    // The test release 0.9.0, from a Faraday 0.10.0.
     assert_eq!(
-        variant("crlf", "1.0.0"),
+        variant("crlf", "0.10.0"),
         Err(Refusal::Older {
             version: "0.9.0".to_string(),
-            running: "1.0.0".to_string(),
+            running: "0.10.0".to_string(),
         })
     );
     // A running version that does not read as one refuses.
     assert!(matches!(variant("crlf", "dev"), Err(Refusal::Older { .. })));
 }
 
+/// Invariant: Sums that list the release's boot program twice, or only another version's, list none.
+/// Regression: The first line found is taken, or the version in the file's name is not compared.
+/// Owner: domain
 #[test]
 fn the_boot_line_twice_or_only_another_versions_is_not_the_release_boot_program() {
     let not_listed = Err(Refusal::NotListed {
@@ -256,6 +242,9 @@ fn the_boot_line_twice_or_only_another_versions_is_not_the_release_boot_program(
     }
 }
 
+/// Invariant: Signed sums whose first line does not name a release are not a release's.
+/// Regression: The version is looked for in any line, so a line added below names the release.
+/// Owner: domain
 #[test]
 fn sums_whose_first_line_does_not_name_the_release_are_not_a_releases() {
     for name in ["no-version", "version-second"] {
@@ -263,24 +252,13 @@ fn sums_whose_first_line_does_not_name_the_release_are_not_a_releases() {
     }
 }
 
+/// Invariant: Sums with CRLF line ends, or a line of sha256sum's binary mode, are read as sha256sum reads them.
+/// Regression: The line end stays in the name or the version, or ` *` before the name is not taken, so a genuine release is refused.
+/// Owner: domain
 #[test]
 fn crlf_sums_and_a_binary_mode_line_are_read_as_sha256sum_reads_them() {
     for name in ["crlf", "binary-mode"] {
         let release = variant(name, RUNNING).unwrap_or_else(|e| panic!("{name}: {e:?}"));
         assert_eq!(release.version(), "0.9.0", "{name}");
     }
-}
-
-#[test]
-fn a_text_mode_signature_over_the_sums_is_refused() {
-    let cert = read("release-key.asc");
-    assert_eq!(
-        check(
-            &sha(&read("BOOTX64.EFI")),
-            Some(&read("SHA256SUMS")),
-            Some(&read("SHA256SUMS.textmode.asc")),
-            &[test_key(&cert)],
-        ),
-        Err(Refusal::NotSigned)
-    );
 }

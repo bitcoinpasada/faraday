@@ -3020,6 +3020,38 @@ fn a_copy_refused_for_memory_says_what_it_needs() {
     assert!(said.as_str().contains("16384"), "{}", said.as_str());
 }
 
+/// Invariant: a copy the vault has no memory for is said once, with what it needs beside what this computer has free.
+/// Regression: the refusal gave the need alone, so the person could not tell how far short the computer is.
+/// Owner: app
+#[test]
+fn a_copy_short_of_memory_is_said_beside_what_is_free() {
+    let h = held();
+    let mut state = with_both(&h, "Mail");
+    press(&h, &mut state, Press::CopyTo);
+    let _ = copy_outs(&h, &mut state, Press::CopyPick(0));
+    let cx = h.view.ctx();
+    let short = Msg::Edited(h.second, Err(Refused::Short(1 << 30)));
+    let mut fx = seen(VaultContents::update(&mut state, short, &cx));
+    assert!(fx.notes.is_empty(), "said once what is free is known");
+    let Some(ask) = fx.asks.pop() else {
+        panic!("the free memory asked")
+    };
+    let free = faraday_app_test::answer(ask, faraday_port::ask::Answer::Memory(Some(2048)));
+    let fx = seen(VaultContents::update(&mut state, free, &cx));
+    let said = faraday_app_test::with_show(|show| match fx.notes[0].words(show) {
+        faraday_kernel::Line::Fixed(t) => t.to_owned(),
+        faraday_kernel::Line::Filled(t) => t.as_str().to_owned(),
+    });
+    let (need, free) = (
+        faraday_present::mib(16384, &faraday_strings::EN),
+        faraday_present::mib(2048, &faraday_strings::EN),
+    );
+    assert!(
+        fx.notes.len() == 1 && said.contains(need.as_str()) && said.contains(free.as_str()),
+        "{said}"
+    );
+}
+
 // ---- Save to a stick and the key file ----
 
 /// The Outbox writes in `fx`, each with its answer: the file's name, its bytes and whether it is a secret let out.
@@ -3172,6 +3204,43 @@ fn save_to_a_stick_writes_a_wallets_public_files_at_once() {
     assert_eq!(written.len(), 1);
     assert_eq!(written[0].0, "my-coins-descriptor.txt");
     assert!(written[0].1.ends_with(b"\n") && !written[0].2);
+}
+
+/// Invariant: Save to a stick for a wallet offers, after its descriptor, the descriptor's QR picture and the file of each other software Back up writes for (Sparrow's, Bitcoin Core's for a single-key wallet); each ticked is written as the wallet's own public files make it.
+/// Regression: Save to a stick wrote only the descriptor, Bitcoin Core's and BIP 129's files, and no QR picture or Sparrow's file.
+/// Owner: app
+#[test]
+fn save_to_a_stick_writes_a_wallets_qr_picture_and_sparrows_file() {
+    let wallet = Record::new(kind::WALLET)
+        .with(
+            field::WALLET,
+            b"wpkh([73c5da0a/84'/0'/0']xpub6CatWdiZiodmUeTDp8LT5or8nmbKNcuyvz7WyksVFkKB4RHwCD3XyuvPEbvqAQY3rAPshWcMLoP2fMFMKHPJ4ZeZXYVUhLv1VMrjPC7PW6V/0/*)",
+        )
+        .with(field::WALLET_NAME, b"My Coins");
+    let h = held_with(Some(wallet), None);
+    let mut state = open(&h);
+    press(&h, &mut state, Press::Kind(1));
+    let last = at(&h, kind::WALLET, 1);
+    press(&h, &mut state, Press::Item(last));
+    press(&h, &mut state, Press::SaveToStick);
+    let lines = state.stick.save.as_ref().map_or(0, |s| s.lines.len());
+    assert_eq!(
+        lines, 4,
+        "the descriptor, its QR picture, Sparrow's and Bitcoin Core's"
+    );
+    press(&h, &mut state, Press::SaveTick(1));
+    press(&h, &mut state, Press::SaveTick(2));
+    let mut fx = sent(&h, &mut state, Msg::Press(Press::SaveGo));
+    let written = puts(&mut fx);
+    let named = |end: &str| written.iter().find(|w| w.0.ends_with(end));
+    assert!(named(".png").is_some_and(|w| w.1.starts_with(&[0x89, b'P', b'N', b'G'])));
+    let sparrow = named("my-coins-wallet.json").map(|w| String::from_utf8_lossy(&w.1).into_owned());
+    assert!(
+        sparrow.is_some_and(|t| t.contains("73c5da0a")),
+        "{:?}",
+        written.iter().map(|w| &w.0).collect::<Vec<_>>()
+    );
+    assert!(named("bitcoin-core.json").is_none(), "unticked");
 }
 
 /// Make a key file as a person does: its row, then the hold the dialog asks.
@@ -3473,10 +3542,27 @@ mod export_tests {
         }
     }
 
-    /// The check: the passphrase typed and Check pressed, the job run, its answer given.
+    /// The check on a computer with plenty free: the passphrase typed and Check pressed, the job
+    /// run, its answer given.
     fn check(h: &Held, state: &mut State, typed: &str) -> faraday_app_test::Seen<Msg, crate::Out> {
+        check_with(h, state, typed, 8192)
+    }
+
+    /// [`check`] on a computer with `free` MiB free.
+    fn check_with(
+        h: &Held,
+        state: &mut State,
+        typed: &str,
+        free: u32,
+    ) -> faraday_app_test::Seen<Msg, crate::Out> {
         type_text(h, state, typed);
         let mut fx = sent(h, state, Msg::Press(Press::ExportGo));
+        assert!(fx.jobs.is_empty(), "what is free is asked first");
+        let Some(ask) = fx.asks.pop() else {
+            panic!("the free memory asked")
+        };
+        let answered = faraday_app_test::answer(ask, faraday_port::ask::Answer::Memory(Some(free)));
+        let mut fx = sent(h, state, answered);
         let Some(job) = fx.jobs.pop() else {
             panic!("the check's job")
         };
@@ -3622,6 +3708,14 @@ mod export_tests {
         let fx = check(&h, &mut state, PASS);
         assert_eq!(fx.notes.len(), 1);
         assert!(state.export.prompt.is_none() && !state.export.holds_file());
+        // A computer with too little free for the file's contents opens nothing and says so.
+        let mut state = prompt_with(&h, 0, (PASS, PASS));
+        let _ = seal(&h, &mut state);
+        let _ = check_with(&h, &mut state, PASS, 100);
+        assert!(matches!(
+            error(&state),
+            Some(Why::Failed(faraday_vault::file::Error::Memory(need))) if *need > 100
+        ));
         // A file that is no KeePass file: its own refusal, not a wrong passphrase.
         let mut state = prompt_with(&h, 0, (PASS, PASS));
         let _ = seal(&h, &mut state);

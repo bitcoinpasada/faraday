@@ -52,6 +52,7 @@ fn each_vault_sealed_at_the_lock_is_read_back_with_its_hash() {
         copies: vec![[1; 32]],
         parents: Vec::new(),
         seen: None,
+        wallets: Vec::new(),
     });
     carried.put(SUMMARIES, &summaries);
     let state = Vaults::start(&mut carried, &view.ctx()).0;

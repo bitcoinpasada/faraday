@@ -8,8 +8,8 @@ use faraday_kernel::{Ctx, View, WalletId};
 use faraday_plan::Item;
 use faraday_plan::software as sw;
 
-use crate::pictures::wallet_label;
-use crate::{Inputs, Part, PublicFile, Shown, code_head};
+use super::pictures::wallet_label;
+use super::{Inputs, Part, PublicFile, Shown, code_head};
 
 /// What the checklist asks to be made for a wallet, as the backup's answers stand.
 #[derive(faraday_kernel::Public)]
@@ -29,73 +29,16 @@ pub struct Order {
 }
 
 /// The kinds of file the order makes for a wallet with `policy`: the split sheets where the plan
-/// splits a wallet whose sheets rebuild it, else its backup sheet; for the public files, one
-/// file each software named reads (the multisig config where the wallet has one, BIP 129's
-/// record for a `wsh` or `sh(wsh)` multisig, Bitcoin Core's import but for a silent payments
-/// wallet, else the descriptor), and the descriptor where none is named. A lookup.
+/// splits a wallet whose sheets rebuild it, else its backup sheet; for the public files, those
+/// the software named reads ([`for_software`]). A lookup.
 #[must_use]
 pub fn kinds(policy: &faraday_bip::policy::WalletPolicy, order: &Order) -> Vec<PublicFile> {
-    use faraday_bip::policy::{Template, Wrapper};
     match order.item {
         Item::Sheets if order.split && faraday_intake::rebuild::splits(policy) => {
             vec![PublicFile::SplitShares]
         }
         Item::Sheets => vec![PublicFile::BackupSheet],
-        Item::PublicFiles => {
-            let config = crate::kind::offers(policy, false, PublicFile::MultisigConfig);
-            let bsms = matches!(
-                policy.template(),
-                Template::Multi {
-                    wrapper: Wrapper::Wsh | Wrapper::ShWsh,
-                    ..
-                }
-            );
-            let core = policy.silent().is_none();
-            let mut v: Vec<PublicFile> = Vec::new();
-            let add = |v: &mut Vec<PublicFile>, x: PublicFile| {
-                if !v.contains(&x) {
-                    v.push(x);
-                }
-            };
-            let named = |row: usize| order.software.get(row).copied().unwrap_or(false);
-            if named(sw::SPARROW) {
-                add(&mut v, PublicFile::WalletJson);
-            }
-            if named(sw::HARDWARE) {
-                add(
-                    &mut v,
-                    if config {
-                        PublicFile::MultisigConfig
-                    } else {
-                        PublicFile::Descriptor
-                    },
-                );
-            }
-            if named(sw::NUNCHUK) {
-                add(
-                    &mut v,
-                    if bsms {
-                        PublicFile::Bsms
-                    } else {
-                        PublicFile::Descriptor
-                    },
-                );
-            }
-            if named(sw::CORE) {
-                add(
-                    &mut v,
-                    if core {
-                        PublicFile::CoreImport
-                    } else {
-                        PublicFile::Descriptor
-                    },
-                );
-            }
-            if named(sw::NOT_SURE) || v.is_empty() {
-                add(&mut v, PublicFile::Descriptor);
-            }
-            v
-        }
+        Item::PublicFiles => for_software(policy, &order.software),
         Item::Templates
         | Item::Codex32(_)
         | Item::Copy(_)
@@ -110,9 +53,75 @@ pub fn kinds(policy: &faraday_bip::policy::WalletPolicy, order: &Order) -> Vec<P
     }
 }
 
+/// The kinds of public file the software named (by `faraday_plan::software` row) reads, for a
+/// wallet with `policy` (`main`'s `backup_public_for`): the multisig config where the wallet has
+/// one, BIP 129's record for a `wsh` or `sh(wsh)` multisig, Bitcoin Core's import but for a silent
+/// payments wallet, else the descriptor; and the descriptor where none is named. A lookup.
+#[must_use]
+pub fn for_software(
+    policy: &faraday_bip::policy::WalletPolicy,
+    software: &[bool; 5],
+) -> Vec<PublicFile> {
+    use faraday_bip::policy::{Template, Wrapper};
+    let config = super::kind::offers(policy, false, PublicFile::MultisigConfig);
+    let bsms = matches!(
+        policy.template(),
+        Template::Multi {
+            wrapper: Wrapper::Wsh | Wrapper::ShWsh,
+            ..
+        }
+    );
+    let core = policy.silent().is_none();
+    let mut v: Vec<PublicFile> = Vec::new();
+    let add = |v: &mut Vec<PublicFile>, x: PublicFile| {
+        if !v.contains(&x) {
+            v.push(x);
+        }
+    };
+    let named = |row: usize| software.get(row).copied().unwrap_or(false);
+    if named(sw::SPARROW) {
+        add(&mut v, PublicFile::WalletJson);
+    }
+    if named(sw::HARDWARE) {
+        add(
+            &mut v,
+            if config {
+                PublicFile::MultisigConfig
+            } else {
+                PublicFile::Descriptor
+            },
+        );
+    }
+    if named(sw::NUNCHUK) {
+        add(
+            &mut v,
+            if bsms {
+                PublicFile::Bsms
+            } else {
+                PublicFile::Descriptor
+            },
+        );
+    }
+    if named(sw::CORE) {
+        add(
+            &mut v,
+            if core {
+                PublicFile::CoreImport
+            } else {
+                PublicFile::Descriptor
+            },
+        );
+    }
+    if named(sw::NOT_SURE) || v.is_empty() {
+        add(&mut v, PublicFile::Descriptor);
+    }
+    v
+}
+
 /// `(signatures needed, keys)` for what is split or indexed by key (`main`'s
 /// `Session::quorum_keys`): the script's own quorum, else the key count as the keys.
-fn quorum_keys(policy: &faraday_bip::policy::WalletPolicy) -> (usize, usize) {
+#[must_use]
+pub fn quorum_keys(policy: &faraday_bip::policy::WalletPolicy) -> (usize, usize) {
     let (m, n) = faraday_kernel::session::quorum(policy);
     match policy.quorum() {
         Some(_) => (m, n),
@@ -157,7 +166,7 @@ pub fn parts(inp: &Inputs, order: &Order) -> Vec<Part> {
 
 /// Whether `w` is a silent payments wallet whose key waits for its backup: its address has no
 /// code then. A lookup.
-pub(crate) fn address_waits(w: &WalletView, view: &View<'_>) -> bool {
+pub fn address_waits(w: &WalletView, view: &View<'_>) -> bool {
     let session = view.session;
     w.policy.silent().is_some_and(|r| {
         session.waiting().iter().any(|i| {

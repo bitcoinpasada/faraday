@@ -25,7 +25,7 @@ use faraday_port::values::Anchor;
 
 pub use model::Model;
 pub use msg::{Import, Msg, Open, Opened, Out, Press};
-pub use need::{APP_MIB, LIGHT_MIB, Need, need_mib, step_refusal};
+pub use need::{LIGHT_MIB, step_refusal};
 pub use problem::Problem;
 pub use sheet::{OLDER_SHEET, sheet};
 pub use state::{KeyFile, MadeParts, Older, Pick, Stage, State};

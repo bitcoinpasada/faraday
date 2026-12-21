@@ -274,6 +274,8 @@ fn chart<'s>(
         tick: None,
     };
     let rows = state.rows(w.id);
+    // Short of keys, a key an open vault keeps loads from it (`main`'s chart).
+    let short = ready_of(&w.policy, loaded).0 != Ready::Spend;
     let keys: Vec<NodeModel<'s, Press>> = w
         .policy
         .keys()
@@ -300,6 +302,19 @@ fn chart<'s>(
                         ),
                     ));
                 }
+            }
+            let way = fp.and_then(|f| {
+                crate::vault_keys::way_in(view, w.id, f, (loaded.contains(&f), short))
+            });
+            if let Some(press) = way {
+                let label = if matches!(press, Press::LoadFromVault { .. }) {
+                    s.glance_load_from_vault
+                } else {
+                    s.vault_load_with_a_passphrase
+                };
+                let mut line = LineModel::label(Shown::plain(label), Role::Primary);
+                line.press = Some(gate(state, view, press));
+                lines.push(line);
             }
             if let Some(f) = fp.filter(|f| !loaded.contains(f)) {
                 let mut name = if keep {

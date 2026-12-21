@@ -8,8 +8,8 @@ use faraday_bip::keys::{Fingerprint, Network};
 use faraday_crypto::work::Compute;
 use faraday_intake::rebuild::{self, Rebuilt};
 
-use crate::Inputs;
-use crate::backing::Backing;
+use super::Inputs;
+use super::backing::Backing;
 
 /// The first line of the multisig config: Coldcard writes it, Sparrow imports the file as
 /// "Coldcard Multisig", and SeedSigner knows it by "multisig setup file".

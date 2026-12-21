@@ -131,6 +131,23 @@ fn keeps_a_passphrase(keep: &Keep, view: &View<'_>) -> bool {
         .is_some_and(|i| keys.find(*fp).is_some_and(|k| k.has_passphrase) || keys.has_extension(i))
 }
 
+/// **Keep its codex32 set** and **Keep its BIP-85 origin** for a seed the sheet saves into a
+/// vault, each ticked while the record keeps it; none for another secret or a seed with neither.
+fn keeps<'s>(keep: &Keep, view: &View<'_>) -> Option<Block<'s, Press>> {
+    let Keep::Key { fp, left, .. } = keep else {
+        return None;
+    };
+    let keeps: Vec<(u8, bool)> = faraday_present::keep::fields_of(view, *fp)
+        .into_iter()
+        .map(|n| (n, !left.contains(&n)))
+        .collect();
+    (!keeps.is_empty()).then(|| {
+        faraday_present::keep::rows(&EN, &keeps, |k| {
+            Offered::Yes(press(faraday_secrets::Press::Field(keeps[k].0)))
+        })
+    })
+}
+
 /// The secret waiting: what it is and who can use it, where it can go (the open vault, or
 /// unprotected past a hold), and the forms the file can take. A key whose words the vault holds
 /// reads "In" it, with no Save of them.
@@ -169,6 +186,9 @@ fn out_sheet<'s>(
                     &[vault.as_str()],
                 ))));
             } else {
+                // A seed's codex32 set and BIP-85 origin go in with it while ticked (`main`'s
+                // `secret_keeps`).
+                blocks.extend(keeps(&out.keep, view));
                 foot.push(button(
                     Shown::plain(EN.plain_into_vault),
                     Style::Filled,

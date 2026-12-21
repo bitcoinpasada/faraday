@@ -541,6 +541,7 @@ impl StepFlow for BackUp {
             | Own::CopyKeepWords
             | Own::CopyWhich(_)
             | Own::ShowDescriptor => None,
+            Own::Keep(_) => self.keeping().is_none().then_some(Refusal::NotListed),
             Own::Quick(p) => self.quick_refusal(*p, view),
         }
     }
@@ -607,6 +608,7 @@ impl BackUp {
                 fx
             }
             Own::VaultSaved(done) => self.vault_saved(done),
+            Own::Keep(p) => self.keep_press(p, cx),
             // The line stands only for a single key loaded here with no passphrase.
             Own::AddPassphrase => match self.fingerprint_of(0) {
                 Some(fp) if self.shape().seeds.len() == 1 => {

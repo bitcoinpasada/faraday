@@ -4,8 +4,10 @@
 
 use faraday_app_test::{TestView, seen};
 use faraday_kernel::feature::VaultAsk;
+use faraday_kernel::session::FileKind;
 use faraday_kernel::vaults::{FileIs, Read};
 use faraday_kernel::{Ctx, FactsChanged, Feature, FileId, Notice};
+use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
@@ -14,9 +16,13 @@ use crate::tests::{opened_of, start};
 use crate::{Msg, Out, State, Vaults};
 
 fn ask(state: &mut State, cx: &Ctx<'_>, file: u32, name: &str, ask: VaultAsk) {
+    ask_of(state, cx, FileId::minted(file), name, ask);
+}
+
+fn ask_of(state: &mut State, cx: &Ctx<'_>, file: FileId, name: &str, ask: VaultAsk) {
     let _ = seen(Vaults::update(
         state,
-        Msg::FileAsked(FileId::minted(file), Text::of(name), ask),
+        Msg::FileAsked(file, Text::of(name), ask),
         cx,
     ));
 }
@@ -152,6 +158,66 @@ fn load_with_keys_counts_what_the_session_lacks_and_offers_the_load_sheet() {
         .with_key(seed)
         .with_loaded_wallet(kit.clone());
     assert_eq!(read(&holds).0, FileIs::Open { unloaded: 0 });
+}
+
+/// Invariant: a file of Files with another name that holds a copy of an open vault, the same bytes or another copy seen since power-on, is that open vault: Files reads it open, the list draws one row for both, and its press shows the vault's contents; a file with other bytes is its own locked row.
+/// Regression: a copy of an open vault under another name was listed as a second, locked vault, and its Unlock ended in a refusal that the vault is open already.
+/// Owner: app
+#[test]
+fn a_copy_of_an_open_vault_under_another_name_shows_that_vault() {
+    let files = [
+        ("a.kdbx", 4u8),
+        ("copy.kdbx", 4),
+        ("sealed.kdbx", 5),
+        ("other.kdbx", 6),
+    ];
+    let view = files
+        .iter()
+        .fold(TestView::device().with_selftest_passed(), |v, (name, _)| {
+            v.with_inbox_file(name, FileKind::Vault)
+        });
+    let cx = view.ctx();
+    let ids: Vec<FileId> = cx.view.session.inbox().iter().map(|f| f.id).collect();
+    let mut state = start(&view);
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Time),
+        &cx,
+    ));
+    for (id, (_, bytes)) in ids.iter().zip(files) {
+        let read = Ok(Bytes::new(vec![bytes]));
+        let _ = seen(Vaults::update(&mut state, Msg::FileHashed(*id, read), &cx));
+    }
+    let sha = |n: u8| faraday_crypto::sha256(&[n]);
+    let mut opened = opened_of("a.kdbx", 7, 1);
+    opened.file = ids[0];
+    opened.sha = Some(sha(4));
+    let _ = seen(Vaults::update(
+        &mut state,
+        Msg::Opened(Box::new(opened)),
+        &cx,
+    ));
+    // Another copy of the vault, seen since power-on.
+    let vault = state.open.each()[0].vault_id;
+    state.summaries.copy_seen(&vault, sha(5));
+    back(&mut state, &cx);
+    let places: Vec<Option<usize>> = ids.iter().map(|f| state.open_at(*f)).collect();
+    assert_eq!(places, [Some(0), Some(0), Some(0), None]);
+    assert!(state.same_vault(ids[0], ids[2]) && !state.same_vault(ids[0], ids[3]));
+    assert!(matches!(state.file_is(ids[1]), FileIs::Open { .. }));
+    for file in &ids[1..3] {
+        ask_of(&mut state, &cx, *file, "copy.kdbx", VaultAsk::ViewContents);
+        assert!(state.contents.is_up() && state.unlock.picked().is_none());
+        back(&mut state, &cx);
+    }
+    ask_of(
+        &mut state,
+        &cx,
+        ids[3],
+        "other.kdbx",
+        VaultAsk::ViewContents,
+    );
+    assert!(state.unlock.picked().is_some(), "another vault is locked");
 }
 
 /// Invariant: A vault that keeps a wallet the session lacks says so though the wallet is not chosen to load at unlock, and no longer once the session holds it.

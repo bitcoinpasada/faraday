@@ -292,6 +292,7 @@ fn a_backup_save_into_a_full_vault_is_refused_naming_it() {
             AnyChange::Vaults(Change::BackupSave(Box::new(BackupSave {
                 vault: id,
                 keys: vec![(faraday_kernel::KeyId::minted(0), fp, false)],
+                without: Vec::new(),
                 wallet: None,
                 plan: None,
             }))),
@@ -317,4 +318,56 @@ fn a_backup_save_into_a_full_vault_is_refused_naming_it() {
             why: BackupRefusal::Put(PutRefusal::NoRoom),
         })]
     );
+}
+
+/// Invariant: A backup's Save into writes a seed's record without what the person left out of it, and whole where nothing was left out.
+/// Regression: The choice made on the sheet dropped on its way, so the codex32 set went into the vault all the same.
+/// Owner: app
+#[test]
+fn a_backup_save_writes_the_record_without_what_was_left_out() {
+    use faraday_kernel::vaults::BackupSave;
+    use faraday_vault::records::field;
+    const SET: [&str; 2] = [
+        "MS12NAMEA320ZYXWVUTSRQPNMLKJHGFEDCAXRPP870HKKQRM",
+        "MS12NAMECACDEFGHJKLMNPQRSTUVWXYZ023FTR2GDZMPY6PN",
+    ];
+    for without in [false, true] {
+        let view = TestView::device()
+            .with_selftest_passed()
+            .with_codex32_key(&SET);
+        let cx = view.ctx();
+        let mut state = start(&view);
+        let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+        let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
+        let left = if without {
+            vec![(fp, field::KEY_CODEX32)]
+        } else {
+            Vec::new()
+        };
+        let _ = Vaults::update(
+            &mut state,
+            Msg::Given(
+                ChangeId {
+                    generation: 0,
+                    n: 1,
+                },
+                AnyChange::Vaults(Change::BackupSave(Box::new(BackupSave {
+                    vault: id,
+                    keys: vec![(faraday_kernel::KeyId::minted(0), fp, false)],
+                    without: left,
+                    wallet: None,
+                    plan: None,
+                }))),
+            ),
+            &cx,
+        );
+        let sets: Vec<bool> = state
+            .open
+            .store
+            .records(id)
+            .of(kind::KEY)
+            .map(|(_, r)| r.has(field::KEY_CODEX32))
+            .collect();
+        assert_eq!(sets, vec![!without]);
+    }
 }

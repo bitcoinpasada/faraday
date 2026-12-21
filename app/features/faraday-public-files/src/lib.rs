@@ -6,18 +6,12 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
-mod backing;
-mod checklist;
 mod code;
-mod files;
 mod keys;
-mod kind;
 mod model;
 mod msg;
 mod page;
-mod pictures;
 mod present;
-mod sheets;
 mod sp;
 mod state;
 #[cfg(test)]
@@ -29,21 +23,16 @@ mod update;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
-pub use backing::Backing;
-pub(crate) use checklist::address_waits;
-pub use checklist::{Order, inputs_of, kinds, parts};
-pub use files::{
-    Inputs, Made, Part, Shown, Then, answer_kept, code_head, file_stem, file_text, files, made,
-    parts_made,
+pub use faraday_present::wallet_files::{
+    Backing, Built, CodeRow, Codes, FilesMade as Made, Inputs, MORE, OFFERED, Order, Part, Picture,
+    PublicFile, Shown, Then, answer_kept, code_head, file_stem, file_text, files, inputs_of, kinds,
+    made, offers, part_line, parts, parts_made,
 };
+pub(crate) use faraday_present::wallet_files::{address_waits, pngs};
 pub(crate) use keys::{account_key_files, is_here, key_code, key_rows, one_key_file};
-pub use kind::{CodeRow, MORE, OFFERED, PublicFile, offers};
 pub use model::Model;
 pub use msg::{KeyOut, Msg, Out, Press, Ready};
-pub(crate) use pictures::pngs;
-pub use pictures::{Codes, Picture, part_line};
 pub use present::{Refusal, Toast};
-pub use sheets::Built;
 pub use state::State;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.

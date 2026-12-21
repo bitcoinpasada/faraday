@@ -8784,6 +8784,7 @@ screens = [
   "faraday-vault-list",
   "faraday-vault-unlock",
   "faraday-vault-contents",
+  "faraday-vault-seal",
 ]
 functions = [
   "core/faraday-keys/src/vault/edits.rs::OpenVaults::insert",
@@ -9632,17 +9633,17 @@ decision = "F178"
 [action.checked]
 vectors = []
 tests = [
-  "core/faraday-sb/tests/golden.rs::an_owners_secure_boot_keys_are_the_bytes_they_always_were",
-  "core/faraday-sb/tests/judged.rs::openssl_verifies_the_certificates_and_the_auth_signatures",
-  "core/faraday-sb/tests/judged.rs::microsoft_certificates_are_what_was_recorded",
-  "core/faraday-sb/tests/judged.rs::the_generator_gives_the_keystream_of_rfc_8439",
-  "core/faraday-sb/tests/judged.rs::openssl_checks_every_private_key_made",
-  "core/faraday-sb/tests/judged.rs::certtool_reads_every_certificate_made",
+  "core/faraday-sb/tests/it/golden.rs::the_signed_updates_and_a_signed_image_are_the_bytes_they_always_were",
+  "core/faraday-sb/tests/it/judged.rs::openssl_verifies_the_certificates_and_the_auth_signatures",
+  "core/faraday-sb/tests/it/judged.rs::microsoft_certificates_are_what_was_recorded",
+  "core/faraday-sb/tests/it/judged.rs::the_generator_gives_the_keystream_of_rfc_8439",
+  "core/faraday-sb/tests/it/judged.rs::openssl_checks_a_private_key_made",
+  "core/faraday-sb/tests/it/judged.rs::certtool_reads_every_certificate_made",
 ]
-not_crosschecked = "Judged by openssl in core/faraday-sb/tests/judged.rs, which fails where openssl is missing; not by an F79 area."
+not_crosschecked = "Judged by openssl in core/faraday-sb/tests/it/judged.rs, which fails where openssl is missing; not by an F79 area."
 other = [
   "Secure Boot in real UEFI firmware (`tools/sb-ovmf-check.py`): QEMU boots OVMF's Secure Boot build (edk2, outside Faraday) in Setup Mode, systemd-boot enrols faraday-sb's keys as authenticated variables, and the firmware takes only a PK signed by PK, a KEK by PK and a db by KEK, then runs the db-signed image and refuses the unsigned one and the signed one altered by a byte; run by `just crosscheck`, required",
-  "Real `openssl` reads the certificates and verifies the `.auth` PKCS #7 signatures and every private key made (`core/faraday-sb/tests/judged.rs`); OpenSSL's authors, outside Faraday; required, nothing skips it (docs/DEVELOPING.md)",  "GnuTLS's `certtool` (gnutls-bin; GnuTLS's authors, outside Faraday) reads every certificate made and verifies each self-signature (`core/faraday-sb/tests/judged.rs`); required, nothing skips it (docs/DEVELOPING.md)",
+  "Real `openssl` reads the certificates and verifies the `.auth` PKCS #7 signatures and checks a private key made (`core/faraday-sb/tests/it/judged.rs`); OpenSSL's authors, outside Faraday; required, nothing skips it (docs/DEVELOPING.md)",  "GnuTLS's `certtool` (gnutls-bin; GnuTLS's authors, outside Faraday) reads every certificate made (`core/faraday-sb/tests/it/judged.rs`); required, nothing skips it (docs/DEVELOPING.md)",
 ]
 
 fuzz_none = "Key making takes a seed and a name; pe_image fuzzes the reading of images."
@@ -9698,19 +9699,19 @@ adds = "Signs only the image whose SHA-256 the checked release names (F134); the
 [action.checked]
 vectors = ["release-sums"]
 tests = [
-  "core/faraday-sb/tests/release.rs::a_release_boot_file_with_genuine_signed_sums_is_signed",
-  "core/faraday-sb/tests/release.rs::sums_signed_by_another_key_or_changed_are_refused",
-  "core/faraday-sb/tests/release.rs::a_release_signs_only_the_file_it_names",
-  "core/faraday-sb/tests/release.rs::the_built_in_release_key_is_the_repositorys_and_checks_faraday_0_1_7s_sums",
+  "core/faraday-sb/tests/it/release.rs::a_release_boot_file_with_genuine_signed_sums_is_signed",
+  "core/faraday-sb/tests/it/release.rs::sums_signed_by_another_key_or_changed_are_refused",
+  "core/faraday-sb/tests/it/release.rs::a_release_signs_only_the_file_it_names",
+  "core/faraday-sb/tests/it/release.rs::the_built_in_release_key_checks_faraday_0_1_7s_sums",
 ]
 fuzz = [
   "release_sums",
   "pe_image",
 ]
-not_crosschecked = "Judged by sbverify and openssl in core/faraday-sb/tests/judged.rs, which fails where one is missing; not by an F79 area."
+not_crosschecked = "Judged by sbverify and openssl in core/faraday-sb/tests/it/judged.rs, which fails where one is missing; not by an F79 area."
 other = [
   "Secure Boot in real UEFI firmware (`tools/sb-ovmf-check.py`): QEMU boots OVMF's Secure Boot build (edk2, outside Faraday) in Setup Mode, systemd-boot enrols faraday-sb's keys as authenticated variables, and the firmware takes only a PK signed by PK, a KEK by PK and a db by KEK, then runs the db-signed image and refuses the unsigned one and the signed one altered by a byte; run by `just crosscheck`, required",
-  "Real `sbverify` (sbsigntools, by its authors, outside Faraday) verifies a signed image against the db certificate and refuses an altered one, and `openssl` (OpenSSL's authors) checks the PKCS #7 signature (`core/faraday-sb/tests/judged.rs`); required, nothing skips it",
+  "Real `sbverify` (sbsigntools, by its authors, outside Faraday) verifies a signed image against the db certificate and refuses an altered one, and `openssl` (OpenSSL's authors) checks the PKCS #7 signature (`core/faraday-sb/tests/it/judged.rs`); required, nothing skips it",
 ]
 
 
@@ -9773,16 +9774,18 @@ adds = "Says whether the signature is valid, signed by another key, or not reada
 
 [action.checked]
 tests = [
-  "core/faraday-sb/tests/judged.rs::a_signed_image_checks_and_an_altered_one_does_not",
-  "core/faraday-sb/tests/judged.rs::images_signed_by_sbsign_and_osslsigncode_are_read_and_their_signer_named",
-  "core/faraday-sb/tests/judged.rs::an_image_whose_signature_table_is_shorter_than_its_header_reads_as_unreadable",
-  "core/faraday-sb/tests/judged.rs::real_signed_binaries_are_read_and_their_signer_named_as_pesign_names_it",
+  "core/faraday-sb/tests/it/judged.rs::a_signed_image_checks_and_an_altered_one_does_not",
+  "core/faraday-sb/tests/it/judged.rs::images_signed_by_sbsign_and_osslsigncode_are_read_and_their_signer_named",
+  "core/faraday-sb/tests/it/firmware.rs::a_signature_that_does_not_verify_is_not_valid",
+  "core/faraday-sb/tests/it/firmware.rs::a_signature_carried_to_another_program_is_not_valid",
+  "core/faraday-sb/tests/it/image.rs::an_image_whose_signature_table_is_shorter_than_its_header_reads_as_unreadable",
+  "core/faraday-sb/tests/it/judged.rs::real_signed_binaries_are_read_and_their_signer_named_as_pesign_names_it",
 ]
 fuzz = ["pe_image"]
-not_crosschecked = "Judged by images signed by sbsign and osslsigncode and by sbverify (core/faraday-sb/tests/judged.rs), not by an F79 area; sbverify fails the test where it is missing."
+not_crosschecked = "Judged by images signed by sbsign and osslsigncode and by sbverify (core/faraday-sb/tests/it/judged.rs), not by an F79 area; sbverify fails the test where it is missing."
 other = [
   "Secure Boot in real UEFI firmware (`tools/sb-ovmf-check.py`): QEMU boots OVMF's Secure Boot build (edk2, outside Faraday) in Setup Mode, systemd-boot enrols faraday-sb's keys as authenticated variables, and the firmware takes only a PK signed by PK, a KEK by PK and a db by KEK, then runs the db-signed image and refuses the unsigned one and the signed one altered by a byte; run by `just crosscheck`, required",
-  "Images signed by `sbsign` (sbsigntools) and `osslsigncode` (its author) are read and their signer named, and `sbverify` agrees with Faraday on a signed and an altered image (`core/faraday-sb/tests/judged.rs`); outside Faraday; the signed fixtures are committed, `sbverify` is required",  "Two real signed binaries as Ubuntu ships them (`tools/reference/signed-efi/`, signed by Microsoft and by Canonical) are read, their signer named and their image hash worked out, and `pesign` (pesign, outside Faraday) names the same signer and hash while `pesigcheck` verifies each under the certificate Faraday named (`core/faraday-sb/tests/judged.rs`); required, nothing skips it",
+  "Images signed by `sbsign` (sbsigntools) and `osslsigncode` (its author) are read and their signer named, and `sbverify` agrees with Faraday on a signed and an altered image (`core/faraday-sb/tests/it/judged.rs`); outside Faraday; the signed fixtures are committed, `sbverify` is required",  "Two real signed binaries as Ubuntu ships them (`tools/reference/signed-efi/`, signed by Microsoft and by Canonical) are read, their signer named and their image hash worked out, and `pesign` (pesign, outside Faraday) names the same signer and hash while `pesigcheck` verifies each under the certificate Faraday named (`core/faraday-sb/tests/it/judged.rs`); required, nothing skips it",
 ]
 
 
@@ -10047,13 +10050,13 @@ tests = [
   "adapters/faraday-os-adapter/src/tests/signed_boot.rs::a_release_boot_file_signed_with_ones_own_db_key_is_written_in_place_of_the_releases",
   "adapters/faraday-os-adapter/src/tests/signed_boot.rs::the_same_program_with_one_code_byte_changed_then_signed_is_refused",
   "adapters/faraday-os-adapter/src/tests/signed_boot.rs::a_boot_file_that_is_not_the_releases_program_signed_once_is_refused_by_name",
-  "core/faraday-sb/tests/judged.rs::a_signature_is_moved_onto_the_releases_bytes_only_when_it_is_alone_at_the_end",
-  "core/faraday-sb/tests/judged.rs::pefile_finds_the_certificate_table_where_faraday_put_it_and_the_moved_checksum_is_right",
+  "core/faraday-sb/tests/it/image.rs::a_signature_is_moved_onto_the_releases_bytes_only_when_it_is_alone_at_the_end",
+  "core/faraday-sb/tests/it/judged.rs::pefile_finds_the_certificate_table_where_faraday_put_it_and_the_moved_checksum_is_right",
 ]
 fuzz = ["pe_transplant"]
-not_crosschecked = "Judged by images signed by sbsign and osslsigncode and by sbverify (core/faraday-sb/tests/judged.rs), not by an F79 area; sbverify fails the test where it is missing."
+not_crosschecked = "Judged by images signed by sbsign and osslsigncode and by sbverify (core/faraday-sb/tests/it/judged.rs), not by an F79 area; sbverify fails the test where it is missing."
 other = [
-  "Real `sbverify` (sbsigntools, outside Faraday) verifies the signature moved onto the release's bytes and refuses it on a changed program (`core/faraday-sb/tests/judged.rs`, the transplant test); required, nothing skips it",  "python3-pefile (outside Faraday) finds the certificate table of an image Faraday signs at the offset and length where Faraday appended it, to the end of the file, and reads the checksum and table entry of an image moved onto the release's bytes as the signed copy's, the checksum being the one pefile works out (`core/faraday-sb/tests/judged.rs`); required, nothing skips it",
+  "Real `sbverify` (sbsigntools, outside Faraday) verifies a signed program and refuses its signature on a changed one (`core/faraday-sb/tests/it/firmware.rs`), and the signature moved onto the release's bytes gives that signed file byte for byte (`core/faraday-sb/tests/it/image.rs`); required, nothing skips it",  "python3-pefile (outside Faraday) finds the certificate table of an image Faraday signs at the offset and length where Faraday appended it, to the end of the file, and works out the checksum an image moved onto the release's bytes carries (`core/faraday-sb/tests/it/judged.rs`); required, nothing skips it",
 ]
 
 

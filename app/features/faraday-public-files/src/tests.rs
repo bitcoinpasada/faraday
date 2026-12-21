@@ -16,11 +16,11 @@ use faraday_kernel::{Carried, Feature, Line, Worded};
 use faraday_strings::EN;
 use faraday_text::Text;
 
-use crate::pictures::pictures;
 use crate::{
     Backing, Codes, Inputs, Msg, Part, Press, PublicFile, PublicFiles, Shown, Then, answer_kept,
     files, made, parts_made,
 };
+use faraday_present::wallet_files::pictures;
 
 const MULTI: &str = "wsh(sortedmulti(2,[6738736c/48h/0h/0h/2h]xpub6FC1fXFP1GXLX5TKtcjHGT4q89SDRehkQLtbKJ2PzWcvbBHtyDsJPLtpLtkGqYNYZdVVAjRQ5kug9CsapegmmeRutpP7PW4u4wVF9JfkDhw/<0;1>/*,[b2b1f0cf/48h/0h/0h/2h]xpub6EWhjpPa6FqrcaPBuGBZRJVjzGJ1ZsMygRF26RwN932Vfkn1gyCiTbECVitBjRCkexEvetLdiqzTcYimmzYxyR1BZ79KNevgt61PDcukmC7/<0;1>/*))";
 const SINGLE: &str = "wpkh([0f056943/84h/0h/0h]xpub6CRQzb8u9dmMcq5XAwwRn9gcoYCjndJkhKgD11WKzbVGd932UmrExWFxCAvRnDN3ez6ZujLmMvmLBaSWdfWVn75L83Qxu1qSX4fJNrJg2Gt/<0;1>/*)";
@@ -200,7 +200,8 @@ fn a_held_wallet_has_no_descriptor_code_and_its_sheet_is_made_held() {
 #[test]
 fn specter_diy_pictures_are_as_many_as_its_parts() {
     let backing = Fake::rebuilding();
-    let (name, text) = &crate::pictures::specter_diy_parts("joint", "addwallet short")[0];
+    let (name, text) =
+        &faraday_present::wallet_files::specter_diy_parts("joint", "addwallet short")[0];
     assert_eq!(
         (name.as_str(), text.as_str()),
         ("joint-specter-diy.png", "addwallet short")

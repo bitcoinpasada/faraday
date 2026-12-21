@@ -10,9 +10,9 @@ use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 use faraday_strings::{EN, fill};
 
-use crate::backing::Backing;
-use crate::files::{Inputs, file_stem};
-use crate::kind::PublicFile;
+use super::backing::Backing;
+use super::files::{Inputs, file_stem};
+use super::kind::PublicFile;
 
 /// What the codes of a picture hold, and the names of their files.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -124,7 +124,7 @@ fn shape_line(inp: &Inputs) -> String {
 /// The lines that name a wallet under its code: its shape and network, and its keys'
 /// fingerprints (`main`'s `wallet_label`); before them, while a key of the wallet waits for its
 /// backup, that it is to be backed up before it receives (`main`'s `warn_held`).
-pub(crate) fn wallet_label(inp: &Inputs) -> Vec<String> {
+pub fn wallet_label(inp: &Inputs) -> Vec<String> {
     let mut lines = Vec::new();
     if inp.waits() {
         lines.push(EN.glance_back_up_before.to_string());
@@ -144,7 +144,7 @@ pub(crate) fn wallet_label(inp: &Inputs) -> Vec<String> {
 
 /// Costs a QR encoding and a PNG per code. The picture as its files, one per code, by name: none
 /// where its text makes no code. Several are the parts of one text and go out together.
-pub(crate) fn pngs(c: &Compute, p: &Picture) -> Vec<(Text, Bytes)> {
+pub fn pngs(c: &Compute, p: &Picture) -> Vec<(Text, Bytes)> {
     let one = |text: &str| encode_bounded(c, Payload::Bytes(text.as_bytes()), Ecc::Medium, 25).ok();
     let codes: Vec<QrMatrix> = match &p.codes {
         Codes::Text { text, .. } if fits_one_code(text) => one(text).into_iter().collect(),
@@ -182,7 +182,7 @@ pub(crate) fn pngs(c: &Compute, p: &Picture) -> Vec<(Text, Bytes)> {
 /// ([`faraday_qr::send::PARTS`] at the middle size): `{stem}-specter-diy.png` and the text itself
 /// for one code, else `{stem}-specter-diy-part-{j}-of-{k}.png` and each numbered part. Costs the
 /// splitting of `text` into parts; no code is drawn.
-pub(crate) fn specter_diy_parts(stem: &str, text: &str) -> Vec<(String, String)> {
+pub fn specter_diy_parts(stem: &str, text: &str) -> Vec<(String, String)> {
     let part = faraday_qr::send::PARTS[1];
     if text.chars().count() <= part {
         return vec![(format!("{stem}-specter-diy.png"), text.to_string())];
@@ -216,7 +216,7 @@ fn keep_named(pictures: Vec<Picture>) -> Vec<Picture> {
 /// with no public files (`blank`) and, for 8, for a silent payments wallet whose key waits for its
 /// backup (`held`: its address has no code).
 #[must_use]
-pub(crate) fn pictures(inp: &Inputs, backing: &dyn Backing, what: PublicFile) -> Vec<Picture> {
+pub fn pictures(inp: &Inputs, backing: &dyn Backing, what: PublicFile) -> Vec<Picture> {
     if inp.blank() {
         return Vec::new();
     }

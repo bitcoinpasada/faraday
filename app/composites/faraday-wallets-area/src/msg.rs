@@ -562,6 +562,9 @@ pub enum Out {
     /// Set the time, the page shown kept to come back to: the wallet card's, in I moved every
     /// coin's place while the clock is not checked (`docs/BACKUP-FLOW.md` §18.4).
     SetTime,
+    /// The vaults' sheet of the seeds they keep with no passphrase, over the page shown, for this
+    /// wallet: the chart's Load with a passphrase (F62).
+    VaultSeeds(faraday_kernel::WalletId),
     /// A page's own Guide button (Make a new wallet's strip's info button): the parent opens the
     /// guide at this section key.
     Guide(&'static str),

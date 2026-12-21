@@ -11,6 +11,7 @@ use bitcoin::sighash::{EcdsaSighashType, Prevouts, SighashCache, TapSighashType}
 use bitcoin::{Amount, ScriptBuf, Transaction};
 use faraday_bip::keys::{Network, ScriptType};
 use faraday_crypto::work::Compute;
+use faraday_psbt::v2::pairs_walked;
 use faraday_psbt::{
     Aux, Context, Error, KeyRef, Nonce, OutputKind, Psbt, ScriptKind, SigKind, WarningKind,
     finalize, inspect, sign,
@@ -588,8 +589,9 @@ fn with_uncompressed_derivations(
 
 /// The file `with_uncompressed_derivations` makes, signed and written out:
 /// the bytes read, with only the signature put in, before the key that
-/// `bitcoin` writes after it.
-fn signed_with_uncompressed_derivations(n: u32) -> (Vec<u8>, Vec<u8>) {
+/// `bitcoin` writes after it; and the map pairs stepped over reading it
+/// and writing it out.
+fn signed_with_uncompressed_derivations(n: u32) -> (Vec<u8>, Vec<u8>, Steps) {
     let c = Compute::unchecked();
     let abandon = master(ABANDON, NET);
     let keys = [KeyRef::from_master(&c, &abandon, 0).unwrap()];
@@ -606,7 +608,9 @@ fn signed_with_uncompressed_derivations(n: u32) -> (Vec<u8>, Vec<u8>) {
         .next()
         .unwrap();
     let before = with_uncompressed_derivations(&unsigned.to_bytes(), n, &real);
+    let start = pairs_walked();
     let mut psbt = Psbt::parse_bytes(&c, &before).expect("it parses");
+    let read = pairs_walked() - start;
     sign(
         &c,
         &mut psbt,
@@ -620,7 +624,9 @@ fn signed_with_uncompressed_derivations(n: u32) -> (Vec<u8>, Vec<u8>) {
         Some(&faraday_crypto::Zeroizing::new([0u8; 32])),
     )
     .unwrap();
+    let start = pairs_walked();
     let after = psbt.to_bytes();
+    let written = pairs_walked() - start;
     // The signature goes before the real key's derivation.
     let mut marker = vec![0x22, 0x06];
     marker.extend_from_slice(&real.serialize());
@@ -632,7 +638,13 @@ fn signed_with_uncompressed_derivations(n: u32) -> (Vec<u8>, Vec<u8>) {
     assert_eq!(&after[..at], &before[..at]);
     assert_eq!(&after[at + added..], &before[at..]);
     assert_eq!(&after[at..at + 2], &[0x22, 0x02]);
-    (before, after)
+    (before, after, Steps { read, written })
+}
+
+/// The map pairs stepped over reading a file and writing it out.
+struct Steps {
+    read: usize,
+    written: usize,
 }
 
 /// Invariant: A signed file carrying uncompressed derivations of other keys is written out as the bytes read with only the signature put in.
@@ -640,8 +652,31 @@ fn signed_with_uncompressed_derivations(n: u32) -> (Vec<u8>, Vec<u8>) {
 /// Owner: domain
 #[test]
 fn a_signed_file_with_uncompressed_derivations_is_written_with_its_bytes_as_read() {
-    let (before, after) = signed_with_uncompressed_derivations(20);
+    let (before, after, _) = signed_with_uncompressed_derivations(20);
     assert!(after.len() > before.len());
+}
+
+/// Invariant: Reading a signed file whose input has many derivations, and writing it out, steps over its map pairs in proportion to their number: eight times the pairs, at most sixteen times the steps.
+/// Regression: A repeated key or a field's place in a map is looked for by a search of the map for each pair, so a file of tens of thousands of pairs stalls the device (main cfd3086c9).
+/// Owner: domain
+#[test]
+fn a_signed_file_with_many_derivations_is_read_and_written_out_in_steps_in_proportion_to_its_size()
+{
+    let (_, _, few) = signed_with_uncompressed_derivations(250);
+    let (_, _, many) = signed_with_uncompressed_derivations(2_000);
+    assert!(
+        many.read <= 16 * few.read,
+        "read: {} then {}",
+        few.read,
+        many.read
+    );
+    assert!(
+        many.written <= 16 * few.written,
+        "written: {} then {}",
+        few.written,
+        many.written
+    );
+    assert!(many.written > few.written);
 }
 
 /// BIP-322's `to_spend` and `to_sign` for `script_pubkey` and a message,

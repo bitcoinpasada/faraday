@@ -1036,6 +1036,82 @@ fn a_secret_offered_opens_the_sheet_and_its_save_goes_to_the_outbox() {
     assert!(secret_presses(&state, &cx).is_empty());
 }
 
+/// Invariant: The Secret out sheet of a seed with a codex32 set, a vault open, ticks Keep its codex32 set; Save into the vault writes the seed's record with the set while it is ticked and without it once its press unticks it.
+/// Regression: The secret sheet's Save into asked nothing, so a seed's codex32 set always went into the vault with it (main's `secret_keeps`).
+/// Owner: app
+#[test]
+fn the_secret_sheets_save_into_leaves_out_what_was_unticked() {
+    use faraday_kernel::AnyChange;
+    use faraday_kernel::vaults::Change;
+    use faraday_vault::records::field;
+    const SET: [&str; 2] = [
+        "MS12NAMEA320ZYXWVUTSRQPNMLKJHGFEDCAXRPP870HKKQRM",
+        "MS12NAMECACDEFGHJKLMNPQRSTUVWXYZ023FTR2GDZMPY6PN",
+    ];
+    /// One open vault, the current one.
+    struct Shelf(
+        faraday_keys::vault::OpenVaults,
+        faraday_keys::vault::VaultId,
+    );
+    impl faraday_kernel::vaults::Read for Shelf {
+        fn open(&self) -> &faraday_keys::vault::OpenVaults {
+            &self.0
+        }
+        fn current(&self) -> Option<faraday_keys::vault::VaultId> {
+            Some(self.1)
+        }
+        fn edits(&self) -> faraday_kernel::Edits {
+            faraday_kernel::Edits::NONE
+        }
+    }
+    for untick in [false, true] {
+        let mut store = faraday_keys::vault::OpenVaults::default();
+        let file = faraday_testkit::test_vault().expect("the test vault");
+        let Ok((vault, _)) = store.unlock(
+            faraday_app_test::test_compute(),
+            file,
+            faraday_testkit::VAULT_PASSPHRASE,
+        ) else {
+            panic!("the vault opens")
+        };
+        let view = TestView::device()
+            .with_selftest_passed()
+            .with_codex32_key(&SET)
+            .with_vaults(Box::new(Shelf(store, vault)));
+        let cx = view.ctx();
+        let mut state = Device::start(&mut Carried::empty(), &cx).0;
+        let key = cx.view.session.key_ids()[0];
+        let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
+        let mut out = secret_sheet_offer();
+        out.keep = faraday_kernel::Keep::Key {
+            key,
+            fp,
+            left: Vec::new(),
+        };
+        let _ = settle(
+            &mut state,
+            Msg::Secrets(faraday_secrets::Msg::Offer(out)),
+            &cx,
+        );
+        let tick = || faraday_secrets::Press::Field(field::KEY_CODEX32);
+        assert!(secret_presses(&state, &cx).contains(&crate::Press::Secrets(tick())));
+        if untick {
+            let _ = settle(&mut state, secrets_press(tick()), &cx);
+        }
+        let mut fx = seen(Device::update(
+            &mut state,
+            secrets_press(faraday_secrets::Press::Vault),
+            &cx,
+        ));
+        assert_eq!(fx.changes.len(), 1, "untick {untick}");
+        let (any, _) = faraday_app_test::changed(fx.changes.remove(0));
+        let AnyChange::Vaults(Change::Put(put)) = any else {
+            panic!("a save into the vault");
+        };
+        assert_eq!(put.record.field(field::KEY_CODEX32).is_some(), !untick);
+    }
+}
+
 /// Invariant: Cancel on the Secret out sheet and a lock each leave nothing of the secret in the device composite: no secret waits, no ask for the hold, and the composite holds no secret on its way.
 /// Regression: The device composite kept the offered secret in its state after the sheet closed or after a lock, where a later screen or the next person could reach it.
 /// Owner: app

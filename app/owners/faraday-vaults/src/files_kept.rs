@@ -23,6 +23,11 @@ impl FileShas {
             .find(|(f, _)| *f == id)
             .and_then(|(_, sha)| *sha)
     }
+
+    /// Each vault file of Files whose hash is read, with it.
+    pub(crate) fn read(&self) -> impl Iterator<Item = (FileId, [u8; 32])> + '_ {
+        self.0.iter().filter_map(|(f, sha)| Some((*f, (*sha)?)))
+    }
 }
 
 /// Each vault file of Files not read yet is asked of the session, once; a file gone from Files is
@@ -77,14 +82,8 @@ pub(crate) fn refresh(state: &mut State, cx: &Ctx<'_>) {
         .filter(|(f, _)| f.kind == FileKind::Vault && !open.contains(&f.id))
         .map(|(f, outbox)| {
             let sha = state.file_shas.of(f.id);
-            let remembered = sha.and_then(|sha| {
-                state
-                    .summaries
-                    .all()
-                    .iter()
-                    .find(|s| s.copies.contains(&sha))
-                    .map(|s| s.name.clone())
-            });
+            let remembered =
+                sha.and_then(|sha| state.summaries.of_copy(&sha).map(|s| s.name.clone()));
             FileKept {
                 file: f.id,
                 name: remembered.unwrap_or_else(|| f.name.clone()),

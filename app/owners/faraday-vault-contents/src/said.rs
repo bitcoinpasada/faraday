@@ -90,6 +90,9 @@ pub enum Said {
     },
     /// A key was loaded.
     KeyLoaded(Fingerprint),
+    /// A vault an item was moved out of is not sealed alone before the one it was moved to, of this
+    /// name: the item would be in neither file.
+    LockFirst(Text),
     /// Something was left out: a wallet by name, or a key, with what else came in.
     Refused {
         /// The wallet that was refused, if one was.
@@ -221,7 +224,7 @@ impl Cannot {
             Cannot::HoldsKey => Text::fill(s.vault_holds_key, &[name]),
             Cannot::Full => Text::of(s.vaults_slot_too_small),
             Cannot::Unwritable => Text::of(s.vaults_cannot_write),
-            Cannot::Short(mib) => Text::fill(s.vault_error_memory, &[&Text::num(u64::from(*mib))]),
+            Cannot::Short { need, free } => faraday_present::memory_short(s, *need, *free),
             Cannot::Ring(from) => Text::fill(s.vault_move_ring, &[from]),
             Cannot::NoFile => Text::of(s.vault_copy_no_file),
             Cannot::Changed => Text::of(s.vault_copy_changed),
@@ -276,6 +279,7 @@ impl Worded for Said {
             | Said::TrimRefused
             | Said::Copied { .. }
             | Said::Moved { .. }
+            | Said::LockFirst(_)
             | Said::CopyRefused { .. }
             | Said::Put { .. }
             | Said::SavedToStick { .. }
@@ -342,6 +346,7 @@ impl Worded for Said {
             Said::TrimRefused => Text::of(s.vault_trim_refused),
             Said::Copied(name) => Text::fill(s.vault_copied_to, &[name]),
             Said::Moved(name) => Text::fill(s.vault_moved_to, &[name]),
+            Said::LockFirst(name) => Text::fill(s.vault_moved_lock_first, &[name]),
             Said::CopyRefused { mv, name, why } => Text::fill(
                 if *mv {
                     s.vault_move_refused
