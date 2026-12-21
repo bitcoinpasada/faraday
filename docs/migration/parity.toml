@@ -1262,11 +1262,6 @@ held = "gone: next never scales a layout down to fit a window: a window is laid 
 commit = "bbf1971b3"
 held = "read: roots/faraday-starter-shell/assets/icon.png and roots/faraday-demo/assets/icon.png are the committed asset, blob f616ec63f, the same bytes as main's icon after the fix; nothing draws it at build time on next (docs/migration/mapping.toml)"
 
-# The Krux code sheets printed a QR code's fixed squares as solid black blocks.
-[[fix]]
-commit = "130803464"
-held = "read: core/faraday-paper/src/pdf.rs, the blank sheet's grid: a square is printed dark when `structural_dark(col, row, n)`, main's function after the fix copied unchanged; the Starter's Krux code template is not on next (faraday-print-templates `copy_of`, `Writing::KruxCode` gives none)"
-
 # The boot import's Import button changed height when ticked.
 [[fix]]
 commit = "535b708b9"
@@ -1316,11 +1311,6 @@ held = "read: kit/faraday-molecules/src/chips.rs, `draw`: the chips' rows stand 
 [[fix]]
 commit = "9d1081270"
 held = "gone: next's guide pane has no arrow that lets it down: it stands at one place, its top at SUPPORT_PANE_TOP and its foot at the window's (kit/faraday-templates/src/panes.rs, `guide_place_at`)"
-
-# A raised card drawn twice reused the first pass's frost; the page behind a sheet showed the card at its old foot.
-[[fix]]
-commit = "bf7d68120"
-held = "gone: next draws a frame once, with no second pass for a card that finds another foot; the frost under a sheet is made when the sheet opens and kept by the runtime for that sheet and page (kit/faraday-atoms/src/frost.rs, 09 §3.2, K16)"
 
 # On the Pi, Check's Seed row name ran under its Seed tag.
 [[fix]]
