@@ -60,7 +60,7 @@ fn after(presses: &[Press]) -> State {
 }
 
 /// Invariant: A codex32 length that no longer holds a choice puts it back: the Codex32QR grids go back to the string off 48 characters, the worksheets to none at 127, and neither comes back with the length.
-/// Regression: The Starter offered no codex32 template, so a person could not print a blank card for a share (main's blank templates).
+/// Regression: The Starter offered no codex32 template, so a person could not print a blank card for a share.
 /// Owner: app
 #[test]
 fn a_length_that_no_longer_holds_a_choice_puts_it_back() {
@@ -168,7 +168,7 @@ fn each_form_makes_its_pdf() {
 }
 
 /// Invariant: What the page says of a save goes when a choice changes or the page is opened again, so Open it never offers a file the choices no longer make.
-/// Regression: The Saved line and Open it stayed under the choices of another template (main's blank templates page).
+/// Regression: The Saved line and Open it stayed under the choices of another template.
 /// Owner: app
 #[test]
 fn what_was_said_of_a_save_goes_with_a_choice_or_a_new_visit() {
