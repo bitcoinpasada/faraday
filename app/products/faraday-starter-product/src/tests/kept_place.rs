@@ -121,5 +121,8 @@ fn a_page_grown_shorter_at_its_end_shows_its_end() {
     // The warning about the other product and its button go.
     run.tell(SystemFact::OtherEncryption(None));
     touch(&mut run, at);
-    assert!(run.on_screen_where(start(Start::CancelRestart)), "the restart sheet");
+    assert!(
+        run.on_screen_where(start(Start::CancelRestart)),
+        "the restart sheet"
+    );
 }

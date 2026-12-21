@@ -2223,8 +2223,7 @@ mod vault_key {
             panic!("the vault file opens")
         };
         for words in kept {
-            let Ok(m) =
-                faraday_keys::words::parse(c, faraday_bip::bip39::Language::English, words)
+            let Ok(m) = faraday_keys::words::parse(c, faraday_bip::bip39::Language::English, words)
             else {
                 panic!("the words parse")
             };
