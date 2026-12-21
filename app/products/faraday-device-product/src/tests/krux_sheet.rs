@@ -148,8 +148,8 @@ fn the_spend_tab_takes_the_seed_of_a_krux_code() {
     assert!(said(&mut run).replace(' ', "").contains(ADDRESS));
 }
 
-/// Invariant: Add a key's Other forms offers Krux code, whose form takes no typing and has Scan a Krux code; the code read there asks its passphrase, the seed sheet asks how the seed loads, and its key is loaded. Check a backup's Krux code row opens Add a key on the same form.
-/// Regression: Add a key drew no Krux code row, so a person with a key in a Krux code had to know of the Krux tool to load it; or Check's row opened that tool (main's `checks_krux_row_opens_add_a_key_on_its_krux_form`).
+/// Invariant: Add a key's Other forms offers Krux code, whose form takes no typing and has Scan a Krux code; the code read there asks its passphrase, the seed sheet asks how the seed loads, and its key is loaded.
+/// Regression: Add a key drew no Krux code row, so a person with a key in a Krux code had to know of the Krux tool to load it.
 /// Owner: app
 #[test]
 fn add_a_keys_krux_code_form_loads_the_codes_key() {
@@ -168,11 +168,17 @@ fn add_a_keys_krux_code_form_loads_the_codes_key() {
     );
     scanned_on_the_form(&mut run);
     assert!(reads(&mut run, KEY), "{:?}", run.page_lines());
+}
 
+/// Invariant: Check a backup's Krux code row opens Add a key on its Krux code form, with Scan a Krux code.
+/// Regression: Check's row opened the Krux codes tool instead of Add a key's form for the code (main 71b92491a).
+/// Owner: app
+#[test]
+fn checks_krux_row_opens_add_a_keys_krux_form() {
+    use faraday_add_key::Press as Add;
     use faraday_checks_area::{Page, Press as Check};
     use faraday_ways_in::Press as Way;
     let mut run = Run::start_cameras(480, 640, 286, &["Camera"]);
-    run.watch_text();
     super::go_to(
         &mut run,
         faraday_device::Page::Checks(Page::Check),

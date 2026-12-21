@@ -159,6 +159,31 @@ fn a_slots_start_takes_the_key_of_a_krux_code() {
     );
 }
 
+/// Invariant: New key's Scan a SeedQR for Make a new wallet's single key fills the slot with the key of the SeedQR read, once the seed sheet is answered.
+/// Regression: The code read on New key's Scan was dropped with nothing said, so the person scanned again and again and the slot stayed empty (main's `keygen_scanned`).
+/// Owner: app
+#[test]
+fn a_slots_scan_takes_the_key_of_a_seedqr() {
+    let mut run = on_keys_from(Run::start_cameras(480, 640, 286, &["Camera"]));
+    tap(&mut run, &new_key());
+    run.input(Input::Back);
+    run.rest();
+    tap(&mut run, &start(Start::Scan));
+    assert!(run.fixtures.camera_running(), "Scan a SeedQR");
+    run.fixtures.camera_sees_qr(super::home_scan::SEEDQR.as_bytes());
+    run.rest();
+    run.touch_where(super::home_scan::seed_sheet(|s| {
+        *s == faraday_seeds::Press::Plain
+    }));
+    run.rest();
+    let descriptor = create_press(faraday_create::Press::Descriptor);
+    assert!(
+        offers(&mut run, &descriptor),
+        "the wallet is made, on its Check: {:?}",
+        run.texts()
+    );
+}
+
 /// New key from Tools making BIP-39 words by coin flips, five flips typed in, then Make a new
 /// wallet's Keys card for a single key backed up as codex32 shares, and its New key pressed.
 fn slot_over_entries(size: (u16, u16, u16)) -> Run {

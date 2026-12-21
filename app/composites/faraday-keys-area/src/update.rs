@@ -792,16 +792,11 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
     }
 }
 
-/// What a scan for a key read, as the message that takes it in Add a key. New key's Scan a SeedQR
-/// opens Add a key first, as each of its ways of adding a key already held does. An answer no
-/// scan for a key waits for is dropped.
+/// What Add a key's own Scan read, as the message that takes it there (New key's Scan a SeedQR
+/// for a slot is Add a key's, begun for the slot). An answer no such scan waits for is dropped.
 fn scanned_key(state: &mut State, to: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match state.asked.scanned() {
         Some(Asker::AddKey) => Keys::update(state, to, cx),
-        Some(Asker::KeyGen) => {
-            let opened = Keys::update(state, Msg::AddKeyForTool, cx);
-            opened.and(Keys::update(state, to, cx))
-        }
         _ => Effects::none(),
     }
 }
@@ -835,8 +830,8 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
             )
             .lift(Msg::Convert, convert_out)
         }),
-        // A key New key's scan read goes to Add a key by its kind (`scanned_key`), and the other
-        // flows take no scanned text.
+        // New key's Scan a SeedQR is offered only for a slot, where Add a key scans for it
+        // (`Msg::SlotHeld`); the other flows take no scanned text.
         Asker::KeyGen | Asker::Bip85 | Asker::Vanity | Asker::SecureBoot | Asker::CodexShares => {
             Effects::none()
         }
@@ -1054,7 +1049,7 @@ fn child_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
 /// keys sheet is over a vault's page, not one of these: it waits for the person to be back from
 /// Add randomness, and the root takes it down where they go elsewhere.
 fn left_but_entry(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    state.asked.left();
+    state.asked.left_but_entry();
     tell(state, &Notice::Left, cx, false)
 }
 

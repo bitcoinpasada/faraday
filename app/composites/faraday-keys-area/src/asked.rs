@@ -92,9 +92,9 @@ impl Asked {
         }
     }
 
-    /// Whether the scan in flight is for a key: Add a key's own, or New key's Scan a SeedQR.
+    /// Whether the scan in flight is Add a key's own, New key's Scan a SeedQR for a slot included.
     pub(crate) fn key_scans(&self) -> bool {
-        matches!(self.scan, Some(Asker::AddKey | Asker::KeyGen))
+        self.scan == Some(Asker::AddKey)
     }
 
     /// The child whose scan this text answers, once.
@@ -111,6 +111,13 @@ impl Asked {
     pub(crate) fn left(&mut self) {
         self.reveal = None;
         self.scan = None;
+    }
+
+    /// A page other than Add a key's was left: nothing waits but Add a key's own asks, made on
+    /// its page (New key's Scan a SeedQR for a slot opens that page and scans there).
+    pub(crate) fn left_but_entry(&mut self) {
+        self.reveal = self.reveal.filter(|p| p.who == Asker::AddKey);
+        self.scan = self.scan.filter(|who| *who == Asker::AddKey);
     }
 }
 
