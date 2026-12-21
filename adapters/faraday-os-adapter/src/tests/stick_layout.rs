@@ -397,8 +397,14 @@ fn a_table_with_a_partition_before_the_first_usable_sector_is_refused() {
 #[test]
 fn the_developers_keep_data_refuses_the_headers_the_starters_refuses() {
     let broken = [
-        ("entries in the boot partition", entries_moved(BOOT_FIRST + 100, 128)),
-        ("entries in the backup room", entries_moved(STICK / SECTOR - 40, 128)),
+        (
+            "entries in the boot partition",
+            entries_moved(BOOT_FIRST + 100, 128),
+        ),
+        (
+            "entries in the backup room",
+            entries_moved(STICK / SECTOR - 40, 128),
+        ),
     ];
     for (name, disk) in broken {
         assert!(read_table(&disk).is_err(), "{name}: the Starter took it");

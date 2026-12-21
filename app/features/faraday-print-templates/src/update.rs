@@ -29,13 +29,7 @@ impl State {
             CopyOnto::SeedQr => BlankCopy::SeedQr,
             CopyOnto::Both => BlankCopy::Both,
         };
-        let mut sheet = sheet_blank(
-            usize::from(self.words),
-            copy,
-            None,
-            "mainnet",
-            self.places,
-        );
+        let mut sheet = sheet_blank(usize::from(self.words), copy, None, "mainnet", self.places);
         sheet.push_str("paths: blank\n");
         sheet
     }

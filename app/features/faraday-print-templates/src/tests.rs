@@ -10,7 +10,10 @@ use crate::{Msg, Press, PrintTemplates, State};
 /// A press as the page takes it: refused, or made.
 fn press(state: &mut State, view: &TestView, p: Press) -> bool {
     let msg = Msg::Press(p);
-    if view.showing(|v, _| PrintTemplates::refuses(state, &msg, v)).is_some() {
+    if view
+        .showing(|v, _| PrintTemplates::refuses(state, &msg, v))
+        .is_some()
+    {
         return false;
     }
     let _ = PrintTemplates::update(state, msg, &view.ctx());
@@ -32,7 +35,9 @@ fn more_stops_where_every_place_counted_is_printed() {
     let label = format!("({})", EN.pdf_place);
     let lines = |sheet: &str| {
         let pdf = faraday_paper::pdf::sheet(test_compute(), sheet).expect("a PDF");
-        pdf.windows(label.len()).filter(|w| *w == label.as_bytes()).count()
+        pdf.windows(label.len())
+            .filter(|w| *w == label.as_bytes())
+            .count()
     };
     // What the places page holds: the lines of a sheet asking for far more.
     let full = lines(&sheet_blank(24, BlankCopy::Words, None, "mainnet", 1000));

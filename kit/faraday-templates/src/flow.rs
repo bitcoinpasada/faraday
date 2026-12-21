@@ -1384,7 +1384,10 @@ mod tests {
             ink_texts(&c).join(" ")
         };
         assert!(drawn(true).contains(SAYS), "{}", drawn(true));
-        assert!(!drawn(false).contains(SAYS), "the row is wide enough to hold it whole");
+        assert!(
+            !drawn(false).contains(SAYS),
+            "the row is wide enough to hold it whole"
+        );
     }
 
     /// Invariant: A step's title too long for its row of Your choices is drawn whole on more lines, and the row's press still opens the step.
@@ -1397,8 +1400,15 @@ mod tests {
         let mut m = flow(2);
         m.choices[0].title = Shown::plain(TITLE);
         let out = frame(&mut c, &at_rest(None), |ui| draw(&m, ui));
-        assert!(ink_texts(&c).join(" ").contains(TITLE), "{:?}", ink_texts(&c));
-        assert!(out.hits.iter().any(|h| h.press == P(2)), "the row opens its step");
+        assert!(
+            ink_texts(&c).join(" ").contains(TITLE),
+            "{:?}",
+            ink_texts(&c)
+        );
+        assert!(
+            out.hits.iter().any(|h| h.press == P(2)),
+            "the row opens its step"
+        );
     }
 
     /// Invariant: On the small panel the forward action stands in the pin bar at the panel's foot however long the card is, and the card scrolls above it.

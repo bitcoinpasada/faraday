@@ -899,7 +899,12 @@ where
             let line = inner.answer(s).map(|a| inner.choice(&a, show));
             let (answer, mono, address, wrap) = match line {
                 Some(l) => (shown(l.line), l.mono, l.address, l.wrap),
-                None => (Shown::plain(strings.flow_not_chosen_yet), false, false, false),
+                None => (
+                    Shown::plain(strings.flow_not_chosen_yet),
+                    false,
+                    false,
+                    false,
+                ),
             };
             let open = s == at;
             // A row under the step's own opens the step, and takes no press while it is open.
