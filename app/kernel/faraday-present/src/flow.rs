@@ -354,6 +354,9 @@ pub struct ChoiceLine {
     pub mono: bool,
     /// The answer is an address: drawn whole in the narrow form, the row growing.
     pub address: bool,
+    /// The answer wraps where it does not fit, the row growing, where cutting it would drop what
+    /// it says (`main`'s `wrap_closed`).
+    pub wrap: bool,
 }
 
 impl ChoiceLine {
@@ -363,6 +366,18 @@ impl ChoiceLine {
             line,
             mono: false,
             address: false,
+            wrap: false,
+        }
+    }
+
+    /// An answer in the body face that wraps rather than being cut: its end says what is so
+    /// (Check a signer's "changed or no longer in Files").
+    pub fn wrapped(line: Line) -> Self {
+        Self {
+            line,
+            mono: false,
+            address: false,
+            wrap: true,
         }
     }
 
@@ -372,6 +387,7 @@ impl ChoiceLine {
             line,
             mono: true,
             address: false,
+            wrap: false,
         }
     }
 
@@ -381,6 +397,7 @@ impl ChoiceLine {
             line,
             mono: true,
             address: true,
+            wrap: false,
         }
     }
 }
@@ -880,9 +897,9 @@ where
         .filter(|&&s| row_of(s) == s)
         .map(|&s| {
             let line = inner.answer(s).map(|a| inner.choice(&a, show));
-            let (answer, mono, address) = match line {
-                Some(l) => (shown(l.line), l.mono, l.address),
-                None => (Shown::plain(strings.flow_not_chosen_yet), false, false),
+            let (answer, mono, address, wrap) = match line {
+                Some(l) => (shown(l.line), l.mono, l.address, l.wrap),
+                None => (Shown::plain(strings.flow_not_chosen_yet), false, false, false),
             };
             let open = s == at;
             // A row under the step's own opens the step, and takes no press while it is open.
@@ -921,6 +938,7 @@ where
                 current: open || row_of(at) == s,
                 mono,
                 address,
+                wrap,
                 subs: addresses.chain(keys).collect(),
             }
         })
@@ -944,6 +962,7 @@ where
             current: false,
             mono: false,
             address: false,
+            wrap: false,
             subs: Vec::new(),
         });
     }

@@ -2,6 +2,7 @@
 
 use faraday_app_test::{TestView, test_compute};
 use faraday_kernel::{Carried, Feature};
+use faraday_paper::blank::{BlankCopy, sheet_blank};
 use faraday_strings::EN;
 
 use crate::{Msg, Press, PrintTemplates, State};
@@ -16,8 +17,8 @@ fn press(state: &mut State, view: &TestView, p: Press) -> bool {
     true
 }
 
-/// Invariant: More stops at a count of places, and the template's PDF has a place line for each place counted.
-/// Regression: More rose without end while the PDF printed no more than its places page holds (main f3c81f060).
+/// Invariant: More stops where the template's places page is full, and the PDF has a place line for each place counted.
+/// Regression: More stopped at nine places while the places page holds more, or rose past what the PDF prints (main f3c81f060).
 /// Owner: app
 #[test]
 fn more_stops_where_every_place_counted_is_printed() {
@@ -28,9 +29,13 @@ fn more_stops_where_every_place_counted_is_printed() {
         presses += 1;
         assert!(presses < 100, "More is never refused");
     }
-    let pdf = faraday_paper::pdf::sheet(test_compute(), &state.sheet()).expect("a PDF");
     let label = format!("({})", EN.pdf_place);
-    let lines = pdf.windows(label.len()).filter(|w| *w == label.as_bytes()).count();
-    assert!(state.places > 2, "More added no place");
-    assert_eq!(lines, state.places);
+    let lines = |sheet: &str| {
+        let pdf = faraday_paper::pdf::sheet(test_compute(), sheet).expect("a PDF");
+        pdf.windows(label.len()).filter(|w| *w == label.as_bytes()).count()
+    };
+    // What the places page holds: the lines of a sheet asking for far more.
+    let full = lines(&sheet_blank(24, BlankCopy::Words, None, "mainnet", 1000));
+    assert_eq!(state.places, full, "More stopped short of a full page");
+    assert_eq!(lines(&state.sheet()), state.places);
 }
