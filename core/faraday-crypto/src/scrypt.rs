@@ -147,6 +147,10 @@ fn quarter(x: &mut [u32; 16], a: usize, b: usize, c: usize, d: usize) {
 mod tests {
     use super::*;
 
+    /// Invariant: scrypt gives RFC 7914's answers, at one block and one lane and at r = 8 and p = 16.
+    /// Regression: BlockMix's order of the even and odd blocks, Integerify's word or Salsa20/8's rounds change.
+    /// Owner: domain
+    ///
     /// RFC 7914 §12, the first and second published vectors. The third
     /// and fourth run at `N = 16384` and `N = 1048576`; the aezeed
     /// tests in `core/faraday-bip` run scrypt at aezeed's own `N = 32768`

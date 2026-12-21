@@ -230,7 +230,9 @@ impl ShowFlow for SignerFlow {
     }
 
     fn choice(&self, a: &Chosen, show: &Show<'_>) -> ChoiceLine {
-        ChoiceLine::plain(if a.differs {
+        // The file's name and, where it changed or left Files, that it did: wrapped, never cut,
+        // so a long name does not take the warning off the line.
+        ChoiceLine::wrapped(if a.differs {
             Line::Filled(Text::fill(
                 show.strings().signer_file_differs,
                 &[a.name.as_str()],

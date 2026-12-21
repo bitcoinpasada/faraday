@@ -852,7 +852,7 @@ fn a_serial_written_here_is_the_one_fatlabel_reads() {
 }
 
 /// Invariant: A vault saved where a crafted file's free-marked cluster was keeps its bytes when the free space is zeroed.
-/// Regression: A file whose last cluster is marked free is read, and zeroing past its end zeros the vault's cluster.
+/// Regression: A file whose last cluster is marked free is read, and zeroing past its end zeros the vault's cluster (main 0cabd576c).
 /// Owner: domain
 ///
 /// A stick prepared elsewhere with a file whose first cluster its FAT

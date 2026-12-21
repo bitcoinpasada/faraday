@@ -51,7 +51,7 @@ impl Disk for Watched {
 }
 
 /// Invariant: A file whose cluster chain loops is refused after a few reads, whatever size it claims.
-/// Regression: A chain is followed as far as the file's size claims, so a looping file makes a save read for a long time (main b2c70ea9f).
+/// Regression: A chain is followed as far as the file's size claims, so a looping file makes a save read for a long time (main b2c70ea9f, 5bff59ae4).
 /// Owner: domain
 #[test]
 fn a_file_whose_chain_loops_is_refused_after_a_few_reads_however_long_its_size_claims() {
@@ -204,7 +204,7 @@ fn long_root(clusters: u32) -> Vec<u8> {
 }
 
 /// Invariant: A FAT32 root directory is read and written as far as a FAT directory reaches, and one longer is refused as damaged.
-/// Regression: The root's chain is bounded by the volume's clusters, so a stick makes the disk process read and hold a root as long as its partition.
+/// Regression: The root's chain is bounded by the volume's clusters, so a stick makes the disk process read and hold a root as long as its partition (main 5bff59ae4).
 /// Owner: domain
 #[test]
 fn a_fat32_root_longer_than_fat_allows_is_refused() {
@@ -339,7 +339,7 @@ fn zeroed_past(size: u32) -> (usize, usize) {
 }
 
 /// Invariant: Zeroing the free space clears what is past a file's end in its last cluster and in the clusters its chain holds beyond its size.
-/// Regression: The file's last cluster is taken as its chain's last, so what a truncated file left past its size is kept.
+/// Regression: The file's last cluster is taken as its chain's last, so what a truncated file left past its size is kept (main 01fddabbd).
 /// Owner: domain
 #[test]
 fn bytes_past_a_files_end_are_zeroed_by_its_size_not_by_its_chain() {

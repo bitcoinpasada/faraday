@@ -3,10 +3,6 @@
 
 adapters/faraday-grant/tests/grant.rs
 adapters/faraday-scanner/src/scan.rs
-core/faraday-crypto/src/crc32.rs
-core/faraday-crypto/src/date.rs
-core/faraday-crypto/src/scrypt.rs
-core/faraday-crypto/tests/primitives.rs
 core/faraday-selftest/src/lib.rs
 core/faraday-text/tests/text.rs
 tools/vectors/codex32-volvelle/volvelle/checksum_worksheet.rs
@@ -16,7 +12,6 @@ core/faraday-boot/tests/release.rs
 core/faraday-guide/src/guide.rs
 core/faraday-guide/tests/constructions.rs
 core/faraday-kef/tests/kef.rs
-core/faraday-ots/tests/ots.rs
 core/faraday-paper/tests/edid_size.rs
 core/faraday-payload/tests/images.rs
 core/faraday-payload/tests/payload.rs
@@ -26,8 +21,6 @@ core/faraday-pgp/tests/secret.rs
 core/faraday-pgp/tests/sequoia.rs
 core/faraday-pgp/tests/verify_refusals.rs
 core/faraday-pgp/tests/verify.rs
-core/faraday-qr/tests/formats.rs
-core/faraday-qr/tests/interop.rs
 core/faraday-sqlite/tests/sqlite.rs
 core/faraday-strings/src/bip.rs
 core/faraday-strings/src/lib.rs

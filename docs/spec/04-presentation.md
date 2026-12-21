@@ -1146,6 +1146,7 @@ pub enum Block<'s, A> {
     Code(QrModel<'s>),
     Address(Shown<'s>),
     Buttons(Vec<ButtonModel<'s, A>>),
+    ButtonsBy(ButtonsModel<'s, A>), // a row laid by its rule words, so a button whose words change keeps its box
     Hold(HoldModel<'s, A>),
     Refused(Shown<'s>),                 // a field's refusal, in the error role (§12.6)
     Caution(Shown<'s>),
