@@ -10,7 +10,7 @@ use faraday_organisms::{fp_text, thousands};
 use faraday_port::Text;
 use faraday_port::values::Anchor;
 use faraday_present::fee_bump;
-use faraday_present::key_block::{KeyEntry, KeyState};
+use faraday_present::key_block::{KeyEntry, KeyState, over_addresses};
 use faraday_present::{
     AddressLine, ChoiceLine, FlowPress, KeyLine, PickDecl, PickTake, ShowFlow, Take,
 };
@@ -1469,6 +1469,11 @@ impl ShowFlow for Spend {
                     blocks.push(Block::Heading(Shown::plain(
                         s.step_addresses_not_worked_out,
                     )));
+                }
+                // How many of the wallet's keys nothing vouches for, over the addresses
+                // (`main`'s `keys_caution`).
+                if let Some(wallet) = w.addresses_of.and_then(|id| view.session.wallet(id)) {
+                    blocks.extend(over_addresses(view, wallet, s));
                 }
                 let labels = [s.step_receive_0_0, s.step_receive_0_1, s.step_change_1_0];
                 for (label, address) in labels.into_iter().zip(&w.addresses) {

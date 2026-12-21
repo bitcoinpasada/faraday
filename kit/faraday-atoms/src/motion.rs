@@ -1252,6 +1252,24 @@ mod tests {
         hold_out(store, Offered::Yes(P(1)), down, now_ms).pace
     }
 
+    /// Invariant: A region with nothing to scroll stays still under a pan: it moves nothing, takes no stretch and asks for no frame.
+    /// Regression: A page with nothing to scroll was pulled past its end by a two-finger scroll (main 5d5967d92).
+    /// Owner: kit
+    #[test]
+    fn a_region_with_nothing_to_scroll_is_not_pulled() {
+        let mut store = MotionStore::new();
+        let id = ComponentId(ID, ID);
+        for began in [true, false] {
+            let pan = Pan {
+                by: 40.0,
+                view: 300.0,
+                began,
+            };
+            assert!(!store.pan_region(id, pan, 0.0, 1_000));
+        }
+        assert!(store.is_empty());
+    }
+
     /// Invariant: A hold fills while its press is held, asks frames until it is full, and empties the moment it is let go.
     /// Regression: A hold is drawn empty however long it is held, keeps asking frames when full, or keeps its fill after release.
     /// Owner: kit

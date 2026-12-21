@@ -623,6 +623,40 @@ fn check_lists_the_wallets_first_addresses() {
     );
 }
 
+/// Invariant: Check says over the wallet's first addresses how many of its keys nothing vouches for, as the wallet's card does, and says nothing once every key is loaded here.
+/// Regression: The addresses of a wallet whose keys nobody had compared were shown with no caution, so another's key in the description went unseen.
+/// Owner: app
+#[test]
+fn check_says_how_many_keys_the_addresses_rest_on_unchecked() {
+    let (unsigned_bytes, _) = faraday_testkit::spend().expect("the Savings spend");
+    let cautions = |tv: &TestView| {
+        let flow = continued_to_check(tv, unsigned_bytes.clone());
+        tv.showing(|view, show| {
+            ShowFlow::card(flow.inner(), view, show)
+                .0
+                .into_iter()
+                .filter_map(|b| match b {
+                    Block::Caution(c) => Some(c.text.as_str().to_string()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        })
+    };
+    let one = TestView::demo()
+        .with_key(test_seeds()[1])
+        .with_loaded_wallet(kits()[0].clone());
+    assert_eq!(
+        cautions(&one),
+        [Text::fill(EN.keycheck_receive_many, &["2"]).as_str()]
+    );
+    let all = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_key(test_seeds()[1])
+        .with_key(test_seeds()[2])
+        .with_loaded_wallet(kits()[0].clone());
+    assert!(cautions(&all).is_empty());
+}
+
 /// The flow of `bytes` offered and taken to Check by the drawn Continue of each step before it.
 fn continued_to_check(tv: &TestView, bytes: Vec<u8>) -> crate::State {
     let mut flow = crate::sign_tests::offered_flow(tv, bytes);

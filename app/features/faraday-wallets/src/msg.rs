@@ -112,6 +112,8 @@ pub enum Out {
     Go(faraday_kernel::Tool),
     /// Back up, begun on this wallet from its card.
     BackUp(WalletId),
+    /// Finish the backup a key of this wallet waits for (`main`'s Finish the backup first).
+    FinishBackup(WalletId),
     /// The wallet's descriptor with its checksum, shown as a code on the QR sheet.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
     /// Make a new wallet, begun from this one.
@@ -221,6 +223,8 @@ pub enum Act {
     AddKey,
     /// Back up the wallet.
     BackUp,
+    /// Finish the backup a key of the wallet waits for, which leads the card while one does.
+    FinishBackup,
     /// Check an address.
     CheckAddress,
     /// Sign a message.
