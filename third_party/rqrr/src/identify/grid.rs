@@ -643,7 +643,9 @@ mod tests {
         }
     }
 
-    // Regression: A crafted frame wraps the module area of the scanner's arithmetic. (main b59f02fc7).
+    /// Invariant: The area of a module between corners billions of pixels apart is right, or none where the machine cannot hold it.
+    /// Regression: A crafted frame wraps the module area of the scanner's arithmetic (main b59f02fc7).
+    /// Owner: domain
     #[test]
     fn the_module_area_of_far_off_points_does_not_wrap() {
         // The guessed corners lie 2e9 pixels from the seed: the i32
@@ -660,7 +662,9 @@ mod tests {
         }
     }
 
-    // Regression: A crafted frame wraps the alignment search's step. (main b59f02fc7).
+    /// Invariant: The search for an alignment mark from a point at the edge of the number range ends and finds none.
+    /// Regression: A crafted frame wraps the alignment search's step (main b59f02fc7).
+    /// Owner: domain
     #[test]
     fn the_alignment_search_at_the_edge_of_i32_ends_with_no_pattern() {
         // 34 wide is the least that lets the spiral start (`side` is 2).

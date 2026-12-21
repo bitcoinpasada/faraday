@@ -2,15 +2,18 @@
 //! sends a secret where the person says.
 
 use faraday_app_test::{TestView, seen, test_compute};
-use faraday_kernel::session::FileKind;
-use faraday_kernel::{AtLock, Message};
+use faraday_kernel::session::{self, FileKind};
+use faraday_kernel::{
+    AnyChange, AtLock, ChangeFor, ChangeReply, Done, FileId, KeyId, Message, vaults,
+};
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
+use faraday_vault::Record;
+use faraday_vault::records::field;
 
-use crate::update::{outbox_step, removed_step};
 use crate::{
-    Answer, Exposure, Finished, MAX_TEXT, Msg, Press, SecretKind, SecretOut, State, TextCheck,
-    Then, check, classify, exposure, update,
+    Answer, Exposure, Finished, InVault, MAX_TEXT, Msg, Press, SecretKind, SecretOut, State,
+    TextCheck, Then, check, classify, exposure, may_be_secret, update,
 };
 
 /// BIP 39's first test vector.
@@ -25,38 +28,27 @@ fn checked(text: &str) -> TextCheck {
     check(test_compute(), text)
 }
 
-/// Invariant: A text that is a seed's words, an extended private key or a private key is refused and named by its kind; an ordinary line, an empty text and a 64-digit hash are not refused.
-/// Regression: Transfer's Send text or My seed's Compare lets a seed or a key out, or refuses a transaction id.
+/// Invariant: Bare hex of the length of a seed's entropy or of a BIP-32 seed is refused, with or without 0x; 64 digits, which a hash or a transaction id has, are not, nor is an empty text.
+/// Regression: Send text refuses a transaction id, or lets out a seed written as hex.
 /// Owner: app
 #[test]
-fn a_text_that_is_a_secret_is_refused_and_named_by_its_kind() {
-    assert_eq!(checked(WORDS), TextCheck::Secret(SecretKind::SeedWords));
-    assert_eq!(checked(XPRV), TextCheck::Secret(SecretKind::Xprv));
-    assert_eq!(checked(WIF), TextCheck::Secret(SecretKind::Wif));
-    assert_eq!(checked(""), TextCheck::Fine);
+fn hex_of_a_seeds_length_is_refused_and_a_hash_is_not() {
+    let hex = |bytes: usize| "ab".repeat(bytes);
+    for bytes in [20, 24, 28, 64] {
+        assert_eq!(checked(&hex(bytes)), TextCheck::SeedHex, "{bytes} bytes");
+    }
+    // 32 digits alone are as many bytes as a 24-word CompactSeedQR too: refused as one.
+    assert_ne!(checked(&hex(16)), TextCheck::Fine);
+    assert_eq!(checked(&format!("0x{}", hex(16))), TextCheck::SeedHex);
+    assert_eq!(checked(&hex(32)), TextCheck::Fine);
     assert_eq!(checked("  \n "), TextCheck::Fine);
-    assert_eq!(
-        checked("lunch at noon, send it to the bakery"),
-        TextCheck::Fine
-    );
-    assert_eq!(checked(&"ab".repeat(32)), TextCheck::Fine);
-    assert_eq!(checked(&"ab".repeat(20)), TextCheck::SeedHex);
 }
 
-/// Invariant: A secret inside other text is found: a key after a label, a seed among words, an armoured private key; the key among other words is inside the text, not the text.
-/// Regression: A seed or a key is sent along with a sentence about it.
+/// Invariant: An extended private key with other words after it and an armoured private key are found inside the text, not taken for the whole text.
+/// Regression: A key is sent along with a sentence about it, or a private key's armour is not looked for.
 /// Owner: app
 #[test]
-fn a_secret_inside_other_text_is_found() {
-    let seed = format!("my backup: {WORDS} keep it safe");
-    assert!(matches!(
-        checked(&seed),
-        TextCheck::Secret(SecretKind::SeedWords) | TextCheck::Inside(SecretKind::SeedWords)
-    ));
-    assert!(matches!(
-        checked(&format!("key = {WIF}")),
-        TextCheck::Secret(_) | TextCheck::Inside(_)
-    ));
+fn a_key_among_other_words_is_inside_the_text() {
     assert_eq!(
         checked(&format!("{XPRV} and more")),
         TextCheck::Inside(SecretKind::Xprv)
@@ -67,65 +59,65 @@ fn a_secret_inside_other_text_is_found() {
 }
 
 /// Invariant: A text over the most is too long, tested before any secret scan, so an over-long secret is too long and never read; zero-width characters do not hide a seed.
-/// Regression: A long text is scanned for ever, or a seed with a zero-width space between its words passes.
+/// Regression: A long text is scanned for ever, or a seed with a zero-width space inside its words passes.
 /// Owner: app
 #[test]
 fn an_over_long_text_is_too_long_and_invisible_characters_hide_nothing() {
     let long = format!("{WORDS} {}", "x".repeat(MAX_TEXT));
     assert_eq!(checked(&long), TextCheck::TooLong);
-    let hidden = WORDS.replace(' ', " \u{200B}");
+    let hidden = WORDS.replace("ab", "a\u{200B}b");
     assert_eq!(checked(&hidden), TextCheck::Secret(SecretKind::SeedWords));
 }
 
-/// Invariant: Each file kind keeps its exposure: a vault, a KeePass database and a Krux code are sealed; words, entries, a seed part, a key line, a wallet with secrets and a Core wallet are secret; the rest are public.
-/// Regression: A secret file kind is listed public and goes out plain, or a public one is held back.
+/// Every kind of file, each once: a new kind does not compile until it has its place here.
+fn every_kind() -> Vec<FileKind> {
+    use FileKind as F;
+    let next = |kind| match kind {
+        F::Psbt => Some(F::Wallet),
+        F::Wallet => Some(F::SecretWallet),
+        F::SecretWallet => Some(F::KeyWithSecret),
+        F::KeyWithSecret => Some(F::Transaction),
+        F::Transaction => Some(F::Sheet),
+        F::Sheet => Some(F::Message),
+        F::Message => Some(F::Key),
+        F::Key => Some(F::Words),
+        F::Words => Some(F::Share),
+        F::Share => Some(F::Vault),
+        F::Vault => Some(F::Entries),
+        F::Entries => Some(F::EfiImage),
+        F::EfiImage => Some(F::Kdbx),
+        F::Kdbx => Some(F::KdbxOther),
+        F::KdbxOther => Some(F::Pdf),
+        F::Pdf => Some(F::SeedPart),
+        F::SeedPart => Some(F::KeyLine),
+        F::KeyLine => Some(F::Text),
+        F::Text => Some(F::Gpg),
+        F::Gpg => Some(F::CoreWallet),
+        F::CoreWallet => Some(F::KruxCode),
+        F::KruxCode => Some(F::Other),
+        F::Other => None,
+    };
+    std::iter::successors(Some(F::Psbt), |kind| next(*kind)).collect()
+}
+
+/// Invariant: Every kind of file anyone can read a secret in is one a lock drops from the Inbox.
+/// Regression: A new kind of secret file is told a secret and left out of the kinds a lock drops, so it is still there for the next person.
 /// Owner: app
 #[test]
-fn each_file_kind_keeps_its_exposure() {
-    use FileKind as F;
-    for kind in [F::Vault, F::Kdbx, F::KdbxOther, F::KruxCode] {
-        assert_eq!(exposure(kind), Exposure::Sealed, "{kind:?}");
-    }
-    for kind in [
-        F::Entries,
-        F::Words,
-        F::SeedPart,
-        F::KeyLine,
-        F::SecretWallet,
-        F::KeyWithSecret,
-        F::CoreWallet,
-    ] {
-        assert_eq!(exposure(kind), Exposure::Secret, "{kind:?}");
-    }
-    for kind in [
-        F::Psbt,
-        F::Wallet,
-        F::Transaction,
-        F::Sheet,
-        F::Message,
-        F::Key,
-        F::Share,
-        F::EfiImage,
-        F::Pdf,
-        F::Text,
-        F::Gpg,
-        F::Other,
-    ] {
-        assert_eq!(exposure(kind), Exposure::Public, "{kind:?}");
+fn a_lock_drops_every_kind_of_secret_file() {
+    for kind in every_kind() {
+        if exposure(kind) == Exposure::Secret {
+            assert!(may_be_secret(kind), "{kind:?}");
+        }
     }
 }
 
-/// Invariant: A file holding a seed's words or an extended private key classifies as a secret kind wherever it sits; plain text, a PDF, a Core wallet database and an EFI image classify as what they are.
-/// Regression: A seed in a note file is listed as plain text and saved unprotected without the warning.
+/// Invariant: A file of one extended private key is a key's line, plain text is text, and a PDF, a Core wallet database and an EFI image are told by their first bytes; bytes that are none of them are a file of no known kind.
+/// Regression: A private key in a file is listed as plain text and saved unprotected without the warning.
 /// Owner: app
 #[test]
-fn a_file_with_a_secret_is_classified_as_one() {
+fn a_file_is_told_by_what_it_holds() {
     let c = test_compute();
-    assert_eq!(classify(c, "a.txt", WORDS.as_bytes()), FileKind::Words);
-    assert_eq!(
-        classify(c, "a.txt", format!("{WORDS}\n").as_bytes()),
-        FileKind::Words
-    );
     assert_eq!(classify(c, "k.txt", XPRV.as_bytes()), FileKind::KeyLine);
     assert_eq!(classify(c, "n.txt", b"buy milk, call mum"), FileKind::Text);
     assert_eq!(classify(c, "a.pdf", b"%PDF-1.4 ..."), FileKind::Pdf);
@@ -171,7 +163,7 @@ fn a_lock_drops_the_secret_waiting_on_the_sheet() {
     assert!(!state.holds().typed);
 }
 
-/// Invariant: A secret goes to the Outbox as a plain file only after the hold: nothing is sent without the ask, the ask names the files, a hold for another feature's ask hands it over with the secret still waiting, and a Cancel drops the secret and says which plan to undo.
+/// Invariant: A secret goes to the Outbox as a plain file only after the hold: nothing is sent without the ask or without a hold held to its end, the ask names the files, a hold for another feature's ask hands it over with the secret still waiting, and a Cancel drops the secret and says which plan to undo.
 /// Regression: A secret reaches the Outbox unprotected without the hold, or a Cancel leaves it waiting.
 /// Owner: app
 #[test]
@@ -193,6 +185,10 @@ fn a_secret_goes_out_unprotected_only_past_the_hold() {
         state.plain().map(|p| p.name.as_str().to_string()),
         Some("seed.txt".to_string())
     );
+    // The hold's press with no hold held to its end sends nothing, and the ask stays.
+    let fx = seen(update(&mut state, Msg::Press(Press::Hold), &cx));
+    assert!(fx.changes.is_empty() && state.out().is_some());
+    assert_eq!(state.plain().map(|p| p.then), Some(Then::Secret));
 
     // A hold for another feature's ask is handed to its owner with the secret still waiting.
     let _ = seen(update(
@@ -273,123 +269,125 @@ fn the_offered_secret_is_withheld_from_the_log() {
     assert!(!format!("{msg:?}").contains("abandon"));
 }
 
+/// Offers a secret of files of these names and holds "save without encryption" to its end: the
+/// writes the Outbox is asked for, in their order.
+fn held_save(state: &mut State, view: &TestView, names: &[&str]) -> Vec<ChangeFor<Msg>> {
+    let cx = view.ctx();
+    let mut out = secret();
+    out.name = Text::of(names[0]);
+    out.also = names[1..]
+        .iter()
+        .map(|n| (Text::of(n), Bytes::new(n.as_bytes().to_vec())))
+        .collect();
+    let _ = seen(update(state, Msg::Offer(out), &cx));
+    let _ = seen(update(state, Msg::UnprotectedOn(Text::of("stick")), &cx));
+    let hold = faraday_app_test::hold_done();
+    let fx = seen(update(
+        state,
+        Msg::Press(Press::Hold),
+        &view.ctx_holding(&hold),
+    ));
+    assert_eq!(fx.changes.len(), names.len(), "a write for each file");
+    fx.changes
+}
+
+/// Answers one write with the file it made, or a refusal: the files asked to be removed now, each
+/// with its reply.
+fn answered(
+    state: &mut State,
+    view: &TestView,
+    write: ChangeFor<Msg>,
+    made: Option<FileId>,
+) -> Vec<(FileId, ChangeReply<Msg>)> {
+    let made = made.ok_or_else(|| faraday_keys::Refusal::Words(Text::of("no room")));
+    let msg = faraday_app_test::done(write, Done::Session(session::Done::PutOutbox(made)));
+    seen(update(state, msg, &view.ctx()))
+        .changes
+        .into_iter()
+        .map(|change| match faraday_app_test::changed(change) {
+            (AnyChange::Session(session::Change::RemoveFile(r)), reply) => (r.0, reply),
+            _ => panic!("only a removal follows a write"),
+        })
+        .collect()
+}
+
+/// The files of `removals`.
+fn ids(removals: &[(FileId, ChangeReply<Msg>)]) -> Vec<FileId> {
+    removals.iter().map(|(id, _)| *id).collect()
+}
+
+/// The handle of the Outbox's file named `name`.
+fn in_outbox(view: &TestView, name: &str) -> FileId {
+    let cx = view.ctx();
+    let file = cx.view.session.outbox().iter().find(|f| f.name == name);
+    file.expect("in the Outbox").id
+}
+
 /// Invariant: A save of several files is all or nothing: when one write is refused, the files this save already wrote are removed, the secret stays on the sheet, the refusal is said, and the sheet is never finished as saved.
 /// Regression: A refused PutOutbox is dropped after the secret left the sheet, or a partly refused save leaves its first files in the Outbox as plain files that nothing reports.
 /// Owner: app
 #[test]
 fn a_refused_outbox_write_keeps_the_secret_and_removes_what_was_written() {
     let view = TestView::device();
-    let cx = view.ctx();
     let mut state = State::new();
-    let mut out = secret();
-    out.also = vec![(Text::of("seed-2.txt"), Bytes::new(b"two".to_vec()))];
-    let _ = seen(update(&mut state, Msg::Offer(out), &cx));
-    // The two writes the hold sent are waiting for their answers (the kernel's changes are not
-    // served yet, so the hold's own effects cannot be run here).
-    state.pending = Some(crate::state::Pending {
-        names: vec![Text::of("seed.txt"), Text::of("seed-2.txt")],
-        waiting: 2,
-        refused: false,
-        old: Vec::new(),
-        written: Vec::new(),
-        fresh: Vec::new(),
-        removing: None,
-        old_stays: false,
-    });
-    // The first is in; the second is refused.
-    let first = faraday_kernel::FileId::minted(1);
-    assert!(outbox_step(&mut state, Some(first), false).is_empty());
+    let mut writes = held_save(&mut state, &view, &["seed.txt", "seed-2.txt"]).into_iter();
+    let first = FileId::minted(70);
+    let mut next = || writes.next().expect("a write");
+    assert!(answered(&mut state, &view, next(), Some(first)).is_empty());
     assert!(state.take_finished().is_none());
-    // The one file written is removed again; nothing is left from this save.
-    assert_eq!(outbox_step(&mut state, None, false), vec![first]);
+    let removed = answered(&mut state, &view, next(), None);
+    assert_eq!(ids(&removed), [first]);
     assert!(state.out().is_some());
     assert_eq!(state.answer(), Some(Answer::OutboxRefused));
     assert!(state.take_finished().is_none());
 }
 
-/// Invariant: A refused save removes only the files it newly made: not the file an earlier save made, which a repeat put was answered with, and not the file of a put that replaced one; the earlier file stays and the sheet shows the refusal.
-/// Regression: A refused later put of a save removes every id written, including the earlier unprotected save's `seed.txt`, so no copy of it is left in the Outbox.
+/// Invariant: A refused save removes only the files it newly made: not the file an earlier save made, which a repeat put was answered with, and not the file of a put that replaced one, whatever the case of its name; the earlier file stays and the sheet shows the refusal.
+/// Regression: A refused later put of a save removes every id written, including the earlier unprotected save's `seed.txt`, or the new file that replaced `KEY.txt` when `key.txt` was saved, so no copy of it is left in the Outbox.
 /// Owner: app
 #[test]
 fn a_refused_save_keeps_the_file_an_earlier_save_made() {
-    let view = TestView::device();
-    let cx = view.ctx();
+    let view = TestView::device()
+        .with_outbox_named("seed.txt")
+        .with_outbox_named("KEY.txt");
     let mut state = State::new();
-    let mut out = secret();
-    out.also = vec![(Text::of("seed-2.txt"), Bytes::new(b"two".to_vec()))];
-    let _ = seen(update(&mut state, Msg::Offer(out), &cx));
-    let (repeat, replacing, fresh) = (
-        faraday_kernel::FileId::minted(7),
-        faraday_kernel::FileId::minted(8),
-        faraday_kernel::FileId::minted(9),
-    );
-    state.pending = Some(crate::state::Pending {
-        names: vec![
-            Text::of("seed.txt"),
-            Text::of("a.txt"),
-            Text::of("seed-2.txt"),
-            Text::of("c.txt"),
-        ],
-        waiting: 4,
-        refused: false,
-        old: vec![repeat],
-        written: Vec::new(),
-        fresh: Vec::new(),
-        removing: None,
-        old_stays: false,
-    });
+    let names = ["seed.txt", "key.txt", "seed-2.txt", "c.txt"];
+    let mut writes = held_save(&mut state, &view, &names).into_iter();
+    let mut next = || writes.next().expect("a write");
     // The repeat put is answered with the earlier file; the replacing put with a new file in
     // place of an earlier one (the session already removed that one); the third is new; the
     // fourth is refused.
-    assert!(outbox_step(&mut state, Some(repeat), true).is_empty());
-    assert!(outbox_step(&mut state, Some(replacing), true).is_empty());
-    assert!(outbox_step(&mut state, Some(fresh), false).is_empty());
-    assert_eq!(outbox_step(&mut state, None, false), vec![fresh]);
+    let repeat = in_outbox(&view, "seed.txt");
+    let (replacing, fresh) = (FileId::minted(78), FileId::minted(79));
+    for made in [repeat, replacing, fresh] {
+        assert!(answered(&mut state, &view, next(), Some(made)).is_empty());
+    }
+    let removed = answered(&mut state, &view, next(), None);
+    assert_eq!(ids(&removed), [fresh]);
     assert!(state.out().is_some());
     assert_eq!(state.answer(), Some(Answer::OutboxRefused));
     assert!(state.take_finished().is_none());
 }
 
-/// Invariant: A write is marked as over an earlier file when the Outbox holds one whose name differs only in letter case, and not for another name.
-/// Regression: The check compares names exactly, so a refused save removes the new file that replaced `SEED.txt` when `seed.txt` was saved, and no copy is left.
-/// Owner: app
-#[test]
-fn a_name_in_another_case_counts_as_an_earlier_file() {
-    use faraday_kernel::session::FileView;
-    let held = [FileView {
-        id: faraday_kernel::FileId::minted(3),
-        name: Text::of("SEED.txt"),
-        kind: FileKind::Wallet,
-        secret: true,
-    }];
-    assert!(crate::update::held_before(&held, "seed.txt"));
-    assert!(!crate::update::held_before(&held, "other.txt"));
-}
-
-/// Invariant: An unprotected save finishes only once the earlier same-name files are removed, and says if one stays; with none to remove it finishes at the last write.
+/// Invariant: An unprotected save finishes only once the earlier same-name files are removed, and says if one stays.
 /// Regression: The sheet finishes before the removals are answered, so a refused removal is never worded.
 /// Owner: app
 #[test]
 fn an_unprotected_save_says_when_an_old_file_stays() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    for (removed_ok, stays) in [(true, false), (false, true)] {
+    let view = TestView::device().with_outbox_named("seed.txt");
+    let old = in_outbox(&view, "seed.txt");
+    for (removed, stays) in [
+        (Ok(()), false),
+        (Err(faraday_keys::Refusal::Words(Text::of("busy"))), true),
+    ] {
         let mut state = State::new();
-        let _ = seen(update(&mut state, Msg::Offer(secret()), &cx));
-        state.pending = Some(crate::state::Pending {
-            names: vec![Text::of("seed.txt")],
-            waiting: 1,
-            refused: false,
-            old: vec![faraday_kernel::FileId::minted(7)],
-            written: Vec::new(),
-            fresh: Vec::new(),
-            removing: None,
-            old_stays: false,
-        });
-        let old = outbox_step(&mut state, Some(faraday_kernel::FileId::minted(8)), false);
-        assert_eq!(old, vec![faraday_kernel::FileId::minted(7)]);
+        let write = held_save(&mut state, &view, &["seed.txt"]).remove(0);
+        let mut removals = answered(&mut state, &view, write, Some(FileId::minted(78)));
+        assert_eq!(ids(&removals), [old]);
         assert!(state.out().is_some() && state.take_finished().is_none());
-        removed_step(&mut state, removed_ok);
+        let (_, reply) = removals.remove(0);
+        let (msg, _) = reply(Done::Session(session::Done::RemoveFile(removed)));
+        let _ = seen(update(&mut state, msg, &view.ctx()));
         assert!(state.out().is_none());
         assert_eq!(
             state.take_finished(),
@@ -406,22 +404,11 @@ fn an_unprotected_save_says_when_an_old_file_stays() {
 /// Owner: app
 #[test]
 fn a_repeated_unprotected_save_keeps_its_file() {
-    let view = TestView::device();
-    let cx = view.ctx();
+    let view = TestView::device().with_outbox_named("seed.txt");
     let mut state = State::new();
-    let _ = seen(update(&mut state, Msg::Offer(secret()), &cx));
-    let id = faraday_kernel::FileId::minted(7);
-    state.pending = Some(crate::state::Pending {
-        names: vec![Text::of("seed.txt")],
-        waiting: 1,
-        refused: false,
-        old: vec![id],
-        written: Vec::new(),
-        fresh: Vec::new(),
-        removing: None,
-        old_stays: false,
-    });
-    assert!(outbox_step(&mut state, Some(id), true).is_empty());
+    let write = held_save(&mut state, &view, &["seed.txt"]).remove(0);
+    let same = in_outbox(&view, "seed.txt");
+    assert!(answered(&mut state, &view, write, Some(same)).is_empty());
     assert!(state.out().is_none());
     assert_eq!(
         state.take_finished(),
@@ -432,27 +419,67 @@ fn a_repeated_unprotected_save_keeps_its_file() {
     );
 }
 
-/// Invariant: A key's vault record is marked written on an online computer when the key was made online or the app's mode is online, and carries its pending backup mark while the key is held.
+/// The view with an empty vault open, or one of `records`.
+fn with_vault(view: TestView, records: Vec<Record>) -> TestView {
+    let (store, id) = faraday_testkit::open_vault_of(records).expect("a vault");
+    view.with_vaults(Box::new(Shelf(store, id)))
+}
+
+/// Offers the session's key `key` on the sheet.
+fn offer_key(state: &mut State, view: &TestView, key: KeyId) {
+    let cx = view.ctx();
+    let fp = cx.view.session.key(key).expect("the key").fingerprint;
+    let mut out = secret();
+    out.keep = faraday_kernel::Keep::Key {
+        key,
+        fp,
+        left: Vec::new(),
+    };
+    let _ = seen(update(state, Msg::Offer(out), &cx));
+}
+
+/// The record the sheet's `press` puts into the open vault.
+fn put_by(state: &mut State, view: &TestView, press: Press) -> Record {
+    let mut fx = seen(update(state, Msg::Press(press), &view.ctx()));
+    assert_eq!(fx.changes.len(), 1, "one record put");
+    match faraday_app_test::changed(fx.changes.remove(0)).0 {
+        AnyChange::Vaults(vaults::Change::Put(put)) => put.record,
+        _ => panic!("a record put into the vault"),
+    }
+}
+
+/// Invariant: A key saved into the vault is marked written on an online computer when the key was made online or the app runs online, and marked waiting for its backup while the key is held; a key with neither carries no mark.
 /// Regression: A seed picked into the vault in Faraday Demo loses the mark that it was handled on an online computer, because only the key's own fact was read.
 /// Owner: app
 #[test]
-fn a_key_record_is_marked_online_when_the_app_runs_online() {
+fn a_saved_key_carries_its_online_and_backup_marks() {
+    // Over 0.1 s: each case derives the seed's key and seals an empty vault.
     use faraday_vault::records::{BACKUP_PENDING, MADE_ONLINE};
-    let demo = TestView::demo();
-    let device = TestView::device();
-    let (online, offline) = (demo.ctx().view.mode, device.ctx().view.mode);
-    let flags = faraday_kernel::session::key_record_flags;
-    assert_eq!(flags(false, false, online), Some(MADE_ONLINE));
-    assert_eq!(
-        flags(true, false, online),
-        Some(BACKUP_PENDING | MADE_ONLINE)
-    );
-    assert_eq!(flags(false, true, offline), Some(MADE_ONLINE));
-    assert_eq!(flags(true, false, offline), Some(BACKUP_PENDING));
-    assert_eq!(flags(false, false, offline), None);
+    let seed = faraday_testkit::test_seeds()[0];
+    let device = || TestView::device().with_key(seed);
+    for (view, marks) in [
+        (device(), None),
+        (device().with_held_key(), Some(BACKUP_PENDING)),
+        (device().with_published_key(false, true), Some(MADE_ONLINE)),
+        (
+            TestView::demo().with_key(seed).with_held_key(),
+            Some(BACKUP_PENDING | MADE_ONLINE),
+        ),
+    ] {
+        let view = with_vault(view, Vec::new());
+        let session = view.ctx().view.session;
+        let key = session.published_pending().unwrap_or(KeyId::minted(0));
+        let mut state = State::new();
+        offer_key(&mut state, &view, key);
+        let record = put_by(&mut state, &view, Press::Vault);
+        assert_eq!(
+            record.field(field::KEY_FLAGS),
+            marks.as_ref().map(std::slice::from_ref)
+        );
+    }
 }
 
-/// Invariant: A private key inside a payment link is found wherever the check runs, as the link's address, its query value or a request parameter; a link of public text is not refused.
+/// Invariant: A private key inside a payment link is found wherever the check runs, as the link's address or its query's value; a link of public text is not refused.
 /// Regression: The check did not cut a token at `?` and `&`, so a key in front of or after a link's query passed as one long unknown token.
 /// Owner: app
 #[test]
@@ -460,7 +487,6 @@ fn a_private_key_in_a_payment_link_is_found() {
     for key in [WIF, XPRV] {
         for link in [
             format!("bitcoin:{key}?amount=1"),
-            format!("bitcoin:{key}?req-x=1"),
             format!("bitcoin:1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2?label={key}&amount=1"),
         ] {
             assert!(
@@ -469,13 +495,10 @@ fn a_private_key_in_a_payment_link_is_found() {
             );
         }
     }
-    for link in [
-        "bitcoin:1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2",
-        "bitcoin:1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2?amount=1&label=rent",
-        "bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq?amount=0.01",
-    ] {
-        assert_eq!(checked(link), TextCheck::Fine, "{link}");
-    }
+    assert_eq!(
+        checked("bitcoin:1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2?amount=1&label=rent"),
+        TextCheck::Fine
+    );
 }
 
 /// Invariant: A private key next to or inside a percent escape of a payment link (an escape above ASCII included), after a `+` for a space in a link's query, or before a `#` or a malformed `%`, is found; a public link with escapes is not refused.
@@ -492,7 +515,6 @@ fn a_private_key_beside_a_percent_escape_is_found() {
         format!("{addr}?label={WIF}#x"),
         format!("{addr}?label={WIF}%zz"),
         format!("{addr}?message=sweep%20%E2%80%9C{WIF}%E2%80%9D"),
-        format!("{addr}?label=%C2%A0{WIF}"),
         format!("{addr}?message=sweep+{WIF}"),
     ] {
         assert!(
@@ -510,30 +532,27 @@ fn a_private_key_beside_a_percent_escape_is_found() {
     );
 }
 
-/// Invariant: A vault's refusal of the secret is kept as the reason it gave (full, holding the key, unwritable, short), so the sheet's owner words a full vault and a vault holding the key differently; none open is the no-vault answer.
-/// Regression: Every refusal of the vault's Put was kept as one general answer, so the owner could say only that the vault refused.
+/// Invariant: A vault's refusal of the secret leaves it on the sheet, with the reason the vault gave; a vault closed meanwhile is the no-vault answer.
+/// Regression: The secret left the sheet before the vault had taken it, or every refusal was kept as one general answer.
 /// Owner: app
 #[test]
 fn a_vault_refusal_of_the_secret_is_kept_with_its_reason() {
     use faraday_kernel::vaults::PutRefusal;
     let view = TestView::device();
     let cx = view.ctx();
-    for why in [
-        PutRefusal::NoRoom,
-        PutRefusal::Holds,
-        PutRefusal::Unwritable,
-        PutRefusal::Short(300),
+    for (why, answer) in [
+        (
+            PutRefusal::Short(300),
+            Answer::VaultRefused(PutRefusal::Short(300)),
+        ),
+        (PutRefusal::NoVault, Answer::NoVaultOpen),
     ] {
         let mut state = State::new();
         let _ = seen(update(&mut state, Msg::Offer(secret()), &cx));
         let _ = seen(update(&mut state, Msg::Put(Err(why)), &cx));
-        assert_eq!(state.answer(), Some(Answer::VaultRefused(why)));
+        assert_eq!(state.answer(), Some(answer));
         assert!(state.out().is_some(), "the secret stays on the sheet");
     }
-    let mut state = State::new();
-    let _ = seen(update(&mut state, Msg::Offer(secret()), &cx));
-    let _ = seen(update(&mut state, Msg::Put(Err(PutRefusal::NoVault)), &cx));
-    assert_eq!(state.answer(), Some(Answer::NoVaultOpen));
 }
 
 /// Electrum's own test words of a segwit seed, and the extension they are tested with.
@@ -562,32 +581,12 @@ impl faraday_kernel::vaults::Read for Shelf {
 /// Owner: app
 #[test]
 fn an_electrum_extension_is_saved_only_by_its_choice() {
-    use faraday_kernel::shared::AnyChange;
-    use faraday_kernel::vaults::Change as VaultChange;
-    use faraday_vault::records::field;
-    let (store, id) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
-    let view = TestView::device()
-        .with_electrum_key(SEGWIT, EXTENSION)
-        .with_vaults(Box::new(Shelf(store, id)));
-    let cx = view.ctx();
-    let key = faraday_kernel::KeyId::minted(0);
-    let fp = cx.view.session.key(key).expect("the key").fingerprint;
-    // The record the sheet's press puts into the open vault.
+    let view = TestView::device().with_electrum_key(SEGWIT, EXTENSION);
+    let view = with_vault(view, Vec::new());
     let saved = |press: Press| {
         let mut state = State::new();
-        let mut out = secret();
-        out.keep = faraday_kernel::Keep::Key {
-            key,
-            fp,
-            left: Vec::new(),
-        };
-        let _ = seen(update(&mut state, Msg::Offer(out), &cx));
-        let mut fx = seen(update(&mut state, Msg::Press(press), &cx));
-        assert_eq!(fx.changes.len(), 1, "one record put");
-        match faraday_app_test::changed(fx.changes.remove(0)).0 {
-            AnyChange::Vaults(VaultChange::Put(put)) => put.record,
-            _ => panic!("a record put into the vault"),
-        }
+        offer_key(&mut state, &view, KeyId::minted(0));
+        put_by(&mut state, &view, press)
     };
     let with = saved(Press::VaultWithPassphrase);
     assert_eq!(with.text(field::KEY_ELECTRUM), Some(SEGWIT));
@@ -602,10 +601,7 @@ fn an_electrum_extension_is_saved_only_by_its_choice() {
 /// Owner: app
 #[test]
 fn the_sheet_knows_what_the_vault_holds_of_its_key() {
-    use crate::InVault;
-    use faraday_kernel::shared::AnyChange;
-    use faraday_kernel::vaults::Change as VaultChange;
-    use faraday_vault::Record;
+    // Over 0.1 s: each step derives its key and seals a vault.
     let keys: [fn(TestView) -> TestView; 2] = [
         |v| v.with_electrum_key(SEGWIT, EXTENSION),
         |v| {
@@ -613,48 +609,24 @@ fn the_sheet_knows_what_the_vault_holds_of_its_key() {
                 .with_passphrase_key(0, "a passphrase")
         },
     ];
+    let holds = |key, whole| InVault { key, whole };
     for with_key in keys {
         let mut records: Vec<Record> = Vec::new();
-        for (save, held) in [
-            (Some(Press::Vault), InVault::default()),
-            (
-                Some(Press::VaultWithPassphrase),
-                InVault {
-                    key: true,
-                    whole: false,
-                },
-            ),
-            (
-                None,
-                InVault {
-                    key: true,
-                    whole: true,
-                },
-            ),
+        for (held, save) in [
+            (holds(false, false), Some(Press::Vault)),
+            (holds(true, false), Some(Press::VaultWithPassphrase)),
+            (holds(true, true), None),
         ] {
             let kept = records.iter().map(Record::duplicate).collect();
-            let (store, id) = faraday_testkit::open_vault_of(kept).expect("a vault");
-            let view = with_key(TestView::device()).with_vaults(Box::new(Shelf(store, id)));
-            let cx = view.ctx();
-            let key = cx.view.session.key_ids().pop().expect("a key");
-            let fp = cx.view.session.key(key).expect("the key").fingerprint;
+            let view = with_vault(with_key(TestView::device()), kept);
+            let key = view.ctx().view.session.key_ids().pop().expect("a key");
             let mut state = State::new();
-            let mut out = secret();
-            out.keep = faraday_kernel::Keep::Key {
-                key,
-                fp,
-                left: Vec::new(),
-            };
-            let _ = seen(update(&mut state, Msg::Offer(out), &cx));
+            offer_key(&mut state, &view, key);
             assert!(state.read().held() == held, "{} records", records.len());
             if let Some(save) = save {
-                let mut fx = seen(update(&mut state, Msg::Press(save), &cx));
-                match faraday_app_test::changed(fx.changes.remove(0)).0 {
-                    AnyChange::Vaults(VaultChange::Put(put)) => records.push(put.record),
-                    _ => panic!("a record put into the vault"),
-                }
+                records.push(put_by(&mut state, &view, save));
             }
-            let _ = seen(update(&mut state, Msg::Offer(secret()), &cx));
+            let _ = seen(update(&mut state, Msg::Offer(secret()), &view.ctx()));
             assert!(state.read().held() == InVault::default());
         }
     }

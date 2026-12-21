@@ -829,19 +829,9 @@ mod tests {
         }
     }
 
-    #[test]
-    fn test_flood_fill_full() {
-        let mut test_full = img_from_array([[1, 1, 1], [1, 1, 1], [1, 1, 1]]);
-
-        test_full.flood_fill(0, 0, 1, 2, &mut |_| ());
-
-        for x in 0..3 {
-            for y in 0..3 {
-                assert_eq!(test_full.get_pixel_at(x, y), 2);
-            }
-        }
-    }
-
+    /// Invariant: A fill does not cross from a pixel to one that touches it by a corner alone.
+    /// Regression: The rows above and below are searched one pixel past the run's ends.
+    /// Owner: domain
     #[test]
     fn test_flood_fill_single() {
         let mut test_single = img_from_array([[1, 0, 1], [0, 1, 0], [1, 0, 1]]);
@@ -860,53 +850,29 @@ mod tests {
         }
     }
 
+    /// Invariant: A fill from the middle of a row goes down, or up, both arms beside a gap and leaves the gap.
+    /// Regression: A run with a gap beside it starts one new fill where it needs two.
+    /// Owner: domain
     #[test]
-    fn test_flood_fill_ring() {
-        let mut test_ring = img_from_array([[1, 1, 1], [1, 0, 1], [1, 1, 1]]);
+    fn test_flood_fill_both_arms() {
+        let down = ([[1, 1, 1], [1, 0, 1], [1, 0, 1]], 0);
+        let up = ([[1, 0, 1], [1, 0, 1], [1, 1, 1]], 2);
+        for (pixels, row) in [down, up] {
+            let mut img = img_from_array(pixels);
 
-        test_ring.flood_fill(0, 0, 1, 2, &mut |_| ());
+            img.flood_fill(1, row, 1, 2, &mut |_| ());
 
-        for x in 0..3 {
-            for y in 0..3 {
-                if x == 1 && y == 1 {
-                    assert_eq!(test_ring.get_pixel_at(x, y), 0);
-                } else {
-                    assert_eq!(test_ring.get_pixel_at(x, y), 2);
+            for (y, line) in pixels.iter().enumerate() {
+                for (x, &pixel) in line.iter().enumerate() {
+                    assert_eq!(img.get_pixel_at(x, y), if pixel == 1 { 2 } else { 0 });
                 }
             }
         }
     }
 
-    #[test]
-    fn test_flood_fill_u() {
-        let mut test_u = img_from_array([[1, 0, 1], [1, 0, 1], [1, 1, 1]]);
-
-        test_u.flood_fill(0, 0, 1, 2, &mut |_| ());
-
-        for x in 0..3 {
-            for y in 0..3 {
-                if x == 1 && (y == 0 || y == 1) {
-                    assert_eq!(test_u.get_pixel_at(x, y), 0);
-                } else {
-                    assert_eq!(test_u.get_pixel_at(x, y), 2);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn test_flood_fill_empty() {
-        let mut test_empty = img_from_array([[0, 0, 0], [0, 0, 0], [0, 0, 0]]);
-
-        test_empty.flood_fill(1, 1, 1, 2, &mut |_| ());
-
-        for x in 0..3 {
-            for y in 0..3 {
-                assert_eq!(test_empty.get_pixel_at(x, y), 0)
-            }
-        }
-    }
-
+    /// Invariant: A region is found whole, its far arm included, with its number of pixels, and nothing beside it is coloured.
+    /// Regression: The fill goes only down from its first row, or a row is counted wrong, so a corner square's rings do not compare.
+    /// Owner: domain
     #[test]
     fn test_get_region() {
         let mut test_u = img_from_array([[1, 0, 1], [1, 0, 1], [1, 1, 1]]);

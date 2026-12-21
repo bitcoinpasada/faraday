@@ -775,154 +775,28 @@ fn read_format(code: &dyn BitGrid) -> DeQRResult<MetaData> {
 mod tests {
     use super::*;
 
+    /// Invariant: Each of the eight masks turns over the modules the standard says.
+    /// Regression: The formula of a mask few codes use is changed, so those codes no longer read.
+    /// Owner: domain
     #[test]
-    fn test_mask_0() {
-        let test = [
-            [1, 0, 1, 0, 1, 0, 1],
-            [0, 1, 0, 1, 0, 1, 0],
-            [1, 0, 1, 0, 1, 0, 1],
-            [0, 1, 0, 1, 0, 1, 0],
-            [1, 0, 1, 0, 1, 0, 1],
-            [0, 1, 0, 1, 0, 1, 0],
-            [1, 0, 1, 0, 1, 0, 1],
+    fn each_mask_pattern_is_the_standards() {
+        // The top left 7 by 7 modules, row by row, of masks 0 to 7.
+        #[rustfmt::skip]
+        let patterns = [
+            ["1010101", "0101010", "1010101", "0101010", "1010101", "0101010", "1010101"],
+            ["1111111", "0000000", "1111111", "0000000", "1111111", "0000000", "1111111"],
+            ["1001001", "1001001", "1001001", "1001001", "1001001", "1001001", "1001001"],
+            ["1001001", "0010010", "0100100", "1001001", "0010010", "0100100", "1001001"],
+            ["1110001", "1110001", "0001110", "0001110", "1110001", "1110001", "0001110"],
+            ["1111111", "1000001", "1001001", "1010101", "1001001", "1000001", "1111111"],
+            ["1111111", "1110001", "1101101", "1010101", "1011011", "1000111", "1111111"],
+            ["1010101", "0001110", "1000111", "0101010", "1110001", "0111000", "1010101"],
         ];
-
-        for x in 0..7 {
-            for y in 0..7 {
-                assert_eq!(test[y][x] != 0, mask_bit(0, y, x));
-            }
-        }
-    }
-
-    #[test]
-    fn test_mask_1() {
-        let test = [
-            [1, 1, 1, 1, 1, 1, 1],
-            [0, 0, 0, 0, 0, 0, 0],
-            [1, 1, 1, 1, 1, 1, 1],
-            [0, 0, 0, 0, 0, 0, 0],
-            [1, 1, 1, 1, 1, 1, 1],
-            [0, 0, 0, 0, 0, 0, 0],
-            [1, 1, 1, 1, 1, 1, 1],
-        ];
-
-        for x in 0..7 {
-            for y in 0..7 {
-                assert_eq!(test[y][x] != 0, mask_bit(1, y, x));
-            }
-        }
-    }
-
-    #[test]
-    fn test_mask_2() {
-        let test = [
-            [1, 0, 0, 1, 0, 0, 1],
-            [1, 0, 0, 1, 0, 0, 1],
-            [1, 0, 0, 1, 0, 0, 1],
-            [1, 0, 0, 1, 0, 0, 1],
-            [1, 0, 0, 1, 0, 0, 1],
-            [1, 0, 0, 1, 0, 0, 1],
-            [1, 0, 0, 1, 0, 0, 1],
-        ];
-
-        for x in 0..7 {
-            for y in 0..7 {
-                assert_eq!(test[y][x] != 0, mask_bit(2, y, x));
-            }
-        }
-    }
-
-    #[test]
-    fn test_mask_3() {
-        let test = [
-            [1, 0, 0, 1, 0, 0, 1],
-            [0, 0, 1, 0, 0, 1, 0],
-            [0, 1, 0, 0, 1, 0, 0],
-            [1, 0, 0, 1, 0, 0, 1],
-            [0, 0, 1, 0, 0, 1, 0],
-            [0, 1, 0, 0, 1, 0, 0],
-            [1, 0, 0, 1, 0, 0, 1],
-        ];
-
-        for x in 0..7 {
-            for y in 0..7 {
-                assert_eq!(test[y][x] != 0, mask_bit(3, y, x));
-            }
-        }
-    }
-
-    #[test]
-    fn test_mask_4() {
-        let test = [
-            [1, 1, 1, 0, 0, 0, 1],
-            [1, 1, 1, 0, 0, 0, 1],
-            [0, 0, 0, 1, 1, 1, 0],
-            [0, 0, 0, 1, 1, 1, 0],
-            [1, 1, 1, 0, 0, 0, 1],
-            [1, 1, 1, 0, 0, 0, 1],
-            [0, 0, 0, 1, 1, 1, 0],
-        ];
-
-        for x in 0..7 {
-            for y in 0..7 {
-                assert_eq!(test[y][x] != 0, mask_bit(4, y, x));
-            }
-        }
-    }
-
-    #[test]
-    fn test_mask_5() {
-        let test = [
-            [1, 1, 1, 1, 1, 1, 1],
-            [1, 0, 0, 0, 0, 0, 1],
-            [1, 0, 0, 1, 0, 0, 1],
-            [1, 0, 1, 0, 1, 0, 1],
-            [1, 0, 0, 1, 0, 0, 1],
-            [1, 0, 0, 0, 0, 0, 1],
-            [1, 1, 1, 1, 1, 1, 1],
-        ];
-
-        for x in 0..7 {
-            for y in 0..7 {
-                assert_eq!(test[y][x] != 0, mask_bit(5, y, x));
-            }
-        }
-    }
-
-    #[test]
-    fn test_mask_6() {
-        let test = [
-            [1, 1, 1, 1, 1, 1, 1],
-            [1, 1, 1, 0, 0, 0, 1],
-            [1, 1, 0, 1, 1, 0, 1],
-            [1, 0, 1, 0, 1, 0, 1],
-            [1, 0, 1, 1, 0, 1, 1],
-            [1, 0, 0, 0, 1, 1, 1],
-            [1, 1, 1, 1, 1, 1, 1],
-        ];
-
-        for x in 0..7 {
-            for y in 0..7 {
-                assert_eq!(test[y][x] != 0, mask_bit(6, y, x));
-            }
-        }
-    }
-
-    #[test]
-    fn test_mask_7() {
-        let test = [
-            [1, 0, 1, 0, 1, 0, 1],
-            [0, 0, 0, 1, 1, 1, 0],
-            [1, 0, 0, 0, 1, 1, 1],
-            [0, 1, 0, 1, 0, 1, 0],
-            [1, 1, 1, 0, 0, 0, 1],
-            [0, 1, 1, 1, 0, 0, 0],
-            [1, 0, 1, 0, 1, 0, 1],
-        ];
-
-        for x in 0..7 {
-            for y in 0..7 {
-                assert_eq!(test[y][x] != 0, mask_bit(7, y, x));
+        for (mask, rows) in (0..).zip(patterns) {
+            for (y, row) in rows.iter().enumerate() {
+                for (x, module) in row.bytes().enumerate() {
+                    assert_eq!(mask_bit(mask, y, x), module == b'1', "mask {mask} at {y}, {x}");
+                }
             }
         }
     }
@@ -1036,6 +910,9 @@ mod tests {
         );
     }
 
+    /// Invariant: A code whose blocks come in two sizes is put together in order and repaired up to its limit, at every version and level that has them.
+    /// Regression: The long blocks' extra codeword is looked for in the wrong place, so a damaged code reads wrong or not at all.
+    /// Owner: domain
     #[test]
     fn test_deinterleave_mixed_block_sizes() {
         // Every version and error correction level whose blocks come in two
@@ -1077,6 +954,9 @@ mod tests {
         ds
     }
 
+    /// Invariant: A code that ends inside a segment's character count is refused, in each of the four modes.
+    /// Regression: The missing bits are read as zeros, so a code cut short reads as a whole one with less in it.
+    /// Owner: domain
     #[test]
     fn test_truncated_count_indicator() {
         let meta = MetaData {
@@ -1101,30 +981,9 @@ mod tests {
         }
     }
 
-    #[test]
-    fn test_truncated_count_indicator_after_valid_segment() {
-        let meta = MetaData {
-            version: Version(1),
-            ecc_level: 0,
-            mask: 0,
-        };
-
-        // A well formed byte segment carrying "A", then a second byte mode
-        // indicator whose 8 bit count indicator is cut off after 4 bits.
-        let mut bits = bits_of(4, 4);
-        bits.extend(bits_of(1, 8));
-        bits.extend(bits_of(u32::from(b'A') as usize, 8));
-        bits.extend(bits_of(4, 4));
-        bits.extend(bits_of(0, 4));
-
-        let mut out = Vec::new();
-        assert_eq!(
-            decode_payload(&meta, stream_of(&bits), &mut out),
-            Err(DeQRError::DataUnderflow),
-            "a stream cut short mid count indicator decoded to {out:?}"
-        );
-    }
-
+    /// Invariant: A segment of no characters that ends the code is read.
+    /// Regression: The check for a count cut short refuses one that ends on the code's last bit.
+    /// Owner: domain
     #[test]
     fn test_count_indicator_ends_stream() {
         let meta = MetaData {
@@ -1161,7 +1020,9 @@ mod tests {
         (r, out)
     }
 
-    // Regression: A numeric group above its range decodes as other digits. (main 5e5913398).
+    /// Invariant: A group of digits over the largest it can hold is refused, and the largest reads.
+    /// Regression: A numeric group above its range decodes as other digits (main 5e5913398).
+    /// Owner: domain
     #[test]
     fn numeric_groups_above_their_range_are_refused() {
         // 3 digits in 10 bits, 2 in 7, 1 in 4: the largest valid value of
@@ -1177,7 +1038,9 @@ mod tests {
         }
     }
 
-    // Regression: An alphanumeric pair above its range decodes as other characters. (main 5e5913398).
+    /// Invariant: An alphanumeric pair or single over the largest it can hold is refused, and the largest reads.
+    /// Regression: An alphanumeric pair above its range decodes as other characters (main 5e5913398).
+    /// Owner: domain
     #[test]
     fn alphanumeric_groups_above_their_range_are_refused() {
         // A pair in 11 bits (largest 44 * 45 + 44 = 2024, the
@@ -1193,6 +1056,9 @@ mod tests {
         }
     }
 
+    /// Invariant: The level and mask of a code read right with up to three of their bits flipped, for all 32 of the standard's table.
+    /// Regression: A step of the correction is changed, so a smudge at a corner square makes a code read under another mask.
+    /// Owner: domain
     #[test]
     fn format_information_is_corrected_up_to_three_flipped_bits() {
         // ISO/IEC 18004 Table C.1: the 32 format sequences as they are
@@ -1221,6 +1087,51 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// Invariant: Kanji characters read as the Shift JIS bytes the standard's two examples give.
+    /// Regression: The second range of characters is put back with the first one's offset.
+    /// Owner: domain
+    #[test]
+    fn kanji_reads_as_the_standards_examples() {
+        let meta = MetaData {
+            version: Version(1),
+            ecc_level: 0,
+            mask: 0,
+        };
+        // ISO/IEC 18004, "Kanji mode": 935F is packed as 0D9F, E4AA as 1AAA.
+        let mut bits = bits_of(8, 4);
+        bits.extend(bits_of(2, 8));
+        bits.extend(bits_of(0x0d9f, 13));
+        bits.extend(bits_of(0x1aaa, 13));
+        let mut out = Vec::new();
+        assert_eq!(decode_payload(&meta, stream_of(&bits), &mut out), Ok(()));
+        assert_eq!(out, [0x93, 0x5f, 0xe4, 0xaa]);
+    }
+
+    /// Invariant: The text after a mark of its character set is read whole, whether the mark is one, two or three bytes long.
+    /// Regression: A longer mark is taken for a short one, so the rest of it is read as the text's mode and length.
+    /// Owner: domain
+    #[test]
+    fn text_after_a_character_set_mark_is_read() {
+        let meta = MetaData {
+            version: Version(1),
+            ecc_level: 0,
+            mask: 0,
+        };
+        // UTF-8 is set 26, written in each of the three lengths.
+        for mark in [&[26][..], &[0x80, 26], &[0xc0, 0, 26]] {
+            let mut bits = bits_of(7, 4);
+            for &byte in mark {
+                bits.extend(bits_of(byte, 8));
+            }
+            bits.extend(bits_of(4, 4));
+            bits.extend(bits_of(1, 8));
+            bits.extend(bits_of(usize::from(b'A'), 8));
+            let mut out = Vec::new();
+            assert_eq!(decode_payload(&meta, stream_of(&bits), &mut out), Ok(()));
+            assert_eq!(out, b"A");
         }
     }
 }

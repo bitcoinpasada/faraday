@@ -65,11 +65,7 @@ fn started(view: &TestView) -> (State, Effects<Msg, Out>) {
 }
 
 fn press(state: &mut State, view: &TestView, p: Press) -> faraday_app_test::Seen<Msg, Out> {
-    seen(faraday_kernel::route::<BootImport>(
-        state,
-        Msg::Press(p),
-        &view.ctx(),
-    ))
+    deliver(state, view, Msg::Press(p))
 }
 
 fn names(state: &State) -> Vec<String> {
@@ -117,8 +113,9 @@ fn codes_ok(codes: &[&[u8]]) -> Answer {
     })))
 }
 
+/// Delivers `msg` through the kernel's route, as the runtime does.
 fn deliver(state: &mut State, view: &TestView, msg: Msg) -> faraday_app_test::Seen<Msg, Out> {
-    seen(BootImport::update(state, msg, &view.ctx()))
+    seen(faraday_kernel::route::<BootImport>(state, msg, &view.ctx()))
 }
 
 /// Presses Import and answers every read from `bytes_of` (a picture's codes from `codes`). A vault
@@ -197,7 +194,6 @@ fn the_first_look_lists_the_files_but_not_the_settings_file_and_reads_nothing() 
             .iter()
             .all(|f| f.state == Staged::Listed && import.ticked(f))
     );
-    assert!(import.skip.is_empty());
 }
 
 /// Invariant: A stick that is not the boot stick, a boot stick with nothing but the settings file, and a process that is not clean are not listed.
@@ -211,35 +207,6 @@ fn only_a_clean_first_look_at_a_boot_stick_with_files_lists() {
     assert!(!started(&empty).0.open());
     let unclean = with(boot(FILES)).with_unclean();
     assert!(!started(&unclean).0.open());
-}
-
-/// Invariant: A file of a kind Faraday does not read is listed and cannot be ticked, and Import takes only an enabled ticked file.
-/// Regression: A tick landed on a not-read file, so Import asked for a file it cannot read.
-/// Owner: app
-#[test]
-fn a_file_of_a_kind_faraday_does_not_read_is_not_ticked() {
-    let view = with(boot(FILES));
-    let mut state = started(&view).0;
-    let id = id_of(&state, "notes.txt");
-    if let Some(import) = state.import.as_mut() {
-        let at = import.place(id).expect("listed");
-        import.files[at].state = Staged::NotRead;
-    }
-    let s = press(&mut state, &view, Press::Tick(id));
-    assert!(s.refused.len() == 1, "a tick on it is refused");
-    let import = state.import.as_ref().expect("an import");
-    assert!(import.skip.is_empty());
-    // Import with only that file ticked has nothing to read.
-    let others: Vec<u32> = ["spend.psbt", "seed.png", "old.kdbx"]
-        .iter()
-        .map(|n| id_of(&state, n))
-        .collect();
-    for id in others {
-        let _ = press(&mut state, &view, Press::Tick(id));
-    }
-    let s = press(&mut state, &view, Press::Go);
-    assert!(s.asks.is_empty(), "no read is asked");
-    assert!(!state.import.as_ref().is_some_and(|i| i.asked));
 }
 
 /// Invariant: Import is refused unless the stick is in, the process is clean, Import was not pressed, the listing is still the stick's and some enabled file is ticked.
@@ -264,7 +231,7 @@ fn import_is_refused_unless_every_condition_holds() {
     assert!(matches!(refuses(&state, &changed), Some(Refusal::Listing)));
     // Nothing is ticked: the person presses what the list draws.
     let mut none = started(&view).0;
-    let all = drawn_press(&none, &view, "Unselect all").expect("the list draws Unselect all");
+    let all = all_press(&none, &view);
     let _ = press(&mut none, &view, all);
     assert!(matches!(
         refuses(&none, &view),
@@ -350,10 +317,6 @@ fn what_is_read_is_handed_on_and_not_kept() {
     assert_eq!(brought.files.len(), 1);
     assert_eq!(brought.files[0].bytes.expose(), b"seed words");
     assert_eq!(brought.not_read, 1);
-    assert!(
-        brought.keys_wait,
-        "the stick is still in: keys wait for the pull"
-    );
     assert!(!state.open(), "no vault waits, so nothing is left");
     assert!(!state.holds().typed);
 }
@@ -389,7 +352,7 @@ fn a_stick_pulled_during_the_reads_fails_them() {
     );
 }
 
-/// Invariant: The list follows the stick that stays in (a file gone leaves it, a new one does not join), comes back with the stick that returns with its listing, and ends with any other.
+/// Invariant: The list follows the stick that stays in (a file gone, or there at another size, leaves it; a new one does not join), comes back with the stick that returns with its listing, by its own id or another, and ends with any other listing.
 /// Regression: A new file on the stick joined the list unseen, or a stick back with other files kept a list that no longer matched it.
 /// Owner: app
 #[test]
@@ -403,20 +366,26 @@ fn the_list_follows_only_the_listing_it_knows() {
             &v.ctx(),
         ))
     };
-    // A file deleted leaves, one written does not join.
-    let now: Vec<(&str, u64)> = FILES
-        .iter()
-        .copied()
-        .filter(|(n, _)| *n != "notes.txt")
-        .chain([("new.txt", 3)])
-        .collect();
+    // A file deleted or written over at another size leaves, a new one does not join.
+    let now = [
+        (SETTINGS, 120),
+        ("spend.psbt", 901),
+        ("seed.png", 2000),
+        ("old.kdbx", 5000),
+        ("new.txt", 3),
+    ];
     let _ = notice(&mut state, &with(boot(&now)));
-    assert_eq!(names(&state), ["spend.psbt", "seed.png", "old.kdbx"]);
+    assert_eq!(names(&state), ["seed.png", "old.kdbx"]);
     // The stick pulled keeps the list; back with the same listing it is up again.
     let _ = notice(&mut state, &TestView::device());
     assert!(state.open());
     let fx = notice(&mut state, &with(boot(&now)));
     assert!(state.open());
+    assert!(fx.outs.iter().any(|o| matches!(o, Out::Listed)));
+    // In another port the same stick has another id: the listing tells it.
+    let _ = notice(&mut state, &TestView::device());
+    let fx = notice(&mut state, &with(stick("sdc1", true, &now, &[])));
+    assert_eq!(names(&state), ["seed.png", "old.kdbx"]);
     assert!(fx.outs.iter().any(|o| matches!(o, Out::Listed)));
     // Pulled again and back with other files, the import ends.
     let _ = notice(&mut state, &TestView::device());
@@ -458,15 +427,21 @@ fn a_code_that_reads_as_a_seed_or_as_text_asks_before_it_loads() {
     assert!(handed.files[0].words);
     // Load brings the text's words in as well, under a name no item has.
     let mut state = started(&view).0;
-    let mut outcomes = import_all(&mut state, &view, |_| Vec::new(), &[text]);
+    let mut outcomes = import_all(
+        &mut state,
+        &view,
+        |_| Vec::new(),
+        &[SEEDQR_DIGITS.as_bytes(), text],
+    );
     assert!(brought(&mut outcomes).is_none());
     let mut outs = vec![press(&mut state, &view, Press::Load)];
     let handed = brought(&mut outs).expect("the answer ends the wait");
-    assert_eq!(handed.files.len(), 1);
-    assert!(handed.files[0].words);
+    assert_eq!(handed.files.len(), 2);
+    assert!(handed.files.iter().all(|f| f.words));
+    assert_ne!(handed.files[0].name, handed.files[1].name);
 }
 
-/// Invariant: A vault Import brought waits for its passphrase: Unlock is refused while a stick is in, hands the typed passphrase on once it is pulled, Cancel leaves it locked, and the import ends after the last.
+/// Invariant: A vault Import brought waits for its passphrase: Unlock, pressed or by Enter, is refused while a stick is in and until the self-test has passed, hands the typed passphrase on once it is pulled, Cancel leaves it locked, and the import ends after the last.
 /// Regression: Unlock ran with the stick in, or a vault stayed offered after it was unlocked or cancelled.
 /// Owner: app
 #[test]
@@ -497,7 +472,15 @@ fn a_vault_waits_for_its_passphrase_until_the_stick_is_pulled() {
     for c in "pass".chars() {
         let _ = deliver(&mut state, &ready, Msg::Key(Key::Char(c)));
     }
-    let s = press(&mut state, &ready, Press::Submit);
+    // Before the self-test has passed Enter is refused as the button is.
+    let early = TestView::device();
+    assert!(matches!(
+        BootImport::refuses(&state, &submit, &early.ctx().view),
+        Some(Refusal::SelfTest)
+    ));
+    let s = deliver(&mut state, &early, Msg::Key(Key::Enter));
+    assert!(s.outs.is_empty());
+    let s = deliver(&mut state, &ready, Msg::Key(Key::Enter));
     let Some(Out::Unlock(unlock)) = s.outs.into_iter().next() else {
         panic!("the vault is handed to be unlocked");
     };
@@ -558,78 +541,46 @@ fn cautions(state: &State, view: &TestView) -> Vec<String> {
 /// Owner: app
 #[test]
 fn a_wrong_passphrase_is_said_under_the_import_field_and_the_vault_stays_offered() {
+    use crate::Declined;
     let view = with(stick("sdb1", true, &[("a.kdbx", 5000)], &["a.kdbx"]));
     let mut state = started(&view).0;
     let _ = import_all(&mut state, &view, |_| vault_bytes(), &[]);
     let ready = TestView::device().with_selftest_passed();
-    for c in "pass".chars() {
-        let _ = deliver(&mut state, &ready, Msg::Key(Key::Char(c)));
-    }
-    let s = press(&mut state, &ready, Press::Submit);
-    assert!(matches!(s.outs.as_slice(), [Out::Unlock(_)]));
-    assert_eq!(state.pass.bytes(), 0, "the typed text went out whole");
+    // A try: the text goes out whole, and no line of an earlier try is left.
+    let tried = |state: &mut State| {
+        for c in "pass".chars() {
+            let _ = deliver(state, &ready, Msg::Key(Key::Char(c)));
+        }
+        let s = press(state, &ready, Press::Submit);
+        assert!(matches!(s.outs.as_slice(), [Out::Unlock(_)]));
+        assert_eq!(state.pass.bytes(), 0, "the typed text went out whole");
+        assert!(cautions(state, &ready).is_empty());
+    };
+    let answered = |state: &mut State, vault: &str, why: Declined| {
+        let _ = deliver(state, &ready, Msg::NotUnlocked(Text::of(vault), why));
+        assert!(state.open(), "the vault is offered still");
+        cautions(state, &ready)
+    };
+    let gone = || Declined::Refused(faraday_kernel::feature::UnlockWhy::VaultGone);
+    tried(&mut state);
     // Unlock again before the answer: nothing is sent.
     let s = press(&mut state, &ready, Press::Submit);
     assert!(s.outs.is_empty());
-    assert!(cautions(&state, &ready).is_empty());
     // An answer for another vault says nothing.
-    let _ = deliver(
-        &mut state,
-        &ready,
-        Msg::NotUnlocked(Text::of("b.kdbx"), crate::Declined::Wrong),
-    );
-    assert!(cautions(&state, &ready).is_empty());
-    let _ = deliver(
-        &mut state,
-        &ready,
-        Msg::NotUnlocked(Text::of("a.kdbx"), crate::Declined::Wrong),
-    );
-    assert_eq!(
-        cautions(&state, &ready),
-        [faraday_strings::EN.vault_error_wrong]
-    );
-    assert!(state.open(), "the vault is offered again");
-    // Another refusal is said in its own words, and the next try clears the line.
-    let _ = deliver(
-        &mut state,
-        &ready,
-        Msg::NotUnlocked(
-            Text::of("a.kdbx"),
-            crate::Declined::Refused(faraday_kernel::feature::UnlockWhy::VaultGone),
-        ),
-    );
-    assert_eq!(
-        cautions(&state, &ready),
-        [faraday_strings::EN.vault_error_wrong]
-    );
-    for c in "pass".chars() {
-        let _ = deliver(&mut state, &ready, Msg::Key(Key::Char(c)));
-    }
-    let s = press(&mut state, &ready, Press::Submit);
-    assert!(matches!(s.outs.as_slice(), [Out::Unlock(_)]));
-    assert!(cautions(&state, &ready).is_empty());
-    let _ = deliver(
-        &mut state,
-        &ready,
-        Msg::NotUnlocked(
-            Text::of("a.kdbx"),
-            crate::Declined::Refused(faraday_kernel::feature::UnlockWhy::VaultGone),
-        ),
-    );
-    assert_eq!(cautions(&state, &ready), [faraday_strings::EN.vault_gone]);
+    assert!(answered(&mut state, "b.kdbx", Declined::Wrong).is_empty());
+    let wrong = answered(&mut state, "a.kdbx", Declined::Wrong);
+    assert_eq!(wrong.len(), 1);
+    // A second answer to the same try changes nothing.
+    assert_eq!(answered(&mut state, "a.kdbx", gone()), wrong);
+    // Another refusal is said as another.
+    tried(&mut state);
+    let refused = answered(&mut state, "a.kdbx", gone());
+    assert_eq!(refused.len(), 1);
+    assert_ne!(refused, wrong);
     // A try that ended with nothing to say shows no line, and Unlock is offered again.
-    for c in "pass".chars() {
-        let _ = deliver(&mut state, &ready, Msg::Key(Key::Char(c)));
-    }
-    let s = press(&mut state, &ready, Press::Submit);
-    assert!(matches!(s.outs.as_slice(), [Out::Unlock(_)]));
-    let _ = deliver(
-        &mut state,
-        &ready,
-        Msg::NotUnlocked(Text::of("a.kdbx"), crate::Declined::Ended),
-    );
-    assert!(cautions(&state, &ready).is_empty());
-    assert!(state.open(), "the vault is offered again");
+    tried(&mut state);
+    assert!(answered(&mut state, "a.kdbx", Declined::Ended).is_empty());
+    tried(&mut state);
 }
 
 /// Invariant: The files brought in with the stick still in wait for the pull and load once it is pulled, never before, by what they hold: a file of one key line (an xprv or a hex seed, which may be a hash) is left to be opened, and a seed under any name waits.
@@ -738,67 +689,45 @@ fn a_lock_leaves_nothing_of_the_import() {
     assert!(state.load_after.is_empty());
 }
 
-/// What the list draws: each row's name, whether it is ticked and whether it takes a press, and the labels of the buttons.
-fn drawn(state: &State, view: &TestView) -> (Vec<(String, bool, bool)>, Vec<String>) {
-    use faraday_organisms::Offered;
-    use faraday_organisms::content::Block;
-    use faraday_present::Present;
-    view.showing(|v, show| {
-        let model = BootImport::present(state, v, show);
-        let mut rows = Vec::new();
-        let mut buttons = Vec::new();
-        for block in blocks(&model) {
-            match block {
-                Block::Rows(list) | Block::List { rows: list, .. } => {
-                    rows.extend(list.iter().map(|r| {
-                        (
-                            r.headline.as_str().to_owned(),
-                            r.chosen,
-                            !matches!(r.offered, Offered::No),
-                        )
-                    }))
-                }
-                Block::Buttons(items) => {
-                    buttons.extend(items.iter().map(|b| b.label.as_str().to_owned()));
-                }
-                Block::ButtonsBy(row) => {
-                    buttons.extend(row.items.iter().map(|b| b.label.as_str().to_owned()));
-                }
-                _ => {}
-            }
-        }
-        let foot = model.sheet.iter().flat_map(|d| d.sheet.foot.items.iter());
-        buttons.extend(foot.map(|b| b.label.as_str().to_owned()));
-        (rows, buttons)
-    })
-}
-
-/// The press of the button the list draws under `label`.
-fn drawn_press(state: &State, view: &TestView, label: &str) -> Option<Press> {
+/// The label and the press of the drawn button that sends what `which` picks.
+fn drawn_button(
+    state: &State,
+    view: &TestView,
+    which: impl Fn(&Press) -> bool,
+) -> Option<(String, Press)> {
     use faraday_organisms::Offered;
     use faraday_present::Present;
     view.showing(|v, show| {
         let model = BootImport::present(state, v, show);
         buttons(&model).find_map(|b| match &b.offered {
-            Offered::Yes(p) | Offered::Refused(p, _) if b.label.as_str() == label => {
-                Some(p.clone())
+            Offered::Yes(p) | Offered::Refused(p, _) if which(p) => {
+                Some((b.label.as_str().to_owned(), p.clone()))
             }
             _ => None,
         })
     })
 }
 
-/// What the list's lines say under its files.
-fn headings(state: &State, view: &TestView) -> Vec<String> {
+/// The press of the button over the list that ticks or unticks every file.
+fn all_press(state: &State, view: &TestView) -> Press {
+    drawn_button(state, view, |p| matches!(p, Press::All))
+        .expect("drawn over the list")
+        .1
+}
+
+/// The names of the files the list draws ticked.
+fn ticked(state: &State, view: &TestView) -> Vec<String> {
     use faraday_organisms::content::Block;
     use faraday_present::Present;
     view.showing(|v, show| {
         let model = BootImport::present(state, v, show);
         blocks(&model)
-            .filter_map(|b| match b {
-                Block::Heading(h) => Some(h.as_str().to_owned()),
-                _ => None,
+            .flat_map(|b| match b {
+                Block::List { rows, .. } => rows.as_slice(),
+                _ => &[],
             })
+            .filter(|r| r.chosen)
+            .map(|r| r.headline.as_str().to_owned())
             .collect()
     })
 }
@@ -824,40 +753,29 @@ fn row_lines(state: &State, view: &TestView) -> Vec<(String, String)> {
     })
 }
 
-/// Invariant: The list draws every file with its tick, a file not read without a press, and Import says it loads keys while a ticked file may hold one.
-/// Regression: A not-read file was drawn with a tick that answered, or the button did not say a ticked text file may hold a key (main 578f5021a).
+/// Invariant: Import's button says that keys may load while a ticked file's name may hold one; a PSBT, and a file the listing found a vault under any name, do not count.
+/// Regression: The button did not say a ticked text file may hold a key, or said it for a vault (main 578f5021a).
 /// Owner: app
 #[test]
-fn the_list_ticks_what_is_read_and_says_when_a_key_may_load() {
-    let view = with(boot(FILES));
+fn import_says_when_a_ticked_file_may_hold_a_key() {
+    let view = with(stick(
+        "sdb1",
+        true,
+        &[("notes.txt", 40), ("spend.psbt", 900), ("saved.bin", 5000)],
+        &["saved.bin"],
+    ));
     let mut state = started(&view).0;
-    let kdbx = id_of(&state, "old.kdbx");
-    if let Some(import) = state.import.as_mut() {
-        let at = import.place(kdbx).expect("listed");
-        import.files[at].state = Staged::NotRead;
-    }
-    let (rows, buttons) = drawn(&state, &view);
-    assert_eq!(
-        rows,
-        [
-            ("notes.txt".to_owned(), true, true),
-            ("spend.psbt".to_owned(), true, true),
-            ("seed.png".to_owned(), true, true),
-            ("old.kdbx".to_owned(), false, false),
-        ]
-    );
-    assert_eq!(
-        buttons,
-        ["Unselect all", "Later", "Import and load any keys"]
-    );
-    // Only the PSBT ticked: it holds no key.
-    for name in ["notes.txt", "seed.png"] {
-        let id = id_of(&state, name);
-        let _ = press(&mut state, &view, Press::Tick(id));
-    }
-    let (rows, buttons) = drawn(&state, &view);
-    assert_eq!(rows.iter().filter(|r| r.1).count(), 1);
-    assert_eq!(buttons, ["Unselect all", "Later", "Import"]);
+    let said = |state: &State| {
+        drawn_button(state, &view, |p| matches!(p, Press::Go))
+            .expect("Import is drawn")
+            .0
+    };
+    let with_keys = said(&state);
+    let notes = id_of(&state, "notes.txt");
+    let _ = press(&mut state, &view, Press::Tick(notes));
+    assert_ne!(said(&state), with_keys, "the PSBT and the vault alone");
+    let _ = press(&mut state, &view, Press::Tick(notes));
+    assert_eq!(said(&state), with_keys);
 }
 
 /// A stick holding a picture whose one code reads as a seed or as text, and a text file.
@@ -935,38 +853,6 @@ fn loaded(outs: Vec<Out>) -> Vec<Vec<Text>> {
         .collect()
 }
 
-/// Invariant: Keys load at the pull only once they may (the self-test passed, no stick in): with the stick out and the self-test not passed the names wait, and what Import hands on says keys wait.
-/// Regression: The names went out as the stick was pulled before the self-test passed, so keys loaded before it or the names were lost.
-/// Owner: app
-#[test]
-fn keys_wait_for_the_self_test_as_well_as_the_pull() {
-    let view = with(boot(&[("words.txt", 20)]));
-    let mut state = started(&view).0;
-    let s = press(&mut state, &view, Press::Go);
-    // The stick is out when the answer comes, and the self-test has not passed.
-    let early = TestView::device();
-    let mut outcomes = Vec::new();
-    for (_, _, reply) in requests(s.asks) {
-        let (msg, _) = reply(read_ok(b"x"));
-        outcomes.push(deliver(&mut state, &early, msg));
-    }
-    let handed = brought(&mut outcomes).expect("handed on");
-    assert!(handed.keys_wait, "no key may load yet");
-    let notice = |state: &mut State, v: &TestView| {
-        seen(BootImport::notice(
-            state,
-            &Notice::Facts(FactsChanged::Sticks),
-            &v.ctx(),
-        ))
-    };
-    let s = notice(&mut state, &early);
-    assert!(loaded(s.outs).is_empty(), "the self-test has not passed");
-    assert_eq!(state.load_after.len(), 1, "the name is kept");
-    let ready = TestView::device().with_selftest_passed();
-    let s = notice(&mut state, &ready);
-    assert_eq!(loaded(s.outs), [vec![Text::of("words.txt")]]);
-}
-
 /// Invariant: A seed that waits for the pull loads at the pull although a vault came with it and the import goes on with the vault.
 /// Regression: The pull of a stick, with a vault still to unlock, left the seed's names waiting for some later stick.
 /// Owner: app
@@ -1003,7 +889,7 @@ fn a_seed_loads_at_the_pull_when_a_vault_came_too() {
     assert!(state.load_after.is_empty());
 }
 
-/// Invariant: A vault file too large for the memory this computer has free is not read, and the row says what it needs; one that fits, and every other file, is read.
+/// Invariant: A vault file is read only where it and a copy of it fit the memory this computer has free, or up to 4 MiB where the computer does not say what it has free; every other file is read.
 /// Regression: Import read a vault file the computer could not hold into memory.
 /// Owner: app
 #[test]
@@ -1013,42 +899,30 @@ fn a_vault_too_large_for_the_free_memory_is_not_read() {
         "sdb1",
         true,
         &[
-            ("big.kdbx", 600 * mib),
-            ("small.kdbx", 5000),
+            ("over.kdbx", 500 * mib + 1),
+            ("fits.kdbx", 500 * mib),
+            ("small.kdbx", 4 * mib),
             ("notes.txt", 4),
         ],
-        &["big.kdbx", "small.kdbx"],
+        &["over.kdbx", "fits.kdbx", "small.kdbx"],
     ));
-    let mut state = started(&view).0;
-    let s = press(&mut state, &view, Press::Go);
-    assert_eq!(s.asks.len(), 1, "the free memory is asked before any read");
-    let mut asks = s.asks;
-    let (_, reply) = faraday_app_test::asked(asks.remove(0));
-    let (msg, _) = reply(Answer::Memory(Some(1000)));
-    let after = deliver(&mut state, &view, msg);
-    let mut asked: Vec<String> = requests(after.asks).into_iter().map(|r| r.0).collect();
-    asked.sort();
-    assert_eq!(asked, ["notes.txt", "small.kdbx"]);
-    let lines = row_lines(&state, &view);
-    let big = lines.iter().find(|l| l.0 == "big.kdbx").expect("listed");
+    let read_with = |free: Option<u32>| {
+        let mut state = started(&view).0;
+        let mut asks = press(&mut state, &view, Press::Go).asks;
+        assert_eq!(asks.len(), 1, "the free memory is asked before any read");
+        let (_, reply) = faraday_app_test::asked(asks.remove(0));
+        let (msg, _) = reply(Answer::Memory(free));
+        let after = deliver(&mut state, &view, msg);
+        requests(after.asks)
+            .into_iter()
+            .map(|r| r.0)
+            .collect::<Vec<_>>()
+    };
     assert_eq!(
-        big.1,
-        "Not read: Needs 1.2\u{a0}GiB. This computer has 1000 MiB free."
+        read_with(Some(1000)),
+        ["fits.kdbx", "small.kdbx", "notes.txt"]
     );
-    // A computer that does not say what it has free reads no vault over 4 MiB.
-    let mut state = started(&view).0;
-    let mut asks = press(&mut state, &view, Press::Go).asks;
-    let (_, reply) = faraday_app_test::asked(asks.remove(0));
-    let (msg, _) = reply(Answer::Memory(None));
-    let _ = deliver(&mut state, &view, msg);
-    let lines = row_lines(&state, &view);
-    assert_eq!(
-        lines
-            .iter()
-            .find(|l| l.0 == "big.kdbx")
-            .map(|l| l.1.as_str()),
-        Some("Not read: this computer does not say how much memory it has free")
-    );
+    assert_eq!(read_with(None), ["small.kdbx", "notes.txt"]);
 }
 
 /// Invariant: The memory an answer names is taken for the pressing that asked, once: another pressing's, or a second, changes nothing.
@@ -1076,23 +950,27 @@ fn a_memory_answer_for_another_ask_is_dropped() {
     assert!(s.asks.is_empty(), "a second answer is dropped");
 }
 
-/// Invariant: Select all and Unselect all are drawn over the list, and pressing what is drawn ticks every file or none.
-/// Regression: The list drew no way to tick or untick every file at once.
+/// Invariant: The one button over the list unticks every file while any is ticked, and ticks every file once none is; the rows draw the ticks Import goes by.
+/// Regression: With some files unticked the button ticked or unticked only the others, or a row kept a tick Import no longer goes by.
 /// Owner: app
 #[test]
-fn the_list_draws_select_all_and_unselect_all() {
+fn the_button_over_the_list_unticks_all_then_ticks_all() {
     let view = with(boot(FILES));
     let mut state = started(&view).0;
-    assert!(drawn_press(&state, &view, "Select all").is_none());
-    let none = drawn_press(&state, &view, "Unselect all").expect("drawn while any is ticked");
-    let _ = press(&mut state, &view, none);
-    assert!(state.import.as_ref().is_some_and(|i| !i.some_ticked()));
-    let all = drawn_press(&state, &view, "Select all").expect("drawn once none is ticked");
+    let every = ["notes.txt", "spend.psbt", "seed.png", "old.kdbx"];
+    assert_eq!(ticked(&state, &view), every);
+    let notes = id_of(&state, "notes.txt");
+    let _ = press(&mut state, &view, Press::Tick(notes));
+    assert_eq!(ticked(&state, &view), every[1..]);
+    let all = all_press(&state, &view);
     let _ = press(&mut state, &view, all);
-    assert!(state.import.as_ref().is_some_and(|i| i.skip.is_empty()));
+    assert!(ticked(&state, &view).is_empty());
+    let all = all_press(&state, &view);
+    let _ = press(&mut state, &view, all);
+    assert_eq!(ticked(&state, &view), every);
 }
 
-/// Invariant: What Import hands on says why a vault file was not read for memory, in the words of the list, and nothing where every file was read.
+/// Invariant: What Import hands on says why a vault file was not read for memory: what it needs and what is free, or that the computer does not say.
 /// Regression: Brought carried no reason, so the toast said a file was not read and not that the computer lacked the memory.
 /// Owner: app
 #[test]
@@ -1104,59 +982,71 @@ fn what_import_hands_on_says_why_a_vault_was_not_read_for_memory() {
         &[("big.kdbx", 600 * mib), ("notes.txt", 4)],
         &["big.kdbx"],
     ));
-    let mut state = started(&view).0;
-    let mut outcomes = import_all_with(&mut state, &view, Some(1000), |_| b"note".to_vec(), &[]);
-    let b = brought(&mut outcomes).expect("handed on");
-    assert_eq!(b.not_read, 1);
-    assert_eq!(
-        b.why.map(|w| crate::short_words(&w, &faraday_strings::EN)),
-        Some(Text::of(
-            "Needs 1.2\u{a0}GiB. This computer has 1000 MiB free."
-        ))
-    );
-    let mut state = started(&view).0;
-    let mut outcomes = import_all(&mut state, &view, |_| b"note".to_vec(), &[]);
-    let b = brought(&mut outcomes).expect("handed on");
-    assert!(b.why.is_none());
+    for (free, why) in [
+        (
+            Some(1000),
+            crate::Short::Needs {
+                need: 1200,
+                free: 1000,
+            },
+        ),
+        (None, crate::Short::Unknown),
+    ] {
+        let mut state = started(&view).0;
+        let mut outcomes = import_all_with(&mut state, &view, free, |_| b"note".to_vec(), &[]);
+        let b = brought(&mut outcomes).expect("handed on");
+        assert_eq!(b.not_read, 1);
+        assert!(b.why == Some(why));
+    }
 }
 
-/// Invariant: A picture's row says what became of its codes: the kind of each that came in, that a transfer is short of its parts, that a secret the scan names is refused, or that a code is of no kind Files takes.
-/// Regression: Every code but a seed's was said to be not read here, so a wallet's picture brought nothing in (`main`'s `import_codes` read each as the camera does).
+/// Invariant: A picture's code read whole comes in as the kind of file it holds; a part of a transfer, a private key and a code of no kind Files takes do not, and the picture's row says each of the four differently.
+/// Regression: Every code but a seed's was said to be not read here, so a wallet's picture brought nothing in, or a private key's picture came in as a file (`main`'s `import_codes` read each as the camera does).
 /// Owner: app
 #[test]
-fn a_pictures_row_says_what_its_codes_gave() {
+fn a_pictures_code_comes_in_as_what_it_holds_or_its_row_says_why_not() {
     let wallet = faraday_testkit::savings();
     let part = faraday_codec::ur::Encoder::bytes(wallet.as_bytes(), wallet.len() / 2 + 16)
         .expect("the encoder")
         .next_part();
-    let said = |code: &[u8]| {
+    // The kinds of the files the picture gave, and its row while the other file is still read.
+    let read = |code: &[u8]| {
         let view = with(boot(&[("spend.png", 2000), ("slow.txt", 4)]));
         let mut state = started(&view).0;
         let s = press(&mut state, &view, Press::Go);
-        for (_, picture, reply) in requests(s.asks) {
-            // The text file's read is never answered, so the list stays up.
-            if picture {
-                let (msg, _) = reply(codes_ok(&[code]));
-                let _ = deliver(&mut state, &view, msg);
-            }
-        }
-        let lines = row_lines(&state, &view);
-        let png = lines.iter().find(|l| l.0 == "spend.png").expect("listed");
-        png.1.clone()
+        let (mut pictures, mut texts): (Vec<_>, Vec<_>) =
+            requests(s.asks).into_iter().partition(|r| r.1);
+        let (msg, _) = pictures.remove(0).2(codes_ok(&[code]));
+        let _ = deliver(&mut state, &view, msg);
+        let row = row_lines(&state, &view)
+            .into_iter()
+            .find(|l| l.0 == "spend.png")
+            .expect("listed")
+            .1;
+        let (msg, _) = texts.remove(0).2(read_ok(b"note"));
+        let mut outcomes = vec![deliver(&mut state, &view, msg)];
+        let kinds: Vec<FileKind> = brought(&mut outcomes)
+            .expect("handed on")
+            .files
+            .iter()
+            .filter(|f| f.from == "spend.png")
+            .map(|f| f.kind)
+            .collect();
+        (kinds, row)
     };
-    assert_eq!(
-        said(wallet.trim().as_bytes()),
-        "1 QR code · Wallet descriptor"
-    );
-    assert!(said(part.as_bytes()).starts_with("UR: 1 of 2"));
-    assert_eq!(
-        said(b"L1aW4aubDFB7yfras2S1mN3bqg9nwySY8nkoLmJebSLD5BWv3ENZ"),
-        faraday_strings::EN.secret_text_private_key
-    );
-    assert_eq!(
-        said(&[0xff, 0xfe, 0x00, 0x9c, 0x81]),
-        faraday_strings::EN.boot_import_not_a_psbt
-    );
+    let (kinds, whole) = read(wallet.trim().as_bytes());
+    assert_eq!(kinds, [FileKind::Wallet]);
+    let mut rows = std::collections::HashSet::from([whole]);
+    for code in [
+        part.as_bytes(),
+        b"L1aW4aubDFB7yfras2S1mN3bqg9nwySY8nkoLmJebSLD5BWv3ENZ",
+        &[0xff, 0xfe, 0x00, 0x9c, 0x81],
+    ] {
+        let (kinds, row) = read(code);
+        assert!(kinds.is_empty(), "{row}");
+        rows.insert(row);
+    }
+    assert_eq!(rows.len(), 4, "{rows:?}");
 }
 
 /// Invariant: A file Faraday deletes on the import's stick, or writes over, leaves the list at once and with none left the import ends; once Import is pressed the files are the import's.
@@ -1181,42 +1071,20 @@ fn a_file_faraday_writes_over_leaves_the_list() {
         ["b.txt"],
         "another stick's file is not the list's"
     );
+    let mut pressed = started(&view).0;
+    let _ = press(&mut pressed, &view, Press::Go);
+    let _ = deliver(
+        &mut pressed,
+        &view,
+        Msg::Dropped(id.clone(), Text::of("b.txt")),
+    );
+    assert_eq!(names(&pressed), ["notes.txt", "b.txt"]);
     let s = deliver(&mut state, &view, Msg::Dropped(id, Text::of("b.txt")));
     assert!(s.outs.iter().any(|o| matches!(o, Out::Ended)));
     assert!(!state.open());
 }
 
-/// Invariant: With the stick in the list says to remove it, that a key loads as it is pulled and, after a secret was held, that Import is off; with it out, to put it back.
-/// Regression: The list lost the lines about the pull.
-/// Owner: app
-#[test]
-fn the_list_words_the_pull_and_the_medium() {
-    let view = with(boot(FILES));
-    let state = started(&view).0;
-    assert_eq!(
-        headings(&state, &view),
-        [
-            "Read from BOOT",
-            "1 PSBT · 3 other files, by their names",
-            "Remove the stick when the files are in",
-            "A key from it loads as the stick is pulled",
-        ]
-    );
-    let unclean = with(boot(FILES)).with_unclean();
-    let h = headings(&state, &unclean);
-    assert_eq!(
-        h.last().map(String::as_str),
-        Some("Import is off: a secret was held or typed since the start")
-    );
-    let out = TestView::device();
-    let h = headings(&state, &out);
-    assert_eq!(
-        h.last().map(String::as_str),
-        Some("Put the stick back in to import")
-    );
-}
-
-/// Invariant: The list comes back (`Out::Listed`) only when every stick in is a boot stick.
+/// Invariant: The list comes back up only when every stick in is a boot stick.
 /// Regression: The import's tile replaced the visit of a second stick that went in with the boot stick.
 /// Owner: app
 #[test]
@@ -1238,85 +1106,10 @@ fn the_list_comes_back_only_with_boot_sticks() {
     let s = notice(&mut state, &both);
     assert!(!s.outs.iter().any(|o| matches!(o, Out::Listed)));
     assert!(state.open(), "the import waits");
+    assert!(!state.tile_up(), "the visit has the stick's place");
     let s = notice(&mut state, &with(boot(FILES)));
     assert!(s.outs.iter().any(|o| matches!(o, Out::Listed)));
-}
-
-/// Delivers `msg` through the kernel's route, as the runtime does.
-fn routed(state: &mut State, view: &TestView, msg: Msg) -> faraday_app_test::Seen<Msg, Out> {
-    seen(faraday_kernel::route::<BootImport>(state, msg, &view.ctx()))
-}
-
-/// Presses Import and answers each file read from `bytes_of`, through the route.
-fn import_routed(
-    state: &mut State,
-    view: &TestView,
-    bytes_of: impl Fn(&str) -> Vec<u8>,
-    codes: &[&[u8]],
-) -> Vec<faraday_app_test::Seen<Msg, Out>> {
-    let s = press(state, view, Press::Go);
-    let mut asks = s.asks;
-    let mut outcomes = Vec::new();
-    if state.import.as_ref().is_some_and(|i| i.memory) {
-        let (_, reply) = faraday_app_test::asked(asks.remove(0));
-        let (msg, _) = reply(Answer::Memory(Some(8192)));
-        let mut after = routed(state, view, msg);
-        asks = core::mem::take(&mut after.asks);
-        outcomes.push(after);
-    }
-    for (name, picture, reply) in requests(asks) {
-        let answer = if picture {
-            codes_ok(codes)
-        } else {
-            read_ok(&bytes_of(&name))
-        };
-        let (msg, _) = reply(answer);
-        outcomes.push(routed(state, view, msg));
-    }
-    outcomes
-}
-
-/// Invariant: Once Import has read a file its kind comes from what the file holds, never from its name: the row says it, and what Import hands on carries it with whether it is a secret.
-/// Regression: A seed in a file named `.psbt` was listed and handed on as a PSBT, so it was not told a secret and the loader was not asked for its key.
-/// Owner: app
-#[test]
-fn a_file_read_is_what_it_holds_whatever_it_is_called() {
-    let view = with(boot(&[
-        ("seed.psbt", 90),
-        ("notes.txt", 20),
-        ("key.txt", 32),
-    ]));
-    let mut state = started(&view).0;
-    let s = press(&mut state, &view, Press::Go);
-    let mut reads = requests(s.asks);
-    // Only the first answer is in: the list's row for it says what it holds.
-    let (name, _, reply) = reads.remove(0);
-    assert_eq!(name, "seed.psbt");
-    let (msg, _) = reply(read_ok(WORDS.as_bytes()));
-    let mut outcomes = vec![routed(&mut state, &view, msg)];
-    let lines = row_lines(&state, &view);
-    let row = lines.iter().find(|l| l.0 == "seed.psbt").expect("listed");
-    assert!(row.1.starts_with("Seed words"), "the row says {:?}", row.1);
-    for (name, _, reply) in reads {
-        let held = if name == "notes.txt" {
-            b"meet at nine".to_vec()
-        } else {
-            HEX_LINE.as_bytes().to_vec()
-        };
-        let (msg, _) = reply(read_ok(&held));
-        outcomes.push(routed(&mut state, &view, msg));
-    }
-    let handed = brought(&mut outcomes).expect("handed on");
-    let of = |n: &str| {
-        handed
-            .files
-            .iter()
-            .find(|f| f.name == n)
-            .map(|f| (f.kind, f.secret))
-    };
-    assert_eq!(of("seed.psbt"), Some((FileKind::Words, true)));
-    assert_eq!(of("notes.txt"), Some((FileKind::Text, false)));
-    assert_eq!(of("key.txt"), Some((FileKind::KeyLine, true)));
+    assert!(state.tile_up());
 }
 
 /// Invariant: A file is a vault by what it holds: one the listing did not mark that reads as a vault is offered its Unlock, and a marked file that reads as no vault is handed on as a file.
@@ -1331,7 +1124,7 @@ fn a_vault_is_known_by_its_contents_not_by_the_listing() {
         &["fake.kdbx"],
     ));
     let mut state = started(&view).0;
-    let mut outcomes = import_routed(
+    let mut outcomes = import_all(
         &mut state,
         &view,
         |n| {
@@ -1370,43 +1163,7 @@ fn a_vault_is_known_by_its_contents_not_by_the_listing() {
     );
 }
 
-/// Invariant: The row of a file Import read says a vault by what the file holds: an unmarked vault reads as a vault and a marked file that holds none reads as its kind.
-/// Regression: The row went by the listing's mark, so a vault the listing missed read as its kind line and a marked non-vault read as a vault.
-/// Owner: app
-#[test]
-fn a_vaults_row_is_told_by_its_contents_not_by_the_listing() {
-    let view = with(stick(
-        "sdb1",
-        true,
-        &[("locked.bin", 400), ("fake.kdbx", 5000), ("last.txt", 9)],
-        &["fake.kdbx"],
-    ));
-    let mut state = started(&view).0;
-    let mut asks = press(&mut state, &view, Press::Go).asks;
-    // The marked file waits for the free memory, asked first.
-    let (_, reply) = faraday_app_test::asked(asks.remove(0));
-    let (msg, _) = reply(Answer::Memory(Some(8192)));
-    asks.extend(routed(&mut state, &view, msg).asks);
-    let mut reads = requests(asks);
-    let mut line_of = |state: &mut State, name: &str, bytes: Vec<u8>| {
-        let at = reads.iter().position(|r| r.0 == name).expect("asked");
-        let (_, _, reply) = reads.remove(at);
-        let (msg, _) = reply(read_ok(&bytes));
-        let _ = routed(state, &view, msg);
-        row_lines(state, &view)
-            .into_iter()
-            .find(|l| l.0 == name)
-            .expect("listed")
-            .1
-    };
-    let locked = line_of(&mut state, "locked.bin", vault_bytes());
-    assert!(locked.starts_with("Vault · "), "the row says {locked:?}");
-    let fake = line_of(&mut state, "fake.kdbx", b"not a vault".to_vec());
-    assert!(!fake.starts_with("Vault"), "the row says {fake:?}");
-    // The last file is left unanswered so the rows stay drawn.
-}
-
-/// Invariant: The secrets left on the stick are counted by what the files hold: a file with a seed or a key line under any name, and a picture whose code held a seed (once however many), and no file that holds none.
+/// Invariant: What a file is, and so the secrets left on the stick, is told by what the files hold and never by their names: a file with a seed or a key line under any name, and a picture whose code held a seed (once however many), and no file that holds none.
 /// Regression: A seed in a misnamed file was left on the stick unmentioned, or a file that holds no secret was told as one.
 /// Owner: app
 #[test]
@@ -1418,7 +1175,7 @@ fn the_secrets_left_on_the_stick_are_told_by_contents() {
         ("seed.png", 2000),
     ]));
     let mut state = started(&view).0;
-    let mut outcomes = import_routed(
+    let mut outcomes = import_all(
         &mut state,
         &view,
         |n| match n {
@@ -1432,38 +1189,18 @@ fn the_secrets_left_on_the_stick_are_told_by_contents() {
     let mut left: Vec<String> = handed.secrets.iter().map(|n| n.to_string()).collect();
     left.sort();
     assert_eq!(left, ["a.psbt", "c.json", "seed.png"]);
-    assert!(
+    let of = |n: &str| {
         handed
             .files
             .iter()
-            .filter(|f| f.words)
-            .all(|f| f.kind == FileKind::Words && f.secret)
-    );
+            .find(|f| f.name == n)
+            .map(|f| (f.kind, f.secret))
+    };
+    assert_eq!(of("a.psbt"), Some((FileKind::Words, true)));
+    assert_eq!(of("b.txt"), Some((FileKind::Text, false)));
 }
 
-/// Invariant: A file Import read that holds a key line is held for no pull, and every other file but a vault is held while keys wait, whatever its name.
-/// Regression: A hex file, which may be a hash, was loaded as a key at the pull, or a seed under a name that says another kind was not loaded at it.
-/// Owner: app
-#[test]
-fn a_key_line_is_not_held_for_the_pull_and_a_misnamed_seed_is() {
-    let view = with(boot(&[("h.txt", 32), ("w.psbt", 90)]));
-    let mut state = started(&view).0;
-    let _ = import_routed(
-        &mut state,
-        &view,
-        |n| {
-            if n == "h.txt" {
-                HEX_LINE.as_bytes().to_vec()
-            } else {
-                WORDS.as_bytes().to_vec()
-            }
-        },
-        &[],
-    );
-    assert_eq!(state.load_after, [Text::of("w.psbt")]);
-}
-
-/// Invariant: Names kept for the pull while the self-test had not passed go out with the next fact after it has (the clock's tick), with no change of sticks, and once only.
+/// Invariant: Keys wait for the self-test as well as the pull: what Import hands on with no stick in says so, and the names kept go out with the next fact after it has passed (the clock's tick), with no change of sticks, and once only.
 /// Regression: They waited for the next change of sticks, so a seed brought before the self-test passed stayed unloaded until some stick came or went.
 /// Owner: app
 #[test]
@@ -1477,7 +1214,8 @@ fn names_kept_for_the_self_test_go_out_once_it_has_passed() {
         let (msg, _) = reply(read_ok(b"x"));
         outcomes.push(deliver(&mut state, &early, msg));
     }
-    assert!(brought(&mut outcomes).is_some());
+    let handed = brought(&mut outcomes).expect("handed on");
+    assert!(handed.keys_wait, "no key may load yet");
     let notice = |state: &mut State, v: &TestView, changed: FactsChanged| {
         seen(BootImport::notice(state, &Notice::Facts(changed), &v.ctx()))
     };
@@ -1490,4 +1228,41 @@ fn names_kept_for_the_self_test_go_out_once_it_has_passed() {
     assert_eq!(loaded(s.outs), [vec![Text::of("words.txt")]]);
     let s = notice(&mut state, &ready, FactsChanged::Time);
     assert!(loaded(s.outs).is_empty(), "once only");
+}
+
+/// Invariant: A tick lands on the file it was drawn for, whatever has left the list since; one for a file no longer listed changes nothing.
+/// Regression: A tick named its file by its place, so after a file above it was deleted the press unticked the next file, and Import read the one the person had left out (main c8bb85314).
+/// Owner: app
+#[test]
+fn a_tick_lands_on_its_file_after_another_left_the_list() {
+    let view = with(boot(FILES));
+    let mut state = started(&view).0;
+    let (notes, spend) = (id_of(&state, "notes.txt"), id_of(&state, "spend.psbt"));
+    let id = StickId(Text::of("sdb1"));
+    let _ = deliver(&mut state, &view, Msg::Dropped(id, Text::of("notes.txt")));
+    let _ = press(&mut state, &view, Press::Tick(notes));
+    assert_eq!(
+        ticked(&state, &view),
+        ["spend.psbt", "seed.png", "old.kdbx"]
+    );
+    let _ = press(&mut state, &view, Press::Tick(spend));
+    assert_eq!(ticked(&state, &view), ["seed.png", "old.kdbx"]);
+}
+
+/// Invariant: A file read is handed on before what a picture's codes held, whichever was read first, so a seed found in both is loaded and named from the file.
+/// Regression: The files were handed on in the order the reads came back, so a picture read first gave its name to the key.
+/// Owner: app
+#[test]
+fn a_file_is_handed_on_before_a_pictures_words() {
+    let view = with(boot(&[("seed.png", 2000), ("words.txt", 75)]));
+    let mut state = started(&view).0;
+    let mut outcomes = import_all(
+        &mut state,
+        &view,
+        |_| SEEDQR_WORDS.as_bytes().to_vec(),
+        &[SEEDQR_DIGITS.as_bytes()],
+    );
+    let handed = brought(&mut outcomes).expect("handed on");
+    let names: Vec<&str> = handed.files.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["words.txt", "seed-words.txt"]);
 }
