@@ -8,7 +8,7 @@ use faraday_make_stick::{Boot, Making, Press as Own};
 use faraday_port::Text;
 use faraday_port::ask::Failure;
 use faraday_port::host::Openable;
-use faraday_print_templates::{CodexCopy, CopyOnto, Press as Tpl, Template};
+use faraday_print_templates::{Press as Tpl, Template};
 use faraday_starter::{Page, Tool};
 use faraday_strings::EN;
 
@@ -86,6 +86,11 @@ fn a_codex32_template_saves_prints_and_opens() {
         "{:?}",
         run.texts()
     );
+    // The line and Open it go when the page is opened again from Tools.
+    run.touch_where(outside(faraday_starter::Press::Open(Page::Tools)));
+    run.touch_where(outside(faraday_starter::Press::Tool(Tool::Templates)));
+    assert!(!run.on_screen_where(tpl(Tpl::Open)));
+    run.touch_where(tpl(Tpl::Save));
     // A viewer that does not open it is said.
     run.fixtures.opens(Err(Failure::Unavailable));
     run.touch_where(tpl(Tpl::Open));
@@ -94,57 +99,6 @@ fn a_codex32_template_saves_prints_and_opens() {
         "{:?}",
         run.texts()
     );
-}
-
-/// Invariant: Each form's choices save under their own name: the words by count and copy, a Krux code by size, and a codex32 length that no longer holds the grid saves as the string.
-/// Regression: Every blank template saved under the words' name whatever the Form row said.
-/// Owner: app
-#[test]
-fn each_form_saves_under_its_own_name() {
-    let mut run = at_templates();
-    for (words, copy) in [(12, CopyOnto::Both), (24, CopyOnto::SeedQr)] {
-        run.touch_where(tpl(Tpl::WordCount(words)));
-        run.touch_where(tpl(Tpl::Copy(copy)));
-        run.touch_where(tpl(Tpl::Save));
-    }
-    run.touch_where(tpl(Tpl::Form(Template::Krux)));
-    run.touch_where(tpl(Tpl::Size(29)));
-    run.touch_where(tpl(Tpl::Save));
-    run.touch_where(tpl(Tpl::Form(Template::Codex32)));
-    run.touch_where(tpl(Tpl::CodexCopy(CodexCopy::Grids)));
-    run.touch_where(tpl(Tpl::Length(127)));
-    run.touch_where(tpl(Tpl::Save));
-    assert_eq!(
-        run.fixtures.saved(),
-        [
-            "faraday-blank-template-12-words-words-seedqr.pdf",
-            "faraday-blank-template-24-words-seedqr.pdf",
-            "faraday-blank-template-krux-code-29x29.pdf",
-            "faraday-blank-template-codex32-127-chars-string.pdf",
-        ]
-    );
-    let krux = run
-        .fixtures
-        .download("faraday-blank-template-krux-code-29x29.pdf")
-        .expect("saved");
-    assert_eq!(pages(krux), 2);
-}
-
-/// Invariant: A save the computer refuses is said, offers no Open it and writes nothing.
-/// Regression: A refused save showed Saved with a path that was not there.
-/// Owner: app
-#[test]
-fn a_refused_save_is_said_and_offers_no_open() {
-    let mut run = at_templates();
-    run.fixtures.saves_refused(Some(Failure::Unavailable));
-    run.touch_where(tpl(Tpl::Save));
-    assert!(run.fixtures.saved().is_empty());
-    assert!(
-        run.texts().iter().any(|t| t == EN.starter_tpl_not_saved),
-        "{:?}",
-        run.texts()
-    );
-    assert!(!run.on_screen_where(tpl(Tpl::Open)));
 }
 
 /// A run at the Starter's Home with `files` in Downloads, the image found.
@@ -170,6 +124,7 @@ fn a_dropped_file_is_put_to_the_finder_where_transfer_is_not_shown() {
     assert_eq!(searches.len(), searched + 1);
     assert_eq!(searches.last(), Some(&vec![dropped.duplicate()]));
     // A flow begun after it looks at the file too.
+    run.touch_where(outside(faraday_starter::Press::Open(Page::MakeCards)));
     run.touch_where(outside(faraday_starter::Press::Begin(Making::Stick)));
     assert_eq!(
         run.fixtures.image_searches().last(),

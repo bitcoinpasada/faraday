@@ -3,6 +3,8 @@
 
 use faraday_app_test::{TestView, test_compute};
 use faraday_kernel::{Carried, Feature, route};
+use faraday_port::Text;
+use faraday_port::ask::Failure;
 use faraday_paper::blank::{BlankCopy, sheet_blank};
 use faraday_strings::EN;
 
@@ -131,4 +133,57 @@ fn each_choice_makes_main_s_file_name() {
         name(&[krux, Press::Size(31)]),
         "faraday-blank-template-krux-code-33x33.pdf"
     );
+}
+
+/// The pages of a PDF this writer made.
+fn pages(pdf: &[u8]) -> usize {
+    String::from_utf8_lossy(pdf)
+        .matches("/Type /Page /Parent")
+        .count()
+}
+
+/// Invariant: Each form's choices make a PDF of the pages main's template of that form has.
+/// Regression: A form's sheet file named a kind or a field the PDF writer does not read, so its template was not made.
+/// Owner: app
+#[test]
+fn each_form_makes_its_pdf() {
+    let made = |presses: &[Press]| {
+        let sheet = after(presses).sheet();
+        pages(&faraday_paper::pdf::sheet(test_compute(), &sheet).expect("a PDF"))
+    };
+    assert_eq!(made(&[]), 4);
+    assert_eq!(made(&[Press::Form(Template::Krux)]), 2);
+    assert_eq!(made(&[Press::Form(Template::Codex32)]), 2);
+}
+
+/// Invariant: What the page says of a save goes when a choice changes or the page is opened again, so Open it never offers a file the choices no longer make.
+/// Regression: The Saved line and Open it stayed under the choices of another template (main's blank templates page).
+/// Owner: app
+#[test]
+fn what_was_said_of_a_save_goes_with_a_choice_or_a_new_visit() {
+    let view = TestView::demo();
+    let cx = view.ctx();
+    let mut state = after(&[]);
+    let mut told = |state: &mut State, msg: Msg| {
+        let _ = route::<PrintTemplates>(state, msg, &cx);
+    };
+    let saved = || Msg::Saved(Ok(Text::of("/downloads/a.pdf")));
+    for next in [
+        Msg::Press(Press::Form(Template::Krux)),
+        Msg::Press(Press::Size(29)),
+        Msg::Press(Press::More),
+        Msg::Shown,
+    ] {
+        told(&mut state, Msg::Press(Press::Save));
+        told(&mut state, saved());
+        assert!(state.saved.is_some());
+        told(&mut state, next);
+        assert!(state.saved.is_none() && !state.failed);
+    }
+    // A refused save is said, with nothing to open, until the next choice.
+    told(&mut state, Msg::Press(Press::Save));
+    told(&mut state, Msg::Saved(Err(Failure::Unavailable)));
+    assert!(state.saved.is_none() && state.failed);
+    told(&mut state, Msg::Press(Press::Fewer));
+    assert!(!state.failed);
 }

@@ -129,6 +129,12 @@ impl State {
         }
     }
 
+    /// A choice made: what was said of the last file no longer holds.
+    fn changed(&mut self) {
+        self.saved = None;
+        self.failed = false;
+    }
+
     /// The worksheets: none at 127 characters.
     fn set_worksheets(&mut self, on: bool) {
         self.worksheets = on && self.chars != 127;
@@ -162,7 +168,26 @@ impl Feature for PrintTemplates {
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+        if let Msg::Press(
+            Press::Form(_)
+            | Press::Length(_)
+            | Press::CodexCopy(_)
+            | Press::Worksheets(_)
+            | Press::Size(_)
+            | Press::WordCount(_)
+            | Press::Copy(_)
+            | Press::Fewer
+            | Press::More,
+        ) = msg
+        {
+            state.changed();
+        }
         match msg {
+            Msg::Shown => {
+                state.changed();
+                state.open_failed = false;
+                Effects::none()
+            }
             Msg::Press(Press::Form(form)) => {
                 state.form = form;
                 Effects::none()

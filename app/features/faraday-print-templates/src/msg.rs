@@ -10,6 +10,8 @@ use crate::Page;
 pub enum Msg {
     /// A press on one of the page's controls.
     Press(Press),
+    /// The page was opened again from Tools.
+    Shown,
     /// The PDF saved to Downloads, or why not.
     #[withheld]
     Saved(Result<Text, Failure>),
