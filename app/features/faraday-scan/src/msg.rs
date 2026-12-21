@@ -36,13 +36,14 @@ pub enum Msg {
     Ask(ScanFor),
     /// A parent shows what a code held, read as this kind, as the read card with the camera never
     /// asked (the contents of a Krux code opened elsewhere that have no place there): only the
-    /// ways over listed, those the parent routes, are offered. Scan again goes on as Home's Scan.
+    /// ways over listed, those the parent routes, are offered. Scan again goes on as this ask.
     /// Withheld: it may be a secret.
     #[withheld]
-    Held(Kind, Bytes, Vec<faraday_scan_part::Way>),
+    Held(ScanFor, Kind, Bytes, Vec<faraday_scan_part::Way>),
     /// The wallet description Home's Scan read was not loaded, and why, in words: the scan opens
-    /// again with the line saying so and the camera on for the next code (F356 point 9).
-    Refused(faraday_text::Text),
+    /// again for this ask, with the line saying so and the camera on for the next code (F356 point
+    /// 9).
+    Refused(ScanFor, faraday_text::Text),
     /// The asker's line under the picture while its scan is open (Transfer's Receive: what was
     /// saved), until the next code is read.
     Say(faraday_scan_part::Receive),

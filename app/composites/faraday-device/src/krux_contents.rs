@@ -7,6 +7,7 @@
 //! routes, as `main` opened its scanner on them. Any other kind with no place here is named as
 //! not taken, on the sheet or the tool that opened it; nothing of it is filed or shown.
 
+use faraday_files_area::ReadBy;
 use faraday_kernel::{Ctx, Effects};
 use faraday_keys_area::KruxFor;
 use faraday_port::bytes::Bytes;
@@ -59,9 +60,10 @@ fn not_taken(state: &mut State, sheet: bool, kind: Kind, code: &Bytes) -> Effect
     };
     match card {
         Some(shown) => {
-            state.waiting.ask_scan(crate::Area::Home);
+            let ask = crate::home_scan::reopened(state);
             let held = Bytes::new(code.expose().clone());
             Effects::none().then(Msg::Scan(faraday_scan::Msg::Held(
+                ask,
                 shown,
                 held,
                 crate::update::ways_taken(),
@@ -96,7 +98,7 @@ fn intake(kind: Kind, code: &[u8]) -> Option<Effects<Msg, Out>> {
 /// go where Home's Scan takes them, and land on Home. A description that does not load is said on
 /// the sheet (`sheet`) or the tool that opened the code.
 fn elsewhere(
-    state: &mut State,
+    state: &State,
     kind: Kind,
     code: &[u8],
     (kept, sheet): (bool, bool),
@@ -128,10 +130,12 @@ fn elsewhere(
             )
         }
         _ if matches!(kind, Kind::Wallet | Kind::Psbt) => {
-            if kind == Kind::Wallet {
-                state.described = Some(sheet);
-            }
-            Some(crate::home_scan::read(state, kind, code, cx))
+            let by = if sheet {
+                ReadBy::KruxSheet
+            } else {
+                ReadBy::KruxTool
+            };
+            Some(crate::home_scan::read(state, kind, code, by, cx))
         }
         _ => None,
     }

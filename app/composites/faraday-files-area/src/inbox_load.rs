@@ -31,7 +31,7 @@ use faraday_text::secret::SecretText;
 use crate::for_key::not_the_slots;
 use crate::together_load::{Part, held, key_of, parts_of};
 use crate::update::Refusal;
-use crate::{KeyFor, Msg, Out};
+use crate::{KeyFor, Msg, Out, ReadBy};
 
 /// A file of the Inbox that came with the import: the name Import read it as, the name the
 /// Inbox keeps it under and the kind its contents are.
@@ -160,10 +160,10 @@ pub(crate) struct Load {
     given: Option<Text>,
     #[lock(typed)]
     read: Vec<SecretText>,
-    /// A wallet description Home's Scan read, loaded with no file behind it: its row is what the
-    /// scan lands on (`docs/SCANNING.md` §5.4).
+    /// What read the wallet description, where no file is behind it: its row is landed on, and its
+    /// refusal goes back there (`docs/SCANNING.md` §5.4).
     #[lock(public)]
-    scanned: bool,
+    read_by: Option<ReadBy>,
     /// A file's own Load in its menu: its key is said by itself, and the wallets that name it
     /// load after it.
     #[lock(public)]
@@ -515,7 +515,7 @@ impl Loader {
                     parts: Vec::new(),
                     read: Vec::new(),
                     given: None,
-                    scanned: false,
+                    read_by: None,
                     by_menu: false,
                 },
                 Plan::Wallet(id, name) => Load {
@@ -526,7 +526,7 @@ impl Loader {
                     parts: Vec::new(),
                     read: Vec::new(),
                     given: None,
-                    scanned: false,
+                    read_by: None,
                     by_menu: false,
                 },
             };
@@ -696,7 +696,7 @@ impl Loader {
         };
         let load = self.loads.remove(at);
         let fx = match done.map_err(|b| *b) {
-            Ok(id) if load.scanned => scanned_in(id, 0, cx),
+            Ok(id) if load.read_by.is_some() => scanned_in(id, 0, cx),
             Ok(_) => {
                 self.wallets += 1;
                 Effects::none()
@@ -704,26 +704,28 @@ impl Loader {
             Err(AddRefusal::Unconfirmed(confirm)) => {
                 let sheet = WalletConfirm::of(cx, confirm).with_given(load.given);
                 let ticks = vec![false; sheet.keys().len()];
-                self.held_back.waiting.push((sheet, load.scanned, ticks));
+                self.held_back.waiting.push((sheet, load.read_by.is_some(), ticks));
                 Effects::none()
             }
-            // A description a scan read: the sheet that read it says why, and stays (F356 point
-            // 9).
-            Err(AddRefusal::Refused(why)) if load.scanned => {
-                Effects::none().out(Out::ScanRefused(words_of(&why)))
-            }
-            Err(AddRefusal::Refused(why)) => {
-                Effects::none().note(Refusal::NotLoaded(scanned_name(&load), words_of(&why)))
-            }
+            Err(AddRefusal::Refused(why)) => match load.read_by {
+                // What read the description says why, and stays (F356 point 9).
+                Some(by) => Effects::none().out(Out::ScanRefused(by, words_of(&why))),
+                None => Effects::none().note(Refusal::NotLoaded(load.name, words_of(&why))),
+            },
         };
         fx.and(self.settle())
     }
 
-    /// Costs a read of a wallet description. Home's Scan read one: it is loaded as a wallet,
-    /// held back for its confirmation sheet where the session asks for it, and landed on once it
-    /// is held (`docs/SCANNING.md` §5.4); one that does not load is said on the sheet that read it. One the session holds already is landed on, not loaded
-    /// twice (its answer is the held wallet's).
-    pub(crate) fn described(&mut self, text: &Text, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    /// Costs a read of a wallet description. `by` read one: it is loaded as a wallet, held back
+    /// for its confirmation sheet where the session asks for it, and landed on once it is held
+    /// (`docs/SCANNING.md` §5.4); one that does not load is said where it was read. One the
+    /// session holds already is landed on, not loaded twice (its answer is the held wallet's).
+    pub(crate) fn described(
+        &mut self,
+        text: &Text,
+        by: ReadBy,
+        cx: &Ctx<'_>,
+    ) -> Effects<Msg, Out> {
         match faraday_intake::wallet::read_wallet(cx.compute, text) {
             Ok(policy) => {
                 let ticket = self.tickets.begin();
@@ -735,7 +737,7 @@ impl Loader {
                     parts: Vec::new(),
                     read: Vec::new(),
                     given: given_checksum(text.as_str()),
-                    scanned: true,
+                    read_by: Some(by),
                     by_menu: false,
                 });
                 Effects::none().change(
@@ -750,8 +752,8 @@ impl Loader {
                     |ticket, done| Msg::WalletAdded(ticket, done.map_err(Box::new)),
                 )
             }
-            // The sheet that read it says why, and stays (F356 point 9).
-            Err(why) => Effects::none().out(Out::ScanRefused(why.text())),
+            // What read it says why, and stays (F356 point 9).
+            Err(why) => Effects::none().out(Out::ScanRefused(by, why.text())),
         }
     }
 
@@ -838,7 +840,7 @@ impl Loader {
             parts: Vec::new(),
             read: Vec::new(),
             given: None,
-            scanned: false,
+            read_by: None,
             by_menu: false,
         });
         add_wallet(ask.chosen(account), name, ticket)
@@ -982,15 +984,6 @@ impl Loader {
             why: self.why,
             renamed: self.renamed.clone(),
         })
-    }
-}
-
-/// What a scanned wallet's load is called in a refusal: the scan, as the wallet has no file.
-fn scanned_name(load: &Load) -> Text {
-    if load.scanned {
-        Text::of(faraday_strings::EN.decode_scanned_source)
-    } else {
-        load.name.clone()
     }
 }
 

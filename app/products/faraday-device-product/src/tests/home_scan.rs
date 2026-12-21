@@ -271,13 +271,13 @@ pub(super) fn description_not_loading() -> String {
 
 /// Whether a line on screen says a description was not loaded.
 pub(super) fn says_not_loaded(texts: &[String]) -> bool {
-    let head = EN.read_not_loaded.trim_end_matches("{}");
+    let (head, tail) = EN.read_not_loaded.split_once("{}").expect("it says why");
     texts
         .iter()
-        .any(|t| t.starts_with(head) && t.len() > head.len())
+        .any(|t| t.starts_with(head) && t.ends_with(tail) && t.len() > head.len() + tail.len())
 }
 
-/// Invariant: A wallet description Home's Scan reads that does not load is said on the scanner's line, the scan stays open with the camera on, and no wallet comes into the session.
+/// Invariant: A wallet description Home's Scan reads that does not load is said on the scanner's line, the scan stays open with the camera on, and no confirmation sheet comes up.
 /// Regression: The scan closed and the refusal was a passing note, so the person was left where they pressed with nothing in the session (F356 point 9).
 /// Owner: app
 #[test]

@@ -582,7 +582,7 @@ fn out_of(fx: Fx) -> Vec<Offer> {
             | Out::SignFrom(..)
             | Out::Deleted { .. }
             | Out::Landed(_)
-            | Out::ScanRefused(_)
+            | Out::ScanRefused(..)
             | Out::Ticked { .. }
             | Out::Emptied { .. } => None,
         })

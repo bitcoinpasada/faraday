@@ -16,6 +16,18 @@ pub struct KeyFor {
     pub slot: bool,
 }
 
+/// What read a wallet description that no file is behind: a refusal goes back to it, with the load
+/// it was read for, never to whatever is on screen by then.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum ReadBy {
+    /// Home's Scan.
+    HomeScan,
+    /// The sheet that opens a Krux code over a page.
+    KruxSheet,
+    /// The Krux codes tool's own read.
+    KruxTool,
+}
+
 /// A message the area's update takes.
 #[derive(Message)]
 pub enum Msg {
@@ -61,9 +73,9 @@ pub enum Msg {
     /// asked to hold it. Withheld: the file may be a seed.
     #[withheld]
     Arrive(Text, Bytes),
-    /// Home's Scan read a wallet description: it is loaded as a wallet (its confirmation sheet
-    /// first where the session asks for one), and the scan lands on its row.
-    Described(Text),
+    /// Home's Scan, or an open of a Krux code, read a wallet description: it is loaded as a wallet
+    /// (its confirmation sheet first where the session asks for one) and landed on.
+    Described(Text, ReadBy),
     /// Home's Scan read a PSBT or a GPG file: the Inbox is asked to hold it under this name, and
     /// the scan lands on its row.
     /// Withheld: the bytes are the scan's.
@@ -196,9 +208,9 @@ pub enum Out {
     LockFirst,
     /// What Home's Scan brought in is held now: the parent lands on Home with its row marked.
     Landed(faraday_kernel::shared::session::Landed),
-    /// The wallet description a scan read was not loaded, and why, in words: the sheet that read
-    /// it says so and stays open (F356 point 9).
-    ScanRefused(faraday_text::Text),
+    /// The wallet description this read was not loaded, and why, in words: what read it says so
+    /// and stays open (F356 point 9).
+    ScanRefused(ReadBy, faraday_text::Text),
     /// The keys the person ticked on a wallet's confirmation sheet, for the wallet its hold added:
     /// the wallets' key checks take them.
     Ticked {

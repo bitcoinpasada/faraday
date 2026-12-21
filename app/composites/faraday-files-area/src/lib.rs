@@ -28,7 +28,7 @@ use faraday_port::values::Anchor;
 /// "Remove the stick to keep working", while a stick stands in the way of the session.
 pub use faraday_stick_visit::in_the_way;
 pub use model::{Body, Model, Over};
-pub use msg::{FilesPress, KeyFor, Msg, Out, Press};
+pub use msg::{FilesPress, KeyFor, Msg, Out, Press, ReadBy};
 pub use offers::Offer;
 pub use present::{anchor, body, over};
 

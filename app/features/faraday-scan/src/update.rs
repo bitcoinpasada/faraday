@@ -279,6 +279,19 @@ pub enum Refusal {
     StickIn,
 }
 
+/// A new scan starts afresh: the last one's parts, card and stream are gone, and its camera, if it
+/// ran, is turned off before it is asked again.
+fn begin(state: &mut State, ask: ScanFor, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let running = state.camera_on();
+    let room = state.room;
+    state.end();
+    state.ask = Some(ask);
+    // The sidebar's Scan stands in the pane where the last frame stood it and there is no camera
+    // to choose between (`main`'s `pane_seen`).
+    state.pane = room && ask == ScanFor::Home && cx.view.facts.cameras.len() <= 1;
+    ask_camera(state, running, cx)
+}
+
 impl Feature for Scan {
     type State = State;
     type Msg = Msg;
@@ -291,34 +304,19 @@ impl Feature for Scan {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            Msg::Ask(ask) => {
-                // A new scan starts afresh: the last one's parts, card and stream are gone, and
-                // its camera, if it ran, is turned off before it is asked again.
-                let running = state.camera_on();
-                let room = state.room;
-                state.end();
-                state.ask = Some(ask);
-                // The sidebar's Scan stands in the pane where the last frame stood it and there is
-                // no camera to choose between (`main`'s `pane_seen`).
-                state.pane = room && ask == ScanFor::Home && cx.view.facts.cameras.len() <= 1;
-                ask_camera(state, running, cx)
-            }
-            Msg::Held(kind, code, taken) => {
+            Msg::Ask(ask) => begin(state, ask, cx),
+            Msg::Held(ask, kind, code, taken) => {
                 // The card stands where a picture would, and no camera is asked for it.
                 let off = camera_off(state);
                 state.end();
-                state.ask = Some(ScanFor::Home);
+                state.ask = Some(ask);
                 state
                     .part
                     .show_held(cx.compute, kind, code.expose(), &taken);
                 off
             }
-            Msg::Refused(why) => {
-                let running = state.camera_on();
-                state.end();
-                state.ask = Some(ScanFor::Home);
-                state.pane = state.room && cx.view.facts.cameras.len() <= 1;
-                let fx = ask_camera(state, running, cx);
+            Msg::Refused(ask, why) => {
+                let fx = begin(state, ask, cx);
                 state.part.refuse_loaded(why);
                 fx
             }

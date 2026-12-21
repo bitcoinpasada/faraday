@@ -728,7 +728,7 @@ marked. Every row adds the feature base.
 | `faraday-randomness` | keys | `randomness.md` | Randomness | bip, dice, entropy, text |
 | `faraday-codex-shares` | keys | `codex-shares.md` | the worksheet in KeyGen and Entry | bip, codec, crypto, entropy, keys, text, vault (the kinds of an open vault's codex32 records, for the identifiers already used) |
 | `faraday-add-key` | keys | `add-key.md` | Entry | ways-in, word-grid, pass-field, text-field, forms, text, bip, intake, keys, vault |
-| `faraday-krux` | keys | `krux-codes.md` | KefTool | pass-field, text-field, secrets, codec, crypto, intake, keys, kef, text, paper |
+| `faraday-krux` | keys | `krux-codes.md` | KefTool | pass-field, scan-part (the kind a code's contents are), text-field, secrets, codec, crypto, intake, keys, kef, text, paper |
 | `faraday-bip85` | keys | `child-keys.md` | Bip85 | bip, crypto, keys, vault |
 | `faraday-convert` | keys | `convert.md` | Convert | bip, codec, crypto, keys, text, vault |
 | `faraday-vanity` | keys | `vanity.md` | Vanity | bip, keys, text, text-field |

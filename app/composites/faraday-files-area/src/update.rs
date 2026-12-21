@@ -407,7 +407,7 @@ impl Feature for Files {
             Msg::Loaded(ticket, done) => state.loader.loaded(ticket, done, &cx.view),
             Msg::WalletAdded(ticket, done) => state.loader.wallet_added(ticket, done, cx),
             Msg::WalletConfirmed(ticket, done) => state.loader.confirmed(ticket, done, cx),
-            Msg::Described(text) => state.loader.described(&text, cx),
+            Msg::Described(text, by) => state.loader.described(&text, by, cx),
             Msg::TakeScanned(name, bytes) => {
                 let asked = name.clone();
                 Effects::none().change(PutInbox { name, bytes }, asked, |asked, done| {
@@ -625,7 +625,7 @@ impl Feature for Files {
             | Msg::Loaded(..)
             | Msg::WalletAdded(..)
             | Msg::WalletConfirmed(..)
-            | Msg::Described(_)
+            | Msg::Described(..)
             | Msg::TakeScanned(..)
             | Msg::ScannedPut(..)
             | Msg::TogetherRead(..)

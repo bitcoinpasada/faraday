@@ -1056,8 +1056,12 @@ fn a_seed_an_open_gave_is_handed_up_never_shown() {
 
 /// Whether a drawn line is the read's "… is not taken here."
 fn not_taken_line(d: &Drawn) -> bool {
-    let tail = faraday_strings::EN.krux_handed.trim_start_matches("{}");
-    matches!(d, Drawn::Lost(t) if t.ends_with(tail))
+    let (head, tail) = faraday_strings::EN
+        .krux_handed
+        .split_once("{}")
+        .expect("it names a kind");
+    matches!(d, Drawn::Lost(t)
+        if t.starts_with(head) && t.ends_with(tail) && t.len() > head.len() + tail.len())
 }
 
 /// Invariant: What an open gave that the scanner reads is handed up whole to be taken where its kind goes and is not shown: the read ends holding nothing of it, a carried note is told to go, and the read names what it was as not taken only once the parent answers that it has no place for it.

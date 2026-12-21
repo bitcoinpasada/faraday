@@ -17,8 +17,10 @@ pub(super) fn not_taken(label: &str) -> String {
 
 /// Whether a line says that something a code held is not taken here.
 pub(super) fn says_not_taken(texts: &[String]) -> bool {
-    let tail = EN.krux_handed.trim_start_matches("{}");
-    texts.iter().any(|t| t.ends_with(tail))
+    let (head, tail) = EN.krux_handed.split_once("{}").expect("it names a kind");
+    texts
+        .iter()
+        .any(|t| t.starts_with(head) && t.ends_with(tail) && t.len() > head.len() + tail.len())
 }
 
 /// A press on the scan sheet's own controls.
@@ -298,6 +300,10 @@ fn a_description_scanned_after_a_cancelled_krux_one_is_said_on_the_scan() {
         super::krux_reads::at_krux_on("cancelled", &[("aezeed.kef", aezeed)], PI);
     run.fixtures.camera(&["Camera"]);
     run.settle();
+    run.touch(&crate::Press::App(crate::AppPress::Open(
+        super::Page::Device(faraday_device::Page::Home),
+    )));
+    run.rest();
     to_the_form(&mut run);
     scanned_there(
         &mut run,

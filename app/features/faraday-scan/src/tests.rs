@@ -198,6 +198,9 @@ fn unhex(hex: &str) -> Vec<u8> {
         .collect()
 }
 
+/// A cosigner's native SegWit multisig account key, with its origin.
+const ACCOUNT_KEY: &str = "[0f056943/48h/0h/0h/2h]xpub6EfEGa5isJbQFSswM5Uptw5BSq2Td1ZDJr3QUNUcMySpC7itZ3ccypVHtLPnvMzKQ2qxrAgH49vhVxRcaQLFbixAVRR8RACrYTp88Uv9h8Z";
+
 /// A scan for `ask` that read `text` and stands on the card.
 fn carded(view: &TestView, ask: ScanFor, text: &str) -> State {
     let mut s = started(view);
@@ -213,6 +216,44 @@ fn carded(view: &TestView, ask: ScanFor, text: &str) -> State {
     );
     assert!(matches!(outs.as_slice(), [Out::Camera(false)]));
     s
+}
+
+/// Invariant: The read card a parent shows for a waiting key slot's scan goes on, by Scan again, as that slot's scan: the account key read next goes up.
+/// Regression: Scan again went on as plain Home's Scan, which refuses an account key, so the slot stayed empty.
+/// Owner: app
+#[test]
+fn scan_again_on_a_card_a_parent_showed_takes_what_its_ask_takes() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = started(&view);
+    let held = Msg::Held(
+        ScanFor::HomeForSlot,
+        faraday_scan_part::Kind::Text,
+        code("a note"),
+        Vec::new(),
+    );
+    let _ = send(&mut s, &view, held);
+    assert!(s.read().card().is_some());
+    let _ = send(&mut s, &view, Msg::Press(Press::Again));
+    let _ = send(&mut s, &view, Msg::Streaming(stream(1)));
+    let outs = send(
+        &mut s,
+        &view,
+        Msg::Code {
+            stream: stream(1),
+            code: code(ACCOUNT_KEY),
+        },
+    );
+    assert!(
+        matches!(
+            outs.as_slice(),
+            [
+                Out::Camera(false),
+                Out::Read(faraday_scan_part::Kind::AccountKey, _)
+            ]
+        ),
+        "{}",
+        outs.len()
+    );
 }
 
 /// Invariant: A whole code the ask takes that is no UTF-8, a PSBT in its binary form, goes up as its bytes and what it is, and the camera goes off; it is not shown as a card.

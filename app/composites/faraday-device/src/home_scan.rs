@@ -3,6 +3,7 @@
 //! the session ends on Home with its row marked (F356, §5.4); a cosigner's key a wallet being made
 //! waits for ends in its slot.
 
+use faraday_files_area::ReadBy;
 use faraday_kernel::{Ctx, Effects, ScanFor};
 use faraday_port::bytes::Bytes;
 use faraday_scan::Kind;
@@ -20,8 +21,15 @@ use crate::{Msg, Out, State};
 /// file is filed and landed on. While a slot of the wallet being made waits for a cosigner's key
 /// (`ScanFor::HomeForSlot`), an account key goes to it, as does a description that holds the slot's
 /// key. The scan takes no other kind (`faraday_scan_part::asked` names the rest on its line), so
-/// nothing else comes here.
-pub(crate) fn read(state: &State, kind: Kind, code: &[u8], cx: &Ctx<'_>) -> Effects<Msg, Out> {
+/// nothing else comes here. A Krux code's description and PSBT come here too: `by` says what read
+/// it, which is where a description that does not load is said.
+pub(crate) fn read(
+    state: &State,
+    kind: Kind,
+    code: &[u8],
+    by: ReadBy,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
     match kind {
         Kind::SeedWords | Kind::SeedQr | Kind::CompactSeedQr => Effects::none().then(Msg::Wallets(
             faraday_wallets_area::Msg::home_seed(Bytes::new(code.to_vec())),
@@ -34,6 +42,7 @@ pub(crate) fn read(state: &State, kind: Kind, code: &[u8], cx: &Ctx<'_>) -> Effe
             Ok(text) if state.wallets.awaits_key_of(text, cx) => key_elsewhere(code),
             Ok(text) => Effects::none().then(Msg::Files(faraday_files_area::Msg::Described(
                 Text::of(text.trim()),
+                by,
             ))),
             Err(_) => Effects::none(),
         },
@@ -61,6 +70,14 @@ pub(crate) fn ask_of(state: &State, scan: ScanFor) -> ScanFor {
     } else {
         scan
     }
+}
+
+/// Home's Scan opened by the device itself (again, after a description that did not load; or to
+/// stand on what a Krux code held): Home waits for its read, and what it takes is what a press on
+/// Scan would have it take now.
+pub(crate) fn reopened(state: &mut State) -> ScanFor {
+    state.waiting.ask_scan(crate::Area::Home);
+    ask_of(state, ScanFor::Home)
 }
 
 /// A cosigner's key, to the wallet being made.
@@ -191,13 +208,13 @@ pub(crate) fn went(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Ou
         Msg::Read(kind, text) if state.waiting.home_scans() => {
             let _ = state.waiting.scanned();
             let fx = forget_carried(state, kind, cx);
-            fx.and(read(state, kind, text.as_str().as_bytes(), cx))
+            fx.and(read(state, kind, text.as_str().as_bytes(), ReadBy::HomeScan, cx))
         }
         Msg::Read(kind, text) => area_read(state, kind, text, cx),
         Msg::ReadCode(kind, code) if state.waiting.home_scans() => {
             let _ = state.waiting.scanned();
             let fx = forget_carried(state, kind, cx);
-            fx.and(read(state, kind, code.expose(), cx))
+            fx.and(read(state, kind, code.expose(), ReadBy::HomeScan, cx))
         }
         Msg::ReadCode(kind, code) => area_read_code(state, kind, code, cx),
         _ => Effects::none(),
