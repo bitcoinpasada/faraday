@@ -29,11 +29,24 @@ fn at_krux(test: &str, codes: &[(&str, Vec<u8>)]) -> (Run, Kit) {
 }
 
 /// [`at_krux`] on a window of `size`.
+pub(super) fn at_krux_on(
+    test: &str,
+    codes: &[(&str, Vec<u8>)],
+    size: (u16, u16, u16),
+) -> (Run, Kit) {
+    let (mut run, kit) = in_the_inbox(test, codes, size);
+    open_keys_page(&mut run, faraday_kernel::Tool::KruxCode);
+    run.watch_text();
+    (run, kit)
+}
+
+/// The device on a window of this size with these files brought into the Inbox from a stick, the
+/// stick then pulled, on Files.
 #[expect(
     clippy::disallowed_methods,
     reason = "the fixture stick is a folder the test makes and takes away"
 )]
-pub(super) fn at_krux_on(
+pub(super) fn in_the_inbox(
     test: &str,
     codes: &[(&str, Vec<u8>)],
     (width, height, dpi): (u16, u16, u16),
@@ -65,8 +78,6 @@ pub(super) fn at_krux_on(
         false,
     )]);
     run.rest();
-    open_keys_page(&mut run, faraday_kernel::Tool::KruxCode);
-    run.watch_text();
     (run, kit)
 }
 

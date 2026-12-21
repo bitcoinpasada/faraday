@@ -297,18 +297,12 @@ fn a_description_scanned_after_a_cancelled_krux_one_is_said_on_the_scan() {
     };
     let aezeed = sealed(super::convert_sources::AEZEED.as_bytes());
     let (mut run, _kit) =
-        super::krux_reads::at_krux_on("cancelled", &[("aezeed.kef", aezeed)], PI);
+        super::krux_reads::in_the_inbox("cancelled", &[("aezeed.kef", aezeed)], PI);
     run.fixtures.camera(&["Camera"]);
     run.settle();
-    run.touch(&crate::Press::App(crate::AppPress::Open(
-        super::Page::Device(faraday_device::Page::Home),
-    )));
-    run.rest();
+    run.watch_text();
     to_the_form(&mut run);
-    scanned_there(
-        &mut run,
-        super::restore_load_wallet::DESCRIPTION.as_bytes(),
-    );
+    scanned_there(&mut run, super::restore_load_wallet::DESCRIPTION.as_bytes());
     opened_with(&mut run, PASSPHRASE);
     tap(
         &mut run,

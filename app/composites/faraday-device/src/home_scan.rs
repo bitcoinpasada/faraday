@@ -208,7 +208,13 @@ pub(crate) fn went(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Ou
         Msg::Read(kind, text) if state.waiting.home_scans() => {
             let _ = state.waiting.scanned();
             let fx = forget_carried(state, kind, cx);
-            fx.and(read(state, kind, text.as_str().as_bytes(), ReadBy::HomeScan, cx))
+            fx.and(read(
+                state,
+                kind,
+                text.as_str().as_bytes(),
+                ReadBy::HomeScan,
+                cx,
+            ))
         }
         Msg::Read(kind, text) => area_read(state, kind, text, cx),
         Msg::ReadCode(kind, code) if state.waiting.home_scans() => {

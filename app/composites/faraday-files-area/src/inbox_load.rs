@@ -704,7 +704,9 @@ impl Loader {
             Err(AddRefusal::Unconfirmed(confirm)) => {
                 let sheet = WalletConfirm::of(cx, confirm).with_given(load.given);
                 let ticks = vec![false; sheet.keys().len()];
-                self.held_back.waiting.push((sheet, load.read_by.is_some(), ticks));
+                self.held_back
+                    .waiting
+                    .push((sheet, load.read_by.is_some(), ticks));
                 Effects::none()
             }
             Err(AddRefusal::Refused(why)) => match load.read_by {
@@ -720,12 +722,7 @@ impl Loader {
     /// for its confirmation sheet where the session asks for it, and landed on once it is held
     /// (`docs/SCANNING.md` §5.4); one that does not load is said where it was read. One the
     /// session holds already is landed on, not loaded twice (its answer is the held wallet's).
-    pub(crate) fn described(
-        &mut self,
-        text: &Text,
-        by: ReadBy,
-        cx: &Ctx<'_>,
-    ) -> Effects<Msg, Out> {
+    pub(crate) fn described(&mut self, text: &Text, by: ReadBy, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match faraday_intake::wallet::read_wallet(cx.compute, text) {
             Ok(policy) => {
                 let ticket = self.tickets.begin();
