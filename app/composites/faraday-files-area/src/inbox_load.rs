@@ -707,6 +707,11 @@ impl Loader {
                 self.held_back.waiting.push((sheet, load.scanned, ticks));
                 Effects::none()
             }
+            // A description a scan read: the sheet that read it says why, and stays (F356 point
+            // 9).
+            Err(AddRefusal::Refused(why)) if load.scanned => {
+                Effects::none().out(Out::ScanRefused(words_of(&why)))
+            }
             Err(AddRefusal::Refused(why)) => {
                 Effects::none().note(Refusal::NotLoaded(scanned_name(&load), words_of(&why)))
             }
@@ -716,7 +721,7 @@ impl Loader {
 
     /// Costs a read of a wallet description. Home's Scan read one: it is loaded as a wallet,
     /// held back for its confirmation sheet where the session asks for it, and landed on once it
-    /// is held (`docs/SCANNING.md` §5.4). One the session holds already is landed on, not loaded
+    /// is held (`docs/SCANNING.md` §5.4); one that does not load is said on the sheet that read it. One the session holds already is landed on, not loaded
     /// twice (its answer is the held wallet's).
     pub(crate) fn described(&mut self, text: &Text, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match faraday_intake::wallet::read_wallet(cx.compute, text) {
@@ -745,10 +750,8 @@ impl Loader {
                     |ticket, done| Msg::WalletAdded(ticket, done.map_err(Box::new)),
                 )
             }
-            Err(why) => Effects::none().note(Refusal::NotLoaded(
-                Text::of(faraday_strings::EN.decode_scanned_source),
-                why.text(),
-            )),
+            // The sheet that read it says why, and stays (F356 point 9).
+            Err(why) => Effects::none().out(Out::ScanRefused(why.text())),
         }
     }
 

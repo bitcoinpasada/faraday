@@ -408,7 +408,9 @@ transaction, a Lightning invoice) shows as §4.2 gives it, and its Done lands on
 filed on the way marked. A TOTP setup code and vault entries go into a vault and a private key
 into Sweep, ending where those end. So Home's Scan shows no card with a way over: §4.2's PSBT row
 ("its review opens at once") and the card a press away hold for the other scanners only. A kind
-Home's Scan does not take is named on its line, the camera on.
+Home's Scan does not take is named on its line, the camera on. A wallet description that does
+not load (another network's, say) is said on the scanner's line, "Not loaded: {why}", the scan
+open again with the camera on and nothing landed (F356 point 9).
 
 Built for a seed (words, SeedQR, CompactSeedQR: the seed sheet adds the key and the scan lands on
 it), a wallet description (`faraday-files-area`'s loader reads it with no file behind it, holds

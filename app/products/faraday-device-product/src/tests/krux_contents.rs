@@ -244,3 +244,18 @@ fn a_share_a_code_held_opens_its_form_for_what_do_you_have() {
     run.rest();
     assert_eq!(run.page(), tab_page(), "{:?}", said(&mut run));
 }
+
+/// Invariant: A wallet description a Krux code held that does not load is said on the sheet that opened the code, which stays up.
+/// Regression: The sheet closed and the refusal was a passing note, so the person was left with nothing loaded and nothing on screen saying why (F356 point 9).
+/// Owner: app
+#[test]
+fn a_description_a_code_held_that_does_not_load_is_said_on_the_sheet() {
+    use super::home_scan::{description_not_loading, says_not_loaded};
+    let run = opened_on_the_form(PI, description_not_loading().as_bytes());
+    assert!(says_not_loaded(&run.texts()), "{:?}", run.texts());
+    assert!(
+        run.draws_where(super::krux_sheet::sheet(|_| true)),
+        "the sheet stays: {:?}",
+        run.texts()
+    );
+}

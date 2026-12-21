@@ -44,6 +44,8 @@ pub enum Why {
     NotKrux,
     /// A code that loads a key was read while a stick is in: the stick comes out first.
     StickIn,
+    /// The wallet description read was not loaded, and why, in words (F356 point 9).
+    NotLoaded(Text),
 }
 
 /// The secret a pasted text holds (`main`'s `pasted_secret`).
@@ -311,6 +313,12 @@ impl State {
     pub fn refuse_kind(&mut self, kind: Kind) {
         self.single = None;
         let _ = self.refuse(Why::NotHere(kind));
+    }
+
+    /// The wallet description the last scan read was not loaded: the line says why, in words.
+    pub fn refuse_loaded(&mut self, why: Text) {
+        self.single = None;
+        let _ = self.refuse(Why::NotLoaded(why));
     }
 
     /// Whether a transfer in parts is part-way through.

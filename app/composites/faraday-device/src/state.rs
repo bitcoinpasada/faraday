@@ -101,6 +101,10 @@ pub struct State {
     /// press on a row, a change of page, the next scan or a lock.
     #[lock(session)]
     pub(crate) marked: crate::landed::Mark,
+    /// A Krux code's description is being loaded: its refusal goes to the sheet (`true`) or the
+    /// Krux codes tool that opened the code, not to Home's Scan.
+    #[lock(session)]
+    pub(crate) described: Option<bool>,
     /// How many landings there have been since the last lock: the number of the latest, which the
     /// pane scrolls to once.
     #[lock(session)]
@@ -154,6 +158,7 @@ impl State {
             spending_sent: None,
             after_pull: None,
             marked: crate::landed::Mark::default(),
+            described: None,
             landings: 0,
             home_shown: true,
         };

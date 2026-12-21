@@ -37,11 +37,12 @@ pub(crate) fn landed(
             Some((form, part)) => Some(Effects::none().then(Msg::Keys(
                 faraday_keys_area::Msg::SlotPart(slot, form.code(), part),
             ))),
-            None => elsewhere(state, kind, code.expose(), false, cx),
+            None => elsewhere(state, kind, code.expose(), (false, true), cx),
         },
         // Add a key's own form: what it was begun for is kept.
-        Some(KruxFor::AddKey) => elsewhere(state, kind, code.expose(), true, cx),
-        Some(KruxFor::SeedSheet) | None => elsewhere(state, kind, code.expose(), false, cx),
+        Some(KruxFor::AddKey) => elsewhere(state, kind, code.expose(), (true, true), cx),
+        Some(KruxFor::SeedSheet) => elsewhere(state, kind, code.expose(), (false, true), cx),
+        None => elsewhere(state, kind, code.expose(), (false, false), cx),
     };
     taken.unwrap_or_else(|| not_taken(state, to.is_some(), kind, code))
 }
@@ -92,12 +93,13 @@ fn intake(kind: Kind, code: &[u8]) -> Option<Effects<Msg, Out>> {
 
 /// Any other page: a share, a codex32 string or an extended private key opens its form of Add a
 /// key with it in (for itself, or with what it was begun for `kept`); a description and a PSBT
-/// go where Home's Scan takes them, and land on Home.
+/// go where Home's Scan takes them, and land on Home. A description that does not load is said on
+/// the sheet (`sheet`) or the tool that opened the code.
 fn elsewhere(
-    state: &State,
+    state: &mut State,
     kind: Kind,
     code: &[u8],
-    kept: bool,
+    (kept, sheet): (bool, bool),
     cx: &Ctx<'_>,
 ) -> Option<Effects<Msg, Out>> {
     use faraday_add_key::Msg as A;
@@ -126,6 +128,9 @@ fn elsewhere(
             )
         }
         _ if matches!(kind, Kind::Wallet | Kind::Psbt) => {
+            if kind == Kind::Wallet {
+                state.described = Some(sheet);
+            }
             Some(crate::home_scan::read(state, kind, code, cx))
         }
         _ => None,

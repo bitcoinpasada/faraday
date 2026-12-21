@@ -313,6 +313,15 @@ impl Feature for Scan {
                     .show_held(cx.compute, kind, code.expose(), &taken);
                 off
             }
+            Msg::Refused(why) => {
+                let running = state.camera_on();
+                state.end();
+                state.ask = Some(ScanFor::Home);
+                state.pane = state.room && cx.view.facts.cameras.len() <= 1;
+                let fx = ask_camera(state, running, cx);
+                state.part.refuse_loaded(why);
+                fx
+            }
             Msg::Say(line) if state.open() => {
                 state.part.say(line);
                 Effects::none()

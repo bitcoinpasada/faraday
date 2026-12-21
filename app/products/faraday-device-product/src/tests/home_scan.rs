@@ -263,3 +263,38 @@ fn a_code_homes_scan_does_not_take_is_named_and_the_camera_stays_on() {
         run.texts()
     );
 }
+
+/// A wallet description of another network than the session's, so it does not load here.
+pub(super) fn description_not_loading() -> String {
+    super::restore_load_wallet::TESTNET.to_string()
+}
+
+/// Whether a line on screen says a description was not loaded.
+pub(super) fn says_not_loaded(texts: &[String]) -> bool {
+    let head = EN.read_not_loaded.trim_end_matches("{}");
+    texts.iter().any(|t| t.starts_with(head) && t.len() > head.len())
+}
+
+/// Invariant: A wallet description Home's Scan reads that does not load is said on the scanner's line, the scan stays open with the camera on, and no wallet comes into the session.
+/// Regression: The scan closed and the refusal was a passing note, so the person was left where they pressed with nothing in the session (F356 point 9).
+/// Owner: app
+#[test]
+fn a_description_that_does_not_load_is_said_on_homes_scan() {
+    let mut run = Run::start_cameras(480, 640, 286, &["Camera"]);
+    run.watch_text();
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Scan,
+    ))));
+    run.rest();
+    assert!(run.fixtures.camera_running(), "Home's Scan is on");
+    run.fixtures
+        .camera_sees_qr(description_not_loading().as_bytes());
+    run.rest();
+    assert!(says_not_loaded(&run.texts()), "{:?}", run.texts());
+    assert!(run.fixtures.camera_running(), "the scan stays open");
+    assert!(
+        !run.texts().iter().any(|t| t.starts_with(EN.wallet_confirm_head)),
+        "{:?}",
+        run.texts()
+    );
+}

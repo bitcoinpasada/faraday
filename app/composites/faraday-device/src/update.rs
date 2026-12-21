@@ -252,9 +252,22 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         }
         // Home's Scan brought something in: the person is taken to Home, its row marked.
         Msg::Landed(what) => {
+            state.described = None;
             state.land(what);
             Effects::none().out(Out::Open(Page::Home))
         }
+        // A description that did not load: the Krux sheet or tool whose code held it says why,
+        // else Home's Scan opens again with the line.
+        Msg::ScanRefused(why) => match state.described.take() {
+            Some(sheet) => Effects::none().then(Msg::Keys(faraday_keys_area::Msg::KruxHanded(
+                sheet,
+                faraday_krux::Handed::NotLoaded(why),
+            ))),
+            None => {
+                state.waiting.ask_scan(Area::Home);
+                Effects::none().then(Msg::Scan(faraday_scan::Msg::Refused(why)))
+            }
+        },
         Msg::SpendGone(ending) => spend_gone(ending),
         Msg::Published(press) => crate::published::update(press, &cx.view),
         Msg::PublishedDone | Msg::SetRecorded => Effects::none(),
@@ -339,6 +352,8 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             <Device as Feature>::update(state, Msg::Devices(faraday_devices::Msg::Reveal(gate)), cx)
         }
         Msg::AreaAsked(who, Ask::Scan(scan)) => {
+            // A scan's description is no Krux code's any more.
+            state.described = None;
             // The next scan: what the last brought in is no longer marked.
             if scan == faraday_kernel::ScanFor::Home {
                 state.marked.forget();
@@ -1645,6 +1660,7 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
     match out {
         // What Home's Scan filed or loaded: Home, its row marked.
         F::Landed(what) => Route::To(Msg::Landed(what)),
+        F::ScanRefused(why) => Route::To(Msg::ScanRefused(why)),
         // The keys ticked on a wallet's confirmation sheet are the wallet's key checks.
         F::Ticked {
             wallet,

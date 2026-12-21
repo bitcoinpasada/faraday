@@ -196,6 +196,9 @@ pub enum Out {
     LockFirst,
     /// What Home's Scan brought in is held now: the parent lands on Home with its row marked.
     Landed(faraday_kernel::shared::session::Landed),
+    /// The wallet description a scan read was not loaded, and why, in words: the sheet that read
+    /// it says so and stays open (F356 point 9).
+    ScanRefused(faraday_text::Text),
     /// The keys the person ticked on a wallet's confirmation sheet, for the wallet its hold added:
     /// the wallets' key checks take them.
     Ticked {
