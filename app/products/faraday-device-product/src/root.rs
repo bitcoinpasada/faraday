@@ -528,13 +528,14 @@ impl Root for Device {
         // The page declares its session pane; the frame fills it with the session owner's.
         // The open row's details stand in the tile's place, the row marked in the pane.
         if let Some(session) = tops.session() {
+            let jobs = app.device().jobs(view);
             let mut pane = faraday_session::present_with(
                 session,
                 view,
                 show,
                 app.device().spend_under_way().as_ref(),
                 app.device().landed(),
-                &app.device().jobs(view),
+                &jobs,
             )
             .into_pane();
             if let Some(row) = app.open_row() {
@@ -546,7 +547,7 @@ impl Root for Device {
                         faraday_present::SessionPress::File(file)
                     }
                 };
-                if let Some(details) = faraday_session::details(session, &open, view, show) {
+                if let Some(details) = faraday_session::details(session, &open, view, show, &jobs) {
                     pane = pane.selecting(&open);
                     screen.body.fill_details(details);
                 }

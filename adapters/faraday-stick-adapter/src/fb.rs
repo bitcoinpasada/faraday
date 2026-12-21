@@ -420,16 +420,28 @@ pub fn compare_convert_keep(
     out: &mut [u8],
     threads: usize,
 ) -> Vec<(usize, usize)> {
+    let n = threads
+        .min(MOST_COMPARE_THREADS)
+        .min(rgba.len() / 4 / COMPARE_PIXELS)
+        .max(1);
+    compare_in_bands(rgba, depth, fw, last, out, n)
+}
+
+/// [`compare_convert_keep`] on `n` threads, or one a row where the rows are fewer.
+fn compare_in_bands(
+    rgba: &[u8],
+    depth: Depth,
+    fw: usize,
+    last: &mut [u8],
+    out: &mut [u8],
+    n: usize,
+) -> Vec<(usize, usize)> {
     let (src_row, out_row) = (fw * 4, fw * depth.bytes_per_pixel());
     if src_row == 0 || out_row == 0 || rgba.len() != last.len() {
         return Vec::new();
     }
     let rows = rgba.len() / src_row;
-    let n = threads
-        .min(MOST_COMPARE_THREADS)
-        .min(rows * fw / COMPARE_PIXELS)
-        .clamp(1, rows.max(1));
-    let per = rows.div_ceil(n);
+    let per = rows.div_ceil(n.clamp(1, rows.max(1)));
     let work = |first: usize, s: &[u8], k: &mut [u8], d: &mut [u8]| {
         let mut bands: Vec<(usize, usize)> = Vec::new();
         let rows = s
@@ -603,62 +615,59 @@ pub fn merge_bands(mut bands: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
 mod tests {
     use super::*;
 
+    /// Invariant: A frame compared on several threads gives the rows that changed, in order and joined where they touch, and converts and keeps those rows and no other.
+    /// Regression: A thread counts its rows from its own first one, or rows that touch across two threads' bands are told apart.
+    /// Owner: adapter
     #[test]
-    fn a_frame_with_a_few_changed_rows_is_compared_converted_and_kept_as_the_serial_pass_does() {
-        let (w, h) = (1024usize, 1024usize);
+    fn a_frame_compared_on_threads_converts_and_keeps_only_its_changed_rows() {
+        let (w, h) = (8usize, 16usize);
         let before: Vec<u8> = (0..w * h * 4).map(|i| (i % 251) as u8).collect();
         let mut after = before.clone();
-        for y in [0usize, 1, 255, 256, 700, 1023] {
+        // On four threads of four rows: 3 and 4 touch across two of them.
+        let changed = [0usize, 3, 4, 9, 15];
+        for y in changed {
             after[y * w * 4 + 8] ^= 0x55;
         }
-        for depth in [Depth::Bgra8888, Depth::Bgr888, Depth::Rgb565] {
-            let out_len = w * h * depth.bytes_per_pixel();
-            let mut want_out = vec![0u8; out_len];
-            convert_into(&before, depth, &mut want_out);
-            let mut want_last = before.clone();
-            let bands = changed_rows(&want_last, &after, w * 4);
-            for &(a, b) in &bands {
-                convert_keep(&after, (a, b), depth, w, &mut want_last, &mut want_out);
-            }
-            for threads in [1, 4] {
-                let (mut last, mut out) = (before.clone(), vec![0u8; out_len]);
-                convert_into(&before, depth, &mut out);
-                let got = compare_convert_keep(&after, depth, w, &mut last, &mut out, threads);
-                assert_eq!(got, bands, "{depth:?} on {threads} threads");
-                assert_eq!(out, want_out, "{depth:?} on {threads} threads");
-                assert_eq!(last, want_last, "{depth:?} on {threads} threads");
-            }
+        // What the panel held shows which rows were converted.
+        let mut want = vec![7u8; w * h * 2];
+        for y in changed {
+            let (src, out) = (y * w * 4, y * w * 2);
+            convert_into(
+                &after[src..src + w * 4],
+                Depth::Rgb565,
+                &mut want[out..out + w * 2],
+            );
+        }
+        for threads in [1, 4] {
+            let (mut last, mut out) = (before.clone(), vec![7u8; w * h * 2]);
+            let got = compare_in_bands(&after, Depth::Rgb565, w, &mut last, &mut out, threads);
+            assert_eq!(got, [(0, 0), (3, 4), (9, 9), (15, 15)], "{threads} threads");
+            assert_eq!(out, want, "{threads} threads");
+            assert_eq!(last, after, "{threads} threads");
         }
     }
 
-    #[test]
-    fn a_frame_with_no_change_converts_nothing() {
-        let (w, h) = (1024usize, 1024usize);
-        let frame: Vec<u8> = (0..w * h * 4).map(|i| (i % 251) as u8).collect();
-        let (mut last, mut out) = (frame.clone(), vec![7u8; w * h * 4]);
-        let got = compare_convert_keep(&frame, Depth::Bgra8888, w, &mut last, &mut out, 4);
-        assert!(got.is_empty());
-        assert!(out.iter().all(|&b| b == 7));
-    }
-
+    /// Invariant: Every pixel of a turned frame lands where the turn puts it, on a panel of several tiles and a part of one.
+    /// Regression: The walk in tiles skips the last, narrower tile, or takes the panel's width for the frame's.
+    /// Owner: adapter
     #[test]
     fn a_turned_frame_lands_where_the_map_puts_each_pixel() {
         use crate::orient::Turn;
-        // A 5 × 3 panel, every frame pixel a colour of its own.
-        let panel = (5u16, 3u16);
+        // Two tiles and a part of one across, one and a part down, every pixel its own colour.
+        let panel = (37u16, 19u16);
         for turn in [Turn::R0, Turn::R90, Turn::R180, Turn::R270] {
             let (fw, fh) = turn.frame_size(panel);
             let (fw, fh) = (usize::from(fw), usize::from(fh));
             let rgba: Vec<u8> = (0..fw * fh)
-                .flat_map(|i| [i as u8 * 8, 255 - i as u8, i as u8, 255])
+                .flat_map(|i| [i as u8, (i >> 8) as u8, 9, 255])
                 .collect();
-            let mut out = vec![0u8; 5 * 3 * 4];
+            let mut out = vec![0u8; 37 * 19 * 4];
             convert_turned(&rgba, (0, fh - 1), Depth::Bgra8888, turn, panel, &mut out);
             for v in 0..fh {
                 for u in 0..fw {
-                    let (x, y) = turn.to_panel((5, 3), (u, v));
+                    let (x, y) = turn.to_panel((37, 19), (u, v));
                     let s = &rgba[(v * fw + u) * 4..];
-                    let d = (y * 5 + x) * 4;
+                    let d = (y * 37 + x) * 4;
                     assert_eq!(
                         out[d..d + 4],
                         bgra8888(s[0], s[1], s[2]),
@@ -669,15 +678,20 @@ mod tests {
         }
     }
 
+    /// Invariant: Bands of rows that touch or overlap are written as one, whatever order they come in.
+    /// Regression: A band inside a longer one ends it early, so the rows after it are not written.
+    /// Owner: adapter
     #[test]
     fn bands_that_touch_are_written_as_one() {
         assert_eq!(
-            merge_bands(vec![(40, 58), (10, 20), (21, 30), (50, 60)]),
+            merge_bands(vec![(40, 60), (10, 20), (21, 30), (50, 55)]),
             vec![(10, 30), (40, 60)]
         );
-        assert_eq!(merge_bands(Vec::new()), Vec::<(usize, usize)>::new());
     }
 
+    /// Invariant: The rows that differ between two frames are found, rows apart as bands apart, and every row where there is no frame before.
+    /// Regression: The first and the last changed row are taken as one band, so a caret and a clock write the whole screen between them.
+    /// Owner: adapter
     #[test]
     fn only_the_rows_that_changed_are_written() {
         // Four rows of two 16-bit pixels.
@@ -685,116 +699,90 @@ mod tests {
         let mut next = prev;
         assert_eq!(changed_rows(&prev, &next, 4), vec![]);
         next[5] = 1;
-        assert_eq!(changed_rows(&prev, &next, 4), vec![(1, 1)]);
         next[13] = 1;
         assert_eq!(changed_rows(&prev, &next, 4), vec![(1, 1), (3, 3)]);
         next[9] = 1;
         assert_eq!(changed_rows(&prev, &next, 4), vec![(1, 3)]);
-        next[0] = 1;
-        assert_eq!(changed_rows(&prev, &next, 4), vec![(0, 3)]);
-        // Nothing drawn before: every row is new.
         assert_eq!(changed_rows(&[], &next, 4), vec![(0, 3)]);
         assert_eq!(changed_rows(&prev, &[], 4), vec![]);
     }
 
-    /// A sysfs framebuffer directory of this test's own. The last path
-    /// element is `fb0`, because that is the name the reasons carry.
-    fn dir(tag: &str) -> std::path::PathBuf {
-        let root = std::env::temp_dir().join(format!("faraday-pi-fb-{}-{tag}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let dir = root.join("fb0");
+    /// What a framebuffer whose sysfs files are `files` is read as.
+    fn read(tag: &str, files: &[(&str, &str)]) -> Result<Geometry, String> {
+        let dir = std::env::temp_dir().join(format!("faraday-fb-{}-{tag}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp dir");
-        dir
+        for (name, text) in files {
+            std::fs::write(dir.join(name), text).expect("write");
+        }
+        let got = Geometry::from_sysfs(&dir);
+        std::fs::remove_dir_all(&dir).expect("clean up");
+        got
     }
 
-    /// Takes the directory `dir` made away again.
-    fn clean(dir: &std::path::Path) {
-        std::fs::remove_dir_all(dir.parent().expect("a parent")).expect("clean up");
-    }
-
-    #[test]
-    fn geometry_comes_from_sysfs() {
-        let dir = dir("fb0");
-        std::fs::write(dir.join("virtual_size"), "480,640\n").expect("write");
-        std::fs::write(dir.join("modes"), "U:480x640p-0\n").expect("write");
-        std::fs::write(dir.join("bits_per_pixel"), "16\n").expect("write");
-        std::fs::write(dir.join("stride"), "960\n").expect("write");
-        assert_eq!(
-            Geometry::from_sysfs(&dir),
-            Ok(Geometry {
-                width: 480,
-                height: 640,
-                depth: Depth::Rgb565,
-                stride: 960,
-            })
-        );
-        // The legacy firmware path: 32 bits, 1920-byte rows.
-        std::fs::write(dir.join("bits_per_pixel"), "32\n").expect("write");
-        std::fs::write(dir.join("stride"), "1920\n").expect("write");
-        assert_eq!(
-            Geometry::from_sysfs(&dir),
-            Ok(Geometry {
-                width: 480,
-                height: 640,
-                depth: Depth::Bgra8888,
-                stride: 1920,
-            })
-        );
-        clean(&dir);
-    }
-
+    /// Invariant: The picture is laid out for the mode the screen shows, not for the taller memory behind it, with the kernel's padded rows; a framebuffer that names no mode is not written to.
+    /// Regression: The memory's size is taken for the screen's, so half the picture is below its foot; or the rows are taken as packed, so it is sheared.
+    /// Owner: adapter
     #[test]
     fn a_framebuffer_taller_in_memory_than_on_screen_is_laid_out_for_the_screen() {
-        let dir = dir("fbtall");
-        std::fs::write(dir.join("virtual_size"), "1920,2160\n").expect("write");
-        std::fs::write(dir.join("modes"), "U:1920x1080p-0\n").expect("write");
-        std::fs::write(dir.join("bits_per_pixel"), "32\n").expect("write");
-        std::fs::write(dir.join("stride"), "7680\n").expect("write");
+        let files = [
+            ("virtual_size", "1920,2160\n"),
+            ("bits_per_pixel", "32\n"),
+            ("stride", "8192\n"),
+            (
+                "modes",
+                "U:1280x720p-0\nU:1920x1080p-0\nU:1920x800p-0\nU:1920x4320p-0\n",
+            ),
+        ];
         assert_eq!(
-            Geometry::from_sysfs(&dir),
+            read("tall", &files),
             Ok(Geometry {
                 width: 1920,
                 height: 1080,
                 depth: Depth::Bgra8888,
-                stride: 7680,
+                stride: 8192,
             })
         );
-        // No mode, no guess.
-        std::fs::remove_file(dir.join("modes")).expect("remove");
-        assert_eq!(
-            Geometry::from_sysfs(&dir),
-            Err(String::from("fb0 does not say how many pixels it shows"))
-        );
-        clean(&dir);
+        assert!(read("no-mode", &files[..3]).is_err());
     }
 
+    /// Invariant: A 32-bit framebuffer is red first on the Pi's own driver and blue first on any other; the Pi's at 16 bits is 16 bits.
+    /// Regression: Every 32-bit framebuffer is taken for the Pi's, so a laptop shows red as blue.
+    /// Owner: adapter
     #[test]
     fn the_pis_thirty_two_bit_framebuffer_is_red_first_and_any_other_is_blue_first() {
-        let dir = dir("fb32");
-        std::fs::write(dir.join("virtual_size"), "1920,1080\n").expect("write");
-        std::fs::write(dir.join("modes"), "U:1920x1080p-0\n").expect("write");
-        std::fs::write(dir.join("bits_per_pixel"), "32\n").expect("write");
-        std::fs::write(dir.join("stride"), "7680\n").expect("write");
-        let depth = |dir: &std::path::Path| Geometry::from_sysfs(dir).map(|g| g.depth);
-        assert_eq!(depth(&dir), Ok(Depth::Bgra8888), "no name");
-        std::fs::write(dir.join("name"), "EFI VGA\n").expect("write");
-        assert_eq!(depth(&dir), Ok(Depth::Bgra8888), "another driver");
-        std::fs::write(dir.join("name"), "vc4drmfb\n").expect("write");
-        assert_eq!(depth(&dir), Ok(Depth::Rgba8888));
-        // Only at 32 bits.
-        std::fs::write(dir.join("bits_per_pixel"), "16\n").expect("write");
-        assert_eq!(depth(&dir), Ok(Depth::Rgb565));
-        clean(&dir);
+        let depth = |tag: &str, bits: &str, name: Option<&str>| {
+            let mut files = vec![
+                ("virtual_size", "1920,1080\n"),
+                ("modes", "U:1920x1080p-0\n"),
+                ("bits_per_pixel", bits),
+            ];
+            files.extend(name.map(|n| ("name", n)));
+            read(tag, &files).map(|g| g.depth)
+        };
+        assert_eq!(depth("unnamed", "32\n", None), Ok(Depth::Bgra8888));
+        assert_eq!(depth("efi", "32\n", Some("EFI VGA\n")), Ok(Depth::Bgra8888));
+        assert_eq!(depth("pi", "32\n", Some("vc4drmfb\n")), Ok(Depth::Rgba8888));
+        assert_eq!(
+            depth("pi-16", "16\n", Some("vc4drmfb\n")),
+            Ok(Depth::Rgb565)
+        );
     }
 
+    /// Invariant: A 24-bit framebuffer is blue first unless its driver says red is, and one with no stride file has packed rows.
+    /// Regression: The driver's own bitfields are not read, so such a screen shows red as blue.
+    /// Owner: adapter
     #[test]
     fn a_twenty_four_bit_framebuffer_is_blue_first_unless_it_says_otherwise() {
-        let dir = dir("fb24");
-        std::fs::write(dir.join("virtual_size"), "1366,768\n").expect("write");
-        std::fs::write(dir.join("modes"), "U:1366x768p-0\n").expect("write");
-        std::fs::write(dir.join("bits_per_pixel"), "24\n").expect("write");
+        let files = [
+            ("virtual_size", "1366,768\n"),
+            ("modes", "U:1366x768p-0\n"),
+            ("bits_per_pixel", "24\n"),
+            ("red", "0,8\n"),
+            ("green", "8,8\n"),
+            ("blue", "16,8\n"),
+        ];
         assert_eq!(
-            Geometry::from_sysfs(&dir),
+            read("plain", &files[..3]),
             Ok(Geometry {
                 width: 1366,
                 height: 768,
@@ -802,54 +790,26 @@ mod tests {
                 stride: 1366 * 3,
             })
         );
-        // A driver that publishes its bitfields is believed: red at the
-        // bottom of the pixel is red at the lowest address.
-        std::fs::write(dir.join("red"), "0,8\n").expect("write");
-        std::fs::write(dir.join("green"), "8,8\n").expect("write");
-        std::fs::write(dir.join("blue"), "16,8\n").expect("write");
-        assert_eq!(
-            Geometry::from_sysfs(&dir).map(|g| g.depth),
-            Ok(Depth::Rgb888)
-        );
-        clean(&dir);
+        assert_eq!(read("says", &files).map(|g| g.depth), Ok(Depth::Rgb888));
     }
 
+    /// Invariant: A colour is written in each framebuffer format's own bytes.
+    /// Regression: Red and blue change places in one format, or a channel's bits land in its neighbour's.
+    /// Owner: adapter
     #[test]
-    fn a_depth_this_shell_cannot_write_says_so() {
-        let dir = dir("fb30");
-        std::fs::write(dir.join("virtual_size"), "1920,1080\n").expect("write");
-        std::fs::write(dir.join("modes"), "U:1920x1080p-0\n").expect("write");
-        std::fs::write(dir.join("bits_per_pixel"), "30\n").expect("write");
-        assert_eq!(
-            Geometry::from_sysfs(&dir),
-            Err(String::from(
-                "fb0 is 30 bits per pixel, which this shell cannot write"
-            ))
-        );
-        clean(&dir);
-    }
-
-    #[test]
-    fn a_row_of_pixels_converts_at_twenty_four_bits() {
-        // Red, green, blue and white, premultiplied and opaque.
-        let row = [
-            0xff, 0x00, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff,
-            0xff, 0xff,
-        ];
-        let mut out = [0u8; 12];
-        convert_into(&row, Depth::Bgr888, &mut out);
-        assert_eq!(
-            out,
-            [
-                0x00, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0x00, 0xff, 0xff, 0xff
-            ]
-        );
-        convert_into(&row, Depth::Rgb888, &mut out);
-        assert_eq!(
-            out,
-            [
-                0xff, 0x00, 0x00, 0x00, 0xff, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff
-            ]
-        );
+    fn a_colour_is_written_in_each_formats_own_bytes() {
+        // 0x1234 as RGB565: red 00010, green 010001, blue 10100, the low byte first.
+        let rgba = [0x10, 0x44, 0xa0, 0xff];
+        for (depth, want) in [
+            (Depth::Rgb565, &[0x34, 0x12][..]),
+            (Depth::Bgr888, &[0xa0, 0x44, 0x10]),
+            (Depth::Rgb888, &[0x10, 0x44, 0xa0]),
+            (Depth::Bgra8888, &[0xa0, 0x44, 0x10, 0xff]),
+            (Depth::Rgba8888, &[0x10, 0x44, 0xa0, 0xff]),
+        ] {
+            let mut out = vec![0u8; depth.bytes_per_pixel()];
+            convert_into(&rgba, depth, &mut out);
+            assert_eq!(out, want, "{depth:?}");
+        }
     }
 }

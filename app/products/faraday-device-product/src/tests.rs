@@ -140,9 +140,11 @@ mod invoice_no_paste;
 #[cfg(test)]
 mod dice_working;
 #[cfg(test)]
+mod file_details;
+#[cfg(test)]
 mod kept_lists;
 mod kept_until_lock;
-#[cfg(test)]
+mod key_details;
 mod key_flow_picks;
 #[cfg(test)]
 mod key_mix;

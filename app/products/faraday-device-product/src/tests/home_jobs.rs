@@ -191,10 +191,14 @@ fn tools_and_check_list_the_files_a_tool_takes_each_with_its_next_step() {
         faraday_home::Place::Tools,
     );
     run.rest();
-    assert!(
-        !run.draws_where(|p| is_press(p, |s| matches!(s, SessionPress::File(_)))),
-        "a vault file is no row of the Files group"
-    );
+    // Its one row is the locked vault file's own, whose press beyond Unlock opens its details.
+    let rows = run
+        .runtime
+        .hits()
+        .iter()
+        .filter(|h| is_press(&h.press, |s| matches!(s, SessionPress::File(_))))
+        .count();
+    assert_eq!(rows, 1, "a vault file is no row of the Files group");
 }
 
 /// Invariant: A flow resumed from another page by its Resume row returns, backed out of, to the page it was begun from, not to the page it was resumed from.

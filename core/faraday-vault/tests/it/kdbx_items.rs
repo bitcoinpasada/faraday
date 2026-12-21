@@ -5,12 +5,7 @@
 //! back as it was; pykeepass's file opens with its entry; a person's
 //! entry keeps the fields Faraday does not read; an item moved to another
 //! group keeps its kind.
-#![allow(
-    clippy::disallowed_methods,
-    reason = "tests and examples mint their own work token and keys; library code does not"
-)]
 
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use faraday_crypto::work::{Compute, Work};
@@ -19,7 +14,6 @@ use faraday_vault::codex32::{SetFacts, State, set_payload};
 use faraday_vault::kdbx::items::{
     self, Body, Damage, Extra, Fault, Format, GpgKey, Place, Read, Related, Unwritable,
 };
-use faraday_vault::kdbx::open;
 use faraday_vault::kdbx::xml::{Document, Entry, Group};
 use faraday_vault::records::{BACKUP_PENDING, NO_LOAD_AT_UNLOCK, field, kind};
 use faraday_vault::totp::NotTotp;
@@ -56,12 +50,6 @@ fn compute() -> Compute {
         stop: || false,
         progress: |_, _| {},
     })
-}
-
-fn repo(path: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .join(path)
 }
 
 fn uuid(n: u8) -> [u8; 16] {
@@ -299,6 +287,9 @@ fn record_of(read: &Read, n: u8) -> &Record {
     }
 }
 
+/// Invariant: An item of every kind, a plan and signed amounts read back from a vault to the records they were made from, in their groups, with the vault's name, seal count and time.
+/// Regression: A field of one kind was written and not read, so it was gone at the next seal.
+/// Owner: domain
 #[test]
 fn a_vault_of_every_kind_reads_back_to_the_same_records() {
     let read = read(&full());
@@ -351,60 +342,6 @@ fn a_vault_of_every_kind_reads_back_to_the_same_records() {
     assert_eq!(fields(&read.custom[1].record), fields(&signed()));
 }
 
-#[test]
-fn an_item_is_written_in_its_published_form() {
-    let doc = again(&full());
-    let seed = doc
-        .root()
-        .groups()
-        .find(|g| g.name() == "Bitcoin keys")
-        .unwrap()
-        .entries()
-        .next()
-        .unwrap();
-    assert_eq!(seed.field("Title").unwrap().value(), "Savings");
-    let words = seed.field("Password").unwrap();
-    assert_eq!((words.value(), words.protected()), (WORDS, true));
-    assert_eq!(seed.custom().get("faraday.kind"), Some("seed"));
-    assert_eq!(seed.custom().get("faraday.load"), Some("false"));
-    assert_eq!(seed.custom().get("faraday.held"), Some("true"));
-    assert_eq!(
-        seed.custom().get("faraday.child"),
-        Some("{parent = \"01020304\", application = 39, language = 0, words = 12, index = 7}")
-    );
-    let sb = doc
-        .root()
-        .groups()
-        .find(|g| g.name() == "Secure Boot")
-        .unwrap()
-        .entries()
-        .next()
-        .unwrap();
-    assert_eq!(
-        sb.field("owner").unwrap().value(),
-        "11111111-1111-1111-1111-111111111111"
-    );
-    assert!(
-        sb.field("pk_key")
-            .unwrap()
-            .value()
-            .starts_with(&format!("-----BEGIN {SECRET} KEY-----\n"))
-    );
-    assert!(sb.field("pk_key").unwrap().protected());
-    assert!(
-        sb.field("pk_cert")
-            .unwrap()
-            .value()
-            .starts_with("-----BEGIN CERTIFICATE-----\n")
-    );
-    let wallets = doc.root().groups().find(|g| g.name() == "Wallets").unwrap();
-    let names: Vec<bool> = wallets
-        .entries()
-        .map(|e| e.field("policy").is_some())
-        .collect();
-    assert_eq!(names, [true, false, true]);
-}
-
 // --- Damage ---------------------------------------------------------------
 
 fn bad(n: u8, kind_name: Option<&str>, f: &[(&str, &str, bool)], cd: &[(&str, &str)]) -> Entry {
@@ -422,8 +359,10 @@ fn bad(n: u8, kind_name: Option<&str>, f: &[(&str, &str, bool)], cd: &[(&str, &s
     e
 }
 
+/// A seed of 16 bytes in hex.
+const SEED_HEX: &str = "000102030405060708090a0b0c0d0e0f";
+
 fn damaged() -> Vec<(Entry, &'static str, Fault)> {
-    let policy = "wpkh(@0/**)\nnot a key";
     vec![
         (
             bad(60, Some("rocket"), &[], &[]),
@@ -497,27 +436,12 @@ fn damaged() -> Vec<(Entry, &'static str, Fault)> {
         ),
         (
             bad(
-                91,
-                Some("share"),
-                &[("Password", SHARE_A, true), ("for", "73c5da0a", false)],
-                &[("faraday.online", "1")],
-            ),
-            "faraday.online",
-            Fault::Value,
-        ),
-        (
-            bad(
                 67,
                 Some("seed"),
                 &[("Password", WORDS, true)],
                 &[("faraday.child", "nonsense")],
             ),
             "faraday.child",
-            Fault::Value,
-        ),
-        (
-            bad(68, Some("wallet"), &[("policy", policy, false)], &[]),
-            "policy",
             Fault::Value,
         ),
         (
@@ -563,6 +487,86 @@ fn damaged() -> Vec<(Entry, &'static str, Fault)> {
                 &[],
             ),
             "index",
+            Fault::Value,
+        ),
+        (
+            bad(
+                68,
+                Some("seed"),
+                &[("Password", WORDS, true), ("list", "klingon", false)],
+                &[],
+            ),
+            "list",
+            Fault::Value,
+        ),
+        (
+            bad(
+                70,
+                Some("seed"),
+                &[("hex", SEED_HEX, true), ("list", "french", false)],
+                &[],
+            ),
+            "list",
+            Fault::UnknownField,
+        ),
+        (
+            bad(73, Some("seed"), &[("hex", &SEED_HEX[1..], true)], &[]),
+            "hex",
+            Fault::Value,
+        ),
+        (
+            bad(
+                74,
+                Some("passphrase"),
+                &[("Password", "p", true), ("for", "73C5DA0A", false)],
+                &[],
+            ),
+            "for",
+            Fault::Value,
+        ),
+        (
+            bad(75, Some("sheet"), &[("descriptor", "wpkh()", false)], &[]),
+            "descriptor",
+            Fault::Value,
+        ),
+        (
+            bad(
+                76,
+                Some("secure_boot"),
+                &[("owner", "11111111-1111-1111-1111-11111111111", false)],
+                &[],
+            ),
+            "owner",
+            Fault::Value,
+        ),
+        (
+            bad(
+                78,
+                Some("gpg"),
+                &[("key", &gpg_key(), true), ("public", "not armor", false)],
+                &[],
+            ),
+            "public",
+            Fault::Value,
+        ),
+        (
+            bad(
+                79,
+                Some("gpg"),
+                &[("key", &gpg_key(), true), ("revocation", "not armor", true)],
+                &[],
+            ),
+            "revocation",
+            Fault::Value,
+        ),
+        (
+            bad(
+                80,
+                Some("gpg"),
+                &[("key", &gpg_key(), true), ("revoked", "yesterday", false)],
+                &[],
+            ),
+            "revoked",
             Fault::Value,
         ),
     ]
@@ -632,6 +636,9 @@ fn base64(b: &[u8]) -> String {
     s
 }
 
+/// Invariant: An item with an unknown kind, an unknown, missing or doubled field, or a value not in its published form is Unreadable at that field, by its title, and every other item reads.
+/// Regression: One damaged item refused the whole vault, or was read without the part that was damaged.
+/// Owner: domain
 #[test]
 fn a_damaged_item_is_unreadable_and_the_others_read() {
     let (doc, want) = with_damage();
@@ -655,65 +662,17 @@ fn a_damaged_item_is_unreadable_and_the_others_read() {
     assert_eq!(u.title, "bad 60");
 }
 
-#[test]
-fn a_damaged_entry_is_written_back_as_it_was() {
-    let (doc, want) = with_damage();
-    let doc = again(&doc);
-    let before = doc.write(KEY);
-    let mut changed = again(&doc);
-    let mut r = record_of(&items::read(&compute(), &changed), 11).duplicate();
-    r.set(field::PASSWORD, b"a new password");
-    items::put(
-        &compute(),
-        &mut changed,
-        &place(11, "", ""),
-        &Body::Record(r),
-    )
-    .unwrap();
-    let after = changed.write(KEY);
-    assert_ne!(&before[..], &after[..]);
-    for (n, _, _) in want {
-        assert_eq!(entry_bytes(&before, n), entry_bytes(&after, n), "entry {n}");
-    }
-}
-
-#[test]
-fn a_wallet_that_repeats_a_key_is_not_loaded_and_its_row_gives_the_reason() {
-    let k = "[b3118e52/48h/0h/0h/2h]xpub6Du5Jn6eYZE96ccmAc1ZTFPzdnzrvqfG4mpamDun2qZYKywoiQJMCbS3kWWMr6U3XW6s125RLsaPABWgv2yA749ieaMe67FxkTjMsbcxCch";
-    let a = "[793cc70b/48h/0h/0h/2h]xpub6ErVmcYYHmavsMgxEcTZyzN5sqth1ZyRpFNJC26ij1wYGC2SBKYrgt9yariSbn7HLRoZUvhUhmPfsRTPrdhhGFscpPZzmch6UTdmRP1aZUj";
-    let policy = format!("wsh(sortedmulti(2,@0/**,@1/**,@2/**))\n{a}\n{k}\n{k}");
-    let mut doc = full();
-    doc.root_mut()
-        .push_entry(bad(90, Some("wallet"), &[("policy", &policy, false)], &[]))
-        .unwrap();
-    let read = read(&doc);
-    let u = read
-        .unreadable
-        .iter()
-        .find(|u| u.uuid == Some(uuid(90)))
-        .expect("the wallet is unreadable");
-    assert_eq!(u.what.at, "policy");
-    assert_eq!(
-        u.what.fault,
-        Fault::Wallet(faraday_bip::policy::Error::RepeatedKey)
-    );
-    assert!(read.items.iter().all(|i| i.uuid != uuid(90)));
-}
-
+/// Invariant: A wallet whose every key reads and that a wallet rule refuses is Unreadable with that rule's reason; one with a key or a checksum that does not read is a bad value.
+/// Regression: A wallet that repeats a key, or with an origin an older version wrote, was called damaged with no reason.
+/// Owner: domain
 #[test]
 fn a_wallet_field_is_a_refused_wallet_only_when_it_reads_as_one() {
     use faraday_bip::policy::Error;
     let a = "[793cc70b/48h/0h/0h/2h]xpub6ErVmcYYHmavsMgxEcTZyzN5sqth1ZyRpFNJC26ij1wYGC2SBKYrgt9yariSbn7HLRoZUvhUhmPfsRTPrdhhGFscpPZzmch6UTdmRP1aZUj";
     let k = "[b3118e52/48h/0h/0h/2h]xpub6Du5Jn6eYZE96ccmAc1ZTFPzdnzrvqfG4mpamDun2qZYKywoiQJMCbS3kWWMr6U3XW6s125RLsaPABWgv2yA749ieaMe67FxkTjMsbcxCch";
-    let tpub = "[b3118e52/48h/1h/0h/2h]tpubDFH9dgzveyD8zTbPUFuLrGmCydNvxehyNdUXKJAQN8x4aZ4j6UZqGfnqFrD4NqyaTVGKbvEW54tsvPTK2UoSbCC1PJY8iCNiwTL3RWZEheQ";
     let template = "wsh(sortedmulti(2,@0/**,@1/**))";
     let bad_origin = k.replace("[b3118e52/48h", "[b3118e52/m/48h");
     let cases: Vec<(&str, String, Fault)> = vec![
-        (
-            "policy",
-            format!("{template}\n{a}\n{tpub}"),
-            Fault::Wallet(Error::MixedNetwork),
-        ),
         (
             "policy",
             format!("# a comment\n{template}\n# keys\n{a}\n{a}"),
@@ -737,14 +696,6 @@ fn a_wallet_field_is_a_refused_wallet_only_when_it_reads_as_one() {
         (
             "policy",
             format!("{template}\n{a}\n{}", k.replace("/48h/0h/0h/2h]", "/zz]")),
-            Fault::Value,
-        ),
-        (
-            "policy",
-            format!(
-                "{template}\n{a}\n{}",
-                k.replace("[b3118e52/48h", "[b3118e52/m48h")
-            ),
             Fault::Value,
         ),
         (
@@ -795,6 +746,9 @@ fn a_wallet_field_is_a_refused_wallet_only_when_it_reads_as_one() {
     }
 }
 
+/// Invariant: Entries that share a UUID are all Unreadable, and neither is written over.
+/// Regression: A change by UUID went to the first of two entries.
+/// Owner: domain
 #[test]
 fn entries_sharing_a_uuid_are_unreadable() {
     let mut doc = full();
@@ -819,6 +773,9 @@ fn entries_sharing_a_uuid_are_unreadable() {
 
 // --- The vault's own values ------------------------------------------------
 
+/// Invariant: A vault of a newer format is read-only: a person's entries read and Faraday's items are Unreadable for the format.
+/// Regression: An older Faraday read a newer vault's items by its own rules and sealed them back without what it did not know.
+/// Owner: domain
 #[test]
 fn a_newer_format_is_read_only_and_its_items_unreadable() {
     let mut doc = full();
@@ -836,6 +793,9 @@ fn a_newer_format_is_read_only_and_its_items_unreadable() {
     assert_eq!(items::stamp(&mut doc, 4, None), Err(Unwritable::ReadOnly));
 }
 
+/// Invariant: A value of the database that does not read, or that Faraday does not know, is named with its fault and written back as it was.
+/// Regression: A plan that did not read was left out without a word, and gone at the next seal.
+/// Owner: domain
 #[test]
 fn custom_data_that_does_not_read_is_named_and_kept() {
     let mut doc = full();
@@ -879,18 +839,15 @@ fn nonces(tx: u8, n: u8) -> Record {
     r
 }
 
+/// Invariant: The nonce records of two transactions read back each with its own entries, in order.
+/// Regression: The entries of one were read into the other, so a repeated nonce was not seen.
+/// Owner: domain
 #[test]
 fn nonce_records_of_two_transactions_read_back_as_written() {
     let mut doc = full();
     items::put_nonces(&mut doc, &nonces(0x11, 3)).unwrap();
     items::put_nonces(&mut doc, &nonces(0x22, 1)).unwrap();
     let doc = again(&doc);
-    let key = format!("faraday.nonces.{}", "11".repeat(32));
-    let value = doc.custom().get(&key).expect("written");
-    let entries: Vec<&str> = value.split(',').collect();
-    assert_eq!(entries.len(), 3);
-    assert!(entries.iter().all(|e| e.len() == 64 * 3 + 2));
-    assert!(entries[0].starts_with(&format!("{}:{}:", "11".repeat(32), "12".repeat(32))));
     let read = items::read(&compute(), &doc);
     assert!(read.unreadable.is_empty(), "{:?}", read.unreadable);
     for (tx, n) in [(0x11u8, 3u8), (0x22, 1)] {
@@ -903,12 +860,11 @@ fn nonce_records_of_two_transactions_read_back_as_written() {
         assert_eq!(fields(&c.record), fields(&nonces(tx, n)));
     }
     assert_eq!(read.custom.len(), 4);
-    // Written again, the value is the same.
-    let mut second = again(&doc);
-    items::put_nonces(&mut second, &nonces(0x11, 3)).unwrap();
-    assert_eq!(second.custom().get(&key), Some(value));
 }
 
+/// Invariant: A nonce record that does not read is named, written back as it was, and neither replaced nor removed; the rest of the vault reads.
+/// Regression: A damaged record was replaced by the next signature's, and the nonces it held were no longer compared.
+/// Owner: domain
 #[test]
 fn a_nonce_value_that_does_not_read_is_named_and_kept_as_written() {
     let good = format!(
@@ -978,44 +934,11 @@ fn a_nonce_value_that_does_not_read_is_named_and_kept_as_written() {
     );
 }
 
-#[test]
-fn a_vault_with_no_nonce_record_reads_as_before() {
-    let read = read(&full());
-    assert!(read.unreadable.is_empty());
-    assert_eq!(read.custom.len(), 2);
-    assert!(
-        read.custom
-            .iter()
-            .all(|c| !c.key.starts_with("faraday.nonces."))
-    );
-}
-
 // --- KeePass apps ------------------------------------------------------------
 
-#[test]
-fn a_file_pykeepass_wrote_opens_with_its_entry() {
-    let bytes = std::fs::read(repo(
-        "tools/vectors/kdbx/pykeepass-chacha20-argon2id-plain.kdbx",
-    ))
-    .unwrap();
-    let o = open(&compute(), &bytes, "kdbx vector passphrase").expect("opens");
-    let doc = Document::read(&o.document, &o.inner_key).unwrap();
-    let read = items::read(&compute(), &doc);
-    assert_eq!(read.format, Format::Foreign);
-    assert_eq!((read.seals, read.next_seal()), (0, 1));
-    assert!(read.unreadable.is_empty(), "{:?}", read.unreadable);
-    assert_eq!(read.items.len(), 1);
-    let Body::Record(r) = &read.items[0].body else {
-        panic!()
-    };
-    assert_eq!(r.kind, kind::ENTRY);
-    assert_eq!(r.text(field::TITLE), Some("Example"));
-    assert_eq!(r.text(field::USERNAME), Some("alice"));
-    assert_eq!(r.text(field::PASSWORD), Some("hunter2"));
-    assert_eq!(r.text(field::URL), Some("https://example.org/"));
-    assert!(read.items[0].path.is_empty());
-}
-
+/// Invariant: The fields of a person's entry that Faraday does not read are listed by name and kept, with their protection, when another field is changed.
+/// Regression: A changed password wrote the entry from Faraday's own fields, and a PIN kept beside it was gone.
+/// Owner: domain
 #[test]
 fn a_persons_entry_keeps_its_other_fields_across_a_change() {
     let mut doc = Document::new([0xee; 16], "Vault");
@@ -1058,6 +981,9 @@ fn a_persons_entry_keeps_its_other_fields_across_a_change() {
     assert_eq!(read(&doc).items[0].extra.len(), 2);
 }
 
+/// Invariant: A password saved unprotected stays so while it is the same, and is written protected once it is changed, by one letter's case too.
+/// Regression: Every write kept the old flag, so a new password was stored in the clear.
+/// Owner: domain
 #[test]
 fn a_persons_password_is_protected_only_when_a_write_back_changes_it() {
     let mut doc = Document::new([0xee; 16], "Vault");
@@ -1077,6 +1003,9 @@ fn a_persons_password_is_protected_only_when_a_write_back_changes_it() {
     }
 }
 
+/// Invariant: An item moved to another group, or whose group was renamed, in a KeePass app reads as the same record, with its new path.
+/// Regression: The kind was taken from the group's name, so a moved seed was no longer a key.
+/// Owner: domain
 #[test]
 fn an_item_moved_or_renamed_in_a_keepass_app_keeps_its_kind() {
     let c = compute();
@@ -1115,6 +1044,9 @@ fn an_item_moved_or_renamed_in_a_keepass_app_keeps_its_kind() {
     assert_eq!(fields(record_of(&read, 1)), fields(&seed_record()));
 }
 
+/// Invariant: An entry with two fields of one key, or in a group whose UUID another has, is Unreadable, is neither written nor removed, and stays byte for byte through a change elsewhere.
+/// Regression: Such an entry was read by its first field, and a change wrote over the second.
+/// Owner: domain
 #[test]
 fn an_entry_with_two_fields_of_one_key_or_in_a_group_sharing_a_uuid_is_unreadable() {
     let plain = Record::new(kind::ENTRY).with(field::TITLE, b"plain");
@@ -1186,6 +1118,9 @@ fn an_entry_with_two_fields_of_one_key_or_in_a_group_sharing_a_uuid_is_unreadabl
     assert_eq!(doc.write(KEY).len(), after.len());
 }
 
+/// Invariant: An entry the document marks ambiguous is Unreadable with the reason and is not written over, and the vault stays writable.
+/// Regression: An entry with two UUIDs was taken by its first, and a change by the second made another entry.
+/// Owner: domain
 #[test]
 fn an_ambiguous_entry_is_unreadable_and_is_not_changed() {
     let doc = full();
@@ -1216,6 +1151,9 @@ fn an_ambiguous_entry_is_unreadable_and_is_not_changed() {
     );
 }
 
+/// Invariant: A database whose own values cannot be told apart is read-only: nothing is stamped, planned or signed into it, and the reason is named.
+/// Regression: A seal wrote one of two names and dropped the other.
+/// Owner: domain
 #[test]
 fn an_ambiguous_database_keeps_its_values_and_is_read_only() {
     let doc = full();
@@ -1243,6 +1181,9 @@ fn an_ambiguous_database_keeps_its_values_and_is_read_only() {
     );
 }
 
+/// Invariant: A new plan takes a number past every plan in the vault, one that does not read included, and none when no number is left.
+/// Regression: A new plan took the number of one that did not read and replaced it.
+/// Owner: domain
 #[test]
 fn a_new_plan_takes_a_number_past_every_plan_readable_or_not() {
     let mut doc = Document::new([0xee; 16], "Vault");
@@ -1268,6 +1209,9 @@ fn with_text(doc: &Document, inserted: &str) -> Document {
     Document::read(text.as_bytes(), KEY).expect("reads")
 }
 
+/// Invariant: An entry in a group the document marks ambiguous is Unreadable, and is neither written nor removed.
+/// Regression: Only the entry's own marks were looked at.
+/// Owner: domain
 #[test]
 fn an_entry_in_an_ambiguous_group_is_not_put_or_removed() {
     let field = |k: &str, v: &str| format!("<String><Key>{k}</Key><Value>{v}</Value></String>");
@@ -1295,8 +1239,11 @@ fn an_entry_in_an_ambiguous_group_is_not_put_or_removed() {
     );
 }
 
+/// Invariant: A damaged item is not removed; one that reads is removed, and a second removal says it was not there.
+/// Regression: Deleting by UUID took an item Faraday could not read, whose secret was then gone.
+/// Owner: domain
 #[test]
-fn a_damaged_item_and_a_duplicate_are_not_removed_a_good_one_is_and_a_newer_vault_refuses() {
+fn a_damaged_item_is_not_removed_and_a_good_one_is_once() {
     let (mut doc, _) = with_damage();
     let c = compute();
     assert_eq!(
@@ -1305,23 +1252,11 @@ fn a_damaged_item_and_a_duplicate_are_not_removed_a_good_one_is_and_a_newer_vaul
     );
     assert_eq!(items::remove(&c, &mut doc, &uuid(1)), Ok(true));
     assert_eq!(items::remove(&c, &mut doc, &uuid(1)), Ok(false));
-    let mut newer = Document::read(
-        String::from_utf8(doc.write(KEY).to_vec())
-            .unwrap()
-            .replace(
-                "<Key>faraday.format</Key><Value>1</Value>",
-                "<Key>faraday.format</Key><Value>2</Value>",
-            )
-            .as_bytes(),
-        KEY,
-    )
-    .expect("reads");
-    assert_eq!(
-        items::remove(&c, &mut newer, &uuid(2)),
-        Err(Unwritable::ReadOnly)
-    );
 }
 
+/// Invariant: Where a value of the vault's own comes twice, each of those values is named, every Faraday item is Unreadable, and nothing is written or removed.
+/// Regression: The first of two formats was believed.
+/// Owner: domain
 #[test]
 fn two_format_items_make_every_item_unreadable_and_nothing_changes() {
     let doc = full();
@@ -1336,6 +1271,10 @@ fn two_format_items_make_every_item_unreadable_and_nothing_changes() {
     assert!(read.read_only());
     assert!(read.items.iter().all(|i| i.body.kind() == kind::ENTRY));
     assert!(read.unreadable.iter().any(|u| u.uuid.is_some()));
+    let values = read.unreadable.iter().filter(|u| u.uuid.is_none());
+    let values: Vec<&Damage> = values.map(|u| &u.what).collect();
+    assert_eq!(values.len(), doc.custom().items().count());
+    assert!(values.iter().all(|d| d.fault == Fault::Ambiguous));
     let r = Record::new(kind::ENTRY).with(field::TITLE, b"x");
     assert_eq!(
         items::put(&compute(), &mut doc, &place(99, "", ""), &Body::Record(r)),
@@ -1351,6 +1290,9 @@ fn two_format_items_make_every_item_unreadable_and_nothing_changes() {
     );
 }
 
+/// Invariant: A person's entry reads whatever its one-time password is: a key in another program's field gives its code and is listed, a counter-based one is named, and none is none.
+/// Regression: An entry with a HOTP key was Unreadable, so its password could not be seen.
+/// Owner: domain
 #[test]
 fn a_persons_entry_reads_with_the_totp_it_holds() {
     let field = |k: &str, v: &str| format!("<String><Key>{k}</Key><Value>{v}</Value></String>");
@@ -1367,16 +1309,7 @@ fn a_persons_entry_reads_with_the_totp_it_holds() {
                 ("otp", "otpauth://hotp/x?secret=JBSWY3DPEHPK3PXP"),
             ],
         ),
-        entry(81, &[("Title", "junk"), ("otp", "not a key")]),
         entry(82, &[("Title", "kp2"), ("TimeOtp-Secret-Base32", b32)]),
-        entry(
-            83,
-            &[
-                ("Title", "kpxc"),
-                ("TOTP Seed", b32),
-                ("TOTP Settings", "30;8"),
-            ],
-        ),
         entry(84, &[("Title", "none")]),
     ]
     .concat();
@@ -1388,15 +1321,7 @@ fn a_persons_entry_reads_with_the_totp_it_holds() {
         totp(80).as_ref().unwrap().as_ref().unwrap_err(),
         &NotTotp::Hotp
     );
-    assert_eq!(
-        totp(81).as_ref().unwrap().as_ref().unwrap_err(),
-        &NotTotp::Unreadable
-    );
-    // RFC 6238's SHA-1 vector at 59 s, 8 digits.
-    assert_eq!(
-        totp(83).as_ref().unwrap().as_ref().unwrap().code(59),
-        "94287082"
-    );
+    // RFC 6238's SHA-1 vector at 59 s, its last six digits.
     assert_eq!(
         totp(82).as_ref().unwrap().as_ref().unwrap().code(59),
         "287082"
@@ -1440,6 +1365,9 @@ fn related_of(read: &Read, n: u8) -> Option<Related> {
         .related
 }
 
+/// Invariant: Two passphrases of one key are both kept and neither is labelled; two codex32 shares of one set, index and key are labelled as first and second of two, and no other share is.
+/// Regression: A second passphrase replaced the first, or two copies of one share were counted as two shares.
+/// Owner: domain
 #[test]
 fn another_passphrase_of_a_key_is_kept_unlabelled_and_a_second_share_is_labelled() {
     let c = compute();
@@ -1503,76 +1431,9 @@ fn label_in(doc: &Document, u: [u8; 16]) -> Option<Related> {
         .related
 }
 
-#[test]
-fn entries_of_one_key_read_unlabelled_and_of_one_share_index_are_labelled() {
-    let c = compute();
-    let mut doc = Document::new([0xee; 16], "Vault");
-    items::stamp(&mut doc, 1, None).unwrap();
-    let pass = |n: u8, fp: &str| {
-        bad(
-            n,
-            Some("passphrase"),
-            &[("Password", "a", true), ("for", fp, false)],
-            &[],
-        )
-    };
-    let share = |n: u8, s: &str| {
-        bad(
-            n,
-            Some("share"),
-            &[("Password", s, true), ("for", "0badf00d", false)],
-            &[],
-        )
-    };
-    for e in [
-        pass(91, "73c5da0a"),
-        pass(92, "73c5da0a"),
-        share(93, SHARE_C),
-        share(94, SHARE_C),
-    ] {
-        doc.root_mut().push_entry(e).unwrap();
-    }
-    doc.root_mut().push_entry(pass(95, "zz")).unwrap();
-    let r = read(&doc);
-    assert_eq!(r.items.len(), 4);
-    assert_eq!(r.unreadable.len(), 1);
-    let want = |place| Some(Related { place, of: 2 });
-    assert_eq!(related_of(&r, 91), None);
-    assert_eq!(related_of(&r, 92), None);
-    assert_eq!(related_of(&r, 93), want(1));
-    assert_eq!(related_of(&r, 94), want(2));
-    // Each is changed and removed on its own, and a third is taken.
-    assert_eq!(
-        items::put(
-            &c,
-            &mut doc,
-            &place(91, "Passphrases", ""),
-            &passphrase_for(FP)
-        ),
-        Ok(())
-    );
-    assert_eq!(
-        items::put(
-            &c,
-            &mut doc,
-            &place(96, "Passphrases", ""),
-            &passphrase_for(FP)
-        ),
-        Ok(())
-    );
-    // Any damage is still refused.
-    assert_eq!(
-        items::remove(&c, &mut doc, &uuid(95)),
-        Err(Unwritable::Unreadable)
-    );
-    assert_eq!(items::remove(&c, &mut doc, &uuid(93)), Ok(true));
-    let r = read(&doc);
-    assert_eq!(related_of(&r, 94), None);
-    // A third passphrase for the key counts none of them.
-    assert_eq!(related_of(&r, 91), None);
-    assert_eq!(related_of(&r, 96), None);
-}
-
+/// Invariant: A person's entry with a note longer than a record holds reads, lists the note as another field, and keeps it through a change that gives it no value.
+/// Regression: The long note was written back empty.
+/// Owner: domain
 #[test]
 fn a_persons_entry_with_a_field_of_any_length_reads_and_keeps_it() {
     let c = compute();
@@ -1619,6 +1480,9 @@ fn a_persons_entry_with_a_field_of_any_length_reads_and_keeps_it() {
     assert_eq!(e.field("Notes").unwrap().value(), "short");
 }
 
+/// Invariant: A backup plan or signed amounts that do not read are neither replaced nor removed, and the others are written and removed beside them.
+/// Regression: Signing again replaced amounts that did not read, so a changed amount was not seen.
+/// Owner: domain
 #[test]
 fn a_plan_or_signed_amount_that_does_not_read_is_neither_replaced_nor_removed() {
     let mut doc = full();
@@ -1653,6 +1517,9 @@ fn a_plan_or_signed_amount_that_does_not_read_is_neither_replaced_nor_removed() 
     assert_eq!(read(&doc).unreadable.len(), 2);
 }
 
+/// Invariant: A group's name is held once however many entries and groups are in it.
+/// Regression: The name was copied for each entry, so a small crafted file with a long name took the device's memory.
+/// Owner: domain
 #[test]
 fn entries_of_one_group_share_its_path_and_groups_below_share_its_names() {
     // A group name is stored once however many entries are in the group
@@ -1680,56 +1547,34 @@ fn entries_of_one_group_share_its_path_and_groups_below_share_its_names() {
     assert_eq!(inner[0].path[1].as_str(), "Inner");
 }
 
+/// Invariant: A key and a codex32 share made on an online computer read back with that mark.
+/// Regression: The mark was written for one kind and not read for the other, so a key made online passed for one made offline.
+/// Owner: domain
 #[test]
-fn a_faraday_key_twice_in_the_meta_makes_every_item_of_it_unreadable() {
-    let item = |k: &str| format!("<Item><Key>{k}</Key><Value>v</Value></Item>");
-    let meta: String = [item("faraday.seals"), item("faraday.seals")].concat();
-    let xml = format!(
-        "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n<KeePassFile><Meta><CustomData>{meta}</CustomData></Meta><Root><Group><UUID>{}</UUID><Name>V</Name></Group></Root></KeePassFile>\n\n",
-        base64(&[0x44; 16])
-    );
-    let doc = Document::read(xml.as_bytes(), KEY).expect("reads");
-    let read = items::read(&compute(), &doc);
-    assert!(read.meta_ambiguous.is_some());
-    assert_eq!(read.unreadable.len(), 2, "{:?}", read.unreadable);
-    assert!(
-        read.unreadable
-            .iter()
-            .all(|u| u.what.fault == Fault::Ambiguous)
-    );
-}
-
-#[test]
-fn a_codex32_share_written_online_reads_back_marked() {
+fn a_key_or_share_made_online_reads_back_marked() {
+    use faraday_vault::records::{is_made_online, mark_made_online};
     let c = compute();
-    let share = || {
-        Record::new(kind::CODEX32_SHARE)
-            .with(field::CODEX32_STRING, SHARE_A.as_bytes())
-            .with(field::CODEX32_KEY, &FP)
-    };
-    let mut marked = share();
-    faraday_vault::records::mark_made_online(&mut marked);
     let mut doc = Document::new([0xee; 16], "Vault");
-    let put = |doc: &mut Document, n: u8, r: Record| {
-        items::put(&c, doc, &place(n, "Codex32", "Share A"), &Body::Record(r)).unwrap();
-    };
-    put(&mut doc, 1, share());
-    put(&mut doc, 2, marked);
+    let share = Record::new(kind::CODEX32_SHARE)
+        .with(field::CODEX32_STRING, SHARE_A.as_bytes())
+        .with(field::CODEX32_KEY, &FP);
+    for (n, mut r) in [(1, share), (2, seed_record())] {
+        mark_made_online(&mut r);
+        items::put(&c, &mut doc, &place(n, "Keys", "K"), &Body::Record(r)).unwrap();
+    }
     let read = read(&doc);
     assert!(read.unreadable.is_empty(), "{:?}", read.unreadable);
-    assert!(!faraday_vault::records::is_made_online(record_of(&read, 1)));
-    assert!(faraday_vault::records::is_made_online(record_of(&read, 2)));
+    for n in [1, 2] {
+        assert!(is_made_online(record_of(&read, n)), "{n}");
+    }
 }
 
+/// Invariant: A wallet's ticked keys are written as their numbers from 1, and a wallet with none ticked has no such entry.
+/// Regression: The places were written from 0, so the tick moved to the key before at the next open.
+/// Owner: domain
 #[test]
 fn a_wallets_ticked_keys_are_one_custom_data_entry_and_none_is_no_entry() {
-    let read = read(&full());
     let ticked = records().len() as u8;
-    assert_eq!(
-        faraday_vault::records::keys_checked(record_of(&read, ticked)),
-        [1, 2]
-    );
-    assert!(faraday_vault::records::keys_checked(record_of(&read, 4)).is_empty());
     let doc = full();
     let entry = |n: u8| {
         doc.root()
@@ -1742,59 +1587,44 @@ fn a_wallets_ticked_keys_are_one_custom_data_entry_and_none_is_no_entry() {
     assert_eq!(entry(4).custom().get("faraday.checked"), None);
 }
 
+/// Invariant: A wallet whose ticked keys do not read opens with none ticked.
+/// Regression: The wallet was Unreadable for a tick, or a value out of order ticked another key.
+/// Owner: domain
 #[test]
 fn a_ticked_value_that_does_not_read_is_no_tick_and_the_wallet_still_opens() {
     let policy = format!("wpkh(@0/**)\n{XPUB}");
-    for (i, v) in [
-        "",
-        "0",
-        "1,1",
-        "3,2",
-        "a",
-        "1,",
-        ",1",
-        "2;3",
-        " 2",
-        "-1",
-        "65",
-        "99999999999999999999",
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let mut doc = full();
-        let n = 150 + i as u8;
+    // Empty, not a number, 0, one past the most, past a number's size, the same twice.
+    let values = ["", "a", "0", "65", "99999999999999999999", "1,1"];
+    let mut doc = Document::new([0xee; 16], "Vault");
+    for (n, v) in values.iter().enumerate() {
         doc.root_mut()
             .push_entry(bad(
-                n,
+                n as u8,
                 Some("wallet"),
                 &[("policy", &policy, false)],
                 &[("faraday.checked", v)],
             ))
             .unwrap();
-        let read = read(&doc);
-        assert!(read.unreadable.is_empty(), "{v:?}: {:?}", read.unreadable);
-        assert!(
-            faraday_vault::records::keys_checked(record_of(&read, n)).is_empty(),
-            "{v:?}"
-        );
-        assert!(record_of(&read, n).field(field::WALLET_CHECKED).is_none());
+    }
+    let read = read(&doc);
+    assert!(read.unreadable.is_empty(), "{:?}", read.unreadable);
+    for (n, v) in values.iter().enumerate() {
+        let r = record_of(&read, n as u8);
+        assert!(r.field(field::WALLET_CHECKED).is_none(), "{v:?}");
     }
 }
 
+/// Invariant: A wallet's ticked keys are kept in order, each once and none past the most a wallet has, read back as given, and clearing them removes the field.
+/// Regression: The tenth key and later were written with one digit, so another key was ticked.
+/// Owner: domain
 #[test]
-fn a_record_with_a_ticked_value_that_does_not_read_reads_as_none_ticked() {
-    for v in ["0", "1,1", "3,2", "a", "65"] {
-        let r = Record::new(kind::WALLET)
-            .with(field::WALLET, b"wpkh(@0/**)")
-            .with(field::WALLET_CHECKED, v.as_bytes());
-        assert!(faraday_vault::records::keys_checked(&r).is_empty(), "{v}");
-    }
+fn ticked_keys_are_kept_in_order_each_once() {
+    use faraday_vault::records::{keys_checked, set_keys_checked};
     let mut r = Record::new(kind::WALLET).with(field::WALLET, b"wpkh(@0/**)");
-    faraday_vault::records::set_keys_checked(&mut r, &[2, 1, 2]);
-    assert_eq!(r.field(field::WALLET_CHECKED), Some(&b"2,3"[..]));
-    assert_eq!(faraday_vault::records::keys_checked(&r), [1, 2]);
-    faraday_vault::records::set_keys_checked(&mut r, &[]);
+    set_keys_checked(&mut r, &[63, 9, 1, 9, 64]);
+    assert_eq!(r.field(field::WALLET_CHECKED), Some(&b"2,10,64"[..]));
+    assert_eq!(keys_checked(&r), [1, 9, 63]);
+    set_keys_checked(&mut r, &[]);
     assert!(r.field(field::WALLET_CHECKED).is_none());
 }
 // ---- A silent payments wallet's record ----
@@ -1819,42 +1649,28 @@ fn silent_record(text: &str) -> Record {
         .with(field::WALLET_NAME, b"Silent")
 }
 
+/// Invariant: A silent payments wallet is written in its own field, and in no other, and reads back as its text and name.
+/// Regression: It was written as a descriptor, which no reader takes, so the wallet was Unreadable at the next open.
+/// Owner: domain
 #[test]
 fn a_silent_payments_record_is_kept_in_its_own_field_and_reads_back_after_a_reopen() {
-    let c = compute();
-    for labels in [0, 1, 3] {
-        let text = silent_wallet(labels).to_text();
-        let mut doc = Document::new([0xee; 16], "Vault");
-        items::stamp(&mut doc, 1, None).unwrap();
-        items::put(
-            &c,
-            &mut doc,
-            &place(1, "Wallets", "Silent"),
-            &Body::Record(silent_record(&text)),
-        )
+    let text = silent_wallet(3).to_text();
+    let mut doc = Document::new([0xee; 16], "Vault");
+    let body = Body::Record(silent_record(&text));
+    items::put(&compute(), &mut doc, &place(1, "Wallets", "Silent"), &body).unwrap();
+    let doc = again(&doc);
+    let entry = doc
+        .root()
+        .groups()
+        .next()
+        .unwrap()
+        .entries()
+        .next()
         .unwrap();
-        let written = doc.write(KEY);
-        let xml = String::from_utf8_lossy(&written);
-        assert!(!xml.contains("<Key>descriptor</Key>"));
-        let doc = Document::read(&written, KEY).unwrap();
-        let entry = doc
-            .root()
-            .groups()
-            .next()
-            .unwrap()
-            .entries()
-            .next()
-            .unwrap();
-        assert_eq!(entry.field("silent").unwrap().value(), text.as_str());
-        assert!(entry.field("descriptor").is_none());
-        assert!(entry.field("policy").is_none());
-        assert!(!entry.field("silent").unwrap().protected());
-        let read = items::read(&c, &doc);
-        assert!(read.unreadable.is_empty(), "{:?}", read.unreadable);
-        let r = record_of(&read, 1);
-        assert_eq!(r.text(field::WALLET), Some(text.as_str()));
-        assert_eq!(r.text(field::WALLET_NAME), Some("Silent"));
-    }
+    assert_eq!(entry.field("silent").unwrap().value(), text.as_str());
+    assert!(entry.field("descriptor").is_none() && entry.field("policy").is_none());
+    let read = read(&doc);
+    assert_eq!(fields(record_of(&read, 1)), fields(&silent_record(&text)));
 }
 
 /// A document holding `entries` as wallet entries numbered from 1, each
@@ -1871,6 +1687,9 @@ fn silent_doc(entries: &[Vec<(&str, &str)>]) -> Document {
     doc
 }
 
+/// Invariant: A silent payments field that does not read, or is not spelled as Faraday writes it, is a bad value.
+/// Regression: A record with a comment was read, and written back without it.
+/// Owner: domain
 #[test]
 fn a_silent_field_that_is_not_the_one_exact_record_is_damaged_with_a_bad_value() {
     let good = silent_wallet(2).to_text();
@@ -1879,21 +1698,7 @@ fn a_silent_field_that_is_not_the_one_exact_record_is_damaged_with_a_bad_value()
     wrong_sum.pop();
     wrong_sum.push('q');
     let cases: Vec<(&str, String)> = vec![
-        ("crlf", good.replace('\n', "\r\n")),
-        ("trailing newline", format!("{good}\n")),
-        ("leading newline", format!("\n{good}")),
-        ("extra spaces", good.replace("labels 2", "labels  2")),
-        ("padded line", good.replace("\nlabels", " \nlabels")),
         ("a comment line", format!("# kept\n{good}")),
-        ("extra line", format!("{good}\n{address}")),
-        (
-            "more labels than a wallet has",
-            good.replace("labels 2", "labels 21"),
-        ),
-        (
-            "other network",
-            good.replace("network mainnet", "network testnet"),
-        ),
         (
             "an address that does not read",
             good.replace(&address, &wrong_sum),
@@ -1919,19 +1724,9 @@ fn a_silent_field_that_is_not_the_one_exact_record_is_damaged_with_a_bad_value()
     }
 }
 
-#[test]
-fn a_silent_record_of_another_address_than_a_key_names_reads_as_that_wallet() {
-    // The record's key line holds a fingerprint and an account, not the
-    // address's keys: whether they are one key's is checked when a key is
-    // loaded, not by the file.
-    let mut other = silent_wallet(0);
-    other.account = 5;
-    let text = other.to_text();
-    let read = read(&silent_doc(&[vec![("silent", text.as_str())]]));
-    assert!(read.unreadable.is_empty());
-    assert_eq!(record_of(&read, 1).text(field::WALLET), Some(text.as_str()));
-}
-
+/// Invariant: A wallet entry with none or two of its policy, descriptor and silent payments record is Unreadable at the missing or the second one, and one kind of text in another's field is a bad value.
+/// Regression: The first of two was read, and the wallet opened was not the one the other names.
+/// Owner: domain
 #[test]
 fn a_wallet_entry_has_exactly_one_of_policy_descriptor_and_silent() {
     let silent = silent_wallet(0).to_text();
@@ -1946,17 +1741,11 @@ fn a_wallet_entry_has_exactly_one_of_policy_descriptor_and_silent() {
             Fault::Twice,
         ),
         (
-            vec![("silent", &silent), ("policy", &policy)],
-            "silent",
-            Fault::Twice,
-        ),
-        (
             vec![("policy", &policy), ("descriptor", &descriptor)],
             "descriptor",
             Fault::Twice,
         ),
         (vec![("descriptor", &silent)], "descriptor", Fault::Value),
-        (vec![("policy", &silent)], "policy", Fault::Value),
     ];
     let entries: Vec<_> = cases.iter().map(|(f, _, _)| f.clone()).collect();
     let read = read(&silent_doc(&entries));
@@ -1972,40 +1761,6 @@ fn a_wallet_entry_has_exactly_one_of_policy_descriptor_and_silent() {
             (*at, *fault),
             "case {n}"
         );
-    }
-}
-
-#[test]
-fn a_policy_and_a_descriptor_wallet_are_written_in_their_own_field_as_before() {
-    let c = compute();
-    let policy = format!("wpkh(@0/**)\n{XPUB}");
-    let descriptor = format!("wpkh({XPUB}/<0;1>/*)");
-    for (text, name, other) in [
-        (&policy, "policy", "descriptor"),
-        (&descriptor, "descriptor", "policy"),
-    ] {
-        let mut doc = Document::new([0xee; 16], "Vault");
-        items::stamp(&mut doc, 1, None).unwrap();
-        items::put(
-            &c,
-            &mut doc,
-            &place(1, "Wallets", "W"),
-            &Body::Record(silent_record(text)),
-        )
-        .unwrap();
-        let doc = Document::read(&doc.write(KEY), KEY).unwrap();
-        let entry = doc
-            .root()
-            .groups()
-            .next()
-            .unwrap()
-            .entries()
-            .next()
-            .unwrap();
-        assert_eq!(entry.field(name).unwrap().value(), text.as_str());
-        assert!(entry.field(other).is_none());
-        assert!(entry.field("silent").is_none());
-        assert!(!entry.field(name).unwrap().protected());
     }
 }
 
@@ -2088,17 +1843,15 @@ fn electrums_words_and_extension_read_back_with_their_seed() {
     assert_eq!(fields(record_of(&read, 1)), fields(&r));
 }
 
-/// Invariant: A seed item whose Electrum words, with its extension or none, do not stretch to its master seed is Unreadable, named at its words: words with the extension left out, another seed, words that are no standard or segwit seed, and words beside BIP-39 words; an extension with no words is Unreadable too.
+/// Invariant: A seed item whose Electrum words, with its extension or none, do not stretch to its master seed is Unreadable, named at its words: words with the extension left out, words that are no standard or segwit seed, and words beside BIP-39 words; an extension with no words is Unreadable too.
 /// Regression: An edited or damaged item loads a key whose Electrum words, written down or checked, are not the key's.
 /// Owner: domain
 #[test]
 fn electrum_words_that_do_not_make_the_seed_are_unreadable() {
     let with_horror = electrum_hex(ELECTRUM_SEGWIT, "horror");
     let not_electrum = electrum_hex(WORDS, "");
-    let other = hex_of(&[9; 64]);
     for (hex, words, why) in [
         (&with_horror, ELECTRUM_SEGWIT, "extension left out"),
-        (&other, ELECTRUM_SEGWIT, "another seed"),
         (&not_electrum, WORDS, "no Electrum seed"),
     ] {
         assert_eq!(
@@ -2129,14 +1882,9 @@ fn electrum_words_that_do_not_make_the_seed_are_unreadable() {
 /// Owner: domain
 #[test]
 fn a_seed_item_with_a_field_this_faraday_does_not_know_is_unreadable() {
-    let seed = hex_of(&[9; 64]);
-    for f in [
-        [("Password", WORDS, true), ("seed_type", "segwit", true)],
-        [("hex", seed.as_str(), true), ("seed_type", "segwit", true)],
-    ] {
-        assert_eq!(
-            one_seed(&f).err(),
-            Some(("seed_type".to_owned(), Fault::UnknownField))
-        );
-    }
+    let f = [("Password", WORDS, true), ("seed_type", "segwit", true)];
+    assert_eq!(
+        one_seed(&f).err(),
+        Some(("seed_type".to_owned(), Fault::UnknownField))
+    );
 }

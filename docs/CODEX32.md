@@ -543,7 +543,7 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   would be of another set. Tested in
   `faraday/faraday-core/tests/all/codex32_backup.rs`,
   `core/faraday-keys/tests/it/codex32.rs` (its `set` module) and
-  `core/faraday-vault/tests/codex32.rs`, with the vector
+  `core/faraday-vault/tests/it/codex32.rs`, with the vector
   `tools/vectors/vault/vault-codex32.kdbx`.
 - **Strings kept beyond paper** (C8-rest, §9.5): the strings of a key's
   set this session has seen (made here, typed back in the checklist's

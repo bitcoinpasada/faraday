@@ -434,10 +434,10 @@ fn read_body(
 }
 
 /// Reads a body as a file whose HMACs verified would hold it, for the
-/// fuzzer: `decrypted` is what the cipher gave (with AES-256's padding
+/// fuzzer and the sweep: `decrypted` is what the cipher gave (with AES-256's padding
 /// still on it), so the padding, the inflation and the inner header are
 /// reached without a passphrase. The length of the XML document read.
-#[cfg(feature = "fuzzing")]
+#[cfg(any(test, feature = "fuzzing"))]
 #[doc(hidden)]
 pub fn fuzz_body(decrypted: &[u8], aes256: bool, gzip: bool) -> Result<usize, Error> {
     let mut body = Zeroizing::new(decrypted.to_vec());

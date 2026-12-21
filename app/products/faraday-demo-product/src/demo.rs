@@ -128,10 +128,19 @@ impl Root for Demo {
             Press::Settings(faraday_settings::Press::Session(
                 faraday_present::SessionPress::Search(p),
             )) => Addr::App(Msg::Device(faraday_device::Msg::Find(p))),
-            // The same for Vaults' list: its search is the frame's.
+            // A wallet's row opens the wallet's page from Settings too; a key's opens no details
+            // there (SESSION-PANE §2).
+            Press::Settings(faraday_settings::Press::Session(
+                p @ faraday_present::SessionPress::Wallet(_),
+            )) => Addr::App(Msg::Device(faraday_device::Msg::Session(p))),
+            // The same for Vaults' list: its search is the frame's, and so is every row of the
+            // pane (a key's opens its details, a wallet's its page).
             Press::Vaults(faraday_vaults::Press::List(faraday_vaults::ListPress::Session(
                 faraday_present::SessionPress::Search(p),
             ))) => Addr::App(Msg::Device(faraday_device::Msg::Find(p))),
+            Press::Vaults(faraday_vaults::Press::List(faraday_vaults::ListPress::Session(p))) => {
+                Addr::App(Msg::Device(faraday_device::Msg::Session(p)))
+            }
             Press::Settings(p) => Addr::Settings(p.into()),
             Press::Session(p) => Addr::Session(p.into()),
             Press::Vaults(p) => Addr::Vaults(p.into()),
@@ -517,15 +526,31 @@ impl Root for Demo {
         };
         // The page declares its session pane; the frame fills it with the session owner's.
         if let Some(session) = tops.session() {
-            let pane = faraday_session::present_with(
+            let jobs = app.device().jobs(view);
+            let mut pane = faraday_session::present_with(
                 session,
                 view,
                 show,
                 app.device().spend_under_way().as_ref(),
                 app.device().landed(),
-                &app.device().jobs(view),
+                &jobs,
             )
             .into_pane();
+            // The open row's details stand in the tile's place, the row marked in the pane.
+            if let Some(row) = app.open_row() {
+                let open = match row {
+                    faraday_kernel::session::Opened::Key(key) => {
+                        faraday_present::SessionPress::Key(key)
+                    }
+                    faraday_kernel::session::Opened::File(file) => {
+                        faraday_present::SessionPress::File(file)
+                    }
+                };
+                if let Some(details) = faraday_session::details(session, &open, view, show, &jobs) {
+                    pane = pane.selecting(&open);
+                    screen.body.fill_details(details);
+                }
+            }
             screen.body.fill_session(pane);
         }
         // Where a preview of another size is shown the strip is the host's, drawn beside the

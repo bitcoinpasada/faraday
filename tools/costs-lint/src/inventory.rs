@@ -91,6 +91,7 @@ const NOT_COMPUTING: &[&str] = &[
     "hex",
     "date",
     "Secret",
+    "WipedBytes",
     "Zeroize",
     "ZeroizeOnDrop",
     "Zeroizing",

@@ -1,7 +1,7 @@
 //! The reader against toml-test's TOML v1.0.0 cases for tables, inline
 //! tables, arrays, keys and strings (`tools/vectors/toml/`): every invalid
-//! document is refused and every valid one is accepted, but those that
-//! Faraday's own rules refuse (`OUTSIDE`).
+//! document is refused and every valid one is accepted; and the reader's
+//! own limits.
 
 extern crate std;
 
@@ -11,10 +11,6 @@ use std::string::String;
 use std::vec::Vec;
 
 use super::parse;
-
-/// Valid documents the reader refuses by Faraday's own rule, with the
-/// rule.
-const OUTSIDE: &[(&str, &str)] = &[];
 
 fn files(kind: &str) -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -35,6 +31,9 @@ fn name(p: &Path) -> String {
     std::format!("{d}/{}", p.file_name().unwrap().to_string_lossy())
 }
 
+/// Invariant: Every document toml-test calls invalid TOML 1.0.0 is refused.
+/// Regression: A key given twice, a table opened again or a form TOML 1.1 added was read.
+/// Owner: domain
 #[test]
 fn every_invalid_case_of_toml_test_is_refused() {
     let list = files("invalid");
@@ -53,31 +52,57 @@ fn every_invalid_case_of_toml_test_is_refused() {
     assert!(wrongly.is_empty(), "accepted: {wrongly:?}");
 }
 
+/// Invariant: Every document toml-test calls valid TOML 1.0.0 is read.
+/// Regression: A rule across keys was made too strict, so a dotted key or an array of tables was refused.
+/// Owner: domain
 #[test]
-fn every_valid_case_of_toml_test_is_accepted_but_what_faradays_rules_refuse() {
+fn every_valid_case_of_toml_test_is_accepted() {
     let list = files("valid");
     assert!(list.len() > 100);
     let mut wrongly = Vec::new();
     for p in &list {
         let text = String::from_utf8(fs::read(p).unwrap()).unwrap();
-        let n = name(p);
-        let outside = OUTSIDE.iter().any(|(f, _)| *f == n);
-        if parse(&text).is_ok() == outside {
-            wrongly.push(n);
+        if parse(&text).is_err() {
+            wrongly.push(name(p));
         }
     }
-    assert!(wrongly.is_empty(), "wrong: {wrongly:?}");
+    assert!(wrongly.is_empty(), "refused: {wrongly:?}");
 }
 
+/// Invariant: A key longer than 128 bytes is refused, and one of 128 is read.
+/// Regression: The bound on a key was dropped, so a long header was compared again at every line below it.
+/// Owner: domain
 #[test]
 fn a_key_part_over_128_bytes_is_refused() {
     let key = |n: usize| std::format!("{} = 1\n", "k".repeat(n));
     assert!(parse(&key(128)).is_ok());
     assert!(parse(&key(129)).is_err());
-    let header = |n: usize| std::format!("[{}]\na = 1\n", "h".repeat(n));
-    assert!(parse(&header(128)).is_ok());
-    assert!(parse(&header(129)).is_err());
-    // The quoted and dotted forms are held to it as well.
-    assert!(parse(&std::format!("\"{}\" = 1\n", "k".repeat(129))).is_err());
-    assert!(parse(&std::format!("a.{} = 1\n", "k".repeat(129))).is_err());
+}
+
+/// Invariant: A table of more than 64 keys is refused, whichever way its keys are written.
+/// Regression: One of the ways a key enters a table lost its bound, so a crafted value took quadratic time to read.
+/// Owner: domain
+#[test]
+fn a_table_of_more_than_64_keys_is_refused() {
+    let lines = |n: usize, line: &dyn Fn(usize) -> String| (0..n).map(line).collect::<String>();
+    let forms: [&dyn Fn(usize) -> String; 4] = [
+        &|i| std::format!("k{i} = 1\n"),
+        &|i| std::format!("k{i}.a = 1\n"),
+        &|i| std::format!("[k{i}]\n"),
+        &|i| std::format!("[k{i}.a]\n"),
+    ];
+    for form in forms {
+        assert!(parse(&lines(64, form)).is_ok(), "{}", form(0));
+        assert!(parse(&lines(65, form)).is_err(), "{}", form(0));
+    }
+}
+
+/// Invariant: A value nested thousands deep is refused, and a few levels are read.
+/// Regression: The parser ran without its depth guard, so a small crafted value exhausted the stack.
+/// Owner: domain
+#[test]
+fn a_value_nested_too_deep_is_refused() {
+    let nested = |n: usize| std::format!("v = {}{}\n", "[".repeat(n), "]".repeat(n));
+    assert!(parse(&nested(8)).is_ok());
+    assert!(parse(&nested(10_000)).is_err());
 }

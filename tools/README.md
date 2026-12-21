@@ -113,7 +113,7 @@ on next; each moves into `lint` when it passes, and none is left.
 | `tools/scripts/bump-core.py` | generator | by hand | Bitcoin Core on regtest writes the fee-bump fixtures: an original payment, its transaction and two `psbtbumpfee` replacements |
 | `tools/scripts/signer-core.py` | generator | `python3 -I -B tools/scripts/signer-core.py <directory>` by hand; its files are inputs of `core/faraday-psbt/examples/signer.rs` | Bitcoin Core on regtest signs the signer check's Core fixtures |
 | `tools/scripts/musig-regtest.sh`, `tools/scripts/tapmulti-regtest.sh` | generator | by hand; `just psbt-fixtures` writes the rest | the Bitcoin Core regtest round trips behind the MuSig2 and taproot-multisig PSBT fixtures |
-| `tools/vault/open.py` | test, dev aid | `core/faraday-vault/tests/open_py.rs`; by hand | opens a Faraday vault with pykeepass, a published library, and prints what it holds |
+| `tools/vault/open.py` | test, dev aid | `core/faraday-vault/tests/it/open_py.rs`; by hand | opens a Faraday vault with pykeepass, a published library, and prints what it holds |
 | `tools/vectors/` | data | tests in `core/` and `app/`; `tools/crosscheck/` | published and cross-implementation test vectors, one folder per spec, most with a README naming the source |
 | `tools/vectors/core-wallet/gen.py` | generator | by hand | makes Bitcoin Core descriptor wallets on regtest with the pinned `bitcoind` and writes each one's records and what Core lists for it into `tools/vectors/core-wallet/` (F229) |
 | `tools/vectors/multisig-check/gen.py` | generator | by hand | the first receive address of multisig wallets of each kind the Check a multisig setup flow reads, from Core on testnet4 with no network, into `tools/vectors/multisig-check/vectors.json` |

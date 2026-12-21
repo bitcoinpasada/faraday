@@ -451,6 +451,6 @@ and the on-screen keyboard under them; Done leaves it. Check at `480x640` and `2
 ## 8. Tests
 
 The codes are checked against RFC 6238 Appendix B and RFC 4226
-Appendix D in `core/faraday-vault/tests/totp.rs`; what a person sees
+Appendix D in `core/faraday-vault/tests/it/totp.rs`; what a person sees
 of the clock and the codes is in `faraday/faraday-core/tests/all/clock.rs`
 and `faraday/faraday-core/tests/all/totp.rs`.

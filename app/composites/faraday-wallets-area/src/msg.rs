@@ -347,7 +347,33 @@ impl Msg {
     /// start's Make a wallet from this key, asked from the session pane's compact box.
     #[must_use]
     pub fn make_from_key(fp: [u8; 4]) -> Msg {
-        Msg::Wallets(faraday_wallets::Press::from_key(fp).into())
+        Msg::Create(faraday_kernel::FlowMsg::Own(faraday_create::Own::FromKey(
+            faraday_bip::keys::Fingerprint(fp),
+        )))
+    }
+
+    /// Start a multisig wallet with the held key `fp` (a key details' offer, whether or not a
+    /// wallet uses the key): Make a new wallet with two keys, this one in the first slot.
+    #[must_use]
+    pub fn multisig_with_key(fp: [u8; 4]) -> Msg {
+        Msg::Create(faraday_kernel::FlowMsg::Own(
+            faraday_create::Own::MultisigWith(faraday_bip::keys::Fingerprint(fp)),
+        ))
+    }
+
+    /// Restore takes the held key `fp` in its open slot and opens (a key details' Restore with
+    /// this key).
+    #[must_use]
+    pub fn restore_with_key(fp: [u8; 4]) -> Msg {
+        Msg::SlotTook(faraday_restore::Fingerprint(fp))
+    }
+
+    /// The Silent payments page picks the held key `fp` (a key details' Silent payments offer).
+    #[must_use]
+    pub fn silent_key(fp: [u8; 4]) -> Msg {
+        Msg::Silent(faraday_kernel::FlowMsg::Own(faraday_silent::Own::Press(
+            faraday_silent::Press::Key(faraday_bip::keys::Fingerprint(fp)),
+        )))
     }
 
     /// Load the Electrum wallet of the key whose fingerprint is `fp` (`docs/INTEROP.md` §5).

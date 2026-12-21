@@ -214,7 +214,7 @@ case " $* " in
         say "judges: the judged tests (FARADAY_JUDGES_REQUIRED=1: faraday-fat, faraday-files, faraday-sb, faraday-boot's tables, faraday-vault's outside readers, the Starter's stick tests)"
         if ! FARADAY_JUDGES_REQUIRED=1 cargo nextest run --frozen --no-fail-fast \
                 -p faraday-fat -p faraday-files -p faraday-sb -p faraday-boot -p faraday-vault -p faraday-starter-shell \
-                -E '(package(faraday-sb) & binary(judged)) | (package(faraday-fat) & test(/^(judged|formatted)::/)) | (package(faraday-files) & test(/^foreign::/)) | (package(faraday-boot) & binary(table)) | (package(faraday-vault) & (binary(open_py) | binary(kdbx_xml) | binary(file) | binary(keyed) | binary(attachments))) | (package(faraday-starter-shell) & test(/^(ids|image_finish|outside|stick_layout)::/))' \
+                -E '(package(faraday-sb) & binary(judged)) | (package(faraday-fat) & test(/^(judged|formatted)::/)) | (package(faraday-files) & test(/^foreign::/)) | (package(faraday-boot) & binary(table)) | (package(faraday-vault) & test(/^(open_py|kdbx_xml|file|keyed|attachments)::/)) | (package(faraday-starter-shell) & test(/^(ids|image_finish|outside|stick_layout)::/))' \
                 >"$progress/judged-tests.log" 2>&1; then
             tail -n 40 "$progress/judged-tests.log" >&2
             say "judges: FAILED: a judged test failed or its tool is missing (out/crosscheck/judged-tests.log)"
