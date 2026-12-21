@@ -532,6 +532,7 @@ fn buttons<'m, 's>(
     use faraday_organisms::content::Block;
     let rows = blocks(model).flat_map(|b| match b {
         Block::Buttons(items) => items.as_slice(),
+        Block::ButtonsBy(row) => row.items.as_slice(),
         _ => &[],
     });
     rows.chain(model.sheet.iter().flat_map(|d| d.sheet.foot.items.iter()))
@@ -759,6 +760,9 @@ fn drawn(state: &State, view: &TestView) -> (Vec<(String, bool, bool)>, Vec<Stri
                 }
                 Block::Buttons(items) => {
                     buttons.extend(items.iter().map(|b| b.label.as_str().to_owned()));
+                }
+                Block::ButtonsBy(row) => {
+                    buttons.extend(row.items.iter().map(|b| b.label.as_str().to_owned()));
                 }
                 _ => {}
             }

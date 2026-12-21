@@ -1266,3 +1266,33 @@ held = "read: roots/faraday-starter-shell/assets/icon.png and roots/faraday-demo
 [[fix]]
 commit = "130803464"
 held = "read: core/faraday-paper/src/pdf.rs, the blank sheet's grid: a square is printed dark when `structural_dark(col, row, n)`, main's function after the fix copied unchanged; the Starter's Krux code template is not on next (faraday-print-templates `copy_of`, `Writing::KruxCode` gives none)"
+
+# The boot import's Import button changed height when ticked.
+[[fix]]
+commit = "535b708b9"
+held = "read: app/features/faraday-boot-import/src/present.rs, the List step: Later and Import are one `Block::ButtonsBy` row laid by the rule words Later and Import and load any keys, the longer of Import's two labels; kit/faraday-molecules/src/buttons.rs `draw_items` makes a stacked button as tall as its rule words need (one `max`)"
+
+# At 480x640 a stacked dialog button's label was drawn wider than its button.
+[[fix]]
+commit = "ab1608356"
+held = "read: kit/faraday-molecules/src/buttons.rs, `stacked`: a label wider than its full-width button is broken at word breaks (`Ui::wrap_ranges` at the button's room) and the button grows to hold its lines"
+
+# A page changing under a still pointer drew a second frame for a control not offered.
+[[fix]]
+commit = "3639d319b"
+held = "read: runtime/faraday-runtime/src/frame.rs, the pointer's move: a hover frame is asked for only when the pointer moves and the control under it in the frame drawn differs from the one drawn hovered (one comparison), so a page that changes under a still pointer asks for no frame of its own"
+
+# On every flow's page head at 1280x800 and wider, "Guided" was covered by the mode pill and ?.
+[[fix]]
+commit = "2e43c665b"
+held = "gone: next draws no controls in a page head beside the top strip: the top app bar holds the title and the actions, the mode pill and the ? among them, and the page starts under it (kit/faraday-templates/src/screen.rs, `APP_BAR_H`; LAYOUT §3); Enter or Space on a focused control presses it before the page takes the key (runtime/faraday-runtime/src/frame.rs, the key's routing)"
+
+# On wide windows a flow's column ran under the Testnet pill and the ? in the top-right row, for every flow through the shared column.
+[[fix]]
+commit = "530905a6c"
+held = "gone: next has no top-right row over the page: the mode pill and the ? stand in the top app bar, and every page, a flow's column with it, starts under the bar (kit/faraday-templates/src/screen.rs, `APP_BAR_H`)"
+
+# The step count on a small window was wrong (it read Step n of m before the Keys step was listed; Spend steps read early).
+[[fix]]
+commit = "e9f1af13c"
+held = "read: app/kernel/faraday-present/src/flow.rs, the step heading: Step N of M only where the flow says its steps are `known` (`step_heading`, one `then_some`), else Step N; Make a new wallet's are known once its kind is chosen (faraday-create update.rs, `known: !self.draft.unchosen`)"

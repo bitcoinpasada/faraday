@@ -221,6 +221,9 @@ pub enum Block<'s, A> {
     Address(AddressModel<'s>, Offered<A>),
     /// Each with its `Style` and `Offered`.
     Buttons(Vec<ButtonModel<'s, A>>),
+    /// A row of buttons laid by its `rule` words rather than the labels drawn, so a button whose
+    /// words change keeps its row and its box (the boot import's Import).
+    ButtonsBy(faraday_molecules::buttons::ButtonsModel<'s, A>),
     /// Buttons each as wide as its label, wrapping onto a new row where the next does not fit: a
     /// page's head of several actions.
     Wrapped(Vec<ButtonModel<'s, A>>),
@@ -472,6 +475,7 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
             ui.wrap_as((x, y, w), BODY_S, Role::Error, s.as_str())
         }),
         Block::Buttons(items) => draw_items(items, &[], false, ui, at),
+        Block::ButtonsBy(m) => draw_items(&m.items, &m.rule, m.end, ui, at),
         Block::Wrapped(items) => faraday_molecules::buttons::draw_wrapped(items, ui, at),
         Block::Progress(m) => status::draw_progress_line(m, ui, at),
         Block::Hold(m) => faraday_atoms::hold::draw(m, ui, at),
