@@ -716,3 +716,13 @@ impl AtLock for State {
         self.end();
     }
 }
+
+/// Costs what one read of a scan for a key costs. What the contents of a Krux code opened under
+/// its passphrase are, as a scan for a key would name them (`main`'s `kef_road_after_seed`, which
+/// handed them to its scanner): a code in parts, or one the scan refuses, is of no kind it knows.
+pub fn opened_kind(c: &Compute, code: &[u8]) -> Kind {
+    match State::new().feed(c, ScanFor::Key, code) {
+        Fed::Whole(whole) => whole.kind(),
+        Fed::Waiting | Fed::Refused(_) => crate::unknown_kind(code),
+    }
+}

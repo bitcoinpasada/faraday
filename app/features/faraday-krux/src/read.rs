@@ -89,6 +89,9 @@ pub struct Read {
     /// The words of a seed the open gave, until they are handed to the seed sheet.
     #[lock(typed)]
     pub(crate) seed: Option<SecretText>,
+    /// What the open gave that the scanner reads, until it is handed on to where its kind goes.
+    #[lock(typed)]
+    pub(crate) contents: Option<Bytes>,
     #[lock(public)]
     pub(crate) sure: bool,
     #[lock(public)]
@@ -125,6 +128,7 @@ impl Read {
             shown: None,
             offered: None,
             seed: None,
+            contents: None,
             sure: false,
             failed: false,
             bad_hex: false,
@@ -246,6 +250,11 @@ impl Read {
         self.seed.take()
     }
 
+    /// What the open gave that the scanner reads, taken to be handed on: none stays in the read.
+    pub fn take_contents(&mut self) -> Option<Bytes> {
+        self.contents.take()
+    }
+
     /// Whether the note shown is exactly 16 or 32 bytes: it offers **Read as a seed**
     /// (`docs/KEF.md` §6). A note of another length never does.
     pub fn note_seed_sized(&self) -> bool {
@@ -310,6 +319,7 @@ impl Read {
         let is_code = faraday_codec::kef::recognize(&bytes).is_some();
         let secret = is_secret(&check, &bytes);
         if is_code || secret || (!is_code && names_something(c, &bytes)) {
+            self.contents = Some(plain);
             return Landing::Scanner;
         }
         self.shown = Some(SecretText::of(text));

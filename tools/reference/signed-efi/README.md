@@ -1,6 +1,6 @@
 # Signed EFI binaries as a distribution ships them
 
-Two binaries, vendored unchanged, for `core/faraday-sb/tests/judged.rs`:
+Two binaries, vendored unchanged, for `core/faraday-sb/tests/it/judged.rs`:
 Faraday reads each one's Authenticode signature, names its signer and
 works out its image hash, and `pesign` and `pesigcheck` (pesign) say the
 same.

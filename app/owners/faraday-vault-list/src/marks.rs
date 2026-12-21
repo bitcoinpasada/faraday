@@ -115,6 +115,17 @@ impl Marks {
         self.keys.iter().copied()
     }
 
+    /// The keys that carry Save: not held by the one open vault, one a vault can hold, and the
+    /// vault can be written (`main`'s `key_save`).
+    pub fn saves(&self) -> impl Iterator<Item = (KeyId, Fingerprint)> + '_ {
+        self.keys
+            .iter()
+            .filter(|(_, _, mark, savable)| {
+                self.writable && *savable && *mark == VaultMark::NotSaved
+            })
+            .map(|(id, fp, _, _)| (*id, *fp))
+    }
+
     /// Each session wallet's handle and mark, while one vault is open.
     pub fn wallets(&self) -> impl Iterator<Item = (WalletId, VaultMark)> + '_ {
         self.wallets.iter().copied()

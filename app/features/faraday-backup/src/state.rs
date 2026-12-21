@@ -192,6 +192,12 @@ pub struct BackUp {
     /// The vault item whose Save into waits for the vault owner's answer, with what it sent.
     #[lock(session)]
     saving_vault: Lost<Option<(usize, checklist::Want)>>,
+    /// The sheet over a vault item whose Save into waits for what the seeds' records keep.
+    #[lock(session)]
+    keeping: Lost<Option<crate::vault::Keeping>>,
+    /// What the person left out of the seeds' records in this backup, and the seeds asked about.
+    #[lock(session)]
+    keeps: Lost<faraday_present::keep::KeepLeft>,
     /// The codex32 items' strings, made here or typed back: secret, wiped at a lock.
     #[lock(typed)]
     codex: Codex,
@@ -285,6 +291,8 @@ impl BackUp {
             copies: Lost::new(Vec::new),
             wants: Lost::new(Vec::new),
             saving_vault: Lost::new(|| None),
+            keeping: Lost::new(|| None),
+            keeps: Lost::new(faraday_present::keep::KeepLeft::default),
             codex: Codex::default(),
             kef: crate::kef::Kef::default(),
             copy: crate::copy::Copy::default(),
@@ -621,6 +629,7 @@ impl BackUp {
         if *self.open != item {
             self.codex.put_away();
             self.copy.put_away();
+            self.keeping.put(None);
         }
         self.kef.open(BackUp::is_kef(item));
         self.open.put(item);
@@ -898,6 +907,26 @@ impl BackUp {
 
     pub(crate) fn set_saving_vault(&mut self, to: Option<(usize, checklist::Want)>) {
         self.saving_vault.set(to);
+    }
+
+    /// The sheet that asks what the seeds' records keep, while the vault item it is over is open.
+    pub(crate) fn keeping(&self) -> Option<&crate::vault::Keeping> {
+        self.keeping
+            .as_ref()
+            .filter(|k| *self.open == Some(Item::Vault(k.vault)))
+    }
+
+    pub(crate) fn keeping_mut(&mut self) -> &mut Lost<Option<crate::vault::Keeping>> {
+        &mut self.keeping
+    }
+
+    /// What was left out of the seeds' records in this backup.
+    pub(crate) fn keeps(&self) -> &faraday_present::keep::KeepLeft {
+        &self.keeps
+    }
+
+    pub(crate) fn keeps_mut(&mut self) -> &mut Lost<faraday_present::keep::KeepLeft> {
+        &mut self.keeps
     }
 
     /// What the plan puts in its vault `v`.

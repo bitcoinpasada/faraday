@@ -101,8 +101,8 @@ class RunnerTests(unittest.TestCase):
 
     def test_the_justfile_lint_is_read(self):
         self.assertGreater(len(lint_all.recipe("lint")), 0)
-        self.assertGreater(len(lint_all.recipe("lint-carried")), 0)
         self.assertIn("python3 -I -B tools/impact.py lint", lint_all.recipe("lint"))
+        self.assertIn("python3 -I -B tools/lint-fuzz-parsers.py", lint_all.recipe("lint"))
 
 
 if __name__ == "__main__":

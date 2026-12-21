@@ -14,7 +14,7 @@ use zeroize::Zeroizing;
 static LEAK: Leak = Leak::new();
 
 /// Invariant: a `QrMatrix` that drew a secret wipes its modules when it drops.
-/// Regression: `QrMatrix`'s wipe on drop was removed, so a drawn SeedQR stayed in its block.
+/// Regression: `QrMatrix`'s wipe on drop was removed, so a drawn SeedQR stayed in its block (main 3c3d24679).
 /// Owner: domain
 #[test]
 fn a_dropped_qr_matrix_wipes_its_modules() {
@@ -37,7 +37,7 @@ fn a_dropped_qr_matrix_wipes_its_modules() {
 }
 
 /// Invariant: a multi-part UR `Encoder` wipes the fragments of the message it holds when it drops.
-/// Regression: `Encoder`'s `Drop` stopped zeroizing its fragments, so a message being shown as a UR stayed in its blocks.
+/// Regression: `Encoder`'s `Drop` stopped zeroizing its fragments, so a message being shown as a UR stayed in its blocks (main 3c3d24679).
 /// Owner: domain
 #[test]
 fn a_dropped_ur_encoder_wipes_its_fragments() {

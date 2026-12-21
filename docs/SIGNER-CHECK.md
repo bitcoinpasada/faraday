@@ -1,7 +1,7 @@
 # Check a signer
 
 **Kind:** Spec
-**Open:** the held PSBTs of Check a signer's Sent and Returned steps are rows in each step's card, not a pick inside Your choices under the choices made (F351, `docs/FLOW-CONTAINER.md` §4, §8.1); **Show as QR** on the Result (no code sheet the signing area can open is built), Sign a transaction's **Compare** (§11.2; Spend's fee bump Compare is not built), Practice's proprietary second Returned (`docs/MODES.md` §5.3: the Returned scanner hands over the clean one only), the scanners' Load sample PSBT drawn (the scan feature offers Practice's pairs, but the device composite draws no scan sheet yet, 06 §6.2), the Stick's **Bring in from {stick}** on the cards (§3), and of §12: the row's trailing text button (the kit has no list row with one, so the whole row is **Load the seed**), the sheet (**Load the seed** opens Add a key's page headed "Seed of {fp}" with its own ways in, its Scan a SeedQR not drawn) and the Result scrolled to the fact on the way back; and the empty card's stick row (the card draws "No PSBT or transaction in Files" with **Scan** and **Open Files** as the kit's empty state). The rest of §6 and §7 is main's text, checked against next only where §8.1 names next's code.
+**Open:** the held PSBTs of Check a signer's Sent and Returned steps are rows in each step's card, not a pick inside Your choices under the choices made (F351, `docs/FLOW-CONTAINER.md` §4, §8.1); **Show as QR** on the Result (no code sheet the signing area can open is built), Sign a transaction's **Compare** (§11.2; Spend's fee bump Compare is not built), Practice's proprietary second Returned (`docs/MODES.md` §5.3: the Returned scanner hands over the clean one only), the scanners' Load sample PSBT drawn (the scan feature offers Practice's pairs, but the device composite draws no scan sheet yet, 06 §6.2), the Stick's **Bring in from {stick}** on the cards (§3), and of §12: the row's trailing text button (the whole row is **Load the seed**; the kit's list item with its own button, `Block::ButtonList`, is not used there yet), the sheet (**Load the seed** opens Add a key's page headed "Seed of {fp}" with its own ways in, its Scan a SeedQR not drawn, and under them the vaults' ways as Spend's sign step draws them: **Load from vault** loads the seed an open vault keeps at once, with no Load sheet ticked; **Open {vault}** for each locked vault file comes back to the page, not loading the seed by itself; **Open a vault** opens the vaults' list only where no vault file is held) and the Result scrolled to the fact on the way back; and the empty card's stick row (the card draws "No PSBT or transaction in Files" with **Scan** and **Open Files** as the kit's empty state). The rest of §6 and §7 is main's text, checked against next only where §8.1 names next's code.
 
 A Tools flow. The person picks the PSBT they sent to a signing device
 and the PSBT that came back, and Faraday states whether the device did
@@ -608,8 +608,9 @@ implementation where one exists.
 
 ### 9.1 Fixtures
 
-Each row below is exact in `tests/all/signer.rs`: the verdict and the
-whole list of findings, in order, at their levels.
+Each row below is exact in `tests/it/signer.rs`: the verdict and the
+whole list of findings, in order, at their levels; the trailing row's
+refusal is the PSBT readers' own, tested in `tests/it/bips.rs`.
 
 In `tools/vectors/psbt/`, listed in its README. Existing pairs used as
 they are:
@@ -664,12 +665,13 @@ with the other two (S7, no F1).
 
 ### 9.2 The tests
 
-- core/faraday-psbt/tests/all/signer.rs: every row of §9.1 gives
-  its verdict and exactly its findings, at their levels (the Sent of the
+- core/faraday-psbt/tests/it/signer.rs: every row of §9.1 gives
+  its verdict and exactly its findings, at their levels (the trailing
+  row's refusal: `tests/it/bips.rs`) (the Sent of the
   core-signed rows is core-sent); Swap of a clean pair gives S7 per
   signature and S9, and no clean verdict; a pair written with
   its maps in another order is clean; the two Core fixtures are clean.
-- `core/faraday-psbt/tests/all/inspect.rs`: proprietary-added and
+- `core/faraday-psbt/tests/it/inspect.rs`: proprietary-added and
   unknown-added give one Info `UnknownFields` with count 1;
   `demo-regtest.psbt` gives none; the MuSig2 fixtures give none.
 - `app/products/faraday-device-product/src/tests/signer_check.rs`, by

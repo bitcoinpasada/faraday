@@ -8,6 +8,7 @@
 #        | "lint: <the lint that refuses it>"
 #        | "gone: <why the shape does not exist on next>"
 #        | "device: <the tour or walk on the hardware that checks it>"
+#        | "read: <the file and function>: <the comparison or arm a reviewer reads>"
 #
 # A fix a test guards is accounted for by the test instead: its Regression line ends with
 # `(main <hash>)` (07 §3). `just lint-parity` reads this file; an entry naming a commit that is not
@@ -591,7 +592,7 @@ held = "compiler: the machine rows are `RowModel`s built by `faraday_present::va
 # A silent payments wallet's backup sheet stopped the app: it has no policy keys.
 [[fix]]
 commit = "16506fb24"
-held = "compiler: faraday-public-files' sheets.rs `Built::sheet` returns a silent payments wallet's sheet (its key, account and address) before any key line, and walks the key lines as `slots.iter().zip(policy.keys())`, so no index past the policy's keys can be written"
+held = "compiler: faraday-present's wallet_files/sheets.rs `Built::sheet` returns a silent payments wallet's sheet (its key, account and address) before any key line, and walks the key lines as `slots.iter().zip(policy.keys())`, so no index past the policy's keys can be written"
 
 # Wrapped rows at the foot of a vault item's page lost a full touch target.
 [[fix]]
@@ -1195,3 +1196,23 @@ held = "gone: next's idle hide is the runtime's own rule (docs/spec/05-runtime.m
 [[fix]]
 commit = "f50c4cf01"
 held = "gone: next's Make a new wallet and Restore hold no setup of a vault inside their flow; their Vault question answers only a vault already open or one on a stick, \"Vault: none\", or the warning's Continue without it and Lock and start again (faraday-create tests vault_first.rs; faraday-restore tests vault_first.rs), so a dead Continue, a new vault's lock target and a question returned past do not exist, and Make a vault is its own tool (features/create-wallet.md, Doubts)"
+
+# On the wide layout Home could not be scrolled to its last key; a flow in progress showed no chip on Home.
+[[fix]]
+commit = "20002202c"
+held = "gone: Home is one menu page template whose content scrolls, and a flow in progress is a Resume row of the Waiting band and a badge on its tab, not a chip the frame draws"
+
+# On Home, search results and details ran under the guide pane.
+[[fix]]
+commit = "c2f8fc77f"
+held = "gone: the pane container (screens/hub_layout) places the session pane, the details in the tile's place and the guide pane, so no page lays details out under the guide"
+
+# The stick's mouse Back and Forward thumb buttons did nothing.
+[[fix]]
+commit = "a6c59705c"
+held = "read: adapters/faraday-stick-adapter/src/pointer.rs, `Pointer::feed`: BTN_SIDE or BTN_BACK pressed (value 1) is Motion::Back, BTN_EXTRA or BTN_FORWARD pressed is Motion::Forward, a release or a repeat nothing; src/cursor.rs makes them Input::Back and Input::Forward"
+
+# A plan with more than 64 seeds was read, though which seeds are in hand is one 64-bit mask.
+[[fix]]
+commit = "9ac5de9df"
+held = "read: core/faraday-plan/src/text.rs, `Answers::from_text`: its first comparison refuses a shape of more than MAX_SEEDS (64) seeds"

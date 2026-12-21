@@ -48,6 +48,7 @@ mod selftest_toast;
 mod backup_release;
 mod backup_scan_waits;
 mod backup_seed_files;
+mod backup_vault_keeps;
 mod backup_vault_save;
 mod backups_pair;
 mod bar_marks;
@@ -142,15 +143,22 @@ mod invoice_no_paste;
 mod dice_working;
 mod gpg_ask;
 #[cfg(test)]
+mod file_details;
+#[cfg(test)]
 mod kept_lists;
 mod kept_until_lock;
-#[cfg(test)]
+mod key_details;
 mod key_flow_picks;
 #[cfg(test)]
 mod key_mix;
 #[cfg(test)]
 mod keys_as_us;
+// Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
+#[cfg(test)]
+mod krux_contents;
 mod krux_reads;
+// Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
+#[cfg(test)]
 mod krux_sheet;
 mod lightning_out;
 mod lightning_pick;
@@ -212,6 +220,7 @@ mod secure_boot_reminder;
 mod seed_compare;
 mod seed_forms;
 mod signer_check;
+mod signer_check_vault;
 mod silent;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's Other forms.
 #[cfg(test)]
@@ -256,6 +265,7 @@ mod tool_tiles;
 mod vault_add_answer;
 #[cfg(test)]
 mod vault_alone;
+mod vault_copy_open;
 mod vault_dice;
 mod vault_field_keys;
 mod vault_file_offers;
@@ -263,14 +273,17 @@ mod vault_head;
 #[cfg(test)]
 mod vault_loads;
 mod vault_memory;
+mod vault_moved_rekey;
 mod vault_older;
 mod vault_rekey;
+mod vault_row_load;
 mod vault_save_panel;
 mod vault_seedqr;
 mod vault_stick;
 mod vaults_marks;
 mod vaults_page;
 mod wallet_card;
+mod wallet_chart_vault_key;
 mod wallet_hand_tick;
 mod wallet_sheet;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.

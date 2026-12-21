@@ -43,7 +43,7 @@ it: Bitcoin Core 31.1 for wallets and PSBTs
 `sign` and `miniscript` areas), GnuPG 2.4 and paperkey 1.6 for GPG keys
 (`core/faraday-pgp/tests/gnupg.rs`,
 `core/faraday-pgp/tests/paperkey.rs`), OpenSSL and sbverify for
-Secure Boot keys (`core/faraday-sb/tests/judged.rs`), pykeepass for
+Secure Boot keys (`core/faraday-sb/tests/it/judged.rs`), pykeepass for
 KeePass files (the cross-check's `vault` area), and other wallets' own
 files (`faraday/faraday-core/tests/all/interop.rs`). The GnuPG,
 paperkey, OpenSSL and sbverify tests run in `just` and fail where the
@@ -69,7 +69,7 @@ program is missing (`docs/DEVELOPING.md` §1).
 | SeedSigner, Krux, Jade, Coldcard Q | SeedQR, CompactSeedQR | yes | yes (backup grid) | SeedQR's specification vectors (`faraday-codec`), `tests/all/import.rs` |
 | Trezor, Keystone | SLIP-39 shares | yes: typed, the SLIP-39 form's Scan, Home's Scan, What do you have? (F167) | yes | `tests/all/keygen_slip39.rs`, `faraday/faraday-core/tests/all/home_scan.rs` |
 | Coldcard | Seed XOR, BIP-85 | yes | yes | `tests/all/forms.rs`, `tests/all/bip85.rs` |
-| SeedSigner (codex32 branch), any Codex32QR/v1-48 writer | Codex32QR/v1-48: one 48-character codex32 string, upper case, QR version 3, level L (`docs/CODEX32.md` §10) | yes: the codex32 form's Scan, Add a key's Scan a SeedQR, Home's Scan, a picture in Files | yes, String · Codex32QR on Make codex32 shares' strings | every picture of the profile's vectors read to its stated fingerprint (`faraday/faraday-core/tests/all/codex32_forms.rs`); BIP 93's vectors (`core/faraday-bip/tests/all/codex32.rs`) |
+| SeedSigner (codex32 branch), any Codex32QR/v1-48 writer | Codex32QR/v1-48: one 48-character codex32 string, upper case, QR version 3, level L (`docs/CODEX32.md` §10) | yes: the codex32 form's Scan, Add a key's Scan a SeedQR, Home's Scan, a picture in Files | yes, String · Codex32QR on Make codex32 shares' strings | every picture of the profile's vectors read to its stated fingerprint (`faraday/faraday-core/tests/all/codex32_forms.rs`); BIP 93's vectors (`core/faraday-bip/tests/it/codex32.rs`) |
 | Ledger, Trezor, BitBox02 | BIP-39 words | yes | — | — |
 | Coldcard, Passport, Unchained | Cosigner key file (`ccxp-….json`, flat `p2wsh`/`p2sh_p2wsh`/`p2sh`, SLIP-132 keys) and the generic export's `bip48_1`, `bip48_2`, `bip45` accounts, in Create's key slots | yes, the account the kind needs | — | Coldcard's key file against its own setup file; Unchained's file against the same Coldcard's export |
 | Sparrow, Bitcoin Core | A receive and a change descriptor, one per line or in `listdescriptors` | yes, as `<0;1>` | — | Sparrow's files; Core's `listdescriptors`, first address against Core's |
@@ -478,7 +478,7 @@ Tests: BIP-370's valid vectors read in Files, binary and base64, and its
 invalid ones are refused; its locktime cases give their locktime, and
 the incompatible set is refused (`faraday-core/tests/all/psbt_v2.rs`);
 every testkit PSBT to v2 and back is byte-identical, and so is every
-BIP-174 version 0 vector (`faraday-psbt/tests/all/bips.rs`); v2 and v0
+BIP-174 version 0 vector (`faraday-psbt/tests/it/bips.rs`); v2 and v0
 of one transaction sign identically, and the v2 output without the
 signature fields equals the input; a signing pass brings back only the
 signing fields; a spend whose version 2 PSBT is of another transaction

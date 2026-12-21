@@ -137,6 +137,20 @@ impl Feature for Keys {
             }),
             // The seed the note is the passphrase of is read next (`main`'s Scan a SeedQR).
             Msg::KruxCarried(note) => Effects::none().out(Out::Carry(note)).out(Out::ScanSeed),
+            Msg::KruxContents(code) => {
+                Effects::none().out(Out::KruxContents(Some(state.krux_for), code))
+            }
+            Msg::KruxNotTaken(sheet) => {
+                let said = FlowMsg::Own(faraday_krux::Own::NotTaken);
+                if sheet {
+                    route::<Krux>(&mut state.krux_sheet, said, cx)
+                        .lift(Msg::KruxSheet, krux_sheet_out)
+                } else {
+                    when(built::KRUX, || {
+                        route::<Krux>(&mut state.krux, said, cx).lift(Msg::Krux, krux_out)
+                    })
+                }
+            }
             Msg::OpenKrux(page, from) => {
                 use faraday_kernel::KruxFrom as F;
                 use faraday_krux::{Own, Press};
@@ -318,9 +332,9 @@ impl Feature for Keys {
                 }),
                 _ => Effects::none(),
             },
-            // A page of the area was left: no ask waits, and each built child hears it, and then
-            // a hide, the one place what a page left showed comes off the screen; what it holds
-            // stays until a lock (03 A13).
+            // The area or Add a key's page was left: no ask waits, and each built child hears it,
+            // and then a hide, the one place what a page left showed comes off the screen; what it
+            // holds stays until a lock (03 A13). Another page left keeps Add a key's own asks.
             Msg::Left | Msg::PageLeft(Page::Entry) => {
                 Self::notice(state, &Notice::Left, cx).and(Self::notice(state, &Notice::Hide, cx))
             }
@@ -398,6 +412,31 @@ impl Feature for Keys {
                 .lift(Msg::Vanity, vanity_out);
                 left.and(chose).out(Out::Open(Page::Vanity))
             }),
+            // A key's Krux code: the tool opens on Contents with that key the code is made of.
+            Msg::OpenOn(Tool::KruxCode, fp) => when(built::KRUX, || {
+                let session = cx.view.session;
+                let Some(key) = session
+                    .key_ids()
+                    .into_iter()
+                    .find(|id| session.key(*id).is_some_and(|k| k.fingerprint.0 == fp))
+                else {
+                    return Effects::none();
+                };
+                let left = <Krux as Feature>::notice(&mut state.krux, &Notice::Left, cx)
+                    .lift(Msg::Krux, krux_out);
+                let contents =
+                    route::<Krux>(&mut state.krux, FlowMsg::Forward, cx).lift(Msg::Krux, krux_out);
+                let source = faraday_krux::Source::Key(key, fp);
+                let chose = route::<Krux>(
+                    &mut state.krux,
+                    FlowMsg::Own(faraday_krux::Own::Press(faraday_krux::Press::Source(
+                        source,
+                    ))),
+                    cx,
+                )
+                .lift(Msg::Krux, krux_out);
+                left.and(contents).and(chose).out(Out::Open(Page::KefTool))
+            }),
             Msg::OpenOn(..) => Effects::none(),
             Msg::ForSlot(begun, form) => when(built::ADD_KEY, || {
                 let _ = route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Begin(begun), cx);
@@ -457,27 +496,18 @@ impl Feature for Keys {
                 let part = Msg::AddKey(faraday_add_key::Msg::Part(part));
                 fx.and(Self::update(state, part, cx))
             }),
-            Msg::PartScanned(code, part) => match state.asked.scanned() {
-                Some(Asker::AddKey) => when(built::ADD_KEY, || {
-                    let part = Msg::AddKey(faraday_add_key::Msg::PartOf(code, part));
-                    Self::update(state, part, cx)
-                }),
-                _ => Effects::none(),
-            },
-            Msg::SeedScanned(code) => match state.asked.scanned() {
-                Some(Asker::AddKey) => when(built::ADD_KEY, || {
-                    let seed = Msg::AddKey(faraday_add_key::Msg::SeedCode(code));
-                    Self::update(state, seed, cx)
-                }),
-                _ => Effects::none(),
-            },
-            Msg::KruxScanned(code) => match state.asked.scanned() {
-                Some(Asker::AddKey) => {
-                    let from = faraday_kernel::KruxFrom::Code(code);
-                    Self::update(state, Msg::OpenKrux(crate::KruxFor::AddKey, from), cx)
-                }
-                _ => Effects::none(),
-            },
+            Msg::PartScanned(code, part) => {
+                let part = Msg::AddKey(faraday_add_key::Msg::PartOf(code, part));
+                scanned_key(state, part, cx)
+            }
+            Msg::SeedScanned(code) => {
+                let seed = Msg::AddKey(faraday_add_key::Msg::SeedCode(code));
+                scanned_key(state, seed, cx)
+            }
+            Msg::KruxScanned(code) => {
+                let from = faraday_kernel::KruxFrom::Code(code);
+                scanned_key(state, Msg::OpenKrux(crate::KruxFor::AddKey, from), cx)
+            }
             Msg::Codex32ByHand => Self::update(
                 state,
                 Msg::SlotHeld(Some(faraday_forms::Form::Codex32.code())),
@@ -551,6 +581,11 @@ impl Feature for Keys {
                 )
                 .lift(Msg::AddKey, add_key_out)
                 .out(Out::Open(Page::Entry))
+            }),
+            Msg::AddKeyOn(code) => when(built::ADD_KEY, || {
+                let opened = Self::update(state, Msg::AddKeyForTool, cx);
+                let form = Msg::AddKey(faraday_add_key::Msg::Form(code));
+                opened.and(Self::update(state, form, cx))
             }),
             Msg::AddKeyForTool => when(built::ADD_KEY, || {
                 // What was typed for a slot or a spend stays with it only while it is what the
@@ -650,6 +685,8 @@ impl Feature for Keys {
             | Msg::OpenKrux(..)
             | Msg::KruxHeld(_)
             | Msg::KruxCarried(_)
+            | Msg::KruxContents(_)
+            | Msg::KruxNotTaken(_)
             | Msg::Bip85(_)
             | Msg::Convert(_)
             | Msg::Vanity(_)
@@ -677,6 +714,7 @@ impl Feature for Keys {
             | Msg::ChildTook(_)
             | Msg::SpendPart(..)
             | Msg::SlotPart(..)
+            | Msg::AddKeyOn(_)
             | Msg::PartScanned(..)
             | Msg::SeedScanned(_)
             | Msg::KruxScanned(_)
@@ -814,6 +852,15 @@ fn cleared(state: &mut State, who: Asker, gate: Gate, cx: &Ctx<'_>) -> Effects<M
     }
 }
 
+/// What Add a key's own Scan read, as the message that takes it there (New key's Scan a SeedQR
+/// for a slot is Add a key's, begun for the slot). An answer no such scan waits for is dropped.
+fn scanned_key(state: &mut State, to: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match state.asked.scanned() {
+        Some(Asker::AddKey) => Keys::update(state, to, cx),
+        _ => Effects::none(),
+    }
+}
+
 /// The scan's text, given to the child that asked.
 fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match who {
@@ -843,8 +890,8 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
             )
             .lift(Msg::Convert, convert_out)
         }),
-        // New key hands a scanned key to Add a key through its own out, which is open work, and
-        // the other flows take no scanned text.
+        // New key's Scan a SeedQR is offered only for a slot, where Add a key scans for it
+        // (`Msg::SlotHeld`); the other flows take no scanned text.
         Asker::KeyGen | Asker::Bip85 | Asker::Vanity | Asker::SecureBoot | Asker::CodexShares => {
             Effects::none()
         }
@@ -1009,6 +1056,9 @@ pub(crate) fn add_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
         A::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::AddKey, gate))),
         A::Checked(key) => Route::Up(Out::Checked(key)),
         A::Stick => Route::Up(Out::Stick),
+        A::Krux(from) => Route::To(Msg::OpenKrux(crate::KruxFor::AddKey, from)),
+        A::Unlock(file, name) => Route::Up(Out::Unlock(file, name)),
+        A::Vaults => Route::Up(Out::Vaults),
         A::Seed(code) => Route::Up(Out::EntrySeed(code)),
         // A key added, or taken as given where it was loaded already, ends Add a key as `main`
         // left it for Wallets (the parent says where the key stands).
@@ -1083,7 +1133,7 @@ fn child_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
 /// keys sheet is over a vault's page, not one of these: it waits for the person to be back from
 /// Add randomness, and the root takes it down where they go elsewhere.
 fn left_but_entry(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    state.asked.left();
+    state.asked.left_but_entry();
     tell(state, &Notice::Left, cx, false)
 }
 
@@ -1136,6 +1186,7 @@ fn krux_out(out: faraday_krux::Out) -> Route<Msg, Out> {
         K::Seed(seed) => Route::Up(Out::Seed(Box::new(seed_opening(seed)))),
         K::Carry(note) => Route::Up(Out::Carry(note)),
         K::Forget => Route::Up(Out::Forget),
+        K::Contents(code) => Route::Up(Out::KruxContents(None, code)),
         K::Write(names) => Route::Up(Out::Write(names)),
     }
 }
@@ -1151,6 +1202,7 @@ fn krux_sheet_out(out: faraday_krux::Out) -> Route<Msg, Out> {
         K::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::KruxSheet, gate))),
         K::Seed(seed) => Route::To(Msg::KruxHeld(Box::new(seed_opening(seed)))),
         K::Carry(note) => Route::To(Msg::KruxCarried(note)),
+        K::Contents(code) => Route::To(Msg::KruxContents(code)),
         K::Forget | K::Write(_) => krux_out(out),
     }
 }

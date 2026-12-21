@@ -52,8 +52,6 @@ pub enum Ask {
     Scan(Asker, ScanFor),
 }
 
-/// The reveal and the scan in flight. A lock and a page left wipe both, so an answer that comes
-/// after is dropped.
 /// A reveal ask in flight: the child and the gate it waits on.
 #[derive(Clone, Copy)]
 struct Pending {
@@ -61,6 +59,9 @@ struct Pending {
     gate: Gate,
 }
 
+/// The reveal and the scan in flight. A lock and leaving Add a key's page wipe both; leaving any
+/// other page of the area keeps Add a key's own and wipes the rest. An answer to an ask wiped is
+/// dropped.
 #[derive(Default, AtLock)]
 pub(crate) struct Asked {
     #[lock(session)]
@@ -92,8 +93,8 @@ impl Asked {
         }
     }
 
-    /// Whether the scan in flight is Add a key's own.
-    pub(crate) fn add_key_scans(&self) -> bool {
+    /// Whether the scan in flight is Add a key's own, New key's Scan a SeedQR for a slot included.
+    pub(crate) fn key_scans(&self) -> bool {
         self.scan == Some(Asker::AddKey)
     }
 
@@ -111,6 +112,13 @@ impl Asked {
     pub(crate) fn left(&mut self) {
         self.reveal = None;
         self.scan = None;
+    }
+
+    /// A page other than Add a key's was left: nothing waits but Add a key's own asks, made on
+    /// its page (New key's Scan a SeedQR for a slot opens that page and scans there).
+    pub(crate) fn left_but_entry(&mut self) {
+        self.reveal = self.reveal.filter(|p| p.who == Asker::AddKey);
+        self.scan = self.scan.filter(|who| *who == Asker::AddKey);
     }
 }
 

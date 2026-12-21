@@ -1,0 +1,3 @@
+# The files that still skip a test by hand (docs/spec/07-tests.md §9.2, check 10 of lint-test-headers).
+# The list only falls. They are files of tools/test-headers.copied: a change to one heads its tests
+# (07 §4.1), so each moves with its crate's judgement.

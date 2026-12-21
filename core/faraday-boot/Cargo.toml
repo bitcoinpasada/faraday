@@ -14,6 +14,9 @@ publish = false
 faraday-crypto = { path = "../faraday-crypto" }
 faraday-fat = { path = "../faraday-fat" }
 
+[dev-dependencies]
+faraday-test-support = { path = "../../tools/faraday-test-support" }
+
 [lints]
 workspace = true
 

@@ -11,7 +11,7 @@ use faraday_strings::EN;
 use super::home_scan::seed_sheet;
 use super::seed_forms::{at_the_seed_card, reads, seed, tap};
 use super::spend_backup::{ADDRESS, from_tools, own, said};
-use super::{KeysPress, ORDINARY, Run};
+use super::{KeysPress, ORDINARY, Run, keys_press, open_keys_page};
 use crate::{AppPress, Press};
 
 /// The passphrase the code is sealed under.
@@ -61,6 +61,25 @@ fn named(p: &SeedPress) -> &'static str {
         faraday_ways_in::Press::Form(c) if *c == Form::Krux.code() => "krux",
         _ => "",
     }
+}
+
+/// A press on Add a key's page.
+pub(super) fn add(is: impl Fn(&faraday_add_key::Press) -> bool) -> impl Fn(&Press) -> bool {
+    keys_press(move |k| matches!(k, KeysPress::AddKey(a) if is(a)))
+}
+
+/// From Add a key's Krux code form on screen: its Scan, the code read, its passphrase, and the
+/// seed sheet's No passphrase.
+pub(super) fn scanned_on_the_form(run: &mut Run) {
+    tap(run, add(|p| *p == faraday_add_key::Press::KruxScan));
+    assert!(run.fixtures.camera_running(), "Scan a Krux code");
+    run.fixtures.camera_sees_qr(&code());
+    run.rest();
+    opened_with(run, PASSPHRASE);
+    let id = faraday_strings::fill(EN.kef_id_line, &["paper"]);
+    assert!(run.texts().contains(&id), "{:?}", run.texts());
+    run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::Plain));
+    run.rest();
 }
 
 /// Presses the Seed card's way in of that name.
@@ -127,4 +146,55 @@ fn the_spend_tab_takes_the_seed_of_a_krux_code() {
     run.bring_where(own(faraday_spend_backup::Press::Everything));
     run.rest();
     assert!(said(&mut run).replace(' ', "").contains(ADDRESS));
+}
+
+/// Invariant: Add a key's Other forms offers Krux code, whose form takes no typing and has Scan a Krux code; the code read there asks its passphrase, the seed sheet asks how the seed loads, and its key is loaded.
+/// Regression: Add a key drew no Krux code row, so a person with a key in a Krux code had to know of the Krux tool to load it.
+/// Owner: app
+#[test]
+fn add_a_keys_krux_code_form_loads_the_codes_key() {
+    use faraday_add_key::Press as Add;
+    let mut run = Run::start_cameras(480, 640, 286, &["Camera"]);
+    run.watch_text();
+    open_keys_page(&mut run, faraday_kernel::Tool::AddKey);
+    run.rest();
+    tap(
+        &mut run,
+        add(|p| matches!(p, Add::Ways(faraday_ways_in::Press::OtherForms))),
+    );
+    tap(
+        &mut run,
+        add(|p| matches!(p, Add::Ways(faraday_ways_in::Press::Form(c)) if *c == Form::Krux.code())),
+    );
+    scanned_on_the_form(&mut run);
+    assert!(reads(&mut run, KEY), "{:?}", run.page_lines());
+}
+
+/// Invariant: Check a backup's Krux code row opens Add a key on its Krux code form, with Scan a Krux code.
+/// Regression: Check's row opened the Krux codes tool instead of Add a key's form for the code (main 71b92491a).
+/// Owner: app
+#[test]
+fn checks_krux_row_opens_add_a_keys_krux_form() {
+    use faraday_add_key::Press as Add;
+    use faraday_checks_area::{Page, Press as Check};
+    use faraday_ways_in::Press as Way;
+    let mut run = Run::start_cameras(480, 640, 286, &["Camera"]);
+    super::go_to(
+        &mut run,
+        faraday_device::Page::Checks(Page::Check),
+        faraday_home::Place::Check,
+    );
+    for press in [
+        Check::Backup,
+        Check::Ways(Way::OtherForms),
+        Check::Ways(Way::Form(Form::Krux.code())),
+    ] {
+        let press = Press::App(AppPress::Device(faraday_device::Press::Checks(press)));
+        tap(&mut run, move |p| *p == press);
+    }
+    assert!(
+        run.draws_where(add(|p| *p == Add::KruxScan)),
+        "{:?}",
+        run.texts()
+    );
 }

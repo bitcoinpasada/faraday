@@ -27,6 +27,10 @@ faraday-strings = { path = "../faraday-strings" }
 # Typed secrets (`SecretText`) are held in wiping heap text.
 faraday-text = { path = "../faraday-text" }
 
+[dev-dependencies]
+# The hostile-input sweep of the wallet file reader.
+faraday-test-support = { path = "../../tools/faraday-test-support" }
+
 [lints]
 workspace = true
 

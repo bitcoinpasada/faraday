@@ -58,14 +58,22 @@ impl Backup {
         }
     }
 
-    /// The tile that leads to it (the Add a key forms are the tiles of their names).
+    /// The tool it needs: a key form is read back on Add a key.
     pub(crate) fn tool(self) -> Tool {
+        match self.form() {
+            Some(_) => Tool::AddKey,
+            None => Tool::SeedQr,
+        }
+    }
+
+    /// Add a key's form that reads it back (`main`'s `Go::AddKey`); a SeedQR has none.
+    pub(crate) fn form(self) -> Option<Form> {
         match self {
-            Backup::SeedQr => Tool::SeedQr,
-            Backup::Codex32 => Tool::Codex32,
-            Backup::Slip39 => Tool::RestoreSlip39,
-            Backup::Xor => Tool::SeedXor,
-            Backup::Krux => Tool::KruxCode,
+            Backup::SeedQr => None,
+            Backup::Codex32 => Some(Form::Codex32),
+            Backup::Slip39 => Some(Form::Slip39),
+            Backup::Xor => Some(Form::Xor),
+            Backup::Krux => Some(Form::Krux),
         }
     }
 }

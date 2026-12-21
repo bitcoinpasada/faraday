@@ -23,7 +23,7 @@ wrapper over `blake2`'s block core; one caller: AEZ's `Extract` in
 ## Checked against
 
 - `scrypt.rs`, inline tests: the first two RFC 7914 §12 vectors. The aezeed
-  tests in `core/faraday-bip/tests/all/aez.rs` run scrypt at aezeed's own
+  tests in `core/faraday-bip/tests/it/aez.rs` run scrypt at aezeed's own
   `N = 32768`.
 - `tests/primitives.rs`: SHA-256 known answers, RFC 4231 cases 1 and 2 for
   HMAC-SHA-256 and HMAC-SHA-512, PBKDF2-HMAC-SHA-256 against RFC 7914 §11,
@@ -49,6 +49,8 @@ The crate's doc comment in `lib.rs` counts five blocks; the file has seven
 
 - `Secret<T>`: owns a value, no `Debug`, `Clone` or serialisation, wiped on
   drop, compared in constant time.
+- `WipedBytes`: a large byte buffer (a drawn frame), wiped on drop with its spare
+  capacity by code compiled in this crate.
 - `Pinned<T>`: a secret on pages of its own, `mlock`ed, zeroized then
   unlocked on drop.
 - `SeedBytes`, `MnemonicBytes`: `Zeroize` and `ZeroizeOnDrop`.

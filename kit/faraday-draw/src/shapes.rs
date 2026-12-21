@@ -346,10 +346,12 @@ mod tests {
         c.pixels().rgba.to_vec()
     }
 
-    /// The name and the mark are drawn from what the canvas kept as they
-    /// are from their outlines: at whole and part pixels, at several
-    /// sizes, opaque and translucent, cut by a clip or not, the first time
-    /// and every time after, in a new colour too, and filled once.
+    /// Invariant: A shape drawn from what the canvas kept has the pixels of the same outlines filled in place, the first time and every time after, and its outlines are filled once.
+    /// Regression: The kept coverage is blended with another rounding than a direct fill, ignores a clip, keeps the first colour or is filled again at each draw.
+    /// Owner: kit
+    ///
+    /// At whole and part pixels, at several sizes, opaque and translucent,
+    /// cut by a clip or not, in a new colour too.
     #[test]
     fn a_kept_shape_is_drawn_as_its_outlines_are_filled() {
         let colours = [
@@ -383,9 +385,9 @@ mod tests {
         }
     }
 
-    /// What is kept follows what it is drawn from: a shape moved by part
-    /// of a pixel, or drawn at another size, is filled anew and drawn as
-    /// its outlines are; the same place and size again fills nothing.
+    /// Invariant: A kept shape moved by part of a pixel or drawn at another size is filled anew and drawn as its outlines are, and the same place and size again fills nothing.
+    /// Regression: The key of a kept shape leaves out the part-pixel place or the scale, so a moved or resized shape draws from coverage kept for another.
+    /// Owner: kit
     #[test]
     fn a_kept_shape_moved_or_resized_is_filled_again() {
         let colour = Color::rgb(60, 70, 200);
@@ -407,9 +409,9 @@ mod tests {
         }
     }
 
-    /// A QR code's rows of modules written straight into the canvas are
-    /// the pixels of a rectangle filled for each run of dark modules,
-    /// cut by a clip or not.
+    /// Invariant: A QR code's rows of modules written straight into the canvas have the pixels of a rectangle filled for each run of dark modules, cut by a clip or not.
+    /// Regression: The straight write misplaces a run, ignores the clip or blends a translucent colour differently from a filled rectangle.
+    /// Owner: kit
     #[test]
     fn cells_written_straight_are_the_runs_filled() {
         let n = 21;

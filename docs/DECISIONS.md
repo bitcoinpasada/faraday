@@ -226,7 +226,7 @@ Read this table, then only the decision you need.
 | [F207](decisions/F207.md) | A KeePass file keeps its entry history and recycle bin, written back and never shown | 2026-11-04 | Active | security |
 | [F208](decisions/F208.md) | A file vault takes a key file, and a KeePassXC file protected by a YubiKey opens from that key's typed secret | 2026-11-04 | Amended by F257 | security |
 | [F209](history/decisions/F209.md) | Check a signer carries the step card's touch-target exception | 2026-11-04 | Superseded by F268 | design |
-| [F210](decisions/F210.md) | The fuzz run before a release may run on GitHub Actions, started by hand, under F183's limits | 2026-11-04 | Active | repository |
+| [F210](decisions/F210.md) | The fuzz run before a release may run on GitHub Actions, started by hand, under F183's limits | 2026-11-04 | Amended by F360 | repository |
 | [F211](history/decisions/F211.md) | The QR vault's judges: PyCA's primitives, sq reads only and shares Argon2, rPGP the only outside sealer | 2026-11-04 | Withdrawn | crypto |
 | [F212](decisions/F212.md) | GitHub's cache may hold compiled dependencies, never Faraday's own crates, written only by a push to next | 2026-11-04 | Active | repository |
 | [F213](decisions/F213.md) | quick-xml is a library the manifest names that is not established | 2026-11-05 | Active | security |
@@ -367,3 +367,4 @@ Read this table, then only the decision you need.
 | [F357](decisions/F357.md) | One ending for each kind of event: what arrives is marked where the person lands, one Pull sheet, a refusal where it was pressed, a file arriving marked, one list of offers for each thing | 2026-12-10 | Amended by F358 | design |
 | [F358](decisions/F358.md) | Finishing a flow lands on Home with what it made marked, backing out returns where it began, and a thing's options are Tools filtered to it | 2026-12-10 | Active | design |
 | [F359](decisions/F359.md) | A flow on the step-flow runner resumes at its first step not done, with everything it was given kept | 2026-12-10 | Active | design |
+| [F360](decisions/F360.md) | One testing standard: a test stays only if it can say what it guards, what would break it and that no other test would, and lints hold the form of the suite | 2026-12-17 | Active | repository |

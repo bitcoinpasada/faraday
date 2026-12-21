@@ -2,7 +2,7 @@
 //! randomness and makes the job, which marks the vault sealing in the store; the back half puts
 //! the file in the Outbox, closes the vault and goes on to the next. Each step takes the store
 //! (the vault composite's, `&mut`) and says what comes next as a [`Next`]; `update.rs` turns it
-//! into effects, so that what the kernel's changes still `todo!()` is only that one conversion.
+//! into effects.
 
 use std::collections::VecDeque;
 

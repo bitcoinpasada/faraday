@@ -213,6 +213,11 @@ pub trait Root: Sized + 'static {
     fn vault_seeds(&self, _wallet: faraday_kernel::WalletId) -> Option<Addr<Self>> {
         None
     }
+    /// A key's details' Add to vault (`Top::VaultSave`): the message that has the vault list save
+    /// the key, as its pane's Save does. Default `None`: nothing is saved.
+    fn vault_save(&self, _key: faraday_kernel::KeyId, _fp: [u8; 4]) -> Option<Addr<Self>> {
+        None
+    }
     /// A Secure Boot record of an open vault was chosen (`Top::SecureBoot`): the message that
     /// opens the app's Secure Boot keys sheet over it. Default `None`: no sheet opens.
     fn secure_boot(

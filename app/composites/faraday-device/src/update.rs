@@ -5,7 +5,7 @@ use faraday_guide_sheet::GuideSheet;
 use faraday_home::Home;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{
-    AtLock, Carried, Ctx, Effects, Feature, Notice, Public, Route, Top, View, route,
+    AtLock, Carried, Ctx, Effects, Feature, Notice, Public, Route, Tool, Top, View, route,
 };
 use faraday_keys_area::Keys;
 use faraday_power::Power;
@@ -241,7 +241,14 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             if let faraday_present::SessionPress::FileDo(id) = press {
                 return file_do(id, &cx.view);
             }
-            session_pressed(press)
+            // A copy's scan, with a stick in, waits under the Pull sheet like every camera scan.
+            if crate::after_pull::waits(state, &Msg::Session(press.clone()), cx) {
+                return crate::after_pull::pull(
+                    state,
+                    crate::after_pull::AfterPull::Session(press),
+                );
+            }
+            session_pressed(press, &cx.view)
         }
         // Home's Scan brought something in: the person is taken to Home, its row marked.
         Msg::Landed(what) => {
@@ -370,7 +377,9 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 ),
                 // Nothing in the files area asks for a reveal (neither the boot import nor the
                 // stick visit sends one), nor does Home's Scan, so no answer is theirs.
-                Some(Area::Files | Area::Home | Area::WalletKey(_)) => Effects::none(),
+                Some(Area::Files | Area::Home | Area::WalletKey(_) | Area::KeyCopy(_)) => {
+                    Effects::none()
+                }
                 // The vault owner's reveal goes up by the gate; it asks for a scan only.
                 Some(Area::Vaults(_)) => Effects::none(),
                 None => Effects::none().out(Out::Top(Top::Cleared(gate))),
@@ -378,6 +387,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         }
         // What a scan read goes by its asker and its kind.
         read @ (Msg::Read(..) | Msg::ReadCode(..)) => crate::home_scan::went(state, read, cx),
+        Msg::KruxContents(to, code) => crate::krux_contents::landed(state, to, &code, cx),
         Msg::Scanned(text) => match state.waiting.scanned() {
             Some(Area::Keys) => <Device as Feature>::update(
                 state,
@@ -407,6 +417,8 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             // Nothing in the files area asks for a scan (neither the boot import nor the stick
             // visit sends one), so no answer is its; Home's comes as `Read`, never as this.
             Some(Area::Files | Area::Home | Area::WalletKey(_)) => Effects::none(),
+            // A key's copy is compared where it was read, and told.
+            Some(Area::KeyCopy(fp)) => crate::key_copy::scanned(fp, text.as_str().as_bytes(), cx),
             // What the camera read goes up to the vault owner, with the ticket it asked with.
             Some(Area::Vaults(ticket)) => {
                 Effects::none().out(Out::Top(Top::ScanRead(ticket, text)))
@@ -468,6 +480,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 Msg::Checks(faraday_checks_area::Msg::ScannedCode(code)),
                 cx,
             ),
+            Some(Area::KeyCopy(fp)) => crate::key_copy::scanned(fp, code.expose(), cx),
             _ => Effects::none(),
         },
         Msg::ScanClosed => scan_closed(state, cx),
@@ -807,6 +820,7 @@ fn dropped_ask(state: &mut State) -> Effects<Msg, Out> {
             | Area::Files
             | Area::Home
             | Area::WalletKey(_)
+            | Area::KeyCopy(_)
             | Area::Vaults(_),
         )
         | None => Effects::none(),
@@ -966,6 +980,14 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::Explore(place) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::explore_key(place))),
         K::MakeWallet(fp) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::make_from_key(fp))),
         K::Stick => visit(faraday_stick_visit::Origin::AddKey),
+        // Check a signer's Open {vault} on Add a key: back to Add a key once the vault is open, or
+        // its Unlock left; Open a vault: the vaults' list.
+        K::Unlock(file, name) => Route::Up(Out::Top(Top::VaultFile(
+            file,
+            name,
+            faraday_kernel::feature::VaultAsk::UnlockAndBack,
+        ))),
+        K::Vaults => Route::Up(Out::Vaults),
         K::KeyStands => Route::Up(Out::KeyStands),
         // The wallets area knows whether a wallet's backup still keeps the key.
         K::Checked(key) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::Checked(key))),
@@ -1018,6 +1040,7 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
             Ask::Scan(faraday_kernel::ScanFor::Home),
         )),
         K::Forget => Route::To(Msg::Wallets(faraday_wallets_area::Msg::forget_carried())),
+        K::KruxContents(to, code) => Route::To(Msg::KruxContents(to, code)),
         K::Write(names) => write(names),
         // Back up first on the Secure Boot keys sheet: the backup flow that made these keys
         // resumes where it stands, and opens its page (`main`'s `flow_resume_selected`).
@@ -1089,6 +1112,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Guide(key) => Route::To(Msg::GuideAt(key)),
         // The wallet card's Set the time: the card is shown again once it is left (F63's way).
         W::SetTime => Route::Up(Out::Top(Top::SetTimeAndBack)),
+        W::VaultSeeds(wallet) => Route::Up(Out::Top(Top::VaultSeeds(wallet))),
         // Back to Make a new wallet's Keys by itself once the vault is open, or its Unlock left.
         W::Unlock(file, name) => Route::Up(Out::Top(Top::VaultFile(
             file,
@@ -1282,20 +1306,85 @@ fn file_do(id: faraday_kernel::FileId, view: &faraday_kernel::View<'_>) -> Effec
 /// A press on the session pane or on an open key's details (`docs/SESSION-PANE.md` §1, §2): a
 /// key's row goes up to the frame, which keeps the open row; a wallet's row opens the wallet's
 /// page; an offer opens its tool with the key picked.
-fn session_pressed(press: faraday_present::SessionPress) -> Effects<Msg, Out> {
+fn session_pressed(
+    press: faraday_present::SessionPress,
+    view: &faraday_kernel::View<'_>,
+) -> Effects<Msg, Out> {
     use faraday_present::SessionPress as S;
     match press {
         S::Key(id) => Effects::none().out(Out::Row(faraday_kernel::session::Opened::Key(id))),
         S::Wallet(id) => {
             Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id)))
         }
+        // The tools a key's details open with the key picked: each area picks it, then its page opens.
+        S::Use(Tool::Explore, fp) => match view
+            .session
+            .keys()
+            .position_of(fp)
+            .and_then(|at| u8::try_from(at).ok())
+        {
+            Some(place) => Effects::none()
+                .then(Msg::Wallets(faraday_wallets_area::Msg::explore_key(place)))
+                .then(Msg::Wallets(faraday_wallets_area::Msg::Show(
+                    faraday_wallets_area::Page::Explore,
+                ))),
+            None => Effects::none(),
+        },
+        S::Use(Tool::SignMessage, fp) => {
+            Effects::none().then(Msg::Signing(faraday_signing_area::Msg::SignOfKey(fp)))
+        }
+        S::Use(Tool::Silent, fp) => Effects::none()
+            .then(Msg::Wallets(faraday_wallets_area::Msg::silent_key(fp)))
+            .out(Out::Open(Page::Wallets(faraday_wallets_area::Page::Silent))),
+        S::Use(Tool::LightningNode, fp) => Effects::none()
+            .then(Msg::Tools(faraday_tools_area::Msg::lightning_key(fp)))
+            .out(Out::Open(Page::Tools(faraday_tools_area::Page::Lightning))),
         S::Use(tool, fp) => {
             Effects::none().then(Msg::Keys(faraday_keys_area::Msg::OpenOn(tool, fp)))
         }
+        S::MultisigWith(fp) => Effects::none().then(Msg::Wallets(
+            faraday_wallets_area::Msg::multisig_with_key(fp),
+        )),
+        S::RestoreWith(fp) => Effects::none().then(Msg::Wallets(
+            faraday_wallets_area::Msg::restore_with_key(fp),
+        )),
         // Back up this key: the wallets area picks the wallet whose backup keeps its seed.
         S::BackUpKey(id) => {
             Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::BackUpKey(id)))
         }
+        // Show xpub QR and Xpub file: the account key of the wallet the key's offers name.
+        S::ShowXpub(fp) | S::XpubFile(fp) => {
+            let out = if matches!(press, S::ShowXpub(_)) {
+                faraday_public_files::KeyOut::Code
+            } else {
+                faraday_public_files::KeyOut::File
+            };
+            match faraday_kernel::session::account_key(view.session.wallets(), fp) {
+                Some(wallet) => Effects::none().then(Msg::Wallets(
+                    faraday_wallets_area::Msg::account_key(wallet, fp, out),
+                )),
+                None => Effects::none(),
+            }
+        }
+        // Scan my copy: the camera, asked for a SeedQR to set against the key's words.
+        S::ScanCopy(fp) => match view
+            .session
+            .keys()
+            .position(faraday_bip::keys::Fingerprint(fp))
+            .and_then(|at| view.session.keys().info(at))
+            .filter(|k| k.has_words())
+        {
+            Some(_) => Effects::none().then(Msg::AreaAsked(
+                Area::KeyCopy(fp),
+                Ask::Scan(faraday_kernel::ScanFor::CheckCopy),
+            )),
+            None => Effects::none(),
+        },
+        // Add to vault: the vault list's own Save of the key, which the vault owner answers.
+        S::SaveKey(id) => match view.session.key(id) {
+            Some(k) => Effects::none().out(Out::Top(Top::VaultSave(id, k.fingerprint))),
+            None => Effects::none(),
+        },
         S::AddKey => Effects::none().out(Out::Open(Page::Keys(faraday_keys_area::Page::Entry))),
         S::Sign(id) => Effects::none().then(Msg::Offered(faraday_files_area::Offer::Sign(id))),
         S::Backups => Effects::none().out(Out::Open(Page::Wallets(
@@ -1304,6 +1393,14 @@ fn session_pressed(press: faraday_present::SessionPress) -> Effects<Msg, Out> {
         S::Files => Effects::none().out(Out::Open(Page::FILES)),
         // Resume is answered where the state is (`Msg::Session`).
         S::Resume(_) | S::FileDo(_) => Effects::none(),
+        // A held file's details offer its menu in Files: the press names the offer by its place.
+        S::FileOffer(id, n) => match view.session.inbox().iter().find(|f| f.id == id) {
+            Some(file) => match faraday_files_area::menu(view, file).get(usize::from(n)) {
+                Some((offer, _)) => Effects::none().then(Msg::Offered(*offer)),
+                None => Effects::none(),
+            },
+            None => Effects::none(),
+        },
         // A held file's row opens its details, which the frame keeps like a key's.
         S::File(id) => Effects::none().out(Out::Row(faraday_kernel::session::Opened::File(id))),
         // A spend under way is carried on where it was left.
@@ -1347,6 +1444,7 @@ pub(crate) fn checks_out(out: faraday_checks_area::Out) -> Route<Msg, Out> {
             from,
         ))),
         C::Go(tool) => go(tool),
+        C::AddKey(form) => Route::To(Msg::Keys(faraday_keys_area::Msg::AddKeyOn(form))),
         C::OpenWallet(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
         C::Code(of, text) => code(of, text),
         C::Sample(sample) => Route::Up(Out::Sample(sample)),

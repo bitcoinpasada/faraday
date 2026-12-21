@@ -239,27 +239,30 @@ mod tests {
         out
     }
 
+    /// Invariant: The dev image's line of text is at the top of the picture, the same at every turn and whether its rows are written one at a time or all at once, and the picture below it is untouched.
+    /// Regression: A band that starts inside the bar is drawn from the text's first row, or a turned panel's line runs along the wrong side.
+    /// Owner: adapter
     #[test]
     fn the_line_reads_the_same_at_every_turn_and_however_the_rows_are_written() {
-        let upright = panel(640, 480);
-        let plain = drawn(upright, Turn::R0, 480);
+        let upright = panel(160, 120);
+        let plain = drawn(upright, Turn::R0, 120);
         assert_eq!(drawn(upright, Turn::R0, 1), plain);
         // The bar is at the top with text in it, and the rest is untouched.
-        let at = |u: usize, v: usize| plain[(v * 640 + u) * 4];
+        let at = |u: usize, v: usize| plain[(v * 160 + u) * 4];
         let (_, last) = rows(upright, Turn::R0, TEXT);
-        assert!((0..640).any(|u| (0..=last).any(|v| at(u, v) == 0xff)));
+        assert!((0..160).any(|u| (0..=last).any(|v| at(u, v) == 0xff)));
         assert_eq!(at(0, 0), 0);
         assert_eq!(at(0, last + 1), 0x55);
         for (g, turn) in [
-            (panel(480, 640), Turn::R90),
-            (panel(640, 480), Turn::R180),
-            (panel(480, 640), Turn::R270),
+            (panel(120, 160), Turn::R90),
+            (panel(160, 120), Turn::R180),
+            (panel(120, 160), Turn::R270),
         ] {
             let whole = drawn(g, turn, usize::from(g.height));
             assert_eq!(drawn(g, turn, 1), whole, "{turn:?}");
             let size = (usize::from(g.width), usize::from(g.height));
-            for v in 0..480 {
-                for u in 0..640 {
+            for v in 0..120 {
+                for u in 0..160 {
                     let (x, y) = turn.to_panel(size, (u, v));
                     assert_eq!(whole[(y * size.0 + x) * 4], at(u, v), "{turn:?} {u} {v}");
                 }

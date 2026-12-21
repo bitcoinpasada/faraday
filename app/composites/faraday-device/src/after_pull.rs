@@ -1,7 +1,7 @@
 //! A key's making or load asked for with a stick in: the Pull sheet asks for the stick to be
 //! pulled, and the press carries on once it is (FLOWS, "A stick in the way of New key opens the
 //! Pull sheet, not a toast"; Make a new wallet's "Where it opens"; BIP-85's Load as a key; Back
-//! up's copy scans and its Krux code's Make and Check). Every such press passes through here: New key from any page
+//! up's copy scans and its Krux code's Make and Check, and a key's details' Scan my copy). Every such press passes through here: New key from any page
 //! (`update::go`), a making on Make a new wallet's Keys card (`faraday_create::begins_a_making`),
 //! BIP-85's Load (`faraday_keys_area::Msg::waits_for_the_stick`) and Back up's presses
 //! (`faraday_backup::waits_for_the_stick`), so no feature keeps a gate of its own. A vault page's
@@ -26,6 +26,8 @@ pub(crate) enum AfterPull {
     Checks(faraday_checks_area::Msg),
     /// A line of a file's menu in Files that takes the seed or key in the file.
     Offer(faraday_files_area::Offer),
+    /// A key's details' Scan my copy.
+    Session(faraday_present::SessionPress),
     /// A press on a vault page, which the vault owner holds (`faraday_vaults`).
     Vaults,
 }
@@ -78,6 +80,7 @@ pub(crate) fn waits(state: &crate::State, msg: &Msg, cx: &Ctx<'_>) -> bool {
             Msg::Wallets(m) => m.begins_a_making() || state.wallets.waits_for_the_stick(m),
             Msg::Checks(m) => state.checks.waits_for_the_stick(m),
             Msg::Offered(offer) => offer.takes_a_secret(),
+            Msg::Session(press) => matches!(press, faraday_present::SessionPress::ScanCopy(_)),
             _ => false,
         }
 }
@@ -111,6 +114,7 @@ pub(crate) fn resume(state: &mut crate::State) -> Effects<Msg, Out> {
         Some(AfterPull::Keys(m)) => Effects::none().then(Msg::Keys(m)),
         Some(AfterPull::Checks(m)) => Effects::none().then(Msg::Checks(m)),
         Some(AfterPull::Offer(offer)) => Effects::none().then(Msg::Offered(offer)),
+        Some(AfterPull::Session(press)) => Effects::none().then(Msg::Session(press)),
         Some(AfterPull::Vaults) => Effects::none().out(Out::Top(faraday_kernel::Top::StickOut)),
         None => Effects::none(),
     }

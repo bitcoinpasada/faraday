@@ -1,7 +1,7 @@
 //! My seed makes my wallet: the Seed, Passphrase, Account and Result cards, the refusals a stick
 //! makes, the cards a step back drops, and what a lock leaves. The published vectors are
 //! `tools/vectors/addresses` and, for Bitcoin Core's BIP-44 account, `tools/vectors/seed-check`
-//! (all of Core's rows are read in core/faraday-bip/tests/all/core_accounts.rs).
+//! (all of Core's rows are read in core/faraday-bip/tests/it/core_accounts.rs).
 
 use faraday_app_test::{TestView, seen};
 use faraday_bip::keys::Network;

@@ -56,7 +56,7 @@ pub use codex32::rules::{
 pub use key::seed_gives_wallet;
 pub use lock::{Handover, Returned};
 pub use model::Model;
-pub use msg::{From, KefMsg, Msg, Out, Own, Press, QuickPress, waits_for_the_stick};
+pub use msg::{From, KeepPress, KefMsg, Msg, Out, Own, Press, QuickPress, waits_for_the_stick};
 pub use old::Old;
 pub use plan::recorded_plan;
 pub use state::{BackUp, State};

@@ -59,6 +59,7 @@ pem-rfc7468 = { version = "1.0", default-features = false }
 faraday-codec = { path = "../faraday-codec", default-features = false }
 
 [dev-dependencies]
+faraday-test-support = { path = "../../tools/faraday-test-support" }
 # The memory a read holds, against the reader's charge (tests/reader_memory.rs).
 faraday-alloc-count = { path = "../../tools/faraday-alloc-count" }
 

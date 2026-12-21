@@ -79,6 +79,10 @@ pub enum Own {
     /// The seed the Krux code this flow asked to open held, in words.
     #[withheld]
     Opened(SecretText),
+    /// A share or a codex32 string the Krux code this flow asked to open held: taken as the
+    /// card's scanner takes one.
+    #[withheld]
+    OpenedPart(SecretText),
     /// The session's answer to Keep this key, with the ticket of the change that asked. It holds
     /// the check where the key was not kept, so it is withheld.
     #[withheld]

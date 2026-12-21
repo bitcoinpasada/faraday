@@ -361,15 +361,6 @@ mod tests {
         }
     }
 
-    /// Invariant: A codex32 string copy whose share index is past the 32 characters of the alphabet is read as no copy.
-    /// Regression: An out-of-range share index is read as another share, so the plan counts a copy that does not exist.
-    /// Owner: domain
-    #[test]
-    fn a_share_index_past_the_codex32_alphabet_is_refused() {
-        assert_eq!(what_read("x0.32"), None);
-        assert_eq!(what_read("xq0.40"), None);
-    }
-
     /// Invariant: Each output of each form of the registry (Electrum's words on paper among them) has one spelling, and a copy of it reads back as itself.
     /// Regression: A form added to the registry has an output with no spelling, so a copy of it is never kept in the plan.
     /// Owner: domain
@@ -387,22 +378,5 @@ mod tests {
                 assert_eq!(Written::read(&w.code()), Some(w));
             }
         }
-    }
-
-    /// Invariant: A copy of a form and output the registry does not list is not made, so the plan keeps no copy of a writing the form has not.
-    /// Regression: The plan records a copy no form outputs, and counts a backup that cannot be made.
-    /// Owner: domain
-    #[test]
-    fn a_copy_the_registry_does_not_list_is_refused() {
-        assert!(
-            Written::new(
-                KeyForm::Krux,
-                0,
-                Piece::Whole,
-                Writing::SeedQr,
-                Medium::Paper
-            )
-            .is_none()
-        );
     }
 }

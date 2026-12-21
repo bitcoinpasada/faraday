@@ -3,7 +3,7 @@
 //! each owner for its fact and hands the whole to the pages that draw it.
 
 use faraday_kernel::View;
-use faraday_kernel::session::{Jobs, Written};
+use faraday_kernel::session::{FileMenu, Jobs, Written};
 use faraday_text::Text;
 
 use crate::State;
@@ -53,6 +53,25 @@ impl State {
             .filter(|f| !matches!(f.kind, FileKind::Psbt | FileKind::Vault))
             .filter_map(|f| faraday_files_area::row_button(view, f).map(|(_, words)| (f.id, words)))
             .collect();
+        let menus = session
+            .inbox()
+            .iter()
+            .map(|f| FileMenu {
+                id: f.id,
+                // A vault file's line says whether its vault stands open, as its card does.
+                kind: Text::of(
+                    if f.kind == FileKind::Vault && view.vaults.open_sources().contains(&f.id) {
+                        faraday_strings::EN.vault_open_button
+                    } else {
+                        faraday_files_area::kind_words(f.kind)
+                    },
+                ),
+                offers: faraday_files_area::menu(view, f)
+                    .into_iter()
+                    .map(|(_, words)| words)
+                    .collect(),
+            })
+            .collect();
         Jobs {
             spend,
             import: self.files.import_label().cloned(),
@@ -62,6 +81,7 @@ impl State {
             stick,
             progress: self.resumable(),
             buttons,
+            menus,
         }
     }
 }

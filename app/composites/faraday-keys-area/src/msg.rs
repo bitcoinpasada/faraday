@@ -30,6 +30,13 @@ pub enum Msg {
     /// The note that sheet's code held, used as the next seed's passphrase. Withheld: it may be one.
     #[withheld]
     KruxCarried(SecretText),
+    /// What that sheet's code held that the scanner reads, on its way to be taken where its kind
+    /// goes for the page it was opened for. Withheld: it may be a secret.
+    #[withheld]
+    KruxContents(faraday_port::bytes::Bytes),
+    /// What a Krux code held has no place where it was opened: the sheet (`true`) or the Krux
+    /// codes tool says it is not taken here.
+    KruxNotTaken(bool),
     /// A message from the bip85 page.
     Bip85(faraday_bip85::Msg),
     /// A message from the convert page.
@@ -150,13 +157,16 @@ pub enum Msg {
     /// `Out::SlotKey`.
     #[withheld]
     SlotPart(u8, u8, SecretText),
-    /// Add a key's own Scan read a part of a key, with its form's code.
+    /// Add a key for itself on the form of this code, from a page outside this area: a codex32
+    /// worksheet under way is kept, as it handed nothing over.
+    AddKeyOn(u8),
+    /// Add a key's own Scan, or New key's, read a part of a key, with its form's code.
     #[withheld]
     PartScanned(u8, SecretText),
-    /// Add a key's own Scan read a whole seed, as the camera gave it.
+    /// Add a key's own Scan, or New key's, read a whole seed, as the camera gave it.
     #[withheld]
     SeedScanned(faraday_port::bytes::Bytes),
-    /// Add a key's own Scan read a Krux code, whole: its sheet asks the passphrase.
+    /// Add a key's own Scan, or New key's, read a Krux code, whole: its sheet asks the passphrase.
     #[withheld]
     KruxScanned(faraday_port::bytes::Bytes),
     /// Check a signer asks for a key by its fingerprint: Add a key opens for it, on the ways in
@@ -227,7 +237,8 @@ impl Msg {
     }
 
     /// Whether this loads a key that waits under the Pull sheet while a stick is in: BIP-85's
-    /// Load as a key (`faraday_bip85::loads_a_key`).
+    /// Load as a key (`faraday_bip85::loads_a_key`), and the two ways to a code of Add a key's
+    /// Krux code form.
     #[must_use]
     pub fn waits_for_the_stick(&self) -> bool {
         match self {
@@ -237,6 +248,10 @@ impl Msg {
             Msg::Bip85(m) => faraday_bip85::loads_a_key(m),
             Msg::Press(Press::Bip85(p)) => {
                 faraday_bip85::loads_a_key(&faraday_bip85::Msg::from(p.clone()))
+            }
+            Msg::AddKey(faraday_add_key::Msg::Press(p)) | Msg::Press(Press::AddKey(p)) => {
+                use faraday_add_key::Press as A;
+                matches!(p, A::KruxScan | A::KruxFile(_))
             }
             _ => false,
         }
@@ -366,6 +381,11 @@ pub enum Out {
     ScanSeed,
     /// A Krux code that held something public was opened: a note carried is forgotten.
     Forget,
+    /// What a Krux code held that the scanner reads, to be taken where its kind goes: for the page
+    /// the sheet was opened for, or none for the Krux codes tool's own read. Withheld: it may be
+    /// a secret.
+    #[withheld]
+    KruxContents(Option<crate::KruxFor>, faraday_port::bytes::Bytes),
     /// A take-away's Write: the files of a Krux code that wait in the Outbox, by name, for the
     /// stick's visit to write.
     Write(Vec<faraday_text::Text>),
@@ -375,6 +395,12 @@ pub enum Out {
     /// The Secure Boot keys sheet asks for Set the time before it makes enrolment files: the
     /// settings owner's page opens, and the sheet's page is shown again when it is done.
     SetTime,
+    /// Add a key's **Open {vault}** for Check a signer's seed: the vault of this file is unlocked,
+    /// and the person comes back to Add a key.
+    Unlock(faraday_kernel::FileId, faraday_text::Text),
+    /// Add a key's **Open a vault** for Check a signer's seed, with no vault file held: the
+    /// vaults' list opens.
+    Vaults,
     /// The backup flow's Make of Secure Boot keys came to this, for the flow's ask: the keys, or
     /// why none. Withheld and boxed: the record holds the private keys.
     #[withheld]

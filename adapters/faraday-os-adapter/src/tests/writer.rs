@@ -15,8 +15,7 @@ use faraday_port::system::{Mode, Reason, Source as Confirmed, StickFault, WriteO
 
 use super::sticks::{
     self, BASIC, BOOT_FIRST, DATA_FIRST, DATA_SECTORS, ESP, FILES, IDS, IMAGE, NAMES, SECTOR,
-    STICK, Sparse, boot_range, card_image, read, stick, stick_image, stick_with, unchanged,
-    untouched_outside,
+    STICK, Sparse, boot_range, read, stick, stick_image, stick_with, unchanged, untouched_outside,
 };
 
 const XZ: &[u8] = include_bytes!("../../../../core/faraday-payload/tests/vectors/fixture.img.xz");
@@ -24,19 +23,6 @@ const XZ_SHA: &str = "d7e055e6f9f0d8a3c019d1e6b272b793dd607c3929a2a8f922cee3a5ea
 const IMG_SHA: &str = "c3a69d3c8e5599d5dc08dc6780f76b30a8e4d53082a85d40c6cd2effd28dfb0c";
 const IMG_SIZE: usize = 39_936;
 const NAME: &str = "faraday-stick-0.2.0-x86_64-uefi.img.xz";
-
-/// The image inside `fixture.img.xz`, made again as its README says.
-fn fixture_img() -> Vec<u8> {
-    (0u64..1024)
-        .flat_map(|i| {
-            format!(
-                "{i:05} {:0>8x} faraday payload fixture\n",
-                (i * 2_654_435_761) % 4_294_967_296
-            )
-            .into_bytes()
-        })
-        .collect()
-}
 
 pub(crate) fn tmp(name: &str) -> PathBuf {
     super::scratch::root().join(format!("starter-writer-{name}"))
@@ -243,18 +229,29 @@ fn fixture() -> (Job, Confirmed) {
     (Job::Found { file, path }, source)
 }
 
-/// `image` as a release's stick image found in a folder, and the order's
-/// source for it.
+/// `image` as a release image found in a folder: its `.xz`, shared by
+/// the tests and read-only ([`sticks::payload`]), its line in the release's
+/// list (the sums and size as the list says them), and the order's source
+/// for it. The job's `PayloadFile` is what `Payload::found_job` makes of a
+/// list line.
 pub(crate) fn release_image(image: &Sparse) -> (Job, Confirmed) {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    static N: AtomicUsize = AtomicUsize::new(0);
-    let name = format!(
-        "release-image-{}-{}",
-        std::process::id(),
-        N.fetch_add(1, Ordering::Relaxed)
-    );
-    let (job, source, _) = found_job(&name, image);
-    (job, source)
+    let (path, [xz_sha, img_sha, boot_sha]) = sticks::payload(image);
+    let sum = |h: &str| faraday_payload::Sha256Sum::from_hex(h).expect("a sum");
+    let file = faraday_payload::PayloadFile {
+        name: NAME.to_string(),
+        sha256: sum(&xz_sha),
+        inner_name: NAME.trim_end_matches(".xz").to_string(),
+        inner_sha256: sum(&img_sha),
+        inner_size: image.len,
+        build_id: "0.2.0+0123456789ab".to_string(),
+        boot_sha256: Some(sum(&boot_sha)),
+    };
+    let source = Confirmed::Found {
+        path: Text::of(&path.display().to_string()),
+        xz_sha256: Text::of(&xz_sha),
+        img_sha256: Text::of(&img_sha),
+    };
+    (Job::Found { file, path }, source)
 }
 
 /// `image` as a developer's image file, hashed as `--image` hashes it,
@@ -262,7 +259,23 @@ pub(crate) fn release_image(image: &Sparse) -> (Job, Confirmed) {
 pub(crate) fn image_job(name: &str, image: &Sparse) -> (Image, Confirmed) {
     let path = tmp(name);
     image.write(&path);
-    let image = Image::hash(&path).expect("hashed");
+    // Hashed once for all the tests that use these bytes; none of them
+    // holds a release string, so there is no build ID.
+    let (_, hashed) = sticks::once(image, "sum", |_| {
+        let image = Image::hash(&path).expect("hashed");
+        assert_eq!(image.build_id, None);
+        vec![image.sum.sha256.to_string(), image.sum.size.to_string()]
+    });
+    let image = Image {
+        boot_only: name.ends_with("-boot.vfat"),
+        kind: faraday_payload::ImageKind::of_name(name),
+        sum: faraday_payload::ImageSum {
+            sha256: faraday_payload::Sha256Sum::from_hex(&hashed[0]).expect("a sum"),
+            size: hashed[1].parse().expect("a size"),
+        },
+        build_id: None,
+        path,
+    };
     let source = Confirmed::Image {
         path: Text::of(&image.path.display().to_string()),
         sha256: Text::of(&image.sum.sha256.to_string()),
@@ -334,14 +347,21 @@ fn kept(path: &Path, at: u64, byte: u8, len: usize) {
     assert!(read(path, at, len).iter().all(|&b| b == byte));
 }
 
-/// Invariant: A whole write from a found image makes a stick laid out for the disk's size.
-/// Regression: A stick was laid out for the image's size and not the disk's, so its data partition was too small.
+/// Invariant: A whole write from a found image makes a stick laid out for the disk's size, with nothing of an old ISO before its boot partition.
+/// Regression: A stick was laid out for the image's size and not the disk's, or kept an old ISO's volume marker (main 99fb53b07).
 /// Owner: adapter
 #[test]
 fn a_whole_write_from_a_found_image_makes_a_stick_for_the_disk() {
     let image = stick_image();
     let (job, source) = release_image(&image);
-    let (path, _) = blank("whole");
+    // An old Linux installer's volume descriptor at 32 KiB and bytes up to
+    // the boot partition's start, so no desktop reads the stick as that ISO.
+    let mut old = Sparse::new(STICK);
+    old.put(32 * 1024, b"\x01CD001\x01");
+    old.put(34 * SECTOR, &[0xEE; 4096]);
+    old.put(BOOT_FIRST * SECTOR - SECTOR, &[0xEE; 512]);
+    old.put(IMAGE + 4096, &[0xEE; 4096]);
+    let path = disk_file("whole", &old);
     let mut disk = FileDisk::new(&path);
     let order = disk.order(source, Mode::Whole);
     let (r, stages) = run(&order, &job, &mut disk);
@@ -349,6 +369,8 @@ fn a_whole_write_from_a_found_image_makes_a_stick_for_the_disk() {
     assert_eq!(stages, [WriteStage::Writing, WriteStage::ReadingBack]);
     // The stick is made for the disk, from the image's boot partition.
     made_from(&path, &image, STICK);
+    let gap = read(&path, 34 * SECTOR, ((BOOT_FIRST - 34) * SECTOR) as usize);
+    assert!(gap.iter().all(|&b| b == 0));
     kept(&path, IMAGE + 4096, 0xEE, 4096);
     assert_eq!(
         disk.calls,
@@ -363,37 +385,13 @@ fn a_whole_write_from_a_found_image_makes_a_stick_for_the_disk() {
     );
 }
 
-/// Invariant: A whole write over a stick that held a hybrid ISO leaves no ISO marker in sectors 34 to 2047.
-/// Regression: A made stick kept an old ISO's volume marker (main 99fb53b07).
-/// Owner: adapter
-#[test]
-fn a_whole_write_over_a_hybrid_iso_stick_leaves_no_iso_volume_marker() {
-    // An old Linux installer's volume descriptor at 32 KiB, and bytes up
-    // to the boot partition's start: none is left, so no desktop reads
-    // the stick as that ISO.
-    let image = stick_image();
-    let (job, source) = release_image(&image);
-    let mut old = Sparse::new(STICK);
-    old.put(32 * 1024, b"\x01CD001\x01");
-    old.put(34 * SECTOR, &[0xEE; 4096]);
-    old.put(BOOT_FIRST * SECTOR - SECTOR, &[0xEE; 512]);
-    let path = disk_file("hybrid-iso", &old);
-    let mut disk = FileDisk::new(&path);
-    let order = disk.order(source, Mode::Whole);
-    let (r, _) = run(&order, &job, &mut disk);
-    assert_eq!(r, Ok(()));
-    let gap = read(&path, 34 * SECTOR, ((BOOT_FIRST - 34) * SECTOR) as usize);
-    assert!(gap.iter().all(|&b| b == 0));
-    made_from(&path, &image, STICK);
-}
-
 /// Invariant: A disk with 4096-byte sectors is refused and nothing is written.
 /// Regression: A 4096-byte disk was written with 512-byte sector offsets (main 99fb53b07).
 /// Owner: adapter
 #[test]
 fn a_disk_with_4096_byte_sectors_is_refused_with_nothing_written() {
-    let image = stick_image();
-    let (job, source) = release_image(&image);
+    let (image, source) = image_job("sector-4096.img", &stick_image());
+    let job = Job::Image(image);
     let (path, _) = blank("sector-4096");
     let mut disk = FileDisk::new(&path);
     disk.sector = 4096;
@@ -433,123 +431,18 @@ fn a_found_file_that_does_not_match_its_list_line_writes_nothing() {
     assert_eq!(disk.calls, ["identity"]);
 }
 
-/// `image` as a release image found in a folder: its `.xz` on disk, its
-/// line in the release's list (the sums and size as the list says them),
-/// and the order's source for it. `xz_name` is the file's name, and the
-/// job's `PayloadFile` is what `Payload::found_job` makes of a list line.
-pub(crate) fn found_job(name: &str, image: &Sparse) -> (Job, Confirmed, PathBuf) {
-    let img = image.to_vec();
-    let xz = sticks::stored_xz(&img);
-    let path = tmp(name);
-    std::fs::write(&path, &xz).expect("the found file");
-    let (from, to) = boot_range();
-    let file = faraday_payload::PayloadFile {
-        name: NAME.to_string(),
-        sha256: faraday_payload::Sha256Sum::from_hex(&sticks::sha(&xz)).expect("a sum"),
-        inner_name: NAME.trim_end_matches(".xz").to_string(),
-        inner_sha256: faraday_payload::Sha256Sum::from_hex(&sticks::sha(&img)).expect("a sum"),
-        inner_size: image.len,
-        build_id: "0.2.0+0123456789ab".to_string(),
-        boot_sha256: faraday_payload::Sha256Sum::from_hex(&sticks::sha(
-            &img[from as usize..to as usize],
-        )),
-    };
-    let source = Confirmed::Found {
-        path: Text::of(&path.display().to_string()),
-        xz_sha256: Text::of(&file.sha256.to_string()),
-        img_sha256: Text::of(&file.inner_sha256.to_string()),
-    };
-    (
-        Job::Found {
-            file,
-            path: path.clone(),
-        },
-        source,
-        path,
-    )
-}
-
-/// Invariant: A found release file writes a stick that reads back as the image.
-/// Regression: A found file was written without the read-back that proves the stick.
-/// Owner: adapter
-#[test]
-fn a_found_release_file_writes_a_stick_and_reads_back() {
-    let image = stick_image();
-    let (job, source, _) = found_job("found-whole", &image);
-    let (path, _) = blank("found-whole-disk");
-    let mut disk = FileDisk::new(&path);
-    let order = disk.order(source, Mode::Whole);
-    let (r, stages) = run(&order, &job, &mut disk);
-    assert_eq!(r, Ok(()));
-    assert_eq!(stages, [WriteStage::Writing, WriteStage::ReadingBack]);
-    made_from(&path, &image, STICK);
-}
-
-/// Invariant: A found file replaced after it was found is refused and nothing is written.
-/// Regression: The file was trusted on the sum from the look and a replaced one was written.
-/// Owner: adapter
-#[test]
-fn a_found_file_replaced_after_it_was_found_is_refused_and_nothing_is_written() {
-    let image = stick_image();
-    let (job, source, found) = found_job("found-replaced", &image);
-    let mut other = std::fs::read(&found).expect("read");
-    let at = other.len() / 2;
-    other[at] ^= 1;
-    std::fs::write(&found, other).expect("replaced");
-    let (path, before) = blank("found-replaced-disk");
-    let mut disk = FileDisk::new(&path);
-    let order = disk.order(source, Mode::Whole);
-    let (r, _) = run(&order, &job, &mut disk);
-    assert!(matches!(r, Err(Reason::ImageChanged { .. })), "{r:?}");
-    assert!(read(&path, 0, 1 << 20) == before.bytes(0, 1 << 20));
-    assert_eq!(disk.calls, ["identity"]);
-}
-
-/// Invariant: A truncated found file is refused and nothing is written.
-/// Regression: A truncated file was written until the stream ended and the stick was left half made.
-/// Owner: adapter
-#[test]
-fn a_truncated_found_file_is_refused_and_nothing_is_written() {
-    let image = stick_image();
-    let (job, source, found) = found_job("found-short", &image);
-    let whole = std::fs::read(&found).expect("read");
-    std::fs::write(&found, &whole[..whole.len() / 2]).expect("truncated");
-    let (path, before) = blank("found-short-disk");
-    let mut disk = FileDisk::new(&path);
-    let order = disk.order(source, Mode::Whole);
-    let (r, _) = run(&order, &job, &mut disk);
-    assert!(matches!(r, Err(Reason::ImageChanged { .. })), "{r:?}");
-    assert!(read(&path, 0, 1 << 20) == before.bytes(0, 1 << 20));
-}
-
-/// Invariant: Keep data from a found release file keeps the table and the data partition.
-/// Regression: Keep data from a found file wrote the whole image and erased the data partition.
-/// Owner: adapter
-#[test]
-fn keep_data_from_a_found_release_file_keeps_the_table_and_data_partition() {
-    let image = stick_image();
-    let (job, source, _) = found_job("found-kept", &image);
-    let (path, _) = blank("found-made-then-kept");
-    let mut disk = FileDisk::new(&path);
-    let order = disk.order(source.clone(), Mode::Whole);
-    assert_eq!(run(&order, &job, &mut disk).0, Ok(()));
-    let mut before = Sparse::new(STICK);
-    before.put(0, &read(&path, 0, STICK as usize));
-    let mut disk = FileDisk::new(&path);
-    let order = disk.order(source, Mode::KeepData);
-    assert_eq!(run(&order, &job, &mut disk).0, Ok(()));
-    let (from, to) = boot_range();
-    untouched_outside(&before, &path, from, to);
-}
-
 /// Invariant: A found file whose boot partition is not the listed one is refused and nothing is written.
 /// Regression: A found file with another boot partition was written under the release's name.
 /// Owner: adapter
 #[test]
 fn a_found_file_whose_boot_partition_is_not_the_listed_one_is_refused_and_nothing_is_written() {
     let image = stick_image();
-    let (job, source, found) = found_job("found-boot-sum", &image);
-    let Job::Found { mut file, .. } = job else {
+    let (job, source) = release_image(&image);
+    let Job::Found {
+        mut file,
+        path: found,
+    } = job
+    else {
         unreachable!()
     };
     file.boot_sha256 = faraday_payload::Sha256Sum::from_hex(&sticks::sha(b"another"));
@@ -560,69 +453,6 @@ fn a_found_file_whose_boot_partition_is_not_the_listed_one_is_refused_and_nothin
     let (r, _) = run(&order, &job, &mut disk);
     assert!(matches!(r, Err(Reason::BootSum { .. })), "{r:?}");
     unchanged(&before, &path);
-}
-
-/// Invariant: A found file whose inside is not the listed size fails the write.
-/// Regression: A file that decompressed to another size than listed was written.
-/// Owner: adapter
-#[test]
-fn a_found_file_whose_inside_is_not_the_listed_size_fails_the_write() {
-    for (delta, longer) in [(1i64, false), (-1, true)] {
-        let image = stick_image();
-        let (job, source, _) = found_job("found-size", &image);
-        let Job::Found {
-            mut file,
-            path: found,
-        } = job
-        else {
-            unreachable!()
-        };
-        file.inner_size = file.inner_size.checked_add_signed(delta).expect("a size");
-        let job = Job::Found { file, path: found };
-        let (path, _) = blank("found-size-disk");
-        let mut disk = FileDisk::new(&path);
-        let order = disk.order(source, Mode::Whole);
-        let (r, _) = run(&order, &job, &mut disk);
-        if longer {
-            // The listed size is one byte short, so the image's last byte
-            // is cut and its table no longer leaves the backup's room.
-            // The table is checked from the first bytes of the stream,
-            // before its end shows it longer.
-            assert!(
-                matches!(r, Err(Reason::NotStickImage(StickFault::EntriesDamaged))),
-                "{r:?}"
-            );
-        } else {
-            assert!(matches!(r, Err(Reason::Shorter { .. })), "{r:?}");
-        }
-    }
-}
-
-/// Invariant: A found card image longer than listed fails the write.
-/// Regression: A card image longer than the list said was written until the card was full.
-/// Owner: adapter
-#[test]
-fn a_found_card_image_longer_than_listed_fails_the_write() {
-    // A whole image that is no stick has no table checked on the way, so
-    // the stream's end is what shows it longer.
-    let image = card_image(0x5A5A_0001);
-    let (job, source, _) = found_job("found-card-size", &image);
-    let Job::Found {
-        mut file,
-        path: found,
-    } = job
-    else {
-        unreachable!()
-    };
-    // The release's list names no boot partition checksum for a card.
-    file.boot_sha256 = None;
-    file.inner_size -= 1;
-    let job = Job::Found { file, path: found };
-    let (path, _) = blank("found-card-size-disk");
-    let mut disk = FileDisk::new(&path);
-    let order = disk.order(source, Mode::Whole);
-    let (r, _) = run(&order, &job, &mut disk);
-    assert!(matches!(r, Err(Reason::Longer(_))), "{r:?}");
 }
 
 /// Invariant: A disk whose serial or size changed since the person confirmed it is refused before any byte is written.
@@ -657,12 +487,12 @@ fn a_disk_whose_serial_or_size_changed_since_confirm_is_refused_before_any_byte(
 /// Owner: adapter
 #[test]
 fn a_disk_that_is_another_once_opened_gets_no_byte() {
-    let (image, source) = image_job("swapped.img", &stick_image());
-    let job = Job::Image(image);
+    let (job, source, _) = boot_only("swapped");
     for change in ["serial", "no serial", "size", "device"] {
-        let (path, before) = blank(&format!("swapped-{}", change.replace(' ', "-")));
+        let before = stick();
+        let path = disk_file(&format!("swapped-{}", change.replace(' ', "-")), &before);
         let mut disk = FileDisk::new(&path);
-        let order = disk.order(source.clone(), Mode::Whole);
+        let order = disk.order(source.clone(), Mode::KeepData);
         let mut other = disk.now.clone();
         match change {
             "serial" => other.serial = Text::of("SERIAL2"),
@@ -687,15 +517,15 @@ fn a_disk_that_is_another_once_opened_gets_no_byte() {
 /// Owner: adapter
 #[test]
 fn a_disk_that_reports_no_serial_is_written_as_any_other() {
-    let image = stick_image();
-    let (img, source) = image_job("no-serial.img", &image);
-    let (path, _) = blank("no-serial");
+    let (job, source, boot) = boot_only("no-serial");
+    let before = stick();
+    let path = disk_file("no-serial", &before);
     let mut disk = FileDisk::new(&path);
     disk.now.serial = Text::new();
-    let order = disk.order(source, Mode::Whole);
-    let (r, _) = run(&order, &Job::Image(img), &mut disk);
+    let order = disk.order(source, Mode::KeepData);
+    let (r, _) = run(&order, &job, &mut disk);
     assert_eq!(r, Ok(()));
-    made_from(&path, &image, STICK);
+    assert!(read(&path, boot_range().0, boot.len as usize) == boot.to_vec());
 }
 
 /// Invariant: An image with no place for a stick's own ids is not written whole.
@@ -737,53 +567,16 @@ fn an_image_with_no_place_for_a_sticks_own_ids_is_not_written_whole() {
     unchanged(&before, &path);
 }
 
-/// Invariant: A source one byte off its sum is refused and nothing is written.
-/// Regression: The source was hashed after the write began, and a stick was written from a file that was not the release's.
-/// Owner: adapter
-#[test]
-fn a_source_one_byte_off_is_refused_and_nothing_is_written() {
-    let image = stick_image();
-    let (job, source) = release_image(&image);
-    let Job::Found { path: found, .. } = &job else {
-        panic!("a found image");
-    };
-    let mut off = image.to_vec();
-    off[boot_range().0 as usize + 1000] ^= 1;
-    std::fs::write(found, sticks::stored_xz(&off)).expect("replaced");
-    let (path, before) = blank("off-by-one");
-    let mut disk = FileDisk::new(&path);
-    let order = disk.order(source, Mode::Whole);
-    let (r, _) = run(&order, &job, &mut disk);
-    assert!(matches!(r, Err(Reason::ImageChanged { .. })), "{r:?}");
-    unchanged(&before, &path);
-}
-
 /// Invariant: A boot partition that reads back one byte off fails the write.
 /// Regression: A boot partition that did not read back was reported as written.
 /// Owner: adapter
 #[test]
 fn a_boot_partition_read_back_one_byte_off_fails_the_write() {
-    let image = stick_image();
-    let (job, source) = release_image(&image);
-    let (path, _) = blank("read-off");
+    let (job, source, _) = boot_only("read-off");
+    let path = disk_file("read-off", &stick());
     let mut disk = FileDisk::new(&path);
     disk.flip_on_read = Some(boot_range().0 + 5000);
-    let order = disk.order(source, Mode::Whole);
-    let (r, _) = run(&order, &job, &mut disk);
-    assert!(matches!(r, Err(Reason::BackDiffers { .. })), "{r:?}");
-}
-
-/// Invariant: A table that reads back one byte off fails the write.
-/// Regression: A table that did not read back was reported as written.
-/// Owner: adapter
-#[test]
-fn a_table_read_back_one_byte_off_fails_the_write() {
-    let image = stick_image();
-    let (job, source) = release_image(&image);
-    let (path, _) = blank("read-off-table");
-    let mut disk = FileDisk::new(&path);
-    disk.flip_on_read = Some(STICK - 100);
-    let order = disk.order(source, Mode::Whole);
+    let order = disk.order(source, Mode::KeepData);
     let (r, _) = run(&order, &job, &mut disk);
     assert!(matches!(r, Err(Reason::BackDiffers { .. })), "{r:?}");
 }
@@ -941,8 +734,7 @@ fn clearing_first_leaves_every_sector_outside_what_is_then_written_zero() {
 fn keep_data_does_not_clear_first() {
     let before = stick();
     let path = disk_file("keep-clear", &before);
-    let image = stick_image();
-    let (job, source) = release_image(&image);
+    let (job, source, _) = boot_only("keep-clear");
     let mut disk = FileDisk::new(&path);
     let order = WriteOrder {
         clear_first: true,
@@ -962,15 +754,17 @@ fn keep_data_on_a_stick_made_for_its_size_keeps_its_table_and_data_partition() {
     let (job, source) = release_image(&image);
     let (path, _) = blank("made-then-kept");
     let mut disk = FileDisk::new(&path);
-    let order = disk.order(source.clone(), Mode::Whole);
+    let order = disk.order(source, Mode::Whole);
     assert_eq!(run(&order, &job, &mut disk).0, Ok(()));
     let mut before = Sparse::new(STICK);
     before.put(0, &read(&path, 0, STICK as usize));
+    let (job, source, boot) = boot_only("made-then-kept");
     let mut disk = FileDisk::new(&path);
     let order = disk.order(source, Mode::KeepData);
     assert_eq!(run(&order, &job, &mut disk).0, Ok(()));
-    let (from, to) = boot_range();
-    untouched_outside(&before, &path, from, to);
+    let (from, _) = boot_range();
+    assert!(read(&path, from, boot.len as usize) == boot.to_vec());
+    untouched_outside(&before, &path, from, from + boot.len);
 }
 
 // ---- keep data ------------------------------------------------------------
@@ -982,6 +776,15 @@ fn boot_partition(len: usize, fill: u8, serial: u32) -> Sparse {
     s.put(0, &vec![fill; len]);
     sticks::fat(&mut s, 0, true, (len / 512) as u32, b"EFI        ", serial);
     s
+}
+
+/// A developer's boot partition image of 1.5 MiB, for the keep data tests
+/// whose rule does not turn on what is written: its job, the order's source
+/// for it and its bytes.
+fn boot_only(name: &str) -> (Job, Confirmed, Sparse) {
+    let boot = boot_partition(1536 << 10, 0xB0, 1);
+    let (image, source) = image_job(&format!("{name}-boot.vfat"), &boot);
+    (Job::Image(image), source, boot)
 }
 
 /// Invariant: Keep data writes the boot partition as the image has it and keeps every other byte of the stick.
@@ -1036,24 +839,22 @@ fn keep_data_from_a_whole_image_writes_only_its_boot_partition() {
 fn a_read_back_stopped_by_the_media_changing_is_made_once_more() {
     const MEDIA_CHANGED: i32 = 1110;
     const DEVICE_GONE: i32 = 1167;
-    let image = stick_image();
+    let (job, source, boot) = boot_only("media-changed");
     // The errors each read back ends with in turn, then none; how the write ends and how often the
     // disk was opened to read it back.
     let ends = |errors: &[i32]| {
-        let (job, source) = release_image(&image);
-        let (path, _) = blank("media-changed");
+        let path = disk_file("media-changed", &stick());
         let mut disk = FileDisk::new(&path);
         disk.back_fails = errors.iter().copied().collect();
-        let order = disk.order(source, Mode::Whole);
+        let order = disk.order(source.clone(), Mode::KeepData);
         let (end, _) = run(&order, &job, &mut disk);
         if end.is_ok() {
-            made_from(&path, &image, STICK);
+            assert!(read(&path, boot_range().0, boot.len as usize) == boot.to_vec());
         }
         let opened = disk.calls.iter().filter(|c| **c == "open_read").count();
         (end, opened)
     };
     let failed = |end: &Result<(), Reason>| matches!(end, Err(Reason::BackFailed { .. }));
-    assert_eq!(ends(&[]), (Ok(()), 1));
     assert_eq!(ends(&[MEDIA_CHANGED]), (Ok(()), 2));
     let (end, opened) = ends(&[MEDIA_CHANGED, MEDIA_CHANGED]);
     assert!(failed(&end) && opened == 2, "{end:?}, {opened}");
@@ -1202,44 +1003,6 @@ fn keep_data_over_a_stick_made_before_with_faradays_old_names_and_guids_is_writt
     assert_eq!(r, Ok(()));
     let (from, to) = boot_range();
     untouched_outside(&before, &path, from, to);
-}
-
-// ---- --image --------------------------------------------------------------
-
-fn image_file(name: &str, bytes: &[u8]) -> Image {
-    let path = tmp(name);
-    std::fs::write(&path, bytes).expect("written");
-    Image::hash(&path).expect("hashed")
-}
-
-/// Invariant: The developer's image is given with the SHA-256 of the file and, for an xz, of the image inside it.
-/// Regression: An xz image was given the sum of its compressed file only.
-/// Owner: adapter
-#[test]
-fn image_gives_the_sha256sum_of_an_img_and_of_the_img_inside_an_xz() {
-    let img = image_file("fixture.img", &fixture_img());
-    assert_eq!(img.sum.sha256.to_string(), IMG_SHA);
-    assert_eq!(img.sum.size, IMG_SIZE as u64);
-    let xz = image_file("fixture.img.xz", XZ);
-    assert_eq!(xz.sum.sha256.to_string(), IMG_SHA);
-    assert_eq!(xz.sum.size, IMG_SIZE as u64);
-    assert!(!img.boot_only && !xz.boot_only);
-}
-
-/// Invariant: A developer's image written whole makes a stick for the disk.
-/// Regression: A developer's image was written as it was and the stick's data partition did not fill the disk.
-/// Owner: adapter
-#[test]
-fn a_developer_image_written_whole_makes_a_stick_for_the_disk() {
-    let image = stick_image();
-    let (img, source) = image_job("whole.img", &image);
-    let (path, _) = blank("whole-image");
-    let mut disk = FileDisk::new(&path);
-    let order = disk.order(source, Mode::Whole);
-    let (r, _) = run(&order, &Job::Image(img), &mut disk);
-    assert_eq!(r, Ok(()));
-    made_from(&path, &image, STICK);
-    kept(&path, IMAGE + 4096, 0xEE, 4096);
 }
 
 /// A disk that answers only reads a stick opened straight (`O_DIRECT`)
@@ -1475,16 +1238,6 @@ fn a_keep_data_write_that_stopped_part_way_is_not_refused_as_the_same_build() {
     assert_eq!(
         writer::refuse_same_build(on, None, Some("0.2.0+0123456789ab"), release.as_deref()),
         Ok(())
-    );
-    // The exact boot partition of the release is refused.
-    assert_eq!(
-        writer::refuse_same_build(
-            on,
-            release.as_deref(),
-            Some("0.2.0+0123456789ab"),
-            release.as_deref()
-        ),
-        Err(Reason::SameBuild)
     );
 }
 

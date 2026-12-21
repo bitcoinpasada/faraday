@@ -224,7 +224,7 @@ impl Cannot {
             Cannot::HoldsKey => Text::fill(s.vault_holds_key, &[name]),
             Cannot::Full => Text::of(s.vaults_slot_too_small),
             Cannot::Unwritable => Text::of(s.vaults_cannot_write),
-            Cannot::Short(mib) => Text::fill(s.vault_error_memory, &[&Text::num(u64::from(*mib))]),
+            Cannot::Short { need, free } => faraday_present::memory_short(s, *need, *free),
             Cannot::Ring(from) => Text::fill(s.vault_move_ring, &[from]),
             Cannot::NoFile => Text::of(s.vault_copy_no_file),
             Cannot::Changed => Text::of(s.vault_copy_changed),

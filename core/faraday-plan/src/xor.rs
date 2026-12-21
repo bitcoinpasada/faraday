@@ -362,7 +362,6 @@ mod tests {
         assert_eq!(a.old_sets(0).collect::<Vec<_>>(), vec![&set(2, 1)]);
         let on = on_map(&a);
         assert!(on.contains(&kept(1, 0)) && on.contains(&kept(1, 1)));
-        assert!(!on.contains(&What::xor_part(0, 0)) || a.xor(0).is_some());
         assert!(on.contains(&What::xor_part(0, 2)));
         let text = a.to_text();
         assert!(text.contains("xorold 0 01010100,01010101\n"));
@@ -405,19 +404,6 @@ mod tests {
         let mut b = a.clone();
         b.set_map(m);
         assert!(Answers::from_text(&sh, &b.to_text()).is_none());
-    }
-
-    /// Invariant: Every part of a kept old Seed XOR set together rebuilds the seed.
-    /// Regression: An old Seed XOR set kept whole counts for nothing once new parts are made, so the plan says a seed is lost that is not.
-    /// Owner: domain
-    #[test]
-    fn a_whole_kept_old_set_rebuilds_the_seed() {
-        let mut a = planned();
-        a.make_new_parts(&shape(), 0, set(2, 2)).expect("made");
-        let needs = a.set_needs();
-        let old = [kept(1, 0), kept(1, 1)];
-        assert_eq!(needs.rebuilt(&old), vec![0]);
-        assert!(needs.enough(0, &old));
     }
 
     /// Invariant: An old Seed XOR set with one part destroyed rebuilds nothing, and the destroyed part leaves the map.

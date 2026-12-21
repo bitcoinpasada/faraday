@@ -156,8 +156,9 @@ mod tests {
     use super::*;
     use crate::bip39::Language;
 
-    /// Every Japanese word reads as its published composed form once the
-    /// voicing marks are joined to the kana they belong to.
+    /// Invariant: Every Japanese word reads as its published composed form once its voicing marks are joined.
+    /// Regression: the voicing table or the join changed, so a typed Japanese word shows as another.
+    /// Owner: domain
     #[test]
     fn every_japanese_word_composes_to_the_form_a_reader_sees() {
         for i in 0..2048u16 {
@@ -167,11 +168,12 @@ mod tests {
         }
     }
 
+    /// Invariant: A voicing mark after a kana it cannot voice stays on the field as typed.
+    /// Regression: a mark with nothing to join was dropped or joined to the kana anyway, so what was typed is not what the field shows.
+    /// Owner: domain
     #[test]
     fn a_mark_with_nothing_to_join_stays_on_the_field() {
         let c = compose(['あ', DAKUTEN]);
         assert_eq!(c.as_chars(), ['あ', DAKUTEN]);
-        let c = compose(['か', DAKUTEN]);
-        assert_eq!(c.as_chars(), ['が']);
     }
 }

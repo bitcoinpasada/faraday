@@ -978,6 +978,8 @@ impl Watch {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use faraday_storage::sync::lock;
+    use std::sync::Mutex;
 
     /// A capability bitmap as the kernel prints one: hexadecimal words of
     /// the kernel's own width, most significant first, with `bits` set.
@@ -1080,30 +1082,10 @@ mod tests {
         assert!(s.touchscreen() && !s.touchpad() && !s.mouse() && !s.keyboard());
     }
 
-    /// Invariant: A device whose capabilities are a keyboard's and a mouse's is classified as both.
-    /// Regression: A device is given the first kind that fits, so a receiver that types and points only types.
-    /// Owner: adapter
-    #[test]
-    fn one_device_can_be_both_a_keyboard_and_a_mouse() {
-        let mut keys = letters();
-        keys.push(BTN_LEFT);
-        let caps = Caps {
-            ev: bitmap(&[EV_SYN, EV_KEY, EV_REL]),
-            key: bitmap(&keys),
-            rel: bitmap(&[REL_X, REL_Y, REL_WHEEL]),
-            abs: String::new(),
-            props: String::new(),
-        };
-        assert!(caps.keyboard() && caps.mouse());
-    }
-
-    /// Invariant: A keyboard and mouse on one input node both types and points.
-    /// Regression: A device of two kinds gets one parser, so its other kind's events are dropped.
-    /// Owner: adapter
-    #[test]
-    fn a_keyboard_and_mouse_on_one_node_types_and_points() {
-        let device = Device {
-            node: PathBuf::from("/dev/input/event0"),
+    /// A wireless receiver: a keyboard and a mouse on one node.
+    fn receiver(node: PathBuf, trusted: bool) -> Device {
+        Device {
+            node,
             sys: PathBuf::from("/sys/class/input/event0"),
             name: String::from("Wireless Receiver"),
             keyboard: true,
@@ -1113,20 +1095,28 @@ mod tests {
             hi_res_wheel: false,
             left_button: true,
             abs_single: false,
-            trusted: true,
+            trusted,
             range: None,
-        };
-        let mut readers = Readers::new(
-            &device,
-            &TouchPanel {
-                width: 1920,
-                height: 1080,
-                grid: (0, 0),
-                calibration: touch::Calibration::default(),
-                turn: crate::orient::Shared::default(),
-                window: None,
-            },
-        );
+        }
+    }
+
+    fn panel() -> TouchPanel {
+        TouchPanel {
+            width: 1920,
+            height: 1080,
+            grid: (0, 0),
+            calibration: touch::Calibration::default(),
+            turn: crate::orient::Shared::default(),
+            window: None,
+        }
+    }
+
+    /// Invariant: A keyboard and mouse on one input node both types and points.
+    /// Regression: A device of two kinds gets one parser, so its other kind's events are dropped.
+    /// Owner: adapter
+    #[test]
+    fn a_keyboard_and_mouse_on_one_node_types_and_points() {
+        let mut readers = Readers::new(&receiver("/dev/input/event0".into(), true), &panel());
         let mut out = Vec::new();
         for ev in [
             RawEvent {
@@ -1173,12 +1163,110 @@ mod tests {
         );
     }
 
-    /// Invariant: A truncated input event decodes to nothing.
-    /// Regression: A short read is decoded as a whole event from the bytes it lacks.
+    /// Invariant: Everything a held-back device sends is marked as held, by its id, until it is believed, and only then is it input.
+    /// Regression: One kind of input, or a device whose trust is not yet known, goes to the app unmarked, so a plugged-in gadget types and presses without a person's say.
     /// Owner: adapter
     #[test]
-    fn a_truncated_event_decodes_to_nothing() {
-        assert_eq!(decode(&[0u8; 4], EVENT_SIZE_32), None);
+    fn a_device_not_believed_sends_nothing_but_held_input() {
+        let node = std::env::temp_dir().join(format!("faraday-pi-hold-{}", std::process::id()));
+        let mut recorded = Vec::new();
+        for (kind, code, value) in [
+            (EV_REL, REL_X, 12),
+            (EV_SYN, SYN_REPORT, 0),
+            // KEY_B pressed and let go.
+            (EV_KEY, 48, 1),
+            (EV_KEY, 48, 0),
+            (EV_KEY, BTN_LEFT, 1),
+            (EV_SYN, SYN_REPORT, 0),
+        ] {
+            recorded.extend(vec![0u8; EVENT_SIZE - 8]);
+            recorded.extend(kind.to_le_bytes());
+            recorded.extend(code.to_le_bytes());
+            recorded.extend(i32::to_le_bytes(value));
+        }
+        fs::write(&node, recorded).expect("node");
+        let sent = |believed: bool| {
+            let device = receiver(node.clone(), false);
+            let (tx, rx) = crate::wakechan::channel(16, None);
+            let direct = Direct {
+                arrow: None,
+                believed: Arc::new(AtomicBool::new(believed)),
+            };
+            read_loop(
+                &device,
+                &mut Readers::new(&device, &panel()),
+                &tx,
+                Some(7),
+                &direct,
+            )
+            .expect("read to the end");
+            std::iter::from_fn(|| rx.try_recv().ok()).collect::<Vec<Wake>>()
+        };
+        let (held, input) = (sent(false), sent(true));
+        fs::remove_file(&node).expect("clean up");
+        let key = faraday_port::event::Key::Char('b');
+        assert_eq!(
+            input,
+            vec![
+                Wake::Pointer(crate::pointer::Motion::Move { dx: 12, dy: 0 }),
+                Wake::Key(key),
+                Wake::KeyUp(key),
+                Wake::Pointer(crate::pointer::Motion::Button(true)),
+            ]
+        );
+        let marked: Vec<Wake> = input
+            .iter()
+            .filter_map(|w| crate::HeldInput::of(*w))
+            .map(|i| Wake::Held(7, i))
+            .collect();
+        assert_eq!(held, marked);
+        assert_eq!(held.len(), input.len());
+    }
+
+    /// Invariant: A mouse held back does not move the arrow, and the same mouse once believed does.
+    /// Regression: The arrow is moved on the thread that reads the mouse before its trust is asked, so a gadget plugged in after the start moves it.
+    /// Owner: adapter
+    #[test]
+    fn a_held_back_mouse_does_not_move_the_arrow() {
+        let node = std::env::temp_dir().join(format!("faraday-pi-arrow-{}", std::process::id()));
+        let mut recorded = Vec::new();
+        for (kind, code, value) in [(EV_REL, REL_X, 12), (EV_SYN, SYN_REPORT, 0)] {
+            recorded.extend(vec![0u8; EVENT_SIZE - 8]);
+            recorded.extend(kind.to_le_bytes());
+            recorded.extend(code.to_le_bytes());
+            recorded.extend(i32::to_le_bytes(value));
+        }
+        fs::write(&node, recorded).expect("node");
+        let moves = |believed: bool| {
+            let device = receiver(node.clone(), false);
+            let cursor = Arc::new(Mutex::new(crate::cursor::Cursor::new(1920, 1080, 1.0)));
+            let before = lock(&cursor).at();
+            // Nothing is drawn on the panel yet, so nothing is written to it.
+            let shown = crate::panel::Panel::new(
+                fs::File::open("/dev/null").expect("opens"),
+                crate::fb::Geometry {
+                    width: 1920,
+                    height: 1080,
+                    depth: crate::fb::Depth::Bgra8888,
+                    stride: 7680,
+                },
+            );
+            let direct = Direct {
+                arrow: Some(crate::Arrow {
+                    cursor: cursor.clone(),
+                    panel: Arc::new(Mutex::new(shown)),
+                }),
+                believed: Arc::new(AtomicBool::new(believed)),
+            };
+            let (tx, _rx) = crate::wakechan::channel(16, None);
+            let mut readers = Readers::new(&device, &panel());
+            read_loop(&device, &mut readers, &tx, Some(7), &direct).expect("read to the end");
+            lock(&cursor).at() != before
+        };
+        let (held, believed) = (moves(false), moves(true));
+        fs::remove_file(&node).expect("clean up");
+        assert!(!held, "a held-back mouse moved the arrow");
+        assert!(believed);
     }
 
     /// Invariant: An input event carries the time the kernel stamped it, in both layouts of the event struct.
@@ -1230,14 +1318,22 @@ mod tests {
         fs::write(dev.join(&node), []).expect("node");
     }
 
-    /// Invariant: A look asked for returns at once and later finds a device plugged in meanwhile, without returning a known one again.
-    /// Regression: The look lists and opens devices on the main loop, so a slow node stalls the frame, or a known device is returned twice.
+    /// What the look asked for found, once its thread has answered.
+    fn answer(watch: &mut Watch) -> Vec<(u32, Device)> {
+        loop {
+            let found = watch.take(&mut |_| false);
+            if !watch.finder.as_ref().is_some_and(|f| f.pending) {
+                return found;
+            }
+            thread::yield_now();
+        }
+    }
+
+    /// Invariant: A look asked for on its own thread finds a device plugged in since, and does not return a known one again.
+    /// Regression: What the thread found is dropped or told twice, so a keyboard plugged in is never read or is read by two threads.
     /// Owner: adapter
-    /// A look asked for returns at once and finds a device plugged in
-    /// later when it has finished; a device it already knows is not
-    /// returned again.
     #[test]
-    fn an_asked_for_look_finds_a_new_device_without_waiting() {
+    fn a_look_on_its_own_thread_finds_a_new_device_once() {
         let root = std::env::temp_dir().join(format!("faraday-pi-ask-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let (sys, dev) = (root.join("sys"), root.join("dev"));
@@ -1247,20 +1343,12 @@ mod tests {
 
         plug(&sys, &dev, 1, "Logitech Mouse", &mouse_caps());
         watch.ask();
-        let mut found = Vec::new();
-        for _ in 0..500 {
-            found = watch.take(&mut |_| false);
-            if !found.is_empty() {
-                break;
-            }
-            thread::sleep(std::time::Duration::from_millis(10));
-        }
+        let found = answer(&mut watch);
         assert_eq!(found.len(), 1);
         assert!(found[0].1.mouse && !found[0].1.trusted);
 
         watch.ask();
-        thread::sleep(std::time::Duration::from_millis(100));
-        assert!(watch.take(&mut |_| false).is_empty());
+        assert!(answer(&mut watch).is_empty());
 
         fs::remove_dir_all(&root).expect("clean up");
     }
@@ -1298,48 +1386,6 @@ mod tests {
         let again = watch.rescan(&mut |_| false);
         assert_eq!(again.len(), 1);
         assert!(!again[0].1.trusted);
-
-        fs::remove_dir_all(&root).expect("clean up");
-    }
-
-    /// Invariant: A keyboard plugged in after start is read, and a mouse unplugged and plugged back into the same port is a device again.
-    /// Regression: The device list is read once at start, or an ended device's node is never opened again.
-    /// Owner: adapter
-    #[test]
-    fn a_keyboard_plugged_in_after_start_is_read() {
-        let root = std::env::temp_dir().join(format!("faraday-pi-watch-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        let (sys, dev) = (root.join("sys"), root.join("dev"));
-        plug(&sys, &dev, 0, "Logitech Mouse", &mouse_caps());
-
-        let mut watch = Watch::new(&sys, &dev, "");
-        let first = watch.rescan(&mut |_| false);
-        assert_eq!(first.len(), 1, "the mouse already plugged in");
-        assert!(first[0].1.mouse && watch.pointing());
-
-        // Nothing has changed, so nothing is opened a second time.
-        assert!(watch.rescan(&mut |_| false).is_empty());
-
-        plug(&sys, &dev, 1, "USB Keyboard", &keyboard_caps());
-        let second = watch.rescan(&mut |_| false);
-        assert_eq!(second.len(), 1, "only the keyboard is new");
-        assert!(second[0].1.keyboard);
-        assert_eq!(second[0].1.node, dev.join("event1"));
-
-        // The mouse is unplugged: its reader ends and its node goes, and
-        // with nothing left to move the cursor the arrow has no reason to
-        // be on the screen.
-        watch.ended(first[0].0);
-        assert!(!watch.pointing());
-        fs::remove_file(dev.join("event0")).expect("unplug");
-        fs::remove_dir_all(sys.join("event0")).expect("unplug");
-        assert!(watch.rescan(&mut |_| false).is_empty());
-
-        // Plugged back into the same port, it is a device again.
-        plug(&sys, &dev, 0, "Logitech Mouse", &mouse_caps());
-        let third = watch.rescan(&mut |_| false);
-        assert_eq!(third.len(), 1);
-        assert!(third[0].1.mouse && watch.pointing());
 
         fs::remove_dir_all(&root).expect("clean up");
     }

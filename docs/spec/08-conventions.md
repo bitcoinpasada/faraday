@@ -181,16 +181,14 @@ Inventory: `features/tooling.md`, `features/tour-runner.md`, `features/tours.md`
 bullet of "Everywhere":
 
 - Every test opens with its **Invariant**, **Regression** and **Owner**; the layer that owns a
-  rule tests it, and no other layer does; a test is added only for a plausible regression (a
-  security rule, a refusal, a rule that crosses features, or a bug that happened), never for a
-  token's value, a library's or the language's own behaviour, or a screen's geometry; `main`'s
-  old tests are not a source. Held by the test-header lint (section 07 gives its name, its form
-  and what it refuses).
-- A test is never deleted or weakened to make the check pass. A test is removed only when its
-  invariant is named by another test or the rule it holds is gone, and the commit says which.
-  Reason: `main`'s rule ("do not delete a test to make the build pass") and the plan's ("a test
-  that duplicates another is removed") then both hold. Held by the test-header lint (an
-  invariant named twice fails) and review.
+  rule tests it, and no other layer does; a test stays only if it passes the keep rule (section 07
+  §1.1) and falls in no cut or rewrite category (§1.3, §1.4); `main`'s old tests are not a source.
+  Held by the test-header lint (section 07 gives its name, its form and what it refuses) and
+  review.
+- A test is never deleted, weakened, ignored or skipped to make the check pass; existing tests are
+  cut only in a judgement commit (section 07 §1.5). Reason: `main`'s rule ("do not delete a test
+  to make the build pass") holds, and the suite can still shrink (F360). Held by review and the
+  test-header lint.
 
 **Decision: the test rules' home is section 07, and `CLAUDE.md` carries only the bullet above.**
 Reason: the rules have a lint and a form that need more than a bullet, and `CLAUDE.md` names

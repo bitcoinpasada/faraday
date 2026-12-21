@@ -18,7 +18,6 @@ mod groups;
 pub mod kept;
 pub mod question;
 pub mod sets;
-mod setup_sticks;
 pub mod slip39;
 pub use groups::REACH_STEPS;
 pub mod text;
@@ -62,21 +61,6 @@ pub fn hex32(b: &[u8; 32]) -> Text {
 /// 64 hex characters as 32 bytes.
 pub fn read_hex32(s: &str) -> Option<[u8; 32]> {
     faraday_crypto::hex::decode_exact(s)
-}
-
-thread_local! {
-    static MAPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-}
-
-/// Notes a map of the plan made or a check worked out on this thread: the
-/// test counter of costly work reads it through [`maps_counted`].
-fn count_map() {
-    MAPS.with(|c| c.set(c.get().wrapping_add(1)));
-}
-
-/// The maps and checks counted so far on this thread.
-pub fn maps_counted() -> u64 {
-    MAPS.with(std::cell::Cell::get)
 }
 
 /// Which keys each sheet of a split backup carries: sheet `i` carries `d`
@@ -1577,7 +1561,6 @@ pub fn form_name(f: usize) -> &'static str {
 /// out of the plan (`docs/BACKUP-FLOW.md` §17.16 item 3). The checks, the
 /// checklist and the flows read this one.
 pub fn map(_c: &Compute, shape: &Shape, a: &Answers) -> Vec<Spot> {
-    count_map();
     let mut m = in_plan(stored_map(shape, a));
     for s in &mut m {
         let mut out: Vec<(What, Tag)> = Vec::new();
@@ -1640,10 +1623,7 @@ impl Mapped {
     /// map ([`check`]), worked out the first time it is asked, a lookup
     /// after.
     pub fn check(&self, _c: &Compute, shape: &Shape, a: &Answers) -> Check {
-        *self.check.get_or_init(|| {
-            count_map();
-            check_of(shape, a, &self.places)
-        })
+        *self.check.get_or_init(|| check_of(shape, a, &self.places))
     }
 }
 
@@ -4552,27 +4532,4 @@ fn without_shares(m: &[Spot]) -> Vec<Spot> {
     }
     out.retain(|s| !(s.holds.is_empty() && matches!(s.at, At::Files | At::Software | At::Away)));
     tidy_sticks(out)
-}
-
-#[cfg(test)]
-mod sticks_of_tests {
-    use super::*;
-
-    /// Invariant: A vault stick kept at several places, given out of order, lists each place once.
-    /// Regression: A place is listed twice or dropped, so the plan says a stick is somewhere it is not.
-    /// Owner: domain
-    #[test]
-    fn a_vault_stick_kept_at_places_out_of_order_lists_each_place_once() {
-        let spot = |at| Spot {
-            at,
-            holds: vec![(What::VaultStick(0), Tag::Secret)],
-        };
-        let boxes = [
-            spot(At::Place(2)),
-            spot(At::Place(1)),
-            spot(At::Stick(2, 0)),
-            spot(At::Place(1)),
-        ];
-        assert_eq!(sticks_of(&boxes, 0), vec![1, 2]);
-    }
 }

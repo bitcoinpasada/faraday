@@ -896,6 +896,7 @@ pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
         W::SpendFrom(_) => Route::Up(Out::Go(faraday_kernel::Tool::Sign)),
         W::Code(of, text) => Route::Up(Out::Code(of, text)),
         W::SetTime => Route::Up(Out::SetTime),
+        W::VaultSeeds(wallet) => Route::Up(Out::VaultSeeds(wallet)),
     }
 }
 

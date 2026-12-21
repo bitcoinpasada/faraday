@@ -558,7 +558,7 @@ tools themselves fail where they are missing, as
     --quick-sign-key`): restored; the certification is set aside and
     counted.
 
-**The record** (`faraday-keys`, `core/faraday-keys/tests/vault.rs`):
+**The record** (`faraday-keys`, `core/faraday-keys/tests/it/vault.rs`):
 
 16. A key made by `gpg::create`, its paperkey revealed and typed back
     against its certificate: the record restored equals Make's, field
@@ -589,7 +589,7 @@ tools themselves fail where they are missing, as
     code with a digit changed is refused at its line, a byte of the raw
     form changed by the whole's CRC, a code cut before its CRC line and
     another key's code are refused, and the lines typed before are kept
-    (`core/faraday-keys/tests/vault.rs`, and the flow in
+    (`core/faraday-keys/tests/it/vault.rs`, and the flow in
     `faraday/faraday-core/tests/all/gpg_restore.rs`).
 
 **Fuzzing:** two targets in `fuzz/fuzz_targets/`, beside

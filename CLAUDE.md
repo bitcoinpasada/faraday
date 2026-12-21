@@ -94,22 +94,28 @@ names and the top-level layout are the skeleton manifest's (section 09 in
   screen, render one tour at one size with the tour root's recipe
   (section 09 in `docs/spec/`). No crate a root depends on holds a
   `todo!()` in a release (`lint-release`).
-- Tests (`docs/plan/ARCHITECTURE-PLAN.md` §3). Every test opens with its
-  **Invariant** (what must stay true), **Regression** (the plausible
+- Tests (`docs/spec/07-tests.md`, decision F360). Every test opens with
+  its **Invariant** (what must stay true), **Regression** (the plausible
   change that would break it) and **Owner** (the layer that holds the
   rule); the layer that owns a rule tests it, and no other layer does: a
   domain rule by published vectors in the domain crate, a state
   transition by a pure update test, a screen by a rendered tour a person
   reviews, a journey by a few end-to-end smoke tests per app through the
-  port. A test is added only for a plausible regression (a security
-  rule, a refusal, a rule that crosses features, or a bug that happened),
-  never for a token's value, a library's or the language's own behaviour,
-  or a screen's geometry; `main`'s old tests are not a source. A test is
-  never deleted or weakened to make the check pass; it is removed only
-  when another test names its invariant or the rule it holds is gone, and
-  the commit says which. Held by the test-header lint and review; its
-  name, the header's form and the layers an Owner may name are section 07
-  in `docs/spec/`.
+  port. **A test stays only if** its invariant and a plausible change that
+  breaks it can be written and no other test would fail on that change;
+  unsure means it goes, except a regression test for what Faraday saves or
+  for safety, which stays until that is checked. A new test falls in no
+  cut category (C1 readable, C2 wiring, C3 default or table entry, C4
+  compiler-checked, C5 library behaviour, C6 duplicate, C7 combination, C8
+  no real check) and no rewrite category (W1 exact value, W2 timing, W3
+  platform-fragile, W4 unbudgeted stress, W5 slow, W6 not a code test);
+  `main`'s old tests are not a source. A test is never deleted, weakened,
+  ignored or skipped to make the check pass, and existing tests are cut only
+  in a judgement commit a task asks for. A crate's integration tests are
+  one binary (`tests/it/main.rs`); a parser of what the device takes in
+  has a mutation sweep; a test that lacks what it needs is skipped through
+  `faraday-test-support`'s `skip`; nothing is retried. Held by
+  `lint-test-headers`, `lint-fuzz-parsers` and review.
 - Every user-facing string is in the wording crate's `src/en/`, except
   the guide (`docs/guide/`) and the self-test's check names. Held by
   `lint-strings` over every application, kit and adapter crate. Text in
@@ -132,7 +138,7 @@ names and the top-level layout are the skeleton manifest's (section 09 in
   pair `repo.developing`; `lint-docs`, every `just <recipe>` shown names
   a recipe). GitHub Actions runs the check (F183): `just` on every push
   and pull request, and, started by hand, the fuzz run before a release
-  (F210) and crate tests (split over runners, F284) or one lint recipe
+  with the parsers' sweeps in full (F210, F360) and crate tests (split over runners, F284) or one lint recipe
   (F243), nothing else; read-only, no secrets, actions pinned by commit,
   no metered services. Held by review of `.github/`.
 - The tree stays clean (`tools/lint-tree.sh`): top-level entries only as

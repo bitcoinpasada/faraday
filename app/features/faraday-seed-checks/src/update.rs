@@ -253,6 +253,12 @@ impl StepFlow for Flow {
                 }
                 FlowFx::<Flow>::none()
             }
+            Own::OpenedPart(part) => {
+                if self.begun && self.open == step::SEED {
+                    return seed_read(self, part.as_str().as_bytes(), cx);
+                }
+                FlowFx::<Flow>::none()
+            }
             Own::Key(field, key) => typed(self, field, key, cx),
             Own::TypeWords => type_words(self),
             Own::Press(p) => press(self, p, cx),
@@ -356,6 +362,7 @@ impl StepFlow for Flow {
             | Own::ScannedCode(_)
             | Own::FileRead { .. }
             | Own::Opened(_)
+            | Own::OpenedPart(_)
             | Own::Kept { .. }
             | Own::Compared { .. }
             | Own::CompareTaken(..)

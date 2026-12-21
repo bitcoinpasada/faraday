@@ -9,13 +9,12 @@ use faraday_kernel::{
     AtLock, Carried, Ctx, Effects, FactsChanged, Feature, Job, Notice, Public, View,
 };
 use faraday_keys::UnlockParts;
-use faraday_keys::job::{Budget, Parsed, StretchJob, Stretched};
+use faraday_keys::job::{StretchJob, Stretched};
 use faraday_pass_field as pass;
 use faraday_port::ask::Memory;
 use faraday_port::event::Key;
 use faraday_vault::file::Error;
 
-use crate::need::{APP_MIB, Need, need_mib};
 use crate::problem::Problem;
 use crate::state::{KeyFile, Pick, Stage, may_load};
 use crate::{Import, Msg, Open, Opened, Out, Press, State, UNLOCK, VaultUnlock};
@@ -508,46 +507,23 @@ fn run((ticket, job): (u32, StretchJob), compute: &Compute) -> Msg {
     Msg::Opened(ticket, Box::new(job.run(compute)))
 }
 
-/// The job that opens `file` under `passphrase`, with the memory it may take worked out from what
-/// the computer has free (`docs/VAULT.md` §2): the bytes the document's structures may take, and
-/// for a compressed file what its plaintext may take, each against the same function as the
-/// check before it (`need_mib`). A computer that gives no figure leaves the file's own length to
-/// decide (`main`'s `open_job`).
+/// The job that opens `file` under `passphrase` within what the computer has free
+/// (`faraday_present::vault_open::limits`). A computer that gives no figure leaves the file's own
+/// length to decide (`main`'s `open_job`).
 pub(crate) fn open_job(
     file: Zeroizing<Vec<u8>>,
     passphrase: faraday_text::secret::SecretText,
     free: Option<u32>,
     mode: &faraday_kernel::Mode,
 ) -> StretchJob {
-    let network = mode.network;
-    let Some(free) = free else {
-        return StretchJob::open(file, passphrase).with_identities(network);
-    };
-    const MIB: usize = 1024 * 1024;
-    // What is free beside the app: `free` was read after the copy the job holds was made.
-    let room = (free as usize)
-        .saturating_mul(MIB)
-        .saturating_sub(APP_MIB as usize * MIB);
-    let budget: Budget = Box::new(move |plain| {
-        let need = need_mib(Need::Inflate { plain });
-        if need > free { Err(need) } else { Ok(()) }
-    });
-    // What the parse check counted is also the most the open takes, however much is free.
-    let parsed: Parsed = Box::new(move |document, attachments| {
-        let need = need_mib(Need::Parse {
-            document,
-            attachments,
-        });
-        if need > free {
-            Err(need)
-        } else {
-            Ok(Some(
-                (need.saturating_sub(APP_MIB) as usize).saturating_mul(MIB),
-            ))
+    let job = match free {
+        None => StretchJob::open(file, passphrase),
+        Some(free) => {
+            let (room, budget, parsed) = faraday_present::vault_open::limits(free);
+            StretchJob::open_within(file, passphrase, Some(room), Some(budget), Some(parsed))
         }
-    });
-    StretchJob::open_within(file, passphrase, Some(room), Some(budget), Some(parsed))
-        .with_identities(network)
+    };
+    job.with_identities(mode.network)
 }
 
 /// The job's answer. A stale one (the page left, the lock) is dropped and wiped as it drops; one

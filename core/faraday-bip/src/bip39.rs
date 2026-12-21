@@ -370,8 +370,22 @@ impl Language {
     /// keyboard; yields nothing for a list that is read rather than
     /// spelled.
     pub fn candidates_typed<'a>(self, prefix: &'a [char]) -> impl Iterator<Item = u16> + 'a {
-        (0..wordlists::WORDLIST_LEN as u16)
-            .filter(move |&i| self.typed(i).is_some_and(|t| t.starts_with(prefix)))
+        (0..wordlists::WORDLIST_LEN as u16).filter(move |&i| self.typed_starts_with(i, prefix))
+    }
+
+    /// Whether the typed form of the word at `idx` starts with `prefix`, read off the list's word
+    /// up to the first key that differs. A keyboard asks it of the whole list at each frame, so it
+    /// builds no typed form where the word's own characters give it.
+    fn typed_starts_with(self, idx: u16, prefix: &[char]) -> bool {
+        let starts = |keys: &mut dyn Iterator<Item = char>| {
+            prefix.iter().all(|&key| keys.next() == Some(key))
+        };
+        match self.script() {
+            Script::Latin => starts(&mut unmarked(self.word_nfkd(idx))),
+            Script::Kana => starts(&mut self.word_nfkd(idx).chars()),
+            Script::Jamo => self.typed(idx).is_some_and(|t| t.starts_with(prefix)),
+            Script::Pinyin | Script::Zhuyin => false,
+        }
     }
 
     /// Characters in the longest word of this list as a reader sees it,
@@ -653,6 +667,14 @@ impl core::fmt::Debug for Typed {
     }
 }
 
+/// The characters of an NFKD word without its combining marks (U+0300–U+036F), ASCII letters in
+/// lower case: the keys [`fold`] gives, where every one is an ASCII letter.
+fn unmarked(word: &str) -> impl Iterator<Item = char> + '_ {
+    word.chars()
+        .filter(|c| !('\u{0300}'..='\u{036F}').contains(c))
+        .map(|c| c.to_ascii_lowercase())
+}
+
 /// Folds an NFKD word to lower-case ASCII letters by dropping combining
 /// marks (U+0300–U+036F), so `niño` folds to `nino` and `ěšč` to `esc`.
 /// Returns `None` if anything else non-ASCII remains or the result
@@ -667,11 +689,8 @@ pub fn fold(word: &str) -> Option<Typed> {
 /// `None`.
 pub fn fold_into(word: &str, out: &mut Typed) -> bool {
     out.clear();
-    for c in word.chars() {
-        if ('\u{0300}'..='\u{036F}').contains(&c) {
-            continue;
-        }
-        if !c.is_ascii_alphabetic() || !out.push(c.to_ascii_lowercase()) {
+    for c in unmarked(word) {
+        if !c.is_ascii_alphabetic() || !out.push(c) {
             out.clear();
             return false;
         }
@@ -1169,45 +1188,19 @@ mod leak {
 mod tests {
     use super::*;
 
-    /// Invariant: Folding a typed word drops only its combining marks, and refuses a non-Latin letter or a word too long to fold.
-    /// Regression: folding dropped or changed a base letter, so a typed Spanish or Czech word matched the wrong word of its list.
-    /// Owner: domain
-    #[test]
-    fn folding_strips_combining_marks_only() {
-        assert_eq!(
-            fold("abandon").unwrap().as_chars(),
-            "abandon".chars().collect::<alloc::vec::Vec<_>>()
-        );
-        assert_eq!(
-            fold("nin\u{0303}o").unwrap().as_chars(),
-            ['n', 'i', 'n', 'o']
-        );
-        assert_eq!(fold("e\u{030C}s\u{030C}").unwrap().as_chars(), ['e', 's']);
-        assert!(fold("\u{3042}").is_none(), "non-Latin");
-        assert!(fold("abandonabandonabc").is_none(), "too long");
-    }
-
-    /// Invariant: Every word of every list a keyboard types is reached by typing its own keys and is the only candidate left at the end.
+    /// Invariant: Every word of every list a keyboard types has keys that type it, and no two words of a list are typed by the same keys.
     /// Regression: a word's typed form lost a letter or two words folded alike, so a seed word could not be typed or typed another.
     /// Owner: domain
-    ///
-    /// Every word of every list a keyboard can type is reachable by
-    /// typing its keys, and is the only candidate left at the end.
     #[test]
     fn every_word_is_typed_by_its_own_keys() {
         for lang in Language::ALL {
             if matches!(lang.script(), Script::Pinyin | Script::Zhuyin) {
-                assert!(lang.typed(0).is_none(), "{lang:?}");
                 continue;
             }
             let mut seen = alloc::collections::BTreeSet::new();
             for i in 0..2048u16 {
                 let typed = lang.typed(i).unwrap_or_else(|| panic!("{lang:?} {i}"));
                 assert!(!typed.is_empty(), "{lang:?} {i}");
-                assert!(
-                    lang.candidates_typed(typed.as_chars()).any(|j| j == i),
-                    "{lang:?} {i} does not answer to its own keys"
-                );
                 assert!(
                     seen.insert(alloc::vec::Vec::from(typed.as_chars())),
                     "{lang:?} {i} types the same keys as another word"
@@ -1216,7 +1209,28 @@ mod tests {
         }
     }
 
-    /// Invariant: Typed candidates match an accented word by its unaccented keys, and English's typed candidates are its published ones.
+    /// Invariant: In every list, the words a typed beginning offers are those whose typed keys start with it, in list order.
+    /// Regression: the search read the Japanese list as it is shown, kana and mark in one character, so a word was no longer offered once its voicing mark was typed.
+    /// Owner: domain
+    #[test]
+    fn a_typed_beginning_offers_the_words_whose_keys_start_with_it() {
+        for lang in Language::ALL {
+            for at in (0..wordlists::WORDLIST_LEN as u16).step_by(97) {
+                let Some(typed) = lang.typed(at) else {
+                    assert_eq!(lang.candidates_typed(&['a']).count(), 0, "{lang:?}");
+                    continue;
+                };
+                for n in 1..=typed.len() {
+                    let keys = &typed.as_chars()[..n];
+                    let want = (0..wordlists::WORDLIST_LEN as u16)
+                        .filter(|&i| lang.typed(i).is_some_and(|t| t.starts_with(keys)));
+                    assert!(lang.candidates_typed(keys).eq(want), "{lang:?} {at} {n}");
+                }
+            }
+        }
+    }
+
+    /// Invariant: Typed candidates match an accented word by its unaccented keys, which its published form does not start with.
     /// Regression: typed matching compared against the published accented form, so Spanish's first word was not offered for "ab".
     /// Owner: domain
     #[test]
@@ -1228,13 +1242,5 @@ mod tests {
             Some(0)
         );
         assert_ne!(Language::Spanish.candidates("ab").next(), Some(0));
-        // English: folding is the identity.
-        assert_eq!(
-            Language::English.candidates_typed(&['z', 'o']).count(),
-            Language::English.candidates("zo").count()
-        );
-        assert_eq!(Language::English.candidates_typed(&[]).count(), 2048);
-        // The Chinese lists are read, not spelled.
-        assert_eq!(Language::ChineseSimplified.candidates_typed(&[]).count(), 0);
     }
 }

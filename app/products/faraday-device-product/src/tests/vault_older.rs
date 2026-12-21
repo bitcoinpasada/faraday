@@ -253,11 +253,17 @@ fn an_open_vaults_plan_tells_an_older_copy_after_a_power_off() {
     }
     try_copy(&mut run, &copies[1], "test vault");
     assert!(asks(&run), "the older copy is asked about");
-    let names = |run: &Run| {
-        run.texts()
-            .iter()
-            .any(|t| t.contains("Plan vault's backup"))
-    };
+    // The plan vault's name and the two words after it in the line (`{plan}'s backup …`).
+    let after: Vec<&str> = faraday_strings::EN
+        .vault_seals_older_plan
+        .split("{}")
+        .nth(2)
+        .unwrap_or_default()
+        .split_whitespace()
+        .take(2)
+        .collect();
+    let named = format!("Plan vault{}", after.join(" "));
+    let names = |run: &Run| run.texts().iter().any(|t| t.contains(&named));
     assert!(names(&run), "the plan's vault is named: {:?}", run.texts());
     run.touch_where(unlock_is(|u| *u == faraday_vault_unlock::Press::OlderOpen));
     run.rest();

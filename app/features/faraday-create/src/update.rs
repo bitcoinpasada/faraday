@@ -842,6 +842,7 @@ impl StepFlow for MakeWallet {
             | Own::FileRead(..)
             | Own::From(_)
             | Own::FromKey(_)
+            | Own::MultisigWith(_)
             | Own::AddPassphrase(_)
             | Own::OpenOn(_)
             | Own::SlotPass(_)
@@ -875,7 +876,7 @@ impl StepFlow for MakeWallet {
                 .and_then(|w| NewKind::of(&w.policy))
                 .is_none()
                 .then_some(Refusal::NotOffered),
-            Own::FromKey(fp) | Own::AddPassphrase(fp) => view
+            Own::FromKey(fp) | Own::MultisigWith(fp) | Own::AddPassphrase(fp) => view
                 .session
                 .keys()
                 .position(*fp)
@@ -940,7 +941,11 @@ impl MakeWallet {
                 FlowFx::<MakeWallet>::none()
             }
             Own::FromKey(fp) => {
-                self.begin_from_key(fp, cx);
+                self.begin_from_key(fp, 1, cx);
+                FlowFx::<MakeWallet>::none().out(Out::Open)
+            }
+            Own::MultisigWith(fp) => {
+                self.begin_from_key(fp, 2, cx);
                 FlowFx::<MakeWallet>::none().out(Out::Open)
             }
             Own::AddPassphrase(fp) => {

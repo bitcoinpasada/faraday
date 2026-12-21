@@ -81,6 +81,8 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     m.free = free;
                 }
             }
+            Msg::CopyFree(free) => copy::rows_free(state, free),
+            Msg::CopyShort(said, free) => return copy::short_said(*said, free),
             Msg::Open(id, name) => {
                 opened(state, id, name);
                 // An item waiting for this vault goes to it, before the Load sheet is offered.
@@ -141,9 +143,11 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::Added(n, done) => return loading::added(state, n, done, cx),
             Msg::Kept(n, name, done) => return loading::kept(state, n, name, done, cx),
             Msg::StickPut(done) => return stick::put(state, done, cx),
+            Msg::StickMade(made) => stick::made(state, *made),
             Msg::ExportDrew(ticket, drew) => return export::drew(state, ticket, drew, cx),
             Msg::ExportMade(ticket, made) => return export::made(state, ticket, *made),
             Msg::ExportPut(ticket, done) => return export::put(state, ticket, done, cx),
+            Msg::ExportFree(ticket, free) => return export::free(state, ticket, free, cx),
             Msg::ExportChecked(ticket, stretched) => {
                 return export::checked(state, ticket, *stretched);
             }
@@ -245,6 +249,7 @@ fn refused(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
             Msg::Press(
                 Press::LoadTicked
                     | Press::Load
+                    | Press::LoadRow(..)
                     | Press::LoadWithPassphrase
                     | Press::PassLoad
                     | Press::ExportGo
@@ -268,6 +273,7 @@ pub fn waits_for_the_stick(state: &State, msg: &Msg) -> bool {
     match press {
         Press::LoadTicked
         | Press::Load
+        | Press::LoadRow(..)
         | Press::LoadWithPassphrase
         | Press::PassLoad
         | Press::ExportGo
@@ -409,19 +415,24 @@ fn find(state: &mut State, cx: &Ctx<'_>) {
     let mut keys = Vec::new();
     let mut with_wallet = Vec::new();
     let mut seedqr = Vec::new();
-    // The fingerprints the vault's wallets name, parsed once for this version of the vault.
-    let wallets: Vec<_> = store
+    // The vault's wallets, parsed once for this version of the vault: what each is, to tell one
+    // the session holds, and the fingerprints they name.
+    let policies: Vec<_> = store
         .records(id)
         .of(kind::WALLET)
-        .filter_map(|(_, w)| w.public_text(faraday_vault::records::field::WALLET))
-        .filter_map(|t| faraday_intake::wallet::read_wallet(cx.compute, t).ok())
-        .flat_map(|p| {
+        .filter_map(|(i, w)| Some((i, w.public_text(faraday_vault::records::field::WALLET)?)))
+        .filter_map(|(i, t)| Some((i, faraday_intake::wallet::read_wallet(cx.compute, t).ok()?)))
+        .collect();
+    let wallets: Vec<_> = policies
+        .iter()
+        .flat_map(|(_, p)| {
             p.keys()
                 .iter()
                 .filter_map(|k| k.fingerprint())
                 .collect::<Vec<_>>()
         })
         .collect();
+    let same = policies.iter().map(|(i, p)| (*i, p.same_text())).collect();
     for (i, r) in store.records(id).of(kind::KEY) {
         let Some((fp, master)) = key_identity(cx.compute, cx.view.mode.network, r) else {
             continue;
@@ -453,6 +464,7 @@ fn find(state: &mut State, cx: &Ctx<'_>) {
         with_wallet,
         seedqr,
         gpg,
+        same,
     };
 }
 
@@ -540,10 +552,15 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::KeepTick(k) => saving::tick(state, k),
         Press::KeepSave => return saving::go(state),
         Press::KeepCancel => state.saving.ask = None,
-        Press::CopyTo => copy::open(state, false, cx),
-        Press::MoveTo => copy::open(state, true, cx),
+        Press::CopyTo | Press::MoveTo => {
+            copy::open(state, matches!(press, Press::MoveTo), cx);
+            return copy::rows_short(state);
+        }
         Press::CopyPick(n) => return copy::pick(state, n, cx),
-        Press::CopyKeep(k) => copy::keep(state, k, cx),
+        Press::CopyKeep(k) => {
+            copy::keep(state, k, cx);
+            return copy::rows_short(state);
+        }
         Press::CopyGo => return copy::go(state, cx),
         Press::CopyCancel => copy::close(state),
         Press::SaveAlsoContinue => return copy::save_also(state, true, cx),
@@ -552,7 +569,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             if let Some(said) = stick::withheld(state, cx) {
                 return Effects::none().note(said);
             }
-            stick::open(state, cx);
+            return stick::open(state, cx);
         }
         Press::SaveTick(k) => stick::tick(state, k),
         Press::SaveGo => return stick::go(state, cx),
@@ -606,6 +623,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         | Press::LoadTicked
         | Press::LoadNotNow
         | Press::Load
+        | Press::LoadRow(..)
         | Press::LoadWithPassphrase
         | Press::Pass(_)
         | Press::PassLoad

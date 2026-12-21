@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Reads a KDBX file with pykeepass and prints what it holds, for
-faraday/faraday-vault/tests/kdbx_xml.rs: one line per entry,
+faraday/faraday-vault/tests/it/kdbx_xml.rs: one line per entry,
 `group/title<TAB>user<TAB>password<TAB>url<TAB>history count<TAB>attachments`,
 then `bin: yes` or `bin: no` for a recycle bin group. Usage:
 

@@ -1114,20 +1114,20 @@ impl vaults::Read for Reader<'_> {
         self.open.file_is(file)
     }
 
-    fn opened_from(&self, file: faraday_kernel::FileId) -> Option<VaultId> {
-        self.open.opened_from(file).map(|o| o.id)
-    }
-
-    fn lends_wallet(&self, file: faraday_kernel::FileId) -> bool {
-        self.open.lends(file)
-    }
-
     fn open_at(&self, file: faraday_kernel::FileId) -> Option<usize> {
         self.open.place_of(file)
     }
 
     fn same_vault(&self, a: faraday_kernel::FileId, b: faraday_kernel::FileId) -> bool {
         self.open.same_vault(a, b)
+    }
+
+    fn opened_from(&self, file: faraday_kernel::FileId) -> Option<VaultId> {
+        self.open.opened_from(file).map(|o| o.id)
+    }
+
+    fn lends_wallet(&self, file: faraday_kernel::FileId) -> bool {
+        self.open.lends(file)
     }
 
     fn nonces(&self) -> Nonces {
@@ -1204,6 +1204,10 @@ impl vaults::Read for State {
         &self.open.kept_in
     }
 
+    fn saves(&self, key: faraday_kernel::KeyId) -> bool {
+        self.marks.saves().any(|(id, _)| id == key)
+    }
+
     fn kept_plan(&self, wallet: faraday_kernel::WalletId) -> Option<&vaults::KeptPlan> {
         self.open
             .kept_plans
@@ -1260,20 +1264,20 @@ impl vaults::Read for State {
         self.open.file_is(file)
     }
 
-    fn opened_from(&self, file: faraday_kernel::FileId) -> Option<VaultId> {
-        self.open.opened_from(file).map(|o| o.id)
-    }
-
-    fn lends_wallet(&self, file: faraday_kernel::FileId) -> bool {
-        self.open.lends(file)
-    }
-
     fn open_at(&self, file: faraday_kernel::FileId) -> Option<usize> {
         self.open.place_of(file)
     }
 
     fn same_vault(&self, a: faraday_kernel::FileId, b: faraday_kernel::FileId) -> bool {
         self.open.same_vault(a, b)
+    }
+
+    fn opened_from(&self, file: faraday_kernel::FileId) -> Option<VaultId> {
+        self.open.opened_from(file).map(|o| o.id)
+    }
+
+    fn lends_wallet(&self, file: faraday_kernel::FileId) -> bool {
+        self.open.lends(file)
     }
 
     fn made_or_unlocked(&self, sha: &[u8; 32]) -> bool {

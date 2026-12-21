@@ -37,7 +37,8 @@ certificate. The crate's reader is stricter there, and the certificates
 Faraday writes and those of the signed boot programs it checks (sbsign,
 osslsigncode) are all DER. A certificate whose key is not an RSA public
 key verifies nothing, and a signature by another key does not verify.
-`core/faraday-sb/tests/certificates.rs` keeps a test of each.
+`core/faraday-sb/tests/it/certificates.rs` and `firmware.rs` keep a test
+of each.
 
 **Reopen when** `faraday-sb` writes no certificate and reads none, or the
 crate's builder no longer takes `rsa`'s signing key.
