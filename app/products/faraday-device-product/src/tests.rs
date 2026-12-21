@@ -262,6 +262,7 @@ mod vault_head;
 mod vault_loads;
 mod vault_memory;
 mod vault_older;
+mod vault_moved_rekey;
 mod vault_rekey;
 mod vault_save_panel;
 mod vault_seedqr;
