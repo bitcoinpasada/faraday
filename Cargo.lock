@@ -2097,6 +2097,7 @@ name = "faraday-ots"
 version = "0.2.0"
 dependencies = [
  "faraday-crypto",
+ "faraday-test-support",
  "ripemd",
  "sha1",
  "sha2",

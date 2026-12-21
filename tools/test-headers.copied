@@ -12,7 +12,6 @@ core/faraday-boot/tests/release.rs
 core/faraday-guide/src/guide.rs
 core/faraday-guide/tests/constructions.rs
 core/faraday-kef/tests/kef.rs
-core/faraday-ots/tests/ots.rs
 core/faraday-paper/tests/edid_size.rs
 core/faraday-payload/tests/images.rs
 core/faraday-payload/tests/payload.rs

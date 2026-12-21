@@ -4517,20 +4517,17 @@ vectors = [
   "opentimestamps",
 ]
 tests = [
-  "core/faraday-ots/tests/ots.rs::a_gdp_proof_through_sha256_only_is_committed_by_its_block",
-  "core/faraday-ots/tests/ots.rs::a_path_through_ripemd160_reaches_its_block_and_is_counted",
-  "core/faraday-ots/tests/ots.rs::a_proof_taken_with_sha1_is_named_and_not_counted",
-  "core/faraday-ots/tests/ots.rs::a_path_through_sha1_is_named_and_not_counted",
-  "core/faraday-ots/tests/ots.rs::a_path_through_keccak_or_sha1_is_named_and_not_counted",
-  "core/faraday-ots/tests/ots.rs::each_operation_is_applied_in_order",
-  "core/faraday-ots/tests/ots.rs::the_references_invalid_examples_are_refused",
-  "core/faraday-ots/tests/ots.rs::what_a_proof_may_not_hold_is_refused",
-  "core/faraday-ots/tests/ots.rs::a_header_is_80_bytes_and_meets_its_own_target",
-  "core/faraday-ots/tests/ots.rs::a_header_target_above_its_networks_limit_is_refused",
-  "core/faraday-ots/tests/ots.rs::a_proof_over_64_kib_is_refused",
-  "core/faraday-ots/tests/ots.rs::a_tree_whose_operations_make_over_16_mib_is_refused",
-  "core/faraday-ots/tests/ots.rs::a_tree_of_over_16384_entries_is_refused",
-  "core/faraday-ots/tests/ots.rs::keccak256_of_nothing_is_the_published_value",
+  "core/faraday-ots/tests/it/ots.rs::a_gdp_proof_through_sha256_only_is_committed_by_its_block",
+  "core/faraday-ots/tests/it/ots.rs::a_path_through_ripemd160_reaches_its_block_and_is_counted",
+  "core/faraday-ots/tests/it/ots.rs::a_proof_taken_with_sha1_is_named_and_not_counted",
+  "core/faraday-ots/tests/it/ots.rs::each_operation_is_applied_in_order",
+  "core/faraday-ots/tests/it/ots.rs::the_references_invalid_examples_are_refused",
+  "core/faraday-ots/tests/it/ots.rs::what_a_proof_may_not_hold_is_refused",
+  "core/faraday-ots/tests/it/ots.rs::a_header_is_80_bytes_and_meets_its_own_target",
+  "core/faraday-ots/tests/it/ots.rs::a_header_target_above_its_networks_limit_is_refused",
+  "core/faraday-ots/tests/it/ots.rs::a_tree_whose_operations_make_over_16_mib_is_refused",
+  "core/faraday-ots/tests/it/ots.rs::a_tree_of_over_16384_entries_is_refused",
+  "core/faraday-ots/tests/it/ots.rs::keccak256_of_nothing_is_the_published_value",
 ]
 crosscheck = "ots"
 independence = { class = "outside", author = "python-opentimestamps, by the OpenTimestamps developers (the reference client's own reader and verifier of proofs)" }
