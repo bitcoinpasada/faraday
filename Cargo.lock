@@ -1197,6 +1197,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-crypto-derive",
  "faraday-leak-scan",
+ "faraday-test-support",
  "faraday-text",
  "hmac",
  "libc",

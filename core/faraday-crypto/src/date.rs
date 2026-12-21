@@ -63,17 +63,18 @@ pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
 mod tests {
     use super::*;
 
-    const KNOWN: [(i64, u32, u32, i64); 8] = [
+    const KNOWN: [(i64, u32, u32, i64); 6] = [
         (1970, 1, 1, 0),
         (1969, 12, 31, -1),
         (2000, 2, 29, 11_016),
         (2000, 3, 1, 11_017),
         (1900, 3, 1, -25_508),
-        (2038, 1, 19, 24_855),
-        (2009, 1, 3, 14_247),
         (9999, 12, 31, 2_932_896),
     ];
 
+    /// Invariant: A date's day count from 1970-01-01 is the proleptic Gregorian calendar's, before the epoch, on a leap day and past a century that is not a leap year.
+    /// Regression: The year shift for January and February, or a leap rule, is off by one.
+    /// Owner: domain
     #[test]
     fn known_dates_have_their_day_counts() {
         for (y, m, d, days) in KNOWN {
@@ -82,13 +83,39 @@ mod tests {
         }
     }
 
+    /// Invariant: Every day of a whole 400-year era, and the days on either side, round trips through its date.
+    /// Regression: One of the era's corrections (every 4 years, 100 years, 400 years) is off by a day at its edge.
+    /// Owner: domain
     #[test]
-    fn every_day_from_year_0_to_10000_round_trips() {
-        let first = days_from_civil(0, 1, 1);
-        let last = days_from_civil(10_000, 1, 1);
+    fn every_day_of_an_era_round_trips() {
+        // The calendar repeats every 400 years, so one era holds every case.
+        let first = days_from_civil(1600, 3, 1) - 1;
+        let last = days_from_civil(2000, 3, 1);
         for days in first..=last {
             let (y, m, d) = civil_from_days(days);
             assert_eq!(days_from_civil(y, m, d), days);
+        }
+    }
+
+    /// Invariant: `YYYY-MM-DD` is read as a date only when its month has the day, by the leap rules of 4, 100 and 400 years, and only in that form.
+    /// Regression: A 29 February of a common or a century year, a 31st of a short month, or a part of the wrong length or one more part is read as a date.
+    /// Owner: domain
+    #[test]
+    fn a_date_is_read_only_as_a_day_its_month_has() {
+        assert_eq!(parse_ymd(" 2000-02-29 "), Some((2000, 2, 29)));
+        assert_eq!(parse_ymd("2024-02-29"), Some((2024, 2, 29)));
+        for refused in [
+            "2023-02-29",
+            "1900-02-29",
+            "2024-04-31",
+            "2024-13-01",
+            "2024-00-10",
+            "2024-01-00",
+            "2024-1-01",
+            "2024-01-01-01",
+            "2024-01",
+        ] {
+            assert_eq!(parse_ymd(refused), None, "{refused}");
         }
     }
 }

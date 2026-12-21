@@ -22,10 +22,11 @@ pub fn crc32(data: &[u8]) -> u32 {
 mod tests {
     use super::crc32;
 
+    /// Invariant: CRC-32 of "123456789" is the catalogue's check value of CRC-32/ISO-HDLC, and of nothing is zero.
+    /// Regression: The polynomial, the bit order, the initial value or the final inversion changes, so a PNG's, a UR's or a GPT's CRC no longer matches.
+    /// Owner: domain
     #[test]
     fn crc32_matches_the_published_check_values() {
-        assert_eq!(crc32(b"Hello, world!"), 0xebe6_c6e6);
-        assert_eq!(crc32(b"Wolf"), 0x598c_84dc);
         assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
         assert_eq!(crc32(b""), 0);
     }

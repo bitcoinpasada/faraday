@@ -3,10 +3,6 @@
 
 adapters/faraday-grant/tests/grant.rs
 adapters/faraday-scanner/src/scan.rs
-core/faraday-crypto/src/crc32.rs
-core/faraday-crypto/src/date.rs
-core/faraday-crypto/src/scrypt.rs
-core/faraday-crypto/tests/primitives.rs
 core/faraday-selftest/src/lib.rs
 core/faraday-text/tests/text.rs
 tools/vectors/codex32-volvelle/volvelle/checksum_worksheet.rs
