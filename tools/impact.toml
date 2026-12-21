@@ -316,8 +316,6 @@ when = [
   "core/faraday-entropy/src/lib.rs",
   "core/faraday-entropy/src/mix.rs",
   "core/faraday-entropy/src/pointer_keys.rs",
-  "core/faraday-entropy/tests/dice_vectors.rs",
-  "core/faraday-entropy/tests/xor.rs",
   "core/faraday-selftest/src/lib.rs",
   "core/faraday-text/tests/text.rs",
   "tools/vectors/codex32-volvelle/volvelle/checksum_worksheet.rs",

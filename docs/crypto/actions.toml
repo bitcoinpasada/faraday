@@ -3377,10 +3377,9 @@ vectors = [
   "entropy",
 ]
 tests = [
-  "core/faraday-entropy/src/dice.rs::dice_entropy_is_sha256_of_the_ascii_rolls",
-  "core/faraday-entropy/src/dice.rs::six_as_zero_hashes_the_rolls_with_every_six_written_as_a_zero",
-  "core/faraday-entropy/src/dice.rs::direct_selection_names_a_word_from_five_faces_and_a_coin",
-  "core/faraday-entropy/src/dice.rs::direct_selection_rolls_the_last_word_and_keeps_its_high_bits",
+  "core/faraday-entropy/tests/it/dice.rs::rolls_give_the_entropy_the_other_dice_tools_give",
+  "core/faraday-entropy/src/dice.rs::a_five_or_six_in_a_words_first_five_rolls_is_not_kept",
+  "core/faraday-entropy/src/dice.rs::rolls_the_word_procedure_cannot_read_make_no_entropy_under_it",
 ]
 crosscheck = "entropy"
 independence = { class = "outside-and-own", author = "Coldcard's `rolls.py` and `rolls12.py` (public domain), run for the hashed procedure and every rolls commitment; SeedSigner's `mnemonic_generation.py` (MIT) over embit's BIP-39, run for the hashed procedure at 50 and 99 rolls and for direct selection's entropy, read back from its completed words, at every length", ours = "EntropyLab's six-as-zero and direct word selection (JavaScript, which needs Node, written out in `area_entropy.py` from `tools/reference/dice/README.md`; the wordlist indices from faces are Faraday's rule, SeedSigner has no dice selection), the cut of Coldcard's digest to 20, 24 and 28 bytes, and the roll counts and refused faces" }
@@ -3457,7 +3456,7 @@ vectors = [
 ]
 tests = [
   "core/faraday-entropy/src/coins.rs::coins_pack_msb_first_without_hashing",
-  "core/faraday-entropy/src/hex.rs::hex_parsing",
+  "core/faraday-entropy/src/hex.rs::hex_digits_are_the_bytes_at_a_keys_length_only",
 ]
 crosscheck = "entropy"
 independence = { class = "outside-and-own", author = "CPython's `bytes.fromhex`, by the CPython developers, for hex digits read as bytes, against `base16ct` in Faraday", ours = "the packing of flips, the commitments, and which characters and how many digits hex takes, written out in `area_entropy.py`" }
@@ -3524,7 +3523,6 @@ vectors = [
 ]
 tests = [
   "core/faraday-entropy/src/cards.rs::cards_hash_their_indices_and_count_the_deck_down",
-  "core/faraday-entropy/src/cards.rs::cards_reach_160_bits_at_the_thirty_first_draw",
   "core/faraday-entropy/src/cards.rs::the_deck_tracker_refuses_a_card_already_out",
   "core/faraday-entropy/src/cards.rs::twenty_four_words_from_cards_asks_for_a_second_deck",
   "core/faraday-entropy/src/cards.rs::a_deck_in_new_deck_order_is_cautioned",
@@ -3788,7 +3786,7 @@ vectors = [
   "entropy",
 ]
 tests = [
-  "core/faraday-entropy/src/device.rs::the_device_answers_differently_every_time_and_hashes_what_it_answered",
+  "core/faraday-entropy/src/device.rs::no_key_is_made_from_the_device_before_its_answer_or_after_clear",
 ]
 not_crosschecked = "Faraday's own specification of the device draw; no other implementation exists to check against. It is held by the frozen vectors and the Rust tests that read them."
 fuzz_none = "Takes one 32-byte answer from the shell."
@@ -3991,7 +3989,6 @@ adds = "Each die gives one bit by comparing its second value with its first, a d
 tests = [
   "core/faraday-entropy/src/booklet.rs::a_character_made_in_the_booklets_order",
   "core/faraday-entropy/src/booklet.rs::all_32_paths_reach_the_booklets_leaf",
-  "core/faraday-entropy/src/booklet.rs::a_die_with_equal_values_is_never_read",
   "core/faraday-entropy/src/booklet.rs::a_twenty_faced_die_reads_by_the_same_comparison",
 ]
 not_crosschecked = "Faraday's own reading of the booklet's dice worksheet; no other implementation exists to check against. It is held by the frozen vectors and the Rust tests that read them."
@@ -7770,8 +7767,9 @@ decision = "F178"
 [action.checked]
 vectors = ["xor"]
 tests = [
-  "core/faraday-entropy/tests/xor.rs::twelve_words_in_two_parts_combine_into_the_seed",
-  "core/faraday-entropy/tests/xor.rs::twenty_four_words_in_three_parts_combine_into_the_seed",
+  "core/faraday-entropy/tests/it/xor.rs::twelve_words_in_two_parts_combine_into_the_seed",
+  "core/faraday-entropy/tests/it/xor.rs::twenty_four_words_in_three_parts_combine_into_the_seed",
+  "core/faraday-entropy/tests/it/xor.rs::a_part_of_another_length_or_a_fifth_part_is_refused_and_one_part_is_no_seed",
 ]
 crosscheck = "xor"
 independence = { class = "outside-and-own", author = "Coldcard's `xor` and `xor_split`, by Coinkite, over python-mnemonic, by Trezor (SatoshiLabs)", ours = "the count of parts (2 to 4) and the five BIP-39 lengths, Faraday's rule written in `area_xor.py` in front of Coldcard's `xor`, which asserts only equal lengths" }

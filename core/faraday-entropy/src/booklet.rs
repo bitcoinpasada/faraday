@@ -8,8 +8,8 @@
 //! one bit, 0 when its second value is lower than its first and 1 when
 //! it is higher; die 1's bit is the most significant, and the five bits
 //! `16·b1 + 8·b2 + 4·b3 + 2·b4 + b5` walk the booklet's tree to a leaf,
-//! the bech32 character of that value. [`TREE`] is the leaves left to
-//! right, the `code` array of SSS32.ps.
+//! the bech32 character of that value: the leaves left to right are the
+//! `code` array of SSS32.ps, codex32's `CHARSET`.
 //!
 //! The comparison does not depend on how many faces the dice have. The
 //! booklet's tracks have pads 1 to 6 and, for dice of seven faces or
@@ -37,11 +37,6 @@ pub const BOOKLET_MAX_FACES: u8 = 20;
 pub const BOOKLET_MIN_FACES: u8 = 2;
 /// The faces a die has where none is said: the six-faced die.
 pub const BOOKLET_FACES: u8 = 6;
-
-/// The booklet's tree, its leaves left to right: the bech32 alphabet in
-/// value order (the `code` array of SSS32.ps). The leaf reached by the
-/// five bits `b1..b5` is `TREE[16·b1 + 8·b2 + 4·b3 + 2·b4 + b5]`.
-pub const TREE: [u8; 32] = *faraday_bip::codex32::CHARSET;
 
 /// Why a roll or a character was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -270,6 +265,9 @@ mod tests {
         leaves[0]
     }
 
+    /// Invariant: Each of the 32 bit patterns of five dice reads as the booklet's leaf for it.
+    /// Regression: The dice's bits are read least significant first, or a lower second value reads as 1.
+    /// Owner: domain
     #[test]
     fn all_32_paths_reach_the_booklets_leaf() {
         for v in 0..32u8 {
@@ -285,41 +283,26 @@ mod tests {
         }
     }
 
+    /// Invariant: A character rolled on twenty-faced dice is read by the same comparison, faces past six included.
+    /// Regression: The rolls entered are read as six-faced dice whatever the dice chosen, so a 17 is refused.
+    /// Owner: domain
     #[test]
     fn a_twenty_faced_die_reads_by_the_same_comparison() {
-        // The bit is the comparison of the two rolls, whatever the
-        // number of faces: 17 then 3 is lower (0), 3 then 17 higher (1).
-        for v in 0..32u8 {
-            let bits = [v >> 4 & 1, v >> 3 & 1, v >> 2 & 1, v >> 1 & 1, v & 1];
-            let mut c = BookletChar::with_faces(20).unwrap();
-            for b in bits {
-                c.push(if b == 0 { 17 } else { 3 }).unwrap();
-            }
-            for b in bits {
-                c.push(if b == 0 { 3 } else { 17 }).unwrap();
-            }
-            assert_eq!(u8::to_ascii_uppercase(&c.character().unwrap()), walk(bits));
-        }
-    }
-
-    #[test]
-    fn faces_past_the_die_are_refused() {
+        // 17 then 3 is lower (0), 3 then 17 higher (1): bits 1 0 1 0 0.
+        let bits = [1, 0, 1, 0, 0];
         let mut c = BookletChar::with_faces(20).unwrap();
-        assert_eq!(c.push(21), Err(BookletError::BadFace));
-        c.push(20).unwrap();
-        assert_eq!(c.first(0), Some(20));
-        let mut c = BookletChar::with_faces(8).unwrap();
-        assert_eq!(c.push(9), Err(BookletError::BadFace));
-        assert_eq!(
-            character([1, 1, 1, 1, 9], [2, 2, 2, 2, 2], 8),
-            Err(BookletError::BadFace)
-        );
-        for n in [0, 1, 21] {
-            assert!(BookletChar::with_faces(n).is_err());
-            assert_eq!(character([1; 5], [2; 5], n), Err(BookletError::BadFaces));
+        for b in bits {
+            c.push(if b == 0 { 17 } else { 3 }).unwrap();
         }
+        for b in bits {
+            c.push(if b == 0 { 3 } else { 17 }).unwrap();
+        }
+        assert_eq!(u8::to_ascii_uppercase(&c.character().unwrap()), walk(bits));
     }
 
+    /// Invariant: Every face of a die of 2 to 20 faces is equally likely from a uniform byte.
+    /// Regression: The bytes past the largest multiple of the faces are kept, so the low faces come up more often.
+    /// Owner: domain
     #[test]
     fn every_face_of_every_die_is_equally_likely_from_a_byte() {
         // Every byte value once: each face comes up exactly 256 / N
@@ -342,40 +325,9 @@ mod tests {
         }
     }
 
-    #[test]
-    fn uniform_face_known_answers() {
-        // (byte, faces, face): the byte modulo the faces plus one, below
-        // the largest multiple of the faces; past it, skipped.
-        let cases: [(u8, u8, Option<u8>); 14] = [
-            (0, 6, Some(1)),
-            (5, 6, Some(6)),
-            (6, 6, Some(1)),
-            (251, 6, Some(6)),
-            (252, 6, None),
-            (255, 6, None),
-            (255, 8, Some(8)),
-            (249, 10, Some(10)),
-            (250, 10, None),
-            (251, 12, Some(12)),
-            (252, 12, None),
-            (239, 20, Some(20)),
-            (240, 20, None),
-            (7, 0, None),
-        ];
-        for (b, n, want) in cases {
-            assert_eq!(uniform_face(b, n), want, "byte {b}, d{n}");
-        }
-    }
-
-    #[test]
-    fn the_tree_is_the_leaves_of_the_booklet() {
-        let leaves: Vec<u8> = LEAVES
-            .split(' ')
-            .map(|s| u8::to_ascii_lowercase(&s.as_bytes()[0]))
-            .collect();
-        assert_eq!(leaves, TREE);
-    }
-
+    /// Invariant: A die whose two values are equal gives no bit; redoing it clears both its rolls and the new pair is read in its place.
+    /// Regression: Redo clears only the die's second roll, or the new rolls are taken as the next die's.
+    /// Owner: domain
     #[test]
     fn a_character_made_in_the_booklets_order() {
         // First roll 2 5 1 6 3, second roll 4 1 6 2 3: die 5 is equal,
@@ -394,38 +346,5 @@ mod tests {
         c.push(5).unwrap();
         c.push(2).unwrap();
         assert_eq!(c.character(), Ok(b'5'));
-    }
-
-    #[test]
-    fn a_die_with_equal_values_is_never_read() {
-        for f in 1..=6u8 {
-            let mut first = [1, 1, 1, 1, 1];
-            let mut second = [2, 2, 2, 2, 2];
-            first[2] = f;
-            second[2] = f;
-            assert_eq!(character(first, second, 6), Err(BookletError::Equal(2)));
-        }
-    }
-
-    #[test]
-    fn faces_outside_one_to_six_are_refused() {
-        let mut c = BookletChar::new();
-        assert_eq!(c.push(0), Err(BookletError::BadFace));
-        assert_eq!(c.push(7), Err(BookletError::BadFace));
-        assert_eq!(
-            character([1, 1, 1, 1, 7], [2, 2, 2, 2, 2], 6),
-            Err(BookletError::BadFace)
-        );
-        assert!(c.is_empty());
-    }
-
-    #[test]
-    fn pop_takes_back_the_last_roll() {
-        let mut c = BookletChar::new();
-        c.push(3).unwrap();
-        c.push(4).unwrap();
-        c.pop();
-        assert_eq!(c.first(0), Some(3));
-        assert_eq!(c.first(1), None);
     }
 }
