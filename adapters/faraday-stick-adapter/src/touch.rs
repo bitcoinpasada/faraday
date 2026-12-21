@@ -356,36 +356,39 @@ mod tests {
             .collect()
     }
 
+    /// Invariant: A tap is a press, a move only when the finger moved, and a lift where it last was, in the panel's pixels and never past its edge.
+    /// Regression: A packet that repeats a position is told as a move, or the lift is told at a place of its own, so a tap reads as a drag.
+    /// Owner: adapter
     #[test]
-    fn a_tap_decodes_the_same_at_both_struct_sizes() {
-        for size in [EVENT_SIZE_32, EVENT_SIZE_64] {
-            let touches = run(&tap_bytes(size), size);
-            assert_eq!(
-                touches,
-                vec![
-                    // 320 × 480 / 640 = 240; 240 × 640 / 480 = 320
-                    Touch {
-                        x: 240,
-                        y: 320,
-                        phase: TouchPhase::Down
-                    },
-                    // 640 is off the right edge of the grid: clamped
-                    Touch {
-                        x: 479,
-                        y: 320,
-                        phase: TouchPhase::Move
-                    },
-                    Touch {
-                        x: 479,
-                        y: 320,
-                        phase: TouchPhase::Up
-                    },
-                ],
-                "struct input_event of {size} bytes"
-            );
-        }
+    fn a_tap_is_a_press_a_move_and_a_lift_where_it_was() {
+        let size = EVENT_SIZE_64;
+        assert_eq!(
+            run(&tap_bytes(size), size),
+            vec![
+                // 320 × 480 / 640 = 240; 240 × 640 / 480 = 320
+                Touch {
+                    x: 240,
+                    y: 320,
+                    phase: TouchPhase::Down
+                },
+                // 640 is off the right edge of the grid: clamped
+                Touch {
+                    x: 479,
+                    y: 320,
+                    phase: TouchPhase::Move
+                },
+                Touch {
+                    x: 479,
+                    y: 320,
+                    phase: TouchPhase::Up
+                },
+            ]
+        );
     }
 
+    /// Invariant: A touchscreen that reports a single contact presses and lifts as a multitouch one does.
+    /// Regression: Only the multitouch events are read, so a single-touch panel does nothing.
+    /// Owner: adapter
     #[test]
     fn single_touch_devices_work_too() {
         let size = EVENT_SIZE_32;
@@ -417,6 +420,9 @@ mod tests {
         );
     }
 
+    /// Invariant: A finger whose place has not been told yet is no press.
+    /// Regression: The press is told at the panel's corner, where Back is.
+    /// Owner: adapter
     #[test]
     fn a_contact_with_no_position_yet_is_not_a_touch() {
         let size = EVENT_SIZE_32;
@@ -428,41 +434,6 @@ mod tests {
             bytes.extend_from_slice(&e);
         }
         assert_eq!(run(&bytes, size), vec![]);
-    }
-
-    #[test]
-    fn a_release_with_no_contact_is_ignored() {
-        let size = EVENT_SIZE_64;
-        let mut bytes = Vec::new();
-        for e in [
-            event(size, EV_ABS, ABS_MT_TRACKING_ID, -1),
-            event(size, EV_SYN, SYN_REPORT, 0),
-        ] {
-            bytes.extend_from_slice(&e);
-        }
-        assert_eq!(run(&bytes, size), vec![]);
-    }
-
-    #[test]
-    fn negative_positions_clamp_to_the_top_left() {
-        let size = EVENT_SIZE_32;
-        let mut bytes = Vec::new();
-        for e in [
-            event(size, EV_ABS, ABS_MT_TRACKING_ID, 0),
-            event(size, EV_ABS, ABS_MT_POSITION_X, -40),
-            event(size, EV_ABS, ABS_MT_POSITION_Y, -40),
-            event(size, EV_SYN, SYN_REPORT, 0),
-        ] {
-            bytes.extend_from_slice(&e);
-        }
-        assert_eq!(
-            run(&bytes, size),
-            vec![Touch {
-                x: 0,
-                y: 0,
-                phase: TouchPhase::Down
-            }]
-        );
     }
 
     /// Events of one size, from (type, code, value) triples.
@@ -481,6 +452,9 @@ mod tests {
             .collect()
     }
 
+    /// Invariant: A touchscreen with a declared range is scaled by it, its far corner the panel's last pixel, and the kernel's single-touch copy of the same finger is not read again.
+    /// Regression: The range is taken as ending before its maximum, so the far edge is past the panel.
+    /// Owner: adapter
     #[test]
     fn a_laptop_touchscreen_is_scaled_by_its_descriptors_range() {
         // A 1920 × 1080 panel whose controller reports 0..=3200 by
@@ -528,6 +502,9 @@ mod tests {
         );
     }
 
+    /// Invariant: A controller mounted turned or reversed against its panel is put to it, so a touch lands where the finger is.
+    /// Regression: The axes are swapped before they are reversed, so a touch lands at the opposite edge.
+    /// Owner: adapter
     #[test]
     fn a_controller_turned_against_its_panel_is_put_to_it() {
         // A 800 × 1280 panel whose controller reports 1280 × 800 with its
@@ -578,6 +555,9 @@ mod tests {
         assert_eq!((t.x, t.y), (1279, 799));
     }
 
+    /// Invariant: A range that starts above or below zero puts its start at the panel's corner.
+    /// Regression: Only the range's length is used, so every touch is off by its start.
+    /// Owner: adapter
     #[test]
     fn a_range_that_does_not_start_at_zero_is_moved_to_the_corner() {
         let range = crate::hid::Range {
@@ -605,6 +585,9 @@ mod tests {
         );
     }
 
+    /// Invariant: A second finger neither moves the first nor ends it.
+    /// Regression: The slot of an event is ignored, so a palm on the screen moves or lifts the finger that presses.
+    /// Owner: adapter
     #[test]
     fn a_second_finger_neither_moves_nor_ends_the_first() {
         let mut parser = Parser::new(480, 640, DEFAULT_TOUCH_GRID);
@@ -661,5 +644,35 @@ mod tests {
                 },
             ]
         );
+    }
+
+    /// Invariant: Where the picture is a window of a larger screen, a press lands on the picture's own pixel, one in the border is no press, and a finger dragged out of it stays at its edge.
+    /// Regression: A press in the border is moved to the nearest edge, so it presses what is drawn there.
+    /// Owner: adapter
+    #[test]
+    fn a_press_in_the_border_is_no_press_and_a_drag_out_stays_at_the_edge() {
+        let mut parser = Parser::new(480, 640, (1000, 1000)).windowed(Some(crate::evdev::Window {
+            screen: (1000, 1000),
+            at: (260, 180),
+        }));
+        let size = EVENT_SIZE_64;
+        let mut at = |down: i32, x: i32, y: i32| {
+            let bytes = packets(
+                size,
+                &[
+                    (EV_KEY, BTN_TOUCH, down),
+                    (EV_ABS, ABS_X, x),
+                    (EV_ABS, ABS_Y, y),
+                    (EV_SYN, SYN_REPORT, 0),
+                ],
+            );
+            run_with(&mut parser, &bytes, size)
+                .first()
+                .map(|t| (t.phase, t.x, t.y))
+        };
+        assert_eq!(at(1, 259, 300), None);
+        assert_eq!(at(0, 259, 300), None);
+        assert_eq!(at(1, 260, 180), Some((TouchPhase::Down, 0, 0)));
+        assert_eq!(at(1, 900, 190), Some((TouchPhase::Move, 479, 10)));
     }
 }

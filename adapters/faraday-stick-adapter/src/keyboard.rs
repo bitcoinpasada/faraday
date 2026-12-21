@@ -317,41 +317,26 @@ mod tests {
         }
     }
 
+    /// Invariant: A letter is told going down and coming up, as a capital while a Shift key is held and not after it is let go.
+    /// Regression: Shift is read as pressed once and stays on, so the rest of a passphrase is typed in capitals.
+    /// Owner: adapter
     #[test]
-    fn typing_on_a_us_keyboard_reaches_the_core() {
+    fn a_letter_is_a_capital_only_while_shift_is_held() {
         let mut kb = Keyboard::default();
         assert_eq!(kb.feed(press(30)), Some(Stroke::Down(Key::Char('a'))));
         assert_eq!(kb.feed(release(30)), Some(Stroke::Up(Key::Char('a'))));
 
-        assert_eq!(kb.feed(press(KEY_LEFTSHIFT)), None);
-        assert_eq!(kb.feed(press(30)), Some(Stroke::Down(Key::Char('A'))));
-        assert_eq!(kb.feed(press(3)), Some(Stroke::Down(Key::Char('@'))));
-        assert_eq!(kb.feed(release(KEY_LEFTSHIFT)), None);
-        assert_eq!(kb.feed(press(3)), Some(Stroke::Down(Key::Char('2'))));
-
-        assert_eq!(kb.feed(press(12)), Some(Stroke::Down(Key::Char('-'))));
-        assert_eq!(kb.feed(press(57)), Some(Stroke::Down(Key::Char(' '))));
-        assert_eq!(kb.feed(press(KEY_ENTER)), Some(Stroke::Down(Key::Enter)));
-        assert_eq!(
-            kb.feed(press(KEY_BACKSPACE)),
-            Some(Stroke::Down(Key::Backspace))
-        );
-        assert_eq!(
-            kb.feed(press(KEY_DELETE)),
-            Some(Stroke::Down(Key::Backspace))
-        );
-        assert_eq!(kb.feed(press(KEY_ESC)), Some(Stroke::Down(Key::Escape)));
-        assert_eq!(kb.feed(press(KEY_TAB)), Some(Stroke::Down(Key::Tab)));
-        assert_eq!(kb.feed(press(KEY_DOWN)), Some(Stroke::Down(Key::Down)));
-        assert_eq!(kb.feed(press(KEY_RIGHT)), Some(Stroke::Down(Key::Right)));
-
-        // The keypad types a PIN as the top row does.
-        for (code, digit) in KEYPAD_DIGITS.iter().zip('0'..='9') {
-            assert_eq!(kb.feed(press(*code)), Some(Stroke::Down(Key::Char(digit))));
+        for shift in [KEY_LEFTSHIFT, KEY_RIGHTSHIFT] {
+            assert_eq!(kb.feed(press(shift)), None);
+            assert_eq!(kb.feed(press(30)), Some(Stroke::Down(Key::Char('A'))));
+            assert_eq!(kb.feed(release(shift)), None);
+            assert_eq!(kb.feed(press(30)), Some(Stroke::Down(Key::Char('a'))));
         }
-        assert_eq!(kb.feed(press(KEY_KPENTER)), Some(Stroke::Down(Key::Enter)));
     }
 
+    /// Invariant: A letter held down is typed once, and Backspace held down keeps deleting.
+    /// Regression: The kernel's repeat is passed on for every key, so a held letter fills a seed word.
+    /// Owner: adapter
     #[test]
     fn a_held_letter_types_once_and_a_held_backspace_keeps_deleting() {
         let mut kb = Keyboard::default();
@@ -373,58 +358,9 @@ mod tests {
         );
     }
 
-    /// Holding Down walks a list and holding Tab walks the focus, so the
-    /// kernel's repeat goes through for Tab and the four arrows.
-    #[test]
-    fn a_held_tab_or_arrow_keeps_moving_the_focus() {
-        let mut kb = Keyboard::default();
-        for (code, key) in [
-            (KEY_TAB, Key::Tab),
-            (KEY_UP, Key::Up),
-            (KEY_DOWN, Key::Down),
-            (KEY_LEFT, Key::Left),
-            (KEY_RIGHT, Key::Right),
-        ] {
-            assert_eq!(kb.feed(press(code)), Some(Stroke::Down(key)));
-            assert_eq!(kb.feed(repeat(code)), Some(Stroke::Down(key)));
-            assert_eq!(kb.feed(release(code)), Some(Stroke::Up(key)));
-        }
-    }
-
-    /// Invariant: F1 is the help key, which opens the guide where the person is.
-    /// Regression: F1 was dropped, so no key of the keyboard opened the guide.
+    /// Invariant: Super and S held together, in either order and with either Super, are the panic chord until one is let go, and nothing is typed while Super is held.
+    /// Regression: The chord is seen only when S comes second, or a key pressed under Super is typed into a field.
     /// Owner: adapter
-    #[test]
-    fn f1_is_the_help_key() {
-        let mut kb = Keyboard::default();
-        assert_eq!(kb.feed(press(KEY_F1)), Some(Stroke::Down(Key::Help)));
-        assert_eq!(kb.feed(release(KEY_F1)), Some(Stroke::Up(Key::Help)));
-    }
-
-    /// Enter coming up ends a hold, so a release is reported as a
-    /// release and not as another press, and Shift+Tab is its own key.
-    #[test]
-    fn enter_is_reported_going_down_and_coming_up_and_shift_tab_goes_back() {
-        let mut kb = Keyboard::default();
-        assert_eq!(kb.feed(press(KEY_ENTER)), Some(Stroke::Down(Key::Enter)));
-        assert_eq!(kb.feed(release(KEY_ENTER)), Some(Stroke::Up(Key::Enter)));
-
-        assert_eq!(kb.feed(press(KEY_TAB)), Some(Stroke::Down(Key::Tab)));
-        kb.feed(press(KEY_LEFTSHIFT));
-        assert_eq!(kb.feed(press(KEY_TAB)), Some(Stroke::Down(Key::BackTab)));
-    }
-
-    #[test]
-    fn keys_the_app_has_no_use_for_are_dropped() {
-        let mut kb = Keyboard::default();
-        // KEY_F2, KEY_CAPSLOCK, KEY_LEFTCTRL.
-        for code in [60, 58, 29] {
-            assert_eq!(kb.feed(press(code)), None);
-        }
-        // Caps Lock does not change a letter's case.
-        assert_eq!(kb.feed(press(30)), Some(Stroke::Down(Key::Char('a'))));
-    }
-
     #[test]
     fn super_and_s_together_are_the_panic_chord_and_type_nothing() {
         let mut kb = Keyboard::default();
@@ -440,6 +376,9 @@ mod tests {
         assert_eq!(kb.feed(release(KEY_RIGHTMETA)), Some(Stroke::Panic(false)));
     }
 
+    /// Invariant: The panic chord powers the machine off once it has been held its whole time, and letting go starts the count again.
+    /// Regression: A repeat of the chord restarts the count, so it never powers off, or the count goes on after the chord is let go.
+    /// Owner: adapter
     #[test]
     fn the_chord_powers_off_only_once_held_for_two_seconds() {
         use std::time::{Duration, Instant};

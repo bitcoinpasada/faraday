@@ -54,12 +54,8 @@ fn have_tools(tools: &[&str]) -> bool {
         .filter(|t| Command::new(tool(t)).arg("--version").output().is_err())
         .collect();
     if !missing.is_empty() {
-        eprintln!(
-            "{missing:?} not installed (gdisk, util-linux, dosfstools): the table checks are skipped"
-        );
-        if std::env::var_os("FARADAY_JUDGES_REQUIRED").is_some() {
-            panic!("FARADAY_JUDGES_REQUIRED is set and {missing:?} is not installed");
-        }
+        let why = format!("{missing:?} not installed (gdisk, util-linux, dosfstools)");
+        faraday_test_support::skip("JUDGES", &why);
     }
     missing.is_empty()
 }

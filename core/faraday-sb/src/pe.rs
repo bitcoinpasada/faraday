@@ -155,6 +155,8 @@ pub fn image_hash(pe: &[u8]) -> Result<[u8; 32], Error> {
 fn hash(pe: &[u8], l: &Layout) -> Result<[u8; 32], Error> {
     let bad = Error::Image;
     let part = |from: usize, to: usize| pe.get(from..to).ok_or(bad);
+    #[cfg(test)]
+    tests::count_hash();
     let mut h = Sha256::new();
     h.update(part(0, l.checksum)?);
     h.update(part(l.checksum.checked_add(4).ok_or(bad)?, l.cert_dir)?);
@@ -442,6 +444,8 @@ impl Signature {
 /// attributes, SHA-256 and RSA PKCS #1 v1.5 throughout; another algorithm
 /// is [`Check::NotRead`], not a change to the file.
 fn read_signature(pe: &[u8], at: usize, size: usize) -> Option<Result<Signature, Check>> {
+    #[cfg(test)]
+    tests::count_read();
     let sd = signed_data(pe, at, size)?;
     if sd.content_type != cms::SPC_INDIRECT_DATA {
         return None;
@@ -505,4 +509,83 @@ fn read_signature(pe: &[u8], at: usize, size: usize) -> Option<Result<Signature,
     }
     let attrs = cms::signed_attrs_bytes(&info_der);
     Some(Ok(Signature { info, attrs }))
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::arithmetic_side_effects,
+    reason = "a test's sums are of a committed file's small numbers"
+)]
+mod tests {
+    extern crate std;
+
+    use core::cell::Cell;
+
+    use super::*;
+
+    std::thread_local! {
+        /// How often this thread read a signature: each read decodes it and hashes the image.
+        static READS: Cell<usize> = const { Cell::new(0) };
+        /// How often this thread hashed an image.
+        static HASHES: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// What `read_signature` calls in a test build.
+    pub fn count_read() {
+        READS.with(|n| n.set(n.get() + 1));
+    }
+
+    /// What `hash` calls in a test build.
+    pub fn count_hash() {
+        HASHES.with(|n| n.set(n.get() + 1));
+    }
+
+    const SBSIGN: &[u8] = include_bytes!("../tests/vectors/tiny.sbsign.efi");
+    const CERT: &[u8] = include_bytes!("../tests/vectors/cert.der");
+
+    /// The image sbsign signed, its signature carrying `n` elements that are no certificates
+    /// before its own.
+    fn carrying(n: usize) -> Vec<u8> {
+        let l = layout(SBSIGN).unwrap();
+        let (at, size) = l.certs.unwrap();
+        let mut sd = signed_data(SBSIGN, at, size).unwrap();
+        sd.certs.splice(0..0, (0..n).map(|_| Any::null()));
+        let content = ContentInfo(sd).to_der().unwrap();
+        let length = (content.len() + 8).next_multiple_of(8);
+        let mut image = SBSIGN[..at].to_vec();
+        image[l.cert_dir + 4..l.cert_dir + 8].copy_from_slice(&(length as u32).to_le_bytes());
+        image.extend_from_slice(&(length as u32).to_le_bytes());
+        image.extend_from_slice(&[0, 2, 2, 0]);
+        image.extend_from_slice(&content);
+        image.resize(at + length, 0);
+        image
+    }
+
+    /// Invariant: However many certificates a signature carries, the signer is named after the signature is read and the image hashed once.
+    /// Regression: An EFI file with very many certificates re-read and re-hashed its signature once per certificate (main c475d936b)
+    /// Owner: domain
+    #[test]
+    fn the_signer_is_found_among_many_certificates_with_one_read_of_the_signature() {
+        for n in [1, 8] {
+            READS.with(|r| r.set(0));
+            assert_eq!(signer(&carrying(n)), Ok(Signer::By(CERT.to_vec())), "{n}");
+            assert_eq!(READS.with(Cell::get), 1, "{n} more certificates");
+        }
+    }
+
+    /// Invariant: An image whose sections list the same bytes twice is refused before any of it is hashed, so Check's work is bounded by the file's size.
+    /// Regression: The sections are hashed as they are listed and the overlap found after, so one whose 65,535 sections each list the whole file keeps Check hashing for minutes (main e5b23ba54).
+    /// Owner: domain
+    #[test]
+    fn sections_that_share_bytes_are_refused_before_anything_is_hashed() {
+        const COFF: usize = 0x44;
+        const SECTION: usize = COFF + 20 + 240;
+        assert_eq!(check(SBSIGN, CERT), Ok(Check::Valid));
+        assert!(HASHES.with(|n| n.replace(0)) > 0);
+        let mut image = SBSIGN.to_vec();
+        image[COFF + 2] = 2;
+        image.copy_within(SECTION..SECTION + 40, SECTION + 40);
+        assert_eq!(check(&image, CERT), Err(Error::Image));
+        assert_eq!(HASHES.with(Cell::get), 0);
+    }
 }

@@ -2,9 +2,7 @@
 //! can still become an address on a network, and what the finished text
 //! is.
 //!
-//! Where an address is looked for is [`crate::account::AccountXpub::find_address`]
-//! for a key's own accounts and [`crate::policy::WalletPolicy::find_address`]
-//! for a wallet.
+//! Where an address is looked for is [`crate::policy::WalletPolicy::find_address`].
 
 use alloc::string::String;
 use core::str::FromStr;

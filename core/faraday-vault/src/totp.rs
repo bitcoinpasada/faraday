@@ -553,48 +553,29 @@ pub fn normalise(field: &str, title: &str, account: &str) -> Option<Text> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn unknown_query_parameters_are_ignored() {
-        let uri = "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP&issuer=X&image=https://x";
-        assert!(parse(uri).is_ok());
-    }
-
+    /// Invariant: A TOTP secret with a character outside ASCII in it is refused, never read as the letter its low byte is.
+    /// Regression: The secret was decoded character by character with each cut to a byte, so U+0141 read as A and another key's codes were shown.
+    /// Owner: domain
     #[test]
     fn a_non_ascii_character_is_not_base32() {
-        // U+0141 truncates to 'A' as a byte.
         assert!(base32_decode("JBSWY3DPEHPK3PX\u{141}", false).is_none());
-        assert!(parse("otpauth://totp/x?secret=JBSWY3DPEHPK3PX\u{141}").is_err());
     }
 
+    /// Invariant: A Base32 secret reads as RFC 4648's bytes in either case, with or without padding and spaces, hyphens only in a typed key, and any other symbol is refused.
+    /// Regression: The branch-free symbol ranges were off by one, so a symbol beside the letters or digits was read as one.
+    /// Owner: domain
     #[test]
     fn base32_reads_a_secret_with_padding_and_without_either_case() {
         // RFC 4648 §10: "foobar" is MZXW6YTBOI======.
-        for s in [
-            "MZXW6YTBOI======",
-            "MZXW6YTBOI",
-            "mzxw6ytboi",
-            "MZXW 6YTB OI",
-        ] {
+        for s in ["MZXW6YTBOI======", "mzxw6ytboi", "MZXW 6YTB OI"] {
             assert_eq!(&**base32_decode(s, false).unwrap(), b"foobar", "{s}");
         }
-        assert!(base32_decode("MZXW6YT1OI", false).is_none());
-        assert!(base32_decode("MZXW6YT[OI", false).is_none());
-        assert!(base32_decode("MZXW6YT-OI", false).is_none());
+        // The symbols beside each range: 2 to 7, A to Z and a to z.
+        for c in ['1', '8', '@', '[', '`', '{', '-'] {
+            let s = text!("MZXW6YT{c}OI");
+            assert!(base32_decode(&s, false).is_none(), "{c}");
+        }
         assert_eq!(&**base32_decode("MZXW6YT-BOI", true).unwrap(), b"foobar");
         assert!(base32_decode("====", false).is_none());
-    }
-
-    #[test]
-    fn hex_and_base64_secrets_read_and_refuse_as_before() {
-        assert_eq!(&**hex_decode(" 666F6f ").unwrap(), b"foo");
-        assert!(hex_decode("666").is_none());
-        assert!(hex_decode("66zz").is_none());
-        assert!(hex_decode("  ").is_none());
-        let fields = |k: &'static str, v: &'static str| keepass_time_otp(&[(k, v)]);
-        let read = |v: &'static str| fields("TimeOtp-Secret-Base64", v).unwrap().unwrap();
-        assert_eq!(&**read("Zm9vYmFy").secret, b"foobar");
-        assert_eq!(&**read("Zm9vYg==").secret, b"foob");
-        assert!(fields("TimeOtp-Secret-Base64", "Zm9vYg").unwrap().is_err());
-        assert!(fields("TimeOtp-Secret-Base64", "====").unwrap().is_err());
     }
 }

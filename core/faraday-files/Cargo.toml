@@ -20,6 +20,9 @@ faraday-text = { path = "../faraday-text" }
 zeroize = { workspace = true, features = ["alloc"] }
 subtle.workspace = true
 
+[dev-dependencies]
+faraday-test-support = { path = "../../tools/faraday-test-support" }
+
 [lints]
 workspace = true
 

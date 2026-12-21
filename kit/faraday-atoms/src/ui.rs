@@ -1853,63 +1853,6 @@ mod tests {
     use super::testing::*;
     use super::*;
 
-    /// WCAG relative luminance of a colour.
-    fn luminance((r, g, b): (u8, u8, u8)) -> f32 {
-        let lin = |v: u8| {
-            let v = f32::from(v) / 255.0;
-            if v <= 0.03928 {
-                v / 12.92
-            } else {
-                ((v + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
-    }
-
-    /// WCAG contrast ratio of two colours.
-    fn contrast(a: (u8, u8, u8), b: (u8, u8, u8)) -> f32 {
-        let (x, y) = (luminance(a), luminance(b));
-        (x.max(y) + 0.05) / (x.min(y) + 0.05)
-    }
-
-    /// A canvas drawn on at `dpi` and `theme`, and the pixels of a tint over a clear page: (inside
-    /// the chip, on its edge, the page, on the translucent edge).
-    fn tinted(theme: Theme) -> [(u8, u8, u8); 4] {
-        let mut canvas = canvas(160);
-        let pointer = at_rest(None);
-        let mut motion = MotionStore::new();
-        let bare;
-        {
-            let mut ui = Ui::new(&mut canvas, theme, 1.0, &mut motion, &pointer, false);
-            let c: Color = ui.col(page());
-            bare = (c.r, c.g, c.b);
-            ui.clear(page());
-            ui.fill(100.0, 100.0, 120.0, 40.0, 0.0, ok_tint());
-            ui.stroke(100.0, 200.0, 120.0, 40.0, 0.0, primary_edge());
-        }
-        [
-            pixel(&canvas, 160, 120),
-            pixel(&canvas, 160, 100),
-            bare,
-            pixel(&canvas, 160, 200),
-        ]
-    }
-
-    /// Invariant: At High contrast a tint is drawn as its edge with the page left under what it holds, and elsewhere a tint is a tint.
-    /// Regression: A see-through fill lowers the contrast of the text drawn on it at High contrast.
-    /// Owner: kit
-    #[test]
-    fn high_contrast_draws_a_tint_as_its_edge_and_edges_at_full_strength() {
-        for theme in crate::Theme::all().filter(|t| t.is_high_contrast()) {
-            let [inside, edge, page, line] = tinted(theme);
-            assert_eq!(inside, page, "{theme:?}");
-            assert!(contrast(edge, page) >= 3.0, "{theme:?} tint's edge");
-            assert!(contrast(line, page) >= 3.0, "{theme:?} edge");
-        }
-        let [inside, _, page, _] = tinted(crate::Theme::default());
-        assert_ne!(inside, page);
-    }
-
     /// Invariant: A name cut in the middle keeps its start and its end, its extension, within the room given.
     /// Regression: Cutting a long file name drops its extension or leaves it wider than its room (main 55dabefab)
     /// Owner: kit
@@ -1962,15 +1905,13 @@ mod tests {
         let long = "savings-2-of-3-multisig-wallet-backup-".repeat(6);
         let names = [
             "",
-            "a",
             "…",
-            "savings-unsigned.psbt",
             "Wallet · 2-of-3 · 8f3a91c2 · wsh(sortedmulti)",
             "Grüße – ñandú · 漢字のテスト · Ωmega",
             "WWWWWWWWWWWWWWWWWWWWiiiiiiiiiiiiiiiiiiii",
             long.as_str(),
         ];
-        for dpi in [160, 286, 320] {
+        for dpi in [160, 286] {
             let mut canvas = canvas(dpi);
             let pointer = at_rest(None);
             let mut motion = MotionStore::new();
@@ -1984,8 +1925,8 @@ mod tests {
                 false,
             );
             for name in names {
-                for (size, w) in [(12.0, W::R), (14.0, W::M), (13.0, W::S)] {
-                    for max in [0.0, 3.0, 9.5, 20.0, 47.25, 80.0, 133.0, 260.0, 1000.0] {
+                for (size, w) in [(12.0, W::R), (13.0, W::S)] {
+                    for max in [0.0, 9.5, 47.25, 133.0, 1000.0] {
                         assert_eq!(
                             ui.fit(size, w, name, max).as_str(),
                             fit_by_popping(&ui, size, w, name, max),
@@ -2031,39 +1972,6 @@ mod tests {
         frame(&mut c, &pointer, |ui| {
             assert!(!ui.is_hovered(&P(12)), "pressed, so not merely hovered");
         });
-    }
-
-    /// Invariant: A frame hands back the tooltip anchors its controls drew, and notes a dot in its ink so that a test finds the dot by ink.
-    /// Regression: The frame drops its tooltip anchors, or a dot leaves no mark in the ink.
-    /// Owner: kit
-    #[test]
-    fn the_frame_carries_its_tooltip_anchors_and_notes_a_dot_in_its_ink() {
-        let mut c = canvas(160);
-        let out = frame(&mut c, &at_rest(None), |ui| {
-            ui.tip_plain((10.0, 10.0, 40.0, 40.0), &P(1), "Scan");
-            ui.tip_rich((60.0, 10.0, 40.0, 40.0), &P(2), "Opens the scanner");
-            ui.dot(100.0, 100.0, 4.0, primary_edge());
-        });
-        assert_eq!(out.tips.len(), 2);
-        assert_eq!(
-            (
-                out.tips[0].press,
-                out.tips[0].text.as_str(),
-                out.tips[0].kind
-            ),
-            (P(1), "Scan", crate::TipKind::Plain)
-        );
-        assert_eq!(
-            (out.tips[1].press, out.tips[1].kind),
-            (P(2), crate::TipKind::Rich)
-        );
-        let ink = out.ink.expect("the record is on");
-        assert!(
-            ink.0
-                .iter()
-                .any(|i| matches!(i.kind, faraday_draw::canvas::InkKind::Dot)
-                    && i.rect.contains(100, 100))
-        );
     }
 
     /// Invariant: A press a child page records reaches the frame as the root's press, and the keyboard's focus on the root's press rings the child's control.

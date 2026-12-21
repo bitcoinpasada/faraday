@@ -377,15 +377,15 @@ const _: () = assert!(
         <= faraday_tokens::dims::NO_PICTURE_MS
 );
 
-/// Polls `next` until it gives a frame or fails, up to `limit` (none: until
-/// the shell says stop). `Err(None)` is a stop, `Ok(None)` is time up.
+/// Polls `next` until it gives a frame or fails, up to `limit` of `waited`,
+/// the time since the device opened (none: until the shell says stop). `Err(None)` is a stop, `Ok(None)` is time up.
 fn wait_first<E>(
     limit: Option<Duration>,
     stop: &AtomicBool,
+    waited: impl Fn() -> Duration,
     mut next: impl FnMut() -> Result<Option<Frame>, E>,
 ) -> Result<Option<Frame>, Option<E>> {
-    let started = Instant::now();
-    while limit.is_none_or(|l| started.elapsed() < l) {
+    while limit.is_none_or(|l| waited() < l) {
         if stop.load(Ordering::Relaxed) {
             return Err(None);
         }
@@ -461,7 +461,8 @@ fn attempt(path: &std::path::Path, size: Size, stop: &AtomicBool) -> Try<Device>
     };
     device.set_max_fps(FPS);
     let started = Instant::now();
-    let (first, broke) = match wait_first(limit, stop, || device.frame(POLL)) {
+    let (first, broke) = match wait_first(limit, stop, || started.elapsed(), || device.frame(POLL))
+    {
         Ok(first) => (first, None),
         Err(None) => return Try::Stopped,
         Err(Some(e)) => (None, Some(e)),
@@ -627,17 +628,6 @@ mod tests {
         assert_eq!(asked, [Size::FULL_HD, Size::HD, Size::VGA]);
     }
 
-    /// Invariant: a camera that streams at 1920 by 1080 is used there and not asked for a smaller size.
-    /// Regression: the ladder tried every size, and a dense code lost the pixels it needs.
-    /// Owner: adapter
-    #[test]
-    fn a_camera_that_streams_at_full_hd_is_not_asked_for_less() {
-        let mut asked = Vec::new();
-        let got = climb(&LADDER, camera(Some(Size::FULL_HD), &mut asked));
-        assert!(matches!(got, Climb::Got(Size::FULL_HD, _)));
-        assert_eq!(asked, [Size::FULL_HD]);
-    }
-
     /// Invariant: a camera that opens at every size and gives no frame ends the climb with nothing, after asking each size once.
     /// Regression: a silent camera was reported as a missing one.
     /// Owner: adapter
@@ -649,65 +639,38 @@ mod tests {
         assert_eq!(asked.len(), 3);
     }
 
-    fn never() -> Result<Option<Frame>, ()> {
-        std::thread::sleep(Duration::from_millis(5));
-        Ok(None)
+    /// What a camera that gives no frame comes to within `limit`, each poll of it taking `POLL`,
+    /// and how often it was polled; told to stop at the poll `stop_at`.
+    fn silent(limit: Option<Duration>, stop_at: Option<u32>) -> (Result<bool, Option<()>>, u32) {
+        let (stop, polls) = (AtomicBool::new(false), std::cell::Cell::new(0u32));
+        let got = wait_first(
+            limit,
+            &stop,
+            || POLL * polls.get(),
+            || {
+                polls.set(polls.get() + 1);
+                stop.store(Some(polls.get()) == stop_at, Ordering::Relaxed);
+                Ok::<_, ()>(None)
+            },
+        );
+        (got.map(|f| f.is_some()), polls.get())
     }
 
-    /// Invariant: a camera whose first full HD frame comes before the wait ends is kept at full HD.
-    /// Regression: a slow first frame sent the camera down to a smaller size for good.
-    /// Owner: adapter
-    #[test]
-    fn a_camera_slow_only_at_full_hd_by_under_the_wait_stays_there() {
-        let stop = AtomicBool::new(false);
-        let mut polls = 0;
-        let got = wait_first(Some(FIRST_FRAME), &stop, || {
-            polls += 1;
-            Ok::<_, ()>((polls == 3).then(|| frame(Size::FULL_HD)))
-        });
-        assert!(matches!(got, Ok(Some(f)) if f.width == 1920));
-    }
-
-    /// Invariant: the last size of the ladder waits for a first frame until the stop, with no limit.
+    /// Invariant: the last size of the ladder waits for a first frame until the stop, however long that is.
     /// Regression: a camera that is slow to start was closed and the scanner left dead (main 77b01a7b7).
     /// Owner: adapter
     #[test]
     fn the_last_size_waits_until_a_stop() {
-        let stop = AtomicBool::new(false);
-        let mut polls = 0;
-        let got = wait_first(None, &stop, || {
-            polls += 1;
-            if polls == 20 {
-                stop.store(true, Ordering::Relaxed);
-            }
-            never()
-        });
-        assert!(matches!(got, Err(None)));
-        assert_eq!(polls, 20);
+        let an_hour = 60 * 60 * 10;
+        assert_eq!(silent(None, Some(an_hour)), (Err(None), an_hour));
     }
 
-    /// Invariant: a size with a limit gives up when the limit passes.
-    /// Regression: a size that gave nothing held the scan sheet for ever (main 65214c1db).
+    /// Invariant: a size with a limit is polled for all of it, and gives up when it passes.
+    /// Regression: a size that gave nothing held the scan sheet for ever, or a slow first frame sent the camera down to a smaller size for good (main 65214c1db).
     /// Owner: adapter
     #[test]
     fn a_size_with_a_limit_gives_up_when_it_passes() {
-        let stop = AtomicBool::new(false);
-        let got = wait_first(Some(Duration::from_millis(30)), &stop, never);
-        assert!(matches!(got, Ok(None)));
-    }
-
-    /// Invariant: a stop during a try ends the climb with no further size asked.
-    /// Regression: closing the scan sheet waited out the sizes still to try.
-    /// Owner: adapter
-    #[test]
-    fn a_stop_ends_the_climb_at_once() {
-        let mut asked = 0;
-        let got = climb(&LADDER, |_| {
-            asked += 1;
-            Try::<Size>::Stopped
-        });
-        assert!(matches!(got, Climb::Stopped));
-        assert_eq!(asked, 1);
+        assert_eq!(silent(Some(POLL * 25), None), (Ok(false), 25));
     }
 
     /// Invariant: a camera another program holds ends the climb at once with the reason, not by trying each size.

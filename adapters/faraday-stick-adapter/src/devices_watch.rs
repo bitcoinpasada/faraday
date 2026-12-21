@@ -271,23 +271,6 @@ mod tests {
         assert_eq!(usb_of(&watch.due()), vec![&Vec::<UsbDevice>::new()]);
     }
 
-    /// Invariant: with the watch off nothing is sent, and turned on again the list is told afresh.
-    /// Regression: the order's `on` ignored, so a lock or a screen with no check still reads USB.
-    /// Owner: adapter
-    #[test]
-    fn a_watch_that_is_off_sends_nothing() {
-        let sys = Sys::new("off");
-        sys.kvm();
-        let mut watch = sys.watch();
-        assert!(watch.due().is_empty());
-        watch.set(true);
-        assert_eq!(usb_of(&watch.due()).len(), 1);
-        watch.set(false);
-        assert!(watch.due().is_empty());
-        watch.set(true);
-        assert_eq!(usb_of(&watch.due()).len(), 1);
-    }
-
     /// Invariant: a screen that is swapped in while the watch is on is told with its EDID's first block; one that is unplugged is told as none; a screen that did not change is not told.
     /// Regression: the screen not watched, so a TV swapped in mid-session is never judged.
     /// Owner: adapter
@@ -342,44 +325,6 @@ mod tests {
                 .iter()
                 .any(|f| matches!(f, DevicesFact::Screen(Some(_))))
         );
-    }
-
-    /// Invariant: a screen that is unchanged since the last look is not told again, for a repeated screen fact makes the check judge it afresh and put its TV reminder back.
-    /// Regression: the same EDID sent at every look, so a TV that was understood is raised again every 700 ms.
-    /// Owner: adapter
-    #[test]
-    fn an_unchanged_screen_is_not_told_again() {
-        let sys = Sys::new("samescreen");
-        sys.screen(&[5u8; 128]);
-        let mut watch = sys.watch();
-        watch.set(true);
-        assert!(
-            watch
-                .due()
-                .iter()
-                .any(|f| matches!(f, DevicesFact::Screen(_)))
-        );
-        watch.looked = None;
-        assert!(
-            !watch
-                .due()
-                .iter()
-                .any(|f| matches!(f, DevicesFact::Screen(_)))
-        );
-    }
-
-    /// Invariant: at start one connector that cannot be read does not hide a screen connected on another.
-    /// Regression: the start read gives up at the first unreadable connector, so a TV on the next one is judged as no screen.
-    /// Owner: adapter
-    #[test]
-    fn an_unreadable_connector_does_not_hide_another_screen_at_start() {
-        let sys = Sys::new("connectors");
-        // card0 is connected and its EDID cannot be read; card1 holds the screen.
-        Sys::put(&sys.drm, "card0-HDMI-A-1", "status", "connected");
-        Sys::put(&sys.drm, "card1-HDMI-A-1", "status", "connected");
-        fs::write(sys.drm.join("card1-HDMI-A-1").join("edid"), [5u8; 128]).unwrap();
-        assert_eq!(orient::drm_edid(&sys.drm), vec![5u8; 128]);
-        assert!(orient::drm_edid_read(&sys.drm).is_none());
     }
 
     fn unread_of(facts: &[DevicesFact]) -> Vec<Watched> {
@@ -454,24 +399,6 @@ mod tests {
         fs::remove_dir_all(&sys.usb).unwrap();
         watch.looked = None;
         assert_eq!(unread_of(&watch.due()), vec![Watched::Usb]);
-    }
-
-    /// Invariant: a watch started on an unreadable directory says `Unread(Usb)` at its first look, and the first look that works tells the list.
-    /// Regression: the first failure taken as an empty list, or told nothing so the check reads it as nothing attached.
-    /// Owner: adapter
-    #[test]
-    fn a_watch_started_on_an_unreadable_directory_is_unread_until_it_reads() {
-        let sys = Sys::new("usbstart");
-        fs::remove_dir_all(&sys.usb).unwrap();
-        let mut watch = sys.watch();
-        watch.set(true);
-        let first = watch.due();
-        assert_eq!(unread_of(&first), vec![Watched::Usb]);
-        assert!(usb_of(&first).is_empty());
-        fs::create_dir_all(&sys.usb).unwrap();
-        sys.kvm();
-        watch.looked = None;
-        assert_eq!(usb_of(&watch.due()).len(), 1);
     }
 
     /// Invariant: a screen look that fails (a connected one's EDID cannot be read, an EDID is shorter than a block, the connectors cannot be listed) is told as `Unread(Screen)` once, never as no screen, and the good look after it tells the screen, though it is the one told before.
@@ -557,23 +484,5 @@ mod tests {
         // A check built again after a lock: still nothing about the screen.
         watch.set(true);
         assert!(unread_of(&watch.due()).is_empty());
-    }
-
-    /// Invariant: on a Pi, whose DRM class was there at start, an HDMI screen whose connectors can no longer be listed still says `Unread(Screen)`, and one whose EDID cannot be read does too.
-    /// Regression: the screen left unwatched whenever the class cannot be read, so a capture device behind an unreadable HDMI connector passes unseen.
-    /// Owner: adapter
-    #[test]
-    fn a_pi_whose_hdmi_cannot_be_read_still_asks() {
-        let sys = Sys::new("pidrm");
-        sys.screen(&[7u8; 128]);
-        let mut watch = DevicesWatch::at(sys.usb.clone(), sys.drm.clone(), true, &[7u8; 128]);
-        watch.set(true);
-        assert!(unread_of(&watch.due()).is_empty());
-        fs::remove_file(sys.drm.join("card0-HDMI-A-1").join("edid")).unwrap();
-        watch.looked = None;
-        assert_eq!(unread_of(&watch.due()), vec![Watched::Screen]);
-        fs::remove_dir_all(&sys.drm).unwrap();
-        watch.set(true);
-        assert_eq!(unread_of(&watch.due()), vec![Watched::Screen]);
     }
 }

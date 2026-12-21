@@ -2,7 +2,7 @@
 
 Taken from Electrum's own test suite at commit
 `1a29ea4a9c68d63ebe62b7446f2a1a37d089f325` (MIT licence), for
-`core/faraday-bip/tests/all/electrum.rs` and `docs/INTEROP.md` §5,
+`core/faraday-bip/tests/it/electrum.rs` and `docs/INTEROP.md` §5,
 Electrum seed words.
 
 | Key | What | Electrum's file |

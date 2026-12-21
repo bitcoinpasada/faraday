@@ -560,7 +560,7 @@ with the Starter for it to have its own IDs.
   `README.md`, `docs/guide/secure-boot-keys.md`, the Learn pages of
   §8, and the tests and fixtures that name the old labels
   (`adapters/faraday-disk/tests/disks.rs`, `adapters/faraday-grant/tests/grant.rs`,
-  `adapters/faraday-os-adapter/src/tests/`, `core/faraday-fat/tests/judged.rs`).
+  `adapters/faraday-os-adapter/src/tests/`, `core/faraday-fat/tests/it/judged.rs`).
 
 With F182:
 

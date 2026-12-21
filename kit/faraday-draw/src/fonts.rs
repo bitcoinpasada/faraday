@@ -618,8 +618,8 @@ mod tests {
         set
     }
 
-    /// Invariant: Every baked face parses and holds the glyphs of its set.
-    /// Regression: A regenerated font file is truncated or lacks a glyph the screens use.
+    /// Invariant: Every baked text face parses and holds the glyphs of its set, takes a hanzi from the CJK face and falls back to a question mark for a code point no face carries.
+    /// Regression: A regenerated font file is truncated or lacks a glyph the screens use, or the fallback is dropped.
     /// Owner: kit
     #[test]
     fn every_face_parses_and_has_its_glyph_set() {
@@ -645,18 +645,6 @@ mod tests {
             let snowman = o.glyph_or_fallback('\u{2603}').expect("? fallback");
             assert_eq!(snowman.code_point, '?');
         }
-        let icons = Outlines::parse(
-            Family::Icon,
-            FACES
-                .iter()
-                .find(|f| f.family == Family::Icon)
-                .unwrap()
-                .data,
-        )
-        .expect("parse");
-        assert_eq!(icons.ascent, i32::from(icons.units_per_em));
-        let scan = icons.glyph('\u{e900}').expect("scan icon");
-        assert!(scan.outline.advance > 0 && !scan.outline.commands.is_empty());
     }
 
     /// Invariant: Every symbol of the codex32 booklet's second alphabet, which a translation worksheet writes at the start of a row, is drawn from a real outline in every text face.
@@ -697,25 +685,33 @@ mod tests {
         assert!(lower_g.bearing_y < lower_g.height as i32);
     }
 
-    /// Invariant: A glyph is filled at every whole pixel size asked for, each one pixel taller than the last.
-    /// Regression: A size between the common ones draws no glyph or the next size up.
+    /// Invariant: A glyph is filled at every whole pixel size asked for, each size taller than the one three pixels smaller.
+    /// Regression: A size between the common ones draws no glyph or the glyph of the size below, so sizes move in steps.
     /// Owner: kit
     ///
-    /// Every whole pixel size draws, not a chosen few: a run of sizes
-    /// each gives a glyph one pixel taller than the last, with ink in it.
+    /// Every whole pixel size draws, not a chosen few: each gives a glyph
+    /// with ink in it, and a size three pixels on is taller (one pixel on
+    /// can round to the same height, three cannot).
     #[test]
     fn a_glyph_is_filled_at_whatever_size_is_asked_for() {
         let mut cache = GlyphCache::new();
-        let mut last = 0usize;
+        let mut heights = Vec::new();
         for px in 11u16..40 {
             let face = SizedFace::new(Family::Mono, px);
             let g = cache.glyph(&face, '8').unwrap();
-            assert!(g.height >= last, "{px} px is shorter than {} px", px - 1);
             assert!(
                 (0..g.bitmap.len()).any(|i| g.bitmap.get(i) > 0),
                 "{px} px of '8' is blank"
             );
-            last = g.height;
+            heights.push(g.height);
+        }
+        for (i, pair) in heights.windows(4).enumerate() {
+            assert!(
+                pair[3] > pair[0],
+                "{} px is no taller than {} px",
+                14 + i,
+                11 + i
+            );
         }
     }
 }

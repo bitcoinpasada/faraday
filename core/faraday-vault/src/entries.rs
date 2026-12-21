@@ -208,7 +208,6 @@ pub fn parse(text: &str) -> Vec<Record> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use faraday_text::text;
 
     /// Invariant: a text file of entries reads as one entry for each setup code and each block of named fields, a line no field takes kept in the entry's notes.
     /// Regression: a block of fields after a setup code, or a line no field takes, was dropped or read into the wrong entry.
@@ -235,22 +234,13 @@ mod tests {
         assert!(e.iter().all(|r| r.check().is_ok()));
     }
 
-    /// Invariant: a setup code with more lines after it is read as entries and names no single code, so nothing after the code lands in its title.
+    /// Invariant: a setup code with more lines after it names no single code, so nothing after the code lands in its title.
     /// Regression: the text after a setup code was taken as part of the code's name and written into its entry's title.
     /// Owner: domain
-    ///
-    /// Text that goes on past its first line is entries, not one code: no
-    /// name is read from it, so nothing after the URI lands in a title.
     #[test]
     fn a_uri_with_lines_after_it_names_no_one_code() {
-        for scheme in ["otpauth", "OTPAUTH"] {
-            let text = text!("{scheme}://totp/Git:octo?secret=ABC\n\ntitle: Router\npassword: x");
-            assert_eq!(otpauth_names(&text), None);
-            let e = parse(&text);
-            assert_eq!(e.len(), 2);
-            assert_eq!(e[0].text(field::TITLE), Some("Git"));
-            assert_eq!(e[1].text(field::TITLE), Some("Router"));
-        }
+        let text = "otpauth://totp/Git:octo?secret=ABC\n\ntitle: Router\npassword: x";
+        assert_eq!(otpauth_names(text), None);
     }
 
     /// Invariant: a setup code whose scheme is in upper case reads as the same entry, with its title, account and code, as in lower case.

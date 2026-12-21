@@ -915,6 +915,7 @@ dependencies = [
  "bitcoin",
  "faraday-crypto",
  "faraday-leak-scan",
+ "faraday-test-support",
  "faraday-text",
  "miniscript",
  "serde",
@@ -948,6 +949,7 @@ version = "0.2.0"
 dependencies = [
  "faraday-crypto",
  "faraday-fat",
+ "faraday-test-support",
 ]
 
 [[package]]
@@ -1027,6 +1029,7 @@ dependencies = [
  "faraday-bip",
  "faraday-crypto",
  "faraday-leak-scan",
+ "faraday-test-support",
  "faraday-text",
  "png",
  "rqrr",
@@ -1514,6 +1517,7 @@ dependencies = [
 name = "faraday-fat"
 version = "0.2.0"
 dependencies = [
+ "faraday-test-support",
  "faraday-text",
  "zeroize",
 ]
@@ -1526,6 +1530,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-fat",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-text",
  "png",
  "subtle",
@@ -1649,6 +1654,7 @@ version = "0.2.0"
 dependencies = [
  "faraday-bip",
  "faraday-leak-scan",
+ "faraday-test-support",
  "faraday-text",
  "sha2",
  "zeroize",
@@ -1691,6 +1697,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-qr",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-text",
  "serde",
  "serde_json",
@@ -1796,6 +1803,7 @@ dependencies = [
  "faraday-psbt",
  "faraday-sb",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-text",
  "faraday-vault",
  "poly1305",
@@ -2070,6 +2078,7 @@ dependencies = [
  "faraday-port",
  "faraday-sb",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-text",
  "getrandom 0.4.3",
  "rustbus",
@@ -2167,6 +2176,7 @@ dependencies = [
  "faraday-entropy",
  "faraday-forms",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-text",
  "faraday-vault",
  "proptest",
@@ -2251,6 +2261,7 @@ dependencies = [
  "faraday-bip",
  "faraday-crypto",
  "faraday-leak-scan",
+ "faraday-test-support",
  "faraday-text",
  "miniscript",
  "serde_json",
@@ -2389,6 +2400,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-pgp",
  "faraday-sb",
+ "faraday-test-support",
  "faraday-text",
  "rand_core",
  "rsa",
@@ -2868,6 +2880,7 @@ dependencies = [
  "faraday-port",
  "faraday-scanner",
  "faraday-storage",
+ "faraday-test-support",
  "faraday-text",
  "faraday-tokens",
  "faraday-v4l2",
@@ -2949,6 +2962,10 @@ dependencies = [
  "faraday-strings",
  "faraday-tokens",
 ]
+
+[[package]]
+name = "faraday-test-support"
+version = "0.0.0"
 
 [[package]]
 name = "faraday-testkit"
@@ -3066,6 +3083,7 @@ name = "faraday-v4l2"
 version = "0.0.0"
 dependencies = [
  "faraday-camera",
+ "faraday-test-support",
  "libc",
 ]
 
@@ -3101,6 +3119,7 @@ dependencies = [
  "faraday-codec",
  "faraday-crypto",
  "faraday-entropy",
+ "faraday-test-support",
  "faraday-text",
  "hmac",
  "miniz_oxide 0.8.9",

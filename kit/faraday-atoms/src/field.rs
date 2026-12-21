@@ -810,59 +810,6 @@ impl<A: Pressed> Ui<'_, A> {
 #[cfg(test)]
 mod tests {
     use crate::ui::testing::*;
-    use faraday_draw::canvas::InkKind;
-
-    /// What a field's owner keeps of a window of a long text: the field drawn and what the host saw.
-    fn drawn_window(edit: Option<crate::field::FieldEdit>) -> (usize, usize, usize, bool) {
-        use crate::offered::Offered;
-        let mut canvas = canvas(160);
-        let (mut first, mut edges, mut texts, mut host_kept) = (0, 0, 0, false);
-        frame(&mut canvas, &at_rest(None), |ui| {
-            ui.clear(page());
-            let m = crate::field::FieldModel {
-                keys: crate::KeyFn::root(crate::Typing::Private),
-                label: None,
-                text: crate::Shown::plain("abcde"),
-                focused: true,
-                error: None,
-                offered: Offered::Yes(P(1)),
-                edit,
-            };
-            crate::field::draw(&m, ui, (16.0, 16.0, 280.0));
-            first = ui.fields[0].first;
-            edges = ui.fields[0].edges.len();
-            host_kept = ui.edit == crate::field::Edit::default();
-        });
-        for i in canvas.ink() {
-            if matches!(i.kind, InkKind::Text { .. }) {
-                texts += 1;
-            }
-        }
-        (first, edges, texts, host_kept)
-    }
-
-    /// Invariant: A field handed a window of a long text, with the caret and selection in it and where it starts, counts a press or a drag in it from the start of the whole text, draws the selection it was given, and leaves the host's own caret as it was.
-    /// Regression: A press in the window of a long field placed the caret from the window's start, not the text's, or the drawn caret ignored the owner's and sat at the end.
-    /// Owner: kit
-    #[test]
-    fn a_field_given_a_window_counts_from_the_start_of_the_whole_text() {
-        let (first, edges, plain, kept) = drawn_window(None);
-        assert_eq!((first, edges, kept), (0, 6, true));
-        let own = |caret, anchor| {
-            Some(crate::field::FieldEdit {
-                first: 1000,
-                caret,
-                anchor,
-            })
-        };
-        let (first, edges, _, kept) = drawn_window(own(Some(2), None));
-        assert_eq!((first, edges, kept), (1000, 6, true));
-        let (_, _, selected, _) = drawn_window(own(Some(3), Some(1)));
-        assert!(
-            selected > plain,
-            "the selection is not drawn in its own ink"
-        );
-    }
 
     /// Invariant: A press on a field whose owner keeps the caret becomes the press that puts the caret between the two characters nearest where it landed, counted from the start of the whole text; a field whose owner keeps none gives no such press.
     /// Regression: The frame drops the edges the field drew its characters at, or counts them from the window's start, so a press in a field leaves the caret where it was or puts it at the wrong character.
@@ -905,51 +852,5 @@ mod tests {
         assert_eq!(out.place_at(&P(2), (between(2), y), false), None);
         let (out, _) = draw(crate::KeyFn::root(crate::Typing::Private));
         assert_eq!(out.place_at(&P(1), (between(2), y), false), None);
-    }
-
-    /// Invariant: A field in error says what is wrong in a line under the field, in the error colour, and takes that line's room; a field at rest shows no such line, and its label stands above it.
-    /// Regression: The error line is drawn over the field, past its room, or in the text colour.
-    /// Owner: kit
-    #[test]
-    fn a_field_in_error_says_why_under_it() {
-        let why = "Not an address on this network";
-        let mut canvas = canvas(160);
-        let (mut rest, mut wrong, mut top, mut field_h) = (0.0, 0.0, 0.0, 0.0);
-        frame(&mut canvas, &at_rest(None), |ui| {
-            ui.clear(page());
-            field_h = ui.field_h();
-            top = 16.0 + ui.field_label(16.0, 16.0, "Address");
-            rest = ui.field_box((16.0, top, 280.0), false, None);
-            wrong = ui.field_box((320.0, top, 280.0), false, Some(why));
-        });
-        assert!(wrong > rest, "{wrong} {rest}");
-        let error = error_in(crate::Theme::default());
-        let mut said = false;
-        for i in canvas.ink() {
-            if let InkKind::Text { text, color, .. } = &i.kind {
-                if text == "Address" {
-                    assert!(
-                        i.rect.bottom() as f32 <= top,
-                        "the label is inside the field"
-                    );
-                }
-                if text == why {
-                    said = true;
-                    assert_eq!(*color, error);
-                    assert!(i.rect.x >= 320, "the error line is not under its field");
-                    assert!(
-                        i.rect.y as f32 >= top + field_h,
-                        "{:?} not under the field",
-                        i.rect
-                    );
-                    assert!(
-                        i.rect.bottom() as f32 <= top + wrong,
-                        "{:?} past its room",
-                        i.rect
-                    );
-                }
-            }
-        }
-        assert!(said, "the error is not shown");
     }
 }

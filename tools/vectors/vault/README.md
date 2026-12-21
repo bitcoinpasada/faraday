@@ -2,8 +2,8 @@
 
 File vaults in the format of `docs/VAULT.md` (KDBX 4), and the files a
 reader refuses, published for any implementation to open. Faraday's Rust
-(`core/faraday-vault/tests/vectors.rs`) and `tools/vault/open.py` with
-pykeepass (`tests/open_py.rs`) read them; the cross-check's `vault` area
+(`core/faraday-vault/tests/it/vectors.rs`) and `tools/vault/open.py` with
+pykeepass (`tests/it/open_py.rs`) read them; the cross-check's `vault` area
 has pykeepass and `keepassxc-cli` read each, where it opens and where it
 must be refused (a difference of theirs from Faraday's reading is named in
 the area's differences). A reproduction by an

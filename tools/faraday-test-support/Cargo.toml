@@ -1,0 +1,18 @@
+[package]
+name = "faraday-test-support"
+version = "0.0.0"
+description = "The two helpers any crate's tests may use: the hostile-input sweep and the skip; tests only"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# No dependencies, and none to be added: a domain crate takes this as a dev-dependency to sweep its
+# own parser, so a dependency here on a domain crate would make a cycle, and any other one would be
+# compiled for every such crate's tests (docs/spec/07-tests.md §7.4).
+
+[lints]
+workspace = true
+
+[package.metadata.faraday]
+layer = "tool"
+checks = "domain"

@@ -171,7 +171,7 @@ modules.
   show; the area of a module used to come only from the capstones'
   perspective too.
 
-Tested against generated frames in `core/faraday-codec/tests/dense_codes.rs`.
+Tested against generated frames in `core/faraday-codec/tests/it/dense_codes.rs`.
 
 ## Crafted frames: bounded work and checked arithmetic
 
@@ -263,7 +263,7 @@ frame over a bound give no read, as any unreadable frame does.
   `faraday-scanner`, takes the sides of a found grid in `f64` and
   clamps the corners after multiplying in `i64`.)
 
-Tested in `core/faraday-codec/tests/crafted_frames.rs` (the lattice frame is
+Tested in `core/faraday-codec/tests/it/crafted_frames.rs` (the lattice frame is
 generated) and in `src/geometry.rs`.
 
 ## Other panic sites, not yet changed
@@ -331,7 +331,7 @@ not match: `find_groupings` still claims capstones before a decode, so a
 lookalike group whose size fits its arms (a small code, or one scan along a
 real timing line) can still take real capstones.
 Work added: four affine solves per group tried (no square root of an area). Test:
-`core/faraday-codec/tests/large_codes.rs`.
+`core/faraday-codec/tests/it/large_codes.rs`.
 
 **A search says what it left out** (`src/prepare.rs`, `PreparedImage::loose_corners` and `gave_up`; `src/detect.rs`).
 Upstream gives the grids it could place and nothing of the rest. `detect_grids`

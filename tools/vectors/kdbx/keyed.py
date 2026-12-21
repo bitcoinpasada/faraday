@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Makes and reads a KDBX 4 file that needs a key file, with pykeepass, for
-faraday/faraday-vault/tests/keyed.rs (docs/VAULT.md §3.2).
+faraday/faraday-vault/tests/it/keyed.rs (docs/VAULT.md §3.2).
 
     keyed.py make OUT PASSPHRASE [--keyfile PATH]
     keyed.py read FILE PASSPHRASE [--keyfile PATH]

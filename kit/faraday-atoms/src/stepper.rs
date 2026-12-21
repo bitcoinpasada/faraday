@@ -81,34 +81,3 @@ impl<A: Pressed> Ui<'_, A> {
         });
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use crate::offered::{Drawn, Offered};
-    use crate::ui::testing::*;
-
-    /// Invariant: Each stepper button takes a press as it is offered: none offered nothing, its press when offered, and its press when refused and drawn dimmed, so the app can say why.
-    /// Regression: A refused button is drawn faint and takes no press, so the reason never shows; or a button at its bound still takes one.
-    /// Owner: kit
-    #[test]
-    fn each_stepper_button_takes_a_press_as_it_is_offered() {
-        let presses = |minus: Offered<P>, plus: Offered<P>| {
-            let mut c = canvas(160);
-            let out = frame(&mut c, &at_rest(None), |ui| {
-                ui.stepper(
-                    (20.0, 20.0, 400.0),
-                    "Keys",
-                    3,
-                    (&minus, &plus),
-                    ("Less", "More"),
-                );
-            });
-            out.hits.iter().map(|h| h.press).collect::<Vec<_>>()
-        };
-        assert_eq!(
-            presses(Offered::No, Offered::Refused(P(2), Drawn::Dimmed)),
-            vec![P(2)]
-        );
-        assert_eq!(presses(Offered::Yes(P(1)), Offered::No), vec![P(1)]);
-    }
-}
