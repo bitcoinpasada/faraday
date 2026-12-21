@@ -170,7 +170,8 @@ fn a_slots_scan_takes_the_key_of_a_seedqr() {
     run.rest();
     tap(&mut run, &start(Start::Scan));
     assert!(run.fixtures.camera_running(), "Scan a SeedQR");
-    run.fixtures.camera_sees_qr(super::home_scan::SEEDQR.as_bytes());
+    run.fixtures
+        .camera_sees_qr(super::home_scan::SEEDQR.as_bytes());
     run.rest();
     run.touch_where(super::home_scan::seed_sheet(|s| {
         *s == faraday_seeds::Press::Plain
