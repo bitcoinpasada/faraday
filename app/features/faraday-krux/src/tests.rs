@@ -1065,11 +1065,13 @@ fn not_taken_line(d: &Drawn) -> bool {
 /// Owner: app
 #[test]
 fn what_the_scanner_reads_is_handed_up_never_shown() {
-    let lost = Drawn::Lost(faraday_text::Text::fill(
-        faraday_strings::EN.krux_handed,
-        &[faraday_strings::EN.read_private_key],
-    )
-    .to_string());
+    let lost = Drawn::Lost(
+        faraday_text::Text::fill(
+            faraday_strings::EN.krux_handed,
+            &[faraday_strings::EN.read_private_key],
+        )
+        .to_string(),
+    );
     let v = view();
     let mut k = on_a_read(&v);
     let (_, answer) = opening(&mut k, &v);

@@ -23,9 +23,7 @@ pub(super) fn says_not_taken(texts: &[String]) -> bool {
 
 /// A press on the scan sheet's own controls.
 fn scan_press(is: impl Fn(&faraday_scan::Press) -> bool) -> impl Fn(&crate::Press) -> bool {
-    move |p| {
-        matches!(p, crate::Press::App(crate::AppPress::Device(faraday_device::Press::Scan(s))) if is(s))
-    }
+    move |p| matches!(p, crate::Press::App(crate::AppPress::Device(faraday_device::Press::Scan(s))) if is(s))
 }
 
 /// `held` sealed in a Krux code under [`PASSPHRASE`].
@@ -174,10 +172,16 @@ fn an_aezeed_a_code_held_stands_as_the_read_card() {
     let run = opened_on_the_form(PI, super::convert_sources::AEZEED.as_bytes());
     let texts = run.texts();
     assert!(texts.iter().any(|t| t == EN.read_aezeed), "{texts:?}");
-    assert!(!texts.iter().any(|t| t == EN.read_go_lightning), "{texts:?}");
+    assert!(
+        !texts.iter().any(|t| t == EN.read_go_lightning),
+        "{texts:?}"
+    );
     assert!(!run.draws_where(scan_press(|p| matches!(p, faraday_scan::Press::Go(_)))));
     assert!(!says_not_taken(&texts), "{texts:?}");
-    assert!(!texts.iter().any(|t| t.contains("judge emerge")), "{texts:?}");
+    assert!(
+        !texts.iter().any(|t| t.contains("judge emerge")),
+        "{texts:?}"
+    );
 }
 
 /// Invariant: A Krux code held in a Krux code and let go on with Not encrypted stands as the read card of an unknown code, with no way over, in place of the sheet.
@@ -225,7 +229,8 @@ fn a_share_a_code_held_opens_its_form_for_what_do_you_have() {
     from_tools(&mut run);
     run.bring_where(own(faraday_spend_backup::Press::Scan));
     run.rest();
-    run.fixtures.camera_sees_qr(&sealed(HAND_MADE[0].as_bytes()));
+    run.fixtures
+        .camera_sees_qr(&sealed(HAND_MADE[0].as_bytes()));
     run.rest();
     opened_with(&mut run, PASSPHRASE);
     let texts = run.texts();

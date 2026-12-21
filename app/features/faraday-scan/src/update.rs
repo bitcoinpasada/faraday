@@ -308,7 +308,9 @@ impl Feature for Scan {
                 let off = camera_off(state);
                 state.end();
                 state.ask = Some(ScanFor::Home);
-                state.part.show_held(cx.compute, kind, code.expose(), &taken);
+                state
+                    .part
+                    .show_held(cx.compute, kind, code.expose(), &taken);
                 off
             }
             Msg::Say(line) if state.open() => {

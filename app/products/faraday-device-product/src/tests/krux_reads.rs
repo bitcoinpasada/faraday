@@ -331,7 +331,10 @@ fn a_public_krux_code_opened_forgets_a_note_carried_as_a_passphrase() {
 #[test]
 fn an_address_the_tools_read_opened_is_named_not_taken() {
     use super::spend_backup::ADDRESS;
-    let (mut run, _kit) = at_krux("address", &[("address.kef", code(ADDRESS.as_bytes(), "addr"))]);
+    let (mut run, _kit) = at_krux(
+        "address",
+        &[("address.kef", code(ADDRESS.as_bytes(), "addr"))],
+    );
     let page = run.page();
     open(&mut run, 0);
     let line = super::krux_contents::not_taken(EN.read_address);

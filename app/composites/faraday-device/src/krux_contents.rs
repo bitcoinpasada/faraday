@@ -66,9 +66,7 @@ fn not_taken(state: &mut State, sheet: bool, kind: Kind, code: &Bytes) -> Effect
                 crate::update::ways_taken(),
             )))
         }
-        None => Effects::none().then(Msg::Keys(faraday_keys_area::Msg::KruxNotTaken(
-            sheet, kind,
-        ))),
+        None => Effects::none().then(Msg::Keys(faraday_keys_area::Msg::KruxNotTaken(sheet, kind))),
     }
 }
 

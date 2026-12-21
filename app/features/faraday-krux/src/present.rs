@@ -376,7 +376,11 @@ impl Krux {
         s: &'static Strings,
     ) -> Vec<Block<'s, Pressed>> {
         if self.read.is_none() {
-            return self.handed.map(|kind| not_taken(kind, s)).into_iter().collect();
+            return self
+                .handed
+                .map(|kind| not_taken(kind, s))
+                .into_iter()
+                .collect();
         }
         self.read_card(view, s)
     }
