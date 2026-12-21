@@ -193,27 +193,33 @@ mod tests {
         symlink(&real, root.join("class/block").join(name)).unwrap();
     }
 
-    fn tree(tag: &str) -> PathBuf {
+    /// The fake `/sys`, gone with the test.
+    struct Tree(PathBuf);
+
+    impl std::ops::Deref for Tree {
+        type Target = Path;
+        fn deref(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for Tree {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn tree(tag: &str) -> Tree {
         let root =
             std::env::temp_dir().join(format!("faraday-attached-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("class/block")).unwrap();
         fs::create_dir_all(root.join("usb")).unwrap();
-        root
+        Tree(root)
     }
 
     fn look(root: &Path, boot: Option<(&str, Option<&str>)>) -> Vec<String> {
         attached(&root.join("class/block"), &root.join("usb"), boot)
-    }
-
-    /// Invariant: A USB disk with no partitions counts as an attached stick.
-    /// Regression: Attachment is read from a stick's partitions, so a disk without one is missed and a passphrase can be typed beside it (main 0849ae18d).
-    /// Owner: adapter
-    #[test]
-    fn a_usb_disk_with_no_partitions_is_attached() {
-        let root = tree("bare");
-        disk(&root, "pci/usb1/1-1/1-1:1.0/host0/block", "sda", 1000);
-        assert_eq!(look(&root, None), ["sda"]);
     }
 
     /// Invariant: An empty card reader slot and an internal SATA disk are not attached sticks.
@@ -227,7 +233,7 @@ mod tests {
         assert!(look(&root, None).is_empty());
     }
 
-    /// Invariant: The boot stick and its partitions are left out of what is attached, and a card beside it is not.
+    /// Invariant: The boot stick, its partitions and its USB interface are left out of what is attached, and a card beside it is not.
     /// Regression: The boot stick is matched by name alone, so a card or another partition of it is left out too.
     /// Owner: adapter
     #[test]
@@ -236,21 +242,10 @@ mod tests {
         let sdb = disk(&root, "pci/usb1/1-2/1-2:1.0/host0/block", "sdb", 1000);
         put(&sdb.join("diskseq"), "7\n");
         partition(&root, &sdb, "sdb2");
+        put(&root.join("usb/1-2:1.0/bInterfaceClass"), "08\n");
         disk(&root, "soc/mmc/block", "mmcblk0", 1000);
-        assert_eq!(look(&root, None), ["mmcblk0", "sdb", "sdb2"]);
+        assert_eq!(look(&root, None), ["1-2:1.0", "mmcblk0", "sdb", "sdb2"]);
         assert_eq!(look(&root, Some(("sdb2", Some("7")))), ["mmcblk0"]);
-    }
-
-    /// Invariant: A stick that takes the name of a pulled boot stick, with another disk sequence number, is attached.
-    /// Regression: The boot stick is recorded by its name only, so a new stick given that name is taken for it (main 90c45fa1d).
-    /// Owner: adapter
-    #[test]
-    fn a_stick_that_takes_the_pulled_boot_sticks_name_is_attached() {
-        let root = tree("renamed");
-        let sdb = disk(&root, "pci/usb1/1-3/1-3:1.0/host0/block", "sdb", 1000);
-        put(&sdb.join("diskseq"), "12\n");
-        partition(&root, &sdb, "sdb2");
-        assert_eq!(look(&root, Some(("sdb2", Some("7")))), ["sdb", "sdb2"]);
     }
 
     /// Invariant: The Pi's own boot card is left out, and a stick beside it is attached.

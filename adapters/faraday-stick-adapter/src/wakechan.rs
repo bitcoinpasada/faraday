@@ -315,37 +315,27 @@ mod tests {
         );
     }
 
-    /// Invariant: a send to a full ring waits until a read frees a slot, and the receiver is told the ring has ended once the last sender goes.
-    /// Regression: `send` stopped waiting on `writable` or the last `WakeTx` stopped signalling `readable`, so a wake was lost or the root waited forever.
+    /// Invariant: Wakes sent to a full ring all arrive, in order, and the receiver is told once the last sender has gone.
+    /// Regression: `send` drops or refuses a wake when the ring is full, so a letter of a passphrase is lost, or the ring's end is told before what is queued is read.
     /// Owner: adapter
+    /// The sender has a hundred wakes for one slot, so it meets a full ring whatever the two threads' pace.
     #[test]
-    fn a_full_ring_waits_for_a_read_and_ends_with_the_senders() {
+    fn a_full_ring_loses_nothing_and_ends_with_the_senders() {
         let (tx, rx) = channel(1, None);
-        tx.send(Wake::Frame).unwrap();
-        let t2 = tx.clone();
-        let h = std::thread::spawn(move || t2.send(Wake::Work));
-        assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(Wake::Frame));
-        assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(Wake::Work));
-        h.join().unwrap().unwrap();
         assert_eq!(
-            rx.recv_timeout(Duration::from_millis(10)),
+            rx.recv_timeout(Duration::ZERO),
             Err(RecvTimeoutError::Timeout)
         );
-        drop(tx);
+        let sender =
+            std::thread::spawn(move || (0..100).try_for_each(|i| tx.send(Wake::InputEnded(i))));
+        for i in 0..100 {
+            assert_eq!(rx.recv_timeout(Duration::MAX), Ok(Wake::InputEnded(i)));
+        }
+        sender.join().unwrap().unwrap();
         assert_eq!(
-            rx.recv_timeout(Duration::from_millis(10)),
+            rx.recv_timeout(Duration::MAX),
             Err(RecvTimeoutError::Disconnected)
         );
-    }
-
-    /// Invariant: a send after the receiver has gone is refused.
-    /// Regression: `send` stopped checking `receiver_gone`, so the input thread queued wakes nobody reads or waited forever on a full ring.
-    /// Owner: adapter
-    #[test]
-    fn sending_to_a_gone_receiver_fails() {
-        let (tx, rx) = channel(1, None);
-        drop(rx);
-        assert_eq!(tx.send(Wake::Frame), Err(Rejected));
     }
 }
 

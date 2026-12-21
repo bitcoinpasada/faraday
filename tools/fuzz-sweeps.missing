@@ -8,7 +8,6 @@ core_wallet_records
 decode_tx
 edid
 hex_decode
-hid_ranges
 image_list
 inbox_found
 kef

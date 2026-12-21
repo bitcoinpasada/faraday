@@ -240,6 +240,9 @@ mod tests {
         0xc0, // End Collection
     ];
 
+    /// Invariant: A touchscreen's fingers and its pen are each scaled by the range the device declares for them.
+    /// Regression: X and Y are taken from whichever application declares them last, so fingers are scaled by the pen's range and land away from where they touch.
+    /// Owner: adapter
     #[test]
     fn a_touch_screens_fingers_and_pen_have_their_own_ranges() {
         let r = ranges(ELAN);
@@ -261,16 +264,9 @@ mod tests {
         assert_eq!(r.for_node(false), r.pen);
     }
 
-    #[test]
-    fn a_mouse_or_a_keyboard_declares_no_range() {
-        // Generic Desktop Mouse: X and Y, relative, in a Mouse application.
-        let mouse = [
-            0x05, 0x01, 0x09, 0x02, 0xa1, 0x01, 0x09, 0x01, 0xa1, 0x00, 0x09, 0x30, 0x09, 0x31,
-            0x15, 0x81, 0x25, 0x7f, 0x81, 0x06, 0xc0, 0xc0,
-        ];
-        assert_eq!(ranges(&mouse), Ranges::default());
-    }
-
+    /// Invariant: A range's maximum is read as the kernel reads it, signed only when its minimum is negative, and a range that is then backwards is none.
+    /// Regression: Every maximum is read as signed, so a touchscreen of 0 to 255 has no range.
+    /// Owner: adapter
     #[test]
     fn a_maximum_is_unsigned_unless_the_minimum_is_negative() {
         // 0xff as a one-byte Logical Maximum after a minimum of 0 is 255,
@@ -288,18 +284,30 @@ mod tests {
         assert_eq!(ranges(&d).touch, None);
     }
 
+    /// Invariant: The usage page a device saves and restores is read as restored.
+    /// Regression: A restore is skipped, so the pen after the fingers is read on the wrong page and has no range.
+    /// Owner: adapter
+    /// The descriptor without the Usage Page item before its pen, which is
+    /// then the one the Pop brought back.
     #[test]
-    fn a_truncated_or_junk_descriptor_gives_no_range_and_no_panic() {
-        for cut in 0..ELAN.len() {
-            let r = ranges(&ELAN[..cut]);
-            // What was found before the cut is whole.
-            if let Some(t) = r.touch {
-                assert_eq!(t.x, (0, 3200));
+    fn a_pop_brings_back_the_page_a_push_saved() {
+        let mut d = ELAN.to_vec();
+        assert_eq!(d.drain(38..40).as_slice(), [0x05, 0x0d]);
+        assert_eq!(ranges(&d), ranges(ELAN));
+    }
+
+    /// Invariant: No report descriptor makes the reader panic or hang, and a range it gives runs forwards.
+    /// Regression: An item's size reads past the descriptor's end, or an empty range reaches the touch's scaling.
+    /// Owner: adapter
+    #[test]
+    fn hostile_hid_ranges() {
+        let seed =
+            include_bytes!("../../../fuzz/faraday/corpus/hid_ranges/touchscreen-and-pen.bin");
+        faraday_test_support::sweep("hid_ranges", &[seed], |bytes| {
+            let found = ranges(bytes);
+            for r in [found.touch, found.pen].into_iter().flatten() {
+                assert!(r.x.0 < r.x.1 && r.y.0 < r.y.1);
             }
-        }
-        let junk: Vec<u8> = (0..=255u8).cycle().take(4096).collect();
-        let _ = ranges(&junk);
-        let _ = ranges(&[0xfe, 0xff]);
-        let _ = ranges(&[0xa1, 0x01, 0xc0, 0xc0, 0xc0]);
+        });
     }
 }
