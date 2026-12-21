@@ -7041,19 +7041,20 @@ adds = "Only the part Bitcoin Core writes is read: the 100-byte header, table b-
 
 [action.checked]
 tests = [
-  "core/faraday-sqlite/tests/sqlite.rs::every_page_size_reads_the_rows_sqlite_wrote",
-  "core/faraday-sqlite/tests/sqlite.rs::values_that_spill_onto_overflow_pages_read_whole",
-  "core/faraday-sqlite/tests/sqlite.rs::deleted_rows_are_not_returned",
-  "core/faraday-sqlite/tests/sqlite.rs::the_wal_form_is_refused",
-  "core/faraday-sqlite/tests/sqlite.rs::a_header_field_sqlite_does_not_allow_is_refused",
-  "core/faraday-sqlite/tests/sqlite.rs::a_page_reached_twice_is_refused",
-  "core/faraday-sqlite/tests/sqlite.rs::an_overflow_chain_that_ends_early_or_late_or_loops_is_refused",
+  "core/faraday-sqlite/tests/it/sqlite.rs::every_page_size_reads_the_rows_sqlite_wrote",
+  "core/faraday-sqlite/tests/it/sqlite.rs::values_that_spill_onto_overflow_pages_read_whole",
+  "core/faraday-sqlite/tests/it/sqlite.rs::deleted_rows_are_not_returned",
+  "core/faraday-sqlite/tests/it/sqlite.rs::the_wal_form_is_refused",
+  "core/faraday-sqlite/tests/it/sqlite.rs::a_page_size_sqlite_does_not_allow_is_refused",
+  "core/faraday-sqlite/tests/it/sqlite.rs::a_page_reached_twice_is_refused",
+  "core/faraday-sqlite/tests/it/sqlite.rs::an_overflow_chain_that_ends_early_or_late_is_refused",
+  "core/faraday-sqlite/tests/it/hostile.rs::hostile_sqlite",
 ]
 crosscheck = "sqlite"
 independence = { class = "outside-and-own", author = "SQLite itself, by the SQLite developers, through CPython's `sqlite3`, which makes each database and returns its rows", ours = "Faraday's refusals asked of Faraday alone in `area_sqlite.py` (the write-ahead-log form, auto-vacuum and UTF-16 databases, which SQLite reads)" }
 fuzz = ["sqlite"]
 other = [
-  "The databases in the reader's tests are made by SQLite (`core/faraday-sqlite/tests/make_fixtures.py`); a changed byte of each is refused or read, never a panic",
+  "The databases in the reader's tests are made by SQLite (`core/faraday-sqlite/tests/make_fixtures.py`); every damaged copy of one of them, which holds each kind of page, is refused or read, never a panic",
 ]
 
 [action.secrets]

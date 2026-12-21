@@ -18,6 +18,5 @@ pgp_restore
 pgp_secret
 pgp_verify
 png_qr
-sqlite
 transaction
 vault_parts

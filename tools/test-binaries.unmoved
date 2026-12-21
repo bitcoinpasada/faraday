@@ -16,7 +16,6 @@ faraday-payload
 faraday-pgp
 faraday-samples
 faraday-scan-part
-faraday-sqlite
 faraday-testkit
 faraday-testkit-sticks
 faraday-text
