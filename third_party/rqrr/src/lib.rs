@@ -344,94 +344,9 @@ impl ::std::fmt::Display for DeQRError {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn test_rqrr() {
-        let grid = [
-            [
-                1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1,
-            ],
-            [
-                1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1,
-            ],
-            [
-                1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1,
-            ],
-            [
-                1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1,
-            ],
-            [
-                1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1,
-            ],
-            [
-                1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1,
-            ],
-            [
-                1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1,
-            ],
-            [
-                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            ],
-            [
-                1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0,
-            ],
-            [
-                1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 1,
-            ],
-            [
-                0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1,
-            ],
-            [
-                1, 1, 0, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 0, 1, 1,
-            ],
-            [
-                0, 0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1,
-            ],
-            [
-                0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1,
-            ],
-            [
-                1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 1,
-            ],
-            [
-                1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0,
-            ],
-            [
-                1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1, 0, 1, 1,
-            ],
-            [
-                1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0,
-            ],
-            [
-                1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 0, 0, 0, 1,
-            ],
-            [
-                1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 0,
-            ],
-            [
-                1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 1, 0, 0, 1, 1, 1,
-            ],
-        ];
-
-        let img = crate::SimpleGrid::from_func(21, |x, y| grid[y][x] == 1);
-
-        let mut buf = vec![0; img.size() * img.size() / 8 + 1];
-        for y in 0..img.size() {
-            for x in 0..img.size() {
-                let i = y * img.size() + x;
-                if img.bit(y, x) {
-                    buf[i >> 3] |= 1 << ((i & 7) as u8);
-                }
-            }
-        }
-
-        let mut vec = Vec::new();
-        crate::decode::decode(&img, &mut vec).unwrap();
-
-        assert_eq!(b"rqrr".as_ref(), &vec[..])
-    }
-
+    /// Invariant: A real code of a web address, made elsewhere, reads as its text.
+    /// Regression: The order the modules are read in, or which of them hold no data, is changed.
+    /// Owner: domain
     #[test]
     fn test_github() {
         let grid = [
@@ -554,23 +469,15 @@ mod tests {
         ];
 
         let img = crate::SimpleGrid::from_func(29, |x, y| grid[y][x] == 1);
-
-        let mut buf = vec![0; img.size() * img.size() / 8 + 1];
-        for y in 0..img.size() {
-            for x in 0..img.size() {
-                let i = y * img.size() + x;
-                if img.bit(y, x) {
-                    buf[i >> 3] |= 1 << ((i & 7) as u8);
-                }
-            }
-        }
-
         let mut vec = Vec::new();
         crate::decode::decode(&img, &mut vec).unwrap();
 
         assert_eq!(b"https://github.com/WanzenBug/rqrr".as_ref(), &vec[..])
     }
 
+    /// Invariant: A real code of digits, made elsewhere, reads as its digits.
+    /// Regression: The last group of a number, of one or two digits, is read as three.
+    /// Owner: domain
     #[test]
     fn test_number() {
         let grid = [
@@ -693,17 +600,6 @@ mod tests {
         ];
 
         let img = crate::SimpleGrid::from_func(29, |x, y| grid[y][x] == 1);
-
-        let mut buf = vec![0; img.size() * img.size() / 8 + 1];
-        for y in 0..img.size() {
-            for x in 0..img.size() {
-                let i = y * img.size() + x;
-                if img.bit(y, x) {
-                    buf[i >> 3] |= 1 << ((i & 7) as u8);
-                }
-            }
-        }
-
         let mut vec = Vec::new();
         crate::decode::decode(&img, &mut vec).unwrap();
 

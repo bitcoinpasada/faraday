@@ -210,40 +210,9 @@ impl Iterator for BresenhamScan {
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_bresenham_straight() {
-        let middle = Point { x: 100, y: 100 };
-
-        let up = Point { x: 100, y: 200 };
-
-        let right = Point { x: 300, y: 100 };
-
-        let scan_up = BresenhamScan::new(&middle, &up).unwrap();
-        for (i, p) in scan_up.enumerate() {
-            assert_eq!(100 + i as i32, p.y);
-            assert_eq!(100, p.x);
-        }
-
-        let scan_down = BresenhamScan::new(&up, &middle).unwrap();
-        for (i, p) in scan_down.enumerate() {
-            assert_eq!(200 - i as i32, p.y);
-            assert_eq!(100, p.x);
-        }
-
-        let scan_right = BresenhamScan::new(&middle, &right).unwrap();
-        for (i, p) in scan_right.enumerate() {
-            assert_eq!(100, p.y);
-            assert_eq!(100 + i as i32, p.x);
-        }
-
-        let scan_right = BresenhamScan::new(&right, &middle).unwrap();
-        for (i, p) in scan_right.enumerate() {
-            assert_eq!(100, p.y);
-            assert_eq!(300 - i as i32, p.x);
-        }
-    }
-
-    // Regression: A line ending at the largest or smallest i32 overflows the scan's step past its last point. (main 1e0d0545d).
+    /// Invariant: A line to the edge of the number range, along either axis or across both, runs from its first point to its last and ends.
+    /// Regression: The line scan overflows at the largest or smallest i32 (main 1e0d0545d).
+    /// Owner: domain
     #[test]
     fn test_bresenham_ends_at_i32_edge() {
         let p = |x, y| Point { x, y };
@@ -265,6 +234,9 @@ mod tests {
         }
     }
 
+    /// Invariant: A line from a point to itself is that one point.
+    /// Regression: The scan's end is tested before its first point is given.
+    /// Owner: domain
     #[test]
     fn test_bresenham_zero() {
         let start = Point { x: 37, y: 45 };
@@ -274,6 +246,9 @@ mod tests {
         assert_eq!(scan.next(), None)
     }
 
+    /// Invariant: A flat line passes through the points of the published example.
+    /// Regression: The step to the next row comes a point early or late.
+    /// Owner: domain
     #[test]
     fn test_bresenham_major_x() {
         // Taken from https://en.wikipedia.org/wiki/Bresenham%27s_line_algorithm
@@ -297,6 +272,9 @@ mod tests {
         assert_eq!(scan.next(), None);
     }
 
+    /// Invariant: A steep line drawn backwards passes through the points of the published example turned on its side.
+    /// Regression: The two axes are swapped for the steps and not for the points.
+    /// Owner: domain
     #[test]
     fn test_bresenham_major_y() {
         // Taken from https://en.wikipedia.org/wiki/Bresenham%27s_line_algorithm
@@ -320,6 +298,9 @@ mod tests {
         assert_eq!(scan.next(), None);
     }
 
+    /// Invariant: Two parallel lines have no crossing.
+    /// Regression: The guard on the divisor is dropped, so a frame with parallel edges stops the program.
+    /// Owner: domain
     #[test]
     fn test_line_intersect_parallel() {
         let p0 = Point { x: 0, y: 0 };
@@ -333,35 +314,9 @@ mod tests {
         assert_eq!(line_intersect(&p0, &p1, &q0, &q1), None)
     }
 
-    #[test]
-    fn test_line_intersect_values() {
-        let p0 = Point { x: 0, y: 0 };
-
-        let p1 = Point { x: 0, y: 10 };
-
-        let q0 = Point { x: 1, y: 1 };
-
-        let q1 = Point { x: 10, y: -9 };
-
-        // Check that all permutations produce same result
-        assert_eq!(
-            line_intersect(&p0, &p1, &q0, &q1),
-            Some(Point { x: 0, y: 2 })
-        );
-        assert_eq!(
-            line_intersect(&p0, &p1, &q1, &q0),
-            Some(Point { x: 0, y: 2 })
-        );
-        assert_eq!(
-            line_intersect(&p1, &p0, &q0, &q1),
-            Some(Point { x: 0, y: 2 })
-        );
-        assert_eq!(
-            line_intersect(&p1, &p0, &q1, &q0),
-            Some(Point { x: 0, y: 2 })
-        );
-    }
-
+    /// Invariant: Lines that cross give the point, however far off, and none where it is out of the number range.
+    /// Regression: The products are worked out in a narrower type and wrap, so a far crossing is a point in the frame.
+    /// Owner: domain
     #[test]
     fn crossing_of_far_corners_is_refused_not_wrapped() {
         let p = |x, y| Point { x, y };
@@ -380,7 +335,9 @@ mod tests {
         );
     }
 
-    // Regression: A scan span of 2^30 is not refused. (main 5e5913398).
+    /// Invariant: A line longer than the scan's counters hold is refused.
+    /// Regression: A scan span of 2^30 is not refused (main 5e5913398).
+    /// Owner: domain
     #[test]
     fn scan_of_a_span_the_counters_cannot_hold_is_refused() {
         let p = |x, y| Point { x, y };

@@ -55,6 +55,10 @@ Two further changes on the same path:
   `image` optional dependency behind the `img` feature stays in the
   manifest and stays off: `faraday-codec` takes the crate with
   `default-features = false`.
+- The unit tests are judged as Faraday's own are (`docs/spec/07-tests.md`
+  §1): upstream's tests that another one covers are gone, the eight mask
+  tests are one, and the reading of kanji and of a character set's mark
+  has its own.
 
 `Cargo.lock` and `Cargo.toml.orig` from the crates.io package are not
 kept. The three licence files are.
