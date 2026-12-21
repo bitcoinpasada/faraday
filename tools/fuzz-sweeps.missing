@@ -19,9 +19,6 @@ pgp_restore
 pgp_secret
 pgp_verify
 png_qr
-qr_assembler
-qr_specter
 sqlite
 transaction
-ur_registry
 vault_parts

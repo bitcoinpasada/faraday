@@ -15,7 +15,6 @@ faraday-ots
 faraday-paper
 faraday-payload
 faraday-pgp
-faraday-qr
 faraday-samples
 faraday-scan-part
 faraday-sqlite

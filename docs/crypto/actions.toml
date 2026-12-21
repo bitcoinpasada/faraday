@@ -6881,10 +6881,10 @@ decision = "F178"
 
 [action.checked]
 tests = [
-  "core/faraday-qr/tests/formats.rs::a_psbt_written_as_bbqr_reads_back",
-  "core/faraday-qr/tests/formats.rs::bbqr_parts_that_do_not_hang_together_are_refused",
-  "core/faraday-qr/tests/formats.rs::numbered_parts_read_back_and_say_what_is_missing",
-  "core/faraday-qr/tests/interop.rs::ten_bbqr_parts_are_the_psbt_in_any_order",
+  "core/faraday-qr/tests/it/formats.rs::a_psbt_written_as_bbqr_reads_back",
+  "core/faraday-qr/tests/it/formats.rs::bbqr_parts_that_do_not_hang_together_are_refused",
+  "core/faraday-qr/tests/it/formats.rs::numbered_parts_read_back_and_say_what_is_missing",
+  "core/faraday-qr/tests/it/interop.rs::ten_bbqr_parts_are_the_psbt_in_any_order",
 ]
 vectors = ["bbqr"]
 crosscheck = "bbqr"
@@ -7087,8 +7087,8 @@ adds = "The envelope is canonical JSON with sorted keys and no spaces; unpack re
 
 [action.checked]
 tests = [
-  "core/faraday-qr/tests/interop.rs::faraday_oss_file_transfers_arrive_whole",
-  "core/faraday-qr/tests/interop.rs::an_envelope_that_does_not_match_its_file_is_refused",
+  "core/faraday-qr/tests/it/interop.rs::faraday_oss_file_transfers_arrive_whole",
+  "core/faraday-qr/tests/it/interop.rs::an_envelope_that_does_not_match_its_file_is_refused",
 ]
 not_crosschecked = "Faraday OS's own format; the tests read what Faraday OS writes, and the cross-check has no second implementation."
 fuzz = ["qr_assembler"]

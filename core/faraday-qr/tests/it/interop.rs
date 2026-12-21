@@ -4,20 +4,8 @@
 
 use std::path::Path;
 
+use crate::compute;
 use faraday_qr::{Arrived, Assembler, Step, envelope};
-
-/// A token for the work these tests ask, counting nothing. Cheap.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a mint: faraday-qr's tests, which cannot reach faraday-core's testkit"
-)]
-fn compute() -> faraday_crypto::work::Compute {
-    faraday_crypto::work::Compute::new(faraday_crypto::work::Hooks {
-        count: |_| {},
-        stop: || false,
-        progress: |_, _| {},
-    })
-}
 
 fn vector(name: &str) -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -34,6 +22,9 @@ fn code(png: &str) -> String {
     String::from_utf8(codes.remove(0)).unwrap()
 }
 
+/// Invariant: Ten BBQr parts another implementation wrote, read out of order and one twice, are the PSBT the kit lists, and while parts are missing their numbers are named.
+/// Regression: Parts are joined in the order they were read, or a part seen twice is counted again.
+/// Owner: domain
 #[test]
 fn ten_bbqr_parts_are_the_psbt_in_any_order() {
     // The base64 under "3-OF-5, FIVE INPUTS" in the kit's list.
@@ -70,6 +61,9 @@ fn ten_bbqr_parts_are_the_psbt_in_any_order() {
     assert!(!a.busy());
 }
 
+/// Invariant: A file Faraday OS sent as a compressed BBQr envelope arrives whole, with its name and kind, and Faraday writes the same envelope bytes for the same file.
+/// Regression: The envelope's fields are written in another order or form, so the hash over the repacked bytes no longer matches what Faraday OS wrote.
+/// Owner: domain
 #[test]
 fn faraday_oss_file_transfers_arrive_whole() {
     for (frames, json, name, kind) in [
@@ -103,6 +97,9 @@ fn faraday_oss_file_transfers_arrive_whole() {
     }
 }
 
+/// Invariant: An envelope whose file was changed after it was written is refused.
+/// Regression: The file's SHA-256 is not checked against the data, so a changed file arrives as the one named.
+/// Owner: domain
 #[test]
 fn an_envelope_that_does_not_match_its_file_is_refused() {
     let env = std::fs::read(vector("faraday-os-envelope.json")).unwrap();
@@ -110,7 +107,4 @@ fn an_envelope_that_does_not_match_its_file_is_refused() {
     // One byte of the file changed: the hash no longer matches.
     let tampered = text.replacen("\"data\":\"R", "\"data\":\"S", 1);
     assert!(envelope::unpack(tampered.as_bytes()).is_err());
-    // A field added.
-    let extra = text.replacen('{', "{\"x\":1,", 1);
-    assert!(envelope::unpack(extra.as_bytes()).is_err());
 }

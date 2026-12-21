@@ -32,6 +32,8 @@ faraday-codec = { path = "../faraday-codec" }
 # The memory a hostile CBOR message or animated code makes the decoder
 # hold (tests/cbor_declared_counts.rs).
 faraday-alloc-count = { path = "../../tools/faraday-alloc-count" }
+# The mutation sweeps of the crate's parsers (tests/it/hostile.rs, 07 §7.4).
+faraday-test-support = { path = "../../tools/faraday-test-support" }
 
 [lints]
 workspace = true
