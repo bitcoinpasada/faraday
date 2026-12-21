@@ -890,9 +890,7 @@ pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
             },
         ))),
         // The backup a key of the wallet waits for: the one under way as it stands, else a new one.
-        W::FinishBackup(wallet) if built::BACKUP => {
-            Route::To(Msg::finish_backup(wallet))
-        }
+        W::FinishBackup(wallet) if built::BACKUP => Route::To(Msg::finish_backup(wallet)),
         // quiet: a stale press of Back up where it is not built, which is not drawn.
         W::BackUp(_) | W::FinishBackup(_) => Route::Drop,
         W::NewFrom(wallet) => Route::To(Msg::CreateFrom(wallet)),
