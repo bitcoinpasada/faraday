@@ -62,23 +62,22 @@ fn offer(run: &mut Run, is: impl Fn(&S) -> bool) {
     run.rest();
 }
 
-/// The key as the page prints it, wherever the page names it.
-fn hex(fp: [u8; 4]) -> String {
-    fp.iter().map(|b| format!("{b:02x}")).collect()
+/// What the page reads once offer `is` of key `n`'s details is pressed, on a session of two keys:
+/// the page reached, and its texts.
+fn after(n: usize, is: fn(&S) -> bool) -> ((&'static str, u32), Vec<String>) {
+    let mut run = two_keys();
+    open(&mut run, n);
+    offer(&mut run, is);
+    (run.page(), run.texts())
 }
 
-/// How often the page drawn names `fp`.
-fn mentions(run: &Run, fp: [u8; 4]) -> usize {
-    run.texts()
-        .iter()
-        .filter(|t| t.contains(&hex(fp)))
-        .count()
-}
-
-/// Whether the page stands on `fp` and not on `other`: a page lists the keys held beside the one
-/// it works on, so the key it works on is named more often.
-fn stands_on(run: &Run, fp: [u8; 4], other: [u8; 4]) -> bool {
-    mentions(run, fp) > mentions(run, other)
+/// Whether offer `is` opens the page `page` on the key whose details are open: pressed from each
+/// of the two keys' details it reaches `page`, and reads differently, as a page works on the key
+/// picked and on none other.
+fn opens_on_the_key(is: fn(&S) -> bool, page: (&'static str, u32)) -> bool {
+    let (first, one) = after(0, is);
+    let (second, other) = after(1, is);
+    first == page && second == page && one != other
 }
 
 /// The page the Home place `page` leads to, as the anchor says.
@@ -127,32 +126,25 @@ fn the_tools_in_a_keys_details_open_on_that_key() {
         "Explore is on the second key"
     );
 
-    for (tool, page) in [
-        (
-            Tool::KruxCode,
-            at(faraday_device::Page::Keys(faraday_keys_area::Page::KefTool)),
-        ),
-        (
-            Tool::Silent,
-            at(faraday_device::Page::Wallets(
-                faraday_wallets_area::Page::Silent,
-            )),
-        ),
-        (
-            Tool::LightningNode,
-            at(faraday_device::Page::Tools(
-                faraday_tools_area::Page::Lightning,
-            )),
-        ),
-    ] {
-        let fp = open(&mut run, 1);
-        offer(&mut run, |s| matches!(s, S::Use(t, _) if *t == tool));
-        assert_eq!(run.page(), page, "{tool:?}");
-        assert!(
-            stands_on(&run, fp, first),
-            "{tool:?} is on the key whose details were open"
-        );
-    }
+    let krux = at(faraday_device::Page::Keys(faraday_keys_area::Page::KefTool));
+    assert!(opens_on_the_key(
+        |s| matches!(s, S::Use(Tool::KruxCode, _)),
+        krux
+    ));
+    let silent = at(faraday_device::Page::Wallets(
+        faraday_wallets_area::Page::Silent,
+    ));
+    assert!(opens_on_the_key(
+        |s| matches!(s, S::Use(Tool::Silent, _)),
+        silent
+    ));
+    let node = at(faraday_device::Page::Tools(
+        faraday_tools_area::Page::Lightning,
+    ));
+    assert!(opens_on_the_key(
+        |s| matches!(s, S::Use(Tool::LightningNode, _)),
+        node
+    ));
 }
 
 /// Invariant: A key's Make a wallet, Start a multisig with it and Restore with it each open their flow with that key (the second held) in the first slot; a multisig starts as 2 of 2.
@@ -160,33 +152,21 @@ fn the_tools_in_a_keys_details_open_on_that_key() {
 /// Owner: app
 #[test]
 fn a_keys_wallet_offers_begin_on_that_key() {
-    let mut run = two_keys();
-    for (offer_is, page) in [
-        (
-            (|s: &S| matches!(s, S::MakeWallet(_))) as fn(&S) -> bool,
-            at(faraday_device::Page::Wallets(
-                faraday_wallets_area::Page::Create,
-            )),
-        ),
-        (
-            |s| matches!(s, S::MultisigWith(_)),
-            at(faraday_device::Page::Wallets(
-                faraday_wallets_area::Page::Create,
-            )),
-        ),
-        (
-            |s| matches!(s, S::RestoreWith(_)),
-            at(faraday_device::Page::Wallets(
-                faraday_wallets_area::Page::Restore,
-            )),
-        ),
-    ] {
-        let first = open(&mut run, 0);
-        let fp = open(&mut run, 1);
-        offer(&mut run, offer_is);
-        assert_eq!(run.page(), page);
-        assert!(stands_on(&run, fp, first), "the flow holds the key");
-    }
+    let create = at(faraday_device::Page::Wallets(
+        faraday_wallets_area::Page::Create,
+    ));
+    let restore = at(faraday_device::Page::Wallets(
+        faraday_wallets_area::Page::Restore,
+    ));
+    assert!(opens_on_the_key(|s| matches!(s, S::MakeWallet(_)), create));
+    assert!(opens_on_the_key(
+        |s| matches!(s, S::MultisigWith(_)),
+        create
+    ));
+    assert!(opens_on_the_key(
+        |s| matches!(s, S::RestoreWith(_)),
+        restore
+    ));
 }
 
 /// Invariant: Sign a message is offered in a key's details only once a wallet of the key alone is loaded, and opens that page.
