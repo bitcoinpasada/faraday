@@ -1179,8 +1179,9 @@ A page titled **Blank templates**, opened from Tools' card **Blank templates**: 
 segmented choices for each of the Form's rows below (the chosen one filled), the places as a count
 with **Fewer** and **More**, then the buttons:
 
-- **Form** (first row, `docs/CODEX32.md` §11; built):
-  **BIP-39 words** (chosen) · **codex32**. With codex32 the rows are
+- **Form** (first row, `docs/CODEX32.md` §11):
+  **BIP-39 words** (chosen) · **codex32** · **Krux code**. With BIP-39 words the rows are
+  **Words**, **Copy** and **Places** (below). With codex32 the rows are
   **Length** (48 chosen · 74 · 127 characters), **Copy** (**String**
   chosen · **Codex32QR** · **Both** · **Four Codex32QR grids**, the
   last three at 48 only, and at 74 and 127 the row is the one value String; the Codex32QR grid on a page of its own, its
@@ -1191,7 +1192,7 @@ with **Fewer** and **More**, then the buttons:
   `codex32` module (`core/faraday-paper/src/codex32/`), and the file is
   `faraday-blank-template-codex32-{48|74|127}-chars-{string|codex32qr|string-codex32qr|codex32qr-4}[-worksheets].pdf`.
   A length that no longer holds a choice (Codex32QR or the worksheets)
-  puts that choice back to String or None. A third form, **Krux code** (not yet built on next),
+  puts that choice back to String or None. The third form, **Krux code**,
   is for an encrypted code copied by hand and holding nothing
   of one: **Size** (25 × 25 · 29 × 29 · 33 × 33 chosen · 37 × 37, with a line under it for what the
   chosen size holds) and **Places**, the file `faraday-blank-template-krux-code-{25x25|29x29|33x33|37x37}.pdf`
@@ -1203,8 +1204,8 @@ with **Fewer** and **More**, then the buttons:
 - **Places**: a count to fill in by hand, 2 filled in, from one to the
   13 rows the places page holds (`PLACES_MAX` in `pdf.rs`), **More**
   refused at 13 and **Fewer** at 1;
-- **Print** (primary) → the sheet made by `faraday-core`'s
-  `backup::sheet_blank` with no wallet (no name, no shape), the network
+- **Print** (primary) → the sheet made by `faraday-paper`'s
+  `blank::sheet_blank` with no wallet (no name, no shape), the network
   "mainnet", and the choices above (a `copy:` line added to the sheet
   file), then `pdf::sheet`; the PDF is written into the system's
   temporary folder and opened at once in the system's PDF viewer
@@ -1217,22 +1218,21 @@ with **Fewer** and **More**, then the buttons:
   folder as `faraday-blank-template-{12|24}-words-{words|seedqr|words-seedqr}.pdf`,
   never over a file ("name (2).pdf", as Transfer's Receive names) →
   "Saved {path}" with **Open it**, which asks the system to open that file in its viewer, and says
-  so where it does not. A Print or a Save that does not happen says so, with no Open it.
+  so where it does not. A Print or a Save that does not happen says so, with no Open it. A choice
+  changed, or the page opened again from Tools, takes Saved and Open it away, so that they never name
+  a file the choices no longer make.
 
 The BIP-39 template's PDF ends with a page of the wallet sheet's **Spend
 paths** block left empty (`docs/BACKUP-FLOW.md` §18.4): three rows for the keys
 and wait of a path, the line about coins left unmoved with its numbers blank,
 and the eight-row table of deposits (the sheet file's `paths: blank` line).
 
-Nothing else: no wallet, key or seed is asked for or shown. Tests: each of the six choices of Words and Copy makes a PDF whose sheet
-text has those `words:` and `copy:` lines and no `name:`, saved under
-its name; a second save beside a first is named "(2)"; Print makes the
-same PDF bytes as Save and asks the shell to open it. Built:
-`faraday-print-templates` (the Form row and each form's rows, the choices that no longer hold put
-back, the file names, Print, Save and Open it; `src/tests.rs` and the Starter product's
-`tests/templates.rs`) and `faraday-paper` (`blank.rs`, `pdf.rs` for the words' sheet and
-`codex32/` for the codex32 and Krux sheets; `tests/codex32_sheets.rs`: each template's pages, the
-printed tables equal to the booklet's `tables.json`, no secret in any blank). **Open:** the
+Nothing else: no wallet, key or seed is asked for or shown. Built: `faraday-print-templates`
+(the Form row and each form's rows, the choices that no longer hold put back, the file names,
+Print, Save and Open it; `src/tests.rs` and the Starter product's `tests/templates.rs`) and
+`faraday-paper` (`blank.rs` and `pdf.rs` for the words' sheet, `codex32/` for the codex32 and Krux
+sheets; `tests/codex32_sheets.rs`: each template's pages, the printed tables equal to the
+booklet's `tables.json`, no secret in any blank). **Open:** the
 sheets printed on a real printer and read in a real viewer, which only a computer shows.
 
 ## 4. Writing a stick or a card
