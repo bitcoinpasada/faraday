@@ -390,3 +390,26 @@ fn a_table_with_a_partition_before_the_first_usable_sector_is_refused() {
     });
     assert_eq!(read_table(&disk).err(), Some(StickFault::EntriesDamaged));
 }
+
+/// Invariant: The developer's keep data refuses a table whose entries lie where a write or the backup would overwrite them, as the Starter's does.
+/// Regression: stick-boot.sh read the layout alone and took a header whose entries lay inside the boot partition or in the backup's room (main 03a672d06).
+/// Owner: adapter
+#[test]
+fn the_developers_keep_data_refuses_the_headers_the_starters_refuses() {
+    let broken = [
+        (
+            "entries in the boot partition",
+            entries_moved(BOOT_FIRST + 100, 128),
+        ),
+        (
+            "entries in the backup room",
+            entries_moved(STICK / SECTOR - 40, 128),
+        ),
+    ];
+    for (name, disk) in broken {
+        assert!(read_table(&disk).is_err(), "{name}: the Starter took it");
+        if let Some(knew) = script_knows(name, &disk) {
+            assert!(!knew, "{name}: stick-boot.sh took it");
+        }
+    }
+}

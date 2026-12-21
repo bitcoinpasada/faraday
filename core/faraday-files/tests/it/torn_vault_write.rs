@@ -928,7 +928,7 @@ fn a_visit_beside_a_part_does_not_walk_an_original_chain_far_past_its_size() {
 }
 
 /// Invariant: A part file whose header sizes reach the end of the address space ends the visit with the vault beside it as it was.
-/// Regression: An offset in the walk of a vault's header is added unchecked, so on a 32-bit build it wraps and the walk never ends.
+/// Regression: An offset in the walk of a vault's header is added unchecked, so on a 32-bit build it wraps and the walk never ends (main 0b18f538c).
 /// Owner: domain
 /// A part file planted on a stick whose header fields' sizes reach the
 /// end of the address space: the visit that finishes vault writes comes
@@ -1110,7 +1110,7 @@ fn a_retry_of_a_vault_not_named_kdbx_cut_after_its_remove_leaves_no_hidden_copy(
 }
 
 /// Invariant: A renamed retry torn at its rename beside a kept second copy ends, on the next retry, with one copy under the asked name.
-/// Regression: Three files of exactly the new seal are refused as copies of one vault, so the write-back never finishes.
+/// Regression: Three files of exactly the new seal are refused as copies of one vault, so the write-back never finishes (main 2ee34b490).
 /// Owner: domain
 /// A renamed retry (mine.kdbx to ours.kdbx) pulled during its rename, which
 /// leaves the part and ours.kdbx on one chain beside the kept second copy:
@@ -1190,7 +1190,7 @@ fn copies_with_an_unsound_keeper(extra: &[&str]) {
 }
 
 /// Invariant: Of two copies of exactly the new seal, none is removed when the one to keep has a chain past its size.
-/// Regression: The copy kept is not checked, so the sound copy is removed and the torn one stays.
+/// Regression: The copy kept is not checked, so the sound copy is removed and the torn one stays (main 2ee34b490).
 /// Owner: domain
 #[test]
 fn two_copies_whose_kept_one_has_a_chain_past_its_size_are_not_reduced() {

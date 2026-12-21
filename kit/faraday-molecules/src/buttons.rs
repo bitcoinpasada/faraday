@@ -39,6 +39,16 @@ impl<'s, A> ButtonsModel<'s, A> {
             rule: Vec::new(),
         }
     }
+
+    /// These buttons, sharing the width as `rule`'s words would, one for each: a button whose
+    /// words change keeps its row and its box.
+    pub fn by(items: Vec<ButtonModel<'s, A>>, rule: Vec<Shown<'s>>) -> Self {
+        ButtonsModel {
+            items,
+            end: false,
+            rule,
+        }
+    }
 }
 
 /// Draws the row from (x, y), `w` wide. Returns its height.

@@ -341,7 +341,10 @@ address answer is, before the step's keys), `ChoiceLine::address` and `flow::Sub
 `address` set for an address row); Sign a transaction gives its keys under Signers, or under Sign
 where there is no Signers step, and its verified change ("Change 1/0") under Transaction, each once
 that step is reached. The narrow address form is the address
-molecule's `draw_narrow` (DESIGN §4.5).
+molecule's `draw_narrow` (DESIGN §4.5). A step's title too long for its row wraps onto more lines and the row grows. Any other answer is cut to fit its row, except where the
+flow asks for it whole (`ChoiceLine::wrapped`, the row's `wrap`): it wraps at word breaks and the
+row grows. Check a signer asks it for its files, whose answer ends by saying the file changed or
+left Files.
 
 A pane taller than the window scrolls within itself (its own region), so a low window does not drop
 the pane. The scroll is one offset for every step of a flow, set back to the top when a flow is

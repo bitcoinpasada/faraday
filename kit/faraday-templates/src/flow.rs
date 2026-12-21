@@ -69,6 +69,8 @@ pub struct ChoiceRow<'s, A> {
     /// The answer is an address: drawn whole in the narrow form (DESIGN §4.5), the row growing in
     /// height and never cut.
     pub address: bool,
+    /// The answer wraps where it does not fit, the row growing in height, instead of being cut.
+    pub wrap: bool,
     /// Rows under this one, each a key of the step (Sign a transaction's signers).
     pub subs: Vec<SubRow<'s, A>>,
 }
@@ -845,14 +847,29 @@ fn choice_row<A: Pressed>(
 ) -> f32 {
     let lh = ui.line_as(BODY_S);
     let pad = ((CHOICES_ROW - 2.0 * lh) / 2.0).max(GAP_SMALL);
-    let height = if row.address {
-        let wide = ui.showing(&row.answer, |ui| {
-            address::narrow_height(row.answer.as_str(), ui, w)
-        });
-        CHOICES_ROW.max(2.0 * pad + lh + wide)
-    } else {
-        CHOICES_ROW
-    };
+    let answer_role = if row.mono { BODY_S.mono() } else { BODY_S };
+    // A title too long for the row wraps onto more lines, never cut (`main` e6636ed97); the row
+    // grows by them.
+    let title_h = ui
+        .showing(&row.title, |ui| {
+            ui.wrap_height_as(BODY_S, row.title.as_str(), w)
+        })
+        .max(lh);
+    let more = title_h - lh;
+    let height = more
+        + if row.address {
+            let wide = ui.showing(&row.answer, |ui| {
+                address::narrow_height(row.answer.as_str(), ui, w)
+            });
+            CHOICES_ROW.max(2.0 * pad + lh + wide)
+        } else if row.wrap {
+            let tall = ui.showing(&row.answer, |ui| {
+                ui.wrap_height_as(answer_role, row.answer.as_str(), w)
+            });
+            CHOICES_ROW.max(2.0 * pad + lh + tall)
+        } else {
+            CHOICES_ROW
+        };
     ui.offered(&row.offered, |ui, press, dimmed| {
         // A row that only says (the lead without a press) is not a refused one.
         let dimmed = dimmed && !(says && matches!(row.offered, Offered::No));
@@ -863,7 +880,7 @@ fn choice_row<A: Pressed>(
                 action,
             );
         }
-        let top = if row.address {
+        let top = if row.address || row.wrap {
             y + pad
         } else {
             y + (CHOICES_ROW - 2.0 * lh) / 2.0
@@ -884,9 +901,9 @@ fn choice_row<A: Pressed>(
             (false, false) => (Role::OnSurfaceVariant, Role::OnSurface),
         };
         ui.showing(&row.title, |ui| {
-            let t = ui.fit_as(BODY_S, row.title.as_str(), w);
-            ui.text_as(x, top, BODY_S, label, &t);
+            ui.wrap_as((x, top, w), BODY_S, label, row.title.as_str());
         });
+        let top = top + more;
         if row.address {
             let quiet = if row.current { value } else { label };
             ui.showing(&row.answer, |ui| {
@@ -894,7 +911,12 @@ fn choice_row<A: Pressed>(
             });
             return;
         }
-        let answer_role = if row.mono { BODY_S.mono() } else { BODY_S };
+        if row.wrap {
+            ui.showing(&row.answer, |ui| {
+                ui.wrap_as((x, top + lh, w), answer_role, value, row.answer.as_str());
+            });
+            return;
+        }
         ui.showing(&row.answer, |ui| {
             let a = ui.fit_as(answer_role, row.answer.as_str(), w);
             ui.text_as(x, top + lh, answer_role, value, &a);
@@ -1293,7 +1315,7 @@ mod compact;
 mod tests {
     use super::*;
     use faraday_atoms::button::{ButtonModel, Style};
-    use faraday_atoms::ui::testing::{Canvas, P, at_rest, canvas, canvas_sized, frame};
+    use faraday_atoms::ui::testing::{Canvas, P, at_rest, canvas, canvas_sized, frame, ink_texts};
     use faraday_molecules::buttons::ButtonsModel;
     use faraday_organisms::content::Block;
     use faraday_organisms::sheet::{Head, SheetModel};
@@ -1339,10 +1361,54 @@ mod tests {
             current: false,
             mono: false,
             address: false,
+            wrap: false,
             subs: Vec::new(),
         }])
         .with_cancel(Offered::Yes(P(4)))
         .with_forward(ButtonsModel::row(vec![button("Next", Style::Filled, 1)]))
+    }
+
+    /// Invariant: An answer of Your choices that the flow asks to wrap is drawn whole, its end on a line of its own where the row is too narrow; one not asked is cut to the row.
+    /// Regression: Check a signer's answer, a file's name then that it changed or left Files, cut at the row's end, so the warning was not drawn (main a7fef6f08).
+    /// Owner: kit
+    #[test]
+    fn an_answer_asked_to_wrap_is_drawn_whole() {
+        const SAYS: &str = "changed or no longer in Files";
+        let answer = "a-transaction-signed-by-the-coordinator-with-a-long-name.psbt · changed or no longer in Files";
+        let drawn = |wrap: bool| {
+            let mut c = canvas_sized(160, (1300, 700));
+            let mut m = flow(2);
+            m.choices[0].answer = Shown::plain(answer);
+            m.choices[0].wrap = wrap;
+            let _ = frame(&mut c, &at_rest(None), |ui| draw(&m, ui));
+            ink_texts(&c).join(" ")
+        };
+        assert!(drawn(true).contains(SAYS), "{}", drawn(true));
+        assert!(
+            !drawn(false).contains(SAYS),
+            "the row is wide enough to hold it whole"
+        );
+    }
+
+    /// Invariant: A step's title too long for its row of Your choices is drawn whole on more lines, and the row's press still opens the step.
+    /// Regression: A long step title, Spend's Collect partial signatures at a large text size, was cut at the row's end (main e6636ed97).
+    /// Owner: kit
+    #[test]
+    fn a_long_step_title_is_drawn_whole() {
+        const TITLE: &str = "Collect the partial signatures of every cosigner of the wallet";
+        let mut c = canvas_sized(160, (1300, 700));
+        let mut m = flow(2);
+        m.choices[0].title = Shown::plain(TITLE);
+        let out = frame(&mut c, &at_rest(None), |ui| draw(&m, ui));
+        assert!(
+            ink_texts(&c).join(" ").contains(TITLE),
+            "{:?}",
+            ink_texts(&c)
+        );
+        assert!(
+            out.hits.iter().any(|h| h.press == P(2)),
+            "the row opens its step"
+        );
     }
 
     /// Invariant: On the small panel the forward action stands in the pin bar at the panel's foot however long the card is, and the card scrolls above it.
@@ -1630,6 +1696,7 @@ mod tests {
             current: false,
             mono: false,
             address: false,
+            wrap: false,
             subs: Vec::new(),
         };
         let (_, led) = wide_frame(&flow(2).with_lead(row(5)), false);
@@ -1784,6 +1851,7 @@ mod tests {
             current: false,
             mono: false,
             address: false,
+            wrap: false,
             subs: Vec::new(),
         };
         let y = |hits: &[(P, i32, i32, i32, i32)], n: u8| {
@@ -1802,6 +1870,7 @@ mod tests {
             current: false,
             mono: false,
             address: false,
+            wrap: false,
             subs: Vec::new(),
         });
         let out = frame(&mut c, &at_rest(None), |ui| {
@@ -1831,6 +1900,7 @@ mod tests {
             current: false,
             mono: false,
             address: false,
+            wrap: false,
             subs: Vec::new(),
         };
         let seen = |m: &FlowModel<'static, P>| {
@@ -1882,6 +1952,7 @@ mod tests {
                             current: false,
                             mono: false,
                             address: false,
+                            wrap: false,
                             subs: Vec::new(),
                         })
                         .collect(),
@@ -2049,6 +2120,7 @@ mod tests {
                 current: false,
                 mono: false,
                 address: false,
+                wrap: false,
                 subs: Vec::new(),
             })
             .collect();
