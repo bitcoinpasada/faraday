@@ -447,7 +447,9 @@ repairs unchecked") kept by fingerprint for the session. **Scan a
 SeedQR** takes a Codex32QR code and opens the codex32 form with it in
 (§10.1). The Add a key screen's last form, **Krux code**, reads an encrypted code with
 **Scan a Krux code** or **From Files** and asks its passphrase (`docs/KEF.md` §15.2); Check's
-**Krux code** row opens it. Once a string of a split set is in, the form offers **Make the
+**Krux code** row opens it. What the code holds that is no seed goes where its kind goes (a
+share or a codex32 string to its form, a master xprv to its form, a description to Home), and
+what has no place here is named on the sheet (`docs/KEF.md` §6). Once a string of a split set is in, the form offers **Make the
 rest** and **Add a share** (§8.1 step 2, §8.2); **Check a string** shows
 its checksum worksheet's final row; and the mark's line stands beside the
 fingerprint on Wallets and on New key's Key card.
