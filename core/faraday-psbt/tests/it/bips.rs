@@ -131,7 +131,7 @@ fn says_v2(bytes: &[u8]) -> bool {
 }
 
 /// Invariant: Every published PSBT vector of the BIPs Faraday reads is refused, or read and written back to its own bytes, as its BIP says, and each locktime vector gives the BIP's locktime.
-/// Regression: A change to either reader accepts an invalid vector or writes a valid one back with other bytes.
+/// Regression: A change to either reader accepts an invalid vector or writes a valid one back with other bytes (main 03edba890).
 /// Owner: domain
 #[test]
 fn every_bip_vector_is_read_as_its_bip_says() {

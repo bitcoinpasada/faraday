@@ -799,8 +799,8 @@ app's queue cannot promise. Turned down: `main`'s call from the window into the 
 - **Rule P13.** The runtime's frame buffer wipes on drop and is cleared before a lock drops the
   lock scope. An adapter that keeps a copy of the picture (the stick's converted and last-shown
   bands, a window's buffer) keeps it in a wiping buffer, blanks the panel and wipes its copies on
-  `Exit`, before the process ends or the scope is built again. Held by the runtime's and the
-  adapters' buffer types (`Secret<Vec<u8>>`) and a test of the stick adapter (section 07).
+  `Exit`, before the process ends or the scope is built again. Held by the runtime's buffer
+  type (`faraday_crypto::WipedBytes`), the adapters' (`Secret<Vec<u8>>`) and a test of the stick adapter (section 07).
 
 ## 6. What wipes, what is Public
 

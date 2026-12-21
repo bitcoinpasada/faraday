@@ -1503,7 +1503,7 @@ manifest's.
 
 - `vault-sizes`: `SIZES`, by `file_len`'s formula over `HEAD`, `FRAME`
   and `BLOCK`, failing when the formula changes; the vectors' lengths are
-  held by `core/faraday-vault/tests/vectors.rs`;
+  held by `core/faraday-vault/tests/it/vectors.rs`;
 - `diceware-bits`: each list's `WORDS` length, so a list changed in
   `tools/diceware/gen.py`'s output changes the table.
 

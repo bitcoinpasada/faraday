@@ -3,7 +3,6 @@
 app_scanned
 bip39_words
 classify_file
-contents
 core_text
 core_wallet_records
 decode_tx
@@ -11,12 +10,8 @@ edid
 hex_decode
 image_list
 inbox_found
-kdbx_body
-kdbx_file
-kdbx_xml
 kef
 key_file
-keyfile
 message_verify
 ots
 pgp_armor
@@ -31,6 +26,4 @@ raw_hex
 sqlite
 transaction
 ur_registry
-vault_entries
-vault_header
 vault_parts

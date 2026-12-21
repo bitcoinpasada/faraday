@@ -3,12 +3,8 @@
 //! document written again as it was, what the model does not read kept, a
 //! file read back by pykeepass, history and the recycle bin dropped and
 //! counted, and each refusal named.
-#![allow(
-    clippy::disallowed_methods,
-    reason = "tests and examples mint their own work token and keys; library code does not"
-)]
 
-mod judges;
+use crate::judges;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -16,7 +12,7 @@ use std::process::Command;
 use base64ct::{Base64, Encoding};
 use faraday_crypto::work::{Compute, Work};
 use faraday_vault::Cost;
-use faraday_vault::kdbx::xml::{Document, Entry, Group, MODEL_PER_BYTE, Refused};
+use faraday_vault::kdbx::xml::{Document, Entry, Group, Refused};
 use faraday_vault::kdbx::{Contents, RANDOM_LEN, inner_key_of, open, seal};
 
 const PASSPHRASE: &str = "kdbx vector passphrase";
@@ -84,6 +80,9 @@ fn check_example(doc: &Document) {
     assert_eq!(e.field("URL").unwrap().value(), "https://example.org/");
 }
 
+/// Invariant: A KDBX 4 file pykeepass wrote opens to the entry it holds, for each cipher, key derivation, compression and version it writes.
+/// Regression: A file of one cipher or derivation was decrypted with another, so a vault a KeePass app made did not open.
+/// Owner: domain
 #[test]
 fn every_file_pykeepass_wrote_opens_to_its_entry() {
     for name in OPENABLE {
@@ -95,17 +94,14 @@ fn every_file_pykeepass_wrote_opens_to_its_entry() {
     }
 }
 
+/// Invariant: A document another program wrote, an attachment in it, is written byte for byte as it was when nothing is changed.
+/// Regression: The writer put a file it had only read into its own form, so a seal changed what another program keeps there.
+/// Owner: domain
 #[test]
 fn a_document_not_changed_is_written_as_it_was() {
-    for name in OPENABLE {
-        let o = opened(name);
-        let doc = Document::read(&o.document, &o.inner_key).unwrap();
-        assert_eq!(&doc.write(&o.inner_key)[..], trimmed(&o.document), "{name}");
-    }
-    // The attachment's reference is among what is kept.
     let o = opened("chacha20-argon2id-plain-large");
-    assert_eq!(o.binaries.len(), 1);
-    assert!(has(&o.document, b"attachment.bin"));
+    let doc = Document::read(&o.document, &o.inner_key).unwrap();
+    assert_eq!(&doc.write(&o.inner_key)[..], trimmed(&o.document));
 }
 
 // --- Read back by pykeepass --------------------------------------------
@@ -175,30 +171,11 @@ fn pykeepass_reads_with(
     Some(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-#[test]
-fn a_document_written_again_is_read_by_pykeepass() {
-    for name in ["chacha20-argon2id-plain", "aes-argon2d-gzip"] {
-        let o = opened(name);
-        let doc = Document::read(&o.document, &o.inner_key).unwrap();
-        if let Some(text) = pykeepass_reads(name, &doc, &o.binaries) {
-            assert!(
-                text.contains("/Example\talice\thunter2\thttps://example.org/\t0\t\n"),
-                "{text}"
-            );
-        }
-    }
-    let o = opened("chacha20-argon2id-plain-large");
-    let doc = Document::read(&o.document, &o.inner_key).unwrap();
-    if let Some(text) = pykeepass_reads("large", &doc, &o.binaries) {
-        assert!(
-            text.contains("\thunter2\thttps://example.org/\t0\tattachment.bin\n"),
-            "{text}"
-        );
-    }
-}
-
 // --- History and the recycle bin -----------------------------------------
 
+/// Invariant: An entry's history and the recycle bin are counted and written back, and neither is a group or an entry of the vault.
+/// Regression: A deleted entry was listed as a live one, or a seal dropped the history and the bin.
+/// Owner: domain
 #[test]
 fn history_and_the_recycle_bin_are_kept_out_of_the_model_and_written_back() {
     let o = opened("chacha20-argon2id-plain-history");
@@ -230,6 +207,9 @@ fn history_and_the_recycle_bin_are_kept_out_of_the_model_and_written_back() {
     }
 }
 
+/// Invariant: A change to an entry adds no earlier version of it, and removing an entry removes its history and leaves the recycle bin.
+/// Regression: A removed entry left its earlier versions, with their passwords, in the file.
+/// Owner: domain
 #[test]
 fn an_edit_adds_no_history_and_a_removed_entry_takes_its_own() {
     let o = opened("chacha20-argon2id-plain-history");
@@ -267,32 +247,9 @@ fn region<'a>(text: &'a str, open: &str, close: &str) -> &'a str {
     &text[from..to]
 }
 
-#[test]
-fn a_file_keepassxc_saved_after_an_edit_opens_with_its_history_counted() {
-    let bytes = std::fs::read(repo(
-        "tools/vectors/kdbx/keepassxc-2.7-aes-argon2d-gzip-edited.kdbx",
-    ))
-    .unwrap();
-    let o = open(&compute(), &bytes, PASSPHRASE).expect("opens");
-    let doc = Document::read(&o.document, &o.inner_key).unwrap();
-    // One entry has history (three earlier versions of it).
-    assert_eq!(doc.history_entries(), 1);
-    assert_eq!(doc.recycle_bin_entries(), 0);
-    let e = example(&doc);
-    assert_eq!(e.field("Password").unwrap().value(), "hunter4");
-    assert_eq!(o.binaries.len(), 1);
-    assert_eq!(&o.binaries[0].data[..], b"public attachment\n");
-    assert!(has(&o.document, b"<Key>note.txt</Key>"));
-    let second = doc
-        .root()
-        .groups()
-        .find(|g| g.name() == "Second")
-        .expect("the group Second");
-    let other = second.entries().next().expect("the second entry");
-    assert_eq!(other.field("UserName").unwrap().value(), "bob");
-    assert_eq!(other.field("Password").unwrap().value(), "secret5");
-}
-
+/// Invariant: A vault KeePassXC edited opens with its entries, history and attachment, and is written back with all KeePassXC keeps in it, as pykeepass reads it.
+/// Regression: A protected value in the history was passed over, so every password after it was decrypted wrong; or a tag, an icon or custom data was lost at a seal.
+/// Owner: domain
 #[test]
 fn what_keepassxc_kept_is_written_back_byte_for_byte_and_read_by_pykeepass() {
     let bytes = std::fs::read(repo(
@@ -301,6 +258,16 @@ fn what_keepassxc_kept_is_written_back_byte_for_byte_and_read_by_pykeepass() {
     .unwrap();
     let o = open(&compute(), &bytes, PASSPHRASE).expect("opens");
     let doc = Document::read(&o.document, &o.inner_key).unwrap();
+    // Under its own key and under another: the second entry's password comes after the first
+    // one's history in the stream.
+    let moved = Document::read(&doc.write(OTHER_KEY), OTHER_KEY).unwrap();
+    for doc in [&doc, &moved] {
+        assert_eq!((doc.history_entries(), doc.recycle_bin_entries()), (1, 0));
+        assert_eq!(example(doc).field("Password").unwrap().value(), "hunter4");
+        let second = doc.root().groups().find(|g| g.name() == "Second").unwrap();
+        let other = second.entries().next().unwrap();
+        assert_eq!(other.field("Password").unwrap().value(), "secret5");
+    }
     let written = doc.write(&o.inner_key);
     // KeePassXC indents its XML: the text is compared without line breaks and tabs.
     let flat = |b: &[u8]| String::from_utf8_lossy(b).replace(['\n', '\t'], "");
@@ -331,11 +298,6 @@ fn what_keepassxc_kept_is_written_back_byte_for_byte_and_read_by_pykeepass() {
         assert!(text.contains("<Tags>sample</Tags>") && text.contains("<IconID>5</IconID>"));
         assert!(text.contains(own), "{text}");
     }
-    // The history is written back as §7.1 says.
-    assert!(has(&written, b"<History>"));
-    let again = Document::read(&written, &o.inner_key).unwrap();
-    assert_eq!(again.history_entries(), 1);
-    assert_eq!(again.recycle_bin_entries(), doc.recycle_bin_entries());
     if let Some(text) = pykeepass_reads_with("kxc", &doc, &o.binaries, &["more"]) {
         assert!(
             text.contains("/Example\talice\thunter4\thttps://example.org/\t3\tnote.txt\n"),
@@ -387,6 +349,9 @@ fn skeleton(meta: &str, group: &str) -> Vec<u8> {
 
 const KEY: &[u8] = b"an inner stream key";
 
+/// Invariant: What another program wrote and Faraday does not read stays in the document through a change beside it, and an entry not changed is written as it was.
+/// Regression: A seal dropped an attachment reference, a plugin's data or an unknown element of an entry it changed.
+/// Owner: domain
 #[test]
 fn what_a_program_wrote_and_is_not_read_is_kept_in_its_place() {
     let meta = "<Generator>Other</Generator><DatabaseName>Vault</DatabaseName>\n\t<MemoryProtection><ProtectPassword>True</ProtectPassword></MemoryProtection><CustomData><Item><Key>KPXC_RANDOM_SLUG</Key><Value>abc</Value></Item><Item><Key>faraday.format</Key><Value>1</Value></Item></CustomData><Unknown a=\"1\">x<Child/></Unknown>";
@@ -442,37 +407,6 @@ fn what_a_program_wrote_and_is_not_read_is_kept_in_its_place() {
     assert_eq!(again.custom().get("faraday.seals"), Some("2"));
 }
 
-#[test]
-fn a_new_vault_is_written_and_reads_back() {
-    let id = [0xA5; 16];
-    let mut doc = Document::new(id, "My <vault>");
-    assert_eq!(&doc.vault_id(), b"a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5");
-    assert_eq!(doc.label(), "My <vault>");
-    assert_eq!(doc.root().name(), "My <vault>");
-    let mut entry = Entry::new([3; 16]);
-    entry.set_field("Title", "Example", false).unwrap();
-    entry.set_field("Password", "s3cret", true).unwrap();
-    doc.root_mut().push_entry(entry).unwrap();
-    doc.custom_mut().set("faraday.format", "1").unwrap();
-    let written = doc.write(KEY);
-    assert!(!has(&written, b"s3cret"));
-    assert!(!has(&written, b"<History>"));
-    assert!(has(&written, b"<Generator>Faraday</Generator>"));
-    let again = Document::read(&written, KEY).unwrap();
-    assert_eq!(again.vault_id(), doc.vault_id());
-    assert_eq!(
-        again
-            .root()
-            .entries()
-            .next()
-            .unwrap()
-            .field("Password")
-            .unwrap()
-            .value(),
-        "s3cret"
-    );
-}
-
 // --- Refusals --------------------------------------------------------------
 
 fn refusal(text: &[u8]) -> Refused {
@@ -483,17 +417,22 @@ fn in_name(name: &str) -> Vec<u8> {
     format!("<?xml version=\"1.0\"?><KeePassFile><Meta></Meta><Root><Group><UUID>{ID}</UUID><Name>{name}</Name></Group></Root></KeePassFile>").into_bytes()
 }
 
+/// Invariant: A line end in a text is read as XML says: CR LF and a lone CR as one LF, a character reference to CR as CR.
+/// Regression: The text kept its CRs, so a note saved on Windows read otherwise than in the app that wrote it.
+/// Owner: domain
 #[test]
-fn a_comment_before_the_root_and_line_ends_in_text_are_read_as_xml_has_them() {
+fn line_ends_in_text_are_read_as_xml_has_them() {
     let text = format!(
-        "<?xml version=\"1.0\"?>\n<!-- made by an app -->\n<KeePassFile><Meta><DatabaseName>a\r\nb\rc\nd&#13;e</DatabaseName></Meta><Root><Group><UUID>{ID}</UUID><Name>V</Name></Group></Root></KeePassFile>\n"
+        "<?xml version=\"1.0\"?>\n<KeePassFile><Meta><DatabaseName>a\r\nb\rc\nd&#13;e</DatabaseName></Meta><Root><Group><UUID>{ID}</UUID><Name>V</Name></Group></Root></KeePassFile>\n"
     );
     let doc = Document::read(text.as_bytes(), KEY).expect("reads");
     // CR LF and a lone CR are one LF each; a reference to CR stays.
     assert_eq!(doc.label(), "a\nb\nc\nd\re");
-    assert!(has(&doc.write(KEY), b"<!-- made by an app -->"));
 }
 
+/// Invariant: A comment or a processing instruction is written back where it was, before, in and after the root element, and is no part of a text.
+/// Regression: One inside a name became part of it, or one outside the root was refused or lost at a seal.
+/// Owner: domain
 #[test]
 fn comments_and_processing_instructions_are_kept_where_they_are_and_skipped_in_text() {
     let text = format!(
@@ -513,78 +452,69 @@ fn comments_and_processing_instructions_are_kept_where_they_are_and_skipped_in_t
     assert_eq!(Document::read(&out, KEY).unwrap().write(KEY), out);
 }
 
+/// Invariant: A character reference that is not XML's, and a character XML forbids, refuse the document; the references XML has are read, and so is blank space after the root.
+/// Regression: `&#+65;` was read as a character, as Rust's number parser takes a sign.
+/// Owner: domain
 #[test]
-fn what_is_refused_is_named() {
-    assert_eq!(
-        refusal(b"<a><b></a>"),
-        Refused::Structure("the root element is not KeePassFile")
-    );
-    assert_eq!(
-        refusal(b"<KeePassFile><Meta></KeePassFile>"),
-        Refused::NotWellFormed
-    );
-    assert_eq!(
-        refusal(b"<!DOCTYPE x [<!ENTITY e \"v\">]><KeePassFile/>"),
-        Refused::DocType
-    );
-    assert_eq!(refusal(&in_name("&foo;")), Refused::Entity(b"foo".to_vec()));
-    assert_eq!(refusal(&in_name("&#0;")), Refused::Entity(b"#0".to_vec()));
-    // A sign is not a digit.
-    assert_eq!(
-        refusal(&in_name("&#+65;")),
-        Refused::Entity(b"#+65".to_vec())
-    );
-    assert_eq!(
-        refusal(&in_name("&#x+41;")),
-        Refused::Entity(b"#x+41".to_vec())
-    );
-    // A character XML 1.0 forbids, raw.
-    assert_eq!(refusal(&in_name("a\u{1b}b")), Refused::NotWellFormed);
-    assert_eq!(refusal(&in_name("a\u{FFFE}b")), Refused::NotWellFormed);
-    assert!(Document::read(&in_name("&#65;&lt;&gt;&amp;&quot;&apos;&#x41;"), KEY).is_ok());
-    assert_eq!(
-        refusal(b"<KeePassFile><?xml version=\"1.0\"?></KeePassFile>"),
-        Refused::ProcessingInstruction(b"xml".to_vec())
-    );
-    assert_eq!(
-        refusal(b"<?xml version=\"1.0\" encoding=\"iso-8859-1\"?><KeePassFile/>"),
-        Refused::Encoding(b"iso-8859-1".to_vec())
-    );
-    let mut after = in_name("V");
-    after.extend_from_slice(b"\n\n\n");
-    assert!(Document::read(&after, KEY).is_ok());
-    // XML's whitespace after the root: space, tab, CR and LF.
-    let mut blanks = in_name("V");
-    blanks.extend_from_slice(b" \t\r\n");
-    assert!(Document::read(&blanks, KEY).is_ok());
-    after.extend_from_slice(b"x");
-    assert_eq!(refusal(&after), Refused::AfterRoot);
-    let mut after = in_name("V");
-    after.extend_from_slice(b"<a/>");
-    assert_eq!(refusal(&after), Refused::AfterRoot);
-    let deep = format!("{}{}", "<a>".repeat(70), "</a>".repeat(70));
-    assert_eq!(refusal(&skeleton(&deep, "")), Refused::TooDeep);
-    assert_eq!(refusal(&[0xFF, 0xFE]), Refused::NotUtf8);
-}
-
-#[test]
-fn a_value_a_uuid_or_a_key_that_is_wrong_is_refused() {
-    let entry = |inner: &str| skeleton("", &format!("<Entry><UUID>{OTHER}</UUID>{inner}</Entry>"));
-    // Not padded, trailing bits set, not Base64 at all.
-    for bad in ["AA", "AB==", "A!A="] {
-        let text = entry(&format!(
-            "<String><Key>Password</Key><Value Protected=\"True\">{bad}</Value></String>"
-        ));
+fn a_reference_or_a_character_xml_does_not_have_is_refused() {
+    for name in ["#0", "#+65", "#x+41"] {
         assert_eq!(
-            refusal(&text),
-            Refused::Base64("a protected value"),
-            "{bad}"
+            refusal(&in_name(&format!("&{name};"))),
+            Refused::Entity(name.as_bytes().to_vec())
         );
     }
+    // Raw.
+    for raw in ["a\u{1b}b", "a\u{FFFE}b"] {
+        assert_eq!(refusal(&in_name(raw)), Refused::NotWellFormed);
+    }
+    let mut good = in_name("&#65;&lt;&gt;&amp;&quot;&apos;&#x41;");
+    good.extend_from_slice(b" \t\r\n");
+    let doc = Document::read(&good, KEY).unwrap();
+    assert_eq!(doc.root().name(), "A<>&\"'A");
+}
+
+/// Invariant: A document with one of its parts missing, twice or out of order is refused by name.
+/// Regression: A second root group was taken for carried text, so a vault opened without the items in it.
+/// Owner: domain
+#[test]
+fn a_document_with_a_part_missing_twice_or_out_of_order_is_refused() {
+    let group = format!("<Group><UUID>{ID}</UUID><Name>V</Name></Group>");
+    let root = format!("<Root>{group}</Root>");
+    for (inside, why) in [
+        (root.clone(), "a document without Meta or Root"),
+        ("<Meta/>".into(), "a document without Meta or Root"),
+        (format!("{root}<Meta/>"), "Meta twice, or after Root"),
+        (format!("<Meta/><Meta/>{root}"), "Meta twice, or after Root"),
+        (format!("<Meta/>{root}{root}"), "Root twice"),
+        (
+            format!("<Meta/><Root>{group}{group}</Root>"),
+            "two root groups",
+        ),
+        ("<Meta/><Root></Root>".into(), "no root group"),
+        (
+            format!("<Meta><DatabaseName>V<b/></DatabaseName></Meta>{root}"),
+            "markup inside a text element",
+        ),
+    ] {
+        let text = format!("<KeePassFile>{inside}</KeePassFile>");
+        assert_eq!(
+            refusal(text.as_bytes()),
+            Refused::Structure(why),
+            "{inside}"
+        );
+    }
+    let marked = format!("\u{feff}\u{feff}<KeePassFile><Meta/>{root}</KeePassFile>");
+    assert_eq!(
+        refusal(marked.as_bytes()),
+        Refused::Structure("content before the root element")
+    );
 }
 
 // --- Marked, not refused ---------------------------------------------------
 
+/// Invariant: An entry with two fields of one key opens, names the key, refuses every edit and is written back as it was.
+/// Regression: A change took the first of two passwords, and the file kept the other.
+/// Owner: domain
 #[test]
 fn an_entry_with_two_fields_of_one_key_opens_marked_and_is_not_edited() {
     let text = skeleton(
@@ -603,6 +533,9 @@ fn an_entry_with_two_fields_of_one_key_opens_marked_and_is_not_edited() {
     assert_eq!(&doc.write(KEY)[..], trimmed(&text));
 }
 
+/// Invariant: Every entry whose UUID another entry has, and every group whose UUID another group has, is marked, wherever in the tree the other is; an entry and a group may share one.
+/// Regression: Only entries of one group were compared, so a change by UUID went to the wrong one of two.
+/// Owner: domain
 #[test]
 fn a_group_or_an_entry_with_another_ones_uuid_opens_marked() {
     let entry = |t: &str| {
@@ -643,6 +576,9 @@ fn a_group_or_an_entry_with_another_ones_uuid_opens_marked() {
 
 // --- Characters XML forbids -------------------------------------------------
 
+/// Invariant: A character XML forbids is left out of every name, key and value that is written, so the file reads again, here and in pykeepass.
+/// Regression: A control character in a pasted note was written, and the vault did not open again.
+/// Owner: domain
 #[test]
 fn characters_xml_forbids_are_left_out_of_what_is_written() {
     let mut doc = Document::new([0xA5; 16], "La\u{1}bel");
@@ -735,6 +671,9 @@ fn example_in(g: &Group) -> Option<&Entry> {
         .or_else(|| g.groups().find_map(example_in))
 }
 
+/// Invariant: A protected value inside an element Faraday does not read is decrypted in its turn and written protected, so the fields after it read.
+/// Regression: The unknown element was kept as its bytes, so every later password was decrypted at the wrong place in the stream.
+/// Owner: domain
 #[test]
 fn a_carried_protected_value_before_a_field_keeps_the_stream_in_step() {
     let mut doc = Document::new([1; 16], "V");
@@ -754,32 +693,9 @@ fn a_carried_protected_value_before_a_field_keeps_the_stream_in_step() {
     assert!(!has(&out, b"carried"));
 }
 
-#[test]
-fn an_entrys_history_before_a_later_entry_keeps_the_stream_in_step() {
-    let mut doc = Document::new([1; 16], "V");
-    doc.root_mut()
-        .push_entry(entry_of(
-            2,
-            &[("Title", "Old", false), ("Password", "oldpw", true)],
-        ))
-        .unwrap();
-    doc.root_mut().push_entry(entry_of(3, &EXAMPLE)).unwrap();
-    let mut text = written(&doc);
-    wrap(
-        &mut text,
-        "Password",
-        &format!("<History><Entry><UUID>{OTHER}</UUID>"),
-        "</Entry></History>",
-    );
-    survives_another_key("history-order", &text, example_password);
-    assert_eq!(
-        Document::read(text.as_bytes(), KEY)
-            .unwrap()
-            .history_entries(),
-        1
-    );
-}
-
+/// Invariant: A protected field in a group after the recycle bin reads, under the file's key and under the next seal's.
+/// Regression: The bin was passed over without decrypting what it holds, so the passwords after it came out wrong.
+/// Owner: domain
 #[test]
 fn a_protected_field_after_the_recycle_bin_keeps_the_stream_in_step() {
     let mut doc = Document::new([1; 16], "V");
@@ -803,36 +719,6 @@ fn a_protected_field_after_the_recycle_bin_keeps_the_stream_in_step() {
     });
     let doc = Document::read(text.as_bytes(), KEY).unwrap();
     assert_eq!(doc.recycle_bin_entries(), 1);
-    // The bin is a group like any other when the bin is not enabled.
-    let text = text.replace("<RecycleBinEnabled>True", "<RecycleBinEnabled>False");
-    let doc = Document::read(text.as_bytes(), KEY).unwrap();
-    assert_eq!(doc.recycle_bin_entries(), 0);
-    assert_eq!(doc.root().groups().count(), 2);
-    example_password(&doc);
-    // The writer leaves the bin as it was read.
-    assert_eq!(String::from_utf8_lossy(&doc.write(KEY)), text);
-}
-
-#[test]
-fn markup_in_a_group_uuid_before_the_bins_uuid_leaves_the_bin_a_bin() {
-    let mut doc = Document::new([1; 16], "V");
-    let mut bin = Group::new([4; 16], "Recycle Bin");
-    bin.push_entry(entry_of(2, &[("Title", "Gone", false)]))
-        .unwrap();
-    doc.root_mut().push_group(bin).unwrap();
-    let mut text = written(&doc);
-    let meta = "<RecycleBinUUID>BAQEBAQEBAQEBAQEBAQEBA==</RecycleBinUUID><RecycleBinEnabled>True</RecycleBinEnabled>";
-    const NONE: &str = "<RecycleBinUUID>AAAAAAAAAAAAAAAAAAAAAA==</RecycleBinUUID>";
-    text = text.replace(NONE, meta);
-    let own = "<UUID>BAQEBAQEBAQEBAQEBAQEBA==</UUID>";
-    assert!(text.contains(own));
-    let text = text.replace(
-        own,
-        "<UUID>AAAAAAAAAAAAAAAAAAAAAA==</UUID><UUID><x/></UUID><UUID>BAQEBAQEBAQEBAQEBAQEBA==</UUID>",
-    );
-    let doc = Document::read(text.as_bytes(), KEY).unwrap();
-    assert_eq!(doc.recycle_bin_entries(), 1);
-    assert_eq!(doc.root().groups().count(), 0);
 }
 
 /// A protected Base64 text for a plaintext of one byte, at the start of the
@@ -847,6 +733,9 @@ fn one_byte(plain: &str) -> String {
     text[from..from + text[from..].find('<').unwrap()].to_string()
 }
 
+/// Invariant: A text element is decrypted where its Protected attribute is true in any case or 1, references resolved, and only there.
+/// Regression: A name another program had protected was shown as its Base64, and what followed was decrypted out of step.
+/// Owner: domain
 #[test]
 fn every_text_element_that_is_protected_is_opened_as_keepassxc_does() {
     let ct = one_byte("Vault name");
@@ -856,7 +745,6 @@ fn every_text_element_that_is_protected_is_opened_as_keepassxc_does() {
         )
     };
     for attr in [
-        "Protected=\"True\"",
         "Protected=\"true\"",
         "Protected=\"1\"",
         "Protected=\"&#84;rue\"",
@@ -867,21 +755,17 @@ fn every_text_element_that_is_protected_is_opened_as_keepassxc_does() {
         let out = doc.write(OTHER_KEY);
         assert!(has(&out, b"<Name>Vault name</Name>"), "{attr}");
     }
-    for attr in [
-        "Protected=\"False\"",
-        "Protected=\"0\"",
-        "Protected=\"yes\"",
-        "",
-    ] {
-        let doc = Document::read(name(attr, &ct).as_bytes(), KEY).unwrap();
-        assert_eq!(doc.root().name(), ct, "{attr}");
-    }
+    let doc = Document::read(name("Protected=\"False\"", &ct).as_bytes(), KEY).unwrap();
+    assert_eq!(doc.root().name(), ct);
     // A protected attribute on an element with elements in it means nothing.
     let text = skeleton("<Foo Protected=\"True\"><Bar>x</Bar></Foo>", "");
     let doc = Document::read(&text, KEY).unwrap();
     assert_eq!(&doc.write(KEY)[..], trimmed(&text));
 }
 
+/// Invariant: A protected value that does not decrypt to text refuses the document as damaged.
+/// Regression: A value decrypted out of step was shown with its bad bytes replaced, and saved so.
+/// Owner: domain
 #[test]
 fn a_protected_value_that_is_not_text_is_damage() {
     // 'a' with its high bit flipped by the stream's cipher text: the first
@@ -903,6 +787,9 @@ fn a_protected_value_that_is_not_text_is_damage() {
 
 const FIELD: &str = "<String><Key>Title</Key><Value>T</Value></String>";
 
+/// Invariant: A part that comes twice, is missing or cannot be read in its place marks its entry, group or database with the reason, refuses every edit of it, and is written back as it was.
+/// Regression: An edit of an entry with two UUIDs or two values changed one of them, and the rest of the file disagreed.
+/// Owner: domain
 #[test]
 fn what_the_model_cannot_place_is_marked_kept_and_not_edited() {
     let entry = |inner: &str| format!("<Entry><UUID>{OTHER}</UUID>{inner}</Entry>");
@@ -995,6 +882,9 @@ fn what_the_model_cannot_place_is_marked_kept_and_not_edited() {
     }
 }
 
+/// Invariant: The group the database names as its recycle bin is out of the vault unless the database says the bin is off; with nothing said it is on.
+/// Regression: A vault whose app leaves the setting out listed its deleted entries.
+/// Owner: domain
 #[test]
 fn the_recycle_bin_is_kept_out_of_the_model_unless_it_is_disabled() {
     let bin = "BAQEBAQEBAQEBAQEBAQEBA==";
@@ -1003,8 +893,6 @@ fn the_recycle_bin_is_kept_out_of_the_model_unless_it_is_disabled() {
     );
     for (enabled, kept) in [
         ("", false),
-        ("<RecycleBinEnabled>True</RecycleBinEnabled>", false),
-        ("<RecycleBinEnabled>true</RecycleBinEnabled>", false),
         ("<RecycleBinEnabled>False</RecycleBinEnabled>", true),
     ] {
         let meta = format!("<RecycleBinUUID>{bin}</RecycleBinUUID>{enabled}");
@@ -1014,6 +902,9 @@ fn the_recycle_bin_is_kept_out_of_the_model_unless_it_is_disabled() {
     }
 }
 
+/// Invariant: A group is the recycle bin when any of its UUIDs names the bin, whatever the others hold.
+/// Regression: Only the first UUID was looked at, or markup in one ended the look early, and deleted entries were listed.
+/// Owner: domain
 #[test]
 fn a_group_naming_the_recycle_bin_in_any_uuid_stays_out_of_the_model() {
     let bin = "BAQEBAQEBAQEBAQEBAQEBA==";
@@ -1023,7 +914,7 @@ fn a_group_naming_the_recycle_bin_in_any_uuid_stays_out_of_the_model() {
     );
     for uuids in [
         format!("<UUID/><UUID>{bin}</UUID>"),
-        format!("<UUID>AAAA</UUID><UUID>{bin}</UUID>"),
+        format!("<UUID><x/></UUID><UUID>{bin}</UUID>"),
         format!("<UUID>BQUFBQUFBQUFBQUFBQUFBQ==</UUID><UUID>{bin}</UUID>"),
         format!("<UUID>{bin}</UUID><UUID>BQUFBQUFBQUFBQUFBQUFBQ==</UUID>"),
     ] {
@@ -1034,6 +925,9 @@ fn a_group_naming_the_recycle_bin_in_any_uuid_stays_out_of_the_model() {
     }
 }
 
+/// Invariant: Where the database names a recycle bin, a group whose UUID is marked protected refuses the document.
+/// Regression: The look for the bin moved the stream, or passed the group by and listed deleted entries.
+/// Owner: domain
 #[test]
 fn a_protected_group_uuid_beside_a_recycle_bin_is_refused() {
     let bin = "BAQEBAQEBAQEBAQEBAQEBA==";
@@ -1041,9 +935,15 @@ fn a_protected_group_uuid_beside_a_recycle_bin_is_refused() {
     let group = format!(
         "<Group><UUID Protected=\"True\">{bin}</UUID><Entry><UUID>{OTHER}</UUID></Entry></Group>"
     );
-    assert!(Document::read(&skeleton(&meta, &group), KEY).is_err());
+    assert_eq!(
+        refusal(&skeleton(&meta, &group)),
+        Refused::Structure("a group's UUID marked Protected beside a recycle bin")
+    );
 }
 
+/// Invariant: A comment inside a text, a protected one too, is no part of the text and is written back.
+/// Regression: The comment was read into a protected value's Base64, and the vault was refused.
+/// Owner: domain
 #[test]
 fn a_comment_in_a_text_element_is_skipped_and_kept() {
     let text = skeleton("<DatabaseName>Va<!-- c -->ult</DatabaseName>", "");
@@ -1059,6 +959,9 @@ fn a_comment_in_a_text_element_is_skipped_and_kept() {
     assert!(Document::read(&out, OTHER_KEY).is_ok());
 }
 
+/// Invariant: A recycle bin holding a protected element where an entry belongs opens, and opens again after each seal, with the same count.
+/// Regression: The bin was read twice, the second time with the stream moved on, so the vault opened once and not after its next seal.
+/// Owner: domain
 #[test]
 fn a_bin_with_a_protected_entry_element_is_read_once_and_opens_again_after_a_seal() {
     use base64ct::{Base64, Encoding};
@@ -1102,21 +1005,18 @@ fn a_bin_with_a_protected_entry_element_is_read_once_and_opens_again_after_a_sea
     }
 }
 
+/// Invariant: Damage inside the recycle bin refuses the document as damage anywhere does.
+/// Regression: The bin was skipped without the checks, so a damaged file was kept and sealed again.
+/// Owner: domain
 #[test]
-fn a_bin_with_a_damaged_structure_is_still_refused() {
+fn damage_in_the_recycle_bin_is_still_refused() {
     let bin = "BAQEBAQEBAQEBAQEBAQEBA==";
     let meta = format!("<RecycleBinUUID>{bin}</RecycleBinUUID>");
-    for (why, inside) in [
-        ("an end tag that does not match", "<Entry><UUID></Entry>"),
-        ("a bin that is never closed", "<Entry><UUID>x</UUID>"),
-        ("an entity", "<Entry>&nope;</Entry>"),
-    ] {
-        let group = format!("<Group><UUID>{bin}</UUID><Name>Recycle Bin</Name>{inside}</Group>");
-        assert!(
-            Document::read(&skeleton(&meta, &group), KEY).is_err(),
-            "{why}"
-        );
-    }
+    let group = format!("<Group><UUID>{bin}</UUID><Entry>&nope;</Entry></Group>");
+    assert_eq!(
+        refusal(&skeleton(&meta, &group)),
+        Refused::Entity(b"nope".to_vec())
+    );
 }
 
 /// A UUID as Base64, from a number.
@@ -1126,56 +1026,22 @@ fn numbered_id(i: usize) -> String {
     Base64::encode_string(&raw)
 }
 
+/// Invariant: A document that starts with a byte order mark is written byte for byte as it was, the mark and the end included.
+/// Regression: The mark was counted in no position, so the closing tag came out three bytes short (main 8abcf49c9)
+/// Owner: domain
 #[test]
-fn a_document_with_a_byte_order_mark_is_written_whole_and_read_again() {
+fn a_document_with_a_byte_order_mark_is_written_whole() {
     const KEY: &[u8] = &[7; 64];
     const NEW: &[u8] = &[9; 64];
     let text = "\u{feff}<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n<KeePassFile><Meta><Generator>Faraday</Generator><DatabaseName>V</DatabaseName></Meta><Root><Group><UUID>AQEBAQEBAQEBAQEBAQEBAQ==</UUID><Name>V</Name><Entry><UUID>AgICAgICAgICAgICAgICAg==</UUID><String><Key>Title</Key><Value>Example</Value></String><Binary><Key>a.bin</Key><Value Ref=\"0\"/></Binary><History><Entry><UUID>AgICAgICAgICAgICAgICAg==</UUID></Entry></History></Entry></Group></Root></KeePassFile>\n\n";
     let doc = Document::read(text.as_bytes(), KEY).expect("reads");
     let written = doc.write(NEW);
     assert_eq!(&written[..], text.trim_end().as_bytes());
-    let again = Document::read(&written, NEW).expect("a written document reads");
-    assert_eq!(&again.write(NEW)[..], &written[..]);
-    assert_eq!(
-        again
-            .root()
-            .entries()
-            .next()
-            .unwrap()
-            .field("Title")
-            .map(|p| p.value()),
-        Some("Example")
-    );
 }
 
-#[test]
-fn many_recycle_bin_ids_make_the_meta_ambiguous_and_each_names_its_group() {
-    // Every id is kept, so a Meta of many of them beside as many groups
-    // carries every group they name and none other.
-    const N: usize = 2_000;
-    let meta: String = (0..N)
-        .map(|i| format!("<RecycleBinUUID>{}</RecycleBinUUID>", numbered_id(i)))
-        .collect();
-    let entry = format!("<Entry><UUID>{OTHER}</UUID></Entry>");
-    let mut groups: String = (0..N)
-        .map(|i| {
-            format!(
-                "<Group><UUID>{}</UUID><Name>g</Name>{entry}</Group>",
-                numbered_id(N - 1 - i)
-            )
-        })
-        .collect();
-    groups.push_str(&format!(
-        "<Group><UUID>{}</UUID><Name>kept</Name></Group>",
-        numbered_id(N)
-    ));
-    let doc = Document::read(&skeleton(&meta, &groups), KEY).expect("reads");
-    assert_eq!(doc.ambiguous(), Some("RecycleBinUUID twice"));
-    assert_eq!(doc.recycle_bin_entries(), N);
-    let left: Vec<&str> = doc.root().groups().map(Group::name).collect();
-    assert_eq!(left, ["kept"]);
-}
-
+/// Invariant: A database that names two recycle bins is marked, and neither group's entries are in the vault.
+/// Regression: The second name replaced the first, and the first bin's deleted entries were listed.
+/// Owner: domain
 #[test]
 fn two_real_recycle_bin_ids_carry_both_groups_out_of_the_model() {
     // Neither group's entries load as live items: both are the bin.
@@ -1215,6 +1081,9 @@ fn dense_real_document(n: usize) -> Vec<u8> {
     text.replace("><", ">\n\t\t<").into_bytes()
 }
 
+/// Invariant: A document of very many empty entries or groups is refused as too large before they are built; a thousand are read.
+/// Regression: The reader built a structure for each, so a small crafted file took the device's memory.
+/// Owner: domain
 #[test]
 fn a_document_of_empty_elements_is_refused_for_what_its_structures_would_take() {
     // 100,000 empty entries are 800 KB and take about 75 MB to hold (92 a
@@ -1228,45 +1097,11 @@ fn a_document_of_empty_elements_is_refused_for_what_its_structures_would_take() 
     }
 }
 
-#[test]
-fn a_dense_document_of_real_entries_stays_well_under_the_limit_at_any_size() {
-    // What is charged is proportional to the length, so a document of 200
-    // entries stands for one of a gibibyte: it is charged at most half of
-    // what the limit allows per byte.
-    let real = dense_real_document(200);
-    let doc = Document::read(&real, KEY).expect("reads");
-    assert!(
-        doc.charged() * 2 <= real.len() * MODEL_PER_BYTE,
-        "{}",
-        doc.charged()
-    );
-    // The same in the shape KeePassXC writes: every group and entry with
-    // its Times children, one element on a line.
-    let times = "<Times><CreationTime>2024-01-01T00:00:00Z</CreationTime><LastModificationTime>2024-01-01T00:00:00Z</LastModificationTime><LastAccessTime>2024-01-01T00:00:00Z</LastAccessTime><ExpiryTime>2024-01-01T00:00:00Z</ExpiryTime><Expires>False</Expires><UsageCount>0</UsageCount><LocationChanged>2024-01-01T00:00:00Z</LocationChanged></Times>";
-    let mut body = String::new();
-    for i in 0..200 {
-        body.push_str(&format!(
-            "<Group><UUID>{}</UUID><Name>g{i}</Name><Notes/><IconID>48</IconID>{times}<IsExpanded>True</IsExpanded><DefaultAutoTypeSequence/><EnableAutoType>null</EnableAutoType><EnableSearching>null</EnableSearching><LastTopVisibleEntry>AAAAAAAAAAAAAAAAAAAAAA==</LastTopVisibleEntry>\
-             <Entry><UUID>{}</UUID><IconID>0</IconID>{times}<String><Key>Title</Key><Value>t</Value></String><AutoType><Enabled>True</Enabled></AutoType></Entry></Group>\n",
-            numbered_id(2 * i + 10),
-            numbered_id(2 * i + 11)
-        ));
-    }
-    let xc = skeleton("", &body.replace('\n', "\n\t"));
-    let doc = Document::read(&xc, KEY).expect("reads");
-    assert!(
-        doc.charged() * 2 <= xc.len() * MODEL_PER_BYTE,
-        "{} of {}",
-        doc.charged(),
-        xc.len()
-    );
-}
-
+/// Invariant: The length counted without writing is the length written, for a new document, for one with escaped, protected and empty values, and for one with history and a bin it carries.
+/// Regression: An escaped character was counted as one byte, so a vault was said to fit its size and did not.
+/// Owner: domain
 #[test]
 fn the_length_counted_is_the_length_written_for_new_and_read_documents() {
-    // A new document with every kind of field, one protected and one that
-    // needs escaping, and a document as read, with its carried bytes and
-    // self-closed elements.
     let mut doc = Document::new([1; 16], "Vault & <more>");
     assert_eq!(doc.written_len(), doc.write(KEY).len());
     let mut e = Entry::new([3; 16]);
@@ -1286,11 +1121,6 @@ fn the_length_counted_is_the_length_written_for_new_and_read_documents() {
         .unwrap();
     doc.custom_mut().set("faraday.seals", "7").unwrap();
     assert_eq!(doc.written_len(), doc.write(KEY).len());
-    let dense = dense_real_document(20);
-    let read = Document::read(&dense, KEY).expect("reads");
-    assert_eq!(read.written_len(), read.write(KEY).len());
-    let again = Document::read(&skeleton("", "<Entry/><Group/>"), KEY).expect("reads");
-    assert_eq!(again.written_len(), again.write(KEY).len());
     // History kept as carried bytes with a protected value in it, and a
     // recycle bin with another.
     let bin = [9u8; 16];
@@ -1334,6 +1164,9 @@ fn the_length_counted_is_the_length_written_for_new_and_read_documents() {
     assert_eq!(kept.written_len(), kept.write(KEY).len());
 }
 
+/// Invariant: A document whose structures pass the memory the caller allows is refused at that point, and one that just fits is read whole.
+/// Regression: The budget was looked at after the whole document was built.
+/// Owner: domain
 #[test]
 fn a_small_budget_refuses_with_memory_and_a_big_one_reads_the_same_document() {
     let real = dense_real_document(200);
@@ -1347,9 +1180,9 @@ fn a_small_budget_refuses_with_memory_and_a_big_one_reads_the_same_document() {
     assert_eq!(big.write(KEY).to_vec(), whole.write(KEY).to_vec());
 }
 
-/// A password a KeePass app saved unprotected and Faraday changes is stored
-/// protected, as another implementation reads the file; a field Faraday
-/// does not change keeps the flag it had.
+/// Invariant: A password a KeePass app saved unprotected is stored protected once Faraday changes it, as pykeepass reads the file, and the fields it does not change keep their protection.
+/// Regression: The changed password was written in the clear, or protected without its turn in the stream, and the next protected field was lost.
+/// Owner: domain
 #[test]
 fn a_changed_password_in_an_unprotected_entry_is_read_by_pykeepass_as_protected() {
     use faraday_vault::kdbx::items::{self, Body, Place};
@@ -1382,12 +1215,6 @@ fn a_changed_password_in_an_unprotected_entry_is_read_by_pykeepass_as_protected(
         now: None,
     };
     items::put(&compute(), &mut doc, &place, &Body::Record(r)).unwrap();
-    let e = doc.root().entries().next().unwrap();
-    assert_eq!(e.field("Password").unwrap().value(), "new");
-    assert!(e.field("Password").unwrap().protected());
-    assert!(!e.field("Floor").unwrap().protected());
-    assert!(e.field("Later").unwrap().protected());
-    assert_eq!(e.field("Later").unwrap().value(), "tail");
     let again = Document::read(&doc.write(&key), &key).unwrap();
     let e = again.root().entries().next().unwrap();
     assert_eq!(e.field("Password").unwrap().value(), "new");

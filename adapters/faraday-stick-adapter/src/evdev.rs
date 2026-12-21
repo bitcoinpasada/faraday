@@ -978,6 +978,8 @@ impl Watch {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use faraday_storage::sync::lock;
+    use std::sync::Mutex;
 
     /// A capability bitmap as the kernel prints one: hexadecimal words of
     /// the kernel's own width, most significant first, with `bits` set.
@@ -1219,6 +1221,52 @@ mod tests {
             .collect();
         assert_eq!(held, marked);
         assert_eq!(held.len(), input.len());
+    }
+
+    /// Invariant: A mouse held back does not move the arrow, and the same mouse once believed does.
+    /// Regression: The arrow is moved on the thread that reads the mouse before its trust is asked, so a gadget plugged in after the start moves it.
+    /// Owner: adapter
+    #[test]
+    fn a_held_back_mouse_does_not_move_the_arrow() {
+        let node = std::env::temp_dir().join(format!("faraday-pi-arrow-{}", std::process::id()));
+        let mut recorded = Vec::new();
+        for (kind, code, value) in [(EV_REL, REL_X, 12), (EV_SYN, SYN_REPORT, 0)] {
+            recorded.extend(vec![0u8; EVENT_SIZE - 8]);
+            recorded.extend(kind.to_le_bytes());
+            recorded.extend(code.to_le_bytes());
+            recorded.extend(i32::to_le_bytes(value));
+        }
+        fs::write(&node, recorded).expect("node");
+        let moves = |believed: bool| {
+            let device = receiver(node.clone(), false);
+            let cursor = Arc::new(Mutex::new(crate::cursor::Cursor::new(1920, 1080, 1.0)));
+            let before = lock(&cursor).at();
+            // Nothing is drawn on the panel yet, so nothing is written to it.
+            let shown = crate::panel::Panel::new(
+                fs::File::open("/dev/null").expect("opens"),
+                crate::fb::Geometry {
+                    width: 1920,
+                    height: 1080,
+                    depth: crate::fb::Depth::Bgra8888,
+                    stride: 7680,
+                },
+            );
+            let direct = Direct {
+                arrow: Some(crate::Arrow {
+                    cursor: cursor.clone(),
+                    panel: Arc::new(Mutex::new(shown)),
+                }),
+                believed: Arc::new(AtomicBool::new(believed)),
+            };
+            let (tx, _rx) = crate::wakechan::channel(16, None);
+            let mut readers = Readers::new(&device, &panel());
+            read_loop(&device, &mut readers, &tx, Some(7), &direct).expect("read to the end");
+            lock(&cursor).at() != before
+        };
+        let (held, believed) = (moves(false), moves(true));
+        fs::remove_file(&node).expect("clean up");
+        assert!(!held, "a held-back mouse moved the arrow");
+        assert!(believed);
     }
 
     /// Invariant: An input event carries the time the kernel stamped it, in both layouts of the event struct.

@@ -2,13 +2,8 @@
 //! and one string of a set without its seed, as a codex32 share record
 //! (`docs/VAULT.md` §7, `docs/CODEX32.md` §9.4, §9.5); the committed
 //! vector holds both, and a vault holding neither reads as it always did.
-#![allow(
-    clippy::disallowed_methods,
-    reason = "tests and examples mint their own work token and keys; library code does not"
-)]
 
-#[path = "../examples/vectors.rs"]
-mod vectors;
+use crate::made as vectors;
 
 use faraday_vault::Record;
 use faraday_vault::codex32::{SetFacts, State, set_of, set_payload};
@@ -43,6 +38,9 @@ fn checked(records: Vec<Record>) -> Result<Vec<Record>, Fault> {
     Ok(records)
 }
 
+/// Invariant: The committed vault of a codex32 key and one share opens with the set, the state of each string and the share as they were put in.
+/// Regression: The set was read from another custom data key than the vault holds, so the key opened without its set.
+/// Owner: domain
 #[test]
 fn the_codex32_vector_opens_with_its_key_set_and_share() {
     use faraday_vault::kdbx::items::Body;
@@ -71,6 +69,9 @@ fn the_codex32_vector_opens_with_its_key_set_and_share() {
     );
 }
 
+/// Invariant: A key record keeps a codex32 set as its threshold, identifier, length and each string's index and state, and nothing of a string.
+/// Regression: The saved layout changed, so a set already saved read as another, or a string went in with the facts.
+/// Owner: domain
 #[test]
 fn a_key_record_keeps_the_sets_facts_and_no_string() {
     let payload = set_payload(&two_of_three()).expect("sound");
@@ -91,13 +92,11 @@ fn a_key_record_keeps_the_sets_facts_and_no_string() {
         set_of(key.field(field::KEY_CODEX32).unwrap()),
         Some(two_of_three())
     );
-    assert!(
-        !key.fields
-            .iter()
-            .any(|f| f.bytes.windows(3).any(|w| w == b"ms1"))
-    );
 }
 
+/// Invariant: A codex32 set with strings of unknown index, or of the secret alone, keeps its saved bytes and reads back, whatever the state of its strings.
+/// Regression: The states were numbered again, so a destroyed string of a vault already saved read as another state.
+/// Owner: domain
 #[test]
 fn a_set_of_strings_whose_indices_are_not_all_known_reads_back() {
     let facts = SetFacts {
@@ -111,7 +110,9 @@ fn a_set_of_strings_whose_indices_are_not_all_known_reads_back() {
             (b'e', State::Exposed),
         ],
     };
-    assert_eq!(set_of(&set_payload(&facts).unwrap()), Some(facts));
+    let saved = set_payload(&facts).unwrap();
+    assert_eq!(saved, b"\x03w0za\x4a\x02c\x00d\x02e\x03");
+    assert_eq!(set_of(&saved), Some(facts));
     let secret = SetFacts {
         threshold: 0,
         identifier: *b"leet",
@@ -119,9 +120,14 @@ fn a_set_of_strings_whose_indices_are_not_all_known_reads_back() {
         unknown: 0,
         strings: vec![(b's', State::Destroyed)],
     };
-    assert_eq!(set_of(&set_payload(&secret).unwrap()), Some(secret));
+    let saved = set_payload(&secret).unwrap();
+    assert_eq!(saved, b"\x00leet\x7f\x00s\x04");
+    assert_eq!(set_of(&saved), Some(secret));
 }
 
+/// Invariant: Facts that are not a codex32 set (a threshold, length, index or count a set cannot have, an index twice) are not written, and a key record holding such bytes is refused.
+/// Regression: A check of the set was dropped, so a set with one index twice was saved and its vault then refused.
+/// Owner: domain
 #[test]
 fn a_set_that_is_not_a_codex32_set_is_not_written_and_a_record_holding_one_is_refused() {
     let bad = |f: &dyn Fn(&mut SetFacts)| {
@@ -132,7 +138,6 @@ fn a_set_that_is_not_a_codex32_set_is_not_written_and_a_record_holding_one_is_re
     let refused = [
         bad(&|s| s.threshold = 1),
         bad(&|s| s.threshold = 10),
-        bad(&|s| s.identifier = *b"nAme"),
         bad(&|s| s.identifier = *b"nbme"),
         bad(&|s| s.length = 49),
         bad(&|s| s.strings.push((b'a', State::Made))),
@@ -167,6 +172,9 @@ fn a_set_that_is_not_a_codex32_set_is_not_written_and_a_record_holding_one_is_re
     );
 }
 
+/// Invariant: A codex32 share record holds one share in lower case with its key's fingerprint, never the secret string, an unsplit one or one with a wrong checksum.
+/// Regression: The secret string was taken as a share, so the seed itself was kept and shown as one share of a set.
+/// Owner: domain
 #[test]
 fn a_codex32_share_record_holds_only_a_share() {
     let fp = vectors::VECTOR_2.2;

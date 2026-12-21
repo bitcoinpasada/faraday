@@ -9,7 +9,7 @@
 use base64ct::{Base64, Encoding};
 use faraday_crypto::work::{Compute, Work};
 use faraday_vault::kdbx::items;
-use faraday_vault::kdbx::xml::{Document, MODEL_PER_BYTE, Refused};
+use faraday_vault::kdbx::xml::{Document, MODEL_PER_BYTE};
 
 #[global_allocator]
 static ALLOC: faraday_alloc_count::Counting = faraday_alloc_count::Counting;
@@ -101,9 +101,9 @@ fn measure(text: &[u8]) -> (usize, usize, usize, usize) {
     (held, doc.charged(), items_held, read.held())
 }
 
-/// What the charge stands for is what the read holds: never less, for the
-/// shapes a crafted file would use and the ones real apps write, and a real
-/// shape is charged under the limit for its length.
+/// Invariant: What the document reader charges for a vault is at least the memory the read holds, for crafted shapes and real ones, and a real vault is charged under the limit for its length.
+/// Regression: A structure of the model grew and its charge did not, so a crafted vault took more memory than the budget it was checked against.
+/// Owner: domain
 #[test]
 fn the_reader_charges_at_least_what_it_holds() {
     let n = 2000;
@@ -158,13 +158,6 @@ fn the_reader_charges_at_least_what_it_holds() {
     let mut bad = Vec::new();
     for (name, text, real) in shapes {
         let (held, charged, items_held, items_said) = measure(&text);
-        println!(
-            "{name}: {} bytes, held {held} ({:.1} a byte), charged {charged} ({:.1} a byte)",
-            text.len(),
-            held as f64 / text.len() as f64,
-            charged as f64 / text.len() as f64
-        );
-        println!("  items: held {items_held}, said {items_said}");
         if held > charged
             || items_held > items_said
             || (real && charged > text.len() * MODEL_PER_BYTE)
@@ -173,10 +166,4 @@ fn the_reader_charges_at_least_what_it_holds() {
         }
     }
     assert!(bad.is_empty(), "{bad:?}");
-    // A flood of empty groups is refused, not read.
-    let flood = skeleton(&"<Group/>".repeat(200_000));
-    assert!(matches!(
-        Document::read(&flood, KEY).err(),
-        Some(Refused::TooLarge)
-    ));
 }

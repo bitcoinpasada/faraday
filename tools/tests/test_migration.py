@@ -327,6 +327,15 @@ class Parity(Base):
         self.assertNotIn("fix def123456", out)
         self.assertIn("ffffffff0 is not a commit", out)
 
+    def test_a_read_entry_accounts_for_a_fix(self):
+        """Invariant: A `parity.toml` entry held by reading (`read:`) accounts for its fix like the other kinds.
+        Regression: The kinds the lint accepts leave out `read:`, so a fix held by code a reviewer reads is listed as held by nothing.
+        Owner: tool"""
+        text = ('[[fix]]\ncommit = "abc123456"\nheld = "read: lib.rs, its one comparison"\n'
+                '[[fix]]\ncommit = "def123456"\nheld = "gone: no such field"\n')
+        code, out = self.run_cmd(mg.parity, self.setup_repo(parity=text))
+        self.assertEqual(code, 0, out)
+
     def test_a_line_ending_in_a_full_stop_or_naming_two_fixes_accounts_for_each(self):
         """Invariant: A Regression line ending `(main <hash>, <hash>).` accounts for each fix it names, with or without the full stop.
         Regression: A sentence's full stop after the brackets, or a second fix named in them, leaves the fixes listed though a test guards them.

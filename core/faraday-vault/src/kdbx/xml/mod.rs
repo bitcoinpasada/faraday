@@ -1707,8 +1707,8 @@ impl Document {
 }
 
 /// Reads `document`, and when it reads, writes it and reads that again: the
-/// two writes must agree, the first under a new inner key. For the fuzzer. Whether it was read.
-#[cfg(feature = "fuzzing")]
+/// two writes must agree, the first under a new inner key. For the fuzzer and the sweep. Whether it was read.
+#[cfg(any(test, feature = "fuzzing"))]
 #[doc(hidden)]
 pub fn fuzz_document(document: &[u8]) -> bool {
     const KEY: &[u8] = &[7; 64];
