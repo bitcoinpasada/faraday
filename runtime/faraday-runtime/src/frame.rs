@@ -65,6 +65,8 @@ pub(crate) struct BarHeld {
     grab: i32,
 }
 
+mod kept_place;
+
 /// A frosted page kept under a sheet (04 K16), in a wiping buffer (02 P13).
 pub(crate) struct KeptCopy {
     pub(crate) sheet: Anchor,
@@ -552,6 +554,8 @@ pub(crate) struct Painted<R: Root> {
     /// first press has the focus, or a scroll of the person's ended it). Kept across frames that
     /// draw no ask, so a serial is taken once; a lock forgets it (`Runtime::bring_follow`).
     brought: Option<(Anchor, u32, bool)>,
+    /// What was last pressed on the page, for a root that keeps it in place; a lock forgets it.
+    place: Option<kept_place::KeptPlace<R::Press>>,
     /// The region the fingers are moving.
     pan: Option<PanState>,
     /// The scrollbar a press took, until the lift.
@@ -656,6 +660,7 @@ impl<R: Root> Painted<R> {
             typed_in: None,
             followed: None,
             brought: None,
+            place: None,
             pan: None,
             bar: None,
             drag_last: None,
@@ -1633,7 +1638,10 @@ impl<R: Root> Runtime<R> {
         {
             return;
         }
-        let laid = self.draw(true);
+        let mut laid = self.draw(true);
+        if self.keep_place() {
+            laid.extend(self.draw(true));
+        }
         self.osk_follow();
         self.bring_follow();
         self.carry_views();
@@ -1652,6 +1660,9 @@ impl<R: Root> Runtime<R> {
         self.drain();
         if self.queue.dispatched > before {
             self.draw(false);
+            if self.keep_place() {
+                self.draw(false);
+            }
             self.osk_follow();
             self.bring_follow();
             self.carry_views();
@@ -2389,6 +2400,7 @@ impl<R: Root> Runtime<R> {
                     if place.is_some() && !double {
                         self.frame.placed_last = Some((up.clone(), now));
                     }
+                    self.mark_place(&up);
                     self.pressed(up);
                     if let Some(place) = place {
                         self.pressed(place);
@@ -3237,6 +3249,7 @@ impl<R: Root> Runtime<R> {
         self.frame.zone.clear();
         self.frame.glyphs_found = 0;
         self.frame.brought = None;
+        self.frame.place = None;
         self.frame.drop_kept();
         self.frame.hold_ready = None;
         self.frame.hold_sent = false;

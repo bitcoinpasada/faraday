@@ -763,13 +763,9 @@ keeps its place and what followed moves up into the gap (with none
 drawn before it in view, the page keeps its scroll). The scroll is held within the page's
 new length, so a page grown shorter shows its end, never space above
 the view, and a page opens at its top only when it is a new page. The
-press is forgotten once the page is scrolled or left. Tests are
-`tests/all/scroll_kept.rs`: on the Start page at a compact and a large
-window, confirming the rescue brings the next control up into view and
-leaves the pointer on no other control, Suspend's answer puts Resume under the
-pointer with the restart in view, a press after either lands on what is
-under the pointer, and a page grown shorter while at its end shows its
-end.
+press is forgotten once the page is scrolled or left. This holds on
+the Starter's own pages, not the Demo's; its tests are
+`app/products/faraday-starter-product/src/tests/kept_place.rs`.
 
 **Pages inside a task** (§3.2's steps, §3.4, §3.5, §3.7, §3.8's pages,
 and Transfer and Guide's own screens) are not destinations: they keep
