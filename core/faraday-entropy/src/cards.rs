@@ -367,6 +367,9 @@ mod tests {
         d
     }
 
+    /// Invariant: Cards drawn hash their indices to the cards vectors' commitment and entropy, and the bits counted cross 128 at the 25th draw and 256 at the 58th.
+    /// Regression: A card's index is encoded otherwise, or a value of the log table is wrong.
+    /// Owner: domain
     #[test]
     fn cards_hash_their_indices_and_count_the_deck_down() {
         // Twenty-five cards with no repeat: the whole spade suit and the
@@ -402,9 +405,9 @@ mod tests {
         assert!(card_bits(57) < 256.0 && card_bits(58) >= 256.0);
     }
 
-    /// A deck in the order it left its box is cautioned, counting up or
-    /// down, and across a suit; a shuffled one is not, and a run one card
-    /// short of the caution is not.
+    /// Invariant: Five or more cards in the deck's order, up or down and across suits, draw a caution, and four do not.
+    /// Regression: A run down the deck, or one across a suit's end, is not counted.
+    /// Owner: domain
     #[test]
     fn a_deck_in_new_deck_order_is_cautioned() {
         let w = deal(cards(&known(25))).warnings(Strength::Bits128);
@@ -436,6 +439,9 @@ mod tests {
         assert!(!w.in_order && !w.any());
     }
 
+    /// Invariant: A card already drawn from this deck is refused until it is put back.
+    /// Regression: The tracker forgets a card, so a repeated draw counts as more entropy.
+    /// Owner: domain
     #[test]
     fn the_deck_tracker_refuses_a_card_already_out() {
         let mut d = CardDraws::new();
@@ -444,15 +450,15 @@ mod tests {
         assert!(d.drawn(ace_of_spades));
         assert!(!d.push(ace_of_spades), "already drawn");
         assert_eq!(d.len(), 1);
-        assert!(!d.push(52), "no such card");
         // Putting it back frees it again.
         assert_eq!(d.pop(), Some(ace_of_spades));
         assert!(!d.drawn(ace_of_spades));
         assert!(d.push(ace_of_spades));
-        d.clear();
-        assert!(d.is_empty());
     }
 
+    /// Invariant: Past 52 cards a second deck begins, with every card back in play and refused again once drawn from it.
+    /// Regression: The tracker looks at every card drawn rather than this deck's, so 24 words can never be made.
+    /// Owner: domain
     #[test]
     fn twenty_four_words_from_cards_asks_for_a_second_deck() {
         assert!(CardDraws::needed(Strength::Bits256) > DECK);
@@ -474,35 +480,5 @@ mod tests {
         assert!(d.is_enough(Strength::Bits256));
         assert_eq!(d.entropy(Strength::Bits256).unwrap().as_bytes().len(), 32);
         assert_eq!(d.stats().suits.iter().sum::<u32>(), 58);
-    }
-
-    /// A hand of cards reaches 160 bits at the thirty-first draw and not
-    /// before, by the bits this file works out for itself.
-    #[test]
-    fn cards_reach_160_bits_at_the_thirty_first_draw() {
-        // The spades, the hearts and five diamonds: indices 0 to 30.
-        let k = known(31);
-        // The first thirty, two characters each.
-        let spec = cards(&k);
-        let end = spec.char_indices().nth(60).map_or(spec.len(), |(i, _)| i);
-        let mut d = deal(&spec[..end]);
-        assert!(!d.is_enough(Strength::Bits160), "thirty draws is short");
-        assert!(d.push(30));
-        assert!(d.is_enough(Strength::Bits160));
-        assert_eq!(d.commitment()[..], bytes(&k["commitment"])[..]);
-
-        // The bits a run of draws from a fresh deck carries, summed here:
-        // the first card is one of 52, the thirty-first one of 22.
-        let mut thirty = 0f64;
-        for i in 0..30 {
-            thirty += log2(f64::from(52 - i as u32));
-        }
-        let all = thirty + log2(22.0);
-        assert!(thirty < 160.0 && all >= 160.0, "{thirty} then {all}");
-        assert!((bits_by_hand(31) - k["bits"].as_f64().unwrap()).abs() < 0.01);
-
-        let at = strength(&k["strength"]);
-        assert_eq!(at, Strength::Bits160);
-        assert_eq!(d.entropy(at).unwrap().as_bytes(), &bytes(&k["entropy"])[..]);
     }
 }

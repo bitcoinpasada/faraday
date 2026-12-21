@@ -22,7 +22,6 @@ pgp_verify
 png_qr
 qr_assembler
 qr_specter
-raw_hex
 sqlite
 transaction
 ur_registry

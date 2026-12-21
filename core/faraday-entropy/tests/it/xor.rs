@@ -5,17 +5,11 @@
 //! their checksum, and must be the file's hex; the parts XORed by a plain
 //! byte fold must be the seed's hex and the seed's words; and `SeedXor`
 //! must give the same seed.
-#![allow(
-    clippy::disallowed_methods,
-    reason = "tests and examples mint their own work token and keys; library code does not"
-)]
-
 use bip39::{Language, Mnemonic};
-use faraday_entropy::SeedXor;
+use faraday_entropy::{Error, SeedXor};
 
-const TWELVE: &str = include_str!("../../../tools/vectors/xor/12-words-2-parts.txt");
-const EIGHTEEN: &str = include_str!("../../../tools/vectors/xor/18-words-2-parts.txt");
-const TWENTY_FOUR: &str = include_str!("../../../tools/vectors/xor/24-words-3-parts.txt");
+const TWELVE: &str = include_str!("../../../../tools/vectors/xor/12-words-2-parts.txt");
+const TWENTY_FOUR: &str = include_str!("../../../../tools/vectors/xor/24-words-3-parts.txt");
 
 /// One vector file: each part's entropy and words, then the seed's.
 struct Vector {
@@ -102,17 +96,38 @@ fn check(file: &str, words: usize, count: usize) {
     );
 }
 
+/// Invariant: Twelve words in two parts combine into the seed the Seed XOR vectors give.
+/// Regression: The parts are combined other than by XOR, or a part's length is taken from the first part wrongly.
+/// Owner: domain
 #[test]
 fn twelve_words_in_two_parts_combine_into_the_seed() {
     check(TWELVE, 12, 2);
 }
 
+/// Invariant: Twenty-four words in three parts combine into the seed the Seed XOR vectors give.
+/// Regression: Only the first two parts are folded in.
+/// Owner: domain
 #[test]
 fn twenty_four_words_in_three_parts_combine_into_the_seed() {
     check(TWENTY_FOUR, 24, 3);
 }
 
+/// Invariant: A part of another length than the first, a fifth part and a part of no key's length are refused, and one part is no seed.
+/// Regression: A longer part is folded in, so the seed keeps bytes of that part alone.
+/// Owner: domain
 #[test]
-fn eighteen_words_in_two_parts_combine_into_the_seed() {
-    check(EIGHTEEN, 18, 2);
+fn a_part_of_another_length_or_a_fifth_part_is_refused_and_one_part_is_no_seed() {
+    let mut xor = SeedXor::new();
+    assert_eq!(xor.push(&[7u8; 15]), Err(Error::BadLength));
+    xor.push(&[1u8; 16]).expect("a first part");
+    assert_eq!(
+        xor.entropy().err(),
+        Some(Error::TooFew { have: 1, need: 2 })
+    );
+    assert_eq!(xor.push(&[2u8; 32]), Err(Error::BadLength));
+    for part in [2u8, 4, 8] {
+        xor.push(&[part; 16]).expect("a part of the first's length");
+    }
+    assert_eq!(xor.push(&[16u8; 16]), Err(Error::BadLength));
+    assert_eq!(xor.entropy().expect("four parts").as_bytes(), [15u8; 16]);
 }

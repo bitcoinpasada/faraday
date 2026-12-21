@@ -117,7 +117,7 @@ Create a vault dice (`faraday/faraday-core/src/dice_entry/mod.rs`)
 ## Fixtures
 
 None.
-- `tools/vectors/entropy/dice.json` (the dice answers other tools print: a commitment and five vectors, hashed, six-as-zero and word selection), read by `core/faraday-entropy/tests/dice_vectors.rs` and `faraday/faraday-samples/tests/all/guide_key.rs`; Practice's dice sample is the string `dice_rolls` baked into `faraday/faraday-samples/src/data.rs:697` by `faraday/faraday-samples/examples/regenerate.rs:645-652` from its first "words" vector; the app reads no file.
+- `tools/vectors/entropy/dice.json` (the dice answers other tools print: a commitment and five vectors, hashed, six-as-zero and word selection), read by `core/faraday-entropy/tests/it/dice.rs` and `faraday/faraday-samples/tests/all/guide_key.rs`; Practice's dice sample is the string `dice_rolls` baked into `faraday/faraday-samples/src/data.rs:697` by `faraday/faraday-samples/examples/regenerate.rs:645-652` from its first "words" vector; the app reads no file.
 
 ## Fixes
 

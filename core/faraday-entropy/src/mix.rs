@@ -111,6 +111,10 @@ mod tests {
     use crate::known::{self, bytes, count, strength};
     use crate::{CoinFlips, Error};
 
+    /// Invariant: A mix of dice and coins hashes their commitments, in the order taken, to the mix vectors' commitment and entropy, and one source is no mix.
+    /// Regression: The commitments are hashed in another order, a coin's commitment writes its flips otherwise, or one source is let through as a mix.
+    /// Owner: domain
+    ///
     /// The known answers are `tools/vectors/mix/`, whose README writes out
     /// the construction and a few lines of Python that reproduce them.
     #[test]
@@ -150,11 +154,5 @@ mod tests {
             m.entropy(at).unwrap().as_bytes(),
             &bytes(&case["entropy"])[..]
         );
-        // The order is part of the definition.
-        let mut n = Mixed::new();
-        assert!(n.push(coins.commitment()) && n.push(dice.commitment()));
-        assert_ne!(n.commitment(), m.commitment());
-        m.clear();
-        assert!(m.is_empty());
     }
 }

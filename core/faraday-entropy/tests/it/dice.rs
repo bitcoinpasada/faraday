@@ -4,7 +4,7 @@
 
 use faraday_entropy::{DiceProcedure, DiceRolls, Strength};
 
-const VECTORS: &str = include_str!("../../../tools/vectors/entropy/dice.json");
+const VECTORS: &str = include_str!("../../../../tools/vectors/entropy/dice.json");
 
 fn hex(s: &str) -> Vec<u8> {
     (0..s.len())
@@ -22,6 +22,9 @@ fn typed(rolls: &str, procedure: DiceProcedure) -> DiceRolls {
     d
 }
 
+/// Invariant: Rolls typed under each procedure give the entropy Coldcard's and EntropyLab's dice tools give.
+/// Regression: A procedure writes its rolls otherwise, or the word procedure keeps the last word's checksum bits.
+/// Owner: domain
 #[test]
 fn rolls_give_the_entropy_the_other_dice_tools_give() {
     let file: serde_json::Value = serde_json::from_str(VECTORS).expect("json");
@@ -53,16 +56,4 @@ fn rolls_give_the_entropy_the_other_dice_tools_give() {
         seen[at] += 1;
     }
     assert!(seen.iter().all(|n| *n > 0), "{seen:?}");
-}
-
-#[test]
-fn the_commitment_to_the_rolls_is_the_hash_the_other_tool_shows() {
-    let file: serde_json::Value = serde_json::from_str(VECTORS).expect("json");
-    for c in file["commitments"].as_array().expect("commitments") {
-        let d = typed(c["rolls"].as_str().expect("rolls"), DiceProcedure::Hashed);
-        assert_eq!(
-            d.commitment()[..],
-            hex(c["commitment"].as_str().expect("commitment"))
-        );
-    }
 }

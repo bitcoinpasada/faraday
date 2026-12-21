@@ -41,7 +41,7 @@ SHA-256 of a label:
 The mnemonics are the standard BIP-39 encoding of those bytes.
 
 Because the files were not taken from a published source, the test that
-reads them, `core/faraday-entropy/tests/xor.rs`, trusts neither the files
+reads them, `core/faraday-entropy/tests/it/xor.rs`, trusts neither the files
 nor `faraday_entropy::SeedXor` alone: each part's words and the seed's
 are decoded by rust-bitcoin's `bip39`, which checks their checksum, and
 must be the file's hex; the parts XORed by a plain byte fold must be the
