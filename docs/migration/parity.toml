@@ -1296,3 +1296,48 @@ held = "gone: next has no top-right row over the page: the mode pill and the ? s
 [[fix]]
 commit = "e9f1af13c"
 held = "read: app/kernel/faraday-present/src/flow.rs, the step heading: Step N of M only where the flow says its steps are `known` (`step_heading`, one `then_some`), else Step N; Make a new wallet's are known once its kind is chosen (faraday-create update.rs, `known: !self.draft.unchosen`)"
+
+# Home's and Wallets' tiles did not take Tools' page width.
+[[fix]]
+commit = "63f1d89c4"
+held = "lint: lint-components (docs/MENU-PAGE.md): Home, Wallets' start, Tools and Check draw on the one menu_page template, which lays every page's tiles by one width rule, so no page's tiles take a width of their own"
+
+# A toast left a dark rim at its edge as its fill thinned.
+[[fix]]
+commit = "74fcfd4d5"
+held = "read: kit/faraday-organisms/src/snackbar.rs, the bar: its shadow fades at the sixth power of what is shown (`shadow_faded`, `shown.powi(6)`) while its fill fades with it, so the shadow is gone before the fill thins"
+
+# Settings' theme chips did not take a press near their edge or between rows.
+[[fix]]
+commit = "8b1be957c"
+held = "read: kit/faraday-molecules/src/chips.rs, `draw`: the chips' rows stand TOUCH apart, so each chip's target, grown to TOUCH, meets the next row's and is not cut back"
+
+# Letting the guide pane down moved its top to the window's top.
+[[fix]]
+commit = "9d1081270"
+held = "gone: next's guide pane has no arrow that lets it down: it stands at one place, its top at SUPPORT_PANE_TOP and its foot at the window's (kit/faraday-templates/src/panes.rs, `guide_place_at`)"
+
+# A raised card drawn twice reused the first pass's frost; the page behind a sheet showed the card at its old foot.
+[[fix]]
+commit = "bf7d68120"
+held = "gone: next draws a frame once, with no second pass for a card that finds another foot; the frost under a sheet is made when the sheet opens and kept by the runtime for that sheet and page (kit/faraday-atoms/src/frost.rs, 09 §3.2, K16)"
+
+# On the Pi, Check's Seed row name ran under its Seed tag.
+[[fix]]
+commit = "c1d34f534"
+held = "read: kit/faraday-templates/src/menu_page.rs, a row's text room: its width less its tags' (`tags_w`, with the gap that keeps its name and line clear of them)"
+
+# A split sheet's row in the session pane drew no button (an entry worded with a count).
+[[fix]]
+commit = "eb0be84dd"
+held = "gone: a row of next's session pane declares its own button, label and press (`SessionRow::button`, kit/faraday-organisms/src/session_pane.rs); no button is worked out from the entry's words, as main's `button_label` did"
+
+# The compact bar lost the ? into its overflow on pages with a guide block.
+[[fix]]
+commit = "f69da7f3e"
+held = "read: app/composites/faraday-device/src/frame.rs, `guide_tool`: the ? is the bar tool that goes into the ⋮ first (`goes: 0`), and kit/faraday-organisms/src/nav.rs folds the tools in that order"
+
+# Home on a window with the navigation rail drew a Check tile although the rail lists Check.
+[[fix]]
+commit = "fb680e1fb"
+held = "read: app/features/faraday-home/src/present.rs, `present`: the places, Check among them, are drawn only on the small panel and the phone; a window with the rail or the sidebar draws the first actions alone"
