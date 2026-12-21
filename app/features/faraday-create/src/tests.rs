@@ -2181,8 +2181,12 @@ mod vault_key {
     }
 
     pub(super) fn about() -> Fingerprint {
+        fingerprint_of(ABOUT)
+    }
+
+    fn fingerprint_of(words: &str) -> Fingerprint {
         let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
-        keys.add_words(test_compute(), ABOUT, "", None)
+        keys.add_words(test_compute(), words, "", None)
             .expect("the words make a key")
     }
 
@@ -2190,8 +2194,8 @@ mod vault_key {
         clippy::disallowed_methods,
         reason = "A35: the vaults' owner opens a vault; the test opens one to keep a key record in it"
     )]
-    /// A vault open with the key of `ABOUT` kept, read by the vault owner as "Vault A".
-    pub(super) fn shelf() -> Shelf {
+    /// A vault open with the key of each of `kept`, read by the vault owner as "Vault A".
+    fn shelf_of(kept: &[&str]) -> Shelf {
         use faraday_crypto::Zeroizing;
         use faraday_keys::job::StretchJob;
         use faraday_keys::vault::SEAL_RANDOM_LEN;
@@ -2218,33 +2222,43 @@ mod vault_key {
         let Ok((id, _)) = store.adopt(StretchJob::open(made, SecretText::of("abc")).run(c)) else {
             panic!("the vault file opens")
         };
-        let Ok(m) = faraday_keys::words::parse(c, faraday_bip::bip39::Language::English, ABOUT)
-        else {
-            panic!("the words parse")
-        };
-        store.insert(
-            id,
-            Record::new(kind::KEY)
-                .with(field::KEY, &words_payload(&m))
-                .with(field::KEY_LABEL, b"Cold"),
-        );
+        for words in kept {
+            let Ok(m) =
+                faraday_keys::words::parse(c, faraday_bip::bip39::Language::English, words)
+            else {
+                panic!("the words parse")
+            };
+            store.insert(
+                id,
+                Record::new(kind::KEY)
+                    .with(field::KEY, &words_payload(&m))
+                    .with(field::KEY_LABEL, b"Cold"),
+            );
+        }
+        let keys = store
+            .records(id)
+            .of(kind::KEY)
+            .map(|(i, _)| i)
+            .zip(kept)
+            .map(|(record, words)| faraday_kernel::vaults::VaultKey {
+                record,
+                fingerprint: fingerprint_of(words),
+                no_passphrase: false,
+            })
+            .collect();
         let read = faraday_kernel::vaults::VaultKeys {
             vault: id,
             version: store.version(id),
             name: Text::of("Vault A"),
-            keys: vec![faraday_kernel::vaults::VaultKey {
-                record: store
-                    .records(id)
-                    .of(kind::KEY)
-                    .map(|(i, _)| i)
-                    .next()
-                    .unwrap_or_default(),
-                fingerprint: about(),
-                no_passphrase: false,
-            }],
+            keys,
             wallet_keys: Vec::new(),
         };
         Shelf(store, vec![read])
+    }
+
+    /// A vault open with the key of `ABOUT` kept.
+    pub(super) fn shelf() -> Shelf {
+        shelf_of(&[ABOUT])
     }
 
     /// The rows a card draws: (press, name), in the order drawn, and the headings.
@@ -2301,6 +2315,39 @@ mod vault_key {
         assert_eq!(f.draft.slots[0], crate::draft::Source::Here(about()));
         // A fingerprint no open vault keeps is not offered.
         assert!(refused(&f, &c, Press::SlotVault(1, ses.fp(0))).is_some());
+    }
+
+    /// Invariant: New wallet from a held wallet loads every one of its keys an open vault keeps into its slot, one load after another.
+    /// Regression: Only a key already in the session filled its slot, so each key the vault kept had to be pressed by hand (main 2eeaa102a).
+    /// Owner: app
+    #[test]
+    fn a_wallet_made_from_a_held_one_loads_its_keys_from_the_open_vault() {
+        use crate::draft::Source;
+        let second = test_seeds()[1].words;
+        let tv = view().with_vaults(Box::new(shelf_of(&[second, ABOUT])));
+        let mut all = Session::of(&[0, 1]);
+        all.keys
+            .add_words(test_compute(), ABOUT, "", None)
+            .expect("the words make a key");
+        let wallet = all.wallet(7, NewKind::Multi, &[0, 1, 2], 2, 0);
+        let ses = Session::of(&[0]).with_wallets(vec![wallet]);
+        let c = cx(&tv, &ses);
+        let mut f = MakeWallet::past_vault();
+        let mut fx = seen(StepFlow::own(&mut f, Own::From(WalletId::minted(7)), &c));
+        for fp in [fingerprint_of(second), about()] {
+            let (change, reply) = changed(fx.changes.remove(0));
+            let AnyChange::Session(Change::LoadVaultKey(LoadVaultKey { fingerprint, .. })) =
+                &change
+            else {
+                panic!("the session loads the vault's key");
+            };
+            assert_eq!(*fingerprint, fp);
+            let (msg, _) = reply(session_done(Done::LoadVaultKey(Ok(fp))));
+            fx = seen(StepFlow::own(&mut f, own_of(msg), &c));
+        }
+        assert!(fx.changes.is_empty(), "nothing more is wanted");
+        assert_eq!(f.draft.slots[1], Source::Here(fingerprint_of(second)));
+        assert_eq!(f.draft.slots[2], Source::Here(about()));
     }
 
     /// Invariant: A vault key's answer fills its slot only while that load is still out and the slot holds what it held when the key was pressed; a slot the person filled or cleared another way meanwhile keeps their choice.

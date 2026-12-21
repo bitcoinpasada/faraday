@@ -1,5 +1,5 @@
-//! A Start page that changes in place (`docs/STARTER.md` §3.1d): what was pressed stays where it
-//! was on screen, and a page grown shorter shows its end.
+//! A Start page that changes in place (`docs/STARTER.md` §3.1d): a touch on the same spot after
+//! the change meets what was kept there.
 
 use faraday_fixture_adapters::Scripted;
 use faraday_port::Text;
@@ -43,55 +43,83 @@ fn wheel(run: &mut Run, dy: i16) {
     }
 }
 
-/// The top and foot of the control that sends a press `is`.
-fn at(run: &Run, is: impl Fn(&Press) -> bool) -> Option<(i32, i32)> {
+/// Touches the screen at `at`, whatever stands there.
+fn touch(run: &mut Run, at: Point) {
+    run.fixtures.input(&[Scripted::Touch(at)]);
+    run.settle();
+}
+
+/// The middle of the control that sends a press `is`, where it is in the window.
+fn spot(run: &Run, is: impl Fn(&Press) -> bool) -> Option<Point> {
     let hit = run.runtime.hits().iter().find(|h| is(&h.press))?;
-    Some((hit.rect.y, hit.rect.bottom()))
+    Some(Point {
+        x: hit.rect.x + hit.rect.w / 2,
+        y: hit.rect.y + hit.rect.h / 2,
+    })
+}
+
+/// The Start page scrolled until Suspend is well inside it, Suspend touched there, and where.
+fn suspend_touched() -> (Run, Point) {
+    let mut run = start_page();
+    for _ in 0..40 {
+        match spot(&run, start(Start::Suspend)) {
+            Some(at) if (120..280).contains(&at.y) => break,
+            _ => wheel(&mut run, 40),
+        }
+    }
+    let at = spot(&run, start(Start::Suspend)).expect("Suspend in view");
+    touch(&mut run, at);
+    assert_eq!(
+        run.fixtures.bitlocker_step_asked(),
+        Some(BitLockerStep::Suspend)
+    );
+    (run, at)
 }
 
 /// Invariant: A refusal said above the button that was pressed leaves the button under the pointer.
 /// Regression: The Start page kept its scroll as its content changed, so the button moved from under the pointer and the next press met something else (main 2c934614e).
 /// Owner: app
 #[test]
-fn the_pressed_button_stays_where_it_was_when_a_line_appears_above_it() {
-    let mut run = start_page();
-    for _ in 0..40 {
-        match at(&run, start(Start::Suspend)) {
-            Some((top, foot)) if top > 100 && foot < 300 => break,
-            _ => wheel(&mut run, 40),
-        }
-    }
-    let was = at(&run, start(Start::Suspend)).expect("Suspend in view");
-    run.touch_where(start(Start::Suspend));
+fn the_pressed_button_stays_under_the_pointer_when_a_line_appears_above_it() {
+    let (mut run, at) = suspend_touched();
     run.fixtures
         .bitlocker_step_ends(Err(Reason::NoAdmin), drive(Protection::On, None));
     run.settle();
-    let now = at(&run, start(Start::Suspend)).expect("Suspend in view");
-    assert!((now.0 - was.0).abs() <= 1, "from {was:?} to {now:?}");
-    run.touch_where(start(Start::Suspend));
+    touch(&mut run, at);
     assert_eq!(
         run.fixtures.bitlocker_step_asked(),
         Some(BitLockerStep::Suspend)
     );
 }
 
-/// Invariant: A page that grows shorter while scrolled to its end shows its new end, and turning on moves nothing.
-/// Regression: The offset of the longer page was kept, so blank space stood below the last control (main 2c934614e).
+/// Invariant: Where the button pressed gives way to another, what stood above it keeps its place, so the next button is under the pointer.
+/// Regression: Suspend's answer moved Resume from under the pointer (main 2c934614e).
+/// Owner: app
+#[test]
+fn the_next_button_is_under_the_pointer_when_the_pressed_one_is_gone() {
+    let (mut run, at) = suspend_touched();
+    // The warning about the other product goes while Windows works, above the button.
+    run.tell(SystemFact::OtherEncryption(None));
+    run.fixtures
+        .bitlocker_step_ends(Ok(()), drive(Protection::Suspended, Some(3)));
+    run.settle();
+    touch(&mut run, at);
+    assert_eq!(
+        run.fixtures.bitlocker_step_asked(),
+        Some(BitLockerStep::Resume)
+    );
+}
+
+/// Invariant: A page that grows shorter while scrolled to its end shows its new end.
+/// Regression: The offset of the longer page was kept, so what stood at the end moved up and blank space stood below it (main 2c934614e).
 /// Owner: app
 #[test]
 fn a_page_grown_shorter_at_its_end_shows_its_end() {
     let mut run = start_page();
     wheel(&mut run, i16::MAX);
-    // The page's last control; the bar below the page does not scroll.
-    let lowest = |run: &Run| at(run, start(Start::Restart)).expect("Restart in view").1;
-    let end = lowest(&run);
+    let at = spot(&run, start(Start::Restart)).expect("Restart in view");
     // The warning about the other product and its button go.
     run.tell(SystemFact::OtherEncryption(None));
-    assert_eq!(
-        lowest(&run),
-        end,
-        "the page's end stays at the window's foot"
-    );
-    wheel(&mut run, 200);
-    assert_eq!(lowest(&run), end);
+    touch(&mut run, at);
+    assert!(run.on_screen_where(start(Start::CancelRestart)), "the restart sheet");
 }

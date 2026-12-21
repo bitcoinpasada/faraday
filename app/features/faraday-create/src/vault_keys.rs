@@ -103,6 +103,27 @@ impl MakeWallet {
         })
     }
 
+    /// New wallet from this one: each of its keys that an open vault keeps and the session does
+    /// not hold loads into its slot, one load after another (`main` 2eeaa102a).
+    pub(crate) fn load_wanted(&mut self, view: &View<'_>) -> FlowFx<MakeWallet> {
+        while self.flight.load.is_none() && !self.draft.built() && !self.flight.wanted.is_empty() {
+            let (slot, fp) = self.flight.wanted.remove(0);
+            let open = matches!(
+                self.draft.slots.get(usize::from(slot)),
+                Some(Source::Empty | Source::Later)
+            );
+            if !open || row_of(view, fp).is_none() {
+                continue;
+            }
+            // Why a key before this one was left out is still said.
+            let why = self.failed.take();
+            let fx = self.load_vault_key(slot, fp, view);
+            self.failed = why;
+            return fx;
+        }
+        FlowFx::<MakeWallet>::none()
+    }
+
     /// The load still out is void once the person chose another way for its slot: the slot holds
     /// anything other than what it held when the load was asked, or a card or the typed-xpub
     /// field is open on it. Its answer then fills nothing and closes nothing. Run after every
@@ -131,7 +152,7 @@ impl MakeWallet {
         &mut self,
         ask: VaultAsk,
         done: Result<Fingerprint, VaultKeyRefusal>,
-    ) -> FlowFx<MakeWallet> {
+    ) {
         // Matched before the ticket is taken, so a stale answer never uses up the live load's.
         let live = self
             .flight
@@ -139,7 +160,7 @@ impl MakeWallet {
             .as_ref()
             .is_some_and(|l| l.ticket == ask.ticket && l.slot == ask.slot && l.fp == ask.fp);
         if !live || !self.flight.loads.take(ask.ticket) {
-            return FlowFx::<MakeWallet>::none();
+            return;
         }
         self.flight.load = None;
         let slot = ask.slot;
@@ -152,6 +173,5 @@ impl MakeWallet {
             Err(VaultKeyRefusal::SelfTest) => self.failed = Some(Refusal::NotOffered),
             Err(VaultKeyRefusal::Keys(why)) => self.failed = Some(Refusal::Keys(why)),
         }
-        FlowFx::<MakeWallet>::none()
     }
 }
