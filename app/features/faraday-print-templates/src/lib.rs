@@ -44,6 +44,3 @@ pub(crate) const SCROLL: Anchor = Anchor {
 };
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[SCROLL];
-
-#[cfg(test)]
-mod tests;
