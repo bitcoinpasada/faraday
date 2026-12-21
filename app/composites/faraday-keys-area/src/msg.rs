@@ -344,6 +344,12 @@ pub enum Out {
     /// The Secure Boot keys sheet asks for Set the time before it makes enrolment files: the
     /// settings owner's page opens, and the sheet's page is shown again when it is done.
     SetTime,
+    /// Add a key's **Open {vault}** for Check a signer's seed: the vault of this file is unlocked,
+    /// and the person comes back to Add a key.
+    Unlock(faraday_kernel::FileId, faraday_text::Text),
+    /// Add a key's **Open a vault** for Check a signer's seed, with no vault file held: the
+    /// vaults' list opens.
+    Vaults,
     /// The backup flow's Make of Secure Boot keys came to this, for the flow's ask: the keys, or
     /// why none. Withheld and boxed: the record holds the private keys.
     #[withheld]

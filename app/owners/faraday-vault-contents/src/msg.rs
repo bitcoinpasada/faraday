@@ -101,6 +101,9 @@ pub enum Msg {
     /// An Outbox write of Save to a stick answered.
     #[withheld]
     StickPut(Result<FileId, Refusal>),
+    /// A slow kind of a wallet's files Save to a stick asked the worker for, made.
+    #[withheld]
+    StickMade(Box<crate::stick::Made>),
     /// The session's 32 bytes for the key file of step `n`.
     #[withheld]
     KeyDrew(
@@ -282,6 +285,9 @@ pub enum Press {
     LoadNotNow,
     /// Load the selected key or wallet record into the session.
     Load,
+    /// A key's or wallet's row's own Load in the list: that record of that vault, at that version
+    /// of it, loads alone, the row not selected and no page opened.
+    LoadRow(VaultId, usize, u64),
     /// The key's page: load it with a passphrase typed now.
     LoadWithPassphrase,
     /// The passphrase prompt's own box, and Load, and Cancel.

@@ -81,6 +81,7 @@ impl Feature for Feat {
                 _ => Effects::none(),
             },
             Msg::Brought(brought) => crate::add::brought(state, brought),
+            Msg::VaultKey { vault, done } => crate::vault::loaded(state, vault, done),
         }
     }
 
@@ -116,6 +117,7 @@ impl Feature for Feat {
             }
             Msg::Press(Press::Add) => blocked(state, view, false),
             Msg::Press(Press::Recover) => blocked(state, view, true),
+            Msg::Press(Press::LoadFromVault(_)) => loads(view),
             Msg::Press(
                 Press::Ways(_)
                 | Press::Pass(_)
@@ -133,7 +135,9 @@ impl Feature for Feat {
                 | Press::Words(_)
                 | Press::Line(_)
                 | Press::Candidate(_)
-                | Press::WordsAt(_),
+                | Press::WordsAt(_)
+                | Press::Unlock(_)
+                | Press::OpenVaults,
             )
             | Msg::Key(_)
             | Msg::Scanned(_)
@@ -149,20 +153,29 @@ impl Feature for Feat {
             | Msg::Brought(_)
             | Msg::File(_)
             | Msg::FileRead(..)
-            | Msg::Added(_) => None,
+            | Msg::Added(_)
+            | Msg::VaultKey { .. } => None,
         }
     }
+}
+
+/// Whether a key may load now at all: the self-test passed and no stick in the way.
+fn loads(view: &View<'_>) -> Option<Refusal> {
+    if !matches!(view.facts.selftest, SelfTest::Passed) {
+        return Some(Refusal::SelfTest);
+    }
+    if !view.facts.may_load_keys() {
+        return Some(Refusal::Stick(view.facts.medium));
+    }
+    None
 }
 
 /// Whether adding a key is refused now. Held by `refuses` for the buttons and at the top of
 /// `add_words` and `recover`, so a hardware Enter meets the same refusals (`main`'s `entry_add`
 /// and `form_recover`). `recovering` is Add key on a form of parts.
 pub(crate) fn blocked(state: &State, view: &View<'_>, recovering: bool) -> Option<Refusal> {
-    if !matches!(view.facts.selftest, SelfTest::Passed) {
-        return Some(Refusal::SelfTest);
-    }
-    if !view.facts.may_load_keys() {
-        return Some(Refusal::Stick(view.facts.medium));
+    if let Some(why) = loads(view) {
+        return Some(why);
     }
     if state.differs() {
         return Some(Refusal::Differ);

@@ -235,6 +235,10 @@ impl Present for AddKey {
                 |w| !matches!(w, Way::Form(Form::Krux)),
             ),
         ))));
+        // Check a signer's seed: the vaults' ways to it, after the ways in (`main`'s Open a vault).
+        let vault_button =
+            |label, style, press| ButtonModel::new(label, style, gate(state, view, press));
+        blocks.extend(crate::vault::ways(state, view, s, vault_button));
         let form = state.form();
         if matches!(form, Form::Slip39 | Form::Codex32 | Form::Xor) {
             blocks.extend(faraday_present::parts_in(&state.parts, form));

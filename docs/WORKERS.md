@@ -59,6 +59,7 @@ The jobs on next, by kind (`JobKind`, "<feature>.<job>", a constant of the crate
 |---|---|---|
 | A vault's Argon2id: opened, made, sealed at a change or a lock | `vault-unlock.stretch`, `vault-make`, `vault-seal.seal` | heavy (the seal runs to its end at a lock) |
 | A vault's entries loaded, a KeePass export written and checked | `vault-contents.load`, `vault-contents.export`, `vault-contents.export-check` | heavy |
+| A slow kind of a wallet's files for a vault's Save to a stick (a multisig config, whose making rebuilds the wallet) | `vault-contents.stick-files` | light |
 | A seed's words stretched from a vault record into a master key | `session.vault_key` | heavy |
 | The fingerprints of an open vault's key records | `vaults.keys_read` | light, quiet |
 | A key worked out from words and a passphrase | `seeds.work`, `session.with_passphrase`, `session.pass_check` | light |

@@ -330,6 +330,13 @@ fn a_notes_row_shows_its_first_line_and_its_length() {
                             )
                         }))
                     }
+                    Block::ButtonList { rows, .. } => out.extend(rows.iter().map(|r| {
+                        (
+                            r.row.headline.as_str().to_owned(),
+                            r.row.headline.is_secret(),
+                            r.row.supporting.as_str().to_owned(),
+                        )
+                    })),
                     Block::Field(_) => field = true,
                     _ => {}
                 }
@@ -468,6 +475,11 @@ fn page_text(h: &Held, state: &State) -> String {
                     rows.iter()
                         .map(|r| format!("{} {}", r.headline.as_str(), r.supporting.as_str())),
                 ),
+                Block::ButtonList { rows, .. } => {
+                    out.extend(rows.iter().map(|r| {
+                        format!("{} {}", r.row.headline.as_str(), r.row.supporting.as_str())
+                    }))
+                }
                 Block::Fact { label, value, .. } => {
                     out.push(format!("{} {}", label.as_str(), value.as_str()));
                 }
@@ -3241,6 +3253,121 @@ fn save_to_a_stick_writes_a_wallets_qr_picture_and_sparrows_file() {
         written.iter().map(|w| &w.0).collect::<Vec<_>>()
     );
     assert!(named("bitcoin-core.json").is_none(), "unticked");
+}
+
+/// Invariant: Save to a stick for a multisig wallet makes the hardware signers' config, whose making rebuilds the wallet to check it, on the worker and not as the popup opens; its line joins the popup it was asked for when the worker answers, and a popup given up takes none.
+/// Regression: the popup worked the config's rebuild check out inline as it opened, though its kind is marked slow.
+/// Owner: app
+#[test]
+fn save_to_a_stick_makes_a_multisig_config_on_the_worker() {
+    const SORTED: &[u8] = b"wsh(sortedmulti(2,[6738736c/48h/0h/0h/2h]xpub6FC1fXFP1GXLX5TKtcjHGT4q89SDRehkQLtbKJ2PzWcvbBHtyDsJPLtpLtkGqYNYZdVVAjRQ5kug9CsapegmmeRutpP7PW4u4wVF9JfkDhw/<0;1>/*,[b2b1f0cf/48h/0h/0h/2h]xpub6EWhjpPa6FqrcaPBuGBZRJVjzGJ1ZsMygRF26RwN932Vfkn1gyCiTbECVitBjRCkexEvetLdiqzTcYimmzYxyR1BZ79KNevgt61PDcukmC7/<0;1>/*))";
+    let wallet = Record::new(kind::WALLET)
+        .with(field::WALLET, SORTED)
+        .with(field::WALLET_NAME, b"Joint");
+    let h = held_with(Some(wallet), None);
+    let mut state = open(&h);
+    press(&h, &mut state, Press::Kind(1));
+    let last = at(&h, kind::WALLET, 1);
+    press(&h, &mut state, Press::Item(last));
+    let config = |state: &State| {
+        state.stick.save.as_ref().and_then(|s| {
+            s.lines
+                .iter()
+                .position(|l| l.names.iter().any(|n| n.ends_with("-multisig-config.txt")))
+        })
+    };
+    let mut fx = sent(&h, &mut state, Msg::Press(Press::SaveToStick));
+    assert!(state.stick.save.is_some(), "the popup is up");
+    assert_eq!(config(&state), None, "not made as the popup opens");
+    let Some(job) = fx.jobs.pop() else {
+        panic!("the config is asked of the worker")
+    };
+    let (kind_of_job, made) = faraday_app_test::work(job);
+    assert_eq!(kind_of_job, crate::STICK_FILES);
+    // Given up and opened again, the first popup's answer is not this one's.
+    press(&h, &mut state, Press::SaveCancel);
+    let _ = sent(&h, &mut state, made);
+    assert_eq!(state.stick.save.as_ref().map(|s| s.lines.len()), None);
+    let mut fx = sent(&h, &mut state, Msg::Press(Press::SaveToStick));
+    let Some(job) = fx.jobs.pop() else {
+        panic!("asked again")
+    };
+    let _ = sent(&h, &mut state, faraday_app_test::work(job).1);
+    let Some(k) = config(&state) else {
+        panic!("the config's line came with the answer")
+    };
+    press(&h, &mut state, Press::SaveTick(k));
+    let mut fx = sent(&h, &mut state, Msg::Press(Press::SaveGo));
+    let written = puts(&mut fx);
+    let text = written
+        .iter()
+        .find(|w| w.0.ends_with("-multisig-config.txt"))
+        .map(|w| String::from_utf8_lossy(&w.1).into_owned());
+    assert!(
+        text.is_some_and(|t| t.starts_with("# Coldcard Multisig setup file")),
+        "{:?}",
+        written.iter().map(|w| &w.0).collect::<Vec<_>>()
+    );
+}
+
+/// The presses of the list rows' own buttons on the page now.
+fn row_buttons(h: &Held, state: &State) -> Vec<Press> {
+    h.view.showing(|view, show| {
+        let model = <VaultContents as faraday_present::Present>::present(state, view, show);
+        let mut out = Vec::new();
+        for b in &model.0.0 {
+            if let Block::ButtonList { rows, .. } = b {
+                for r in rows {
+                    if let Some(
+                        faraday_organisms::Offered::Yes(p)
+                        | faraday_organisms::Offered::Refused(p, _),
+                    ) = r.button.as_ref().map(|b| &b.offered)
+                    {
+                        out.push(p.clone());
+                    }
+                }
+            }
+        }
+        out
+    })
+}
+
+/// Invariant: A key row's own Load in the list loads that record alone in a job, the row not selected; it loads nothing once the list no longer shows the record or the vault changed since the row was drawn.
+/// Regression: the rows had no Load of their own, or a press drawn before a change loaded another record than the one it showed (main's `V::LoadRow` stale rule).
+/// Owner: app
+#[test]
+fn a_rows_own_load_loads_its_record_alone_while_the_list_shows_it() {
+    let h = held();
+    let mut state = open(&h);
+    press(&h, &mut state, Press::Kind(0));
+    let key = at(&h, kind::KEY, 0);
+    let Some(load) = row_buttons(&h, &state)
+        .into_iter()
+        .find(|p| matches!(p, Press::LoadRow(_, i, _) if *i == key))
+    else {
+        panic!("the key's row offers its own Load")
+    };
+    let Press::LoadRow(id, i, version) = load.clone() else {
+        unreachable!()
+    };
+    // A row drawn at another version of the vault loads nothing.
+    let stale = sent(
+        &h,
+        &mut state,
+        Msg::Press(Press::LoadRow(id, i, version + 1)),
+    );
+    assert!(stale.jobs.is_empty() && stale.changes.is_empty());
+    // The list on another kind no longer shows the record: nothing loads.
+    press(&h, &mut state, Press::Kind(2));
+    let gone = sent(&h, &mut state, Msg::Press(load.clone()));
+    assert!(gone.jobs.is_empty() && gone.changes.is_empty());
+    press(&h, &mut state, Press::Kind(0));
+    let mut fx = sent(&h, &mut state, Msg::Press(load));
+    let Some(job) = fx.jobs.pop() else {
+        panic!("the record loads")
+    };
+    assert_eq!(faraday_app_test::work(job).0, crate::LOAD);
+    assert_eq!(state.place.item, None, "the row is not selected");
 }
 
 /// Make a key file as a person does: its row, then the hold the dialog asks.
