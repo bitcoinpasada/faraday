@@ -1954,6 +1954,20 @@ fn draw_region(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     });
 }
 
+/// A sheet over the page with a region taller than it shows, while `ROOM` is 1.
+fn draw_scrolled_sheet(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    if ROOM.get() != 1 {
+        return;
+    }
+    ui.add_sheet(SHEET);
+    ui.layer += 1;
+    let view = faraday_draw::geom::Rect::new(0, 0, 200, 200);
+    ui.region(faraday_atoms::region::Region::new(REGION, view), |_| {
+        400.0_f32
+    });
+}
+
 /// Two controls on the page, one a hiding press.
 fn draw_two_buttons(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     ui.set_page(PAGE);
@@ -2082,6 +2096,26 @@ fn pixels(runtime: &mut Runtime<Device>) -> Vec<u8> {
 
 fn presses() -> usize {
     take_log().iter().filter(|line| *line == "app:Fan").count()
+}
+
+/// Invariant: A sheet closed after it was scrolled opens at its top the next time.
+/// Regression: The sheet's offset stayed with the runtime, so a reopened sheet could hide its first lines (main c7f92d46c).
+/// Owner: runtime
+#[test]
+fn a_sheet_opens_at_its_top_each_time() {
+    let mut runtime = drawing(draw_scrolled_sheet);
+    ROOM.set(1);
+    at(&mut runtime, 1_000);
+    wheel(&mut runtime, 48);
+    for i in 1..=60 {
+        at(&mut runtime, 1_000 + 16 * i);
+    }
+    assert!(region_state(&runtime).0 > 0.0, "the sheet scrolls");
+    ROOM.set(0);
+    at(&mut runtime, 3_000);
+    ROOM.set(1);
+    at(&mut runtime, 4_000);
+    assert_eq!(region_state(&runtime).0, 0.0);
 }
 
 /// Invariant: A scrolled region shows its scrollbar once its content has moved, keeps asking frames while it shows, and draws it no more after it has faded.

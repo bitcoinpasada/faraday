@@ -2162,6 +2162,18 @@ impl<R: Root> Runtime<R> {
         // Whether a step flow is on screen, as the flow template marked the frame: the idle
         // power-off reads it (05 §1.1).
         facts.facts.flow_shown = out.step.is_some();
+        // A sheet closed since the last frame opens at its top the next time: what its
+        // regions were scrolled to goes with it.
+        if let Some(last) = frame.out.as_ref() {
+            for region in &last.regions {
+                let sheet = usize::from(region.layer)
+                    .checked_sub(1)
+                    .and_then(|i| last.sheets.get(i));
+                if sheet.is_some_and(|sheet| !out.sheets.contains(sheet)) {
+                    motion.remove(&ComponentId(last.page, region.id));
+                }
+            }
+        }
         frame.out = Some(out);
         let gone_on = frame.ring_goes_on();
         if frame.carry_focus() {
