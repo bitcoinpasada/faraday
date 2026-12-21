@@ -3224,7 +3224,10 @@ fn save_to_a_stick_writes_a_wallets_qr_picture_and_sparrows_file() {
     press(&h, &mut state, Press::Item(last));
     press(&h, &mut state, Press::SaveToStick);
     let lines = state.stick.save.as_ref().map_or(0, |s| s.lines.len());
-    assert_eq!(lines, 4, "the descriptor, its QR picture, Sparrow's and Bitcoin Core's");
+    assert_eq!(
+        lines, 4,
+        "the descriptor, its QR picture, Sparrow's and Bitcoin Core's"
+    );
     press(&h, &mut state, Press::SaveTick(1));
     press(&h, &mut state, Press::SaveTick(2));
     let mut fx = sent(&h, &mut state, Msg::Press(Press::SaveGo));

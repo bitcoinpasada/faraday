@@ -10,8 +10,8 @@ use faraday_qr::send::{Format, PARTS, Source, frames};
 use faraday_strings::{EN, fill};
 use faraday_text::Text;
 
-use faraday_present::wallet_files::wallet_label;
 use crate::{Backing, Inputs, PublicFile, code_head, file_stem, file_text};
+use faraday_present::wallet_files::wallet_label;
 
 /// Costs what `file_text` costs, or `specter_diy::command`. The code of the wallet's text file
 /// `what`: the multisig config, BIP 129's record or Specter DIY's command. None where the wallet

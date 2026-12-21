@@ -58,7 +58,10 @@ pub fn kinds(policy: &faraday_bip::policy::WalletPolicy, order: &Order) -> Vec<P
 /// one, BIP 129's record for a `wsh` or `sh(wsh)` multisig, Bitcoin Core's import but for a silent
 /// payments wallet, else the descriptor; and the descriptor where none is named. A lookup.
 #[must_use]
-pub fn for_software(policy: &faraday_bip::policy::WalletPolicy, software: &[bool; 5]) -> Vec<PublicFile> {
+pub fn for_software(
+    policy: &faraday_bip::policy::WalletPolicy,
+    software: &[bool; 5],
+) -> Vec<PublicFile> {
     use faraday_bip::policy::{Template, Wrapper};
     let config = super::kind::offers(policy, false, PublicFile::MultisigConfig);
     let bsms = matches!(

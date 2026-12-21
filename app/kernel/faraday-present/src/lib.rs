@@ -19,7 +19,6 @@ pub mod flow;
 pub mod help;
 pub mod how_view;
 pub mod keep;
-pub mod wallet_files;
 pub mod kef_code;
 pub mod key_block;
 pub mod krux_way;
@@ -45,6 +44,7 @@ pub mod vault_machines;
 pub mod vault_open;
 pub mod vault_put;
 pub mod vault_words;
+pub mod wallet_files;
 mod words;
 
 /// The kit's press bound and its derive, for a feature's `msg` module, which names no kit crate

@@ -31,7 +31,10 @@ fn listed(run: &Run) -> Vec<Press> {
 fn two_open() -> Run {
     let mut run = with_vaults_given(
         vec![
-            ("test.kdbx", faraday_testkit::test_vault().unwrap_or_default()),
+            (
+                "test.kdbx",
+                faraday_testkit::test_vault().unwrap_or_default(),
+            ),
             ("gpg.kdbx", faraday_testkit::gpg_vault().unwrap_or_default()),
         ],
         (480, 640, 286),
@@ -95,7 +98,11 @@ fn change_passphrase_names_the_vault_a_moved_item_went_to() {
     run.watch_text();
     changed(&mut run, false);
     // The words after the vault's name, short enough to stand on one line of the note.
-    let tail = EN.vault_moved_lock_first.split("{}").nth(1).unwrap_or_default();
+    let tail = EN
+        .vault_moved_lock_first
+        .split("{}")
+        .nth(1)
+        .unwrap_or_default();
     let tail = tail.trim().get(..18).unwrap_or_default();
     assert!(run.shows_text(tail), "{:?}", run.texts());
     assert_eq!(run.page(), contents_page(), "the vault stays open");
