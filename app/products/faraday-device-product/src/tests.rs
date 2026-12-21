@@ -150,6 +150,8 @@ mod key_mix;
 #[cfg(test)]
 mod keys_as_us;
 mod krux_reads;
+// Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
+#[cfg(test)]
 mod krux_sheet;
 mod lightning_out;
 mod lightning_pick;
