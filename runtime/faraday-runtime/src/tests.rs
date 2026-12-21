@@ -2013,6 +2013,31 @@ fn draw_sheet(view: &View<'_>, ui: &mut Ui<'_, Press>) {
     }
 }
 
+thread_local! {
+    /// The room the page reports, and the room it was last drawn for.
+    static ROOM: core::cell::Cell<u16> = const { core::cell::Cell::new(0) };
+    static TOLD: core::cell::Cell<u16> = const { core::cell::Cell::new(0) };
+}
+
+/// A sheet over a page as wide as the room it was last told: it reports the room, and draws by
+/// it from the next pass.
+fn draw_told_a_frame_late(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    let width = TOLD.replace(ROOM.get().max(TOLD.get()));
+    ui.set_page(PAGE);
+    ui.fill(
+        0.0,
+        0.0,
+        100.0 * f32::from(width),
+        200.0,
+        0.0,
+        faraday_tokens::palette::Role::Primary.paint(),
+    );
+    if ROOM.get() > 0 {
+        ui.laid_press(SHEET, faraday_atoms::Laid::Rows(ROOM.get()), Press(false));
+    }
+    draw_sheet(view, ui);
+}
+
 /// The same over a page that shows a secret.
 fn draw_sheet_over_secret(view: &View<'_>, ui: &mut Ui<'_, Press>) {
     ui.showing(&faraday_atoms::Shown::secret("abandon"), |_| {});
@@ -3193,6 +3218,24 @@ fn the_frost_under_a_sheet_is_made_once_and_gone_when_the_sheet_closes() {
     );
     at(&mut runtime, 3_000 + faraday_atoms::motion::SHEET_FADE_MS);
     assert!(runtime.seen().kept.is_empty());
+}
+
+/// Invariant: A sheet frosts the page as the frame drawn again shows it, not as it stood when the frame reported the fact that changed it.
+/// Regression: The frost of the first pass is kept and put back over the second, so the page under the sheet shows its old self (main bf7d68120).
+/// Owner: runtime
+#[test]
+fn a_frame_drawn_again_frosts_the_page_as_it_then_is() {
+    let mut runtime = drawing(draw_told_a_frame_late);
+    ROOM.set(1);
+    at(&mut runtime, 1_000);
+    ROOM.set(2);
+    at(&mut runtime, 2_000);
+    let shown = pixels(&mut runtime);
+
+    let mut fresh = drawing(draw_told_a_frame_late);
+    TOLD.set(2);
+    at(&mut fresh, 2_000);
+    assert!(shown == pixels(&mut fresh), "the page under the sheet");
 }
 
 /// Invariant: No frost is kept of a page that shows a secret, and none outlives a lock.

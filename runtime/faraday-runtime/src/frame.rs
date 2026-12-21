@@ -2139,6 +2139,14 @@ impl<R: Root> Runtime<R> {
             }
         }
         debug_assert!(send || pending.is_empty(), "layout settles in one frame");
+        // A frame that reports a changed fact is drawn again once the app has it, and the page
+        // under a sheet with it: its frost is not kept, nor the one it was drawn over.
+        if !pending.is_empty() {
+            for kept in &mut frame.frosts {
+                kept.wipe();
+            }
+            frame.frosts.clear();
+        }
         notes.refused_still_shown(&out);
         // Whether a step flow is on screen, as the flow template marked the frame: the idle
         // power-off reads it (05 §1.1).
