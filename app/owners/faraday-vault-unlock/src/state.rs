@@ -29,15 +29,17 @@ pub struct KeyFile {
     pub name: Text,
 }
 
-/// A copy opened that is older than one seen since power-on, or of the same count with other
-/// changes (VAULT §11): the vault area holds it unread until the person answers **Open this
-/// copy?**. Counts only, public.
-#[derive(Public, Copy, PartialEq, Eq)]
+/// A copy opened that is older than one seen since power-on or recorded by an open vault's backup
+/// plan, or of the same count with other changes (VAULT §11): the vault area holds it unread until
+/// the person answers **Open this copy?**. Counts and a vault's name only, public.
+#[derive(Public, PartialEq, Eq)]
 pub struct Older {
     /// The count of the copy opened.
     pub mine: u64,
     /// The highest count seen of the vault since power-on.
     pub seen: u64,
+    /// The vault whose backup plan records that count; `None` where the copy itself was open.
+    pub from: Option<Text>,
 }
 
 /// Where an unlock stands between the press and the job's answer.

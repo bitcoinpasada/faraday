@@ -8782,6 +8782,7 @@ screens = [
   "faraday-vault-list",
   "faraday-vault-unlock",
   "faraday-vault-contents",
+  "faraday-vault-seal",
 ]
 functions = [
   "core/faraday-keys/src/vault/edits.rs::OpenVaults::insert",

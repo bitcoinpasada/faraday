@@ -22,15 +22,17 @@ pub fn seal_times(count: u64, s: &Strings) -> Text {
 }
 
 /// What the seal count says of a copy sealed `mine` times where one sealed `seen` times was open
-/// since power-on: older than it, or another copy of the same count (`docs/VAULT.md` §11).
-pub fn older_copy(mine: u64, seen: u64, s: &Strings) -> Text {
-    if mine < seen {
-        Text::fill(
-            s.vault_seals_older,
-            &[seal_times(mine, s).as_str(), seal_times(seen, s).as_str()],
-        )
-    } else {
-        Text::fill(s.vault_seals_same_count, &[seal_times(mine, s).as_str()])
+/// since power-on, or is recorded by the backup plan of the vault `plan`: older than it, or
+/// another copy of the same count (`docs/VAULT.md` §11, `main`'s `SealWarn::line`).
+pub fn older_copy(mine: u64, seen: u64, plan: Option<&Text>, s: &Strings) -> Text {
+    let (own, other) = (seal_times(mine, s), seal_times(seen, s));
+    match plan {
+        _ if mine >= seen => Text::fill(s.vault_seals_same_count, &[own.as_str()]),
+        Some(plan) => Text::fill(
+            s.vault_seals_older_plan,
+            &[own.as_str(), plan.as_str(), other.as_str()],
+        ),
+        None => Text::fill(s.vault_seals_older, &[own.as_str(), other.as_str()]),
     }
 }
 

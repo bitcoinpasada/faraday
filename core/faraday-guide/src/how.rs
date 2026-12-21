@@ -1961,7 +1961,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("Not applicable: no secret-dependent comparison is made."), p("A copied-out record is a Held value wiped on drop; a record removed or replaced is wiped; every record of a vault is wiped when it closes.")],
         limits: &[p("A record's size counts against the file; a vault whose records no longer fit the largest size cannot be sealed."), p("A codex32 set's record holds the threshold, identifier, length and each string's state, and no string.")],
         own_calls: &[p("Faraday's own record layouts (`docs/VAULT.md` §7); the payload layouts are read by a second implementation Faraday's authors wrote from that document (`area_vault.py`) and the items by pykeepass, `keepassxc-cli` and keepass-rs. Novel, F97.")],
-        screens: &["faraday-backup-flow", "faraday-vault-list", "faraday-vault-unlock", "faraday-vault-contents"],
+        screens: &["faraday-backup-flow", "faraday-vault-list", "faraday-vault-unlock", "faraday-vault-contents", "faraday-vault-seal"],
         from_step: &[],
     },
     Block {

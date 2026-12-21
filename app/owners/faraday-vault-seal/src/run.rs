@@ -2,7 +2,7 @@
 //! randomness and makes the job, which marks the vault sealing in the store; the back half puts
 //! the file in the Outbox, closes the vault and goes on to the next. Each step takes the store
 //! (the vault composite's, `&mut`) and says what comes next as a [`Next`]; `update.rs` turns it
-//! into effects, so that what the kernel's changes still `todo!()` is only that one conversion.
+//! into effects.
 
 use std::collections::VecDeque;
 
@@ -231,7 +231,7 @@ pub(crate) fn advance(state: &mut State, store: &mut OpenVaults, cx: &Ctx<'_>) -
         if run.running.is_some() {
             return Next::Nothing;
         }
-        let Some(target) = run.queue.pop_front() else {
+        let Some(mut target) = run.queue.pop_front() else {
             let close = run.close;
             state.run = None;
             return match close {
@@ -258,6 +258,12 @@ pub(crate) fn advance(state: &mut State, store: &mut OpenVaults, cx: &Ctx<'_>) -
                 how: How::Lost(Why::Declined),
             });
             continue;
+        }
+        // Its plans take the counts of the vaults sealed before it (`main`'s `seals_write`): a line
+        // that changed is a change, and the vault is sealed with it.
+        if crate::seals::write(store, cx.compute, id, &state.seen) {
+            target.edits += 1;
+            state.lined.push(id);
         }
         // A read-only vault, or one nobody changed, is closed as it is: a file's bytes change
         // only when there is something to keep.
@@ -511,8 +517,15 @@ pub(crate) fn put(
             .run
             .as_ref()
             .is_some_and(|r| r.step_dropped.contains(&target.id));
+        let vault = store.vault_id(target.id);
         store.seal_ended(target.id, true);
         let (count, digest) = pending.unwrap_or((1, [0; 32]));
+        // The vaults sealed after it record this count.
+        if let Some(s) = state.seen.iter_mut().find(|s| Some(s.id) == vault)
+            && count >= s.count
+        {
+            (s.count, s.digest) = (count, digest);
+        }
         state.outcomes.push(Outcome {
             id: Some(target.id),
             name: target.name,

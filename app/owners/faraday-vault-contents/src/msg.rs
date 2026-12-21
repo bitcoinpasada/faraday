@@ -10,6 +10,7 @@ use faraday_text::secret::SecretText;
 
 use crate::edit::{Done, Edit, Refused as EditRefused};
 use crate::key_file::{KeyApplied, KeyEdit, KeyRefused};
+use crate::said::Said;
 use crate::saving::KeySave;
 
 /// The messages of the vault's contents.
@@ -27,10 +28,11 @@ pub enum Msg {
     /// with the name it carries, and no page shown.
     #[withheld]
     OpenAside(VaultId, faraday_text::Text),
-    /// The vault just opened is a copy sealed this many times, where one sealed so many was open
-    /// since power-on (`docs/VAULT.md` §11): its head says so while it is open.
+    /// An open vault is a copy sealed this many times, where one sealed so many was open since
+    /// power-on, or is recorded by the backup plan of the vault named (`docs/VAULT.md` §11): its
+    /// head says so while it is open.
     #[withheld]
-    Older(VaultId, u64, u64),
+    Older(VaultId, u64, u64, Option<faraday_text::Text>),
     /// A vault was closed (its slot is gone): its tab goes.
     #[withheld]
     Closed(VaultId),
@@ -55,6 +57,12 @@ pub enum Msg {
     /// What this computer has free, MiB, when it says: asked when a Save was refused for want of
     /// memory, to say what is needed against it.
     Memory(Option<u32>),
+    /// What this computer has free, MiB, when it says: asked when the sheet of vaults shows one
+    /// that memory is short for.
+    CopyFree(Option<u32>),
+    /// What this computer has free, MiB, when it says: asked when a copy or a move was not made
+    /// for want of memory, with what is said of it.
+    CopyShort(Box<Said>, Option<u32>),
     /// A vault was kept: its Load sheet is offered when it holds something the session lacks.
     #[withheld]
     Offer(VaultId),
@@ -121,6 +129,10 @@ pub enum Msg {
     /// The export of step `n` was put in the Outbox, or refused.
     #[withheld]
     ExportPut(u32, Result<FileId, Refusal>),
+    /// What this computer has free, MiB, when it says: asked as the check of step `n` begins, which
+    /// opens the export within it.
+    #[withheld]
+    ExportFree(u32, Option<u32>),
     /// The check of step `n` opened the export again, or did not.
     #[withheld]
     ExportChecked(u32, Box<faraday_keys::job::Stretched>),

@@ -1,7 +1,7 @@
 //! The kinds of file Faraday writes for a wallet, one row each (`main`'s `public_kind.rs`): what
 //! the file is, the wallet app that reads it (each variant's comment), and whether making it is a
 //! job on the worker ([`ROWS`]). Another wallet app's file is one new variant and row here and its
-//! making in [`crate::files`].
+//! making in [`super::files`].
 //!
 //! The numbers are the kinds' wire values; they do not change. A value read from anywhere else
 //! (a message, a file, a saved box) names a kind only when it is one of the rows: no other value

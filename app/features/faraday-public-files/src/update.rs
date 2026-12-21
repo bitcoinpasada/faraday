@@ -325,10 +325,13 @@ fn png(state: &mut State, row: CodeRow, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 ///
 /// A text's picture goes as a public code's, and the pictures of one text's parts together.
 fn put(ready: Ready) -> Effects<Msg, Out> {
-    let files = ready
-        .files
-        .into_iter()
-        .map(|(name, bytes)| (crate::files::sheet_admit(&name), name, bytes));
+    let files = ready.files.into_iter().map(|(name, bytes)| {
+        (
+            faraday_present::wallet_files::sheet_admit(&name),
+            name,
+            bytes,
+        )
+    });
     let keys = ready
         .keys
         .into_iter()

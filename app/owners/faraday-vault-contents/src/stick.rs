@@ -10,7 +10,7 @@
 //! opens and kept until it closes.
 
 use faraday_bip::bip39::{Language, Mnemonic};
-use faraday_bip::policy::{Template, Wrapper};
+use faraday_bip::policy::WalletPolicy;
 use faraday_codec::{png, seedqr};
 use faraday_crypto::Zeroizing;
 use faraday_forms::{Form, Medium, Writing};
@@ -52,6 +52,12 @@ pub(crate) enum What {
     Core,
     /// The wallet's BIP 129 record (Nunchuk), for a multisig script.
     Bsms,
+    /// The descriptor's QR picture.
+    QrPicture,
+    /// The wallet's `.json` file for Sparrow.
+    Sparrow,
+    /// The multisig config the hardware signers read (Coldcard, Keystone, Passport).
+    Config,
 }
 
 impl What {
@@ -68,7 +74,7 @@ pub(crate) struct Line {
     pub(crate) names: Vec<Text>,
     /// A wallet's files, made when the popup opened: public, so kept until it closes. Empty for
     /// a seed's, which are made at Save.
-    pub(crate) made: Vec<(Text, Vec<u8>)>,
+    pub(crate) made: Vec<(Text, Bytes)>,
     pub(crate) ticked: bool,
 }
 
@@ -200,15 +206,6 @@ fn free_seed_number(view: &faraday_kernel::View<'_>) -> u32 {
         .unwrap_or(1)
 }
 
-/// A wallet's name in lower case, anything but letters and digits a hyphen: what its public files
-/// are named by (`main`'s `file_stem`).
-fn file_stem(name: &str) -> Text {
-    name.chars()
-        .flat_map(char::to_lowercase)
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect()
-}
-
 /// A SeedQR as a picture, `scale` pixels a module as `main`'s picture made it: 640 pixels across
 /// at most. `None` for words of another list than English, which SeedQR does not number.
 fn seedqr_picture(c: &faraday_crypto::work::Compute, m: &Mnemonic) -> Option<Zeroizing<Vec<u8>>> {
@@ -287,48 +284,7 @@ pub(crate) fn open(state: &mut State, cx: &Ctx<'_>) {
                 return;
             };
             let name = crate::kinds::public_title(r).filter(|n| !n.is_empty());
-            let stem = file_stem(name.unwrap_or("wallet"));
-            let descriptor = policy.to_descriptor_checksummed();
-            let mut lines = vec![public(
-                What::Descriptor,
-                Text::fill("{}-descriptor.txt", &[&stem]),
-                format!("{}\n", descriptor.as_str()).into_bytes(), // public text: a label, a file name and the public descriptor
-                true,
-            )];
-            if policy.silent().is_none() {
-                lines.push(public(
-                    What::Core,
-                    Text::fill("{}-bitcoin-core.json", &[&stem]),
-                    faraday_bip::core_import::import_descriptors(
-                        descriptor.as_str(),
-                        faraday_bip::core_import::Rescan::Start,
-                    )
-                    .into_bytes(),
-                    false,
-                ));
-            }
-            if matches!(
-                policy.template(),
-                Template::Multi {
-                    wrapper: Wrapper::Wsh | Wrapper::ShWsh,
-                    ..
-                }
-            ) && let Ok(first) = policy.address_at(cx.compute, cx.view.mode.network, false, 0)
-            {
-                let record = faraday_bip::bsms::DescriptorRecord {
-                    policy: policy.clone(),
-                    paths: vec![Text::of("/0/*"), Text::of("/1/*")],
-                    first_address: faraday_text::text!("{}", first),
-                    network: cx.view.mode.network,
-                };
-                lines.push(public(
-                    What::Bsms,
-                    Text::fill("{}-bsms.txt", &[&stem]),
-                    record.to_text().as_str().as_bytes().to_vec(),
-                    false,
-                ));
-            }
-            lines
+            wallet_lines(cx, name.unwrap_or("wallet"), &policy)
         }
         _ => return,
     };
@@ -347,13 +303,61 @@ pub(crate) fn open(state: &mut State, cx: &Ctx<'_>) {
     });
 }
 
-fn public(what: What, name: Text, bytes: Vec<u8>, ticked: bool) -> Line {
-    Line {
-        what,
-        names: vec![name.clone()],
-        made: vec![(name, bytes)],
-        ticked,
-    }
+/// Costs what the wallet's public files cost (`wallet_files::made`, and a picture drawn per code
+/// of the descriptor). A wallet's lines, its files made now (`main`'s `wallet_save_files`): the
+/// descriptor, ticked; its QR picture; and each file of the software Back up writes for that is
+/// not the descriptor (Sparrow, the hardware signers, Nunchuk, Bitcoin Core). A kind that makes
+/// nothing (a multisig config that would not rebuild the wallet) has no line.
+fn wallet_lines(cx: &Ctx<'_>, name: &str, policy: &WalletPolicy) -> Vec<Line> {
+    use faraday_present::wallet_files::{self as files, PublicFile as Kind};
+    let inputs = files::Inputs::new(
+        name,
+        policy.clone(),
+        cx.view.mode.network,
+        policy.keys().iter().map(|k| k.fingerprint()).collect(),
+        faraday_kernel::session::kind_line(policy, &faraday_strings::EN).as_str(),
+        files::quorum_keys(policy),
+        None,
+        false,
+        false,
+    );
+    let built = files::Built::of(&inputs);
+    // Every software Back up writes for, as `main` asked them all.
+    let software = files::for_software(policy, &[true, true, true, true, false]);
+    let kinds = [
+        (What::Descriptor, Kind::Descriptor, true),
+        (What::QrPicture, Kind::DescriptorQr, false),
+    ]
+    .into_iter()
+    .chain(software.into_iter().filter_map(|kind| {
+        let what = match kind {
+            Kind::WalletJson => What::Sparrow,
+            Kind::MultisigConfig => What::Config,
+            Kind::Bsms => What::Bsms,
+            Kind::CoreImport => What::Core,
+            _ => return None,
+        };
+        Some((what, kind, false))
+    }));
+    kinds
+        .filter_map(|(what, kind, ticked)| {
+            let made = files::made(cx.compute, &inputs, &built, kind);
+            let mut out: Vec<(Text, Bytes)> = made
+                .files
+                .into_iter()
+                .map(|(n, b)| (Text::of(&n), Bytes::new(b)))
+                .collect();
+            for picture in &made.pictures {
+                out.extend(files::pngs(cx.compute, picture));
+            }
+            (!out.is_empty()).then(|| Line {
+                what,
+                names: out.iter().map(|f| f.0.clone()).collect(),
+                made: out,
+                ticked,
+            })
+        })
+        .collect()
 }
 
 /// A line of the popup ticked, or unticked.
@@ -422,11 +426,12 @@ pub(crate) fn write(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 let Some(mut bytes) = bytes else { continue };
                 vec![(name.clone(), Bytes::new(core::mem::take(&mut *bytes)))]
             }
-            What::Descriptor | What::Core | What::Bsms => line
-                .made
-                .into_iter()
-                .map(|(n, b)| (n, Bytes::new(b)))
-                .collect(),
+            What::Descriptor
+            | What::Core
+            | What::Bsms
+            | What::QrPicture
+            | What::Sparrow
+            | What::Config => line.made,
         };
         for (name, bytes) in files {
             let admit = match door {

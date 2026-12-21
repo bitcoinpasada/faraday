@@ -32,6 +32,13 @@ pub(crate) fn asked(
             {
                 return told(state, id, Rekeyed::Locked, cx);
             }
+            // An item moved out of it and not sealed in its target yet is in no file once this
+            // vault is written: it stays open with the change counted, and the seal that writes it
+            // comes after the target's (`main`'s `vault_lock_one`).
+            if let Some(target) = state.open.lock_first(id) {
+                return crate::update::put_told(state, Some(id), cx)
+                    .note(faraday_vault_contents::Said::LockFirst(target));
+            }
             // A made key whose `.keyx` was deleted is taken back first: no seal writes it, and
             // Unlock does not hold it.
             crate::update::take_back_lost_keys(state, cx);
