@@ -922,15 +922,215 @@ held = "gone: each tab of Files on the small panel is the menu page template's o
 commit = "f43883d71"
 held = "gone: the small panel's Files is the menu page template's one region, drawn as a moved frame (Region::moves) and with no card of its own whose corners a move would drag"
 
-# While Make a new wallet held the idle lock, seed words, SeedQR and passphrase stayed on show at the warning; main put them away once and Show words showed them again.
+# The Descriptor checksum tool missed repeated keys (a wildcard and a fixed index it reaches, a parent and its child), and a two-part /<M;N>/* policy was read as none.
 [[fix]]
-commit = "4f273508a"
-held = "gone: next's idle hide is the runtime's own rule (docs/spec/05-runtime.md, `Top::Hiding`): what a screen draws from entries on the screen is not drawn while the hide stands and is drawn again with no press when the person's next input ends it, so no Show words press exists to bring it back (the device-product test making_hide.rs drives it through Make a new wallet and New key)"
+commit = "264b056e4"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-bip's policy.rs and descriptor.rs (`repeated_key_texts`), with main's tests/all/repeated_keys.rs, copied from main unchanged, and no release passes with that code changed since its last cross-check"
 
-# The vaults-first setup: a plan vault with none set up gave a dead Continue, Lock on a new vault did not lock its target, the lock that makes the process clean was not asked first, and Create and Restore returned past questions that should stay fixed once a setup vault is open (the fifth fault, a receive address before the backup, is held by a test).
+# The policy calculator showed rust-miniscript's raw "Empty Miniscript compilation" for one key alone under Taproot.
 [[fix]]
-commit = "f50c4cf01"
-held = "gone: next's Make a new wallet and Restore hold no setup of a vault inside their flow; their Vault question answers only a vault already open or one on a stick, \"Vault: none\", or the warning's Continue without it and Lock and start again (faraday-create tests vault_first.rs; faraday-restore tests vault_first.rs), so a dead Continue, a new vault's lock target and a question returned past do not exist, and Make a vault is its own tool (features/create-wallet.md, Doubts)"
+commit = "275a04edf"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-bip's compile.rs (`Refusal::LoneKeyTaproot`), worded by the calculators' `Note::LoneKeyTaproot`, copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
+# The Encodings Bytes row of a segwit address was shifted by five bits, its witness version being read among the data.
+[[fix]]
+commit = "4dce709d2"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-codec's encodings.rs (`read_segwit_address`), copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
+# A hex string was read as Base58, and hex that is not hex was read as bytes.
+[[fix]]
+commit = "69002a128"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-codec's encodings.rs (hex read before Base58), copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
+# faraday-codec did not build without its decode feature.
+[[fix]]
+commit = "dc2577558"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-codec's bolt11.rs (`ToString` imported from alloc), copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
+# The on-screen keyboard's Shift key showed "?" because Faraday's fonts lack the arrow glyph.
+[[fix]]
+commit = "10a89d54d"
+held = "gone: next's keyboard organism draws Shift as an icon and gives the key no text (kit/faraday-organisms/src/keyboard.rs, KeyInput::Shift), so no glyph the fonts lack can be asked for"
+
+# The 320-wide side panel beside step columns left a narrow window's column little room.
+[[fix]]
+commit = "4dbfe8b0a"
+held = "gone: the side panel's width is one function of the pane container, panes::side_panel_w (kit/faraday-templates/src/panes.rs): 31% of the page area clamped between CHOICES_PANE_MIN and CHOICES_PANE_MAX, which no flow or page chooses for itself (a flow declares its panes, lint-components)"
+
+# Several presses drew their own state layer, part of one or none.
+[[fix]]
+commit = "9ce43bb3a"
+held = "gone: a press is made only by faraday-atoms' press constructors, which draw the state layer and the focus ring with it; a screen draws no press of its own (K22, lint-layers)"
+
+# The mode pill's press target was smaller than a touch target, and so was the open card's header under Change rows.
+[[fix]]
+commit = "17fe78482"
+held = "lint: lint-touch-targets (faraday-snapshot --ratchet tools/touch-targets.counts): every tour at the four sizes walks the mode pill and each card header, and every count is 0, so a target under Material 3's floor fails the lint"
+
+# Demo and tour fixes: no caret under the passphrase chip, a mode change empties Files, Load samples through the Pull sheet, the sample PSBT and the scanner's Sample tile.
+[[fix]]
+commit = "223c1c330"
+held = "gone: the faraday chip is the page's aid in the strip (faraday-present aids.rs `pass_chip`, offered by `faraday_pass_field::Read::chip`), not drawn inside the field, so no caret stands under it; a mode change keeps nothing but the mode in faraday-session (files.rs carry, and its test `a_malformed_carried_hold_is_dropped_and_a_mode_change_keeps_none`), its Lock sheet saying so (`lock_mode_keeps_nothing`); the Pull sheet for Load samples and the Sample tile are built (device-product tests pull_unlock.rs and samples_picks.rs)"
+
+# The mode pill covered the page name's descenders; a Back label that could not show its first word read as one letter and an ellipsis.
+[[fix]]
+commit = "27d1dd469"
+held = "gone: the top app bar (kit/faraday-organisms/src/nav.rs) fits the title and the Back label into the room left of the pill (`mode_pill_width`), and draws the pill centred on the bar's own height (`draw_mode_pill`, APP_BAR_H), so it stands beside the name's line and never over it"
+
+# The empty Add a key word grid drew the Use a sample chip over the whole first row.
+[[fix]]
+commit = "532e6f1ab"
+held = "gone: Use a sample is a button of the strip's aids (faraday-present aids.rs), never drawn inside the words grid, whose empty cells the word-grid molecule (kit/faraday-molecules/src/words.rs `cells`) draws alone"
+
+# The desktop app moved, renamed or removed a tester's stick folders at a start.
+[[fix]]
+commit = "5c196d803"
+held = "gone: faraday-desktop-adapter (src/lib.rs, which says a folder is never moved, renamed or removed) makes BOOTSTICK and STICK-2 once by a mark and touches them no more; adapters/faraday-desktop-adapter/tests/desktop.rs starts it twice over folders and finds them unchanged"
+
+# A Practice sample seed typed in on Mainnet was kept; only a sample from a vault was refused.
+[[fix]]
+commit = "8b0ab819f"
+held = "gone: core/faraday-keys' `Keys::is_sample` (session.rs) refuses a published sample on Mainnet whatever way it came in; next holds no `from_vault` list that would limit it to a vault's"
+
+# A mode change with no open vault emptied Inbox and Outbox with no sheet; the Lock sheet lists the files as going and Cancel keeps them.
+[[fix]]
+commit = "ac6667107"
+held = "gone: a mode change always shows its Lock sheet (faraday-power update.rs `Msg::ModeLock` shows `Which::LockAsk`, F333), which says it keeps nothing but the mode (`lock_mode_keeps_nothing`), and faraday-session carries nothing across it (test `a_malformed_carried_hold_is_dropped_and_a_mode_change_keeps_none`); Cancel is `Top::ModeCancel`, which changes nothing"
+
+# In Demo passphrase fields were typed unlike outside Demo; the side panel of Spend, Back up and Create a vault started under the header's pills.
+[[fix]]
+commit = "ce8c45ae7"
+held = "gone: next's passphrase field is the one `faraday-pass-field` in Demo and outside it (only the chip differs, and that is the strip's); the side panel starts where the pane container puts it, below the bar (kit/faraday-templates/src/panes.rs `limits`, flow.rs `content_top`), which no page chooses"
+
+# A sample seed's words typed as Core Lightning words were not refused on Mainnet.
+[[fix]]
+commit = "da9321358"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-keys' hsm_node.rs (`words_are_a_sample`), copied from main unchanged, and no release passes with that code changed since its last cross-check"
+
+# On Testnet and in Practice the mode pill cut page names beside it.
+[[fix]]
+commit = "df069121a"
+held = "gone: the bar's title is fitted to the room left of the pill (kit/faraday-organisms/src/nav.rs, `mode_pill_width` taken off the title's limit), so the name is shortened or wrapped to what stands beside the pill"
+
+# On the desktop app Settings and the Power sheet said Power off, and Settings had no Quit.
+[[fix]]
+commit = "79790e50b"
+held = "gone: the words are chosen by the medium in one place each: faraday-settings' rows.rs and present.rs use `settings_quit`, faraday-power's present.rs `power_quit` and `power_app_closes`, where the app is the desktop one"
+
+# The time zone list cut a zone's city names with an ellipsis instead of showing them whole.
+[[fix]]
+commit = "7aac0e62f"
+held = "gone: the zone list is `OptionRow`s (faraday-settings present.rs `zone_rows`), whose line the options molecule wraps and grows the row for (kit/faraday-molecules/src/options.rs), never fitted to one line"
+
+# On 1024 x 600 notes were too small and two rows of buttons or chips shared their touch overlap.
+[[fix]]
+commit = "3900d1045"
+held = "gone: the text size is the token scale the window chooses (faraday-tokens), and faraday-atoms' hits.rs grows each target to the touch floor sharing any overlap with the targets before it; lint-touch-targets walks every tour at 1024x600 and holds the counts at 0"
+
+# On the small panel a chosen chip lost its check or was cut; card ranks and seed-word counts touched their neighbours.
+[[fix]]
+commit = "92de21c46"
+held = "gone: a chip's width is its label plus its check (kit/faraday-atoms/src/chip.rs), and ranks, counts and Pointer and keys are rows of the buttons molecule, which wraps where they do not fit (kit/faraday-molecules/src/buttons.rs)"
+
+# On the 7-inch panel a Learn link was under the touch floor beside the control below it.
+[[fix]]
+commit = "9de67eb58"
+held = "lint: lint-touch-targets (faraday-snapshot --ratchet tools/touch-targets.counts): every tour at 1024x600 walks each link and every count is 0"
+
+# A text button alone under body text, a field, or first in a row had its label off the content's start edge.
+[[fix]]
+commit = "adfea1356"
+held = "gone: a text button is the one atom (kit/faraday-atoms/src/button.rs), which sets its label on the start edge and reaches its state layer and target out past it; no page places one"
+
+# On the small panel text and controls sharing one line ran into each other.
+[[fix]]
+commit = "b2b22ee33"
+held = "gone: a line of controls is the buttons molecule, which stacks them where they do not fit side by side (kit/faraday-molecules/src/buttons.rs), and a flow's cards are blocks the content organism stacks one under another; no page places two parts on one line"
+
+# On the small panel a hold whose label did not fit was cut.
+[[fix]]
+commit = "e2486a62a"
+held = "gone: the hold atom breaks its label at word breaks and grows (kit/faraday-atoms/src/hold.rs `hold_layout`)"
+
+# While a job ran refused list rows, links, chips and cards were drawn enabled.
+[[fix]]
+commit = "820d09cb0"
+held = "gone: a refused control is drawn dimmed by the one gate every press passes (04 V11, `offer`), through kit/faraday-atoms/src/dimmed.rs, for rows, links, chips and cards alike; a page cannot draw one enabled"
+
+# A passphrase field that takes no typing while a vault job runs was drawn as a filled box beside its eye.
+[[fix]]
+commit = "a3ee8df58"
+held = "gone: the passphrase field is the one `faraday-pass-field` drawn by faraday-atoms' field.rs, which draws a field offering no typing as one dimmed outlined field (`DISABLED_CONTENT`), with no box of its own behind the eye"
+
+# The Check place's shield icon was drawn smaller than the house, file and lock icons.
+[[fix]]
+commit = "aa1f03d51"
+held = "gone: the icon font is baked by tools/fontbake, whose main.rs scales the shield 1.2 times to match the house, file and lock (the fix as main made it), and the nav draws every place icon from it"
+
+# Under a sheet a frame drawn in several passes kept the ink of each pass, so each line read twice.
+[[fix]]
+commit = "b6300ccc0"
+held = "gone: kit/faraday-draw/src/canvas.rs `restore` clears the recorded ink when it puts the page back, as main's does (copied)"
+
+# A page that begins at the top of the frame with no bar over it drew a top edge fade.
+[[fix]]
+commit = "74fc0bda0"
+held = "gone: kit/faraday-atoms/src/region.rs draws the top fade only where `fade_top` (the region is a layer over another or its view starts below the frame's top)"
+
+# A scrolled page's edge fade striped: a translucent fill rounded once per pass.
+[[fix]]
+commit = "8dc38cf10"
+held = "gone: kit/faraday-draw/src/surface.rs blends a translucent fill with one division for the colour's share and the pixel's (copied from main), and a region fades into the fill it stands on (`fades_into`)"
+
+# A page that follows its work stopped gliding: every follow stopped the motion of the other regions.
+[[fix]]
+commit = "ca52458e9"
+held = "gone: next has no `own_motion`: the motion store is per region (faraday-atoms motion.rs), so a follow moves only its own region and stops no other"
+
+# A held mouse was refused its arrow and targets when a trusted or believed keyboard existed.
+[[fix]]
+commit = "069caaf4d"
+held = "gone: faraday-devices (src/inputs.rs) asks whether anything trusted can point, as spec 06 §4.4 words it (F202), and the New input sheet's room and quiet Enter are built to it"
+
+# Scrolling the Files stick list tinted the top app bar and banded the card.
+[[fix]]
+commit = "1dc64f08c"
+held = "gone: every scrolled list is a `Region` with its own id and offset (kit/faraday-atoms/src/region.rs) fading into the fill it stands on; no list shares the page's offset"
+
+# Pointer travel and wheel counts could overflow.
+[[fix]]
+commit = "425eb6b48"
+held = "gone: adapters/faraday-stick-adapter/src/pointer.rs adds travel and notches with `saturating_add`"
+
+# Dev stick timings never reached the stick: --timings wrote into a folder the Pi no longer mounts.
+[[fix]]
+commit = "86ec4713c"
+held = "gone: faraday-stick-adapter keeps the timings in memory and writes the whole faraday-timings.txt onto the boot stick through the disk (src/timings.rs, files.rs `TIMINGS`), and says so (`faraday-timings.txt written`)"
+
+# On the small panel Home's Faraday name stayed fixed while the tiles scrolled over it.
+[[fix]]
+commit = "aa82a99f0"
+held = "gone: the name is the menu page's mark drawn inside the page's scroll with its offset (kit/faraday-templates/src/menu_page/mark.rs `oy_px`), so it moves with the tiles"
+
+# On a small panel the field being typed in could be hidden behind the on-screen keyboard.
+[[fix]]
+commit = "cb8cda00f"
+held = "gone: the runtime keeps the field typed in above the keyboard for every page, once (faraday-runtime frame.rs `osk_follow`, 04 §12.6.7, K20), where main did it page by page"
+
+# On a one-column layout a press on the guide contents' Find did not focus it or bring the keyboard up.
+[[fix]]
+commit = "bd3def143"
+held = "gone: the guide's Find is a field of the guide sheet whose press the runtime treats as any field's press, focus and keyboard rising together (faraday-runtime frame.rs `osk_follow`; device-product test field_keyboard.rs `a_press_on_a_field_brings_the_keyboard_up_on_the_pi`)"
+
+# At 1280 x 800 a GPG key's page drew Backup over its Renew row's second line, and Files' line ran past the For the stick column.
+[[fix]]
+commit = "5ab39ba4b"
+held = "compiler: the GPG key's page only lists its blocks (faraday-gpg's `present`, `Vec<Block>`), and the content organism stands each under the height the one before it took, so a row that wraps moves the Backup row down; no page sets a y of its own"
+
+# With a KVM attached, Show as QR on a GPG key's page waited under the Devices sheet and ran at a later check.
+[[fix]]
+commit = "b93cf328a"
+held = "gone: the GPG page's Show as QR is its public key's and waits for no device check, the paperkey's eye is one ticketed ask (`faraday_kernel::reveal::Reveal`), and faraday-devices drops the ask it holds at any change of the sticks (`Notice::Facts(FactsChanged::Sticks)`), so no press waits under a sheet another replaced"
 
 # Saving a second passphrase of one seed asked "already holds a passphrase for this key".
 [[fix]]
@@ -986,6 +1186,16 @@ held = "compiler: Text's buffer is a String (faraday-text's text.rs), which lend
 [[fix]]
 commit = "52bc6f29d"
 held = "device: the Starter on Windows: Make a new vault says what this computer has free, and an unlock cost over it is refused"
+
+# While Make a new wallet held the idle lock, seed words, SeedQR and passphrase stayed on show at the warning; main put them away once and Show words showed them again.
+[[fix]]
+commit = "4f273508a"
+held = "gone: next's idle hide is the runtime's own rule (docs/spec/05-runtime.md, `Top::Hiding`): what a screen draws from entries on the screen is not drawn while the hide stands and is drawn again with no press when the person's next input ends it, so no Show words press exists to bring it back (the device-product test making_hide.rs drives it through Make a new wallet and New key)"
+
+# The vaults-first setup: a plan vault with none set up gave a dead Continue, Lock on a new vault did not lock its target, the lock that makes the process clean was not asked first, and Create and Restore returned past questions that should stay fixed once a setup vault is open (the fifth fault, a receive address before the backup, is held by a test).
+[[fix]]
+commit = "f50c4cf01"
+held = "gone: next's Make a new wallet and Restore hold no setup of a vault inside their flow; their Vault question answers only a vault already open or one on a stick, \"Vault: none\", or the warning's Continue without it and Lock and start again (faraday-create tests vault_first.rs; faraday-restore tests vault_first.rs), so a dead Continue, a new vault's lock target and a question returned past do not exist, and Make a vault is its own tool (features/create-wallet.md, Doubts)"
 
 # On the wide layout Home could not be scrolled to its last key; a flow in progress showed no chip on Home.
 [[fix]]

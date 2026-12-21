@@ -11,6 +11,8 @@ pub enum Told {
     MarkedRevoked,
     /// The key was renewed and its public file waits in the Outbox; the medium it waits for.
     Renewed(Text, faraday_port::values::Medium),
+    /// The public key waits in the Outbox under this name; the medium it waits for.
+    Waits(Text, faraday_port::values::Medium),
     /// A file of that name waits in the Outbox already: the renewed key's was not put there.
     Exists(Text),
     /// A ticked file changed after it was ticked, so it was not signed.
@@ -30,6 +32,10 @@ impl Worded for Told {
             Told::MarkedRevoked => Line::Fixed(s.gpg_marked_revoked),
             Told::Renewed(name, medium) => Line::Filled(Text::fill(
                 s.gpg_renewed_waits,
+                &[name, show.medium(*medium).for_the()],
+            )),
+            Told::Waits(name, medium) => Line::Filled(Text::fill(
+                s.toast_out_waits,
                 &[name, show.medium(*medium).for_the()],
             )),
             Told::Changed(name) => Line::Filled(Text::fill(s.gpg_changed, &[name])),

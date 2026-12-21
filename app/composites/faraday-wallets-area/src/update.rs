@@ -151,6 +151,12 @@ impl Feature for Wallets {
                 )))
                 .out(Out::Open(Page::Create)),
             Msg::CreateFrom(_) => Effects::none(),
+            Msg::CreateOn(kind) if built::CREATE => Effects::none()
+                .then(Msg::Create(faraday_kernel::FlowMsg::Own(
+                    faraday_create::Own::OpenOn(kind),
+                )))
+                .out(Out::Open(Page::Create)),
+            Msg::CreateOn(_) => Effects::none(),
             Msg::SpendFrom(from) if built::SPEND_BACKUP => {
                 route::<faraday_spend_backup::SpendBackup>(
                     &mut state.spend_backup,
@@ -537,6 +543,7 @@ impl Feature for Wallets {
             | Msg::Notes(..)
             | Msg::Noted(..)
             | Msg::CreateFrom(_)
+            | Msg::CreateOn(_)
             | Msg::SpendFrom(_)
             | Msg::SpendSeed(_)
             | Msg::SpendOpened(_)
@@ -882,8 +889,10 @@ pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
                 from: faraday_backup::From::Wallet,
             },
         ))),
+        // The backup a key of the wallet waits for: the one under way as it stands, else a new one.
+        W::FinishBackup(wallet) if built::BACKUP => Route::To(Msg::finish_backup(wallet)),
         // quiet: a stale press of Back up where it is not built, which is not drawn.
-        W::BackUp(_) => Route::Drop,
+        W::BackUp(_) | W::FinishBackup(_) => Route::Drop,
         W::NewFrom(wallet) => Route::To(Msg::CreateFrom(wallet)),
         W::SpendFrom(wallet) if built::SPEND_BACKUP => Route::To(Msg::SpendFrom(wallet)),
         W::SpendFrom(_) => Route::Up(Out::Go(faraday_kernel::Tool::Sign)),

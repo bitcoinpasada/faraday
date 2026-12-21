@@ -42,6 +42,7 @@ mod backup_list_beside;
 mod backup_lock_write;
 mod backup_other_order;
 mod backup_pictures;
+mod selftest_toast;
 // Marked again so the layer lint reads it as test-only: it presses the flows' Continue.
 #[cfg(test)]
 mod backup_release;
@@ -116,6 +117,7 @@ mod files_menu_offers;
 mod files_pane;
 mod files_stick;
 mod frame_rows;
+mod gpg_make;
 mod gpg_restore;
 mod gpg_scan;
 mod gpg_sign_time;
@@ -141,6 +143,7 @@ mod invoice_no_paste;
 mod dice_working;
 #[cfg(test)]
 mod file_details;
+mod gpg_ask;
 #[cfg(test)]
 mod kept_lists;
 mod kept_until_lock;
@@ -258,6 +261,7 @@ mod stick_visit_routes;
 mod stick_ways_in;
 mod sweep_left;
 mod take_away;
+mod tool_tiles;
 mod vault_add_answer;
 #[cfg(test)]
 mod vault_alone;
@@ -285,6 +289,7 @@ mod wallet_sheet;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
 mod ways_in_field;
+mod word_list;
 
 struct NoWake;
 
@@ -4966,7 +4971,9 @@ fn walk_menu_page_part(
             run.touch(inside);
             run.rest();
             assert!(
-                open != seen_of(&run),
+                open != seen_of(&run)
+                    || is_sweep_sheet(inside)
+                    || rests_on_word_list_open(press.clone(), inside),
                 "{size:?} {place:?}: pressing {} in what {} opened changed nothing",
                 inside.kind(),
                 press.kind()
@@ -5081,6 +5088,45 @@ fn menu_page_presses_do_something_wide_settings_part_4() {
 
 /// Whether a press is the one search's field pressed, wherever it is drawn: the bar, or a page's row
 /// on the small panel.
+/// A control that does nothing on what a tile opens with nothing typed: the Sweep sheet's field
+/// takes the keys and shows only its caret, as the one search's does, and its Use waits for a key;
+/// the codex32 worksheet opens with its choices made, so a press of one chooses what is chosen.
+fn is_sweep_sheet(press: &Press) -> bool {
+    press.kind().starts_with("faraday-seeds.Sweep")
+        || press.kind().starts_with("faraday-codex-shares.")
+}
+
+/// A control of the word-list sheet that does nothing as a tile opens it: the sheet opens on the
+/// list its tile names, so that list's own tab is the one already chosen, and the search field
+/// takes the typing and shows only its caret. The other three tabs, a row, Back and the press
+/// beside the sheet are not exempt.
+fn rests_on_word_list_open(tile: Press, inside: &Press) -> bool {
+    use faraday_kernel::Tool as T;
+    let Press::App(AppPress::Device(faraday_device::Press::WordList(p))) = inside else {
+        return false;
+    };
+    let Press::App(AppPress::Device(faraday_device::Press::Tools(
+        faraday_tools_area::Press::Catalog(tool),
+    ))) = tile
+    else {
+        return false;
+    };
+    match p {
+        faraday_word_list::Press::Focus => true,
+        faraday_word_list::Press::List(k) => {
+            let named = match tool {
+                T::Bip39Words => 0,
+                T::EffLarge => 1,
+                T::EffShort1 => 2,
+                T::EffShort2 => 3,
+                _ => return false,
+            };
+            *k == named
+        }
+        _ => false,
+    }
+}
+
 fn is_search_focus(press: &Press) -> bool {
     use faraday_present::{SearchPress, SessionPress};
     match press {

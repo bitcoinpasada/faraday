@@ -314,6 +314,41 @@ pub const CARD_FACT_LINE: f32 = 40.0;
 /// which takes at most half its row.
 pub const SEARCH_FIELD_MAX: f32 = 320.0;
 
+/// The word-list sheet: its margin to the window's edge on a small panel.
+pub const WORD_SHEET_EDGE: f32 = 8.0;
+/// The word-list sheet: its padding on a small panel, and the distance of its head row from its top.
+pub const WORD_SHEET_HEAD: f32 = 14.0;
+/// The word-list sheet: its padding on a wide window.
+pub const WORD_SHEET_PAD: f32 = 28.0;
+/// The word-list sheet: the width a wide window leaves beside it.
+pub const WORD_SHEET_SIDE: f32 = 80.0;
+/// The word-list sheet: its widest.
+pub const WORD_SHEET_MAX: f32 = 860.0;
+/// The word-list sheet: the height a wide window leaves above and below it.
+pub const WORD_SHEET_ABOVE: f32 = 64.0;
+/// The word-list sheet: the room under its rows.
+pub const WORD_SHEET_FOOT: f32 = 20.0;
+/// The word-list sheet: Back's width on a small panel.
+pub const WORD_BACK_SMALL: f32 = 64.0;
+/// The word-list sheet: Back's width.
+pub const WORD_BACK: f32 = 96.0;
+/// The word-list sheet: its body's inset from its padding.
+pub const WORD_BODY_INSET: f32 = 4.0;
+/// The word-list sheet: the gap under its tabs.
+pub const WORD_TABS_AFTER: f32 = 18.0;
+/// The word-list sheet: where the number column starts, from the body's start.
+pub const WORD_NUMBER_AT: f32 = 12.0;
+/// The word-list sheet: the gap before the code column, after the number column.
+pub const WORD_CODE_AT: f32 = 24.0;
+/// The word-list sheet: the gap before the word column, after the code column.
+pub const WORD_WORD_AT: f32 = 48.0;
+/// The word-list sheet: the height of the column heads' line.
+pub const WORD_HEADS_LINE: f32 = 22.0;
+/// The word-list sheet: the gap above the first row, and under the heads' rule.
+pub const WORD_ROW_TOP: f32 = 4.0;
+/// The word-list sheet: the room after the last row.
+pub const WORD_ROWS_TAIL: f32 = 12.0;
+
 /// The field's height off the panel.
 pub const FIELD: f32 = 52.0;
 
@@ -1560,6 +1595,9 @@ pub const FLOW_END_PAD: f32 = 24.0;
 pub const FLOW_DIVIDER_CLEAR: f32 = 24.0;
 /// The height of the pin bar a step flow keeps at the small panel's foot for its forward action.
 pub const FLOW_PIN_H: f32 = 64.0;
+
+/// The small panel's pin bar: the room over its first line, under the hairline.
+pub const FLOW_PIN_TOP: f32 = 10.0;
 /// The least unit the tracks are drawn at to fit a window's height, for
 /// dice of six faces or fewer (the full unit is `CODEX32_TRACK_UNIT`);
 /// at it the ring's name "Free space" still fits its room.

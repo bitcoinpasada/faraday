@@ -737,6 +737,37 @@ fn add_a_key_begun_for_a_spend_is_the_spends_alone() {
     assert!(!state.add_key.typed());
 }
 
+/// Invariant: Tools' Restore from SLIP-39 shares, Codex32 and Seed XOR tiles open Add a key for itself, after Add a key was begun for a spend and left: the key typed there goes to the session, not to the spend's wallet.
+/// Regression: The tiles opened the form over what Add a key was begun for, so a key typed from Tools went to the spend's slot and was refused as another wallet's.
+/// Owner: app
+#[test]
+fn a_tools_form_tile_opens_add_a_key_for_itself_after_a_spend_left_it() {
+    let view = TestView::demo().with_loaded_wallet(faraday_testkit::kits()[0].clone());
+    let cx = view.ctx();
+    let wallet = cx.view.session.wallets()[0].id;
+    for tool in [
+        faraday_kernel::Tool::RestoreSlip39,
+        faraday_kernel::Tool::Codex32,
+        faraday_kernel::Tool::SeedXor,
+    ] {
+        let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+        let begin = Msg::ForSpend {
+            wallet,
+            form: Form::Words.code(),
+            part: None,
+        };
+        let _ = settle(&mut state, begin, &cx);
+        assert!(state.add_key.for_spend(), "{tool:?}");
+        let tile = Msg::for_tool(tool).expect("a tile of the area");
+        let outs = settle(&mut state, tile, &cx);
+        assert!(
+            matches!(outs.as_slice(), [Out::Open(Page::Entry)]),
+            "{tool:?}"
+        );
+        assert!(state.add_key.for_itself(), "{tool:?}");
+    }
+}
+
 /// Invariant: A key's details open Child seeds and passwords, Convert a seed and Vanity address with that key picked, each on its own page, and a tool the area does not hold opens nothing.
 /// Regression: An offer of a key's details opens its tool on the key card with no key picked, or opens the wrong page.
 /// Owner: app

@@ -6,6 +6,7 @@
 use faraday_kernel::{Ctx, Effects, ScanFor};
 use faraday_port::bytes::Bytes;
 use faraday_scan::Kind;
+use faraday_strings::EN;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
@@ -15,10 +16,11 @@ use crate::{Msg, Out, State};
 /// A code Home's Scan took, as read. A seed opens the seed sheet over the page, and lands on its
 /// key once the sheet has added it. A wallet description is loaded as a wallet (its confirmation
 /// sheet first where the session asks for one) and landed on. A PSBT is filed, or where it is
-/// another device's copy of the spend under way, added to that spend; both are landed on. While a
-/// slot of the wallet being made waits for a cosigner's key (`ScanFor::HomeForSlot`), an account
-/// key goes to it, as does a description that holds the slot's key. The scan takes no other kind
-/// (`faraday_scan_part::asked` names the rest on its line), so nothing else comes here.
+/// another device's copy of the spend under way, added to that spend; both are landed on. A GPG
+/// file is filed and landed on. While a slot of the wallet being made waits for a cosigner's key
+/// (`ScanFor::HomeForSlot`), an account key goes to it, as does a description that holds the slot's
+/// key. The scan takes no other kind (`faraday_scan_part::asked` names the rest on its line), so
+/// nothing else comes here.
 pub(crate) fn read(state: &State, kind: Kind, code: &[u8], cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match kind {
         Kind::SeedWords | Kind::SeedQr | Kind::CompactSeedQr => Effects::none().then(Msg::Wallets(
@@ -36,8 +38,19 @@ pub(crate) fn read(state: &State, kind: Kind, code: &[u8], cx: &Ctx<'_>) -> Effe
             Err(_) => Effects::none(),
         },
         Kind::Psbt => psbt(state, code, cx),
+        Kind::Gpg => Effects::none().then(Msg::Files(faraday_files_area::Msg::TakeScanned(
+            gpg_name(code),
+            Bytes::new(code.to_vec()),
+        ))),
         _ => Effects::none(),
     }
+}
+
+/// The name a GPG file scanned is filed under: a key Faraday restores under its own,
+/// `{name}-{fp8}.asc`, read as the backup flow's restore reads it, so two keys never clash; any
+/// other under one name.
+fn gpg_name(code: &[u8]) -> Text {
+    faraday_backup_flow::scanned_gpg_name(code).unwrap_or_else(|| Text::of(EN.scan_gpg_file))
 }
 
 /// What the scanner is asked for: while a wallet being made waits for a cosigner's key, Home's Scan
@@ -73,7 +86,10 @@ fn psbt(state: &State, code: &[u8], cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 None => fx.out(Out::Open(crate::Page::Home)),
             }
         }
-        None => Effects::none().then(Msg::Files(faraday_files_area::Msg::TakeScanned(bytes))),
+        None => Effects::none().then(Msg::Files(faraday_files_area::Msg::TakeScanned(
+            Text::of(EN.scan_psbt_file),
+            bytes,
+        ))),
     }
 }
 

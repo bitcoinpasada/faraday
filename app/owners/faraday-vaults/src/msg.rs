@@ -114,6 +114,10 @@ pub enum Msg {
     /// The codes screen is opened over the vaults open (the frame's `Page::Codes`).
     #[withheld]
     Codes,
+    /// A Tools tile that opens a vault page (`Top::VaultTool`): TOTP codes, Diceware passphrase,
+    /// GPG key, KeePass export. With no vault open the list stays, and the tile opens once a
+    /// vault is.
+    Tool(faraday_kernel::Tool),
     /// **Restore from a paperkey** on the contents: the GPG page's sheet of Files' public keys,
     /// with the name each open vault shows.
     RestoreGpg,
@@ -187,6 +191,18 @@ impl Msg {
     }
 }
 
+impl Msg {
+    /// The GPG keys the app's backup flow made and how far each is written, where that is not
+    /// what `state` was last told (`Root::follows`).
+    #[must_use]
+    pub fn gpg_backups(
+        state: &crate::State,
+        now: Vec<faraday_kernel::vaults::GpgBackup>,
+    ) -> Option<Msg> {
+        (state.gpg.backups() != now).then(|| Msg::Gpg(faraday_gpg::Msg::Backups(now)))
+    }
+}
+
 impl From<Press> for Msg {
     /// The other children's pages press nothing yet; the ticket that fills one routes its press
     /// here as the list's is.
@@ -203,6 +219,18 @@ impl From<Press> for Msg {
 }
 
 pub use faraday_kernel::Top as Out;
+
+impl Press {
+    /// The list and place of a word of Generate with dice pressed, which the frame opens the word
+    /// list at ([`faraday_vault_list::Press::dice_word`]).
+    #[must_use]
+    pub fn dice_word(&self) -> Option<(u8, u16)> {
+        match self {
+            Press::List(p) => p.dice_word(),
+            _ => None,
+        }
+    }
+}
 
 /// What a press on this feature's page sends.
 #[derive(Clone, PartialEq, Pressed)]

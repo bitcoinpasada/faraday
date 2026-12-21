@@ -6,9 +6,10 @@ use faraday_kernel::View;
 use faraday_kernel::medium::Words;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
-use faraday_organisms::{ButtonModel, ButtonsModel, HoldModel, HoldTone, Offered, Shown, Style};
+use faraday_organisms::{ButtonModel, ButtonsModel, Offered, Shown, Style};
 use faraday_port::values::Anchor;
-use faraday_secrets::{Ack, Answer, InVault, Keep, Plain, SecretOut, Then};
+use faraday_present::plain_sheet::{PlainPresses, plain_sheet};
+use faraday_secrets::{Ack, Answer, InVault, Keep, SecretOut, Then};
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -77,47 +78,21 @@ pub(crate) fn secrets<'s>(
         let vault = read.out().is_some_and(|o| !matches!(o.keep, Keep::None))
             && view.vaults.current().is_some()
             && !read.held().key;
-        return Some(plain_sheet(plain, vault, view));
+        return Some(plain_sheet(
+            plain,
+            view,
+            PlainPresses {
+                hold: press(faraday_secrets::Press::Hold),
+                cancel: press(faraday_secrets::Press::Cancel),
+                vault: (vault && plain.then == Then::Secret)
+                    .then(|| press(faraday_secrets::Press::Vault)),
+                id: HOLD,
+                scroll: SCROLL,
+            },
+        ));
     }
     read.out()
         .map(|out| out_sheet(out, read.held(), read.answer(), view))
-}
-
-/// **Save without encryption?**: where the file goes and how safe that is, the hold that saves
-/// it, and Put it in a vault where the secret can go into the open vault and is not there
-/// already, else Cancel.
-fn plain_sheet<'s>(plain: &'s Plain, vault: bool, view: &View<'s>) -> DialogModel<'s, Press> {
-    let noun = Words::of(&EN, view.facts.medium).noun();
-    let first = Text::fill(
-        EN.plain_goes_on,
-        &[plain.name.as_str(), plain.on.as_str(), noun],
-    );
-    let second = Text::fill(EN.plain_stick_exposed, &[noun, noun]);
-    let blocks = vec![
-        Block::Headline(Shown::plain(EN.plain_title)),
-        Block::Heading(Shown::made(first)),
-        Block::Heading(Shown::made(second)),
-        Block::Hold(HoldModel {
-            label: Shown::plain(EN.plain_hold),
-            tone: HoldTone::Error,
-            id: HOLD,
-            offered: Offered::Yes(press(faraday_secrets::Press::Hold)),
-        }),
-    ];
-    let other = if vault && plain.then == Then::Secret {
-        button(
-            Shown::plain(EN.plain_into_vault),
-            Style::Tonal,
-            faraday_secrets::Press::Vault,
-        )
-    } else {
-        button(
-            Shown::plain(EN.secret_out_cancel),
-            Style::Text,
-            faraday_secrets::Press::Cancel,
-        )
-    };
-    dialog(blocks, vec![other])
 }
 
 /// Whether the key a secret would be saved as has a passphrase or an extension the vault could

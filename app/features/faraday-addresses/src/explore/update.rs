@@ -105,7 +105,8 @@ fn code_text(state: &State, view: &View<'_>, coin: u32, of: CodeOf) -> Option<Te
             | CodeOf::FinishedTransaction
             | CodeOf::SignedPsbt
             | CodeOf::NextPsbt
-            | CodeOf::Message => return None,
+            | CodeOf::Message
+            | CodeOf::SentText => return None,
         }
         .clone(),
     )

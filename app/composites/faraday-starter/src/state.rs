@@ -1,18 +1,5 @@
 use faraday_kernel::{AtLock, Carried, Ctx, Feature};
 
-/// Whether a child is built: its `start`, `update`, `notice`, `refuses` and `carry` are no
-/// longer stubs. A child that is not built is held nowhere, told nothing and answers nothing, so
-/// no message or notice of its reaches a `todo!()`; the work that builds a child adds its state
-/// and sets its line to `true` (09 §4.6).
-pub(crate) mod built {
-    /// Make a Faraday stick (the make-stick flow).
-    pub(crate) const MAKE: bool = true;
-    /// Start this computer from the stick.
-    pub(crate) const START: bool = true;
-    /// The Starter's own Transfer instance (06-roots §3.2).
-    pub(crate) const TRANSFER: bool = false;
-}
-
 #[derive(AtLock)]
 /// The area's state: each built child's. The Starter's Transfer and Guide are its own instances
 /// of the features (06-roots §3.2), not a desktop Faraday held under its bar.
@@ -30,7 +17,12 @@ pub struct State {
     #[lock(kept)]
     pub(crate) guide: faraday_starter_guide::State,
     #[lock(kept)]
+    pub(crate) transfer: faraday_transfer::State,
+    #[lock(kept)]
     pub(crate) scan: faraday_scan::State,
+    /// The question before a received secret is saved as a plain file (F129).
+    #[lock(kept)]
+    pub(crate) secrets: faraday_secrets::State,
     #[lock(kept)]
     pub(crate) make: faraday_make_stick::State,
 }
@@ -70,7 +62,9 @@ impl State {
             start,
             templates: <faraday_print_templates::PrintTemplates as Feature>::start(carried, cx).0,
             guide: <faraday_starter_guide::StarterGuide as Feature>::start(carried, cx).0,
+            transfer: <faraday_transfer::Transfer as Feature>::start(carried, cx).0,
             scan: <faraday_scan::Scan as Feature>::start(carried, cx).0,
+            secrets: faraday_secrets::State::new(),
             make,
         };
         Started {

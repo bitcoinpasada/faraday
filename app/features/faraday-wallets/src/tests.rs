@@ -2047,6 +2047,75 @@ fn the_cards_actions_are_those_that_apply_and_remove_is_last_in_the_error_tone()
     ));
 }
 
+/// Invariant: While a key of the wallet waits for its backup its card leads with Finish the backup first, and a press on it asks for that backup; with no key waiting another row leads.
+/// Regression: The card led with Spend for a wallet whose key signs nothing until its backup is done, and gave no way to finish it from there.
+/// Owner: app
+#[test]
+fn a_card_whose_key_waits_for_its_backup_leads_with_finishing_it() {
+    use crate::Act;
+    use faraday_organisms::content::{Block, Organism};
+    use faraday_templates::menu_page::Body;
+    let c = test_compute();
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Testnet, true);
+    let seed = test_seeds()[0];
+    keys.add_words_with(c, seed.words, "", seed.name, None)
+        .expect("a key");
+    let id = WalletId::minted(1);
+    let mut state = State::new();
+    state.came(id, &savings_policy(), &keys, c);
+    let mut held = Held {
+        keys,
+        wallets: vec![session::WalletView {
+            id,
+            name: Text::of("Savings"),
+            policy: savings_policy(),
+            source: session::WalletSource::Made,
+            checked: true,
+            network: faraday_bip::keys::Network::Testnet,
+            ticks: Vec::new(),
+        }],
+        waiting: Vec::new(),
+        name: Text::of("Key"),
+    };
+    let all = crate::Ways {
+        backup: true,
+        spend: true,
+        ..crate::Ways::default()
+    };
+    let first_act = |held: &Held| {
+        let view = demo_with(&[]);
+        let mut cx = view.ctx();
+        cx.view.session = held;
+        faraday_app_test::with_show(|show| {
+            let page = crate::page(&state, crate::Page::Wallets, all, &cx.view, show);
+            let Body::Block(content) = &page.page.sections()[0].body else {
+                panic!("the card is a block");
+            };
+            let Some(Block::Part(Organism::WalletCard(card))) = content.0.first() else {
+                panic!("the card first");
+            };
+            let (_, offers) = card.offers.as_ref().expect("What you can do");
+            match offers[0].press {
+                Press::Act { act, .. } => act,
+                _ => panic!("an act"),
+            }
+        })
+    };
+    assert_ne!(first_act(&held), Act::FinishBackup);
+    held.waiting
+        .push(session::WaitingItem::Held(KeyId::minted(0)));
+    assert_eq!(first_act(&held), Act::FinishBackup);
+    let view = TestView::demo();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    let press = Msg::Press(Press::Act {
+        wallet: id,
+        act: Act::FinishBackup,
+    });
+    let outs = seen(Wallets::update(&mut state, press, &cx)).outs;
+    assert!(matches!(outs.as_slice(), [Out::FinishBackup(w)] if *w == id));
+}
+
 /// Invariant: The chart's sheet's Save hands the holder's name typed up as a note, as Enter does, and Cancel closes it handing nothing up, as Escape does.
 /// Regression: the sheet's buttons did nothing, or Save lost the name typed.
 /// Owner: app

@@ -4,13 +4,13 @@
 use faraday_bip::diceware::List;
 use faraday_organisms::content::Block;
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, Face, FieldModel, Listed, Look, Offered, PadModel,
+    ButtonModel, CautionModel, CautionSize, Face, FieldModel, Look, Offered, PadModel, Pill,
     Pressed, Shown, Style, WordGridModel,
 };
 use faraday_strings::{EN, fill};
 use faraday_text::Text;
 
-use crate::dice::{DiceEntry, Part, dice_aim, dice_words};
+use crate::dice::{DiceEntry, Part, dice_aim, dice_word_indices, dice_words};
 use crate::present::{dice_faces, para, plain_button};
 use faraday_dice::{Act, Pad, PerClick, STRONG_BITS};
 
@@ -112,18 +112,20 @@ pub fn blocks<'s, A: Pressed>(
     });
     out.push(Block::Pad(PadModel::Dice { faces, touch: None }));
     let words = dice_words(rolls, list);
-    out.push(Block::Words(WordGridModel::Listed(
-        words
+    // Each word a pill that opens it in its list, as New key shows its words.
+    let place = List::ALL.iter().position(|l| *l == list).unwrap_or(0) as u8;
+    out.push(Block::Words(WordGridModel::Pills {
+        line: Shown::plain(EN.vault_no_word_yet),
+        hint: Shown::plain(EN.wordlist_press_a_word),
+        words: words
             .iter()
-            .map(|w| Listed {
+            .zip(dice_word_indices(rolls, list))
+            .map(|(w, i)| Pill {
                 word: Shown::plain(*w),
-                number: Shown::plain(""),
+                press: (ask.wrap)(Pad::Word(place, i)),
             })
             .collect(),
-    )));
-    if words.is_empty() {
-        out.push(para(Shown::plain(EN.vault_no_word_yet)));
-    }
+    }));
     let (line, strong) = strength(ask.cost_bits, rolls, list);
     let line = Shown::made(Text::of(&line));
     out.push(if strong {

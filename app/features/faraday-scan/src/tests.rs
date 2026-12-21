@@ -43,9 +43,13 @@ fn send(state: &mut State, view: &TestView, msg: Msg) -> Vec<Out> {
 fn read_text(outs: &[Out]) -> Option<&str> {
     outs.iter().find_map(|o| match o {
         Out::Read(_, t) => Some(t.as_str()),
-        Out::Camera(_) | Out::Code(..) | Out::Way(_) | Out::TypeWords | Out::Closed | Out::Hide => {
-            None
-        }
+        Out::Camera(_)
+        | Out::Code(..)
+        | Out::Way(_)
+        | Out::TypeWords
+        | Out::Closed
+        | Out::Received(_)
+        | Out::Hide => None,
     })
 }
 
@@ -1380,7 +1384,7 @@ fn a_file_is_shown_as_what_reads_it_and_a_waiting_message_is_held() {
         kind,
         secret,
     };
-    let show = |kind, secret| crate::QrShow::file(&file(kind, secret), &code("text"));
+    let show = |kind, secret| crate::QrShow::waiting(&file(kind, secret), &code("text"));
     assert!(matches!(
         show(FileKind::Wallet, false).source,
         Source::Text(_)

@@ -5,6 +5,7 @@ use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Look, Offered, RowModel, Shown, StepperModel, Style,
 };
+use faraday_present::key_block::over_addresses;
 use faraday_present::vault_first;
 use faraday_present::{ChoiceLine, FlowPress, KeyLine, PickDecl, PickTake, ShowFlow};
 use faraday_strings::Strings;
@@ -513,6 +514,9 @@ impl Restore {
             }));
         } else if !made.addresses.is_empty() {
             blocks.push(Block::Heading(Shown::plain(s.restore_first_addresses)));
+            if let Some(w) = view.session.wallet(made.wallet) {
+                blocks.extend(over_addresses(view, w, s));
+            }
             for a in &made.addresses {
                 blocks.push(Block::Address(
                     faraday_organisms::AddressModel {

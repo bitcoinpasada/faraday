@@ -109,7 +109,8 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   where no pane stands the foot follows the card's content. A refused press's reason and the busy
   line stand in the pinned part while it is pinned, so the reason is seen without scrolling. The
   small panel has no pane and its foot follows the card's content, the forward action keeping its
-  pin bar.
+  pin bar; the refusal and busy lines stand in that bar over the forward action, so a reason is in
+  view however far the card is scrolled.
 - **A first card that is a checklist**: Back up's items are the rows, an item pressed fades to its
   card, Back from an item opens the checklist, and Back from the checklist leaves the flow. An item
   that waits on an earlier one takes no press and reads "After {the item it waits on}". Each item

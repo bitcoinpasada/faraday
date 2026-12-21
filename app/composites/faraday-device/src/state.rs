@@ -24,6 +24,12 @@ pub struct State {
     #[lock(kept)]
     pub(crate) guide: faraday_guide_sheet::State,
     #[lock(kept)]
+    pub(crate) word_list: faraday_word_list::State,
+    /// The GPG key tile's question (Make a key, Restore from a paperkey, Cancel) is up. Nothing
+    /// secret.
+    #[lock(public)]
+    pub(crate) gpg_ask: bool,
+    #[lock(kept)]
     pub(crate) keys: Box<faraday_keys_area::State>,
     #[lock(kept)]
     pub(crate) wallets: Box<faraday_wallets_area::State>,
@@ -119,6 +125,8 @@ impl State {
             devices,
             scan: <faraday_scan::Scan as Feature>::start(carried, cx).0,
             guide: <faraday_guide_sheet::GuideSheet as Feature>::start(carried, cx).0,
+            word_list: <faraday_word_list::WordList as Feature>::start(carried, cx).0,
+            gpg_ask: false,
             keys: Box::new(<faraday_keys_area::Keys as Feature>::start(carried, cx).0),
             wallets: Box::new(wallets),
             signing: Box::new(signing),
@@ -192,6 +200,12 @@ impl State {
         Some(now)
     }
 
+    /// The word-list sheet's state: whether it stands, and what its keys do.
+    #[must_use]
+    pub fn word_list(&self) -> &faraday_word_list::State {
+        &self.word_list
+    }
+
     /// The guide's state: whether it stands, and what its keys do.
     #[must_use]
     pub fn guide(&self) -> &faraday_guide_sheet::State {
@@ -210,6 +224,13 @@ impl State {
             crate::Page::Tools(p) => self.tools.guide_part(p),
             _ => None,
         }
+    }
+
+    /// Each GPG key a backup flow here made, with how far its backup is written: the root tells
+    /// the vault owner, whose key's page says it.
+    #[must_use]
+    pub fn gpg_backups(&self) -> Vec<faraday_kernel::vaults::GpgBackup> {
+        self.wallets.gpg_backups()
     }
 
     /// The page a flow on `page` leaves to when nothing is before it: Tools for a GPG key's or

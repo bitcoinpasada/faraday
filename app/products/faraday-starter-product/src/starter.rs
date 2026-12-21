@@ -165,6 +165,14 @@ impl Root for Starter {
     }
 
     fn press(press: Press) -> Addr<Self> {
+        // A word of Generate with dice opens the word list at it, over the page.
+        if let Press::Vaults(p) = &press
+            && let Some((list, word)) = p.dice_word()
+        {
+            return Addr::App(faraday_online::Msg::Device(faraday_device::Msg::dice_word(
+                list, word,
+            )));
+        }
         match press {
             // Settings' Lock, Remove every key and Power off buttons are the power feature's.
             Press::Settings(faraday_settings::Press::Lock) => {
@@ -215,19 +223,25 @@ impl Root for Starter {
     }
 
     /// The device facts go to the Demo's device check while the scope is built; the camera's to
-    /// the Demo's holder while it is shown, and a file dragged over the window edges its frame.
-    /// The Starter's own scan and its system facts have no feature yet.
+    /// the Demo's holder while it is shown, else to the Starter's own scan while it holds the
+    /// camera, and a file dragged over the window edges the Demo's frame. A file dropped while
+    /// Transfer is shown is sent by it.
     fn fact(&self, tops: &Tops<'_, Self>, fact: Stream) -> Option<Addr<Self>> {
         let demo = tops.outside().demo_shown();
         match fact {
-            Stream::Camera(fact) => tops
-                .app()
-                .filter(|app| demo && app.frame().camera().is_some())
-                .map(|_| {
-                    Addr::App(faraday_online::Msg::Device(
-                        faraday_device::Msg::CameraFact(fact),
-                    ))
-                }),
+            Stream::Camera(fact) if !demo => tops
+                .outside()
+                .camera_held()
+                .then(|| Addr::Outside(Msg::Starter(faraday_starter::Msg::CameraFact(fact)))),
+            Stream::Camera(fact) => {
+                tops.app()
+                    .filter(|app| app.frame().camera().is_some())
+                    .map(|_| {
+                        Addr::App(faraday_online::Msg::Device(
+                            faraday_device::Msg::CameraFact(fact),
+                        ))
+                    })
+            }
             Stream::Devices(fact) => tops.app().map(|_| {
                 Addr::App(faraday_online::Msg::Device(faraday_device::Msg::Devices(
                     fact.into(),
@@ -236,6 +250,11 @@ impl Root for Starter {
             Stream::Host(HostFact::Hovered(on)) if demo => tops
                 .app()
                 .map(|_| Addr::App(faraday_online::Msg::file_dragged(on))),
+            Stream::Host(HostFact::Dropped { path, size }) if tops.outside().transfer_shown() => {
+                Some(Addr::Outside(Msg::Starter(
+                    faraday_starter::Msg::file_dropped(path, size),
+                )))
+            }
             // The write's progress goes to the make flow, whichever page is shown.
             Stream::System(SystemFact::WriteProgress {
                 stage, done, total, ..
@@ -256,6 +275,10 @@ impl Root for Starter {
         faraday_device::frame::guide_follow(app.device(), app.frame().sheets(), view, key, free)
             .map(|m| Addr::App(faraday_online::Msg::Device(m)))
             .into_iter()
+            .chain(tops.vaults().and_then(|vaults| {
+                faraday_vaults::Msg::gpg_backups(vaults, app.device().gpg_backups())
+                    .map(Addr::Vaults)
+            }))
             .collect()
     }
 
@@ -359,6 +382,14 @@ impl Root for Starter {
         )))
     }
 
+    /// Vault contents' Add of a key its backup flow makes: the wallets area's flow begins or
+    /// resumes.
+    fn key_flow(&self, flow: faraday_kernel::feature::KeyFlow) -> Option<Addr<Self>> {
+        Some(Addr::App(faraday_online::Msg::Device(
+            faraday_device::Msg::key_flow(flow),
+        )))
+    }
+
     /// What the camera read for the vault owner's ask.
     fn scan_read(&self, ticket: Ticket, text: ScanText) -> Option<Addr<Self>> {
         Some(Addr::Vaults(faraday_vaults::Msg::Scanned(ticket, text)))
@@ -455,6 +486,28 @@ impl Root for Starter {
         Some(Addr::Settings(faraday_settings::Msg::OnStick))
     }
 
+    /// A Tools tile that opens a vault page: the online app shows Vaults, whose owner then opens
+    /// the tile.
+    fn vault_tool(&self, tool: faraday_kernel::Tool) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(faraday_online::Msg::Open(faraday_online::Page::Vaults(
+                faraday_vaults::Page::Vaults,
+            ))),
+            Addr::Vaults(faraday_vaults::Msg::Tool(tool)),
+        ]
+    }
+
+    /// The GPG key tile's Restore from a paperkey: the online app shows Vaults, whose owner then
+    /// opens the Restore a GPG key sheet.
+    fn restore_gpg(&self) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(faraday_online::Msg::Open(faraday_online::Page::Vaults(
+                faraday_vaults::Page::Vaults,
+            ))),
+            Addr::Vaults(faraday_vaults::Msg::RestoreGpg),
+        ]
+    }
+
     /// A vault's Unlock left with the vault locked: the page that asked for it is shown again.
     fn unlock_left(&self) -> Option<Addr<Self>> {
         Some(Addr::App(faraday_online::Msg::UnlockDone))
@@ -541,6 +594,10 @@ fn demo_input(tops: &Tops<'_, Starter>, app: &OnlineApp, input: &Input) -> Optio
     let shown = app.frame().nav().shown();
     // The idle warning takes the next key and puts itself away, and the key does nothing else.
     if let Some(msg) = faraday_device::frame::warning_keys(sheets, input) {
+        return Some(Addr::App(faraday_online::Msg::Device(msg)));
+    }
+    // The word list's keys: while its sheet is the top one every key is the sheet's.
+    if let Some(msg) = faraday_device::frame::word_list_keys(sheets, input) {
         return Some(Addr::App(faraday_online::Msg::Device(msg)));
     }
     // The guide's keys (06 section 4.4): the sheet over the page takes keys first, then the pane

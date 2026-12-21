@@ -64,13 +64,14 @@ pub enum Msg {
     /// Home's Scan read a wallet description: it is loaded as a wallet (its confirmation sheet
     /// first where the session asks for one), and the scan lands on its row.
     Described(Text),
-    /// Home's Scan read a PSBT: the Inbox is asked to hold it, and the scan lands on its row.
+    /// Home's Scan read a PSBT or a GPG file: the Inbox is asked to hold it under this name, and
+    /// the scan lands on its row.
     /// Withheld: the bytes are the scan's.
     #[withheld]
-    TakeScanned(Bytes),
-    /// The session answered the PSBT Home's Scan filed: the file, or why not in the words a
+    TakeScanned(Text, Bytes),
+    /// The session answered the file Home's Scan filed under this name: the file, or why not in the words a
     /// screen shows.
-    ScannedPut(Result<faraday_kernel::shared::session::Arrived, Text>),
+    ScannedPut(Text, Result<faraday_kernel::shared::session::Arrived, Text>),
     /// The session answered an arrival: the name it came with and the name it was kept under
     /// when the Inbox had a different file under its own, nothing when it came as it was, or why
     /// not, in words, when the session did not take it.

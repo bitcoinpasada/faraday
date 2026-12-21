@@ -124,6 +124,10 @@ impl Feature for Gpg {
             Msg::Read(ticket, name, hash, read) => signed_read(state, ticket, name, hash, read, cx),
             Msg::Put(ticket, at, went) => put(state, ticket, at, went, cx),
             Msg::TimeBack => time_back(state),
+            Msg::Backups(backups) => {
+                state.backups = backups;
+                Effects::none()
+            }
             Msg::Make(names) => {
                 open_make(state, names);
                 Effects::none()
@@ -144,6 +148,7 @@ impl Feature for Gpg {
                 // An answer to an eye asked before the page was left opens nothing.
                 state.reveal.forget();
                 state.begins.forget();
+                *state.public_code = None;
                 state.term = None;
                 state.revoking = None;
                 close_sheet(state);
@@ -177,6 +182,7 @@ impl Feature for Gpg {
             )) => {
                 if state.shown.is_some_and(|(v, _)| v == *id) {
                     *state.paperkey = None;
+                    *state.public_code = None;
                     state.reveal.forget();
                     // The place the page was opened for may have moved: it is opened again.
                     end_sign(state);
@@ -220,7 +226,7 @@ impl Feature for Gpg {
             Msg::Press(Press::Sign) => {
                 if state.shown.is_none() {
                     Some(Refusal::NoKey)
-                } else if waits_for_backup(state, view) {
+                } else if waits(state, view) {
                     Some(Refusal::WaitsForBackup)
                 } else if view.clock.known().is_none() {
                     Some(Refusal::NoClock)
@@ -324,6 +330,9 @@ impl Feature for Gpg {
                 | Press::EmailAt(_)
                 | Press::MakeTerm(_)
                 | Press::MakeCancel
+                | Press::ExportPublic
+                | Press::PublicCode
+                | Press::Backup
                 | Press::SignatureCode(_),
             ) => None,
             Msg::Show(..)
@@ -340,6 +349,7 @@ impl Feature for Gpg {
             | Msg::Peeked(..)
             | Msg::Kept(..)
             | Msg::TimeBack
+            | Msg::Backups(_)
             | Msg::Drew(..)
             | Msg::Stored(..) => None,
         }
@@ -364,6 +374,7 @@ fn show(state: &mut State, vault: VaultId, record: usize, cx: &Ctx<'_>) {
         state.reveal.forget();
         state.term = None;
         state.revoking = None;
+        *state.public_code = None;
     }
     state.shown = Some((vault, record));
 }
@@ -530,6 +541,12 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             end_make(state);
             Effects::none()
         }
+        Press::ExportPublic => export_public(state, cx),
+        Press::PublicCode => {
+            public_code(state, cx);
+            Effects::none()
+        }
+        Press::Backup => Effects::none().out(Out::Backup),
         Press::SignatureCode(k) => {
             signature_code(state, k as usize, cx);
             Effects::none()
@@ -585,6 +602,58 @@ fn waits_for_backup(state: &State, view: &View<'_>) -> bool {
     shown_key(state, view)
         .and_then(|(_, _, r)| gpg_facts(r))
         .is_some_and(|f| state.unbacked.contains(&f.fingerprint))
+}
+
+/// The key shown waits for its backup, so it neither signs nor renews (`main`'s `selected_waits`):
+/// the flow that made it has a place not written, or it was made here since the last lock.
+fn waits(state: &State, view: &View<'_>) -> bool {
+    state.backup(view).is_some_and(|b| !b.all) || waits_for_backup(state, view)
+}
+
+/// The key shown's public file: its name, `{name}-{fp8}.asc`, and its armoured certificate.
+fn public_file(state: &State, view: &View<'_>) -> Option<(faraday_port::Text, faraday_port::Text)> {
+    let (_, _, r) = shown_key(state, view)?;
+    let facts = gpg_facts(r)?;
+    let cert = r.public(gpg_field::CERTIFICATE)?;
+    let id = facts.user_ids.first().map_or("", |u| u.as_str());
+    Some((
+        faraday_pgp::public_file_name(id, &facts.fingerprint),
+        faraday_port::Text::of(armor(Armor::PublicKey, cert).as_str()),
+    ))
+}
+
+/// **Export public key**: the public key goes to the Outbox, unless a file of another kind has
+/// its name, which is said (`main`'s `gpg_export`).
+fn export_public(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some((name, text)) = public_file(state, &cx.view) else {
+        return Effects::none();
+    };
+    let taken = cx.view.session.outbox().iter().any(|f| {
+        f.kind != session::FileKind::Gpg && f.name.as_str().eq_ignore_ascii_case(name.as_str())
+    });
+    if taken {
+        return Effects::none().note(Told::Exists(name));
+    }
+    let put = PutOutbox {
+        name: name.clone(),
+        bytes: Bytes::new(text.as_bytes().to_vec()),
+        admit: Admit::Public(PublicFile::Gpg),
+    };
+    Effects::none()
+        .change(put, (), |(), done| Msg::Placed(done.is_ok()))
+        .note(Told::Waits(name, cx.view.facts.medium))
+}
+
+/// Costs a QR encoding. **Show as QR** for the key shown: its public key as one code on the page,
+/// or the code put away where it is shown.
+fn public_code(state: &mut State, cx: &Ctx<'_>) {
+    let code = match *state.public_code {
+        Some(_) => None,
+        None => public_file(state, &cx.view).and_then(|(_, text)| {
+            encode(cx.compute, Payload::Bytes(text.as_bytes()), Ecc::Low).ok()
+        }),
+    };
+    *state.public_code = code;
 }
 
 /// **Make a key** opens its form, empty, with GnuPG's term: the key shown, its signing page and a
@@ -843,7 +912,7 @@ fn renew_refusal(state: &State, view: &View<'_>) -> Option<Refusal> {
     let Some((_, _, r)) = shown_key(state, view) else {
         return Some(Refusal::NoKey);
     };
-    if waits_for_backup(state, view) {
+    if waits(state, view) {
         return Some(Refusal::WaitsForBackup);
     }
     view.clock.checked()?;
@@ -954,8 +1023,7 @@ fn edited(
                 return Effects::none();
             };
             let id = facts.user_ids.first().map_or("", |u| u.as_str());
-            let name =
-                faraday_port::Text::fill("{}.asc", &[&rules::file_stem(id, &facts.fingerprint)]);
+            let name = faraday_pgp::public_file_name(id, &facts.fingerprint);
             let taken = cx
                 .view
                 .session

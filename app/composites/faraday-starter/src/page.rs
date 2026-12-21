@@ -38,6 +38,10 @@ impl Drawn<Press> for Over<'_> {
     fn draw(&self, ui: &mut Ui<'_, Press>) {
         match self {
             Over::Scan(m) => ui.within(Press::Scan, |ui| faraday_scan::Scan::draw(m, ui)),
+            Over::Secrets(dialog) => {
+                let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
+                faraday_organisms::sheet::dialog(dialog, ui, (0.0, w, h));
+            }
             Over::Install(m) => ui.within(Press::Install, |ui| {
                 faraday_install::Install::draw(m, ui);
             }),

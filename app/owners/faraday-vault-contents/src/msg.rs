@@ -189,6 +189,9 @@ pub enum Out {
     OpenSecureBoot(VaultId, [u8; 16]),
     /// **Restore from a paperkey**: the GPG keys' sheet of Files' public keys, over this vault.
     RestoreGpg,
+    /// Add of a GPG key or Secure Boot keys: made by the backup flow, which decides first where
+    /// the key is kept (`docs/BACKUP-FLOW.md`).
+    KeyFlow(faraday_kernel::feature::KeyFlow),
     /// An edit of this open vault, for the vault composite to make and count. It may hold typed
     /// secrets, so it is withheld.
     #[withheld]

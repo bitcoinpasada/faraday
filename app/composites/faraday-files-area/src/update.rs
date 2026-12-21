@@ -408,27 +408,24 @@ impl Feature for Files {
             Msg::WalletAdded(ticket, done) => state.loader.wallet_added(ticket, done, cx),
             Msg::WalletConfirmed(ticket, done) => state.loader.confirmed(ticket, done, cx),
             Msg::Described(text) => state.loader.described(&text, cx),
-            Msg::TakeScanned(bytes) => Effects::none().change(
-                PutInbox {
-                    name: rename::scanned_psbt_name(),
-                    bytes,
-                },
-                (),
-                |(), done| {
+            Msg::TakeScanned(name, bytes) => {
+                let asked = name.clone();
+                Effects::none().change(PutInbox { name, bytes }, asked, |asked, done| {
                     Msg::ScannedPut(
+                        asked,
                         done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
                     )
-                },
-            ),
-            Msg::ScannedPut(Ok(arrived)) => {
+                })
+            }
+            Msg::ScannedPut(asked, Ok(arrived)) => {
                 let fx = Effects::none().out(Out::Landed(Landed::File(arrived.file)));
                 if arrived.how == Arrival::Renamed {
-                    fx.note(Refusal::KeptAs(rename::scanned_psbt_name(), arrived.name))
+                    fx.note(Refusal::KeptAs(asked, arrived.name))
                 } else {
                     fx
                 }
             }
-            Msg::ScannedPut(Err(why)) => Effects::none().note(Refusal::NotKept(why)),
+            Msg::ScannedPut(_, Err(why)) => Effects::none().note(Refusal::NotKept(why)),
             Msg::LoadKey(id) => state.loader.load_key(id, &cx.view),
             Msg::LoadTogether(first) => state.together.start(first, &cx.view),
             Msg::TogetherRead(ticket, answer) => state.together.read(ticket, answer),
@@ -629,8 +626,8 @@ impl Feature for Files {
             | Msg::WalletAdded(..)
             | Msg::WalletConfirmed(..)
             | Msg::Described(_)
-            | Msg::TakeScanned(_)
-            | Msg::ScannedPut(_)
+            | Msg::TakeScanned(..)
+            | Msg::ScannedPut(..)
             | Msg::TogetherRead(..)
             | Msg::TogetherAdded(..)
             | Msg::Arrived(_)

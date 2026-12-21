@@ -21,6 +21,9 @@ pub enum Msg {
     /// The stick visit wrote the settings file over the boot stick's: the boot stick holds the
     /// settings as they are (`main`'s `settings_on_stick_known`).
     OnStick,
+    /// Run again ran the self-test, queued behind its `Out::SelfTest`: the snackbar says how it
+    /// ended, so a press shows it did something even where the line above says what it said.
+    SelfTested,
     /// A key typed on Set the time (06 §4.3: the product maps the shell's keys).
     Typed(char),
     /// Backspace on Set the time.

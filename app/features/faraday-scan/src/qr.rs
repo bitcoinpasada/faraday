@@ -63,6 +63,23 @@ impl QrShow {
         }
     }
 
+    /// A file sent whole (Transfer's Send), titled with its name: its codes in the formats its
+    /// source has, and marked Secret where whoever scans them can use it.
+    #[must_use]
+    pub fn file(name: Text, source: Source, secret: bool) -> QrShow {
+        QrShow {
+            title: Title::Made(name),
+            source,
+            secret,
+            caution: None,
+            whole: None,
+            one_code: false,
+            parts: false,
+            picture: None,
+            wallet: None,
+        }
+    }
+
     /// A public text in its maker's own words (`main`'s `QrView::public`): a wallet's file or an
     /// account key, with the formats a wallet reads it in and the picture its maker names.
     #[must_use]
@@ -86,25 +103,16 @@ impl QrShow {
     /// A file waiting for the stick (`main`'s `qr_source`): what a wallet reads goes as itself,
     /// anything else in the Faraday file envelope, and a secret file's codes are a secret's.
     #[must_use]
-    pub(crate) fn file(file: &FileView, bytes: &Bytes) -> QrShow {
+    pub(crate) fn waiting(file: &FileView, bytes: &Bytes) -> QrShow {
         let held = bytes.expose();
-        QrShow {
-            title: Title::Made(file.name.clone()),
-            source: match file.kind {
-                FileKind::Psbt => Source::Psbt(held.clone().into()),
-                FileKind::Wallet | FileKind::Key | FileKind::Message | FileKind::Share => {
-                    Source::Text(Text::from_utf8_lossy(held))
-                }
-                _ => Source::File(file.name.clone(), held.clone().into()),
-            },
-            secret: file.secret,
-            caution: None,
-            whole: None,
-            one_code: false,
-            parts: false,
-            picture: None,
-            wallet: None,
-        }
+        let source = match file.kind {
+            FileKind::Psbt => Source::Psbt(held.clone().into()),
+            FileKind::Wallet | FileKind::Key | FileKind::Message | FileKind::Share => {
+                Source::Text(Text::from_utf8_lossy(held))
+            }
+            _ => Source::File(file.name.clone(), held.clone().into()),
+        };
+        QrShow::file(file.name.clone(), source, file.secret)
     }
 
     /// A public value a page offers as a code (`docs/QR.md` §7.1): one plain code of the text as
@@ -137,7 +145,9 @@ impl QrShow {
             CodeOf::SilentRecord(_) => (Some(text.clone()), false),
             CodeOf::SilentDns(_) => (Some(text.clone()), true),
             CodeOf::PublicKey | CodeOf::ExtendedKey | CodeOf::NodeId(_) => (None, true),
-            CodeOf::Message | CodeOf::SignedPsbt | CodeOf::NextPsbt => (None, false),
+            CodeOf::Message | CodeOf::SentText | CodeOf::SignedPsbt | CodeOf::NextPsbt => {
+                (None, false)
+            }
         };
         QrShow {
             title: Title::Of(of),
@@ -383,7 +393,8 @@ impl QrView {
                 | CodeOf::FinishedTransaction
                 | CodeOf::SignedPsbt
                 | CodeOf::NextPsbt
-                | CodeOf::Message,
+                | CodeOf::Message
+                | CodeOf::SentText,
             )
             | Title::Made(_) => None,
         }

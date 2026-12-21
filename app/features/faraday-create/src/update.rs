@@ -844,6 +844,7 @@ impl StepFlow for MakeWallet {
             | Own::FromKey(_)
             | Own::MultisigWith(_)
             | Own::AddPassphrase(_)
+            | Own::OpenOn(_)
             | Own::SlotPass(_)
             | Own::Key(_) => true,
             _ => false,
@@ -889,6 +890,7 @@ impl StepFlow for MakeWallet {
             | Own::FiledRead(..)
             | Own::SlotKey(..)
             | Own::KeyPlaced(_)
+            | Own::OpenOn(_)
             | Own::Codex32Made(_)
             | Own::Codex32Typed(_)
             | Own::Followed(..)
@@ -953,6 +955,18 @@ impl MakeWallet {
             Own::SlotPass(msg) => self.slot_pass_msg(msg, cx),
             Own::SlotPassed(done) => {
                 self.slot_passed(done, cx);
+                FlowFx::<MakeWallet>::none()
+            }
+            // A Tools tile of one kind of wallet: the kind is taken on its Kind card, and held
+            // ticked under the Vault question, which moves on to it. A wallet already under way
+            // keeps what it has.
+            Own::OpenOn(kind) => {
+                if self.at == Step::Kind {
+                    return self.press(Press::Kind(kind.index()), cx);
+                }
+                if self.at == Step::Vault && !self.draft.built() {
+                    self.draft.choose_kind(kind);
+                }
                 FlowFx::<MakeWallet>::none()
             }
             Own::MoveFrom(id) => {

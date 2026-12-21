@@ -189,6 +189,8 @@ pub enum FrameSheet {
     Power,
     /// The guide sheet.
     Guide,
+    /// The word-list sheet: BIP-39's words and the EFF lists, searched by word, number and code.
+    WordList,
     /// The restart sheet.
     Restart,
     /// The uninstall sheet.

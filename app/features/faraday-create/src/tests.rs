@@ -2930,3 +2930,31 @@ fn showing_the_cards_words_works_nothing_out() {
     assert!(f.word(0, &view().ctx().view).is_some(), "they still show");
     assert_eq!(faraday_app_test::counted(), [], "nothing worked out");
 }
+
+/// Invariant: A Tools tile of one kind of wallet opens Make a new wallet on that kind: taken on the Kind card where the flow stands there, and held ticked under the Vault question, so that answering it lands on Kind with the kind chosen; a wallet already under way keeps its kind.
+/// Regression: The Single key, Multisig, Taproot multisig and MuSig2 tiles opened nothing, and a press of a kind on the flow's Vault step is refused.
+/// Owner: app
+#[test]
+fn a_tile_of_one_kind_of_wallet_opens_the_flow_on_that_kind() {
+    let (tv, s) = (view(), Session::of(&[]));
+    let c = cx(&tv, &s);
+    // On the Vault question the kind is held, and the answer moves on to Kind with it chosen.
+    let mut f = MakeWallet::new();
+    assert_eq!(f.at, Step::Vault);
+    let _ = seen(StepFlow::own(&mut f, Own::OpenOn(NewKind::Multi), &c));
+    assert_eq!((f.at, f.draft.kind), (Step::Vault, NewKind::Multi));
+    let _ = press(
+        &mut f,
+        &c,
+        Press::Vault(faraday_present::vault_first::VaultPress::No),
+    );
+    assert_eq!((f.at, f.draft.kind), (Step::Kind, NewKind::Multi));
+    // On the Kind card it is taken and the flow moves on.
+    let mut f = MakeWallet::past_vault();
+    let _ = seen(StepFlow::own(&mut f, Own::OpenOn(NewKind::MuSig), &c));
+    assert_eq!(f.draft.kind, NewKind::MuSig);
+    assert_ne!(f.at, Step::Kind);
+    // A wallet under way keeps its kind.
+    let _ = seen(StepFlow::own(&mut f, Own::OpenOn(NewKind::TapMulti), &c));
+    assert_eq!(f.draft.kind, NewKind::MuSig);
+}

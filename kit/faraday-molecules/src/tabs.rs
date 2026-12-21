@@ -270,4 +270,17 @@ mod tests {
         assert!((1..5).contains(&shown), "{hits:?}");
         assert_eq!(hits, (0..=shown as u8).collect::<Vec<_>>());
     }
+
+    /// Invariant: A tab whose name is wider than the whole row by itself wraps its name at word breaks and the row grows to hold the lines, so the name is read whole; a row of short names keeps its single line.
+    /// Regression: Learn's tab name was cut on the small panel (main a41f374d1)
+    /// Owner: kit
+    #[test]
+    fn a_name_wider_than_the_row_wraps_and_the_row_grows() {
+        let (_, short) = presses(&tabs(&["Learn", "Tips"], 0), 200.0);
+        let (_, long) = presses(
+            &tabs(&["Learn what each part of the device is for", "Tips"], 0),
+            200.0,
+        );
+        assert!(long > short + 10.0, "{long} against {short}");
+    }
 }

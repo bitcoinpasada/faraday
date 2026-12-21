@@ -4,8 +4,6 @@
 use faraday_forms::Form;
 use faraday_kernel::Tool;
 use faraday_lightning::{LightningPress, NodeSource};
-use faraday_port::event::Input;
-use faraday_port::values::Point;
 use faraday_present::FlowPress;
 use faraday_present::Pressed as _;
 use faraday_strings::EN;
@@ -53,19 +51,7 @@ fn on_tool(tool: Tool) -> Run {
             faraday_tools_area::Press::Catalog(tool),
         )))
     };
-    // The catalog is at the left; the wheel turns what is under it.
-    for _ in 0..40 {
-        if run.draws_where(&tile) {
-            break;
-        }
-        run.input(Input::Wheel {
-            at: Point { x: 400, y: 400 },
-            dx: 0,
-            dy: 40,
-        });
-        settle(&mut run);
-    }
-    assert!(run.draws_where(&tile), "the tile of {}", tool as u8);
+    // The tile is turned to over the page, as a person scrolls to it.
     run.touch_where(&tile);
     settle(&mut run);
     run

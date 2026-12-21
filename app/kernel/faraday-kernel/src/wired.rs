@@ -17,7 +17,9 @@ impl Tool {
             // The tile opens the backup flow, which asks for no vault first (FLOWS "Secure
             // Boot"); the sheet over a vault's Secure Boot record is the keys area's.
             Tool::SecureBoot => true,
-            // Steps of a flow on a page, and the scan, have no page of their own yet.
+            // Each of these opens as `main`'s catalogue opened it: Add a key on a form, New key's
+            // worksheet, Convert on Seed XOR, the Sweep sheet, Make a new wallet on a kind, the
+            // vault owner's pages, the GPG key's flow and the scan.
             Tool::SeedQr
             | Tool::RestoreSlip39
             | Tool::Sweep
@@ -33,11 +35,12 @@ impl Tool {
             | Tool::Diceware
             | Tool::GpgKey
             | Tool::KeepassExport
+            | Tool::Scan
+            // The word lists open on the word-list sheet over the page.
             | Tool::Bip39Words
             | Tool::EffLarge
             | Tool::EffShort1
-            | Tool::EffShort2
-            | Tool::Scan => false,
+            | Tool::EffShort2 => true,
             Tool::Sign
             | Tool::SpendBackup
             | Tool::NonceCheck

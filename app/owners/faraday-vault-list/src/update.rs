@@ -305,7 +305,7 @@ fn pad_pressed(state: &mut NewVault, pad: Pad) -> FlowFx<NewVault> {
     match pad {
         Pad::Close => dice_shut(state),
         Pad::Roller(_) => state.create.focus = Some(Focus::Dice),
-        Pad::Face(_) | Pad::List(_) | Pad::Use => {}
+        Pad::Face(_) | Pad::List(_) | Pad::Use | Pad::Word(..) => {}
     }
     Effects::none().out(Out::Pad(pad))
 }

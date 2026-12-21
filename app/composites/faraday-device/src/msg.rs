@@ -19,6 +19,10 @@ pub enum Msg {
     Scan(faraday_scan::Msg),
     /// A message for the guide sheet.
     Guide(faraday_guide_sheet::Msg),
+    /// A press on the GPG key tile's question.
+    GpgAsk(crate::GpgAskPress),
+    /// A message for the word-list sheet.
+    WordList(faraday_word_list::Msg),
     /// Home's Guide row: opens the guide at Home's page, or First start with nothing loaded.
     GuideHome,
     /// A page's own Guide button (New key's strip's info button): opens the guide at this
@@ -96,6 +100,9 @@ pub enum Msg {
     /// New key pressed, from any page: it opens, or waits under the Pull sheet while a stick is
     /// in.
     NewKey,
+    /// The GPG key tile pressed: the backup flow of a key being made resumes, else the open
+    /// vault's GPG keys show, else the flow begins (its steps decide and open the vaults first).
+    GpgTile,
     /// The SLIP-39 shares tile pressed: New key opens on them, with the same wait for a stick.
     NewShares,
     /// A vault page's press needs the stick out (`Top::PullAsked`): the Pull sheet asks for it, and
@@ -280,6 +287,18 @@ impl Msg {
         Msg::SecretsBack
     }
 
+    /// Vault contents' Add of a key its backup flow makes: the flow begins, or the one in progress
+    /// resumes, and opens its page.
+    #[must_use]
+    pub fn key_flow(flow: faraday_kernel::feature::KeyFlow) -> Msg {
+        use faraday_kernel::feature::KeyFlow;
+        use faraday_wallets_area::Msg as Area;
+        Msg::Wallets(match flow {
+            KeyFlow::Gpg => Area::back_up_gpg(),
+            KeyFlow::SecureBoot => Area::back_up_secure_boot(),
+        })
+    }
+
     /// A secret offered to the Secret out sheet.
     #[must_use]
     pub fn secrets_offer(secret: faraday_kernel::SecretOut) -> Msg {
@@ -290,6 +309,16 @@ impl Msg {
     #[must_use]
     pub fn secrets_cancel() -> Msg {
         Msg::Secrets(faraday_secrets::Msg::Press(faraday_secrets::Press::Cancel))
+    }
+
+    /// A word of Generate with dice pressed: the word list opens on the EFF list the dice read
+    /// (`list` is its place among the entry's lists) with the word at `word` marked.
+    #[must_use]
+    pub fn dice_word(list: u8, word: u16) -> Msg {
+        let place = faraday_bip::diceware::List::ALL
+            .get(usize::from(list))
+            .map_or(0, |l| faraday_word_list::eff_place(*l));
+        Msg::WordList(faraday_word_list::Msg::Open(place, Some(word)))
     }
 
     /// Back on New key's worksheet: one card back.
@@ -388,6 +417,8 @@ impl From<Press> for Msg {
             // flow's ask before it is forgotten.
             Press::OpenScan => Msg::AreaAsked(Area::Home, Ask::Scan(faraday_kernel::ScanFor::Home)),
             Press::Guide(p) => Msg::Guide(p.into()),
+            Press::WordList(p) => Msg::WordList(p.into()),
+            Press::GpgAsk(p) => Msg::GpgAsk(p),
             Press::Keys(p) => Msg::Keys(p.into()),
             Press::Wallets(p) => Msg::Wallets(p.into()),
             Press::Signing(p) => Msg::Signing(p.into()),
@@ -459,6 +490,10 @@ pub enum Press {
     OpenScan,
     /// A press on the guide sheet.
     Guide(faraday_guide_sheet::Press),
+    /// A press on the word-list sheet.
+    WordList(faraday_word_list::Press),
+    /// A press on the GPG key tile's question.
+    GpgAsk(crate::GpgAskPress),
     /// A press on the keys area.
     Keys(faraday_keys_area::Press),
     /// A press on the wallets area.

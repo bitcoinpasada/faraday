@@ -117,7 +117,17 @@ fn offers<'s>(
         .is_some_and(|f| loaded.contains(&f));
     let any_loaded = ready != Ready::Watch;
     let mut list = Vec::new();
-    if built.spend && ready == Ready::Spend {
+    // A key of the wallet waiting for its backup signs nothing: the card leads with finishing it,
+    // where Spend would be (`main`'s `spend_button`).
+    let finish = waits && built.backup;
+    if finish {
+        list.push(row(
+            Act::FinishBackup,
+            s.spend_backup_finish_the_backup,
+            Icon::Shield,
+        ));
+    }
+    if built.spend && ready == Ready::Spend && !finish {
         list.push(row(
             Act::Spend,
             s.spend_backup_spend_from_wallet,

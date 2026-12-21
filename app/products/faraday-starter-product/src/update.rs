@@ -28,7 +28,7 @@ fn is_demo(page: &Page) -> bool {
 }
 
 /// Turns the page, and tells the composite when the Start page comes to the screen or leaves it,
-/// whichever way it was opened (`docs/STARTER.md` §6.2).
+/// whichever way it was opened (`docs/STARTER.md` §6.2), and when Transfer is left.
 fn turn(
     state: &mut StarterApp,
     cx: &Ctx<'_>,
@@ -37,9 +37,11 @@ fn turn(
     let was = state.frame.nav().shown();
     page(state);
     let now = state.frame.nav().shown();
-    let told = match (was == Page::Start, now == Page::Start) {
-        (false, true) => faraday_starter::Msg::StartShown,
-        (true, false) => faraday_starter::Msg::StartLeft,
+    let told = match (was, now) {
+        (was, now) if was == now => return Effects::none(),
+        (_, Page::Start) => faraday_starter::Msg::StartShown,
+        (Page::Start, _) => faraday_starter::Msg::StartLeft,
+        (Page::Transfer, _) => faraday_starter::Msg::TransferLeft,
         _ => return Effects::none(),
     };
     Outside::update(state, Msg::Starter(told), cx)

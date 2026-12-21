@@ -16,6 +16,7 @@ mod lock_write;
 mod sweep_scan;
 mod vault_changed;
 mod vault_offers;
+mod word_list_keys;
 
 /// Runs a message and every message it queues, as the runtime does, and gives what went up.
 fn settle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Vec<Out> {
@@ -396,9 +397,13 @@ fn a_tool_another_area_holds_opens_its_page() {
             faraday_wallets_area::Page::Create
         )))
     ));
+    // The catalogue's Scan is the bar's: the scan sheet, on anything the camera reads.
     assert!(matches!(
         tools_out(faraday_tools_area::Out::Go(Tool::Scan)),
-        Route::Drop
+        Route::To(Msg::AreaAsked(
+            crate::Area::Home,
+            crate::Ask::Scan(faraday_kernel::ScanFor::Home)
+        ))
     ));
 }
 

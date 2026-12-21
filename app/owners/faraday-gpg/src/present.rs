@@ -1,3 +1,4 @@
+use faraday_kernel::vaults::GpgBackup;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_keys::vault::gpg_facts;
 use faraday_organisms::content::{Block, Content, EmptyModel};
@@ -128,6 +129,45 @@ fn button<'s>(
         (state, &Msg::Press(press.clone()), press),
         view,
     )
+}
+
+/// The Backup row of a key a backup flow made (`docs/BACKUP-FLOW.md` §8, `main`'s `backup_row`):
+/// how many places are written, and **Continue the backup** until every one is.
+fn backup_row<'s>(
+    state: &State,
+    view: &View<'_>,
+    s: &'static Strings,
+    backup: GpgBackup,
+) -> Vec<Block<'s, Press>> {
+    let label = Shown::plain(s.backup_flow_row);
+    if backup.all {
+        return vec![Block::Fact {
+            label,
+            value: Shown::plain(s.backup_flow_row_all),
+            mono: false,
+        }];
+    }
+    let value = if backup.written == 0 {
+        Shown::plain(s.backup_flow_row_none)
+    } else {
+        Shown::made(Text::fill(
+            s.backup_flow_row_some,
+            &[
+                &Text::num(backup.written as u64),
+                &Text::num(backup.places as u64),
+            ],
+        ))
+    };
+    vec![
+        Block::Warned { label, value },
+        Block::Buttons(vec![button(
+            state,
+            view,
+            s.backup_flow_continue,
+            Style::Tonal,
+            Press::Backup,
+        )]),
+    ]
 }
 
 fn lost<'s>(text: Text) -> Block<'s, Press> {
@@ -332,13 +372,40 @@ fn key_blocks<'s>(
             })
             .collect(),
     ));
+    // While its backup waits, Back up first stands where Renew does (`main`'s `gpg_rows`).
+    let backup = state.backup(view);
+    let (label, press) = match backup {
+        Some(b) if !b.all => (s.backup_flow_first, Press::Backup),
+        _ => (s.vault_renew, Press::Renew),
+    };
     blocks.push(Block::Buttons(vec![button(
         state,
         view,
-        s.vault_renew,
+        label,
         Style::Tonal,
-        Press::Renew,
+        press,
     )]));
+    if let Some(b) = backup {
+        blocks.extend(backup_row(state, view, s, b));
+    }
+    let mut qr = button(state, view, s.show_as_qr, Style::Tonal, Press::PublicCode);
+    qr.chosen = state.public_code.is_some();
+    blocks.push(Block::Buttons(vec![
+        button(
+            state,
+            view,
+            s.vault_export_public,
+            Style::Tonal,
+            Press::ExportPublic,
+        ),
+        qr,
+    ]));
+    if let Some(code) = state.public_code.as_ref() {
+        blocks.push(Block::Code(QrModel {
+            code,
+            caption: Shown::plain(s.gpg_public_checks_signatures),
+        }));
+    }
     blocks.push(Block::Hold(HoldModel {
         label: Shown::plain(s.vault_hold_to_mark_revoked),
         tone: HoldTone::Warning,

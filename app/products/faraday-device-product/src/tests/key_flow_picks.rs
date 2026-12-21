@@ -337,6 +337,8 @@ fn sign_row(p: &Press) -> bool {
 fn sign_a_message_picks_its_wallet_in_the_pane_or_the_card() {
     for size in [WIDE_SIGN, NARROW] {
         let mut run = vanity_searched_on(with_typed_at(size, ORDINARY), 'q');
+        // The page's text is read after its last frame: the ink is kept from here on.
+        run.watch_text();
         run.touch(&vanity_press(Van::Use));
         run.rest();
         go_to(

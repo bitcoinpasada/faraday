@@ -133,6 +133,14 @@ impl State {
         (state, starts)
     }
 
+    /// Whether a GPG key's backup flow is in progress, which Tools' GPG key tile resumes.
+    #[must_use]
+    pub fn gpg_resumable(&self) -> bool {
+        self.backup_flow
+            .inner()
+            .resumable(faraday_backup_flow::Kind::Gpg)
+    }
+
     /// The guide's section of the step the page on show stands at: a flow's step, none where the
     /// page is no flow or the flow's guide page has no section for the step.
     #[must_use]

@@ -85,7 +85,11 @@ impl Feature for Device {
             Msg::Home(m) => Home::refuses(&state.home, m, view).map(|r| match r {}),
             Msg::Power(m) => Power::refuses(&state.power, m, view).map(|r| match r {}),
             Msg::Guide(m) => GuideSheet::refuses(&state.guide, m, view).map(|r| match r {}),
+            Msg::WordList(m) => {
+                faraday_word_list::WordList::refuses(&state.word_list, m, view).map(|r| match r {})
+            }
             Msg::GuideHome | Msg::GuideAt(_) | Msg::GuideHelp(..) | Msg::GuideTips => None,
+            Msg::GpgAsk(_) => None,
             Msg::Devices(m) => Devices::refuses(&state.devices, m, view).map(Refusal::Devices),
             Msg::Keys(m) => Keys::refuses(&state.keys, m, view).map(Refusal::Keys),
             Msg::Wallets(m) => WalletsArea::refuses(&state.wallets, m, view).map(Refusal::Wallets),
@@ -152,6 +156,8 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             fx.and(left.lift(Msg::Devices, devices_out)).and(dropped)
         }
         Msg::Guide(m) => route::<GuideSheet>(&mut state.guide, m, cx).lift(Msg::Guide, guide_out),
+        Msg::WordList(m) => route::<faraday_word_list::WordList>(&mut state.word_list, m, cx)
+            .lift(Msg::WordList, word_list_out),
         // Home's own Guide row: the guide opens at Home's key, which reads the session.
         Msg::GuideHome => {
             let place = home_place(&cx.view);
@@ -217,6 +223,8 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Msg::SlotGone => Effects::none().then(Msg::Keys(faraday_keys_area::Msg::SlotGone)),
         Msg::NewKey => crate::after_pull::new_key(state, cx),
         Msg::NewShares => crate::after_pull::new_shares(state, cx),
+        Msg::GpgTile => gpg_tile(state, cx),
+        Msg::GpgAsk(press) => crate::gpg_ask::update(press, state),
         Msg::PullAsked => crate::after_pull::pull(state, crate::after_pull::AfterPull::Vaults),
         Msg::Resume => crate::after_pull::resume(state),
         // The Pull sheet's Cancel: the press it held is dropped, so no later Pull sheet resumes it.
@@ -913,6 +921,13 @@ pub(crate) fn guide_out(out: faraday_guide_sheet::Out) -> Route<Msg, Out> {
     }
 }
 
+/// What the word list asks of the composite: its sheet goes up.
+pub(crate) fn word_list_out(out: faraday_word_list::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_word_list::Out::Front(sheet) => Route::Up(Out::Front(sheet)),
+    }
+}
+
 /// What Power asks of the composite: its sheets and its endings go up.
 pub(crate) fn power_out(out: faraday_power::Out) -> Route<Msg, Out> {
     match out {
@@ -1543,31 +1558,67 @@ pub(crate) fn go(tool: faraday_kernel::Tool) -> Route<Msg, Out> {
                 faraday_wallets_area::Msg::back_up_secure_boot(),
             ));
         }
-        // Steps of a flow on a page, and the scan, have no page of their own: `wired` says false
-        // for each, so the guard above has dropped them; these arms only keep the match complete
-        // (a test holds that every wired tool has an arm above).
-        T::SeedQr
-        | T::RestoreSlip39
-        | T::Sweep
+        // Add a key opens on the form the tile names, Scan a SeedQR on its words form with its
+        // scan begun, Make codex32 shares on New key's worksheet, Make Seed XOR parts on Convert
+        // a seed.
+        T::RestoreSlip39
         | T::Codex32
         | T::SeedXor
+        | T::SeedQr
         | T::MakeCodex32
-        | T::MakeSeedXor
-        | T::SingleKey
-        | T::Multisig
-        | T::TaprootMultisig
-        | T::Musig2
-        | T::Codes
-        | T::Diceware
-        | T::GpgKey
-        | T::KeepassExport
-        | T::Bip39Words
-        | T::EffLarge
-        | T::EffShort1
-        | T::EffShort2
-        | T::Scan => return Route::Drop,
+        | T::MakeSeedXor => {
+            return faraday_keys_area::Msg::for_tool(tool)
+                // quiet: a tool the keys area does not hold opens nothing.
+                .map_or(Route::Drop, |m| Route::To(Msg::Keys(m)));
+        }
+        // The Sweep sheet over the page the tile is on, Make a new wallet on the kind the tile
+        // names.
+        T::Sweep | T::SingleKey | T::Multisig | T::TaprootMultisig | T::Musig2 => {
+            return faraday_wallets_area::Msg::for_tool(tool)
+                // quiet: a tool the wallets area does not hold opens nothing.
+                .map_or(Route::Drop, |m| Route::To(Msg::Wallets(m)));
+        }
+        // The scan opens as the bar's Scan opens it: on anything the camera reads.
+        T::Scan => {
+            return Route::To(Msg::AreaAsked(
+                Area::Home,
+                Ask::Scan(faraday_kernel::ScanFor::Home),
+            ));
+        }
+        // The vault pages are the vault owner's, which is not a child of this composite: the
+        // app shows Vaults and the owner opens the tile.
+        T::GpgKey => return Route::To(Msg::GpgTile),
+        T::Codes | T::Diceware | T::KeepassExport => {
+            return Route::Up(Out::Top(faraday_kernel::Top::VaultTool(tool)));
+        }
+        // The word-list sheet over the page the tile is on, on the list the tile names.
+        T::Bip39Words => return word_list(0),
+        T::EffLarge => return word_list(1),
+        T::EffShort1 => return word_list(2),
+        T::EffShort2 => return word_list(3),
     };
     Route::Up(Out::Open(page))
+}
+
+/// The word-list sheet opens on list `k` of `faraday_word_list::LISTS`, with no word marked.
+fn word_list(k: u8) -> Route<Msg, Out> {
+    Route::To(Msg::WordList(faraday_word_list::Msg::Open(k, None)))
+}
+
+/// The GPG key tile: a key's flow in progress resumes, else the open vault's GPG keys show, else
+/// the flow begins (its steps decide and open the vaults first).
+fn gpg_tile(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if state.wallets.gpg_resumable() {
+        Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::back_up_gpg()))
+    } else if cx.view.vaults.open().ids().next().is_some() {
+        Effects::none().out(Out::Top(faraday_kernel::Top::VaultTool(
+            faraday_kernel::Tool::GpgKey,
+        )))
+    } else {
+        // No vault and no flow waiting: Make a key or Restore from a paperkey is asked first.
+        state.gpg_ask = true;
+        Effects::none()
+    }
 }
 
 /// What the files area's outs are taken as while the backup flow is (`held`) or is not shown: a
@@ -1874,6 +1925,8 @@ pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
         faraday_scan::Out::Closed => Route::To(Msg::ScanClosed),
         faraday_scan::Out::Way(gone) => Route::To(Msg::ScanWay(gone)),
         faraday_scan::Out::Hide => Route::Up(Out::Top(faraday_kernel::Top::Hide)),
+        // quiet: no press: the device asks no Transfer scan, which alone reads files whole.
+        faraday_scan::Out::Received(_) => Route::Drop,
     }
 }
 

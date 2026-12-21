@@ -20,7 +20,7 @@ use crate::clock::{self, Focus, Source};
 use crate::file::{self, IDLE_LOCK_CHOICES, IDLE_OFF_CHOICES, SCALES};
 use crate::kept::ModeAsked;
 use crate::rows::{self, Part};
-use crate::{Model, Msg, Press, Refusal, Settings, State};
+use crate::{Model, Msg, Press, Refusal, SelfTestSaid, Settings, State};
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -34,6 +34,17 @@ impl Worded for Refusal {
 }
 
 impl Refused for Refusal {}
+
+impl Worded for SelfTestSaid {
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        Line::Filled(match self {
+            // The page's own line says "all checks" of a pass, as this does.
+            SelfTestSaid::Passed => fill_text(s.settings_selftest_toast_passed, &["all"]),
+            SelfTestSaid::Failed(check) => fill_text(s.settings_selftest_toast_failed, &[check]),
+        })
+    }
+}
 
 /// The offered press: the one gate decides (04 V11).
 fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {

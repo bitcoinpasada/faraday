@@ -303,6 +303,11 @@ impl Feature for Scan {
                 state.pane = room && ask == ScanFor::Home && cx.view.facts.cameras.len() <= 1;
                 ask_camera(state, running, cx)
             }
+            Msg::Say(line) if state.open() => {
+                state.part.say(line);
+                Effects::none()
+            }
+            Msg::Say(_) => Effects::none(),
             Msg::PaneLeft if state.in_pane() => pressed(state, Press::Cancel, cx),
             Msg::PaneLeft => Effects::none(),
             Msg::Read(kind, text) => {
@@ -393,7 +398,7 @@ impl Feature for Scan {
                 }
                 match (outbox_file(&cx.view, id), got) {
                     (Some(f), Some(bytes)) => {
-                        Effects::none().then(Msg::Show(crate::QrShow::file(f, &bytes)))
+                        Effects::none().then(Msg::Show(crate::QrShow::waiting(f, &bytes)))
                     }
                     _ => Effects::none(),
                 }
@@ -501,6 +506,10 @@ fn code_read(state: &mut State, ask: ScanFor, input: Input, cx: &Ctx<'_>) -> Eff
     };
     let _ = faraday_scan_part::update(&mut state.part, msg, cx);
     match state.part.take_fed() {
+        // Receive saves each whole file and goes on reading until Cancel.
+        Some(Fed::Whole(whole)) if ask == ScanFor::Transfer => {
+            Effects::none().out(Out::Received(whole))
+        }
         Some(Fed::Whole(whole)) if loads_a_key(ask, whole.kind()) && cx.view.facts.stick_in() => {
             // A key does not load with a stick in, and the camera stays on to try again.
             drop(whole);

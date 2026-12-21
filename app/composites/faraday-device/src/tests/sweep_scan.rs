@@ -74,7 +74,7 @@ pub(super) fn binary_psbt() -> Vec<u8> {
 
 /// The Sweep sheet open with the key its own Scan read, and its Scan pressed again for the PSBT.
 fn sweep_waits_for_its_psbt(state: &mut State, cx: &Ctx<'_>) {
-    // The Sweep tool is not wired on the device yet: its sheet opens as the tool's press opens it.
+    // The Sweep tool's press opens its sheet, with nothing read.
     let open = faraday_seeds::Msg::Press(Sweep::SweepOpen);
     let _ = settle(
         state,

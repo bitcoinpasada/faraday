@@ -189,6 +189,18 @@ pub trait Root: Sized + 'static {
     ) -> Vec<Addr<Self>> {
         Vec::new()
     }
+    /// A Tools tile that opens a vault page was pressed (`Top::VaultTool`): the messages that
+    /// show the vault pages and give the vault owner the tile, in order. Default none: the press
+    /// is dropped.
+    fn vault_tool(&self, _tool: faraday_kernel::Tool) -> Vec<Addr<Self>> {
+        Vec::new()
+    }
+    /// The GPG key tile's Restore from a paperkey (`Top::RestoreGpg`): the messages that show the
+    /// vault pages and open the Restore a GPG key sheet, in order. Default none: the press is
+    /// dropped.
+    fn restore_gpg(&self) -> Vec<Addr<Self>> {
+        Vec::new()
+    }
     /// The Unlock a page asked for, to come back to it, was left with the vault locked
     /// (`Top::UnlockLeft`): the message that shows that page again. Default `None`: the person
     /// stays on the vaults.
@@ -212,6 +224,11 @@ pub trait Root: Sized + 'static {
         &self,
         _record: faraday_kernel::feature::SecureBootRecord,
     ) -> Option<Addr<Self>> {
+        None
+    }
+    /// Vault contents' Add of a key its backup flow makes (`Top::KeyFlow`): the message that
+    /// begins or resumes the flow. Default `None`: nothing begins.
+    fn key_flow(&self, _flow: faraday_kernel::feature::KeyFlow) -> Option<Addr<Self>> {
         None
     }
     /// A record's page in an open vault leads to a page outside it (`Top::VaultLeads`): the

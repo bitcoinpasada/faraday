@@ -161,6 +161,20 @@ pub enum Press {
     SaveWallet(faraday_kernel::WalletId),
 }
 
+impl Press {
+    /// The list the dice entry reads (its place among the entry's lists) and the place of the word
+    /// pressed, where this press is a word the rolls made: the frame opens the word list at it.
+    #[must_use]
+    pub fn dice_word(&self) -> Option<(u8, u16)> {
+        match self {
+            Press::Flow(FlowPress::Own(CreatePress::Pad(Pad::Word(list, word)))) => {
+                Some((*list, *word))
+            }
+            _ => None,
+        }
+    }
+}
+
 /// What a press on Make a new vault's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum CreatePress {

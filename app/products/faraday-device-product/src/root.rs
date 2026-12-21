@@ -72,6 +72,12 @@ impl Root for Device {
     }
 
     fn press(press: Press) -> Addr<Self> {
+        // A word of Generate with dice opens the word list at it, over the page.
+        if let Press::Vaults(p) = &press
+            && let Some((list, word)) = p.dice_word()
+        {
+            return Addr::App(Msg::Device(faraday_device::Msg::dice_word(list, word)));
+        }
         match press {
             // An open vault's Lock, its card's and its page's, is the app's Lock, which asks first on its Lock sheet and
             // seals every open vault, as Files' Lock on its file does.
@@ -173,6 +179,10 @@ impl Root for Device {
         let set_time = app.frame().sheets().is_empty()
             && matches!(app.frame().nav().shown(), Page::Settings(_))
             && tops.settings().page() == faraday_settings::Page::SetTime;
+        // The word list's keys: while its sheet is the top one every key is the sheet's.
+        if let Some(msg) = faraday_device::frame::word_list_keys(app.frame().sheets(), input) {
+            return Some(Addr::App(Msg::Device(msg)));
+        }
         // The guide's keys (06 section 4.4): the sheet over the page takes keys first; the pane
         // beside it takes Find's typing only once Find was pressed, so a field of the page that
         // holds the focus keeps its own typing, and Escape and the back key put it away.
@@ -281,6 +291,10 @@ impl Root for Device {
         faraday_device::frame::guide_follow(app.device(), app.frame().sheets(), view, key, free)
             .map(|m| Addr::App(Msg::Device(m)))
             .into_iter()
+            .chain(tops.vaults().and_then(|vaults| {
+                faraday_vaults::Msg::gpg_backups(vaults, app.device().gpg_backups())
+                    .map(Addr::Vaults)
+            }))
             .collect()
     }
 
@@ -380,6 +394,12 @@ impl Root for Device {
         ))))
     }
 
+    /// Vault contents' Add of a key its backup flow makes: the wallets area's flow begins or
+    /// resumes.
+    fn key_flow(&self, flow: faraday_kernel::feature::KeyFlow) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::Device(faraday_device::Msg::key_flow(flow))))
+    }
+
     /// What the camera read for the vault owner's ask.
     fn scan_read(&self, ticket: Ticket, text: ScanText) -> Option<Addr<Self>> {
         Some(Addr::Vaults(faraday_vaults::Msg::Scanned(ticket, text)))
@@ -469,6 +489,24 @@ impl Root for Device {
                 file, name, ask,
             ))])
             .collect()
+    }
+
+    /// A Tools tile that opens a vault page: the frame shows Vaults, whose owner then opens the
+    /// tile.
+    fn vault_tool(&self, tool: faraday_kernel::Tool) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(Msg::Open(Page::Vaults(faraday_vaults::Page::Vaults))),
+            Addr::Vaults(faraday_vaults::Msg::Tool(tool)),
+        ]
+    }
+
+    /// The GPG key tile's Restore from a paperkey: the frame shows Vaults, whose owner then opens
+    /// the Restore a GPG key sheet.
+    fn restore_gpg(&self) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(Msg::Open(Page::Vaults(faraday_vaults::Page::Vaults))),
+            Addr::Vaults(faraday_vaults::Msg::RestoreGpg),
+        ]
     }
 
     /// Set the time is the settings owner's page: the frame shows Settings, which the owner then

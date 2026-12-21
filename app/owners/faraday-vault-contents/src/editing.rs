@@ -3,6 +3,7 @@
 //! changes the vault hands an `Edit` up (`Out::Edit`), the vault composite makes it and counts it,
 //! and the answer is `Msg::Edited` (`edit.rs`).
 
+use faraday_kernel::feature::KeyFlow;
 use faraday_kernel::{Ctx, Effects};
 use faraday_keys::vault::VaultId;
 use faraday_port::ask::Memory as AskMemory;
@@ -125,7 +126,7 @@ fn form_eye(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 /// Add in the kind shown (`main`'s `V::Add`). An entry or a note opens its form. A key or a wallet
 /// puts up, or takes down, the panel of what the session can save. A GPG key and Secure Boot keys
-/// are made by their flows, which this page does not open.
+/// are made by their backup flows, which the press begins.
 fn add(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(id) = writable(state, cx) else {
         return Effects::none();
@@ -147,6 +148,16 @@ fn add(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 state.forms.form = Some(form);
                 state.set_aside(true);
             }
+        }
+        // A key that cannot be made again from seed words is made by the backup flow, which
+        // decides first where it is kept (`main`'s `V::Add`).
+        4 => {
+            state.drop_form(Some(cx));
+            return Effects::none().out(Out::KeyFlow(KeyFlow::Gpg));
+        }
+        5 => {
+            state.drop_form(Some(cx));
+            return Effects::none().out(Out::KeyFlow(KeyFlow::SecureBoot));
         }
         _ => {}
     }

@@ -242,6 +242,7 @@ fn acted(wallet: WalletId, act: Act, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Act::Spend => Effects::none().out(Out::SpendFrom(wallet)),
         Act::AddKey => Effects::none().out(Out::AddKey),
         Act::BackUp => Effects::none().out(Out::BackUp(wallet)),
+        Act::FinishBackup => Effects::none().out(Out::FinishBackup(wallet)),
         Act::CheckAddress => Effects::none().out(Out::Go(Tool::CheckAddress)),
         Act::SignMessage => Effects::none().out(Out::Go(Tool::SignMessage)),
         Act::Explore => Effects::none().out(Out::Go(Tool::Explore)),

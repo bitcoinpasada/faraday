@@ -12,6 +12,7 @@ mod badges;
 mod camera;
 mod find;
 pub mod frame;
+mod gpg_ask;
 mod home_scan;
 mod jobs;
 mod key_copy;
@@ -43,6 +44,7 @@ pub use camera::CameraChild;
 pub use faraday_guide_sheet::GuideSheet;
 pub use find::find_model;
 pub use frame::FailedModel;
+pub use gpg_ask::GpgAskPress;
 pub use key_copy::Told;
 pub use model::{Body, Over};
 pub use msg::{Msg, Out, Press};
@@ -179,6 +181,7 @@ pub const CARRY: &[CarryName] = &[seen::SEEN];
 /// areas that name none of their own.
 pub const ANCHORS: &[Anchor] = &[
     published::SCROLL,
+    gpg_ask::SCROLL,
     published::HOLD,
     sheet::SCROLL,
     sheet::HOLD,

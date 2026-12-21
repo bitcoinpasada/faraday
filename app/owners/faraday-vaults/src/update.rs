@@ -339,6 +339,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 Vaults::update(state, Msg::Gpg(faraday_gpg::Msg::Sheet(names)), cx)
             }
             Msg::OpenGpg(id, record) => open_gpg(state, id, record, cx),
+            Msg::Tool(tool) => open_tool(state, tool, cx),
             Msg::Codes => {
                 // A form left up under the codes screen is no longer the codes screen's to end.
                 state.open.from_codes = false;
@@ -402,6 +403,8 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
         if matches!(notice, Notice::Left) {
             state.unlock_back = false;
             state.scan.forget();
+            // A tile waiting for a vault to open is not wanted once the pages are left.
+            state.tile = None;
         }
         // The nonce history follows the setting as it is read at each change of the choices.
         let before = state.nonces.generation();
@@ -1471,6 +1474,48 @@ fn kept(
     }
 }
 
+/// A Tools tile of the vault pages (`Top::VaultTool`): with a vault open it opens at once; with
+/// none the list stays, to make or unlock one, and the tile opens once a vault is open. Diceware
+/// passphrase is Make a new vault.
+fn open_tool(state: &mut State, tool: faraday_kernel::Tool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    use faraday_kernel::Tool;
+    state.tile = None;
+    match tool {
+        Tool::Diceware => Vaults::update(
+            state,
+            Msg::List(faraday_vault_list::Press::Create.into()),
+            cx,
+        ),
+        Tool::Codes | Tool::KeepassExport | Tool::GpgKey if state.open.each().is_empty() => {
+            state.tile = Some(tool);
+            Effects::none()
+        }
+        Tool::Codes | Tool::KeepassExport | Tool::GpgKey => tile_opens(state, tool, cx),
+        _ => Effects::none(),
+    }
+}
+
+/// The tile of a vault page, with a vault open: the codes screen, or the first open vault's
+/// contents on the kind the tile names (Entries for the KeePass export, GPG keys).
+fn tile_opens(state: &mut State, tool: faraday_kernel::Tool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    use faraday_kernel::Tool;
+    use faraday_vault_contents::{Msg as C, Press as P};
+    let kind = match tool {
+        Tool::Codes => return Vaults::update(state, Msg::Codes, cx),
+        Tool::KeepassExport => ENTRIES,
+        Tool::GpgKey => GPG_KEYS,
+        _ => return Effects::none(),
+    };
+    let Some(id) = state.open.each().first().map(|o| o.id) else {
+        return Effects::none();
+    };
+    [C::Show(id), C::Press(P::Kind(kind))]
+        .into_iter()
+        .fold(Effects::none(), |fx, m| {
+            fx.and(Vaults::update(state, Msg::Contents(m), cx))
+        })
+}
+
 /// **Open this copy?** answered: **Open** makes the held copy an open vault as any unlock does;
 /// **Keep locked** closes it unread, with its key, and puts back what was remembered of it.
 fn older_answered(state: &mut State, open: bool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -1563,6 +1608,11 @@ fn opened_vault(
         fx.and(keep_tab(state, cx))
     } else {
         fx.and(show_contents(state, cx))
+    };
+    // A Tools tile pressed with no vault open opens now.
+    let fx = match state.tile.take() {
+        Some(tool) => fx.and(tile_opens(state, tool, cx)),
+        None => fx,
     };
     // The import asked for this file: it is told the vault is open.
     let fx = match state.import_ask.filter(|_| state.import_live.live()) {
@@ -1799,6 +1849,8 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         }
         // A GPG key restored from its paperkey: the GPG page's sheet of Files' public keys.
         faraday_vault_contents::Out::RestoreGpg => Route::To(Msg::RestoreGpg),
+        // Make a GPG key, Make Secure Boot keys: the app's backup flow makes them.
+        faraday_vault_contents::Out::KeyFlow(flow) => Route::Up(Out::KeyFlow(flow)),
         faraday_vault_contents::Out::Loaded(id) => Route::Up(Out::Shared(
             faraday_kernel::shared::Changed::Vaults(vaults::Changed::Loaded(id)),
         )),
@@ -1911,6 +1963,8 @@ fn gpg_out(out: faraday_gpg::Out) -> Route<Msg, Out> {
         // The paperkey's code is read by the camera: the composite asks with a ticket of its own.
         faraday_gpg::Out::Scan(scan) => Route::To(Msg::ScanAsked(Asker::Gpg, scan)),
         // A revocation certificate goes to the app's Secret out sheet.
+        // The backup flow of GPG keys resumes where it stands, as Add of one begins it.
+        faraday_gpg::Out::Backup => Route::Up(Out::KeyFlow(faraday_kernel::feature::KeyFlow::Gpg)),
         faraday_gpg::Out::Secret(secret) => Route::Up(Out::SecretOffered(secret)),
     }
 }
@@ -2018,3 +2072,5 @@ fn add_entry(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 /// The contents page's kind of entries.
 const ENTRIES: usize = 2;
+/// The contents' GPG keys kind.
+const GPG_KEYS: usize = 4;

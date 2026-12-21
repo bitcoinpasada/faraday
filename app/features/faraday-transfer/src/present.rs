@@ -1,16 +1,18 @@
-use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_kernel::medium::Words;
+use faraday_kernel::{Line, Refused, Show, View, Worded, failure_words};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, KeyFn, Offered, QrModel, Role,
-    RowModel, Shown, Style,
+    ButtonModel, CautionModel, CautionSize, FieldEdit, FieldModel, KeyFn, Offered, Role, RowModel,
+    Shown, Style,
 };
 use faraday_present::{Present, offer};
 use faraday_qr::envelope::MAX_FILE;
+use faraday_scan_part::said::receive as receive_line;
 use faraday_secrets::MAX_TEXT;
 use faraday_strings::Strings;
 use faraday_text::Text;
 
-use crate::state::{Check, Kind};
+use crate::state::{Check, Kind, NotSent, Saved, base_name};
 use crate::{Model, Msg, Press, Refusal, State, Transfer};
 
 impl Worded for Refusal {
@@ -113,17 +115,58 @@ fn button<'s>(
     }
 }
 
-/// Send: the files of the computer's Downloads folder with their sizes, one over what Transfer
-/// sends marked so, and Open folder where the computer opens one. A file's codes are not built,
-/// so a row takes no press.
+/// Why the last file picked was not sent.
+fn not_sent(s: &'static Strings, view: &View<'_>, why: &NotSent) -> Text {
+    match why {
+        NotSent::Larger => Text::fill(
+            s.transfer_larger_than,
+            &[
+                size_text(s, MAX_FILE as u64).as_str(),
+                Words::of(s, view.facts.medium).a_noun(),
+            ],
+        ),
+        NotSent::Empty(name) => Text::fill(s.transfer_is_empty, &[name.as_str()]),
+        NotSent::Unread(name, why) => {
+            let why = match failure_words(why, s) {
+                Line::Fixed(t) => Text::of(t),
+                Line::Filled(t) => t,
+            };
+            Text::fill(s.transfer_not_read, &[name.as_str(), why.as_str()])
+        }
+    }
+}
+
+/// Send: why the last file was not sent, or the file being read; then the files of the computer's
+/// Downloads folder with their sizes, one over what Transfer sends marked so, each pressed shown
+/// as codes.
 fn send<'s>(state: &State, view: &View<'s>, s: &'static Strings, b: &mut Vec<Block<'s, Press>>) {
     b.push(Block::Heading(Shown::plain(s.transfer_send)));
+    if let Some(dir) = view.facts.downloads.as_ref().map(|d| &d.dir) {
+        b.push(Block::Fact {
+            label: Shown::plain(s.transfer_folder),
+            value: Shown::made(dir.clone()),
+            mono: true,
+        });
+    }
+    if let Some(path) = state.reading() {
+        let name = base_name(path.as_str());
+        b.push(fact(
+            s.transfer_send,
+            Shown::made(Text::fill(s.transfer_reading, &[name])),
+        ));
+    } else if let Some(why) = state.refused() {
+        b.push(Block::Lost(CautionModel {
+            text: Shown::made(not_sent(s, view, why)),
+            size: CautionSize::Body,
+        }));
+    }
     let files = view.facts.downloads.as_ref().map(|d| d.files.as_slice());
     match files {
         Some(files) if !files.is_empty() => b.push(Block::Rows(
             files
                 .iter()
-                .map(|(name, size)| RowModel {
+                .enumerate()
+                .map(|(i, (name, size))| RowModel {
                     headline: Shown::made(name.clone()),
                     supporting: Shown::made(size_text(s, *size)),
                     trailing: (*size > MAX_FILE as u64).then(|| {
@@ -135,7 +178,12 @@ fn send<'s>(state: &State, view: &View<'s>, s: &'static Strings, b: &mut Vec<Blo
                             Role::Warning.paint(),
                         )
                     }),
-                    offered: Offered::No,
+                    offered: offer::<Press, Transfer>(
+                        state,
+                        &Msg::from(Press::Send(i)),
+                        Press::Send(i),
+                        view,
+                    ),
                     chosen: false,
                     whole: false,
                     chevron: false,
@@ -144,19 +192,45 @@ fn send<'s>(state: &State, view: &View<'s>, s: &'static Strings, b: &mut Vec<Blo
         )),
         _ => b.push(fact(s.transfer_send, Shown::plain(s.transfer_no_files))),
     }
+}
+
+/// Receive: the camera, the folder where the computer opens one, and what was saved this session,
+/// newest first.
+fn receive<'s>(state: &State, view: &View<'s>, s: &'static Strings, b: &mut Vec<Block<'s, Press>>) {
+    b.push(Block::Heading(Shown::plain(s.transfer_receive)));
+    let mut buttons = vec![button(
+        state,
+        view,
+        s.transfer_scan_camera,
+        Style::Filled,
+        Press::Receive,
+    )];
     if view.facts.abilities.opens {
-        b.push(Block::Buttons(vec![button(
+        buttons.push(button(
             state,
             view,
             s.transfer_open_folder,
             Style::Outlined,
             Press::OpenFolder,
-        )]));
+        ));
+    }
+    b.push(Block::Buttons(buttons));
+    for saved in state.saved().iter().rev() {
+        let line = CautionModel {
+            text: Shown::made(receive_line(&saved.said(), s)),
+            size: CautionSize::Body,
+        };
+        b.push(match saved {
+            Saved {
+                result: Ok(_),
+                secret: false,
+            } => Block::Good(line),
+            _ => Block::Caution(line),
+        });
     }
 }
 
-/// Send text: the field, its size and the check's line, Clear and Show as QR, and the code
-/// shown under them.
+/// Send text: the field, its size and the check's line, Paste, Clear and Show as QR.
 fn send_text<'s>(
     state: &'s State,
     view: &View<'s>,
@@ -184,7 +258,7 @@ fn send_text<'s>(
         offered: Offered::Yes(Press::Field(faraday_text_field::Press::Field)),
     }));
     if !state.text().is_empty() {
-        let typed = state.text().secret().as_str();
+        let typed = state.text().secret().as_str().trim();
         let chars = typed.chars().count().to_string();
         let size = size_text(s, typed.len() as u64);
         b.push(fact(
@@ -195,49 +269,32 @@ fn send_text<'s>(
             )),
         ));
     }
-    let shown = state.code().is_some();
-    b.push(Block::Buttons(vec![
-        button(
+    let mut buttons = Vec::new();
+    if view.facts.abilities.clipboard {
+        buttons.push(button(
+            state,
+            view,
+            s.transfer_text_paste,
+            Style::Outlined,
+            Press::Paste,
+        ));
+    }
+    if !state.text().is_empty() {
+        buttons.push(button(
             state,
             view,
             s.transfer_text_clear,
             Style::Outlined,
             Press::Clear,
-        ),
-        if shown {
-            button(
-                state,
-                view,
-                s.transfer_text_hide,
-                Style::Outlined,
-                Press::Hide,
-            )
-        } else {
-            button(
-                state,
-                view,
-                s.show_as_qr,
-                if state.sendable() {
-                    Style::Filled
-                } else {
-                    Style::Outlined
-                },
-                Press::Show,
-            )
-        },
-    ]));
-    if state.unfit() {
-        b.push(Block::Lost(CautionModel {
-            text: Shown::plain(s.transfer_text_unfit),
-            size: CautionSize::Body,
-        }));
+        ));
     }
-    if let Some(code) = state.code() {
-        b.push(Block::Code(QrModel {
-            code,
-            caption: Shown::plain(""),
-        }));
-    }
+    let style = if state.sendable() {
+        Style::Filled
+    } else {
+        Style::Outlined
+    };
+    buttons.push(button(state, view, s.show_as_qr, style, Press::Show));
+    b.push(Block::Buttons(buttons));
 }
 
 impl Present for Transfer {
@@ -246,8 +303,9 @@ impl Present for Transfer {
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
         let s = show.strings();
         let mut b = Vec::new();
-        send(state, view, s, &mut b);
+        receive(state, view, s, &mut b);
         send_text(state, view, s, &mut b);
+        send(state, view, s, &mut b);
         Content(b)
     }
 }

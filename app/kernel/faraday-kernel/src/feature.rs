@@ -333,6 +333,14 @@ pub enum Top {
     /// and what is asked. The runtime gives each message of `Root::vault_file` in turn, the app's
     /// page and the vault owner's ask; with none, the ask is dropped.
     VaultFile(crate::FileId, UnlockName, VaultAsk),
+    /// A Tools tile that opens a vault page (TOTP codes, Diceware passphrase, GPG key, KeePass
+    /// export) was pressed: the runtime gives each message of `Root::vault_tool` in turn, the
+    /// app's Vaults page and the vault owner's open of the tile; with none, the press is dropped.
+    VaultTool(crate::Tool),
+    /// The GPG key tile's question was answered with **Restore from a paperkey**: the runtime
+    /// gives each message of `Root::restore_gpg` in turn, the app's Vaults page and the vault
+    /// owner's Restore a GPG key sheet; with none, the press is dropped.
+    RestoreGpg,
     /// The Unlock asked for with `VaultAsk::UnlockAndBack` was left with the vault locked (Back,
     /// Escape, Keep locked): the runtime gives `Root::unlock_left`'s message to the app, which
     /// shows again the page that asked; with none, the person stays on the vaults.
@@ -349,6 +357,10 @@ pub enum Top {
     /// the record's owner GUID. The runtime gives `Root::secure_boot`'s message to the app, whose
     /// keys area holds the Secure Boot keys sheet; with no such message no sheet opens.
     SecureBoot(SecureBootRecord),
+    /// Vault contents' Add of a key the backup flow makes (a GPG key, Secure Boot keys): the
+    /// runtime gives `Root::key_flow`'s message to the app, whose backup flow begins, or the one
+    /// in progress resumes; with no such message nothing begins.
+    KeyFlow(KeyFlow),
     /// Make a new vault was left: the bar's menu, whose first row is its Cancel on a compact
     /// window, goes (06 S17). Where it opened by itself, as Vaults was pressed with no vault file
     /// to list (`true`), the page Vaults was pressed on is shown again (`Root::vaults_back`).
@@ -383,6 +395,15 @@ pub struct SecureBootRecord {
     pub vault: faraday_keys::vault::VaultId,
     /// The owner GUID.
     pub owner: [u8; 16],
+}
+
+/// A key made only by its backup flow, as `Top::KeyFlow` names it.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum KeyFlow {
+    /// A GPG key.
+    Gpg,
+    /// Secure Boot keys.
+    SecureBoot,
 }
 
 /// `seal: false` is "lock without saving".

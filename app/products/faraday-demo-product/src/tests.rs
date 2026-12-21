@@ -33,6 +33,7 @@ mod electrum_words;
 mod explore_keys;
 mod files_in_faraday_rows;
 mod frame_rows;
+mod gpg_tile_practice;
 mod guide_step;
 mod home_actions;
 mod home_landing;
@@ -73,6 +74,7 @@ mod spend_codes;
 #[cfg(test)]
 mod spend_keys;
 mod stick_secrets;
+mod tool_tiles;
 #[cfg(test)]
 mod vault_aids;
 mod vault_alone;

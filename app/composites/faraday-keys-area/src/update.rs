@@ -182,6 +182,17 @@ impl Feature for Keys {
                 )
                 .lift(Msg::CodexShares, codex_shares_out)
             }),
+            // The Make codex32 shares tile: New key's page, with the worksheet over it.
+            Msg::NewCodex32 => when(built::KEYGEN && built::CODEX_SHARES, || {
+                let begin = codex_begin(state, cx);
+                route::<CodexShares>(
+                    &mut state.codex_shares,
+                    faraday_codex_shares::Msg::Begin(begin),
+                    cx,
+                )
+                .lift(Msg::CodexShares, codex_shares_out)
+                .out(Out::Open(Page::KeyGen))
+            }),
             // New key holds entries of its own (opened from Tools): its Cancel asks first, over
             // its page, and Discard opens it for the slot (`main`'s `keygen_reopen_asks`).
             Msg::Codex32ForWallet
@@ -337,6 +348,26 @@ impl Feature for Keys {
                 }
                 Effects::none()
             }
+            Msg::OpenMakeXor => when(built::CONVERT, || {
+                // What an earlier visit shows is hidden, then Seed XOR is chosen as a press on
+                // its row would choose it.
+                let left = <Convert as Feature>::notice(&mut state.convert, &Notice::Left, cx)
+                    .lift(Msg::Convert, convert_out);
+                let place = (0..=u8::MAX)
+                    .find(|p| {
+                        faraday_convert::Target::at(*p) == Some(faraday_convert::Target::SeedXor)
+                    })
+                    .unwrap_or_default();
+                let chose = route::<Convert>(
+                    &mut state.convert,
+                    FlowMsg::Own(faraday_convert::Own::Press(faraday_convert::Press::To(
+                        place,
+                    ))),
+                    cx,
+                )
+                .lift(Msg::Convert, convert_out);
+                left.and(chose).out(Out::Open(Page::Convert))
+            }),
             Msg::OpenConvert(key) => when(built::CONVERT, || {
                 // What an earlier visit shows is hidden, then the key is chosen as a press on
                 // its row would choose it.
@@ -528,16 +559,28 @@ impl Feature for Keys {
                     None => fx,
                 }
             }),
-            Msg::OpenAddKey(code) => when(built::ADD_KEY, || {
-                // The codex32 form opened over a worksheet that handed its flow over: the
-                // worksheet is closed and what it held is dropped.
-                if built::CODEX_SHARES && code == faraday_forms::Form::Codex32.code() {
-                    state.codex_shares.discard();
-                }
-                // Add a key's own answer carries nothing to route: the form is chosen, and the
-                // page opens.
-                let _ = route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Form(code), cx);
-                Effects::none().out(Out::Open(Page::Entry))
+            Msg::OpenAddKey(code) => when(built::ADD_KEY, || open_form(state, code, cx)),
+            // A Tools tile of a form: the key is for the session, as the SeedQR tile's is.
+            Msg::OpenForm(code) => when(built::ADD_KEY, || {
+                begin_for_itself(state, cx);
+                open_form(state, code, cx)
+            }),
+            // The Scan a SeedQR tile: the words form, and its scan begun as its press begins it.
+            // The key is for the session: what was begun for a slot or a spend and left is dropped.
+            Msg::OpenSeedQr => when(built::ADD_KEY, || {
+                begin_for_itself(state, cx);
+                let _ = route::<AddKey>(
+                    &mut state.add_key,
+                    faraday_add_key::Msg::Form(faraday_forms::Form::Words.code()),
+                    cx,
+                );
+                route::<AddKey>(
+                    &mut state.add_key,
+                    faraday_add_key::Msg::Press(faraday_add_key::Press::Scan),
+                    cx,
+                )
+                .lift(Msg::AddKey, add_key_out)
+                .out(Out::Open(Page::Entry))
             }),
             Msg::AddKeyOn(code) => when(built::ADD_KEY, || {
                 let opened = Self::update(state, Msg::AddKeyForTool, cx);
@@ -547,10 +590,7 @@ impl Feature for Keys {
             Msg::AddKeyForTool => when(built::ADD_KEY, || {
                 // What was typed for a slot or a spend stays with it only while it is what the
                 // page is open for.
-                if !state.add_key.for_itself() {
-                    let afresh = faraday_add_key::Msg::Begin(faraday_add_key::Begin::add_a_key());
-                    let _ = route::<AddKey>(&mut state.add_key, afresh, cx);
-                }
+                begin_for_itself(state, cx);
                 Effects::none().out(Out::Open(Page::Entry))
             }),
             // Add a key begins for the key Check a signer names, then its page opens: the page
@@ -661,6 +701,10 @@ impl Feature for Keys {
             | Msg::CameraFact(_)
             | Msg::CameraTaken
             | Msg::OpenAddKey(_)
+            | Msg::OpenForm(_)
+            | Msg::OpenSeedQr
+            | Msg::OpenMakeXor
+            | Msg::NewCodex32
             | Msg::AddKeyForTool
             | Msg::ForSlot(..)
             | Msg::ForSlotFile(..)
@@ -852,6 +896,28 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
             Effects::none()
         }
     }
+}
+
+/// Add a key begins for itself where it was begun for a slot, a spend or a check and left: what
+/// was typed for that stays with it only while it is what the page is open for.
+fn begin_for_itself(state: &mut State, cx: &Ctx<'_>) {
+    if !state.add_key.for_itself() {
+        let afresh = faraday_add_key::Msg::Begin(faraday_add_key::Begin::add_a_key());
+        // quiet: a begin asks nothing of the composite.
+        let _ = route::<AddKey>(&mut state.add_key, afresh, cx);
+    }
+}
+
+/// Add a key's page opens on the form of this code (a worksheet that handed its flow over is
+/// closed and what it held is dropped).
+fn open_form(state: &mut State, code: u8, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if built::CODEX_SHARES && code == faraday_forms::Form::Codex32.code() {
+        state.codex_shares.discard();
+    }
+    // Add a key's own answer carries nothing to route: the form is chosen, and the page opens.
+    // quiet: the form chosen asks nothing of the composite.
+    let _ = route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Form(code), cx);
+    Effects::none().out(Out::Open(Page::Entry))
 }
 
 /// What New key asks of the composite: its ending, scan and reveal go up.

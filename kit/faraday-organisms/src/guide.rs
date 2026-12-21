@@ -138,7 +138,11 @@ fn foot_height<A: Pressed>(ui: &Ui<'_, A>) -> f32 {
 
 /// A search field at (x, y), `w` wide: Material's search field in Tools' look, the hint until
 /// something is typed.
-fn find_field<A: Pressed>(ui: &mut Ui<'_, A>, (fx, fy, fw): (f32, f32, f32), f: &Find<'_, A>) {
+pub(crate) fn find_field<A: Pressed>(
+    ui: &mut Ui<'_, A>,
+    (fx, fy, fw): (f32, f32, f32),
+    f: &Find<'_, A>,
+) {
     ui.fill(fx, fy, fw, TEXT_FIELD, 8.0, Role::SurfaceContainerHighest);
     ui.stroke(fx, fy, fw, TEXT_FIELD, 8.0, Role::Outline);
     let (tx, room) = (fx + TYPED_INSET, fw - 28.0);

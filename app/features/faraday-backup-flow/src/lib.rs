@@ -10,6 +10,7 @@ mod edit;
 mod figures;
 mod flow;
 mod gone;
+mod gpg_name;
 mod handed;
 mod holds;
 mod kept;
@@ -52,6 +53,7 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use flow::{BackupFlow, Dropped};
+pub use gpg_name::scanned_gpg_name;
 pub use handed::{Handed, Marked};
 pub use holds::{HOLDS, Hold, Holds};
 pub use kept::{KEPT, Kept};

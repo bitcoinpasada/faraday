@@ -1371,6 +1371,7 @@ dependencies = [
  "faraday-tools-area",
  "faraday-vault",
  "faraday-wallets-area",
+ "faraday-word-list",
 ]
 
 [[package]]
@@ -1413,6 +1414,7 @@ dependencies = [
  "faraday-messages",
  "faraday-organisms",
  "faraday-pass-field",
+ "faraday-pgp",
  "faraday-plan",
  "faraday-port",
  "faraday-power",
@@ -1450,6 +1452,7 @@ dependencies = [
  "faraday-wallets",
  "faraday-wallets-area",
  "faraday-ways-in",
+ "faraday-word-list",
  "faraday-zeroing",
 ]
 
@@ -2042,6 +2045,7 @@ dependencies = [
  "faraday-transfer",
  "faraday-wallets",
  "faraday-wallets-area",
+ "faraday-word-list",
 ]
 
 [[package]]
@@ -2741,6 +2745,7 @@ dependencies = [
  "faraday-present",
  "faraday-print-templates",
  "faraday-scan",
+ "faraday-secrets",
  "faraday-starter-appearance",
  "faraday-starter-guide",
  "faraday-starter-home",
@@ -2814,6 +2819,8 @@ dependencies = [
  "faraday-present",
  "faraday-runtime",
  "faraday-samples",
+ "faraday-scan",
+ "faraday-secrets",
  "faraday-session",
  "faraday-settings",
  "faraday-starter",
@@ -2823,7 +2830,9 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
+ "faraday-transfer",
  "faraday-vaults",
+ "faraday-word-list",
 ]
 
 [[package]]
@@ -3069,14 +3078,13 @@ name = "faraday-transfer"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
- "faraday-codec",
  "faraday-crypto",
- "faraday-intake",
  "faraday-kernel",
  "faraday-organisms",
  "faraday-port",
  "faraday-present",
  "faraday-qr",
+ "faraday-scan-part",
  "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
@@ -3361,6 +3369,20 @@ dependencies = [
  "faraday-port",
  "faraday-text",
  "zeroize",
+]
+
+[[package]]
+name = "faraday-word-list"
+version = "0.0.0"
+dependencies = [
+ "faraday-app-test",
+ "faraday-bip",
+ "faraday-kernel",
+ "faraday-organisms",
+ "faraday-port",
+ "faraday-present",
+ "faraday-strings",
+ "faraday-text",
 ]
 
 [[package]]

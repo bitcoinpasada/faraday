@@ -17,6 +17,8 @@ pub enum FrameSheetModel<'s> {
     Devices(faraday_devices::Model<'s>),
     /// The guide sheet.
     Guide(Box<faraday_guide_sheet::Model<'s>>),
+    /// The word-list sheet.
+    WordList(Box<faraday_word_list::Model<'s>>),
 }
 
 /// The frame sheets of the stack, each with its anchor, the lowest first (06 §4.4). `stack` is
@@ -51,6 +53,15 @@ pub fn sheets<'s>(
                     out.push((
                         faraday_guide_sheet::ANCHORS[0],
                         FrameSheetModel::Guide(Box::new(model)),
+                    ));
+                }
+            }
+            FrameSheet::WordList => {
+                let model = faraday_word_list::WordList::present(&state.word_list, view, show);
+                if model.is_open() {
+                    out.push((
+                        faraday_word_list::ANCHORS[0],
+                        FrameSheetModel::WordList(Box::new(model)),
                     ));
                 }
             }
@@ -344,6 +355,32 @@ pub fn guide_keys(
         _ => return None,
     };
     Some(crate::Msg::Guide(msg))
+}
+
+/// What the word list does with a key or the back button while its sheet is the top one: every key
+/// is the sheet's (06 section 4.4), so none reaches the page under it. Characters and Backspace go
+/// into the search, Escape and Back put the sheet away, and the other keys and the mouse's forward
+/// button are taken and do nothing (the arrows scroll the rows, which the frame does before the
+/// root hears them). Tab and Shift-Tab stay with the focus ring over the sheet.
+#[must_use]
+pub fn word_list_keys(
+    sheets: &[FrameSheet],
+    input: &faraday_port::event::Input,
+) -> Option<crate::Msg> {
+    use faraday_port::event::{Input, Key};
+    use faraday_word_list::Msg as W;
+    if sheets.first() != Some(&FrameSheet::WordList) {
+        return None;
+    }
+    let msg = match input {
+        Input::Key(Key::Char(c)) => W::Typed(*c),
+        Input::Key(Key::Backspace) => W::Erase,
+        Input::Key(Key::Escape) | Input::Back => W::Cancel,
+        Input::Key(Key::Tab | Key::BackTab) => return None,
+        Input::Key(_) | Input::Forward => W::Taken,
+        _ => return None,
+    };
+    Some(crate::Msg::WordList(msg))
 }
 
 /// What the help key (F1) does where no sheet stands over the page: opens the guide at the

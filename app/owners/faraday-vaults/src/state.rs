@@ -984,6 +984,10 @@ pub struct State {
     /// The press that waits for the stick to be pulled, under the app's Pull sheet.
     #[lock(session)]
     pub(crate) held_press: Option<crate::stick::Held>,
+    /// The Tools tile pressed with no vault open: it opens once a vault is (`main`'s tile that
+    /// leads into making or unlocking a vault and comes back).
+    #[lock(public)]
+    pub(crate) tile: Option<faraday_kernel::Tool>,
 }
 
 /// A copy held at **Open this copy?**: the vault as it joins the open ones on **Open**, what was
@@ -999,6 +1003,7 @@ impl State {
     pub(crate) fn start(carried: &mut Carried, cx: &Ctx<'_>) -> State {
         State {
             held_press: None,
+            tile: None,
             alone: false,
             list: <faraday_vault_list::VaultList as Feature>::start(carried, cx).0,
             marks: faraday_vault_list::Marks::default(),

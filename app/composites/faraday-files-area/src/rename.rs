@@ -37,11 +37,6 @@ pub(crate) fn no_such_file() -> Text {
     Text::of(EN.wallet_no_such_file)
 }
 
-/// The file name a PSBT scanned from Home is kept under in the Inbox.
-pub(crate) fn scanned_psbt_name() -> Text {
-    Text::of(EN.scan_psbt_file)
-}
-
 /// The name the popup makes, `Ok(None)` for the name the file has already (nothing to do and no
 /// line), else why not.
 pub(crate) fn check(r: &Renaming, outbox: &[FileView]) -> Result<Option<Text>, Why> {
