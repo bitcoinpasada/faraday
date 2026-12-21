@@ -512,3 +512,19 @@ fn a_signed_message_whose_body_holds_a_secret_is_a_secret_file() {
         );
     }
 }
+
+/// Invariant: A secret's UR in parts is refused although a whole PSBT's UR stands after each part.
+/// Regression: A whole code took the place of the message being read and its parts were forgotten, so a text with every part of a private key's code in it was fit to show.
+/// Owner: app
+#[test]
+fn a_whole_code_between_a_secrets_parts_does_not_hide_them() {
+    use faraday_codec::ur::{Encoder, encode_psbt};
+    let secret = format!("my key is p2wpkh:{WIF}");
+    let mut enc = Encoder::bytes(secret.as_bytes(), 20).expect("a multi-part encoder");
+    let whole = encode_psbt(&[9u8; 20]);
+    assert!(!refused(whole.as_str()));
+    let text: String = (0..enc.fragment_count())
+        .map(|_| format!("{} {}\n", enc.next_part().as_str(), whole.as_str()))
+        .collect();
+    assert!(refused(&text));
+}
