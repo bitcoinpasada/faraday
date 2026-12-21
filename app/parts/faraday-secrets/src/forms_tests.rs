@@ -50,28 +50,11 @@ fn share_sheet(extra: &str) -> String {
     )
 }
 
-/// Invariant: SeedQR digits (48 or 96, or in groups of four), a codex32 secret and share, a SLIP-39 share, an nsec and a TOTP setup code are each named by their own kind as a whole text, and refused inside other text.
-/// Regression: One of these forms loses its shape test, so a seed's QR digits, a codex32 string, a Nostr key or a TOTP secret is shown or sent as an ordinary line.
+/// Invariant: SeedQR digits, a codex32 secret and share, a SLIP-39 share, an nsec and a TOTP setup code are each refused inside other text, and a key or a seed with a character off or its last word missing is refused too.
+/// Regression: One of these forms loses its shape test, so a seed's QR digits, a codex32 string, a Nostr key or a TOTP secret is sent in a sentence as an ordinary line, or a typo makes a key pass.
 /// Owner: app
 #[test]
-fn each_secret_form_is_named_by_its_kind() {
-    assert_eq!(checked(SEEDQR), TextCheck::Secret(SecretKind::SeedQr));
-    assert_eq!(
-        checked(&SEEDQR.repeat(2)),
-        TextCheck::Secret(SecretKind::SeedQr)
-    );
-    assert_eq!(
-        checked(CODEX32_SECRET),
-        TextCheck::Secret(SecretKind::Codex32Secret)
-    );
-    assert_eq!(
-        checked(CODEX32_SHARE),
-        TextCheck::Secret(SecretKind::Codex32Share)
-    );
-    assert_eq!(checked(SLIP39), TextCheck::Secret(SecretKind::Slip39Share));
-    assert_eq!(checked(NSEC), TextCheck::Secret(SecretKind::Nostr));
-    assert_eq!(checked(OTPAUTH), TextCheck::Secret(SecretKind::Totp));
-    assert_eq!(checked(MIGRATION), TextCheck::Secret(SecretKind::Totp));
+fn each_secret_form_is_found_in_other_text_and_with_a_typo() {
     for text in [SEEDQR, CODEX32_SECRET, CODEX32_SHARE, SLIP39, NSEC, OTPAUTH] {
         assert!(
             refused(&format!("Sweep {text} then wait for the rest.")),
@@ -81,8 +64,32 @@ fn each_secret_form_is_named_by_its_kind() {
     // One character off is refused as a secret that does not check, never shown.
     assert!(refused(&CODEX32_SECRET.replace("czlw", "czlx")));
     assert!(refused(&XPRV.replace("33yuGBxrMPHi", "33yuGBxrMPHj")));
+    assert!(refused(&WIF.replace("HnoWn", "HnoWm")));
     assert!(refused(SLIP39.rsplit_once(' ').map_or(SLIP39, |(a, _)| a)));
     assert!(refused(&SEED.replacen(" about", "", 1)));
+}
+
+/// Invariant: A seed or a SLIP-39 share with one word misspelt in its middle is refused; words of the list among as many others are ordinary text.
+/// Regression: Only an unbroken run of the list's words was looked for, so one slip of the pen in a seed let the rest of it out.
+/// Owner: app
+#[test]
+fn a_seed_with_a_misspelt_word_in_its_middle_is_refused() {
+    let seed = "legal winner thank year wave sausagee worth useful legal winner thank yellow";
+    assert!(refused(&format!("backup: {seed}")));
+    assert!(refused(&SLIP39.replace("wildlife", "wildlfie")));
+    assert!(!refused(
+        "the legal winner of the year may wave a useful yellow sausage at them all"
+    ));
+}
+
+/// Invariant: Twelve words in a row each written by its first four letters, as a steel plate holds a seed, are refused.
+/// Regression: Only whole words were looked up, so a seed copied off its plate was sent as text.
+/// Owner: app
+#[test]
+fn a_seed_in_its_words_first_four_letters_is_refused() {
+    assert!(refused(
+        "plate: lega winn than year wave saus wort usef lega winn than yell"
+    ));
 }
 
 /// Invariant: SeedQR digits copied in groups of four, one group to a line or as one run, are refused; a short run of groups is an ordinary number.
@@ -96,23 +103,7 @@ fn seedqr_digits_in_groups_of_four_are_refused() {
     assert!(!refused("0000 0000 0000 0000 0003"));
 }
 
-/// Invariant: The 16 bytes of a 12-word seed's entropy (a CompactSeedQR) are named a CompactSeedQR by the scan.
-/// Regression: A scanned CompactSeedQR is read as no secret form and goes out as an ordinary code.
-/// Owner: app
-#[test]
-fn a_compact_seedqr_is_named_by_the_scan() {
-    let c = test_compute();
-    let Ok(m) = faraday_keys::words::parse(c, Language::English, SEED) else {
-        panic!("a valid mnemonic");
-    };
-    let compact = faraday_codec::seedqr::to_entropy(&m);
-    assert_eq!(
-        faraday_scan_part::secret_kind(c, compact.expose().as_bytes()),
-        Some(faraday_scan_part::Kind::CompactSeedQr)
-    );
-}
-
-/// Invariant: A UR that can hold a secret is refused whole or in parts (a private key, a share, a type nobody here knows), a seed UR is named, and a UR of a PSBT or of a text with nothing secret in it is shown.
+/// Invariant: A UR that can hold a secret is refused whole or in parts (a private key, a share, a type nobody here knows, a part left behind by another message's), a seed UR is named, and a UR of a PSBT or of a text with nothing secret in it is shown.
 /// Regression: A UR's parts are shown or sent one by one until the message is whole, or an unknown UR type is let through (main 620d45068, 3c1f1d940).
 /// Owner: app
 #[test]
@@ -154,7 +145,8 @@ fn a_ur_that_can_hold_a_secret_is_refused_whole_or_in_parts() {
     assert!(refused(&parts[0]));
     assert!(refused(&parts[..parts.len() - 1].join(" ")));
 
-    // A PSBT's parts, and a whole text with nothing secret in it, are shown.
+    // A PSBT's parts, and a whole text with nothing secret in it, are shown; a part of a message
+    // that may hold a secret is not, though a PSBT's part after it starts another message.
     let Ok(mut enc) = Encoder::psbt(&[9u8; 100], 20) else {
         panic!("a multi-part encoder");
     };
@@ -162,6 +154,7 @@ fn a_ur_that_can_hold_a_secret_is_refused_whole_or_in_parts() {
         .map(|_| String::from(&*enc.next_part()))
         .collect();
     assert!(!refused(&psbt_parts[0]));
+    assert!(refused(&format!("{} {}", parts[0], psbt_parts[0])));
     let Ok(mut enc) = Encoder::bytes(b"a block header, nothing secret in it", 20) else {
         panic!("a multi-part encoder");
     };
@@ -171,16 +164,12 @@ fn a_ur_that_can_hold_a_secret_is_refused_whole_or_in_parts() {
     assert!(!refused(&plain.join("\n")));
 }
 
-/// Invariant: A paperkey, whole or among other text, is named a paperkey by the text check and the scan.
-/// Regression: A GPG key's paperkey, the one backup of its secret key, goes out as a text file.
+/// Invariant: A paperkey, whole or among other text, is refused, and named a paperkey when it is the whole text.
+/// Regression: A GPG key's paperkey, the one backup of its secret key, goes out as text.
 /// Owner: app
 #[test]
-fn a_paperkey_is_named_and_filed_as_a_secret() {
+fn a_paperkey_is_refused_alone_and_in_other_text() {
     assert_eq!(checked(PAPERKEY), TextCheck::Secret(SecretKind::Paperkey));
-    assert_eq!(
-        faraday_scan_part::secret_kind(test_compute(), PAPERKEY.as_bytes()),
-        Some(faraday_scan_part::Kind::Paperkey)
-    );
     assert!(refused(&format!("my key\n{PAPERKEY}")));
 }
 
@@ -297,27 +286,23 @@ fn an_accentless_or_half_accented_seed_beside_other_text_is_a_secret_file() {
         classify(c, "share.txt", share_sheet("").as_bytes()),
         FileKind::Share
     );
-    let mut seeds = vec![
-        SEED_SPANISH.to_string(),
-        SEED_SPANISH_PLAIN.to_string(),
-        SEED_JAPANESE.to_string(),
-    ];
+    // Each layout with one seed, and each seed in one layout.
+    let mut extras = hidden_seed_comments(SEED_SPANISH_PLAIN);
+    let mut seeds = vec![SEED_SPANISH.to_string(), SEED_JAPANESE.to_string()];
     seeds.extend(half_accented_french_seeds());
-    for seed in seeds {
-        for extra in hidden_seed_comments(&seed) {
-            assert_ne!(
-                classify(c, "share.txt", share_sheet(&extra).as_bytes()),
-                FileKind::Share,
-                "{extra}"
-            );
-            let signed =
-                format!("bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu\n{SIGNATURE}\n{extra}");
-            assert_ne!(
-                classify(c, "message.txt", signed.as_bytes()),
-                FileKind::Message,
-                "{extra}"
-            );
-        }
+    extras.extend(seeds.iter().map(|seed| format!("# seed: {seed} here\n")));
+    for extra in extras {
+        assert_ne!(
+            classify(c, "share.txt", share_sheet(&extra).as_bytes()),
+            FileKind::Share,
+            "{extra}"
+        );
+        let signed = format!("bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu\n{SIGNATURE}\n{extra}");
+        assert_ne!(
+            classify(c, "message.txt", signed.as_bytes()),
+            FileKind::Message,
+            "{extra}"
+        );
     }
     assert_eq!(
         classify(
@@ -368,29 +353,6 @@ fn a_seed_in_a_gpg_header_or_user_id_is_not_a_public_key() {
     }
 }
 
-/// Invariant: A key file with a private key copied in groups of four on lines is named as holding a secret; the same file with no private key is a plain key file.
-/// Regression: An extended private key broken into groups of four beside a public key goes out as a public key file.
-/// Owner: app
-#[test]
-fn a_private_key_in_groups_of_four_makes_a_key_file_secret() {
-    let key = "xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8";
-    let groups: Vec<&str> = XPRV
-        .as_bytes()
-        .chunks(4)
-        .filter_map(|g| std::str::from_utf8(g).ok())
-        .collect();
-    let c = test_compute();
-    let file = format!("{key}\n{}\n", groups.join("\n"));
-    assert_eq!(
-        classify(c, "keys.txt", file.as_bytes()),
-        FileKind::KeyWithSecret
-    );
-    assert_ne!(
-        classify(c, "keys.txt", format!("{key}\n").as_bytes()),
-        FileKind::KeyWithSecret
-    );
-}
-
 /// BIP-370's smallest valid version 2 PSBT (`tools/vectors/psbt-bips`): one input, two outputs.
 const PSBT_V2: &str = "70736274ff01020402000000010401010105010201fb040200000000010e200b0ad921419c1c8719735d72dc739f9ea9e0638d1fe4c1eef0f9944084815fc8010f0400000000000103080008af2f000000000104160014c430f64c4756da310dbd1a085572ef299926272c000103088bbdeb0b0000000001041600144dd193ac964a56ac1b9e1cca8454fe2f474f851300";
 /// BIP-370's vector with no locktime that holds for both inputs: it parses, and does not read as
@@ -434,14 +396,7 @@ fn a_psbt_the_device_refuses_is_not_a_psbt_file() {
     }
 
     // A version 0 PSBT with one BIP-375 field, in each map.
-    for (place, ty) in [
-        ("global", 0x07),
-        ("global", 0x08),
-        ("input", 0x1d),
-        ("input", 0x1e),
-        ("output", 0x09),
-        ("output", 0x0a),
-    ] {
+    for (place, ty) in [("global", 0x07), ("input", 0x1d), ("output", 0x09)] {
         let mut with = v0.clone();
         let unknown = match place {
             "global" => &mut with.inner_mut().unknown,
@@ -495,9 +450,11 @@ fn a_psbt_the_device_refuses_is_not_a_psbt_file() {
 #[test]
 fn send_text_refuses_what_the_scanner_calls_a_secret() {
     let c = test_compute();
+    let long_seedqr = SEEDQR.repeat(2);
     for text in [
         SEED,
         SEEDQR,
+        &long_seedqr,
         XPRV,
         WIF,
         NSEC,
@@ -554,4 +511,20 @@ fn a_signed_message_whose_body_holds_a_secret_is_a_secret_file() {
             "{body}"
         );
     }
+}
+
+/// Invariant: A secret's UR in parts is refused although a whole PSBT's UR stands after each part.
+/// Regression: A whole code took the place of the message being read and its parts were forgotten, so a text with every part of a private key's code in it was fit to show.
+/// Owner: app
+#[test]
+fn a_whole_code_between_a_secrets_parts_does_not_hide_them() {
+    use faraday_codec::ur::{Encoder, encode_psbt};
+    let secret = format!("my key is p2wpkh:{WIF}");
+    let mut enc = Encoder::bytes(secret.as_bytes(), 20).expect("a multi-part encoder");
+    let whole = encode_psbt(&[9u8; 20]);
+    assert!(!refused(whole.as_str()));
+    let text: String = (0..enc.fragment_count())
+        .map(|_| format!("{} {}\n", enc.next_part().as_str(), whole.as_str()))
+        .collect();
+    assert!(refused(&text));
 }

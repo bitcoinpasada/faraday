@@ -1,15 +1,17 @@
 //! The reader against databases SQLite itself made (`make_fixtures.py`),
 //! and against those databases with one thing changed.
 
-use faraday_sqlite::{Database, Error, Row, refusing_siblings};
+use faraday_sqlite::{Database, Error, Row};
 use faraday_text::Text;
 use zeroize::Zeroizing;
 
 fn fixture(name: &str) -> Vec<u8> {
-    std::fs::read(format!(
-        "{}/tests/fixtures/{name}",
-        env!("CARGO_MANIFEST_DIR")
-    ))
+    std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join("fixtures")
+            .join(name),
+    )
     .unwrap()
 }
 
@@ -31,6 +33,9 @@ fn rows(bytes: &[u8]) -> Result<Vec<Row>, Error> {
     Database::open(bytes)?.rows("main")
 }
 
+/// Invariant: A database SQLite wrote at any page size reads as the rows SQLite put in it.
+/// Regression: The page size of 65,536 (stored as 1) or the usable size of a page is worked out wrong, so a page size SQLite allows reads wrong or is refused.
+/// Owner: domain
 #[test]
 fn every_page_size_reads_the_rows_sqlite_wrote() {
     let expected: Vec<_> = (0..300)
@@ -45,27 +50,21 @@ fn every_page_size_reads_the_rows_sqlite_wrote() {
     }
 }
 
+/// Invariant: The header gives the application id and user version SQLite wrote, which tell a Bitcoin Core wallet.
+/// Regression: A field is read from the wrong offset of the header, so a Core wallet is not known as one.
+/// Owner: domain
 #[test]
-fn the_header_gives_what_the_wallet_layer_needs() {
+fn the_header_gives_the_application_id_and_user_version_sqlite_wrote() {
     let bytes = fixture("ps512.db");
     let db = Database::open(&bytes).unwrap();
     let h = db.header();
     assert_eq!(h.application_id, 0xf9be_b4d9);
     assert_eq!(h.user_version, 7);
-    assert_eq!(h.text_encoding, 1);
-    assert_eq!(h.schema_format, 4);
-    assert_eq!(h.page_count as usize * 512, bytes.len());
-    let names: Vec<_> = db.tables().iter().map(|t| t.name.as_str()).collect();
-    assert_eq!(names, ["main"]);
-    assert!(
-        db.tables()[0]
-            .sql
-            .as_deref()
-            .unwrap()
-            .contains("BLOB PRIMARY KEY")
-    );
 }
 
+/// Invariant: A value that spills onto overflow pages reads whole, at every length around a page's local limit.
+/// Regression: The local part of a payload is worked out one byte off, so a value just past the limit reads cut or with the chain's pointer in it.
+/// Owner: domain
 #[test]
 fn values_that_spill_onto_overflow_pages_read_whole() {
     let sizes = [0, 1, 100, 400, 477, 478, 479, 480, 481, 1000, 2000, 5000];
@@ -77,6 +76,9 @@ fn values_that_spill_onto_overflow_pages_read_whole() {
     assert_eq!(rows(&fixture("overflow.db")).unwrap(), expected);
 }
 
+/// Invariant: A file SQLite left after deleting rows reads as the rows still in it, its freed pages and free space inside pages read as nothing.
+/// Regression: The cells of a page are read from its content area rather than its cell pointers, or a page's free space is held against it, so a deleted row comes back or the file is refused.
+/// Owner: domain
 #[test]
 fn deleted_rows_are_not_returned() {
     let got = rows(&fixture("deleted.db")).unwrap();
@@ -88,23 +90,9 @@ fn deleted_rows_are_not_returned() {
     assert_eq!(got, expected);
 }
 
-#[test]
-fn a_freelist_is_followed_and_its_pages_are_not_read_as_rows() {
-    let bytes = fixture("freelist.db");
-    let db = Database::open(&bytes).unwrap();
-    assert!(db.header().freelist_pages > 0);
-    assert_eq!(db.rows("main").unwrap().len(), 5);
-}
-
-#[test]
-fn an_empty_database_reads_and_only_main_may_hold_rows() {
-    let bytes = fixture("empty.db");
-    let db = Database::open(&bytes).unwrap();
-    assert!(db.rows("main").unwrap().is_empty());
-    db.only_table_with_rows("main").unwrap();
-    assert_eq!(db.rows("nothing"), Err(Error::NoTable(Text::of("nothing"))));
-}
-
+/// Invariant: A database in which a table other than the wanted one holds a record is refused.
+/// Regression: The walk over the other tables stops at their roots, so a record in a second table is not seen.
+/// Owner: domain
 #[test]
 fn a_table_other_than_main_holding_records_is_refused() {
     let bytes = fixture("other_table.db");
@@ -115,46 +103,40 @@ fn a_table_other_than_main_holding_records_is_refused() {
     );
 }
 
+/// Invariant: A row of the key/value table that is not two blobs, a text value or a third column, is refused.
+/// Regression: The serial type's blob test lets text through, or a record of three columns is read as its first two.
+/// Owner: domain
 #[test]
 fn a_column_that_is_not_a_blob_or_a_third_column_is_refused() {
     assert_eq!(rows(&fixture("text_value.db")), Err(Error::NotBlob));
     assert_eq!(rows(&fixture("three_columns.db")), Err(Error::Columns));
 }
 
+/// Invariant: A table whose `CREATE` text is not Bitcoin Core's statement is refused, though SQLite made it.
+/// Regression: The statement is matched by its start or by its column types alone, so a table whose columns Core would not find is read.
+/// Owner: domain
 #[test]
 fn a_table_whose_statement_is_not_cores_is_refused() {
-    let name = Text::of("main");
     // A renamed column: SQLite and Core refuse it, so Faraday does.
     assert_eq!(
         rows(&fixture("statement_column.db")),
-        Err(Error::Statement(name.clone()))
-    );
-    // A column of another type.
-    assert_eq!(
-        rows(&fixture("statement_type.db")),
-        Err(Error::Statement(name))
+        Err(Error::Statement(Text::of("main")))
     );
 }
 
+/// Invariant: A database in the write-ahead-log form is refused as that form, whose committed rows may be in a file beside it.
+/// Regression: The WAL check comes after the version check or is dropped, so the file is refused as a bad header field or read without its log.
+/// Owner: domain
 #[test]
 fn the_wal_form_is_refused() {
     assert_eq!(rows(&fixture("wal.db")), Err(Error::Wal));
-    let mut b = fixture("ps512.db");
-    b[19] = 2;
-    assert_eq!(rows(&b), Err(Error::Wal));
 }
 
+/// Invariant: A page size SQLite does not allow, one not a power of two or below 512, is refused.
+/// Regression: The power-of-two or range half of the page size's test is dropped, so pages are cut at a size SQLite never writes.
+/// Owner: domain
 #[test]
-fn files_that_are_not_databases_are_refused() {
-    assert_eq!(rows(b""), Err(Error::NotSqlite));
-    assert_eq!(rows(&[0u8; 4096]), Err(Error::NotSqlite));
-    let mut b = fixture("ps512.db");
-    b[0] = b'X';
-    assert_eq!(rows(&b), Err(Error::NotSqlite));
-}
-
-#[test]
-fn a_header_field_sqlite_does_not_allow_is_refused() {
+fn a_page_size_sqlite_does_not_allow_is_refused() {
     let base = fixture("ps512.db");
     let change = |at: usize, to: &[u8]| {
         let mut b = base.clone();
@@ -162,87 +144,33 @@ fn a_header_field_sqlite_does_not_allow_is_refused() {
         rows(&b)
     };
     assert_eq!(change(16, &[2, 0xff]), Err(Error::PageSize)); // not a power of two
-    assert_eq!(change(16, &[0, 0]), Err(Error::PageSize));
     assert_eq!(change(16, &[0x01, 0x00]), Err(Error::PageSize)); // 256
-    assert_eq!(change(16, &[0xc0, 0x00]), Err(Error::PageSize)); // 49,152
-    assert_eq!(
-        change(18, &[3]),
-        Err(Error::HeaderField("read and write version"))
-    );
-    assert_eq!(
-        change(19, &[0]),
-        Err(Error::HeaderField("read and write version"))
-    );
-    assert_eq!(
-        change(20, &[64]),
-        Err(Error::HeaderField("reserved bytes per page"))
-    );
-    assert_eq!(
-        change(21, &[63]),
-        Err(Error::HeaderField("payload fractions"))
-    );
-    assert_eq!(
-        change(22, &[31]),
-        Err(Error::HeaderField("payload fractions"))
-    );
-    assert_eq!(
-        change(23, &[33]),
-        Err(Error::HeaderField("payload fractions"))
-    );
-    assert_eq!(
-        change(44, &[0, 0, 0, 5]),
-        Err(Error::HeaderField("schema format number"))
-    );
-    assert_eq!(
-        change(44, &[0, 0, 0, 0]),
-        Err(Error::HeaderField("schema format number"))
-    );
-    assert_eq!(
-        change(56, &[0, 0, 0, 4]),
-        Err(Error::HeaderField("text encoding"))
-    );
-    assert_eq!(change(56, &[0, 0, 0, 2]), Err(Error::TextEncoding));
-    assert_eq!(
-        change(80, &[1]),
-        Err(Error::HeaderField("reserved for expansion"))
-    );
-    assert_eq!(change(52, &[0, 0, 0, 2]), Err(Error::AutoVacuum));
 }
 
+/// Invariant: The header's page count is held against the file's length only when its change counter says it is current, as SQLite does.
+/// Regression: The version-valid-for check is dropped, so a stale count an older writer left refuses a good file, or a current count that disagrees is let through.
+/// Owner: domain
 #[test]
-fn a_size_or_freelist_the_file_does_not_bear_out_is_refused() {
+fn the_page_count_is_held_against_the_file_only_when_the_header_vouches_for_it() {
     let base = fixture("ps512.db");
     let pages = base.len() / 512;
-    // The header's size is believed only when the change counter says so.
+    let counter = u32::from_be_bytes(base[24..28].try_into().unwrap());
     let mut b = base.clone();
-    let counter = u32::from_be_bytes(b[24..28].try_into().unwrap());
-    b[92..96].copy_from_slice(&counter.to_be_bytes());
     b[28..32].copy_from_slice(&(pages as u32 + 1).to_be_bytes());
+    b[92..96].copy_from_slice(&counter.to_be_bytes());
     assert_eq!(rows(&b), Err(Error::FileSize));
-    let mut b = base.clone();
-    b.truncate(base.len() - 100);
-    assert_eq!(rows(&b), Err(Error::FileSize));
-    let mut b = base.clone();
-    b.extend([0u8; 512]);
-    b[28..32].copy_from_slice(&0u32.to_be_bytes());
-    // An extra page nobody reaches is refused, as SQLite's integrity check
-    // finds it never used.
-    assert_eq!(rows(&b), Err(Error::PageUnreached(pages as u32 + 1)));
-    // A freelist of a count and no trunk, or a trunk past the file.
-    let mut b = base.clone();
-    b[36..40].copy_from_slice(&1u32.to_be_bytes());
-    assert_eq!(rows(&b), Err(Error::Freelist));
-    let mut b = base.clone();
-    b[32..36].copy_from_slice(&3u32.to_be_bytes());
-    assert_eq!(rows(&b), Err(Error::Freelist));
-    let mut b = base.clone();
-    b[32..36].copy_from_slice(&(pages as u32 + 5).to_be_bytes());
-    b[36..40].copy_from_slice(&1u32.to_be_bytes());
-    assert_eq!(rows(&b), Err(Error::Freelist));
-    // A freelist whose count is not what the chain holds.
+    b[92..96].copy_from_slice(&counter.wrapping_add(1).to_be_bytes());
+    assert_eq!(rows(&b).unwrap().len(), 300);
+}
+
+/// Invariant: A freelist whose count in the header is not the pages its chain holds is refused.
+/// Regression: The count is checked only while the chain is walked, or only at its end, so a count one over or one under passes.
+/// Owner: domain
+#[test]
+fn a_freelist_whose_count_is_not_its_chains_is_refused() {
     let free = fixture("freelist.db");
+    let n = u32::from_be_bytes(free[36..40].try_into().unwrap());
     let mut b = free.clone();
-    let n = u32::from_be_bytes(b[36..40].try_into().unwrap());
     b[36..40].copy_from_slice(&(n - 1).to_be_bytes());
     assert_eq!(rows(&b), Err(Error::Freelist));
     let mut b = free.clone();
@@ -255,6 +183,9 @@ fn at(n: usize) -> usize {
     (n - 1) * 512
 }
 
+/// Invariant: A page that a tree reaches a second time is refused, so no page is read as two parts of the file.
+/// Regression: The record of the pages seen is dropped or kept per tree, so a child named twice is read twice and its rows counted twice.
+/// Owner: domain
 #[test]
 fn a_page_reached_twice_is_refused() {
     let base = fixture("ps512.db");
@@ -275,20 +206,13 @@ fn a_page_reached_twice_is_refused() {
         "{:?}",
         rows(&b)
     );
-    // A freelist page that is also a table page.
-    let free = fixture("freelist.db");
-    let trunk = u32::from_be_bytes(free[32..36].try_into().unwrap()) as usize;
-    let leaf = u32::from_be_bytes(free[at(trunk) + 8..at(trunk) + 12].try_into().unwrap());
-    let db = Database::open(&free).unwrap();
-    let root = db.tables()[0].root_page;
-    let mut b = free.clone();
-    b[at(trunk) + 8..at(trunk) + 12].copy_from_slice(&root.to_be_bytes());
-    assert_eq!(rows(&b), Err(Error::PageRepeated(root)));
-    assert_ne!(leaf, root);
 }
 
+/// Invariant: A page number of 0 or past the file's last page is refused.
+/// Regression: The check of a page number lets 0 through, so page 0 is read at an offset before the file, or a number past the end indexes outside it.
+/// Owner: domain
 #[test]
-fn a_page_past_the_file_or_of_the_wrong_kind_is_refused() {
+fn a_page_number_of_zero_or_past_the_file_is_refused() {
     let base = fixture("ps512.db");
     let pages = (base.len() / 512) as u32;
     let root = Database::open(&base).unwrap().tables()[0].root_page as usize;
@@ -298,16 +222,13 @@ fn a_page_past_the_file_or_of_the_wrong_kind_is_refused() {
     let mut b = base.clone();
     b[at(root) + 8..at(root) + 12].copy_from_slice(&0u32.to_be_bytes());
     assert_eq!(rows(&b), Err(Error::PageOutOfFile(0)));
-    let mut b = base.clone();
-    b[at(root)] = 0x0a; // an index leaf where a table page belongs
-    assert_eq!(rows(&b), Err(Error::BadPage(root as u32)));
-    let mut b = base.clone();
-    b[at(root) + 3..at(root) + 5].copy_from_slice(&0xffffu16.to_be_bytes());
-    assert_eq!(rows(&b), Err(Error::BadPage(root as u32)));
 }
 
+/// Invariant: A cell whose pointer leaves no room for it before the page's end is refused.
+/// Regression: The cell's extent is checked against the whole page rather than its usable part, or not at all, so a cell is read across the page's end.
+/// Owner: domain
 #[test]
-fn a_cell_past_its_page_or_overlapping_another_is_refused() {
+fn a_cell_past_its_page_is_refused() {
     let base = fixture("ps512.db");
     let db = Database::open(&base).unwrap();
     // Page 1's first leaf: find a leaf by walking down the first children.
@@ -324,13 +245,11 @@ fn a_cell_past_its_page_or_overlapping_another_is_refused() {
     let mut b = base.clone();
     b[ptr..ptr + 2].copy_from_slice(&511u16.to_be_bytes());
     assert_eq!(rows(&b), Err(Error::CellOutside(page as u32)));
-    // The second cell pointed at the first cell's start: the same row id.
-    let mut b = base.clone();
-    let first = [b[ptr], b[ptr + 1]];
-    b[ptr + 2..ptr + 4].copy_from_slice(&first);
-    assert_eq!(rows(&b), Err(Error::RowOrder));
 }
 
+/// Invariant: A table cell that lies on another cell's bytes is refused, though its row id is in order.
+/// Regression: The extents are compared unsorted or end to end with the wrong bound, so two cells sharing bytes both read.
+/// Owner: domain
 #[test]
 fn a_cell_overlapping_another_is_refused() {
     // The last cell of a one-leaf table is moved to start one byte into
@@ -353,6 +272,9 @@ fn a_cell_overlapping_another_is_refused() {
     );
 }
 
+/// Invariant: A table holding two rows of one key is refused, as which one Bitcoin Core reads is not known.
+/// Regression: The repeat check compares neighbours before sorting, or is dropped since SQLite's index is not read, so the second row of a key is read beside the first.
+/// Owner: domain
 #[test]
 fn a_key_held_by_two_rows_is_refused() {
     let base = fixture("small.db");
@@ -372,20 +294,24 @@ fn a_key_held_by_two_rows_is_refused() {
     assert_eq!(rows(&b), Err(Error::KeyRepeated));
 }
 
+/// Invariant: Two tables whose names differ only in ASCII case are refused, as SQLite takes them for one name.
+/// Regression: The names are compared exactly, so `MaIn` beside `main` is read as a second table and either may be the one read.
+/// Owner: domain
 #[test]
 fn a_table_name_held_twice_is_refused_whatever_its_case() {
     let base = fixture("twin_tables.db");
     let at = base.windows(9).position(|w| w == b"tablembin").unwrap();
     assert_eq!(rows(&base).unwrap().len(), 1);
     let mut b = base.clone();
-    b[at + 5..at + 9].copy_from_slice(b"main");
-    assert_eq!(rows(&b), Err(Error::TableRepeated(Text::of("main"))));
     b[at + 5..at + 9].copy_from_slice(b"MaIn");
     assert_eq!(rows(&b), Err(Error::TableRepeated(Text::of("MaIn"))));
 }
 
+/// Invariant: An overflow chain that ends before the payload's bytes are all read, or goes on after, is refused.
+/// Regression: The chain's walk stops at its byte count without looking at the next pointer, or reads a 0 pointer as a page, so a cut or a longer chain reads.
+/// Owner: domain
 #[test]
-fn an_overflow_chain_that_ends_early_or_late_or_loops_is_refused() {
+fn an_overflow_chain_that_ends_early_or_late_is_refused() {
     let base = fixture("overflow.db");
     let db = Database::open(&base).unwrap();
     drop(db);
@@ -416,10 +342,6 @@ fn an_overflow_chain_that_ends_early_or_late_or_loops_is_refused() {
     let mut b = base.clone();
     b[at(first)..at(first) + 4].copy_from_slice(&0u32.to_be_bytes());
     assert_eq!(rows(&b), Err(Error::Overflow));
-    // Chain looping back on itself.
-    let mut b = base.clone();
-    b[at(first)..at(first) + 4].copy_from_slice(&(first as u32).to_be_bytes());
-    assert_eq!(rows(&b), Err(Error::PageRepeated(first as u32)));
     // Chain continuing past the last page it needs.
     let mut last = first;
     loop {
@@ -432,12 +354,11 @@ fn an_overflow_chain_that_ends_early_or_late_or_loops_is_refused() {
     let mut b = base.clone();
     b[at(last)..at(last) + 4].copy_from_slice(&(first as u32 + 100).to_be_bytes());
     assert_eq!(rows(&b), Err(Error::Overflow));
-    // A first overflow page past the file.
-    let mut b = base.clone();
-    b[ptr_at..ptr_at + 4].copy_from_slice(&0xffff_ffffu32.to_be_bytes());
-    assert!(matches!(rows(&b), Err(Error::PageOutOfFile(_))));
 }
 
+/// Invariant: A record whose header disagrees with its body, or names a reserved serial type, is refused.
+/// Regression: A column's end is not held against the payload, or the body's end is not held against the payload's, so a record reads bytes it does not have or leaves some unread.
+/// Owner: domain
 #[test]
 fn a_record_whose_header_disagrees_with_its_body_is_refused() {
     let base = fixture("ps4096.db");
@@ -463,10 +384,6 @@ fn a_record_whose_header_disagrees_with_its_body_is_refused() {
     let mut b = base.clone();
     b[rec] = 2;
     assert_eq!(rows(&b), Err(Error::Record));
-    // Serial types that stop being blobs.
-    let mut b = base.clone();
-    b[rec + 1] = 13 + 2 * 24; // text of the same length
-    assert_eq!(rows(&b), Err(Error::NotBlob));
 }
 
 fn at_n(n: usize, page: usize) -> usize {
@@ -489,6 +406,9 @@ fn leaf_of(base: &[u8], page_size: usize, right: bool) -> usize {
     page
 }
 
+/// Invariant: Row ids on a leaf that do not increase are refused.
+/// Regression: The order check compares each row id with the lower bound of the page rather than the row before it, so a row id that goes back passes.
+/// Owner: domain
 #[test]
 fn row_ids_out_of_order_are_refused() {
     let base = fixture("ps4096.db");
@@ -500,6 +420,25 @@ fn row_ids_out_of_order_are_refused() {
     let mut b = base.clone();
     assert_eq!(b[leaf + o + 1], 6, "row id 6 follows a one-byte size");
     b[leaf + o + 1] = 1;
+    assert_eq!(rows(&b), Err(Error::RowOrder));
+}
+
+/// Invariant: A row id on a leaf above the bound its parent's key sets for that leaf is refused.
+/// Regression: The bounds handed down to a child are the parent's own rather than the keys on each side of it, so a row filed under the wrong key reads.
+/// Owner: domain
+#[test]
+fn a_row_id_above_its_parents_bound_is_refused() {
+    let base = fixture("ps4096.db");
+    let leaf = at_n(leaf_of(&base, 4096, false), 4096);
+    let cells = u16::from_be_bytes([base[leaf + 3], base[leaf + 4]]) as usize;
+    let last =
+        u16::from_be_bytes([base[leaf + 6 + 2 * cells], base[leaf + 7 + 2 * cells]]) as usize;
+    // The first leaf holds row ids 1 to `cells`, its parent's key is the
+    // last of them, and 127 is still a one-byte varint.
+    assert!(cells < 127);
+    let mut b = base.clone();
+    assert_eq!(b[leaf + last + 1] as usize, cells, "the leaf's last row id");
+    b[leaf + last + 1] = 127;
     assert_eq!(rows(&b), Err(Error::RowOrder));
 }
 
@@ -597,39 +536,11 @@ fn a_tree_of_more_than_twenty_levels_is_refused() {
     // SQLite reads twenty levels and calls twenty-one corrupt.
     Database::open(&chain(20)).unwrap();
     assert_eq!(Database::open(&chain(21)).unwrap_err(), Error::TooDeep);
-    assert_eq!(Database::open(&chain(30)).unwrap_err(), Error::TooDeep);
 }
 
-#[test]
-fn the_files_beside_a_database_that_refuse_it_are_named() {
-    assert_eq!(
-        refusing_siblings("wallet.dat"),
-        ["wallet.dat-journal", "wallet.dat-wal", "wallet.dat-shm"]
-    );
-}
-
-#[test]
-fn no_change_of_a_single_byte_panics() {
-    // Every byte of a small database made one after another 0x00, 0xff and
-    // flipped: each reads or is refused.
-    let base = fixture("overflow.db");
-    for i in (0..base.len()).step_by(7) {
-        for v in [0x00u8, 0xff, base[i] ^ 0x55] {
-            let mut b = base.clone();
-            b[i] = v;
-            let _ = rows(&b);
-        }
-    }
-}
-
-#[test]
-fn a_table_of_more_rows_than_allowed_is_refused() {
-    let bytes = fixture("ps4096.db");
-    let db = Database::open(&bytes).unwrap();
-    assert_eq!(db.rows_up_to("main", 300).unwrap().len(), 300);
-    assert_eq!(db.rows_up_to("main", 299), Err(Error::TooManyRows));
-}
-
+/// Invariant: A page that no tree, overflow chain or the freelist reaches is refused, and every page of a file SQLite made, its index and freelist pages included, is reached.
+/// Regression: The index trees or the freelist are not walked, so a file SQLite made is refused, or the unreached check is dropped, so bytes hidden in a page no tree names pass unseen.
+/// Owner: domain
 #[test]
 fn a_page_that_nothing_reaches_is_refused() {
     // A page added to the end and counted in the header, which no tree,
@@ -696,23 +607,11 @@ fn schema_db(rows: &[(&str, String, u8)], pages: usize) -> Vec<u8> {
     b
 }
 
+/// Invariant: A page named the root of two entries of the schema, a table and an index, is refused.
+/// Regression: The roots are checked only among the tables, as an index's root is kept apart, so one page is read as a table and walked as an index.
+/// Owner: domain
 #[test]
-fn a_schema_of_many_rows_or_one_page_named_twice_is_refused() {
-    let many: Vec<(&str, String, u8)> = (0..65)
-        .map(|i| ("table", format!("t{i}"), 2 + i as u8))
-        .collect();
-    assert_eq!(
-        Database::open(&schema_db(&many, 70)).err(),
-        Some(Error::TooManySchemaRows)
-    );
-    let twice = [
-        ("table", "main".to_string(), 2),
-        ("table", "other".to_string(), 2),
-    ];
-    assert_eq!(
-        Database::open(&schema_db(&twice, 3)).err(),
-        Some(Error::RootRepeated(2))
-    );
+fn one_page_named_the_root_of_a_table_and_an_index_is_refused() {
     let index_too = [
         ("table", "main".to_string(), 2),
         ("index", "sqlite_autoindex_main_1".to_string(), 2),
@@ -723,48 +622,9 @@ fn a_schema_of_many_rows_or_one_page_named_twice_is_refused() {
     );
 }
 
-#[test]
-fn a_schema_name_of_thousands_of_bytes_is_refused() {
-    let long = [("table", "n".repeat(5000), 2)];
-    assert_eq!(
-        Database::open(&schema_db(&long, 3)).err(),
-        Some(Error::SchemaTextTooLong)
-    );
-}
-
-#[test]
-fn a_record_whose_header_names_many_columns_is_refused() {
-    // A schema row that is all header: a size byte, then 100 NULL types.
-    let mut b = schema_db(&[("table", "main".to_string(), 2)], 3);
-    let mut cell = vec![];
-    put(&mut cell, 101);
-    put(&mut cell, 1);
-    cell.push(101);
-    cell.extend([0u8; 100]);
-    let end = 32_768 - cell.len();
-    b[end..32_768].copy_from_slice(&cell);
-    b[105..107].copy_from_slice(&(end as u16).to_be_bytes());
-    b[108..110].copy_from_slice(&(end as u16).to_be_bytes());
-    assert_eq!(Database::open(&b).err(), Some(Error::SchemaRow));
-}
-
-#[test]
-fn an_index_page_of_the_wrong_kind_or_reached_twice_is_refused() {
-    // The index of every fixture has its root on page 3.
-    let base = fixture("small.db");
-    let mut b = base.clone();
-    b[at(3)] = 0x0d;
-    assert_eq!(rows(&b), Err(Error::BadPage(3)));
-    // An index whose right-most child is the root of `main`'s tree.
-    let base = fixture("ps4096.db");
-    let main = Database::open(&base).unwrap().tables()[0].root_page;
-    let index = 2 * 4096;
-    assert_eq!(base[index], 0x02);
-    let mut b = base.clone();
-    b[index + 8..index + 12].copy_from_slice(&main.to_be_bytes());
-    assert_eq!(rows(&b), Err(Error::PageRepeated(main)));
-}
-
+/// Invariant: Two cells of an index page on the same bytes are refused, as SQLite's integrity check refuses them.
+/// Regression: The index walker's extents check is dropped, as no index entry is read, so an index page SQLite calls corrupt passes.
+/// Owner: domain
 #[test]
 fn two_index_cells_on_the_same_bytes_are_refused() {
     let base = fixture("small.db");

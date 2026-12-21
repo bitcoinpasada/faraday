@@ -244,6 +244,11 @@ pub trait Root: Sized + 'static {
     fn follows(&self, _tops: &Tops<'_, Self>, _view: &View<'_>) -> Vec<Addr<Self>> {
         Vec::new()
     }
+    /// Whether a page on show whose content changes in place keeps what was last pressed on it
+    /// where it was on screen (`docs/STARTER.md` §3.1d).
+    fn keeps_pressed(&self, _tops: &Tops<'_, Self>) -> bool {
+        false
+    }
     /// The window's close button, as a message (desktop roots), told the top states as the keys are.
     fn close_asked(&self, tops: &Tops<'_, Self>) -> Option<Addr<Self>>;
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,

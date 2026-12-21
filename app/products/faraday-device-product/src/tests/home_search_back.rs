@@ -13,27 +13,50 @@ fn result(tool: Tool) -> Press {
     )))
 }
 
+/// The search field's press: in the top bar on a wide window, in Home's page on a phone-size one.
+fn field(run: &Run) -> Press {
+    let bar = Press::App(AppPress::Device(faraday_device::Press::Find(
+        SearchPress::Focus,
+    )));
+    if has(run, &bar) {
+        return bar;
+    }
+    Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Session(SessionPress::Search(SearchPress::Focus)),
+    )))
+}
+
+/// The wide window and the phone-size one, the two that hold a search: pixels and dpi.
+const SIZES: [(u16, u16, u16); 2] = [(1366, 768, 96), (412, 915, 160)];
+
 /// Invariant: Back from the first step of a flow a result of Home's search opened lands on Home with the words still typed and their results drawn.
 /// Regression: Leaving the flow landed on Home with the words lost, so the person typed them again (main d52e47f94).
 /// Owner: app
 #[test]
 fn back_from_a_flow_a_search_result_opened_keeps_the_words() {
-    let mut run = Run::start_at(1366, 768, 96);
-    run.touch(&Press::App(AppPress::Open(Page::Device(
-        faraday_device::Page::Home,
-    ))));
-    run.rest();
-    for c in "invoice".chars() {
-        run.input(Input::Key(Key::Char(c)));
+    for (w, h, dpi) in SIZES {
+        let mut run = Run::start_at(w, h, dpi);
+        run.touch(&Press::App(AppPress::Open(Page::Device(
+            faraday_device::Page::Home,
+        ))));
+        run.rest();
+        // The field is pressed first: the phone-size window takes typing only then.
+        run.touch(&field(&run));
+        for c in "invoice".chars() {
+            run.input(Input::Key(Key::Char(c)));
+        }
+        run.rest();
+        let found = result(Tool::Invoice);
+        run.scroll_to(&found);
+        run.touch(&found);
+        run.rest();
+        assert!(!has(&run, &found), "the result opened its flow at {w}x{h}");
+        run.input(Input::Back);
+        run.rest();
+        run.scroll_to(&found);
+        assert!(
+            has(&run, &found),
+            "the result is gone after Back at {w}x{h}"
+        );
     }
-    run.rest();
-    let found = result(Tool::Invoice);
-    run.scroll_to(&found);
-    run.touch(&found);
-    run.rest();
-    assert!(!has(&run, &found), "the result opened its flow");
-    run.input(Input::Back);
-    run.rest();
-    run.scroll_to(&found);
-    assert!(has(&run, &found), "the result is gone after Back");
 }

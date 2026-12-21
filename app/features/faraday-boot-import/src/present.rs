@@ -41,7 +41,6 @@ impl Worded for Refusal {
                 s.boot_import_pull_medium,
                 &[Words::of(s, *medium).started_from()],
             )),
-            Refusal::Eye => Line::Fixed(s.vault_show_passphrases),
         }
     }
 }

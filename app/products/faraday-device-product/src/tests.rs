@@ -5088,8 +5088,6 @@ fn menu_page_presses_do_something_wide_settings_part_4() {
     walk_menu_page_part((1366, 768, 96), Some(faraday_home::Place::Settings), 3, 4);
 }
 
-/// Whether a press is the one search's field pressed, wherever it is drawn: the bar, or a page's row
-/// on the small panel.
 /// A control that does nothing on what a tile opens with nothing typed: the Sweep sheet's field
 /// takes the keys and shows only its caret, as the one search's does, and its Use waits for a key;
 /// the codex32 worksheet opens with its choices made, so a press of one chooses what is chosen.
@@ -5129,6 +5127,8 @@ fn rests_on_word_list_open(tile: Press, inside: &Press) -> bool {
     }
 }
 
+/// Whether a press is the one search's field pressed, wherever it is drawn: the bar, or a page's row
+/// on the small panel.
 fn is_search_focus(press: &Press) -> bool {
     use faraday_present::{SearchPress, SessionPress};
     match press {

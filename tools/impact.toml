@@ -335,7 +335,6 @@ when = [
   "core/faraday-pgp/tests/sequoia.rs",
   "core/faraday-pgp/tests/verify_refusals.rs",
   "core/faraday-pgp/tests/verify.rs",
-  "core/faraday-sqlite/tests/sqlite.rs",
   "core/faraday-strings/src/bip.rs",
   "core/faraday-strings/src/lib.rs",
   "core/faraday-forms/src/lib.rs",
