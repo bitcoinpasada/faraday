@@ -19,7 +19,7 @@ mapping is `docs/migration/mapping.toml`: rows of `[[module]]` with `main`, `fat
   parity   MG8: the rows of `docs/migration/inventory/fixes.md`, of a feature whose every row's
            crates hold no `todo!()`, that nothing accounts for (a test whose Regression line ends `(main <hash>)`,
            or an entry of `docs/migration/parity.toml`: `[[fix]] commit = "<hash>"`, `held =
-           "compiler: ..." | "lint: ..." | "gone: ..." | "device: ..."`), and every entry naming a
+           "compiler: ..." | "lint: ..." | "gone: ..." | "device: ..." | "read: ..."`), and every entry naming a
            commit not in `fixes.md`.
 
 Standard library only: run as `python3 -I -B tools/migration.py <command>`. `--root DIR` reads
@@ -41,7 +41,7 @@ TAG = "history/main-2026-11"
 FROZEN = "d89dde5de"
 FATES = ("copy", "port", "rewrite", "drop")
 KEYS = {"main", "fate", "next", "feature", "contract", "changed", "why"}
-HELD = ("compiler:", "lint:", "gone:", "device:")
+HELD = ("compiler:", "lint:", "gone:", "device:", "read:")
 MAPPING = "docs/migration/mapping.toml"
 PARITY = "docs/migration/parity.toml"
 FEATURES = "docs/migration/inventory/features"

@@ -8,6 +8,7 @@
 #        | "lint: <the lint that refuses it>"
 #        | "gone: <why the shape does not exist on next>"
 #        | "device: <the tour or walk on the hardware that checks it>"
+#        | "read: <the file and function>: <the comparison or arm a reviewer reads>"
 #
 # A fix a test guards is accounted for by the test instead: its Regression line ends with
 # `(main <hash>)` (07 §3). `just lint-parity` reads this file; an entry naming a commit that is not
@@ -985,3 +986,13 @@ held = "compiler: Text's buffer is a String (faraday-text's text.rs), which lend
 [[fix]]
 commit = "52bc6f29d"
 held = "device: the Starter on Windows: Make a new vault says what this computer has free, and an unlock cost over it is refused"
+
+# The stick's mouse Back and Forward thumb buttons did nothing.
+[[fix]]
+commit = "a6c59705c"
+held = "read: adapters/faraday-stick-adapter/src/pointer.rs, `Pointer::feed`: BTN_SIDE or BTN_BACK pressed (value 1) is Motion::Back, BTN_EXTRA or BTN_FORWARD pressed is Motion::Forward, a release or a repeat nothing; src/cursor.rs makes them Input::Back and Input::Forward"
+
+# A plan with more than 64 seeds was read, though which seeds are in hand is one 64-bit mask.
+[[fix]]
+commit = "9ac5de9df"
+held = "read: core/faraday-plan/src/text.rs, `Answers::from_text`: its first comparison refuses a shape of more than MAX_SEEDS (64) seeds"
