@@ -337,6 +337,10 @@ impl StepFlow for Flow {
             {
                 Some(Refusal::Stick(card))
             }
+            // Practice's sample seed is a seed typed; Compare's sample is a public key.
+            Own::Press(Press::Sample) if stick && self.open == step::SEED => {
+                Some(Refusal::Stick(card))
+            }
             Own::Press(Press::UsePass) if stick && !self.pass.is_empty() => {
                 Some(Refusal::Stick(card))
             }
@@ -517,21 +521,6 @@ fn reset_cards(f: &mut Flow, from: u8, forget: bool) {
     }
     f.keeping.forget();
     f.problem = None;
-}
-
-/// The words Practice's sample gives My seed makes my wallet's Seed card: the first words sample
-/// not loaded, offered while the card shows its ways in and a key may load (`main`'s
-/// `seed_sample_shown`). A lookup.
-pub(crate) fn sample_words(f: &Flow, view: &View<'_>) -> Option<&'static str> {
-    let open = f.begun && !f.for_check && f.open == step::SEED && !f.typing;
-    if !open || !view.facts.may_load_keys() {
-        return None;
-    }
-    let words = Form::Words.code();
-    let (text, _) = view.mode.samples?.next_text(view.session.keys(), 0, |t| {
-        t.form == words && t.plain.is_some()
-    })?;
-    text.parts.first().copied()
 }
 
 /// The words are taken: the Passphrase card opens.
@@ -1274,7 +1263,7 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
         // Practice's sample seed on the Seed card, its words taken as typed (`main`'s
         // `put_sample_words`).
         Press::Sample if f.open == step::SEED => {
-            if let Some(words) = sample_words(f, &cx.view) {
+            if let Some(words) = f.sample_words(&cx.view) {
                 take_words(f, words);
             }
         }

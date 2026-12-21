@@ -878,7 +878,7 @@ impl ShowFlow for Flow {
             aids.offer(b.label, Shown::plain(s.samples_aid_short), b.offered);
         }
         // Practice's sample seed on the Seed card, and the account's own key for Compare's field.
-        let label = if crate::update::sample_words(self, view).is_some() {
+        let label = if self.sample_words(view).is_some() {
             Some(s.scan_sample_seed)
         } else {
             crate::compare::sample(self, view).map(|_| s.use_a_sample)

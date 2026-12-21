@@ -206,6 +206,20 @@ pub struct Flow {
 }
 
 impl Flow {
+    /// The words Practice's sample gives My seed makes my wallet's Seed card: the first words
+    /// sample not loaded, offered while the card shows its ways in (`main`'s
+    /// `seed_sample_shown`). A lookup.
+    pub(crate) fn sample_words(&self, view: &faraday_kernel::View<'_>) -> Option<&'static str> {
+        if !self.begun || self.for_check || self.open != step::SEED || self.typing {
+            return None;
+        }
+        let words = faraday_forms::Form::Words.code();
+        let (text, _) = view.mode.samples?.next_text(view.session.keys(), 0, |t| {
+            t.form == words && t.plain.is_some()
+        })?;
+        text.parts.first().copied()
+    }
+
     pub(crate) fn new(keys: Keys, for_check: bool, on_keys: bool) -> Flow {
         Flow {
             begun: true,
