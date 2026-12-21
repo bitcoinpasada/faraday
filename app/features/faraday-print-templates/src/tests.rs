@@ -143,7 +143,7 @@ fn pages(pdf: &[u8]) -> usize {
 }
 
 /// Invariant: Each form's choices make a PDF of the pages main's template of that form has.
-/// Regression: A form's sheet file named a kind or a field the PDF writer does not read, so its template was not made.
+/// Regression: A form's sheet file named a kind or a field the PDF writer does not read, so its template was not made or was made at its default size.
 /// Owner: app
 #[test]
 fn each_form_makes_its_pdf() {
@@ -154,6 +154,17 @@ fn each_form_makes_its_pdf() {
     assert_eq!(made(&[]), 3);
     assert_eq!(made(&[Press::Form(Template::Krux)]), 2);
     assert_eq!(made(&[Press::Form(Template::Codex32)]), 2);
+    // The choice is in the file made: no two sizes make the same one.
+    let sizes: Vec<Vec<u8>> = [25, 29, 33, 37]
+        .iter()
+        .map(|&n| {
+            let sheet = after(&[Press::Form(Template::Krux), Press::Size(n)]).sheet();
+            faraday_paper::pdf::sheet(test_compute(), &sheet).expect("a PDF")
+        })
+        .collect();
+    for (i, pdf) in sizes.iter().enumerate() {
+        assert!(!sizes[..i].contains(pdf));
+    }
 }
 
 /// Invariant: What the page says of a save goes when a choice changes or the page is opened again, so Open it never offers a file the choices no longer make.
