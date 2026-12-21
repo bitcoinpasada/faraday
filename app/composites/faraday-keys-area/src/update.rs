@@ -140,8 +140,8 @@ impl Feature for Keys {
             Msg::KruxContents(code) => {
                 Effects::none().out(Out::KruxContents(Some(state.krux_for), code))
             }
-            Msg::KruxNotTaken(sheet, kind) => {
-                let said = FlowMsg::Own(faraday_krux::Own::NotTaken(kind));
+            Msg::KruxHanded(sheet, why) => {
+                let said = FlowMsg::Own(faraday_krux::Own::Handed(why));
                 if sheet {
                     route::<Krux>(&mut state.krux_sheet, said, cx)
                         .lift(Msg::KruxSheet, krux_sheet_out)
@@ -686,7 +686,7 @@ impl Feature for Keys {
             | Msg::KruxHeld(_)
             | Msg::KruxCarried(_)
             | Msg::KruxContents(_)
-            | Msg::KruxNotTaken(..)
+            | Msg::KruxHanded(..)
             | Msg::Bip85(_)
             | Msg::Convert(_)
             | Msg::Vanity(_)

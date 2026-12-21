@@ -31,6 +31,7 @@ faraday-checks-area = { path = "../faraday-checks-area" }
 faraday-tools-area = { path = "../faraday-tools-area" }
 faraday-files-area = { path = "../faraday-files-area" }
 faraday-add-key = { path = "../../features/faraday-add-key" }
+faraday-krux = { path = "../../features/faraday-krux" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-copy-check = { path = "../../parts/faraday-copy-check" }
 faraday-public-files = { path = "../../features/faraday-public-files" }

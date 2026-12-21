@@ -18,6 +18,8 @@ macro_rules! words_krux {
     /// The read ended because what the code held (a secret or a code a scanner reads) is not taken
     /// here: {} is what it is ("An account key").
     krux_handed: "{} is not taken here.",
+    /// A wallet description a scan or a Krux code held was not loaded: {} is why.
+    read_not_loaded: "Not loaded: {}",
     /// The code made does not fit one picture.
     krux_too_big: "Too large for one code.",
     /// The session would not open or make a code now (moving, self-test not passed).

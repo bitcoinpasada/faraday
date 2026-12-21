@@ -64,11 +64,17 @@ fn lost<'s>(text: &'static str) -> Block<'s, Pressed> {
     })
 }
 
-/// What the last code held, named by its kind, is not taken here.
-fn not_taken<'s>(kind: faraday_scan_part::Kind, s: &'static Strings) -> Block<'s, Pressed> {
-    let label = faraday_scan_part::said::label(kind, s);
+/// Why what the last code held went nowhere: its kind is not taken here, or the description was
+/// not loaded.
+fn not_taken<'s>(why: &crate::Handed, s: &'static Strings) -> Block<'s, Pressed> {
+    let text = match why {
+        crate::Handed::NotTaken(kind) => {
+            Text::fill(s.krux_handed, &[faraday_scan_part::said::label(*kind, s)])
+        }
+        crate::Handed::NotLoaded(why) => Text::fill(s.read_not_loaded, &[why.as_str()]),
+    };
     Block::Lost(CautionModel {
-        text: Shown::made(Text::fill(s.krux_handed, &[label])),
+        text: Shown::made(text),
         size: CautionSize::Body,
     })
 }
@@ -204,8 +210,8 @@ impl Krux {
             if self.not_code {
                 blocks.push(lost(s.kef_read_not_code));
             }
-            if let Some(kind) = self.handed {
-                blocks.push(not_taken(kind, s));
+            if let Some(why) = &self.handed {
+                blocks.push(not_taken(why, s));
             }
             if load {
                 blocks.push(Block::Buttons(vec![button(
@@ -378,7 +384,8 @@ impl Krux {
         if self.read.is_none() {
             return self
                 .handed
-                .map(|kind| not_taken(kind, s))
+                .as_ref()
+                .map(|why| not_taken(why, s))
                 .into_iter()
                 .collect();
         }
