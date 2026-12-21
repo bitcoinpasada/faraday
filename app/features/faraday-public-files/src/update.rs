@@ -328,7 +328,7 @@ fn put(ready: Ready) -> Effects<Msg, Out> {
     let files = ready
         .files
         .into_iter()
-        .map(|(name, bytes)| (crate::files::sheet_admit(&name), name, bytes));
+        .map(|(name, bytes)| (faraday_present::wallet_files::sheet_admit(&name), name, bytes));
     let keys = ready
         .keys
         .into_iter()

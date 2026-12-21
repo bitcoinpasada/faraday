@@ -620,6 +620,9 @@ fn save_label(what: crate::stick::What, s: &'static Strings) -> Text {
         What::Descriptor => Text::of(s.vault_descriptor),
         What::Core => Text::fill(s.board_software_file, &[s.app_bitcoin_core]),
         What::Bsms => Text::fill(s.board_software_file, &[s.app_nunchuk]),
+        What::QrPicture => Text::of(s.board_qr_picture),
+        What::Sparrow => Text::fill(s.board_software_file, &[s.app_sparrow]),
+        What::Config => Text::fill(s.board_software_file, &[s.app_coldcard_keystone]),
     }
 }
 

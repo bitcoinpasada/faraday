@@ -19,6 +19,7 @@ pub mod flow;
 pub mod help;
 pub mod how_view;
 pub mod keep;
+pub mod wallet_files;
 pub mod kef_code;
 pub mod key_block;
 pub mod krux_way;

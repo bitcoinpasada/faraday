@@ -10,7 +10,7 @@ use faraday_qr::send::{Format, PARTS, Source, frames};
 use faraday_strings::{EN, fill};
 use faraday_text::Text;
 
-use crate::pictures::wallet_label;
+use faraday_present::wallet_files::wallet_label;
 use crate::{Backing, Inputs, PublicFile, code_head, file_stem, file_text};
 
 /// Costs what `file_text` costs, or `specter_diy::command`. The code of the wallet's text file

@@ -3206,6 +3206,40 @@ fn save_to_a_stick_writes_a_wallets_public_files_at_once() {
     assert!(written[0].1.ends_with(b"\n") && !written[0].2);
 }
 
+/// Invariant: Save to a stick for a wallet offers, after its descriptor, the descriptor's QR picture and the file of each other software Back up writes for (Sparrow's, Bitcoin Core's for a single-key wallet); each ticked is written as the wallet's own public files make it.
+/// Regression: Save to a stick wrote only the descriptor, Bitcoin Core's and BIP 129's files, and no QR picture or Sparrow's file.
+/// Owner: app
+#[test]
+fn save_to_a_stick_writes_a_wallets_qr_picture_and_sparrows_file() {
+    let wallet = Record::new(kind::WALLET)
+        .with(
+            field::WALLET,
+            b"wpkh([73c5da0a/84'/0'/0']xpub6CatWdiZiodmUeTDp8LT5or8nmbKNcuyvz7WyksVFkKB4RHwCD3XyuvPEbvqAQY3rAPshWcMLoP2fMFMKHPJ4ZeZXYVUhLv1VMrjPC7PW6V/0/*)",
+        )
+        .with(field::WALLET_NAME, b"My Coins");
+    let h = held_with(Some(wallet), None);
+    let mut state = open(&h);
+    press(&h, &mut state, Press::Kind(1));
+    let last = at(&h, kind::WALLET, 1);
+    press(&h, &mut state, Press::Item(last));
+    press(&h, &mut state, Press::SaveToStick);
+    let lines = state.stick.save.as_ref().map_or(0, |s| s.lines.len());
+    assert_eq!(lines, 4, "the descriptor, its QR picture, Sparrow's and Bitcoin Core's");
+    press(&h, &mut state, Press::SaveTick(1));
+    press(&h, &mut state, Press::SaveTick(2));
+    let mut fx = sent(&h, &mut state, Msg::Press(Press::SaveGo));
+    let written = puts(&mut fx);
+    let named = |end: &str| written.iter().find(|w| w.0.ends_with(end));
+    assert!(named(".png").is_some_and(|w| w.1.starts_with(&[0x89, b'P', b'N', b'G'])));
+    let sparrow = named("my-coins-wallet.json").map(|w| String::from_utf8_lossy(&w.1).into_owned());
+    assert!(
+        sparrow.is_some_and(|t| t.contains("73c5da0a")),
+        "{:?}",
+        written.iter().map(|w| &w.0).collect::<Vec<_>>()
+    );
+    assert!(named("bitcoin-core.json").is_none(), "unticked");
+}
+
 /// Make a key file as a person does: its row, then the hold the dialog asks.
 fn make_held(h: &Held, state: &mut State) -> faraday_app_test::Seen<Msg, Out> {
     press(h, state, Press::KeyMake);

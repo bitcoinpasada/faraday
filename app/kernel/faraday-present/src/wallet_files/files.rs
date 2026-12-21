@@ -14,9 +14,9 @@ use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_strings::{EN, fill};
 
-use crate::backing::Backing;
-use crate::kind::PublicFile;
-use crate::pictures::{Codes, Picture, fits_one_code, pictures};
+use super::backing::Backing;
+use super::kind::PublicFile;
+use super::pictures::{Codes, Picture, fits_one_code, pictures};
 
 /// The stem a wallet's public files are named by: its name in lower case, with anything but
 /// letters and digits as a hyphen.
@@ -88,41 +88,55 @@ impl Inputs {
     }
 
     /// The same inputs, for pictures that say first to back up before receiving where `waits`.
-    pub(crate) fn with_waits(mut self, waits: bool) -> Self {
+    pub fn with_waits(mut self, waits: bool) -> Self {
         self.waits = waits;
         self
     }
 
     /// Whether the pictures say first to back up before receiving.
-    pub(crate) fn waits(&self) -> bool {
+    pub fn waits(&self) -> bool {
         self.waits
     }
 
-    pub(crate) fn name(&self) -> &str {
+    /// The wallet's name.
+    #[must_use]
+    pub fn name(&self) -> &str {
         &self.name
     }
 
-    pub(crate) fn policy(&self) -> &WalletPolicy {
+    /// The wallet's policy.
+    #[must_use]
+    pub fn policy(&self) -> &WalletPolicy {
         &self.policy
     }
 
-    pub(crate) fn network(&self) -> Network {
+    /// The network the files are for.
+    #[must_use]
+    pub fn network(&self) -> Network {
         self.network
     }
 
-    pub(crate) fn shape(&self) -> &str {
+    /// The wallet's shape in a few words.
+    #[must_use]
+    pub fn shape(&self) -> &str {
         &self.shape
     }
 
-    pub(crate) fn quorum(&self) -> (usize, usize) {
+    /// `(signatures needed, keys)` for what is split or indexed by key.
+    #[must_use]
+    pub fn quorum(&self) -> (usize, usize) {
         self.quorum
     }
 
-    pub(crate) fn omit(&self) -> Option<usize> {
+    /// How many keys the shares leave off a sheet, where the backup set it.
+    #[must_use]
+    pub fn omit(&self) -> Option<usize> {
         self.omit
     }
 
-    pub(crate) fn blank(&self) -> bool {
+    /// The wallet has no public files.
+    #[must_use]
+    pub fn blank(&self) -> bool {
         self.blank
     }
 
