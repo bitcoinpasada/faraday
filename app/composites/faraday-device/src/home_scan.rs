@@ -47,15 +47,10 @@ pub(crate) fn read(state: &State, kind: Kind, code: &[u8], cx: &Ctx<'_>) -> Effe
 }
 
 /// The name a GPG file scanned is filed under: a key Faraday restores under its own,
-/// `{name}-{fp8}.asc`, so two keys never clash; any other under one name.
+/// `{name}-{fp8}.asc`, read as the backup flow's restore reads it, so two keys never clash; any
+/// other under one name.
 fn gpg_name(code: &[u8]) -> Text {
-    match faraday_pgp::Certificate::read(code) {
-        Ok(cert) => {
-            let id = cert.user_ids().first().map_or("", |u| u.as_str());
-            faraday_pgp::public_file_name(id, &cert.fingerprint())
-        }
-        Err(_) => Text::of(EN.scan_gpg_file),
-    }
+    faraday_backup_flow::scanned_gpg_name(code).unwrap_or_else(|| Text::of(EN.scan_gpg_file))
 }
 
 /// What the scanner is asked for: while a wallet being made waits for a cosigner's key, Home's Scan

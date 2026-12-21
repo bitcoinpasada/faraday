@@ -9473,10 +9473,6 @@ code = [
   "core/faraday-keys/src/gpg.rs::Restore::finish",
 ]
 
-[[action.screens_not]]
-screen = "faraday-device"
-reason = "Home's Scan reads a scanned GPG key only to name the file it is kept under; the restore is on the GPG page (`faraday-gpg`)"
-
 [action.implementation]
 crate = "core/faraday-pgp"
 libraries = [
