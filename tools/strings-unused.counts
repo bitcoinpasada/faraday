@@ -6,7 +6,7 @@ backups 2
 bip85 15
 boot_import 1
 codex32 112
-common 186
+common 185
 compact 64
 compare 0
 create 0
@@ -36,7 +36,7 @@ screens_settings 6
 screens_sheets 26
 screens_sidebar 15
 screens_spend 17
-screens_visit 22
+screens_visit 21
 screens_wallets 35
 seeds 4
 silent 14
