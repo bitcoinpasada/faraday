@@ -253,6 +253,7 @@ mod take_away;
 mod vault_add_answer;
 #[cfg(test)]
 mod vault_alone;
+mod vault_copy_open;
 mod vault_dice;
 mod vault_field_keys;
 mod vault_file_offers;
@@ -268,6 +269,7 @@ mod vault_stick;
 mod vaults_marks;
 mod vaults_page;
 mod wallet_card;
+mod wallet_chart_vault_key;
 mod wallet_hand_tick;
 mod wallet_sheet;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.

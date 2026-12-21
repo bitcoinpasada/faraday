@@ -344,6 +344,13 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             return Effects::none().out(Out::Notes(wallet, NoteChange::Moved(date)));
         }
         Msg::Press(Press::SetTime) => return Effects::none().out(Out::SetTime),
+        Msg::Press(Press::LoadFromVault { wallet, key }) => {
+            return crate::vault_keys::load(wallet, key, cx);
+        }
+        Msg::Press(Press::VaultSeeds(wallet)) => {
+            return Effects::none().out(Out::VaultSeeds(wallet));
+        }
+        Msg::VaultKey { vault, done } => return crate::vault_keys::loaded(vault, done),
         Msg::Removed => {}
         Msg::Press(Press::ScanKey) => return Effects::none().out(Out::Scan(ScanFor::Key)),
         // The session answers a press on its pane's rows with nothing (04 §12.4).
@@ -534,7 +541,9 @@ impl Feature for Wallets {
                 Press::Open(wallet)
                 | Press::Rename(wallet)
                 | Press::PublicFiles(wallet)
-                | Press::Act { wallet, .. },
+                | Press::Act { wallet, .. }
+                | Press::LoadFromVault { wallet, .. }
+                | Press::VaultSeeds(wallet),
             ) => view
                 .session
                 .wallet(*wallet)
@@ -594,6 +603,7 @@ impl Feature for Wallets {
             | Msg::ElectrumAdded(_)
             | Msg::PassChecked { .. }
             | Msg::Removed
+            | Msg::VaultKey { .. }
             | Msg::Renamed(_) => None,
         }
     }

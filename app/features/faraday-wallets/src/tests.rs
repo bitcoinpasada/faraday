@@ -19,6 +19,7 @@ use crate::keycheck::{Count, KeyCheck, KeyChecks, Mark};
 
 mod backup_row;
 mod hand_tick;
+mod vault_keys;
 
 /// What each key of `k` is known by.
 fn states_of(k: &KeyChecks) -> Vec<KeyCheck> {

@@ -1346,6 +1346,7 @@ dependencies = [
  "faraday-kernel",
  "faraday-key-making",
  "faraday-keygen",
+ "faraday-keys",
  "faraday-keys-area",
  "faraday-organisms",
  "faraday-port",
