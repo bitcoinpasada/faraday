@@ -1757,17 +1757,6 @@ pub mod testing {
         })
     }
 
-    /// Every line of text `c` drew, in the order drawn, from its ink record.
-    pub fn ink_texts(c: &Canvas) -> Vec<String> {
-        c.ink()
-            .iter()
-            .filter_map(|i| match &i.kind {
-                faraday_draw::canvas::InkKind::Text { text, .. } => Some(text.as_str().to_owned()),
-                _ => None,
-            })
-            .collect()
-    }
-
     /// The face and colour the first line of exactly `text` was drawn in, as words a test can
     /// compare: `("Mono", color)`.
     pub fn ink_look_at(c: &Canvas, text: &str) -> Option<(String, String)> {
