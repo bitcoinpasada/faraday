@@ -4,10 +4,24 @@
 //! The item is done once the vault took what the plan now puts in it; a refusal names the vault.
 
 use faraday_kernel::vaults::{BackupRefused, BackupSave};
-use faraday_kernel::{Ctx, FlowFx, View};
+use faraday_kernel::{Ctx, FlowFx, Public, View};
+use faraday_present::keep::KeepAsk;
 use faraday_text::Text;
+use faraday_vault::records::kind;
 
+use crate::msg::KeepPress;
 use crate::{BackUp, Own, Refusal};
+
+/// The sheet while it is up: the vault item whose Save into waits, and the seeds it asks about.
+#[derive(Public, PartialEq, Eq)]
+pub(crate) struct Keeping {
+    /// The plan's vault.
+    pub(crate) vault: usize,
+    /// The name of the open vault saved into, as the sheet opened.
+    pub(crate) into: Text,
+    /// The seeds, each with what its record keeps.
+    pub(crate) asks: Vec<KeepAsk>,
+}
 
 impl BackUp {
     /// The open vault a vault item saves into: the current one. This backup is begun outside a
@@ -39,11 +53,14 @@ impl BackUp {
         self.saving_vault().is_some()
     }
 
-    /// Save into for plan vault `v`: the vault owner writes into the current vault each seed the
+    /// Costs a parse of the words of the vault's key records, per seed the plan puts there. Save
+    /// into for plan vault `v`: a seed about to be saved with a codex32 set or a BIP-85 origin
+    /// asks first, once in this backup, and the sheet's Save comes back here. Then the vault owner writes into the current vault each seed the
     /// plan puts there that the vault does not hold, the wallet where the plan puts it there, and
     /// the plan where the vault keeps a copy of it.
     pub(crate) fn vault_save(&mut self, v: usize, cx: &Ctx<'_>) -> Result<FlowFx<BackUp>, Refusal> {
-        if self.vault_saving() {
+        // Enter under the sheet answers nothing on it.
+        if self.vault_saving() || self.keeping().is_some() {
             return Ok(FlowFx::<BackUp>::none());
         }
         if let Some(why) = self.vault_refusal(&cx.view) {
@@ -55,7 +72,7 @@ impl BackUp {
             return Err(Refusal::NoWallet);
         };
         let session = cx.view.session;
-        let keys = want
+        let keys: Vec<_> = want
             .seeds
             .iter()
             .filter_map(|&(i, with)| {
@@ -67,9 +84,36 @@ impl BackUp {
                 Some((id, fp, with))
             })
             .collect();
+        let (store, held) = (cx.view.vaults.open(), session.keys());
+        let unsaved: Vec<_> = keys
+            .iter()
+            .filter(|&&(_, fp, with)| {
+                held.position(fp).is_some_and(|k| {
+                    !store.records(vault).of(kind::KEY).any(|(i, r)| {
+                        store.key_record_holds(cx.compute, held, vault, (i, r), k, with)
+                    })
+                })
+            })
+            .map(|k| k.1)
+            .collect();
+        let asks = self.keeps().asks(&cx.view, &unsaved);
+        if !asks.is_empty() {
+            let into = Self::vault_target_name(&cx.view).unwrap_or_default();
+            self.keeping_mut().set(Some(Keeping {
+                vault: v,
+                into,
+                asks,
+            }));
+            return Ok(FlowFx::<BackUp>::none());
+        }
+        let without = keys
+            .iter()
+            .flat_map(|k| self.keeps().left_out(k.1).into_iter().map(|n| (k.1, n)))
+            .collect();
         let save = BackupSave {
             vault,
             keys,
+            without,
             wallet: want.wallet.then_some(wallet.id),
             plan: want.plan.then(|| self.plan_save(wallet, cx)),
         };
@@ -77,6 +121,42 @@ impl BackUp {
         Ok(FlowFx::<BackUp>::none().change(save, false, |_, done| {
             faraday_kernel::FlowMsg::Own(Own::VaultSaved(done))
         }))
+    }
+
+    /// A press on the sheet that asks what the seeds' records keep. Save goes on with the save that
+    /// waited; Cancel saves nothing and the item stays to do.
+    pub(crate) fn keep_press(&mut self, p: KeepPress, cx: &Ctx<'_>) -> FlowFx<BackUp> {
+        let none = FlowFx::<BackUp>::none();
+        if self.keeping().is_none() {
+            return none;
+        }
+        match p {
+            KeepPress::Tick(i, n) => {
+                if let Some(f) = self
+                    .keeping_mut()
+                    .as_mut()
+                    .and_then(|k| k.asks.get_mut(i))
+                    .and_then(|a| a.keeps.get_mut(n))
+                {
+                    f.1 = !f.1;
+                }
+                none
+            }
+            KeepPress::Cancel => {
+                self.keeping_mut().put(None);
+                none
+            }
+            KeepPress::Save => {
+                let Some(k) = self.keeping_mut().take() else {
+                    return none;
+                };
+                self.keeps_mut().answered(&k.asks);
+                match self.vault_save(k.vault, cx) {
+                    Ok(fx) => fx,
+                    Err(why) => none.note(why),
+                }
+            }
+        }
     }
 
     /// The vault owner's answer: the item is done with what was saved; a refusal is said, naming

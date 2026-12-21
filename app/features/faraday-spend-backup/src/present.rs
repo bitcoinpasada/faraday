@@ -6,6 +6,7 @@ use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, ProgressLineModel, RowModel, Shown, Style,
 };
 use faraday_present::aids::Aids;
+use faraday_present::key_block::over_addresses;
 use faraday_present::pick::wallet_name;
 use faraday_present::vault_keys::{locked, to_load};
 use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, ShowFlow};
@@ -141,6 +142,20 @@ impl ShowFlow for SpendBackup {
             hold: Press::Confirm,
             cancel: Press::Decline,
             ticks: None,
+        })
+    }
+
+    /// The export of two accounts taken on the tab: the template places the account sheet over the
+    /// card; a choice loads that account, Cancel neither.
+    fn account_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<faraday_present::AccountLine<'_, Press>> {
+        Some(faraday_present::AccountLine {
+            ask: self.accounts.asked()?,
+            choose: Press::Which,
+            cancel: Press::Decline,
         })
     }
 
@@ -844,6 +859,7 @@ impl SpendBackup {
                 ),
             ]));
             blocks.push(say(s.spend_backup_receive_address));
+            blocks.extend(over_addresses(view, wallet, s));
             if withheld(wallet, view) == Withheld::Held {
                 blocks.push(back_up_first(s));
             } else if let Some(first) = Lines::first_receive(self.lines()) {
@@ -934,12 +950,21 @@ impl SpendBackup {
             Style::Filled,
             Press::ShowWallet,
         )]));
+        // A wallet worked out from seeds is compared with the one on the online computer.
+        if let Some(g) = self.guess(standing) {
+            blocks.push(say(if g.tried().is_empty() {
+                s.spend_backup_open_online_wallet
+            } else {
+                s.spend_backup_open_this_one
+            }));
+        }
         if let Some(lines) = self.lines() {
             for (head, list) in [
                 (s.spend_backup_receive, lines.receive()),
                 (s.spend_backup_change, lines.change()),
             ] {
                 blocks.push(say(head));
+                blocks.extend(over_addresses(view, wallet, s));
                 if hold == Withheld::Held {
                     blocks.push(back_up_first(s));
                     continue;

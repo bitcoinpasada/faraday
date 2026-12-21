@@ -48,6 +48,14 @@ pub enum Msg {
     TicksKept(Result<(), faraday_kernel::vaults::TicksRefusal>),
     /// The session's answer to the ticks set on its wallet (`TickKeys`): nothing is worded.
     TicksSet,
+    /// The session's answer to the chart's Load from vault: the key loaded, or why not, and the
+    /// name of the vault it was asked from.
+    VaultKey {
+        /// The vault's name, for the note.
+        vault: faraday_text::Text,
+        /// The key's fingerprint, or why it was not loaded.
+        done: Result<Fingerprint, faraday_kernel::session::VaultKeyRefusal>,
+    },
 }
 
 impl Press {
@@ -104,6 +112,8 @@ pub enum Out {
     Go(faraday_kernel::Tool),
     /// Back up, begun on this wallet from its card.
     BackUp(WalletId),
+    /// Finish the backup a key of this wallet waits for (`main`'s Finish the backup first).
+    FinishBackup(WalletId),
     /// The wallet's descriptor with its checksum, shown as a code on the QR sheet.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
     /// Make a new wallet, begun from this one.
@@ -113,6 +123,8 @@ pub enum Out {
     /// Set the time, shown again on this page once it is left: the card's I moved every coin
     /// keeps a date only from a checked clock.
     SetTime,
+    /// The vaults' sheet of the seeds they keep with no passphrase, for this wallet (F62).
+    VaultSeeds(WalletId),
 }
 
 /// What a press on this feature's page sends.
@@ -189,6 +201,17 @@ pub enum Press {
         /// The field that opens.
         field: Field,
     },
+    /// A key node's Load from vault: the wallet's key of this fingerprint loads from the open
+    /// vault that keeps it.
+    LoadFromVault {
+        /// The wallet whose chart it is.
+        wallet: WalletId,
+        /// The key's fingerprint.
+        key: Fingerprint,
+    },
+    /// A key node's Load with a passphrase: the vaults' sheet of the seeds they keep with no
+    /// passphrase opens for the wallet.
+    VaultSeeds(WalletId),
 }
 
 /// A row of the wallet card's What you can do, in the card's order (`main`'s `actions.rs`).
@@ -200,6 +223,8 @@ pub enum Act {
     AddKey,
     /// Back up the wallet.
     BackUp,
+    /// Finish the backup a key of the wallet waits for, which leads the card while one does.
+    FinishBackup,
     /// Check an address.
     CheckAddress,
     /// Sign a message.

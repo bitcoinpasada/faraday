@@ -26,6 +26,8 @@ faraday-vault = { path = "../faraday-vault" }
 
 [dev-dependencies]
 proptest.workspace = true
+# The hostile-input sweep of the plan's text reader.
+faraday-test-support = { path = "../../tools/faraday-test-support" }
 
 [lints]
 workspace = true

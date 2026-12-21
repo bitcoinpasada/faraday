@@ -91,6 +91,34 @@ pub(crate) struct Found {
     pub(crate) seedqr: Vec<usize>,
     /// When each GPG key ends, Unix seconds; none for one that does not expire.
     pub(crate) gpg: Vec<(usize, Option<u64>)>,
+    /// Each wallet record's policy as `WalletPolicy::same_text` gives it, to tell a wallet the
+    /// session holds.
+    pub(crate) same: Vec<(usize, Text)>,
+}
+
+impl Found {
+    /// Whether the session holds record `i` of the vault at this version: a key record's master
+    /// key, or a wallet record's wallet (the same policy). `None` where it is neither, or was not
+    /// worked out for this version (`main`'s `session_key_of` and `vault_wallet_loaded`).
+    pub(crate) fn held(
+        &self,
+        view: &faraday_kernel::View<'_>,
+        (vault, version, i): (VaultId, u64, usize),
+    ) -> Option<bool> {
+        if self.vault != Some((vault, version)) {
+            return None;
+        }
+        if let Some(k) = self.keys.iter().find(|k| k.0 == i) {
+            return Some(view.session.keys().all().any(|s| s.id.0 == k.3));
+        }
+        let same = &self.same.iter().find(|w| w.0 == i)?.1;
+        Some(
+            view.session
+                .wallets()
+                .iter()
+                .any(|w| w.policy.same_text().as_str() == same.as_str()),
+        )
+    }
 }
 
 impl Found {

@@ -35,7 +35,7 @@ release key; both are good.
 
 The tests are `core/faraday-pgp/tests/verify.rs`,
 `core/faraday-pgp/tests/verify_refusals.rs`,
-`core/faraday-sb/tests/release.rs` and
+`core/faraday-sb/tests/it/release.rs` and
 `app/features/faraday-secure-boot/src/tests.rs`; the fuzz targets
 `fuzz/fuzz_targets/pgp_verify.rs` and
 `fuzz/faraday/fuzz_targets/release_sums.rs` take them as their fixed

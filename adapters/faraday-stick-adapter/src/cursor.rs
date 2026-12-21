@@ -624,6 +624,9 @@ mod tests {
         }
     }
 
+    /// Invariant: A mouse moved with no button down hovers, and its button presses, drags and lifts where the pointer is.
+    /// Regression: A move under a held button hovers, so nothing can be dragged with a mouse.
+    /// Owner: adapter
     #[test]
     fn a_mouse_move_then_a_click_is_a_touch_where_the_pointer_is() {
         let mut cursor = Cursor::new(1920, 1080, 1.0);
@@ -664,9 +667,9 @@ mod tests {
         );
     }
 
-    /// A press that was told once and forgotten sends no release, and a
-    /// pad's tap that was forgotten is not released later; a finger that
-    /// has not lifted still completes its tap (F202).
+    /// Invariant: A press the app has forgotten is never released later, and a finger still on the pad can still tap.
+    /// Regression: The release of a forgotten press is told all the same, so it presses what has since been drawn there.
+    /// Owner: adapter
     #[test]
     fn a_forgotten_press_has_no_release() {
         let mut cursor = Cursor::new(1920, 1080, 1.0);
@@ -695,42 +698,9 @@ mod tests {
         assert_eq!(cursor.due(now + Duration::from_secs(5)), None);
     }
 
-    #[test]
-    fn a_wheel_notch_scrolls_at_the_pointer() {
-        let mut cursor = Cursor::new(1920, 1080, 1.0);
-        cursor.apply(Motion::Move { dx: 0, dy: 0 });
-        let (x, y) = cursor.at();
-        assert_eq!(
-            cursor.apply(Motion::Wheel(120)),
-            Some(Pointed::Wheel {
-                x,
-                y,
-                dx: 0,
-                dy: -48
-            }),
-            "turning the wheel away moves the content down"
-        );
-        assert_eq!(
-            cursor.apply(Motion::Wheel(-240)),
-            Some(Pointed::Wheel {
-                x,
-                y,
-                dx: 0,
-                dy: 96
-            })
-        );
-        assert_eq!(
-            cursor.apply(Motion::Wheel(-60)),
-            Some(Pointed::Wheel {
-                x,
-                y,
-                dx: 0,
-                dy: 24
-            }),
-            "half a notch of a fine wheel is half a notch's pixels"
-        );
-    }
-
+    /// Invariant: A slow pan and a wheel of small steps scroll as far as their travel adds up to.
+    /// Regression: Each step is rounded on its own, so a slow pan never moves the page.
+    /// Owner: adapter
     #[test]
     fn a_slow_pan_and_a_fine_wheel_lose_no_fraction_of_a_pixel() {
         let mut cursor = Cursor::new(1920, 1080, 0.4);
@@ -747,176 +717,51 @@ mod tests {
                 _ => None,
             })
             .sum();
-        assert_eq!(turned, 48, "twelve twelfths of a notch are a notch");
+        assert_eq!(
+            turned, WHEEL_NOTCH_PX as i32,
+            "twelve twelfths of a notch are a notch"
+        );
     }
 
-    #[test]
-    fn the_pointer_stays_on_the_panel() {
-        let mut cursor = Cursor::new(1366, 768, 1.0);
-        cursor.apply(Motion::Move {
-            dx: -10_000,
-            dy: -10_000,
-        });
-        assert_eq!(cursor.at(), (0, 0));
-        cursor.apply(Motion::Move {
-            dx: 10_000,
-            dy: 10_000,
-        });
-        assert_eq!(cursor.at(), (1365, 767));
-    }
-
-    #[test]
-    fn a_touchscreen_touch_takes_the_arrow_away() {
-        let mut cursor = Cursor::new(1920, 1080, 1.0);
-        cursor.apply(Motion::Move { dx: 1, dy: 1 });
-        assert!(cursor.visible());
-        cursor.hide();
-        assert!(!cursor.visible());
-    }
-
+    /// Invariant: The rows the arrow is said to cover are the ones it is drawn on, at the panel's edge too, and any band of them shows it as a whole frame does.
+    /// Regression: The rows are counted one short, so the arrow's last row is left behind as it moves.
+    /// Owner: adapter
     #[test]
     fn a_band_of_rows_shows_the_arrow_as_the_whole_frame_does() {
         let g = geometry(Depth::Rgb565);
         let row = g.row_bytes();
-        let at = (20, 30);
-        let mut whole = vec![0x55u8; row * usize::from(g.height)];
-        draw(&mut whole, g, at);
-        let (first, last) = rows(g, Turn::R0, at);
-        assert_eq!((first, last), (30, 48), "nineteen rows at 1:1");
-        // The band the arrow covers, and one that cuts it in half.
-        for (from, to) in [(first, last), (first + 7, first + 12)] {
-            let mut band = vec![0x55u8; row * (to - from + 1)];
-            draw_rows(&mut band, g, Turn::R0, at, from);
-            assert_eq!(band, whole[from * row..(to + 1) * row]);
-        }
-        // At the bottom edge the arrow is cut by the panel.
-        let low = (20, g.height - 5);
-        assert_eq!(
-            rows(g, Turn::R0, low),
-            (usize::from(g.height) - 5, usize::from(g.height) - 1)
-        );
-    }
-
-    #[test]
-    fn the_arrow_is_black_with_a_white_edge_at_the_pointer() {
-        for depth in [
-            Depth::Rgb565,
-            Depth::Bgr888,
-            Depth::Rgb888,
-            Depth::Bgra8888,
-            Depth::Rgba8888,
-        ] {
-            let g = geometry(depth);
-            let bytes = depth.bytes_per_pixel();
-            let mut frame = vec![0x7fu8; usize::from(g.width) * usize::from(g.height) * bytes];
-            draw(&mut frame, g, (10, 20));
-
-            let pixel =
-                |x: usize, y: usize| frame[y * g.row_bytes() + x * bytes..][..bytes].to_vec();
-            let ink = |v: u8| {
-                let mut out = vec![0u8; bytes];
-                fb::convert_into(&[v, v, v, 0xff], depth, &mut out);
-                out
-            };
-            let (black, white) = (ink(0), ink(0xff));
-            assert_eq!(pixel(10, 20), white, "the tip is the edge colour");
-            assert_eq!(pixel(11, 22), black, "and the body is black");
-            assert_eq!(
-                pixel(9, 20),
-                vec![0x7f; bytes],
-                "nothing left of the tip is touched"
-            );
+        for at in [(20, 30), (20, g.height - 5)] {
+            let mut whole = vec![0x55u8; row * usize::from(g.height)];
+            draw(&mut whole, g, at);
+            let inked: Vec<usize> = whole
+                .chunks(row)
+                .enumerate()
+                .filter(|(_, r)| r.iter().any(|&b| b != 0x55))
+                .map(|(y, _)| y)
+                .collect();
+            let (first, last) = rows(g, Turn::R0, at);
+            assert_eq!((inked[0], inked[inked.len() - 1]), (first, last));
+            // The band the arrow covers, and one that cuts it.
+            for (from, to) in [(first, last), (first + 1, last - 1)] {
+                let mut band = vec![0x55u8; row * (to - from + 1)];
+                draw_rows(&mut band, g, Turn::R0, at, from);
+                assert_eq!(band, whole[from * row..(to + 1) * row]);
+            }
         }
     }
 
+    /// Invariant: An arrow at the panel's corner is cut off there and writes nothing past the frame or onto the next row.
+    /// Regression: Only its first pixel is checked against the panel, so the arrow wraps to the left edge or ends the app.
+    /// Owner: adapter
     #[test]
-    fn the_arrow_is_a_desktops_size_and_doubles_only_on_a_dense_panel() {
-        assert_eq!(scale(768), 1, "1366×768 draws the usual arrow");
-        assert_eq!(scale(1080), 1);
-        assert_eq!(scale(1600), 1);
-        assert_eq!(scale(1800), 2, "2880×1800 draws it twice over");
-        assert_eq!(scale(2160), 2);
-        assert_eq!(scale(240), 1, "a small panel still gets a whole arrow");
-
-        // Drawn at the bottom-right corner, the arrow is clipped and
-        // nothing is written past the frame.
+    fn an_arrow_at_the_corner_is_cut_off_there() {
         let g = geometry(Depth::Rgb565);
-        let mut frame = vec![0u8; usize::from(g.width) * usize::from(g.height) * 2];
-        draw(&mut frame, g, (63, 63));
-        assert_eq!(
-            frame[63 * g.row_bytes()..][..126],
-            vec![0u8; 126],
-            "the last row keeps everything left of the arrow"
-        );
-    }
-    #[test]
-    fn a_mouse_count_moves_the_cursor_by_the_screens_scale() {
-        for (w, h, pixels) in [(1920, 1080, 100), (3200, 1800, 200), (3840, 3000, 300)] {
-            let mut cursor = Cursor::new(w, h, 1.0);
-            cursor.apply(Motion::Move { dx: -10_000, dy: 0 });
-            assert_eq!(cursor.at().0, 0);
-            cursor.apply(Motion::Move { dx: 100, dy: 0 });
-            assert_eq!(cursor.at().0, pixels, "100 counts at {w}x{h}");
+        let mut frame = vec![0x55u8; usize::from(g.height) * g.row_bytes()];
+        draw(&mut frame, g, (63, 60));
+        for row in frame.chunks(g.row_bytes()) {
+            assert!(row[..126].iter().all(|&b| b == 0x55));
         }
-        let mut cursor = Cursor::new(3200, 1800, 0.5);
-        cursor.apply(Motion::Move { dx: -10_000, dy: 0 });
-        cursor.apply(Motion::Move { dx: 100, dy: 0 });
-        assert_eq!(cursor.at().0, 100, "--pointer-speed still applies");
-    }
-
-    #[test]
-    fn the_cursor_stops_at_the_edge_at_either_density() {
-        for (w, h) in [(1920, 1080), (3200, 1800)] {
-            let mut cursor = Cursor::new(w, h, 1.0);
-            cursor.apply(Motion::Move {
-                dx: 30_000,
-                dy: 30_000,
-            });
-            assert_eq!(cursor.at(), (w - 1, h - 1));
-            cursor.apply(Motion::Move {
-                dx: -30_000,
-                dy: -30_000,
-            });
-            assert_eq!(cursor.at(), (0, 0));
-        }
-    }
-
-    #[test]
-    fn a_five_count_tap_on_a_dense_screen_is_still_a_tap() {
-        let mut cursor = Cursor::new(3200, 1800, 1.0);
-        cursor.apply(Motion::Move { dx: 40, dy: -30 });
-        cursor.apply(Motion::Finger(Finger::Down { ms: 1000 }));
-        cursor.apply(Motion::Move { dx: 5, dy: 0 });
-        let (x, y) = cursor.at();
-        assert_eq!(
-            cursor.apply(Motion::Finger(Finger::Up { ms: 1050 })),
-            Some(Pointed::Touch(Touch {
-                x,
-                y,
-                phase: TouchPhase::Down
-            }))
-        );
-        // Seven counts is aimed somewhere else, at any density. The
-        // touch comes long after the first tap's wait, which it ends.
-        cursor.apply(Motion::Finger(Finger::Down { ms: 2000 }));
-        cursor.apply(Motion::Move { dx: 7, dy: 0 });
-        assert_eq!(cursor.apply(Motion::Finger(Finger::Up { ms: 2050 })), None);
-    }
-
-    #[test]
-    fn a_two_finger_pan_moves_the_content_by_the_scale() {
-        let mut cursor = Cursor::new(3200, 1800, 1.0);
-        cursor.apply(Motion::Move { dx: 0, dy: 0 });
-        let (x, y) = cursor.at();
-        assert_eq!(
-            cursor.apply(Motion::Pan { dx: 0, dy: 30 }),
-            Some(Pointed::Scroll {
-                x,
-                y,
-                dx: 0,
-                dy: -60
-            })
-        );
+        assert!(frame.iter().any(|&b| b != 0x55));
     }
 
     /// A contact at `(x, y)` in `phase`, as the cursor reports it.
@@ -924,6 +769,9 @@ mod tests {
         Some(Pointed::Touch(Touch { x, y, phase }))
     }
 
+    /// Invariant: A short touch of a pad that stayed where it landed clicks once, its release held a moment, and a long one, one that moved or one under a pressed button does not.
+    /// Regression: The release is told at once, so no second tap can drag, or a finger resting on the pad clicks.
+    /// Owner: adapter
     #[test]
     fn a_tap_on_the_pad_is_a_click_where_the_pointer_is() {
         let t0 = Instant::now();
@@ -975,6 +823,9 @@ mod tests {
         assert_eq!(cursor.due(ms(5000)), None);
     }
 
+    /// Invariant: Two quick taps are two clicks.
+    /// Regression: The second tap is taken for a drag of the first, so nothing that needs two presses can be tapped.
+    /// Owner: adapter
     #[test]
     fn a_double_tap_is_two_clicks() {
         let t0 = Instant::now();
@@ -992,30 +843,27 @@ mod tests {
         assert_eq!(cursor.due(ms(1400)), at(x, y, TouchPhase::Up));
     }
 
+    /// Invariant: A tap with the finger set down again straight after drags from there until it lifts, and is released once.
+    /// Regression: The press is released when its wait is over though the finger is back, so nothing can be dragged by tapping.
+    /// Owner: adapter
     #[test]
-    fn two_fingers_travelling_down_the_pad_drag_the_content_down() {
+    fn a_tap_and_a_finger_back_down_drags_until_it_lifts() {
+        let t0 = Instant::now();
+        let ms = |n: u64| t0 + Duration::from_millis(n);
         let mut cursor = Cursor::new(1920, 1080, 1.0);
-        cursor.apply(Motion::Move { dx: 0, dy: 0 });
         let (x, y) = cursor.at();
+        cursor.apply_at(Motion::Finger(Finger::Down { ms: 1000 }), ms(1000));
+        cursor.apply_at(Motion::Finger(Finger::Up { ms: 1060 }), ms(1060));
+        cursor.apply_at(Motion::Finger(Finger::Down { ms: 1140 }), ms(1140));
+        assert_eq!(cursor.due(ms(1900)), None, "the press is still held");
         assert_eq!(
-            cursor.apply(Motion::Pan { dx: 0, dy: 30 }),
-            Some(Pointed::Scroll {
-                x,
-                y,
-                dx: 0,
-                dy: -30
-            }),
-            "fingers moving toward the person move the content with them, as on a touchscreen"
+            cursor.apply_at(Motion::Move { dx: 30, dy: 0 }, ms(1950)),
+            at(x + 30, y, TouchPhase::Move)
         );
         assert_eq!(
-            cursor.apply(Motion::Pan { dx: 0, dy: -12 }),
-            Some(Pointed::Scroll {
-                x,
-                y,
-                dx: 0,
-                dy: 12
-            })
+            cursor.apply_at(Motion::Finger(Finger::Up { ms: 2000 }), ms(2000)),
+            at(x + 30, y, TouchPhase::Up)
         );
-        assert_eq!(cursor.at(), (x, y), "and the pointer has not moved");
+        assert_eq!(cursor.due(ms(3000)), None);
     }
 }

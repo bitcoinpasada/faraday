@@ -10,12 +10,12 @@ use faraday_organisms::{fp_text, thousands};
 use faraday_port::Text;
 use faraday_port::values::Anchor;
 use faraday_present::fee_bump;
-use faraday_present::key_block::{KeyEntry, KeyState};
+use faraday_present::key_block::{KeyEntry, KeyState, over_addresses};
 use faraday_present::{
     AddressLine, ChoiceLine, FlowPress, KeyLine, PickDecl, PickTake, ShowFlow, Take,
 };
 use faraday_strings::Strings;
-use faraday_ways_in::{Opening, Way};
+use faraday_ways_in::Opening;
 
 use faraday_present::vault_keys::{locked, passphrase_seeds};
 
@@ -351,7 +351,21 @@ impl Spend {
                     at == Step::Signers && !held && Self::in_vault(w, view, *fp).is_some();
                 // Else a seed an open vault keeps with no passphrase may be it with one (F62).
                 let with_pass = at == Step::Signers && !held && !from_vault && bare;
-                let (tag, role) = if from_vault {
+                // A key made here signs nothing until its backup is done: its row leads there.
+                let owed = at == Step::Signers
+                    && held
+                    && w.backup_owed.contains(fp)
+                    && w.spend.wallet_id.is_some();
+                let name = match (owed, name.is_empty()) {
+                    (false, _) => name,
+                    (true, true) => Text::of(s.glance_waiting_backup),
+                    (true, false) => {
+                        Text::joined(&[name, Text::of(s.glance_waiting_backup)], " · ")
+                    }
+                };
+                let (tag, role) = if owed {
+                    (s.spend_backup_finish_backup_button, Role::OnSurface)
+                } else if from_vault {
                     (s.step_load_from_vault, Role::OnSurface)
                 } else if with_pass {
                     (s.vault_load_with_a_passphrase, Role::OnSurface)
@@ -366,6 +380,8 @@ impl Spend {
                         self.offered(view, Press::LoadFromVault(*fp))
                     } else if with_pass {
                         self.offered(view, Press::LoadWithPassphrase)
+                    } else if owed {
+                        self.offered(view, Press::FinishBackup)
                     } else {
                         Offered::No
                     },
@@ -461,8 +477,7 @@ impl Spend {
         let ways = faraday_present::ways_model(&faraday_present::Ways {
             opening,
             to: |p| FlowPress::Own(Press::Ways(p)),
-            // The Krux code form is read, not typed: no way is drawn that cannot be finished.
-            drawn: |way| !matches!(way, Way::Form(faraday_forms::Form::Krux)),
+            drawn: |_| true,
             chosen: None,
             open: w.forms_open,
             look: Look::Tonal,
@@ -1454,6 +1469,11 @@ impl ShowFlow for Spend {
                     blocks.push(Block::Heading(Shown::plain(
                         s.step_addresses_not_worked_out,
                     )));
+                }
+                // How many of the wallet's keys nothing vouches for, over the addresses
+                // (`main`'s `keys_caution`).
+                if let Some(wallet) = w.addresses_of.and_then(|id| view.session.wallet(id)) {
+                    blocks.extend(over_addresses(view, wallet, s));
                 }
                 let labels = [s.step_receive_0_0, s.step_receive_0_1, s.step_change_1_0];
                 for (label, address) in labels.into_iter().zip(&w.addresses) {

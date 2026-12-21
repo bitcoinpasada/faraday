@@ -55,6 +55,17 @@ pub enum Own {
         /// Whether the words are typed on an on-screen keyboard.
         on_keys: bool,
     },
+    /// Files' Check a backup, on a file of seed words or one share: its bytes are asked for, and
+    /// the flow opens on them.
+    File(FileId),
+    /// The session's answer to that ask, under its ticket: none where the file went.
+    #[withheld]
+    FileRead {
+        /// The ticket of the ask that this answers.
+        ticket: Ticket,
+        /// The file's bytes, none where the file went.
+        got: Option<Bytes>,
+    },
     /// The scan of a seed ended with Type the words instead: the card goes on to its words,
     /// typed, as the words way does.
     TypeWords,
@@ -68,6 +79,10 @@ pub enum Own {
     /// The seed the Krux code this flow asked to open held, in words.
     #[withheld]
     Opened(SecretText),
+    /// A share or a codex32 string the Krux code this flow asked to open held: taken as the
+    /// card's scanner takes one.
+    #[withheld]
+    OpenedPart(SecretText),
     /// The session's answer to Keep this key, with the ticket of the change that asked. It holds
     /// the check where the key was not kept, so it is withheld.
     #[withheld]

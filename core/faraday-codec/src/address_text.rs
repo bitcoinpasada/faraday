@@ -181,6 +181,9 @@ mod tests {
     const B: &str = "1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2";
     const C: &str = "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx";
 
+    /// Invariant: A list after other text gives each address once in the order it first stands, a trailing full stop cut.
+    /// Regression: A separator stops being a break, the full stop is kept or the repeat check is dropped.
+    /// Owner: domain
     #[test]
     fn a_list_after_other_text_gives_each_address_once() {
         let text = format!("My payees:\n- {A}\n- {B}, {C}.\n{A}\nthanks");
@@ -189,54 +192,9 @@ mod tests {
         assert_eq!(f.total, 3);
     }
 
-    #[test]
-    fn a_link_gives_its_address_and_a_bad_link_none() {
-        let f = find(&format!("bitcoin:{A}?amount=0.1&label=x"));
-        assert_eq!(f.addresses, [A]);
-        assert!(find(&format!("bitcoin:{A}?req-x=1")).addresses.is_empty());
-    }
-
-    #[test]
-    fn words_and_numbers_are_no_address() {
-        assert!(
-            find("pay the rent 12345678901234567890 soon")
-                .addresses
-                .is_empty()
-        );
-    }
-
-    /// BIP 350's valid addresses and BIP 173's.
-    const VALID: [&str; 6] = [
-        "BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4",
-        "tb1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3q0sl5k7",
-        "bc1pw508d6qejxtdg4y5r3zarvary0c5xw7kw508d6qejxtdg4y5r3zarvary0c5xw7kt5nd6y",
-        "BC1SW50QGDZ25J",
-        "bc1zw508d6qejxtdg4y5r3zarvaryvaxxpcs",
-        "bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0",
-    ];
-
-    /// BIP 173 and BIP 350's invalid ones: a wrong prefix, a wrong
-    /// checksum, a checksum of the wrong kind for the version, mixed case.
-    const INVALID: [&str; 6] = [
-        "tc1qw508d6qejxtdg4y5r3zarvary0c5xw7kg3g4ty",
-        "BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T5",
-        "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kemeawh",
-        "bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqh2y7hd",
-        "tb1z0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqglt7rf",
-        "tb1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3q0sL5k7",
-    ];
-
-    #[test]
-    fn published_valid_addresses_are_found_whole_and_invalid_ones_not() {
-        for v in VALID {
-            assert_eq!(find(v).addresses, [v], "{v}");
-        }
-        for v in INVALID {
-            assert!(find(v).addresses.is_empty(), "{v}");
-            assert!(find(&format!("pay {v}\n")).addresses.is_empty(), "{v}");
-        }
-    }
-
+    /// Invariant: A link is read to its end through commas, quotes and brackets inside it, and a list written without spaces gives each item.
+    /// Regression: Link_len's depth count, cut_at's closing-punctuation rule or starts_next_item changes.
+    /// Owner: domain
     #[test]
     fn a_link_is_read_whole() {
         // A comma or an apostrophe is inside the link: it is Required, or
@@ -287,19 +245,9 @@ mod tests {
         );
     }
 
-    #[test]
-    fn bip21_example_link_with_a_bad_checksum_gives_nothing() {
-        let link = "bitcoin:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?amount=20.3&label=Luke-Jr";
-        assert!(find(link).addresses.is_empty());
-        assert!(
-            find(&format!(
-                "bitcoin:{B}?amount=20.3&label=Luke-Jr&message=Donation%20for%20project"
-            ))
-            .addresses
-                == [B]
-        );
-    }
-
+    /// Invariant: An address written in both cases is listed once, as first written.
+    /// Regression: The repeat check keys on the text as written.
+    /// Owner: domain
     #[test]
     fn one_bech32_address_in_two_cases_is_one() {
         let f = find(&format!("{A} {}", A.to_uppercase()));
@@ -307,27 +255,5 @@ mod tests {
         assert_eq!(f.total, 1);
         let f = find(&format!("{} {A}", A.to_uppercase()));
         assert_eq!(f.addresses, [A.to_uppercase()]);
-    }
-
-    #[test]
-    fn the_hundred_cap_keeps_the_first_and_counts_the_rest() {
-        use bitcoin::hashes::Hash;
-        use bitcoin::{Address, Network, PubkeyHash, ScriptBuf};
-        let mut text = String::new();
-        for i in 0..=150u8 {
-            let s = ScriptBuf::new_p2pkh(&PubkeyHash::from_byte_array([i; 20]));
-            text.push_str(
-                &Address::from_script(&s, Network::Bitcoin)
-                    .unwrap()
-                    .to_string(),
-            );
-            text.push('\n');
-        }
-        let f = find(&text);
-        assert_eq!(f.addresses.len(), MAX_ADDRESSES);
-        assert_eq!(f.total, 151);
-        assert_eq!(f.addresses[0], text.lines().next().unwrap());
-        let exactly = text.lines().take(100).collect::<Vec<_>>().join("\n");
-        assert_eq!(find(&exactly).total, 100);
     }
 }

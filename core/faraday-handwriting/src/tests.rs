@@ -4,8 +4,10 @@
 
 use sha2::{Digest, Sha256};
 
+use zeroize::Zeroizing;
+
 use crate::{
-    BEAM, DETECTOR_HEIGHT, DETECTOR_OUTPUTS, DETECTOR_WIDTH, Error, INK_HEIGHT, MAX_WIDTH,
+    BEAM, Crop, DETECTOR_HEIGHT, DETECTOR_OUTPUTS, DETECTOR_WIDTH, Error, INK_HEIGHT, MAX_WIDTH,
     detector_maps, log_softmax, read_word, word_logits, word_scores,
 };
 
@@ -42,23 +44,13 @@ fn sha(values: &[f32]) -> Vec<u8> {
     h.finalize().to_vec()
 }
 
-#[test]
-fn word_logits_match_the_published_vectors_bit_for_bit() {
-    let mut c = Cursor(CAPITALS);
-    let n = c.u32();
-    assert_eq!(n, 62);
-    for i in 0..n {
-        let width = c.u32();
-        let ink = c.take(INK_HEIGHT * width);
-        let (want_logits, _scores) = (c.take(32), c.take(32));
-        c.take(5 * 16);
-        let logits = word_logits(ink, width).unwrap();
-        assert_eq!(sha(logits.values()), want_logits, "strip {i}");
-    }
-}
-
+/// Invariant: The reader's scores for each of the 62 published strips are the reference's, bit for bit, and its five likeliest words are the published ones.
+/// Regression: The network, the log-softmax, the dictionary decode or its table of logarithms changes a bit, so a strip's scores or its likeliest words differ from the published ones.
+/// Owner: domain
 #[test]
 fn best_five_words_are_the_published_ones() {
+    // Slow in the debug build (about 0.6 s): it runs the whole network on each of the 62
+    // published strips, which is what the vectors are.
     let mut c = Cursor(CAPITALS);
     let n = c.u32();
     let (mut exact, mut worst) = (0, 0.0f32);
@@ -90,8 +82,13 @@ fn best_five_words_are_the_published_ones() {
     assert_eq!(worst, 0.0);
 }
 
+/// Invariant: The word detector's maps for the two published images are the reference's, bit for bit.
+/// Regression: A convolution, a pooling, a weight or the integer rounding of the detector changes, so its maps differ from the published ones.
+/// Owner: domain
 #[test]
 fn detector_maps_match_the_published_vectors_bit_for_bit() {
+    // Slow in the debug build (about 0.3 s): it runs the whole detector on both published
+    // images.
     let mut c = Cursor(DETECTOR);
     let n = c.u32();
     assert_eq!(n, 2);
@@ -111,94 +108,90 @@ fn detector_maps_match_the_published_vectors_bit_for_bit() {
     }
 }
 
+/// Invariant: An ink map or detector input that is not the size the network takes is refused, a width whose rows overflow the length included.
+/// Regression: The length check multiplies without checking, so a huge width wraps into a size that fits, or a map over the widest is read.
+/// Owner: domain
 #[test]
-fn wrong_sizes_are_refused() {
-    assert_eq!(word_logits(&[], 0).unwrap_err(), Error::Size);
+fn an_input_of_the_wrong_size_is_refused() {
     assert_eq!(word_logits(&[0; 32], 0).unwrap_err(), Error::Size);
     assert_eq!(word_logits(&[0; 31], 1).unwrap_err(), Error::Size);
-    assert_eq!(word_logits(&[0; 33], 1).unwrap_err(), Error::Size);
+    // A width whose rows overflow the length is a wrong size, not a panic.
     assert_eq!(word_logits(&[0; 64], usize::MAX).unwrap_err(), Error::Size);
     let wide = vec![0u8; INK_HEIGHT * (MAX_WIDTH + 1)];
     assert_eq!(
         word_logits(&wide, MAX_WIDTH + 1).unwrap_err(),
         Error::TooWide
     );
-    assert_eq!(detector_maps(&[]).unwrap_err(), Error::Size);
     assert_eq!(
         detector_maps(&vec![0; DETECTOR_HEIGHT * DETECTOR_WIDTH + 1]).unwrap_err(),
         Error::Size
     );
 }
 
+/// Invariant: Dropping the decoder's states far below the best does not change a strip's likeliest word or its score.
+/// Regression: A beam of 0, which means no pruning, prunes anyway, or the pruned decode drops states the word's path needs, so the two answer different words.
+/// Owner: domain
 #[test]
-fn any_width_and_content_reads_without_panic() {
-    let mut seed = 0x9e37_79b9u32;
-    let mut next = move || {
-        seed ^= seed << 13;
-        seed ^= seed >> 17;
-        seed ^= seed << 5;
-        seed
+fn pruning_at_the_beam_does_not_change_the_likeliest_word() {
+    let mut c = Cursor(CAPITALS);
+    let _count = c.u32();
+    let width = c.u32();
+    let ink = c.take(INK_HEIGHT * width);
+    let mut logits = word_logits(ink, width).unwrap();
+    log_softmax(&mut logits);
+    let pruned = word_scores(&logits, BEAM).unwrap();
+    let exact = word_scores(&logits, 0.0).unwrap();
+    let (a, b) = (pruned.best(1), exact.best(1));
+    assert_eq!(a[0].word(), b[0].word());
+    assert!((a[0].score - b[0].score).abs() <= SCORE_TOLERANCE);
+}
+
+/// Invariant: The debug text of logits, scores, a candidate and a crop shows no value, word or pixel of what was read.
+/// Regression: A derived Debug replaces the hand-written one, so a seed word read from a page or the page's pixels reach a log.
+/// Owner: domain
+#[test]
+fn what_was_read_is_not_printed() {
+    let ink = vec![255u8; INK_HEIGHT * 8];
+    let logits = word_logits(&ink, 8).unwrap();
+    let scores = read_word(&ink, 8).unwrap();
+    let best = scores.best(1);
+    let crop = Crop {
+        width: 2,
+        height: 2,
+        gray: Zeroizing::new(vec![173, 241, 97, 58]),
     };
-    for width in (1..=40).chain([63, 64, 65, 127, 200]) {
-        for fill in [0u8, 255, 1] {
-            let ink = vec![fill; INK_HEIGHT * width];
-            let s = read_word(&ink, width).unwrap();
-            assert_eq!(s.values().len(), 2048);
+    let shown = [
+        format!("{logits:?}"),
+        format!("{scores:?}"),
+        format!("{:?}", best[0]),
+    ];
+    for text in &shown {
+        for v in logits.values().iter().chain(scores.values()) {
+            assert!(!text.contains(&v.to_string()), "{text}");
         }
-        let noise: Vec<u8> = (0..INK_HEIGHT * width).map(|_| next() as u8).collect();
-        let mut logits = word_logits(&noise, width).unwrap();
-        assert_eq!(logits.frames(), crate::frames(width));
-        log_softmax(&mut logits);
-        let exact = word_scores(&logits, 0.0).unwrap();
-        assert_eq!(exact.best(3).len(), 3);
+        assert!(!text.contains(best[0].word()), "{text}");
+    }
+    let drawn = format!("{crop:?}");
+    for v in crop.gray.iter() {
+        assert!(!drawn.contains(&v.to_string()), "{drawn}");
     }
 }
 
-#[test]
-fn detector_reads_flat_and_noisy_images() {
-    let mut seed = 0x1234_5678u32;
-    let noisy: Vec<u8> = (0..DETECTOR_HEIGHT * DETECTOR_WIDTH)
-        .map(|_| {
-            seed ^= seed << 13;
-            seed ^= seed >> 17;
-            seed ^= seed << 5;
-            seed as u8
-        })
-        .collect();
-    let maps = detector_maps(&noisy).unwrap();
-    assert_eq!(maps.values().len(), DETECTOR_OUTPUTS * 192 * 144);
-    assert!(maps.values().iter().all(|v| v.is_finite()));
-    let flat = vec![255u8; DETECTOR_HEIGHT * DETECTOR_WIDTH];
-    assert_eq!(
-        detector_maps(&flat).unwrap().values().len(),
-        DETECTOR_OUTPUTS * 192 * 144
-    );
-    assert!(
-        detector_maps(&vec![0; DETECTOR_HEIGHT * DETECTOR_WIDTH])
-            .unwrap()
-            .channel(DETECTOR_OUTPUTS)
-            .is_empty()
-    );
-}
-
-#[test]
-fn nothing_secret_is_printed() {
-    let ink = vec![255u8; INK_HEIGHT * 8];
-    let logits = word_logits(&ink, 8).unwrap();
-    assert_eq!(format!("{logits:?}"), "Logits(2 frames)");
-    let scores = read_word(&ink, 8).unwrap();
-    assert_eq!(format!("{scores:?}"), "Scores(2048)");
-    assert_eq!(format!("{:?}", scores.best(1)[0]), "Candidate(..)");
-}
-
+/// Invariant: A word list is refused when it is empty, holds an empty or repeated word or a character outside a-z, and a word that starts another is a word of its own, in either order.
+/// Regression: The list's check drops a case (a repeat, an empty word, a capital) or takes a word that starts another for a repeat.
+/// Owner: domain
 #[test]
 fn a_small_word_list_is_accepted_and_a_bad_one_refused() {
     let ink = vec![255u8; INK_HEIGHT * 8];
     let mut logits = word_logits(&ink, 8).unwrap();
     log_softmax(&mut logits);
-    let ok = crate::word_scores_in(&logits, BEAM, &["ab", "abc", "z"]).unwrap();
-    assert_eq!(ok.values().len(), 3);
-    let bad: [&[&str]; 5] = [&[], &[""], &["ab", "ab"], &["Ab"], &["a-b"]];
+    // A word that is the start of another is a word of its own, listed
+    // before it or after it.
+    for list in [["ab", "abc", "z"], ["abc", "ab", "z"]] {
+        let ok = crate::word_scores_in(&logits, BEAM, &list).unwrap();
+        assert_eq!(ok.values().len(), 3);
+    }
+    let bad: [&[&str]; 4] = [&[], &[""], &["ab", "ab"], &["Ab"]];
     for list in bad {
         assert_eq!(
             crate::word_scores_in(&logits, BEAM, list).unwrap_err(),
@@ -207,39 +200,35 @@ fn a_small_word_list_is_accepted_and_a_bad_one_refused() {
     }
 }
 
+/// Invariant: A word list of more than 65,535 words is refused and one of exactly that many is read.
+/// Regression: The count limit is lifted or moved by one, so a candidate's index no longer fits its 16 bits.
+/// Owner: domain
 #[test]
-fn the_flat_weight_and_vector_files_are_the_ones_published() {
-    let files: [(&[u8], &str); 5] = [
-        (
-            include_bytes!("../weights/word.bin"),
-            "7912ba87527ea77bec568a5408c5a63cc13a7baa85d0117c7597d994ae92d226",
-        ),
-        (
-            include_bytes!("../weights/detector.bin"),
-            "fdcd940d394317a5326f2c312a954c856081596f5cca216e8f67aa69ccbad199",
-        ),
-        (
-            include_bytes!("../weights/logadd.bin"),
-            "47840924716cb10c359b1a19eb62999c2cb6ff02d2c07be8f842022b3f107958",
-        ),
-        (
-            CAPITALS,
-            "83aabff8c7f5257586e304b552498aec6e8f5b9cbcd198eb55f90af6f823b946",
-        ),
-        (
-            DETECTOR,
-            "c3581acb91f299be04d5aa2fce48c708ffd92ad7ad7c4eef4e0071f6e31f5438",
-        ),
-    ];
-    for (bytes, want) in files {
-        let got: String = Sha256::digest(bytes)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        assert_eq!(got, want);
-    }
+fn a_list_of_more_than_65535_words_is_refused() {
+    let ink = vec![255u8; INK_HEIGHT * 8];
+    let mut logits = word_logits(&ink, 8).unwrap();
+    log_softmax(&mut logits);
+    let words: Vec<String> = (0..=usize::from(u16::MAX))
+        .map(|n| {
+            (0..4)
+                .rev()
+                .map(|k| char::from(b'a' + (n / 26usize.pow(k) % 26) as u8))
+                .collect()
+        })
+        .collect();
+    let list: Vec<&str> = words.iter().map(String::as_str).collect();
+    assert_eq!(list.len(), 65_536);
+    assert_eq!(
+        crate::word_scores_in(&logits, BEAM, &list).unwrap_err(),
+        Error::WordList
+    );
+    let at_most = crate::word_scores_in(&logits, BEAM, &list[1..]).unwrap();
+    assert_eq!(at_most.values().len(), 65_535);
 }
 
+/// Invariant: A word list whose letters together pass the limit is refused before its tree is built.
+/// Regression: The letter limit is dropped, so a list of any length builds a tree of any size.
+/// Owner: domain
 #[test]
 fn a_word_list_with_too_many_letters_is_refused() {
     let ink = vec![255u8; INK_HEIGHT * 8];

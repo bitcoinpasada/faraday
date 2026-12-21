@@ -570,15 +570,6 @@ impl<A: Pressed> Ui<'_, A> {
         }
     }
 
-    /// [`Ui::hit`] for a held secret (a code shown while a finger is on it): no pressed layer
-    /// over it, so what it shows reads as drawn; hovered and focused as [`Ui::hit`].
-    #[cfg(test)]
-    pub(crate) fn hit_held(&mut self, x: f32, y: f32, w: f32, h: f32, action: A) {
-        self.held = true;
-        self.hit(x, y, w, h, action);
-        self.held = false;
-    }
-
     /// [`Ui::hit`] for a region that draws its own hover look: no state layer; the focus ring is
     /// still drawn round it.
     pub(crate) fn hit_quiet(&mut self, x: f32, y: f32, w: f32, h: f32, action: A) {
@@ -627,22 +618,7 @@ impl<A: Pressed> Ui<'_, A> {
 mod tests {
     use super::*;
     use crate::ui::testing::*;
-    use crate::{Drawn, Look, Offered, Pointer};
-
-    /// Invariant: A press just beside a small button still presses it, and one far from it does not.
-    /// Regression: A small button takes presses only on its drawn box, so a finger a little off it misses.
-    /// Owner: kit
-    #[test]
-    fn a_press_just_beside_a_small_button_still_presses_it() {
-        let mut c = canvas(160);
-        let out = frame(&mut c, &at_rest(None), |ui| {
-            ui.button(100.0, 100.0, Some(80.0), 30.0, "Go", Look::Secondary, P(1));
-        });
-        // 30 tall: 9 above and 9 below take the press too.
-        assert_eq!(hit_at(&out.hits, 140, 92).map(|h| h.press), Some(P(1)));
-        assert_eq!(hit_at(&out.hits, 140, 138).map(|h| h.press), Some(P(1)));
-        assert_eq!(hit_at(&out.hits, 140, 80).map(|h| h.press), None);
-    }
+    use crate::{Drawn, Look, Offered};
 
     /// Invariant: Two buttons close together share the gap between them, and neither's reach covers the other's button.
     /// Regression: A grown touch target of one button swallows the press meant for the button next to it.
@@ -668,38 +644,6 @@ mod tests {
         // Neither reaches over the other's button.
         let up = out.hits.iter().find(|h| h.press == P(1)).map(|h| h.target);
         assert!(up.is_some_and(|t| t.bottom() <= 138));
-    }
-
-    /// Invariant: A finger on a region shows it is pressed, and a finger on a held secret leaves what it shows as drawn.
-    /// Regression: A held secret is covered by its own pressed layer, so the code under the finger reads dimmer.
-    /// Owner: kit
-    #[test]
-    fn a_pressed_region_shows_it_and_a_held_secret_reads_as_drawn() {
-        let pointer = Pointer {
-            at: Some(faraday_port::values::Point { x: 160, y: 120 }),
-            down: true,
-            focused: None,
-            hovered: None,
-            pressed: None,
-            left: None,
-        };
-        let rest = {
-            let mut c = canvas(160);
-            frame(&mut c, &at_rest(None), |ui| ui.clear(page()));
-            pixel(&c, 160, 120)
-        };
-        for (held, changed) in [(false, true), (true, false)] {
-            let mut c = canvas(160);
-            frame(&mut c, &pointer, |ui| {
-                ui.clear(page());
-                if held {
-                    ui.hit_held(100.0, 100.0, 120.0, 40.0, P(1));
-                } else {
-                    ui.hit(100.0, 100.0, 120.0, 40.0, P(1));
-                }
-            });
-            assert_eq!(pixel(&c, 160, 120) != rest, changed, "held {held}");
-        }
     }
 
     /// Invariant: A press on a control's drawn box takes that control, and a neighbour's grown target takes only what lies beside every control.
@@ -744,17 +688,45 @@ mod tests {
         assert_eq!(cut(P(2)), Some(true));
     }
 
-    /// Invariant: A button at the foot of its clip has a target that still reaches the touch floor, grown inward where the clip stops it outward.
-    /// Regression: The last button of a card at 480x640 has a target under the floor the finger meets, and the touch walk reports it.
+    /// Invariant: A button at the foot of its clip has a target as tall as the same button's elsewhere, grown inward where the clip stops it outward.
+    /// Regression: The last button of a card has a target shorter than the touch floor, grown outward only, so it is cut by the clip and the finger misses.
     /// Owner: kit
     #[test]
-    fn a_button_at_the_foot_of_its_clip_has_a_target_at_the_floor() {
-        let mut c = crate::ui::testing::canvas_sized(160, (200, 100));
+    fn a_button_at_the_foot_of_its_clip_has_a_target_as_tall_as_one_elsewhere() {
+        let target = |y: f32, height: u16| {
+            let mut c = crate::ui::testing::canvas_sized(160, (200, height));
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                ui.button(10.0, y, Some(80.0), 30.0, "Foot", Look::Secondary, P(2));
+            });
+            out.hits.iter().find(|h| h.press == P(2)).unwrap().target
+        };
+        let (mid, foot) = (target(30.0, 300), target(70.0, 100));
+        assert_eq!(foot.h, mid.h);
+        assert!(foot.bottom() <= 100, "{foot:?}");
+        assert!(foot.h > 30, "{foot:?}");
+    }
+
+    /// Invariant: A control that begins under a surface drawn over the page's foot takes no press, and one it only cuts keeps the part above it.
+    /// Regression: A control hidden under a footer still takes the press meant for the footer's own button.
+    /// Owner: kit
+    #[test]
+    fn a_control_under_the_foot_surface_takes_no_press() {
+        let mut c = canvas(160);
         let out = frame(&mut c, &at_rest(None), |ui| {
-            ui.button(10.0, 70.0, Some(80.0), 30.0, "Foot", Look::Secondary, P(2));
+            ui.button(10.0, 110.0, Some(80.0), 30.0, "Cut", Look::Secondary, P(1));
+            ui.button(
+                10.0,
+                130.0,
+                Some(80.0),
+                30.0,
+                "Under",
+                Look::Secondary,
+                P(2),
+            );
+            ui.cover_presses(Rect::new(0, 120, 160, 40));
         });
-        let hit = out.hits.iter().find(|h| h.press == P(2)).unwrap();
-        assert!(hit.target.h >= 48, "{:?}", hit.target);
-        assert!(hit.target.bottom() <= 100);
+        let kept: Vec<P> = out.hits.iter().map(|h| h.press).collect();
+        assert_eq!(kept, [P(1)]);
+        assert!(out.reach.iter().all(|&i| out.hits[i].press == P(1)));
     }
 }

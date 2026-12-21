@@ -41,9 +41,7 @@
 //! **Nothing is left where the value came from.** Construction copies
 //! the bytes onto the page and then zeroizes the source, so a value
 //! handed to [`Pinned::new`] does not survive in the caller's frame as a
-//! moved-from copy. [`Pinned::new_with`] goes further and makes no copy
-//! at all: the page starts zeroed and the caller fills it in place,
-//! which is how a key assembled from entropy should be built.
+//! moved-from copy.
 //!
 //! **The syscalls are a feature.** Without `pin-pages` — the browser and
 //! Android builds, which must not link `libc` — the type behaves exactly
@@ -171,33 +169,14 @@ impl<T: Pod> Pinned<T> {
     ///
     /// The caller's binding is moved from, so the bytes it held are
     /// unreachable either way; wiping them is what keeps them out of a
-    /// memory image of the process. One copy is still made — the move
-    /// into this call — and a caller that can fill the page instead of
-    /// handing over a value should use [`new_with`](Self::new_with),
-    /// which makes none.
+    /// memory image of the process. One copy is still made: the move
+    /// into this call.
     #[inline]
     pub fn new(value: T) -> Self {
         Pinned {
             ptr: raw::hold(value),
             owned: PhantomData,
         }
-    }
-
-    /// Puts a zeroed `T` on pages of its own, pins them, and lets `init`
-    /// fill it in place.
-    ///
-    /// Nothing is copied: `init` writes through the pinned page, so the
-    /// value never exists anywhere else. This is the way to build a
-    /// secret that is assembled byte by byte, such as a key mixed from
-    /// entropy the caller holds.
-    #[inline]
-    pub fn new_with(init: impl FnOnce(&mut T)) -> Self
-    where
-        T: Default,
-    {
-        let mut held = Self::new(T::default());
-        init(held.expose_mut());
-        held
     }
 
     /// Borrows the plaintext.

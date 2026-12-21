@@ -388,21 +388,17 @@ fn shape(part: &str) -> Option<SecretKind> {
 /// `ur:bytes`. One `ur:` string fed to the decoder: what it is if it is a
 /// secret, or a part of a message of a type that can hold one and is not
 /// whole yet (a part of the other message the decoder was reading, when it
-/// is dropped for this one).
+/// is dropped for this one, whole or not).
 fn ur_part(c: &Compute, dec: &mut faraday_codec::ur::Decoder, tok: &str) -> Option<TextCheck> {
     use faraday_codec::ur::Message;
     let before = dec.ur_type();
     let Ok(fed) = ur_feed(dec, tok) else {
         return None;
     };
-    let message = match fed {
-        UrFed::Whole(message) => message,
-        UrFed::More { restarted } => {
-            return (restarted && before.is_some_and(|ty| !ur_is_public(&ty)))
-                .then_some(TextCheck::Partial);
-        }
-    };
-    match message {
+    if fed.restarted && before.is_some_and(|ty| !ur_is_public(&ty)) {
+        return Some(TextCheck::Partial);
+    }
+    match fed.whole? {
         Message::Other { ur_type, .. } if ur_is_secret(&ur_type) => Some(TextCheck::Partial),
         Message::Other { ur_type, cbor } => match faraday_qr::registry::read(&ur_type, &cbor) {
             Err(faraday_qr::registry::Error::Private) => Some(TextCheck::Inside(SecretKind::Xprv)),
@@ -419,12 +415,11 @@ fn ur_part(c: &Compute, dec: &mut faraday_codec::ur::Decoder, tok: &str) -> Opti
 }
 
 /// What one UR part did to the decoder ([`ur_feed`]).
-enum UrFed {
-    /// The message is whole; the decoder is left empty.
-    Whole(faraday_codec::ur::Message),
-    /// More parts are wanted. `restarted` when the part began another message, which replaced
-    /// the one being read.
-    More { restarted: bool },
+struct UrFed {
+    /// The message, once whole; the decoder is then left empty. `None` while more parts are wanted.
+    whole: Option<faraday_codec::ur::Message>,
+    /// The part began another message, which replaced the one being read.
+    restarted: bool,
 }
 
 /// One UR part into `decoder`. A part of another message starts that message in an empty
@@ -444,13 +439,12 @@ fn ur_feed(decoder: &mut faraday_codec::ur::Decoder, text: &str) -> Result<UrFed
         }
         Err(_) => return Err(()),
     };
-    if decoder.is_complete() {
-        return core::mem::take(decoder)
-            .into_message()
-            .map(UrFed::Whole)
-            .ok_or(());
-    }
-    Ok(UrFed::More { restarted })
+    let whole = if decoder.is_complete() {
+        Some(core::mem::take(decoder).into_message().ok_or(())?)
+    } else {
+        None
+    };
+    Ok(UrFed { whole, restarted })
 }
 
 /// The words of each BIP-39 list Faraday reads, in NFKD and without their

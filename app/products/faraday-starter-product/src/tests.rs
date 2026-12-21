@@ -19,6 +19,7 @@ mod demo_scope;
 mod frame_bar;
 mod frame_keys;
 mod guides;
+mod kept_place;
 mod let_through;
 // Marked again so the layer lint reads it as test-only: it finds the make flow's Continue.
 #[cfg(test)]

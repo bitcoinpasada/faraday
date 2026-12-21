@@ -74,6 +74,8 @@ pub enum Refusal {
     /// A key or a wallet the Inbox's loader read did not load: its name and why, in words (a
     /// file not read, a file that reads as no wallet, the session's refusal).
     NotLoaded(Text, Text),
+    /// A file's Load loaded the key of this fingerprint.
+    KeyAdded(Text),
     /// A wallet held back for its sheet was added by the hold, outside an import's toast: its
     /// name.
     WalletAdded(Text, usize),
@@ -424,6 +426,7 @@ impl Feature for Files {
                 }
             }
             Msg::ScannedPut(_, Err(why)) => Effects::none().note(Refusal::NotKept(why)),
+            Msg::LoadKey(id) => state.loader.load_key(id, &cx.view),
             Msg::LoadTogether(first) => state.together.start(first, &cx.view),
             Msg::TogetherRead(ticket, answer) => state.together.read(ticket, answer),
             Msg::TogetherAdded(ticket, answer) => state.together.added(ticket, answer),
@@ -630,6 +633,10 @@ impl Feature for Files {
             | Msg::Arrived(_)
             | Msg::Removed(_)
             | Msg::Left => None,
+            Msg::LoadKey(id) => match held(view, *id) {
+                Some((false, _)) => keys_wait(view),
+                _ => Some(Refusal::Gone),
+            },
             // The seed is no longer listed with several files and not loaded, or keys cannot load.
             Msg::LoadTogether(first) => match crate::together_load::files_of(view, *first) {
                 None => Some(Refusal::Gone),

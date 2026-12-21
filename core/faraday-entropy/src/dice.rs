@@ -428,7 +428,7 @@ impl DiceRolls {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::{DICE_CHI_SQUARE_LIMIT, Error, MAX_ROLLS, Strength, Warnings};
+    use crate::{DICE_CHI_SQUARE_LIMIT, Error, Strength, Warnings};
 
     pub(crate) fn dice(s: &str) -> DiceRolls {
         let mut d = DiceRolls::new();
@@ -438,203 +438,73 @@ pub(crate) mod tests {
         d
     }
 
-    fn hex(bytes: &[u8]) -> [u8; 64] {
-        const D: &[u8; 16] = b"0123456789abcdef";
-        let mut out = [0u8; 64];
-        for (i, b) in bytes.iter().enumerate() {
-            out[2 * i] = D[usize::from(b >> 4)];
-            out[2 * i + 1] = D[usize::from(b & 15)];
-        }
-        out
-    }
-
-    // Expected digests were produced while writing the test with
-    // `python3 -c 'import hashlib; print(hashlib.sha256(b"<rolls>").hexdigest())'`,
-    // the same computation as `echo -n <rolls> | sha256sum`.
     pub(crate) const RANDOM_50: &str = "32461151351521144121541512665155412152342515356215";
-    const RANDOM_50_SHA256: &str =
-        "b4b7bf155511dfa13688d93685fea50b2d56414be59fbde4658b84b42f355fa7";
     const CYCLE_50: &str = "12345612345612345612345612345612345612345612345611";
-    const CYCLE_50_SHA256: &str =
-        "1f9103d58953998e93a27fc574b67f8842abb85a0d965073d4a5139f90bdf99d";
     const RUN_99: &str = "666666665321453214532145321453214532145321453214532145321453214532145321453214532145321453214532141";
-    const RUN_99_SHA256: &str = "65ef0c573b13fcbf023be89af49b7046e03f9f76621bfa2d3f8d2e0f4b83f13e";
 
+    /// Invariant: Under the word procedure a 5 or a 6 in a word's first five rolls is not kept, and the sixth roll takes any face.
+    /// Regression: The procedure checks the face against the wrong place in the word, so a 5 names a word or a coin's 5 is refused.
+    /// Owner: domain
     #[test]
-    fn dice_entropy_is_sha256_of_the_ascii_rolls() {
-        let d = dice(RANDOM_50);
-        let e = d.entropy(Strength::Bits128).unwrap();
-        assert_eq!(e.as_bytes().len(), 16);
-        assert_eq!(&hex(e.as_bytes())[..32], &RANDOM_50_SHA256.as_bytes()[..32]);
-        assert_eq!(e.strength(), Strength::Bits128);
-        // 256 bits needs 99 rolls.
-        assert_eq!(
-            d.entropy(Strength::Bits256).err(),
-            Some(Error::TooFew { have: 50, need: 99 })
-        );
-        let d = dice(RUN_99);
-        let e = d.entropy(Strength::Bits256).unwrap();
-        assert_eq!(&hex(e.as_bytes())[..], RUN_99_SHA256.as_bytes());
-        let e = dice(CYCLE_50).entropy(Strength::Bits128).unwrap();
-        assert_eq!(&hex(e.as_bytes())[..32], &CYCLE_50_SHA256.as_bytes()[..32]);
-    }
-
-    // EntropyLab's "Dice [1-6] / Hashed rolls" over the same two
-    // transcripts, computed by running its own `hodlDiceEntropy` with
-    // method `coleman` (tools/reference/dice/README.md).
-    const RANDOM_50_SIX_AS_ZERO: &str = "8bc19a488ea41da254da5f35c041ba3a";
-    const RUN_99_SIX_AS_ZERO: &str =
-        "dc08d10f0056ddb466b66682cef727f213a4da9ff8c0997e0f3a1fe1d0dfac89";
-
-    #[test]
-    fn six_as_zero_hashes_the_rolls_with_every_six_written_as_a_zero() {
-        let d = dice(RANDOM_50);
-        let e = d
-            .entropy_under(Strength::Bits128, DiceProcedure::SixAsZero)
-            .unwrap();
-        assert_eq!(
-            &hex(e.as_bytes())[..32],
-            RANDOM_50_SIX_AS_ZERO.as_bytes(),
-            "six as zero"
-        );
-        // A transcript with no six is the hashed procedure's own result.
-        let plain = dice("12345123451234512345123451234512345123451234512345");
-        assert_eq!(
-            plain
-                .entropy_under(Strength::Bits128, DiceProcedure::SixAsZero)
-                .unwrap()
-                .as_bytes(),
-            plain.entropy(Strength::Bits128).unwrap().as_bytes(),
-        );
-        let d = dice(RUN_99);
-        let e = d
-            .entropy_under(Strength::Bits256, DiceProcedure::SixAsZero)
-            .unwrap();
-        assert_eq!(&hex(e.as_bytes())[..], RUN_99_SIX_AS_ZERO.as_bytes());
-        assert_eq!(
-            dice(RANDOM_50)
-                .entropy_under(Strength::Bits256, DiceProcedure::SixAsZero)
-                .err(),
-            Some(Error::TooFew { have: 50, need: 99 })
-        );
-    }
-
-    #[test]
-    fn direct_selection_names_a_word_from_five_faces_and_a_coin() {
-        // Six rolls a word, for every word.
-        assert_eq!(DiceProcedure::Words.needed(Strength::Bits128), 72);
-        assert_eq!(DiceProcedure::Words.needed(Strength::Bits256), 144);
-        assert_eq!(DiceProcedure::Hashed.needed(Strength::Bits128), 50);
-        assert_eq!(DiceProcedure::SixAsZero.needed(Strength::Bits256), 99);
-
-        // The lowest and the highest word of the list, and the index one
-        // step above the lowest, as EntropyLab's own lookup gives them.
-        let mut d = DiceRolls::new();
-        for face in [1, 1, 1, 1, 1, 1] {
-            assert!(d.push_under(face, DiceProcedure::Words));
-        }
-        assert_eq!(d.word_index(0), Some(0));
-        for face in [1, 1, 1, 1, 2, 3] {
-            assert!(d.push_under(face, DiceProcedure::Words));
-        }
-        assert_eq!(d.word_index(1), Some(2));
-        for face in [4, 4, 4, 4, 4, 6] {
-            assert!(d.push_under(face, DiceProcedure::Words));
-        }
-        assert_eq!(d.word_index(2), Some(2047));
-        assert_eq!(d.word_count(), 3);
-
-        // A 5 or a 6 in a word's first five places is rolled again and
-        // is not kept; the sixth roll takes all six faces, 1 to 3 heads
-        // and 4 to 6 tails.
+    fn a_five_or_six_in_a_words_first_five_rolls_is_not_kept() {
         let mut d = DiceRolls::new();
         for face in [5, 6, 1, 5, 1, 1, 1, 6, 1, 4] {
             d.push_under(face, DiceProcedure::Words);
         }
         assert_eq!(d.rolls(), &[1, 1, 1, 1, 1, 4]);
-        assert_eq!(d.word_index(0), Some(1), "4 on the sixth roll is tails");
-        assert!(!DiceProcedure::Words.accepts(0, 5));
-        assert!(DiceProcedure::Words.accepts(5, 5));
-        assert!(DiceProcedure::Hashed.accepts(0, 5));
     }
 
-    /// The rolls of EntropyLab's BitBox transcript name every word, the
-    /// last included, and the entropy is what SeedSigner's
-    /// `calculate_checksum` makes of those words: embit's
-    /// `mnemonic_to_bytes(..., ignore_checksum=True)`
-    /// (`tools/reference/dice/README.md`).
+    /// Invariant: Rolls kept outside the word procedure that hold a 5 or a 6 where a word is named make no entropy under it.
+    /// Regression: A word's index is worked out from a 5, so its bits run into the next face's.
+    /// Owner: domain
     #[test]
-    fn direct_selection_rolls_the_last_word_and_keeps_its_high_bits() {
-        const ROLLS_12: &str =
-            "123411234122341233412344123415234126341231412342123413234124341235432141";
+    fn rolls_the_word_procedure_cannot_read_make_no_entropy_under_it() {
         let mut d = DiceRolls::new();
-        for c in ROLLS_12.bytes() {
-            assert!(d.push_under(c - b'0', DiceProcedure::Words));
+        for w in 0..12 {
+            for face in [1, 2, 3, 4, if w == 7 { 5 } else { 1 }, 2] {
+                assert!(d.push(face));
+            }
         }
         assert!(d.is_enough_under(Strength::Bits128, DiceProcedure::Words));
-        let e = d
-            .entropy_under(Strength::Bits128, DiceProcedure::Words)
-            .unwrap();
-        assert_eq!(
-            e.as_bytes(),
-            &[
-                0x1b, 0x0d, 0x8a, 0xc6, 0x63, 0x71, 0xb2, 0xd8, 0xec, 0x66, 0x36, 0x1b, 0x0d, 0x8e,
-                0xc6, 0xf2
-            ]
-        );
-
-        // Twenty-four words: the same 72 rolls twice.
-        for c in ROLLS_12.bytes() {
-            assert!(d.push_under(c - b'0', DiceProcedure::Words));
-        }
-        let e = d
-            .entropy_under(Strength::Bits256, DiceProcedure::Words)
-            .unwrap();
-        assert_eq!(
-            e.as_bytes(),
-            &[
-                0x1b, 0x0d, 0x8a, 0xc6, 0x63, 0x71, 0xb2, 0xd8, 0xec, 0x66, 0x36, 0x1b, 0x0d, 0x8e,
-                0xc6, 0xf2, 0x61, 0xb0, 0xd8, 0xac, 0x66, 0x37, 0x1b, 0x2d, 0x8e, 0xc6, 0x63, 0x61,
-                0xb0, 0xd8, 0xec, 0x6f
-            ]
-        );
-
-        // Eleven words' rolls are not enough for twelve.
-        let mut d = DiceRolls::new();
-        for c in ROLLS_12[..66].bytes() {
-            d.push_under(c - b'0', DiceProcedure::Words);
-        }
         assert_eq!(
             d.entropy_under(Strength::Bits128, DiceProcedure::Words)
                 .err(),
-            Some(Error::TooFew { have: 66, need: 72 })
+            Some(Error::BadLength)
         );
     }
 
+    /// Invariant: Under the word procedure the skew caution weighs the four faces and the coin, not six faces.
+    /// Regression: The word procedure takes the six-faced cautions, so every fair transcript of 1 to 4 reads as skewed.
+    /// Owner: domain
     #[test]
-    fn dice_bit_accounting() {
-        let mut d = DiceRolls::new();
-        assert_eq!(d.bits_collected(), 0.0);
-        assert!(!d.push(0) && !d.push(7));
-        for _ in 0..49 {
-            assert!(d.push(3));
-        }
-        assert!((d.bits_collected() - 126.66).abs() < 0.1);
-        assert!(!d.is_enough(Strength::Bits128));
-        assert!(d.push(4));
-        assert!(d.is_enough(Strength::Bits128));
-        assert!((d.bits_collected() - 129.25).abs() < 0.1);
-        assert_eq!(DiceRolls::needed(Strength::Bits256), 99);
-        assert_eq!(d.pop(), Some(4));
-        assert_eq!(d.len(), 49);
-        for _ in 0..(MAX_ROLLS - 49) {
-            assert!(d.push(1));
-        }
-        assert!(!d.push(1), "full at {MAX_ROLLS}");
-        d.clear();
-        assert!(d.is_empty());
+    fn the_word_procedures_skew_is_judged_on_its_four_faces_and_its_coin() {
+        // Twenty-four words, each of the four faces as often in every
+        // place: `coin` is the sixth roll of word `i`.
+        let words = |coin: fn(usize) -> u8| {
+            let mut d = DiceRolls::new();
+            for i in 0..24 {
+                for k in 0..5 {
+                    assert!(d.push_under(((i + k) % 4 + 1) as u8, DiceProcedure::Words));
+                }
+                assert!(d.push_under(coin(i), DiceProcedure::Words));
+            }
+            d
+        };
+        let fair = words(|i| if i % 2 == 0 { 2 } else { 5 });
+        let w = fair.warnings_under(Strength::Bits256, DiceProcedure::Words);
+        assert!(!w.skewed && !w.too_few, "{w:?}");
+        // Every coin heads.
+        let heads = words(|_| 2);
+        assert!(
+            heads
+                .warnings_under(Strength::Bits256, DiceProcedure::Words)
+                .skewed
+        );
     }
 
+    /// Invariant: Runs, counting sequences and a chi-square skew draw their cautions on rolls made to show them, and a fair transcript draws none.
+    /// Regression: A sequence's direction is not reset at a break, or a run or the skew's bound is off by one.
+    /// Owner: domain
     #[test]
     fn dice_warnings_fire_on_constructed_sequences_only() {
         let s = dice(RANDOM_50).stats();

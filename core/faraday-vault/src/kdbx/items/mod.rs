@@ -1077,8 +1077,8 @@ fn signed_of(tx: &str, value: &str) -> Option<Record> {
 /// Costs a parse of every seed's words and wallet's policy, twice: reads
 /// `document` as KDBX XML and, when it reads, maps it for the app,
 /// writes the mapped document again and maps that: the two maps agree on
-/// what reads. For the fuzzer.
-#[cfg(feature = "fuzzing")]
+/// what reads. For the fuzzer and the sweep.
+#[cfg(any(test, feature = "fuzzing"))]
 #[doc(hidden)]
 pub fn fuzz_items(c: &Compute, document: &[u8]) -> bool {
     const KEY: &[u8] = &[7; 64];

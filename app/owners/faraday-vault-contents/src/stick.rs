@@ -7,15 +7,15 @@
 //! here before: the popup holds the names of its files, never their bytes. They reach the Outbox
 //! only as a secret let out (`PutOutbox` with `secret`, the person's hold, F129, `main`'s
 //! `outbox_secret(OutReason::VaultStick)`). A wallet's files are public, made when the popup
-//! opens and kept until it closes.
+//! opens (a slow kind's on the worker, its line coming when it is made) and kept until it closes.
 
 use faraday_bip::bip39::{Language, Mnemonic};
-use faraday_bip::policy::{Template, Wrapper};
+use faraday_bip::policy::WalletPolicy;
 use faraday_codec::{png, seedqr};
 use faraday_crypto::Zeroizing;
 use faraday_forms::{Form, Medium, Writing};
 use faraday_kernel::session::{Admit, Consent, PublicFile, PutOutbox};
-use faraday_kernel::{AtLock, Ctx, Effects, FileId, HoldDone, Holds};
+use faraday_kernel::{AtLock, Ctx, Effects, FileId, HoldDone, Holds, Job};
 use faraday_keys::session::{Part, Reveal};
 use faraday_keys::vault::VaultId;
 use faraday_port::bytes::Bytes;
@@ -52,6 +52,12 @@ pub(crate) enum What {
     Core,
     /// The wallet's BIP 129 record (Nunchuk), for a multisig script.
     Bsms,
+    /// The descriptor's QR picture.
+    QrPicture,
+    /// The wallet's `.json` file for Sparrow.
+    Sparrow,
+    /// The multisig config the hardware signers read (Coldcard, Keystone, Passport).
+    Config,
 }
 
 impl What {
@@ -68,7 +74,7 @@ pub(crate) struct Line {
     pub(crate) names: Vec<Text>,
     /// A wallet's files, made when the popup opened: public, so kept until it closes. Empty for
     /// a seed's, which are made at Save.
-    pub(crate) made: Vec<(Text, Vec<u8>)>,
+    pub(crate) made: Vec<(Text, Bytes)>,
     pub(crate) ticked: bool,
 }
 
@@ -200,15 +206,6 @@ fn free_seed_number(view: &faraday_kernel::View<'_>) -> u32 {
         .unwrap_or(1)
 }
 
-/// A wallet's name in lower case, anything but letters and digits a hyphen: what its public files
-/// are named by (`main`'s `file_stem`).
-fn file_stem(name: &str) -> Text {
-    name.chars()
-        .flat_map(char::to_lowercase)
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect()
-}
-
 /// A SeedQR as a picture, `scale` pixels a module as `main`'s picture made it: 640 pixels across
 /// at most. `None` for words of another list than English, which SeedQR does not number.
 fn seedqr_picture(c: &faraday_crypto::work::Compute, m: &Mnemonic) -> Option<Zeroizing<Vec<u8>>> {
@@ -244,19 +241,21 @@ pub(crate) fn withheld(state: &State, cx: &Ctx<'_>) -> Option<Said> {
 }
 
 /// Opens Save to a stick for the record shown: a key's words and SeedQR names, both ticked; a
-/// wallet's files, made now, the descriptor alone ticked.
-pub(crate) fn open(state: &mut State, cx: &Ctx<'_>) {
+/// wallet's files, the descriptor alone ticked, made now, but for a kind whose making is slow (a
+/// multisig config's rebuild check), which is a job whose line comes when it answers.
+pub(crate) fn open(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let (Some(id), Some(i)) = (state.current(), state.place.item) else {
-        return;
+        return Effects::none();
     };
     if state.forms.form.is_some() || state.sheet_is_up() || state.key.more.is_some() {
-        return;
+        return Effects::none();
     }
     let store = cx.view.vaults.open();
     let version = store.version(id);
     let Some(r) = store.records(id).get(i) else {
-        return;
+        return Effects::none();
     };
+    let mut slow = Vec::new();
     let lines = match r.kind() {
         kind::KEY => {
             let n = free_seed_number(&cx.view);
@@ -265,7 +264,7 @@ pub(crate) fn open(state: &mut State, cx: &Ctx<'_>) {
                 .words_of(cx.compute, r, Reveal::BackupStick(Part::Words))
                 .map(|m| m.language())
             else {
-                return;
+                return Effects::none();
             };
             seed_files()
                 .filter(|w| *w != What::SeedQr || language == Language::English)
@@ -281,59 +280,20 @@ pub(crate) fn open(state: &mut State, cx: &Ctx<'_>) {
         }
         kind::WALLET => {
             let Some(text) = r.public_text(field::WALLET) else {
-                return;
+                return Effects::none();
             };
             let Ok(policy) = faraday_intake::wallet::read_wallet(cx.compute, text) else {
-                return;
+                return Effects::none();
             };
             let name = crate::kinds::public_title(r).filter(|n| !n.is_empty());
-            let stem = file_stem(name.unwrap_or("wallet"));
-            let descriptor = policy.to_descriptor_checksummed();
-            let mut lines = vec![public(
-                What::Descriptor,
-                Text::fill("{}-descriptor.txt", &[&stem]),
-                format!("{}\n", descriptor.as_str()).into_bytes(), // public text: a label, a file name and the public descriptor
-                true,
-            )];
-            if policy.silent().is_none() {
-                lines.push(public(
-                    What::Core,
-                    Text::fill("{}-bitcoin-core.json", &[&stem]),
-                    faraday_bip::core_import::import_descriptors(
-                        descriptor.as_str(),
-                        faraday_bip::core_import::Rescan::Start,
-                    )
-                    .into_bytes(),
-                    false,
-                ));
-            }
-            if matches!(
-                policy.template(),
-                Template::Multi {
-                    wrapper: Wrapper::Wsh | Wrapper::ShWsh,
-                    ..
-                }
-            ) && let Ok(first) = policy.address_at(cx.compute, cx.view.mode.network, false, 0)
-            {
-                let record = faraday_bip::bsms::DescriptorRecord {
-                    policy: policy.clone(),
-                    paths: vec![Text::of("/0/*"), Text::of("/1/*")],
-                    first_address: faraday_text::text!("{}", first),
-                    network: cx.view.mode.network,
-                };
-                lines.push(public(
-                    What::Bsms,
-                    Text::fill("{}-bsms.txt", &[&stem]),
-                    record.to_text().as_str().as_bytes().to_vec(),
-                    false,
-                ));
-            }
+            let (lines, later) = wallet_lines(cx, name.unwrap_or("wallet"), &policy);
+            slow = later;
             lines
         }
-        _ => return,
+        _ => return Effects::none(),
     };
     if lines.is_empty() {
-        return;
+        return Effects::none();
     }
     // Something is put over the item: no secret stays on show under it.
     state.hide_secrets();
@@ -345,15 +305,169 @@ pub(crate) fn open(state: &mut State, cx: &Ctx<'_>) {
         lines,
         asking: false,
     });
+    slow.into_iter()
+        .fold(Effects::none(), |fx, (at, what, kind, inputs)| {
+            let work = Slow {
+                vault: id,
+                record: i,
+                version,
+                at,
+                what,
+                kind,
+                inputs,
+            };
+            fx.job(Job::new(crate::STICK_FILES, work, make_slow))
+        })
 }
 
-fn public(what: What, name: Text, bytes: Vec<u8>, ticked: bool) -> Line {
-    Line {
-        what,
-        names: vec![name.clone()],
-        made: vec![(name, bytes)],
-        ticked,
+/// A slow kind of a wallet's files, for the worker: the popup it is for (the vault, the record and
+/// the vault's version when it opened), where its line goes, and what makes it.
+struct Slow {
+    vault: VaultId,
+    record: usize,
+    version: u64,
+    at: usize,
+    what: What,
+    kind: faraday_present::wallet_files::PublicFile,
+    inputs: Box<faraday_present::wallet_files::Inputs>,
+}
+
+/// Costs what the kind's making costs (a multisig config rebuilds the wallet to check it): on the
+/// worker.
+fn make_slow(work: Slow, c: &faraday_crypto::work::Compute) -> Msg {
+    use faraday_present::wallet_files as files;
+    let inputs = &work.inputs;
+    let files = made_files(
+        c,
+        files::made(c, inputs, &files::Built::of(inputs), work.kind),
+    );
+    Msg::StickMade(Box::new(Made {
+        vault: work.vault,
+        record: work.record,
+        version: work.version,
+        at: work.at,
+        what: work.what,
+        files,
+    }))
+}
+
+/// A slow kind's files, made on the worker, for the popup it was asked for.
+pub struct Made {
+    vault: VaultId,
+    record: usize,
+    version: u64,
+    at: usize,
+    what: What,
+    files: Vec<(Text, Bytes)>,
+}
+
+/// The worker's answer: the line goes in where it stands among the kinds, while the popup is still
+/// up on the same record of the same vault, unchanged since; a kind that made nothing has no line.
+pub(crate) fn made(state: &mut State, made: Made) {
+    let Some(save) = state
+        .stick
+        .save
+        .as_mut()
+        .filter(|s| (s.vault, s.record, s.version) == (made.vault, made.record, made.version))
+    else {
+        return;
+    };
+    if made.files.is_empty() || save.lines.iter().any(|l| l.what == made.what) {
+        return;
     }
+    let at = made.at.min(save.lines.len());
+    save.lines.insert(
+        at,
+        Line {
+            what: made.what,
+            names: made.files.iter().map(|f| f.0.clone()).collect(),
+            made: made.files,
+            ticked: false,
+        },
+    );
+}
+
+/// Costs what drawing the pictures costs. A kind's made files and its pictures, as the popup
+/// keeps them.
+fn made_files(
+    c: &faraday_crypto::work::Compute,
+    made: faraday_present::wallet_files::FilesMade,
+) -> Vec<(Text, Bytes)> {
+    let mut out: Vec<(Text, Bytes)> = made
+        .files
+        .into_iter()
+        .map(|(n, b)| (Text::of(&n), Bytes::new(b)))
+        .collect();
+    for picture in &made.pictures {
+        out.extend(faraday_present::wallet_files::pngs(c, picture));
+    }
+    out
+}
+
+/// The kinds a slow making waits for: where each line goes, what it is, its kind, and what makes it.
+type Later = Vec<(
+    usize,
+    What,
+    faraday_present::wallet_files::PublicFile,
+    Box<faraday_present::wallet_files::Inputs>,
+)>;
+
+/// Costs what the wallet's public files cost but the slow kinds' (`wallet_files::made`, and a
+/// picture drawn per code of the descriptor). A wallet's lines, its files made now (`main`'s
+/// `wallet_save_files`): the descriptor, ticked; its QR picture; and each file of the software Back
+/// up writes for that is not the descriptor (Sparrow, the hardware signers, Nunchuk, Bitcoin Core).
+/// A kind that makes nothing has no line. A slow kind (the hardware signers' multisig config, whose
+/// making rebuilds the wallet to check it) is not made here: it is returned, with the place its
+/// line takes, for the worker.
+fn wallet_lines(cx: &Ctx<'_>, name: &str, policy: &WalletPolicy) -> (Vec<Line>, Later) {
+    use faraday_present::wallet_files::{self as files, PublicFile as Kind};
+    let inputs = files::Inputs::new(
+        name,
+        policy.clone(),
+        cx.view.mode.network,
+        policy.keys().iter().map(|k| k.fingerprint()).collect(),
+        faraday_kernel::session::kind_line(policy, &faraday_strings::EN).as_str(),
+        files::quorum_keys(policy),
+        None,
+        false,
+        false,
+    );
+    let built = files::Built::of(&inputs);
+    // Every software Back up writes for, as `main` asked them all.
+    let software = files::for_software(policy, &[true, true, true, true, false]);
+    let kinds = [
+        (What::Descriptor, Kind::Descriptor, true),
+        (What::QrPicture, Kind::DescriptorQr, false),
+    ]
+    .into_iter()
+    .chain(software.into_iter().filter_map(|kind| {
+        let what = match kind {
+            Kind::WalletJson => What::Sparrow,
+            Kind::MultisigConfig => What::Config,
+            Kind::Bsms => What::Bsms,
+            Kind::CoreImport => What::Core,
+            _ => return None,
+        };
+        Some((what, kind, false))
+    }));
+    let mut lines = Vec::new();
+    let mut later = Vec::new();
+    for (what, kind, ticked) in kinds {
+        if kind.slow() {
+            later.push((lines.len(), what, kind, Box::new(inputs.clone())));
+            continue;
+        }
+        let made = made_files(cx.compute, files::made(cx.compute, &inputs, &built, kind));
+        if !made.is_empty() {
+            lines.push(Line {
+                what,
+                names: made.iter().map(|f| f.0.clone()).collect(),
+                made,
+                ticked,
+            });
+        }
+    }
+    (lines, later)
 }
 
 /// A line of the popup ticked, or unticked.
@@ -422,11 +536,12 @@ pub(crate) fn write(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 let Some(mut bytes) = bytes else { continue };
                 vec![(name.clone(), Bytes::new(core::mem::take(&mut *bytes)))]
             }
-            What::Descriptor | What::Core | What::Bsms => line
-                .made
-                .into_iter()
-                .map(|(n, b)| (n, Bytes::new(b)))
-                .collect(),
+            What::Descriptor
+            | What::Core
+            | What::Bsms
+            | What::QrPicture
+            | What::Sparrow
+            | What::Config => line.made,
         };
         for (name, bytes) in files {
             let admit = match door {

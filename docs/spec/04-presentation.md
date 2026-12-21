@@ -1069,7 +1069,7 @@ no text of a planted secret is drawn and no kept image of a frame that showed on
   flag of the frame it was copied from, in wiping buffers (02 P13), so the check reads them with
   no hook in the kit (01 R4, 07 TS15). By V19 only a fade's source may have the flag set,
   and none is left at the frame after its fade, a lock, a hide or a page left; the check holds
-  V19. Built: the frost under a sheet is made once when it opens and kept in the runtime
+  V19. Built: the frost under a sheet is made once when it opens, again after a frame that reports a changed layout fact, and kept in the runtime
   (`Seen::kept`); a moved region's rows are replaced at each frame, kept only for a region that
   scrolls on a page with no sheet and no secret, and none outlives a lock, a hide or the page.
 
@@ -1146,6 +1146,7 @@ pub enum Block<'s, A> {
     Code(QrModel<'s>),
     Address(Shown<'s>),
     Buttons(Vec<ButtonModel<'s, A>>),
+    ButtonsBy(ButtonsModel<'s, A>), // a row laid by its rule words, so a button whose words change keeps its box
     Hold(HoldModel<'s, A>),
     Refused(Shown<'s>),                 // a field's refusal, in the error role (§12.6)
     Caution(Shown<'s>),

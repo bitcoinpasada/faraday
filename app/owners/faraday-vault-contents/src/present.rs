@@ -1,7 +1,7 @@
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_keys::session::{Part, Reveal};
 use faraday_keys::vault::{OpenVaults, RecordView, VaultId};
-use faraday_organisms::content::{Block, Content, EmptyModel};
+use faraday_organisms::content::{Block, ButtonRow, Content, EmptyModel};
 use faraday_organisms::nav::BackLink;
 use faraday_organisms::{
     ActionRowModel, ButtonModel, CautionModel, CautionSize, HoldModel, HoldTone, Offered, QrModel,
@@ -331,15 +331,41 @@ fn list<'s>(
         }
     }
     let found = kinds::items(store, id, p.category, p.query_text());
+    let version = store.version(id);
     let rows = found
         .into_iter()
         .filter_map(|i| {
             let r = store.records(id).get(i)?;
-            let (title, line) = heading(state, (view, store), (id, store.version(id)), r, i, s);
-            Some(row(state, view, title, line, Press::Item(i), false))
+            let (title, line) = heading(state, (view, store), (id, version), r, i, s);
+            let row = row(state, view, title, line, Press::Item(i), false);
+            // A key's or a wallet's row ends with Loaded where the session holds it, else its own
+            // Load (`main`'s `load_end`).
+            let held = matches!(r.kind(), kind::KEY | kind::WALLET)
+                .then(|| state.place.found.held(view, (id, version, i)))
+                .flatten();
+            Some(match held {
+                Some(true) => ButtonRow {
+                    row: row.trailing(
+                        Shown::plain(s.vault_loaded),
+                        faraday_organisms::Role::OnSurfaceVariant.paint(),
+                    ),
+                    button: None,
+                },
+                Some(false) => ButtonRow {
+                    row,
+                    button: Some(button(
+                        state,
+                        view,
+                        s.vault_load,
+                        Style::Tonal,
+                        Press::LoadRow(id, i, version),
+                    )),
+                },
+                None => ButtonRow { row, button: None },
+            })
         })
         .collect();
-    blocks.push(Block::List {
+    blocks.push(Block::ButtonList {
         rows,
         empty: EmptyModel {
             line: Shown::plain(if p.query_text().is_empty() {

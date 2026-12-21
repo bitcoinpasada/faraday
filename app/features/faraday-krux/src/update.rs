@@ -578,8 +578,9 @@ impl Krux {
 
     /// Where an open's contents went. The note, the hex and a code inside are drawn on the read;
     /// a seed goes to the seed sheet with the code's id, and the read ends (`docs/KEF.md` §6).
-    /// What the scanner reads has no part to go to here yet, so the read ends and it is dropped,
-    /// never shown (`seeds/kef.rs:533-538, 692-700`).
+    /// What the scanner reads goes up to be taken where its kind goes, and the read ends; where
+    /// the parent has no place for it, it says so (`Own::NotTaken`), and it is never shown
+    /// (`seeds/kef.rs:533-538, 692-700`).
     fn landed(&mut self, landing: Landing, cx: &Ctx<'_>) -> FlowFx<Krux> {
         // Whatever came out, it starts behind the eye, and an ask made over what was read before
         // opens nothing here.
@@ -605,10 +606,13 @@ impl Krux {
                 }
             }
             Landing::Scanner => {
-                self.read = None;
-                self.handed = true;
-                self.clear_read(cx);
-                FlowFx::<Krux>::none().out(Out::Forget)
+                let contents = self.read.as_mut().and_then(Read::take_contents);
+                self.end_read(cx);
+                let fx = FlowFx::<Krux>::none().out(Out::Forget);
+                match contents {
+                    Some(code) => fx.out(Out::Contents(code)),
+                    None => fx,
+                }
             }
         }
     }
@@ -1130,6 +1134,10 @@ impl StepFlow for Krux {
                 FlowFx::<Krux>::none()
             }
             Own::Ended => FlowFx::<Krux>::none(),
+            Own::NotTaken => {
+                self.handed = true;
+                FlowFx::<Krux>::none()
+            }
         }
     }
 
@@ -1189,6 +1197,7 @@ impl StepFlow for Krux {
             | Own::Taken { .. }
             | Own::Opened { .. }
             | Own::Ended
+            | Own::NotTaken
             | Own::Drawn { .. }
             | Own::Sealed { .. }
             | Own::Scanned(_)

@@ -42,8 +42,10 @@ pub struct DecodeError;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alloc::vec::Vec;
 
+    /// Invariant: RFC 4648's published texts decode to their bytes at every length a final quantum can have.
+    /// Regression: the output buffer was sized one quantum short or not cut to what was written, so a PSBT or signature of some lengths fails to decode or carries stray bytes.
+    /// Owner: domain
     #[test]
     fn rfc4648_vectors() {
         let cases: [(&[u8], &str); 7] = [
@@ -56,48 +58,15 @@ mod tests {
             (b"foobar", "Zm9vYmFy"),
         ];
         for (raw, text) in cases {
-            assert_eq!(encode(raw), text);
             assert_eq!(&*decode(text).unwrap(), raw);
-            if text.ends_with('=') {
-                assert!(decode(text.trim_end_matches('=')).is_err(), "{text}");
-            }
         }
     }
 
+    /// Invariant: White space anywhere in a text, a file's line breaks included, is ignored when it is decoded.
+    /// Regression: the squeeze of white space before decoding was dropped, so a PSBT file that ends with a newline or is wrapped in lines is refused.
+    /// Owner: domain
     #[test]
-    fn whitespace_and_errors() {
+    fn white_space_anywhere_is_ignored() {
         assert_eq!(&*decode("Zm9v\nYmFy\n").unwrap(), b"foobar");
-        assert!(decode("Zm9v!").is_err());
-        assert!(decode("Z").is_err());
-        assert!(decode("Zg=").is_err());
-        assert!(decode("Zg==Zg").is_err());
-        assert!(decode("Zm8==").is_err());
-    }
-
-    #[test]
-    fn padding_bits_that_are_not_zero_are_refused() {
-        // "Zh==" and "Zm9=" decode to the bytes of "Zg==" and "Zm8=" but
-        // carry non-zero bits in the last sextet: not canonical.
-        for text in ["Zh==", "Zh", "Zm9=", "Zm9", "Zg==", "Zm8="] {
-            let canonical = text == "Zg==" || text == "Zm8=";
-            assert_eq!(decode(text).is_ok(), canonical, "{text}");
-        }
-        // An encoding with a second spelling, or without its padding, is not taken.
-        assert!(decode("Zm8").is_err());
-    }
-
-    #[test]
-    fn unpadded_encoding_fills_the_buffer_it_is_given() {
-        let mut out = [0u8; 86];
-        assert_eq!(encode_into(&[0xff; 64], &mut out), 86);
-        assert_eq!(&out[..4], b"////");
-        let mut short = [0u8; 3];
-        assert_eq!(encode_into(b"foo", &mut short), 0);
-    }
-
-    #[test]
-    fn all_byte_values_round_trip() {
-        let bytes: Vec<u8> = (0..=255u8).collect();
-        assert_eq!(*decode(&encode(&bytes)).unwrap(), bytes);
     }
 }

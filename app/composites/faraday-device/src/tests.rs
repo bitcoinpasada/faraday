@@ -11,6 +11,7 @@ use crate::{CameraChild, Device, Msg, Out, State};
 
 mod convert_scan;
 mod decode_scan;
+mod key_copy;
 mod lock_write;
 mod sweep_scan;
 mod vault_changed;
@@ -1040,6 +1041,82 @@ fn a_secret_offered_opens_the_sheet_and_its_save_goes_to_the_outbox() {
     assert!(secret_presses(&state, &cx).is_empty());
 }
 
+/// Invariant: The Secret out sheet of a seed with a codex32 set, a vault open, ticks Keep its codex32 set; Save into the vault writes the seed's record with the set while it is ticked and without it once its press unticks it.
+/// Regression: The secret sheet's Save into asked nothing, so a seed's codex32 set always went into the vault with it (main's `secret_keeps`).
+/// Owner: app
+#[test]
+fn the_secret_sheets_save_into_leaves_out_what_was_unticked() {
+    use faraday_kernel::AnyChange;
+    use faraday_kernel::vaults::Change;
+    use faraday_vault::records::field;
+    const SET: [&str; 2] = [
+        "MS12NAMEA320ZYXWVUTSRQPNMLKJHGFEDCAXRPP870HKKQRM",
+        "MS12NAMECACDEFGHJKLMNPQRSTUVWXYZ023FTR2GDZMPY6PN",
+    ];
+    /// One open vault, the current one.
+    struct Shelf(
+        faraday_keys::vault::OpenVaults,
+        faraday_keys::vault::VaultId,
+    );
+    impl faraday_kernel::vaults::Read for Shelf {
+        fn open(&self) -> &faraday_keys::vault::OpenVaults {
+            &self.0
+        }
+        fn current(&self) -> Option<faraday_keys::vault::VaultId> {
+            Some(self.1)
+        }
+        fn edits(&self) -> faraday_kernel::Edits {
+            faraday_kernel::Edits::NONE
+        }
+    }
+    for untick in [false, true] {
+        let mut store = faraday_keys::vault::OpenVaults::default();
+        let file = faraday_testkit::test_vault().expect("the test vault");
+        let Ok((vault, _)) = store.unlock(
+            faraday_app_test::test_compute(),
+            file,
+            faraday_testkit::VAULT_PASSPHRASE,
+        ) else {
+            panic!("the vault opens")
+        };
+        let view = TestView::device()
+            .with_selftest_passed()
+            .with_codex32_key(&SET)
+            .with_vaults(Box::new(Shelf(store, vault)));
+        let cx = view.ctx();
+        let mut state = Device::start(&mut Carried::empty(), &cx).0;
+        let key = cx.view.session.key_ids()[0];
+        let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
+        let mut out = secret_sheet_offer();
+        out.keep = faraday_kernel::Keep::Key {
+            key,
+            fp,
+            left: Vec::new(),
+        };
+        let _ = settle(
+            &mut state,
+            Msg::Secrets(faraday_secrets::Msg::Offer(out)),
+            &cx,
+        );
+        let tick = || faraday_secrets::Press::Field(field::KEY_CODEX32);
+        assert!(secret_presses(&state, &cx).contains(&crate::Press::Secrets(tick())));
+        if untick {
+            let _ = settle(&mut state, secrets_press(tick()), &cx);
+        }
+        let mut fx = seen(Device::update(
+            &mut state,
+            secrets_press(faraday_secrets::Press::Vault),
+            &cx,
+        ));
+        assert_eq!(fx.changes.len(), 1, "untick {untick}");
+        let (any, _) = faraday_app_test::changed(fx.changes.remove(0));
+        let AnyChange::Vaults(Change::Put(put)) = any else {
+            panic!("a save into the vault");
+        };
+        assert_eq!(put.record.field(field::KEY_CODEX32).is_some(), !untick);
+    }
+}
+
 /// Invariant: Cancel on the Secret out sheet and a lock each leave nothing of the secret in the device composite: no secret waits, no ask for the hold, and the composite holds no secret on its way.
 /// Regression: The device composite kept the offered secret in its state after the sheet closed or after a lock, where a later screen or the next person could reach it.
 /// Owner: app
@@ -1373,6 +1450,48 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         assert!(!(up && offer_route(offer).is_some()));
         assert_eq!(offer.routed(), offer_route(offer).is_some() || up);
     }
+}
+
+/// Invariant: With a stick in, a file's offer that takes its seed or key (Load, Restore, Check a backup, Open code, Spend from the words) waits under the Pull sheet and goes on once the stick is out; one that takes no secret goes on at once.
+/// Regression: The offer opened its page with the stick in and was refused there, so the press had to be made again.
+/// Owner: app
+#[test]
+fn an_offer_that_takes_a_secret_waits_for_the_stick_to_be_pulled() {
+    use faraday_files_area::Offer;
+    use faraday_port::storage::{StickId, StickInfo, StickMake};
+    let quiet = TestView::device();
+    let with = TestView::device().with_sticks(vec![StickInfo {
+        id: StickId(faraday_text::Text::of("a")),
+        label: faraday_text::Text::of("a"),
+        boot: false,
+        serial: None,
+        files: Vec::new(),
+        vaults: Vec::new(),
+        make: StickMake::default(),
+    }]);
+    let id = faraday_kernel::FileId::minted(7);
+    let mut state = Device::start(&mut Carried::empty(), &with.ctx()).0;
+    for offer in [
+        Offer::LoadKey(id),
+        Offer::Restore(id),
+        Offer::CheckBackup(id),
+        Offer::OpenCode(id),
+        Offer::SpendFromWords(id),
+    ] {
+        let fx = seen(Device::update(&mut state, Msg::Offered(offer), &with.ctx()));
+        assert!(fx.outs.is_empty(), "no page opens yet");
+        assert!(matches!(
+            fx.thens.as_slice(),
+            [Msg::Files(faraday_files_area::Msg::StickVisit(
+                faraday_stick_visit::Msg::Pull
+            ))]
+        ));
+        let fx = seen(Device::update(&mut state, Msg::Resume, &quiet.ctx()));
+        assert!(matches!(fx.thens.as_slice(), [Msg::Offered(o)] if *o == offer));
+    }
+    let shares = Msg::Offered(Offer::RestoreShares);
+    let fx = seen(Device::update(&mut state, shares, &with.ctx()));
+    assert!(matches!(fx.thens.as_slice(), [Msg::RestoreShares]));
 }
 
 /// Invariant: The camera of a scan or of camera randomness is told to the stick visit, so a stick put in while it is on opens neither Files nor the Lock sheet over the camera, an off from the child that does not hold it changes nothing, and Files opens once the holder turns it off.

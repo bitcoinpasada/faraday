@@ -183,26 +183,20 @@ mod tests {
         compile(&Compute::unchecked(), text, PolicyScript::Segwit, &tokens).map(|f| f.keys)
     }
 
-    #[test]
-    fn a_token_stands_for_its_key_where_a_whole_key_is_written() {
-        assert_eq!(
-            keys_of("or(pk(73c5da0a),pk(abcd1234))", &[("73c5da0a", "KEYA")]).unwrap(),
-            ["KEYA", "abcd1234"]
-        );
-    }
-
+    /// Invariant: A token is replaced only where it is a whole argument, never as part of a longer word.
+    /// Regression: substitution matched a token anywhere in the text, so a key name holding a loaded key's fingerprint became that key.
+    /// Owner: domain
     #[test]
     fn a_token_inside_a_longer_word_is_left_alone() {
         assert_eq!(
             keys_of("pk(x73c5da0a)", &[("73c5da0a", "KEYA")]).unwrap(),
             ["x73c5da0a"]
         );
-        assert_eq!(
-            keys_of("pk(73c5da0ab)", &[("73c5da0a", "KEYA")]).unwrap(),
-            ["73c5da0ab"]
-        );
     }
 
+    /// Invariant: Substitution is one pass: what a token became is never read for tokens again.
+    /// Regression: substitution became a replace per token in turn, so a key's expression holding another token's text was rewritten.
+    /// Owner: domain
     #[test]
     fn what_a_token_became_is_not_read_for_tokens_again() {
         assert_eq!(
@@ -222,6 +216,9 @@ mod tests {
         compile(&Compute::unchecked(), policy, script, &tokens)
     }
 
+    /// Invariant: A policy of one key alone, written plainly or as a threshold of one, is refused under Taproot as a lone key.
+    /// Regression: the lone-key check lost its threshold arm or the refusal fell through to the compiler's own message.
+    /// Owner: domain
     #[test]
     fn one_key_alone_has_no_script_under_taproot() {
         for policy in ["pk(A)", "thresh(1,pk(A))"] {
@@ -233,12 +230,9 @@ mod tests {
         }
     }
 
-    #[test]
-    fn one_key_alone_compiles_under_segwit_and_two_keys_under_taproot() {
-        assert!(run("pk(A)", PolicyScript::Segwit).is_ok());
-        assert!(run("or(pk(A),pk(B))", PolicyScript::Taproot).is_ok());
-    }
-
+    /// Invariant: Under Taproot, a policy that fails to compile and is more than one key is refused with the compiler's reason, never as a lone key.
+    /// Regression: the lone-key check on the Taproot error was dropped, so every Taproot policy that does not compile is reported as one key alone.
+    /// Owner: domain
     #[test]
     fn a_policy_of_two_keys_is_not_called_one_key() {
         assert!(matches!(

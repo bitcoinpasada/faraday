@@ -17,7 +17,7 @@ use crate::Press;
 /// The sizes the pane is read at: the wide layout, and the small panel's one column.
 const SIZES: [(u16, u16, u16); 2] = [(1280, 800, 160), (480, 640, 286)];
 
-fn page(anchor: faraday_port::values::Anchor) -> (&'static str, u32) {
+pub(super) fn page(anchor: faraday_port::values::Anchor) -> (&'static str, u32) {
     (anchor.scope, anchor.n)
 }
 
@@ -44,7 +44,7 @@ fn vault_row(p: &Press) -> bool {
 
 /// The vault unlocked from its file's menu on Files with its passphrase, and the Load sheet it
 /// offers declined, then back to Home.
-fn unlocked(run: &mut Run) {
+pub(super) fn unlocked(run: &mut Run) {
     go_to(run, faraday_device::Page::FILES, faraday_home::Place::Files);
     run.rest();
     run.touch_where(files_press(|f| matches!(f, FilesPress::Menu(_))));

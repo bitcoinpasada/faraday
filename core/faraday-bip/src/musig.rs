@@ -607,11 +607,6 @@ pub struct Participant {
 }
 
 impl Participant {
-    /// The `[fingerprint/path]` origin, if the expression gave one.
-    pub fn origin(&self) -> Option<&str> {
-        self.origin.as_deref()
-    }
-
     /// The participant's extended public key, when it has one.
     pub fn xpub(&self) -> Option<&Xpub> {
         match &self.key {
@@ -679,11 +674,6 @@ impl MusigExpr {
                 wildcard: true,
             },
         })
-    }
-
-    /// The participants, in the order the expression wrote them.
-    pub fn participants(&self) -> &[Participant] {
-        &self.participants
     }
 
     /// Whether the expression names one key or a range of them.

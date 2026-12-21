@@ -47,15 +47,10 @@ pub(crate) fn read(state: &State, kind: Kind, code: &[u8], cx: &Ctx<'_>) -> Effe
 }
 
 /// The name a GPG file scanned is filed under: a key Faraday restores under its own,
-/// `{name}-{fp8}.asc`, so two keys never clash; any other under one name.
+/// `{name}-{fp8}.asc`, read as the backup flow's restore reads it, so two keys never clash; any
+/// other under one name.
 fn gpg_name(code: &[u8]) -> Text {
-    match faraday_pgp::Certificate::read(code) {
-        Ok(cert) => {
-            let id = cert.user_ids().first().map_or("", |u| u.as_str());
-            faraday_pgp::public_file_name(id, &cert.fingerprint())
-        }
-        Err(_) => Text::of(EN.scan_gpg_file),
-    }
+    faraday_backup_flow::scanned_gpg_name(code).unwrap_or_else(|| Text::of(EN.scan_gpg_file))
 }
 
 /// What the scanner is asked for: while a wallet being made waits for a cosigner's key, Home's Scan
@@ -128,10 +123,10 @@ pub(crate) fn spend_read(kind: Kind, code: &[u8]) -> Effects<Msg, Out> {
 }
 
 /// Whether the scan in flight sends `kind` to where it loads: a seed, a share or a Krux code read
-/// on a key slot's Scan of Make a new wallet or on Add a key's own.
+/// on a key slot's Scan of Make a new wallet, on Add a key's own or on New key's.
 pub(crate) fn loads_by_kind(state: &State, kind: Kind) -> bool {
     (kind.part_form().is_some() || kind.seed() || kind == Kind::Kef)
-        && (state.add_key_scans() || state.slot_scans())
+        && (state.key_scans() || state.slot_scans())
 }
 
 /// A seed, a share or a Krux code, as [`loads_by_kind`] says (`main`'s `read_into_slot`,
@@ -181,8 +176,8 @@ pub(crate) fn went(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Ou
             let _ = state.waiting.scanned();
             spend_read(kind, code.expose())
         }
-        // A seed, a share or a Krux code read on a key slot's Scan of Make a new wallet or on Add a
-        // key's own go by their kind; every other goes to the asker as text.
+        // A seed, a share or a Krux code read on a key slot's Scan of Make a new wallet, on Add a
+        // key's own or on New key's go by their kind; every other goes to the asker as text.
         Msg::Read(kind, text) if loads_by_kind(state, kind) => {
             let fx = forget_carried(state, kind, cx);
             fx.and(key_read(state, kind, text.as_str().as_bytes()))

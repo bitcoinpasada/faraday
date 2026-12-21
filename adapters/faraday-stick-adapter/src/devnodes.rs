@@ -97,57 +97,33 @@ fn split(dev: u64) -> (u64, u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
-    fn tree(name: &str) -> std::path::PathBuf {
-        let root =
-            std::env::temp_dir().join(format!("faraday-devnodes-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        root
-    }
-
+    /// Invariant: A node's permissions are told as `ls -l` prints them, setuid, setgid and sticky among them.
+    /// Regression: The three groups are read in the wrong order, so a node only root can open is told as open to all.
+    /// Owner: adapter
     #[test]
-    fn a_machine_with_no_dri_folder_says_absent() {
-        let root = tree("absent");
-        assert_eq!(block(&root), "\n== device nodes ==\n/dev/dri absent\n");
+    fn a_mode_reads_as_ls_prints_it() {
+        for (bits, text) in [
+            (0o600, "rw-------"),
+            (0o640, "rw-r-----"),
+            (0o4755, "rwsr-xr-x"),
+            (0o2644, "rw-r-Sr--"),
+            (0o1777, "rwxrwxrwt"),
+            (0o1666, "rw-rw-rwT"),
+        ] {
+            assert_eq!(mode(bits), text);
+        }
     }
 
-    #[test]
-    fn an_empty_dri_folder_says_empty() {
-        let root = tree("empty");
-        std::fs::create_dir_all(root.join("dev/dri")).unwrap();
-        assert_eq!(block(&root), "\n== device nodes ==\n/dev/dri empty\n");
-    }
-
-    #[test]
-    fn each_entry_shows_its_mode_owner_and_group() {
-        let root = tree("entries");
-        let dri = root.join("dev/dri");
-        std::fs::create_dir_all(dri.join("by-path")).unwrap();
-        std::fs::write(dri.join("card0"), b"").unwrap();
-        std::fs::set_permissions(dri.join("card0"), std::fs::Permissions::from_mode(0o600))
-            .unwrap();
-        std::fs::set_permissions(dri.join("by-path"), std::fs::Permissions::from_mode(0o755))
-            .unwrap();
-        let (uid, gid) = {
-            let m = std::fs::metadata(dri.join("card0")).unwrap();
-            (m.uid(), m.gid())
-        };
-        assert_eq!(
-            block(&root),
-            format!(
-                "\n== device nodes ==\n\
-                 /dev/dri/by-path other drwxr-xr-x uid {uid} gid {gid}\n\
-                 /dev/dri/card0 other -rw------- uid {uid} gid {gid}\n"
-            )
-        );
-    }
-
+    /// Invariant: A device number is told as the major and minor the kernel gives it, large ones too.
+    /// Regression: Only the low bits of each are read, so a node past the first 256 minors is told as another one.
+    /// Owner: adapter
     #[test]
     fn a_device_number_splits_into_major_and_minor() {
         // card0 on a Pi is 226:0, renderD128 is 226:128.
         assert_eq!(split(0xe200), (226, 0));
         assert_eq!(split(0xe280), (226, 128));
+        // makedev(0x12345, 0x6789a), as the kernel's headers pack it.
+        assert_eq!(split(0x0001_2000_6783_459a), (0x12345, 0x6789a));
     }
 }

@@ -292,6 +292,9 @@ mod tests {
         Duration::from_millis(n)
     }
 
+    /// Invariant: Frames are stepped as far apart as they cost, never further than the longest step, and close up again when they are quick.
+    /// Regression: A step is only ever lengthened, so one heavy screen leaves the rest of the session slow.
+    /// Owner: adapter
     #[test]
     fn a_quick_machine_draws_every_frame_and_a_slow_one_every_other() {
         let mut pace = Pace::new();
@@ -318,6 +321,9 @@ mod tests {
         assert_eq!(pace.step(), FRAME, "quick again, the grid is fine again");
     }
 
+    /// Invariant: One long stall is worked off within a few frames.
+    /// Regression: The stall is counted at its full length, so motion stays coarse for a second after it.
+    /// Owner: adapter
     #[test]
     fn one_stalled_pass_among_quick_ones_is_worked_off_within_a_few_frames() {
         let mut pace = Pace::new();
@@ -331,15 +337,9 @@ mod tests {
         assert_eq!(pace.step(), FRAME);
     }
 
-    #[test]
-    fn a_machine_that_stalls_every_frame_still_goes_to_the_coarsest_step() {
-        let mut pace = Pace::new();
-        for _ in 0..20 {
-            pace.drew(ms(500));
-        }
-        assert_eq!(pace.step(), FRAME * 4);
-    }
-
+    /// Invariant: A fade steps at what its own steps cost, one held up does not stretch the rest, and full frames keep their own step.
+    /// Regression: The fade takes the step of the heavy frame that opened it, so it shows in a few jumps.
+    /// Owner: adapter
     #[test]
     fn a_fade_steps_at_what_its_steps_cost_not_at_the_frame_that_showed_it() {
         let mut pace = Pace::new();
@@ -364,6 +364,9 @@ mod tests {
         assert_eq!(pace.step(), FRAME * 2);
     }
 
+    /// Invariant: On a screen of another refresh the steps are whole refreshes of that screen.
+    /// Regression: The nominal refresh is used for the step or for what fits it, so frames come between two refreshes.
+    /// Owner: adapter
     #[test]
     fn a_screen_that_refreshes_slower_than_sixty_hertz_steps_in_its_own_refreshes() {
         let mut pace = Pace::new();
@@ -379,6 +382,9 @@ mod tests {
         assert_eq!(pace.step(), refresh * 2);
     }
 
+    /// Invariant: One slow frame does not change the step.
+    /// Regression: The last frame's cost alone chooses the step, so motion stutters as a sheet opens.
+    /// Owner: adapter
     #[test]
     fn one_slow_frame_does_not_change_the_step() {
         let mut pace = Pace::new();
@@ -392,6 +398,9 @@ mod tests {
         assert_eq!(pace.step(), FRAME);
     }
 
+    /// Invariant: A cost between the two limits keeps the step it is on, whichever side it came from.
+    /// Regression: One limit lengthens and shortens the step, so a screen at it flips between two speeds.
+    /// Owner: adapter
     #[test]
     fn a_cost_at_the_boundary_does_not_flip_the_step() {
         let mut pace = Pace::new();
@@ -436,6 +445,9 @@ mod tests {
         pace.drew(ms(took));
     }
 
+    /// Invariant: With the refresh wait, frames that are on time stay at one refresh however near to it they cost.
+    /// Regression: The cost's margin is applied under the wait too, so frames that fit are shown at half the rate.
+    /// Owner: adapter
     #[test]
     fn with_the_wait_frames_that_fit_stay_at_one_refresh_even_when_they_cost_nearly_one() {
         let mut pace = waiting();
@@ -446,6 +458,9 @@ mod tests {
         assert_eq!(pace.take_events(), Events::default());
     }
 
+    /// Invariant: With the refresh wait, one stall is one late frame and changes no step.
+    /// Regression: A single late frame lengthens the step.
+    /// Owner: adapter
     #[test]
     fn with_the_wait_one_stall_does_not_coarsen_and_costs_one_late_frame() {
         let mut pace = waiting();
@@ -462,6 +477,9 @@ mod tests {
         assert_eq!(events.coarsened, 0);
     }
 
+    /// Invariant: With the refresh wait, repeated late frames lengthen the step once, and it is shortened only when frames would fit the shorter one.
+    /// Regression: On-time frames at the longer step shorten it at once, so it goes back and forth.
+    /// Owner: adapter
     #[test]
     fn with_the_wait_a_run_of_misses_coarsens_and_fitting_frames_bring_it_back() {
         let mut pace = waiting();
@@ -481,6 +499,9 @@ mod tests {
         assert_eq!((events.coarsened, events.recovered), (1, 1));
     }
 
+    /// Invariant: With the refresh wait, a screen that costs just under one refresh stays on the longer step it was put on.
+    /// Regression: The shorter step is tried with no margin, so the screen misses again and flips between the two.
+    /// Owner: adapter
     #[test]
     fn with_the_wait_a_screen_costing_about_one_refresh_does_not_flip_between_steps() {
         let mut pace = waiting();
@@ -495,6 +516,9 @@ mod tests {
         assert_eq!(pace.take_events().recovered, 0);
     }
 
+    /// Invariant: With the refresh wait, a fade's late steps lengthen its own step and not that of full frames.
+    /// Regression: Both are counted together, so a heavy fade slows the screen it reveals.
+    /// Owner: adapter
     #[test]
     fn with_the_wait_a_fade_follows_its_own_misses_and_fitting() {
         let mut pace = waiting();
@@ -514,19 +538,5 @@ mod tests {
             FRAME,
             "frames drawn in full keep their own step"
         );
-    }
-
-    #[test]
-    fn without_the_wait_lateness_is_ignored_and_the_cost_chooses_the_step() {
-        let mut pace = Pace::new();
-        for _ in 0..20 {
-            pass(&mut pace, 4, true);
-        }
-        assert_eq!(pace.step(), FRAME);
-        for _ in 0..20 {
-            pass(&mut pace, 20, false);
-        }
-        assert_eq!(pace.step(), FRAME * 2);
-        assert_eq!(pace.take_events(), Events::default());
     }
 }

@@ -152,6 +152,12 @@ pub trait Read {
     fn kept_in(&self) -> &[KeptIn] {
         &[]
     }
+    /// Whether session key `key` carries Save now: exactly one vault is open and can be written,
+    /// the key is one a vault keeps and its words are not in it already (`main`'s `key_save`), read
+    /// when a vault or the session changed. False outside the vault owner.
+    fn saves(&self, _key: crate::KeyId) -> bool {
+        false
+    }
     /// Each open vault's name and the key records it keeps, with the fingerprint each loads
     /// as (a passphrase kept alone in an open vault applied), as read when a vault or the
     /// session changed (never worked out while drawing). Public values only. Empty outside the
@@ -513,6 +519,9 @@ pub struct BackupSave {
     /// Each session key the plan puts in the vault, the fingerprint it was offered at, and whether
     /// its passphrase goes in with it.
     pub keys: Vec<(crate::handle::KeyId, faraday_bip::keys::Fingerprint, bool)>,
+    /// What the person left out of a seed's record (`KEY_CODEX32`, `KEY_CHILD`), by the key's
+    /// fingerprint.
+    pub without: Vec<(faraday_bip::keys::Fingerprint, u8)>,
     /// The wallet, where the plan puts its description in the vault.
     pub wallet: Option<crate::handle::WalletId>,
     /// The plan, where the vault keeps a copy of it: saved into this vault besides those that

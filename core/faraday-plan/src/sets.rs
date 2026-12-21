@@ -328,6 +328,9 @@ pub(crate) fn place_pieces(a: &mut Answers, shape: &Shape, parts: Vec<What>) {
 mod tests {
     use super::*;
 
+    /// Invariant: Seed XOR parts numbered past the set's count never count toward rebuilding the seed.
+    /// Regression: The rule counts every part of the seed it sees, so two parts of which one is past the set read as the whole set.
+    /// Owner: domain
     #[test]
     fn seed_xor_parts_past_the_set_do_not_rebuild_it() {
         let needs = Needs(vec![Rule::Xor(0, 2)]);

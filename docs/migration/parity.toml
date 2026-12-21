@@ -8,6 +8,7 @@
 #        | "lint: <the lint that refuses it>"
 #        | "gone: <why the shape does not exist on next>"
 #        | "device: <the tour or walk on the hardware that checks it>"
+#        | "read: <the file and function>: <the comparison or arm a reviewer reads>"
 #
 # A fix a test guards is accounted for by the test instead: its Regression line ends with
 # `(main <hash>)` (07 §3). `just lint-parity` reads this file; an entry naming a commit that is not
@@ -236,7 +237,7 @@ held = "gone: next keeps the Inbox and Outbox across a lock as one carry (adapte
 # transfer: a CBOR map with a key given twice was read with its first value.
 [[fix]]
 commit = "f211af7f6"
-held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-codec's cbor.rs (a map whose key comes twice, in any form, is Malformed) and faraday-qr's registry (an hdkey so made is refused as not in its shape), both crates the stamp covers, and no release passes with that code changed since its last cross-check; core/faraday-qr/tests/formats.rs refuses an hdkey that gives its key twice"
+held = "lint: lint-release's crypto stamp (tools/crosscheck/stamp.py check, F79): the fix is in faraday-codec's cbor.rs (a map whose key comes twice, in any form, is Malformed) and faraday-qr's registry (an hdkey so made is refused as not in its shape), both crates the stamp covers, and no release passes with that code changed since its last cross-check; core/faraday-qr/tests/it/formats.rs refuses an hdkey that gives its key twice"
 
 # The search and Home's pills moved when the guide opened.
 [[fix]]
@@ -591,7 +592,7 @@ held = "compiler: the machine rows are `RowModel`s built by `faraday_present::va
 # A silent payments wallet's backup sheet stopped the app: it has no policy keys.
 [[fix]]
 commit = "16506fb24"
-held = "compiler: faraday-public-files' sheets.rs `Built::sheet` returns a silent payments wallet's sheet (its key, account and address) before any key line, and walks the key lines as `slots.iter().zip(policy.keys())`, so no index past the policy's keys can be written"
+held = "compiler: faraday-present's wallet_files/sheets.rs `Built::sheet` returns a silent payments wallet's sheet (its key, account and address) before any key line, and walks the key lines as `slots.iter().zip(policy.keys())`, so no index past the policy's keys can be written"
 
 # Wrapped rows at the foot of a vault item's page lost a full touch target.
 [[fix]]
@@ -641,7 +642,7 @@ held = "compiler: Silent payments gives its address as a Block::Address of the r
 # A Taproot multisig rebuilt from sheets showed "Restored wallet".
 [[fix]]
 commit = "b5c8fe935"
-held = "gone: Restore names a wallet rebuilt from its sheets by the sheets' own name (faraday-restore update.rs, `pieces.name()`), never by a name read back from the rebuilt text, so a Taproot descriptor that carries none loses nothing; Spend from a backup's rebuild takes the sheets' own name the same way (faraday-spend-backup opens.rs `rebuild`)"
+held = "gone: Restore names a wallet rebuilt from its sheets by the sheets' own name (faraday-restore update.rs, `pieces.name()`), never by a name read back from the rebuilt text, so a Taproot descriptor that carries none loses nothing; Spend from a backup's rebuild takes the sheets' own name the same way (faraday-spend-backup opens.rs `rebuild`), which its test of split sheets holds for a Taproot wallet too"
 
 # The Lock line in Spend from a backup said the keys are forgotten.
 [[fix]]
@@ -1195,3 +1196,143 @@ held = "gone: next's idle hide is the runtime's own rule (docs/spec/05-runtime.m
 [[fix]]
 commit = "f50c4cf01"
 held = "gone: next's Make a new wallet and Restore hold no setup of a vault inside their flow; their Vault question answers only a vault already open or one on a stick, \"Vault: none\", or the warning's Continue without it and Lock and start again (faraday-create tests vault_first.rs; faraday-restore tests vault_first.rs), so a dead Continue, a new vault's lock target and a question returned past do not exist, and Make a vault is its own tool (features/create-wallet.md, Doubts)"
+
+# On the wide layout Home could not be scrolled to its last key; a flow in progress showed no chip on Home.
+[[fix]]
+commit = "20002202c"
+held = "gone: Home is one menu page template whose content scrolls, and a flow in progress is a Resume row of the Waiting band and a badge on its tab, not a chip the frame draws"
+
+# On Home, search results and details ran under the guide pane.
+[[fix]]
+commit = "c2f8fc77f"
+held = "gone: the pane container (screens/hub_layout) places the session pane, the details in the tile's place and the guide pane, so no page lays details out under the guide"
+
+# The stick's mouse Back and Forward thumb buttons did nothing.
+[[fix]]
+commit = "a6c59705c"
+held = "read: adapters/faraday-stick-adapter/src/pointer.rs, `Pointer::feed`: BTN_SIDE or BTN_BACK pressed (value 1) is Motion::Back, BTN_EXTRA or BTN_FORWARD pressed is Motion::Forward, a release or a repeat nothing; src/cursor.rs makes them Input::Back and Input::Forward"
+
+# A plan with more than 64 seeds was read, though which seeds are in hand is one 64-bit mask.
+[[fix]]
+commit = "9ac5de9df"
+held = "read: core/faraday-plan/src/text.rs, `Answers::from_text`: its first comparison refuses a shape of more than MAX_SEEDS (64) seeds"
+
+# A new app's talk with the disk process did not start clean after a lock; a failed answer thread left requests waiting.
+[[fix]]
+commit = "3dc2acf7c"
+held = "read: adapters/faraday-storage/src/disk.rs, `DiskSticks::open`: the reader drops every frame until `Response::Opened` carries this app's random token (one comparison), and `ask`'s `Err` arm sets `dead` on `Disconnected` and fails at once; the disk process forgets held pieces at `Request::Open` (adapters/faraday-disk/tests/disks.rs, a_write_cut_off_part_way_never_joins_the_next_one)"
+
+# A 16 MiB piece read from a slow USB 2 stick got 15 s, so it failed with "the disk is silent" while a write had 120 s.
+[[fix]]
+commit = "730295e09"
+held = "read: adapters/faraday-storage/src/disk.rs, `DiskSticks::ask`: `Request::ReadPart` waits `ASK_READ_PART`, 120 s, as a write waits `ASK_WRITE`"
+
+# After the answer thread failed the app kept writing to the disk process; an answered transfer did not end as answered.
+[[fix]]
+commit = "afb9fd7b8"
+held = "read: adapters/faraday-storage/src/disk.rs, `DiskSticks::ask`: its first comparison returns `Silent` once `dead` (set when the reader's channel ends), before anything is written; an answer whose sequence is the ask's is returned as it is decoded, there being no transfer left in flight between asks on next"
+
+# A lock during a vault transfer dropped the boxes; power-off waited for all jobs.
+[[fix]]
+commit = "b6c4143a9"
+held = "gone: next holds no queue of the app's requests behind a vault in pieces: a vault's pieces go within its one ask on the sticks' worker thread (adapters/faraday-storage/src/disk.rs, `Request::Piece`; worker.rs), and the carry across a lock is answered at once beside it (lib.rs, `Storage::carry`, `Ask::Keep` and `Ask::Forget`), so a lock's boxes are never held or dropped behind a transfer"
+
+# Windows programs did not call `SetDefaultDllDirectories` first.
+[[fix]]
+commit = "1f4c7b61d"
+held = "lint: build/windows/build.sh, the Windows build stops unless the load configuration's Size is 0x50 and its DependentLoadFlags LOAD_LIBRARY_SEARCH_SYSTEM32; `faraday_window::system32::system32_only` (adapters/faraday-window/src/system32.rs, SetDefaultDllDirectories) is the first statement of the Demo's and the Starter's `main`"
+
+# Windows programs could load libraries from outside System32.
+[[fix]]
+commit = "58dc296d7"
+held = "lint: build/windows/build.sh, the Windows build stops on an import outside its list of KnownDLLs, on delay imports other than uxtheme.dll and dwmapi.dll (adapters/faraday-window/build.rs) and on DependentLoadFlags other than LOAD_LIBRARY_SEARCH_SYSTEM32"
+
+# Every Linux desktop build carried the Cantarell font through the Wayland frame's title, and that font's notice put two email addresses into each Linux binary.
+[[fix]]
+commit = "3dfef1d31"
+held = "lint: cargo vet --locked (F71): winit takes `wayland-csd-adwaita-notitle` (Cargo.toml), so ab_glyph, which carries the font, is not in Cargo.lock, and it cannot come back without an audit or exemption in supply-chain/"
+
+# The desktop app scaled its wide layout to a half-screen window on a scaled laptop screen, so text drew at about half size.
+[[fix]]
+commit = "8593487be"
+held = "gone: next never scales a layout down to fit a window: a window is laid out at the screen's own density (adapters/faraday-window/src/view.rs; `faraday_tokens::dims::laid_dpi`, F342) and takes its class by its width in dp (`WindowClass`), so a half-screen window is a Medium or Compact one at full size"
+
+# The Starter's icon drew the shield on a dark rounded square.
+[[fix]]
+commit = "bbf1971b3"
+held = "read: roots/faraday-starter-shell/assets/icon.png and roots/faraday-demo/assets/icon.png are the committed asset, blob f616ec63f, the same bytes as main's icon after the fix; nothing draws it at build time on next (docs/migration/mapping.toml)"
+
+# The boot import's Import button changed height when ticked.
+[[fix]]
+commit = "535b708b9"
+held = "read: app/features/faraday-boot-import/src/present.rs, the List step: Later and Import are one `Block::ButtonsBy` row laid by the rule words Later and Import and load any keys, the longer of Import's two labels; kit/faraday-molecules/src/buttons.rs `draw_items` makes a stacked button as tall as its rule words need (one `max`)"
+
+# At 480x640 a stacked dialog button's label was drawn wider than its button.
+[[fix]]
+commit = "ab1608356"
+held = "read: kit/faraday-molecules/src/buttons.rs, `stacked`: a label wider than its full-width button is broken at word breaks (`Ui::wrap_ranges` at the button's room) and the button grows to hold its lines"
+
+# A page changing under a still pointer drew a second frame for a control not offered.
+[[fix]]
+commit = "3639d319b"
+held = "read: runtime/faraday-runtime/src/frame.rs, the pointer's move: a hover frame is asked for only when the pointer moves and the control under it in the frame drawn differs from the one drawn hovered (one comparison), so a page that changes under a still pointer asks for no frame of its own"
+
+# On every flow's page head at 1280x800 and wider, "Guided" was covered by the mode pill and ?.
+[[fix]]
+commit = "2e43c665b"
+held = "gone: next draws no controls in a page head beside the top strip: the top app bar holds the title and the actions, the mode pill and the ? among them, and the page starts under it (kit/faraday-templates/src/screen.rs, `APP_BAR_H`; LAYOUT §3); Enter or Space on a focused control presses it before the page takes the key (runtime/faraday-runtime/src/frame.rs, the key's routing)"
+
+# On wide windows a flow's column ran under the Testnet pill and the ? in the top-right row, for every flow through the shared column.
+[[fix]]
+commit = "530905a6c"
+held = "gone: next has no top-right row over the page: the mode pill and the ? stand in the top app bar, and every page, a flow's column with it, starts under the bar (kit/faraday-templates/src/screen.rs, `APP_BAR_H`)"
+
+# The step count on a small window was wrong (it read Step n of m before the Keys step was listed; Spend steps read early).
+[[fix]]
+commit = "e9f1af13c"
+held = "read: app/kernel/faraday-present/src/flow.rs, the step heading: Step N of M only where the flow says its steps are `known` (`step_heading`, one `then_some`), else Step N; Make a new wallet's are known once its kind is chosen (faraday-create update.rs, `known: !self.draft.unchosen`)"
+
+# Home's and Wallets' tiles did not take Tools' page width.
+[[fix]]
+commit = "63f1d89c4"
+held = "lint: lint-components (docs/MENU-PAGE.md): Home, Wallets' start, Tools and Check draw on the one menu_page template, which lays every page's tiles by one width rule, so no page's tiles take a width of their own"
+
+# A toast left a dark rim at its edge as its fill thinned.
+[[fix]]
+commit = "74fcfd4d5"
+held = "read: kit/faraday-organisms/src/snackbar.rs, the bar: its shadow fades at the sixth power of what is shown (`shadow_faded`, `shown.powi(6)`) while its fill fades with it, so the shadow is gone before the fill thins"
+
+# Settings' theme chips did not take a press near their edge or between rows.
+[[fix]]
+commit = "8b1be957c"
+held = "read: kit/faraday-molecules/src/chips.rs, `draw`: the chips' rows stand TOUCH apart, so each chip's target, grown to TOUCH, meets the next row's and is not cut back"
+
+# Letting the guide pane down moved its top to the window's top.
+[[fix]]
+commit = "9d1081270"
+held = "gone: next's guide pane has no arrow that lets it down: it stands at one place, its top at SUPPORT_PANE_TOP and its foot at the window's (kit/faraday-templates/src/panes.rs, `guide_place_at`)"
+
+# On the Pi, Check's Seed row name ran under its Seed tag.
+[[fix]]
+commit = "c1d34f534"
+held = "read: kit/faraday-templates/src/menu_page.rs, a row's text room: its width less its tags' (`tags_w`, with the gap that keeps its name and line clear of them)"
+
+# A split sheet's row in the session pane drew no button (an entry worded with a count).
+[[fix]]
+commit = "eb0be84dd"
+held = "gone: a row of next's session pane declares its own button, label and press (`SessionRow::button`, kit/faraday-organisms/src/session_pane.rs); no button is worked out from the entry's words, as main's `button_label` did"
+
+# The compact bar lost the ? into its overflow on pages with a guide block.
+[[fix]]
+commit = "f69da7f3e"
+held = "read: app/composites/faraday-device/src/frame.rs, `guide_tool`: the ? is the bar tool that goes into the ⋮ first (`goes: 0`), and kit/faraday-organisms/src/nav.rs folds the tools in that order"
+
+# Home on a window with the navigation rail drew a Check tile although the rail lists Check.
+[[fix]]
+commit = "fb680e1fb"
+held = "read: app/features/faraday-home/src/present.rs, `present`: the places, Check among them, are drawn only on the small panel and the phone; a window with the rail or the sidebar draws the first actions alone"
+
+# A held guess's cancelled sheet moved its way shown; the register sheet repeated the shape.
+[[fix]]
+commit = "81f0c4a35"
+held = "read: app/features/faraday-spend-backup/src/state.rs `guess_waits` keeps the way shown at the one before while its sheet is up (`Guess::hold_at`), so a cancel leaves it; app/kernel/faraday-present/src/confirm.rs `register_dialog` states the shape once, in one heading, and its keys' entries carry none"

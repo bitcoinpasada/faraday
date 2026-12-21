@@ -1353,7 +1353,7 @@ vault holding one item of every kind, a 64 KiB vault, one of a codex32
 set, one made with "café" in NFD (e and U+0301) that opens under its NFC
 form, a vault sealed once more at 64 MiB, 3 passes and 4 lanes, a file
 whose stream ends early, and one file refused for each rule of §1, §3,
-§4, §7 and §7.1. Faraday's Rust (`tests/vectors.rs`) and `open.py` with
+§4, §7 and §7.1. Faraday's Rust (`tests/it/vectors.rs`) and `open.py` with
 pykeepass read them. Files of other programs are under
 `tools/vectors/kdbx/` (pykeepass's, with the ciphers and KDFs Faraday
 refuses or reads, one of KeePassXC's KDBX 3.1, and one KeePassXC 2.7.12

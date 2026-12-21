@@ -309,6 +309,15 @@ impl Msg {
         }))
     }
 
+    /// Finish the backup a key of this wallet waits for: the one under way as it stands, else a new
+    /// one.
+    #[must_use]
+    pub fn finish_backup(wallet: faraday_kernel::WalletId) -> Msg {
+        Msg::Backup(faraday_kernel::FlowMsg::Own(faraday_backup::Own::Finish {
+            wallet,
+        }))
+    }
+
     /// Explore is set on the loaded key at this place (BIP-85's Explore on the key it loaded).
     #[must_use]
     pub fn explore_key(place: u8) -> Msg {
@@ -340,7 +349,44 @@ impl Msg {
     /// start's Make a wallet from this key, asked from the session pane's compact box.
     #[must_use]
     pub fn make_from_key(fp: [u8; 4]) -> Msg {
-        Msg::Wallets(faraday_wallets::Press::from_key(fp).into())
+        Msg::Create(faraday_kernel::FlowMsg::Own(faraday_create::Own::FromKey(
+            faraday_bip::keys::Fingerprint(fp),
+        )))
+    }
+
+    /// Start a multisig wallet with the held key `fp` (a key details' offer, whether or not a
+    /// wallet uses the key): Make a new wallet with two keys, this one in the first slot.
+    #[must_use]
+    pub fn multisig_with_key(fp: [u8; 4]) -> Msg {
+        Msg::Create(faraday_kernel::FlowMsg::Own(
+            faraday_create::Own::MultisigWith(faraday_bip::keys::Fingerprint(fp)),
+        ))
+    }
+
+    /// Restore takes the held key `fp` in its open slot and opens (a key details' Restore with
+    /// this key).
+    #[must_use]
+    pub fn restore_with_key(fp: [u8; 4]) -> Msg {
+        Msg::SlotTook(faraday_restore::Fingerprint(fp))
+    }
+
+    /// A key's details' Show xpub QR or Xpub file: the account key of key `fp` of the wallet, with
+    /// no sheet of the wallet's Public files.
+    #[must_use]
+    pub fn account_key(
+        wallet: faraday_kernel::WalletId,
+        fp: [u8; 4],
+        out: faraday_public_files::KeyOut,
+    ) -> Msg {
+        Msg::PublicFiles(faraday_public_files::Msg::OfKey(wallet, fp, out))
+    }
+
+    /// The Silent payments page picks the held key `fp` (a key details' Silent payments offer).
+    #[must_use]
+    pub fn silent_key(fp: [u8; 4]) -> Msg {
+        Msg::Silent(faraday_kernel::FlowMsg::Own(faraday_silent::Own::Press(
+            faraday_silent::Press::Key(faraday_bip::keys::Fingerprint(fp)),
+        )))
     }
 
     /// Load the Electrum wallet of the key whose fingerprint is `fp` (`docs/INTEROP.md` §5).
@@ -353,6 +399,23 @@ impl Msg {
     #[must_use]
     pub fn restore_file(id: faraday_kernel::FileId) -> Msg {
         Msg::Restore(faraday_kernel::FlowMsg::Own(faraday_restore::Own::File(id)))
+    }
+
+    /// Files' Restore on a file of seed words or one share: Restore stands on Seeds, and its open
+    /// slot asks Add a key with the file.
+    #[must_use]
+    pub fn restore_seed_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::Restore(faraday_kernel::FlowMsg::Own(
+            faraday_restore::Own::SeedFile(id),
+        ))
+    }
+
+    /// Files' Restore from the share files: Restore reads them all.
+    #[must_use]
+    pub fn restore_sheets(ids: Vec<faraday_kernel::FileId>) -> Msg {
+        Msg::Restore(faraday_kernel::FlowMsg::Own(faraday_restore::Own::Sheets(
+            ids,
+        )))
     }
 
     /// A Bitcoin Core wallet file of the Inbox is chosen on Read a wallet file.
@@ -526,6 +589,9 @@ pub enum Out {
     /// Set the time, the page shown kept to come back to: the wallet card's, in I moved every
     /// coin's place while the clock is not checked (`docs/BACKUP-FLOW.md` §18.4).
     SetTime,
+    /// The vaults' sheet of the seeds they keep with no passphrase, over the page shown, for this
+    /// wallet: the chart's Load with a passphrase (F62).
+    VaultSeeds(faraday_kernel::WalletId),
     /// A page's own Guide button (Make a new wallet's strip's info button): the parent opens the
     /// guide at this section key.
     Guide(&'static str),

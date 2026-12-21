@@ -1,0 +1,109 @@
+//! What a Krux code held that is no seed and no note, taken where its kind goes for the page the
+//! code was opened for (`docs/KEF.md` §6; `main`'s `kef_road_after_seed`, which handed it to its
+//! scanner: `scan_part_routed`, `intake_key_part`, `scan_landed`). A share or a codex32 string goes
+//! to its form with it in, an extended private key to its form, a wallet description and a PSBT
+//! where Home's Scan takes them (F356 points 2 and 3). What has no place here (an aezeed, a code
+//! still sealed, a public kind Faraday files only under its own name) is said not to be taken, on
+//! the sheet or the tool that opened it; nothing of it is filed or shown.
+
+use faraday_kernel::{Ctx, Effects};
+use faraday_keys_area::KruxFor;
+use faraday_port::bytes::Bytes;
+use faraday_scan::{Kind, Route};
+use faraday_text::secret::SecretText;
+
+use crate::{Msg, Out, State};
+
+/// Costs a read of the contents as a scan for a key. The contents of a code opened for `to` (none
+/// for the Krux codes tool's own read), taken where their kind goes.
+pub(crate) fn landed(
+    state: &mut State,
+    to: Option<KruxFor>,
+    code: &Bytes,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let kind = faraday_scan::opened_kind(cx.compute, code.expose());
+    let taken = match to {
+        // What do you have? takes what its own scanner takes, each kind to its card.
+        Some(KruxFor::Intake) => intake(kind, code.expose()),
+        // The Seed card takes a share or a codex32 string as its scanner does.
+        Some(KruxFor::SeedCard) => part(kind, code.expose()).map(|(_, part)| {
+            Effects::none().then(Msg::Checks(faraday_checks_area::Msg::SeedPartOpened(part)))
+        }),
+        // A key slot of Make a new wallet: a part opens Add a key's form for the slot; any other
+        // kind goes as from any page, since no form of Add a key stands open for the slot.
+        Some(KruxFor::Slot(slot)) => match part(kind, code.expose()) {
+            Some((form, part)) => Some(Effects::none().then(Msg::Keys(
+                faraday_keys_area::Msg::SlotPart(slot, form.code(), part),
+            ))),
+            None => elsewhere(state, kind, code.expose(), false, cx),
+        },
+        // Add a key's own form: what it was begun for is kept.
+        Some(KruxFor::AddKey) => elsewhere(state, kind, code.expose(), true, cx),
+        Some(KruxFor::SeedSheet) | None => elsewhere(state, kind, code.expose(), false, cx),
+    };
+    taken.unwrap_or_else(|| {
+        Effects::none().then(Msg::Keys(faraday_keys_area::Msg::KruxNotTaken(
+            to.is_some(),
+        )))
+    })
+}
+
+/// A share or a codex32 string, with its form, as text.
+fn part(kind: Kind, code: &[u8]) -> Option<(faraday_forms::Form, SecretText)> {
+    let form = kind.part_form()?;
+    let text = core::str::from_utf8(code).ok()?;
+    Some((form, SecretText::of(text.trim())))
+}
+
+/// What do you have?'s kinds, those its own scanner takes (`ScanFor::Any`, sent on by
+/// `home_scan::spend_read`); none for any other. An account key is not one: only the form that
+/// shapes a wallet from seeds asks for one, by a scan of its own.
+fn intake(kind: Kind, code: &[u8]) -> Option<Effects<Msg, Out>> {
+    let takes = kind.seed()
+        || kind.part_form().is_some()
+        || matches!(kind, Kind::Wallet | Kind::SplitSheets | Kind::Psbt);
+    takes.then(|| crate::home_scan::spend_read(kind, code))
+}
+
+/// Any other page: a share, a codex32 string or an extended private key opens its form of Add a
+/// key with it in (for itself, or with what it was begun for `kept`); a description and a PSBT
+/// go where Home's Scan takes them, and land on Home.
+fn elsewhere(
+    state: &State,
+    kind: Kind,
+    code: &[u8],
+    kept: bool,
+    cx: &Ctx<'_>,
+) -> Option<Effects<Msg, Out>> {
+    use faraday_add_key::Msg as A;
+    use faraday_keys_area::Msg as K;
+    let opened = if kept {
+        Effects::none()
+    } else {
+        Effects::none().then(Msg::Keys(K::AddKeyForTool))
+    };
+    let text = || {
+        core::str::from_utf8(code)
+            .ok()
+            .map(|t| SecretText::of(t.trim()))
+    };
+    match kind.route() {
+        Route::Part(form) | Route::Load(form @ faraday_forms::Form::Codex32) => {
+            let part = text()?;
+            Some(opened.then(Msg::Keys(K::AddKey(A::PartOf(form.code(), part)))))
+        }
+        Route::Line(form) => {
+            let line = text()?;
+            Some(
+                opened
+                    .then(Msg::Keys(K::AddKey(A::FormKept(form.code()))))
+                    .then(Msg::Keys(K::AddKey(A::Scanned(line)))),
+            )
+        }
+        _ if matches!(kind, Kind::Wallet | Kind::Psbt) => {
+            Some(crate::home_scan::read(state, kind, code, cx))
+        }
+        _ => None,
+    }
+}

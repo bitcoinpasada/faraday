@@ -136,6 +136,17 @@ where
         None
     }
 
+    /// The seeds a save into a vault waits on, each with what its record may leave out
+    /// (`docs/VAULT.md` §7), with the flow's presses for a tick, Save and Cancel. The template
+    /// places the sheet as the flow's dialog ([`crate::keep`]); the flow draws none of it.
+    fn keep_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<KeepLine<'_, <Self as ShowFlow>::Press>> {
+        None
+    }
+
     /// The next things a person would do from the flow's end card (Back up this wallet, Make
     /// another, Wallets), each a label and the flow's own press. The template draws them under the
     /// card's blocks, all secondary, since the container's Done is the step's one primary
@@ -343,6 +354,9 @@ pub struct ChoiceLine {
     pub mono: bool,
     /// The answer is an address: drawn whole in the narrow form, the row growing.
     pub address: bool,
+    /// The answer wraps where it does not fit, the row growing, where cutting it would drop what
+    /// it says (`main`'s `wrap_closed`).
+    pub wrap: bool,
 }
 
 impl ChoiceLine {
@@ -352,6 +366,18 @@ impl ChoiceLine {
             line,
             mono: false,
             address: false,
+            wrap: false,
+        }
+    }
+
+    /// An answer in the body face that wraps rather than being cut: its end says what is so
+    /// (Check a signer's "changed or no longer in Files").
+    pub fn wrapped(line: Line) -> Self {
+        Self {
+            line,
+            mono: false,
+            address: false,
+            wrap: true,
         }
     }
 
@@ -361,6 +387,7 @@ impl ChoiceLine {
             line,
             mono: true,
             address: false,
+            wrap: false,
         }
     }
 
@@ -370,6 +397,7 @@ impl ChoiceLine {
             line,
             mono: true,
             address: true,
+            wrap: false,
         }
     }
 }
@@ -476,6 +504,20 @@ pub struct AccountLine<'a, P> {
     pub ask: &'a crate::account::AccountAsk,
     /// What a choice of an account sends.
     pub choose: fn(crate::account::Account) -> P,
+    /// What Cancel and closing the sheet send.
+    pub cancel: P,
+}
+
+/// The sheet a flow declares before seeds are saved into a vault: what their records keep.
+pub struct KeepLine<'a, P> {
+    /// The seeds asked about.
+    pub asks: &'a [crate::keep::KeepAsk],
+    /// The name of the vault they go into.
+    pub into: Text,
+    /// What a tick sends: the seed's place in `asks`, and the field's in its `keeps`.
+    pub tick: fn(usize, usize) -> P,
+    /// What Save sends.
+    pub save: P,
     /// What Cancel and closing the sheet send.
     pub cancel: P,
 }
@@ -855,9 +897,14 @@ where
         .filter(|&&s| row_of(s) == s)
         .map(|&s| {
             let line = inner.answer(s).map(|a| inner.choice(&a, show));
-            let (answer, mono, address) = match line {
-                Some(l) => (shown(l.line), l.mono, l.address),
-                None => (Shown::plain(strings.flow_not_chosen_yet), false, false),
+            let (answer, mono, address, wrap) = match line {
+                Some(l) => (shown(l.line), l.mono, l.address, l.wrap),
+                None => (
+                    Shown::plain(strings.flow_not_chosen_yet),
+                    false,
+                    false,
+                    false,
+                ),
             };
             let open = s == at;
             // A row under the step's own opens the step, and takes no press while it is open.
@@ -896,6 +943,7 @@ where
                 current: open || row_of(at) == s,
                 mono,
                 address,
+                wrap,
                 subs: addresses.chain(keys).collect(),
             }
         })
@@ -919,6 +967,7 @@ where
             current: false,
             mono: false,
             address: false,
+            wrap: false,
             subs: Vec::new(),
         });
     }
@@ -1031,6 +1080,14 @@ where
             strings,
             (move |a| FlowPress::Own(choose(a)), enabled),
             FlowPress::Own(line.cancel),
+        )));
+    } else if let Some(line) = inner.keep_line(view, show) {
+        model = model.with_asking(Box::new(crate::keep::dialog(
+            line.asks.iter().map(|a| (&a.label, a.keeps.as_slice())),
+            &line.into,
+            strings,
+            |i, k| own((line.tick)(i, k)),
+            (own(line.save), FlowPress::Own(line.cancel)),
         )));
     } else if let Some(q) = inner.question(view, show) {
         let own = |p: <F as ShowFlow>::Press| FlowPress::Own(p);

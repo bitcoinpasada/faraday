@@ -142,6 +142,7 @@ members = [
     "tools/faraday-fixture-adapters",
     "tools/faraday-leak-scan",
     "tools/faraday-leaks",
+    "tools/faraday-test-support",
     "tools/faraday-testkit",
     "tools/fontbake",
     "tools/op-cost",

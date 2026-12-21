@@ -30,9 +30,10 @@ Keystone and BitBox publish.
 
 - `tools/reference/booklet-dice/README.md` quotes the booklet's worksheet and tree; the unit tests in `src/booklet.rs` walk all 32 paths of its tree.
 - `tools/reference/dice/README.md` quotes each procedure's source; the
-  inline unit tests in `src/dice.rs` check against it.
+  answers of those tools are `tools/vectors/entropy/dice.json`, read by
+  `tests/it/dice.rs`.
 - `tools/vectors/xor/` (`12-words-2-parts.txt`, `18-words-2-parts.txt`, `24-words-3-parts.txt`), read by
-  `core/faraday-entropy/tests/xor.rs`.
+  `core/faraday-entropy/tests/it/xor.rs`.
 - End to end through main's `faraday-core` test `keygen.rs`, not yet brought to
   `next`.
 

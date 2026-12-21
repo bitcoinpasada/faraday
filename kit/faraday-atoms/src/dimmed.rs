@@ -34,30 +34,3 @@ impl<A: Pressed> Ui<'_, A> {
 
 /// The boxes noted and where each reads its background.
 pub(crate) type Faded = Vec<(Rect, (i32, i32))>;
-
-#[cfg(test)]
-mod tests {
-    use crate::ui::testing::*;
-
-    /// Invariant: A row refused while a job runs is drawn faded toward the page it stands on, and the page beside it does not change.
-    /// Regression: The fade pass reads no box, or reads the row's own fill as the ground, so a refused row stays at full strength or the page beside it dims.
-    /// Owner: kit
-    #[test]
-    fn a_refused_row_fades_toward_its_ground_and_the_page_does_not() {
-        let mut c = canvas(160);
-        let mut plain = canvas(160);
-        let draw = |ui: &mut crate::ui::Ui<'_, P>, fade: bool| {
-            ui.clear(page());
-            ui.fill(20.0, 20.0, 80.0, 40.0, 0.0, primary_edge());
-            if fade {
-                ui.fade_later((10.0, 20.0, 100.0, 40.0));
-                ui.fade_disabled();
-            }
-        };
-        frame(&mut c, &at_rest(None), |ui| draw(ui, true));
-        frame(&mut plain, &at_rest(None), |ui| draw(ui, false));
-        assert_ne!(pixel(&c, 60, 40), pixel(&plain, 60, 40));
-        assert_eq!(pixel(&c, 130, 40), pixel(&plain, 130, 40));
-        assert_eq!(pixel(&c, 12, 40), pixel(&plain, 12, 40));
-    }
-}

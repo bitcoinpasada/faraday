@@ -50,7 +50,7 @@ const SEEDQR_TOO: &str = "183500011057184206322043187818840550066810070599";
 /// of the wallet that any three of these and the keys of [`ORDINARY`] and [`super::ORDINARY_TOO`]
 /// spend from (a majority of five, as the form has it until the person says otherwise), worked out
 /// outside Faraday as [`DESCRIPTOR`] is.
-const COSIGNERS: [&str; 3] = [
+pub(super) const COSIGNERS: [&str; 3] = [
     "[e3648d1b/48h/0h/0h/2h]xpub6ELk91LhbGpKrE3YA6CdXSHnxrLXFyTLhAvWFQUF9sTXPbRE2XhgsGW5xSZxR1mwBXZhTBHaxi5ufDAhxtfKqcto7oCj2K3q83jLEQziAAv",
     "[9fa70af4/48h/0h/0h/2h]xpub6DhMyRL4FfAbc74m62q4bPyj1ub2J9NoJQjvJwE8sRinMoFRhvmG3D4vsVPZQi2s6hmgZnMU1Q97iwsHyPfdWJzW7ApCSwRmKMKokNMHYx3",
     "[03554ffd/48h/0h/0h/2h]xpub6EKBexVe8cjaP5bQgfAoYVQ23YdN63XEyD7k8CFaAEHCZdAXLpG7QGprNv9uDRn1eioVQwk5VdzCwRfM1gURKZJShAYPMSEt6ksSgNYU5xx",

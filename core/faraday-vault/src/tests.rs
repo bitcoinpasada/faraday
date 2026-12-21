@@ -69,6 +69,15 @@ fn records_of_every_type_are_accepted_and_read_back() {
             .with(1, &[6; 32])
             .with(2, &[0; 8])
             .with(2, &[1; 8]),
+        Record::new(kind::WALLET_SHARE)
+            .with(field::SHARE, b"wsh(sortedmulti(2,A,B))")
+            .with(field::SHARE_WALLET_NAME, b"Savings")
+            .with(field::SHARE_NUMBER, &[1])
+            .with(field::SHARE_OF, &[3])
+            .with(field::SHARE_WALLET, b"wsh(sortedmulti(2,A,B,C))"),
+        Record::new(kind::PASSPHRASE)
+            .with(field::PASSPHRASE_KEY, &[0x9a, 0x6a, 0x25, 0x80])
+            .with(field::PASSPHRASE, b"TREZOR"),
     ];
     for r in &all {
         assert_eq!(r.check(), Ok(()), "type {}", r.kind);
@@ -86,71 +95,40 @@ fn records_of_every_type_are_accepted_and_read_back() {
     assert_eq!(all[6].fields.iter().filter(|f| f.number == 5).count(), 2);
 }
 
-/// Invariant: a record of a type no build knows, or without a required field, is refused.
-/// Regression: an unknown type (the retired 12 among them) or a record missing a field was accepted into a vault.
+/// Invariant: a record of a type no build knows, one missing a field, and one with a field its type has not, twice or of another length is refused.
+/// Regression: a record missing a field was accepted, so a passphrase or a wallet share was kept with nothing in it to restore.
 /// Owner: domain
-///
-/// A type no build knows is refused, the retired type 12 (an APK signing
-/// key) among them, and so is a record without a required field.
 #[test]
-fn an_unknown_type_and_a_missing_field_are_refused() {
-    assert_eq!(
-        Record::new(42).with(1, &[1]).check(),
-        Err(Fault::UnknownType(42))
-    );
-    assert_eq!(
-        Record::new(12).with(1, &[1]).check(),
-        Err(Fault::UnknownType(12))
-    );
-    assert_eq!(
-        Record::new(kind::ENTRY)
-            .with(field::USERNAME, b"me")
-            .check(),
-        Err(Fault::Missing(kind::ENTRY, 1))
-    );
-}
-
-/// Invariant: a wallet share record without its text is refused.
-/// Regression: a wallet share with no text was accepted and a backup held nothing to restore.
-/// Owner: domain
-///
-/// A wallet share (type 13) holds every field; one without its text is
-/// refused (`docs/BACKUP-FLOW.md` §15.6).
-#[test]
-fn a_wallet_share_without_its_text_is_refused() {
-    let whole = Record::new(kind::WALLET_SHARE)
-        .with(field::SHARE, b"wsh(sortedmulti(2,A,B))")
-        .with(field::SHARE_WALLET_NAME, b"Savings")
-        .with(field::SHARE_NUMBER, &[1])
-        .with(field::SHARE_OF, &[3])
-        .with(field::SHARE_WALLET, b"wsh(sortedmulti(2,A,B,C))");
-    assert_eq!(whole.check(), Ok(()));
-    let no_text = Record::new(kind::WALLET_SHARE)
-        .with(field::SHARE_NUMBER, &[1])
-        .with(field::SHARE_OF, &[3]);
-    assert_eq!(no_text.check(), Err(Fault::Missing(kind::WALLET_SHARE, 1)));
-}
-
-/// Invariant: a passphrase record without its passphrase is refused.
-/// Regression: a passphrase record with no passphrase was accepted and a restore asked for one that was never kept.
-/// Owner: domain
-///
-/// A passphrase kept on its own (type 14) holds the fingerprint of its
-/// key and the passphrase; one without its passphrase, or with a
-/// fingerprint of another length, is refused (`docs/BACKUP-FLOW.md`
-/// §17.12 item 4).
-#[test]
-fn a_passphrase_record_without_its_passphrase_is_refused() {
-    let whole = Record::new(kind::PASSPHRASE)
-        .with(field::PASSPHRASE_KEY, &[0x9a, 0x6a, 0x25, 0x80])
-        .with(field::PASSPHRASE, b"TREZOR");
-    assert_eq!(whole.check(), Ok(()));
-    let none = Record::new(kind::PASSPHRASE).with(field::PASSPHRASE_KEY, &[1, 2, 3, 4]);
-    assert_eq!(none.check(), Err(Fault::Missing(kind::PASSPHRASE, 2)));
-    let short = Record::new(kind::PASSPHRASE)
-        .with(field::PASSPHRASE_KEY, &[1, 2, 3])
-        .with(field::PASSPHRASE, b"x");
-    assert!(short.check().is_err());
+fn a_record_that_does_not_fit_its_type_is_refused() {
+    let passphrase = || Record::new(kind::PASSPHRASE).with(field::PASSPHRASE, b"x");
+    let fp = field::PASSPHRASE_KEY;
+    for (record, fault) in [
+        // The retired type 12, an APK signing key.
+        (Record::new(12).with(1, &[1]), Fault::UnknownType(12)),
+        (passphrase(), Fault::Missing(kind::PASSPHRASE, fp)),
+        (
+            passphrase().with(fp, &[1, 2, 3]),
+            Fault::Value(kind::PASSPHRASE, fp),
+        ),
+        (
+            passphrase().with(fp, &[1; 4]).with(fp, &[2; 4]),
+            Fault::Repeated(kind::PASSPHRASE, fp),
+        ),
+        (
+            passphrase().with(fp, &[1; 4]).with(9, b"y"),
+            Fault::UnknownField(kind::PASSPHRASE, 9),
+        ),
+        (
+            Record::new(kind::NOTE).with(field::NOTE, b"\xff"),
+            Fault::Value(kind::NOTE, field::NOTE),
+        ),
+        (
+            Record::new(kind::NOTE).with(field::NOTE, &[b'a'; 65_536]),
+            Fault::Value(kind::NOTE, field::NOTE),
+        ),
+    ] {
+        assert_eq!(record.check(), Err(fault));
+    }
 }
 
 /// Invariant: a child seed record that does not fit its key (words, application, index, seed) is refused.
@@ -175,7 +153,9 @@ fn a_child_seed_record_that_does_not_fit_its_key_is_refused() {
             .with(field::KEY, &records::words_payload(&words))
             .with(field::KEY_CHILD, bytes)
     };
-    let fits = key(&child::payload(&of).unwrap());
+    let saved = child::payload(&of).unwrap();
+    assert_eq!(saved, b"\x73\xc5\xda\x0a\x27\0\0\0\0\x0c\x07\0\0\0");
+    let fits = key(&saved);
     assert_eq!(fits.check(), Ok(()));
     assert_eq!(
         fits.field(field::KEY_CHILD).and_then(child::child_of),

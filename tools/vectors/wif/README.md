@@ -2,7 +2,7 @@
 
 Bitcoin Core's own vectors for the text forms of keys and addresses,
 which `faraday-bip`'s WIF reader (`core/faraday-bip/src/wif.rs`) is
-tested against (`core/faraday-bip/tests/all/wif.rs`): every private key
+tested against (`core/faraday-bip/tests/it/wif.rs`): every private key
 in the valid file reads to its key, its form (compressed or not) and its
 chain, and nothing else in either file reads as a private key, as Core's
 `key_io_tests.cpp` checks `DecodeSecret`.

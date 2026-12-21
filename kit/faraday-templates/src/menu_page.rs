@@ -1674,7 +1674,7 @@ mod tests {
     }
 
     /// Invariant: Cards of different heights divide into two columns where the columns come out closest in height, in reading order, and at least one stands in each.
-    /// Regression: Settings' cards left in one tall column beside a short one.
+    /// Regression: Settings' cards left in one tall column beside a short one (main c4cf85d5d).
     /// Owner: kit
     #[test]
     fn cards_of_different_heights_divide_where_the_columns_come_out_closest() {

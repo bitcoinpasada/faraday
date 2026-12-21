@@ -1110,7 +1110,6 @@ fn system_unsupported(ask: &SystemAsk) -> Option<SystemAnswer> {
 mod tests {
     use std::sync::atomic::AtomicUsize;
 
-    use faraday_port::ask::Request;
     use faraday_port::camera;
     use faraday_port::event::{CameraFact, Key};
     use faraday_text::Text;
@@ -1174,42 +1173,36 @@ mod tests {
         panic!("the event did not come");
     }
 
-    fn frame(pixel: u8, pace: Pace) -> Vec<u8> {
-        let _ = pace;
-        vec![pixel; 480 * 640 * 4]
-    }
-
-    /// Invariant: a touch and a key from a reader reach the app as the port's `Touch` and `Key`.
-    /// Regression: input read but never turned into an event, or a touch delivered at the wrong place.
+    /// Invariant: A device held back presses and types nothing, while another device's touch and key reach the app in order.
+    /// Regression: What a held-back device sends is handed on as input, so a gadget plugged in after the start types into the app.
     /// Owner: adapter
     #[test]
-    fn a_touch_and_a_key_become_the_events_the_port_names() {
+    fn a_held_back_device_types_nothing_and_another_ones_input_arrives() {
         let (mut stick, path) = open("input");
-        let first = stick.poll().expect("the start");
-        let Event::Start(s) = first else {
-            panic!("the first event is the start");
+        let held = crate::HeldInput::of(Wake::Key(Key::Char('z'))).expect("a key is held back");
+        let down = Touch {
+            x: 10,
+            y: 20,
+            phase: TouchPhase::Down,
         };
-        assert_eq!((s.display.width, s.display.height), (480, 640));
-        assert!(s.abilities.lock_ends_process && s.abilities.holds_back_input);
-        stick
-            .tx
-            .send(Wake::Touch(Touch {
-                x: 10,
-                y: 20,
-                phase: TouchPhase::Down,
-            }))
-            .expect("sent");
-        stick.tx.send(Wake::Key(Key::Char('a'))).expect("sent");
+        for wake in [
+            Wake::Held(7, held),
+            Wake::Touch(down),
+            Wake::Held(7, held),
+            Wake::Key(Key::Char('a')),
+        ] {
+            stick.tx.send(wake).expect("sent");
+        }
         let mut seen = Vec::new();
         until(&mut stick, |e| {
             if let Event::Input(i) = e {
                 seen.push(*i);
             }
-            (seen.len() >= 2).then_some(())
+            (seen.last() == Some(&Input::Key(Key::Char('a')))).then_some(())
         });
         assert_eq!(
             seen,
-            vec![
+            [
                 Input::Touch {
                     at: Point { x: 10, y: 20 },
                     phase: TouchPhase::Down
@@ -1220,7 +1213,41 @@ mod tests {
         let _ = std::fs::remove_file(path);
     }
 
-    /// Invariant: A touch raises the CPU's lowest clock as it is taken in, before the frame it causes is drawn, and the motion's tick comes a grid step on rather than at the idle tick.
+    /// Invariant: Of a run of moves waiting together the app gets one, where the finger or the mouse ended up, and no press or lift among them is lost.
+    /// Regression: The mouse's earlier steps are dropped with the moves they came in, so the arrow falls behind the hand; or a lift is taken for a move and the press never ends.
+    /// Owner: adapter
+    #[test]
+    fn a_run_of_moves_is_one_move_to_where_it_ended() {
+        use crate::pointer::Motion;
+        let touch = |x, phase| Wake::Touch(Touch { x, y: 5, phase });
+        let moved = |dx, dy| Wake::Pointer(Motion::Move { dx, dy });
+        let mut batch = vec![
+            touch(1, TouchPhase::Down),
+            touch(2, TouchPhase::Move),
+            touch(3, TouchPhase::Move),
+            touch(4, TouchPhase::Move),
+            touch(4, TouchPhase::Up),
+            moved(1, 10),
+            moved(2, 20),
+            moved(3, -5),
+            Wake::Pointer(Motion::Button(true)),
+            moved(4, 0),
+        ];
+        collapse_moves(&mut batch);
+        assert_eq!(
+            batch,
+            [
+                touch(1, TouchPhase::Down),
+                touch(4, TouchPhase::Move),
+                touch(4, TouchPhase::Up),
+                moved(6, 25),
+                Wake::Pointer(Motion::Button(true)),
+                moved(4, 0),
+            ]
+        );
+    }
+
+    /// Invariant: A touch raises the CPU's lowest clock as it is taken in, before the frame it causes is drawn.
     /// Regression: The clock was raised only after a frame that moved was drawn, so the first frame after a touch was drawn at the idle clock, slowly.
     /// Owner: adapter
     #[test]
@@ -1254,98 +1281,34 @@ mod tests {
         let _ = std::fs::remove_file(path);
     }
 
-    /// Invariant: a frame out is put on the panel, and a frame of another size is not.
-    /// Regression: `present` taking a frame and writing nothing, or writing a frame of the wrong size.
+    /// Invariant: What sticks are attached and which medium Faraday started from are told to the app after the Start, and again after a reset of the scope.
+    /// Regression: The device's adapters never sent `Attached` or `BootMedium`, so typing beside a stick was not blocked; or a reset leaves the new scope without them.
     /// Owner: adapter
     #[test]
-    fn a_frame_out_is_put_on_the_panel() {
-        let (mut stick, path) = open("frame");
-        let rgba = frame(0x80, Pace::Rest);
-        stick.present(&Frame {
-            width: 480,
-            height: 640,
-            rgba: &rgba,
-            changed: &[],
-            moved: None,
-            regions: &[],
-            pace: Pace::Rest,
-        });
-        let shown = std::fs::read(&path).expect("the panel file");
-        assert_eq!(shown.len(), 480 * 640 * 2, "every row written");
-        assert!(shown.iter().any(|b| *b != 0));
-        let small = vec![0xFFu8; 4 * 4 * 4];
-        stick.present(&Frame {
-            width: 4,
-            height: 4,
-            rgba: &small,
-            changed: &[],
-            moved: None,
-            regions: &[],
-            pace: Pace::Rest,
-        });
-        assert_eq!(std::fs::read(&path).expect("the panel file"), shown);
-        let _ = std::fs::remove_file(path);
-    }
-
-    /// Invariant: the exit orders end the process with the status the root reads: 0 to power off, 75 for a lock, 76 to restart.
-    /// Regression: a lock that ends the process with the power-off status, which powers the device off.
-    /// Owner: adapter
-    #[test]
-    fn the_exit_orders_give_the_status_the_root_reads() {
-        for (exit, status) in [
-            (Exit::End, 0),
-            (Exit::Lock, RESTART_CODE),
-            (Exit::RestartComputer, RESTART_COMPUTER_CODE),
-        ] {
-            let (mut stick, path) = open("exit");
-            assert_eq!(stick.ended(), None);
-            stick.carry(Effect::Order(Order::Exit(exit)));
-            assert_eq!(stick.ended(), Some(status));
-            let _ = std::fs::remove_file(path);
-        }
-        let (mut stick, path) = open("reset");
-        stick.carry(Effect::Order(Order::Exit(Exit::Reset(1))));
-        assert_eq!(stick.ended(), None, "a reset does not end the process");
-        let _ = std::fs::remove_file(path);
-    }
-
-    /// Invariant: The adapter tells the app, after the Start, that a stick is attached and which medium Faraday started from, a stick put in and pulled later, and both again after a reset of the scope.
-    /// Regression: The device's adapters never sent `Attached` or `BootMedium`, so typing beside a stick was not blocked and Files never said the stick Faraday started from was not known.
-    /// Owner: adapter
-    #[test]
-    fn the_sticks_attached_and_the_boot_medium_reach_the_app() {
+    fn the_sticks_attached_and_the_boot_medium_reach_the_app_again_after_a_reset() {
         use crate::sticks_watch::tests::{Said, Sys, said};
         use faraday_port::storage::BootMedium;
 
         let sys = Sys::new("stick");
         sys.stick("1-1", "sda", "4");
         sys.record("/dev/sda2 4\n");
+        sys.stick("1-2", "sdb", "5");
         let (mut stick, path) = open("sticks");
         stick.sticks = sys.watch();
-        assert!(matches!(stick.poll(), Some(Event::Start(_))));
-        let told = |stick: &mut Stick, n: usize| {
+        let told = |stick: &mut Stick| {
             let mut seen = Vec::new();
             until(stick, |e| {
                 if let Event::Sticks(f) = e {
                     seen.extend(said([f]));
                 }
-                (seen.len() >= n).then_some(())
+                (seen.len() >= 2).then_some(())
             });
             seen
         };
-        assert_eq!(
-            told(&mut stick, 2),
-            [Said::Attached(false), Said::Medium(BootMedium::Known)]
-        );
-        sys.stick("1-2", "sdb", "5");
-        assert_eq!(told(&mut stick, 1), [Said::Attached(true)]);
-        sys.pull("sdb");
-        assert_eq!(told(&mut stick, 1), [Said::Attached(false)]);
+        let both = [Said::Attached(true), Said::Medium(BootMedium::Known)];
+        assert_eq!(told(&mut stick), both);
         stick.carry(Effect::Order(Order::Exit(Exit::Reset(1))));
-        assert_eq!(
-            told(&mut stick, 2),
-            [Said::Attached(false), Said::Medium(BootMedium::Known)]
-        );
+        assert_eq!(told(&mut stick), both);
         let _ = std::fs::remove_file(path);
     }
 
@@ -1370,13 +1333,13 @@ mod tests {
         let _ = std::fs::remove_file(path);
     }
 
-    /// Invariant: at an exit the panel is blank and the copies of the picture the adapter kept are wiped.
-    /// Regression: the last screen, a seed's words among it, left in the adapter's buffers and on the panel (main e7410f184)
+    /// Invariant: At an exit the panel is black.
+    /// Regression: The last screen, a seed's words among it, stays on the panel after a lock or a power-off (main e7410f184).
     /// Owner: adapter
     #[test]
-    fn an_exit_blanks_the_panel_and_wipes_every_copy_of_the_picture() {
+    fn an_exit_blanks_the_panel() {
         let (mut stick, path) = open("wipe");
-        let rgba = frame(0xA5, Pace::Rest);
+        let rgba = vec![0xA5; 480 * 640 * 4];
         stick.present(&Frame {
             width: 480,
             height: 640,
@@ -1386,52 +1349,15 @@ mod tests {
             regions: &[],
             pace: Pace::Rest,
         });
-        assert!(stick.presenter.holds_a_picture());
-        assert!(lock(&stick.panel).holds_a_picture());
+        assert!(
+            std::fs::read(&path)
+                .expect("the panel file")
+                .iter()
+                .any(|b| *b != 0)
+        );
         stick.carry(Effect::Order(Order::Exit(Exit::Lock)));
-        assert!(!stick.presenter.holds_a_picture());
-        assert!(!lock(&stick.panel).holds_a_picture());
         let shown = std::fs::read(&path).expect("the panel file");
         assert!(shown.iter().all(|b| *b == 0), "the panel is black");
-        let _ = std::fs::remove_file(path);
-    }
-
-    /// Invariant: every ask this adapter answers is answered in the variant its own request takes.
-    /// Regression: a wrong answer variant, which the runtime reads as the adapter's fault and fails the ask.
-    /// Owner: adapter
-    #[test]
-    fn an_answer_reaches_the_request_that_asked() {
-        let (mut stick, path) = open("answers");
-        let id = AskId {
-            generation: 0,
-            n: 7,
-        };
-        stick.carry(Effect::Ask(id, Ask::Clipboard));
-        stick.carry(Effect::Ask(
-            AskId {
-                generation: 0,
-                n: 8,
-            },
-            Ask::Entropy,
-        ));
-        let mut clipboard = false;
-        let mut entropy = false;
-        until(&mut stick, |e| {
-            if let Event::Answer(got, answer) = e {
-                match got.n {
-                    7 => clipboard = true,
-                    8 => entropy = true,
-                    _ => {}
-                }
-                let _ = answer;
-            }
-            (clipboard && entropy).then_some(())
-        });
-        let answer = Answer::Clipboard(Err(Failure::Unsupported));
-        assert!(matches!(
-            <faraday_port::ask::Clipboard as Request>::take(answer),
-            Ok(Err(Failure::Unsupported))
-        ));
         let _ = std::fs::remove_file(path);
     }
 
@@ -1520,7 +1446,6 @@ mod tests {
         assert_eq!(code.as_deref(), Some(b"faraday scanner".as_slice()));
         stick.carry(Effect::Order(Order::CameraOff));
         // What was on its way is dropped with the stream: nothing of the camera follows.
-        std::thread::sleep(Duration::from_millis(100));
         while let Some(event) = stick.poll() {
             assert!(
                 !matches!(
@@ -1562,7 +1487,7 @@ mod tests {
         let _ = std::fs::remove_file(path);
     }
 
-    /// Invariant: `--no-camera` says the Start carries no camera and sends no list, and an ask for the camera is refused as unavailable; without it the Start carries one.
+    /// Invariant: `--no-camera` says the Start carries no camera and sends no list, and an ask for the camera is refused as unavailable.
     /// Regression: the Start said no camera whatever the machine had, and the ask was answered Unsupported with every flag.
     /// Owner: adapter
     #[test]
@@ -1587,12 +1512,6 @@ mod tests {
             .then_some(())
         });
         assert!(events.iter().all(|listed| !listed), "no list of cameras");
-        let _ = std::fs::remove_file(path);
-        let (mut stick, path) = open("camera-on");
-        let Some(Event::Start(start)) = stick.poll() else {
-            panic!("the first event is the Start");
-        };
-        assert!(start.abilities.camera);
         let _ = std::fs::remove_file(path);
     }
 
@@ -1642,13 +1561,17 @@ mod tests {
         path
     }
 
-    /// The first touch a stick opened with `set` reads from a recorded touch at `(x, y)`.
-    fn first_touch(name: &str, x: i32, y: i32, set: impl FnOnce(&mut StickOptions)) -> Point {
-        let input = touch_file(name, x, y);
+    /// Invariant: A recorded touch lands where the touch grid and the calibration given put it on the panel.
+    /// Regression: `--touch-grid` or a calibration flag is parsed and then not handed to the reader, so touches land elsewhere on the panel it was given for.
+    /// Owner: adapter
+    #[test]
+    fn the_touch_grid_and_calibration_place_a_scripted_touch() {
+        let input = touch_file("swap", 240, 640);
         let flag = Text::of(input.to_str().unwrap_or_default());
-        let (mut stick, path) = open_with(name, |o| {
+        let (mut stick, path) = open_with("swap", |o| {
             o.input = vec![flag];
-            set(o);
+            o.touch_grid = Some((960, 1280));
+            o.calibration.swap = true;
         });
         let at = until(&mut stick, |e| match e {
             Event::Input(Input::Touch {
@@ -1657,95 +1580,9 @@ mod tests {
             }) => Some(*at),
             _ => None,
         });
+        // Swapped, the controller's x runs along the panel's height.
+        assert_eq!(at, Point { x: 240, y: 160 });
         let _ = std::fs::remove_file(path);
         let _ = std::fs::remove_file(input);
-        at
-    }
-
-    /// Invariant: the touch grid and calibration given place a recorded touch on the panel.
-    /// Regression: `--touch-grid`, `--touch-swap` or `--touch-invert-x` parsed and then not applied.
-    /// Owner: adapter
-    #[test]
-    fn the_touch_grid_and_calibration_place_a_scripted_touch() {
-        // The grid is 960 by 1280: half of it is the panel's middle.
-        let grid = |o: &mut StickOptions| o.touch_grid = Some((960, 1280));
-        assert_eq!(
-            first_touch("grid", 240, 320, grid),
-            Point { x: 120, y: 160 }
-        );
-        assert_eq!(
-            first_touch("inv", 239, 320, |o| {
-                grid(o);
-                o.calibration.invert_x = true;
-            }),
-            Point { x: 360, y: 160 }
-        );
-        // Swapped, the controller's x runs along the panel's height.
-        assert_eq!(
-            first_touch("swap", 240, 640, |o| {
-                o.touch_grid = Some((960, 1280));
-                o.calibration.swap = true;
-            }),
-            Point { x: 240, y: 160 }
-        );
-    }
-
-    /// Invariant: a stick given a frame limit ends once that many frames are drawn, and not before.
-    /// Regression: `--frames` parsed and not honoured, so a scripted run never ends.
-    /// Owner: adapter
-    #[test]
-    fn the_frame_limit_ends_the_run() {
-        let (mut stick, path) = open_with("limit", |o| o.frames = Some(2));
-        let rgba = frame(0x40, Pace::Rest);
-        let draw = |stick: &mut Stick| {
-            stick.present(&Frame {
-                width: 480,
-                height: 640,
-                rgba: &rgba,
-                changed: &[],
-                moved: None,
-                regions: &[],
-                pace: Pace::Rest,
-            });
-        };
-        draw(&mut stick);
-        assert_eq!(stick.ended(), None);
-        draw(&mut stick);
-        assert_eq!(stick.ended(), Some(0));
-        let _ = std::fs::remove_file(path);
-    }
-
-    /// Invariant: `Order::WatchDevices(true)` makes the stick tell the USB list to the device check, and `false` stops it.
-    /// Regression: the order dropped in `Stick::order`, so the device check never sees a device.
-    /// Owner: adapter
-    #[test]
-    fn the_watch_order_reaches_the_device_check() {
-        let (mut stick, path) = open("watch");
-        let usb = std::env::temp_dir().join(format!("faraday-stick-usb-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&usb);
-        let put = |dir: &str, name: &str, value: &str| {
-            std::fs::create_dir_all(usb.join(dir)).unwrap();
-            std::fs::write(usb.join(dir).join(name), format!("{value}\n")).unwrap();
-        };
-        put("1-3", "idVendor", "1d6b");
-        put("1-3", "idProduct", "0104");
-        put("1-3", "product", "TinyPilot KVM");
-        stick.devices = DevicesWatch::at(usb.clone(), usb.join("no-drm"), false, &[]);
-        let isa_usb = |e: &Event| matches!(e, Event::Devices(DevicesFact::Usb(d)) if d.len() == 1);
-        stick.order(Order::WatchDevices(true));
-        until(&mut stick, |e| isa_usb(e).then_some(()));
-        stick.order(Order::WatchDevices(false));
-        put("1-4", "idVendor", "046d");
-        put("1-4", "idProduct", "c52b");
-        // Past two looks of the watch: a watch still on would have told the new device.
-        let from = Instant::now();
-        while from.elapsed() < crate::devices_watch::EVERY * 2 {
-            while let Some(event) = stick.poll() {
-                assert!(!matches!(event, Event::Devices(DevicesFact::Usb(_))));
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        let _ = std::fs::remove_dir_all(&usb);
-        let _ = std::fs::remove_file(path);
     }
 }

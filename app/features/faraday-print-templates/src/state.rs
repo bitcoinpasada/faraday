@@ -30,7 +30,7 @@ pub struct State {
     pub(crate) copy: CopyOnto,
     /// Places to fill in by hand: one or more.
     #[lock(public)]
-    pub(crate) places: u8,
+    pub(crate) places: usize,
     /// A save or a print is under way.
     #[lock(public)]
     pub(crate) busy: bool,

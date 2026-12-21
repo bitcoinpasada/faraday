@@ -11,6 +11,7 @@ use faraday_templates::menu_page::{Body, Face, Mark, MenuPageModel, PairTile, Se
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 use faraday_text::Text;
 
+use crate::vault_keys::Said;
 use crate::{Model, Msg, Press, Refusal, SCROLL, State, TILE_SCROLL, Wallets, Ways};
 
 /// The panes Wallets and a wallet's page declare: This session at the left, the page's tile at
@@ -41,6 +42,21 @@ impl Worded for Refusal {
 }
 
 impl Refused for Refusal {}
+
+impl Worded for Said {
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        match self {
+            Said::Loaded(fp, vault) => Line::Filled(Text::fill(
+                s.vaults_loaded_note,
+                &[faraday_organisms::fp_text(fp.0).as_str(), vault.as_str()],
+            )),
+            Said::SelfTest => Line::Fixed(s.vault_load_after_selftest),
+            Said::Gone => Line::Fixed(s.convert_vault_key_gone),
+            Said::Keys(why) => Line::Filled(faraday_present::refused::refusal_words(s, why)),
+        }
+    }
+}
 
 /// The most wallets the page lists before "more" (two rows of two, `main`'s `wallet_rows`).
 const LISTED: usize = 4;

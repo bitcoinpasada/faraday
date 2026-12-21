@@ -113,7 +113,17 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
             Effects::none()
         }
         Press::Stick => Effects::none().out(Out::Stick),
+        Press::LoadFromVault(fp) => crate::vault::load(state, fp, cx),
+        Press::Unlock(file) => crate::vault::unlock(state, file, cx),
+        Press::OpenVaults => crate::vault::open_vaults(state, cx),
         Press::Scan => Effects::none().out(Out::Scan(faraday_kernel::ScanFor::AddKey)),
+        Press::KruxScan if state.form() == Form::Krux => {
+            Effects::none().out(Out::Krux(faraday_kernel::KruxFrom::Scan))
+        }
+        Press::KruxFile(id) if state.form() == Form::Krux => {
+            Effects::none().out(Out::Krux(faraday_kernel::KruxFrom::File(id)))
+        }
+        Press::KruxScan | Press::KruxFile(_) => Effects::none(),
         Press::Keep => {
             state.clash = None;
             Effects::none()
@@ -194,6 +204,25 @@ pub(crate) fn part_in(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> Eff
     }
     fill_line(state, text.as_str().trim(), cx);
     press_in(state, Press::Part, cx)
+}
+
+/// Costs a share's checksum, or what [`entered`] costs. A file Files gave: a SLIP-39 share or a
+/// codex32 string opens its form with it in (`main`'s `entry_open_on_part`), and any other text is
+/// seed words, without their notes and places and with no passphrase (`main`'s `load_key_for`).
+pub(crate) fn file_in(state: &mut State, bytes: &[u8], cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let text = core::str::from_utf8(bytes).unwrap_or_default();
+    match faraday_intake::part_of(text) {
+        Some(faraday_intake::Part::Slip39(_)) => {
+            part_of(state, Form::Slip39, &SecretText::of(text.trim()), cx)
+        }
+        Some(faraday_intake::Part::Codex32(_)) => {
+            part_of(state, Form::Codex32, &SecretText::of(text.trim()), cx)
+        }
+        None => {
+            let words = SecretText::of(&faraday_intake::file_words(text));
+            entered(state, words, SecretText::new(), cx)
+        }
+    }
 }
 
 /// Costs a BIP-39 checksum. A whole seed read by Add a key's own Scan (`main`'s `part_scanned` and

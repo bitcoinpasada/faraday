@@ -24,6 +24,10 @@ pub enum Msg {
     /// The seed the Krux code opened for the Seed card held, in words.
     #[withheld]
     SeedOpened(faraday_text::secret::SecretText),
+    /// A share or a codex32 string the Seed card's Krux code held: the card takes it as its
+    /// scanner takes one. Withheld: it is a part of a seed.
+    #[withheld]
+    SeedPartOpened(faraday_text::secret::SecretText),
     /// The scan the seed checks asked ended with Type the words instead: they choose that way.
     TypeWords,
     /// A page of the area was left (A13): the seed checks drop what they held.
@@ -40,6 +44,14 @@ impl Msg {
                 for_check,
                 on_keys: false,
             },
+        ))
+    }
+
+    /// Files' Check a backup: My seed makes my wallet opens on the file of seed words or one share.
+    #[must_use]
+    pub fn backup_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::SeedChecks(faraday_seed_checks::Msg::Own(
+            faraday_seed_checks::Own::File(id),
         ))
     }
 
@@ -86,6 +98,8 @@ pub enum Out {
     Krux(faraday_kernel::KruxFrom),
     /// Go to this tool.
     Go(Tool),
+    /// Add a key on the form of this code, which reads a backup in that form back.
+    AddKey(u8),
     /// Open this wallet's page: Check a multisig setup's Open the wallet.
     OpenWallet(faraday_kernel::WalletId),
     /// A public value to show as a code on the QR sheet: what it is, and its text.

@@ -295,10 +295,10 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   (the first 20 bits of the master fingerprint), `symbols_for` and
   `seed_symbols`. It detects errors; correcting them is the decoder's,
   below. Tested in
-  `core/faraday-bip/tests/all/codex32.rs` against every BIP 93 vector
+  `core/faraday-bip/tests/it/codex32.rs` against every BIP 93 vector
   (`tools/vectors/bip93/vectors.json`).
 - **The worksheets and fresh sets** (C1), in the same folder, tested in
-  `core/faraday-bip/tests/all/codex32_sheets.rs` and cross-checked
+  `core/faraday-bip/tests/it/codex32_sheets.rs` and cross-checked
   against python-codex32 (F79, `tools/crosscheck/area_codex32.py`):
   - `worksheet.rs`: `ChecksumWorksheet`, the booklet's checksum
     worksheet of one string (§7.1), every cell kept, filled one box at a
@@ -338,7 +338,7 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   the set already in, boxes 4 to 8 must read as its and are never
   changed. Anything else is refused: more unreadable boxes not in one
   run, more changes than the bound, a character neither bech32 nor `?`.
-  Tested in `core/faraday-bip/tests/all/codex32_correct.rs` against
+  Tested in `core/faraday-bip/tests/it/codex32_correct.rs` against
   python-codex32's frozen corpus of 57 cases
   (`tools/vectors/codex32-correction/`) and every mix and run within the
   bound at every length BIP 93 publishes a string of; cross-checked
@@ -398,7 +398,7 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   `faraday/faraday-core/tests/all/codex32_make.rs` against BIP 93's
   vectors 1 and 2, a press's work in
   `faraday/faraday-core/src/work/budget/codex32.rs`, the live
-  translation worksheets in `core/faraday-keys/tests/codex32.rs`; the
+  translation worksheets in `core/faraday-keys/tests/it/codex32.rs`; the
   snapshot tours `codex32` and `codex32dice`. The masking of §6.4.6 is built
   (`Codex32Make::masked`): the eye, an icon button in the row of tools at the head of the worksheet's sheet on next
   (main drew it on the top app bar, `compact::bar_eye`; the sheet covers the window and has no bar, so `menu_page::draw_content_tools` draws the tool it declares), masks every character, roll and working
@@ -500,7 +500,7 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   `a_corrected_key_card_has_the_marks_line_and_unlocked_leaves_none`).
   Tested in
   `faraday/faraday-core/tests/all/codex32_rest.rs` and, against BIP 93's
-  vectors 2 and 3, `core/faraday-keys/tests/codex32.rs` (its `given`
+  vectors 2 and 3, `core/faraday-keys/tests/it/codex32.rs` (its `given`
   module and `vault_codex32` test); snapshot tour `codex32` from
   `codex32-check-final-row` on.
 - **Scanning** (§10.1): in the codex32 form, Scan reads a string and adds
@@ -542,8 +542,8 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   for the secret, whose padding bits it lacks, so a share made from it
   would be of another set. Tested in
   `faraday/faraday-core/tests/all/codex32_backup.rs`,
-  `core/faraday-keys/tests/codex32.rs` (its `set` module) and
-  `core/faraday-vault/tests/codex32.rs`, with the vector
+  `core/faraday-keys/tests/it/codex32.rs` (its `set` module) and
+  `core/faraday-vault/tests/it/codex32.rs`, with the vector
   `tools/vectors/vault/vault-codex32.kdbx`.
 - **Strings kept beyond paper** (C8-rest, §9.5): the strings of a key's
   set this session has seen (made here, typed back in the checklist's

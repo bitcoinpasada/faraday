@@ -35,6 +35,15 @@ impl Ready {
     }
 }
 
+/// What a key's details ask of the account key of a wallet's key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyOut {
+    /// Show it as a code on the QR sheet.
+    Code,
+    /// Put its file in the Outbox.
+    File,
+}
+
 /// What a worker made of a row's code.
 pub enum Coded {
     /// The code, to show.
@@ -54,6 +63,9 @@ pub enum Msg {
     Press(Press),
     /// The wallet's Public files sheet opens (the wallets composite sends it from the wallet).
     Open(WalletId),
+    /// A key's details' **Show xpub QR** or **Xpub file**: the account key of the key (by its
+    /// fingerprint) of the wallet, shown as a code or put in the Outbox, with no sheet.
+    OfKey(WalletId, [u8; 4], KeyOut),
     /// A worker made the files of `what` for a wallet: the files, by name, and what the making
     /// said where it refused.
     Made(WalletId, PublicFile, Ready, Option<Text>),

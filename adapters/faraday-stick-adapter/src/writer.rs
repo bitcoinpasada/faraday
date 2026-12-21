@@ -58,6 +58,9 @@ pub struct Writer {
     thread: Option<JoinHandle<()>>,
     out: bool,
     beat: Option<Arc<Beat>>,
+    /// Told when the loop next comes to wait for the write that is out.
+    #[cfg(test)]
+    on_wait: Option<Sender<()>>,
 }
 
 impl Writer {
@@ -66,11 +69,20 @@ impl Writer {
     /// on its own thread as before.
     pub fn start<S: Sink + Send + 'static>(
         panel: &Arc<Mutex<Panel<S>>>,
-        mut vblank: Option<Box<dyn Vblank>>,
+        vblank: Option<Box<dyn Vblank>>,
     ) -> Option<Writer> {
         if std::thread::available_parallelism().map_or(1, |n| n.get()) < 2 {
             return None;
         }
+        Writer::spawn(panel, vblank, Instant::now)
+    }
+
+    /// Starts the thread, which reads the time of each vblank from `clock`.
+    fn spawn<S: Sink + Send + 'static>(
+        panel: &Arc<Mutex<Panel<S>>>,
+        mut vblank: Option<Box<dyn Vblank>>,
+        mut clock: impl FnMut() -> Instant + Send + 'static,
+    ) -> Option<Writer> {
         let (jobs, rx) = channel::<Job>();
         let (tx, done) = channel::<Done>();
         let id = Arc::as_ptr(panel) as usize;
@@ -91,7 +103,7 @@ impl Writer {
                     {
                         match v.wait() {
                             Ok(()) => {
-                                let now = Instant::now();
+                                let now = clock();
                                 b.vblank(now);
                                 waited = Some(now);
                             }
@@ -112,7 +124,7 @@ impl Writer {
                     if let (Some(v), Some(b)) = (vblank.as_mut(), own_beat.as_ref())
                         && b.unmeasured()
                     {
-                        crate::refresh::measure(v.as_mut(), b, &mut Instant::now);
+                        crate::refresh::measure(v.as_mut(), b, &mut clock);
                     }
                 }
             })
@@ -124,6 +136,8 @@ impl Writer {
             thread: Some(thread),
             out: false,
             beat,
+            #[cfg(test)]
+            on_wait: None,
         })
     }
 
@@ -149,6 +163,10 @@ impl Writer {
             return None;
         }
         self.out = false;
+        #[cfg(test)]
+        if let Some(told) = self.on_wait.take() {
+            let _ = told.send(());
+        }
         match self.done.recv() {
             Ok(done) => Some(done),
             Err(_) => self.died(),
@@ -191,6 +209,8 @@ impl Drop for Writer {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
     use super::*;
     use crate::fb::{Depth, Geometry};
     use crate::orient::Turn;
@@ -208,60 +228,64 @@ mod tests {
         vec![fill; 64 * 200]
     }
 
-    /// A panel and a presenter that writes it on the thread, or on the
-    /// caller's when the machine has one core.
-    fn rig() -> (Arc<Mutex<Panel<Vec<u8>>>>, Presenter) {
-        let panel = Arc::new(Mutex::new(Panel::new(Vec::new(), G)));
+    type Shared<S = Vec<u8>> = Arc<Mutex<Panel<S>>>;
+
+    /// A panel and a presenter that writes it on the thread, after `vblank` if one is given. The
+    /// thread's clock goes on by a refresh of 12 ms each time it is read.
+    fn rig<S: Sink + Send + 'static>(
+        sink: S,
+        vblank: Option<Box<dyn Vblank>>,
+    ) -> (Shared<S>, Presenter) {
+        let panel = Arc::new(Mutex::new(Panel::new(sink, G)));
+        let mut now = Instant::now();
+        let clock = move || {
+            now += Duration::from_millis(12);
+            now
+        };
         let mut p = Presenter::default();
-        p.write_on_thread(&panel, None);
+        p.write_with(Writer::spawn(&panel, vblank, clock).expect("a thread"));
         (panel, p)
     }
 
-    fn put(p: &mut Presenter, panel: &Arc<Mutex<Panel<Vec<u8>>>>, f: &[u8]) {
+    fn put<S: Sink>(p: &mut Presenter, panel: &Shared<S>, f: &[u8]) {
         p.present(f, G, Turn::R0, panel, None).expect("written");
     }
 
+    /// Invariant: On the writer thread, a panel that was blanked takes the next frame whole, the same frame as before it too.
+    /// Regression: The frame is compared with the copy kept from before the blanking, so an unchanged screen stays black.
+    /// Owner: adapter
     #[test]
-    fn after_a_run_of_frames_the_panel_holds_the_last() {
-        let (panel, mut p) = rig();
-        for fill in [1, 2, 3, 4, 5] {
-            put(&mut p, &panel, &frame(fill));
-        }
-        // A frame that changes only some rows.
-        let mut last = frame(5);
-        last[64 * 90..64 * 95].fill(9);
-        put(&mut p, &panel, &last);
-        p.settle(None).expect("written");
-        assert_eq!(*lock(&panel).sink(), last);
-    }
-
-    #[test]
-    fn a_blank_straight_after_a_frame_leaves_the_panel_black() {
-        let (panel, mut p) = rig();
+    fn a_blanked_panel_takes_the_same_frame_whole() {
+        let (panel, mut p) = rig(Vec::new(), None);
         put(&mut p, &panel, &frame(7));
         p.settle(None).expect("written");
         lock(&panel).blank();
         assert!(lock(&panel).sink().iter().all(|&b| b == 0));
-        // And the next frame is written whole.
         put(&mut p, &panel, &frame(7));
         p.settle(None).expect("written");
         assert_eq!(*lock(&panel).sink(), frame(7));
     }
 
+    /// Invariant: A frame hidden at once by the next one, with no settle between, leaves none of it on the panel.
+    /// Regression: The thread drops or skips the newer frame while the older one is out, so the secret stays on the screen.
+    /// Owner: adapter
     #[test]
     fn a_hidden_screen_leaves_none_of_the_secret_on_the_panel() {
-        let (panel, mut p) = rig();
+        let (panel, mut p) = rig(Vec::new(), None);
         put(&mut p, &panel, &frame(0xAA));
-        // The next frame hides it at once, with no settling between.
         put(&mut p, &panel, &frame(0x11));
         p.settle(None).expect("written");
-        assert!(lock(&panel).sink().iter().all(|&b| b == 0x11));
+        assert_eq!(*lock(&panel).sink(), frame(0x11));
     }
 
+    /// Invariant: The arrow stays on the panel through a frame the thread writes.
+    /// Regression: The thread puts the kept rows out as they are, so the arrow vanishes at each frame until the mouse moves.
+    /// Owner: adapter
     #[test]
-    fn the_arrow_stays_on_the_frame_while_it_is_written() {
-        let (panel, mut p) = rig();
+    fn the_arrow_is_drawn_into_a_frame_the_thread_writes() {
+        let (panel, mut p) = rig(Vec::new(), None);
         put(&mut p, &panel, &frame(0x20));
+        p.settle(None).expect("written");
         lock(&panel).move_arrow(Some((4, 100))).expect("moved");
         put(&mut p, &panel, &frame(0x30));
         p.settle(None).expect("written");
@@ -270,31 +294,100 @@ mod tests {
         assert_eq!(*lock(&panel).sink(), want);
     }
 
-    /// A wait the test lets go of by hand, counting the waits it has let
-    /// through so the test can pace its releases by the thread's own
-    /// returns and not by the clock alone.
-    struct Gate(
-        std::sync::mpsc::Receiver<()>,
-        Arc<std::sync::atomic::AtomicUsize>,
-    );
+    /// A wait the test lets go of by hand, which says when the thread has come to it.
+    struct Gate {
+        come: Sender<()>,
+        go: Receiver<()>,
+    }
 
     impl Vblank for Gate {
         fn wait(&mut self) -> io::Result<()> {
-            self.0.recv().map_err(|_| io::Error::other("closed"))?;
-            self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            Ok(())
+            self.come.send(()).map_err(io::Error::other)?;
+            self.go.recv().map_err(io::Error::other)
         }
     }
 
-    /// A gate, the way to release it and the count of waits it let by.
-    fn gate() -> (
-        std::sync::mpsc::Sender<()>,
-        Gate,
-        Arc<std::sync::atomic::AtomicUsize>,
-    ) {
-        let (release, rx) = std::sync::mpsc::channel();
-        let passed = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        (release, Gate(rx, passed.clone()), passed)
+    /// The panel with its refresh measured and a frame of `fill` handed over, whose write the
+    /// thread is waiting for a vblank to start, and what lets that vblank come.
+    fn waiting_to_write<S: Sink + Send + 'static>(
+        sink: S,
+        fill: u8,
+    ) -> (Shared<S>, Presenter, Sender<()>) {
+        let ((come, came), (go, gone)) = (channel(), channel());
+        let (panel, mut p) = rig(sink, Some(Box::new(Gate { come, go: gone })));
+        put(&mut p, &panel, &frame(1));
+        p.settle(None).expect("written");
+        put(&mut p, &panel, &frame(fill));
+        // Seventeen waits measure the refresh; the next is the frame's. The limit only ends a
+        // thread that never comes to it.
+        for wait in 1..=18 {
+            came.recv_timeout(Duration::from_secs(60))
+                .expect("the thread waits for a vblank");
+            if wait < 18 {
+                go.send(()).expect("let go");
+            }
+        }
+        (panel, p, go)
+    }
+
+    /// Invariant: Once the refresh is measured, a frame is written after the next vblank and not before it.
+    /// Regression: The thread writes the frame first and then waits, so each write runs across the screen's refresh and tears.
+    /// Owner: adapter
+    #[test]
+    fn a_frame_is_written_after_the_vblank_and_not_before() {
+        let (panel, mut p, go) = waiting_to_write(Vec::new(), 0x42);
+        assert_eq!(*lock(&panel).sink(), frame(1), "written before the vblank");
+        go.send(()).expect("let go");
+        p.settle(None).expect("written");
+        assert_eq!(*lock(&panel).sink(), frame(0x42));
+    }
+
+    /// Invariant: While a frame waits for its vblank the panel can still be taken, to move the arrow or to blank it.
+    /// Regression: The thread takes the panel's lock before it waits, so the arrow stands still until each vblank.
+    /// Owner: adapter
+    #[test]
+    fn a_frame_waiting_for_its_vblank_does_not_hold_the_panel() {
+        let (panel, mut p, go) = waiting_to_write(Vec::new(), 0x77);
+        assert!(panel.try_lock().is_ok());
+        go.send(()).expect("let go");
+        p.settle(None).expect("written");
+    }
+
+    /// A panel in memory that refuses the next write once `refuse` is set.
+    struct RefusesOnce {
+        held: Vec<u8>,
+        refuse: Arc<AtomicBool>,
+    }
+
+    impl Sink for RefusesOnce {
+        fn write_at(&mut self, buf: &[u8], offset: u64) -> io::Result<()> {
+            if self.refuse.swap(false, Ordering::SeqCst) {
+                return Err(io::Error::other("no write"));
+            }
+            self.held.write_at(buf, offset)
+        }
+    }
+
+    /// Invariant: A write that fails while the next frame is being handed over is told to the caller, and that next frame is written whole.
+    /// Regression: The next frame was compared before the write failed, so only its own changes go out and the rest of the panel keeps the frame before the failed one.
+    /// Owner: adapter
+    #[test]
+    fn a_write_that_fails_under_the_next_frame_makes_that_frame_go_out_whole() {
+        let refuse = Arc::new(AtomicBool::new(false));
+        let sink = RefusesOnce {
+            held: Vec::new(),
+            refuse: refuse.clone(),
+        };
+        let (panel, mut p, go) = waiting_to_write(sink, 0x42);
+        refuse.store(true, Ordering::SeqCst);
+        // The vblank comes, and the write fails, once the next frame has been compared.
+        p.writer().on_wait = Some(go.clone());
+        let mut next = frame(0x42);
+        next[..64].fill(0x43);
+        assert!(p.present(&next, G, Turn::R0, &panel, None).is_err());
+        go.send(()).expect("let go");
+        p.settle(None).expect("written");
+        assert!(lock(&panel).sink().held == next);
     }
 
     /// A framebuffer without the call.
@@ -306,104 +399,17 @@ mod tests {
         }
     }
 
-    type Rig = (Arc<Mutex<Panel<Vec<u8>>>>, Presenter);
-
-    fn rig_waiting(v: Box<dyn Vblank>) -> Option<Rig> {
-        let panel = Arc::new(Mutex::new(Panel::new(Vec::new(), G)));
-        let mut p = Presenter::default();
-        p.write_on_thread(&panel, Some(v));
-        // One core: the frame is written where it is drawn, with no wait.
-        p.beat().map(|_| (panel, p))
-    }
-
-    /// Writes the first frame, then lets the thread measure a steady
-    /// refresh of 12 ms, as a screen would once it is being written.
-    /// Whether it did: on a machine so busy that the thread wakes more
-    /// than a refresh late the gaps are not steady, the wait is turned
-    /// off (as it should be) and there is no vblank to test against.
-    ///
-    /// Each release is sent only once the thread has returned from the one
-    /// before, so a thread the machine has not run for a while sees the
-    /// same gaps as one that has, and none is left queued afterwards.
-    fn let_it_measure(
-        release: &std::sync::mpsc::Sender<()>,
-        passed: &std::sync::atomic::AtomicUsize,
-        panel: &Arc<Mutex<Panel<Vec<u8>>>>,
-        p: &mut Presenter,
-    ) -> bool {
-        put(p, panel, &frame(0x01));
-        p.settle(None).expect("written");
-        for n in 1..=17 {
-            release.send(()).expect("released");
-            let until = Instant::now() + Duration::from_secs(30);
-            while passed.load(std::sync::atomic::Ordering::SeqCst) < n {
-                assert!(Instant::now() < until, "the wait was never taken");
-                std::thread::yield_now();
-            }
-            std::thread::sleep(Duration::from_millis(12));
-        }
-        let beat = p.beat().expect("a beat");
-        let until = Instant::now() + Duration::from_secs(30);
-        while beat.on() && !beat.measured() {
-            assert!(
-                Instant::now() < until,
-                "the refresh was not measured: {}",
-                beat.report()
-            );
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        beat.measured()
-    }
-
-    #[test]
-    fn a_frame_is_written_after_the_vblank_and_not_before() {
-        let (release, gate, passed) = gate();
-        let Some((panel, mut p)) = rig_waiting(Box::new(gate)) else {
-            return;
-        };
-        if !let_it_measure(&release, &passed, &panel, &mut p) {
-            return;
-        }
-        let before = lock(&panel).rows_written();
-        put(&mut p, &panel, &frame(0x42));
-        std::thread::sleep(Duration::from_millis(60));
-        assert_eq!(
-            lock(&panel).rows_written(),
-            before,
-            "written before the vblank"
-        );
-        release.send(()).expect("released");
-        p.settle(None).expect("written");
-        assert_eq!(*lock(&panel).sink(), frame(0x42));
-    }
-
+    /// Invariant: On a framebuffer with no vblank to wait for, frames handed over one after another are written, the last one staying, and the wait is given up.
+    /// Regression: The failed wait drops the frame it was for, or is tried again before every frame.
+    /// Owner: adapter
     #[test]
     fn a_wait_that_fails_is_given_up_and_the_frames_still_go_out() {
-        let Some((panel, mut p)) = rig_waiting(Box::new(Refused)) else {
-            return;
-        };
+        let (panel, mut p) = rig(Vec::new(), Some(Box::new(Refused)));
         for fill in [1, 2, 3] {
             put(&mut p, &panel, &frame(fill));
         }
         p.settle(None).expect("written");
         assert_eq!(*lock(&panel).sink(), frame(3));
         assert!(!p.beat().expect("a beat").on());
-    }
-
-    #[test]
-    fn a_blank_does_not_wait_for_a_vblank_that_has_not_come() {
-        let (release, gate, passed) = gate();
-        let Some((panel, mut p)) = rig_waiting(Box::new(gate)) else {
-            return;
-        };
-        if !let_it_measure(&release, &passed, &panel, &mut p) {
-            return;
-        }
-        put(&mut p, &panel, &frame(0x77));
-        // The writer is waiting; the panel's lock is free.
-        lock(&panel).blank();
-        assert!(lock(&panel).sink().iter().all(|&b| b == 0));
-        release.send(()).expect("released");
-        p.settle(None).expect("written");
     }
 }

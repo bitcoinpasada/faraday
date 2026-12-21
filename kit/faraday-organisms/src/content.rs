@@ -67,6 +67,17 @@ pub struct MoreRow<'s, A> {
     pub more: Option<(A, Shown<'s>)>,
 }
 
+/// A list item with one button at its end and no menu: [`Block::ButtonList`].
+pub struct ButtonRow<'s, A> {
+    /// The item itself, with its own press (it opens or selects the item), drawn short of its
+    /// button.
+    pub row: RowModel<'s, A>,
+    /// The item's one button, for the one step it obviously offers without opening it; none: it
+    /// has none (the row's trailing text may say why, such as "Loaded"). Not drawn where it would
+    /// leave the headline less than [`VISIT_NAME_MIN`]: there the row's own press stands alone.
+    pub button: Option<ButtonModel<'s, A>>,
+}
+
 impl<A: PartialEq> MoreRow<'_, A> {
     /// Whether a press on the row does what neither its button nor its ⋮ does.
     fn has_own_press(&self) -> bool {
@@ -156,6 +167,14 @@ pub enum Block<'s, A> {
     /// List items each with a ⋮ at its end where it has a menu (F54): the item's own press (a
     /// tick), and the ⋮'s, which opens the item's menu, named by its tooltip.
     MoreRows(Vec<MoreRow<'s, A>>),
+    /// A list whose items each take their own press and may end with one button of their own
+    /// (Material 3's list item with a trailing button), and its empty state.
+    ButtonList {
+        /// The items.
+        rows: Vec<ButtonRow<'s, A>>,
+        /// What shows while `rows` is empty.
+        empty: EmptyModel<'s, A>,
+    },
     /// List items each with, where it has a count, Material's determinate linear indicator under
     /// it, inset as the item's text is, its track filled by the share (0 to 1): a TOTP code's
     /// time left (`docs/DESIGN.md` §4.14, Progress).
@@ -202,6 +221,9 @@ pub enum Block<'s, A> {
     Address(AddressModel<'s>, Offered<A>),
     /// Each with its `Style` and `Offered`.
     Buttons(Vec<ButtonModel<'s, A>>),
+    /// A row of buttons laid by its `rule` words rather than the labels drawn, so a button whose
+    /// words change keeps its row and its box (the boot import's Import).
+    ButtonsBy(faraday_molecules::buttons::ButtonsModel<'s, A>),
     /// Buttons each as wide as its label, wrapping onto a new row where the next does not fit: a
     /// page's head of several actions.
     Wrapped(Vec<ButtonModel<'s, A>>),
@@ -417,26 +439,20 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
         Block::MoreRows(rows) => {
             let mut cy = y;
             for r in rows {
-                let full = w - TOUCH;
-                let button = r.button.as_ref().and_then(|b| {
-                    let wide = ui.button_width(b.label.as_str(), Look::from(b.style));
-                    let left = full - wide - GAP_SMALL;
-                    (row::head_room(&r.row, ui, left) >= VISIT_NAME_MIN).then_some((b, left))
-                });
-                let offered = match &r.button {
-                    Some(b) if button.is_none() && !r.has_own_press() => &b.offered,
-                    _ => &r.row.offered,
-                };
-                let wide = button.map_or(full, |(_, left)| left);
-                let h = row::draw_sending(&r.row, offered, ui, (x, cy, wide));
-                if let Some((b, left)) = button {
-                    let top = cy + (h - VISIT_ROW_BUTTON_H) / 2.0;
-                    button::draw(b, ui, (x + left, top, None, VISIT_ROW_BUTTON_H));
-                }
+                let own = r.has_own_press();
+                let h = with_button(&r.row, r.button.as_ref(), own, ui, (x, cy, w - TOUCH));
                 if let Some((press, tip)) = &r.more {
                     crate::nav::more_at(ui, (x + w, cy + h / 2.0), press.clone(), tip.clone());
                 }
                 cy += h;
+            }
+            cy - y
+        }
+        Block::ButtonList { rows, empty } if rows.is_empty() => empty_state(empty, ui, at),
+        Block::ButtonList { rows, .. } => {
+            let mut cy = y;
+            for r in rows {
+                cy += with_button(&r.row, r.button.as_ref(), true, ui, (x, cy, w));
             }
             cy - y
         }
@@ -459,6 +475,7 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
             ui.wrap_as((x, y, w), BODY_S, Role::Error, s.as_str())
         }),
         Block::Buttons(items) => draw_items(items, &[], false, ui, at),
+        Block::ButtonsBy(m) => draw_items(&m.items, &m.rule, m.end, ui, at),
         Block::Wrapped(items) => faraday_molecules::buttons::draw_wrapped(items, ui, at),
         Block::Progress(m) => status::draw_progress_line(m, ui, at),
         Block::Hold(m) => faraday_atoms::hold::draw(m, ui, at),
@@ -598,6 +615,34 @@ pub fn height<A: Pressed>(m: &Content<'_, A>, ui: &mut Ui<'_, A>, w: f32) -> f32
     ui.measured(|ui| draw(m, ui, (0.0, 0.0, w)))
 }
 
+/// A list item `full` wide from (x, y) with its one button at its end where the headline keeps
+/// [`VISIT_NAME_MIN`] beside it; where it does not, the button is not drawn and a press on the row
+/// does what the button does, unless the row has a press of its own (`own`). Returns its height.
+fn with_button<A: Pressed>(
+    r: &RowModel<'_, A>,
+    b: Option<&ButtonModel<'_, A>>,
+    own: bool,
+    ui: &mut Ui<'_, A>,
+    (x, y, full): (f32, f32, f32),
+) -> f32 {
+    let button = b.and_then(|b| {
+        let wide = ui.button_width(b.label.as_str(), Look::from(b.style));
+        let left = full - wide - GAP_SMALL;
+        (row::head_room(r, ui, left) >= VISIT_NAME_MIN).then_some((b, left))
+    });
+    let offered = match b {
+        Some(b) if button.is_none() && !own => &b.offered,
+        _ => &r.offered,
+    };
+    let wide = button.map_or(full, |(_, left)| left);
+    let h = row::draw_sending(r, offered, ui, (x, y, wide));
+    if let Some((b, left)) = button {
+        let top = y + (h - VISIT_ROW_BUTTON_H) / 2.0;
+        button::draw(b, ui, (x + left, top, None, VISIT_ROW_BUTTON_H));
+    }
+    h
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -630,6 +675,50 @@ mod tests {
             let one = draw(&Content(vec![]), ui, (0.0, 0.0, 300.0));
             assert!(both > 40.0 && one == 0.0, "{both}");
         });
+    }
+
+    /// Invariant: A button list's item takes its own press and, beside it, its button's; on a column too narrow for the button beside the headline the button is not drawn and a press on the item does what the item does, never what the button does.
+    /// Regression: A vault's list rows had no Load of their own, or a narrow list's row press loaded the record instead of opening it.
+    /// Owner: kit
+    #[test]
+    fn a_button_lists_item_takes_its_own_press_and_its_buttons() {
+        let pressed = |w: f32| {
+            let c = Content(vec![Block::ButtonList {
+                rows: vec![ButtonRow {
+                    row: RowModel::pick(
+                        Shown::plain("Savings wallet"),
+                        Shown::plain("2 of 3"),
+                        Offered::Yes(P(1)),
+                    ),
+                    button: Some(ButtonModel::new(
+                        Shown::plain("Load"),
+                        faraday_atoms::button::Style::Tonal,
+                        Offered::Yes(P(2)),
+                    )),
+                }],
+                empty: EmptyModel {
+                    line: Shown::plain("Nothing in yet"),
+                    ways: Vec::new(),
+                },
+            }]);
+            let mut cv = canvas(160);
+            let mut store = faraday_atoms::MotionStore::new();
+            let pointer = at_rest(None);
+            let mut ui: Ui<'_, P> = Ui::new(
+                &mut cv,
+                faraday_atoms::Theme::default(),
+                1.0,
+                &mut store,
+                &pointer,
+                true,
+            );
+            draw(&c, &mut ui, (0.0, 0.0, w));
+            let mut sent: Vec<u8> = ui.finish().hits.iter().map(|h| h.press.0).collect();
+            sent.sort_unstable();
+            sent
+        };
+        assert_eq!(pressed(400.0), vec![1, 2], "the item and its button");
+        assert_eq!(pressed(120.0), vec![1], "the item alone");
     }
 
     /// Invariant: A list block with no rows draws its empty state, the line and its ways as pressable buttons; with rows it draws the rows and neither the line nor the ways.

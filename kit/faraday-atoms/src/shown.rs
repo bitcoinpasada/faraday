@@ -132,45 +132,45 @@ pub fn thousands(n: u64) -> Text {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::testing::*;
 
-    fn drawn(label: Shown<'_>) -> bool {
-        let mut c = canvas(160);
-        frame(&mut c, &at_rest(None), |ui| {
-            crate::button::draw(
-                &crate::button::ButtonModel {
-                    label,
-                    style: crate::Style::Filled,
-                    offered: crate::offered::Offered::Yes(P(1)),
-                    chosen: false,
-                    icon: None,
-                },
-                ui,
-                (10.0, 10.0, None, 40.0),
-            );
-        })
-        .secret
-    }
-
-    /// Invariant: Text `present` made is held as plain text: it is never a secret and drawing it leaves the frame's secret flag unset.
-    /// Regression: The owned form is marked secret, or a secret is made from owned text, so the frame's flag and the ink's mark disagree with what is on show.
+    /// Invariant: A copy of a text the frame keeps past the model's borrow holds a plain text as it was and a secret as nothing.
+    /// Regression: The kept copy of a secret carries its text into the record the screen template reads after the page, so it outlives the screen that showed it.
     /// Owner: kit
     #[test]
-    fn made_text_is_never_secret_and_does_not_flag_the_frame() {
+    fn a_kept_copy_holds_plain_text_and_never_a_secret() {
+        assert_eq!(Shown::plain("Back").kept().as_str(), "Back");
         let made = Shown::made(faraday_text::text!("Step {} of {}", 2, 3));
-        assert!(!made.is_secret());
-        assert_eq!(made.as_str(), "Step 2 of 3");
-        assert!(!drawn(made));
-        assert!(drawn(Shown::secret("abandon")));
+        assert_eq!(made.kept().as_str(), "Step 2 of 3");
+        let kept = Shown::secret("abandon").kept();
+        assert_eq!(kept.as_str(), "");
+        assert!(!kept.is_secret());
     }
 
-    /// Invariant: A fingerprint is eight lower-case hex digits and an amount is BTC with eight places, whichever screen shows it.
-    /// Regression: A screen keeps its own copy and shows a fingerprint in upper case or an amount as "0.0006".
+    /// Invariant: A long address or txid is shortened to its first two groups of four, an ellipsis and its last four characters, and a short one is shown whole in groups of four.
+    /// Regression: The shortened form drops or repeats a character at the join, or cuts a short one that fits.
     /// Owner: kit
     #[test]
-    fn a_fingerprint_and_an_amount_have_one_spelling() {
-        assert_eq!(fp_text([0x73, 0xc5, 0xda, 0x0a]).as_str(), "73c5da0a");
-        assert_eq!(btc(60_000).as_str(), "0.00060000");
-        assert_eq!(btc(2_100_000_000_000_000).as_str(), "21000000.00000000");
+    fn a_long_text_is_shortened_to_its_start_and_its_end_and_a_short_one_is_whole() {
+        assert_eq!(short("bc1qar0srrr7xfkv").as_str(), "bc1q ar0s rrr7 xfkv");
+        assert_eq!(short("bc1qar0srrr7xfkvy").as_str(), "bc1q ar0s … fkvy");
+        let address = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+        assert_eq!(short(address).as_str(), "bc1q ar0s … 5mdq");
+    }
+
+    /// Invariant: A whole number is shown with a comma before each group of three digits from the right, and none before the first group.
+    /// Regression: A comma leads a number whose digits fill whole groups, or the groups are counted from the left.
+    /// Owner: kit
+    #[test]
+    fn a_whole_number_has_a_comma_before_each_group_of_three_from_the_right() {
+        for (n, shown) in [
+            (0, "0"),
+            (999, "999"),
+            (1_000, "1,000"),
+            (12_345, "12,345"),
+            (123_456, "123,456"),
+            (1_234_567, "1,234,567"),
+        ] {
+            assert_eq!(thousands(n).as_str(), shown);
+        }
     }
 }

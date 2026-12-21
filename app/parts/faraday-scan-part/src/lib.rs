@@ -36,5 +36,7 @@ pub use kind::{Kind, Piece, Route, asked, loads_a_key};
 pub use parts::{Progress, Which};
 pub use public::{picture_files, public_code, public_kind, unknown_kind};
 pub use secret::{bare_xprv, message_secret_kind, on_a_word_list, secret_kind, secret_text_kind};
-pub use state::{Fed, Note, Pasted, Receive, State, TOO_FINE_PASSES, TOO_FINE_TENTHS, Whole, Why};
+pub use state::{
+    Fed, Note, Pasted, Receive, State, TOO_FINE_PASSES, TOO_FINE_TENTHS, Whole, Why, opened_kind,
+};
 pub use update::{Msg, Press, Read, update};

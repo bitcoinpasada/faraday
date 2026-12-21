@@ -10,7 +10,6 @@ faraday-forms = { path = "../../../core/faraday-forms" }
 faraday-kernel = { path = "../../kernel/faraday-kernel" }
 faraday-present = { path = "../../kernel/faraday-present" }
 faraday-port = { path = "../../../core/faraday-port" }
-faraday-pgp = { path = "../../../core/faraday-pgp" }
 faraday-strings = { path = "../../../core/faraday-strings" }
 faraday-organisms = { path = "../../../kit/faraday-organisms" }
 faraday-templates = { path = "../../../kit/faraday-templates" }
@@ -33,6 +32,8 @@ faraday-tools-area = { path = "../faraday-tools-area" }
 faraday-files-area = { path = "../faraday-files-area" }
 faraday-add-key = { path = "../../features/faraday-add-key" }
 faraday-bip = { path = "../../../core/faraday-bip" }
+faraday-copy-check = { path = "../../parts/faraday-copy-check" }
+faraday-public-files = { path = "../../features/faraday-public-files" }
 faraday-backup-flow = { path = "../../features/faraday-backup-flow" }
 faraday-secure-boot = { path = "../../features/faraday-secure-boot" }
 
@@ -49,6 +50,7 @@ faraday-keygen = { path = "../../features/faraday-keygen" }
 faraday-key-making = { path = "../../parts/faraday-key-making" }
 faraday-spend = { path = "../../features/faraday-spend" }
 faraday-testkit = { path = "../../../tools/faraday-testkit" }
+faraday-keys = { path = "../../../core/faraday-keys" }
 
 [lints]
 workspace = true

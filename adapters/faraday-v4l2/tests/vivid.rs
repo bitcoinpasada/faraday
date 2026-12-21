@@ -48,9 +48,10 @@ fn vivid_node() -> Option<PathBuf> {
 fn streams_ten_frames_from_vivid() {
     let _turn = device_turn();
     let Some(path) = vivid_node() else {
-        eprintln!(
-            "skipped: no vivid capture device. Load the kernel's test driver \
-             (modprobe vivid) to run this test; it is not loaded from here."
+        faraday_test_support::skip(
+            "VIVID",
+            "no vivid capture device. Load the kernel's test driver (modprobe vivid) to run this \
+             test; it is not loaded from here",
         );
         return;
     };
@@ -129,7 +130,7 @@ fn streams_ten_frames_from_vivid() {
 fn spawn_delivers_at_the_capped_rate() {
     let _turn = device_turn();
     let Some(path) = vivid_node() else {
-        eprintln!("skipped: no vivid capture device (modprobe vivid to run this test).");
+        faraday_test_support::skip("VIVID", "no vivid capture device (modprobe vivid)");
         return;
     };
     let camera = Camera::open(&path, Size::VGA).expect("vivid should open at 640x480");

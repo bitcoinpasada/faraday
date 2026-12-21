@@ -89,23 +89,6 @@ impl AccountXpub {
         self.address_from_chain(&secp, &chain, index)
     }
 
-    /// Looks for `target` among the first `max_index + 1` receive and
-    /// change addresses, nearest index first. Returns `(change, index)`.
-    pub fn find_address(&self, target: &Address, max_index: u32) -> Option<(bool, u32)> {
-        let secp = Secp256k1::verification_only();
-        let chains = [self.chain_xpub(&secp, false), self.chain_xpub(&secp, true)];
-        for index in 0..=max_index {
-            for (change, chain) in [(false, &chains[0]), (true, &chains[1])] {
-                match self.address_from_chain(&secp, chain, index) {
-                    Ok(candidate) if &candidate == target => return Some((change, index)),
-                    Ok(_) => {}
-                    Err(_) => return None,
-                }
-            }
-        }
-        None
-    }
-
     /// Standard BIP-32 encoding: `xpub…` on mainnet, `tpub…` elsewhere.
     pub fn xpub_string(&self) -> Text {
         text!("{}", self.xpub)

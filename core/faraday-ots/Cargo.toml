@@ -18,6 +18,8 @@ sha3 = { version = "0.11", default-features = false }
 
 [dev-dependencies]
 sha2 = { workspace = true }
+# The mutation sweep of the proof reader (tests/it/hostile.rs, 07 §7.4).
+faraday-test-support = { path = "../../tools/faraday-test-support" }
 
 [lints]
 workspace = true

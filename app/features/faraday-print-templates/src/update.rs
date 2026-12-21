@@ -7,8 +7,9 @@ use faraday_port::host::{Open, Openable, Save};
 
 use crate::{CodexCopy, CopyOnto, Msg, Out, Press, PrintTemplates, State, Template};
 
-/// The most places a template lists: the rows the places page holds.
-pub(crate) const PLACES_MAX: u8 = faraday_paper::pdf::PLACES_MAX as u8;
+/// The most places a template lists: the rows its places page holds (`faraday_paper::pdf`), so
+/// every place counted is printed.
+pub(crate) const PLACES_MAX: usize = faraday_paper::pdf::PLACES_MAX;
 
 /// The lengths of a codex32 template, in characters.
 pub(crate) const LENGTHS: [u8; 3] = [48, 74, 127];
@@ -21,7 +22,7 @@ pub(crate) const SIZES: [u8; 4] = [25, 29, 33, 37];
 pub enum Refusal {
     /// A save or a print is under way.
     Busy,
-    /// One place is the fewest; thirteen the most.
+    /// One place is the fewest; the rows the places page holds the most.
     Bounds,
 }
 
@@ -52,13 +53,7 @@ impl State {
             CopyOnto::SeedQr => BlankCopy::SeedQr,
             CopyOnto::Both => BlankCopy::Both,
         };
-        let mut sheet = sheet_blank(
-            usize::from(self.words),
-            copy,
-            None,
-            "mainnet",
-            usize::from(self.places),
-        );
+        let mut sheet = sheet_blank(usize::from(self.words), copy, None, "mainnet", self.places);
         sheet.push_str("paths: blank\n");
         sheet
     }

@@ -51,6 +51,9 @@ pub enum Msg {
     /// Sign a message opens begun at this address (Check an address's **Sign a message with this
     /// address**).
     SignAt(faraday_kernel::session::MessageAt),
+    /// A key's details' **Sign a message**: the page opens begun with the wallets of that key,
+    /// by its fingerprint, the only ones listed (`main`'s `SignMessageKey`).
+    SignOfKey([u8; 4]),
 }
 
 impl Msg {
@@ -187,6 +190,8 @@ pub enum Out {
     Vaults,
     /// Spend is short of a key of this wallet: the seeds the open vaults keep with no passphrase.
     VaultSeeds(faraday_kernel::WalletId),
+    /// A key of this wallet signs nothing until its backup is done: the wallet's Back up opens.
+    BackUp(faraday_kernel::WalletId),
     /// Spend's register sheet ticked these keys of the wallet it registered: the wallets' key
     /// checks take them.
     Ticked {

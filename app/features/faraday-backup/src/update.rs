@@ -401,7 +401,10 @@ impl StepFlow for BackUp {
     }
 
     fn begins(m: &Own) -> bool {
-        matches!(m, Own::Begin { .. } | Own::BeginKey { .. })
+        matches!(
+            m,
+            Own::Begin { .. } | Own::BeginKey { .. } | Own::Finish { .. }
+        )
     }
 
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<BackUp> {
@@ -463,11 +466,12 @@ impl StepFlow for BackUp {
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         match m {
-            Own::Begin { wallet, .. } | Own::BeginKey { wallet, .. } => view
-                .session
-                .wallet(*wallet)
-                .is_none()
-                .then_some(Refusal::NoWallet),
+            Own::Begin { wallet, .. } | Own::BeginKey { wallet, .. } | Own::Finish { wallet } => {
+                view.session
+                    .wallet(*wallet)
+                    .is_none()
+                    .then_some(Refusal::NoWallet)
+            }
             Own::Checklist => self.checklist_refusal(),
             Own::ChangePlan => None,
             Own::Open(item) => self.open_refusal(*item),
@@ -537,6 +541,7 @@ impl StepFlow for BackUp {
             | Own::CopyKeepWords
             | Own::CopyWhich(_)
             | Own::ShowDescriptor => None,
+            Own::Keep(_) => self.keeping().is_none().then_some(Refusal::NotListed),
             Own::Quick(p) => self.quick_refusal(*p, view),
         }
     }
@@ -552,6 +557,7 @@ impl BackUp {
         match m {
             Own::Begin { wallet, from } => self.begin_told(wallet, from, cx),
             Own::BeginKey { wallet, key } => self.begin_key(wallet, key, cx),
+            Own::Finish { wallet } => self.reopen_or_begin(wallet, crate::From::Wallet, cx),
             Own::Checklist => match self.make_checklist(cx) {
                 Ok(fx) => fx,
                 Err(_) => FlowFx::<BackUp>::none(),
@@ -602,6 +608,7 @@ impl BackUp {
                 fx
             }
             Own::VaultSaved(done) => self.vault_saved(done),
+            Own::Keep(p) => self.keep_press(p, cx),
             // The line stands only for a single key loaded here with no passphrase.
             Own::AddPassphrase => match self.fingerprint_of(0) {
                 Some(fp) if self.shape().seeds.len() == 1 => {

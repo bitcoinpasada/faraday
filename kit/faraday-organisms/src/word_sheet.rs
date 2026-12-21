@@ -193,13 +193,21 @@ pub fn draw<A: Pressed>(m: &WordSheetModel<'_, A>, ui: &mut Ui<'_, A>, (w, h): (
         |ui| {
             let content = m.found.len() as f32 * row + WORD_ROWS_TAIL;
             let rows = visible(ui, top, row, m.found.len());
+            // The marked row's place, told whether or not the row is drawn: a word far down is
+            // brought into view from it.
+            if let Some(at) = m
+                .mark
+                .and_then(|mark| m.found.iter().position(|&i| i == mark))
+            {
+                let ry = top + WORD_ROW_TOP + at as f32 * row;
+                let at = ui.rect(bx, ry, bw, row);
+                ui.anchor_at(m.target, at);
+            }
             for (r, &i) in m.found.iter().enumerate().take(rows.end).skip(rows.start) {
                 let ry = top + WORD_ROW_TOP + r as f32 * row;
                 let marked = m.mark == Some(i);
                 if marked {
                     ui.fill(bx, ry, bw, row - 2.0, SHAPE_S, Role::SecondaryContainer);
-                    let at = ui.rect(bx, ry, bw, row);
-                    ui.anchor_at(m.target, at);
                 }
                 let (muted, ink) = if marked {
                     (Role::OnSecondaryContainer, Role::OnSecondaryContainer)

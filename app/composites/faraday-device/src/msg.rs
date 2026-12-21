@@ -88,6 +88,15 @@ pub enum Msg {
     /// Check this setup, on a wallet file of Files: Check a multisig setup begins and takes the
     /// file as its setup.
     CheckSetup(faraday_kernel::FileId),
+    /// Load, on a file of Files that holds a key: Files loads it, and one share of a seed opens
+    /// Add a key with the share in.
+    LoadKeyFile(faraday_kernel::FileId),
+    /// Restore from the share files of Files, all of them.
+    RestoreShares,
+    /// Use the key, on a key file of Files: Make a new wallet opens, or the one under way goes on.
+    UseKeyFile,
+    /// Back up, on the file of a loaded wallet: that wallet's backup begins.
+    BackUpFile(faraday_kernel::FileId),
     /// New key pressed, from any page: it opens, or waits under the Pull sheet while a stick is
     /// in.
     NewKey,
@@ -137,6 +146,14 @@ pub enum Msg {
     /// `ScannedCode`.
     #[withheld]
     ReadCode(faraday_scan::Kind, faraday_port::bytes::Bytes),
+    /// What a Krux code held that the scanner reads, for the page its sheet was opened for (none
+    /// for the Krux codes tool's own read): taken where its kind goes. Withheld: it may be a
+    /// secret.
+    #[withheld]
+    KruxContents(
+        Option<faraday_keys_area::KruxFor>,
+        faraday_port::bytes::Bytes,
+    ),
     /// The scan feature read this text: the area that asked for the scan is told.
     #[withheld]
     Scanned(SecretText),

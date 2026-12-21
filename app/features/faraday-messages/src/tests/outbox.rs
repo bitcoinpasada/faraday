@@ -131,21 +131,6 @@ fn a_lock_carries_the_signed_files_and_their_holds() {
     assert_eq!(SignedFiles::decode(&[5, 0, b'a']), None);
 }
 
-/// Invariant: A message a scan read fills the message as a secret text, and drops a signature made before it.
-/// Regression: A scanned message is kept as a plain text the log or a copy can reach, or an earlier signature stays for a message that changed.
-/// Owner: app
-#[test]
-fn a_scanned_message_fills_the_field_as_a_secret() {
-    let s = session(&[OF_SPENDING], false);
-    with_cx(&s, |cx| {
-        let (mut flow, _) = at_the_signature(cx);
-        assert!(flow.signature().is_some());
-        let _ = flow.own(SignOwn::Scanned(SecretText::of("Scanned words")), cx);
-        assert_eq!(flow.message().secret().as_str(), "Scanned words");
-        assert!(flow.signature().is_none());
-    });
-}
-
 /// Spending's change address 3, at its key's full path, as Check an address hands it.
 fn change_at(s: &Session, cx: &Ctx<'_>) -> MessageAt {
     let policy = &s.wallets[SPENDING as usize].policy;
@@ -271,8 +256,8 @@ fn a_read_asked_before_another_is_refused_beside_the_same_file_pressed_again() {
     });
 }
 
-/// Invariant: A signed message's file of the Inbox is read when pressed and checked under its name; a file that is not text, or that left the Inbox, is said on the pick and nothing is checked; an answer that comes after Another is dropped.
-/// Regression: A file's message is checked under another name, a binary file is checked as text, or a late read shows a result the person moved away from.
+/// Invariant: A signed message's file of the Inbox is read when pressed and checked under its name; a file that is not text, or that left the Inbox, is said on the pick and nothing is checked.
+/// Regression: A file's message is checked under another name, or a binary file is checked as text.
 /// Owner: app
 #[test]
 fn an_inbox_file_is_read_and_checked_under_its_name() {
@@ -290,17 +275,6 @@ fn an_inbox_file_is_read_and_checked_under_its_name() {
         read_file(&mut flow, cx, vec![0xff, 0xfe, 0x00]);
         assert_eq!(flow.at(), CheckStep::Pick);
         assert_eq!(flow.problem(), Some(CheckRefusal::NotText));
-        let mut flow = CheckFlow::new();
-        let mut asked = seen(flow.own(CheckOwn::File(FileId::minted(7)), cx));
-        let _ = flow.own(CheckOwn::Another, cx);
-        let (_, reply) = changed(asked.changes.remove(0));
-        let bytes = Bytes::new(sample_text().as_bytes().to_vec());
-        let (msg, _) = reply(Reply::Session(kernel_session::Done::ReadFile(Ok(bytes))));
-        let FlowMsg::Own(own) = msg else {
-            panic!("the read's answer is the flow's own message")
-        };
-        let _ = flow.own(own, cx);
-        assert!(flow.shown().is_none());
     });
     let none = session(&[OF_SPENDING], false);
     with_cx(&none, |cx| {

@@ -12,7 +12,7 @@ use super::Run;
 use super::guides::says;
 use super::let_through::{open_start, ready_to_restart, start};
 
-fn drive(protection: Protection, starts_left: Option<u32>) -> BitLocker {
+pub(super) fn drive(protection: Protection, starts_left: Option<u32>) -> BitLocker {
     BitLocker {
         drive: Text::of("C:"),
         protection,

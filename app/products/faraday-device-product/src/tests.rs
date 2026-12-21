@@ -42,12 +42,14 @@ mod backup_list_beside;
 mod backup_lock_write;
 mod backup_other_order;
 mod backup_pictures;
+mod home_search_back;
 mod selftest_toast;
 // Marked again so the layer lint reads it as test-only: it presses the flows' Continue.
 #[cfg(test)]
 mod backup_release;
 mod backup_scan_waits;
 mod backup_seed_files;
+mod backup_vault_keeps;
 mod backup_vault_save;
 mod backups_pair;
 mod bar_marks;
@@ -112,6 +114,7 @@ mod files_check_setup;
 mod files_delete;
 mod files_foot;
 mod files_in_faraday_rows;
+mod files_menu_offers;
 mod files_pane;
 mod files_stick;
 mod frame_rows;
@@ -139,17 +142,24 @@ mod invoice_no_paste;
 // Marked again so the layer lint reads them as test-only: they find the container's Continue.
 #[cfg(test)]
 mod dice_working;
+#[cfg(test)]
+mod file_details;
 mod gpg_ask;
 #[cfg(test)]
 mod kept_lists;
 mod kept_until_lock;
-#[cfg(test)]
+mod key_details;
 mod key_flow_picks;
 #[cfg(test)]
 mod key_mix;
 #[cfg(test)]
 mod keys_as_us;
+// Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
+#[cfg(test)]
+mod krux_contents;
 mod krux_reads;
+// Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
+#[cfg(test)]
 mod krux_sheet;
 mod lightning_out;
 mod lightning_pick;
@@ -211,6 +221,7 @@ mod secure_boot_reminder;
 mod seed_compare;
 mod seed_forms;
 mod signer_check;
+mod signer_check_vault;
 mod silent;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's Other forms.
 #[cfg(test)]
@@ -234,6 +245,7 @@ mod spend_fee_bump;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod spend_finish;
+mod spend_finish_backup;
 mod spend_register;
 mod spend_review;
 mod step_flow_runner;
@@ -254,6 +266,7 @@ mod tool_tiles;
 mod vault_add_answer;
 #[cfg(test)]
 mod vault_alone;
+mod vault_copy_open;
 mod vault_dice;
 mod vault_field_keys;
 mod vault_file_offers;
@@ -261,14 +274,17 @@ mod vault_head;
 #[cfg(test)]
 mod vault_loads;
 mod vault_memory;
+mod vault_moved_rekey;
 mod vault_older;
 mod vault_rekey;
+mod vault_row_load;
 mod vault_save_panel;
 mod vault_seedqr;
 mod vault_stick;
 mod vaults_marks;
 mod vaults_page;
 mod wallet_card;
+mod wallet_chart_vault_key;
 mod wallet_hand_tick;
 mod wallet_sheet;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
@@ -5071,8 +5087,6 @@ fn menu_page_presses_do_something_wide_settings_part_4() {
     walk_menu_page_part((1366, 768, 96), Some(faraday_home::Place::Settings), 3, 4);
 }
 
-/// Whether a press is the one search's field pressed, wherever it is drawn: the bar, or a page's row
-/// on the small panel.
 /// A control that does nothing on what a tile opens with nothing typed: the Sweep sheet's field
 /// takes the keys and shows only its caret, as the one search's does, and its Use waits for a key;
 /// the codex32 worksheet opens with its choices made, so a press of one chooses what is chosen.
@@ -5112,6 +5126,8 @@ fn rests_on_word_list_open(tile: Press, inside: &Press) -> bool {
     }
 }
 
+/// Whether a press is the one search's field pressed, wherever it is drawn: the bar, or a page's row
+/// on the small panel.
 fn is_search_focus(press: &Press) -> bool {
     use faraday_present::{SearchPress, SessionPress};
     match press {

@@ -1,13 +1,12 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_forms::Form;
-use faraday_kernel::{Line, Public, Refused, Show, View, Worded};
+use faraday_kernel::{KruxFrom, Line, Public, Refused, Show, View, Worded};
 use faraday_keys::xprv::XprvFacts;
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{ButtonModel, Offered, Shown, Style};
 use faraday_present::{Present, offer, pass_model};
 use faraday_strings::Strings;
 use faraday_text::Text;
-use faraday_ways_in::Way;
 
 use crate::model::Fills;
 use crate::state::{Back, Problem, XprvRead};
@@ -225,17 +224,34 @@ impl Present for AddKey {
                 },
             },
         ));
-        // The ways in: the scan and the forms the opener shows first, then Other forms. The Krux
-        // code form is not built: no way is drawn that cannot be finished.
+        // The ways in: the scan and the forms the opener shows first, then Other forms.
         blocks.push(Block::Part(Organism::WaysIn(faraday_present::ways_model(
             &faraday_present::Ways::of(
                 &faraday_ways_in::Read::of(&state.ways),
                 state.begun.opening,
                 Press::Ways,
-                |w| !matches!(w, Way::Form(Form::Krux)),
+                |_| true,
             ),
         ))));
+        // Check a signer's seed: the vaults' ways to it, after the ways in (`main`'s Open a vault).
+        let vault_button =
+            |label, style, press| ButtonModel::new(label, style, gate(state, view, press));
+        blocks.extend(crate::vault::ways(state, view, s, vault_button));
         let form = state.form();
+        // A Krux code is read, never typed: its form is the two ways to a code and nothing else
+        // (`docs/KEF.md` §15.2).
+        if form == Form::Krux {
+            blocks.push(faraday_present::krux_way::ways(
+                view,
+                show,
+                |from| match from {
+                    KruxFrom::Scan => gate(state, view, Press::KruxScan),
+                    KruxFrom::File(id) => gate(state, view, Press::KruxFile(id)),
+                    KruxFrom::Code(_) => Offered::No,
+                },
+            ));
+            return Model(Content(blocks), None, Fills::default());
+        }
         if matches!(form, Form::Slip39 | Form::Codex32 | Form::Xor) {
             blocks.extend(faraday_present::parts_in(&state.parts, form));
         }

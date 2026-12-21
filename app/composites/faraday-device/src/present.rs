@@ -26,6 +26,21 @@ impl Worded for Refusal {
 
 impl Refused for Refusal {}
 
+impl Worded for crate::Told {
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        match self {
+            crate::Told::Matches => Line::Fixed(s.backup_your_copy_scans),
+            crate::Told::WordDiffers(k) => Line::Filled(faraday_text::Text::fill(
+                s.backup_your_copy_scans_but,
+                &[faraday_text::Text::num(*k as u64).as_str()],
+            )),
+            crate::Told::AnotherSeed => Line::Fixed(s.read_another_seed),
+            crate::Told::NotSeedQr => Line::Fixed(s.copy_scanned_not_seedqr),
+        }
+    }
+}
+
 /// What `present` works out for the page the frame's navigation shows.
 pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) -> Body<'s> {
     match page {

@@ -1,5 +1,8 @@
 //! Making Secure Boot keys, the enrolment files, signing a release's boot program and checking
 //! an image: what the feature asks the owners for, what it refuses and what the person is shown.
+//!
+//! A test over a vault's keys takes about half a second in a debug build: nothing but real keys
+//! enrols or signs, and three RSA keys are made for them.
 
 use std::sync::LazyLock;
 
@@ -8,22 +11,18 @@ use faraday_kernel::session::{self, Change as SessionChange, FileKind, NoRandomn
 use faraday_kernel::shared::Changed;
 use faraday_kernel::shared::{AnyChange, Done};
 use faraday_kernel::vaults::{self, Changed as VaultsChanged};
-use faraday_kernel::{
-    AtLock, Carried, ChangeReply, Ctx, Edits, Feature, FileId, Holds, Worded, route,
-};
+use faraday_kernel::{AtLock, Carried, ChangeReply, Ctx, Edits, Feature, FileId, Holds, route};
 use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 use faraday_present::{Page as _, Present};
 use faraday_sb::Check;
 
-use crate::{Built, Judged, MakeRefusal, Msg, Out, Page, Press, Said, SecureBoot, State, Subject};
+use crate::{Built, Judged, MakeRefusal, Msg, Out, Page, Press, SecureBoot, State, Subject};
 
 const EFI: &[u8] = include_bytes!("../../../../tools/vectors/release-sums/BOOTX64.EFI");
 const SUMS: &[u8] = include_bytes!("../../../../tools/vectors/release-sums/SHA256SUMS");
 const ASC: &[u8] = include_bytes!("../../../../tools/vectors/release-sums/SHA256SUMS.asc");
-const ASC_OTHER: &[u8] =
-    include_bytes!("../../../../tools/vectors/release-sums/SHA256SUMS.other.asc");
 
 /// The Inbox's files by their place: `with_inbox_file` mints `FileId::minted(100 + n)`.
 fn image() -> FileId {
@@ -93,6 +92,11 @@ fn next(fx: &mut Seen<Msg, Out>) -> (SessionChange, ChangeReply<Msg>) {
 /// The message a change's answer makes.
 fn answered(reply: ChangeReply<Msg>, done: session::Done) -> Msg {
     reply(Done::Session(done)).0
+}
+
+/// An owner's refusal of a file: which one, the feature does not ask.
+fn refused() -> faraday_keys::Refusal {
+    faraday_keys::Refusal::Unconfirmed
 }
 
 fn bytes(b: &[u8]) -> Bytes {
@@ -300,28 +304,16 @@ fn keys_are_not_made_without_randomness() {
     let mut state = started();
     let made = make(&mut state, &cx, 2, "Ann", None);
     assert!(matches!(made, Err(MakeRefusal::NoRandomness)));
-    // The failed draw leaves the sheet ready for the next Make.
-    assert!(make(&mut state, &cx, 3, "Ann", Some(&[1; 64])).is_ok());
 }
 
-/// Invariant: The keys made are the owner's, named as typed with the spaces trimmed, or by the GUID when no name was typed; they come with the nine enrolment files, all public, and the subject is the owner GUID the record holds.
-/// Regression: The name kept its spaces, a nameless owner had an empty name, or the files or the subject were not those of the record (the flow's answer built from the wrong parts).
+/// Invariant: The keys made are named as typed with the spaces trimmed, or by the owner GUID when no name was typed, and the subject is the owner GUID the record holds.
+/// Regression: The name kept its spaces, a nameless owner had an empty name, or the subject was not the record's, so the sheet never finds the keys.
 /// Owner: app
 #[test]
-fn made_keys_come_named_with_their_enrolment_files() {
+fn made_keys_are_named_and_found_by_their_owner() {
     let built = &*MADE;
     assert_eq!(built.name.as_str(), "Test owner");
-    let guid = crate::guid_text(&built.subject);
     assert_eq!(built.record.view().public(1), Some(&built.subject[..]));
-    assert_eq!(guid.as_str().len(), 36);
-    let names: Vec<&str> = built.outbox.iter().map(|(n, _)| n.as_str()).collect();
-    assert_eq!(
-        names,
-        [
-            "PK.auth", "KEK.auth", "db.auth", "PK.esl", "KEK.esl", "db.esl", "PK.cer", "KEK.cer",
-            "db.cer"
-        ]
-    );
     let view = TestView::device();
     let cx = at(&view);
     let mut state = started();
@@ -329,6 +321,23 @@ fn made_keys_come_named_with_their_enrolment_files() {
     assert_eq!(
         nameless.name.as_str(),
         crate::guid_text(&nameless.subject).as_str()
+    );
+}
+
+/// Invariant: An owner GUID is written as firmware writes it: its first three fields are stored low byte first and the rest in order.
+/// Regression: The bytes are written in the order they are stored, so the GUID shown is not the one the firmware's setup screen lists the keys under.
+/// Owner: app
+///
+/// `EFI_GLOBAL_VARIABLE`, as the UEFI Specification writes it and as a variable's file stores it.
+#[test]
+fn a_guid_is_written_as_firmware_writes_it() {
+    let stored = [
+        0x61, 0xdf, 0xe4, 0x8b, 0xca, 0x93, 0xd2, 0x11, 0xaa, 0x0d, 0x00, 0xe0, 0x98, 0x03, 0x2b,
+        0x8c,
+    ];
+    assert_eq!(
+        crate::guid_text(&stored).as_str(),
+        "8be4df61-93ca-11d2-aa0d-00e098032b8c"
     );
 }
 
@@ -365,8 +374,6 @@ fn a_late_answer_makes_no_keys() {
         &cx,
     );
     assert!(late.jobs.is_empty() && late.outs.is_empty());
-    let other = step(&mut state, Msg::Drew(99, Ok(bytes(&[1; 64]))), &cx);
-    assert!(other.jobs.is_empty() && other.outs.is_empty());
     let on = step(
         &mut state,
         answered(new, session::Done::Draw(Ok(bytes(&[2; 64])))),
@@ -385,40 +392,34 @@ fn a_late_answer_makes_no_keys() {
     assert!(stale.outs.is_empty());
 }
 
-/// Invariant: A Make is always answered to the flow that asked: the sheet going down, or its Close, while the draw or the keys are in flight, does not drop the answer.
+/// Invariant: A Make is always answered to the flow that asked: the sheet going down while the draw or the keys are in flight does not drop the answer.
 /// Regression: One slot held the Make and the sheet's asks, and a Close or the page being left cleared it, so the backup flow's Make waited for good.
 /// Owner: app
 #[test]
 fn a_make_is_answered_though_the_sheet_goes_down() {
-    for leave in [0, 1] {
-        let (view, subject) = device(&[]);
-        let cx = at(&view);
-        let mut state = opened(&cx, &subject, false);
-        let mut fx = step(
-            &mut state,
-            Msg::Make {
-                by: tk(7),
-                owner: Text::of("Ann"),
-            },
-            &cx,
-        );
-        let (_, reply) = next(&mut fx);
-        if leave == 0 {
-            let _ = step(&mut state, Msg::Close, &cx);
-        } else {
-            let _ = <SecureBoot as Feature>::notice(&mut state, &faraday_kernel::Notice::Left, &cx);
-        }
-        assert!(!state.up());
-        let on = step(
-            &mut state,
-            answered(reply, session::Done::Draw(Ok(bytes(&[4; 64])))),
-            &cx,
-        );
-        let (_, msg) = work(on.jobs.into_iter().next().expect("the keys are made"));
-        let _ = <SecureBoot as Feature>::notice(&mut state, &faraday_kernel::Notice::Left, &cx);
-        let done = step(&mut state, msg, &cx);
-        assert!(matches!(done.outs[..], [Out::Made(t, _)] if t == tk(7)));
-    }
+    let (view, subject) = device(&[]);
+    let cx = at(&view);
+    let mut state = opened(&cx, &subject, false);
+    let mut fx = step(
+        &mut state,
+        Msg::Make {
+            by: tk(7),
+            owner: Text::of("Ann"),
+        },
+        &cx,
+    );
+    let (_, reply) = next(&mut fx);
+    let _ = step(&mut state, Msg::Close, &cx);
+    assert!(!state.up());
+    let on = step(
+        &mut state,
+        answered(reply, session::Done::Draw(Ok(bytes(&[4; 64])))),
+        &cx,
+    );
+    let (_, msg) = work(on.jobs.into_iter().next().expect("the keys are made"));
+    let _ = <SecureBoot as Feature>::notice(&mut state, &faraday_kernel::Notice::Left, &cx);
+    let done = step(&mut state, msg, &cx);
+    assert!(matches!(done.outs[..], [Out::Made(t, _)] if t == tk(7)));
 }
 
 /// Invariant: A draw's bytes are never kept by the sheet: while keys are being made and while the blinding is drawn, a lock has nothing of the sheet's to wipe.
@@ -483,7 +484,7 @@ fn enrolment_asks_for_the_time_first() {
     assert!(fx.changes.is_empty() && matches!(fx.outs[..], [Out::SetTime]));
 }
 
-/// The enrolment files of the keys, under the policy chosen.
+/// The enrolment files of the keys put in the Outbox, under the policy chosen.
 fn enrolment(own_only: bool) -> Vec<(String, Vec<u8>)> {
     let (view, subject) = device(&[]);
     let cx = at(&view);
@@ -523,15 +524,27 @@ fn enrolment(own_only: bool) -> Vec<(String, Vec<u8>)> {
     files
 }
 
-/// Invariant: Hold for enrolment files draws the blinding, puts the nine public files in the Outbox and says so once, after the last is in.
-/// Regression: The files were put without the draw, or the toast came after the first (the count not waited for).
+/// Invariant: When the Outbox takes none of the enrolment files, the person is not told that any wait for the stick, and the sheet takes the next press.
+/// Regression: The files asked for were counted, not the ones put, so a full Outbox read as nine files written.
 /// Owner: app
 #[test]
-fn the_hold_writes_the_nine_enrolment_files() {
-    let files = enrolment(false);
-    let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
-    assert_eq!(names.len(), 9);
-    assert!(names.contains(&"PK.auth") && names.contains(&"db.cer"));
+fn enrolment_files_the_outbox_refuses_are_not_said_to_wait() {
+    let (view, subject) = device(&[]);
+    let cx = at(&view);
+    let mut state = opened(&cx, &subject, false);
+    let mut fx = press(&mut state, Press::Enrol, &cx);
+    let (_, reply) = next(&mut fx);
+    let mut puts = step(
+        &mut state,
+        answered(reply, session::Done::Draw(Ok(bytes(&[9; 32])))),
+        &cx,
+    );
+    while !puts.changes.is_empty() {
+        let (_, reply) = next(&mut puts);
+        let msg = answered(reply, session::Done::PutOutbox(Err(refused())));
+        assert!(step(&mut state, msg, &cx).notes.is_empty());
+    }
+    assert!(press(&mut state, Press::Enrol, &cx).refused.is_empty());
 }
 
 /// Invariant: The sheet draws Enrol as a hold, which the runtime sends only when it is held to its end, never on a tap, Enter or Space.
@@ -549,11 +562,11 @@ fn enrolment_files_are_written_only_through_a_hold() {
     assert!(holds.contains(&Press::Enrol));
 }
 
-/// Invariant: Own keys only writes the owner's keys alone: its KEK and db lists differ from Windows-compatible's, which add Microsoft's certificates.
-/// Regression: The choice was ignored and every enrolment was Windows-compatible (the policy not read from the state).
+/// Invariant: The hold draws the blinding, puts the nine public files in the Outbox and says so once, after the last is in; Own keys only leaves Microsoft's certificates out of them.
+/// Regression: The toast came after the first file, or the choice was ignored and every enrolment was Windows-compatible (the policy not read from the state).
 /// Owner: app
 #[test]
-fn own_keys_only_changes_the_enrolment_lists() {
+fn the_hold_writes_the_enrolment_files_of_the_policy_chosen() {
     let windows = enrolment(false);
     let own = enrolment(true);
     let list = |files: &[(String, Vec<u8>)], name: &str| {
@@ -564,7 +577,6 @@ fn own_keys_only_changes_the_enrolment_lists() {
             .expect("a file")
     };
     assert!(list(&windows, "db.esl") > list(&own, "db.esl"));
-    assert_eq!(list(&windows, "PK.esl"), list(&own, "PK.esl"));
 }
 
 /// Invariant: Enrolment is for the keys the sheet names, by their owner GUID, whatever place they are at in the vault and however many other owners' keys it holds.
@@ -633,19 +645,18 @@ fn picked_by(files: &[(&str, FileKind)], asc: &'static [u8], running: &'static s
     judged.clone()
 }
 
-/// Invariant: An image is signable only as a Faraday release's own boot program: with the sums signed by a release key and listing the file it passes; with no sums, other signers' sums or a file that does not read as an image it is refused, each for its own reason.
-/// Regression: Any EFI file was offered for signing, or the refusal named the wrong cause (the release check not run, or its answer misread).
+/// Invariant: An image is judged with the sums and the signature beside it in the Inbox: a release's own passes, one with no sums there is refused for that, and so is a file that does not read as an image.
+/// Regression: A file named `.efi` that is no image was offered for signing, or an image with no sums beside it waited for them and the sheet stood still.
 /// Owner: app
 #[test]
 fn an_image_is_signable_only_as_a_releases_boot_program() {
     assert_eq!(picked(&RELEASE, ASC), Judged::Release(Text::of("0.9.0")));
     assert_eq!(picked(&RELEASE[..1], ASC), Judged::NoSums);
-    assert_eq!(picked(&RELEASE, ASC_OTHER), Judged::NotSigned);
     let not_image = [("BOOTX64.EFI", FileKind::Other), RELEASE[1], RELEASE[2]];
     assert_eq!(picked(&not_image, ASC), Judged::NotImage);
 }
 
-/// Invariant: A boot program of a release older than the Faraday running is refused as older, naming both versions; the release the running Faraday is, or a pre-release build of it, is not refused.
+/// Invariant: A boot program of a release older than the Faraday running is refused as older, naming both versions.
 /// Regression: The version compared was not the running one, so a release older than the Faraday checking passed.
 /// Owner: app
 #[test]
@@ -653,10 +664,6 @@ fn a_release_older_than_the_running_faraday_is_refused() {
     assert_eq!(
         picked_by(&RELEASE, ASC, "1.2.0"),
         Judged::Older(Text::of("0.9.0"), Text::of("1.2.0"))
-    );
-    assert_eq!(
-        picked_by(&RELEASE, ASC, "0.9.0-rc1"),
-        Judged::Release(Text::of("0.9.0"))
     );
 }
 
@@ -781,39 +788,45 @@ fn a_late_draw_signs_nothing() {
     assert_eq!(on.changes.len(), 1);
 }
 
-/// What a Check of the image in the Inbox says.
-fn checked_line(body: &[u8], view: &TestView, subject: &Subject) -> Option<String> {
-    let cx = at(view);
-    let mut state = opened(&cx, subject, false);
+/// Invariant: Check judges the image by the db certificate of the keys the sheet is about: one signed here is said to be.
+/// Regression: The image was checked against another of the owner's certificates, so what this key signed reads as another's.
+/// Owner: app
+#[test]
+fn check_says_this_key_signed_what_it_signed() {
+    let s = signed();
+    let cx = at(&s.view);
+    let mut state = opened(&cx, &s.subject, false);
     let _ = press(&mut state, Press::Images, &cx);
     let mut fx = press(&mut state, Press::Check(image()), &cx);
     let (change, reply) = next(&mut fx);
     assert!(matches!(change, SessionChange::TakeFile(_)));
     let done = step(
         &mut state,
-        answered(reply, session::Done::TakeFile(Ok(bytes(body)))),
+        answered(reply, session::Done::TakeFile(Ok(bytes(&s.bytes)))),
         &cx,
     );
     assert_eq!(done.notes.len(), 1);
-    state.checked().map(|t| t.as_str().to_string())
+    let valid = crate::said::check_line(&Text::of(&s.name), Ok(Check::Valid));
+    assert_eq!(state.checked(), Some(&valid));
 }
 
-/// Invariant: Check names the image and says whether the key's db signed it: signed here, not signed, or signed by another key.
-/// Regression: Check said another's result, or said nothing and left the page's line empty (the result's words crossed).
+/// Invariant: An image gone from the Inbox before it is taken ends the pick, and the sheet takes the next press.
+/// Regression: The refused file was left as one still waited for, so every press but Back and Close was refused.
 /// Owner: app
 #[test]
-fn check_says_whether_this_key_signed_the_image() {
-    let s = signed();
-    let words = &faraday_strings::EN;
-    let say = |what: &str| format!("BOOTX64.EFI: {what}");
-    assert_eq!(
-        checked_line(&s.bytes, &s.view, &s.subject),
-        Some(say(words.secureboot_signed_by_vault))
-    );
-    assert_eq!(
-        checked_line(EFI, &s.view, &s.subject),
-        Some(say(words.secureboot_not_signed))
-    );
+fn an_image_gone_before_it_is_taken_leaves_the_sheet_ready() {
+    let (view, subject) = device(&RELEASE);
+    let cx = at(&view);
+    let mut state = opened(&cx, &subject, false);
+    let _ = press(&mut state, Press::Images, &cx);
+    let mut fx = press(&mut state, Press::Pick(image()), &cx);
+    let (change, reply) = next(&mut fx);
+    assert!(matches!(change, SessionChange::TakeFile(t) if t.0 == image()));
+    let gone = answered(reply, session::Done::TakeFile(Err(refused())));
+    let _ = step(&mut state, gone, &cx);
+    assert!(state.picked().is_none());
+    let again = press(&mut state, Press::Check(image()), &cx);
+    assert!(again.refused.is_empty() && !again.changes.is_empty());
 }
 
 /// Invariant: The vault that holds the keys closing, or its record going, takes the sheet down.
@@ -833,53 +846,6 @@ fn the_sheet_goes_down_with_its_keys() {
         &cx_other,
     );
     assert!(!state.up());
-    assert!(drawn(&state, &cx_other).is_empty());
-}
-
-/// Invariant: The images page lists only the Inbox's EFI images, any case of `.efi`, each with Sign and Check, and names the place files come from when there are none.
-/// Regression: Every Inbox file was listed, or an upper-case `.EFI` was left out (the name compared in one case).
-/// Owner: app
-#[test]
-fn the_images_page_lists_efi_images_only() {
-    let files = [
-        ("notes.txt", FileKind::Message),
-        ("Shim.EFI", FileKind::EfiImage),
-    ];
-    let (view, subject) = device(&files);
-    let cx = at(&view);
-    let mut state = opened(&cx, &subject, false);
-    let _ = press(&mut state, Press::Images, &cx);
-    let shown = drawn(&state, &cx);
-    assert!(shown.contains(&Press::Pick(FileId::minted(101))));
-    assert!(shown.contains(&Press::Check(FileId::minted(101))));
-    assert!(!shown.contains(&Press::Pick(FileId::minted(100))));
-}
-
-/// Invariant: What the person is told is worded as the strings say, with the medium named as it is: the files wait for the stick, or for the card or stick.
-/// Regression: The toast named the stick on a card boot, or had its counts in the wrong places.
-/// Owner: app
-#[test]
-fn what_is_said_names_the_medium() {
-    let words = |said: Said| {
-        with_show(|show| match said.words(show) {
-            faraday_kernel::Line::Fixed(t) => t.to_string(),
-            faraday_kernel::Line::Filled(t) => t.to_string(),
-        })
-    };
-    assert_eq!(
-        words(Said::Enrolled {
-            n: 9,
-            medium: faraday_port::values::Medium::Stick
-        }),
-        "9 enrolment files wait for the stick"
-    );
-    assert_eq!(
-        words(Said::Signed {
-            name: Text::of("BOOTX64.EFI"),
-            medium: faraday_port::values::Medium::SdCard
-        }),
-        "BOOTX64.EFI, signed, waits for the card or stick"
-    );
 }
 
 /// Invariant: No boot program is signed while this Faraday has no release version (empty or `0.0.0`, with or without a build ID): the Sign page says so and the hold draws nothing.

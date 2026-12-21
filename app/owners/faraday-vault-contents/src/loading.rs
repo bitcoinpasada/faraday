@@ -124,6 +124,7 @@ pub(crate) fn pressed(state: &mut State, press: crate::Press, cx: &Ctx<'_>) -> E
         }
         P::LoadNotNow => state.loads.sheet = None,
         P::Load => return load_selected(state, cx),
+        P::LoadRow(id, i, version) => return load_row(state, (id, i, version), cx),
         P::LoadWithPassphrase => prompt_selected(state, cx),
         // The prompt takes a press only on its key's own page, where it is drawn (A13).
         P::Pass(_) | P::PassLoad if !state.prompt_shown() => {}
@@ -493,6 +494,28 @@ fn selected(state: &State, cx: &Ctx<'_>) -> Option<(VaultId, usize, u8)> {
 fn load_selected(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match selected(state, cx) {
         Some((_, i, kind::KEY)) => start(state, cx, &BTreeSet::from([i]), Start::default()),
+        _ => Effects::none(),
+    }
+}
+
+/// A key's or a wallet's row's own Load in the list (`main`'s `vault_load_press`): the record
+/// loads alone, a wallet without opening its page, and the row is not selected. Only while the
+/// vault it was drawn from is the one shown, unchanged since (its version), and the list still
+/// shows the record (its kind and the search).
+fn load_row(
+    state: &mut State,
+    (id, i, version): (VaultId, usize, u64),
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let store = cx.view.vaults.open();
+    let shown = state.shown() == Some(id)
+        && store.version(id) == version
+        && crate::kinds::items(store, id, state.place.category, state.place.query_text())
+            .contains(&i);
+    match store.records(id).get(i).map(|r| r.kind()) {
+        Some(kind::KEY | kind::WALLET) if shown => {
+            start(state, cx, &BTreeSet::from([i]), Start::default())
+        }
         _ => Effects::none(),
     }
 }

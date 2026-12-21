@@ -144,7 +144,9 @@ pub enum Own {
     },
     /// The wallet confirmation sheet's hold: the wallet of several keys is added.
     Confirm,
-    /// The sheet's Cancel: the wallet is not added.
+    /// The account sheet's choice of an export's account.
+    Which(faraday_present::account::Account),
+    /// Either sheet's Cancel: the wallet is not added.
     Decline,
     /// The session's answer to the wallet confirmed on the sheet.
     Confirmed {
@@ -352,7 +354,9 @@ pub enum Press {
     Sample,
     /// The wallet confirmation sheet's hold.
     Confirm,
-    /// The wallet confirmation sheet's Cancel.
+    /// The account sheet's choice of an export's account.
+    Which(faraday_present::account::Account),
+    /// The wallet confirmation sheet's Cancel, or the account sheet's.
     Decline,
 }
 
@@ -396,6 +400,7 @@ impl core::convert::From<Press> for Own {
             Press::StartOverNot => Own::StartOverNot,
             Press::Sample => Own::Sample,
             Press::Confirm => Own::Confirm,
+            Press::Which(account) => Own::Which(account),
             Press::Decline => Own::Decline,
         }
     }
