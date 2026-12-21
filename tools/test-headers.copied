@@ -3,10 +3,6 @@
 
 adapters/faraday-grant/tests/grant.rs
 adapters/faraday-scanner/src/scan.rs
-adapters/faraday-stick-adapter/src/fb.rs
-adapters/faraday-stick-adapter/src/notice.rs
-adapters/faraday-stick-adapter/src/panel.rs
-adapters/faraday-stick-adapter/src/writer.rs
 core/faraday-crypto/src/crc32.rs
 core/faraday-crypto/src/date.rs
 core/faraday-crypto/src/scrypt.rs

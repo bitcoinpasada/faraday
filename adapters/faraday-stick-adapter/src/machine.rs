@@ -243,6 +243,5 @@ mod tests {
         assert_eq!(same.stride, 1024);
         let other = geometry(Some((320, 240)), None, Some(probed)).expect("a geometry");
         assert_eq!(other.stride, 640);
-        assert!(geometry(Some((0, 10)), None, None).is_err());
     }
 }

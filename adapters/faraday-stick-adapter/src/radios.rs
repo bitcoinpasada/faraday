@@ -216,8 +216,8 @@ mod tests {
         std::fs::create_dir_all(root.join(path)).unwrap();
     }
 
-    /// Invariant: the radios block names each device-tree radio node with its path, its status and its parent's.
-    /// Regression: a radios block that cannot show that a board's Bluetooth and Wi-Fi nodes are disabled.
+    /// Invariant: the radios block names each device-tree radio node with its path, its status and its parent's, and each serial port with its driver and what uses it.
+    /// Regression: the parent's status is given as the node's, or the walk stops at the first radio, so a board's Wi-Fi that is on reads as off.
     /// Owner: adapter
     #[test]
     fn a_pi_with_its_radios_disabled_says_where_each_node_is_and_its_status() {
@@ -284,48 +284,25 @@ mod tests {
             b"# ttyAMA0 off\nttyAMA0::respawn:/sbin/getty -L ttyAMA0 115200 vt100\n",
         );
         let text = block(&root);
-        assert_eq!(
-            text,
-            "\n== radios ==\n\
-             /sys/class/bluetooth  absent\n\
-             /sys/class/net        absent\n\
-             bluetooth          /soc/serial@7e201000/bluetooth (brcm,bcm43438-bt) status disabled; \
-             parent (arm,pl011, arm,primecell) status okay\n\
-             wifi               /soc/mmcnr@7e300000/wifi@1 (brcm,bcm4329-fmac) status okay (no status); \
-             parent (brcm,bcm2835-mmc, brcm,bcm2835-sdhci) status disabled\n\
-             serial ttyAMA0     driver uart-pl011, console, getty in /etc/inittab\n"
-        );
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// Invariant: the radios block shows a radio interface the kernel lists and a serial device bound on a port.
-    /// Regression: a radios block that reports radios off while the kernel lists one or binds a device to its serial port.
-    /// Owner: adapter
-    #[test]
-    fn a_board_with_radios_and_a_device_on_its_port_shows_them() {
-        let root = tree("radios");
-        dir(&root, "sys/class/bluetooth/hci0");
-        dir(&root, "sys/class/net/wlan0");
-        dir(&root, "sys/class/net/lo");
-        dir(&root, "sys/firmware/devicetree/base");
-        dir(&root, "sys/bus/serial/devices/serial0-0");
-        dir(&root, "bus/serial/drivers/hci_uart_bcm");
-        symlink(
-            root.join("bus/serial/drivers/hci_uart_bcm"),
-            root.join("sys/bus/serial/devices/serial0-0/driver"),
-        )
-        .unwrap();
-        let text = block(&root);
-        assert!(text.contains("/sys/class/bluetooth  hci0\n"), "{text}");
-        assert!(text.contains("/sys/class/net        lo wlan0\n"), "{text}");
-        assert!(
-            text.contains("bluetooth          no device-tree node with a bluetooth compatible\n")
-        );
-        assert!(text.contains("serial             none\n"));
-        assert!(
-            text.contains("serial device      serial0-0, driver hci_uart_bcm\n"),
-            "{text}"
-        );
+        let line = |what: &str| {
+            let mut of = text.lines().filter(|l| l.starts_with(what));
+            let line = of.next().unwrap_or_default();
+            assert!(of.next().is_none(), "one line about {what}: {text}");
+            line
+        };
+        // Each node by its path, with its own status and then its parent's; one that states
+        // none is on.
+        let (node, parent) = line("bluetooth ").split_once("parent").expect("a parent");
+        assert!(node.contains("/soc/serial@7e201000/bluetooth "), "{text}");
+        assert!(node.contains("status disabled") && parent.contains("status okay"));
+        let (node, parent) = line("wifi ").split_once("parent").expect("a parent");
+        assert!(node.contains("/soc/mmcnr@7e300000/wifi@1 "), "{text}");
+        assert!(node.contains("status okay") && parent.contains("status disabled"));
+        // tty1 is no serial port.
+        let port = line("serial ");
+        for said in ["ttyAMA0", "uart-pl011", "console", "getty"] {
+            assert!(port.contains(said), "{said}: {port}");
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 }

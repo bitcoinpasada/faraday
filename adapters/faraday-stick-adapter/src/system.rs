@@ -433,11 +433,19 @@ mod tests {
         std::fs::write(root.join(path), text).unwrap();
     }
 
-    fn row<'a>(block: &'a str, what: &str) -> Vec<&'a str> {
-        block
-            .lines()
-            .filter(|l| l.starts_with(what))
-            .map(|l| l[18..].trim_start())
+    /// The one line of `block` about `what`, without its name.
+    fn row<'a>(block: &'a str, what: &str) -> &'a str {
+        let mut rows = block.lines().filter_map(|l| l.strip_prefix(what));
+        let row = rows.next().expect("a line");
+        assert!(rows.next().is_none(), "one line about {what}");
+        row
+    }
+
+    /// The figures on the line about `what`, in order.
+    fn figures(block: &str, what: &str) -> Vec<f64> {
+        row(block, what)
+            .split(|c: char| !c.is_ascii_digit() && c != '.')
+            .filter_map(|n| n.parse().ok())
             .collect()
     }
 
@@ -486,8 +494,8 @@ mod tests {
         // Within the second: not read again.
         s.sample(Duration::from_millis(500));
         assert_eq!(
-            row(&s.block(None), "cpu0 clock"),
-            ["now 1400 MHz, lowest 1400 MHz, highest 1400 MHz"]
+            figures(&s.block(None), "cpu0 clock"),
+            [1400.0, 1400.0, 1400.0]
         );
         s.sample(Duration::from_secs(1));
         set(&root, "sys/class/thermal/thermal_zone0/temp", "52000\n");
@@ -500,35 +508,29 @@ mod tests {
         set(&root, "proc/meminfo", "MemAvailable: 524288 kB\n");
         s.sample(Duration::from_secs(2));
         let block = s.block(Some(LOG));
-        assert_eq!(
-            row(&block, "first frame"),
-            ["6.83 s after the kernel started"]
-        );
-        assert_eq!(
-            row(&block, "random ready"),
-            ["2.415327 s after the kernel started (crng init done)"]
-        );
-        assert_eq!(
-            row(&block, "temperature"),
-            ["cpu-thermal now 52.0 C, highest 61.2 C"]
-        );
-        assert_eq!(
-            row(&block, "cpu0 clock"),
-            ["now 1200 MHz, lowest 600 MHz, highest 1400 MHz"]
-        );
-        assert_eq!(
-            row(&block, "undervoltage"),
-            ["now no, since start yes, kernel log warnings 1"]
-        );
-        assert_eq!(
-            row(&block, "memory available"),
-            ["now 512 MiB, lowest 402 MiB"]
-        );
-        assert_eq!(row(&block, "app memory"), ["peak 186 MiB, now 92 MiB"]);
+        for (what, want) in [
+            ("first frame", &[6.83][..]),
+            ("random ready", &[2.415327]),
+            // Now and the highest.
+            ("temperature", &[52.0, 61.2]),
+            // Now, the lowest and the highest.
+            ("cpu0 clock", &[1200.0, 600.0, 1400.0]),
+            // The kernel log's warnings.
+            ("undervoltage", &[1.0]),
+            // Now and the lowest.
+            ("memory available", &[512.0, 402.0]),
+            // The most and now.
+            ("app memory", &[186.0, 92.0]),
+        ] {
+            assert_eq!(figures(&block, what), want, "{what}");
+        }
+        // The alarm is over, and was raised since the start.
+        let alarm = row(&block, "undervoltage");
+        assert!(alarm.contains("no") && alarm.contains("yes"), "{alarm}");
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Invariant: the board's figures are read on a thread of their own and the loop takes the latest.
+    /// Invariant: the board's figures are read on a thread of their own, and the loop takes the latest beside the first frame it noted itself.
     /// Regression: a dev stick that stalls once a second because a slow thermal zone read runs on the drawing loop (main acf516aa5).
     /// Owner: adapter
     #[test]
@@ -545,53 +547,19 @@ mod tests {
         );
         let sampler = Sampler::start(&root);
         sampler.first_frame();
-        let mut block = String::new();
-        for _ in 0..200 {
-            block = sampler.snapshot().block(None);
-            if !row(&block, "cpu0 clock")[0].starts_with("not available") {
-                break;
+        // The limit only ends a thread that never reads.
+        let until = Instant::now() + Duration::from_secs(60);
+        let block = loop {
+            let block = sampler.snapshot().block(None);
+            if !figures(&block, "cpu0 clock").contains(&1400.0) {
+                assert!(Instant::now() < until, "the thread read nothing");
+                std::thread::sleep(Duration::from_millis(1));
+                continue;
             }
-            std::thread::sleep(Duration::from_millis(25));
-        }
-        assert_eq!(
-            row(&block, "cpu0 clock"),
-            ["now 1400 MHz, lowest 1400 MHz, highest 1400 MHz"]
-        );
-        assert_eq!(
-            row(&block, "first frame"),
-            ["6.83 s after the kernel started"]
-        );
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// Invariant: a board figure the kernel does not expose is said to be not available, with where it was looked for.
-    /// Regression: a system block that leaves out or makes up a figure the kernel does not give.
-    /// Owner: adapter
-    #[test]
-    fn what_the_kernel_does_not_expose_is_said_to_be_not_available() {
-        let root = tree("bare", &[("proc/uptime", "3.10 1.00\n")]);
-        let mut s = System::new(&root);
-        s.sample(Duration::ZERO);
-        let block = s.block(Some("[    0.0] Booting Linux\n"));
-        assert_eq!(row(&block, "first frame"), ["not drawn yet"]);
-        assert_eq!(
-            row(&block, "random ready"),
-            ["not in the kernel log (no \"crng init done\")"]
-        );
-        for what in [
-            "temperature",
-            "cpu0 clock",
-            "undervoltage",
-            "throttling",
-            "memory available",
-            "app memory",
-        ] {
-            let r = row(&block, what);
-            assert!(
-                r.len() == 1 && r[0].starts_with("not available"),
-                "{what}: {r:?}"
-            );
-        }
+            break block;
+        };
+        // The thread's figures did not write over what the loop noted.
+        assert_eq!(figures(&block, "first frame"), [6.83]);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

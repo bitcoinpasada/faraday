@@ -16,7 +16,6 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 default-filter = '''not (
     (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
   | (package(faraday-window) & test(a_tool_that_hangs_is_cut_off))
-  | (package(faraday-stick-adapter) & test(a_frame_is_written_after_the_vblank_and_not_before))
   | (package(faraday-grant) & test(an_hdmi_screen_slow_to_read_connected_wins_over_the_panel_also_attached))
   | (package(faraday-grant) & test(a_controller_that_answers_late_is_found_within_the_wait))
 )'''
@@ -34,7 +33,6 @@ slow-timeout = { period = "60s", terminate-after = 60 }
 default-filter = '''not (
     (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
   | (package(faraday-window) & test(a_tool_that_hangs_is_cut_off))
-  | (package(faraday-stick-adapter) & test(a_frame_is_written_after_the_vblank_and_not_before))
   | (package(faraday-grant) & test(an_hdmi_screen_slow_to_read_connected_wins_over_the_panel_also_attached))
   | (package(faraday-grant) & test(a_controller_that_answers_late_is_found_within_the_wait))
 )
@@ -74,7 +72,6 @@ default-filter = '''not (
 default-filter = '''
     (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
   | (package(faraday-window) & test(a_tool_that_hangs_is_cut_off))
-  | (package(faraday-stick-adapter) & test(a_frame_is_written_after_the_vblank_and_not_before))
   | (package(faraday-grant) & test(an_hdmi_screen_slow_to_read_connected_wins_over_the_panel_also_attached))
   | (package(faraday-grant) & test(a_controller_that_answers_late_is_found_within_the_wait))
 '''
@@ -88,7 +85,6 @@ wall-clock = { max-threads = 1 }
 filter = '''
     (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
   | (package(faraday-window) & test(a_tool_that_hangs_is_cut_off))
-  | (package(faraday-stick-adapter) & test(a_frame_is_written_after_the_vblank_and_not_before))
   | (package(faraday-grant) & test(an_hdmi_screen_slow_to_read_connected_wins_over_the_panel_also_attached))
   | (package(faraday-grant) & test(a_controller_that_answers_late_is_found_within_the_wait))
 '''
