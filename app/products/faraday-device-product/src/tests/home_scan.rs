@@ -272,7 +272,9 @@ pub(super) fn description_not_loading() -> String {
 /// Whether a line on screen says a description was not loaded.
 pub(super) fn says_not_loaded(texts: &[String]) -> bool {
     let head = EN.read_not_loaded.trim_end_matches("{}");
-    texts.iter().any(|t| t.starts_with(head) && t.len() > head.len())
+    texts
+        .iter()
+        .any(|t| t.starts_with(head) && t.len() > head.len())
 }
 
 /// Invariant: A wallet description Home's Scan reads that does not load is said on the scanner's line, the scan stays open with the camera on, and no wallet comes into the session.
@@ -293,7 +295,9 @@ fn a_description_that_does_not_load_is_said_on_homes_scan() {
     assert!(says_not_loaded(&run.texts()), "{:?}", run.texts());
     assert!(run.fixtures.camera_running(), "the scan stays open");
     assert!(
-        !run.texts().iter().any(|t| t.starts_with(EN.wallet_confirm_head)),
+        !run.texts()
+            .iter()
+            .any(|t| t.starts_with(EN.wallet_confirm_head)),
         "{:?}",
         run.texts()
     );
