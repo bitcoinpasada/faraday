@@ -30,7 +30,7 @@ pub fn sheet<'s>(
     view: &View<'s>,
     show: &Show<'s>,
 ) -> Option<(Anchor, DialogModel<'s, Press>)> {
-    let older = state.older?;
+    let older = state.older.as_ref()?;
     let s = show.strings();
     let name = state
         .pick
@@ -47,7 +47,12 @@ pub fn sheet<'s>(
     let body = vec![
         Block::Headline(Shown::plain(s.vault_older_head)),
         Block::Heading(Shown::made(name)),
-        Block::Heading(Shown::made(older_copy(older.mine, older.seen, s))),
+        Block::Heading(Shown::made(older_copy(
+            older.mine,
+            older.seen,
+            older.from.as_ref(),
+            s,
+        ))),
     ];
     let foot = vec![
         button(s.vault_older_back, Style::Text, Press::OlderKeep),

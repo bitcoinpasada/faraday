@@ -38,6 +38,7 @@ mod save;
 #[cfg(test)]
 mod save_tests;
 mod sealed;
+mod seals;
 mod shown;
 mod signed;
 #[cfg(test)]

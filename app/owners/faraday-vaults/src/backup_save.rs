@@ -81,7 +81,13 @@ fn put_all(
         if holds(state, v, fp, with, cx) {
             continue;
         }
-        let Some(record) = key_record(key, fp, with, &[], cx) else {
+        let without: Vec<u8> = save
+            .without
+            .iter()
+            .filter(|l| l.0 == fp)
+            .map(|l| l.1)
+            .collect();
+        let Some(record) = key_record(key, fp, with, &without, cx) else {
             continue;
         };
         put(state, v, Staged::Held(record), cx, wrote)?;

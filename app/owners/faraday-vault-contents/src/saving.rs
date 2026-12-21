@@ -55,17 +55,10 @@ impl KeySave {
 
     /// The fields of the key that its record may leave out, each kept; none: nothing is asked.
     fn keeps(&self, view: &View<'_>) -> Vec<(u8, bool)> {
-        let keys = view.session.keys();
-        let Some(info) = keys.position(self.fp).and_then(|k| keys.info(k)) else {
-            return Vec::new();
-        };
-        [
-            (field::KEY_CODEX32, info.codex32.is_some()),
-            (field::KEY_CHILD, info.child_of.is_some()),
-        ]
-        .into_iter()
-        .filter(|f| f.1)
-        .collect()
+        faraday_present::keep::fields_of(view, self.fp)
+            .into_iter()
+            .map(|n| (n, true))
+            .collect()
     }
 
     /// A lookup. Whether the key has a codex32 set or a BIP-85 origin, so that the person is asked

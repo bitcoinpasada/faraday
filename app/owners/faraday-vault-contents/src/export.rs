@@ -18,6 +18,7 @@ use faraday_keys::Refusal;
 use faraday_keys::job::{KdbxJob, StretchJob, Stretched};
 use faraday_keys::vault::SEAL_RANDOM_LEN;
 use faraday_pass_field::{Kind, State as PassField};
+use faraday_port::ask::Memory as AskMemory;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_strings::Strings;
@@ -146,6 +147,8 @@ enum Stage {
     Make,
     /// The file is being put in the Outbox, under this name.
     Put(Text),
+    /// The free memory, asked before the file is opened again.
+    Free,
     /// The file is being opened again.
     Check,
 }
@@ -180,7 +183,7 @@ impl Exports {
     pub(crate) fn working(&self) -> Option<Working> {
         match self.wait.as_ref()?.stage {
             Stage::Draw(_) | Stage::Make | Stage::Put(_) => Some(Working::Sealing),
-            Stage::Check => Some(Working::Opening),
+            Stage::Free | Stage::Check => Some(Working::Opening),
         }
     }
 
@@ -387,19 +390,50 @@ pub(crate) fn go(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 Msg::ExportDrew,
             )
         }
-        Step::Check(file) => {
+        Step::Check(_) => {
             if p.pass.is_empty() {
                 return Effects::none();
             }
             p.error = None;
-            // The file is copied into the job and the typed text moves into it: both wipe with
-            // the job; the prompt keeps the file for another try.
-            let file = Zeroizing::new(file.to_vec());
-            let job = StretchJob::open(file, p.pass.take());
-            let ticket = state.export.begin(Stage::Check);
-            Effects::none().job(Job::new(EXPORT_CHECK, (job, ticket), check).heavy())
+            let ticket = state.export.begin(Stage::Free);
+            Effects::none().ask(AskMemory, ticket, Msg::ExportFree)
         }
     }
+}
+
+/// What this computer has free: the file is opened again within it (`main`'s `open_job`). A stick
+/// put in meanwhile stops the check, and what was typed stays for another press.
+pub(crate) fn free(
+    state: &mut State,
+    ticket: u32,
+    free: Option<u32>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let Some(Stage::Free) = state.export.take(ticket) else {
+        return Effects::none();
+    };
+    if !crate::loading::may_load(&cx.view) {
+        return Effects::none();
+    }
+    let Some(p) = state.export.prompt.as_mut() else {
+        return Effects::none();
+    };
+    let Step::Check(file) = &p.step else {
+        return Effects::none();
+    };
+    // The file is copied into the job and the typed text moves into it: both wipe with the job;
+    // the prompt keeps the file for another try.
+    let file = Zeroizing::new(file.to_vec());
+    let passphrase = p.pass.take();
+    let job = match free {
+        None => StretchJob::open(file, passphrase),
+        Some(free) => {
+            let (room, budget, parsed) = faraday_present::vault_open::limits(free);
+            StretchJob::open_within(file, passphrase, Some(room), Some(budget), Some(parsed))
+        }
+    };
+    let ticket = state.export.begin(Stage::Check);
+    Effects::none().job(Job::new(EXPORT_CHECK, (job, ticket), check).heavy())
 }
 
 /// Costs an Argon2id run, the file's own, and a parse of its contents.

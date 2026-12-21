@@ -14,9 +14,9 @@ use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_strings::{EN, fill};
 
-use crate::backing::Backing;
-use crate::kind::PublicFile;
-use crate::pictures::{Codes, Picture, fits_one_code, pictures};
+use super::backing::Backing;
+use super::kind::PublicFile;
+use super::pictures::{Codes, Picture, fits_one_code, pictures};
 
 /// The stem a wallet's public files are named by: its name in lower case, with anything but
 /// letters and digits as a hyphen.
@@ -88,41 +88,55 @@ impl Inputs {
     }
 
     /// The same inputs, for pictures that say first to back up before receiving where `waits`.
-    pub(crate) fn with_waits(mut self, waits: bool) -> Self {
+    pub fn with_waits(mut self, waits: bool) -> Self {
         self.waits = waits;
         self
     }
 
     /// Whether the pictures say first to back up before receiving.
-    pub(crate) fn waits(&self) -> bool {
+    pub fn waits(&self) -> bool {
         self.waits
     }
 
-    pub(crate) fn name(&self) -> &str {
+    /// The wallet's name.
+    #[must_use]
+    pub fn name(&self) -> &str {
         &self.name
     }
 
-    pub(crate) fn policy(&self) -> &WalletPolicy {
+    /// The wallet's policy.
+    #[must_use]
+    pub fn policy(&self) -> &WalletPolicy {
         &self.policy
     }
 
-    pub(crate) fn network(&self) -> Network {
+    /// The network the files are for.
+    #[must_use]
+    pub fn network(&self) -> Network {
         self.network
     }
 
-    pub(crate) fn shape(&self) -> &str {
+    /// The wallet's shape in a few words.
+    #[must_use]
+    pub fn shape(&self) -> &str {
         &self.shape
     }
 
-    pub(crate) fn quorum(&self) -> (usize, usize) {
+    /// `(signatures needed, keys)` for what is split or indexed by key.
+    #[must_use]
+    pub fn quorum(&self) -> (usize, usize) {
         self.quorum
     }
 
-    pub(crate) fn omit(&self) -> Option<usize> {
+    /// How many keys the shares leave off a sheet, where the backup set it.
+    #[must_use]
+    pub fn omit(&self) -> Option<usize> {
         self.omit
     }
 
-    pub(crate) fn blank(&self) -> bool {
+    /// The wallet has no public files.
+    #[must_use]
+    pub fn blank(&self) -> bool {
         self.blank
     }
 
@@ -134,7 +148,7 @@ impl Inputs {
     }
 }
 
-impl Made {
+impl FilesMade {
     /// Every file name the making writes: the files', each picture's, then the account keys'.
     #[must_use]
     pub fn names(&self) -> Vec<String> {
@@ -159,7 +173,7 @@ pub fn sheet_admit(name: &str) -> faraday_kernel::session::PublicFile {
 
 /// Files made, with what the making said.
 #[derive(Debug, Default)]
-pub struct Made {
+pub struct FilesMade {
     /// The files, by name, with their bytes (empty bytes where only the names were asked for). A
     /// sheet's PDF (a name ending `.pdf`) holds its sheet's text, which the Outbox makes into the
     /// PDF ([`sheet_admit`]).
@@ -174,7 +188,7 @@ pub struct Made {
 }
 
 /// Costs what [`files`] costs. The files kind `what` makes with their bytes.
-pub fn made(c: &Compute, inp: &Inputs, backing: &dyn Backing, what: PublicFile) -> Made {
+pub fn made(c: &Compute, inp: &Inputs, backing: &dyn Backing, what: PublicFile) -> FilesMade {
     files(c, inp, backing, what, true)
 }
 
@@ -268,23 +282,23 @@ pub fn file_text(
 /// Costs what the files cost: [`file_text`], the sheets' text, and for the multisig
 /// config or the split sheets what the refusal costs ([`refusal`]: they are made only where they
 /// rebuild the wallet, and otherwise none, which the toast says). A wallet's public files `what`,
-/// their sheets' text only when `bytes`; the pictures are in [`Made::pictures`] to draw when
-/// `bytes`, else their file names are in [`Made::files`] with no bytes, so the names are the same
-/// either way ([`Made::names`]).
+/// their sheets' text only when `bytes`; the pictures are in [`FilesMade::pictures`] to draw when
+/// `bytes`, else their file names are in [`FilesMade::files`] with no bytes, so the names are the same
+/// either way ([`FilesMade::names`]).
 pub fn files(
     c: &Compute,
     inp: &Inputs,
     backing: &dyn Backing,
     what: PublicFile,
     bytes: bool,
-) -> Made {
+) -> FilesMade {
     if let Some(why) = refusal(c, inp, backing, what) {
-        return Made {
+        return FilesMade {
             toast: Some(why.to_string()),
-            ..Made::default()
+            ..FilesMade::default()
         };
     }
-    let mut out = Made::default();
+    let mut out = FilesMade::default();
     if inp.blank {
         return out;
     }
@@ -456,9 +470,9 @@ pub enum Shown {
 }
 
 /// Costs what the steps cost. The files of `parts`, in order.
-pub fn parts_made(c: &Compute, inp: &Inputs, backing: &dyn Backing, parts: Vec<Part>) -> Made {
-    let mut out = Made::default();
-    let add = |out: &mut Made, m: Made| {
+pub fn parts_made(c: &Compute, inp: &Inputs, backing: &dyn Backing, parts: Vec<Part>) -> FilesMade {
+    let mut out = FilesMade::default();
+    let add = |out: &mut FilesMade, m: FilesMade| {
         out.files.extend(m.files);
         out.pictures.extend(m.pictures);
         out.toast = m.toast.or(out.toast.take());
@@ -471,7 +485,7 @@ pub fn parts_made(c: &Compute, inp: &Inputs, backing: &dyn Backing, parts: Vec<P
                 picture,
                 text,
             } => {
-                let mut shown = Made::default();
+                let mut shown = FilesMade::default();
                 match picture {
                     Some(Shown::Descriptor) => {
                         shown = made(c, inp, backing, PublicFile::DescriptorQr);

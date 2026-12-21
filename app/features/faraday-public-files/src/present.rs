@@ -146,7 +146,7 @@ impl Present for PublicFiles {
         let files = |kinds: &'static [PublicFile]| {
             kinds
                 .iter()
-                .filter(|&&what| crate::kind::offers(&wallet.policy, held, what))
+                .filter(|&&what| crate::offers(&wallet.policy, held, what))
                 .flat_map(|&what| {
                     let (headline, supporting) = words(what, s);
                     let of = CodeRow::File(what);

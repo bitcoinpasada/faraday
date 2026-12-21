@@ -238,34 +238,6 @@ fn save_also<'s>(state: &'s State, view: &View<'s>, s: &'static Strings) -> Dial
     dialog(body, foot, Press::SaveAlsoCancel, true)
 }
 
-/// What a seed's record can leave out, each ticked while it is kept.
-fn keep_rows<'s>(
-    state: &State,
-    view: &View<'_>,
-    s: &'static Strings,
-    keeps: &[(u8, bool)],
-    press: fn(usize) -> Press,
-) -> Block<'s, Press> {
-    let rows = keeps
-        .iter()
-        .enumerate()
-        .map(|(k, &(number, kept))| {
-            row(
-                Shown::plain(if number == faraday_vault::records::field::KEY_CODEX32 {
-                    s.vault_copy_keep_codex32
-                } else {
-                    s.vault_copy_keep_child
-                }),
-                Text::new(),
-                None,
-                gate(state, view, press(k)),
-                kept,
-            )
-        })
-        .collect();
-    Block::Rows(rows)
-}
-
 /// The sheet a seed with a codex32 set or a BIP-85 origin is asked at before it is saved: the vault
 /// it goes into and what the record keeps (`main`'s `draw_keep`).
 fn keep_sheet<'s>(
@@ -276,30 +248,13 @@ fn keep_sheet<'s>(
     let Some(a) = state.saving.ask.as_ref() else {
         return dialog(Vec::new(), Vec::new(), Press::KeepCancel, false);
     };
-    let name = crate::present::vault_name(state, view, a.save.vault);
-    let body = vec![
-        Block::Headline(Shown::made(Text::fill(s.secret_out_save_into, &[&name]))),
-        keep_rows(state, view, s, &a.keeps, Press::KeepTick),
-    ];
-    let foot = vec![
-        button(
-            state,
-            view,
-            s.vault_copy_cancel,
-            Style::Tonal,
-            Press::KeepCancel,
-            true,
-        ),
-        button(
-            state,
-            view,
-            s.vault_save,
-            Style::Filled,
-            Press::KeepSave,
-            true,
-        ),
-    ];
-    dialog(body, foot, Press::KeepCancel, true)
+    faraday_present::keep::dialog(
+        core::iter::once((&Text::new(), a.keeps.as_slice())),
+        &crate::present::vault_name(state, view, a.save.vault),
+        s,
+        |_, k| gate(state, view, Press::KeepTick(k)),
+        (gate(state, view, Press::KeepSave), Press::KeepCancel),
+    )
 }
 
 /// The sheet of vaults the item can go to, each with why it cannot where it cannot, the seed's keep
@@ -321,7 +276,9 @@ fn copy_sheet<'s>(
         s.vault_copy_title
     }))];
     if !c.keeps.is_empty() {
-        body.push(keep_rows(state, view, s, &c.keeps, Press::CopyKeep));
+        body.push(faraday_present::keep::rows(s, &c.keeps, |k| {
+            gate(state, view, Press::CopyKeep(k))
+        }));
     }
     let rows = c
         .rows
@@ -663,6 +620,9 @@ fn save_label(what: crate::stick::What, s: &'static Strings) -> Text {
         What::Descriptor => Text::of(s.vault_descriptor),
         What::Core => Text::fill(s.board_software_file, &[s.app_bitcoin_core]),
         What::Bsms => Text::fill(s.board_software_file, &[s.app_nunchuk]),
+        What::QrPicture => Text::of(s.board_qr_picture),
+        What::Sparrow => Text::fill(s.board_software_file, &[s.app_sparrow]),
+        What::Config => Text::fill(s.board_software_file, &[s.app_coldcard_keystone]),
     }
 }
 

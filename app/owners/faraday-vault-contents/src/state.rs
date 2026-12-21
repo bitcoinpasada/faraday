@@ -22,9 +22,9 @@ use faraday_pass_field::State as PassField;
 pub struct Place {
     /// The vaults open, in the order they opened, with the name each shows.
     pub(crate) each: Vec<(VaultId, Text)>,
-    /// The open vaults whose copy is not the newest seen since power-on, opened at **Open this
-    /// copy?**: the copy's seal count and the highest seen.
-    pub(crate) older: Vec<(VaultId, u64, u64)>,
+    /// The open vaults whose copy is not the newest seen since power-on: the copy's seal count,
+    /// the highest seen, and the vault whose backup plan records it, where one does.
+    pub(crate) older: Vec<(VaultId, u64, u64, Option<Text>)>,
     /// The vault shown: an index of `each`.
     pub(crate) at: usize,
     /// The page is up.

@@ -10,6 +10,7 @@
 
 use faraday_kernel::{AtLock, Ctx, Effects, FileId, Holds, Public};
 use faraday_keys::vault::{OpenVaults, Staged, VaultId, key_identity};
+use faraday_port::ask::Memory as AskMemory;
 use faraday_text::Text;
 use faraday_vault::file::CEILING;
 use faraday_vault::records::{field, kind};
@@ -46,8 +47,13 @@ pub enum Cannot {
     Full,
     /// The vault cannot be written as it is.
     Unwritable,
-    /// Memory is short: the MiB the seal and the copy need (`main`'s `short_text`).
-    Short(u32),
+    /// Memory is short (`main`'s `short_text`).
+    Short {
+        /// The MiB the seal and the copy need.
+        need: u32,
+        /// The MiB this computer has free, once it answered; none where it does not say.
+        free: Option<u32>,
+    },
     /// A move would make a ring of vaults each to be sealed after the next: the original's name.
     Ring(Text),
     /// A locked vault whose file is not in Files.
@@ -66,7 +72,8 @@ impl Cannot {
             Refused::Full => Cannot::Full,
             Refused::Unwritable => Cannot::Unwritable,
             Refused::Short(len) => {
-                Cannot::Short(faraday_kernel::vaults::short_need_mib(store, to, len))
+                let need = faraday_kernel::vaults::short_need_mib(store, to, len);
+                Cannot::Short { need, free: None }
             }
             _ => return None,
         })
@@ -333,6 +340,65 @@ fn rejudge(state: &mut State, cx: &Ctx<'_>, staged: &Staged) {
     }
 }
 
+/// The free memory asked for, where a row of the sheet says memory is short and not yet beside what
+/// is free.
+pub(crate) fn rows_short(state: &State) -> Effects<Msg, Out> {
+    let short = state.copy.sheet.as_ref().is_some_and(|s| {
+        s.rows
+            .iter()
+            .any(|r| matches!(r.why, Some(Cannot::Short { free: None, .. })))
+    });
+    if short {
+        Effects::none().ask(AskMemory, false, |_, free| Msg::CopyFree(free))
+    } else {
+        Effects::none()
+    }
+}
+
+/// What this computer has free, said on the rows it is short for.
+pub(crate) fn rows_free(state: &mut State, now: Option<u32>) {
+    let rows = state.copy.sheet.iter_mut().flat_map(|s| s.rows.iter_mut());
+    for r in rows {
+        if let Some(Cannot::Short { free, .. }) = &mut r.why {
+            *free = now;
+        }
+    }
+}
+
+/// What a copy not made leaves said: at once, or for want of memory once this computer answers
+/// what it has free.
+fn not_made(said: Said) -> Effects<Msg, Out> {
+    match &said {
+        Said::CopyRefused {
+            why: Cannot::Short { .. },
+            ..
+        }
+        | Said::Put {
+            why: Cannot::Short { .. },
+            ..
+        } => Effects::none().ask(AskMemory, said, |said, free| {
+            Msg::CopyShort(Box::new(said), free)
+        }),
+        _ => Effects::none().note(said),
+    }
+}
+
+/// The refusal that waited for what this computer has free, said beside it.
+pub(crate) fn short_said(mut said: Said, now: Option<u32>) -> Effects<Msg, Out> {
+    if let Said::CopyRefused {
+        why: Cannot::Short { free, .. },
+        ..
+    }
+    | Said::Put {
+        why: Cannot::Short { free, .. },
+        ..
+    } = &mut said
+    {
+        *free = now;
+    }
+    Effects::none().note(said)
+}
+
 /// Costs a document write for each other open vault. Opens the sheet for the item shown, with
 /// whether each other open vault takes it. A move is not offered from a read-only vault.
 pub(crate) fn open(state: &mut State, mv: bool, cx: &Ctx<'_>) {
@@ -573,7 +639,7 @@ pub(crate) fn answered(
         }
         Ok(_) => return None,
         Err(why) => match Cannot::of(*why, cx.view.vaults.open(), sent.to) {
-            Some(why) => Effects::none().note(Said::Put { name, why }),
+            Some(why) => not_made(Said::Put { name, why }),
             None => Effects::none(),
         },
     })
@@ -679,7 +745,7 @@ pub(crate) fn unlocked(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Effects<
         return Effects::none();
     }
     let refused = |why: Cannot| {
-        Effects::none().note(Said::CopyRefused {
+        not_made(Said::CopyRefused {
             mv: w.mv,
             name: name.clone(),
             why,
