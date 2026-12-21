@@ -94,3 +94,31 @@ fn what_a_code_held_with_no_place_is_said_not_taken() {
         "{texts:?}"
     );
 }
+
+/// Invariant: A codex32 secret a Krux code held, read on My seed makes my wallet's Seed card, is the card's seed: its Account card comes next, as for a string read by the card's scanner.
+/// Regression: The card's code was opened and its string dropped with "not taken here", or went to Add a key and loaded a key in place of answering the card (main's `kef_road_after_seed`, `seed_check::take_part`).
+/// Owner: app
+#[test]
+fn a_codex32_secret_a_code_held_is_the_seed_cards_seed() {
+    use faraday_seed_checks::Press as SeedPress;
+    use super::seed_forms::{at_the_seed_card, seed};
+    let mut run = Run::start_cameras(PI.0, PI.1, PI.2, &["Camera"]);
+    run.watch_text();
+    at_the_seed_card(&mut run);
+    tap(
+        &mut run,
+        seed(|p| matches!(p, SeedPress::Ways(faraday_ways_in::Press::Scan))),
+    );
+    run.fixtures
+        .camera_sees_qr(&sealed(b"ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw"));
+    run.rest();
+    opened_with(&mut run, PASSPHRASE);
+    assert!(
+        run.draws_where(seed(|p| {
+            *p == SeedPress::Pick(faraday_seed_checks::Account::NativeSegwit)
+        })),
+        "the Account card: {:?}",
+        run.texts()
+    );
+    assert!(!run.texts().iter().any(|t| t == EN.krux_handed));
+}
