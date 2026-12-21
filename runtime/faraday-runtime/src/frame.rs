@@ -12,7 +12,7 @@ use faraday_atoms::{
         turn_surface,
     },
 };
-use faraday_crypto::Secret;
+use faraday_crypto::WipedBytes;
 use faraday_draw::canvas::{Calls, Canvas};
 use faraday_draw::geom::{Rect as Target, Scale};
 use faraday_kernel::{Note, NoteUp, Running, ViewOrder, session, settings, shared, vaults};
@@ -75,7 +75,7 @@ pub(crate) struct KeptCopy {
     pub(crate) secret: bool,
     /// The scheme the copy was drawn in: a copy is lent only to a frame in the same one.
     theme: Theme,
-    pub(crate) pixels: Secret<Vec<u8>>,
+    pub(crate) pixels: WipedBytes,
 }
 
 /// The kit's scheme an appearance names; must agree with `faraday-settings`' `file::scheme`:
@@ -141,7 +141,7 @@ pub(crate) struct KeptRegion {
     /// The `secret` flag of the frame the rows were copied from: V19 refuses a frame that is set,
     /// so it is clear in every copy kept.
     pub(crate) secret: bool,
-    pub(crate) pixels: Secret<Vec<u8>>,
+    pub(crate) pixels: WipedBytes,
 }
 
 impl KeptRegion {
@@ -163,7 +163,7 @@ pub(crate) struct StepFade {
     /// Where the step fades through: the card's place in both frames, or the whole frame.
     rect: Target,
     /// The picture of `rect`: empty once the fade out has ended or was cut short.
-    pub(crate) pixels: Secret<Vec<u8>>,
+    pub(crate) pixels: WipedBytes,
 }
 
 impl StepFade {
@@ -195,7 +195,7 @@ pub(crate) struct Turning {
     /// The kept frame showed a secret: the frames of the turn count as showing one, and the copy
     /// is emptied when the turn ends or is cut short (F350 point 13).
     pub(crate) secret: bool,
-    pub(crate) pixels: Secret<Vec<u8>>,
+    pub(crate) pixels: WipedBytes,
 }
 
 impl Turning {
@@ -211,7 +211,7 @@ impl Turning {
 /// frame that showed a secret is never copied: the change from it is shown at once.
 pub(crate) struct ThemeFade {
     pub(crate) began_ms: u64,
-    pub(crate) pixels: Secret<Vec<u8>>,
+    pub(crate) pixels: WipedBytes,
 }
 
 impl ThemeFade {
@@ -415,7 +415,7 @@ const MOVING_REGIONS: usize = 4;
 /// What the last frame keeps until the next (§2.5): the buffer, the output, the waiting orders.
 pub(crate) struct Painted<R: Root> {
     /// P13: wiping.
-    buffer: Secret<Vec<u8>>,
+    buffer: WipedBytes,
     /// The size the buffer was last made for.
     size: (u16, u16),
     calls: Option<Calls>,
@@ -468,11 +468,11 @@ pub(crate) struct Painted<R: Root> {
     pub(crate) shade: Option<ThemeFade>,
     /// The wiped, empty buffer of the last fade to end, kept for the next one so a fade does not
     /// allocate a frame's worth of pixels each time (`docs/SPEED.md`).
-    spare: Secret<Vec<u8>>,
+    spare: WipedBytes,
     /// The frame last drawn while a fade runs, as the root drew it, before the fade was shown
     /// over it (02 P13: wiping): the step's buffer, kept from fade to fade. It holds a frame only
     /// while `drawn_held`: for a pane's glide, and while `step` is set.
-    drawn: Secret<Vec<u8>>,
+    drawn: WipedBytes,
     drawn_held: bool,
     /// The fade's next step needs no frame drawn (`Painted::step_kept`): one fade runs, the
     /// frame drawn showed no secret and the root drew it at rest.
@@ -488,7 +488,7 @@ pub(crate) struct Painted<R: Root> {
     /// The rows a region kept before, given back to the next frame as room for its own
     /// (`Ui::set_spare_rows`), so a frame allocates and wipes none (K16). Wiped where the scope
     /// goes, as the rows are.
-    spare_rows: Vec<Secret<Vec<u8>>>,
+    spare_rows: Vec<WipedBytes>,
     /// Where the room lent to the frame being drawn starts, and the regions' rows taken since
     /// the runtime started into room not lent: what `Runtime::seen` tells a check.
     lent_room: Vec<usize>,
@@ -585,7 +585,7 @@ pub(crate) struct Painted<R: Root> {
 impl<R: Root> Painted<R> {
     pub(crate) fn new() -> Self {
         Painted {
-            buffer: Secret::new(Vec::new()),
+            buffer: WipedBytes::new(Vec::new()),
             size: (0, 0),
             calls: None,
             changed: Vec::new(),
@@ -611,8 +611,8 @@ impl<R: Root> Painted<R> {
             turn: None,
             theme_last: None,
             shade: None,
-            spare: Secret::new(Vec::new()),
-            drawn: Secret::new(Vec::new()),
+            spare: WipedBytes::new(Vec::new()),
+            drawn: WipedBytes::new(Vec::new()),
             drawn_held: false,
             step: None,
             fade_only: false,
@@ -987,7 +987,7 @@ impl<R: Root> Painted<R> {
                     began_ms: now_ms,
                     secret,
                     rect,
-                    pixels: Secret::new(pixels),
+                    pixels: WipedBytes::new(pixels),
                 });
             }
         }
@@ -1078,7 +1078,7 @@ impl<R: Root> Painted<R> {
                     rect: place.map_or(whole, |r| r.intersect(&whole)),
                     pane,
                     secret,
-                    pixels: Secret::new(pixels),
+                    pixels: WipedBytes::new(pixels),
                 });
             }
         }
@@ -1118,7 +1118,7 @@ impl<R: Root> Painted<R> {
             pixels.extend_from_slice(self.buffer.expose());
             self.shade = Some(ThemeFade {
                 began_ms: now_ms,
-                pixels: Secret::new(pixels),
+                pixels: WipedBytes::new(pixels),
             });
         }
         if out.secret {
@@ -1343,7 +1343,7 @@ impl<R: Root> Painted<R> {
             self.spare_rows.push(kept.pixels);
         }
         self.spare_rows
-            .extend(out.spare_rows.drain(..).map(Secret::new));
+            .extend(out.spare_rows.drain(..).map(WipedBytes::new));
         #[cfg(test)]
         {
             self.moved += out.moved;
@@ -1373,11 +1373,11 @@ impl<R: Root> Painted<R> {
                     display: len,
                     theme,
                     secret: false,
-                    pixels: Secret::new(rows),
+                    pixels: WipedBytes::new(rows),
                 });
             } else {
                 rows.fill(0);
-                self.spare_rows.push(Secret::new(rows));
+                self.spare_rows.push(WipedBytes::new(rows));
             }
         }
         if !keeping {
@@ -1428,7 +1428,7 @@ impl<R: Root> Painted<R> {
                     taken_at: now_ms,
                     secret: false,
                     theme,
-                    pixels: Secret::new(pixels),
+                    pixels: WipedBytes::new(pixels),
                 });
             } else {
                 pixels.fill(0);

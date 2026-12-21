@@ -49,6 +49,8 @@ The crate's doc comment in `lib.rs` counts five blocks; the file has seven
 
 - `Secret<T>`: owns a value, no `Debug`, `Clone` or serialisation, wiped on
   drop, compared in constant time.
+- `WipedBytes`: a large byte buffer (a drawn frame), wiped on drop with its spare
+  capacity by code compiled in this crate.
 - `Pinned<T>`: a secret on pages of its own, `mlock`ed, zeroized then
   unlocked on drop.
 - `SeedBytes`, `MnemonicBytes`: `Zeroize` and `ZeroizeOnDrop`.

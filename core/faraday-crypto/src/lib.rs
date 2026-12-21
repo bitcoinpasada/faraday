@@ -73,5 +73,5 @@ pub use hash::{
 };
 pub use pinned::{Pinned, Plain, Pod, pin_failure_to_report};
 pub use scrypt::{Error as ScryptError, scrypt};
-pub use secret::{MAX_MNEMONIC_WORDS, MAX_SEED_LEN, MnemonicBytes, Secret, SeedBytes};
+pub use secret::{MAX_MNEMONIC_WORDS, MAX_SEED_LEN, MnemonicBytes, Secret, SeedBytes, WipedBytes};
 pub use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};

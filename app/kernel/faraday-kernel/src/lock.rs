@@ -164,6 +164,7 @@ pub const MOST_LOSSES: usize = 8;
 /// Every loss a lock would cost, each once, in the order they were named.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Losses {
+    /// Filled from the first slot without gaps: nothing follows an empty one.
     all: [Option<Loss>; MOST_LOSSES],
 }
 
@@ -191,9 +192,16 @@ impl Losses {
         }
     }
 
-    /// These and those, each once.
+    /// These and those, each once. Every frame merges the losses of every state, and nearly all of
+    /// them name none, so an empty set on either side costs one look.
     #[must_use]
     pub fn merge(self, other: Losses) -> Losses {
+        if other.is_empty() {
+            return self;
+        }
+        if self.is_empty() {
+            return other;
+        }
         let mut out = self;
         for loss in other.iter() {
             if out.iter().any(|l| l == loss) {
@@ -223,7 +231,7 @@ impl Losses {
 
     /// Iterates the losses in the order they were added.
     pub fn iter(&self) -> impl Iterator<Item = Loss> + '_ {
-        self.all.iter().flatten().copied()
+        self.all.iter().map_while(|slot| *slot)
     }
 }
 
@@ -885,5 +893,19 @@ mod tests {
         assert_eq!(all.iter().map(Loss::name).collect::<Vec<_>>(), NAMES);
         let again = all.merge(all);
         assert_eq!(again, all, "a loss named twice is named once");
+    }
+
+    /// Invariant: Losses merged with a state after them that names none are the same losses in the same order.
+    /// Regression: `merge`'s way out for an empty set gave back the empty side, so the Lock sheet asked about nothing.
+    /// Owner: app
+    #[test]
+    fn a_state_that_loses_nothing_leaves_the_losses_as_they_were() {
+        let loss = |name| Losses::one(Loss::new(name, |s| s.flow_loss_spend));
+        let both = loss("b").merge(loss("a"));
+        let merged = both.merge(Losses::NONE);
+        assert_eq!(
+            merged.iter().map(Loss::name).collect::<Vec<_>>(),
+            ["b", "a"]
+        );
     }
 }

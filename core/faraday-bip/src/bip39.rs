@@ -370,8 +370,22 @@ impl Language {
     /// keyboard; yields nothing for a list that is read rather than
     /// spelled.
     pub fn candidates_typed<'a>(self, prefix: &'a [char]) -> impl Iterator<Item = u16> + 'a {
-        (0..wordlists::WORDLIST_LEN as u16)
-            .filter(move |&i| self.typed(i).is_some_and(|t| t.starts_with(prefix)))
+        (0..wordlists::WORDLIST_LEN as u16).filter(move |&i| self.typed_starts_with(i, prefix))
+    }
+
+    /// Whether the typed form of the word at `idx` starts with `prefix`, read off the list's word
+    /// up to the first key that differs. A keyboard asks it of the whole list at each frame, so it
+    /// builds no typed form where the word's own characters give it.
+    fn typed_starts_with(self, idx: u16, prefix: &[char]) -> bool {
+        let starts = |keys: &mut dyn Iterator<Item = char>| {
+            prefix.iter().all(|&key| keys.next() == Some(key))
+        };
+        match self.script() {
+            Script::Latin => starts(&mut unmarked(self.word_nfkd(idx))),
+            Script::Kana => starts(&mut self.word_nfkd(idx).chars()),
+            Script::Jamo => self.typed(idx).is_some_and(|t| t.starts_with(prefix)),
+            Script::Pinyin | Script::Zhuyin => false,
+        }
     }
 
     /// Characters in the longest word of this list as a reader sees it,
@@ -653,6 +667,14 @@ impl core::fmt::Debug for Typed {
     }
 }
 
+/// The characters of an NFKD word without its combining marks (U+0300–U+036F), ASCII letters in
+/// lower case: the keys [`fold`] gives, where every one is an ASCII letter.
+fn unmarked(word: &str) -> impl Iterator<Item = char> + '_ {
+    word.chars()
+        .filter(|c| !('\u{0300}'..='\u{036F}').contains(c))
+        .map(|c| c.to_ascii_lowercase())
+}
+
 /// Folds an NFKD word to lower-case ASCII letters by dropping combining
 /// marks (U+0300–U+036F), so `niño` folds to `nino` and `ěšč` to `esc`.
 /// Returns `None` if anything else non-ASCII remains or the result
@@ -667,11 +689,8 @@ pub fn fold(word: &str) -> Option<Typed> {
 /// `None`.
 pub fn fold_into(word: &str, out: &mut Typed) -> bool {
     out.clear();
-    for c in word.chars() {
-        if ('\u{0300}'..='\u{036F}').contains(&c) {
-            continue;
-        }
-        if !c.is_ascii_alphabetic() || !out.push(c.to_ascii_lowercase()) {
+    for c in unmarked(word) {
+        if !c.is_ascii_alphabetic() || !out.push(c) {
             out.clear();
             return false;
         }
@@ -1186,6 +1205,27 @@ mod tests {
                     seen.insert(alloc::vec::Vec::from(typed.as_chars())),
                     "{lang:?} {i} types the same keys as another word"
                 );
+            }
+        }
+    }
+
+    /// Invariant: In every list, the words a typed beginning offers are those whose typed keys start with it, in list order.
+    /// Regression: the search read the Japanese list as it is shown, kana and mark in one character, so a word was no longer offered once its voicing mark was typed.
+    /// Owner: domain
+    #[test]
+    fn a_typed_beginning_offers_the_words_whose_keys_start_with_it() {
+        for lang in Language::ALL {
+            for at in (0..wordlists::WORDLIST_LEN as u16).step_by(97) {
+                let Some(typed) = lang.typed(at) else {
+                    assert_eq!(lang.candidates_typed(&['a']).count(), 0, "{lang:?}");
+                    continue;
+                };
+                for n in 1..=typed.len() {
+                    let keys = &typed.as_chars()[..n];
+                    let want = (0..wordlists::WORDLIST_LEN as u16)
+                        .filter(|&i| lang.typed(i).is_some_and(|t| t.starts_with(keys)));
+                    assert!(lang.candidates_typed(keys).eq(want), "{lang:?} {at} {n}");
+                }
             }
         }
     }
