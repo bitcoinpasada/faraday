@@ -100,8 +100,8 @@ fn what_a_code_held_with_no_place_is_said_not_taken() {
 /// Owner: app
 #[test]
 fn a_codex32_secret_a_code_held_is_the_seed_cards_seed() {
-    use faraday_seed_checks::Press as SeedPress;
     use super::seed_forms::{at_the_seed_card, seed};
+    use faraday_seed_checks::Press as SeedPress;
     let mut run = Run::start_cameras(PI.0, PI.1, PI.2, &["Camera"]);
     run.watch_text();
     at_the_seed_card(&mut run);
