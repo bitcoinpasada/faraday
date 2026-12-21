@@ -341,6 +341,11 @@ impl StepFlow for Flow {
             Own::Press(Press::Sample) if stick && self.open == step::SEED => {
                 Some(Refusal::Stick(card))
             }
+            Own::Press(Press::Sample)
+                if self.open == step::SEED && !matches!(view.facts.selftest, SelfTest::Passed) =>
+            {
+                Some(Refusal::SelfTest)
+            }
             Own::Press(Press::UsePass) if stick && !self.pass.is_empty() => {
                 Some(Refusal::Stick(card))
             }

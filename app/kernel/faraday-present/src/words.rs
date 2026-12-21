@@ -78,6 +78,11 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
     let mut tab_finishes = false;
     let current;
     let layout;
+    // A word taken: as it is, or as bullets where the words are typed back against a copy.
+    let taken = |word: &'s str| match read.masked() {
+        true => Shown::plain(faraday_strings::EN.read_text_masked),
+        false => Shown::secret(word),
+    };
     if let Some(keys) = read.keys() {
         // A list with a keyboard of its own: the words taken are cells, the next one's keys stand
         // in its cell, and the words they can become are the pills. A word open for an edit stands
@@ -87,7 +92,7 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
             index: (cell + 1) * faraday_word_grid::STRIDE - 1,
         };
         let whole = |cell: usize, w: u16| WordCell {
-            word: Shown::secret(language.word(w)),
+            word: taken(language.word(w)),
             tone: Tone::Taken,
             caret: None,
             places: end(cell),
@@ -99,7 +104,11 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
         );
         current = cells.len();
         cells.push(WordCell {
-            word: Shown::secret(keys.prefix_text()),
+            word: if keys.is_open() {
+                taken(keys.prefix_text())
+            } else {
+                Shown::secret(keys.prefix_text())
+            },
             tone: Tone::Typing,
             caret: g
                 .focused
@@ -140,13 +149,19 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
                 } else {
                     Tone::Wrong
                 };
+                let caret = at.filter(|a| (first..=first + len).contains(a));
+                // Bullets have no places between the word's letters: the caret is at their end.
+                let (caret, places) = if read.masked() {
+                    let end = Places::End { index: first + len };
+                    (caret.map(|_| usize::MAX), end)
+                } else {
+                    (caret.map(|a| a - first), Places::Chars { first })
+                };
                 cells.push(WordCell {
-                    word: Shown::secret(word),
+                    word: taken(word),
                     tone,
-                    caret: at
-                        .filter(|a| (first..=first + len).contains(a))
-                        .map(|a| a - first),
-                    places: Places::Chars { first },
+                    caret,
+                    places,
                 });
             }
             first += len + 1;

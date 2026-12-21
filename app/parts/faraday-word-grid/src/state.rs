@@ -97,6 +97,8 @@ pub struct State {
     pub(crate) counts: &'static [u8],
     /// Whether a list other than English may be chosen.
     pub(crate) other_lists: bool,
+    /// A word once taken is drawn as bullets, and the caret of one opened again stays at its end.
+    pub(crate) masked: bool,
 }
 
 /// The entry a list is typed on: up to 24 words, as many as are taken when the key is added.
@@ -121,6 +123,7 @@ impl State {
             keyed_at: None,
             counts: &COUNTS,
             other_lists: true,
+            masked: false,
         };
         state.restart_keys();
         state
@@ -146,6 +149,14 @@ impl State {
         state.counts = counts;
         state.other_lists = false;
         state
+    }
+
+    /// This entry with a word drawn as bullets once it is taken: words typed back against a copy
+    /// (`main`'s `Cells::masked`).
+    #[must_use]
+    pub fn hidden_once_taken(mut self) -> State {
+        self.masked = true;
+        self
     }
 
     /// The word counts the grid offers, each a chip.
@@ -240,7 +251,7 @@ impl State {
     pub(crate) fn place(&mut self, to: usize) {
         self.last = None;
         if let Some(w) = self.keys.as_mut() {
-            self.keyed_at = w.press_cell(to / crate::STRIDE, to % crate::STRIDE, false);
+            self.keyed_at = w.press_cell(to / crate::STRIDE, to % crate::STRIDE, self.masked);
         } else {
             let n = self.typed.chars().count();
             self.at = (to < n).then_some(to);

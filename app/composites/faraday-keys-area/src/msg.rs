@@ -28,9 +28,15 @@ pub enum Msg {
     #[withheld]
     KruxHeld(Box<faraday_seeds::Opening>),
     /// The note a code held, opened on that sheet or by the Krux tool, used as the next seed's
-    /// passphrase. Withheld: it may be one.
+    /// passphrase: `sheet` where the sheet opened it, for the page that asked. Withheld: it may be
+    /// one.
     #[withheld]
-    KruxCarried(SecretText),
+    KruxCarried {
+        /// The sheet's, not the tool's.
+        sheet: bool,
+        /// The note.
+        note: SecretText,
+    },
     /// What that sheet's code held that the scanner reads, on its way to be taken where its kind
     /// goes for the page it was opened for. Withheld: it may be a secret.
     #[withheld]

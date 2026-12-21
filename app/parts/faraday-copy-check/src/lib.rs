@@ -173,7 +173,7 @@ impl WordCheck {
     #[must_use]
     pub fn words(count: usize, on_keys: bool) -> WordCheck {
         WordCheck {
-            into: Into::Words(grid::State::new(on_keys)),
+            into: Into::Words(grid::State::new(on_keys).hidden_once_taken()),
             error: None,
             count,
             part: None,
@@ -186,10 +186,10 @@ impl WordCheck {
     #[must_use]
     pub fn electrum_words(count: usize, on_keys: bool) -> WordCheck {
         WordCheck {
-            into: Into::Words(grid::State::english_only(
-                on_keys,
-                &faraday_bip::electrum::WORD_COUNTS,
-            )),
+            into: Into::Words(
+                grid::State::english_only(on_keys, &faraday_bip::electrum::WORD_COUNTS)
+                    .hidden_once_taken(),
+            ),
             error: None,
             count,
             part: None,

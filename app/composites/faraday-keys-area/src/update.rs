@@ -136,12 +136,24 @@ impl Feature for Keys {
                 crate::KruxFor::SeedSheet => Out::Seed(seed),
             }),
             // The seed the note is the passphrase of is read next, by Add a key's Scan a SeedQR
-            // (`main`'s `kef_use_as_passphrase`), its page open first.
-            Msg::KruxCarried(note) => {
+            // (`main`'s `kef_use_as_passphrase`). What the code was read for is kept: Add a key as
+            // it was begun, or a key slot; from any other page Add a key opens for itself.
+            Msg::KruxCarried { sheet, note } => {
+                let opened = match state.krux_for {
+                    crate::KruxFor::AddKey if sheet => Effects::none(),
+                    crate::KruxFor::Slot(slot) if sheet => {
+                        let begun = faraday_add_key::Begin {
+                            back: faraday_add_key::Back::CreateSlot(slot),
+                            ..faraday_add_key::Begin::add_a_key()
+                        };
+                        Self::update(state, Msg::ForSlot(begun, None), cx)
+                    }
+                    _ => Self::update(state, Msg::AddKeyForTool, cx),
+                };
                 let scan = Msg::AddKey(faraday_add_key::Msg::Press(faraday_add_key::Press::Scan));
                 Effects::none()
                     .out(Out::Carry(note))
-                    .and(Self::update(state, Msg::AddKeyForTool, cx))
+                    .and(opened)
                     .and(Self::update(state, scan, cx))
             }
             Msg::KruxContents(code) => {
@@ -691,7 +703,7 @@ impl Feature for Keys {
             | Msg::Krux(_)
             | Msg::OpenKrux(..)
             | Msg::KruxHeld(_)
-            | Msg::KruxCarried(_)
+            | Msg::KruxCarried { .. }
             | Msg::KruxContents(_)
             | Msg::KruxHanded(..)
             | Msg::Bip85(_)
@@ -1191,7 +1203,7 @@ fn krux_out(out: faraday_krux::Out) -> Route<Msg, Out> {
         K::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Krux, scan))),
         K::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Krux, gate))),
         K::Seed(seed) => Route::Up(Out::Seed(Box::new(seed_opening(seed)))),
-        K::Carry(note) => Route::To(Msg::KruxCarried(note)),
+        K::Carry(note) => Route::To(Msg::KruxCarried { sheet: false, note }),
         K::Forget => Route::Up(Out::Forget),
         K::Contents(code) => Route::Up(Out::KruxContents(None, code)),
         K::Write(names) => Route::Up(Out::Write(names)),
@@ -1209,7 +1221,8 @@ fn krux_sheet_out(out: faraday_krux::Out) -> Route<Msg, Out> {
         K::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::KruxSheet, gate))),
         K::Seed(seed) => Route::To(Msg::KruxHeld(Box::new(seed_opening(seed)))),
         K::Contents(code) => Route::To(Msg::KruxContents(code)),
-        K::Carry(_) | K::Forget | K::Write(_) => krux_out(out),
+        K::Carry(note) => Route::To(Msg::KruxCarried { sheet: true, note }),
+        K::Forget | K::Write(_) => krux_out(out),
     }
 }
 

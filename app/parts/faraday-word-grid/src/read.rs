@@ -77,6 +77,12 @@ impl<'s> Read<'s> {
         self.state.typed()
     }
 
+    /// Whether a word is drawn as bullets once it is taken.
+    #[must_use]
+    pub fn masked(&self) -> bool {
+        self.state.masked
+    }
+
     /// The caret in the keys of the word being typed on a list's own keyboard; `None` at their
     /// end.
     #[must_use]

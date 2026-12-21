@@ -115,19 +115,12 @@ fn the_seed_card_takes_a_krux_code_from_files() {
     assert!(reads(&mut run, KEY), "{:?}", run.page_lines());
 }
 
-/// Invariant: A Krux code of raw bytes, which are no text, read by the Krux tool's own Scan is opened there as one from Files is: its passphrase, then the note it holds.
-/// Regression: Only a code that is text reached the tool from the camera, so one as a Krux device draws it by default was dropped.
-/// Owner: app
-#[test]
-fn the_tools_own_scan_opens_a_code_of_raw_bytes() {
-    let raw = sealed(b"a note of the tool's");
-    assert!(core::str::from_utf8(&raw).is_err(), "it is no text");
-    let mut run = Run::start_cameras(PI.0, PI.1, PI.2, &["Camera"]);
-    run.watch_text();
-    open_keys_page(&mut run, faraday_kernel::Tool::KruxCode);
+/// The Krux tool opened, `code` read by its own Scan and opened with its passphrase.
+fn read_on_the_tool(run: &mut Run, code: &[u8]) {
+    open_keys_page(run, faraday_kernel::Tool::KruxCode);
     run.rest();
-    tap(&mut run, krux(|k| *k == KruxPress::Scan));
-    run.fixtures.camera_sees_qr(&raw);
+    tap(run, krux(|k| *k == KruxPress::Scan));
+    run.fixtures.camera_sees_qr(code);
     run.rest();
     run.touch_where(krux(|k| {
         matches!(
@@ -138,7 +131,40 @@ fn the_tools_own_scan_opens_a_code_of_raw_bytes() {
     for c in PASSPHRASE.chars() {
         run.input(Input::Key(Key::Char(c)));
     }
-    tap(&mut run, krux(|k| *k == KruxPress::Open));
+    tap(run, krux(|k| *k == KruxPress::Open));
+}
+
+/// The scan a note's Use as a passphrase opened: a SeedQR read there comes to its sheet with the
+/// note in its fields, and its key loads with it.
+fn seed_with_the_note(run: &mut Run) {
+    use super::home_scan::seed_sheet;
+    use faraday_seeds::Press as S;
+    assert!(run.fixtures.camera_running(), "{:?}", run.texts());
+    assert!(
+        run.texts().iter().any(|t| t == EN.scan_scan_a_seedqr),
+        "{:?}",
+        run.texts()
+    );
+    let (code, _, _, with_pass) = &super::home_scan::seeds()[0];
+    run.fixtures.camera_sees_qr(code);
+    run.rest();
+    assert!(!run.draws_where(seed_sheet(|s| *s == S::AddPass)));
+    run.touch_where(seed_sheet(|s| *s == S::WithPass));
+    run.rest();
+    let key: String = with_pass.iter().map(|b| format!("{b:02x}")).collect();
+    assert!(reads(run, &key), "{key}: {:?}", run.page_lines());
+}
+
+/// Invariant: A Krux code of raw bytes, which are no text, read by the Krux tool's own Scan is opened there as one from Files is: its passphrase, then the note it holds.
+/// Regression: Only a code that is text reached the tool from the camera, so one as a Krux device draws it by default was dropped.
+/// Owner: app
+#[test]
+fn the_tools_own_scan_opens_a_code_of_raw_bytes() {
+    let raw = sealed(b"a note of the tool's");
+    assert!(core::str::from_utf8(&raw).is_err(), "it is no text");
+    let mut run = Run::start_cameras(PI.0, PI.1, PI.2, &["Camera"]);
+    run.watch_text();
+    read_on_the_tool(&mut run, &raw);
     assert!(
         run.draws_where(krux(|k| *k == KruxPress::UsePassphrase)),
         "the note is open: {:?}",
@@ -151,26 +177,23 @@ fn the_tools_own_scan_opens_a_code_of_raw_bytes() {
 /// Owner: app
 #[test]
 fn a_note_used_as_a_passphrase_goes_on_to_add_a_keys_scan() {
-    use faraday_seeds::Press as S;
     let mut run = Run::start_cameras(PI.0, PI.1, PI.2, &["Camera"]);
     run.watch_text();
     to_the_form(&mut run);
     scanned_there(&mut run, b"correct horse");
     opened_with(&mut run, PASSPHRASE);
     tap(&mut run, sheet(|k| *k == KruxPress::UsePassphrase));
-    assert!(run.fixtures.camera_running(), "{:?}", run.texts());
-    assert!(
-        run.texts().iter().any(|t| t == EN.scan_scan_a_seedqr),
-        "{:?}",
-        run.texts()
-    );
-    let (code, _, _, with_pass) = &super::home_scan::seeds()[0];
-    run.fixtures.camera_sees_qr(code);
-    run.rest();
-    assert!(run.draws_where(super::home_scan::seed_sheet(|s| *s == S::WithPass)));
-    assert!(!run.draws_where(super::home_scan::seed_sheet(|s| *s == S::AddPass)));
-    run.touch_where(super::home_scan::seed_sheet(|s| *s == S::WithPass));
-    run.rest();
-    let key: String = with_pass.iter().map(|b| format!("{b:02x}")).collect();
-    assert!(reads(&mut run, &key), "{key}: {:?}", run.page_lines());
+    seed_with_the_note(&mut run);
+}
+
+/// Invariant: A note opened by the Krux tool and used as a passphrase goes on to Add a key's Scan, and the seed read there loads with that passphrase.
+/// Regression: The tool kept the passphrase and opened no scan, or the scan's read was lost as the page changed under it (main's `kef_use_as_passphrase`).
+/// Owner: app
+#[test]
+fn a_note_the_tool_opened_is_the_next_scans_passphrase() {
+    let mut run = Run::start_cameras(PI.0, PI.1, PI.2, &["Camera"]);
+    run.watch_text();
+    read_on_the_tool(&mut run, &sealed(b"correct horse"));
+    tap(&mut run, krux(|k| *k == KruxPress::UsePassphrase));
+    seed_with_the_note(&mut run);
 }

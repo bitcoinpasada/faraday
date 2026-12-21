@@ -321,17 +321,17 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
         }
         Msg::Keys(m) => {
-            if matches!(
-                m,
-                faraday_keys_area::Msg::Left | faraday_keys_area::Msg::PageLeft(_)
-            ) {
-                state.waiting.left();
+            use faraday_keys_area::{Msg as K, Page};
+            match &m {
+                K::Left | K::PageLeft(Page::Entry) => state.waiting.left(),
+                K::PageLeft(_) => state.waiting.left_but_entry(state.keys.key_scans()),
+                _ => {}
             }
             route::<Keys>(&mut state.keys, m, cx).lift(Msg::Keys, keys_out)
         }
         Msg::Wallets(m) => {
             if matches!(m, faraday_wallets_area::Msg::Left) {
-                state.waiting.left();
+                state.waiting.left_but_entry(state.keys.key_scans());
             }
             // Explore works its reading out when it is shown: the page the area is told of
             // opens beside that message (`faraday_wallets_area::Msg::Show`).
@@ -632,7 +632,9 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Effects::none()
         }
         Msg::KruxLeft => Effects::none()
-            .then(Msg::keys_left())
+            .then(Msg::Keys(faraday_keys_area::Msg::PageLeft(
+                faraday_keys_area::Page::KefTool,
+            )))
             .then(Msg::wallets_left()),
         Msg::UnlockAnswered(ticket, answer) => Effects::none().then(Msg::Files(
             faraday_files_area::Msg::UnlockAnswered(ticket, answer),

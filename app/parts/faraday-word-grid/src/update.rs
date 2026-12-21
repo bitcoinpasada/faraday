@@ -83,7 +83,7 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
         Msg::Letter(c) => {
             state.last = None;
             if let Some(w) = state.keys.as_mut() {
-                if let Some(at) = w.caret_key(Key::Char(c), state.keyed_at, false) {
+                if let Some(at) = w.caret_key(Key::Char(c), state.keyed_at, state.masked) {
                     state.keyed_at = at;
                     return Effects::none();
                 }
@@ -112,8 +112,9 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
         Msg::Clear => state.clear_words(),
         // The counts and lists offered are the owner's, kept over a start again.
         Msg::Reset(on_keys) => {
-            let (counts, other_lists) = (state.counts, state.other_lists);
+            let (counts, other_lists, masked) = (state.counts, state.other_lists, state.masked);
             *state = State::new(on_keys);
+            state.masked = masked;
             state.counts = counts;
             state.other_lists = other_lists;
         }
@@ -139,7 +140,7 @@ fn press_in(state: &mut State, press: Press) {
         Press::Languages => state.languages = state.other_lists && !state.languages,
         Press::Back => {
             if let Some(w) = state.keys.as_mut() {
-                match w.caret_key(Key::Backspace, state.keyed_at, false) {
+                match w.caret_key(Key::Backspace, state.keyed_at, state.masked) {
                     Some(at) => state.keyed_at = at,
                     None => w.backspace(),
                 }
@@ -154,7 +155,7 @@ fn press_in(state: &mut State, press: Press) {
 fn key_in(state: &mut State, key: Key, numbers: bool) -> WordKey {
     let lang = state.language();
     if let Some(w) = state.keys.as_mut() {
-        if let Some(at) = w.caret_key(key, state.keyed_at, false) {
+        if let Some(at) = w.caret_key(key, state.keyed_at, state.masked) {
             state.keyed_at = at;
             return WordKey::Edited;
         }

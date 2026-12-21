@@ -198,12 +198,6 @@ impl Press {
 }
 
 impl Msg {
-    /// New key's page was left: the keys area drops what the worksheet held.
-    #[must_use]
-    pub fn keys_left() -> Msg {
-        Msg::Keys(faraday_keys_area::Msg::Left)
-    }
-
     /// A page of the device was left (A13): the area that owns it is told, so every page of
     /// every area sends its flows `Notice::Left` through this one place, whatever the page and
     /// however it was left. The menu pages that hold nothing (Home, the Tools catalog, the Check

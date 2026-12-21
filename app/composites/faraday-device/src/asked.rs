@@ -96,6 +96,16 @@ impl Waiting {
         self.reveal.take()
     }
 
+    /// A page other than Add a key's was left. The scan stays where it is Add a key's own
+    /// (`kept`): its page has just opened with that scan on (`faraday-keys-area`'s
+    /// `left_but_entry`).
+    pub(crate) fn left_but_entry(&mut self, kept: bool) {
+        self.reveal = None;
+        if !(kept && self.keys_scan()) {
+            self.scan = None;
+        }
+    }
+
     pub(crate) fn left(&mut self) {
         self.reveal = None;
         self.scan = None;
