@@ -14,8 +14,8 @@ mod sheets;
 pub use backing::Backing;
 pub use checklist::{Order, address_waits, for_software, inputs_of, kinds, parts, quorum_keys};
 pub use files::{
-    Inputs, Made, Part, Shown, Then, answer_kept, code_head, file_stem, file_text, files, made,
-    parts_made, sheet_admit,
+    FilesMade, Inputs, Part, Shown, Then, answer_kept, code_head, file_stem, file_text, files,
+    made, parts_made, sheet_admit,
 };
 pub use kind::{CodeRow, MORE, OFFERED, PublicFile, offers};
 pub use pictures::{Codes, Picture, part_line, pictures, pngs, specter_diy_parts, wallet_label};
