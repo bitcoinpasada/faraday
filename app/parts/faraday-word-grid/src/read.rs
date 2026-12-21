@@ -40,7 +40,11 @@ impl<'s> Read<'s> {
     /// How many boxes the grid shows.
     #[must_use]
     pub fn boxes(&self) -> usize {
-        self.state.boxes(self.state.filled())
+        // A word open for an edit and those held after it stand in their boxes too.
+        let aside = self
+            .keys()
+            .map_or(0, |w| w.held_indices().count() + usize::from(w.is_open()));
+        self.state.boxes(self.state.filled() + aside)
     }
 
     /// The word counts offered, each a chip.
@@ -71,6 +75,13 @@ impl<'s> Read<'s> {
     #[must_use]
     pub fn typed(&self) -> &'s str {
         self.state.typed()
+    }
+
+    /// The caret in the keys of the word being typed on a list's own keyboard; `None` at their
+    /// end.
+    #[must_use]
+    pub fn keyed_at(&self) -> Option<usize> {
+        self.state.keyed_at
     }
 
     /// The caret of a Latin list's text, in characters; `None` at the end.

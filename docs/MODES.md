@@ -410,7 +410,7 @@ and what a press puts in, stands.
   it holds and its last edit), which `faraday_pass_field::Read::chip`
   reads and `faraday_present::aids::Aids::pass_chip` hands the strip.
 
-On `next` the steps of Add a key (words, parts), New key's Key card, Convert a seed's aezeed card and its Check my copy, My seed makes my wallet's passphrase and Make codex32 shares' entry are `app/features/faraday-add-key` (`sample.rs`), `faraday-keygen` (`practice.rs`), `faraday-convert`, `faraday-seed-checks` and `faraday-codex-shares`; each only declares its aids (`Present::aids`, `ShowFlow::aids`), the sample data is `PracticeSamples::texts`, and Use faraday is `faraday-pass-field`'s `Msg::UseFaraday`. The paths below are `main`'s.
+On `next` the steps of Add a key (words, parts), New key's Key card, Convert a seed's aezeed card and its Check my copy, My seed makes my wallet's Seed card, passphrase and Compare, and Make codex32 shares' entry are `app/features/faraday-add-key` (`sample.rs`), `faraday-keygen` (`practice.rs`), `faraday-convert`, `faraday-seed-checks` and `faraday-codex-shares`; each only declares its aids (`Present::aids`, `ShowFlow::aids`), the sample data is `PracticeSamples::texts`, and Use faraday is `faraday-pass-field`'s `Msg::UseFaraday`. The paths below are `main`'s.
 
 | Step | Where (file, function) | What a press puts in |
 |---|---|---|

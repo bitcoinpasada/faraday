@@ -65,6 +65,7 @@ mod scan_stick;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod secure_boot_keys;
+mod seed_check_samples;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod spend_backup;

@@ -105,7 +105,7 @@ fn stay() -> Press {
 }
 
 /// Time passes a minute at a time until the idle warning stands over the page.
-pub(super) fn warned(run: &mut Run) {
+fn warned(run: &mut Run) {
     for _ in 0..90 {
         if run.sheets() > 0 {
             break;

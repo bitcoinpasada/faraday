@@ -47,8 +47,9 @@ pub enum Msg {
     #[withheld]
     Put(u8, Vec<u16>),
     /// A press on a cell of the grid, which puts the caret where it landed (TEXT-CURSOR), given as
-    /// the cells' `Places` index: the characters of a Latin list's text before the caret, or the
-    /// word of a list's own keyboard to open again.
+    /// the cells' `Places` index: the characters of a Latin list's text before the caret, or on a
+    /// list's own keyboard the cell and the key of it ([`crate::STRIDE`] to a cell, the last its
+    /// end), which opens a word taken again.
     /// Withheld: where in the words is a secret's shape.
     #[withheld]
     Place(usize),

@@ -133,6 +133,42 @@ impl Reading {
     }
 }
 
+/// The keys typed of a word as the text its cell draws, inline and wiped with the keys.
+struct Drawn {
+    buf: [u8; SPELLING_BYTES],
+    len: usize,
+}
+
+impl Drawn {
+    fn none() -> Self {
+        Drawn {
+            buf: [0; SPELLING_BYTES],
+            len: 0,
+        }
+    }
+
+    /// Takes these keys in place of what it held.
+    fn take(&mut self, keys: &[char]) {
+        self.wipe();
+        for c in keys {
+            let to = self.len + c.len_utf8();
+            if let Some(room) = self.buf.get_mut(self.len..to) {
+                let _ = c.encode_utf8(room);
+                self.len = to;
+            }
+        }
+    }
+
+    fn as_str(&self) -> &str {
+        core::str::from_utf8(&self.buf[..self.len]).unwrap_or("")
+    }
+
+    fn wipe(&mut self) {
+        self.buf.zeroize();
+        self.len = 0;
+    }
+}
+
 /// The tone a key stands for, or `None` for a key that spells.
 fn tone_of(board: Board, c: char) -> Option<u8> {
     match board {
@@ -173,6 +209,9 @@ pub struct WordEntry {
     held: [u16; ENTRY_WORDS],
     held_n: u8,
     held_prefix: Typed,
+    /// The keys typed and those held, as their cells draw them, kept with `live`.
+    drawn: Drawn,
+    held_drawn: Drawn,
     /// The keys that can be pressed now, worked out after each change.
     live: Live,
 }
@@ -201,6 +240,8 @@ impl WordEntry {
             held: [0; ENTRY_WORDS],
             held_n: 0,
             held_prefix: Typed::new(),
+            drawn: Drawn::none(),
+            held_drawn: Drawn::none(),
             live: Live::none(),
         };
         e.refresh();
@@ -220,6 +261,8 @@ impl WordEntry {
         self.held.zeroize();
         self.held_n = 0;
         self.held_prefix.clear();
+        self.drawn.wipe();
+        self.held_drawn.wipe();
         self.live.wipe();
     }
 
@@ -239,9 +282,10 @@ impl WordEntry {
         self.held[..usize::from(self.held_n)].iter().copied()
     }
 
-    /// The keys typed of the word after the held ones, while a word is open for an edit.
-    pub fn held_prefix(&self) -> &[char] {
-        self.held_prefix.as_chars()
+    /// The keys typed of the word after the held ones, while a word is open for an edit, as its
+    /// cell draws them: a secret.
+    pub fn held_text(&self) -> &str {
+        self.held_drawn.as_str()
     }
 
     /// Whether a word taken earlier is open for an edit.
@@ -273,6 +317,11 @@ impl WordEntry {
         self.prefix.as_chars()
     }
 
+    /// The same keys as the word's cell draws them: a secret.
+    pub fn prefix_text(&self) -> &str {
+        self.drawn.as_str()
+    }
+
     /// The keyboard this entry's wordlist is typed on.
     pub fn board(&self) -> Board {
         Board::of(self.lang)
@@ -286,6 +335,8 @@ impl WordEntry {
     /// Works the live keys out again, after anything that changed the words or the prefix.
     fn refresh(&mut self) {
         self.live = self.work_out_live();
+        self.drawn.take(self.prefix.as_chars());
+        self.held_drawn.take(self.held_prefix.as_chars());
     }
 
     /// Whether the current word is the last one.

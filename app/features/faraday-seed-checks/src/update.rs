@@ -92,7 +92,8 @@ impl StepFlow for Flow {
     type Out = Out;
     type Refusal = Refusal;
     type Answer = Answer;
-    const JOBS: &'static [faraday_kernel::JobKind] = &[];
+    // The session's compare, which runs while its answer is waited for.
+    const JOBS: &'static [faraday_kernel::JobKind] = &[faraday_kernel::JobKind("session.compare")];
 
     fn steps(&self) -> Steps<Step> {
         Steps {
@@ -516,6 +517,21 @@ fn reset_cards(f: &mut Flow, from: u8, forget: bool) {
     }
     f.keeping.forget();
     f.problem = None;
+}
+
+/// The words Practice's sample gives My seed makes my wallet's Seed card: the first words sample
+/// not loaded, offered while the card shows its ways in and a key may load (`main`'s
+/// `seed_sample_shown`). A lookup.
+pub(crate) fn sample_words(f: &Flow, view: &View<'_>) -> Option<&'static str> {
+    let open = f.begun && !f.for_check && f.open == step::SEED && !f.typing;
+    if !open || !view.facts.may_load_keys() {
+        return None;
+    }
+    let words = Form::Words.code();
+    let (text, _) = view.mode.samples?.next_text(view.session.keys(), 0, |t| {
+        t.form == words && t.plain.is_some()
+    })?;
+    text.parts.first().copied()
 }
 
 /// The words are taken: the Passphrase card opens.
@@ -1255,7 +1271,14 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
             return FlowFx::<Flow>::none()
                 .out(Out::Sample(faraday_kernel::SampleAsk::MultisigSetup));
         }
-        Press::Sample => {}
+        // Practice's sample seed on the Seed card, its words taken as typed (`main`'s
+        // `put_sample_words`).
+        Press::Sample if f.open == step::SEED => {
+            if let Some(words) = sample_words(f, &cx.view) {
+                take_words(f, words);
+            }
+        }
+        Press::Sample => compare::put_sample(f, cx),
     }
     if restart {
         restart_flow(f, cx);

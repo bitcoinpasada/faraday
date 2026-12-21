@@ -281,7 +281,8 @@ fn a_taken_word_opened_again_keeps_the_words_after_it() {
     };
     assert_eq!(words(&s), ["zoo", "zone", "zero"]);
     let view = TestView::device();
-    let _ = seen(update(&mut s, Msg::Place(1), &view.ctx()));
+    let end_of_the_second = 2 * crate::STRIDE - 1;
+    let _ = seen(update(&mut s, Msg::Place(end_of_the_second), &view.ctx()));
     press(&mut s, Press::Back);
     press(&mut s, Press::Back);
     // zone and zoo, from zo: the second is zoo.

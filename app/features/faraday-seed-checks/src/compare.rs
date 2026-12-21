@@ -179,6 +179,27 @@ fn fill_and_send(f: &mut Flow, text: &str, cx: &Ctx<'_>) -> FlowFx<Flow> {
     send(f, cx)
 }
 
+/// What a wallet app shows of the account picked, for Practice's sample in the compare's field:
+/// its key with the origin. None unless the field is open and empty, with no answer under it
+/// (`main`'s `compare_sample_text`). A lookup.
+pub(crate) fn sample(f: &Flow, view: &faraday_kernel::View<'_>) -> Option<Text> {
+    let samples = view.mode.samples.is_some();
+    let c = f.compare.as_ref().filter(|_| samples && !out(f))?;
+    let m = f.made.as_ref()?;
+    (f.open == crate::flow::step::RESULT && c.field.is_empty() && c.answer.is_none())
+        .then(|| Text::formatted(format_args!("{}{}", m.origin.as_str(), m.plain.as_str())))
+}
+
+/// Practice's sample put in the compare's field, as typed: Compare is the person's own press.
+pub(crate) fn put_sample(f: &mut Flow, cx: &Ctx<'_>) {
+    if let Some(text) = sample(f, &cx.view)
+        && let Some(c) = f.compare.as_mut()
+    {
+        let fill = FieldMsg::Fill(SecretText::of(text.as_str()));
+        let _ = faraday_text_field::update(&mut c.field, fill, cx);
+    }
+}
+
 /// The compare's Scan: the scanner is asked for anything it reads.
 pub(crate) fn scan(f: &mut Flow) -> FlowFx<Flow> {
     if out(f) {

@@ -52,7 +52,7 @@ fn a_stick_put_in_closes_the_krux_sheet() {
         run.rest();
     };
     for opened in [false, true] {
-        let (mut run, _kit) = in_the_inbox("sheet-stick", &[], PI);
+        let (mut run, _kit) = in_the_inbox("sheet-stick", &[("a.kef", code())], PI);
         run.fixtures.camera(&["Camera"]);
         run.settle();
         run.watch_text();
@@ -80,10 +80,15 @@ fn a_lock_closes_the_krux_sheet() {
     let mut run = Run::start_cameras(PI.0, PI.1, PI.2, &["Camera"]);
     run.watch_text();
     half_typed(&mut run, super::ORDINARY.as_bytes());
-    super::pane_scan::warned(&mut run);
-    run.fixtures.advance(6 * 60_000);
-    run.settle();
-    run.rest();
+    // Left alone, the device locks itself.
+    for _ in 0..120 {
+        if run.fixtures.kept().is_some() {
+            break;
+        }
+        run.fixtures.advance(60_000);
+        run.settle();
+    }
+    assert!(run.fixtures.kept().is_some(), "it locked");
     assert!(!up(&run), "{:?}", run.texts());
     assert!(!super::backup_flow_way_in::after_the_lock(&run).draws_where(sheet(|_| true)));
 }

@@ -628,3 +628,24 @@ fn what_the_compares_scan_reads_is_compared() {
     assert_eq!(c.text.as_str(), BIP84_RECEIVE);
     assert_eq!(field(&s, &v).as_deref(), Some(BIP84_RECEIVE));
 }
+
+/// Invariant: While the session compares, the flow draws the line that says so, and none before or after.
+/// Regression: Compare was pressed and nothing said the device was at work (main's job line, "Comparing").
+/// Owner: app
+#[test]
+fn a_compare_under_way_draws_its_working_line() {
+    let line = |s: &State, v: &TestView| {
+        v.showing(|view, show| {
+            faraday_present::fill(s, view, show)
+                .busy_line()
+                .map(|b| b.line().as_str().to_string())
+        })
+    };
+    let v = TestView::device().with_selftest_passed();
+    let s = comparing(&v, BIP84_RECEIVE);
+    assert_eq!(line(&s, &v), None);
+    let at_work = TestView::device()
+        .with_selftest_passed()
+        .with_running(faraday_kernel::JobKind("session.compare"));
+    assert_eq!(line(&s, &at_work).as_deref(), Some(EN.working_seed_compare));
+}

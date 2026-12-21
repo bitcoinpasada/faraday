@@ -240,7 +240,7 @@ impl State {
     pub(crate) fn place(&mut self, to: usize) {
         self.last = None;
         if let Some(w) = self.keys.as_mut() {
-            self.keyed_at = w.press_cell(to, usize::MAX, false);
+            self.keyed_at = w.press_cell(to / crate::STRIDE, to % crate::STRIDE, false);
         } else {
             let n = self.typed.chars().count();
             self.at = (to < n).then_some(to);
