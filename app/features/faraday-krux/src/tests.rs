@@ -1082,7 +1082,11 @@ fn what_the_scanner_reads_is_handed_up_never_shown() {
     ));
     assert!(k.read().is_none() && !k.read_pass.holds_any());
     assert!(!drawn(&k, &v).iter().any(not_taken_line));
-    let _ = give(&mut k, &v, Own::Handed(crate::Handed::NotTaken(faraday_scan_part::Kind::Wif)));
+    let _ = give(
+        &mut k,
+        &v,
+        Own::Handed(crate::Handed::NotTaken(faraday_scan_part::Kind::Wif)),
+    );
     assert!(drawn(&k, &v).contains(&lost));
 }
 
