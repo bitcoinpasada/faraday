@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Makes tests/fixtures/*.db with SQLite itself (Python's sqlite3).
 
-    python3 -I -B faraday/faraday-sqlite/tests/make_fixtures.py
+    python3 -I -B core/faraday-sqlite/tests/make_fixtures.py
 
-The rows are a formula the tests repeat (tests/sqlite.rs), so the files are
+The rows are a formula the tests repeat (tests/it/sqlite.rs), so the files are
 the only input. Rewriting them with another SQLite version changes the
 files, not what they hold."""
 import os
@@ -158,6 +158,18 @@ def main():
         db.execute("INSERT INTO mbin VALUES (?, ?)", (key(2), value(2)))
 
     make("twin_tables.db", 512, twin)
+
+    def sweep(db):
+        # The sweep's seed (tests/it/hostile.rs): every kind of page the
+        # reader walks in a few pages, a row whose value spills, an index
+        # and a freelist trunk with a leaf.
+        db.execute(SCHEMA)
+        db.execute("INSERT INTO main VALUES (?, ?)", (key(1), value(1)))
+        db.execute("INSERT INTO main VALUES (?, ?)", (key(2), blob(2, 1000)))
+        db.execute("INSERT INTO main VALUES (?, ?)", (key(3), blob(3, 1000)))
+        db.execute("DELETE FROM main WHERE rowid = 3")
+
+    make("sweep.db", 512, sweep)
     print(sqlite3.sqlite_version)
 
 
