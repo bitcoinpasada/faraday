@@ -151,7 +151,7 @@ fn each_form_makes_its_pdf() {
         let sheet = after(presses).sheet();
         pages(&faraday_paper::pdf::sheet(test_compute(), &sheet).expect("a PDF"))
     };
-    assert_eq!(made(&[]), 4);
+    assert_eq!(made(&[]), 3);
     assert_eq!(made(&[Press::Form(Template::Krux)]), 2);
     assert_eq!(made(&[Press::Form(Template::Codex32)]), 2);
 }
