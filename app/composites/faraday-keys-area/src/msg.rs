@@ -30,6 +30,13 @@ pub enum Msg {
     /// The note that sheet's code held, used as the next seed's passphrase. Withheld: it may be one.
     #[withheld]
     KruxCarried(SecretText),
+    /// What that sheet's code held that the scanner reads, on its way to be taken where its kind
+    /// goes for the page it was opened for. Withheld: it may be a secret.
+    #[withheld]
+    KruxContents(faraday_port::bytes::Bytes),
+    /// What a Krux code held has no place where it was opened: the sheet (`true`) or the Krux
+    /// codes tool says it is not taken here.
+    KruxNotTaken(bool),
     /// A message from the bip85 page.
     Bip85(faraday_bip85::Msg),
     /// A message from the convert page.
@@ -343,6 +350,11 @@ pub enum Out {
     ScanSeed,
     /// A Krux code that held something public was opened: a note carried is forgotten.
     Forget,
+    /// What a Krux code held that the scanner reads, to be taken where its kind goes: for the page
+    /// the sheet was opened for, or none for the Krux codes tool's own read. Withheld: it may be
+    /// a secret.
+    #[withheld]
+    KruxContents(Option<crate::KruxFor>, faraday_port::bytes::Bytes),
     /// A take-away's Write: the files of a Krux code that wait in the Outbox, by name, for the
     /// stick's visit to write.
     Write(Vec<faraday_text::Text>),

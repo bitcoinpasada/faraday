@@ -149,6 +149,9 @@ mod key_flow_picks;
 mod key_mix;
 #[cfg(test)]
 mod keys_as_us;
+// Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
+#[cfg(test)]
+mod krux_contents;
 mod krux_reads;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]

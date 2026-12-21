@@ -139,6 +139,11 @@ pub enum Msg {
     /// `ScannedCode`.
     #[withheld]
     ReadCode(faraday_scan::Kind, faraday_port::bytes::Bytes),
+    /// What a Krux code held that the scanner reads, for the page its sheet was opened for (none
+    /// for the Krux codes tool's own read): taken where its kind goes. Withheld: it may be a
+    /// secret.
+    #[withheld]
+    KruxContents(Option<faraday_keys_area::KruxFor>, faraday_port::bytes::Bytes),
     /// The scan feature read this text: the area that asked for the scan is told.
     #[withheld]
     Scanned(SecretText),

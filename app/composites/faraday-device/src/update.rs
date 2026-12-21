@@ -370,6 +370,7 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         }
         // What a scan read goes by its asker and its kind.
         read @ (Msg::Read(..) | Msg::ReadCode(..)) => crate::home_scan::went(state, read, cx),
+        Msg::KruxContents(to, code) => crate::krux_contents::landed(state, to, &code, cx),
         Msg::Scanned(text) => match state.waiting.scanned() {
             Some(Area::Keys) => <Device as Feature>::update(
                 state,
@@ -1003,6 +1004,7 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
             Ask::Scan(faraday_kernel::ScanFor::Home),
         )),
         K::Forget => Route::To(Msg::Wallets(faraday_wallets_area::Msg::forget_carried())),
+        K::KruxContents(to, code) => Route::To(Msg::KruxContents(to, code)),
         K::Write(names) => write(names),
         // Back up first on the Secure Boot keys sheet: the backup flow that made these keys
         // resumes where it stands, and opens its page (`main`'s `flow_resume_selected`).

@@ -80,6 +80,10 @@ impl Feature for Checks {
                 let own = faraday_kernel::FlowMsg::Own(faraday_seed_checks::Own::Opened(words));
                 Self::update(state, Msg::SeedChecks(own), cx)
             }
+            Msg::SeedPartOpened(part) => {
+                let own = faraday_kernel::FlowMsg::Own(faraday_seed_checks::Own::OpenedPart(part));
+                Self::update(state, Msg::SeedChecks(own), cx)
+            }
             Msg::TypeWords => {
                 if built::SEED_CHECKS && core::mem::take(&mut state.seed_scan) {
                     Self::update(
@@ -128,6 +132,7 @@ impl Feature for Checks {
             | Msg::Scanned(_)
             | Msg::ScannedCode(_)
             | Msg::SeedOpened(_)
+            | Msg::SeedPartOpened(_)
             | Msg::TypeWords
             | Msg::Left => None,
             // A press of the menu after it was put away is dropped, not refused.

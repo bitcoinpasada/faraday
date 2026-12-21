@@ -68,6 +68,9 @@ pub enum Own {
     Code(Bytes),
     /// The device check's answer to a reveal ask.
     Reveal(faraday_kernel::reveal::Answer),
+    /// The parent found no place for the contents handed up (`Out::Contents`): the read says
+    /// they are not taken here.
+    NotTaken,
     /// A key, a pointer press, Shift or what the last frame drew, for the Rounds or Label field: the
     /// text-field part's own message. Withheld: it carries typed characters.
     #[withheld]
@@ -118,6 +121,12 @@ pub enum Out {
     /// A code opened to something that is no seed and no note: a note carried is forgotten, as
     /// `main` forgot it when the code opened.
     Forget,
+    /// What a code opened to that the scanner reads (a share, a codex32 string, a description, a
+    /// PSBT, an extended private key, a code still sealed): the parent takes it where its kind
+    /// goes, as `main` handed it to its scanner (`seeds/kef.rs:533-538`). Withheld: it may be a
+    /// secret.
+    #[withheld]
+    Contents(faraday_port::bytes::Bytes),
     /// The take-away's Write: the files of the code that wait in the Outbox, by name, for the
     /// stick's visit to write.
     Write(Vec<faraday_text::Text>),

@@ -240,7 +240,11 @@ a wallet's Scan a key, What do you have?) is opened by its passphrase on its own
 it holds then goes where a SeedQR read by that scanner goes, with the code's id on the seed
 sheet where there is one (`docs/KEF.md` §6). Read by Home's Scan or Add a key's Scan a SeedQR, it
 goes to the seed sheet. Read by a form's own Scan (codex32, SLIP-39, Seed XOR), the
-camera closes and the sheet asks the passphrase, as the Krux scanner's does.
+camera closes and the sheet asks the passphrase, as the Krux scanner's does. What it holds
+that is no seed and no note goes where its kind goes for the page that asked (a share or a
+codex32 string to its form, an extended private key to Add a key's form of its kind, a wallet
+description and a PSBT as Home's Scan takes them); a kind with no place there is said not to
+be taken, on the sheet (`docs/KEF.md` §6).
 
 A PNG read from a stick routes as Home's Scan does, without the card:
 what has a destination is filed or loaded as the visit's rules say, and

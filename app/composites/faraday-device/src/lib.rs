@@ -14,6 +14,7 @@ mod find;
 pub mod frame;
 mod home_scan;
 mod jobs;
+mod krux_contents;
 mod landed;
 mod model;
 mod msg;

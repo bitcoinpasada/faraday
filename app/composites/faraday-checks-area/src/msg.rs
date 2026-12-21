@@ -24,6 +24,10 @@ pub enum Msg {
     /// The seed the Krux code opened for the Seed card held, in words.
     #[withheld]
     SeedOpened(faraday_text::secret::SecretText),
+    /// A share or a codex32 string the Seed card's Krux code held: the card takes it as its
+    /// scanner takes one. Withheld: it is a part of a seed.
+    #[withheld]
+    SeedPartOpened(faraday_text::secret::SecretText),
     /// The scan the seed checks asked ended with Type the words instead: they choose that way.
     TypeWords,
     /// A page of the area was left (A13): the seed checks drop what they held.
