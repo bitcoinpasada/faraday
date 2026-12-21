@@ -367,6 +367,31 @@ impl Feature for Keys {
                 .lift(Msg::Vanity, vanity_out);
                 left.and(chose).out(Out::Open(Page::Vanity))
             }),
+            // A key's Krux code: the tool opens on Contents with that key the code is made of.
+            Msg::OpenOn(Tool::KruxCode, fp) => when(built::KRUX, || {
+                let session = cx.view.session;
+                let Some(key) = session
+                    .key_ids()
+                    .into_iter()
+                    .find(|id| session.key(*id).is_some_and(|k| k.fingerprint.0 == fp))
+                else {
+                    return Effects::none();
+                };
+                let left = <Krux as Feature>::notice(&mut state.krux, &Notice::Left, cx)
+                    .lift(Msg::Krux, krux_out);
+                let contents =
+                    route::<Krux>(&mut state.krux, FlowMsg::Forward, cx).lift(Msg::Krux, krux_out);
+                let source = faraday_krux::Source::Key(key, fp);
+                let chose = route::<Krux>(
+                    &mut state.krux,
+                    FlowMsg::Own(faraday_krux::Own::Press(faraday_krux::Press::Source(
+                        source,
+                    ))),
+                    cx,
+                )
+                .lift(Msg::Krux, krux_out);
+                left.and(contents).and(chose).out(Out::Open(Page::KefTool))
+            }),
             Msg::OpenOn(..) => Effects::none(),
             Msg::ForSlot(begun, form) => when(built::ADD_KEY, || {
                 let _ = route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Begin(begun), cx);

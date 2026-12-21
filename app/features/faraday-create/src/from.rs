@@ -105,18 +105,30 @@ impl MakeWallet {
     /// Make a wallet from this key (`main`'s `KeyWallet`): a single key's native SegWit wallet with
     /// the held key `fp` in its slot, at the lowest account that kind does not use over that key,
     /// opened on Keys, the first card that needs something. Back to Kind and another kind keeps
-    /// the key in the first slot.
-    pub(crate) fn begin_from_key(&mut self, fp: Fingerprint, cx: &Ctx<'_>) {
-        let kind = NewKind::NativeSegwit;
+    /// the key in the first slot. With `keys` above one (`main`'s `KeyWallet(fp, n)`, Start a
+    /// multisig wallet with this key): a multisig of that many keys, the key in the first slot and
+    /// the others empty.
+    pub(crate) fn begin_from_key(&mut self, fp: Fingerprint, keys: u8, cx: &Ctx<'_>) {
+        let kind = if keys > 1 {
+            NewKind::Multi
+        } else {
+            NewKind::NativeSegwit
+        };
         let account = free_account(kind, &[fp], cx.view.session.wallets());
         faraday_kernel::AtLock::at_lock(self);
         self.draft = Draft {
             kind,
             unchosen: false,
             backup: Some(faraday_forms::Form::Words),
-            m: 1,
-            n: 1,
-            slots: vec![Source::Here(fp)],
+            // A majority, as `main`'s `default_m`: a single key signs alone, two of two.
+            m: usize::from(keys) / 2 + 1,
+            n: usize::from(keys.max(1)),
+            slots: std::iter::once(Source::Here(fp))
+                .chain(std::iter::repeat_n(
+                    Source::Empty,
+                    usize::from(keys.max(1)) - 1,
+                ))
+                .collect(),
             account,
             vault: faraday_present::vault_first::VaultFirst::without(),
             ..Draft::new()

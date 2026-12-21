@@ -331,10 +331,6 @@ fn key_line(state: &State, k: &faraday_keys::KeyInfo, show: &Show<'_>) -> Text {
     faraday_present::pick::key_line(k, state.wallets.views(), show.strings())
 }
 
-/// The tools a key's details offer, each opening with the key picked, in the order of
-/// `docs/WORKSPACE.md` §7 point 1 on `main`: the ones whose flow takes a key picked from outside.
-const KEY_OFFERS: [Tool; 3] = [Tool::Bip85, Tool::Convert, Tool::Vanity];
-
 /// The details of the key `open` names, when its row stands open (`docs/SESSION-PANE.md` §2):
 /// what can be done with it, each a tool that opens with the key picked, then its fingerprint and
 /// its line. None for any other press, and once the session no longer holds the key.
@@ -344,27 +340,106 @@ pub fn details<'s>(
     open: &Press,
     view: &View<'_>,
     show: &Show<'s>,
+    jobs: &Jobs,
 ) -> Option<RowDetailsModel<'s, Press>> {
-    let Press::Key(open) = *open else {
-        return None;
-    };
-    let (_, k) = state.store.infos().find(|(id, _)| *id == open)?;
+    match *open {
+        Press::Key(key) => key_details(state, key, view, show),
+        Press::File(file) => file_details(state, file, show, jobs),
+        _ => None,
+    }
+}
+
+/// A held file's details (`main`'s `file_offers`): what its menu in Files offers, each offer by its
+/// place in the menu, then its name and what kind of file it is. None once the file is gone.
+fn file_details<'s>(
+    state: &'s State,
+    file: faraday_kernel::FileId,
+    show: &Show<'s>,
+    jobs: &Jobs,
+) -> Option<RowDetailsModel<'s, Press>> {
+    use faraday_kernel::session::Read;
     let s = show.strings();
-    let fp = k.fingerprint.0;
-    let mut offers: Vec<OfferModel<'s, Press>> = KEY_OFFERS
+    let held = state.inbox().iter().find(|f| f.id == file)?;
+    let menu = jobs.menus.iter().find(|m| m.id == file)?;
+    let offers = menu
+        .offers
         .iter()
-        .map(|&tool| OfferModel {
-            label: Shown::plain(match tool {
-                Tool::Bip85 => s.catalog_child_seeds,
-                Tool::Convert => s.catalog_convert_a_seed,
-                _ => s.catalog_vanity_address,
-            }),
+        .zip(0u8..)
+        .map(|(words, n)| OfferModel {
+            label: Shown::made(words.clone()),
             icon: None,
-            press: Press::Use(tool, fp),
+            press: Press::FileOffer(file, n),
             opens: true,
             danger: false,
         })
         .collect();
+    Some(RowDetailsModel::new(
+        Shown::plain(s.wallets_what_you_can_do),
+        offers,
+        Shown::plain(s.row_details_facts),
+        Some(FactsModel {
+            head: Shown::made(held.name.clone()),
+            line: Shown::made(menu.kind.clone()),
+            mono: false,
+        }),
+    ))
+}
+
+/// A key's details: see [`details`].
+fn key_details<'s>(
+    state: &'s State,
+    open: KeyId,
+    view: &View<'_>,
+    show: &Show<'s>,
+) -> Option<RowDetailsModel<'s, Press>> {
+    let (_, k) = state.store.infos().find(|(id, _)| *id == open)?;
+    let s = show.strings();
+    let fp = k.fingerprint.0;
+    let offer = |label: &'static str, press: Press| OfferModel {
+        label: Shown::plain(label),
+        icon: None,
+        press,
+        opens: true,
+        danger: false,
+    };
+    let tool = |label: &'static str, tool: Tool| offer(label, Press::Use(tool, fp));
+    // In the order of `main`'s `key_offers`: the tools of Tools' sections, then the wallets.
+    let mut offers = vec![
+        tool(s.explore_explore, Tool::Explore),
+        tool(s.catalog_child_seeds, Tool::Bip85),
+        tool(s.catalog_convert_a_seed, Tool::Convert),
+    ];
+    if k.kef_offered() {
+        offers.push(tool(s.catalog_krux_code, Tool::KruxCode));
+    }
+    offers.push(tool(s.catalog_vanity_address, Tool::Vanity));
+    // A key waiting for its backup has its silent payments address held.
+    if !state.store.is_held(open) {
+        offers.push(tool(s.catalog_silent_payments, Tool::Silent));
+    }
+    // The node key is made from BIP-39 words.
+    if k.has_words() {
+        offers.push(tool(s.catalog_lightning_node, Tool::LightningNode));
+    }
+    // A single-key wallet of the key lets it sign a message, unless the key waits for its backup.
+    let signs = !state.store.is_held(open)
+        && state.wallets.views().iter().any(|w| {
+            w.policy.single_key()
+                && w.policy
+                    .keys()
+                    .first()
+                    .and_then(|k| k.fingerprint())
+                    .map(|f| f.0)
+                    == Some(fp)
+        });
+    if signs {
+        offers.push(tool(s.catalog_sign_a_message, Tool::SignMessage));
+    }
+    offers.extend([
+        offer(s.app_wallet_from_key, Press::MakeWallet(fp)),
+        offer(s.loose_card_start_multisig, Press::MultisigWith(fp)),
+        offer(s.loose_card_restore, Press::RestoreWith(fp)),
+    ]);
     offers.extend(backup_offer(state, open, k, view, s));
     // An Electrum key offers the wallet Electrum makes from its words (`docs/INTEROP.md` §5); a
     // key read back as its seed alone is no longer one (`docs/KEY-FORMS.md` §8.4).
@@ -684,6 +759,8 @@ fn locked_rows<'s>(view: &View<'s>, show: &Show<'s>, jobs: &Jobs) -> Vec<Session
                 press,
             );
             r.button = Some((Shown::plain(s.home_btn_unlock), offered));
+            // A press beyond Unlock opens the vault file's details (`main`'s `vault_offers`).
+            r.open = Some(Press::File(*id));
             r
         })
         .collect()
@@ -804,6 +881,8 @@ fn psbt_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Press>
                 Shown::plain(s.inbox_actions_sign),
                 Offered::Yes(Press::Sign(f.id)),
             ));
+            // A press beyond Sign opens the PSBT's details.
+            r.open = Some(Press::File(f.id));
             r
         })
         .collect()

@@ -65,6 +65,18 @@ impl<'s> Body<'s> {
         }
     }
 
+    /// The frame fills the open row's details into the page that shows the session pane.
+    pub fn fill_details(
+        &mut self,
+        details: faraday_organisms::row_details::RowDetailsModel<'s, faraday_present::SessionPress>,
+    ) {
+        match self {
+            Body::Online(b) => b.fill_details(details),
+            Body::Vaults(m) => m.fill_details(details),
+            Body::Settings(_) => {}
+        }
+    }
+
     /// The frame fills the one search into the page that declares it.
     pub fn fill_find(
         &mut self,

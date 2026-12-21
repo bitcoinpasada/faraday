@@ -53,6 +53,15 @@ pub enum SessionPress {
     FileDo(FileId),
     /// A held file's row: its details open in the page's second pane, or close when they stand open.
     File(FileId),
+    /// An open key's details' Start a multisig wallet with this key: Make a new wallet with two
+    /// keys, this one in the first slot, by its fingerprint.
+    MultisigWith([u8; 4]),
+    /// An open key's details' Restore with this key: Restore takes the key in its open slot, by
+    /// its fingerprint.
+    RestoreWith([u8; 4]),
+    /// An offer of a held file's details, by its place in the file's menu: what Files' menu does
+    /// for it.
+    FileOffer(FileId, u8),
     /// A flow in progress's Resume: the page it was left on.
     Resume(faraday_kernel::session::Going),
 }

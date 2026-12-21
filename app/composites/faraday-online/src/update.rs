@@ -97,6 +97,10 @@ impl Feature for Online {
                 state.parts().2.hold_camera(on.then_some(DEVICE));
                 Effects::none()
             }
+            Msg::Row(row) => {
+                state.press_row(row);
+                Effects::none()
+            }
             Msg::UnlockAndBack => {
                 let shown = state.frame().nav().shown();
                 state.unlock_from(shown);
@@ -384,6 +388,10 @@ fn take_out(frame: &mut Frame<Page>, sheet: FrameSheet) {
 /// Back goes first to the Samples sheet where it is open, then to the top sheet of the frame's
 /// stack, then one page back (06 §4.3).
 fn back(state: &mut OnlineApp, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    // With no sheet up, Back over an open row's details closes them: the page stays.
+    if state.frame().sheets().is_empty() && !state.device().sweep_open() && state.close_row() {
+        return Effects::none();
+    }
     match state.frame().sheets().first() {
         // The power feature's own sheets: Away puts the sheet away in its state and tells the
         // frame.
@@ -563,8 +571,7 @@ pub(crate) fn device_out(out: faraday_device::Out) -> Route<Msg, Out> {
         ))),
         D::Front(sheet) => Route::To(Msg::Front(sheet)),
         D::Away(sheet) => Route::To(Msg::Away(sheet)),
-        // Faraday Demo opens no row's details.
-        D::Row(_) => Route::Drop,
+        D::Row(row) => Route::To(Msg::Row(row)),
         D::Top(top) => Route::Up(top),
         // A published sample asked for goes to the strip's own load, which answers what it can
         // and refuses it off Practice.
