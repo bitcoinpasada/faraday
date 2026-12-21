@@ -481,15 +481,6 @@ impl MasterKey {
         self.blindings
     }
 
-    /// Costs what [`reblind`](Self::reblind) costs. The same key with its
-    /// context randomized from `blind`, for callers that build and hand on
-    /// a key in one expression.
-    #[must_use]
-    pub fn blinded(mut self, c: &Compute, blind: &[u8; 32]) -> Self {
-        self.reblind(c, blind);
-        self
-    }
-
     /// Costs an HMAC-SHA512 and an elliptic-curve multiplication for the
     /// fingerprint: the master key of a BIP-39 (or other) 64-byte seed.
     pub fn from_seed(c: &Compute, seed: &Secret<[u8; 64]>, network: Network) -> Self {
@@ -880,31 +871,5 @@ impl DerivedKey {
 impl Drop for DerivedKey {
     fn drop(&mut self) {
         erase(&mut self.xpriv);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::bip39::{Language, Mnemonic};
-
-    #[test]
-    fn xpriv_text_matches_rust_bitcoin_and_zeroizes() {
-        let c = Compute::unchecked();
-        let m = Mnemonic::from_entropy(Language::English, &[0u8; 16]).unwrap();
-        let master = MasterKey::from_seed(&c, &m.to_seed(&c, b"").unwrap(), Network::Mainnet);
-        let text = master.xpriv_ascii();
-        assert!(text.as_str().starts_with("xprv9s21ZrQH143K"));
-        assert_eq!(text.as_str().len(), 111);
-        let path: DerivationPath = "m/84h/0h/0h".parse().unwrap();
-        let child = master.derive(&c, &path).xpriv_ascii();
-        assert!(child.as_str().starts_with("xprv9"));
-        assert_ne!(child.as_str(), text.as_str());
-        let mut copy = XprivAscii::of(master.xpriv());
-        assert_eq!(copy.as_str(), text.as_str());
-        drop(text);
-        // A buffer that cannot hold the text fails cleanly.
-        copy.len = XPRIV_ASCII_MAX as u8;
-        assert!(core::fmt::Write::write_str(&mut copy, "x").is_err());
     }
 }

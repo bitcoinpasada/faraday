@@ -22,12 +22,13 @@ P22 = '#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, cli
 
 
 class Crate:
-    def __init__(self, name, layer, deps=(), dev=(), build=(), files=None, lints="inherit", rename=None, **md):
+    def __init__(self, name, layer, deps=(), dev=(), build=(), files=None, lints="inherit", rename=None, manifest="", **md):
         self.name, self.layer = name, layer
         self.deps, self.dev, self.build = list(deps), list(dev), list(build)
         self.files = dict(files or {})
         self.lints = lints
         self.rename = rename or {}
+        self.manifest = manifest  # more of Cargo.toml
         self.md = {"layer": layer, **md}
 
     def lib(self):
@@ -57,7 +58,7 @@ def write(crates, root):
         d = root / c.layer / c.name
         (d / "src").mkdir(parents=True, exist_ok=True)
         lints = "[lints]\nworkspace = true\n" if c.lints == "inherit" else (c.lints or "")
-        (d / "Cargo.toml").write_text(f'[package]\nname = "{c.name}"\nversion = "0.0.0"\n\n{lints}')
+        (d / "Cargo.toml").write_text(f'[package]\nname = "{c.name}"\nversion = "0.0.0"\n\n{lints}{c.manifest}')
         files = dict(c.files)
         files["src/lib.rs"] = c.lib()
         for rel, text in files.items():

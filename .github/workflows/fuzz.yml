@@ -1,7 +1,8 @@
 # The fuzz run before a release on GitHub's Linux runners
 # (docs/decisions/F210.md), started by hand on the tree to fuzz, and on
 # nothing else: no push, pull request or schedule starts it. It runs
-# what tools/README.md, "Before a release", calls the fuzz run and nothing
+# what tools/README.md, "Before a release", calls the fuzz run, and the
+# hostile-input sweeps in full (docs/decisions/F360.md), and nothing
 # else: no image, no app, no release, no signature. It reads only: no
 # secrets, the checkout's token not kept, GitHub's own actions pinned by
 # commit. Nothing is cached: every run compiles from the commit.
@@ -254,6 +255,21 @@ jobs:
           path: crashes/
           retention-days: 14
           if-no-files-found: ignore
+
+  # Every case of every parser's mutation sweep (docs/spec/07-tests.md §7.4),
+  # beside the fuzz targets: a push runs only a fraction of them. Compiled from
+  # the commit: the setup restores the tools, no compiled dependencies, and
+  # saves nothing.
+  hostile:
+    name: hostile sweeps
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: just test-hostile
 
   # The coverage map of a run of every target (F241): from the joined
   # corpus, at this commit. A run of listed targets makes none.

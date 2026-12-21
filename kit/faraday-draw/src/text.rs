@@ -297,6 +297,9 @@ mod tests {
             .collect()
     }
 
+    /// Invariant: A line that fits its width exactly stays whole, and one pixel narrower it breaks at the last space that fits.
+    /// Regression: The fit test compares with less-than instead of less-or-equal, or the break falls one word early or late.
+    /// Owner: kit
     #[test]
     fn wrap_breaks_at_spaces() {
         let a = face();
@@ -307,6 +310,9 @@ mod tests {
         assert_eq!(ls, vec!["hello", "world foo"]);
     }
 
+    /// Invariant: A word wider than the line is broken between characters, each part inside the width, and no character is lost.
+    /// Regression: A long word is left on one line past the width or drops the character at a break.
+    /// Owner: kit
     #[test]
     fn wrap_breaks_long_words_between_characters() {
         let a = face();
@@ -319,6 +325,9 @@ mod tests {
         }
     }
 
+    /// Invariant: A word wider than the line breaks after the last hyphen that fits.
+    /// Regression: The break falls between characters inside the word instead of after its hyphen, or the rest starts with the hyphen.
+    /// Owner: kit
     #[test]
     fn wrap_breaks_a_long_word_after_its_hyphen() {
         let a = face();
@@ -329,6 +338,9 @@ mod tests {
         );
     }
 
+    /// Invariant: Every space of a run between words counts toward the line's width, so a line measured to fit never runs past its width when drawn.
+    /// Regression: A run of spaces is counted as one space and a line grows wider than its box.
+    /// Owner: kit
     #[test]
     fn a_line_with_two_spaces_between_words_stays_inside_its_width() {
         let a = face();
@@ -340,8 +352,39 @@ mod tests {
         }
     }
 
+    /// Invariant: A newline forces a break, and an empty paragraph is an empty line in its place.
+    /// Regression: The offset of a paragraph after a blank one is off by one, so its line starts in the wrong place or a blank line is dropped.
+    /// Owner: kit
     #[test]
     fn wrap_honours_newlines() {
         assert_eq!(lines("a\nb\n\nc", 10_000), vec!["a", "b", "", "c"]);
+    }
+
+    /// Invariant: A text long enough to be measured from the table of ASCII advances breaks where the same words measured character by character break: every line fits and every break is the last one that fits.
+    /// Regression: The table of advances is built from the wrong first character, or a character outside it is measured as a space, so a long text wraps differently from a short one.
+    /// Owner: kit
+    #[test]
+    fn a_long_text_breaks_at_the_same_places_as_its_widths_say() {
+        let a = face();
+        let text = "the quick brown fox jumps over the lazy dog while naïve café guests \
+                    wait for Zoë's {braces} ~tilde~ and 12345 digits to finish the long line, which \
+                    goes on a little further so that it passes the length";
+        assert!(text.len() >= Advances::LONG);
+        let max = width(&a, "the quick brown fox");
+        let ls = lines(text, max);
+        assert!(ls.len() > 3);
+        assert_eq!(ls.join(" "), text);
+        for l in &ls {
+            assert!(width(&a, l) <= max, "{l:?} is wider than {max}");
+        }
+        for pair in ls.windows(2) {
+            let next = pair[1].split(' ').next().unwrap_or("");
+            let joined = alloc::format!("{} {next}", pair[0]);
+            assert!(
+                width(&a, &joined) > max,
+                "{:?} had room for {next:?}",
+                pair[0]
+            );
+        }
     }
 }

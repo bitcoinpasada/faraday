@@ -324,7 +324,7 @@ fn a_dropped_translation_worksheet_wipes_its_boxes() {
 }
 
 /// Invariant: a codex32 correction proposal wipes the string it proposes when it drops.
-/// Regression: `Proposal`'s wipe on drop was removed, so a proposed string stayed in its block.
+/// Regression: `Proposal`'s string stopped being a wiping `Codex32` (kept as text or bytes), so a proposed string stayed in its block.
 /// Owner: domain
 #[test]
 fn a_dropped_codex32_proposal_wipes_its_string() {

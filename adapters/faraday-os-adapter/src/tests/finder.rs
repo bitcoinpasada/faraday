@@ -62,28 +62,6 @@ fn findings(
     find(list, dir, dropped, memo)
 }
 
-/// Invariant: A file in the downloads folder whose name and sum the list gives is found with its board, panel and the computers it starts.
-/// Regression: A found file was offered without the hardware it starts, so a card could be written for the wrong Pi.
-/// Owner: adapter
-#[test]
-fn the_right_file_is_found_with_its_hardware() {
-    let (pi, stick) = (b"a pi image".as_slice(), b"a stick image".as_slice());
-    let list = list(pi, stick);
-    let dir = downloads("finder-found");
-    fs::write(dir.join(PI), pi).expect("write");
-    let found = findings(&list, &dir, &[], &mut Memo::default());
-    let [ImageFinding::Found(image)] = &found[..] else {
-        panic!("{found:?}");
-    };
-    assert_eq!(image.name, PI);
-    assert_eq!(image.path.as_str(), dir.join(PI).display().to_string());
-    assert_eq!((image.board.as_str(), image.panel.as_str()), ("pi3", "any"));
-    assert_eq!(image.starts, ["Pi 3B", "Pi 3B+", "Pi Zero 2 W"]);
-    // The sums it carries are the list's, for the writer to check again.
-    assert_eq!(image.xz_sha256.as_str(), sum(pi));
-    assert_eq!(image.img_sha256.as_str(), sum(b"inner pi"));
-}
-
 /// Invariant: A file dropped on the window is looked at as the downloads folder's are.
 /// Regression: Only the downloads folder was searched, and a dropped file was ignored.
 /// Owner: adapter

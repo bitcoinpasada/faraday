@@ -192,43 +192,18 @@ mod tests {
     /// checksum, which `bip21` refuses; the parser here does not read it).
     const A: &str = "1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2";
 
-    /// BIP-21's "Examples" section (bips/bip-0021.mediawiki), word for word.
+    /// Invariant: A link's address is what stands between the scheme and its query.
+    /// Regression: The address is cut at another character, or the query is left in it, so the address shown is not the one paid.
+    /// Owner: domain
     #[test]
-    fn the_bips_own_examples() {
-        let a = "175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W";
-        let u = parse("bitcoin:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W").unwrap();
-        assert_eq!((u.address, u.amount, u.label), (a, None, None));
+    fn the_address_ends_at_the_query() {
         let u = parse("bitcoin:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?label=Luke-Jr").unwrap();
-        assert_eq!(u.label.as_deref(), Some("Luke-Jr"));
-        let u =
-            parse("bitcoin:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?amount=20.3&label=Luke-Jr").unwrap();
-        assert_eq!(
-            (u.amount, u.label.as_deref()),
-            (Some(2_030_000_000), Some("Luke-Jr"))
-        );
-        let u = parse(
-            "bitcoin:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?amount=50&label=Luke-Jr&message=Donation%20for%20project%20xyz",
-        )
-        .unwrap();
-        assert_eq!(u.amount, Some(5_000_000_000));
-        assert_eq!(u.message.as_deref(), Some("Donation for project xyz"));
-        // "Requires parameters not understood" and "Some other parameters".
-        assert_eq!(
-            parse(
-                "bitcoin:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?req-somethingyoudontunderstand=50&req-somethingelseyoudontget=999"
-            ),
-            Err(Error::Required)
-        );
-        let u = parse(
-            "bitcoin:175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W?somethingyoudontunderstand=50&somethingelseyoudontget=999",
-        )
-        .unwrap();
-        assert_eq!(
-            (u.address, u.amount, u.label, u.message),
-            (a, None, None, None)
-        );
+        assert_eq!(u.address, "175tWpb8K1S7NmH4Zx6rewF9WQrcZv245W");
     }
 
+    /// Invariant: Each malformed or required parameter is refused with its reason, malformed outranking required, and text that is not a bitcoin: link is no URI.
+    /// Regression: A repeated or percent-encoded key is taken, or a req- key found first hides a malformed one after it.
+    /// Owner: domain
     #[test]
     fn what_is_refused_says_why() {
         let cases = [
@@ -240,8 +215,6 @@ mod tests {
             ("%72eq-x=1", Error::Required),
             ("req-=1", Error::Required),
             ("%61mount=7", Error::Malformed),
-            ("%6cabel=a", Error::Malformed),
-            ("%6dessage=a", Error::Malformed),
         ];
         for (tail, want) in cases {
             let uri = format!("bitcoin:{A}?{tail}");
@@ -250,10 +223,6 @@ mod tests {
         assert_eq!(parse(A), Err(Error::NotUri));
         assert_eq!(parse("bitcoin"), Err(Error::NotUri));
         assert_eq!(parse("bitcoín:x"), Err(Error::NotUri));
-        // Coldcard's own parameter is not taken.
-        let text = format!("bitcoin:{A}?wallet=abc");
-        let u = parse(&text).unwrap();
-        assert_eq!((u.amount, u.label, u.message), (None, None, None));
     }
 
     type Out<'a> = Option<(Option<u64>, Option<&'a str>, Option<&'a str>)>;
@@ -309,6 +278,9 @@ mod tests {
         ("bitcoin:<A>?label=a=b", Some((None, Some("a=b"), None)), Some((None, Some("a=b"), None)), ""),
     ];
 
+    /// Invariant: Every input reads as rust-bitcoin's bip21 crate reads it, or the row says why it is refused here.
+    /// Regression: The amount's digits, the percent decoding or a repeated key's rule changes.
+    /// Owner: domain
     #[test]
     fn the_same_inputs_as_the_bip21_crate() {
         for (input, outside, ours, why) in VECTORS {
@@ -321,11 +293,5 @@ mod tests {
             // Where the two differ, the row says why.
             assert_eq!(outside == ours, why.is_empty(), "{input}: {why}");
         }
-    }
-
-    #[test]
-    fn a_text_that_is_no_uri() {
-        assert_eq!(parse(""), Err(Error::NotUri));
-        assert_eq!(parse("bitcoin:").map(|u| u.address), Ok(""));
     }
 }

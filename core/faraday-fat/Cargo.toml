@@ -12,6 +12,9 @@ publish = false
 faraday-text = { path = "../faraday-text" }
 zeroize = { workspace = true, features = ["alloc"] }
 
+[dev-dependencies]
+faraday-test-support = { path = "../../tools/faraday-test-support" }
+
 [lints]
 workspace = true
 

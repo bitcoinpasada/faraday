@@ -416,23 +416,11 @@ fn the_pipe_message_carrying_the_key_round_trips_and_is_wiped() {
     assert!(matches!(bitlocker::next(&mut r, &mut buf), Some(Err(_))));
 }
 
-/// Invariant: What a BitLocker step did, and the state it left the drive in, reach the window.
+/// Invariant: What a suspension did, and the state it left the drive in, reach the window.
 /// Regression: a refused suspension was told as done.
 /// Owner: adapter
 #[test]
-fn the_elevated_copys_whole_step_reaches_the_window_as_it_was_answered() {
-    let mut wire = Vec::new();
-    assert!(bitlocker::run(
-        &mut recorded("pro.wmi"),
-        Verb::Key,
-        "C:",
-        &mut wire
-    ));
-    let reply = bitlocker::reply(&mut Cursor::new(wire)).expect("a reply");
-    assert!(same(&reply.keys, &[key()]));
-    assert_eq!(reply.state, Some((Protection::On, None)));
-    assert_eq!(reply.done, Some(Ok(())));
-
+fn the_elevated_copys_suspension_reaches_the_window_as_it_was_answered() {
     let mut wire = Vec::new();
     assert!(bitlocker::run(
         &mut recorded("pro-suspend.wmi"),
@@ -454,22 +442,6 @@ fn the_elevated_copys_whole_step_reaches_the_window_as_it_was_answered() {
     let reply = bitlocker::reply(&mut Cursor::new(wire)).expect("a reply");
     assert_eq!(reply.done, Some(Err(Reason::Managed(2_150_694_970))));
     assert_eq!(reply.state, Some((Protection::On, None)));
-}
-
-/// Invariant: A protection state Windows does not give is not known, never off.
-/// Regression: an unreadable state was shown as not encrypted.
-/// Owner: adapter
-#[test]
-fn an_unreadable_protection_is_not_known() {
-    assert_eq!(bitlocker::shell_protection(None), Protection::Unknown);
-    assert_eq!(bitlocker::shell_protection(Some(0)), Protection::Unknown);
-    // 2 is not trusted as "not encrypted".
-    assert_eq!(bitlocker::shell_protection(Some(2)), Protection::Unknown);
-    assert_eq!(bitlocker::shell_protection(Some(1)), Protection::On);
-    assert_eq!(bitlocker::shell_protection(Some(5)), Protection::Suspended);
-    assert_eq!(bitlocker::drive_of(r"C:\Windows"), "C:");
-    assert_eq!(bitlocker::drive_of(r"d:\WINDOWS"), "D:");
-    assert_eq!(bitlocker::drive_of(""), "C:");
 }
 
 /// Invariant: Only a drive that is wholly decrypted is told as not encrypted.

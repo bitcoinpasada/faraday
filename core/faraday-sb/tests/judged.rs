@@ -80,10 +80,7 @@ fn judge_present(name: &str, cmd: &str, args: &[&str]) -> bool {
         .output()
         .is_ok_and(|o| o.status.success());
     if !ok {
-        eprintln!("{name} is not installed: its checks are skipped");
-        if std::env::var_os("FARADAY_JUDGES_REQUIRED").is_some() {
-            panic!("FARADAY_JUDGES_REQUIRED is set and {name} is not installed");
-        }
+        faraday_test_support::skip("JUDGES", &format!("{name} is not installed"));
     }
     ok
 }

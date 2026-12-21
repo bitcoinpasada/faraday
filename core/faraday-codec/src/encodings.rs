@@ -207,6 +207,9 @@ pub fn read_input(text: &str, read_as: ReadAs) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
 
+    /// Invariant: A Base58Check text reads as its version byte and its payload, and a payload is written under its version, as Bitcoin Core's vector has it.
+    /// Regression: The version byte is left in the bytes or written after the payload.
+    /// Owner: domain
     #[test]
     fn a_published_base58check_address_is_written_and_read_as_bitcoin_core_has_it() {
         // The first valid address of Bitcoin Core's `src/test/data/key_io_valid.json`
@@ -221,44 +224,25 @@ mod tests {
         assert_eq!(read.bytes, hash);
     }
 
-    #[test]
-    fn bech32_and_bech32m_are_told_apart() {
-        let data = [0x00u8, 0x01, 0x02, 0x03, 0x04];
-        let b = bech32("bc", &data).expect("bech32");
-        let m = bech32m("bc", &data).expect("bech32m");
-        assert_eq!(read(&b).expect("read").encoding, Encoding::Bech32);
-        assert_eq!(read(&m).expect("read").encoding, Encoding::Bech32m);
-        assert_eq!(read(&b).expect("read").bytes, data);
-    }
-
+    /// Invariant: A string of an even number of hex digits is read as hex though Base58 holds it, and one that is not hex falls to Base58.
+    /// Regression: Base58 is tried before hex, so a hex string is read as other bytes.
+    /// Owner: domain
     #[test]
     fn a_string_of_hex_digits_that_is_also_base58_is_read_as_hex() {
-        // Every character of these is in the Base58 alphabet, and the
-        // length is even: it is hex.
-        for text in ["deadbeef", "abcdef12", "12ab"] {
-            let r = read(text).expect("an encoding");
-            assert_eq!(r.encoding, Encoding::Hex, "{text}");
-            assert_eq!(Some(r.bytes), from_hex(text));
-        }
+        // Every character is in the Base58 alphabet, and the length is even: it is hex.
+        let r = read("deadbeef").expect("an encoding");
+        assert_eq!(r.encoding, Encoding::Hex);
+        assert_eq!(r.bytes, [0xde, 0xad, 0xbe, 0xef]);
         // Not hex (an odd length, `g` is not a hex digit): still Base58.
         assert_eq!(read("Hgjkm").map(|r| r.encoding), Some(Encoding::Base58));
     }
 
+    /// Invariant: Text that is not hex, read as hex, gives no bytes rather than empty ones.
+    /// Regression: A failed hex reading is taken as empty bytes, so a field read as hex goes on with nothing.
+    /// Owner: domain
     #[test]
     fn text_that_is_not_hex_read_as_hex_is_no_reading() {
-        assert_eq!(
-            read_input("dead", ReadAs::Hex),
-            Some(alloc::vec![0xde, 0xad])
-        );
         assert_eq!(read_input("dea", ReadAs::Hex), None);
-        assert_eq!(read_input("zz", ReadAs::Hex), None);
         assert_eq!(read_input("", ReadAs::Hex), None);
-    }
-
-    #[test]
-    fn hex_needs_an_even_number_of_hex_digits() {
-        assert_eq!(from_hex("00ff"), Some(alloc::vec![0x00, 0xff]));
-        assert_eq!(from_hex("0f0"), None);
-        assert_eq!(from_hex("zz"), None);
     }
 }

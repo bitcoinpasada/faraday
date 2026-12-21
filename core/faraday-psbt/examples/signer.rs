@@ -12,7 +12,7 @@
 //! as it stands. Everything else is built from them with fixed keys
 //! (the "abandon … about" and "zoo … wrong" seeds and two fixed secret
 //! keys) and fixed nonces, so the files are byte-identical from one run to
-//! the next. `tests/all/fixtures.rs` checks the committed files against
+//! the next. `tests/it/fixtures.rs` checks the committed files against
 //! this code.
 //!
 //! A signature the crate's own signer would refuse to make (a `NONE`
@@ -34,7 +34,7 @@ use faraday_bip::keys::{MasterKey, Network, ScriptType};
 use faraday_crypto::work::Compute;
 use faraday_psbt::Psbt;
 
-#[path = "../tests/all/common/builder.rs"]
+#[path = "../tests/it/common/builder.rs"]
 mod builder;
 
 use builder::{Build, funding_tx, single_sig};

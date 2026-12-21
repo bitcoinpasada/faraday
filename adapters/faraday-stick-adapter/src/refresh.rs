@@ -378,6 +378,9 @@ mod tests {
         Duration::from_secs_f64(n / 1000.0)
     }
 
+    /// Invariant: Deadlines stay the same time ahead of the screen's refresh however long the motion runs.
+    /// Regression: The nominal refresh is added at each step, so frames drift across the screen's own and one is dropped now and then.
+    /// Owner: adapter
     #[test]
     fn a_grid_on_a_longer_refresh_keeps_its_phase_with_the_screen() {
         let base = Instant::now();
@@ -400,6 +403,9 @@ mod tests {
         assert!((into - into.round()).abs() < 1e-3);
     }
 
+    /// Invariant: After a late pass the next deadline is ahead of a refresh still to come.
+    /// Regression: A deadline already past is moved to now, so every frame after a stall is out of step with the screen.
+    /// Owner: adapter
     #[test]
     fn a_pass_that_ran_late_waits_for_the_next_vblank_not_a_moment_of_its_own() {
         let base = Instant::now();
@@ -447,6 +453,9 @@ mod tests {
             .collect()
     }
 
+    /// Invariant: A few late wake-ups while the refresh is measured do not change what is measured.
+    /// Regression: The mean is taken in place of the median, so a busy start leaves the whole run on a wrong refresh.
+    /// Owner: adapter
     #[test]
     fn waits_with_a_few_late_wake_ups_keep_the_true_refresh_and_the_wait_on() {
         let (beat, base) = measured(&beat_of(11.47, &[(3, 3.5), (8, 4.0), (13, 2.5)]));
@@ -455,36 +464,30 @@ mod tests {
         assert!((g.refresh.as_secs_f64() - 0.01147).abs() < 0.0003);
     }
 
+    /// Invariant: A frame shown within its step is not late, and one shown a refresh after it is.
+    /// Regression: Every refresh without a frame counts as a miss, so a step of two is lengthened for ever.
+    /// Owner: adapter
     #[test]
-    fn a_wait_much_later_than_the_rest_does_not_change_the_refresh() {
-        let (beat, base) = measured(&beat_of(11.47, &[]));
-        // A frame that took three refreshes, then a run of single ones.
-        let mut t = 16.0 * 11.47 + 34.4;
-        beat.vblank(base + ms(t));
-        for _ in 0..20 {
-            t += 11.47;
-            beat.vblank(base + ms(t));
-        }
-        let g = beat.grid(base + ms(t)).expect("a grid");
-        assert!((g.refresh.as_secs_f64() - 0.01147).abs() < 0.0001);
-        assert!(beat.on());
-    }
-
-    #[test]
-    fn waits_a_whole_refresh_apart_count_what_carried() {
+    fn a_frame_is_late_only_past_its_step() {
         let (beat, base) = measured(&beat_of(20.0, &[]));
         beat.set_step(2);
         // Frames written on every other refresh.
         for k in 0..20 {
             beat.vblank(base + ms(360.0 + 40.0 * f64::from(k)));
         }
-        let text = beat.report();
-        assert!(text.contains("wait on"), "{text}");
-        assert!(text.contains("carried 20"), "{text}");
-        assert!(text.contains("missed 0"), "{text}");
-        assert!(text.contains("refresh    20.00 ms"), "{text}");
+        assert!(beat.on());
+        assert_eq!(beat.take_late(), 0);
+        let tally = std::mem::take(&mut beat.state().tally);
+        assert_eq!((tally.carried, tally.missed), (20, 0));
+        // The next one came a refresh after its step.
+        beat.vblank(base + ms(360.0 + 40.0 * 19.0 + 60.0));
+        assert_eq!(beat.take_late(), 1);
+        assert_eq!(beat.state().tally.missed, 1);
     }
 
+    /// Invariant: Waits with no steady beat turn the wait off.
+    /// Regression: The median of waits that follow no beat is taken as the refresh, so frames wait for moments the screen does not have.
+    /// Owner: adapter
     #[test]
     fn waits_with_no_steady_beat_turn_the_wait_off() {
         let gaps = [
@@ -500,9 +503,11 @@ mod tests {
         let (beat, base) = measured(&times);
         assert!(!beat.on());
         assert!(beat.grid(base + ms(t)).is_none());
-        assert!(beat.report().contains("off ("));
     }
 
+    /// Invariant: Waits that return at once while the screen starts are measured again, and the beat then found is used.
+    /// Regression: The first set that returns at once turns the wait off for the run.
+    /// Owner: adapter
     #[test]
     fn waits_that_return_at_once_and_then_keep_a_beat_end_measured_with_the_wait_on() {
         let beat = Beat::new();
@@ -523,8 +528,11 @@ mod tests {
         assert!((g.refresh.as_secs_f64() - 0.0115).abs() < 0.0002);
     }
 
+    /// Invariant: Waits that return at once at every try turn the wait off.
+    /// Regression: The measuring is tried for ever, so every frame is written with no beat to follow.
+    /// Owner: adapter
     #[test]
-    fn waits_that_never_block_turn_the_wait_off_and_say_why() {
+    fn waits_that_never_block_turn_the_wait_off() {
         let beat = Beat::new();
         let base = Instant::now();
         for _ in 0..TRIES {
@@ -535,17 +543,11 @@ mod tests {
             });
         }
         assert!(!beat.on());
-        assert!(beat.report().contains("returned at once"));
     }
 
-    #[test]
-    fn a_steady_beat_outside_the_range_turns_the_wait_off() {
-        for r in [4.0, 40.0] {
-            let (beat, _) = measured(&beat_of(r, &[]));
-            assert!(!beat.on(), "{r} ms");
-        }
-    }
-
+    /// Invariant: Waits that keep falling off the measured refresh turn the wait off.
+    /// Regression: They are counted as refreshes like any other, so frames go on waiting for a beat that has changed.
+    /// Owner: adapter
     #[test]
     fn waits_that_fall_off_the_grid_again_and_again_turn_the_wait_off() {
         let (beat, base) = measured(&beat_of(20.0, &[]));

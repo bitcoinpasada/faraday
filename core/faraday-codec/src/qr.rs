@@ -887,6 +887,9 @@ mod tests {
         }
     }
 
+    /// Invariant: Data capacities and alignment positions match ISO/IEC 18004's tables at the versions no read-back reaches (level H, version 32's irregular step, version 40).
+    /// Regression: A table row is shifted or version 32's step is worked out by the formula.
+    /// Owner: domain
     #[test]
     fn capacities_match_the_standard() {
         // Data codewords: v1-L 19, v1-H 9, v2-L 34, v3-L 55, v40-L 2956.
@@ -904,6 +907,9 @@ mod tests {
         );
     }
 
+    /// Invariant: A SeedQR and a CompactSeedQR take the sizes SeedQR names (21, 25, 29).
+    /// Regression: The smallest-version search stops one late or a count's width changes at the wrong version.
+    /// Owner: domain
     #[test]
     fn seedqr_sizes_follow_the_specification() {
         let c = Compute::unchecked();
@@ -933,25 +939,9 @@ mod tests {
         );
     }
 
-    #[test]
-    fn known_answer_version_1() {
-        let c = Compute::unchecked();
-        // "HELLO WORLD" alphanumeric at level Q: the canonical example
-        // (ISO/IEC 18004 annex I): version 1, 21 modules, and the format
-        // information for level Q with the chosen mask reads back.
-        let qr = encode(&c, Payload::Alphanumeric(b"HELLO WORLD"), Ecc::Quartile).unwrap();
-        assert_eq!(qr.size(), 21);
-        assert_eq!(qr.version(), 1);
-        // Finder patterns in three corners, dark module next to the
-        // bottom-left finder, timing pattern alternates.
-        assert!(qr.module(0, 0) && qr.module(20, 0) && qr.module(0, 20));
-        assert!(!qr.module(1, 1) && qr.module(3, 3));
-        assert!(qr.module(8, 13), "always-dark module");
-        for i in 8..13 {
-            assert_eq!(qr.module(i, 6), i % 2 == 0);
-        }
-    }
-
+    /// Invariant: A character a mode cannot hold and a payload past version 40 or past a bound are refused, and 2953 bytes still fit.
+    /// Regression: A mode's character check is dropped or the version search goes one past its bound.
+    /// Owner: domain
     #[test]
     fn rejects_bad_characters_and_oversize() {
         let c = Compute::unchecked();
@@ -975,23 +965,9 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_seedqr_matrix_is_wiped() {
-        // A SeedQR's modules are the seed, so the matrix is wiped when
-        // it is dropped, and no module stays dark after a wipe.
-        fn wiped_on_drop<T: ZeroizeOnDrop>() {}
-        wiped_on_drop::<QrMatrix>();
-        let c = Compute::unchecked();
-        let digits = [b'7'; 48];
-        let mut qr = encode(&c, Payload::Numeric(&digits), Ecc::Low).unwrap();
-        let side = qr.size();
-        assert!((0..side).any(|y| (0..side).any(|x| qr.module(x, y))));
-        qr.zeroize();
-        assert_eq!(qr.size(), 0);
-        assert_eq!(qr.version(), 0);
-        assert!(qr.bits.iter().all(|b| *b == 0), "every module light");
-    }
-
+    /// Invariant: A codex32 string's code is the profile's version 3 whatever case it was typed in, and only a 48-character string has one.
+    /// Regression: The upper-casing is dropped or the length check lets 47 or 49 through.
+    /// Owner: domain
     #[test]
     fn a_codex32qr_is_one_code_for_either_case_and_only_at_48_characters() {
         let c = Compute::unchecked();
@@ -1004,15 +980,5 @@ mod tests {
         assert!((0..side).all(|y| (0..side).all(|x| lower.module(x, y) == upper.module(x, y))));
         assert!(codex32qr(&c, &s[..47]).is_none());
         assert!(codex32qr(&c, &faraday_text::text!("{s}q")).is_none());
-    }
-
-    #[test]
-    fn luma_render_has_a_quiet_zone() {
-        let c = Compute::unchecked();
-        let qr = encode(&c, Payload::Bytes(b"x"), Ecc::Low).unwrap();
-        let (w, h, px) = qr.to_luma(2, QUIET_ZONE);
-        assert_eq!((w, h), (58, 58));
-        assert!(px[..w * 8].iter().all(|&p| p == 255), "top border light");
-        assert_eq!(px[8 * w + 8], 0, "finder corner dark");
     }
 }

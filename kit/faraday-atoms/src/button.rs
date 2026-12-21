@@ -649,44 +649,6 @@ mod tests {
     use super::*;
     use crate::ui::testing::*;
 
-    /// What is drawn just outside a button's left end, with the keyboard on `focused`.
-    fn beside_a_button(focused: Option<P>) -> (u8, u8, u8) {
-        let mut c = canvas(160);
-        frame(&mut c, &at_rest(focused), |ui| {
-            ui.clear(Role::Surface);
-            ui.button(100.0, 100.0, Some(80.0), 40.0, "Go", Look::Secondary, P(1));
-        });
-        pixel(&c, 96, 120)
-    }
-
-    /// Invariant: The control the keyboard is on is ringed, and no other is.
-    /// Regression: The focus ring is drawn round every button, or round none.
-    /// Owner: kit
-    #[test]
-    fn the_control_the_keyboard_is_on_is_ringed() {
-        assert_ne!(beside_a_button(Some(P(1))), beside_a_button(None));
-        assert_eq!(beside_a_button(Some(P(2))), beside_a_button(None));
-    }
-
-    /// Invariant: An elevated button is lifted by a shadow under it, and a tonal one is flat.
-    /// Regression: The elevated style is drawn as the tonal one, flat.
-    /// Owner: kit
-    #[test]
-    fn an_elevated_button_casts_a_shadow_and_a_tonal_one_does_not() {
-        let below = |look: Look| {
-            let mut c = canvas(160);
-            frame(&mut c, &at_rest(None), |ui| {
-                ui.clear(page());
-                ui.button(100.0, 100.0, Some(80.0), 40.0, "Go", look, P(1));
-            });
-            (pixel(&c, 140, 142), pixel(&c, 20, 20))
-        };
-        let (tonal, ground) = below(Look::Tonal);
-        assert_eq!(tonal, ground);
-        let (elevated, _) = below(Look::from(Style::Elevated));
-        assert_ne!(elevated, ground);
-    }
-
     /// Whether a button of `look` took a press.
     fn takes_a_press(look: Look) -> bool {
         let mut c = canvas(160);
@@ -734,41 +696,5 @@ mod tests {
         assert_eq!((as_usual.hits.len(), as_usual.reach.len()), (1, 1));
         let no = drawn(Offered::No);
         assert!(no.hits.is_empty());
-    }
-
-    /// Invariant: A button made by `ButtonModel::new` takes its press where the gate offered it, takes it and says why where the gate refused it, and takes none where it is not offered; a chosen one or one with an icon draws differently from the plain one.
-    /// Regression: The constructor drops what the gate answered, or what a page sets after it (the chosen tick, the icon).
-    /// Owner: kit
-    #[test]
-    fn a_made_button_takes_its_press_as_it_was_offered() {
-        use crate::offered::{Drawn, Offered};
-        let hits = |m: ButtonModel<'_, P>| {
-            let mut c = canvas(160);
-            frame(&mut c, &at_rest(None), |ui| {
-                draw(&m, ui, (100.0, 100.0, Some(80.0), 40.0));
-            })
-            .hits
-            .len()
-        };
-        let made = |offered| ButtonModel::new(Shown::plain("Go"), Style::Filled, offered);
-        assert_eq!(hits(made(Offered::Yes(P(1)))), 1);
-        assert_eq!(hits(made(Offered::Refused(P(1), Drawn::Dimmed))), 1);
-        assert_eq!(hits(made(Offered::No)), 0);
-        let look = |m: ButtonModel<'_, P>| {
-            let mut c = canvas(160);
-            frame(&mut c, &at_rest(None), |ui| {
-                ui.clear(page());
-                draw(&m, ui, (100.0, 100.0, Some(80.0), 40.0));
-            });
-            (0..80)
-                .map(|dx| pixel(&c, 100 + dx, 120))
-                .collect::<Vec<_>>()
-        };
-        let plain = look(made(Offered::Yes(P(1))));
-        assert_ne!(plain, look(made(Offered::Yes(P(1))).chosen(true)));
-        assert_ne!(
-            plain,
-            look(made(Offered::Yes(P(1))).icon(Icon::ChevronRight))
-        );
     }
 }

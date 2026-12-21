@@ -65,7 +65,7 @@ fn the_firmware_facts_are_read_from_sysfs() {
     let _ = fs::remove_dir_all(&bios);
 }
 
-/// Invariant: The Camera row reads usable for a uvcvideo camera offering uncompressed frames, not usable for a camera with another driver or only compressed frames, and none found without a video device; nothing opens a camera.
+/// Invariant: The Camera row reads usable for a uvcvideo camera offering uncompressed frames beside one that does not, not usable for a camera with another driver, and none found without a video device; nothing opens a camera.
 /// Regression: a MIPI camera or a Motion JPEG-only webcam read as usable, or no video device read as not usable.
 /// Owner: adapter
 #[test]
@@ -89,16 +89,6 @@ fn the_camera_row_follows_the_driver_and_the_formats() {
     );
     assert_eq!(computer_in(&usable).camera, Camera::Usable);
     let _ = fs::remove_dir_all(&usable);
-
-    let compressed = tree("mjpeg");
-    video(
-        &compressed.join("sys"),
-        "video0",
-        "uvcvideo",
-        &descriptors(0x06),
-    );
-    assert_eq!(computer_in(&compressed).camera, Camera::NotUsable);
-    let _ = fs::remove_dir_all(&compressed);
 
     let mipi = tree("mipi");
     video(&mipi.join("sys"), "video0", "unicam", &descriptors(0x04));

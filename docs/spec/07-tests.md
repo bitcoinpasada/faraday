@@ -1,14 +1,15 @@
 # The test architecture and the test-header lint
 
 **Kind:** Spec
-**Open:** §8.1's conformance tests, driver and builders; the product tests of §8's table, the tours not yet written (§5.1), and the leak flows of the reveals `lint-leak-reveals` lists as having none (§6.2, TS19). The test support, the kinds and the header lint are built.
+**Open:** the tests written before the testing standard (F360) are not yet judged by it (§1.5); most parsers have no hostile-input sweep (`tools/fuzz-sweeps.missing`); many crates' tests are not yet one binary (`tools/test-binaries.unmoved`), and three files still skip by hand (`tools/test-skips.unmoved`); §8.1's conformance tests, driver and builders; the product tests of §8's table, the tours not yet written (§5.1), and the leak flows of the reveals `lint-leak-reveals` lists as having none (§6.2, TS19). The test support, the kinds, the lints, and the sweep and skip helpers are built.
 
 This section makes `docs/plan/ARCHITECTURE-PLAN.md` §3 exact. It names the kinds of test `next`
 has, the layer that owns each kind of rule, and where each kind of test lives and what it may
 drive. It gives the header every test opens with (Invariant, Regression, Owner) and
 `lint-test-headers`, the lint that holds it. It turns `main`'s rule on what a test never states
 into checkable rules, and says where the cross-checks, the fuzz targets, the leak tests, the
-tours' own checks and the cost checks sit. It answers the questions sections 02, 03 and 08 left
+tours' own checks and the cost checks sit. It says when a test stays and when it goes, the testing
+standard of F360 (§1.1 to §1.6). It answers the questions sections 02, 03 and 08 left
 for it. It is written for whoever writes a test, the test-support crates, the leak crate, the tour
 root's checks or the lint, and for the writers of sections 05 (the runtime), 06 (the roots) and
 09 (the manifest). Rules are numbered TS1 onward. Sources: the plan's §3; `main`'s `CLAUDE.md`
@@ -26,10 +27,10 @@ inventory's `features/test-kit.md`, `tour-runner.md`, `tours.md`, `tooling.md`, 
 - **Rule TS2. The layer that owns a rule tests it, and no other layer does.** A rule held by a
   feature's `update` is tested by an update test of that feature, never again through a journey
   or a tour. Held by `lint-test-headers` (§4): a test's Owner is the layer of the crate it is in.
-- **Rule TS3. A test is added only for a plausible regression:** a security rule, a refusal, a
-  rule that crosses features, or a bug that happened. Never for a code path another test or the
-  compiler already holds. Held by the header's Regression line (§3), by the duplicate check of
-  §4 and by review.
+- **Rule TS3. A test stays only if it passes the keep rule** (§1.1), and a new one is written only
+  if it does: a plausible change breaks its invariant and no other test or the compiler already
+  holds it. Held by the header's Regression line (§3), by the duplicate check of §4 and by
+  review.
 - **Rule TS4. Old tests are not a source.** `main`'s tests of `faraday-core` (and of the other
   ported crates, `faraday-starter` and `faraday-host`) are not ported and their assertions are
   not read for guidance (the plan's §1). Their fixtures and test data carry
@@ -37,14 +38,185 @@ inventory's `features/test-kit.md`, `tour-runner.md`, `tours.md`, `tooling.md`, 
   security model, keys and lock, the standards, the decisions, every refusal the code makes), from
   the specification of each feature as it is ported, and from `main`'s bug fixes and the outside
   audits' findings. Held by review.
-- **Rule TS5. A test is never deleted or weakened to make the check pass** (section 08, §3.6). A
-  test is removed only when the rule it holds is gone or another test names its invariant, and
-  the commit says which. Held by review and the duplicate check (§4).
+- **Rule TS5. A test is never deleted, weakened, ignored or skipped to make a check pass**
+  (section 08, §3.6); the quarantine of §9.1 is the one exception. A test is removed when the rule
+  it holds is gone, and the commit says so, or in a judgement commit (§1.5). Held by review.
 
 **Decision: a test states its invariant in words, in a header the lint reads.** Reason: the plan
 asks that every test say what it holds and why it could break, and a header read by a lint is
 the one form a duplicate can be found in. Turned down: invariants listed in a document beside the
 tests, which drifts from the tests it names.
+
+### 1.1 The keep rule
+
+A test stays only if all three of these can be written for it:
+
+1. **Invariant:** what it guards, in one line.
+2. **Breaking change:** a plausible change to the code that breaks that invariant. Plausible means
+   a change someone could make while fixing, refactoring or extending this code: reordering steps,
+   an off-by-one, a dropped case, a changed default, a replaced algorithm. Deleting the function or
+   arbitrary sabotage does not count.
+3. **Only this test:** no other test, and no shared-rule test (§8.1), would fail on that change.
+   Find the other tests (grep for the function) and check.
+
+The first two are the header's Invariant and Regression lines. The third is checked when a test is
+written or judged and is not written in the header; a judgement commit says it in the test's verdict
+line.
+
+**The burden is on keeping a test, not on cutting it:** where one of the three cannot be written, or
+whoever judges is unsure, the test goes. The exception is a regression test for **what Faraday
+saves** (a vault, a backup, a stick or file it writes, anything a person keeps) or for **safety** (a
+check that keeps keys or money safe, a secret wiped, a refusal): while unsure, it stays until
+someone has checked the three lines.
+
+The keep rule is necessary, not sufficient: a check in a cut category (§1.3) goes even when all
+three can be written. Readable code has plausible breaking changes too, and a reviewer catches them
+by reading.
+
+Coverage points at gaps and is not a target to reach with tests written for their own sake. Every
+branch is reached by a test of an invariant or is simple enough to check by reading; a branch no
+test reaches is a missing invariant (often an error or edge path of a parser: write the test), code
+simple enough to read (leave it), or dead (delete it).
+
+### 1.2 How a test is judged
+
+Judge from the test's body and the code it drives, never from its name or file alone.
+
+1. **Split it into checks.** A check is an assertion, or a group of assertions about one thing.
+2. **Judge each check:** does a cut category apply, and does it pass the keep rule?
+3. **Give the test one verdict:**
+   - every check is cut: `CUT`, with the categories;
+   - some are cut and one stays at least: `TRIM`; delete the cut checks and rename the test if its
+     name no longer fits;
+   - none is cut and a rewrite category applies: `FIX`; rewrite it so that none applies, then judge
+     it again;
+   - otherwise `KEEP`, with the invariant and the breaking change.
+
+Where no category fits and the keep rule still fails, the verdict is `CUT K:` and the line of the
+three that could not be written.
+
+A test behind a feature flag or a target is judged like any other. A test, or an assertion, that no
+recipe or job runs checks nothing: that covers `#[ignore]` and an assertion behind `cfg!` for a
+platform nothing runs. If it passes the keep rule, it is changed so that something runs it;
+otherwise it is C8. A quarantined test (§9.1) is judged when the quarantine ends.
+
+**Cite only a test that stays.** A test cited for C6, or for the third line of the keep rule, is
+itself kept or trimmed with the covering check still in it. Two tests that cover each other cannot
+both go: keep the one with more reach.
+
+A verdict is one line per test. Each category is written with its short name after its code, for a
+reader who has not learned the codes:
+
+```
+path:line  name  CUT C2 wiring
+app/features/faraday-codex-shares/src/tests.rs:275  dice_digits_wait_and_a_change_mid_character_clears  TRIM C3 default -> keep the rolls, drop the default dice's face count
+core/faraday-codec/tests/kef.rs:41  a_very_long_base43_text_is_at_once_not_a_code  FIX W2 timing -> assert the refusal at the length's bound, not the seconds it took
+core/faraday-bip/tests/all/vectors.rs:112  trezor_english_seed_through_public_api  KEEP guards: a mnemonic's seed is BIP-39's; breaks if: the salt, the rounds or the normalisation change
+```
+
+### 1.3 Cut categories
+
+- **Rule TS28.** A new test falls in no cut category, and a check in one is cut when its crate is
+  judged. Held by review.
+
+The letters and numbers C1 to C8 are these categories' own.
+
+- **C1 Readable.** Can a reviewer confirm the code under test is right by reading it, because it is
+  a few lines with at most one branch and no state carried between calls? "The code under test" is
+  what the check exercises: a limit inside a long function is judged by the comparison and its
+  effect. Also C1: a bug fix whose fixed code is that small; a limit held by one comparison or one
+  `take(n)`. Not C1: a loop that carries state, branches that interact, arithmetic whose result is
+  not obvious (geometry, rounding, sharing out room), a limit shared across several parts.
+- **C2 Wiring.** Does the check only show that an input reaches a function: a key calls a model
+  function, a press sends its message, a field is passed through? Also C2: a shared mechanism
+  called from several places is tested once, where it is defined, and each caller's call is wiring.
+  Not C2: routing that decides which receiver gets the input (focus, keys, priority); it has rules,
+  and a rule can break.
+- **C3 Default, constant or table entry.** Does the check assert a default, a constant, a getter or
+  setter, or an entry of a table or `match`, with no logic between the value and the assert? It
+  stays C3 when a bug fix added the entry and when the value comes from outside Faraday: a wrong
+  entry is caught by checking the table against its source, not by a spot check. Not C3: a default
+  computed from other inputs; a property of the whole table other code relies on (sorted, an entry
+  for every variant, no duplicates). Spot checks of a file format's table stay until a check
+  against its specification exists. A default limit is C3 unless the code computes it.
+- **C4 Compiler-checked.** Would the code fail to compile if the property were false? Not C4: a
+  property the types do not express.
+- **C5 Library behaviour.** Is what decides pass or fail implemented in a dependency (std,
+  `zeroize`, `serde`, any crate outside this repository), with Faraday's code only calling it? If
+  the code around the call is itself C1, the check is C5. Not C5: Faraday's own adapter logic
+  around a library that is not C1 (a custom `Deserialize`, a migration, error mapping with
+  branches). A crate of this repository is not a library: its behaviour is tested in it, and a test
+  of it elsewhere is C6 or belongs there.
+- **C6 Duplicate.** Does another test, or a shared-rule test, go through the same code and fail on
+  the same breaking change? Find it and confirm it first; a sweep or property test must catch it
+  with the cases a push runs. Of two that overlap, keep the one that reaches more, and at equal
+  reach the one at the level a person meets the behaviour. Not C6: a test that reaches a branch the
+  other does not; trim what overlaps.
+- **C7 Combination.** Is the check one of several that differ only in input values and go through
+  the same branches? Keep one for each distinct branch. Not C7: values that land in different
+  branches or edge cases (zero, negative, overflow, empty, a clamp's bound).
+- **C8 No real check.** Does it run code and assert nothing a regression would change (it builds a
+  screen and only checks that nothing panicked)? Not C8: "never panics on hostile input" of a
+  parser, where not panicking is the invariant (§7.4).
+
+### 1.4 Rewrite categories
+
+- **Rule TS29.** A new test falls in no rewrite category, and a test in one is rewritten when its
+  crate is judged (verdict `FIX`). Held by review; W4 by the sweep's budget.
+
+The letter W is for rewrite; F followed by a number is a decision's.
+
+- **W1 Exact value.** Does the check assert exact pixels, colours, strings, floats or bytes where
+  the value is Faraday's own design choice? Assert the relation that matters (inside, changed, the
+  same as before). Not W1: a value fixed outside Faraday's code, which is a specification: bytes a
+  format requires, a published vector, the answer of an implementation Faraday did not write, a
+  platform's convention, a golden file of a writer whose output other programs read. TS13 and TS14
+  are Faraday's stricter cases: no geometry and no wording, whoever fixed them.
+- **W2 Timing.** Does the result depend on wall-clock time, a `sleep` or the machine's speed? Drive
+  the clock and the frames by hand and assert what happened, not how long it took; give a random
+  run a fixed seed. Where a time bound stands for "A finished before B", assert the order. For how
+  a cost grows, count steps and compare the counts at n and 8n. A test whose point is speed is not
+  part of the check: on a loaded machine it fails with no regression. The tests in the `wall-clock`
+  group of `.config/nextest.toml` are in rewrite category W2: they are outside the check (`just test-wall-clock` runs them) until their crates are judged, and each is then rewritten or cut.
+- **W3 Platform-fragile.** Could it pass on one platform and fail on another though the code under
+  test has nothing platform-specific (Linux at 64 and 32 bits, Windows)? Path literals, line
+  endings of checked-in text, floats compared exactly, a fixture sized for one screen. Build paths
+  with `Path::join`, compare floats by relation, set the screen in the test.
+- **W4 Unbudgeted stress.** Does it loop over many generated cases or build an input of millions of
+  items outside a shared budget? Use the sweep's (§7.4), or test a limit with a small limit instead
+  of a huge input.
+- **W5 Slow.** Does a unit test take over 0.1 s, or an integration test over 1 s, in the debug
+  build, without a comment saying why? Take the time from the run (nextest prints it). Make it
+  smaller, or put it under the budget; where the time is shared setup, fix the setup.
+- **W6 Not a code test.** Does it check the repository (manifest text, a file listing) rather than
+  run code? Move it into a lint of `tools/`.
+
+### 1.5 Judging existing tests
+
+- **Rule TS30.** Existing tests are judged and cut only when a task asks for it, in a judgement
+  commit: **one crate to a commit**, with no change but the cuts, trims and fixes, the crate's tests
+  moved into its one binary (§2.6) and its parsers' sweeps added (§7.4). Its message lists every
+  test judged with its verdict and the categories' names, one line each, in §1.2's form, so that a reader can object to a
+  line instead of the whole cut. Held by review.
+
+Judge a file from the code, not from its tests: list what in the code could plausibly break
+unnoticed, then map each test to one of those or to a category.
+
+The verdict lines are part of the commit's body, after why. No lint or hook reads a body but for
+its `Impact-skip:` trailers, which are read from the last paragraph, so a commit that has one puts
+it after the verdicts; a verdict line starts with a path and is read as no trailer.
+
+### 1.6 Examples of tests that stay
+
+- `each_kind_of_damage_reaches_the_parser` (`faraday-test-support`). Guards: every kind of damage
+  a sweep claims is tried. Breaks if: the case numbers of one kind run into the next, so a kind is
+  never tried. No other test reads what the parser is handed; every sweep would pass without it.
+- `a_panic_fails_the_sweep_at_its_case` (same crate). Guards: a parser's panic fails the sweep and
+  names its input. Breaks if: the panic is caught and dropped on the way to the test. No other
+  test makes a parser panic.
+- `trezor_english_seed_through_public_api` (`faraday-bip`). Guards: the seed of each of BIP-39's
+  published mnemonics. Breaks if: the salt, the number of rounds or the normalisation changes. A
+  test of Faraday against itself would agree with the changed code.
 
 ## 2. The kinds of test, by owner
 
@@ -191,6 +363,33 @@ lock).
 Section 06 is asked that each root build its model over any `Adapters` value, so that a journey
 gives scripted adapters to the same construction the product runs.
 
+### 2.6 Where a new test goes, and what comes with a change
+
+- **Rule TS31. A crate's integration tests are one binary,** `tests/it/main.rs`, with the test
+  files as its modules (`tests/it/<area>.rs`). Every other file directly in `tests/`, every other
+  `tests/<dir>/main.rs` and every `[[test]]` target links the crate and its whole dependency tree
+  again. A test that needs a feature goes behind `#[cfg(feature = …)]` inside that binary. Unit
+  tests in `src/` stay where they are. The exception is a binary that installs its own global
+  allocator (a leak or memory test, §6.2), of which a binary has one. Held by `lint-test-headers`
+  (check 9), whose list of the crates not yet moved (`tools/test-binaries.unmoved`) only falls.
+- **Rule TS32. What a change comes with.** A shared mechanism is tested once, where it is defined.
+  Behaviour is tested through the part a person meets, not through the helper it calls. A test
+  states one invariant and its name is a sentence about it. A bug fix comes with a test that fails
+  without it, unless the fixed code is C1. A crash fix adds the input that crashed to its parser's
+  sweep seeds, however small the fix; a parser with no sweep gets a test that panicked before it. A
+  storage or format change gets a test that each value the old version wrote survives. A failing
+  generated case becomes a named test, not a committed regression file. Held by review.
+
+### 2.7 Fixtures
+
+- **Rule TS33. A fixture is committed and is in the real format;** a mock only where no real
+  sample exists. A crash's regression uses a file cut down to the bytes that trigger it. Where it
+  came from is recorded as `docs/STANDARDS.md` says for a vector. A binary fixture is at most 100
+  KiB, unless a line of this section names why. A reference implementation kept as a Python
+  package (a `.whl` file under `tools/reference/`) is a program the cross-check runs, not a
+  fixture. Held by `lint-test-headers` (check 11) with
+  `tools/fixtures.large`, the larger ones there are, which only falls, and by review.
+
 ## 3. The header
 
 ### 3.1 Its form
@@ -227,6 +426,10 @@ one invariant ("Words, seed and master key agree with BIP-39's published vectors
 test is, needs no proc-macro crate in every test's dependencies, and `rustdoc` keeps it. Turned
 down: a `#[invariant("...")]` attribute, which adds a macro to each test crate for a check a
 script can do.
+
+The Invariant and the Regression are the first two lines of the keep rule (§1.1). The third, that
+no other test would fail on the change, is checked and not written here, so that no test carries a
+line that goes stale when another test is added.
 
 ### 3.2 What a test never states
 
@@ -275,9 +478,19 @@ It fails on:
    the list, or a listed file that does not exist.
 7. A test function that names the tokens crate (TS11).
 8. A test marked `#[ignore]` without `reason = "..."` naming the recipe that runs it (as the
-   touch-target walks are on `main`). An ignored test is counted only by that recipe.
+   touch-target walks are on `main`), or, for a quarantine (§9.1), starting `flaky:`, saying what
+   fails and the commit it failed on, and naming no tracker number. An ignored test is counted only
+   by its recipe.
+9. A test binary besides `tests/it/main.rs` that installs no global allocator (§2.6), in a crate
+   not on `tools/test-binaries.unmoved`; a crate on that list that has none.
+10. A string naming a `FARADAY_*_REQUIRED` variable, or a printed line that says a test is skipped
+    in a file of tests, outside `faraday-test-support` (§9.2), in a file not on
+    `tools/test-skips.unmoved`; a file on that list with neither.
+11. A binary file of test data over 100 KiB (§2.7) not on `tools/fixtures.large`; a file on that
+    list that is not one.
 
-What it cannot see: two invariants that say the same thing in different words, a test that holds
+What it cannot see: whether another test fails on the same change, a test that returns early
+without saying anything, two invariants that say the same thing in different words, a test that holds
 two invariants under one sentence, a Regression that is not plausible. These are the reviewer's
 (section 08, §8.4: "a test that names an invariant its layer does not own").
 
@@ -301,6 +514,8 @@ edges, and a header written in the copy is a change no review of the copy can ch
 lines into the change whose review is "the same as `main`".
 
 The list's paths are of `next`'s tree, one per line; a file is never added to it after the copy.
+A judgement commit (§1.5) that moves a listed file into `tests/it/` heads every test it keeps and
+takes the file off the list.
 
 ## 5. The tours
 
@@ -442,7 +657,8 @@ gives none, and tests running side by side in one process would read each other'
 ### 6.2 Where they sit
 
 The leak allocator is a global allocator, and a test binary has one. So every leak test is in a
-test binary of its own, never in a binary of update tests, with one exception: a secret type
+test binary of its own, never in a binary of update tests (the exception of TS31), with one
+exception: a secret type
 private to its crate, which no test outside the crate can build, is tested in a `#[cfg(test)]`
 `leak` module beside it, and the crate's unit-test binary then has the allocator. That costs the
 crate's other unit tests nothing they can see: the allocator lists only the blocks of a thread a
@@ -517,8 +733,8 @@ cross-check's users of `faraday-core` are the server's `hash`, `tx` and `seedqr`
 ### 7.2 Fuzz targets
 
 The fuzz targets carry with the domain parsers they feed (`lint-fuzz-parsers`). They are not
-Rust tests and carry no header. A crash a fuzz run finds becomes a vector test in the parser's
-crate, with its header, before it is fixed.
+Rust tests and carry no header. A crash a fuzz run finds becomes a named test in the parser's
+crate, with its header, or a seed of its sweep (§7.4), before it is fixed.
 
 ### 7.3 Costs
 
@@ -552,6 +768,39 @@ shown secret is worked out once per press (`docs/SPEED.md` §7, the budget tests
   stands for poorly and which the timing rule measures directly. Turned down: carrying the frame
   allocation budgets as a ratchet over the tours, a second counted check of screens for a cost
   the timing already reports.
+
+### 7.4 Hostile input
+
+- **Rule TS34. Every parser of what the device takes in has a mutation sweep** in its own crate,
+  beside its fuzz target and not in place of it: the list of those parsers is the two fuzz READMEs'
+  tables of targets. A parser returns an error for any input and never panics or hangs, and that is
+  the invariant (C8 does not apply). The sweep is `faraday_test_support::sweep`, named by its
+  target, over committed seeds, in a test whose name starts `hostile_`:
+
+  ```rust
+  /// Invariant: No damaged copy of a file makes the classifier panic or hang.
+  /// Regression: A length read from the file indexes past its end.
+  /// Owner: domain
+  #[test]
+  fn hostile_classify() {
+      faraday_test_support::sweep("classify", &[SEED], |bytes| {
+          let _ = faraday_codec::classify(bytes);
+      });
+  }
+  ```
+
+  It runs each seed as it is, cut at every length, with each bit flipped and with each size a field
+  could hold written over each place; a case that panics, or has not returned in 10 s, fails and
+  names itself. A push runs one case in 16; `FARADAY_HOSTILE_DIVISOR` sets another fraction, and
+  `1` runs every case, as `just test-hostile` does in the run before a release, beside the fuzz run:
+  `just fuzz-release` runs it first, and the GitHub workflow of F210, started by hand, runs it as
+  a job. A new parser comes with its sweep. Held by `lint-fuzz-parsers` with
+  `tools/fuzz-sweeps.missing`, the targets that have none yet, which only falls.
+
+`faraday-test-support` is a tool crate of its own that depends on nothing: a domain crate takes it
+as a dev-dependency for its own parser, so a dependency on a domain crate would make a cycle, and
+the test data's crate (`faraday-testkit`), which depends on most of them, would have every such
+crate's tests compile the others.
 
 ## 8. The tests the earlier sections name
 
@@ -624,7 +873,7 @@ holds for all of them.
   tests of the survey's count state one of these, and are to be removed or changed when the
   area is next worked.
 - **Rule TS27.** A cross-check whose outside tool is missing fails and does not skip, under the
-  one rule (`FARADAY_JUDGES_REQUIRED`), and every outside-reader test of a vault or a header is in
+  one rule of §9.2 (`FARADAY_JUDGES_REQUIRED`), and every outside-reader test of a vault or a header is in
   the cross-check's run. A request and an answer of the oracle have a schema, not a string table
   and a copy of `fn err` per area. **Built:** every outside-reader test of a vault or a
   header (faraday-files' `head`; faraday-vault's `open_py`, `kdbx_xml`, `file`, `keyed` and
@@ -642,11 +891,33 @@ holds for all of them.
   --keep-going`, `cargo nextest run --no-fail-fast`, clippy over every crate it names, every
   lint), as section 08 §3.5 says.
 - **Rule TS22.** The whole suite has a time budget, stated in `docs/DEVELOPING.md` for the
-  check's run on GitHub Actions. A change that would go over it removes a test whose invariant
-  another names, or makes a slow test fast (a stand-in clock, a smaller vector set that keeps
+  check's run on GitHub Actions. A change that would go over it removes a test the keep rule cuts
+  (§1.1), or makes a slow test fast (a stand-in clock, a smaller vector set that keeps
   every published case), before it lands. Held by review and the check's own time.
 - One test module is run while working: `cargo nextest run -p <crate> -E 'test(/^update::/)'`
   for a feature (section 08, §3.5); `--filter` on a leak flow's name for the leak crate.
+
+### 9.1 Flaky and hanging tests
+
+- **Rule TS35. Nothing is retried.** A test that fails and then passes on the same commit is
+  flaky: it is recorded with its failing output and fixed, not run again until it passes. A test
+  that hangs is a failure: nextest stops it at ten minutes. A test that failed two unrelated changes
+  may be quarantined with `#[ignore = "flaky: <what fails, the commit it failed on>"]`, in a commit
+  of its own, until it is fixed; the reason names no tracker number. A test that fails every time
+  is never quarantined: the code or the test is fixed. Held by `.config/nextest.toml`,
+  `lint-test-headers` (check 8) and review.
+
+### 9.2 A test that cannot run here
+
+- **Rule TS36. A test that needs what the machine lacks** (a judge program, a device, a corpus) is
+  skipped with a reason, through `faraday_test_support::skip`, never by a bare `return` or
+  `eprintln!`: `skip("JUDGES", "mkfs.fat is not installed")`, and the test returns.
+  `FARADAY_<thing>_REQUIRED` turns that skip into a failure: unset or empty skips, `1` fails, and
+  any other value fails naming the variable and `1`. A runner hides a passing test's output, so the
+  helper also adds a line to the file `FARADAY_SKIPS_FILE` names, and `tools/skips.py`, under which
+  the justfile runs the tests, lists every skip at the end of the run. Held by
+  `lint-test-headers` (check 10) for the variable and a printed skip, and by review for a silent
+  `return`.
 
 ## 10. What holds each rule
 
@@ -654,8 +925,8 @@ holds for all of them.
 |---|---|---|
 | TS1 | one invariant per test | the header; review |
 | TS2 | the owning layer tests a rule, no other | `lint-test-headers` (check 3) |
-| TS3, TS4 | only plausible regressions; old tests not a source | the header; review |
-| TS5 | no test deleted to pass | review; the duplicate check |
+| TS3, TS4 | a test passes the keep rule; old tests not a source | the header; review |
+| TS5 | no test deleted, weakened or skipped to pass | review |
 | TS6 to TS8 | update tests go through `route`, read what a feature exposes, test `present` only for its rules | A9; A7; review |
 | TS9 | each adapter rule has its adapter test | those tests |
 | TS10 | journeys are smoke tests | the header; review |
@@ -673,6 +944,14 @@ holds for all of them.
 | TS18, TS19 | a leak flow per feature with a secret and per reveal | the compiler; `lint-leak-reveals` |
 | TS20 | cross-checks compare domain functions | the server's dependencies |
 | TS21, TS22 | runs to the end; a time budget | the justfile; `lint-all`; review |
+| TS28, TS29 | no test in a cut or a rewrite category | review; the sweep's budget |
+| TS30 | tests are judged one crate to a commit, with verdicts | review |
+| TS31 | one integration test binary a crate | `lint-test-headers` (check 9) |
+| TS32 | what a change comes with | review |
+| TS33 | committed fixtures; a binary one is small | `lint-test-headers` (check 11); review |
+| TS34 | a sweep for every parser with a fuzz target | `lint-fuzz-parsers` |
+| TS35 | no retry; a hang fails; a quarantine says why | `.config/nextest.toml`; `lint-test-headers` (check 8) |
+| TS36 | a skip goes through the helper and is listed | `lint-test-headers` (check 10); review |
 | §3, §4 | the header and the copied list | `lint-test-headers`; `tests.copied-header` |
 
 ## Changes asked of earlier sections

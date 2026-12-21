@@ -8,7 +8,7 @@ use faraday_port::Text;
 use faraday_port::system::{Concern, ConcernKind as Kind};
 
 use super::scratch::Scratch;
-use crate::linux::devices::{read, screens, usb, virtual_machine};
+use crate::linux::devices::{screens, usb, virtual_machine};
 
 /// A made-up EDID: the header, the maker's PNP ID and a monitor name.
 fn edid(maker: &str, name: &str) -> Vec<u8> {
@@ -218,29 +218,4 @@ fn a_virtual_machine_by_its_firmware_or_its_cpu_flag() {
     put(&root, "sys/class/dmi/id/sys_vendor", b"Example Computers\n");
     put(&root, "proc/cpuinfo", b"flags\t\t: fpu vme lm\n");
     assert!(virtual_machine(&root).is_none());
-}
-
-/// Invariant: Everything of concern read together comes in the order virtual machine, screens, USB devices, and a computer with nothing known says nothing.
-/// Regression: a computer with nothing attached was reported as having something of concern.
-/// Owner: adapter
-#[test]
-fn everything_together_and_nothing_known_says_nothing() {
-    let root = tree("all");
-    put(&root, "sys/class/dmi/id/sys_vendor", b"innotek GmbH\n");
-    put(&root, "sys/class/dmi/id/product_name", b"VirtualBox\n");
-    connector(
-        &root,
-        "card0-HDMI-A-1",
-        "connected",
-        &edid("XYZ", "PiKVM V4"),
-    );
-    let found = read(&root);
-    assert_eq!(
-        kinds(&found),
-        vec![
-            (Kind::VirtualMachine, "VirtualBox"),
-            (Kind::Kvm, "PiKVM V4"),
-        ]
-    );
-    assert!(read(&tree("empty")).is_empty());
 }

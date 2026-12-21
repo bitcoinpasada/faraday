@@ -4,7 +4,7 @@ Every cell of the codex32 checksum worksheet, as the interactive
 worksheet of volvelle-website fills it, for every valid string BIP 93
 and the Codex32QR profile publish at 48 and 74 characters: the lengths
 the booklet prints checksum worksheets for, and the only ones volvelle's
-worksheet lays out. Read by `core/faraday-bip/tests/all/codex32_sheets.rs`
+worksheet lays out. Read by `core/faraday-bip/tests/it/codex32_sheets.rs`
 and the crypto cross-check's codex32 area
 (`tools/crosscheck/area_codex32.py`), which compare Faraday's worksheet
 with it cell for cell.
