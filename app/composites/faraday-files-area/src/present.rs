@@ -71,9 +71,12 @@ impl Worded for Refusal {
                 EN.vaults_refused,
                 &[name.as_str(), why.as_str()],
             )),
-            Refusal::WalletAdded(name) => {
-                Line::Filled(Text::fill(EN.wallet_confirm_added, &[name.as_str()]))
+            Refusal::KeyAdded(fp) => {
+                Line::Filled(Text::fill(EN.load_key_key_added, &[fp.as_str()]))
             }
+            Refusal::WalletAdded(name, unchecked) => Line::Filled(
+                faraday_present::confirm::added_words(&EN, name.as_str(), *unchecked),
+            ),
         }
     }
 }
@@ -492,11 +495,18 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
     // A wallet the Inbox's loader held back: the wallet confirmation sheet (DESIGN §4), its hold
     // and Cancel the loader's, over the rest until it is answered.
     if let Some(sheet) = state.loader.sheet() {
-        let dialog = faraday_present::confirm::dialog(
+        let dialog = faraday_present::confirm::dialog_ticked(
             sheet,
             &EN,
             gate(state, view, FilesPress::WalletHold),
             Press::Files(FilesPress::WalletCancel),
+            Some((state.loader.sheet_ticks(), |i: usize| {
+                gate(
+                    state,
+                    view,
+                    FilesPress::WalletTick(u8::try_from(i).unwrap_or(u8::MAX)),
+                )
+            })),
         );
         sheets.push((crate::ANCHORS[2], Over::File(dialog)));
     }

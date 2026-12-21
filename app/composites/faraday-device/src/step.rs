@@ -23,6 +23,84 @@ impl Page {
     }
 }
 
+impl Page {
+    /// The flow of the In progress group this page is a step of, when it is one.
+    #[must_use]
+    pub fn going(&self) -> Option<faraday_kernel::session::Going> {
+        use faraday_kernel::session::Going;
+        use faraday_signing_area::Page as S;
+        use faraday_wallets_area::Page as W;
+        match self {
+            Page::Wallets(W::Create | W::BackupFlow) => Some(Going::Create),
+            Page::Wallets(W::Restore) => Some(Going::Restore),
+            Page::Wallets(W::Backup) => Some(Going::Backup),
+            Page::Wallets(W::SpendBackup) | Page::Signing(S::Spend) => Some(Going::Spend),
+            Page::Signing(S::Message) => Some(Going::Message),
+            _ => None,
+        }
+    }
+}
+
+impl State {
+    /// The flows in progress the person can resume, one row each: Make a new wallet, Restore,
+    /// a wallet's Back up, Spend (and Spend from a backup), Sign a message and Tools' key
+    /// backups (`main`'s `flows_in_progress`).
+    #[must_use]
+    pub(crate) fn resumable(&self) -> Vec<faraday_kernel::session::Resuming> {
+        use faraday_kernel::session::{Going, Resuming, Tab};
+        let here = self.wallets.begun();
+        let mut flows: Vec<Resuming> = here
+            .iter()
+            .filter(|g| **g != Going::Spend)
+            .map(|&going| Resuming {
+                going,
+                tab: if going == Going::Keys {
+                    Tab::Tools
+                } else {
+                    Tab::Wallets
+                },
+            })
+            .collect();
+        if self.signing.spend_begun() || here.contains(&Going::Spend) {
+            flows.push(Resuming {
+                going: Going::Spend,
+                tab: Tab::Wallets,
+            });
+        }
+        if self.signing.sign_begun() {
+            flows.push(Resuming {
+                going: Going::Message,
+                tab: Tab::Wallets,
+            });
+        }
+        flows
+    }
+
+    /// The page a Resume goes to: the one of the flow last left, else where the flow begins.
+    #[must_use]
+    pub(crate) fn resume_page(&self, going: faraday_kernel::session::Going) -> Page {
+        use faraday_kernel::session::Going;
+        use faraday_signing_area::Page as S;
+        use faraday_wallets_area::Page as W;
+        if let Some((_, page)) = self
+            .left_flows
+            .iter()
+            .find(|(_, p)| p.going() == Some(going))
+        {
+            return *page;
+        }
+        match going {
+            Going::Create => Page::Wallets(W::Create),
+            Going::Restore => Page::Wallets(W::Restore),
+            Going::Backup => Page::Wallets(W::Backup),
+            Going::Keys => Page::Wallets(W::BackupFlow),
+            Going::Message => Page::Signing(S::Message),
+            Going::Spend if self.signing.spend_begun() => Page::Signing(S::Spend),
+            Going::Spend => Page::Wallets(W::SpendBackup),
+        }
+    }
+}
+
 impl State {
     /// Whether the page's step must not be left: a key being made. The flow's own `running` says
     /// it (the runner refuses its Back, Open and Cancel on it, `FlowRefusal::Running`), and the

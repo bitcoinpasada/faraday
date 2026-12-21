@@ -131,6 +131,9 @@ pub enum Msg {
     /// Load the seed several Inbox files make only together, by one of them (the Found panel's
     /// Load, which the device composite routes back here): each file read, then one `AddKey`.
     LoadTogether(FileId),
+    /// A file's Load: the key line or seed words it holds load as a key, and then the wallets of
+    /// the Inbox that name the key.
+    LoadKey(FileId),
     /// A file of that seed read back, under the ticket of the read. Withheld: it is a seed's.
     #[withheld]
     TogetherRead(Ticket, Result<Bytes, Text>),
@@ -150,6 +153,12 @@ impl Msg {
     #[must_use]
     pub fn camera(on: bool) -> Msg {
         Msg::StickVisit(faraday_stick_visit::Msg::Camera(on))
+    }
+
+    /// Home's job "Import from {stick}": the boot import put off by Later comes up again.
+    #[must_use]
+    pub fn reopen_import() -> Msg {
+        Msg::BootImport(faraday_boot_import::Msg::Reopen)
     }
 }
 
@@ -175,6 +184,8 @@ pub enum Out {
     /// A file's menu opens another feature's page for the file: the parent routes it to the
     /// feature that answers.
     Open(Offer),
+    /// A file's Load loaded its key: the parent shows the wallets.
+    KeyLoaded,
     /// A stick came in and the visit is what Files shows: the parent shows the Files page.
     Show,
     /// The boot import's Later: the parent shows Home, the import waiting (F328 point 4).
@@ -184,6 +195,16 @@ pub enum Out {
     LockFirst,
     /// What Home's Scan brought in is held now: the parent lands on Home with its row marked.
     Landed(faraday_kernel::shared::session::Landed),
+    /// The keys the person ticked on a wallet's confirmation sheet, for the wallet its hold added:
+    /// the wallets' key checks take them.
+    Ticked {
+        /// The wallet added.
+        wallet: faraday_kernel::WalletId,
+        /// The policy the sheet listed.
+        from: Box<faraday_bip::policy::WalletPolicy>,
+        /// One flag per key of `from`: whether the person ticked it.
+        ticks: Vec<bool>,
+    },
     /// The last stick went.
     Pulled,
     /// Files opens on the visit a page's button asked for: the parent goes back to that page,
@@ -208,8 +229,16 @@ pub enum Out {
     /// the vault owner with the ticket, and the answer comes back as `Msg::UnlockAnswered`.
     #[withheld]
     Unlock(Ticket, FileId, faraday_boot_import::Unlock),
-    /// The Lock card's or the Write out sheet's Lock: the parent asks the lock.
+    /// The Lock card's or the Write out sheet's Lock, and a spend's Lock and write once its write
+    /// is kept: the parent asks the lock.
     Lock,
+    /// The end card's Sign another: the Files page.
+    Files,
+    /// The end card's Power off, asked first.
+    PowerOff,
+    /// Import and sign: Sign a transaction opens on this file, brought in from the stick of this
+    /// identity.
+    SignFrom(FileId, Text),
     /// Delete files deleted a file from a stick: the parent tells the backup flow, which no
     /// longer counts a copy of it as written.
     Deleted {
@@ -290,6 +319,9 @@ pub enum FilesPress {
     WalletHold,
     /// The wallet confirmation sheet's Cancel (or its close): that wallet is not added.
     WalletCancel,
+    /// A key of the wallet confirmation sheet ticked or unticked, by its place: a key nobody else
+    /// vouches for, compared with its own device (F286).
+    WalletTick(u8),
     /// The account sheet's choice: that account of the Coldcard export it asks about is added.
     Account(faraday_present::account::Account),
     /// The account sheet's Cancel (or its close): neither account is added.

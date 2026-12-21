@@ -71,6 +71,9 @@ pub enum Msg {
     Session(SessionPress),
     /// The last stick went out (the Files area's `Pulled`): the Lock sheet it raised goes.
     StickPulled,
+    /// Import and sign (the Files area's `SignFrom`): Spend opens on this file, brought in from the
+    /// stick of this identity.
+    SignFrom(faraday_kernel::FileId, faraday_text::Text),
     /// A stick came in while something secret is held (the Files area's `LockFirst`): the sheet
     /// that asks for the lock it waits for.
     StickWaits,
@@ -81,6 +84,15 @@ pub enum Msg {
     /// Check this setup, on a wallet file of Files: Check a multisig setup begins and takes the
     /// file as its setup.
     CheckSetup(faraday_kernel::FileId),
+    /// Load, on a file of Files that holds a key: Files loads it, and one share of a seed opens
+    /// Add a key with the share in.
+    LoadKeyFile(faraday_kernel::FileId),
+    /// Restore from the share files of Files, all of them.
+    RestoreShares,
+    /// Use the key, on a key file of Files: Make a new wallet opens, or the one under way goes on.
+    UseKeyFile,
+    /// Back up, on the file of a loaded wallet: that wallet's backup begins.
+    BackUpFile(faraday_kernel::FileId),
     /// New key pressed, from any page: it opens, or waits under the Pull sheet while a stick is
     /// in.
     NewKey,
@@ -401,9 +413,9 @@ pub enum Out {
     Away(FrameSheet),
     /// Load a published sample (03 §4.4).
     Sample(SampleAsk),
-    /// A key's row of the session pane was pressed: the frame opens its details on the page shown,
-    /// or closes them where they stand open.
-    Row(faraday_kernel::KeyId),
+    /// A key's or a held file's row of the session pane was pressed: the frame opens its details on
+    /// the page shown, or closes them where they stand open.
+    Row(faraday_kernel::session::Opened),
     /// A stick's visit shows the Files page: the parent keeps the flow page it leaves
     /// (`Page::returns_after_visit`) and opens Files.
     Visit,

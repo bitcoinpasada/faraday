@@ -1,4 +1,5 @@
 use faraday_bip::keys::Fingerprint;
+use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{AddRefusal, Followed, VaultKeyRefusal};
 use faraday_kernel::{Ending, FileId, FlowMsg, Gate, KeyId, Message, ScanFor, WalletId};
 use faraday_port::bytes::Bytes;
@@ -127,8 +128,18 @@ pub enum Out {
     /// Vaults, and Back there comes back to the question.
     Vaults,
     /// Unlock a locked vault from the Keys card: the file, and the name it goes by. The parent
-    /// shows Unlock on it, and Back there comes back to the card.
+    /// shows Unlock on it, and the card comes back once the vault is open or Unlock is left.
     Unlock(FileId, Text),
+    /// The wallet the confirm sheet's hold added, with the keys the person ticked there: its key
+    /// checks keep them.
+    Ticked {
+        /// The wallet added.
+        wallet: WalletId,
+        /// The wallet the sheet listed.
+        from: Box<WalletPolicy>,
+        /// One flag per key of `from`.
+        ticks: Vec<bool>,
+    },
     /// Ask for a scan.
     Scan(ScanFor),
     /// A press that would show a secret.
@@ -269,6 +280,9 @@ pub enum Press {
     Confirm,
     /// The confirm sheet's Cancel.
     Decline,
+    /// A press on key `n` (from 0) of the confirm sheet: the person compared it with its own
+    /// device, or takes that back (F286).
+    Tick(u8),
     /// The BIP-85 child seed notice's OK (F166).
     NoticeOk,
 }

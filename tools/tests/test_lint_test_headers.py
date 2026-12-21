@@ -1,4 +1,4 @@
-"""Tests of tools/lint-test-headers.py: each of the eight checks of 07 §4 has a fixture tree that
+"""Tests of tools/lint-test-headers.py: each of the eleven checks of 07 §4 has a fixture tree that
 breaks it, which the lint must refuse under that check's number, and the tree mended, which must pass."""
 
 import sys
@@ -18,9 +18,13 @@ def header(inv="A vault ends locked.", reg="Create skips the unlock.", owner="do
 
 
 class Base(unittest.TestCase):
-    def fails(self, crates, copied=(), recipes=("lint-touch-targets",)):
+    def fails(self, crates, copied=(), recipes=("lint-touch-targets",), lists=None):
         ws = Workspace(crates)
         self.addCleanup(ws.close)
+        for rel, text in (lists or {}).items():
+            path = Path(ws.root) / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
         return lh.run(ws.meta, ws.root, copied=list(copied), recipe_names=set(recipes))
 
     def refused(self, check, crates, **kw):
@@ -31,8 +35,8 @@ class Base(unittest.TestCase):
         self.assertEqual(self.fails(crates, **kw), [])
 
 
-def dom(src, name="a", **kw):
-    return Crate(name, "domain", files={"src/lib.rs": src}, **kw)
+def dom(src, name="a", more=None, **kw):
+    return Crate(name, "domain", files={"src/lib.rs": src, **(more or {})}, **kw)
 
 
 class Checks(Base):
@@ -123,6 +127,58 @@ class Checks(Base):
         self.refused(8, [dom(header(extra="#[ignore]\n"))])
         self.refused(8, [dom(header(extra='#[ignore = "slow"]\n'))])
         self.clean([dom(header(extra='#[ignore = "the ratchet: `just lint-touch-targets` runs it"]\n'))])
+
+
+    def test_check_8_a_quarantine_says_what_fails_and_where(self):
+        """Invariant: A `flaky:` reason says what fails and the commit it failed on, and names no tracker number.
+        Regression: A test is quarantined with a bare `flaky` or a ticket's number, and nobody can tell what to fix.
+        Owner: tool"""
+        def quarantined(reason):
+            return [dom(header(extra=f'#[ignore = "{reason}"]\n'))]
+
+        self.clean(quarantined("flaky: the second stick is read before it is mounted, 1a2b3c4d"))
+        for bad in ("flaky: sometimes", "flaky: 1a2b3c4d5", "flaky: fails at 1a2b3c4, see #12", "flaky: task 7, 1a2b3c4 times out"):
+            self.refused(8, quarantined(bad))
+
+    def test_check_9_one_test_binary(self):
+        """Invariant: A crate's integration tests are one binary, those that install their own allocator apart, unless the crate is listed, and a listed crate with one binary is refused.
+        Regression: A new file lands at the top of `tests/` and links the crate and its dependencies again, or a moved crate stays listed.
+        Owner: tool"""
+        def crate(files):
+            return Crate("a", "domain", files=files)
+
+        one = {"tests/it/main.rs": "mod vectors;\n", "tests/it/vectors.rs": GOOD}
+        self.clean([crate(one)])
+        self.clean([crate({**one, "tests/leak.rs": "#[global_allocator]\nstatic A: B = B;\n"})])
+        for extra in ("tests/vectors.rs", "tests/all/main.rs"):
+            self.refused(9, [crate({extra: "fn main() {}\n"})])
+            self.clean([crate({extra: "fn main() {}\n"})], lists={"tools/test-binaries.unmoved": "a\n"})
+        self.refused(9, [crate(one)], lists={"tools/test-binaries.unmoved": "a\n"})
+        self.refused(9, [crate(one)], lists={"tools/test-binaries.unmoved": "gone\n"})
+        self.refused(9, [Crate("a", "domain", manifest='[[test]]\nname = "t"\n')])
+
+    def test_check_10_a_skip_goes_through_the_helper(self):
+        """Invariant: A file of tests reads no REQUIRED variable and prints no skip of its own, unless it is listed, and a listed file that does neither is refused.
+        Regression: A test returns early with an `eprintln!`, so a run that was to require its judge passes without it.
+        Owner: tool"""
+        by_hand = 'fn f() { if std::env::var_os("FARADAY_JUDGES_REQUIRED").is_some() {} }\n'
+        printed = header().replace("fn t() {}", 'fn t() { eprintln!("no tool: skipped"); }')
+        for src in (by_hand, printed):
+            self.refused(10, [dom(src)])
+            self.clean([dom(src)], lists={"tools/test-skips.unmoved": "domain/a/src/lib.rs\n"})
+        helped = header().replace("fn t() {}", 'fn t() { faraday_test_support::skip("JUDGES", "no tool"); }')
+        self.clean([dom(helped)])
+        self.refused(10, [dom(helped)], lists={"tools/test-skips.unmoved": "domain/a/src/lib.rs\n"})
+
+    def test_check_11_a_binary_fixture_is_small(self):
+        """Invariant: A binary file of test data over 100 KiB is refused unless it is listed, and a listed file that is not one is refused.
+        Regression: A large capture is committed as a fixture, and every checkout carries it from then on.
+        Owner: tool"""
+        big, text = "\0" * (101 * 1024), "a" * (101 * 1024)
+        self.refused(11, [dom(GOOD, more={"tests/data/frame.bin": big})])
+        self.clean([dom(GOOD, more={"tests/data/frame.bin": big})], lists={"tools/fixtures.large": "domain/a/tests/data/frame.bin\n"})
+        self.clean([dom(GOOD, more={"tests/data/words.txt": text, "tests/data/small.bin": "\0"})])
+        self.refused(11, [dom(GOOD)], lists={"tools/fixtures.large": "domain/a/tests/data/frame.bin\n"})
 
 
 class Recipes(unittest.TestCase):

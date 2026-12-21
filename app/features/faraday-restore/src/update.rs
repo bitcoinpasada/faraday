@@ -1,7 +1,7 @@
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
-    Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Notice, Onward, Public, StepFlow,
-    Steps, View, WalletId, session,
+    Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Notice, Onward, Public,
+    StepFlow, Steps, View, WalletId, session,
 };
 use faraday_present::vault_first::{Taken, VaultAnswer, VaultWhy};
 use faraday_text::Text;
@@ -186,10 +186,16 @@ impl Restore {
 
     /// Open Add a key for the open slot, on `form` where one was pressed.
     fn open_slot(&self, form: Option<u8>) -> FlowFx<Restore> {
+        self.slot_from(form, None)
+    }
+
+    /// Open Add a key for the open slot, on `form` or with the file its seed is in.
+    pub(crate) fn slot_from(&self, form: Option<u8>, file: Option<FileId>) -> FlowFx<Restore> {
         FlowFx::<Restore>::none().out(Out::Slot(Slot {
             opening: Opening::RestoreSlot,
             form,
             wants: self.wants(),
+            file,
         }))
     }
 
@@ -857,7 +863,7 @@ impl Restore {
             Own::Then(_) => self.at != Step::Done,
             // Files' Load the wallet and Home's Scan of a description begin the flow again
             // wherever it stands.
-            Own::File(_) | Own::Described(_) => false,
+            Own::File(_) | Own::Described(_) | Own::SeedFile(_) | Own::Sheets(_) => false,
             // The sheet's own presses stand while it is up.
             Own::Which(_) | Own::WhichNot => self.account_ask.is_none(),
             Own::SilentAdded(_)
@@ -866,6 +872,7 @@ impl Restore {
             | Own::Confirmed(_)
             | Own::Marked(_)
             | Own::FileRead { .. }
+            | Own::SheetRead { .. }
             | Own::Followed(..) => false,
         }
     }
@@ -999,7 +1006,10 @@ impl StepFlow for Restore {
     /// Files' Load the wallet and Home's Scan of a description begin the flow afresh: its pane
     /// starts at the top.
     fn begins(m: &Own) -> bool {
-        matches!(m, Own::File(_) | Own::Described(_))
+        matches!(
+            m,
+            Own::File(_) | Own::Described(_) | Own::SeedFile(_) | Own::Sheets(_)
+        )
     }
 
     /// After a move, the description it carried (03 §7.4, A36); else a new flow.
@@ -1143,6 +1153,7 @@ impl StepFlow for Restore {
                 | Own::Confirmed(_)
                 | Own::Marked(_)
                 | Own::FileRead { .. }
+                | Own::SheetRead { .. }
                 | Own::Followed(..)
                 | Own::SilentAdded(_)
         );
@@ -1150,7 +1161,12 @@ impl StepFlow for Restore {
         let sheet = self.account_ask.is_some()
             && !matches!(
                 m,
-                Own::Which(_) | Own::WhichNot | Own::File(_) | Own::Described(_)
+                Own::Which(_)
+                    | Own::WhichNot
+                    | Own::File(_)
+                    | Own::Described(_)
+                    | Own::SeedFile(_)
+                    | Own::Sheets(_)
             );
         if (self.asking || self.following) && !answer || sheet && !answer || self.not_drawn(m) {
             return Some(Refusal::NotOffered);
@@ -1213,6 +1229,9 @@ impl Restore {
             }
             Own::Scanned(text) => return self.scanned(text.as_str(), cx),
             Own::File(id) => return self.file(id, cx),
+            Own::SeedFile(id) => return self.seed_file(id),
+            Own::Sheets(ids) => return self.sheets(ids),
+            Own::SheetRead { ticket, got } => return self.sheet_read(ticket, got, cx),
             Own::Described(text) => return self.described(text.as_str(), cx),
             Own::FileRead { ticket, got } => return self.file_read(ticket, got, cx),
             Own::Followed(descriptor, name, done) => {

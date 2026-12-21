@@ -37,6 +37,7 @@ der = { version = "0.8", default-features = false, features = ["alloc", "oid"] }
 sign-any = []
 
 [dev-dependencies]
+faraday-test-support = { path = "../../tools/faraday-test-support" }
 faraday-sb = { path = ".", features = ["sign-any"] }
 
 [lints]

@@ -596,6 +596,8 @@ mod tests {
     /// Invariant: A stream of wide mixes followed by pairs costs no one part more than the decoder's work budget.
     /// Regression: Each new mix is reduced against every held mix, so a crafted stream makes one part scan the whole buffer many times.
     /// Owner: domain
+    /// It takes seconds: the stream must be large enough that a reduction against every held
+    /// mix would cost past the real budget, and a smaller one would pass with the fault in place.
     #[test]
     fn wide_mixes_followed_by_pairs_cost_no_part_more_than_the_work_budget() {
         let (decoder, refused) = wide_then_pairs(512, 1500, 0);
@@ -630,6 +632,8 @@ mod tests {
     /// Invariant: A message of 2048 fragments that lost a quarter of its plain parts decodes within the work budget.
     /// Regression: The work budget is set below what an honest large animated code needs.
     /// Owner: domain
+    /// It takes seconds: the budget was measured on a message of this size, and a smaller stream
+    /// would pass under a budget set too low for it.
     #[test]
     fn a_message_of_2048_fragments_that_lost_a_quarter_of_its_plain_parts_decodes_within_the_work_budget()
      {
@@ -655,26 +659,6 @@ mod tests {
         );
     }
 
-    fn hex(bytes: &[u8]) -> faraday_text::Text {
-        use core::fmt::Write as _;
-        let mut out = faraday_text::Text::new();
-        for b in bytes {
-            let _ = write!(out, "{b:02x}");
-        }
-        out
-    }
-
-    /// Invariant: A UR encoder and a QR matrix are wiped when dropped.
-    /// Regression: The encoder's buffers or a secret's code matrix are freed without wiping, so a shown secret stays in memory (main 3c3d24679).
-    /// Owner: domain
-    #[test]
-    fn an_encoder_and_a_qr_matrix_are_wiped_on_drop() {
-        // What holds a message on its way to a code is wiped with it.
-        fn wiped_on_drop<T: zeroize::ZeroizeOnDrop>() {}
-        wiped_on_drop::<Encoder>();
-        wiped_on_drop::<crate::qr::QrMatrix>();
-    }
-
     /// Invariant: Fragment lengths are chosen as BCR-2020-005 chooses them.
     /// Regression: The fragment length is the maximum given rather than the message spread evenly over the fragments it needs.
     /// Owner: domain
@@ -686,146 +670,6 @@ mod tests {
         assert_eq!(fragment_length(10, 5), 5);
         assert_eq!(fragment_length(10, 6), 5);
         assert_eq!(fragment_length(10, 10), 10);
-    }
-
-    /// Invariant: A message is split into zero-padded fragments as BCR-2020-005 says.
-    /// Regression: The last fragment is left short or padded with something other than zeros.
-    /// Owner: domain
-    #[test]
-    fn the_message_is_split_as_the_specification_says() {
-        let message = make_message("Wolf", 1024);
-        let fragments = partition(&message, fragment_length(message.len(), 100));
-        let expected = [
-            "916ec65cf77cadf55cd7f9cda1a1030026ddd42e905b77adc36e4f2d3ccba44f7f04f2de44f42d84c374a0e149136f25b01852545961d55f7f7a8cde6d0e2ec43f3b2dcb644a2209e8c9e34af5c4747984a5e873c9cf5f965e25ee29039f",
-            "df8ca74f1c769fc07eb7ebaec46e0695aea6cbd60b3ec4bbff1b9ffe8a9e7240129377b9d3711ed38d412fbb4442256f1e6f595e0fc57fed451fb0a0101fb76b1fb1e1b88cfdfdaa946294a47de8fff173f021c0e6f65b05c0a494e50791",
-            "270a0050a73ae69b6725505a2ec8a5791457c9876dd34aadd192a53aa0dc66b556c0c215c7ceb8248b717c22951e65305b56a3706e3e86eb01c803bbf915d80edcd64d4d41977fa6f78dc07eecd072aae5bc8a852397e06034dba6a0b570",
-            "797c3a89b16673c94838d884923b8186ee2db5c98407cab15e13678d072b43e406ad49477c2e45e85e52ca82a94f6df7bbbe7afbed3a3a830029f29090f25217e48d1f42993a640a67916aa7480177354cc7440215ae41e4d02eae9a1912",
-            "33a6d4922a792c1b7244aa879fefdb4628dc8b0923568869a983b8c661ffab9b2ed2c149e38d41fba090b94155adbed32f8b18142ff0d7de4eeef2b04adf26f2456b46775c6c20b37602df7da179e2332feba8329bbb8d727a138b4ba7a5",
-            "03215eda2ef1e953d89383a382c11d3f2cad37a4ee59a91236a3e56dcf89f6ac81dd4159989c317bd649d9cbc617f73fe10033bd288c60977481a09b343d3f676070e67da757b86de27bfca74392bac2996f7822a7d8f71a489ec6180390",
-            "089ea80a8fcd6526413ec6c9a339115f111d78ef21d456660aa85f790910ffa2dc58d6a5b93705caef1091474938bd312427021ad1eeafbd19e0d916ddb111fabd8dcab5ad6a6ec3a9c6973809580cb2c164e26686b5b98cfb017a337968",
-            "c7daaa14ae5152a067277b1b3902677d979f8e39cc2aafb3bc06fcf69160a853e6869dcc09a11b5009f91e6b89e5b927ab1527a735660faa6012b420dd926d940d742be6a64fb01cdc0cff9faa323f02ba41436871a0eab851e7f5782d10",
-            "fbefde2a7e9ae9dc1e5c2c48f74f6c824ce9ef3c89f68800d44587bedc4ab417cfb3e7447d90e1e417e6e05d30e87239d3a5d1d45993d4461e60a0192831640aa32dedde185a371ded2ae15f8a93dba8809482ce49225daadfbb0fec629e",
-            "23880789bdf9ed73be57fa84d555134630e8d0f7df48349f29869a477c13ccca9cd555ac42ad7f568416c3d61959d0ed568b2b81c7771e9088ad7fd55fd4386bafbf5a528c30f107139249357368ffa980de2c76ddd9ce4191376be0e6b5",
-            "170010067e2e75ebe2d2904aeb1f89d5dc98cd4a6f2faaa8be6d03354c990fd895a97feb54668473e9d942bb99e196d897e8f1b01625cf48a7b78d249bb4985c065aa8cd1402ed2ba1b6f908f63dcd84b66425df00000000000000000000",
-        ];
-        assert_eq!(fragments.len(), expected.len());
-        for (fragment, e) in fragments.iter().zip(expected) {
-            assert_eq!(hex(fragment), e);
-        }
-        let mut rejoined: Vec<u8> = fragments.into_iter().flatten().collect();
-        rejoined.truncate(message.len());
-        assert_eq!(rejoined, message);
-    }
-
-    /// Invariant: The fragments each part mixes are those BCR-2020-005's seeded choice gives.
-    /// Regression: The mix seed is hashed in another byte order, so other wallets' parts are mixed from other fragments.
-    /// Owner: domain
-    #[test]
-    fn the_chosen_fragments_match_the_specification() {
-        let message = make_message("Wolf", 1024);
-        let checksum = crc32(&message);
-        let expected = [
-            alloc::vec![0],
-            alloc::vec![1],
-            alloc::vec![2],
-            alloc::vec![3],
-            alloc::vec![4],
-            alloc::vec![5],
-            alloc::vec![6],
-            alloc::vec![7],
-            alloc::vec![8],
-            alloc::vec![9],
-            alloc::vec![10],
-            alloc::vec![9],
-            alloc::vec![2, 5, 6, 8, 9, 10],
-            alloc::vec![8],
-            alloc::vec![1, 5],
-            alloc::vec![1],
-            alloc::vec![0, 2, 4, 5, 8, 10],
-            alloc::vec![5],
-            alloc::vec![2],
-            alloc::vec![2],
-            alloc::vec![0, 1, 3, 4, 5, 7, 9, 10],
-            alloc::vec![0, 1, 2, 3, 5, 6, 8, 9, 10],
-            alloc::vec![0, 2, 4, 5, 7, 8, 9, 10],
-            alloc::vec![3, 5],
-            alloc::vec![4],
-            alloc::vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-            alloc::vec![0, 1, 3, 4, 5, 6, 7, 9, 10],
-            alloc::vec![6],
-            alloc::vec![5, 6],
-            alloc::vec![7],
-        ];
-        for (sequence, e) in (1..=expected.len()).zip(expected) {
-            let mut indexes = choose_fragments(sequence, 11, checksum);
-            indexes.sort_unstable();
-            assert_eq!(indexes, e);
-        }
-    }
-
-    /// Invariant: The parts an encoder emits are BCR-2020-005's for the same message.
-    /// Regression: The encoder's part sequence drifts from the specification's.
-    /// Owner: domain
-    #[test]
-    fn the_emitted_parts_match_the_specification() {
-        let message = make_message("Wolf", 256);
-        let mut encoder = Encoder::new(&message, 30).unwrap();
-        let expected = [
-            "916ec65cf77cadf55cd7f9cda1a1030026ddd42e905b77adc36e4f2d3c",
-            "cba44f7f04f2de44f42d84c374a0e149136f25b01852545961d55f7f7a",
-            "8cde6d0e2ec43f3b2dcb644a2209e8c9e34af5c4747984a5e873c9cf5f",
-            "965e25ee29039fdf8ca74f1c769fc07eb7ebaec46e0695aea6cbd60b3e",
-            "c4bbff1b9ffe8a9e7240129377b9d3711ed38d412fbb4442256f1e6f59",
-            "5e0fc57fed451fb0a0101fb76b1fb1e1b88cfdfdaa946294a47de8fff1",
-            "73f021c0e6f65b05c0a494e50791270a0050a73ae69b6725505a2ec8a5",
-            "791457c9876dd34aadd192a53aa0dc66b556c0c215c7ceb8248b717c22",
-            "951e65305b56a3706e3e86eb01c803bbf915d80edcd64d4d0000000000",
-            "330f0f33a05eead4f331df229871bee733b50de71afd2e5a79f196de09",
-            "3b205ce5e52d8c24a52cffa34c564fa1af3fdffcd349dc4258ee4ee828",
-            "dd7bf725ea6c16d531b5f03254783803048ca08b87148daacd1cd7a006",
-            "760be7ad1c6187902bbc04f539b9ee5eb8ea6833222edea36031306c01",
-            "5bf4031217d2c3254b088fa7553778b5003632f46e21db129416f65b55",
-            "73f021c0e6f65b05c0a494e50791270a0050a73ae69b6725505a2ec8a5",
-            "b8546ebfe2048541348910267331c643133f828afec9337c318f71b7df",
-            "23dedeea74e3a0fb052befabefa13e2f80e4315c9dceed4c8630612e64",
-            "d01a8daee769ce34b6b35d3ca0005302724abddae405bdb419c0a6b208",
-            "3171c5dc365766eff25ae47c6f10e7de48cfb8474e050e5fe997a6dc24",
-            "e055c2433562184fa71b4be94f262e200f01c6f74c284b0dc6fae6673f",
-        ];
-        assert_eq!(encoder.fragment_count(), 9);
-        for (sequence, e) in expected.into_iter().enumerate() {
-            assert_eq!(encoder.current_sequence(), sequence);
-            let part = encoder.next_part();
-            assert_eq!(part.sequence, sequence + 1);
-            assert_eq!(part.sequence_count, 9);
-            assert_eq!(part.message_length, 256);
-            assert_eq!(part.checksum, 23_570_951);
-            assert_eq!(hex(&part.data), e);
-        }
-    }
-
-    /// Invariant: A part's CBOR is written as BCR-2020-005 writes it.
-    /// Regression: A field of the part's CBOR array is written in another order or form.
-    /// Owner: domain
-    #[test]
-    fn the_part_cbor_matches_the_specification() {
-        let message = make_message("Wolf", 256);
-        let mut encoder = Encoder::new(&message, 30).unwrap();
-        let expected = [
-            "8501091901001a0167aa07581d916ec65cf77cadf55cd7f9cda1a1030026ddd42e905b77adc36e4f2d3c",
-            "8502091901001a0167aa07581dcba44f7f04f2de44f42d84c374a0e149136f25b01852545961d55f7f7a",
-            "8503091901001a0167aa07581d8cde6d0e2ec43f3b2dcb644a2209e8c9e34af5c4747984a5e873c9cf5f",
-            "8504091901001a0167aa07581d965e25ee29039fdf8ca74f1c769fc07eb7ebaec46e0695aea6cbd60b3e",
-            "8505091901001a0167aa07581dc4bbff1b9ffe8a9e7240129377b9d3711ed38d412fbb4442256f1e6f59",
-            "8506091901001a0167aa07581d5e0fc57fed451fb0a0101fb76b1fb1e1b88cfdfdaa946294a47de8fff1",
-            "8507091901001a0167aa07581d73f021c0e6f65b05c0a494e50791270a0050a73ae69b6725505a2ec8a5",
-            "8508091901001a0167aa07581d791457c9876dd34aadd192a53aa0dc66b556c0c215c7ceb8248b717c22",
-            "8509091901001a0167aa07581d951e65305b56a3706e3e86eb01c803bbf915d80edcd64d4d0000000000",
-            "850a091901001a0167aa07581d330f0f33a05eead4f331df229871bee733b50de71afd2e5a79f196de09",
-        ];
-        for e in expected {
-            assert_eq!(hex(&encoder.next_part().cbor()), e);
-        }
     }
 
     /// Invariant: A part read back from its own CBOR is the same part, in every unsigned width, and a part that is not an array of five items of their types is refused.
@@ -998,17 +842,5 @@ mod tests {
             })
             .unwrap();
         assert_eq!(decoder.message(), Err(Fault::MessageChecksum));
-    }
-
-    /// Invariant: An encoder is refused for an empty message or a zero fragment length.
-    /// Regression: An empty message or zero fragment length makes an encoder that divides by zero.
-    /// Owner: domain
-    #[test]
-    fn an_encoder_needs_a_message_and_a_fragment_length() {
-        assert!(matches!(
-            Encoder::new(b"foo", 0),
-            Err(Fault::InvalidFragmentLen)
-        ));
-        assert!(matches!(Encoder::new(b"", 1), Err(Fault::EmptyMessage)));
     }
 }

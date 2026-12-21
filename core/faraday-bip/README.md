@@ -32,7 +32,7 @@ wordlists (`wordlists`, `diceware`).
 
 ## Checked against
 
-Vectors under `tools/vectors/`, tests under `tests/all/`:
+Vectors under `tools/vectors/`, tests under `tests/it/`:
 
 - `bip39`: `bip39/vectors.json` and the bip32JP file (`vectors.rs`); every
   language and length against the `bip39` crate, a dev-dependency

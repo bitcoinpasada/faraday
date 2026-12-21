@@ -92,6 +92,9 @@ impl Worded for Told {
             ),
             Told::InFiles(name) => Text::fill(s.scanned_is_in_files, &[name]),
             Told::NotFiled(why) => faraday_present::refused::refusal_words(s, why),
+            Told::Added(name, unchecked) => {
+                faraday_present::confirm::added_words(s, name.as_str(), *unchecked)
+            }
             Told::Waits(name, medium) => {
                 Text::fill(s.toast_out_waits, &[name, show.medium(*medium).for_the()])
             }
@@ -971,7 +974,10 @@ impl ShowFlow for MakeWallet {
             sheet: &standing.sheet,
             hold: Press::Confirm,
             cancel: Press::Decline,
-            ticks: None,
+            ticks: Some(faraday_present::ConfirmTicks {
+                ticked: &standing.ticks,
+                press: |i| Press::Tick(u8::try_from(i).unwrap_or(u8::MAX)),
+            }),
         })
     }
 

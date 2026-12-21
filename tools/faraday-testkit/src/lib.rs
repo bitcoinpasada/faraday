@@ -379,6 +379,12 @@ pub fn key_vault(words: &str) -> Result<Vec<u8>, KitError> {
     Ok(vault::key_vault(words)?)
 }
 
+/// A vault labelled "Wallet vault" under the test vault's passphrase holding the key of `words` and
+/// the wallet of `descriptor`.
+pub fn wallet_vault(words: &str, descriptor: &str) -> Result<Vec<u8>, KitError> {
+    Ok(vault::wallet_vault(words, descriptor)?)
+}
+
 /// A vault under the test vault's passphrase holding test key 1, the Savings wallet and a backup
 /// plan record kept for it, which holds no notes yet.
 pub fn savings_vault() -> Result<Vec<u8>, KitError> {

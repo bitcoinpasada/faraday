@@ -61,19 +61,6 @@ fn keystores(v: &Value) -> Vec<&Value> {
         .collect()
 }
 
-/// Whether an Electrum file holds a secret beside its public keys: a
-/// keystore's `xprv` or `seed`, or imported private keys (`keypairs`).
-pub fn holds_secret(v: &Value) -> bool {
-    let filled = |x: Option<&Value>| match x {
-        Some(Value::String(s)) => !s.trim().is_empty(),
-        Some(Value::Object(m)) => !m.is_empty(),
-        _ => false,
-    };
-    keystores(v)
-        .iter()
-        .any(|k| filled(k.get("xprv")) || filled(k.get("seed")) || filled(k.get("keypairs")))
-}
-
 /// What a value is, without keeping it: a string says whether it has
 /// anything but white space, an object or array whether it has a member;
 /// nothing else of it is read. serde_json hands a string over as a
@@ -145,7 +132,8 @@ impl<'de> serde::Deserialize<'de> for Glance {
 }
 
 /// A keystore, as far as [`text_holds_secret`] reads it: whether its
-/// `xprv`, `seed` or `keypairs` is filled. A key named twice is an error.
+/// `xprv`, `seed` or `keypairs` is filled. A field named twice is filled
+/// when either copy is: the text holds both.
 struct Keystore(bool);
 
 impl<'de> serde::Deserialize<'de> for Keystore {
@@ -162,27 +150,17 @@ impl<'de> serde::Deserialize<'de> for Keystore {
                 self,
                 mut a: A,
             ) -> Result<Keystore, A::Error> {
-                use serde::de::Error as _;
-                let mut seen: [Option<Glance>; 3] = [None, None, None];
+                let mut filled = false;
                 while let Some(k) = a.next_key::<String>()? {
-                    let at = match k.as_str() {
-                        "xprv" => Some(0),
-                        "seed" => Some(1),
-                        "keypairs" => Some(2),
-                        _ => None,
-                    };
+                    let at = matches!(k.as_str(), "xprv" | "seed" | "keypairs").then_some(());
                     match at {
-                        Some(i) => {
-                            if seen[i].replace(a.next_value()?).is_some() {
-                                return Err(A::Error::duplicate_field("secret"));
-                            }
-                        }
+                        Some(()) => filled |= a.next_value::<Glance>()?.filled,
                         None => {
                             a.next_value::<serde::de::IgnoredAny>()?;
                         }
                     }
                 }
-                Ok(Keystore(seen.iter().flatten().any(|g| g.filled)))
+                Ok(Keystore(filled))
             }
 
             // A keystore that is no object holds nothing to read.
@@ -223,10 +201,11 @@ impl<'de> serde::Deserialize<'de> for Keystore {
 }
 
 /// Whether a text is an Electrum file ([`looks_like`]) that holds a
-/// secret ([`holds_secret`]), read without keeping any value: the
-/// keystores' `xprv`, `seed` and `keypairs` are looked at as they go by
-/// and dropped. A text that is not JSON, or names one of those twice,
-/// holds none here (the import refuses it when it reads the file).
+/// secret beside its public keys, read without keeping any value: the
+/// `xprv`, `seed` and `keypairs` of every keystore it holds are looked at
+/// as they go by and dropped, a field or a keystore named twice included
+/// (the import refuses such a file when it reads it, but the secret is in
+/// the text). A text that is not JSON holds none here.
 /// Costs a pass over the text.
 pub fn text_holds_secret(text: &str) -> bool {
     struct File {
@@ -247,36 +226,27 @@ pub fn text_holds_secret(text: &str) -> bool {
                     self,
                     mut a: A,
                 ) -> Result<File, A::Error> {
-                    use serde::de::Error as _;
-                    let mut electrum = false;
-                    let mut single: Option<Keystore> = None;
-                    let mut multi: [Option<Keystore>; MAX_KEYS] = core::array::from_fn(|_| None);
+                    let (mut electrum, mut secret) = (false, false);
                     while let Some(k) = a.next_key::<String>()? {
                         if k == "wallet_type" {
                             electrum |= a.next_value::<Glance>()?.string;
-                        } else if k == "keystore" {
-                            if single.replace(a.next_value()?).is_some() {
-                                return Err(A::Error::duplicate_field("keystore"));
-                            }
-                        } else if let Some(i) = k
-                            .strip_prefix('x')
-                            .and_then(|r| r.strip_suffix('/'))
-                            .and_then(|n| n.parse::<usize>().ok())
-                            .filter(|i| (1..=MAX_KEYS).contains(i) && k == format!("x{i}/"))
+                        } else if k == "keystore"
+                            || k.strip_prefix('x')
+                                .and_then(|r| r.strip_suffix('/'))
+                                .and_then(|n| n.parse::<usize>().ok())
+                                .is_some_and(|i| {
+                                    (1..=MAX_KEYS).contains(&i) && k == format!("x{i}/")
+                                })
                         {
-                            if multi[i - 1].replace(a.next_value()?).is_some() {
-                                return Err(A::Error::duplicate_field("x/"));
-                            }
+                            secret |= a.next_value::<Keystore>()?.0;
                         } else {
                             a.next_value::<serde::de::IgnoredAny>()?;
                         }
                     }
-                    // `keystore` for one key, else `x1/`, `x2/` … while
-                    // each is there ([`keystores`]).
-                    let secret = match single {
-                        Some(k) => k.0,
-                        None => multi.iter().map_while(Option::as_ref).any(|k| k.0),
-                    };
+                    // Every keystore the text holds, named twice, beside
+                    // another or past a gap in `x1/`, `x2/` … included:
+                    // Electrum reads fewer ([`keystores`]), but the
+                    // secret is in the file all the same.
                     Ok(File { electrum, secret })
                 }
             }

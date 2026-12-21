@@ -292,6 +292,8 @@ pub(crate) struct Prompt {
 #[derive(Default)]
 pub(crate) struct Loads {
     pub(crate) sheet: Option<Load>,
+    /// The Load sheet was asked for by a page of another owner, and is drawn over that page.
+    pub(crate) here: bool,
     pub(crate) pass_seeds: Option<PassSeeds>,
     pub(crate) prompt: Option<Prompt>,
     pub(crate) run: Option<Run>,
@@ -512,10 +514,11 @@ impl State {
         self.forms.form.is_some()
     }
 
-    /// Whether the sheet of seeds kept with no passphrase is up: a wallet short of a key asked for
-    /// it, from a page of any owner, and it is drawn over that page and takes its keys.
+    /// Whether a sheet a page of any owner asked for is up, drawn over that page and taking its
+    /// keys: the sheet of seeds kept with no passphrase, for a wallet short of a key, or the Load
+    /// sheet, for a page that wants what an open vault holds.
     pub fn seeds_asked(&self) -> bool {
-        self.loads.pass_seeds.is_some()
+        self.loads.pass_seeds.is_some() || (self.loads.here && self.loads.sheet.is_some())
     }
 
     /// Whether the Load sheet, or the sheet of seeds kept with no passphrase, is up.

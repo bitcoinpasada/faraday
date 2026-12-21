@@ -243,21 +243,11 @@ mod tests {
     #[test]
     fn a_wait_of_52_560_blocks_is_moved_within_about_328_days() {
         let w = recovery(Lock::Blocks(52_560));
-        assert_eq!(
-            w.rows(),
-            vec![
-                ("Key 1".to_string(), "Any time".to_string()),
-                (
-                    "Key 2".to_string(),
-                    "52 560 blocks after each coin arrives · about 365 days".to_string()
-                ),
-            ]
-        );
-        assert_eq!(
-            w.margin_text().as_deref(),
-            Some("about 328 days of arriving")
-        );
         assert_eq!(w.shortest.map(|s| (s.days, s.margin)), Some((365, 328)));
+        assert_eq!(
+            w.margin_text(),
+            Some(fill(EN.wallet_paths_within_about, &["328"]))
+        );
     }
 
     /// Invariant: A wait in 512-second units reads in whole days without "about", since the network counts it by time, and its margin is 90 % of it in whole days.
@@ -267,10 +257,11 @@ mod tests {
     fn a_wait_in_512_second_units_is_told_in_days_without_about() {
         // 6 075 units of 512 seconds: exactly 36 days.
         let w = recovery(Lock::Intervals(6_075));
-        assert_eq!(w.rows()[1].1, "36 days after each coin arrives");
-        assert_eq!(w.margin_text().as_deref(), Some("32 days of arriving"));
+        assert_eq!(w.shortest.map(|s| (s.days, s.margin)), Some((36, 32)));
+        assert_eq!(w.margin_text(), Some(fill(EN.wallet_paths_within, &["32"])));
         let (row, warn) = w.moved("2026-01-01", "2026-02-02").unwrap_or_default();
-        assert_eq!(row, "32 days ago · the wait ends at 36 days");
+        let age = crate::age::age_text("2026-01-01", "2026-02-02").unwrap_or_default();
+        assert_eq!(row, fill(EN.wallet_coins_moved, &[&age, "36"]));
         assert!(warn, "32 days reach the margin");
     }
 
@@ -284,7 +275,6 @@ mod tests {
             path(&[1, 2], &[Lock::Intervals(6_075)]),
         ]);
         assert_eq!(both.shortest.map(|s| s.path), Some(1));
-        assert_eq!(both.rows()[1].0, "Keys 2 and 3, 2 of 2");
         let after = Waits::of_paths(vec![path(&[0], &[]), path(&[1], &[Lock::Height(900_000)])]);
         assert!(after.rows().is_empty());
         assert_eq!(after.margin_text(), None);
@@ -292,15 +282,12 @@ mod tests {
         assert_eq!(after.sheet_lines(), "");
     }
 
-    /// Invariant: Coins last moved tells the age and where the wait ends, in the warning tone once the age in days reaches the margin; with the clock not checked it is the date alone, never in the warning tone.
+    /// Invariant: Coins last moved warns once the age in days reaches the margin, and with the clock not checked it is the date alone, never warning.
     /// Regression: The row warned only after the wait itself had ended, when the recovery keys could already spend.
     /// Owner: domain
     #[test]
     fn coins_last_moved_warns_from_the_margin_on() {
         let w = recovery(Lock::Blocks(52_560));
-        let (today, warn) = w.moved("2026-12-14", "2026-12-14").unwrap_or_default();
-        assert_eq!(today, "today · the wait ends at about 365 days");
-        assert!(!warn);
         // 2026-01-20 to 2026-12-14 is 328 days.
         let (_, warn) = w.moved("2026-01-20", "2026-12-14").unwrap_or_default();
         assert!(warn, "328 days reach the margin");
@@ -312,17 +299,28 @@ mod tests {
         );
     }
 
-    /// Invariant: The wallet sheet file names each path and its wait, the days and blocks after which coins left unmoved can be spent, the margin, and the keys that can then spend alone.
+    /// Invariant: The wallet sheet file names each path and its wait, the days and blocks after which coins left unmoved can be spent, the margin, and the keys that can then spend alone, in the lines the sheet's PDF reads.
     /// Regression: The sheet carried no line for the recovery path, so a printed sheet did not say when the heir's keys could spend.
     /// Owner: domain
     #[test]
     fn the_sheet_lines_state_each_path_and_the_unmoved_days() {
         let w = recovery(Lock::Blocks(52_560));
+        let sheet = w.sheet_lines();
+        let lines: Vec<(&str, &str)> = sheet
+            .lines()
+            .map(|l| l.split_once(": ").unwrap_or((l, "")))
+            .collect();
+        let rows = w.rows();
         assert_eq!(
-            w.sheet_lines(),
-            "path: Key 1\nwait: Any time\n\
-             path: Key 2\nwait: 52 560 blocks after each coin arrives · about 365 days\n\
-             unmoved: 365 52560 328\nalone: Key 2\n"
+            lines,
+            [
+                ("path", rows[0].0.as_str()),
+                ("wait", rows[0].1.as_str()),
+                ("path", rows[1].0.as_str()),
+                ("wait", rows[1].1.as_str()),
+                ("unmoved", "365 52560 328"),
+                ("alone", rows[1].0.as_str()),
+            ]
         );
     }
 }

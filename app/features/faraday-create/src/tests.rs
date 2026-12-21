@@ -2566,6 +2566,9 @@ mod run {
                 actions: Vec::new(),
                 close: sheet.close.clone(),
             };
+            if let Some(h) = &sheet.head {
+                d.lines.push(h.title.as_str().into());
+            }
             for b in &sheet.body.0 {
                 match b {
                     Block::Headline(t) | Block::Heading(t) => d.lines.push(t.as_str().into()),
@@ -2583,6 +2586,7 @@ mod run {
                             d.lines.push(r.supporting.as_str().into());
                         }
                     }
+                    Block::Address(m, _) => d.lines.push(m.address.as_str().into()),
                     Block::Hold(h) => {
                         d.lines.push(h.label.as_str().into());
                         if let Offered::Yes(p) = &h.offered {
@@ -2715,16 +2719,13 @@ fn the_held_wallet_is_added_by_the_sheet_that_lists_its_keys() {
     );
     for k in add.policy.keys() {
         let fp = faraday_organisms::fp_text(k.fingerprint().expect("an origin").0);
-        let xpub = faraday_organisms::grouped(&k.xpub().to_string());
+        let xpub = k.xpub().to_string();
         assert!(
             d.lines.iter().any(|l| l.contains(fp.as_str())),
             "{} listed",
             fp.as_str()
         );
-        assert!(
-            d.lines.iter().any(|l| l == xpub.as_str()),
-            "its key listed whole"
-        );
+        assert!(d.lines.contains(&xpub), "its key listed whole");
     }
     assert!(d.lines.iter().any(|l| l.contains(add.policy.checksum())));
     assert!(d.lines.iter().any(|l| l == e.wallet_confirm_compare));

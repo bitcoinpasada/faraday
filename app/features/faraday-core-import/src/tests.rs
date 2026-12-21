@@ -504,6 +504,44 @@ fn a_wallet_of_several_keys_waits_on_its_sheet_for_the_hold() {
     assert!(matches!(fx.outs.as_slice(), [Out::Took(got)] if *got == id));
 }
 
+/// Invariant: A key the person ticks on the sheet goes with the wallet its hold adds, so the wallet keeps it as a key checked, and the hold says the wallet added with how many of its keys stay unchecked; a press on a key of no sheet changes nothing.
+/// Regression: The sheet of Read a Bitcoin Core wallet said "Not checked" of a cosigner's key and took no tick, where main's does, and the hold said nothing of the keys still unchecked.
+/// Owner: app
+#[test]
+fn a_key_ticked_on_the_sheet_goes_with_the_wallet_its_hold_adds() {
+    let view = view();
+    let cx = ctx(&view);
+    let mut state = waiting_for_the_sheet(&cx);
+    let keys = state.inner().confirm.as_ref().expect("a sheet").1.len();
+    assert!(keys > 1, "a wallet of several keys");
+    // The sheet the flow declares offers a tick on each key.
+    let drawn = view.showing(|v, show| {
+        ShowFlow::confirm_line(state.inner(), v, show).and_then(|l| l.ticks.map(|t| t.ticked.len()))
+    });
+    assert_eq!(drawn, Some(keys), "the sheet takes ticks");
+    let _ = press(&mut state, &cx, Press::Tick(1));
+    let _ = press(&mut state, &cx, Press::Tick(0));
+    let _ = press(&mut state, &cx, Press::Tick(0));
+    let mut fx = press(&mut state, &cx, Press::Confirm);
+    let (_, reply) = changed(fx.changes.pop().expect("the wallet confirmed"));
+    let id = WalletId::minted(9);
+    let fx = send(
+        &mut state,
+        &cx,
+        reply(Done::Session(session::Done::ConfirmWallet(Ok(id)))).0,
+    );
+    let [Out::Ticked { wallet, ticks, .. }, Out::Took(took)] = fx.outs.as_slice() else {
+        panic!("the ticks go with the wallet taken");
+    };
+    assert_eq!((*wallet, *took), (id, id));
+    assert_eq!(ticks.iter().filter(|t| **t).count(), 1, "{ticks:?}");
+    assert!(ticks[1], "the key ticked");
+    assert_eq!(fx.notes.len(), 1, "the wallet is said added");
+    // Nothing waits any more: a press on a key ticks nothing and says nothing.
+    let fx = press(&mut state, &cx, Press::Tick(1));
+    assert!(fx.outs.is_empty() && fx.notes.is_empty());
+}
+
 /// Invariant: Cancel on the sheet, Back from the Result and a lock each put the waiting wallet away unadded, and the session's refusal of the confirmation is said.
 /// Regression: A wallet put away stayed on the sheet, or a confirmation the session refused came in silently.
 /// Owner: app

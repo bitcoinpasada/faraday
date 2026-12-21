@@ -44,6 +44,11 @@ pub enum Own {
         /// The key.
         key: faraday_bip::keys::Fingerprint,
     },
+    /// Finish the backup: open the backup under way on `wallet` as it stands, or begin one.
+    Finish {
+        /// The wallet a key of which waits for its backup.
+        wallet: WalletId,
+    },
     /// The plan is made into the checklist.
     Checklist,
     /// Change the plan: back to its questions from the checklist.

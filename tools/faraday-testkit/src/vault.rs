@@ -379,10 +379,28 @@ pub(crate) fn test_vault() -> Result<Vec<u8>, Text> {
 
 /// A vault under the test passphrase holding the key of `words` and nothing else.
 pub(crate) fn key_vault(words: &str) -> Result<Vec<u8>, Text> {
+    kdbx_vault(
+        "Key vault",
+        VAULT_PASSPHRASE,
+        0x6b,
+        vec![key_record(words)?],
+    )
+}
+
+/// The key record of `words`, with no label.
+fn key_record(words: &str) -> Result<Record, Text> {
     let words = Text::of(words);
     let m = Mnemonic::parse(&compute(), Language::English, &words).map_err(|e| text!("{e:?}"))?;
-    let key = Record::new(kind::KEY).with(field::KEY, &records::words_payload(&m));
-    kdbx_vault("Key vault", VAULT_PASSPHRASE, 0x6b, vec![key])
+    Ok(Record::new(kind::KEY).with(field::KEY, &records::words_payload(&m)))
+}
+
+/// A vault under the test passphrase holding the key of `words` and the wallet of `descriptor`.
+pub(crate) fn wallet_vault(words: &str, descriptor: &str) -> Result<Vec<u8>, Text> {
+    let wallet = Record::new(kind::WALLET)
+        .with(field::WALLET, descriptor.as_bytes())
+        .with(field::WALLET_NAME, b"Kept");
+    let records = vec![key_record(words)?, wallet];
+    kdbx_vault("Wallet vault", VAULT_PASSPHRASE, 0x6c, records)
 }
 
 /// A vault under the test passphrase, empty, that Faraday opens read-only: its format is newer

@@ -1035,7 +1035,7 @@ where
             (t.ticked, move |i| own(press(i)))
         });
         model = model.with_asking(Box::new(crate::confirm::dialog_ticked(
-            line.sheet,
+            (line.sheet, (1, 1)),
             strings,
             own(line.hold),
             FlowPress::Own(line.cancel),

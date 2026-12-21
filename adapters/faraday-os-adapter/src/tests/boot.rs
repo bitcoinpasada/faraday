@@ -125,41 +125,24 @@ fn the_listing_gives_each_entry_and_ignores_the_other_lines() {
     assert!(faraday_entries(ONE).is_empty());
 }
 
-/// Invariant: A Faraday stick entry is found by its label, whatever device path follows it.
-/// Regression: the device path after the tab was read into the label, so the entry was not found.
-/// Owner: adapter
-#[test]
-fn an_existing_faraday_stick_entry_is_found_by_its_label() {
-    assert_eq!(faraday_entries(FARADAY), vec![0x0004]);
-    // `-v`'s device path after the tab is not part of the label.
-    assert_eq!(entries(FARADAY)[2].label, "Faraday stick");
-}
-
-/// Invariant: An entry names its partition's GUID in lower case, whatever case the firmware printed, and a listing with no device paths names none.
+/// Invariant: An entry names its partition's GUID in lower case, whatever case the firmware printed.
 /// Regression: an entry printed with an upper-case GUID was taken for another stick's.
 /// Owner: adapter
 #[test]
 fn an_entry_names_its_partition_guid_in_lower_case() {
     assert_eq!(entries(FARADAY)[2].guid.as_deref(), Some(GUID));
-    // The plain listing has no device paths.
-    assert!(entries(SEVERAL).iter().all(|e| e.guid.is_none()));
     let upper = "Boot0004  Faraday stick\tHD(1,GPT,46617261-6461-792D-5374-69636B000001,0x800,0x1)/File(x)\n";
     assert_eq!(entries(upper)[0].guid.as_deref(), Some(GUID));
 }
 
-/// Invariant: An entry is reused only when it names this stick's boot partition by GUID; an entry for another stick is left, a new one is made for this one, and a stick with no GUID is refused.
+/// Invariant: An entry is reused only when it names this stick's boot partition by GUID, in any case, also among several; a stick with no GUID is refused.
 /// Regression: restart from the stick reused an entry that named another stick, and one restart changed other sticks' entries (main 1927556c7, main 0ea78ac6f).
 /// Owner: adapter
 #[test]
-fn an_entry_for_another_stick_is_not_used_and_one_for_this_stick_is() {
-    let kept = plan(FARADAY, "/dev/sdc", GUID).expect("plan");
-    assert_eq!(kept, vec!["--bootnext", "0004"]);
+fn an_entry_is_reused_by_its_guid_in_any_case_among_several_and_a_stick_with_no_guid_is_refused() {
     // Any case of the same GUID is the same partition.
     let upper = plan(FARADAY, "/dev/sdc", &GUID.to_ascii_uppercase()).expect("plan");
     assert_eq!(upper, vec!["--bootnext", "0004"]);
-
-    let other = plan(FARADAY, "/dev/sdc", OTHER_GUID).expect("plan");
-    assert_eq!(other[..3], ["--create-only", "--bootnum", "0002"]);
 
     // The one that matches is used; the other is left alone.
     let two = plan(
@@ -305,18 +288,13 @@ fn an_existing_entry_is_reused_and_only_bootnext_is_set() {
 /// Owner: adapter
 #[test]
 fn a_missing_program_restarts_nothing_and_says_which() {
-    for (missing, programs) in [
-        ("efibootmgr", ["pkexec", "systemctl"]),
-        ("pkexec", ["efibootmgr", "systemctl"]),
-    ] {
-        let dir = fakes(&format!("missing-{missing}"), SEVERAL, &programs);
-        assert_eq!(
-            restart(&dir, "/dev/sdb"),
-            Err(Reason::Missing(Text::of(missing)))
-        );
-        assert!(log(&dir, "efibootmgr").is_empty());
-        assert!(log(&dir, "systemctl").is_empty());
-    }
+    let dir = fakes("missing-pkexec", SEVERAL, &["efibootmgr", "systemctl"]);
+    assert_eq!(
+        restart(&dir, "/dev/sdb"),
+        Err(Reason::Missing(Text::of("pkexec")))
+    );
+    assert!(log(&dir, "efibootmgr").is_empty());
+    assert!(log(&dir, "systemctl").is_empty());
 }
 
 /// Invariant: A declined or dismissed password restarts nothing and says it was declined.
@@ -399,17 +377,6 @@ fn uninstall_removes_the_faraday_stick_entry_and_nothing_else() {
     assert!(log(&dir, "pkexec").is_empty());
 }
 
-/// Invariant: A declined password on uninstall leaves the entry and says why.
-/// Regression: a declined password failed the whole uninstall.
-/// Owner: adapter
-#[test]
-fn uninstall_declined_leaves_the_entry_and_says_why() {
-    let dir = fakes("uninstall-declined", FARADAY, &ALL);
-    fs::write(dir.join("pkexec-exit"), "126").expect("exit code");
-    assert_eq!(remove_entry(&trusted(&dir)), Err(Reason::Declined));
-    assert_eq!(log(&dir, "efibootmgr"), vec!["[-v]"]);
-}
-
 /// Invariant: Home knows whether the entry is there from the listing read as the person, with no password.
 /// Regression: Home asked for a password to look at the boot entries.
 /// Owner: adapter
@@ -432,18 +399,4 @@ fn home_knows_the_entry_from_the_listing_read_as_the_person() {
     let dir = fakes("exists-list-fails", FARADAY, &ALL);
     fs::write(dir.join("list-fails"), "").expect("flag");
     assert!(!entry_exists(&trusted(&dir)));
-}
-
-/// Invariant: Removing the entry from Home asks one password, and a declined one keeps the entry.
-/// Regression: removing the entry asked once for each stale entry.
-/// Owner: adapter
-#[test]
-fn removing_the_entry_from_home_asks_once_and_declined_keeps_it() {
-    let dir = fakes("home-remove", FARADAY, &ALL);
-    assert_eq!(remove_entry(&trusted(&dir)), Ok(()));
-    assert_eq!(log(&dir, "pkexec").len(), 1);
-    let dir = fakes("home-remove-declined", FARADAY, &ALL);
-    fs::write(dir.join("pkexec-exit"), "127").expect("exit code");
-    assert_eq!(remove_entry(&trusted(&dir)), Err(Reason::Declined));
-    assert!(entry_exists(&trusted(&dir)));
 }

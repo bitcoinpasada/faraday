@@ -9,6 +9,9 @@ publish = false
 faraday-camera = { path = "../faraday-camera" }
 libc.workspace = true
 
+[dev-dependencies]
+faraday-test-support = { path = "../../tools/faraday-test-support" }
+
 [lints.rust]
 unsafe_code = "deny"
 missing_docs = "warn"

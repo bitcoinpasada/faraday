@@ -262,7 +262,7 @@ impl MakeWallet {
                     .as_ref()
                     .is_some_and(|m| usize::from(*n) < m.addresses.len()))
             .then_some(Refusal::NotOffered),
-            Press::Confirm | Press::Decline => {
+            Press::Confirm | Press::Decline | Press::Tick(_) => {
                 self.confirm.is_none().then_some(Refusal::NotOffered)
             }
             Press::NoticeOk => {
@@ -495,6 +495,11 @@ impl MakeWallet {
             }
             Press::Confirm => return self.confirm_sheet(),
             Press::Decline => self.confirm = None,
+            Press::Tick(n) => {
+                if let Some(standing) = self.confirm.as_mut() {
+                    standing.sheet.tick(&mut standing.ticks, usize::from(n));
+                }
+            }
             Press::NoticeOk => {
                 if let Some(made) = self.draft.made.as_mut() {
                     made.notice = false;
@@ -826,10 +831,10 @@ impl StepFlow for MakeWallet {
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
-        // The wallet confirmation sheet is modal: while it stands only its hold and its Cancel
-        // are live, so nothing under it changes the wallet it shows (F254).
+        // The wallet confirmation sheet is modal: while it stands only its hold, its Cancel and the
+        // ticks of its keys are live, so nothing under it changes the wallet it shows (F254).
         let under_sheet = match m {
-            Own::Press(Press::Confirm | Press::Decline) => false,
+            Own::Press(Press::Confirm | Press::Decline | Press::Tick(_)) => false,
             Own::Press(_)
             | Own::Making(_)
             | Own::Xpub(_)
@@ -957,7 +962,7 @@ impl MakeWallet {
             Own::VaultLoaded(ask, done) => self.vault_key_loaded(ask, done),
             Own::Held => FlowFx::<MakeWallet>::none(),
             Own::WalletAdded(done) => self.wallet_added(done, cx),
-            Own::Confirmed(done) => self.confirmed(done),
+            Own::Confirmed(done) => self.confirmed(done, cx),
             Own::Marked(done) => self.marked(done),
             Own::Removed(done) => self.removed(done),
             Own::Reveal(a) => self.revealed(a),

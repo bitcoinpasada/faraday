@@ -3,7 +3,7 @@
 `vectors.json` holds what Bitcoin Core makes of the test phrase ("abandon
 ... about", no passphrase), which the Check a seed flow (`Tools`, "My seed
 makes my wallet", `app/features/faraday-seed-checks/`) is tested against
-(`core/faraday-bip/tests/all/core_accounts.rs`, and `app/features/faraday-seed-checks/src/tests.rs`
+(`core/faraday-bip/tests/it/core_accounts.rs`, and `app/features/faraday-seed-checks/src/tests.rs`
 for the BIP-44 account) where the BIPs publish no
 account of their own:
 
@@ -29,7 +29,7 @@ on every run, since nothing in it is random.
 ## Compare with the wallet app's
 
 `compare.json` holds what the Compare button of the same flow is tested
-against (`core/faraday-bip/tests/all/core_accounts.rs`): `bip84_change_7`,
+against (`core/faraday-bip/tests/it/core_accounts.rs`): `bip84_change_7`,
 the address at chain 1, index 7 of the BIP-84 account of the test phrase;
 three BIP-48 cosigner keys (`cosigners`: their phrases, master fingerprints
 and extended public keys at m/48'/0'/0'/2'), the test phrase being the

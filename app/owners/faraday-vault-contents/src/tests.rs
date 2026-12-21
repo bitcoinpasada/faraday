@@ -971,6 +971,42 @@ fn the_load_sheet_offers_only_what_the_session_lacks() {
     assert!(!state.sheet_is_up());
 }
 
+/// Invariant: the Load sheet a page of another owner asks for stands over that page with everything the session lacks ticked, a wallet left out of the unlock's load too, and loads nothing by itself for a vault of one wallet.
+/// Regression: a spend went on with the wallet and not its seeds because a record was left out of the unlock's load, or the vault of one wallet loaded on the tab with nothing asked.
+/// Owner: app
+#[test]
+fn the_load_sheet_asked_for_by_a_page_ticks_everything_and_asks() {
+    let h = held();
+    let wallet = |on: u8| {
+        Record::new(kind::WALLET)
+            .with(
+                field::WALLET,
+                faraday_testkit::kits()[0].descriptor.as_bytes(),
+            )
+            .with(field::WALLET_FLAGS, &[on])
+    };
+    for flags in [0, 1] {
+        let (store, id) = faraday_testkit::open_vault_of(vec![wallet(flags)]).expect("a vault");
+        let h = Held {
+            view: TestView::device()
+                .with_selftest_passed()
+                .with_vaults(Box::new(Shelf(store, Some(id)))),
+            id,
+            second: h.second,
+        };
+        let mut state = open(&h);
+        let cx = h.view.ctx();
+        let fx = seen(VaultContents::update(&mut state, Msg::OfferHere(id), &cx));
+        assert!(fx.jobs.is_empty() && fx.changes.is_empty());
+        assert!(state.seeds_asked() && state.loads.run.is_none());
+        let Some(load) = state.loads.sheet.as_ref() else {
+            panic!("the sheet is up")
+        };
+        h.view
+            .showing(|view, _| assert_eq!(load.view(view).to_load().len(), 1));
+    }
+}
+
 /// Invariant: Load ticked loads the keys in a job over the open vault and the wallets as the session's named way (`AddKept`) once the keys are in; the sheet closes and the load says what came in. Not now loads nothing; a tick that names no card changes nothing.
 /// Regression: a wallet is added before its keys, a key is added without the job, or the sheet stays up after a load.
 /// Owner: app

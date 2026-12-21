@@ -1,0 +1,10 @@
+# Binary fixtures over 100 KiB (docs/spec/07-tests.md §2.7, check 11 of lint-test-headers). The list
+# only falls.
+core/faraday-handwriting/tests/data/capitals.bin
+core/faraday-handwriting/tests/data/detector.bin
+core/faraday-sqlite/tests/fixtures/ps65536.db
+fuzz/faraday/corpus/fat/fat12-two-files.img
+tools/reference/signed-efi/shimx64.efi
+tools/vectors/kdbx/pykeepass-chacha20-argon2id-gzip-nearly-full.kdbx
+tools/vectors/kdbx/pykeepass-chacha20-argon2id-plain-large.kdbx
+tools/vectors/vault/vault-all.kdbx

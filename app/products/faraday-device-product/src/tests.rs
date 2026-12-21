@@ -112,6 +112,7 @@ mod files_check_setup;
 mod files_delete;
 mod files_foot;
 mod files_in_faraday_rows;
+mod files_menu_offers;
 mod files_pane;
 mod files_stick;
 mod frame_rows;
@@ -125,6 +126,7 @@ mod guide_key;
 mod guide_step;
 mod held;
 mod home_actions;
+mod home_jobs;
 mod home_landing;
 mod home_pi_menu;
 mod home_scan;
@@ -221,6 +223,7 @@ mod spend_codes;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod spend_backup;
+mod spend_backup_vault;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod spend_keys;
@@ -230,6 +233,7 @@ mod spend_fee_bump;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod spend_finish;
+mod spend_finish_backup;
 mod spend_register;
 mod spend_review;
 mod step_flow_runner;
@@ -6114,6 +6118,15 @@ fn with_a_wallet_and_its_psbt_in_the_inbox_seen_by(cameras: &[&str]) -> (Run, Ve
 
 /// [`with_a_wallet_and_its_psbt_in_the_inbox_seen_by`] with `files` in the Inbox after the PSBT.
 fn with_a_wallet_its_psbt_and(cameras: &[&str], files: Vec<(&str, Vec<u8>)>) -> (Run, Vec<u8>) {
+    with_a_wallet_its_psbt_on(Path::new(""), cameras, files)
+}
+
+/// [`with_a_wallet_its_psbt_and`] on a kit, its sticks pulled before the key is typed.
+fn with_a_wallet_its_psbt_on(
+    kit: &Path,
+    cameras: &[&str],
+    files: Vec<(&str, Vec<u8>)>,
+) -> (Run, Vec<u8>) {
     let mut first = vanity_searched('q');
     first.watch_text();
     first.touch(&vanity_press(faraday_vanity::Press::Use));
@@ -6122,7 +6135,7 @@ fn with_a_wallet_its_psbt_and(cameras: &[&str], files: Vec<(&str, Vec<u8>)>) -> 
     let psbt = faraday_testkit::unsigned_for_address(ORDINARY, &address)
         .expect("the spend is made")
         .expect("an account of the key makes the address");
-    let mut fixtures = Fixtures::device(Path::new(""));
+    let mut fixtures = Fixtures::device(kit);
     if cameras.is_empty() {
         fixtures.display_of(480, 640, 286);
     } else {
@@ -6143,7 +6156,10 @@ fn with_a_wallet_its_psbt_and(cameras: &[&str], files: Vec<(&str, Vec<u8>)>) -> 
         outbox: Vec::new(),
         kept: Vec::new(),
     });
-    let run = Run::start_with(fixtures, 1024, 600);
+    let mut run = Run::start_with(fixtures, 1024, 600);
+    if !kit.as_os_str().is_empty() {
+        stick_visit_routes::plug(&mut run, false);
+    }
     let mut run = vanity_searched_on(key_typed_on(run, ORDINARY), 'q');
     run.watch_text();
     run.touch(&vanity_press(faraday_vanity::Press::Use));

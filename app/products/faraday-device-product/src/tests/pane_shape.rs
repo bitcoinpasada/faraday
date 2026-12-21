@@ -85,8 +85,10 @@ impl Page_ {
     }
 }
 
-/// The left, right, top and bottom of the pane (a colour run) round the control at `probe`'s
-/// right: the colour just left of it, followed along its row both ways and up and down its column.
+/// The left, right, top and bottom of the pane round the control at `probe`'s right: the colour
+/// just left of it, followed along its row both ways, and up and down its column until the pane's
+/// edge, the colour just outside its left side. The column crosses the pane's bands (the Waiting
+/// band at its foot has a fill of its own), so a band's fill is not where the pane ends.
 pub(super) fn pane_round(run: &Run, probe: Point, right_of: i32) -> (i32, i32, i32, i32) {
     let ground = pixel(run, (probe.x, probe.y));
     let (w, h) = (i32::from(run.size.0), i32::from(run.size.1));
@@ -98,11 +100,12 @@ pub(super) fn pane_round(run: &Run, probe: Point, right_of: i32) -> (i32, i32, i
     while right < w - 1 && pixel(run, (right + 1, probe.y)) == ground {
         right += 1;
     }
+    let edge = pixel(run, (left.max(1) - 1, probe.y));
     let (mut top, mut bottom) = (probe.y, probe.y);
-    while top > 0 && pixel(run, (probe.x, top - 1)) == ground {
+    while top > 0 && pixel(run, (probe.x, top - 1)) != edge {
         top -= 1;
     }
-    while bottom < h - 1 && pixel(run, (probe.x, bottom + 1)) == ground {
+    while bottom < h - 1 && pixel(run, (probe.x, bottom + 1)) != edge {
         bottom += 1;
     }
     (left, right, top, bottom)

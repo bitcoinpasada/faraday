@@ -66,6 +66,9 @@ pub enum Msg {
     /// A vault was kept: its Load sheet is offered when it holds something the session lacks.
     #[withheld]
     Offer(VaultId),
+    /// A page of another owner wants what this open vault holds: its Load sheet over that page.
+    #[withheld]
+    OfferHere(VaultId),
     /// A wallet is short of a key: the sheet of seeds kept with no passphrase is offered. Sent by
     /// the wallets area when it opens.
     #[withheld]
@@ -163,6 +166,8 @@ pub enum Out {
     Convert(Fingerprint),
     /// "Open in Wallets": the wallet the record loaded, or already held.
     OpenWallet(WalletId),
+    /// The Load sheet's load from this vault is done and brought something: it is all in the session.
+    Loaded(VaultId),
     /// "Show as QR": the entry's TOTP secret as a code on the code sheet, marked Secret: the
     /// sheet's title and the text its one code holds. Sent once the device check cleared; the
     /// page keeps nothing of it. Withheld: the text is a secret.

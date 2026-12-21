@@ -43,6 +43,14 @@ impl Msg {
         ))
     }
 
+    /// Files' Check a backup: My seed makes my wallet opens on the file of seed words or one share.
+    #[must_use]
+    pub fn backup_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::SeedChecks(faraday_seed_checks::Msg::Own(
+            faraday_seed_checks::Own::File(id),
+        ))
+    }
+
     /// A file of Files taken as the setup on Check a multisig setup's Setup card, as a press on
     /// the file's row there does (Files' Check this setup, after [`Msg::begin`]).
     #[must_use]

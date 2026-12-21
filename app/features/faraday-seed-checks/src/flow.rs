@@ -186,6 +186,8 @@ pub struct Flow {
     pub(crate) comparing: Waiting,
     /// The file From Files asked for: the ask whose answer is waited for.
     pub(crate) taking: Waiting,
+    /// The seed or share file Files' Check a backup gave, while its bytes are asked for.
+    pub(crate) filing: Waiting,
     /// Check a multisig setup: Check a seed against it was pressed, and its Seed and Passphrase
     /// questions stand after the Result until the answer is worked out.
     pub(crate) checking: bool,
@@ -237,6 +239,7 @@ impl Flow {
             compare: None,
             comparing: Waiting::default(),
             taking: Waiting::default(),
+            filing: Waiting::default(),
             setup_taking: Waiting::default(),
             setup_name: None,
             checking: false,
@@ -454,6 +457,7 @@ impl AtLock for Flow {
         self.keeping.forget();
         self.comparing.forget();
         self.taking.forget();
+        self.filing.forget();
         self.compare = None;
         self.words.clear();
         AtLock::at_lock(&mut self.pass);

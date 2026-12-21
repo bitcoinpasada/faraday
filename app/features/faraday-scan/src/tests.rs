@@ -736,8 +736,8 @@ fn a_cosigner_scan_hands_up_an_account_key_alone() {
     assert_eq!(read_text(&outs), Some(wallet.as_str()));
 }
 
-/// Invariant: A key slot's scan of Make a new wallet hands up a seed and a share of a key, each of which loads the slot's key, and names an extended private key with the camera still on; with a stick in it hands neither up and says the stick's line. Restore's key slot hands up no secret at all.
-/// Regression: A seed or a share on a new wallet's slot was shown on the read card with no way into the slot, or was loaded with a stick in; or a seed went up to Restore's slot, which checks a wallet's public keys.
+/// Invariant: A key slot's scan of Make a new wallet hands up a seed, a share of a key and a Krux code, each of which loads the slot's key, and names an extended private key with the camera still on; with a stick in it hands neither up and says the stick's line. Restore's key slot hands up no secret at all.
+/// Regression: A seed, a share or a Krux code on a new wallet's slot was shown on the read card with no way into the slot, or was loaded with a stick in; or a seed went up to Restore's slot, which checks a wallet's public keys.
 /// Owner: app
 #[test]
 fn a_new_wallets_slot_takes_a_seed_and_a_share_and_restores_takes_none() {
@@ -764,6 +764,26 @@ fn a_new_wallets_slot_takes_a_seed_and_a_share_and_restores_takes_none() {
                 faraday_scan_part::Why::StickIn
             ))
         );
+    }
+    let krux = faraday_testkit::krux_code(WORDS.as_bytes(), "krux test", b"paper").expect("sealed");
+    for (ask, goes) in [(ScanFor::SlotKey(2), true), (ScanFor::Xpub(2), false)] {
+        let view = TestView::device().with_selftest_passed();
+        let mut s = started(&view);
+        let _ = send(&mut s, &view, Msg::Ask(ask));
+        let _ = send(&mut s, &view, Msg::Streaming(stream(1)));
+        let read = Msg::Code {
+            stream: stream(1),
+            code: Bytes::new(krux.clone()),
+        };
+        let outs = send(&mut s, &view, read);
+        let up = |o: &Out| {
+            matches!(
+                o,
+                Out::Code(faraday_scan_part::Kind::Kef, _)
+                    | Out::Read(faraday_scan_part::Kind::Kef, _)
+            )
+        };
+        assert_eq!(outs.iter().any(up), goes, "{ask:?}");
     }
     let (outs, card) = read_for(
         ScanFor::SlotKey(2),
@@ -1344,4 +1364,37 @@ fn the_scan_asks_the_camera_and_turns_it_off_at_its_end() {
         1,
         "a lock that stopped asks the camera again"
     );
+}
+
+/// Invariant: A file waiting for the stick is shown as a code of itself where a wallet reads it and in the file envelope otherwise, a secret file's as a secret; a signed message whose key waits for its backup is held from it, and only that.
+/// Regression: Show as QR gave a wallet's file in an envelope no wallet reads, offered a secret file's code as a public one, or sent out a message before its key was backed up.
+/// Owner: app
+#[test]
+fn a_file_is_shown_as_what_reads_it_and_a_waiting_message_is_held() {
+    use faraday_kernel::session::{FileKind, FileView};
+    use faraday_kernel::shared::HeldFiles;
+    use faraday_qr::send::Source;
+    let file = |kind, secret| FileView {
+        id: faraday_kernel::FileId::minted(1),
+        name: faraday_text::Text::of("a.txt"),
+        kind,
+        secret,
+    };
+    let show = |kind, secret| crate::QrShow::file(&file(kind, secret), &code("text"));
+    assert!(matches!(
+        show(FileKind::Wallet, false).source,
+        Source::Text(_)
+    ));
+    assert!(matches!(
+        show(FileKind::Psbt, false).source,
+        Source::Psbt(_)
+    ));
+    let words = show(FileKind::Words, true);
+    assert!(matches!(words.source, Source::File(..)) && words.secret);
+    let mut held = HeldFiles::none();
+    let waits = |kind, held: &HeldFiles| crate::update::message_waits(&file(kind, false), held);
+    assert!(!waits(FileKind::Message, &held));
+    held.add("A.TXT");
+    assert!(waits(FileKind::Message, &held));
+    assert!(!waits(FileKind::Wallet, &held));
 }

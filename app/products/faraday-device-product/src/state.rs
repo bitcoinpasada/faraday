@@ -72,8 +72,8 @@ pub(crate) enum OpenRow {
     /// No row stands open.
     #[default]
     Closed,
-    /// This key's row stands open on this page.
-    On(Page, faraday_kernel::KeyId),
+    /// This row stands open on this page.
+    On(Page, faraday_kernel::session::Opened),
 }
 
 faraday_kernel::reset_at_lock!(OpenRow => OpenRow::Closed);
@@ -261,7 +261,7 @@ impl DeviceApp {
 
     /// The key whose row stands open on the page shown, if one does.
     #[must_use]
-    pub fn open_row(&self) -> Option<faraday_kernel::KeyId> {
+    pub fn open_row(&self) -> Option<faraday_kernel::session::Opened> {
         match self.open_row {
             OpenRow::On(page, key) if page == self.frame.nav().shown() => Some(key),
             _ => None,
@@ -270,7 +270,7 @@ impl DeviceApp {
 
     /// A press on a key's row: its details open on the page shown, in place of another row's;
     /// a second press on the same row closes them.
-    pub(crate) fn press_row(&mut self, key: faraday_kernel::KeyId) {
+    pub(crate) fn press_row(&mut self, key: faraday_kernel::session::Opened) {
         self.open_row = if self.open_row() == Some(key) {
             OpenRow::Closed
         } else {

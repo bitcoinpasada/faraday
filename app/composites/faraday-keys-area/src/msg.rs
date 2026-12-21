@@ -119,6 +119,10 @@ pub enum Msg {
     /// Restore's open slot asks Add a key for its seed: it begins as this says, on the form of
     /// this code where one was pressed (the words otherwise), and its key goes back as `Out::Took`.
     ForSlot(faraday_add_key::Begin, Option<u8>),
+    /// As `ForSlot`, with the file of Files the slot's seed, or a share of it, is in.
+    ForSlotFile(faraday_add_key::Begin, faraday_kernel::FileId),
+    /// Files' Load, on one share of a seed: Add a key opens on the share's form with it in.
+    AddFile(faraday_kernel::FileId),
     /// The loads of Add a key's stick visit are over: the first key that loaded goes where Add a
     /// key's would, and with none the slot it was begun for waits no more.
     Brought(Option<faraday_add_key::Added>),
@@ -142,6 +146,9 @@ pub enum Msg {
     /// Add a key's own Scan read a whole seed, as the camera gave it.
     #[withheld]
     SeedScanned(faraday_port::bytes::Bytes),
+    /// Add a key's own Scan read a Krux code, whole: its sheet asks the passphrase.
+    #[withheld]
+    KruxScanned(faraday_port::bytes::Bytes),
     /// Check a signer asks for a key by its fingerprint: Add a key opens for it, on the ways in
     /// to its seed where it signed (`seed`), and the key loaded goes back to the Result
     /// (`docs/SIGNER-CHECK.md` §12).
@@ -312,6 +319,14 @@ pub enum Out {
     /// The seed a Krux code opened for What do you have? held. Withheld: it is the seed.
     #[withheld]
     IntakeSeed(Box<faraday_seeds::Opening>),
+    /// The seed a Krux code read on the Scan of this key slot (from 0) of Make a new wallet held.
+    /// Withheld: it is the seed.
+    #[withheld]
+    SlotSeed(u8, Box<faraday_seeds::Opening>),
+    /// The seed a Krux code read on Add a key's own Scan held: the seed sheet's choice goes back to
+    /// Add a key. Withheld: it is the seed.
+    #[withheld]
+    EntryOpened(Box<faraday_seeds::Opening>),
     /// A note a Krux code held, used as a passphrase: carried to the next seed's passphrase
     /// fields. Withheld: it may be a passphrase.
     #[withheld]

@@ -343,13 +343,6 @@ impl Answers {
         out
     }
 
-    /// Which seeds these answers give a passphrase's places (a non-empty
-    /// row), the same as [`Answers::pass_seeds`] reads of their text.
-    #[must_use]
-    pub fn pass_flags(&self) -> Vec<bool> {
-        self.pass.iter().map(|r| !r.is_empty()).collect()
-    }
-
     /// Reads [`Answers::to_text`] back for `shape`: None when it is not
     /// for a wallet of this shape. A plan saved before vaults were one per
     /// seed, with one `sticks` line and no `vault` line, reads as one

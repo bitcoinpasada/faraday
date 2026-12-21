@@ -17,7 +17,7 @@ use faraday_text::secret::SecretText;
 
 use crate::pairs::active_pairs;
 use crate::result::Faulted;
-use crate::state::{Done, Sheet};
+use crate::state::{Done, Sheet, Ticked};
 use crate::{CoreImport, Out, Own, Press};
 
 /// The job that reads the file.
@@ -69,6 +69,8 @@ pub enum Toast {
     Refused(Refusal),
     /// The session refused the wallet: its own refusal, worded where it is shown.
     NotAdded(Box<faraday_keys::Refusal>),
+    /// The wallet the sheet's hold added: its name and how many of its keys nothing vouches for.
+    Added(Text, usize),
 }
 
 /// How a read ended, as the Result shows it (`main`'s `Verdict`).
@@ -325,7 +327,9 @@ impl CoreImport {
         match done.map_err(|boxed| *boxed) {
             Ok(id) => FlowFx::<CoreImport>::none().out(Out::Took(id)),
             Err(AddRefusal::Unconfirmed(confirm)) => {
-                self.confirm = Some(Sheet(WalletConfirm::of(cx, confirm)));
+                let sheet = WalletConfirm::of(cx, confirm);
+                let ticks = vec![false; sheet.keys().len()];
+                self.confirm = Some(Sheet(sheet, ticks));
                 FlowFx::<CoreImport>::none()
             }
             Err(why) => {
@@ -336,11 +340,13 @@ impl CoreImport {
 
     /// The sheet's hold: the session checks the wallet again and adds it.
     fn confirm_sheet(&mut self) -> FlowFx<CoreImport> {
-        let Some(Sheet(sheet)) = self.confirm.take() else {
+        let Some(Sheet(sheet, ticks)) = self.confirm.take() else {
             return FlowFx::<CoreImport>::none();
         };
         let ticket = self.adding.begin();
+        let unchecked = sheet.unchecked(&ticks);
         let confirm = sheet.into_confirm();
+        self.ticked = Some(Ticked(Box::new(confirm.policy.clone()), ticks, unchecked));
         FlowFx::<CoreImport>::none().change(ConfirmWallet(confirm), ticket, |ticket, done| {
             FlowMsg::Own(Own::Confirmed { ticket, done })
         })
@@ -351,12 +357,33 @@ impl CoreImport {
         &mut self,
         ticket: Ticket,
         done: Result<faraday_kernel::WalletId, faraday_keys::Refusal>,
+        cx: &Ctx<'_>,
     ) -> FlowFx<CoreImport> {
         if !self.adding.take(ticket) {
             return FlowFx::<CoreImport>::none();
         }
+        let ticked = self.ticked.take();
         match done {
-            Ok(id) => FlowFx::<CoreImport>::none().out(Out::Took(id)),
+            Ok(id) => {
+                // The keys ticked on the sheet are the wallet's key checks (F286); the wallet
+                // is told added with how many keys stay unchecked.
+                let unchecked = ticked.as_ref().map_or(0, |t| t.2);
+                let name = cx
+                    .view
+                    .session
+                    .wallet(id)
+                    .map(|w| w.name.clone())
+                    .unwrap_or_default();
+                let mut fx = FlowFx::<CoreImport>::none().note(Toast::Added(name, unchecked));
+                if let Some(Ticked(from, ticks, _)) = ticked.filter(|t| t.1.contains(&true)) {
+                    fx = fx.out(Out::Ticked {
+                        wallet: id,
+                        from,
+                        ticks,
+                    });
+                }
+                fx.out(Out::Took(id))
+            }
             Err(why) => FlowFx::<CoreImport>::none().note(Toast::NotAdded(Box::new(why))),
         }
     }
@@ -385,6 +412,12 @@ impl CoreImport {
             Press::Confirm => self.confirm_sheet(),
             Press::Decline => {
                 self.confirm = None;
+                FlowFx::<CoreImport>::none()
+            }
+            Press::Tick(n) => {
+                if let Some(Sheet(sheet, ticks)) = self.confirm.as_mut() {
+                    sheet.tick(ticks, usize::from(n));
+                }
                 FlowFx::<CoreImport>::none()
             }
             Press::Another => {
@@ -520,7 +553,7 @@ impl StepFlow for CoreImport {
             Own::Taken { ticket, got } => self.taken(ticket, got, cx),
             Own::Read { ticket, done } => self.read_done(ticket, done),
             Own::Added { ticket, done } => self.added(ticket, done, cx),
-            Own::Confirmed { ticket, done } => self.confirmed(ticket, done),
+            Own::Confirmed { ticket, done } => self.confirmed(ticket, done, cx),
         }
     }
 
@@ -554,6 +587,7 @@ impl StepFlow for CoreImport {
                 | Press::Take(_)
                 | Press::Confirm
                 | Press::Decline
+                | Press::Tick(_)
                 | Press::Another,
             ) => Allow::NOT_WHILE_BUSY,
             // The field's keys and the answers the flow waits on.
@@ -575,7 +609,8 @@ impl StepFlow for CoreImport {
             | Press::Stick
             | Press::Another
             | Press::Confirm
-            | Press::Decline => None,
+            | Press::Decline
+            | Press::Tick(_) => None,
             Press::File(id) => {
                 let wallet_file = view
                     .session

@@ -131,8 +131,9 @@ impl Feature for Keys {
                     faraday_seeds::Source::Loaded(_) => return Effects::none(),
                 },
                 crate::KruxFor::Intake => Out::IntakeSeed(seed),
-                // A slot's own scan takes no seed yet, and nothing opens a code for one.
-                crate::KruxFor::SeedSheet | crate::KruxFor::Slot(_) => Out::Seed(seed),
+                crate::KruxFor::Slot(slot) => Out::SlotSeed(slot, seed),
+                crate::KruxFor::AddKey => Out::EntryOpened(seed),
+                crate::KruxFor::SeedSheet => Out::Seed(seed),
             }),
             // The seed the note is the passphrase of is read next (`main`'s Scan a SeedQR).
             Msg::KruxCarried(note) => Effects::none().out(Out::Carry(note)).out(Out::ScanSeed),
@@ -376,6 +377,15 @@ impl Feature for Keys {
                 }
                 Effects::none().out(Out::Open(Page::Entry))
             }),
+            Msg::ForSlotFile(begun, file) => when(built::ADD_KEY, || {
+                let fx = Self::update(state, Msg::ForSlot(begun, None), cx);
+                let file = Msg::AddKey(faraday_add_key::Msg::File(file));
+                fx.and(Self::update(state, file, cx))
+            }),
+            Msg::AddFile(file) => {
+                let begun = faraday_add_key::Begin::add_a_key();
+                Self::update(state, Msg::ForSlotFile(begun, file), cx)
+            }
             Msg::Brought(Some(added)) => {
                 let out = match state.add_key.goes_back() {
                     true => add_key_outs(state),
@@ -428,6 +438,13 @@ impl Feature for Keys {
                     let seed = Msg::AddKey(faraday_add_key::Msg::SeedCode(code));
                     Self::update(state, seed, cx)
                 }),
+                _ => Effects::none(),
+            },
+            Msg::KruxScanned(code) => match state.asked.scanned() {
+                Some(Asker::AddKey) => {
+                    let from = faraday_kernel::KruxFrom::Code(code);
+                    Self::update(state, Msg::OpenKrux(crate::KruxFor::AddKey, from), cx)
+                }
                 _ => Effects::none(),
             },
             Msg::Codex32ByHand => Self::update(
@@ -609,6 +626,8 @@ impl Feature for Keys {
             | Msg::OpenAddKey(_)
             | Msg::AddKeyForTool
             | Msg::ForSlot(..)
+            | Msg::ForSlotFile(..)
+            | Msg::AddFile(_)
             | Msg::Brought(_)
             | Msg::SlotGone
             | Msg::ChildTook(_)
@@ -616,6 +635,7 @@ impl Feature for Keys {
             | Msg::SlotPart(..)
             | Msg::PartScanned(..)
             | Msg::SeedScanned(_)
+            | Msg::KruxScanned(_)
             | Msg::LoadFor { .. }
             | Msg::OpenConvert(_)
             | Msg::OpenOn(..)

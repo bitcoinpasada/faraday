@@ -130,6 +130,10 @@ pub enum Msg {
     /// A slot's Scan of Make a new wallet read a seed: the seed sheet opens on it, for the slot.
     #[withheld]
     SlotSeed(faraday_port::bytes::Bytes),
+    /// A slot's Scan of Make a new wallet read a Krux code: its sheet opens on it, for the slot
+    /// (`Out::SlotKrux`).
+    #[withheld]
+    SlotKrux(faraday_port::bytes::Bytes),
     /// A slot's Scan of Make a new wallet read a codex32 string or a SLIP-39 share, with its form's
     /// code: Add a key's form opens with it in, for the slot (`Out::SlotPart`).
     #[withheld]
@@ -179,6 +183,22 @@ impl Msg {
     #[must_use]
     pub fn seed_read(opening: faraday_seeds::Opening) -> Msg {
         Msg::Seeds(faraday_seeds::Msg::Open(opening))
+    }
+
+    /// The seed a Krux code read on the Scan of key slot `slot` (from 0) of Make a new wallet held:
+    /// the seed sheet asks how it loads, for the slot.
+    #[must_use]
+    pub fn slot_opened(slot: u8, opening: faraday_seeds::Opening) -> Msg {
+        let on = faraday_seeds::Scanned::Slot(slot);
+        Msg::Seeds(faraday_seeds::Msg::CodeOpened(on, opening))
+    }
+
+    /// The seed a Krux code read on Add a key's own Scan held: the seed sheet's choice goes back to
+    /// Add a key as [`Out::Entered`].
+    #[must_use]
+    pub fn entry_opened(opening: faraday_seeds::Opening) -> Msg {
+        let on = faraday_seeds::Scanned::AddKey;
+        Msg::Seeds(faraday_seeds::Msg::CodeOpened(on, opening))
     }
 
     /// Home's Scan read a seed (its words, a SeedQR, a CompactSeedQR): the seed sheet asks how
@@ -287,6 +307,15 @@ impl Msg {
         }))
     }
 
+    /// Finish the backup a key of this wallet waits for: the one under way as it stands, else a new
+    /// one.
+    #[must_use]
+    pub fn finish_backup(wallet: faraday_kernel::WalletId) -> Msg {
+        Msg::Backup(faraday_kernel::FlowMsg::Own(faraday_backup::Own::Finish {
+            wallet,
+        }))
+    }
+
     /// Explore is set on the loaded key at this place (BIP-85's Explore on the key it loaded).
     #[must_use]
     pub fn explore_key(place: u8) -> Msg {
@@ -331,6 +360,23 @@ impl Msg {
     #[must_use]
     pub fn restore_file(id: faraday_kernel::FileId) -> Msg {
         Msg::Restore(faraday_kernel::FlowMsg::Own(faraday_restore::Own::File(id)))
+    }
+
+    /// Files' Restore on a file of seed words or one share: Restore stands on Seeds, and its open
+    /// slot asks Add a key with the file.
+    #[must_use]
+    pub fn restore_seed_file(id: faraday_kernel::FileId) -> Msg {
+        Msg::Restore(faraday_kernel::FlowMsg::Own(
+            faraday_restore::Own::SeedFile(id),
+        ))
+    }
+
+    /// Files' Restore from the share files: Restore reads them all.
+    #[must_use]
+    pub fn restore_sheets(ids: Vec<faraday_kernel::FileId>) -> Msg {
+        Msg::Restore(faraday_kernel::FlowMsg::Own(faraday_restore::Own::Sheets(
+            ids,
+        )))
     }
 
     /// A Bitcoin Core wallet file of the Inbox is chosen on Read a wallet file.
@@ -432,6 +478,13 @@ pub enum Out {
     PublicCode(Box<faraday_kernel::PublicCode>),
     /// Restore's open slot asks Add a key, which the keys area holds, for its seed.
     Slot(faraday_restore::Slot),
+    /// Spend from a backup asks the vault owner for the vault of this file of Files, by its name:
+    /// its Unlock, or the Load sheet of it open.
+    Vault(
+        faraday_kernel::FileId,
+        faraday_text::Text,
+        faraday_kernel::feature::VaultAsk,
+    ),
     /// Spend from a backup's Type the words: the parent opens Add a key, which the keys area
     /// holds, and carries the seed back as `Msg::SpendCame`.
     TypeSeed,
@@ -444,6 +497,10 @@ pub enum Out {
     /// wallet, with its form's code: the parent opens Add a key on it for the slot.
     #[withheld]
     SlotPart(u8, u8, SecretText),
+    /// A Krux code read on the Scan of a key slot (from 0) of Make a new wallet: the parent opens
+    /// its sheet, and the seed it holds comes back as [`Msg::slot_opened`].
+    #[withheld]
+    SlotKrux(u8, faraday_port::bytes::Bytes),
     /// Make a new wallet's single key backed up as codex32 shares asks for its key: the parent
     /// opens the worksheet, which the keys area holds, for the slot.
     Codex32,

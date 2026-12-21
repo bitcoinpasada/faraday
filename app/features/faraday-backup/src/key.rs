@@ -31,17 +31,28 @@ impl BackUp {
         fp: Fingerprint,
         cx: &Ctx<'_>,
     ) -> FlowFx<BackUp> {
+        let fx = self.reopen_or_begin(wallet, From::Key(fp), cx);
+        self.open_seed(fp);
+        fx
+    }
+
+    /// The backup under way on `wallet`, its plan or its checklist, opens as it stands; with none
+    /// one begins, from `from` (`main`'s `backup_first`).
+    pub(crate) fn reopen_or_begin(
+        &mut self,
+        wallet: WalletId,
+        from: From,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<BackUp> {
         let under_way = self.wallet() == Some(wallet)
             && !self.all_done()
             && self.quick().is_none()
             && cx.view.session.wallet(wallet).is_some();
-        let fx = if under_way {
+        if under_way {
             FlowFx::<BackUp>::none().out(Out::Open(Page::Backup))
         } else {
-            self.begin_told(wallet, From::Key(fp), cx)
-        };
-        self.open_seed(fp);
-        fx
+            self.begin_told(wallet, from, cx)
+        }
     }
 
     /// Opens the first item of key `fp`'s seed that is not done, where every item before it is.
