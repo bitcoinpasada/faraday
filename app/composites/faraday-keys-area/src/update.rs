@@ -321,9 +321,9 @@ impl Feature for Keys {
                 }),
                 _ => Effects::none(),
             },
-            // A page of the area was left: no ask waits, and each built child hears it, and then
-            // a hide, the one place what a page left showed comes off the screen; what it holds
-            // stays until a lock (03 A13).
+            // The area or Add a key's page was left: no ask waits, and each built child hears it,
+            // and then a hide, the one place what a page left showed comes off the screen; what it
+            // holds stays until a lock (03 A13). Another page left keeps Add a key's own asks.
             Msg::Left | Msg::PageLeft(Page::Entry) => {
                 Self::notice(state, &Notice::Left, cx).and(Self::notice(state, &Notice::Hide, cx))
             }

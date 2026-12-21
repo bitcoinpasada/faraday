@@ -56,14 +56,13 @@ fn part(kind: Kind, code: &[u8]) -> Option<(faraday_forms::Form, SecretText)> {
     Some((form, SecretText::of(text.trim())))
 }
 
-/// What do you have?'s kinds (`home_scan::spend_read`); none for any other.
+/// What do you have?'s kinds, those its own scanner takes (`ScanFor::Any`, sent on by
+/// `home_scan::spend_read`); none for any other. An account key is not one: only the form that
+/// shapes a wallet from seeds asks for one, by a scan of its own.
 fn intake(kind: Kind, code: &[u8]) -> Option<Effects<Msg, Out>> {
     let takes = kind.seed()
         || kind.part_form().is_some()
-        || matches!(
-            kind,
-            Kind::Wallet | Kind::SplitSheets | Kind::Psbt | Kind::AccountKey
-        );
+        || matches!(kind, Kind::Wallet | Kind::SplitSheets | Kind::Psbt);
     takes.then(|| crate::home_scan::spend_read(kind, code))
 }
 

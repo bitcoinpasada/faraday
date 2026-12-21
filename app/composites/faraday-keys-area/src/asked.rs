@@ -52,8 +52,6 @@ pub enum Ask {
     Scan(Asker, ScanFor),
 }
 
-/// The reveal and the scan in flight. A lock and a page left wipe both, so an answer that comes
-/// after is dropped.
 /// A reveal ask in flight: the child and the gate it waits on.
 #[derive(Clone, Copy)]
 struct Pending {
@@ -61,6 +59,9 @@ struct Pending {
     gate: Gate,
 }
 
+/// The reveal and the scan in flight. A lock and leaving Add a key's page wipe both; leaving any
+/// other page of the area keeps Add a key's own and wipes the rest. An answer to an ask wiped is
+/// dropped.
 #[derive(Default, AtLock)]
 pub(crate) struct Asked {
     #[lock(session)]

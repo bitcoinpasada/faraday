@@ -1,6 +1,6 @@
-//! A Krux code that holds something other than a seed or a note, opened on Add a key's Krux code
-//! form as a person opens one: what it held goes where its kind goes (`docs/KEF.md` §6), and what
-//! has no place here is said not to be taken, on the sheet.
+//! A Krux code that holds something other than a seed or a note, opened as a person opens one (on
+//! Add a key's Krux code form, the Seed card or What do you have?): what it held goes where its
+//! kind goes (`docs/KEF.md` §6), and what has no place there is said not to be taken, on the sheet.
 
 use faraday_forms::Form;
 use faraday_strings::EN;
@@ -121,4 +121,27 @@ fn a_codex32_secret_a_code_held_is_the_seed_cards_seed() {
         run.texts()
     );
     assert!(!run.texts().iter().any(|t| t == EN.krux_handed));
+}
+
+/// Invariant: An account key a Krux code held, read by What do you have?'s scanner, is said not to be taken, on the sheet that opened it, and is not shown.
+/// Regression: The key went to the tab's leftover scan ask, so it was dropped with nothing said, or filled the cosigner key of a form that shapes a wallet from seeds, which nothing on What do you have? asked for.
+/// Owner: app
+#[test]
+fn an_account_key_a_code_held_is_not_taken_by_what_do_you_have() {
+    use super::spend_backup::{COSIGNERS, from_tools, own};
+    let mut run = Run::start_cameras(PI.0, PI.1, PI.2, &["Camera"]);
+    from_tools(&mut run);
+    if !run.fixtures.camera_running() {
+        run.bring_where(own(faraday_spend_backup::Press::Scan));
+        run.rest();
+    }
+    run.fixtures.camera_sees_qr(&sealed(COSIGNERS[0].as_bytes()));
+    run.rest();
+    opened_with(&mut run, PASSPHRASE);
+    let texts = run.texts();
+    assert!(texts.iter().any(|t| t == EN.krux_handed), "{texts:?}");
+    assert!(
+        !texts.iter().any(|t| t.contains("xpub6ELk91Lhb")),
+        "{texts:?}"
+    );
 }
