@@ -1,6 +1,7 @@
 //! A Krux code that holds something other than a seed or a note, opened as a person opens one (on
 //! Add a key's Krux code form, the Seed card or What do you have?): what it held goes where its
-//! kind goes (`docs/KEF.md` §6), and what has no place there is said not to be taken, on the sheet.
+//! kind goes (`docs/KEF.md` §6). An aezeed, and a code still sealed, stand as the read card; any
+//! other kind with no place there is named as not taken, on the sheet.
 
 use faraday_forms::Form;
 use faraday_strings::EN;
@@ -8,6 +9,24 @@ use faraday_strings::EN;
 use super::krux_sheet::{PASSPHRASE, add, opened_with};
 use super::seed_forms::tap;
 use super::{Run, open_keys_page};
+
+/// The sheet's line that names `label` as not taken here.
+fn not_taken(label: &str) -> String {
+    faraday_text::Text::fill(EN.krux_handed, &[label]).to_string()
+}
+
+/// Whether a line says that something a code held is not taken here.
+pub(super) fn says_not_taken(texts: &[String]) -> bool {
+    let tail = EN.krux_handed.trim_start_matches("{}");
+    texts.iter().any(|t| t.ends_with(tail))
+}
+
+/// A press on the scan sheet's own controls.
+fn scan_press(is: impl Fn(&faraday_scan::Press) -> bool) -> impl Fn(&crate::Press) -> bool {
+    move |p| {
+        matches!(p, crate::Press::App(crate::AppPress::Device(faraday_device::Press::Scan(s))) if is(s))
+    }
+}
 
 /// `held` sealed in a Krux code under [`PASSPHRASE`].
 fn sealed(held: &[u8]) -> Vec<u8> {
@@ -54,7 +73,7 @@ fn a_codex32_string_a_code_held_opens_its_form_with_it_in() {
         texts.iter().any(|t| t == EN.entry_form_count_one),
         "the string is in: {texts:?}"
     );
-    assert!(!texts.iter().any(|t| t == EN.krux_handed), "{texts:?}");
+    assert!(!says_not_taken(&texts), "{texts:?}");
 }
 
 /// Invariant: A wallet description a Krux code held goes to the wallet's confirmation sheet, as one read on Home's Scan does, and its hold lands on Home.
@@ -86,7 +105,7 @@ fn a_description_a_code_held_loads_the_wallet_on_home() {
 fn what_a_code_held_with_no_place_is_said_not_taken() {
     let run = opened_on_the_form(PI, super::spend_backup::ADDRESS.as_bytes());
     let texts = run.texts();
-    assert!(texts.iter().any(|t| t == EN.krux_handed), "{texts:?}");
+    assert!(texts.contains(&not_taken(EN.read_address)), "{texts:?}");
     assert!(
         !texts
             .iter()
@@ -120,11 +139,11 @@ fn a_codex32_secret_a_code_held_is_the_seed_cards_seed() {
         "the Account card: {:?}",
         run.texts()
     );
-    assert!(!run.texts().iter().any(|t| t == EN.krux_handed));
+    assert!(!says_not_taken(&run.texts()));
 }
 
-/// Invariant: An account key a Krux code held, read by What do you have?'s scanner, is said not to be taken, on the sheet that opened it, and is not shown.
-/// Regression: The key went to the tab's leftover scan ask, so it was dropped with nothing said, or filled the cosigner key of a form that shapes a wallet from seeds, which nothing on What do you have? asked for.
+/// Invariant: An account key a Krux code held, read by What do you have?'s scanner, is named as not taken, on the sheet that opened it, and is not shown.
+/// Regression: The key went to the tab's leftover scan ask, so it was dropped with nothing said, or filled the cosigner key of a form that shapes a wallet from seeds, which nothing on What do you have? asked for; or the line did not say what the code held.
 /// Owner: app
 #[test]
 fn an_account_key_a_code_held_is_not_taken_by_what_do_you_have() {
@@ -140,9 +159,40 @@ fn an_account_key_a_code_held_is_not_taken_by_what_do_you_have() {
     run.rest();
     opened_with(&mut run, PASSPHRASE);
     let texts = run.texts();
-    assert!(texts.iter().any(|t| t == EN.krux_handed), "{texts:?}");
+    assert!(texts.contains(&not_taken(EN.read_account_key)), "{texts:?}");
     assert!(
         !texts.iter().any(|t| t.contains("xpub6ELk91Lhb")),
         "{texts:?}"
     );
+}
+
+/// Invariant: An LND aezeed a Krux code held stands as the read card, which names it and offers no way over the device does not take, and the sheet's line does not say it was not taken.
+/// Regression: The aezeed was only said not to be taken, or its card offered Use in Lightning, which leads nowhere (main's `kef_road_after_seed` showed it the read card).
+/// Owner: app
+#[test]
+fn an_aezeed_a_code_held_stands_as_the_read_card() {
+    let run = opened_on_the_form(PI, super::convert_sources::AEZEED.as_bytes());
+    let texts = run.texts();
+    assert!(texts.iter().any(|t| t == EN.read_aezeed), "{texts:?}");
+    assert!(!texts.iter().any(|t| t == EN.read_go_lightning), "{texts:?}");
+    assert!(!run.draws_where(scan_press(|p| matches!(p, faraday_scan::Press::Go(_)))));
+    assert!(!says_not_taken(&texts), "{texts:?}");
+    assert!(!texts.iter().any(|t| t.contains("judge emerge")), "{texts:?}");
+}
+
+/// Invariant: A Krux code held in a Krux code and let go on with Not encrypted stands as the read card of an unknown code, with no way over, in place of the sheet.
+/// Regression: The code inside was only said not to be taken, or carded as a new Krux code (main's `kef_road_after_seed`: `unknown_kind`).
+/// Owner: app
+#[test]
+fn a_code_still_sealed_stands_as_the_read_card() {
+    use super::krux_sheet::sheet;
+    use faraday_krux::Press as KruxPress;
+    let inner = faraday_codec::kef::base43_encode(&sealed(b"inside"));
+    let mut run = opened_on_the_form(PI, inner.as_bytes());
+    tap(&mut run, sheet(|k| *k == KruxPress::NotEncrypted));
+    let texts = run.texts();
+    assert!(texts.iter().any(|t| t == EN.read_text), "{texts:?}");
+    assert!(!run.draws_where(sheet(|_| true)), "the sheet is gone");
+    assert!(!run.draws_where(scan_press(|p| matches!(p, faraday_scan::Press::Go(_)))));
+    assert!(!says_not_taken(&texts), "{texts:?}");
 }

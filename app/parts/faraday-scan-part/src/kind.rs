@@ -33,8 +33,8 @@ pub enum Route {
     Other,
 }
 
-/// What a code is: §2's kinds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What a code is: §2's kinds. Public: the kind is said, never the code.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
 pub enum Kind {
     /// 12 to 24 BIP-39 words whose checksum holds.
     SeedWords,

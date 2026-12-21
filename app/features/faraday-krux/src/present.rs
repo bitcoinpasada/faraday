@@ -64,6 +64,15 @@ fn lost<'s>(text: &'static str) -> Block<'s, Pressed> {
     })
 }
 
+/// What the last code held, named by its kind, is not taken here.
+fn not_taken<'s>(kind: faraday_scan_part::Kind, s: &'static Strings) -> Block<'s, Pressed> {
+    let label = faraday_scan_part::said::label(kind, s);
+    Block::Lost(CautionModel {
+        text: Shown::made(Text::fill(s.krux_handed, &[label])),
+        size: CautionSize::Body,
+    })
+}
+
 fn pass<'s>(flow: &'s Krux, slot: Slot, which: Which, view: &View<'_>) -> Block<'s, Pressed> {
     // Typing goes to one field: the Options' own while one of them has it.
     let typing = flow.typing.is_none();
@@ -195,8 +204,8 @@ impl Krux {
             if self.not_code {
                 blocks.push(lost(s.kef_read_not_code));
             }
-            if self.handed {
-                blocks.push(lost(s.krux_handed));
+            if let Some(kind) = self.handed {
+                blocks.push(not_taken(kind, s));
             }
             if load {
                 blocks.push(Block::Buttons(vec![button(
@@ -367,7 +376,7 @@ impl Krux {
         s: &'static Strings,
     ) -> Vec<Block<'s, Pressed>> {
         if self.read.is_none() {
-            return vec![lost(s.krux_handed)];
+            return self.handed.map(|kind| not_taken(kind, s)).into_iter().collect();
         }
         self.read_card(view, s)
     }

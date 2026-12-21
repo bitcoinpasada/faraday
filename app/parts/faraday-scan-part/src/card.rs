@@ -318,6 +318,12 @@ impl Card {
         })
     }
 
+    /// Only the ways over `taken` names stay: the others lead nowhere for the owner that shows
+    /// the card.
+    pub(crate) fn keep_ways(&mut self, taken: &[Way]) {
+        self.ways.retain(|way| taken.contains(way));
+    }
+
     /// Whether the card holds a secret: the code of a secret kind, or text kept to be shown.
     pub(crate) fn holds_secret(&self) -> bool {
         self.kind.secret() || self.masked.is_some()

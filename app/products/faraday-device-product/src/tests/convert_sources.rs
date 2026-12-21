@@ -14,7 +14,7 @@ use crate::{AppPress, Press};
 
 /// An aezeed made by LND's own `aezeed` package at the cost a released LND uses, with no
 /// passphrase (`core/faraday-bip/src/aezeed.rs`, `PRODUCTION_1`).
-const AEZEED: &str = "above judge emerge veteran reform crunch system all snap please shoulder \
+pub(super) const AEZEED: &str = "above judge emerge veteran reform crunch system all snap please shoulder \
     vault hurt city quarter cover enlist swear success suggest drink wagon enrich body";
 
 /// The 16-byte seed LND's vectors carry: LND's BIP-32 seed is the aezeed's entropy.

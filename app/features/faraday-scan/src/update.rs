@@ -303,6 +303,14 @@ impl Feature for Scan {
                 state.pane = room && ask == ScanFor::Home && cx.view.facts.cameras.len() <= 1;
                 ask_camera(state, running, cx)
             }
+            Msg::Held(kind, code, taken) => {
+                // The card stands where a picture would, and no camera is asked for it.
+                let off = camera_off(state);
+                state.end();
+                state.ask = Some(ScanFor::Home);
+                state.part.show_held(cx.compute, kind, code.expose(), &taken);
+                off
+            }
             Msg::Say(line) if state.open() => {
                 state.part.say(line);
                 Effects::none()

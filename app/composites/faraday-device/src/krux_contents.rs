@@ -2,9 +2,10 @@
 //! code was opened for (`docs/KEF.md` §6; `main`'s `kef_road_after_seed`, which handed it to its
 //! scanner: `scan_part_routed`, `intake_key_part`, `scan_landed`). A share or a codex32 string goes
 //! to its form with it in, an extended private key to its form, a wallet description and a PSBT
-//! where Home's Scan takes them (F356 points 2 and 3). What has no place here (an aezeed, a code
-//! still sealed, a public kind Faraday files only under its own name) is said not to be taken, on
-//! the sheet or the tool that opened it; nothing of it is filed or shown.
+//! where Home's Scan takes them (F356 points 2 and 3). An aezeed, and a code still sealed (past
+//! the depth, or after Not encrypted), stand as the read card, with only the ways over the device
+//! routes, as `main` opened its scanner on them. Any other kind with no place here is named as
+//! not taken, on the sheet or the tool that opened it; nothing of it is filed or shown.
 
 use faraday_kernel::{Ctx, Effects};
 use faraday_keys_area::KruxFor;
@@ -42,11 +43,33 @@ pub(crate) fn landed(
         Some(KruxFor::AddKey) => elsewhere(state, kind, code.expose(), true, cx),
         Some(KruxFor::SeedSheet) | None => elsewhere(state, kind, code.expose(), false, cx),
     };
-    taken.unwrap_or_else(|| {
-        Effects::none().then(Msg::Keys(faraday_keys_area::Msg::KruxNotTaken(
-            to.is_some(),
-        )))
-    })
+    taken.unwrap_or_else(|| not_taken(state, to.is_some(), kind, code))
+}
+
+/// What has no place where the code was opened. An aezeed, and a code still sealed, gone on as an
+/// unknown code (`main`'s `kef_road_after_seed`: `unknown_kind`), stand as the read card in place
+/// of the sheet, as Home's Scan reads them. Any other kind is named as not taken, on the sheet
+/// (`sheet`) or the tool.
+fn not_taken(state: &mut State, sheet: bool, kind: Kind, code: &Bytes) -> Effects<Msg, Out> {
+    let card = match kind {
+        Kind::Aezeed => Some(kind),
+        Kind::Kef => Some(faraday_scan::unknown_kind(code.expose())),
+        _ => None,
+    };
+    match card {
+        Some(shown) => {
+            state.waiting.ask_scan(crate::Area::Home);
+            let held = Bytes::new(code.expose().clone());
+            Effects::none().then(Msg::Scan(faraday_scan::Msg::Held(
+                shown,
+                held,
+                crate::update::ways_taken(),
+            )))
+        }
+        None => Effects::none().then(Msg::Keys(faraday_keys_area::Msg::KruxNotTaken(
+            sheet, kind,
+        ))),
+    }
 }
 
 /// A share or a codex32 string, with its form, as text.

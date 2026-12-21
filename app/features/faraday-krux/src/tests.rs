@@ -1040,7 +1040,6 @@ fn a_failed_open_a_refused_open_and_a_code_inside_a_code() {
 /// Owner: app
 #[test]
 fn a_seed_an_open_gave_is_handed_up_never_shown() {
-    let strings = &faraday_strings::EN;
     let v = view();
     let mut k = on_a_read(&v);
     let (_, answer) = opening(&mut k, &v);
@@ -1051,16 +1050,26 @@ fn a_seed_an_open_gave_is_handed_up_never_shown() {
     ));
     assert!(k.read().is_none() && !k.read_pass.holds_any());
     let card = drawn(&k, &v);
-    assert!(!card.contains(&Drawn::Lost(strings.krux_handed.to_string())));
+    assert!(!card.iter().any(not_taken_line));
     assert!(!card.iter().any(|d| matches!(d, Drawn::Fact(..))));
 }
 
-/// Invariant: What an open gave that the scanner reads is handed up whole to be taken where its kind goes and is not shown: the read ends holding nothing of it, a carried note is told to go, and the read says it was not taken only once the parent answers that it has no place for it.
+/// Whether a drawn line is the read's "… is not taken here."
+fn not_taken_line(d: &Drawn) -> bool {
+    let tail = faraday_strings::EN.krux_handed.trim_start_matches("{}");
+    matches!(d, Drawn::Lost(t) if t.ends_with(tail))
+}
+
+/// Invariant: What an open gave that the scanner reads is handed up whole to be taken where its kind goes and is not shown: the read ends holding nothing of it, a carried note is told to go, and the read names what it was as not taken only once the parent answers that it has no place for it.
 /// Regression: A share, a description or a key a code held is dropped with "not taken here" (main's `kef_road_after_seed` handed it to its scanner), kept in the read, or drawn.
 /// Owner: app
 #[test]
 fn what_the_scanner_reads_is_handed_up_never_shown() {
-    let lost = Drawn::Lost(faraday_strings::EN.krux_handed.to_string());
+    let lost = Drawn::Lost(faraday_text::Text::fill(
+        faraday_strings::EN.krux_handed,
+        &[faraday_strings::EN.read_private_key],
+    )
+    .to_string());
     let v = view();
     let mut k = on_a_read(&v);
     let (_, answer) = opening(&mut k, &v);
@@ -1070,8 +1079,8 @@ fn what_the_scanner_reads_is_handed_up_never_shown() {
         [Out::Forget, Out::Contents(code)] if code.expose() == WIF.as_bytes()
     ));
     assert!(k.read().is_none() && !k.read_pass.holds_any());
-    assert!(!drawn(&k, &v).contains(&lost));
-    let _ = give(&mut k, &v, Own::NotTaken);
+    assert!(!drawn(&k, &v).iter().any(not_taken_line));
+    let _ = give(&mut k, &v, Own::NotTaken(faraday_scan_part::Kind::Wif));
     assert!(drawn(&k, &v).contains(&lost));
 }
 

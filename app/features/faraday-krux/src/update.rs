@@ -332,7 +332,7 @@ impl Krux {
                         .change(StopKef(KefJob::Open), (), |(), ()| FlowMsg::Own(Own::Ended));
                 }
                 self.read = None;
-                self.handed = false;
+                self.handed = None;
                 let _ = faraday_pass_field::update(
                     &mut self.read_pass,
                     faraday_pass_field::Msg::Clear,
@@ -511,7 +511,7 @@ impl Krux {
         match got.ok().and_then(|b| Code::of(b.expose())) {
             Some(code) => {
                 self.not_code = false;
-                self.handed = false;
+                self.handed = None;
                 self.read = Some(Read::new(code, 0));
                 return self.time_ask();
             }
@@ -523,7 +523,7 @@ impl Krux {
     /// The read ends with what it gave handed on: the read, the eye and the typed passphrase go.
     fn end_read(&mut self, cx: &Ctx<'_>) {
         self.read = None;
-        self.handed = false;
+        self.handed = None;
         self.reveal.forget();
         self.clear_read(cx);
     }
@@ -952,7 +952,7 @@ impl Krux {
         match Code::of(code) {
             Some(code) => {
                 self.not_code = false;
-                self.handed = false;
+                self.handed = None;
                 self.read = Some(Read::new(code, 0));
                 return self.time_ask();
             }
@@ -1134,8 +1134,8 @@ impl StepFlow for Krux {
                 FlowFx::<Krux>::none()
             }
             Own::Ended => FlowFx::<Krux>::none(),
-            Own::NotTaken => {
-                self.handed = true;
+            Own::NotTaken(kind) => {
+                self.handed = Some(kind);
                 FlowFx::<Krux>::none()
             }
         }
@@ -1197,7 +1197,7 @@ impl StepFlow for Krux {
             | Own::Taken { .. }
             | Own::Opened { .. }
             | Own::Ended
-            | Own::NotTaken
+            | Own::NotTaken(_)
             | Own::Drawn { .. }
             | Own::Sealed { .. }
             | Own::Scanned(_)

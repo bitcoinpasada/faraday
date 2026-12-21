@@ -68,9 +68,9 @@ pub enum Own {
     Code(Bytes),
     /// The device check's answer to a reveal ask.
     Reveal(faraday_kernel::reveal::Answer),
-    /// The parent found no place for the contents handed up (`Out::Contents`): the read says
-    /// they are not taken here.
-    NotTaken,
+    /// The parent found no place for the contents handed up (`Out::Contents`), read as this
+    /// kind: the read names it as not taken here.
+    NotTaken(faraday_scan_part::Kind),
     /// A key, a pointer press, Shift or what the last frame drew, for the Rounds or Label field: the
     /// text-field part's own message. Withheld: it carries typed characters.
     #[withheld]

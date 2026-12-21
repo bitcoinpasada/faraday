@@ -141,7 +141,7 @@ fn a_krux_code_of_a_seed_opens_the_seed_sheet() {
         run.texts()
     );
     assert!(shows(&run, &fill(EN.kef_id_differs, &["00000000"])));
-    assert!(!shows(&run, EN.krux_handed));
+    assert!(!super::krux_contents::says_not_taken(&run.texts()));
     run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::Cancel));
     run.rest();
     assert!(!run.draws_where(seed_sheet(|_| true)), "the sheet is gone");

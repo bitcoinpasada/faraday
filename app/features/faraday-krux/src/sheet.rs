@@ -22,7 +22,7 @@ pub(crate) const SCROLL: Anchor = Anchor {
 #[must_use]
 pub fn up(state: &State) -> bool {
     let flow = state.inner();
-    flow.read.is_some() || flow.handed
+    flow.read.is_some() || flow.handed.is_some()
 }
 
 /// Whether the last file taken was no Krux code: no sheet comes up, so the page under it says so.

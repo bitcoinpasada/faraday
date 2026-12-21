@@ -369,6 +369,24 @@ impl State {
         self.note = None;
     }
 
+    /// Puts the card up for what a code held, read as `kind` with the camera never asked (the
+    /// contents of a Krux code opened elsewhere, `main`'s `kef_road_after_seed`), with the line
+    /// cleared. Only the ways over in `taken` stay: the owner routes no other.
+    pub fn show_held(&mut self, c: &Compute, kind: Kind, code: &[u8], taken: &[crate::Way]) {
+        let whole = Whole {
+            kind,
+            named: None,
+            ext: "txt",
+            data: Zeroizing::new(code.to_vec()),
+            held: false,
+        };
+        let mut card = Card::of(c, whole, &crate::Around::none());
+        card.keep_ways(taken);
+        self.single = None;
+        self.card = Some(card);
+        self.note = None;
+    }
+
     /// What a scan pass saw of a code: only a pass over the whole frame can say it is too fine; a
     /// reduced copy is fine because it is small, and leaves the count alone unless it read the
     /// code.

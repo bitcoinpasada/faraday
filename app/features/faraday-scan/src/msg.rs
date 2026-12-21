@@ -34,6 +34,12 @@ pub enum Msg {
     Written(Text, bool),
     /// A parent asks for a scan of this kind: the scan asks the camera to come on.
     Ask(ScanFor),
+    /// A parent shows what a code held, read as this kind, as the read card with the camera never
+    /// asked (the contents of a Krux code opened elsewhere that have no place there): only the
+    /// ways over listed, those the parent routes, are offered. Scan again goes on as Home's Scan.
+    /// Withheld: it may be a secret.
+    #[withheld]
+    Held(Kind, Bytes, Vec<faraday_scan_part::Way>),
     /// The asker's line under the picture while its scan is open (Transfer's Receive: what was
     /// saved), until the next code is read.
     Say(faraday_scan_part::Receive),

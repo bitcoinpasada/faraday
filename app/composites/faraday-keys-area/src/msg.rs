@@ -34,9 +34,9 @@ pub enum Msg {
     /// goes for the page it was opened for. Withheld: it may be a secret.
     #[withheld]
     KruxContents(faraday_port::bytes::Bytes),
-    /// What a Krux code held has no place where it was opened: the sheet (`true`) or the Krux
-    /// codes tool says it is not taken here.
-    KruxNotTaken(bool),
+    /// What a Krux code held, read as this kind, has no place where it was opened: the sheet
+    /// (`true`) or the Krux codes tool names it as not taken here.
+    KruxNotTaken(bool, faraday_scan_part::Kind),
     /// A message from the bip85 page.
     Bip85(faraday_bip85::Msg),
     /// A message from the convert page.

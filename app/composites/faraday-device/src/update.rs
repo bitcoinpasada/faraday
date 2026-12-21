@@ -1901,6 +1901,12 @@ fn vault_top(offer: faraday_files_area::Offer, view: &faraday_kernel::View<'_>) 
     Some(Top::VaultFile(file, held.name.clone(), ask))
 }
 
+/// The ways over a read card the device routes (`Msg::ScanWay`): a card shown for what it
+/// handed the scan offers no other.
+pub(crate) fn ways_taken() -> Vec<faraday_scan::Way> {
+    vec![faraday_scan::Way::Sweep]
+}
+
 /// The scan ended with no code: the area that asked is told, once; only the wallets area keeps a
 /// sheet that waits for its scanner (Sweep).
 fn scan_closed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {

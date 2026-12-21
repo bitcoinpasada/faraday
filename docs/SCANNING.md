@@ -243,8 +243,10 @@ goes to the seed sheet. Read by a form's own Scan (codex32, SLIP-39, Seed XOR), 
 camera closes and the sheet asks the passphrase, as the Krux scanner's does. What it holds
 that is no seed and no note goes where its kind goes for the page that asked (a share or a
 codex32 string to its form, an extended private key to Add a key's form of its kind, a wallet
-description and a PSBT as Home's Scan takes them); a kind with no place there is said not to
-be taken, on the sheet (`docs/KEF.md` §6).
+description and a PSBT as Home's Scan takes them). An aezeed, and a code still sealed (past the
+depth, or after **Not encrypted**, read as an unknown code), stand as the read card in the
+sheet's place, offering only the ways over the device takes; any other kind with no place there
+is named as not taken, on the sheet ("An account key is not taken here.", `docs/KEF.md` §6).
 
 A PNG read from a stick routes as Home's Scan does, without the card:
 what has a destination is filed or loaded as the visit's rules say, and

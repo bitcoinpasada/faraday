@@ -150,9 +150,10 @@ pub struct Krux {
     /// Milliseconds the timed run took, once it has run: the machine's speed, public.
     #[lock(public)]
     pub(crate) rate: Option<u64>,
-    /// An open's contents went to a part that is not built: they were dropped, not shown.
+    /// What an open's contents were read as, once the parent had no place for them: they were
+    /// dropped, not shown, and the read names their kind.
     #[lock(public)]
-    pub(crate) handed: bool,
+    pub(crate) handed: Option<faraday_scan_part::Kind>,
     /// The rounds, as the field shows them, and the one count Make seals with (`Krux::options`
     /// reads it): a public count, never typed text held. It shows 100000 when the flow starts,
     /// again whenever it is reset and after a lock (its own lock rule, `Rounds`), so the field and
@@ -253,7 +254,7 @@ impl Krux {
             seal: Waiting::default(),
             said: None,
             made: None,
-            handed: false,
+            handed: None,
             source: Source::Typed,
             key_name: faraday_text::Text::of(""),
             timing: Waiting::default(),
