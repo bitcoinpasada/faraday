@@ -27,6 +27,7 @@
 
 use alloc::vec::Vec;
 use core::fmt;
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 use bitcoin::absolute::LockTime;
 use bitcoin::hashes::Hash;
@@ -216,6 +217,24 @@ impl fmt::Display for Error {
 
 impl core::error::Error for Error {}
 
+/// The pairs the maps' searches and walks have stepped over, every
+/// thread's: one relaxed addition a call, read by [`pairs_walked`].
+static WALKED: AtomicUsize = AtomicUsize::new(0);
+
+/// Notes `n` pairs stepped over.
+fn walked(n: usize) {
+    WALKED.fetch_add(n, Ordering::Relaxed);
+}
+
+/// How many pairs the maps of this process have stepped over so far, in
+/// a search, a walk or a change of a map, every thread's. A test compares
+/// it before and after reading or writing out a PSBT at two sizes, to hold
+/// that the work grows in proportion to the size (spec 07, W2); a search
+/// for each pair of a map would make it grow with the square.
+pub fn pairs_walked() -> usize {
+    WALKED.load(Ordering::Relaxed)
+}
+
 /// One map of a PSBT: its key-value pairs in the order they were read,
 /// with what was set since at the end.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -226,10 +245,9 @@ pub struct Map {
 impl Map {
     /// The value under the whole key `key` (type byte and key data).
     pub fn get(&self, key: &[u8]) -> Option<&[u8]> {
-        self.pairs
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.as_slice())
+        let at = self.pairs.iter().position(|(k, _)| k == key);
+        walked(at.map_or(self.pairs.len(), |at| at + 1));
+        at.map(|at| self.pairs[at].1.as_slice())
     }
 
     /// The value under the key that is the type `ty` alone.
@@ -240,6 +258,7 @@ impl Map {
     /// Every pair of type `ty`, as (key data, value). `ty` is below
     /// `0xfd`, so it is the key's whole first byte.
     pub fn all_of(&self, ty: u8) -> impl Iterator<Item = (&[u8], &[u8])> {
+        walked(self.pairs.len());
         self.pairs
             .iter()
             .filter(move |(k, _)| k.first() == Some(&ty))
@@ -248,11 +267,13 @@ impl Map {
 
     /// Every pair, as (whole key, value).
     pub fn pairs(&self) -> impl Iterator<Item = (&[u8], &[u8])> {
+        walked(self.pairs.len());
         self.pairs.iter().map(|(k, v)| (k.as_slice(), v.as_slice()))
     }
 
     /// Sets `key` to `value`, in place if it is there, at the end if not.
     pub fn set(&mut self, key: Vec<u8>, value: Vec<u8>) {
+        walked(self.pairs.len());
         match self.pairs.iter_mut().find(|(k, _)| *k == key) {
             Some((_, v)) => *v = value,
             None => self.pairs.push((key, value)),
@@ -261,11 +282,13 @@ impl Map {
 
     /// Removes `key`, where it is there.
     pub fn remove(&mut self, key: &[u8]) {
+        walked(self.pairs.len());
         self.pairs.retain(|(k, _)| k != key);
     }
 
     /// Removes every pair of type `ty`.
     pub fn remove_type(&mut self, ty: u8) {
+        walked(self.pairs.len());
         self.pairs.retain(|(k, _)| k.first() != Some(&ty));
     }
 
