@@ -1331,3 +1331,13 @@ held = "read: app/composites/faraday-device/src/frame.rs, `guide_tool`: the ? is
 [[fix]]
 commit = "fb680e1fb"
 held = "read: app/features/faraday-home/src/present.rs, `present`: the places, Check among them, are drawn only on the small panel and the phone; a window with the rail or the sidebar draws the first actions alone"
+
+# A held guess's cancelled sheet moved its way shown; the register sheet repeated the shape.
+[[fix]]
+commit = "81f0c4a35"
+held = "read: app/features/faraday-spend-backup/src/state.rs `guess_waits` keeps the way shown at the one before while its sheet is up (`Guess::hold_at`), so a cancel leaves it; app/kernel/faraday-present/src/confirm.rs `register_dialog` states the shape once, in one heading, and its keys' entries carry none"
+
+# A press made while a vault's seeds loaded was dropped when the load answered.
+[[fix]]
+commit = "2eeaa102a"
+held = "gone: no press on next waits behind a vault's load: a key loads from a vault by its own press alone (app/features/faraday-wallets/src/vault_keys.rs, app/features/faraday-create/src/vault_keys.rs), and a load refused says why there"
