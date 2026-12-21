@@ -108,12 +108,6 @@ def main():
 
     make("text_value.db", 512, text_value)
 
-    def column_type(db):
-        db.execute("CREATE TABLE main(key BLOB PRIMARY KEY NOT NULL, value TEXT NOT NULL)")
-        db.execute("INSERT INTO main VALUES (?, ?)", (key(1), "text"))
-
-    make("statement_type.db", 512, column_type)
-
     def column_name(db):
         db.execute("CREATE TABLE main(key BLOB PRIMARY KEY NOT NULL, val BLOB NOT NULL)")
         db.execute("INSERT INTO main VALUES (?, ?)", (key(1), value(1)))
