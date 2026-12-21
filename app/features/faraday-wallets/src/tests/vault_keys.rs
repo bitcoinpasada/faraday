@@ -5,31 +5,14 @@
 use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{Change, LoadVaultKey};
-use faraday_kernel::vaults::{self, VaultKey, VaultKeys};
-use faraday_kernel::{AnyChange, Edits, Feature, WalletId};
+use faraday_kernel::vaults::{VaultKey, VaultKeys};
+use faraday_kernel::{AnyChange, Feature, WalletId};
 use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_organisms::Offered;
 use faraday_testkit::{VAULT_PASSPHRASE, kits, test_seeds, test_vault};
 
+use crate::tests::Shelf;
 use crate::{Msg, Out, Press, State, Wallets};
-
-/// One open vault with a key record, as the vault owner read it.
-struct Shelf(OpenVaults, Vec<VaultKeys>);
-
-impl vaults::Read for Shelf {
-    fn open(&self) -> &OpenVaults {
-        &self.0
-    }
-    fn vault_keys(&self) -> &[VaultKeys] {
-        &self.1
-    }
-    fn current(&self) -> Option<VaultId> {
-        None
-    }
-    fn edits(&self) -> Edits {
-        Edits::NONE
-    }
-}
 
 /// The Savings wallet with its first key loaded, short of a key, and an open vault that keeps a
 /// record of its second key's fingerprint: the wallet's own key (`own`) with its passphrase, or a

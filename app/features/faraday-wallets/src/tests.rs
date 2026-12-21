@@ -1684,11 +1684,18 @@ fn a_tick_for_a_key_the_wallet_does_not_have_is_refused() {
     assert_eq!(state.rows(id).len(), 3);
 }
 
-struct Shelf(faraday_keys::vault::OpenVaults);
+/// Open vaults, with the key records the vault owner read from them.
+pub(crate) struct Shelf(
+    pub(crate) faraday_keys::vault::OpenVaults,
+    pub(crate) Vec<faraday_kernel::vaults::VaultKeys>,
+);
 
 impl faraday_kernel::vaults::Read for Shelf {
     fn open(&self) -> &faraday_keys::vault::OpenVaults {
         &self.0
+    }
+    fn vault_keys(&self) -> &[faraday_kernel::vaults::VaultKeys] {
+        &self.1
     }
     fn current(&self) -> Option<faraday_keys::vault::VaultId> {
         None
@@ -1730,7 +1737,7 @@ fn shelf_of(records: Vec<faraday_vault::Record>) -> Shelf {
     for record in records {
         assert!(store.insert(id, record).is_some());
     }
-    Shelf(store)
+    Shelf(store, Vec::new())
 }
 
 /// An open vault holding a record of `p` with these places ticked, and one of another wallet

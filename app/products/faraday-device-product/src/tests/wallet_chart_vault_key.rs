@@ -64,8 +64,10 @@ fn the_chart_loads_a_key_the_open_vault_keeps() {
     run.watch_text();
     run.bring_where(load);
     run.rest();
+    // The note's words between the key and the vault (`{fp} … {vault}`).
+    let from = EN.vaults_loaded_note.split("{}").nth(1).unwrap_or_default();
     let said = run.texts().join(" ");
-    assert!(said.contains(" loaded from "), "{said}");
+    assert!(!from.is_empty() && said.contains(from), "{said}");
     the_card(&mut run);
     let page = run.page_lines().join(" ");
     assert!(!page.contains(EN.glance_load_from_vault), "{page}");
