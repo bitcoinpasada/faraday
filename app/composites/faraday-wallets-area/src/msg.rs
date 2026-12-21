@@ -368,6 +368,17 @@ impl Msg {
         Msg::SlotTook(faraday_restore::Fingerprint(fp))
     }
 
+    /// A key's details' Show xpub QR or Xpub file: the account key of key `fp` of the wallet, with
+    /// no sheet of the wallet's Public files.
+    #[must_use]
+    pub fn account_key(
+        wallet: faraday_kernel::WalletId,
+        fp: [u8; 4],
+        out: faraday_public_files::KeyOut,
+    ) -> Msg {
+        Msg::PublicFiles(faraday_public_files::Msg::OfKey(wallet, fp, out))
+    }
+
     /// The Silent payments page picks the held key `fp` (a key details' Silent payments offer).
     #[must_use]
     pub fn silent_key(fp: [u8; 4]) -> Msg {

@@ -62,6 +62,16 @@ pub enum SessionPress {
     /// An offer of a held file's details, by its place in the file's menu: what Files' menu does
     /// for it.
     FileOffer(FileId, u8),
+    /// An open key's details' Show xpub QR: the key's account key as a code, by its fingerprint.
+    ShowXpub([u8; 4]),
+    /// An open key's details' Xpub file: the key's account key file to the Outbox.
+    XpubFile([u8; 4]),
+    /// An open key's details' Scan my copy: the camera reads a SeedQR of the key's words, by its
+    /// fingerprint, and the copy is told to match or to differ.
+    ScanCopy([u8; 4]),
+    /// An open key's details' Add to vault: the key saved into the one open vault, by the vault
+    /// list's own Save.
+    SaveKey(KeyId),
     /// A flow in progress's Resume: the page it was left on.
     Resume(faraday_kernel::session::Going),
 }

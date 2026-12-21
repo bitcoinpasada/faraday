@@ -23,6 +23,9 @@ pub enum Area {
     /// The key scanner of a loaded wallet a spend is short of a key for: what it reads goes where
     /// its kind goes (`docs/SCANNING.md` §4.3).
     WalletKey(WalletId),
+    /// A key's details' Scan my copy, by the key's fingerprint: the SeedQR it reads is compared
+    /// with that key's words and never loaded.
+    KeyCopy([u8; 4]),
     /// The vault owner, which asked the camera for a paperkey's code, with its ticket: the code
     /// goes back to it with that ticket, and it takes it only for the ask it has out.
     Vaults(Ticket),

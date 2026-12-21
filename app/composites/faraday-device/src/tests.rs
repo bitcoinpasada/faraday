@@ -11,6 +11,7 @@ use crate::{CameraChild, Device, Msg, Out, State};
 
 mod convert_scan;
 mod decode_scan;
+mod key_copy;
 mod lock_write;
 mod sweep_scan;
 mod vault_changed;

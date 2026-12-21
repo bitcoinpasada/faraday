@@ -140,6 +140,12 @@ pub trait Read {
     fn kept_in(&self) -> &[KeptIn] {
         &[]
     }
+    /// Whether session key `key` carries Save now: exactly one vault is open and can be written,
+    /// the key is one a vault keeps and its words are not in it already (`main`'s `key_save`), read
+    /// when a vault or the session changed. False outside the vault owner.
+    fn saves(&self, _key: crate::KeyId) -> bool {
+        false
+    }
     /// Each open vault's name and the key records it keeps, with the fingerprint each loads
     /// as (a passphrase kept alone in an open vault applied), as read when a vault or the
     /// session changed (never worked out while drawing). Public values only. Empty outside the

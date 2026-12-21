@@ -149,8 +149,9 @@ impl Model<'_> {
                     VaultMark::NotSaved => s.session_mark_not_saved,
                 })
             };
-            let keys = marks.keys().map(|(id, fp, m, savable)| {
-                let save = (m == VaultMark::NotSaved && savable && marks.writable()).then(|| {
+            let saves: Vec<_> = marks.saves().collect();
+            let keys = marks.keys().map(|(id, fp, m, _)| {
+                let save = saves.contains(&(id, fp)).then(|| {
                     (
                         Shown::plain(s.vault_save),
                         gate(state, view, Press::SaveKey(id, fp)),

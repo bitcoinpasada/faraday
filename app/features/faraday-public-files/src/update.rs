@@ -14,8 +14,8 @@ use faraday_plan::Item;
 use crate::code::{file_code, picture, silent_code};
 use crate::msg::Coded;
 use crate::{
-    Built, CodeRow, Inputs, Made, Msg, Order, Out, Part, Press, PublicFile, PublicFiles, Ready,
-    Refusal, State, Then, Toast, account_key_files, address_waits, answer_kept, inputs_of,
+    Built, CodeRow, Inputs, KeyOut, Made, Msg, Order, Out, Part, Press, PublicFile, PublicFiles,
+    Ready, Refusal, State, Then, Toast, account_key_files, address_waits, answer_kept, inputs_of,
     key_code, key_rows, made, offers, one_key_file, parts, parts_made, pngs,
 };
 
@@ -122,6 +122,8 @@ impl Feature for PublicFiles {
             }
             Msg::Press(Press::Make(PublicFile::SpDescriptor)) => sp_descriptor(state, cx),
             Msg::Press(Press::Make(what)) => make(state, what, cx),
+            Msg::OfKey(id, fp, KeyOut::File) => of_key_file(id, fp, cx),
+            Msg::OfKey(id, fp, KeyOut::Code) => of_key_code(state, id, fp, cx),
             Msg::Press(Press::Key(row)) => key_file(state, row, cx),
             Msg::Press(Press::Show(row)) => show(state, row, cx),
             Msg::Press(Press::Png(row)) => png(state, row, cx),
@@ -131,6 +133,9 @@ impl Feature for PublicFiles {
                     return Effects::none();
                 }
                 state.set_coding(None);
+                if state.quiet() {
+                    state.set_open(None, Vec::new());
+                }
                 match coded {
                     Coded::Show(code) => Effects::none().out(Out::PublicCode(code)),
                     Coded::Picture(name, png) => {
@@ -240,7 +245,34 @@ fn sp_descriptor(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 /// Costs a key derivation, and a signature for a record. The file of a key loaded here, beside
 /// any of its name: another wallet's file of the same key is kept.
 fn key_file(state: &State, row: CodeRow, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let file = opened(state, &cx.view).and_then(|w| match row {
+    put_key_file(opened(state, &cx.view), row, cx)
+}
+
+/// Costs a key derivation. A key's details' Xpub file: key `fp` of wallet `id`'s account key file,
+/// put in the Outbox with no sheet.
+fn of_key_file(id: WalletId, fp: [u8; 4], cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    put_key_file(cx.view.session.wallet(id), CodeRow::Key(fp), cx)
+}
+
+/// A key's details' Show xpub QR: key `fp` of wallet `id`'s account key, made on the worker and
+/// shown as a code. The wallet stands open for it alone, without its sheet.
+fn of_key_code(state: &mut State, id: WalletId, fp: [u8; 4], cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if state.busy() || cx.view.session.wallet(id).is_none() {
+        return Effects::none();
+    }
+    state.set_open(Some(id), Vec::new());
+    state.set_quiet();
+    let fx = coded(state, CodeRow::Key(fp), false, cx);
+    // No code to make: the wallet is not left standing.
+    if state.coding().is_none() {
+        state.set_open(None, Vec::new());
+    }
+    fx
+}
+
+/// The made file of `row`'s account key of wallet `w`, put in the Outbox beside any of its name.
+fn put_key_file(w: Option<&WalletView>, row: CodeRow, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let file = w.and_then(|w| match row {
         CodeRow::Key(fp) => one_key_file(w, fp, false, cx),
         CodeRow::Record(fp) => one_key_file(w, fp, true, cx),
         CodeRow::File(_) => None,

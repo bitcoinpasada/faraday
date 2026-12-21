@@ -39,7 +39,7 @@ pub use files::{
 pub(crate) use keys::{account_key_files, is_here, key_code, key_rows, one_key_file};
 pub use kind::{CodeRow, MORE, OFFERED, PublicFile, offers};
 pub use model::Model;
-pub use msg::{Msg, Out, Press, Ready};
+pub use msg::{KeyOut, Msg, Out, Press, Ready};
 pub(crate) use pictures::pngs;
 pub use pictures::{Codes, Picture, part_line};
 pub use present::{Refusal, Toast};

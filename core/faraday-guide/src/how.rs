@@ -1321,7 +1321,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("not stated by the library."), p("The id is a hash of secret entropy, kept only beside its key, wiped when dropped and never written anywhere.")],
         limits: &[p("A key with no words has no id and matches nothing.")],
         own_calls: &[p("The id is all 32 bytes of a hash, so two seeds never pass for one. Conservative."), w("no decision")],
-        screens: &["faraday-files-area", "faraday-backup-flow", "faraday-vault-contents", "faraday-create", "faraday-keygen", "faraday-session"],
+        screens: &["faraday-files-area", "faraday-backup-flow", "faraday-vault-contents", "faraday-create", "faraday-keygen", "faraday-session", "faraday-backup", "faraday-device"],
         from_step: &[],
     },
     Block {

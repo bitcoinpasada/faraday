@@ -198,6 +198,31 @@ pub fn backs_up(wallet: &WalletView, key: &faraday_keys::KeyInfo) -> bool {
             || key.slip39.is_some())
 }
 
+/// The wallet whose account key is key `fp`'s, for a key's details' Show xpub QR and Xpub file
+/// (`main`'s `account_key`): the first wallet that is no silent payments wallet and has the key,
+/// none where no wallet has it or where the wallets that do write different account keys of it
+/// (one press cannot say which).
+#[must_use]
+pub fn account_key(wallets: &[WalletView], fp: [u8; 4]) -> Option<WalletId> {
+    let mut found: Option<(WalletId, _)> = None;
+    for w in wallets.iter().filter(|w| w.policy.silent().is_none()) {
+        for key in w
+            .policy
+            .keys()
+            .iter()
+            .filter(|k| k.fingerprint().is_some_and(|f| f.0 == fp))
+        {
+            let text = key.key_text();
+            match &found {
+                None => found = Some((w.id, text)),
+                Some((_, first)) if *first != text => return None,
+                Some(_) => {}
+            }
+        }
+    }
+    found.map(|(id, _)| id)
+}
+
 /// What a wallet needs now that the session holds (`docs/HOME.md` section 3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Need {

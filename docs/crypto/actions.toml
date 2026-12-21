@@ -5159,6 +5159,8 @@ screens = [
   "faraday-create",
   "faraday-keygen",
   "faraday-session",
+  "faraday-backup",
+  "faraday-device",
 ]
 functions = [
   "core/faraday-keys/src/session.rs::Keys::words_id",

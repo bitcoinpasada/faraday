@@ -51,7 +51,7 @@ binding list: every `ScanFor` and the feature that asks it.
 | `Sweep` | the Sweep sheet's **Scan** (`faraday-seeds`) | a WIF private key, then the sweep's PSBT | "Sweep a private key" | Paste (desktop), Cancel |
 | `Entries` | Codes' **Scan a setup code** (`faraday-vaults`) | a TOTP setup code, vault entries | "Scan a setup code" | Cancel |
 | `Paperkey` | a GPG restore's **Scan the paperkey** (`faraday-gpg`) | every code, to the restore to check | "Scan the paperkey" | Cancel |
-| `CheckCopy` | Back up's copy item **Scan my copy** and its Krux code item's **Scan** (`faraday-backup`) | every kind, compared, never loaded; a code that is no text kept as its bytes | "Scan your copy" | Cancel |
+| `CheckCopy` | Back up's copy item **Scan my copy** and its Krux code item's **Scan** (`faraday-backup`), and a key's details' **Scan my copy** (the device) | every kind, compared, never loaded; a code that is no text kept as its bytes | "Scan your copy" | Cancel |
 | `CheckSeedQr { compact }` | Convert a seed's **Check my copy** on a SeedQR or CompactSeedQR result (`faraday-convert`) | the form of code the result is, compared, never loaded (a CompactSeedQR kept as its bytes); every other kind, the other SeedQR form among them, named on the line, "{kind} · not used here", the camera staying on | "Scan your copy" | Cancel |
 | `Text` | a codex32 item's **Scan my copy** (`faraday-backup`) | every kind, compared as text, never loaded | "Scan your copy" | Cancel |
 | `OtsHeader` | Check a timestamp's **Scan** on the block header (`faraday-ots-check`) | text or bytes no other kind takes: its 80 bytes, kept as read, or their hex | "Scan a block header" | Paste (desktop), Cancel |
