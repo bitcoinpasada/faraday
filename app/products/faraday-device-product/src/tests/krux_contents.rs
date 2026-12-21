@@ -34,9 +34,9 @@ pub(super) fn sealed(held: &[u8]) -> Vec<u8> {
 /// The Pi's panel.
 const PI: (u16, u16, u16) = (480, 640, 286);
 
-/// Add a key from Tools at `size`, on its Krux code form: the code sealing `held` scanned there
-/// and opened with its passphrase.
-fn opened_on_the_form(size: (u16, u16, u16), held: &[u8]) -> Run {
+/// Add a key from Tools at `size`, on its Krux code form: the code sealing `held` scanned there,
+/// its passphrase sheet up.
+fn read_on_the_form(size: (u16, u16, u16), held: &[u8]) -> Run {
     use faraday_add_key::Press as Add;
     use faraday_ways_in::Press as Way;
     let mut run = Run::start_cameras(size.0, size.1, size.2, &["Camera"]);
@@ -51,6 +51,12 @@ fn opened_on_the_form(size: (u16, u16, u16), held: &[u8]) -> Run {
     tap(&mut run, add(|p| *p == Add::KruxScan));
     run.fixtures.camera_sees_qr(&sealed(held));
     run.rest();
+    run
+}
+
+/// [`read_on_the_form`], the code opened with its passphrase.
+fn opened_on_the_form(size: (u16, u16, u16), held: &[u8]) -> Run {
+    let mut run = read_on_the_form(size, held);
     opened_with(&mut run, PASSPHRASE);
     run
 }
