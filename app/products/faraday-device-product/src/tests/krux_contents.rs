@@ -88,7 +88,9 @@ fn what_a_code_held_with_no_place_is_said_not_taken() {
     let texts = run.texts();
     assert!(texts.iter().any(|t| t == EN.krux_handed), "{texts:?}");
     assert!(
-        !texts.iter().any(|t| t.contains(super::spend_backup::ADDRESS)),
+        !texts
+            .iter()
+            .any(|t| t.contains(super::spend_backup::ADDRESS)),
         "{texts:?}"
     );
 }

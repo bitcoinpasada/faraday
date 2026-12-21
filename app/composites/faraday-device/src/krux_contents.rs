@@ -42,7 +42,9 @@ pub(crate) fn landed(
         Some(KruxFor::SeedSheet) | None => elsewhere(state, kind, code.expose(), false, cx),
     };
     taken.unwrap_or_else(|| {
-        Effects::none().then(Msg::Keys(faraday_keys_area::Msg::KruxNotTaken(to.is_some())))
+        Effects::none().then(Msg::Keys(faraday_keys_area::Msg::KruxNotTaken(
+            to.is_some(),
+        )))
     })
 }
 
@@ -81,7 +83,11 @@ fn elsewhere(
     } else {
         Effects::none().then(Msg::Keys(K::AddKeyForTool))
     };
-    let text = || core::str::from_utf8(code).ok().map(|t| SecretText::of(t.trim()));
+    let text = || {
+        core::str::from_utf8(code)
+            .ok()
+            .map(|t| SecretText::of(t.trim()))
+    };
     match kind.route() {
         Route::Part(form) | Route::Load(form @ faraday_forms::Form::Codex32) => {
             let part = text()?;
