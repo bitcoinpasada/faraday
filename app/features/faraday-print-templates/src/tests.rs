@@ -3,9 +3,9 @@
 
 use faraday_app_test::{TestView, test_compute};
 use faraday_kernel::{Carried, Feature, route};
+use faraday_paper::blank::{BlankCopy, sheet_blank};
 use faraday_port::Text;
 use faraday_port::ask::Failure;
-use faraday_paper::blank::{BlankCopy, sheet_blank};
 use faraday_strings::EN;
 
 use crate::{CodexCopy, CopyOnto, Msg, Press, PrintTemplates, State, Template};
