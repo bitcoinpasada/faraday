@@ -38,8 +38,6 @@ pub enum Refusal {
     SelfTest,
     /// A stick is in: the vault is unlocked once it is pulled; the medium the machine started from.
     PullStick(Medium),
-    /// The passphrase was typed with a hardware keyboard and its eye has not been opened once.
-    Eye,
 }
 
 /// The listing of the import's stick, while it is in.
@@ -73,8 +71,7 @@ fn go_refusal(state: &State, view: &View<'_>) -> Option<Refusal> {
     (!import.some_ticked()).then_some(Refusal::NothingTicked)
 }
 
-/// Whether the vault offered may be unlocked: a vault waits, keys may load and the eye has been
-/// opened once where the keyboard typed.
+/// Whether the vault offered may be unlocked: a vault waits and keys may load.
 fn submit_refusal(state: &State, view: &View<'_>) -> Option<Refusal> {
     if state.offered().is_none() {
         return Some(Refusal::NoVault);
@@ -82,10 +79,7 @@ fn submit_refusal(state: &State, view: &View<'_>) -> Option<Refusal> {
     if !matches!(view.facts.selftest, SelfTest::Passed) {
         return Some(Refusal::SelfTest);
     }
-    if !view.facts.may_load_keys() {
-        return Some(Refusal::PullStick(view.facts.medium));
-    }
-    state.pass.waits().then_some(Refusal::Eye)
+    (!view.facts.may_load_keys()).then_some(Refusal::PullStick(view.facts.medium))
 }
 
 impl Feature for BootImport {
