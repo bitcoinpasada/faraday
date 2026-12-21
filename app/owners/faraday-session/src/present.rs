@@ -425,7 +425,12 @@ fn key_details<'s>(
     let signs = !state.store.is_held(open)
         && state.wallets.views().iter().any(|w| {
             w.policy.single_key()
-                && w.policy.keys().first().and_then(|k| k.fingerprint()).map(|f| f.0) == Some(fp)
+                && w.policy
+                    .keys()
+                    .first()
+                    .and_then(|k| k.fingerprint())
+                    .map(|f| f.0)
+                    == Some(fp)
         });
     if signs {
         offers.push(tool(s.catalog_sign_a_message, Tool::SignMessage));
@@ -754,6 +759,8 @@ fn locked_rows<'s>(view: &View<'s>, show: &Show<'s>, jobs: &Jobs) -> Vec<Session
                 press,
             );
             r.button = Some((Shown::plain(s.home_btn_unlock), offered));
+            // A press beyond Unlock opens the vault file's details (`main`'s `vault_offers`).
+            r.open = Some(Press::File(*id));
             r
         })
         .collect()
@@ -874,6 +881,8 @@ fn psbt_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Press>
                 Shown::plain(s.inbox_actions_sign),
                 Offered::Yes(Press::Sign(f.id)),
             ));
+            // A press beyond Sign opens the PSBT's details.
+            r.open = Some(Press::File(f.id));
             r
         })
         .collect()

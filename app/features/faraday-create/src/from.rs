@@ -124,7 +124,10 @@ impl MakeWallet {
             m: usize::from(keys) / 2 + 1,
             n: usize::from(keys.max(1)),
             slots: std::iter::once(Source::Here(fp))
-                .chain(std::iter::repeat_n(Source::Empty, usize::from(keys.max(1)) - 1))
+                .chain(std::iter::repeat_n(
+                    Source::Empty,
+                    usize::from(keys.max(1)) - 1,
+                ))
                 .collect(),
             account,
             vault: faraday_present::vault_first::VaultFirst::without(),

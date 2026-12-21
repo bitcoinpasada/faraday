@@ -1291,10 +1291,6 @@ fn session_pressed(
                 ))),
             None => Effects::none(),
         },
-        // The Krux code tool opens as it stands: it takes no key picked from outside yet.
-        S::Use(Tool::KruxCode, _) => {
-            Effects::none().out(Out::Open(Page::Keys(faraday_keys_area::Page::KefTool)))
-        }
         S::Use(Tool::SignMessage, fp) => {
             Effects::none().then(Msg::Signing(faraday_signing_area::Msg::SignOfKey(fp)))
         }
@@ -1307,12 +1303,12 @@ fn session_pressed(
         S::Use(tool, fp) => {
             Effects::none().then(Msg::Keys(faraday_keys_area::Msg::OpenOn(tool, fp)))
         }
-        S::MultisigWith(fp) => {
-            Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::multisig_with_key(fp)))
-        }
-        S::RestoreWith(fp) => {
-            Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::restore_with_key(fp)))
-        }
+        S::MultisigWith(fp) => Effects::none().then(Msg::Wallets(
+            faraday_wallets_area::Msg::multisig_with_key(fp),
+        )),
+        S::RestoreWith(fp) => Effects::none().then(Msg::Wallets(
+            faraday_wallets_area::Msg::restore_with_key(fp),
+        )),
         // Back up this key: the wallets area picks the wallet whose backup keeps its seed.
         S::BackUpKey(id) => {
             Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::BackUpKey(id)))

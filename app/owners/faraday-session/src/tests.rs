@@ -40,6 +40,7 @@ fn give(state: &mut State, cx: &Ctx<'_>, n: u32, change: Change) -> seen_type::S
 }
 
 mod device_own;
+mod key_offers;
 mod node;
 
 mod seen_type {
