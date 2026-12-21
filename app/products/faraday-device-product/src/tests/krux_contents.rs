@@ -34,23 +34,33 @@ pub(super) fn sealed(held: &[u8]) -> Vec<u8> {
 /// The Pi's panel.
 const PI: (u16, u16, u16) = (480, 640, 286);
 
+/// Add a key from Tools, on its Krux code form.
+fn to_the_form(run: &mut Run) {
+    use faraday_add_key::Press as Add;
+    use faraday_ways_in::Press as Way;
+    open_keys_page(run, faraday_kernel::Tool::AddKey);
+    run.rest();
+    tap(run, add(|p| matches!(p, Add::Ways(Way::OtherForms))));
+    tap(
+        run,
+        add(|p| matches!(p, Add::Ways(Way::Form(c)) if *c == Form::Krux.code())),
+    );
+}
+
+/// The form's Scan, and the code sealing `held` read by it: its passphrase sheet is up.
+fn scanned_there(run: &mut Run, held: &[u8]) {
+    tap(run, add(|p| *p == faraday_add_key::Press::KruxScan));
+    run.fixtures.camera_sees_qr(&sealed(held));
+    run.rest();
+}
+
 /// Add a key from Tools at `size`, on its Krux code form: the code sealing `held` scanned there,
 /// its passphrase sheet up.
 fn read_on_the_form(size: (u16, u16, u16), held: &[u8]) -> Run {
-    use faraday_add_key::Press as Add;
-    use faraday_ways_in::Press as Way;
     let mut run = Run::start_cameras(size.0, size.1, size.2, &["Camera"]);
     run.watch_text();
-    open_keys_page(&mut run, faraday_kernel::Tool::AddKey);
-    run.rest();
-    tap(&mut run, add(|p| matches!(p, Add::Ways(Way::OtherForms))));
-    tap(
-        &mut run,
-        add(|p| matches!(p, Add::Ways(Way::Form(c)) if *c == Form::Krux.code())),
-    );
-    tap(&mut run, add(|p| *p == Add::KruxScan));
-    run.fixtures.camera_sees_qr(&sealed(held));
-    run.rest();
+    to_the_form(&mut run);
+    scanned_there(&mut run, held);
     run
 }
 
@@ -264,4 +274,55 @@ fn a_description_a_code_held_that_does_not_load_is_said_on_the_sheet() {
         "the sheet stays: {:?}",
         run.texts()
     );
+}
+
+/// Invariant: After a Krux code's description was cancelled on its confirmation sheet, a description read by a later code's read card's Scan again that does not load is said on that scan, open with its camera on, and no Krux sheet comes up.
+/// Regression: The device remembered the first code as the one whose description was loading, so the refusal brought the Krux sheet back up and the scan in use stayed closed (F356 point 9).
+/// Owner: app
+#[test]
+fn a_description_scanned_after_a_cancelled_krux_one_is_said_on_the_scan() {
+    use super::home_scan::{description_not_loading, says_not_loaded};
+    use super::krux_sheet::sheet;
+    let files = |is: fn(&faraday_files_area::FilesPress) -> bool| {
+        move |p: &crate::Press| {
+            matches!(
+                p,
+                crate::Press::App(crate::AppPress::Device(faraday_device::Press::Files(
+                    faraday_files_area::Press::Files(f)
+                ))) if is(f)
+            )
+        }
+    };
+    let aezeed = sealed(super::convert_sources::AEZEED.as_bytes());
+    let (mut run, _kit) =
+        super::krux_reads::at_krux_on("cancelled", &[("aezeed.kef", aezeed)], PI);
+    run.fixtures.camera(&["Camera"]);
+    run.settle();
+    to_the_form(&mut run);
+    scanned_there(
+        &mut run,
+        super::restore_load_wallet::DESCRIPTION.as_bytes(),
+    );
+    opened_with(&mut run, PASSPHRASE);
+    tap(
+        &mut run,
+        files(|f| *f == faraday_files_area::FilesPress::WalletCancel),
+    );
+    // The form's From Files asks no scan.
+    tap(
+        &mut run,
+        add(|p| matches!(p, faraday_add_key::Press::KruxFile(_))),
+    );
+    opened_with(&mut run, PASSPHRASE);
+    tap(
+        &mut run,
+        scan_press(|p| matches!(p, faraday_scan::Press::Again)),
+    );
+    assert!(run.fixtures.camera_running(), "{:?}", run.texts());
+    run.fixtures
+        .camera_sees_qr(description_not_loading().as_bytes());
+    run.rest();
+    assert!(says_not_loaded(&run.texts()), "{:?}", run.texts());
+    assert!(!run.draws_where(sheet(|_| true)), "{:?}", run.texts());
+    assert!(run.fixtures.camera_running(), "the scan stays open");
 }
