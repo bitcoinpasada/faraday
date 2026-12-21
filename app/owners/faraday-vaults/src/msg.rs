@@ -170,6 +170,15 @@ impl Msg {
         Msg::Contents(faraday_vault_contents::Msg::PassSeeds(wallet))
     }
 
+    /// A key's details' Add to vault (`Top::VaultSave`): the vault list's own Save of that key,
+    /// with every check its pane's Save makes.
+    #[must_use]
+    pub fn save_key(key: faraday_kernel::KeyId, fp: faraday_bip::keys::Fingerprint) -> Msg {
+        Msg::List(faraday_vault_list::Msg::Press(
+            faraday_vault_list::Press::SaveKey(key, fp),
+        ))
+    }
+
     /// Set the time is done and the vault page that asked for it shown again (F63): GPG asks
     /// again for the files whose read the trip dropped.
     #[must_use]

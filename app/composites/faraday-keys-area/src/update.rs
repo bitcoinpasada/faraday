@@ -991,6 +991,8 @@ pub(crate) fn add_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
         A::Checked(key) => Route::Up(Out::Checked(key)),
         A::Stick => Route::Up(Out::Stick),
         A::Krux(from) => Route::To(Msg::OpenKrux(crate::KruxFor::AddKey, from)),
+        A::Unlock(file, name) => Route::Up(Out::Unlock(file, name)),
+        A::Vaults => Route::Up(Out::Vaults),
         A::Seed(code) => Route::Up(Out::EntrySeed(code)),
         // A key added, or taken as given where it was loaded already, ends Add a key as `main`
         // left it for Wallets (the parent says where the key stands).

@@ -1199,6 +1199,10 @@ impl vaults::Read for State {
         &self.open.kept_in
     }
 
+    fn saves(&self, key: faraday_kernel::KeyId) -> bool {
+        self.marks.saves().any(|(id, _)| id == key)
+    }
+
     fn kept_plan(&self, wallet: faraday_kernel::WalletId) -> Option<&vaults::KeptPlan> {
         self.open
             .kept_plans

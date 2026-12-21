@@ -440,6 +440,14 @@ impl Root for Device {
         Some(Addr::Vaults(faraday_vaults::Msg::seeds(wallet)))
     }
 
+    /// A key's details' Add to vault is the vault list's own Save of that key.
+    fn vault_save(&self, key: faraday_kernel::KeyId, fp: [u8; 4]) -> Option<Addr<Self>> {
+        Some(Addr::Vaults(faraday_vaults::Msg::save_key(
+            key,
+            faraday_bip::keys::Fingerprint(fp),
+        )))
+    }
+
     /// A vault file's line in Files: the frame shows Vaults, whose owner then opens the vault on
     /// that file as asked; Add to vault is answered on Files, which stays shown.
     fn vault_file(

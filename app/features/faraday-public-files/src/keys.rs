@@ -62,6 +62,26 @@ fn here<'a>(w: &'a WalletView, keys: &Keys) -> Vec<Here<'a>> {
     out
 }
 
+/// Key `fp` of `w`, whose seed is loaded here, as a lookup: unlike [`here`] a wallet of one key has
+/// it too, for a key's details' own Show xpub QR and Xpub file (`main`'s `wallet_key`, which any
+/// wallet but a silent payments wallet answers). The sheet's rows stay [`here`]'s.
+fn held<'a>(w: &'a WalletView, keys: &Keys, fp: [u8; 4]) -> Option<Here<'a>> {
+    if w.policy.silent().is_some() {
+        return None;
+    }
+    let key = w
+        .policy
+        .keys()
+        .iter()
+        .find(|k| k.fingerprint().is_some_and(|f| f.0 == fp))?;
+    let fp = key.fingerprint()?;
+    Some(Here {
+        place: keys.position(fp)?,
+        key,
+        fp,
+    })
+}
+
 /// Whether a key with this fingerprint is one of `w`'s loaded here, whose files the sheet offers.
 /// A lookup.
 pub(crate) fn is_here(w: &WalletView, keys: &Keys, fp: [u8; 4]) -> bool {
@@ -157,7 +177,7 @@ pub(crate) fn one_key_file(
     cx: &Ctx<'_>,
 ) -> Option<(String, Vec<u8>)> {
     let keys = cx.view.session.keys();
-    let h = here(w, keys).into_iter().find(|h| h.fp.0 == fp)?;
+    let h = held(w, keys, fp)?;
     if !signed {
         return Some(key_file(&w.policy, &h));
     }
@@ -189,7 +209,7 @@ pub(crate) fn key_code(
     cx: &Ctx<'_>,
 ) -> Option<PublicCode> {
     let keys = cx.view.session.keys();
-    let h = here(w, keys).into_iter().find(|h| h.fp.0 == fp)?;
+    let h = held(w, keys, fp)?;
     let at = standard(cx, keys, &w.policy, &h);
     let name = faraday_keys::fp_text(h.fp);
     let name = name.as_str();

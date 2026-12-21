@@ -440,6 +440,19 @@ fn key_details<'s>(
         offer(s.loose_card_start_multisig, Press::MultisigWith(fp)),
         offer(s.loose_card_restore, Press::RestoreWith(fp)),
     ]);
+    // Add to vault: one vault open that can be written, the key one it keeps and not in it yet.
+    if view.vaults.saves(open) {
+        offers.push(offer(s.add_to_vault_button, Press::SaveKey(open)));
+    }
+    // A key with words has a copy to scan.
+    if k.has_words() {
+        offers.push(offer(s.glance_sheet_scan_my, Press::ScanCopy(fp)));
+    }
+    // The account key of the wallet that writes one of the key: as a code, and as a file.
+    if faraday_kernel::session::account_key(state.wallets.views(), fp).is_some() {
+        offers.push(offer(s.glance_sheet_show_xpub, Press::ShowXpub(fp)));
+        offers.push(offer(s.glance_sheet_xpub_file, Press::XpubFile(fp)));
+    }
     offers.extend(backup_offer(state, open, k, view, s));
     // An Electrum key offers the wallet Electrum makes from its words (`docs/INTEROP.md` §5); a
     // key read back as its seed alone is no longer one (`docs/KEY-FORMS.md` §8.4).

@@ -63,8 +63,11 @@ pub struct VaultContents;
 
 /// The job that works a load's keys out over the open vault.
 pub const LOAD: JobKind = JobKind("vault-contents.load");
+/// The job that makes a slow kind of a wallet's files for Save to a stick (a multisig config,
+/// whose making rebuilds the wallet to check it).
+pub const STICK_FILES: JobKind = JobKind("vault-contents.stick-files");
 /// The kinds of jobs the feature runs.
-pub const JOBS: &[JobKind] = &[LOAD, EXPORT, EXPORT_CHECK];
+pub const JOBS: &[JobKind] = &[LOAD, EXPORT, EXPORT_CHECK, STICK_FILES];
 /// What the feature carries through a lock.
 pub const CARRY: &[CarryName] = &[];
 /// Where the contents page's scroll stands, beside the page's own anchor.

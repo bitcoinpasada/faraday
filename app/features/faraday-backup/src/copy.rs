@@ -302,21 +302,16 @@ impl Copy {
         self.shown = None;
         self.qr = None;
         self.check = None;
-        let read = faraday_copy_check::copy_indices(code).and_then(|typed| {
-            cx.view
-                .session
-                .keys()
-                .words_match(cx.compute, place, typed.as_slice())
-        });
-        let found = match read {
-            Some(CopyCheck::Matches) => Found::Matches,
-            Some(CopyCheck::WrongWord(k)) => Found::Differs(Text::fill(
+        use faraday_copy_check::Scanned;
+        let found = match faraday_copy_check::scanned(code, place, cx) {
+            Scanned::Matches => Found::Matches,
+            Scanned::WrongWord(k) => Found::Differs(Text::fill(
                 EN.copy_check_word_differs,
                 &[Text::num(k as u64).as_str()],
             )),
             // A whole seed of its own, not this one copied wrong: no word of either is named.
-            Some(CopyCheck::AnotherSeed(_)) => Found::Differs(Text::of(EN.read_another_seed)),
-            None => Found::Differs(Text::of(EN.copy_scanned_not_seedqr)),
+            Scanned::AnotherSeed => Found::Differs(Text::of(EN.read_another_seed)),
+            Scanned::NotSeedQr => Found::Differs(Text::of(EN.copy_scanned_not_seedqr)),
         };
         self.found = Some(found.clone());
         found

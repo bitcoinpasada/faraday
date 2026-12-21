@@ -447,5 +447,9 @@ impl AtLock for Into {
     }
 }
 
+mod scanned;
+
+pub use scanned::{Scanned, scanned};
+
 #[cfg(test)]
 mod tests;

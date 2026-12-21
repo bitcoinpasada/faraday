@@ -69,3 +69,29 @@ fn a_key_held_for_its_backup_is_not_offered_silent_payments() {
     assert!(!has_tool(&offers, Tool::Silent));
     assert!(has_tool(&offers, Tool::Explore), "the other tools stand");
 }
+
+/// Invariant: A key with words is offered Scan my copy, and neither xpub offer until a wallet writes an account key of it; the account key is the first wallet's that has the key, and none for a key no wallet has.
+/// Regression: A key's details had no Scan my copy, Show xpub QR or Xpub file, which main's details offer.
+/// Owner: app
+#[test]
+fn a_key_of_words_is_offered_a_copy_scan_and_its_account_key_only_with_a_wallet() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let key = add_words(&mut state, &cx, 1);
+    let offers = offered(&state, &view, key);
+    assert!(offers.iter().any(|p| matches!(p, Press::ScanCopy(_))));
+    assert!(
+        !offers
+            .iter()
+            .any(|p| matches!(p, Press::ShowXpub(_) | Press::XpubFile(_)))
+    );
+
+    let [seed, ..] = faraday_testkit::test_seeds();
+    let kit = faraday_testkit::kits().remove(0);
+    let held = TestView::device().with_key(seed).with_loaded_wallet(kit);
+    let session = held.ctx().view.session;
+    let fp = session.keys().all().next().expect("a key").fingerprint.0;
+    assert!(session::account_key(session.wallets(), fp).is_some());
+    assert!(session::account_key(session.wallets(), [0, 0, 0, 0]).is_none());
+}

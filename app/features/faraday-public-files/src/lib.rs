@@ -31,7 +31,7 @@ pub use faraday_present::wallet_files::{
 pub(crate) use faraday_present::wallet_files::{address_waits, pngs};
 pub(crate) use keys::{account_key_files, is_here, key_code, key_rows, one_key_file};
 pub use model::Model;
-pub use msg::{Msg, Out, Press, Ready};
+pub use msg::{KeyOut, Msg, Out, Press, Ready};
 pub use present::{Refusal, Toast};
 pub use state::State;
 

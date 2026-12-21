@@ -233,6 +233,10 @@ impl Present for AddKey {
                 |_| true,
             ),
         ))));
+        // Check a signer's seed: the vaults' ways to it, after the ways in (`main`'s Open a vault).
+        let vault_button =
+            |label, style, press| ButtonModel::new(label, style, gate(state, view, press));
+        blocks.extend(crate::vault::ways(state, view, s, vault_button));
         let form = state.form();
         // A Krux code is read, never typed: its form is the two ways to a code and nothing else
         // (`docs/KEF.md` §15.2).

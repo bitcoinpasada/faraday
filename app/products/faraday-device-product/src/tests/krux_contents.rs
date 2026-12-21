@@ -135,7 +135,8 @@ fn an_account_key_a_code_held_is_not_taken_by_what_do_you_have() {
         run.bring_where(own(faraday_spend_backup::Press::Scan));
         run.rest();
     }
-    run.fixtures.camera_sees_qr(&sealed(COSIGNERS[0].as_bytes()));
+    run.fixtures
+        .camera_sees_qr(&sealed(COSIGNERS[0].as_bytes()));
     run.rest();
     opened_with(&mut run, PASSPHRASE);
     let texts = run.texts();

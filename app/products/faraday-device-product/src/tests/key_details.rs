@@ -190,3 +190,152 @@ fn sign_a_message_is_offered_once_the_key_has_a_wallet_and_opens_its_page() {
         ))
     );
 }
+
+/// Whether the details drawn offer the press that `is`.
+fn offers(run: &Run, is: impl Fn(&S) -> bool) -> bool {
+    run.draws_where(|p| session_press(p).is_some_and(&is))
+}
+
+/// A SeedQR of [`ORDINARY`], worked out from the BIP-39 list outside Faraday, and one of its words
+/// changed (the last, "crucial", made the next on the list).
+const ORDINARY_QR: &str = "101209810791018202801228107708041164059800370419";
+const ORDINARY_QR_LAST_WORD_OFF: &str = "101209810791018202801228107708041164059800370420";
+
+/// The Add to vault offer of the open details is the one `SaveKey` names.
+fn is_save(s: &S) -> bool {
+    matches!(s, S::SaveKey(_))
+}
+
+/// Invariant: A key's details offer Add to vault only while one vault is open and can take the key; pressing it saves the key there, so the offer goes and Vaults' pane reads the key In a vault.
+/// Regression: A key's details had no way to save the key into the open vault, which main's details offer.
+/// Owner: app
+#[test]
+fn a_keys_details_offer_add_to_vault_while_one_vault_is_open() {
+    use super::vaults_marks::{to_vaults, unlocked, vaults_at};
+    let mut loose = key_typed_on(Run::start_at(WIDE.0, WIDE.1, WIDE.2), ORDINARY);
+    loose.watch_text();
+    open(&mut loose, 0);
+    assert!(
+        !offers(&loose, is_save),
+        "no vault is open: nothing to add the key to"
+    );
+
+    let mut run = key_typed_on(unlocked(vaults_at(WIDE)), ORDINARY);
+    run.watch_text();
+    open(&mut run, 0);
+    assert!(offers(&run, is_save), "{:?}", run.texts());
+    offer(&mut run, is_save);
+    open(&mut run, 0);
+    assert!(!offers(&run, is_save), "the key is in the vault now");
+    to_vaults(&mut run);
+    let said = faraday_strings::EN.session_mark_in_a_vault;
+    assert!(run.texts().iter().any(|t| t == said), "{:?}", run.texts());
+}
+
+/// Invariant: A key with words offers Scan my copy: a SeedQR of its words held before the camera says the copy matches, and one with a word wrong says which word differs; a key of an xprv alone, with no words, offers none.
+/// Regression: A key's details had no Scan my copy, which Back up answered only inside its own flow.
+/// Owner: app
+#[test]
+fn scan_my_copy_in_a_keys_details_compares_the_copy_with_the_keys_words() {
+    let scan = |s: &S| matches!(s, S::ScanCopy(_));
+    let strings = &faraday_strings::EN;
+    for (code, says) in [
+        (ORDINARY_QR, strings.backup_your_copy_scans.to_string()),
+        (
+            ORDINARY_QR_LAST_WORD_OFF,
+            faraday_strings::fill(strings.backup_your_copy_scans_but, &["12"]),
+        ),
+    ] {
+        let mut run = key_typed_on(
+            Run::start_cameras(WIDE.0, WIDE.1, WIDE.2, &["Camera"]),
+            ORDINARY,
+        );
+        run.watch_text();
+        open(&mut run, 0);
+        // The line that said the key was added gives way before the copy's is told.
+        for _ in 0..10 {
+            run.fixtures.advance(1000);
+            run.rest();
+        }
+        offer(&mut run, scan);
+        assert!(run.fixtures.camera_running(), "the camera comes on");
+        run.fixtures.camera_sees_qr(code.as_bytes());
+        run.rest();
+        assert!(!run.fixtures.camera_running(), "the read ends the scan");
+        assert!(run.texts().contains(&says), "{says:?} in {:?}", run.texts());
+    }
+    let mut run = Run::start_cameras(WIDE.0, WIDE.1, WIDE.2, &["Camera"]);
+    super::vaults_marks::xprv_typed_on(&mut run);
+    run.watch_text();
+    open(&mut run, 0);
+    assert!(
+        !offers(&run, scan),
+        "a key with no words has no copy to scan"
+    );
+}
+
+/// Invariant: A key that a wallet writes an account key of offers Show xpub QR and Xpub file: the first puts the code on the sheet and Done leaves the details as they were, with no Public files sheet behind it; the second puts the file in the Outbox; a key no wallet has offers neither.
+/// Regression: A key's details had no way to its account key as a code or a file, and Public files listed none for a wallet of one key.
+/// Owner: app
+#[test]
+fn a_keys_details_offer_its_account_key_as_a_code_and_a_file() {
+    let qr = |s: &S| matches!(s, S::ShowXpub(_));
+    let file = |s: &S| matches!(s, S::XpubFile(_));
+    let mut run = on_the_electrum_form(Run::start_at(WIDE.0, WIDE.1, WIDE.2));
+    add(&mut run, SEGWIT, "");
+    run.watch_text();
+    open(&mut run, 0);
+    assert!(!offers(&run, qr) && !offers(&run, file), "no wallet yet");
+    offer(&mut run, |s| matches!(s, S::ElectrumWallet(_)));
+    open(&mut run, 0);
+    assert!(offers(&run, qr) && offers(&run, file));
+    offer(&mut run, qr);
+    let sheet = |p: &Press| matches!(p, Press::App(AppPress::Device(faraday_device::Press::Scan(s))) if *s == faraday_scan::Press::QrDone);
+    assert!(run.draws_where(sheet), "the code is on the sheet");
+    run.touch_where(sheet);
+    run.rest();
+    assert!(!run.draws_where(sheet), "Done puts the sheet away");
+    assert!(
+        !run.draws_where(|p| matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Wallets(
+                faraday_wallets_area::Press::PublicFiles(_)
+            )))
+        )),
+        "no Public files sheet stands behind the code"
+    );
+    assert!(offers(&run, file), "the details stand as they were");
+    offer(&mut run, file);
+    assert!(
+        run.texts().iter().any(|t| t.contains("xpub-")),
+        "{:?}",
+        run.texts()
+    );
+}
+
+/// Invariant: Scan my copy pressed on a key's details with a stick in waits under the Pull sheet with the camera off, and the camera comes on once the stick is out.
+/// Regression: Every camera scan of main waits for the stick (main 9eabb721a); a key's details' Scan my copy would have opened the camera over a stick.
+/// Owner: app
+#[test]
+fn scan_my_copy_in_a_keys_details_waits_for_the_stick() {
+    use super::Kit;
+    use super::backup_kef_paper::{plug, pull_sheet};
+    let kit = Kit::with_an_empty_stick();
+    let mut run = Run::start_kit(&kit.0, WIDE.0, WIDE.1, WIDE.2);
+    plug(&mut run, false);
+    run.fixtures.camera(&["Camera"]);
+    run.settle();
+    let mut run = key_typed_on(run, ORDINARY);
+    run.watch_text();
+    open(&mut run, 0);
+    plug(&mut run, true);
+    open(&mut run, 0);
+    offer(&mut run, |s| matches!(s, S::ScanCopy(_)));
+    assert!(pull_sheet(&run), "{:?}", run.texts());
+    assert!(!run.fixtures.camera_running(), "no camera over a stick");
+    plug(&mut run, false);
+    assert!(
+        run.fixtures.camera_running(),
+        "the stick is out: the scan begins"
+    );
+}

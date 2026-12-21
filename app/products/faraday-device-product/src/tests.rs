@@ -217,6 +217,7 @@ mod secure_boot_reminder;
 mod seed_compare;
 mod seed_forms;
 mod signer_check;
+mod signer_check_vault;
 mod silent;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's Other forms.
 #[cfg(test)]
@@ -271,6 +272,7 @@ mod vault_memory;
 mod vault_moved_rekey;
 mod vault_older;
 mod vault_rekey;
+mod vault_row_load;
 mod vault_save_panel;
 mod vault_seedqr;
 mod vault_stick;
