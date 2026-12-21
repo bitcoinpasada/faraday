@@ -8,7 +8,7 @@ use faraday_text::Text;
 
 use crate::around::Around;
 use crate::guess::{Guess, GuessWay, Stepped};
-use crate::tab::{Came, From, Open, Page, Question, Route};
+use crate::tab::{Came, Open, Page, Question, Route};
 use crate::update::Refusal;
 
 /// The most Show more addresses reaches: five more on each chain a press, to 47.
@@ -102,9 +102,6 @@ pub struct SpendBackup {
     /// Entered on a wallet already open, by Spend from this wallet.
     #[lock(public)]
     from_card: bool,
-    /// Open from Home or from Wallets: Back goes there.
-    #[lock(public)]
-    from: Option<From>,
     /// What came in on What do you have?, newest last.
     #[lock(public)]
     came: Vec<Came>,
@@ -211,7 +208,6 @@ impl SpendBackup {
             from_next: None,
             loaded: false,
             from_card: false,
-            from: None,
             came: Vec::new(),
             plain_of: Vec::new(),
             everything: false,
@@ -287,12 +283,6 @@ impl SpendBackup {
     /// Whether the tab was entered on a wallet already open.
     pub fn from_card(&self) -> bool {
         self.from_card
-    }
-
-    #[must_use]
-    /// The screen the tab was opened from, for Back.
-    pub fn from(&self) -> Option<From> {
-        self.from
     }
 
     #[must_use]
@@ -680,7 +670,6 @@ impl SpendBackup {
     pub fn fresh_for(&mut self, taken: WalletId, file: faraday_kernel::FileId) {
         if self.wallet.is_some() && self.wallet != Some(taken) {
             *self = SpendBackup {
-                from: self.from,
                 came: vec![Came::File(file)],
                 ..self.begun_again()
             };
@@ -988,10 +977,5 @@ impl SpendBackup {
             }
         }
         self.lines = Some(lines);
-    }
-
-    /// The tab is opened from Home or Wallets: Back goes there.
-    pub fn opened_from(&mut self, from: Option<From>) {
-        self.from = from;
     }
 }

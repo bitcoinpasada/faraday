@@ -115,15 +115,6 @@ pub enum Came {
     File(FileId),
 }
 
-/// The screen the tab was opened from, for Back: Home or Wallets, else none.
-#[derive(Public, Copy, PartialEq, Eq)]
-pub enum From {
-    /// The tab was opened from the Home page.
-    Home,
-    /// The tab was opened from the Wallets page.
-    Wallets,
-}
-
 /// The question What do you have? asks next, from what came in.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Question {

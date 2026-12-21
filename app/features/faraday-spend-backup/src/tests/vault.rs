@@ -115,6 +115,7 @@ fn unlocked(desk: &mut Desk, flow: &mut State, file: FileId, now: &RefCell<Now>)
 /// Invariant: A vault unlocked from the tab has its Load asked for as the tab is shown again; Load from asks for it once more while the vault keeps a wallet the session lacks, and is gone once it keeps none.
 /// Regression: Not now on the vault's Load left no way to load it from the tab, or Load from stood with nothing to load.
 /// Owner: app
+/// Slow (over 0.1 s): making and opening a vault derives its key.
 #[test]
 fn load_from_asks_again_for_what_the_vault_still_keeps() {
     let mut desk = Desk::new();
@@ -131,6 +132,7 @@ fn load_from_asks_again_for_what_the_vault_still_keeps() {
 /// Invariant: Two seeds a vault brought with no wallet count as come in, and the tab asks for the wallet they are of; it opens none of one seed alone.
 /// Regression: The seeds of a vault were in the session and the tab still asked for the first one, or it guessed a single-key wallet from one of them.
 /// Owner: app
+/// Slow (over 0.1 s): making and opening a vault derives its key.
 #[test]
 fn two_seeds_of_a_vault_ask_for_their_wallet() {
     let mut desk = Desk::new();
@@ -155,6 +157,7 @@ fn two_seeds_of_a_vault_ask_for_their_wallet() {
 /// Invariant: With a vault's seeds loaded and no wallet in it, split sheets already in Files that make the wallet put it on its sheet with no press.
 /// Regression: The sheets beside the vault waited for a press of Rebuild, or for the person to bring them in again.
 /// Owner: app
+/// Slow (over 0.1 s): making and opening a vault derives its key.
 #[test]
 fn split_sheets_in_files_open_with_a_vaults_seeds() {
     let mut desk = Desk::new();
@@ -197,6 +200,7 @@ fn a_wallet_that_left_opens_again_as_the_tab_is_shown() {
 /// Invariant: With a wallet loaded that is short of its keys, its row names the locked vault that may hold them, and the card unlocks that vault and comes back; a wallet whose keys are here offers no Unlock.
 /// Regression: The row said only that no key is here, with the vault that holds it locked in Files.
 /// Owner: app
+/// Slow (over 0.1 s): making and opening a vault derives its key.
 #[test]
 fn a_wallet_short_of_keys_offers_the_locked_vault() {
     let (mut desk, seed) = seeded();

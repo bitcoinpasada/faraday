@@ -567,7 +567,6 @@ impl SpendBackup {
         a: &Around,
     ) -> Vec<Block<'s, Pressed>> {
         let session = view.session;
-        let starting = self.came().is_empty() && self.route().is_none() && !a.ready;
         let mut blocks = self.vault_ways(view, s);
         // An open vault's Load is the way forward: one filled button on the page.
         let loads = !to_load(view).is_empty();
@@ -750,7 +749,6 @@ impl SpendBackup {
             }
             Question::Shape => blocks.extend(self.shape_blocks(view, s)),
         }
-        let _ = starting;
         if !self.came().is_empty() || self.route().is_some() {
             blocks.push(Block::Buttons(vec![button(
                 self,
