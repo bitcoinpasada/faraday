@@ -83,7 +83,7 @@ pub(super) fn scanned_on_the_form(run: &mut Run) {
 }
 
 /// Presses the Seed card's way in of that name.
-fn way(run: &mut Run, name: &str) {
+pub(super) fn way(run: &mut Run, name: &str) {
     tap(run, seed(|p| named(p) == name));
 }
 

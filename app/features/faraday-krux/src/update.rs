@@ -1155,6 +1155,7 @@ impl StepFlow for Krux {
                 self.check = Check::Idle;
                 self.copying = false;
                 self.read = None;
+                self.handed = None;
                 self.reveal.forget();
                 self.made = None;
             }

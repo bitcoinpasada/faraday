@@ -1052,10 +1052,6 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
             Route::To(Msg::Wallets(faraday_wallets_area::Msg::entry_opened(*seed)))
         }
         K::Carry(note) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::carry(note))),
-        K::ScanSeed => Route::To(Msg::AreaAsked(
-            Area::Home,
-            Ask::Scan(faraday_kernel::ScanFor::Home),
-        )),
         K::Forget => Route::To(Msg::Wallets(faraday_wallets_area::Msg::forget_carried())),
         K::KruxContents(to, code) => Route::To(Msg::KruxContents(to, code)),
         K::Write(names) => write(names),

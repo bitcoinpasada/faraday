@@ -161,6 +161,7 @@ mod krux_reads;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
 mod krux_sheet;
+mod krux_sheet_ends;
 mod lightning_out;
 mod lightning_pick;
 mod lock_truth;

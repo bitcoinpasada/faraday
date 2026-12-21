@@ -37,7 +37,7 @@ pub(super) fn sealed(held: &[u8]) -> Vec<u8> {
 const PI: (u16, u16, u16) = (480, 640, 286);
 
 /// Add a key from Tools, on its Krux code form.
-fn to_the_form(run: &mut Run) {
+pub(super) fn to_the_form(run: &mut Run) {
     use faraday_add_key::Press as Add;
     use faraday_ways_in::Press as Way;
     open_keys_page(run, faraday_kernel::Tool::AddKey);
@@ -50,7 +50,7 @@ fn to_the_form(run: &mut Run) {
 }
 
 /// The form's Scan, and the code sealing `held` read by it: its passphrase sheet is up.
-fn scanned_there(run: &mut Run, held: &[u8]) {
+pub(super) fn scanned_there(run: &mut Run, held: &[u8]) {
     tap(run, add(|p| *p == faraday_add_key::Press::KruxScan));
     run.fixtures.camera_sees_qr(&sealed(held));
     run.rest();

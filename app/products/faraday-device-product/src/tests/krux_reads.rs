@@ -82,7 +82,7 @@ pub(super) fn in_the_inbox(
 }
 
 /// A press of the Krux tool's own control that `is`.
-fn krux(is: impl Fn(&KruxPress) -> bool) -> impl Fn(&Press) -> bool {
+pub(super) fn krux(is: impl Fn(&KruxPress) -> bool) -> impl Fn(&Press) -> bool {
     move |p| {
         matches!(
             p,
@@ -221,16 +221,8 @@ fn a_note_of_thirty_two_bytes_may_be_read_as_a_seed() {
 /// Owner: app
 #[test]
 fn a_note_used_as_a_passphrase_fills_the_next_seed_sheet() {
-    let (mut run, _kit) = at_krux(
-        "carry",
-        &[
-            ("a-note.kef", code(b"my passphrase", "an id")),
-            ("b-seed.kef", code(&ENTROPY, "an id")),
-        ],
-    );
-    open(&mut run, 0);
-    run.touch_where(krux(|k| *k == KruxPress::UsePassphrase));
-    run.rest();
+    let (mut run, _kit) = carrying("carry");
+    open_keys_page(&mut run, faraday_kernel::Tool::KruxCode);
     assert!(
         !run.draws_where(krux(|k| *k == KruxPress::UsePassphrase)),
         "the note is no longer shown"
@@ -252,6 +244,7 @@ const PSBT: &str = include_str!("../../../../../tools/vectors/psbt/bump-core-ori
 
 /// On a laptop's window (its rail draws Scan), a note and a seed's code in the Inbox, the note
 /// opened and its Use as a passphrase pressed: the passphrase is carried to the next seed's fields.
+/// The seed's scan it opens is cancelled.
 fn carrying(test: &str) -> (Run, Kit) {
     let (mut run, kit) = at_krux_on(
         test,
@@ -264,6 +257,10 @@ fn carrying(test: &str) -> (Run, Kit) {
     );
     open(&mut run, 0);
     run.touch_where(krux(|k| *k == KruxPress::UsePassphrase));
+    run.rest();
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Scan(
+        faraday_scan::Press::Cancel,
+    ))));
     run.rest();
     (run, kit)
 }

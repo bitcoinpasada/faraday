@@ -250,9 +250,9 @@ own checks. Faraday adds only:
   other secret text, go on to the scanner of Add a key.
 - **Text that names nothing** is a note, shown as a secret (DESIGN §4.10).
   It may be a passphrase, and nothing in the bytes says so: the card offers
-  "Use as a passphrase". The passphrase carried fills the next seed read's fields alone, and is
-  forgotten when a stick is put in, when a scan reads anything but a seed or a Krux code, and at
-  a lock.
+  "Use as a passphrase", which opens Add a key's Scan a SeedQR. The passphrase carried fills the
+  next seed read's fields alone, and is forgotten when a stick is put in, when a scan reads
+  anything but a seed or a Krux code, and at a lock.
 - **Bytes that are not text** are shown as hex and go no further.
 - **A plaintext that parses as KEF** is offered as one, to a depth of 8.
 

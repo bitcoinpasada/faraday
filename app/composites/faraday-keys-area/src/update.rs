@@ -135,8 +135,15 @@ impl Feature for Keys {
                 crate::KruxFor::AddKey => Out::EntryOpened(seed),
                 crate::KruxFor::SeedSheet => Out::Seed(seed),
             }),
-            // The seed the note is the passphrase of is read next (`main`'s Scan a SeedQR).
-            Msg::KruxCarried(note) => Effects::none().out(Out::Carry(note)).out(Out::ScanSeed),
+            // The seed the note is the passphrase of is read next, by Add a key's Scan a SeedQR
+            // (`main`'s `kef_use_as_passphrase`), its page open first.
+            Msg::KruxCarried(note) => {
+                let scan = Msg::AddKey(faraday_add_key::Msg::Press(faraday_add_key::Press::Scan));
+                Effects::none()
+                    .out(Out::Carry(note))
+                    .and(Self::update(state, Msg::AddKeyForTool, cx))
+                    .and(Self::update(state, scan, cx))
+            }
             Msg::KruxContents(code) => {
                 Effects::none().out(Out::KruxContents(Some(state.krux_for), code))
             }
@@ -1184,7 +1191,7 @@ fn krux_out(out: faraday_krux::Out) -> Route<Msg, Out> {
         K::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Krux, scan))),
         K::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Krux, gate))),
         K::Seed(seed) => Route::Up(Out::Seed(Box::new(seed_opening(seed)))),
-        K::Carry(note) => Route::Up(Out::Carry(note)),
+        K::Carry(note) => Route::To(Msg::KruxCarried(note)),
         K::Forget => Route::Up(Out::Forget),
         K::Contents(code) => Route::Up(Out::KruxContents(None, code)),
         K::Write(names) => Route::Up(Out::Write(names)),
@@ -1201,9 +1208,8 @@ fn krux_sheet_out(out: faraday_krux::Out) -> Route<Msg, Out> {
         K::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::KruxSheet, scan))),
         K::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::KruxSheet, gate))),
         K::Seed(seed) => Route::To(Msg::KruxHeld(Box::new(seed_opening(seed)))),
-        K::Carry(note) => Route::To(Msg::KruxCarried(note)),
         K::Contents(code) => Route::To(Msg::KruxContents(code)),
-        K::Forget | K::Write(_) => krux_out(out),
+        K::Carry(_) | K::Forget | K::Write(_) => krux_out(out),
     }
 }
 
