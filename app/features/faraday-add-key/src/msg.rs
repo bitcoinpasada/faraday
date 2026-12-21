@@ -81,6 +81,14 @@ pub enum Msg {
     FileRead(Ticket, Option<Bytes>),
     /// A key file of this page's stick visit loaded: its key goes where one added here goes.
     Brought(Added),
+    /// The session's answer to Load from vault: the key loaded, or why not, and the name of the
+    /// vault it was asked from.
+    VaultKey {
+        /// The vault's name.
+        vault: faraday_text::Text,
+        /// The key's fingerprint, or why it was not loaded.
+        done: Result<Fingerprint, faraday_kernel::session::VaultKeyRefusal>,
+    },
 }
 
 impl From<Press> for Msg {
@@ -121,6 +129,11 @@ pub enum Out {
     AddedFor(u8, Added),
     /// **Import a key file**: the visit of the stick that is in, from this page.
     Stick,
+    /// **Open {vault}**: the vault of this file in Files is unlocked, and the person comes back
+    /// here.
+    Unlock(FileId, faraday_text::Text),
+    /// **Open a vault**, with no vault file held: the vaults' list opens.
+    Vaults,
 }
 
 /// What a press on this feature's page sends.
@@ -155,6 +168,12 @@ pub enum Press {
     /// **Import a key file**, with a stick in: Files opens on the stick, and the key file brought
     /// in loads when the stick is pulled.
     Stick,
+    /// Check a signer's **Load from vault**: the seed of this fingerprint an open vault keeps.
+    LoadFromVault(Fingerprint),
+    /// Check a signer's **Open {vault}**: the locked vault of this file in Files.
+    Unlock(FileId),
+    /// Check a signer's **Open a vault**, with no vault file held.
+    OpenVaults,
     /// Keep the codex32 string held at the index typed.
     Keep,
     /// Replace the string held with the one typed.

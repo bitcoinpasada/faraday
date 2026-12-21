@@ -113,6 +113,9 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
             Effects::none()
         }
         Press::Stick => Effects::none().out(Out::Stick),
+        Press::LoadFromVault(fp) => crate::vault::load(state, fp, cx),
+        Press::Unlock(file) => crate::vault::unlock(state, file, cx),
+        Press::OpenVaults => crate::vault::open_vaults(state, cx),
         Press::Scan => Effects::none().out(Out::Scan(faraday_kernel::ScanFor::AddKey)),
         Press::Keep => {
             state.clash = None;

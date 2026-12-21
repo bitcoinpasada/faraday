@@ -49,14 +49,14 @@ fn with_files(
 const SMALL: (u16, u16, u16) = (480, 640, 286);
 
 /// The press of Check a signer's own control `p`.
-fn signer(p: faraday_decode::SignerPress) -> Press {
+pub(super) fn signer(p: faraday_decode::SignerPress) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Signing(
         faraday_signing_area::Press::Signer(faraday_present::FlowPress::Own(p)),
     )))
 }
 
 /// Home's Check place, then the Check page's Check a signer row.
-fn open_from_check(run: &mut Run) {
+pub(super) fn open_from_check(run: &mut Run) {
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Check),
     ))));
@@ -72,7 +72,7 @@ fn open_from_check(run: &mut Run) {
     assert_eq!(run.page(), (page.scope, page.n), "Check a signer is open");
 }
 
-fn shows(run: &Run, want: &str) -> bool {
+pub(super) fn shows(run: &Run, want: &str) -> bool {
     run.texts().iter().any(|t| t.contains(want))
 }
 
@@ -189,8 +189,9 @@ fn files_check_a_signer_takes_the_file_as_returned() {
 
 /// Sample Spending's unsigned spend on regtest, and its return signed by the "abandon … about"
 /// key with a nonce RFC 6979 does not give (`tools/vectors/psbt/`).
-const DEMO_SENT: &str = include_str!("../../../../../tools/vectors/psbt/demo-regtest.psbt");
-const RANDOM_NONCE: &str =
+pub(super) const DEMO_SENT: &str =
+    include_str!("../../../../../tools/vectors/psbt/demo-regtest.psbt");
+pub(super) const RANDOM_NONCE: &str =
     include_str!("../../../../../tools/vectors/psbt/signer-random-nonce.psbt");
 /// The master fingerprint of BIP-39's "abandon … about", the key that signed `RANDOM_NONCE`.
 /// A fee bump's original and its replacement as Bitcoin Core made them: the change's key is the
@@ -199,9 +200,9 @@ const BUMP_ORIGINAL: &str =
     include_str!("../../../../../tools/vectors/psbt/bump-core-original.psbt");
 const BUMP_REPLACEMENT: &str =
     include_str!("../../../../../tools/vectors/psbt/bump-core-replacement.psbt");
-const ABANDON_FP: [u8; 4] = [0x73, 0xc5, 0xda, 0x0a];
+pub(super) const ABANDON_FP: [u8; 4] = [0x73, 0xc5, 0xda, 0x0a];
 
-fn filled(template: &str, values: &[&str]) -> String {
+pub(super) fn filled(template: &str, values: &[&str]) -> String {
     faraday_text::Text::fill(template, values)
         .as_str()
         .to_owned()
@@ -209,7 +210,7 @@ fn filled(template: &str, values: &[&str]) -> String {
 
 /// Turns the wheel over the page (down for a positive `dy`) until a line `is` takes is drawn, as
 /// a person scrolls.
-fn scrolled_to(run: &mut Run, dy: i16, is: impl Fn(&str) -> bool) -> bool {
+pub(super) fn scrolled_to(run: &mut Run, dy: i16, is: impl Fn(&str) -> bool) -> bool {
     for _ in 0..40 {
         if run.texts().iter().any(|t| is(t)) {
             return true;
@@ -227,14 +228,15 @@ fn scrolled_to(run: &mut Run, dy: i16, is: impl Fn(&str) -> bool) -> bool {
     run.texts().iter().any(|t| is(t))
 }
 
-fn on_page(run: &Run, page: faraday_device::Page) -> bool {
+pub(super) fn on_page(run: &Run, page: faraday_device::Page) -> bool {
     let a = faraday_device::anchor(page);
     run.page() == (a.scope, a.n)
 }
 
-const SIGNER_PAGE: faraday_device::Page =
+pub(super) const SIGNER_PAGE: faraday_device::Page =
     faraday_device::Page::Signing(faraday_signing_area::Page::SignerCheck);
-const ENTRY_PAGE: faraday_device::Page = faraday_device::Page::Keys(faraday_keys_area::Page::Entry);
+pub(super) const ENTRY_PAGE: faraday_device::Page =
+    faraday_device::Page::Keys(faraday_keys_area::Page::Entry);
 
 /// The Result of the pair signed elsewhere, then its key's row pressed: Add a key for that seed.
 /// The seed step of the pair signed elsewhere, on Testnet: the key that signed is the
