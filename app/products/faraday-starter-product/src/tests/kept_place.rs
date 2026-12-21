@@ -87,7 +87,11 @@ fn a_page_grown_shorter_at_its_end_shows_its_end() {
     let end = lowest(&run);
     // The warning about the other product and its button go.
     run.tell(SystemFact::OtherEncryption(None));
-    assert_eq!(lowest(&run), end, "the page's end stays at the window's foot");
+    assert_eq!(
+        lowest(&run),
+        end,
+        "the page's end stays at the window's foot"
+    );
     wheel(&mut run, 200);
     assert_eq!(lowest(&run), end);
 }

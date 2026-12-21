@@ -54,6 +54,9 @@ fn back_from_a_flow_a_search_result_opened_keeps_the_words() {
         run.input(Input::Back);
         run.rest();
         run.scroll_to(&found);
-        assert!(has(&run, &found), "the result is gone after Back at {w}x{h}");
+        assert!(
+            has(&run, &found),
+            "the result is gone after Back at {w}x{h}"
+        );
     }
 }

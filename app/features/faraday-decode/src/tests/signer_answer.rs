@@ -26,7 +26,11 @@ fn a_file_answer_says_it_left_files_however_long_the_name() {
     };
     signer(&mut state, SignerOwn::Open, &held);
     let bytes = SENT.trim().as_bytes().to_vec();
-    signer(&mut state, SignerOwn::Read(id, Ok(faraday_crypto::Secret::new(bytes))), &held);
+    signer(
+        &mut state,
+        SignerOwn::Read(id, Ok(faraday_crypto::Secret::new(bytes))),
+        &held,
+    );
     signer(&mut state, SignerOwn::Pick(Slot::Sent, id), &held);
     // Opened again once the file is gone.
     let gone = TestView::device().with_selftest_passed();
@@ -40,5 +44,8 @@ fn a_file_answer_says_it_left_files_however_long_the_name() {
             <crate::SignerFlow as faraday_present::Page>::draw(&model, ui);
         })
     });
-    assert!(joined(&texts.join(" ")).contains(&joined(&said)), "{texts:?}");
+    assert!(
+        joined(&texts.join(" ")).contains(&joined(&said)),
+        "{texts:?}"
+    );
 }

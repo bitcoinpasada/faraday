@@ -102,5 +102,8 @@ fn a_rolled_word_opens_the_list_at_its_row() {
     let row = Press::App(AppPress::Device(faraday_device::Press::WordList(
         faraday_word_list::Press::Mark(7775),
     )));
-    assert!(run.draws_where(|p| *p == row), "the word's row is not in view");
+    assert!(
+        run.draws_where(|p| *p == row),
+        "the word's row is not in view"
+    );
 }
