@@ -189,7 +189,7 @@ variants of 09 §4.4 are fixed; everything else below is written by the port, fr
   recorded decision (DEC3). Held by review.
 - **The parity list** is the rows of `docs/migration/inventory/fixes.md` (817 bug fixes of
   `main`, each keyed by its commit), read as regressions `next` must not bring back. A row is
-  accounted for in one of four ways:
+  accounted for in one of five ways:
   1. a test whose Regression line ends with the row's commit, as 07 §3 allows (`(main
      0d9ef7dd7)`), or with the commits of the rows it guards together (`(main 0d9ef7dd7,
      1a2b3c4d5)`), before the sentence's full stop or none;
@@ -197,7 +197,10 @@ variants of 09 §4.4 are fixed; everything else below is written by the port, fr
      "compiler: <what>"` or `"lint: <name>"`;
   3. a shape that does not exist on `next` (a measure written while drawing, a field of
      `Faraday`), as `held = "gone: <why>"`;
-  4. a check on the hardware or in a tour, as `held = "device: <tour or walk>"`.
+  4. a check on the hardware or in a tour, as `held = "device: <tour or walk>"`;
+  5. code a reviewer confirms by reading, the testing standard's readable category (07 §1.3 C1:
+     a few lines with at most one branch, or a limit held by one comparison), as `held = "read:
+     <file and function>: <what holds it>"`.
 - **Rule MG8.** `python3 -I -B tools/migration.py parity` (`just lint-parity`) lists every row
   of a feature whose crates, those of every row naming it but a drop, hold no `todo!()` that is
   not accounted for, and every `parity.toml` entry naming a commit not in `fixes.md`. Held by the
