@@ -506,7 +506,7 @@ mod tests {
     }
 
     /// Invariant: Waits that return at once while the screen starts are measured again, and the beat then found is used.
-    /// Regression: The first set that returns at once turns the wait off for the run.
+    /// Regression: The first set that returns at once turns the wait off for the run (main bfc91b3f7).
     /// Owner: adapter
     #[test]
     fn waits_that_return_at_once_and_then_keep_a_beat_end_measured_with_the_wait_on() {
