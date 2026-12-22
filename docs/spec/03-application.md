@@ -729,7 +729,8 @@ composite is the one place the hand-over is written, and its test is one routing
   the string shown has the **Codex32QR** chip at 48 characters, drawn after
   the device check cleared the string, as the QR copy grid with its Blocks and Rows and the
   squares the sheet prints grey.
-- Built: the backup board (`faraday-backup` `board/`, drawn by the kit's board organism): the plan stage
+- Built: the backup board (the part `faraday-board`, over a host whose plan it is, `act::Host`; its model
+  `faraday_present::board`, drawn by the kit's board organism): Back up's plan stage
   shows the places with their paper and sticks, the vaults on a stick, the watch-only software and the
   list of what can be placed, read-only until Customize backup, the ready plans first; drawn as
   DESIGN §4.17 has it: three nested boxes in the roles of their kinds (the place with its header

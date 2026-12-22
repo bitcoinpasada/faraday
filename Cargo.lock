@@ -837,6 +837,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
+ "faraday-board",
  "faraday-codec",
  "faraday-copy-check",
  "faraday-crypto",
@@ -942,6 +943,21 @@ dependencies = [
  "faraday-templates",
  "faraday-testkit",
  "faraday-vault",
+]
+
+[[package]]
+name = "faraday-board"
+version = "0.0.0"
+dependencies = [
+ "faraday-bip",
+ "faraday-crypto",
+ "faraday-forms",
+ "faraday-intake",
+ "faraday-kernel",
+ "faraday-plan",
+ "faraday-port",
+ "faraday-strings",
+ "faraday-text",
 ]
 
 [[package]]
@@ -2245,6 +2261,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
+ "faraday-board",
  "faraday-codec",
  "faraday-crypto",
  "faraday-forms",

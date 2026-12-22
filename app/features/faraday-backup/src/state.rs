@@ -1,12 +1,14 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{AtLock, Ctx, Flow, Holds, View, WalletId};
 use faraday_plan::{Answers, At, Edit, Item, Mapped, Shape, What, sets};
+use faraday_present::FlowPress;
+use faraday_present::board::Naming;
 
 use crate::board::{BoardState, BoardView};
 use crate::checklist::{self, Marks, Row};
 use crate::codex32::Codex;
 use crate::shape::{kept_key, seed_fingerprints, shape_of};
-use crate::{From, Out};
+use crate::{From, Out, Press, Step};
 
 /// The longest place name, in bytes.
 const NAME_MOST: usize = 40;
@@ -363,10 +365,13 @@ impl BackUp {
     }
 
     /// Where the places' names can be typed, and the field of the one being typed.
-    pub(crate) fn naming<'s>(&'s self, view: &View<'_>) -> crate::board::screen::Naming<'s> {
-        crate::board::screen::Naming {
+    pub(crate) fn naming<'s>(&'s self, view: &View<'_>) -> Naming<'s, FlowPress<Step, Press>> {
+        Naming {
             open: vault_open(view),
             field: self.naming.as_ref().map(|(p, f)| (*p, f)),
+            rename: |p| FlowPress::Own(Press::Rename(p)),
+            at: |p| FlowPress::Own(Press::NameBox(p)),
+            key: |t| FlowPress::Own(Press::NameKey(t)),
         }
     }
 

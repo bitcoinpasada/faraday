@@ -146,7 +146,7 @@ report "output/logging macro in core source (rule 1)" \
 #                             the codex32 secret and shares as the person types and checks them
 #   codex-shares dice_view.rs, kit organisms dice_sheet.rs
 #                             the die bits and the share character they pick
-#   backup board/codex32.rs   the codex32 strings a backup board lists
+#   board part codex32.rs     the codex32 strings a backup board lists
 #   faraday-present words.rs  the candidates of the seed word being typed
 #   faraday-present kef_code.rs  the code of a KEF-encrypted key (a secret QR)
 #   faraday-randomness own.rs the dice rolls, flips and camera noise a source holds
@@ -156,7 +156,7 @@ NAMELESS="core/faraday-bip/src/codex32/fresh.rs core/faraday-text/src/lib.rs cor
     app/features/faraday-codex-shares/src/cell_view.rs
     app/features/faraday-codex-shares/src/correct_screen.rs app/features/faraday-codex-shares/src/screen.rs
     app/features/faraday-codex-shares/src/dice_view.rs kit/faraday-organisms/src/dice_sheet.rs
-    app/features/faraday-backup/src/board/codex32.rs app/kernel/faraday-present/src/words.rs
+    app/parts/faraday-board/src/codex32.rs app/kernel/faraday-present/src/words.rs
     app/kernel/faraday-present/src/kef_code.rs app/features/faraday-randomness/src/own.rs
     app/owners/faraday-session/src/together.rs app/features/faraday-convert/src/set.rs"
 names_secret() { grep -qE "$SECRET_NAMES" "$1"; }

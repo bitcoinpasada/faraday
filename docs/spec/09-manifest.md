@@ -463,6 +463,7 @@ the organisms' re-exports (K7).
 | crate root | `Pressed`, the organisms' re-export of the kit's press bound and its derive, which a feature's `msg` names in place of a kit path (01 §5) |
 | `stages` | `Present`, `Page` (04 §2) |
 | `screen` | `ScreenModel`, `Drawn`, `draw` (04 §4) |
+| `board` | `model`, `Presses`, `Naming`: the backup board (`faraday-board`'s view and what it holds) as the kit's board model, its presses the owner's |
 | `file_sheet` | `details`, `rename`, `Sha`: a file's Details facts and its Rename popup's blocks, one for a file Files holds and a file on a stick |
 | `flow` | `ShowFlow`, `FlowPress`, the blanket `Present` and `Page` for every `ShowFlow`, `fill` (04 §5) |
 | `pick` | `PickDecl`, `PickTake`: a step's pick as the flow declares it, which the fill builds into the template's `Pick` in the pane's order (04 §12.6.10); `key_line`, `wallet_name`: a key's line and a wallet's name as the session pane gives them, shared with the session owner; `PickDecl::apart` (a row the flow holds apart from the session, at the end of Keys), `PickDecl::wallets_in` and `PickTake::refused_by`; `pick_of` (test support): a step's pick as the fill builds it, for a feature's crate tests |
@@ -505,6 +506,7 @@ and what the row adds.
 | `faraday-pass-field` | the passphrase field and its eye, the one holder of a typed passphrase (A3) | bip, keys, text, text-field | `secrets.md` (the field) |
 | `faraday-text-field` | a text field, its caret and selection, invisible characters | text, forms | `typing.md` |
 | `faraday-word-grid` | the on-screen word grid and the wordlist pick | text, bip | `add-key.md` (the grid) |
+| `faraday-board` | the backup board: what a chip and a zone are, which takes which, what each press does to a wallet's plan and what it refuses (`act`, over the `Host` whose plan it is), its menus and the view a frame draws. Back up is a host, and the backup flow past its lock (the model for the kit is `faraday_present::board`) | bip, crypto, forms, intake, plan, strings, text | `backup-board.md` |
 | `faraday-copy-check` | Check my copy's typed check (the words, a passphrase on paper, a value typed back whole) and the SeedQR a copy was drawn from, which the wallet backup and the seed checks share | bip, keys, strings, text, pass-field, word-grid | `wallet-backup.md` (Check my copy) |
 | `faraday-paperkey` | a GPG key's paperkey typed back against its public key: what the certificate states, the lines typed and checked, and why one was not taken, for the GPG keys' page and the backup flow (a card's blocks of them are `faraday_present::paperkey`) | crypto, keys, pgp, text-field | `gpg-keys.md` (the restore) |
 | `faraday-ways-in` | the ways in to a key (Scan, From Files, Type), the key-form pick and the parts of a key typed one at a time (`Parts`: SLIP-39 shares, codex32 strings, Seed XOR parts) | bip, entropy, keys, text, forms, intake, text-field, word-grid | `add-key.md` (the ways in) |

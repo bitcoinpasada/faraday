@@ -1,12 +1,14 @@
 use faraday_kernel::medium::Words;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_organisms::board::BoardModel;
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{ButtonModel, Offered, RevealForm, RowModel, Shown, Style};
 use faraday_plan::Item;
-use faraday_present::{ChipLine, ChoiceLine, FlowPress, LeadLine, ShowFlow};
+use faraday_present::{ChipLine, ChoiceLine, FlowPress, LeadLine, ShowFlow, board};
 use faraday_strings::EN;
 use faraday_text::Text;
 
+use crate::board::BoardView;
 use crate::checklist::{Kind, Row, Title};
 use crate::codex32::C32Onward;
 use crate::kef::KefOnward;
@@ -296,7 +298,7 @@ impl ShowFlow for BackUp {
         }
         let v = self.view()?;
         Some(Content(vec![Block::Part(Organism::Board(
-            crate::board::screen::model(v, self.board(), &self.naming(view)),
+            self.board_model(v, view),
         ))]))
     }
 
@@ -320,11 +322,7 @@ impl ShowFlow for BackUp {
                 let mut blocks = vec![heading];
                 // The board: the plan as it stands, drawn once the backup is begun.
                 if let Some(v) = self.view() {
-                    blocks.push(Block::Part(Organism::Board(crate::board::screen::model(
-                        v,
-                        self.board(),
-                        &self.naming(view),
-                    ))));
+                    blocks.push(Block::Part(Organism::Board(self.board_model(v, view))));
                 }
                 Content(blocks)
             }
@@ -378,6 +376,25 @@ impl ShowFlow for BackUp {
                 Content(blocks)
             }
         }
+    }
+}
+
+impl BackUp {
+    /// The board drawn from the view `v`, as the plan stage and beside the checklist show it.
+    fn board_model<'s>(
+        &'s self,
+        v: &'s BoardView,
+        view: &View<'_>,
+    ) -> BoardModel<'s, FlowPress<Step, Press>> {
+        board::model(
+            v,
+            self.board(),
+            Some(&self.naming(view)),
+            &board::Presses {
+                board: |p| FlowPress::Own(Press::Board(Box::new(p))),
+                passphrase: Some(|| FlowPress::Own(Press::AddPassphrase)),
+            },
+        )
     }
 }
 

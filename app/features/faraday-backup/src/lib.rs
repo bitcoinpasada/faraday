@@ -5,7 +5,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
-pub mod board;
+mod board_host;
 #[cfg(test)]
 mod board_layout_tests;
 #[cfg(test)]
@@ -47,6 +47,8 @@ mod vault;
 
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
+
+pub use faraday_board as board;
 
 pub use checklist::{Kind, Title};
 pub use codex32::rules::{

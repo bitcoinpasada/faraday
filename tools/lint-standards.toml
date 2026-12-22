@@ -251,6 +251,10 @@ crate = "app/parts/faraday-key-making"
 reason = "Wipes the key it makes with faraday-crypto's `Zeroize`; the key is faraday-keys', which the stamp covers."
 
 [[uncovered]]
+crate = "app/parts/faraday-board"
+reason = "The backup board: takes the compute token for the maps of the plan; computes nothing cryptographic."
+
+[[uncovered]]
 crate = "app/parts/faraday-nonce-check"
 reason = "SHA-256 of the unsigned transaction's serialization (rust-bitcoin), the key of the signed-amount memory (F136), which the device compares only with keys it made itself. No outside implementation computes it, so no area judges it; the hash is faraday-crypto's, cross-checked there."
 
