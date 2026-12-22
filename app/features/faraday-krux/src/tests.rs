@@ -2222,3 +2222,78 @@ fn the_size_shown_is_the_size_of_the_code_made() {
     }
     assert!(checked > 20, "the sizes were checked: {checked}");
 }
+
+/// Invariant: What a step says of an ask goes with what it was said of: a file that is no code, or a code's contents not taken here, as another is asked for or the step is left; a refused Make as the passphrase or an option changes or the step is left.
+/// Regression: The refusal of one passphrase, version or file stood beside the next, on the way back too.
+/// Owner: app
+#[test]
+fn a_refusal_goes_with_what_it_was_said_of() {
+    let v = view();
+    let lost = |k: &State| drawn(k, &v).iter().any(|d| matches!(d, Drawn::Lost(_)));
+    let not_taken = || Own::Handed(crate::Handed::NotTaken(faraday_scan_part::Kind::Wif));
+    let not_code = || Own::Scanned(SecretText::of("not a code"));
+    for said in [not_taken, not_code] {
+        let mut k = started(&v);
+        let _ = give(&mut k, &v, said());
+        assert!(lost(&k));
+        let _ = press(&mut k, &v, Press::Scan);
+        assert!(!lost(&k), "another is asked for");
+        let _ = give(&mut k, &v, said());
+        let _ = forward(&mut k, &v);
+        let _ = send(&mut k, &v, FlowMsg::Back);
+        assert!(at(&k) == Step::Read && !lost(&k), "the step was left");
+    }
+    let refused = || {
+        let mut k = on_make(&v);
+        let (_, answer) = asked(forward(&mut k, &v));
+        let _ = give(&mut k, &v, answer(Done::Draw(Err(NoRandomness::System))));
+        assert!(lost(&k));
+        k
+    };
+    let mut k = refused();
+    let _ = press(&mut k, &v, Press::Version(5));
+    assert!(!lost(&k), "an option changed");
+    let mut k = refused();
+    fill(&mut k, &v, Slot::Make, "two");
+    assert!(!lost(&k), "the passphrase changed");
+    let mut k = refused();
+    let _ = send(&mut k, &v, FlowMsg::Back);
+    let _ = forward(&mut k, &v);
+    assert!(at(&k) == Step::Make && !lost(&k), "the step was left");
+}
+
+/// Invariant: The passphrase that opened a code is not held beside the note or the bytes it gave.
+/// Regression: The passphrase stayed typed, unseen, for as long as the note was open.
+/// Owner: app
+#[test]
+fn the_passphrase_goes_once_it_has_opened_the_code() {
+    let v = view();
+    for plain in [&b"buy milk"[..], &[0xff, 0xfe, 0x01]] {
+        let k = opened_to(&v, plain);
+        assert!(contents(&k, &v).is_some());
+        assert!(k.inner().pass(Slot::Read).is_empty());
+        let asks = matches!(
+            StepFlow::cancel(k.inner()),
+            faraday_kernel::CancelOffer::Ask(_)
+        );
+        assert!(!asks, "nothing typed is left to lose");
+    }
+}
+
+/// Invariant: Another code made offers its own files to write and never the ones of the code before, while its own are not in the Outbox yet too.
+/// Regression: The take-away of the second code wrote the first one's files to the stick until the Outbox answered, or for good where a stick came first.
+/// Owner: app
+#[test]
+fn a_second_code_never_offers_the_firsts_files() {
+    let v = view().with_outbox_named("krux-v20-3d.kef");
+    let mut k = at_code(&v);
+    let written = |k: &mut State| {
+        let outs = press(k, &v, Press::Write).outs;
+        outs.iter().any(|o| matches!(o, Out::Write(_)))
+    };
+    assert!(written(&mut k), "the first code's files");
+    let _ = send(&mut k, &v, FlowMsg::Back);
+    let _ = made_with(&mut k, &v, unhex(CODE_20));
+    assert_eq!(at(&k), Step::Code);
+    assert!(!written(&mut k));
+}
