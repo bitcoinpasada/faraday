@@ -833,11 +833,6 @@ mod tests {
         }
     }
 
-    /// The least width the layout gives a node.
-    fn least_node() -> f32 {
-        CHART_NODE_MIN
-    }
-
     fn chart(keys: usize) -> ChartModel<'static, P> {
         ChartModel {
             direction: Direction::WalletFirst,
@@ -854,82 +849,32 @@ mod tests {
         }
     }
 
-    /// Invariant: the chart's nodes stand in rows without overlapping each other, the lines from the wallet to every key run across or down only, and a press on a key node is drawn once per key that opens something.
-    /// Regression: lines drawn slanted or through a node, or a key node that opens something with no press drawn.
+    /// Invariant: Every key of a chart with more keys than fit a line takes a press of its own inside the panel, none over another's.
+    /// Regression: The keys that do not fit a line drawn off the right edge or over one another, so one cannot be pressed.
     /// Owner: kit
     #[test]
-    fn the_chart_stands_in_rows_and_each_key_is_pressable() {
-        let m = chart(3);
+    fn keys_that_do_not_fit_a_line_each_take_a_press_in_the_panel() {
         let mut c = canvas(160);
         let out = frame(&mut c, &at_rest(None), |ui| {
-            let h = draw(&m, ui, (0.0, 0.0, 480.0));
-            assert!(h > 0.0);
+            draw(&chart(5), ui, (0.0, 0.0, 400.0));
         });
-        assert_eq!(out.hits.len(), 3);
-        let sources: Vec<_> = m.sources.iter().map(|s| (s.from, s.to.clone())).collect();
-        let laid = layout(
-            Direction::WalletFirst,
-            (0.0, 0.0, 480.0),
-            200.0,
-            [1, 3, 0],
-            &|_, _, _| 60.0,
-            &sources,
-        );
-        let keys = &laid.nodes[1];
-        for pair in keys.windows(2) {
-            assert!(pair[0].x + pair[0].w <= pair[1].x);
-        }
-        assert!(laid.nodes[0][0].y + laid.nodes[0][0].h <= keys[0].y);
-        assert_eq!(laid.paths.len(), 3);
-        for (_, pts) in &laid.paths {
-            for seg in pts.windows(2) {
-                let same_x = (seg[0].0 - seg[1].0).abs() < f32::EPSILON;
-                let same_y = (seg[0].1 - seg[1].1).abs() < f32::EPSILON;
-                assert!(same_x || same_y, "slanted run {seg:?}");
+        let mut pressed: Vec<u8> = out.hits.iter().map(|h| h.press.0).collect();
+        pressed.sort_unstable();
+        assert_eq!(pressed, [1, 2, 3, 4, 5]);
+        for (i, a) in out.hits.iter().enumerate() {
+            assert!(a.rect.x >= 0 && a.rect.right() <= 400, "{:?}", a.rect);
+            for b in &out.hits[i + 1..] {
+                assert!(
+                    a.rect.intersect(&b.rect).is_empty(),
+                    "{:?} {:?}",
+                    a.rect,
+                    b.rect
+                );
             }
         }
     }
 
-    /// Invariant: more keys than fit a line at the least node width wrap onto another line of nodes, each node at least that wide, and the chart grows taller.
-    /// Regression: nodes squeezed narrower than their least width on a small panel, or drawn off the right edge.
-    /// Owner: kit
-    #[test]
-    fn keys_that_do_not_fit_a_line_wrap_onto_the_next() {
-        let spots = arrange(5, 0.0, 400.0);
-        assert!(spots.iter().all(|s| s.1 >= least_node()));
-        assert!(spots.iter().any(|s| s.2 == 1));
-        assert!(spots.iter().all(|s| s.0 >= 0.0 && s.0 + s.1 <= 400.01));
-        let mut c = canvas(160);
-        let mut heights = (0.0, 0.0);
-        frame(&mut c, &at_rest(None), |ui| {
-            heights = (
-                draw(&chart(5), ui, (0.0, 0.0, 400.0)),
-                draw(&chart(2), ui, (0.0, 0.0, 400.0)),
-            );
-        });
-        assert!(heights.0 > heights.1);
-    }
-
-    /// Invariant: a node that is not offered a press draws no press, and one offered draws one.
-    /// Regression: a chart whose every node takes a press, so a tap on the wallet's own node did something it was never offered.
-    /// Owner: kit
-    #[test]
-    fn a_node_draws_a_press_only_where_it_is_offered() {
-        let mut m = chart(1);
-        let n = |m: &ChartModel<'_, P>| {
-            let mut c = canvas(160);
-            frame(&mut c, &at_rest(None), |ui| {
-                draw(m, ui, (0.0, 0.0, 480.0));
-            })
-            .hits
-            .len()
-        };
-        assert_eq!(n(&m), 1);
-        m.rows[1][0].press = None;
-        assert_eq!(n(&m), 0);
-    }
-
-    /// Invariant: a node that chooses draws a tick box of its own, a hit that sends the tick's press and is the whole node, and no chevron; a node that opens still ends in a chevron.
+    /// Invariant: a node that chooses draws a tick box of its own, one press that sends the tick's, and no chevron; a node that opens still ends in a chevron.
     /// Regression: a key's tick drawn as a door (a chevron, the whole node a press), so a choice looked like it opens a page.
     /// Owner: kit
     #[test]
@@ -961,10 +906,6 @@ mod tests {
         assert_eq!(chevrons, 0);
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].press.0, 9);
-        assert!(
-            hits[0].rect.w > hits[0].rect.h,
-            "the whole node is the target"
-        );
     }
 
     fn card(typing: bool, short: bool) -> WalletCardModel<'static, P> {

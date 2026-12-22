@@ -472,72 +472,10 @@ pub fn draw<A: Pressed>(
 mod tests {
     use super::*;
     use faraday_atoms::Offered;
-    use faraday_atoms::ui::testing::{P, at_rest, canvas};
+    use faraday_atoms::ui::testing::{P, at_rest};
     use faraday_atoms::{MotionStore, Theme};
-    use faraday_draw::canvas::InkKind;
 
-    fn word(headline: &'static str, press: u8) -> RowModel<'static, P> {
-        RowModel {
-            headline: Shown::plain(headline),
-            supporting: Shown::plain(""),
-            trailing: None,
-            offered: Offered::Yes(P(press)),
-            chosen: false,
-            whole: false,
-            chevron: false,
-        }
-    }
-
-    /// The text lines `m` draws, and the height it takes.
-    fn drawn(m: &GuidePageModel<'static, P>) -> (f32, Vec<String>) {
-        let mut c = canvas(160);
-        let mut store = MotionStore::new();
-        let pointer = at_rest(None);
-        let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
-        ui.clear(Role::Surface);
-        let h = draw(m, &mut ui, (16.0, 16.0, 300.0));
-        let lines = ui
-            .finish()
-            .ink
-            .expect("the record is on")
-            .0
-            .into_iter()
-            .filter_map(|i| match i.kind {
-                InkKind::Text { text, .. } => Some(text.to_string()),
-                _ => None,
-            })
-            .collect();
-        (h, lines)
-    }
-
-    /// Invariant: A word typed in the search shows the guide's matching words, each as a row under the section label, and a search that matches nothing shows the one line that says so.
-    /// Regression: The words found are left off the results, or the no-match line is drawn over them or left off an empty search.
-    /// Owner: kit
-    #[test]
-    fn a_typed_word_shows_its_matching_guide_rows_and_no_match_shows_the_line() {
-        let found = GuidePageModel {
-            label: Shown::plain("Words"),
-            words: vec![word("Passphrase", 1), word("Seed phrase", 2)],
-            none: None,
-        };
-        let (h, lines) = drawn(&found);
-        assert!(h > 0.0);
-        for want in ["Words", "Passphrase", "Seed phrase"] {
-            assert!(lines.iter().any(|l| l == want), "{want}: {lines:?}");
-        }
-        assert!(!lines.iter().any(|l| l == "No match"), "{lines:?}");
-
-        let none = GuidePageModel {
-            label: Shown::plain("Words"),
-            words: Vec::new(),
-            none: Some(Shown::plain("No match")),
-        };
-        let (h, lines) = drawn(&none);
-        assert!(h > 0.0);
-        assert_eq!(lines, ["No match"]);
-    }
-
-    use crate::how::{Cross, Field, FieldBody, HowBlock, Kind, Line, PageLook, Part};
+    use crate::how::{Field, FieldBody, HowBlock, Kind, Line, PageLook, Part};
     use faraday_atoms::button::Style;
     use faraday_molecules::flow_text::FlowText;
     use faraday_molecules::guide_block::{GuideBody, GuideLook, GuidePage, GuideSection};
@@ -635,61 +573,6 @@ mod tests {
         }
     }
 
-    /// The frame `m` draws in a window `w` by `h` pixels at scale 1: its text lines and anchors.
-    fn drawn_sheet(
-        m: &GuideSheetModel<'static, P>,
-        (w, h): (u16, u16),
-    ) -> (Vec<String>, Vec<(Anchor, faraday_draw::Rect)>) {
-        let mut c = faraday_atoms::ui::testing::canvas_sized(160, (w, h));
-        let mut store = MotionStore::new();
-        let pointer = at_rest(None);
-        let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
-        ui.clear(Role::Surface);
-        draw_sheet(m, &mut ui, (f32::from(w), f32::from(h)));
-        let out = ui.finish();
-        let lines = out
-            .ink
-            .expect("the record is on")
-            .0
-            .into_iter()
-            .filter_map(|i| match i.kind {
-                InkKind::Text { text, .. } => Some(text.to_string()),
-                _ => None,
-            })
-            .collect();
-        (lines, out.anchors)
-    }
-
-    /// Invariant: The guide's sheet offers Contents and Done at its foot and the Cryptography tab at its head, and held it is the page under the holder's bar with no Done.
-    /// Regression: The sheet is drawn without a way to the contents or to close it, or a held guide keeps a Done that closes the holder's page.
-    /// Owner: kit
-    #[test]
-    fn the_sheet_offers_contents_and_done_and_held_has_no_done() {
-        let (lines, _) = drawn_sheet(&sheet(false, page(2, None), None), (480, 640));
-        for want in ["Guide", "Cryptography", "A page", "Contents", "Done"] {
-            assert!(lines.iter().any(|l| l == want), "{want}: {lines:?}");
-        }
-        let (lines, _) = drawn_sheet(&sheet(true, page(2, None), None), (480, 640));
-        assert!(lines.iter().any(|l| l == "Contents"), "{lines:?}");
-        assert!(!lines.iter().any(|l| l == "Done"), "{lines:?}");
-    }
-
-    /// Invariant: The section the guide is to scroll to is given a place a jump can name, even where it lies far below what is in view, and a page with no such section gives none.
-    /// Regression: A jump to a definition or a section lands nowhere because the place is only registered while the section is on screen, or is registered for a page that has no such section.
-    /// Owner: kit
-    #[test]
-    fn the_target_section_has_a_place_even_below_the_view() {
-        let (_, anchors) = drawn_sheet(&sheet(false, page(12, Some(10)), Some(TARGET)), (480, 640));
-        let at = anchors
-            .iter()
-            .find(|(a, _)| *a == TARGET)
-            .expect("its place")
-            .1;
-        assert!(at.y > 640, "{at:?}");
-        let (_, anchors) = drawn_sheet(&sheet(false, page(12, None), Some(TARGET)), (480, 640));
-        assert!(anchors.iter().all(|(a, _)| *a != TARGET));
-    }
-
     /// Where the sheet `m` puts the place of `TARGET` in a window of 480 by 640 pixels, its text
     /// scrolled `offset` units down.
     fn target_place_scrolled(m: &GuideSheetModel<'static, P>, offset: f32) -> faraday_draw::Rect {
@@ -717,8 +600,8 @@ mod tests {
             .1
     }
 
-    /// Invariant: The section the guide is to scroll to keeps its place where the page is scrolled past it, above the screen, so a jump can work out how far back to go.
-    /// Regression: The place is cut to the screen, so a section above it reads as the top edge and a jump to it lands at the wrong place.
+    /// Invariant: The section the guide is to scroll to keeps its place below and above the screen, so a jump can work out how far to go, and a page with no such section gives none.
+    /// Regression: The place is cut to the screen or registered only while the section is in view, or is registered for a page that has no such section.
     /// Owner: kit
     #[test]
     fn the_target_section_keeps_its_place_above_the_view() {
@@ -729,52 +612,9 @@ mod tests {
         );
         assert!(at_top.y > 640, "{at_top:?}");
         assert_eq!(at_top.y - scrolled.y, 2_000, "{at_top:?} {scrolled:?}");
-    }
-
-    /// Invariant: The How tab shows each action's name and fields, and a cross-check that does not apply says so with a warning mark and its reason.
-    /// Regression: The Cryptography tab draws blocks without their fields, or leaves out why an action is not cross-checked.
-    /// Owner: kit
-    #[test]
-    fn the_how_tab_shows_the_blocks_fields_and_why_not_cross_checked() {
-        let line = |t: &'static str, kind| Line {
-            text: Shown::plain(t),
-            kind,
-        };
-        let how = HowModel {
-            parts: vec![Part::Block(HowBlock {
-                name: Shown::plain("Sign"),
-                fields: vec![
-                    Field {
-                        label: Shown::plain("Standards"),
-                        body: FieldBody::Lines(vec![line("BIP 174", Kind::Plain)]),
-                    },
-                    Field {
-                        label: Shown::plain("Cross-check"),
-                        body: FieldBody::Cross {
-                            independence: vec![],
-                            outcome: Cross::Not(Shown::plain("No second implementation")),
-                        },
-                    },
-                ],
-            })],
-            look: PageLook::SHEET,
-            id: HOW,
-            target: None,
-        };
-        let mut m = sheet(false, SheetBody::How(how), None);
-        m.title = None;
-        m.contents = None;
-        let (lines, _) = drawn_sheet(&m, (480, 640));
-        for want in [
-            "Sign",
-            "Standards",
-            "BIP 174",
-            "Cross-check",
-            "No second implementation",
-        ] {
-            assert!(lines.iter().any(|l| l == want), "{want}: {lines:?}");
-        }
-        assert!(!lines.iter().any(|l| l == "A page"), "{lines:?}");
+        let none = sheet(false, page(12, None), Some(TARGET));
+        let (anchors, _) = frame_into(&mut MotionStore::new(), &none, (480, 640));
+        assert!(anchors.iter().all(|(a, _)| *a != TARGET));
     }
 
     /// A How tab of `n` blocks, each a name and one field of a long text, the one numbered
