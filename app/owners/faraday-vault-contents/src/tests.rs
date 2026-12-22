@@ -1853,6 +1853,29 @@ fn the_seeds_sheet_drops_a_key_pages_passphrase() {
     assert!(!state.holds_a_secret());
 }
 
+/// Invariant: a vault that closes while others are open takes with it the Load sheet and the sheet of seeds that list its keys, and the passphrase typed there.
+/// Regression: the sheets went on listing a closed vault's seeds: a passphrase typed for one was taken, nothing was loaded and nothing was said.
+/// Owner: app
+#[test]
+fn a_closed_vault_takes_its_sheets_with_it() {
+    let h = seeds_kept();
+    let wallet = h.view.ctx().view.session.wallets()[0].id;
+    for sheet in [Msg::OfferHere(h.id), Msg::PassSeeds(wallet)] {
+        let mut state = open(&h);
+        let _ = sent(
+            &h,
+            &mut state,
+            Msg::OpenAside(third_vault(), Text::of("c.kdbx")),
+        );
+        let _ = sent(&h, &mut state, sheet);
+        press(&h, &mut state, Press::SeedPick(0));
+        type_in(&h, &mut state, "x");
+        assert!(state.seeds_asked());
+        let _ = sent(&h, &mut state, Msg::Closed(h.id));
+        assert!(!state.seeds_asked() && !state.holds_a_secret());
+    }
+}
+
 /// Invariant: where a vault keeps two passphrases for a key, the key loads with the one picked on the sheet, and with the first where none is picked.
 /// Regression: the pick was read against another key, or the first loaded whichever was picked, so a person's other wallet came in.
 /// Owner: app

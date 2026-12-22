@@ -345,8 +345,8 @@ impl Loads {
         }
     }
 
-    /// The records of vault `id` moved (a Delete, a Rename): what names one of its records by
-    /// place is dropped, and a load of another vault goes on.
+    /// The records of vault `id` moved (a Delete, a Rename), or it closed: what names one of its
+    /// records by place is dropped, and a load of another vault goes on.
     pub(crate) fn drop_vault(&mut self, id: VaultId) {
         if self.sheet.as_ref().is_some_and(|l| l.vault == id) {
             self.sheet = None;

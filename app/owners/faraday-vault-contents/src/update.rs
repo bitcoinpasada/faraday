@@ -392,11 +392,9 @@ fn closed(state: &mut State, id: VaultId) {
         state.rekey.close();
     }
     state.hide_secrets();
-    // A passphrase typed for a key of the vault closed goes with it; one for another vault's key
-    // is kept (A13).
-    if state.loads.prompt.as_ref().is_some_and(|p| p.vault == id) {
-        state.loads.prompt = None;
-    }
+    // The Load sheet and the sheet of seeds that name a record of the vault closed, a load of it
+    // and a passphrase typed for a key of it go with it; another vault's are kept (A13).
+    state.loads.drop_vault(id);
     state.loads.put_aside();
     // So does the KeePass export's prompt for one of its entries.
     state.export.drop_vault(id);
