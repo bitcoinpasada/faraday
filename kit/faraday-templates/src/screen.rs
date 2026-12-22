@@ -423,6 +423,7 @@ fn keyboard_tool<'t, R: Pressed>(
             press: press.clone(),
             lit: k.up,
             goes,
+            folds: false,
         });
     }
     let ((show, hide), act) = (k.rows.as_ref()?, k.model.act?);
@@ -447,6 +448,7 @@ fn keyboard_tool<'t, R: Pressed>(
         press,
         lit: up,
         goes,
+        folds: false,
     })
 }
 
@@ -499,6 +501,7 @@ fn flow_bar<'t, R: Pressed>(
                 press: press.clone(),
                 lit: false,
                 goes: 0,
+                folds: false,
             },
         );
         for tool in bar.tools.iter_mut().skip(1) {
@@ -1657,6 +1660,7 @@ mod tests {
                 press: P(100 + i),
                 lit: false,
                 goes: u8::MAX,
+                folds: false,
             })
             .collect();
         let mut motion = faraday_atoms::MotionStore::new();

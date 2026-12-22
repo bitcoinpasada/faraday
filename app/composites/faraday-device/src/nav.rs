@@ -158,6 +158,9 @@ pub struct Fill<'a, 's, R, P: Places, L> {
     /// Vaults opened Make a new vault in place of its empty list: the page's Back is to the page
     /// Vaults was pressed on, on every layout.
     pub owner_alone: bool,
+    /// The step of the owner's page shown has a press that draws the system's randomness, as the
+    /// owner declares it; a page of the device composite says its own (`State::draws_at_press`).
+    pub owner_draws: bool,
 }
 
 /// The frame of a page: the navigation, the top app bar, the search, the notices that stay, the
@@ -192,6 +195,7 @@ where
         vault_flows,
         owner_typing,
         owner_alone,
+        owner_draws,
     } = fill;
     // A page that may take a secret asks for the stick out with nothing held too.
     let private = shown
@@ -353,6 +357,30 @@ where
     )]
     let busy = faraday_present::foot(view.running, show);
     let menu = |sheet| sheets.contains(&sheet);
+    let mut tools = bar_tools(&d, device, view, show, spot);
+    let mut more = (!stays)
+        .then(|| more(&d, view, s, small, menu(faraday_kernel::FrameSheet::Menu)))
+        .flatten();
+    // On the Pi's panel a step whose press draws the system's randomness has Add randomness in
+    // the ⋮, drawn there even where the tools fit, and the ? goes in with it
+    // (`docs/OWN-RANDOMNESS.md` §8.3).
+    let draws = small
+        && (owner_draws
+            || shown
+                .device()
+                .is_some_and(|page| device.draws_at_press(page)));
+    if let Some(more) = more.as_mut().filter(|_| draws) {
+        let own = FramePress::Device(DevicePress::AddRandomness);
+        more.first = vec![MenuLine::Item(
+            Shown::plain(s.own_add_randomness),
+            (d.offered)(own),
+            false,
+        )];
+        // The ? is the first tool (`bar_tools`).
+        if let Some(guide) = tools.first_mut() {
+            guide.folds = true;
+        }
+    }
     FrameModel {
         nav: NavModel {
             dests,
@@ -369,12 +397,8 @@ where
             // The small panel's bar has no power button: Lock and Power off are the ⋮'s rows.
             power: (!small)
                 .then(|| power_menu(&d, view, s, menu(faraday_kernel::FrameSheet::PowerMenu))),
-            tools: bar_tools(&d, device, view, show, spot),
-            more: if stays {
-                None
-            } else {
-                more(&d, view, s, small, menu(faraday_kernel::FrameSheet::Menu))
-            },
+            tools,
+            more,
             cancel: None,
             choices: None,
             leave,
@@ -495,6 +519,7 @@ where
         press: (d.lift)(DevicePress::Devices(faraday_devices::Press::ReceiverMark)),
         lit: false,
         goes: 0,
+        folds: false,
     })
 }
 
@@ -563,8 +588,8 @@ fn held(view: &View<'_>) -> bool {
 }
 
 /// The top app bar's ⋮ and its rows (06 §4.5, S18): Settings on the navigation bar's windows and,
-/// on the small panel off Home, Lock (while something is held) and Power off. The bar's tools,
-/// Cancel and Add randomness are the pages' and flows' own.
+/// on the small panel off Home, Lock (while something is held) and Power off. The bar's tools and
+/// Cancel are the pages' and flows' own; [`frame`] puts Add randomness over them.
 fn more<'s, R: Pressed, L>(
     d: &Declares<'_, R, L>,
     view: &View<'s>,

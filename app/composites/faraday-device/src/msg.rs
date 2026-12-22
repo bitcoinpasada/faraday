@@ -134,6 +134,9 @@ pub enum Msg {
     Key(Page, faraday_port::event::Key),
     /// An area's reveal or scan on its way up: the composite records the area, then asks.
     AreaAsked(Area, Ask),
+    /// Add randomness, asked from the small panel's ⋮: the keys area's page opens over the step
+    /// left, which Back returns to.
+    AddRandomness,
     /// The device check cleared a gate: the area that asked under it is told; any other gate
     /// goes up to the root.
     Cleared(faraday_kernel::Gate),
@@ -428,6 +431,7 @@ impl From<Press> for Msg {
             // Home's Scan asks as an area does, so its read comes back to Home's routing and a
             // flow's ask before it is forgotten.
             Press::OpenScan => Msg::AreaAsked(Area::Home, Ask::Scan(faraday_kernel::ScanFor::Home)),
+            Press::AddRandomness => Msg::AddRandomness,
             Press::Guide(p) => Msg::Guide(p.into()),
             Press::WordList(p) => Msg::WordList(p.into()),
             Press::GpgAsk(p) => Msg::GpgAsk(p),
@@ -500,6 +504,8 @@ pub enum Press {
     /// The sidebar's and the rail's Scan: the scan sheet opens on anything the camera reads,
     /// whatever page stands.
     OpenScan,
+    /// The small panel's ⋮ row Add randomness: the page opens over the step that draws.
+    AddRandomness,
     /// A press on the guide sheet.
     Guide(faraday_guide_sheet::Press),
     /// A press on the word-list sheet.

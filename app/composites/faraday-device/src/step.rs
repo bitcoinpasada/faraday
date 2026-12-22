@@ -113,6 +113,21 @@ impl State {
         }
     }
 
+    /// Whether the page's step has a press that draws the system's randomness, which puts Add
+    /// randomness in the small panel's ⋮ (`docs/OWN-RANDOMNESS.md` §8.3). The vault owner's
+    /// pages are its own to answer (`faraday_vaults::to_the_frame`).
+    #[must_use]
+    pub fn draws_at_press(&self, page: Page) -> bool {
+        match page {
+            Page::Keys(faraday_keys_area::Page::KeyGen) => {
+                self.keys.keygen().inner().draws_at_press()
+            }
+            Page::Wallets(page) => self.wallets.draws_at_press(page),
+            Page::Signing(page) => self.signing.draws_at_press(page),
+            _ => false,
+        }
+    }
+
     /// The flow a press on `tab`'s destination goes to: the one last left while the tab holds a
     /// flow in progress, unless `shown` is a flow of the tab (then the press opens the tab's menu,
     /// the flow kept, and the next press returns, WORKSPACE §16). None: the tab's own page. Only Wallets and Tools press this way, so the vault owner's flows

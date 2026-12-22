@@ -1,6 +1,7 @@
 use faraday_kernel::{AtLock, Flow, Ticket, Waiting, WaitingSet};
 use faraday_psbt::Psbt;
 
+use crate::kind::{Step, opens_round};
 use crate::open::Open;
 
 /// The flow's own state: the spend open, and the signing waiting on the session's answer.
@@ -80,6 +81,21 @@ impl Spend {
     #[must_use]
     pub fn open(&self) -> Option<&Open> {
         self.open.as_ref()
+    }
+
+    /// Whether the open step leads to a press that draws the system's randomness: a spend that
+    /// opens a MuSig2 round, on its Sign, Collect or Nonces step
+    /// (`docs/OWN-RANDOMNESS.md` §8.1 row 13).
+    #[must_use]
+    pub fn draws_at_press(&self) -> bool {
+        self.open.as_ref().is_some_and(|o| {
+            o.work.spend.finished.is_none()
+                && matches!(
+                    faraday_kernel::StepFlow::at(self),
+                    Step::Sign | Step::Collect | Step::Nonces
+                )
+                && opens_round(&o.work.inspection)
+        })
     }
 
     /// The spend under way as the session's needs count it: its wallet where one is loaded and

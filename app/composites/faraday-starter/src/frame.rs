@@ -126,6 +126,7 @@ fn install_tool<'s, R: Pressed>(
         press: lift(Press::InstallAction),
         lit: false,
         goes: 0,
+        folds: false,
     })
 }
 
@@ -185,6 +186,7 @@ pub fn frame<'s, R: Pressed>(
             press: lift(Press::Help(Text::of(key))),
             lit: false,
             goes: 0,
+            folds: false,
         });
     }
     if close_offered(view) {
