@@ -595,6 +595,22 @@ fn a_seed_fills_every_slot_whose_key_it_gives() {
     assert_eq!(away(&flow), [false, true, false]);
 }
 
+/// Invariant: Back from the slots of a description keeps it: the way forward opens Seeds again on the slots as they were filled.
+/// Regression: Back once from Seeds leaves no way to it but reading the description again or giving it up.
+/// Owner: app
+#[test]
+fn the_way_forward_after_back_opens_the_descriptions_slots_again() {
+    let tv = TestView::device();
+    let mut flow = started(&tv);
+    let _ = scanned(&mut flow, &tv, DESCRIPTION);
+    let _ = press(&mut flow, &tv, "Not here", 0);
+    let _ = seen(route::<Restore>(&mut flow, FlowMsg::Back, &tv.ctx()));
+    assert_eq!(flow.inner().at, Step::Description);
+    let _ = seen(route::<Restore>(&mut flow, FlowMsg::ForwardAgain, &tv.ctx()));
+    assert_eq!(flow.inner().at, Step::Seeds);
+    assert_eq!(row_heads(&flow, &tv).len(), 1);
+}
+
 /// Invariant: A wallet made from typed seeds takes no seed after it: a key that comes in once the wallet is made is none of its seeds, and its keys stay as they were.
 /// Regression: A loose key could still be added to a finished wallet of Restore (main 0e1315252).
 /// Owner: app

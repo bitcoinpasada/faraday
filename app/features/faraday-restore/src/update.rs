@@ -298,6 +298,7 @@ impl Restore {
     fn forget_description(&mut self) {
         if self.described.take().is_some() {
             self.taken.clear();
+            self.done[Step::Description.index()] = false;
         }
         self.pieces = faraday_codec::pieces::Pieces::new();
     }
@@ -1110,11 +1111,15 @@ impl StepFlow for Restore {
         }
     }
 
-    /// A row of Your choices opens where its step is done or open, and not one that made the
-    /// wallet once it is made.
+    /// A row of Your choices, or the step Back left, opens where it is done, open or the first not
+    /// done, and not one that made the wallet once it is made.
     fn open(&mut self, s: Step) -> bool {
-        if self.asking || !self.steps_list().contains(&s) || !(self.done[s.index()] || self.at == s)
-        {
+        let list = self.steps_list();
+        let Some(place) = list.iter().position(|l| *l == s) else {
+            return false;
+        };
+        let next = list.iter().take(place).all(|l| self.done[l.index()]);
+        if self.asking || !(self.done[s.index()] || self.at == s || next) {
             return false;
         }
         if self.made.is_some() && s.index() <= Step::Seeds.index() {
