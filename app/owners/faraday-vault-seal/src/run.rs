@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use faraday_crypto::work::Compute;
 use faraday_crypto::{Zeroizing, sha256};
 use faraday_kernel::session::NoRandomness;
-use faraday_kernel::vaults::{copy_need_mib, copy_room_of, read_vault, seal_need_mib, vault_holds};
+use faraday_kernel::vaults::{copy_need_mib, read_vault, seal_need_mib, vault_holds};
 use faraday_kernel::{ChangeId, Ctx};
 use faraday_keys::vault::{OpenVaults, Room, SEAL_RANDOM_LEN, VaultId};
 use faraday_port::bytes::Bytes;
@@ -91,11 +91,10 @@ pub fn cannot_seal(store: &OpenVaults, c: &Compute, id: VaultId) -> Option<Canno
 
 /// Costs a walk of the records changed and no more where the bound's figure fits what is free or
 /// Argon2id's memory alone is over it; else a copy of the document and a count of it. The memory
-/// the next seal of open vault `id` needs, MiB, where `free` MiB is less (`main`'s
-/// `seal_refusal`, F206 point 4). The bound only says "certainly fits": where the exact count
+/// a seal of open vault `id` at Argon2id's `memory` KiB needs, MiB, where `free` MiB is less
+/// (`main`'s `seal_refusal`, F206 point 4). The bound only says "certainly fits": where the exact count
 /// cannot be made for want of memory, the bound's figure stands and the seal is refused.
-fn short_for(store: &OpenVaults, c: &Compute, id: VaultId, free: u32) -> Option<u32> {
-    let memory = store.next_cost(id)?.memory_kib;
+fn short_for(store: &OpenVaults, c: &Compute, id: VaultId, memory: u32, free: u32) -> Option<u32> {
     let held = store.held(id)?;
     let mut need = seal_need_mib(memory, held);
     // No count of the document changes an answer Argon2id's memory alone gives.
@@ -109,10 +108,13 @@ fn short_for(store: &OpenVaults, c: &Compute, id: VaultId, free: u32) -> Option<
     (need > free).then_some(need)
 }
 
-/// Costs what [`cannot_seal`] and [`short_for`] cost. What is free as the seal of the vault being
-/// met starts, each vault of a lock read for itself: short of what the seal takes, nothing is drawn
-/// or made, and it goes as a seal that ran out of memory ([`job_failed`]). A computer that
-/// does not say what it has free seals: that is no ground to keep a vault from being saved.
+/// Costs what [`cannot_seal`] and [`short_for`] cost, that twice for a new memory step. What is
+/// free as the seal of the vault being met starts, each vault of a lock read for itself (the
+/// caller tells the store): short of what the seal takes, nothing is drawn or made and the vault
+/// stays open with its changes, in an idle lock too. An idle lock gives up a new memory step, and
+/// only where a seal at the file's own step fits what was just read: the vault is then sealed so,
+/// on this same reading, and the Locked sheet says it (`docs/VAULT.md` §8). A computer that does
+/// not say what it has free seals: that is no ground to keep a vault from being saved.
 pub(crate) fn free(
     state: &mut State,
     store: &mut OpenVaults,
@@ -120,7 +122,6 @@ pub(crate) fn free(
     free: Option<u32>,
     cx: &Ctx<'_>,
 ) -> Next {
-    store.set_copy_room(free.map(copy_room_of));
     let Some(run) = state.run.as_mut() else {
         return Next::Nothing;
     };
@@ -142,12 +143,31 @@ pub(crate) fn free(
             None => advance(state, store, cx),
         };
     }
-    let Some(need) = free.and_then(|free| short_for(store, cx.compute, id, free)) else {
-        return Next::Take(n);
+    let short = |memory: Option<faraday_vault::Cost>| {
+        short_for(store, cx.compute, id, memory?.memory_kib, free?)
     };
-    match run.running.take() {
-        Some(target) => job_failed(state, store, target, Error::Memory(need), cx),
-        None => Next::Nothing,
+    // A step the seal could not allocate does not fit, whatever is read as free.
+    let step = run.step_failed.contains(&id);
+    let need = match short(store.next_cost(id)) {
+        None if !step => return Next::Take(n),
+        need => need,
+    };
+    let idle = run.idle && run.close.is_some();
+    let own = short(store.own_cost(id));
+    if idle && store.has_step(id) && own.is_none() {
+        if let Some(cost) = store.next_cost(id) {
+            run.step_dropped.push((id, cost.memory_kib));
+        }
+        store.clear_step(id);
+        return Next::Take(n);
+    }
+    let need = need.or(own).unwrap_or_default();
+    let Some(target) = run.running.take() else {
+        return Next::Nothing;
+    };
+    match fail(state, target, Why::Memory(need)) {
+        Some(next) => next,
+        None => advance(state, store, cx),
     }
 }
 
@@ -210,6 +230,7 @@ pub(crate) fn begin_lock(
                 close: Some(close),
                 seal,
                 idle,
+                step_failed: Vec::new(),
                 step_dropped: Vec::new(),
                 lost: Vec::new(),
                 kept: None,
@@ -238,6 +259,7 @@ pub(crate) fn begin_one(
         close: None,
         seal: true,
         idle: false,
+        step_failed: Vec::new(),
         step_dropped: Vec::new(),
         lost: Vec::new(),
         kept: None,
@@ -558,9 +580,9 @@ pub(crate) fn sealed(state: &mut State, store: &mut OpenVaults, done: Done, cx: 
 }
 
 /// A seal that gave no file, `e` why: the vault is let go from its sealing mark with its changes.
-/// An idle lock that could not allocate the vault's new memory step seals it again at the file's
-/// own cost: the changes are kept, the step is not (`main`'s `sealed`). Any other failure is
-/// [`fail`]'s.
+/// An idle lock that could not allocate the vault's new memory step meets it again for the file's
+/// own ([`free`]), the step still waiting until that is known to fit (`main`'s `sealed`). Any
+/// other failure is [`fail`]'s, a step dropped for this seal put back first.
 pub(crate) fn job_failed(
     state: &mut State,
     store: &mut OpenVaults,
@@ -578,12 +600,16 @@ pub(crate) fn job_failed(
         .as_ref()
         .is_some_and(|r| r.close.is_some() && r.idle);
     if idle && matches!(e, Error::Memory(_)) && store.has_step(id) {
-        store.clear_step(id);
         if let Some(run) = state.run.as_mut() {
-            run.step_dropped.push(id);
+            run.step_failed.push(id);
             run.queue.push_front(target);
         }
         return advance(state, store, cx);
+    }
+    if let Some(run) = state.run.as_mut()
+        && let Some(at) = run.step_dropped.iter().position(|(v, _)| *v == id)
+    {
+        store.set_step(id, run.step_dropped.remove(at).1);
     }
     match fail(state, target, why_of(&e)) {
         Some(next) => next,
@@ -609,7 +635,7 @@ pub(crate) fn put(
         let step_dropped = state
             .run
             .as_ref()
-            .is_some_and(|r| r.step_dropped.contains(&target.id));
+            .is_some_and(|r| r.step_dropped.iter().any(|(v, _)| *v == target.id));
         let vault = store.vault_id(target.id);
         store.seal_ended(target.id, true);
         let kept = state.run.as_mut().and_then(|r| r.kept.take());

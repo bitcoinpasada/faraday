@@ -432,6 +432,12 @@ impl OpenVaults {
         Some(s.opened.next_cost_at(s.new_step))
     }
 
+    /// A lookup. [`OpenVaults::next_cost`] without the step waiting: what the
+    /// next seal writes once that is dropped ([`OpenVaults::clear_step`]).
+    pub fn own_cost(&self, id: VaultId) -> Option<fv::Cost> {
+        Some(self.slot(id)?.opened.next_cost_at(None))
+    }
+
     /// A lookup. Whether open vault `id` has a memory step waiting for its
     /// seal ([`OpenVaults::set_step`]).
     pub fn has_step(&self, id: VaultId) -> bool {

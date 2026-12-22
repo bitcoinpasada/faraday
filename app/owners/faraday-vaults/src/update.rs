@@ -372,6 +372,9 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
             // The seal works on the store, which only this composite holds `&mut`.
             Msg::Seal(m) => {
+                if let faraday_vault_seal::Msg::Free(_, free) = &m {
+                    crate::room::told(state, *free);
+                }
                 let fx = faraday_vault_seal::drive(&mut state.seal, &mut state.open.store, m, cx);
                 record_seals(state);
                 let gone = state.open.sync();
@@ -1179,9 +1182,10 @@ fn plan_refusal(
     match e {
         NotSaved::OtherOrder => PlanRefusal::OtherOrder,
         NotSaved::NoRoom => PlanRefusal::NoRoom,
-        NotSaved::Short(len) => {
-            PlanRefusal::Short(vaults::short_need_mib(&state.open.store, v, len))
-        }
+        NotSaved::Short(len) => PlanRefusal::Short {
+            need: vaults::short_need_mib(&state.open.store, v, len),
+            free: state.told.free(),
+        },
         NotSaved::Locked => PlanRefusal::Unwritable,
         NotSaved::NoPlan => PlanRefusal::NoVault,
     }

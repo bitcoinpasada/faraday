@@ -989,8 +989,13 @@ pub enum PlanRefusal {
     /// The record does not fit: the one kept stays.
     NoRoom,
     /// Memory is short for the count that says whether it fits, or for the seal where that needs
-    /// more: this many MiB are needed ([`short_need_mib`]). The one kept stays.
-    Short(u32),
+    /// more. The one kept stays.
+    Short {
+        /// The MiB needed ([`short_need_mib`]).
+        need: u32,
+        /// The MiB free that the count went by.
+        free: Option<u32>,
+    },
 }
 
 /// Why a [`RaiseLabels`] did not raise every record it found.

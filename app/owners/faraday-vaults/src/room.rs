@@ -17,6 +17,13 @@ pub(crate) struct Told {
     of: Vec<(VaultId, u64)>,
 }
 
+impl Told {
+    /// The MiB free the store last went by, where the computer says.
+    pub(crate) fn free(&self) -> Option<u32> {
+        self.free
+    }
+}
+
 /// Asks what is free where an open vault changed since it was last asked, or a count was not made
 /// for want of memory.
 pub(crate) fn ask(state: &mut State) -> Effects<Msg, Out> {

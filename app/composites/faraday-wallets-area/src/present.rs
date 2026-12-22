@@ -29,8 +29,8 @@ impl Worded for Refusal {
                 PlanRefusal::Unwritable => EN.vaults_cannot_write,
                 PlanRefusal::OtherOrder => EN.plan_store_other_key_order,
                 PlanRefusal::NoRoom => EN.vaults_slot_too_small,
-                PlanRefusal::Short(need) => {
-                    return Line::Filled(faraday_present::memory_short(&EN, *need, None));
+                PlanRefusal::Short { need, free } => {
+                    return Line::Filled(faraday_present::memory_short(&EN, *need, *free));
                 }
             }),
         }
