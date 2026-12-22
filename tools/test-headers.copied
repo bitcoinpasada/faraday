@@ -2,7 +2,6 @@
 # test and carry no header. A list that only falls: a file is never added after its crate is copied.
 
 adapters/faraday-scanner/src/scan.rs
-core/faraday-selftest/src/lib.rs
 tools/vectors/codex32-volvelle/volvelle/checksum_worksheet.rs
 tools/vectors/codex32-volvelle/volvelle/fe.rs
 core/faraday-guide/src/guide.rs
