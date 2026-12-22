@@ -909,3 +909,17 @@ fn a_press_asks_again_for_randomness_that_was_refused() {
             .any(|o| matches!(o, Order::DecideInput { believed: true, .. }))
     );
 }
+
+/// Invariant: A screen that gives no EDID, put in where one that settled it was, may be a TV: the secrets on show go off the screen and the next press that would show one waits for the reminder, as at start.
+/// Regression: The new screen took the last one's word that it is no TV, so a TV put in mid-session showed a secret with nothing said.
+/// Owner: app
+#[test]
+fn a_screen_without_an_edid_is_not_settled_by_the_one_before_it() {
+    let mut state = state_on(&machine());
+    let out = run(&mut state, Msg::Screen(None)).outs;
+    assert!(out.iter().any(|o| matches!(o, Out::Hide)));
+    let out = run(&mut state, Msg::Reveal(Gate::app(1))).outs;
+    assert_eq!(cleared(&out), None);
+    let out = run(&mut state, Msg::Press(Press::Understood)).outs;
+    assert_eq!(cleared(&out), Some(Gate::app(1)));
+}

@@ -267,6 +267,8 @@ impl DeviceCheck {
         self.held.retain(|c| c.key.as_str() != SCREEN);
         self.understood.retain(|r| *r != Reminder::Tv);
         self.screen = None;
+        // A screen with no EDID is not settled by the one before it.
+        self.screen_settled = false;
         self.set_screen(edid);
         let reminded = !before && !self.reminders_due().is_empty();
         self.concerns_changed(reminded)
