@@ -735,10 +735,21 @@ impl BackupFlow {
         };
         if let Some(at) = w.pending.iter().position(|(n, _)| *n == meant) {
             let (_, sha) = w.pending.remove(at);
-            w.done.push((name, sha));
+            w.done.push((name.clone(), sha));
         }
-        w.queue.remove(0);
+        let (slot, len) = (w.slot, w.queue.remove(0).len);
         w.vaults_open.retain(|n| *n != meant);
+        // The stick is known again with the file this flow put on it, whatever name the vault has
+        // when it is sealed once more.
+        let bound = self.slots.get_mut(slot).and_then(|s| s.bound.as_mut());
+        let read = self.live.reading.as_mut().filter(|r| r.id == stick);
+        for listing in [bound.map(|b| &mut b.listing), read.map(|r| &mut r.listing)]
+            .into_iter()
+            .flatten()
+        {
+            listing.retain(|(n, _)| *n != name);
+            listing.push((name.clone(), len));
+        }
         self.next_file(cx)
     }
 

@@ -47,7 +47,7 @@ pub struct Bound {
     pub make: StickMake,
     /// Its FAT volume serial.
     pub serial: Option<u32>,
-    /// Its files, names and sizes.
+    /// Its files, names and sizes, with those this flow has written to it since.
     pub listing: Vec<(Text, u64)>,
     /// The vault files among them.
     pub vaults: Vec<VaultRead>,

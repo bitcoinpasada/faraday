@@ -363,7 +363,8 @@ stick of public files:
   file it will hold: "{vault file} · {size}", the public files.
 - **Checks** on arrival:
   - a stick bound at step 2 must read as it did then (label, serial,
-    listing, the vault files' SHA-256): else "Not the stick read for
+    listing, the vault files' SHA-256, with what this flow wrote to it
+    since): else "Not the stick read for
     Vault 2 (Place 2)", and **Use another stick**, which checks a new
     stick as step 2 does and writes the vault beside what it holds (a file
     under its name is the question, F203);
