@@ -18,6 +18,17 @@ pub fn offers_message(view: &faraday_kernel::View<'_>) -> bool {
 }
 
 impl State {
+    /// Whether Sign a message can begin with `text` and lose nothing.
+    ///
+    /// # Errors
+    /// Why it cannot.
+    pub fn takes_message(
+        &self,
+        text: &faraday_text::secret::SecretText,
+    ) -> Result<(), faraday_messages::SignRefusal> {
+        self.messages.takes_text(text)
+    }
+
     /// Whether Spend is in progress: a transaction read, or something in on What do you have.
     #[must_use]
     pub fn spend_begun(&self) -> bool {

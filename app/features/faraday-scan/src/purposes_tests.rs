@@ -40,7 +40,7 @@ fn up(outs: &[Out]) -> Option<Vec<u8>> {
         Out::Read(_, t) => Some(t.as_str().as_bytes().to_vec()),
         Out::Code(_, b) => Some(b.expose().to_vec()),
         Out::Camera(_)
-        | Out::Way(_)
+        | Out::Way(..)
         | Out::TypeWords
         | Out::Closed
         | Out::Received(_)

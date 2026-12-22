@@ -65,7 +65,7 @@ fn read_text(outs: &[Out]) -> Option<&str> {
         Out::Read(_, t) => Some(t.as_str()),
         Out::Camera(_)
         | Out::Code(..)
-        | Out::Way(_)
+        | Out::Way(..)
         | Out::TypeWords
         | Out::Closed
         | Out::Received(_)
@@ -283,23 +283,43 @@ fn a_whole_code_that_is_no_utf_8_goes_up_as_its_bytes() {
     assert!(!s.open());
 }
 
-/// Invariant: A way over taken from the read card goes up with the code and ends the scan, and nothing of the code stays in the scan's state; Scan again turns the camera on afresh and forgets the stream; Cancel ends the scan with the camera off and tells the asker the scan closed; while a stick is in, Scan again is refused and says why.
-/// Regression: A press on the card does nothing, the code stays held after a way, Scan again keeps the first scan's stream, or Cancel leaves the asker's sheet waiting for a code.
+/// The ticket the way over went up with.
+fn way(outs: Vec<Out>) -> faraday_kernel::Ticket {
+    match outs.as_slice() {
+        [Out::Way(ticket, _)] => *ticket,
+        other => panic!("not a way alone: {}", other.len()),
+    }
+}
+
+/// Invariant: A way over pressed on the read card goes up with the code once, and the card stands with it until the flow says it took it: then the scan ends and nothing of the code stays in its state, and where the flow refuses it the same press asks again; an answer to a scan begun since ends nothing; Scan again turns the camera on afresh and forgets the stream; Cancel ends the scan with the camera off and tells the asker the scan closed; while a stick is in, Scan again is refused and says why.
+/// Regression: The card went before anybody had the code, so a flow that could not take it lost it; a press on the card does nothing, the code stays held after a way, Scan again keeps the first scan's stream, or Cancel leaves the asker's sheet waiting for a code.
 /// Owner: app
 #[test]
 fn the_cards_presses_take_a_way_scan_again_or_end_the_scan() {
     let view = TestView::device().with_selftest_passed();
     // A way over.
     let mut s = carded(&view, ScanFor::Psbt, "a note, not a PSBT");
-    let outs = send(&mut s, &view, Msg::Press(Press::Go(0)));
-    assert!(matches!(outs.as_slice(), [Out::Way(_)]));
+    let ticket = way(send(&mut s, &view, Msg::Press(Press::Go(0))));
+    assert!(s.read().card().is_some(), "nobody has the code yet");
+    let twice = send(&mut s, &view, Msg::Press(Press::Go(0)));
+    assert!(twice.is_empty(), "asked once");
+    let _ = send(&mut s, &view, Msg::WayRefused(ticket));
+    assert!(s.read().card().is_some());
+    let again = way(send(&mut s, &view, Msg::Press(Press::Go(0))));
+    let _ = send(&mut s, &view, Msg::WayTaken(ticket));
+    assert!(
+        s.read().card().is_some(),
+        "the refused ask's answer is late"
+    );
+    let _ = send(&mut s, &view, Msg::WayTaken(again));
     assert!(!s.open());
     assert!(s.read().card().is_none());
     // A share read for a PSBT scan is a secret: after its way nothing of it is held.
     let mut s = carded(&view, ScanFor::Psbt, CODEX32_SHARE);
     assert!(s.holds().typed);
-    let outs = send(&mut s, &view, Msg::Press(Press::Go(0)));
-    assert!(matches!(outs.as_slice(), [Out::Way(_)]));
+    let ticket = way(send(&mut s, &view, Msg::Press(Press::Go(0))));
+    assert!(s.holds().typed, "the card still has it");
+    let _ = send(&mut s, &view, Msg::WayTaken(ticket));
     assert!(!s.holds().typed);
     // Scan again.
     let mut s = carded(&view, ScanFor::Psbt, "a note, not a PSBT");

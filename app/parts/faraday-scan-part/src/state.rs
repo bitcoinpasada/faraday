@@ -202,13 +202,16 @@ enum Secrets {
 
 fn secrets_of(ask: ScanFor) -> Secrets {
     match ask {
-        ScanFor::Psbt | ScanFor::Wallet | ScanFor::Cosigner | ScanFor::Xpub(_) => Secrets::Carded,
+        ScanFor::Psbt
+        | ScanFor::Wallet
+        | ScanFor::Cosigner
+        | ScanFor::Xpub(_)
+        | ScanFor::Address
+        | ScanFor::Invoice => Secrets::Carded,
         ScanFor::File
         | ScanFor::CheckSent
         | ScanFor::CheckReturned
         | ScanFor::Krux
-        | ScanFor::Address
-        | ScanFor::Invoice
         | ScanFor::OtsHeader
         | ScanFor::OtsFileHash
         | ScanFor::MultisigSetup
@@ -375,7 +378,8 @@ impl State {
         self.fed.take()
     }
 
-    /// The card's way over that was pressed, with the code it takes, once.
+    /// The card's way over that was pressed, with a copy of the code, once. The card stands until
+    /// the scan ends.
     pub fn take_gone(&mut self) -> Option<Gone> {
         self.gone.take()
     }
@@ -546,6 +550,8 @@ impl State {
                         | ScanFor::Wallet
                         | ScanFor::Cosigner
                         | ScanFor::Xpub(_)
+                        | ScanFor::Address
+                        | ScanFor::Invoice
                 ) && faraday_intake::compact_seedqr(code).is_some()
                 {
                     // A scan that loads a seed, or cards one, takes a CompactSeedQR's entropy as read: the
@@ -797,9 +803,14 @@ impl AtLock for State {
 /// Costs what one read of a scan for a key costs. What the contents of a Krux code opened under
 /// its passphrase are, as a scan for a key would name them (`main`'s `kef_road_after_seed`, which
 /// handed them to its scanner): a code in parts, or one the scan refuses, is of no kind it knows.
+/// A public key or a wallet with a secret beside it is named as what it looks like; whoever asks
+/// refuses it for the secret (`faraday_secrets::check`).
 pub fn opened_kind(c: &Compute, code: &[u8]) -> Kind {
     match State::new().feed(c, ScanFor::Key, code) {
         Fed::Whole(whole) => whole.kind(),
+        Fed::Refused(Why::HoldsSecret) => {
+            crate::public_kind(crate::classify(c, "", code), false, code)
+        }
         Fed::Waiting | Fed::Refused(_) => crate::unknown_kind(code),
     }
 }

@@ -410,14 +410,22 @@ impl Feature for Files {
             }
             Msg::Arrive(name, bytes) => {
                 let asked = name.clone();
-                Effects::none().change(PutInbox { name, bytes }, asked, |asked, done| {
-                    Msg::Arrived(
-                        done.map(|arrived| {
-                            (arrived.how == Arrival::Renamed).then_some((asked, arrived.name))
-                        })
-                        .map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
-                    )
-                })
+                Effects::none().change(
+                    PutInbox {
+                        name,
+                        bytes,
+                        scanned: false,
+                    },
+                    asked,
+                    |asked, done| {
+                        Msg::Arrived(
+                            done.map(|arrived| {
+                                (arrived.how == Arrival::Renamed).then_some((asked, arrived.name))
+                            })
+                            .map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
+                        )
+                    },
+                )
             }
             Msg::Arrived(Ok(Some((asked, kept)))) => {
                 Effects::none().note(Refusal::KeptAs(asked, kept))
@@ -455,21 +463,35 @@ impl Feature for Files {
             Msg::Described(text, by) => state.loader.described(&text, by, cx),
             Msg::TakeScanned(name, bytes) => {
                 let asked = name.clone();
-                Effects::none().change(PutInbox { name, bytes }, asked, |asked, done| {
-                    Msg::ScannedPut(
-                        asked,
-                        done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
-                    )
-                })
+                Effects::none().change(
+                    PutInbox {
+                        name,
+                        bytes,
+                        scanned: true,
+                    },
+                    asked,
+                    |asked, done| {
+                        Msg::ScannedPut(
+                            asked,
+                            done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
+                        )
+                    },
+                )
             }
-            Msg::KeepScanned(name, bytes) => {
-                Effects::none().change(PutInbox { name, bytes }, (), |(), done| {
+            Msg::KeepScanned(name, bytes) => Effects::none().change(
+                PutInbox {
+                    name,
+                    bytes,
+                    scanned: true,
+                },
+                (),
+                |(), done| {
                     Msg::ScannedKept(
                         done.map(|arrived| arrived.name)
                             .map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
                     )
-                })
-            }
+                },
+            ),
             Msg::ScannedKept(Ok(name)) => Effects::none().note(Refusal::InFiles(name)),
             Msg::ScannedKept(Err(why)) => Effects::none().note(Refusal::NotKept(why)),
             Msg::ScannedPut(asked, Ok(arrived)) => {
@@ -483,7 +505,11 @@ impl Feature for Files {
             Msg::TakeFor(name, bytes, offer) => {
                 let asked = name.clone();
                 Effects::none().change(
-                    PutInbox { name, bytes },
+                    PutInbox {
+                        name,
+                        bytes,
+                        scanned: true,
+                    },
                     (asked, offer),
                     |(asked, offer), done| {
                         Msg::TakenFor(
@@ -507,12 +533,20 @@ impl Feature for Files {
             | Msg::TakenFor(_, _, Err(why)) => Effects::none().note(Refusal::NotKept(why)),
             Msg::TakePublicKey(name, bytes) => {
                 let asked = name.clone();
-                Effects::none().change(PutInbox { name, bytes }, asked, |asked, done| {
-                    Msg::PublicKeyPut(
-                        asked,
-                        done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
-                    )
-                })
+                Effects::none().change(
+                    PutInbox {
+                        name,
+                        bytes,
+                        scanned: true,
+                    },
+                    asked,
+                    |asked, done| {
+                        Msg::PublicKeyPut(
+                            asked,
+                            done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
+                        )
+                    },
+                )
             }
             Msg::PublicKeyPut(asked, Ok(arrived)) => {
                 let fx = Effects::none().out(Out::PublicKeyFiled(arrived.file));

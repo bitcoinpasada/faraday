@@ -44,6 +44,12 @@ pub enum Msg {
     /// dropped, and wiped. Withheld: it may be a secret.
     #[withheld]
     Card(Ticket, faraday_scan_part::Whole, Beside),
+    /// The answer to `Out::Way` with this ticket: the flow the way leads to took the code, and the
+    /// scan ends. Nothing else ends it by a way over. One of a scan that ended since is dropped.
+    WayTaken(Ticket),
+    /// The other answer: the flow did not take the code, and whoever refused it has said why. The
+    /// card stays, with the code.
+    WayRefused(Ticket),
     /// The wallet description Home's Scan read was not loaded, and why, in words: the scan opens
     /// again for this ask, with the line saying so and the camera on for the next code (F356 point
     /// 9).
@@ -175,9 +181,11 @@ pub enum Out {
     /// A whole file Transfer's Receive read, its parts together: the scan stays open for the next.
     #[withheld]
     Received(faraday_scan_part::Whole),
-    /// A way over taken from the read card, with the code it carries.
+    /// A way over pressed on the read card, with a copy of the code. The parent answers with this
+    /// ticket (`Msg::WayTaken`, `Msg::WayRefused`); until it does, and where it refuses, the card
+    /// stands.
     #[withheld]
-    Way(Gone),
+    Way(Ticket, Gone),
     /// Type the words instead, from a scan of a seed: the scan has ended as Cancel ends it and
     /// the area that asked chooses its way of typing the words.
     TypeWords,

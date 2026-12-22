@@ -1399,6 +1399,7 @@ dependencies = [
  "faraday-keys",
  "faraday-keys-area",
  "faraday-krux",
+ "faraday-lightning",
  "faraday-organisms",
  "faraday-port",
  "faraday-power",

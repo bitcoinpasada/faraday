@@ -25,6 +25,12 @@ pub struct State {
 }
 
 impl State {
+    /// What the Lightning pages hold, for a read card's way over to them.
+    #[must_use]
+    pub fn lightning(&self) -> &faraday_lightning::State {
+        &self.lightning
+    }
+
     /// The guide's section of the card the page on show stands at, none where the page is no
     /// flow or the guide's page has no section for the card.
     #[must_use]

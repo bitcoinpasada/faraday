@@ -357,7 +357,13 @@ fn the_card_says_which_setup_code_or_psbt_it_is() {
 #[test]
 fn a_flows_scan_for_one_kind_cards_a_seed() {
     let entropy: Vec<u8> = (0..16).map(|n| 0xf0 | n).collect();
-    for ask in [ScanFor::Psbt, ScanFor::Wallet, ScanFor::Xpub(1)] {
+    for ask in [
+        ScanFor::Psbt,
+        ScanFor::Wallet,
+        ScanFor::Xpub(1),
+        ScanFor::Address,
+        ScanFor::Invoice,
+    ] {
         for code in [WORDS.as_bytes(), &entropy] {
             let w = whole(State::new().feed(test_compute(), ask, code));
             assert_eq!(w.bytes(), code);
@@ -441,7 +447,6 @@ fn a_key_is_not_loaded_nor_the_camera_turned_on_with_a_stick_in() {
     let out = TestView::device().with_selftest_passed();
     let cx = out.ctx();
     let _ = seen(update(&mut s, Msg::Press(Press::Go(0)), &cx));
-    assert!(s.card().is_none());
     let gone = s.take_gone().expect("the way taken");
     assert_eq!(gone.way, Way::Key);
     assert_eq!(gone.code(), WORDS.as_bytes());
@@ -539,8 +544,8 @@ fn a_code_is_too_fine_after_three_whole_passes_in_a_row() {
     assert!(!said(&[fine, fine, large, fine]));
 }
 
-/// Invariant: A key file with a private key copied in groups of four beside a public key is named as holding a secret and not carded as an account key, and nothing of it is held after.
-/// Regression: A key file holding a private key is carded as an ordinary account key (main 7b969df98, efdfc236a).
+/// Invariant: A public key with a secret beside it, in any form Faraday names (a private key copied in groups of four, a Nostr key, a WIF, an aezeed, an Electrum seed a word a line), is the secret whole: a scan names it as holding one and holds nothing of it after, and a file of it is one with a secret.
+/// Regression: A key file holding a private key is carded as an ordinary account key (main 7b969df98, efdfc236a), or one with a Nostr key beside it is filed as public and kept over a lock.
 /// Owner: app
 #[test]
 fn a_file_with_secret_text_beside_it_is_named_not_carded() {
@@ -551,9 +556,35 @@ fn a_file_with_secret_text_beside_it_is_named_not_carded() {
         .filter_map(|g| std::str::from_utf8(g).ok())
         .collect();
     let mut s = State::new();
-    let file = format!("{key}\n{}\n", groups.join("\n"));
-    assert_eq!(refused(feed(&mut s, ScanFor::Any, &file)), Why::HoldsSecret);
-    assert!(!s.holds().typed, "the refused code is wiped");
+    // LND's own aezeed and an Electrum seed fail BIP-39's checksum; a Nostr key and a WIF are one
+    // line.
+    let nsec = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5";
+    let wif = "L1aW4aubDFB7yfras2S1mN3bqg9nwySY8nkoLmJebSLD5BWv3ENZ";
+    let electrum =
+        "wild father tree among universe such mobile favorite target dynamic credit identify";
+    for beside in [
+        groups.join("\n"),
+        nsec.to_owned(),
+        format!("my other key: {nsec}"),
+        format!("WIF: {wif}"),
+        AEZEED.to_owned(),
+        electrum.replace(' ', "\n"),
+    ] {
+        let file = format!("{key}\n{beside}\n");
+        for ask in [ScanFor::Any, ScanFor::Psbt, ScanFor::Xpub(1)] {
+            assert_eq!(
+                refused(feed(&mut s, ask, &file)),
+                Why::HoldsSecret,
+                "{beside}"
+            );
+            assert!(!s.holds().typed, "the refused code is wiped");
+        }
+        assert_eq!(
+            crate::classify(test_compute(), "key.txt", file.as_bytes()),
+            faraday_kernel::session::FileKind::KeyWithSecret,
+            "so a file brought by a stick is held as one: {beside}"
+        );
+    }
     assert_eq!(
         whole(feed(&mut s, ScanFor::Any, key)).kind(),
         Kind::AccountKey

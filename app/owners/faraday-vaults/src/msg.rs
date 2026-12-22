@@ -71,9 +71,11 @@ pub enum Msg {
     /// A vault file of the list is opened.
     OpenFile(FileId, Text),
     /// A setup code or entries a scan read on another page go into the vault named
-    /// (`Top::SetupCode`). Withheld: they are secrets.
+    /// (`Top::SetupCode`); the answer goes up as `Out::SetupAnswered` with this ticket. Withheld:
+    /// they are secrets.
     #[withheld]
     SetupCode(
+        faraday_kernel::Ticket,
         faraday_text::secret::SecretText,
         faraday_kernel::feature::SetupInto,
     ),

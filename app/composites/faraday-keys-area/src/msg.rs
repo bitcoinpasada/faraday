@@ -142,6 +142,10 @@ pub enum Msg {
     /// A tool of the area (Convert, Vanity address) asks for a key: Add a key opens for
     /// itself, and what was begun for a slot or a spend and left is dropped.
     AddKeyForTool,
+    /// A read card's **Add this key** on a seed: Add a key begins afresh for itself, whatever form
+    /// was left chosen, and the seed sheet asks how the seed loads. Withheld: the code is a seed.
+    #[withheld]
+    AddKeySeed(faraday_port::bytes::Bytes),
     /// Restore's open slot asks Add a key for its seed: it begins as this says, on the form of
     /// this code where one was pressed (the words otherwise), and its key goes back as `Out::Took`.
     ForSlot(faraday_add_key::Begin, Option<u8>),

@@ -29,14 +29,14 @@ pub(super) fn with_the_vault_in() -> Run {
 }
 
 /// Files, its vault file's menu open.
-fn the_files_menu(run: &mut Run) {
+pub(super) fn the_files_menu(run: &mut Run) {
     go_to(run, faraday_device::Page::FILES, faraday_home::Place::Files);
     run.rest();
     run.touch_where(files_press(|f| matches!(f, FilesPress::Menu(_))));
     run.rest();
 }
 
-fn offer(is: impl Fn(&Offer) -> bool) -> impl Fn(&Press) -> bool {
+pub(super) fn offer(is: impl Fn(&Offer) -> bool) -> impl Fn(&Press) -> bool {
     files_press(move |f| matches!(f, FilesPress::Offer(o) if is(o)))
 }
 
@@ -45,7 +45,7 @@ fn page(anchor: faraday_port::values::Anchor) -> (&'static str, u32) {
 }
 
 /// From a vault page back to Home: the vault, the list, then Home.
-fn home(run: &mut Run) {
+pub(super) fn home(run: &mut Run) {
     for _ in 0..3 {
         if run.page() == page(faraday_home::ANCHORS[0]) {
             return;

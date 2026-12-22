@@ -249,14 +249,17 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     };
     let _ = faraday_scan_part::update(&mut state.part, own.into(), cx);
     if let Some(gone) = state.part.take_gone() {
-        // The way over is taken and the scan is done with: the code goes with it, and nothing of
-        // the share the part held stays in the state.
-        let off = camera_off(state);
-        state.end();
-        return off.out(Out::Way(gone));
+        // The card stands until the flow the way leads to says it took the code. A press while one
+        // is asked already asks nothing.
+        if state.offering.live() {
+            return Effects::none();
+        }
+        let ticket = state.offering.begin();
+        return Effects::none().out(Out::Way(ticket, gone));
     }
     if state.part.take_again() && state.open() {
         // Scan again: the card is gone, the camera comes on, its stream is named afresh.
+        state.offering.forget();
         let running = state.camera_on();
         let _ = faraday_scan_part::update(&mut state.part, faraday_scan_part::Msg::Begin, cx);
         return ask_camera(state, running, cx);
@@ -332,6 +335,21 @@ impl Feature for Scan {
                     let around = around(whole.kind(), whole.bytes(), beside, cx);
                     state.part.show(cx.compute, whole, around);
                 }
+                Effects::none()
+            }
+            // The one way a card goes by a way over: its flow has the code, so the scan is done
+            // with and nothing of what it read stays in the state.
+            Msg::WayTaken(ticket) => {
+                if !state.offering.take(ticket) {
+                    return Effects::none();
+                }
+                let off = camera_off(state);
+                state.end();
+                off
+            }
+            // The card stands, to be tried again.
+            Msg::WayRefused(ticket) => {
+                let _ = state.offering.take(ticket);
                 Effects::none()
             }
             Msg::Refused(ask, why) => {

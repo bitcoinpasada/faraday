@@ -124,6 +124,10 @@ pub enum SignRefusal {
     FileGone,
     /// The text file chosen in Files is not text (`address_check_not_text`).
     NotText,
+    /// A message typed here is not signed yet, so no other takes its place.
+    Typed,
+    /// A message longer than the field takes.
+    TooLong,
 }
 
 /// The most bytes of a message the field takes (`main`'s field had no cap; a signature is made
@@ -623,6 +627,17 @@ impl SignFlow {
         }
         self.fit_format(&cx.view);
         self.show_address(cx);
+    }
+
+    /// Whether the flow can begin afresh with `text`: [`crate::State::takes_text`].
+    pub(crate) fn takes_text(&self, text: &SecretText) -> Result<(), SignRefusal> {
+        if !self.field.is_empty() && self.signed.is_none() {
+            return Err(SignRefusal::Typed);
+        }
+        if text.len() > MESSAGE_MOST {
+            return Err(SignRefusal::TooLong);
+        }
+        Ok(())
     }
 
     /// Files' **Sign this message**: begun afresh, the text file is read under a ticket of its

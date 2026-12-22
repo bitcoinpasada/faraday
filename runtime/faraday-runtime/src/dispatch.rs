@@ -528,8 +528,12 @@ impl<R: Root> Runtime<R> {
                 let told = self.root.stick_out();
                 self.tell(told);
             }
-            Top::SetupCode(text, into) => {
-                for addr in self.root.setup_code(text, into) {
+            Top::SetupCode(ticket, text, into) => {
+                let told = self.root.setup_code(ticket, text, into);
+                self.tell(told);
+            }
+            Top::SetupAnswered(ticket, answer) => {
+                for addr in self.root.setup_answered(ticket, answer) {
                     self.queue.push(Item::Msg(addr));
                 }
             }

@@ -20,6 +20,8 @@ pub struct State {
     pub(crate) asking: Waiting,
     /// What the parent knows around the code that is to stand on the card, awaited (`Out::Card`).
     pub(crate) carding: Waiting,
+    /// Whether the flow a way over leads to takes the code, awaited (`Out::Way`).
+    pub(crate) offering: Waiting,
     /// The camera did not start, or its stream ended, or another holder took it, and why: the
     /// scan goes on with Paste and Cancel and its line says why there is no picture.
     pub(crate) failed: Option<Failure>,
@@ -67,6 +69,7 @@ impl State {
             stream: None,
             asking: Waiting::default(),
             carding: Waiting::default(),
+            offering: Waiting::default(),
             failed: None,
             asked_ms: 0,
             silent: false,
@@ -132,6 +135,12 @@ impl State {
         self.pane && self.open()
     }
 
+    /// Whether the way over asked by this ticket still waits for its flow's answer.
+    #[must_use]
+    pub fn offers(&self, ticket: faraday_kernel::Ticket) -> bool {
+        self.offering.awaits(ticket)
+    }
+
     /// Whether a scan is open.
     pub fn open(&self) -> bool {
         self.ask.is_some()
@@ -149,6 +158,7 @@ impl State {
         self.stream = None;
         self.asking.forget();
         self.carding.forget();
+        self.offering.forget();
         self.failed = None;
         self.silent = false;
         self.enlarged = false;

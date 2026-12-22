@@ -189,10 +189,13 @@ pub enum Msg {
     ScanRefused(faraday_files_area::ReadBy, faraday_text::Text),
     /// Spend from a backup started over, or ended with this ending: the open spend goes with it.
     SpendGone(Option<faraday_kernel::Ending>),
-    /// A way over taken from the scan's read card, with its code: the scan has ended, the area
-    /// that asked is told so, and the way goes to the area that takes it.
+    /// A way over pressed on the scan's read card, by the scan's ticket, with a copy of its code:
+    /// the flow it leads to is asked whether it takes the code, and only its yes ends the scan.
     #[withheld]
-    ScanWay(faraday_scan::Gone),
+    ScanWay(faraday_kernel::Ticket, faraday_scan::Gone),
+    /// The vault owner's answer to a setup code (`Top::SetupAnswered`), by the ticket the scan
+    /// asked with.
+    SetupAnswered(faraday_kernel::Ticket, faraday_kernel::feature::SetupAnswer),
     /// The scan is to show a code on the read card and asks, by this ticket, what the device knows
     /// around it (the spend under way, the wallets a message is signed by, who asked). Withheld:
     /// it may be a secret.

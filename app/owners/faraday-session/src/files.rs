@@ -117,6 +117,11 @@ fn reads_as_secret(c: &Compute, name: &str, bytes: &[u8], kind: FileKind, vouche
         .any(|t| exposure(classify(c, name, t.as_bytes())) == Exposure::Secret)
 }
 
+/// Whether `bytes` are hex digits alone, white space at the ends aside.
+fn only_hex(bytes: &[u8]) -> bool {
+    bytes.trim_ascii().iter().all(u8::is_ascii_hexdigit)
+}
+
 /// Costs a `text_holds_secret` of each reading of what a PNG file holds beside its drawing, whole
 /// and cut at its zero bytes (a text chunk's name ends in one); nothing for any other file. Whether
 /// a picture's file carries a secret as text that its drawing does not show: a remark, or bytes
@@ -514,7 +519,13 @@ impl Files {
     /// takes for a vault by its length and tag (`is_vault_file`) whose own header does not read
     /// is an ordinary file: it is not offered as a vault. A file that reads as a secret is held
     /// as one, so that a lock drops it.
-    pub(crate) fn put_inbox(&mut self, c: &Compute, name: &Text, bytes: Bytes) -> Arrived {
+    pub(crate) fn put_inbox(
+        &mut self,
+        c: &Compute,
+        name: &Text,
+        bytes: Bytes,
+        scanned: bool,
+    ) -> Arrived {
         if let Some(at) = self.inbox.named(name.as_str())
             && self.inbox.bytes[at].expose() == bytes.expose()
         {
@@ -527,6 +538,11 @@ impl Files {
         let mut kind = classify(c, name.as_str(), bytes.expose());
         if kind == FileKind::Vault && faraday_vault::file::inspect(bytes.expose()).is_err() {
             kind = FileKind::Other;
+        }
+        // `main`'s `hex_code_is_text`: a scanned code of hex digits is no key to load, and a lock
+        // drops it as it does any text.
+        if scanned && kind == FileKind::KeyLine && only_hex(bytes.expose()) {
+            kind = FileKind::Text;
         }
         // A picture is what its codes hold: one whose every code is public is vouched for by that
         // read, one a lock keeps is too, and any other is held as a secret.

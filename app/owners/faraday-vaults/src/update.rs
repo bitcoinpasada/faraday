@@ -282,7 +282,9 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 made_vault(state, *made, cx)
             }
             Msg::OpenFile(file, name) => open_file(state, file, name, cx),
-            Msg::SetupCode(text, into) => crate::setup::asked(state, text, into, cx),
+            Msg::SetupCode(ticket, text, into) => {
+                crate::setup::asked(state, ticket, text, into, cx)
+            }
             Msg::FileAsked(file, name, ask) => file_asked(state, file, name, ask, cx),
             Msg::FileRead(file, name, done) => crate::add_file::read(state, file, name, done, cx),
             Msg::FileHashed(file, done) => {
@@ -1637,7 +1639,12 @@ fn opened_vault(
     };
     // A setup code carried through this vault's unlock goes in now.
     let fx = match (setup, state.contents.current()) {
-        (Some(text), Some(id)) => fx.and(crate::setup::into(state, id, text, cx)),
+        (Some(text), Some(id)) => match crate::setup::into(state, id, text, cx) {
+            Ok(put) => fx.and(put),
+            // Read-only or full, which only the open vault could say: the card is gone by now, so
+            // the code is dropped, and the note says why.
+            Err(why) => fx.note(why),
+        },
         _ => fx,
     };
     // A Tools tile pressed with no vault open opens now.

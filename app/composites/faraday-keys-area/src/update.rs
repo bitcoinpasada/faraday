@@ -617,6 +617,15 @@ impl Feature for Keys {
                 begin_for_itself(state, cx);
                 Effects::none().out(Out::Open(Page::Entry))
             }),
+            Msg::AddKeySeed(code) => when(built::ADD_KEY, || {
+                let afresh = faraday_add_key::Msg::Begin(faraday_add_key::Begin::add_a_key());
+                // quiet: a begin asks nothing of the composite.
+                let _ = route::<AddKey>(&mut state.add_key, afresh, cx);
+                Effects::none().out(Out::Open(Page::Entry)).and(
+                    route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::SeedCode(code), cx)
+                        .lift(Msg::AddKey, add_key_out),
+                )
+            }),
             // Add a key begins for the key Check a signer names, then its page opens: the page
             // the Result stands on is the one the key loaded goes back to.
             Msg::LoadFor { fingerprint, seed } => when(built::ADD_KEY, || {
@@ -733,6 +742,7 @@ impl Feature for Keys {
             | Msg::OpenMakeXor
             | Msg::NewCodex32
             | Msg::AddKeyForTool
+            | Msg::AddKeySeed(_)
             | Msg::ForSlot(..)
             | Msg::ForSlotFile(..)
             | Msg::AddFile(_)

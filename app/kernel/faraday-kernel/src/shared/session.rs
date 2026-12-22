@@ -1826,6 +1826,9 @@ pub struct PutInbox {
     pub name: Text,
     /// The bytes of the file.
     pub bytes: Bytes,
+    /// A scan read it: hex digits alone are then plain text, never a key's line, as they may as
+    /// well be a transaction id or a file's hash (`docs/SCANNING.md` §4.2).
+    pub scanned: bool,
 }
 
 /// Where an arrival went: its handle, the name it has and what the Inbox did with it.

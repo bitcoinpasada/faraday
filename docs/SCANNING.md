@@ -399,6 +399,11 @@ way files the code, then opens the flow on that file as Files' own offer does. *
 signs the code's own bytes, white space at its ends kept; a code whose bytes are no text has no such
 way.
 
+The card goes only once what it holds was taken. The flow a way leads to is asked first: where it
+cannot take the code as it stands (something is typed there, a key is being added, the vault is
+open to read only or has no room for every entry, another vault's Unlock is in use), it says why,
+nothing it holds changes, and the card stays up with the code for another try.
+
 A way over from inside a flow leaves the flow in progress (F41): its
 lead tile and Flows in progress carry it back.
 

@@ -68,7 +68,7 @@ impl Way {
     pub fn loads_a_key(&self) -> bool {
         matches!(
             self,
-            Way::Key | Way::Share | Way::Sweep | Way::Open | Way::AddTo(..)
+            Way::Key | Way::Share | Way::Sweep | Way::Lightning | Way::Open | Way::AddTo(..)
         )
     }
 }
@@ -221,7 +221,8 @@ pub struct Card {
     filed: Option<usize>,
 }
 
-/// What a way over takes with it when the card goes.
+/// What a way over offers the flow it leads to: a copy of the code, wiped as it drops. The card
+/// keeps its own until that flow says it took the code.
 pub struct Gone {
     /// The way the card was taken in.
     pub way: Way,
@@ -418,15 +419,16 @@ impl Card {
         self.shown = false;
     }
 
-    /// Takes way `i` and the code with it, the card gone.
-    pub(crate) fn take_way(self, i: usize) -> Option<Gone> {
+    /// Way `i` with a copy of the code; the card stays as it is.
+    pub(crate) fn offer(&self, i: usize) -> Option<Gone> {
+        let copy = |b: &Bytes| Bytes::new(b.expose().clone());
         let way = self.ways.get(i)?.clone();
         Some(Gone {
             way,
             kind: self.kind,
-            code: self.code,
-            own: self.own,
-            named: self.named,
+            code: copy(&self.code),
+            own: self.own.as_ref().map(copy),
+            named: self.named.clone(),
             ext: self.ext,
             filed: self.filed,
         })

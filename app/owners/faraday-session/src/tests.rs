@@ -1863,6 +1863,7 @@ fn the_vault_files_read_follows_the_files() {
         Change::PutInbox(session::PutInbox {
             name: Text::of("other.kdbx"),
             bytes: vault_bytes(),
+            scanned: false,
         }),
     );
     assert_eq!(*state.vault_files(), session::VaultFiles::Several);
@@ -2060,6 +2061,7 @@ fn a_file_put_over_replaces_its_own_earlier_copy_and_nothing_else() {
         Change::PutInbox(session::PutInbox {
             name: Text::of("b.txt"),
             bytes: picture("inbox"),
+            scanned: false,
         }),
     );
     let (four, _) = over(&mut state, "b.txt", picture("four"), vec![sha("inbox")]);
@@ -2165,6 +2167,7 @@ fn a_pair_put_beside_keeps_one_stem_and_goes_beside_any_file() {
         Change::PutInbox(session::PutInbox {
             name: Text::of("c.png"),
             bytes: bytes("inbox"),
+            scanned: false,
         }),
     );
     let four = pair(&mut state, "c.png", "c.kef", "four");
@@ -5033,6 +5036,7 @@ fn arrive(state: &mut State, cx: &Ctx<'_>, n: u32, name: &str, bytes: &[u8]) -> 
         Change::PutInbox(session::PutInbox {
             name: Text::of(name),
             bytes: faraday_port::bytes::Bytes::new(bytes.to_vec()),
+            scanned: false,
         }),
     );
     match only_done(fx) {
@@ -8650,6 +8654,31 @@ mod set_records {
     }
 }
 
+/// Invariant: Hex digits a scan read are plain text in Files, dropped at a lock as any text is, and the same digits a stick brought are a key's line, to be loaded or not.
+/// Regression: A transaction id or a file's hash read by a scan was listed as a key with Load, and could not be kept as a note.
+/// Owner: app
+#[test]
+fn scanned_hex_digits_are_text_and_no_key() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let txid = "f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16";
+    for (scanned, kind) in [
+        (true, session::FileKind::Text),
+        (false, session::FileKind::KeyLine),
+    ] {
+        let mut state = start(&mut Lockbox::empty(), &cx).0;
+        let put = session::PutInbox {
+            name: Text::of("scanned.txt"),
+            bytes: faraday_port::bytes::Bytes::new(txid.as_bytes().to_vec()),
+            scanned,
+        };
+        let _ = give(&mut state, &cx, 1, Change::PutInbox(put));
+        assert_eq!(state.inbox()[0].kind, kind);
+        state.at_lock();
+        assert!(state.inbox().is_empty());
+    }
+}
+
 /// A PSBT of the test vectors, read from its base64 and put in the Inbox: its handle.
 fn psbt_in_inbox(state: &mut State, name: &str, text: &str) -> faraday_kernel::FileId {
     let c = faraday_app_test::test_compute();
@@ -8657,7 +8686,7 @@ fn psbt_in_inbox(state: &mut State, name: &str, text: &str) -> faraday_kernel::F
         panic!("the fixture does not read");
     };
     let bytes = faraday_port::bytes::Bytes::new(psbt.to_bytes());
-    state.files.put_inbox(c, &Text::of(name), bytes).file
+    state.files.put_inbox(c, &Text::of(name), bytes, false).file
 }
 
 /// Invariant: Each PSBT the session holds is one row of Waiting, fewest signatures first and a finished one's signatures counted, with Sign pressed on its own; a file waiting for the stick is a row of Home's band and not of a page's.

@@ -516,9 +516,8 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             _ => Effects::none(),
         },
         Msg::ScanClosed => scan_closed(state, cx),
-        // The scan ended with the way: the area that asked hears it closed, then the way's flow
-        // takes the code.
-        Msg::ScanWay(gone) => crate::ways::taken(state, &gone, cx),
+        Msg::ScanWay(ticket, gone) => crate::ways::pressed(state, ticket, &gone, cx),
+        Msg::SetupAnswered(ticket, answer) => crate::ways::answered(state, ticket, &answer, cx),
         Msg::CardFor(ticket, whole) => {
             let beside = crate::ways::beside(state, whole.bytes(), cx);
             <Device as Feature>::update(
@@ -1962,7 +1961,7 @@ pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
         faraday_scan::Out::TypeWords => Route::To(Msg::TypeWords),
         faraday_scan::Out::Code(kind, code) => Route::To(Msg::ReadCode(kind, code)),
         faraday_scan::Out::Closed => Route::To(Msg::ScanClosed),
-        faraday_scan::Out::Way(gone) => Route::To(Msg::ScanWay(gone)),
+        faraday_scan::Out::Way(ticket, gone) => Route::To(Msg::ScanWay(ticket, gone)),
         faraday_scan::Out::Card(ticket, whole) => Route::To(Msg::CardFor(ticket, whole)),
         faraday_scan::Out::Late => Route::To(Msg::CameraLate),
         faraday_scan::Out::Hide => Route::Up(Out::Top(faraday_kernel::Top::Hide)),
