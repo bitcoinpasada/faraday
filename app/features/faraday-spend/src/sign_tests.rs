@@ -357,7 +357,7 @@ fn refused(
     (refusals(&s, &tv), held, fp.to_string())
 }
 
-/// Invariant: Each way the session refuses to sign is said in `main`'s words: the keys whose backup is owed, no key signing, no randomness, the keys' own refusal and the signing's own.
+/// Invariant: Each way the session refuses to sign is said in `main`'s words: the keys whose backup is owed, no key signing, no randomness, the keys' own refusal, the signing's own and a lock that stopped it.
 /// Regression: A refusal reaches the person as a blank or as the wrong line, so they cannot tell a backup owed from a missing key.
 /// Owner: app
 #[test]
@@ -374,6 +374,8 @@ fn each_refusal_of_the_session_is_worded() {
     assert!(said.contains(&EN.psbt_error_not_psbt.to_string()));
     let (said, _, _) = refused(|_| SignRefusal::OtherAmounts, false);
     assert!(said.contains(&EN.sign_here_this_transaction.to_string()));
+    let (said, _, _) = refused(|_| SignRefusal::Stopped, false);
+    assert!(said.contains(&EN.sign_lock_stopped.to_string()));
 }
 
 /// Invariant: A refusal that brings back a MuSig2 round with every nonce signed away ends it, as a signing does: the next pass opens a new round.

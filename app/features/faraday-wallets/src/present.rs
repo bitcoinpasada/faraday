@@ -54,6 +54,7 @@ impl Worded for Said {
             )),
             Said::SelfTest => Line::Fixed(s.vault_load_after_selftest),
             Said::Gone => Line::Fixed(s.convert_vault_key_gone),
+            Said::CheckStopped => Line::Fixed(s.wallets_check_lock_stopped),
             Said::Keys(why) => Line::Filled(faraday_present::refused::refusal_words(s, why)),
         }
     }

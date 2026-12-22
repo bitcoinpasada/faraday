@@ -78,7 +78,7 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<Row> {
         });
     }
     for s in found.potential() {
-        let Some(file) = first(&s.files) else {
+        let Some(file) = s.files().next() else {
             continue;
         };
         rows.push(Row {
@@ -88,7 +88,7 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<Row> {
             // passphrase file, or the parts of a split seed, are listed once and load together:
             // every file read, then one key (`together_load`); a seed loaded already offers
             // nothing.
-            offer: if s.files.len() == 1 {
+            offer: if s.files().count() == 1 {
                 Some(Offer::MakeWallet(file))
             } else {
                 (!s.loaded).then_some(Offer::LoadTogether(file))
