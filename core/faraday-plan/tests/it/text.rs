@@ -622,10 +622,7 @@ fn a_plan_is_told_by_what_it_says() {
     assert!(same_plan(&back, &text));
     let more = format!("{}vault 2 00\nsticks 2 000\n", &*text);
     assert_eq!(plan_digest(&more, &ab), told, "a row with no vault");
-    assert_ne!(
-        plan_digest(&format!("{}vault 2 01\n", &*text), &ab),
-        told
-    );
+    assert_ne!(plan_digest(&format!("{}vault 2 01\n", &*text), &ab), told);
     assert_ne!(plan_digest(&text, &ba), told, "another seed's places");
     answers.places += 1;
     assert_ne!(plan_digest(&answers.to_text(), &ab), told);

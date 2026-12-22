@@ -12,8 +12,8 @@ use faraday_vault::Record;
 
 use super::handover::{in_vaults, planned_as, with_a_passphrase};
 use super::on;
-use crate::vault::compared;
 use crate::tests_plan::shelf_with;
+use crate::vault::compared;
 use crate::{Own, Refusal};
 
 /// The plan of two vaults, a stick each, that hold `first` and `second`, each with the description.

@@ -1015,9 +1015,8 @@ impl Model {
                 .any(|s| s.starts_with("seed") || !s.contains("beside") && s.starts_with("pass"))
         };
         // The one it was is tried first: a save takes out what this backup put there itself.
-        let own = |o: &&crate::look::OpenVault| {
-            own(o) && !(barred(o) && self.tried.contains(&(v, o.id)))
-        };
+        let own =
+            |o: &&crate::look::OpenVault| own(o) && !(barred(o) && self.tried.contains(&(v, o.id)));
         let free =
             |o: &&crate::look::OpenVault| of(&o.id).and_then(|s| s.1).is_none() && !barred(o);
         let n = a as usize >> 3;

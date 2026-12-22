@@ -158,7 +158,9 @@ impl Plan {
                 {
                     out.push(format!("passphrase {i} beside its words"));
                 }
-                if matches!(k, Kept::Pass(p) if *p == seed.pass) && elsewhere(&|w| *w == Want::Pass(i)) {
+                if matches!(k, Kept::Pass(p) if *p == seed.pass)
+                    && elsewhere(&|w| *w == Want::Pass(i))
+                {
                     out.push(format!("passphrase {i}"));
                 }
                 if let Kept::String(s) = k {
