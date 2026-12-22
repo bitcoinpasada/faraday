@@ -764,7 +764,8 @@ pub enum Placement { Stacked, Beside, OneColumn }
   that differs (or is the first, or is of an anchor drawn again after a frame that did not draw
   it) is routed as its message before the next event, and the frame is drawn once more.
   Facts that change again in that second frame are sent only after the next event; in debug builds
-  that is an assertion ("layout settles in one frame"). Held by the runtime and a runtime test.
+  that is an assertion ("layout settles in one frame"). The frame a completed hold's press leads
+  to is a first frame (05 §2.5). Held by the runtime and a runtime test.
 - An `Anchor` is declared once and belongs to one crate: each feature, composite and product lists in
   its `ANCHORS` every anchor it draws (its pages, sheets, scrolls and holds); a number worked out (a
   scroll per round, a key per device) is declared by one entry of its scope; no anchor is listed twice
