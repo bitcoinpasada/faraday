@@ -3,11 +3,12 @@
 //! reopens the word beside it, and a lock leaves no word.
 
 use faraday_app_test::{TestView, seen};
-use faraday_bip::bip39::Language;
+use faraday_bip::bip39::{Language, last_word_candidates};
 use faraday_kernel::AtLock;
 use faraday_port::event::Key;
+use faraday_text::secret::SecretText;
 
-use crate::{Fault, LANGUAGES, Msg, Press, State, WordEntry, update};
+use crate::{ENTRY_WORDS, Fault, LANGUAGES, Msg, Press, State, WordEntry, update};
 
 fn keys(state: &mut State, text: &str) {
     let view = TestView::device();
@@ -356,4 +357,152 @@ fn the_grid_takes_no_word_with_a_stick_in() {
     assert_eq!(state.typed(), before);
     keys(&mut state, "v");
     assert_eq!(state.typed(), format!("{before}v"));
+}
+
+fn send(state: &mut State, msg: Msg) {
+    let view = TestView::device();
+    let _ = seen(update(state, msg, &view.ctx()));
+}
+
+fn key(state: &mut State, key: Key) {
+    send(state, Msg::Key(key, false));
+}
+
+/// The entry on a list's own keyboard.
+fn on_keyboard(lang: Language) -> State {
+    let mut s = State::new(true);
+    let at = LANGUAGES.iter().position(|&l| l == lang);
+    send(&mut s, Msg::Press(Press::Language(at.unwrap_or(0) as u8)));
+    s
+}
+
+fn entry(s: &State) -> &WordEntry {
+    s.keys()
+        .unwrap_or_else(|| panic!("the entry is on the keyboard"))
+}
+
+/// The words taken on a list's own keyboard.
+fn taken(s: &State) -> Vec<u16> {
+    entry(s).committed_indices().collect()
+}
+
+fn index(word: &str) -> u16 {
+    Language::English.find_in(word).unwrap_or(u16::MAX)
+}
+
+/// What Add would make the key of.
+fn given(s: &mut State) -> Result<Vec<u16>, Fault> {
+    s.take_indices().map(|i| i.as_slice().to_vec())
+}
+
+/// Invariant: A word typed whole at the last place is the word taken, also where the checksum of the words before it leaves another that starts the same; and one the checksum alone leaves is taken only when it is chosen.
+/// Regression: With a mistake in an earlier word, `act` and Space at the last place gave `action`, which made the wrong words a key; a Chinese character that alone fitted the checksum was taken by its reading in place of the one meant.
+/// Owner: app
+#[test]
+fn the_last_word_is_never_changed_to_fit_the_checksum() {
+    // Twenty-three words whose checksum leaves one word that starts `act`, a longer one than act.
+    let act = index("act");
+    let starts = |i: &u16| Language::English.word(*i).starts_with("act");
+    let (first, _) = before_a_last_word(|fits| {
+        let mut left = fits.iter().filter(|i| starts(i));
+        left.next().is_some_and(|&i| i != act) && left.next().is_none()
+    });
+    for end in [Some(Key::Char(' ')), Some(Key::Tab), None] {
+        let mut s = State::new(true);
+        send(&mut s, Msg::Put(0, first.clone()));
+        keys(&mut s, "act");
+        assert_eq!(taken(&s).len(), 23, "actor and more start so");
+        if let Some(end) = end {
+            key(&mut s, end);
+        }
+        assert_eq!(given(&mut s).map(|w| w.last().copied()), Ok(Some(act)));
+    }
+
+    // Letters several words start with, one of which fits.
+    let ab = |i: &&u16| Language::English.word(**i).starts_with("ab");
+    let (first, _) = before_a_last_word(|fits| fits.iter().filter(ab).count() == 1);
+    let mut begun = State::new(true);
+    send(&mut begun, Msg::Put(0, first));
+    keys(&mut begun, "ab");
+    assert_eq!(entry(&begun).candidates().count(), 1);
+
+    // Characters read alike, one of which fits: it is offered, and waits to be chosen.
+    let lang = Language::ChineseSimplified;
+    let read = lang.word_readings(0).next();
+    let alike: Vec<u16> = (0..2048)
+        .filter(|&i| lang.word_readings(i).any(|r| Some(r) == read))
+        .collect();
+    assert!(alike.len() > 1);
+    let (first, fits) =
+        before_a_last_word(|fits| fits.iter().filter(|i| alike.contains(i)).count() == 1);
+    let mut s = on_keyboard(lang);
+    send(&mut s, Msg::Put(8, first));
+    let (spelling, tone) = read.unwrap_or_default();
+    keys(&mut s, &format!("{spelling}{tone}"));
+    let offered: Vec<u16> = entry(&s).candidates().collect();
+    assert_eq!(offered.len(), 1);
+    assert!(fits.contains(&offered[0]));
+    let waits = |s: &mut State| {
+        for end in [Key::Char(' '), Key::Tab] {
+            key(s, end);
+            assert_eq!(taken(s).len(), 23);
+        }
+        let at_24 = Err(Fault::NotInList {
+            at: 24,
+            language: s.language_at(),
+        });
+        assert_eq!(given(s), at_24, "Add takes none either");
+    };
+    waits(&mut begun);
+    waits(&mut s);
+    send(&mut s, Msg::Pick(0));
+    assert_eq!(taken(&s).last(), offered.first());
+}
+
+/// Twenty-three words, all but the last of them the list's first, with those that fit after them,
+/// for which `good` holds.
+fn before_a_last_word(good: impl Fn(&[u16]) -> bool) -> (Vec<u16>, Vec<u16>) {
+    (0..2048u16)
+        .map(|i| {
+            let mut first = vec![0; 22];
+            first.push(i);
+            let fits = last_word_candidates(&first).map(Iterator::collect);
+            (first, fits.unwrap_or_default())
+        })
+        .find(|(_, fits): &(_, Vec<u16>)| good(fits))
+        .unwrap_or_else(|| panic!("no such words"))
+}
+
+/// Invariant: Words past the most an entry holds are not taken, and are named by their place; those before them stay.
+/// Regression: The 34th word typed on the word keyboard wrote past the entry's end and the app stopped, with every word typed gone.
+/// Owner: app
+#[test]
+fn a_word_past_the_most_an_entry_holds_is_refused() {
+    let mut s = State::new(true);
+    let full = vec![index("zoo"); ENTRY_WORDS];
+    send(&mut s, Msg::Put(0, full.clone()));
+    keys(&mut s, "zone zero");
+    assert_eq!(taken(&s), full);
+    let at = ENTRY_WORDS as u16 + 1;
+    assert_eq!(given(&mut s), Err(Fault::NotInList { at, language: 0 }));
+}
+
+/// Invariant: Words put in as text are the list's words as they are written, on the text and on the word keyboard; where one is on no list the word keyboard takes none of them.
+/// Regression: A word of the text that is on no list was taken for the one its first letters lead to, so the words on the screen are not the ones read.
+/// Owner: app
+#[test]
+fn words_put_in_as_text_are_taken_only_as_written() {
+    for on_keys in [false, true] {
+        let mut s = State::new(on_keys);
+        send(&mut s, Msg::Fill(SecretText::of("zoo act abandon")));
+        assert_eq!(
+            given(&mut s),
+            Ok(["zoo", "act", "abandon"].map(index).to_vec())
+        );
+    }
+    for wrong in ["zoo abandox act", "zoo aband act", "zoo act 7"] {
+        let mut s = State::new(true);
+        send(&mut s, Msg::Fill(SecretText::of(wrong)));
+        assert!(s.is_empty(), "{wrong}");
+    }
 }

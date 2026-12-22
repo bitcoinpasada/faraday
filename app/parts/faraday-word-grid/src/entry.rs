@@ -661,13 +661,16 @@ impl WordEntry {
     /// pasted whole, each already checked against the list. Does nothing once the entry holds as
     /// many as it can.
     pub fn put(&mut self, index: u16) {
-        if self.committed() < ENTRY_WORDS {
-            self.commit(index);
-        }
+        self.commit(index);
     }
 
+    /// Takes `index` as the next word; nothing where the entry holds as many as it can.
     fn commit(&mut self, index: u16) {
-        self.words[self.committed()] = index;
+        let at = self.committed();
+        let Some(place) = self.words.get_mut(at) else {
+            return;
+        };
+        *place = index;
         self.committed += 1;
         self.prefix.clear();
         // The word open for an edit taken: what was held goes back after it, as it was.
@@ -864,44 +867,68 @@ impl WordEntry {
         ok
     }
 
-    /// Takes the word typed whole on the entry: the one its letters spell, or the only one they
-    /// can be. Space, Tab, Enter and Add key end a word so on a physical keyboard, as a press on
-    /// its pill does on the screen.
+    /// Takes the word typed whole on the entry: the one its keys type, or the only one of the list
+    /// they can be. Space, Tab, Enter and Add key end a word so on a physical keyboard, as a press
+    /// on its pill does on the screen. The whole list counts, for the last word too: a word its
+    /// checksum alone leaves is offered, never taken unasked, since where a word before it is
+    /// wrong that checksum would make a key of the wrong ones.
     pub fn take_typed(&mut self) {
-        if self.prefix.is_empty() {
+        if self.take_whole() {
             return;
         }
-        let cands: Vec<u16> = self.candidates().collect();
-        let n = cands
-            .iter()
-            .position(|&i| {
-                let mut spelled = self.lang.word(i).chars();
-                self.prefix
-                    .as_chars()
-                    .iter()
-                    .all(|c| spelled.next() == Some(*c))
-                    && spelled.next().is_none()
-            })
-            .or((cands.len() == 1).then_some(0));
-        if let Some(n) = n {
-            self.commit_candidate(n);
+        if let Some(only) = self.only_word() {
+            self.commit(only);
         }
+    }
+
+    /// Takes the word whose keys are those typed, all of them. Returns whether there was one.
+    pub(crate) fn take_whole(&mut self) -> bool {
+        if self.prefix.is_empty() {
+            return false;
+        }
+        let mut whole = None;
+        self.each_typed(self.prefix.as_chars(), |i| {
+            if self
+                .lang
+                .typed(i)
+                .is_some_and(|t| t.same_keys(&self.prefix))
+            {
+                whole = Some(i);
+            }
+            whole.is_none()
+        });
+        match whole {
+            Some(i) => {
+                self.commit(i);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The one word of the whole list that starts as typed, on a read list once its tone is in.
+    fn only_word(&self) -> Option<u16> {
+        if self.prefix.is_empty() || self.awaiting_tone() {
+            return None;
+        }
+        let (mut only, mut n) = (0u16, 0u8);
+        self.for_each_candidate(|i| {
+            only = i;
+            n += 1;
+            n < 2
+        });
+        (n == 1).then_some(only)
     }
 
     /// Whether the keys typed for the word in progress already type one word whole, with no other
     /// word on the list starting the same way: the point at which typing takes it as Tab would. A
     /// read list's word is whole once its tone leaves one character.
     pub fn word_whole(&self) -> bool {
-        if self.prefix.is_empty() || !self.accepting() {
-            return false;
-        }
-        let Some(only) = self.candidates().next() else {
-            return false;
-        };
-        match self.lang.typed(only) {
-            Some(t) => t.as_chars() == self.prefix.as_chars(),
-            None => !self.awaiting_tone(),
-        }
+        self.only_word().is_some_and(|only| {
+            self.lang
+                .typed(only)
+                .is_none_or(|t| t.same_keys(&self.prefix))
+        })
     }
 
     /// Whether the entry's list reads rather than spells (Chinese): its words are one character.

@@ -329,13 +329,12 @@ impl State {
         let lang = self.language();
         if self.keys.is_some() {
             let mut w = typer(lang);
-            for word in text.split_whitespace() {
-                for c in word.chars() {
-                    w.type_char(c);
-                }
-                w.take_typed();
-            }
-            self.keys = Some(w);
+            // Each word is taken only as it is written: where one is on no list, none goes in,
+            // never another its letters lead to.
+            let all = text
+                .split_whitespace()
+                .all(|word| word.chars().all(|c| w.type_char(c)) && w.take_whole());
+            self.keys = Some(if all { w } else { typer(lang) });
         } else {
             self.typed.set(text);
             self.typed.push(' ');
