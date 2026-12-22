@@ -6,8 +6,8 @@ use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::shared::Changed;
 use faraday_kernel::vaults::{
-    self, BackupLock, BackupSave, Bars, Change, LockVault, Need, Part, Plan, PlanChange, SaveFrom,
-    plan_token, wallet_same, wallet_token,
+    self, BackupLock, BackupSave, Bars, Change, LockRefused, LockVault, Need, Part, Plan,
+    PlanChange, SaveFrom, plan_token, wallet_same, wallet_token,
 };
 use faraday_kernel::{AnyChange, ChangeId, Feature};
 use faraday_plan::text::plan_digest;
@@ -17,6 +17,7 @@ use faraday_vault::records::{field, kind};
 
 use super::{kept_open_for_tests, plan_save, plan_wallet, start};
 use crate::save_tests::asked;
+use crate::state::HeldCopy;
 use crate::{Msg, Out, Vaults};
 
 /// The need of the plan `answers`.
@@ -138,4 +139,33 @@ fn a_wallet_held_in_another_key_order_is_held() {
     let saved = asked(&mut state, save, &cx);
     assert_eq!((saved.stopped, saved.wrote), (None, Vec::new()));
     assert_eq!(state.open.store.records(id).of(kind::WALLET).count(), 1);
+}
+
+/// Invariant: Lock and write is refused as for a locked vault while a vault of the plan is a copy held at Open this copy?.
+/// Regression: The copy counted as open, the lock then closed it unread, and the backup went on past its lock with no file for that vault's sticks.
+/// Owner: app
+#[test]
+fn a_copy_held_at_the_question_is_no_open_vault() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    let (policy, shape) = plan_wallet();
+    let vault = LockVault {
+        number: 0,
+        id: state.open.store.vault_id(id).expect("open"),
+        needs: Vec::new(),
+        bars: Bars::default(),
+        wrote: Vec::new(),
+    };
+    state.open.held = state.open.each.pop().map(|vault| HeldCopy {
+        vault,
+        prior: None,
+        key_file: None,
+    });
+    let ask = BackupLock {
+        vaults: vec![vault],
+        plan: plan_save(&policy, &shape, Vec::new()),
+    };
+    assert_eq!(asked(&mut state, ask, &cx), Err(LockRefused::NotOpen(0)));
 }

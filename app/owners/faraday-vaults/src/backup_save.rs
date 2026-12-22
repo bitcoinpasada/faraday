@@ -330,11 +330,13 @@ pub(crate) fn lock(state: &mut State, ask: BackupLock, cx: &Ctx<'_>) -> Result<(
     let BackupLock { vaults, plan } = ask;
     let same = wallet_same(&plan.policy);
     let mut found = Vec::new();
+    // A copy held at Open this copy? is not open: the lock closes it unread.
+    let held = state.open.held.as_ref().map(|h| h.vault.id);
     for vault in &vaults {
         let store = &state.open.store;
         let open = store
             .ids()
-            .find(|&v| store.vault_id(v) == Some(vault.id))
+            .find(|&v| store.vault_id(v) == Some(vault.id) && held != Some(v))
             .ok_or(LockRefused::NotOpen(vault.number))?;
         let refused = |why| LockRefused::Vault(state.open.label_of(open).unwrap_or_default(), why);
         if state.seal.sealing() || store.read_only(open).is_some() {
