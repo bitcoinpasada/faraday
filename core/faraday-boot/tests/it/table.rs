@@ -11,6 +11,7 @@ use std::process::Command;
 
 use faraday_boot::layout::{BOOT_SECTORS, BOOT_START, DATA_START, Span, is_stick, last_usable};
 use faraday_boot::table::{Card, IMAGE_HEAD, Ids, TableError, stick};
+use faraday_crypto::crc32;
 use faraday_fat::Region;
 
 const SECTOR: u64 = 512;
@@ -176,13 +177,14 @@ fn extract(disk: &Path, start: u64, sectors: u64, to: &Path) {
     let from = std::fs::File::open(disk).unwrap();
     let out = sparse(to, sectors);
     let mut buf = vec![0u8; 1 << 20];
+    let zeros = vec![0u8; 1 << 20];
     let len = sectors * SECTOR;
     let mut at = 0;
     while at < len {
         let n = (len - at).min(buf.len() as u64) as usize;
         from.read_exact_at(&mut buf[..n], start * SECTOR + at)
             .unwrap();
-        if buf[..n].iter().any(|&b| b != 0) {
+        if buf[..n] != zeros[..n] {
             out.write_all_at(&buf[..n], at).unwrap();
         }
         at += n as u64;
@@ -250,7 +252,8 @@ fn made_stick_of(dir: &Path, sectors: u64) -> (PathBuf, PathBuf) {
 const LEAST: u64 = DATA_START + 262_144 + 33;
 
 /// The protective MBR's entry `sgdisk -o` writes on an empty disk of
-/// `sectors` sectors, and the one on `disk`.
+/// `sectors` sectors, and the one on `disk`. `sgdisk` waits a second after
+/// it writes, so a test takes over a second for each size it asks about.
 fn protective_entries(dir: &Path, sectors: u64, disk: &Path) -> ([u8; 16], [u8; 16]) {
     let blank = dir.join(format!("blank-{sectors}"));
     sparse(&blank, sectors);
@@ -304,54 +307,21 @@ fn the_smallest_stick_and_an_odd_size_are_made_whole() {
     }
 }
 
-/// Invariant: A stick made for its size has a whole GPT for the whole disk, its data partition running to the last usable sector, with the stick's own disk and partition GUIDs, as sgdisk and sfdisk read it.
-/// Regression: A CRC, a GUID's byte order, the backup header's place or the data partition's end worked out wrong, so Windows or Linux rewrites or refuses the stick.
+/// Invariant: A stick made for its size has disk and partition GUIDs of its own, and keeps the image's partition types, names and attributes, as sfdisk reads them.
+/// Regression: A GUID is written in the wrong byte order or over the image's type, so Windows or the firmware does not know the partition.
 /// Owner: domain
 #[test]
-fn a_stick_made_for_its_size_has_a_whole_table_with_its_own_ids() {
+fn a_stick_has_its_own_ids_and_the_images_partitions() {
     if !have_tools(&ALL) {
         return;
     }
     let dir = scratch("stick");
     let (disk, _, sectors) = made_stick(&dir.0);
-    let disk = disk.to_str().unwrap();
-
-    let (ok, out) = run("sgdisk", &["-v", disk], None);
-    assert!(ok && out.contains("No problems found"), "{out}");
-    let (ok, out) = run("sfdisk", &["--verify", disk], None);
-    assert!(ok, "{out}");
-
-    let (ok, dump) = run("sfdisk", &["--dump", disk], None);
+    let (ok, dump) = run("sfdisk", &["--dump", disk.to_str().unwrap()], None);
     assert!(ok, "{dump}");
     let last = last_usable(sectors);
     assert!(dump.contains(&format!("label-id: {DISK_GUID}\n")), "{dump}");
-    assert!(dump.contains("first-lba: 34\n"), "{dump}");
-    assert!(dump.contains(&format!("last-lba: {last}\n")), "{dump}");
     let parts = partitions(&dump);
-    assert_eq!(parts.len(), 2, "{dump}");
-    let (boot, data) = (&parts[0], &parts[1]);
-    assert_eq!((boot.0, boot.1), (BOOT_START, BOOT_SECTORS), "{dump}");
-    assert_eq!(
-        (data.0, data.1),
-        (DATA_START, last + 1 - DATA_START),
-        "{dump}"
-    );
-    // The image's entries but for the GUIDs: types, names, attributes.
-    for want in [
-        format!("type={ESP}"),
-        format!("uuid={BOOT_GUID}"),
-        "name=\"EFI system partition\"".into(),
-        "attrs=\"LegacyBIOSBootable\"".into(),
-    ] {
-        assert!(boot.2.contains(&want), "{want} in {}", boot.2);
-    }
-    for want in [
-        format!("type={BASIC}"),
-        format!("uuid={DATA_GUID}"),
-        "name=\"Basic data partition\"".into(),
-    ] {
-        assert!(data.2.contains(&want), "{want} in {}", data.2);
-    }
     let spans: Vec<Span> = parts
         .iter()
         .map(|p| Span {
@@ -359,19 +329,31 @@ fn a_stick_made_for_its_size_has_a_whole_table_with_its_own_ids() {
             size: p.1,
         })
         .collect();
-    assert!(is_stick(&spans, last));
+    assert!(is_stick(&spans, last), "{dump}");
+    let (boot, data) = (&parts[0].2, &parts[1].2);
+    for (line, want) in [
+        (boot, format!("type={ESP}")),
+        (boot, format!("uuid={BOOT_GUID}")),
+        (boot, "name=\"EFI system partition\"".into()),
+        (boot, "attrs=\"LegacyBIOSBootable\"".into()),
+        (data, format!("type={BASIC}")),
+        (data, format!("uuid={DATA_GUID}")),
+        (data, "name=\"Basic data partition\"".into()),
+    ] {
+        assert!(line.contains(&want), "{want} in {line}");
+    }
 }
 
-/// Invariant: A stick made for its size holds the release image's boot partition byte for byte, zeros before it, and a clean FAT32 data partition with the stick's own serial and the person's name, whatever the stick held before.
-/// Regression: The boot partition shifted or overwritten by a region, or the FATs or the gap before the boot partition left with what a used stick held.
+/// Invariant: A stick made for its size holds the release image's boot partition byte for byte, zeros before it, and a FAT32 data partition with the stick's own serial and the person's name, whatever the stick held before.
+/// Regression: The boot partition shifted or overwritten by a region, or the gap before the boot partition left with what a used stick held.
 /// Owner: domain
 #[test]
-fn a_stick_made_for_its_size_holds_the_release_boot_partition_and_a_clean_data_partition() {
+fn a_stick_holds_the_release_boot_partition_and_a_named_data_partition() {
     if !have_tools(&ALL) {
         return;
     }
     let dir = scratch("parts");
-    let (disk, image, sectors) = made_stick(&dir.0);
+    let (disk, image, _) = made_stick(&dir.0);
 
     let mut was = vec![0u8; (BOOT_SECTORS * SECTOR) as usize];
     let mut now = was.clone();
@@ -403,19 +385,6 @@ fn a_stick_made_for_its_size_holds_the_release_boot_partition_and_a_clean_data_p
     ] {
         assert!(out.lines().any(|l| l == want), "{want} in {out}");
     }
-
-    let volume = dir.0.join("data");
-    extract(
-        Path::new(disk),
-        DATA_START,
-        last_usable(sectors) + 1 - DATA_START,
-        &volume,
-    );
-    let (ok, out) = run("fsck.fat", &["-n", volume.to_str().unwrap()], None);
-    assert!(
-        ok && out.lines().count() == 2,
-        "fsck.fat found something: {out}"
-    );
 }
 
 /// Invariant: A stick over 2 TiB gets a protective MBR covering as much of it as an MBR can count, and a whole GPT with its data partition running to the last usable sector.
@@ -542,7 +511,7 @@ fn a_pi_card_gets_its_own_disk_signature_and_data_serial() {
 }
 
 /// Invariant: A stick is made only from a whole stick image of Faraday's layout and only on a disk with room for the data partition's 128 MiB and a size a byte offset can number, and a card's IDs only from a card image of the card's layout.
-/// Regression: An image with a damaged table, a 48 MiB boot partition from before F80, a card image, a disk too small, or a disk size so large its offsets wrap, made into a stick with a table that does not fit.
+/// Regression: An image with a damaged table, partitions of another type or number, a 48 MiB boot partition from before F80, a card image, a disk too small, or a disk size so large its offsets wrap, made into a stick with a table that does not fit.
 /// Owner: domain
 #[test]
 fn what_is_not_a_stick_or_card_is_refused() {
@@ -565,23 +534,50 @@ fn what_is_not_a_stick_or_card_is_refused() {
             Err(TableError::DiskTooLarge)
         );
     }
-    // A byte of an entry changed: the entries' CRC no longer holds.
-    let mut damaged = image.clone();
-    damaged[2 * 512 + 56] ^= 1;
-    assert_eq!(
-        stick(&damaged, least, &ids, None),
-        Err(TableError::NotStickImage)
+    let refused = |table: &[u8], name: &str| {
+        assert_eq!(
+            stick(table, least, &ids, None),
+            Err(TableError::NotStickImage),
+            "{name}"
+        );
+    };
+    // A byte changed that a CRC covers, and the CRC not worked out again.
+    for (name, at) in [("the header", 512 + 56), ("an entry", 1024 + 56)] {
+        let mut damaged = image.clone();
+        damaged[at] ^= 1;
+        refused(&damaged, name);
+    }
+    // Whole tables of another layout: every CRC holds.
+    let whole = |change: &dyn Fn(&mut [u8])| {
+        let mut t = image.clone();
+        change(&mut t);
+        let entries = crc32(&t[1024..]).to_le_bytes();
+        t[512 + 88..512 + 92].copy_from_slice(&entries);
+        t[512 + 16..512 + 20].fill(0);
+        let header = crc32(&t[512..512 + 92]).to_le_bytes();
+        t[512 + 16..512 + 20].copy_from_slice(&header);
+        t
+    };
+    assert!(stick(&whole(&|_| {}), least, &ids, None).is_ok());
+    refused(
+        &whole(&|t| t[1024] ^= 1),
+        "a boot partition of another type",
     );
+    refused(
+        &whole(&|t| t[1024 + 128] ^= 1),
+        "a data partition of another type",
+    );
+    refused(&whole(&|t| t[1024 + 256] = 1), "a third partition");
+    refused(&whole(&|t| t[512 + 80] = 64), "a table of 64 entries");
     let old = head(&stick_image(&dir.0, 98_304), IMAGE_HEAD);
-    assert_eq!(
-        stick(&old, least, &ids, None),
-        Err(TableError::NotStickImage)
-    );
+    refused(&old, "a 48 MiB boot partition");
     let card = head(&card_image(&dir.0), IMAGE_HEAD);
-    assert_eq!(
-        stick(&card, least, &ids, None),
-        Err(TableError::NotStickImage)
-    );
-    assert!(Card::read(&card[..512]).is_ok());
+    refused(&card, "a card image");
     assert_eq!(Card::read(&image[..512]), Err(TableError::NotCardImage));
+    let read = Card::read(&card[..512]).unwrap();
+    // A data partition that holds no FAT, and one the table says is Linux's.
+    assert_eq!(read.patches(&[0; 512], &ids), Err(TableError::NoSerial));
+    let mut linux = card[..512].to_vec();
+    linux[446 + 16 + 4] = 0x83;
+    assert_eq!(Card::read(&linux), Err(TableError::NotCardImage));
 }

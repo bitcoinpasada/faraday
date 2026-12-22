@@ -316,8 +316,6 @@ when = [
   "tools/vectors/codex32-volvelle/volvelle/checksum_worksheet.rs",
   "tools/vectors/codex32-volvelle/volvelle/fe.rs",
   "core/faraday-boot/src/medium.rs",
-  "core/faraday-boot/tests/layout.rs",
-  "core/faraday-boot/tests/release.rs",
   "core/faraday-fat/src/lib.rs",
   "core/faraday-guide/src/guide.rs",
   "core/faraday-guide/tests/constructions.rs",
