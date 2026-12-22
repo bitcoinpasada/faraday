@@ -666,8 +666,10 @@ and matched. A write made on the stick visit page does not count
   A wallet is the same one whatever order a `sortedmulti`'s keys are
   written in, and the plan is held only where the record says the plan as
   it is now (`plan_digest`: every answer, not the `seals` and `held`
-  lines): **Lock and write** saves it first into each vault that keeps
-  one. A codex32 string and a passphrase kept alone are compared with the
+  lines, nor a row with nothing ticked): **Lock and write** saves
+  it first into each vault that keeps one. A save of the plan that
+  changed a vault is told as an edit of it, and Back up reads the copies
+  again. A codex32 string and a passphrase kept alone are compared with the
   session's own while it holds them: another one under the same name is
   not the plan's, and Save into asks before it replaces a string.
 - **What a vault may not hold** (`vault_bars`). Save into is refused, and
@@ -679,10 +681,13 @@ and matched. A write made on the stick visit page does not count
   each only while the session or another open vault holds the same secret;
   a key stays while the vault keeps another wallet's record. What stays is
   named on the item ("Also in this vault, not in the plan for it"), as is
-  a passphrase stored with words the plan wants alone.
+  a passphrase stored with words the plan wants alone, and a string that
+  has the name of one another vault is to hold while its key is not
+  loaded, so that nothing says whether it is that one.
 - **A seed whose key was removed** keeps, in Back up, the passphrase and
   the kind it had, or those the stored plan gives it: the plan does not
-  change because a key is gone.
+  change because a key is gone. Nor because one came: a row the stored
+  plan has not, of a vault or of a passphrase, has nothing ticked.
 - **A key made here is held** until the last stick while the plan keeps
   any piece of it in a vault or on a stick, a passphrase kept alone and a
   codex32 string too (`seed_on_stick`); one kept only on paper is let go

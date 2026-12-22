@@ -307,13 +307,22 @@ pub fn with_seals(text: &str, lines: &[SealLine]) -> Text {
     out
 }
 
+/// Whether line `l` is a row of a vault, its sticks or a passphrase with nothing ticked: it says
+/// what no line says, and which rows a plan has comes of the keys it was written with.
+fn empty_row(l: &str) -> bool {
+    let row = ["vault ", "sticks ", "pass "].iter();
+    row.filter_map(|name| l.strip_prefix(name)?.split_once(' '))
+        .next()
+        .is_some_and(|(_, ticks)| !ticks.contains('1'))
+}
+
 /// The lines of a plan's text that say the plan, in one order: not the `seals` and `held` lines,
-/// which a save keeps from the record before it, and with each spot's pieces in one order too, as
-/// a wallet whose keys are in another order lists the same plan.
+/// which a save keeps from the record before it, nor a row with nothing ticked, and with each
+/// spot's pieces in one order too, as a wallet whose keys are in another order lists the same plan.
 fn said(t: &str) -> Vec<Text> {
     let mut lines: Vec<Text> = t
         .lines()
-        .filter(|l| !l.starts_with("seals ") && !l.starts_with("held "))
+        .filter(|l| !l.starts_with("seals ") && !l.starts_with("held ") && !empty_row(l))
         .map(|l| {
             let Some((at, holds)) = l.strip_prefix("spot ").and_then(|r| r.split_once(' ')) else {
                 return Text::of(l);
@@ -406,13 +415,18 @@ impl Answers {
     /// Reads [`Answers::to_text`] back for `shape`: None when it is not
     /// for a wallet of this shape. A plan saved before vaults were one per
     /// seed, with one `sticks` line and no `vault` line, reads as one
-    /// vault holding every seed here, its stick at the places ticked.
+    /// vault holding every seed here, its stick at the places ticked. A row
+    /// of a vault or a passphrase that is not there has nothing ticked: a
+    /// plan made while a key was not loaded has none of that key's, and
+    /// reads as it was made once the key is.
     pub fn from_text(shape: &Shape, text: &str) -> Option<Answers> {
         if shape.vaults > crate::MAX_VAULTS || shape.seeds.len() > crate::MAX_SEEDS {
             return None;
         }
         let mut a = Answers::defaults(shape);
         a.bare = Vec::new();
+        a.vaults.iter_mut().flatten().for_each(|t| *t = false);
+        a.pass.iter_mut().for_each(Vec::clear);
         let mut seen = 0;
         let mut got = Lines::default();
         for line in text.lines() {
@@ -424,6 +438,11 @@ impl Answers {
             }
         }
         place_rows(&mut a, shape, got.one_stick, got.sticks, got.vaults)?;
+        for (row, seed) in a.pass.iter_mut().zip(&shape.seeds) {
+            if row.is_empty() && seed.here && seed.passphrase {
+                *row = vec![false; a.places + 1];
+            }
+        }
         read_map(&mut a, shape, got.lines)?;
         let fits = seen >= 8
             && a.places >= 1
@@ -547,7 +566,8 @@ fn answer_line(a: &mut Answers, name: &str, value: &str, got: &mut Lines) -> Opt
         "pass" => {
             let (i, row) = value.split_once(' ')?;
             let i: usize = i.parse().ok()?;
-            *a.pass.get_mut(i)? = flags(row)?;
+            // A row is written only when it has places.
+            *a.pass.get_mut(i)? = flags(row).filter(|r| !r.is_empty())?;
         }
         _ => return Some(false),
     }
