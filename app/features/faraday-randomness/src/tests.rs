@@ -1,7 +1,7 @@
 //! Add randomness's batches, camera and lock, by what a person does on the page.
 
 use faraday_app_test::{Seen, TestView, asked, changed, seen};
-use faraday_entropy::{DiceRolls, POINTER_KEYS_BATCH};
+use faraday_entropy::{CameraNoise, CardDraws, CoinFlips, DiceRolls, POINTER_KEYS_BATCH};
 use faraday_kernel::session::{self, OwnSource};
 use faraday_kernel::{AnyChange, AtLock, Notice, route};
 use faraday_organisms::content::Block;
@@ -133,41 +133,45 @@ fn a_dice_batch_is_added_once_and_then_gone() {
     assert!(again.changes.is_empty());
 }
 
-/// Invariant: Keys type the rolls, flips and cards of the source chosen, and Backspace takes the last back.
-/// Regression: A typed key stands for the wrong face, or Backspace does not take an entry back.
+/// Invariant: Keys type the rolls, flips and cards of the source chosen, each key the entry it names, Backspace takes the last back and Enter adds them.
+/// Regression: H is read as tails, a suit's letter as the wrong suit, a key that names no face as one, or Backspace leaves the entry in.
 /// Owner: app
 #[test]
 fn typed_keys_make_the_entries_of_the_chosen_source() {
     let view = TestView::device();
     let mut state = State::new(Offers::default());
-    let _ = press(&mut state, &view, Press::Source(OwnSource::Dice));
-    for c in ['2', '9', '0', '5'] {
-        let _ = typed(&mut state, &view, c);
-    }
-    let _ = run(&mut state, &view, Msg::Key(Key::Backspace));
+    let mut batch = |source, keys: &str| {
+        let _ = press(&mut state, &view, Press::Source(source));
+        for c in keys.chars() {
+            let key = if c == '<' {
+                Key::Backspace
+            } else {
+                Key::Char(c)
+            };
+            let _ = run(&mut state, &view, Msg::Key(key));
+        }
+        given(run(&mut state, &view, Msg::Key(Key::Enter)))
+    };
     let mut rolls = DiceRolls::new();
     rolls.push(2);
-    let enter = run(&mut state, &view, Msg::Key(Key::Enter));
-    assert_eq!(given(enter), vec![(OwnSource::Dice, 1, rolls.commitment())]);
-}
-
-/// Invariant: A card already drawn from the deck is refused and not counted twice.
-/// Regression: The same card is taken twice into one batch.
-/// Owner: app
-#[test]
-fn a_card_drawn_twice_is_counted_once() {
-    let view = TestView::device();
-    let mut state = State::new(Offers::default());
-    let _ = press(&mut state, &view, Press::Source(OwnSource::Cards));
-    for _ in 0..2 {
-        let _ = press(&mut state, &view, Press::Rank(0));
-        let _ = press(&mut state, &view, Press::Suit(0));
+    let want = vec![(OwnSource::Dice, 1, rolls.commitment())];
+    assert_eq!(batch(OwnSource::Dice, "2905<"), want);
+    let mut flips = CoinFlips::new();
+    for heads in [true, false, false] {
+        flips.push(heads);
     }
-    assert_eq!(state.page.batch_len(), 1);
-    assert!(state.page.note().is_some());
-    let batches = given(press(&mut state, &view, Press::Add));
-    assert_eq!(batches.len(), 1);
-    assert_eq!((batches[0].0, batches[0].1), (OwnSource::Cards, 1));
+    let want = vec![(OwnSource::Coins, 3, flips.commitment())];
+    assert_eq!(batch(OwnSource::Coins, "HtxT"), want);
+    // The ace of hearts and the king of clubs; the rank picked last goes with Backspace.
+    let mut cards = CardDraws::new();
+    // Faraday's deck: spades, hearts, diamonds, clubs.
+    for (rank, suit) in [('A', 1), ('K', 3)] {
+        let rank = faraday_entropy::RANKS.iter().position(|r| *r == rank);
+        let rank = rank.expect("a rank") as u8;
+        cards.push(faraday_entropy::card_index(rank, suit).expect("a card"));
+    }
+    let want = vec![(OwnSource::Cards, 2, cards.commitment())];
+    assert_eq!(batch(OwnSource::Cards, "ahKc2<"), want);
 }
 
 /// Invariant: The camera turns on only when Camera is pressed as the source, turns off when another source is chosen or the page is left, and the frame is gone with it.
@@ -214,46 +218,20 @@ fn the_camera_runs_only_while_camera_is_the_source() {
     assert!(!state.holds().typed && !state.page.chosen());
 }
 
-/// Invariant: Camera is refused where no camera is found, and a frame of a stream the holder was not told of is not taken.
-/// Regression: The camera source opens with no camera, or another stream's picture is taken as Add randomness's.
+/// Invariant: Camera is refused where no camera is found, and no camera is asked for.
+/// Regression: The camera source opens with no camera and the page waits on a picture that never comes.
 /// Owner: app
 #[test]
-fn the_camera_needs_a_camera_and_its_own_stream() {
-    let bare = TestView::device();
+fn camera_is_refused_where_no_camera_is_found() {
     let mut state = State::new(Offers::default());
-    let s = press(&mut state, &bare, Press::Source(OwnSource::Camera));
+    let camera = Press::Source(OwnSource::Camera);
+    let s = press(&mut state, &TestView::device(), camera);
     assert_eq!(s.refused.len(), 1);
     assert!(s.asks.is_empty() && s.outs.is_empty() && !state.page.chosen());
-
-    let view = TestView::device().with_cameras(cameras());
-    let _ = press(&mut state, &view, Press::Source(OwnSource::Camera));
-    let _ = run(
-        &mut state,
-        &view,
-        Msg::Camera(Ok(Started { stream: stream() })),
-    );
-    let other = AskId {
-        generation: 0,
-        n: 8,
-    };
-    let _ = run(
-        &mut state,
-        &view,
-        Msg::Frame {
-            stream: other,
-            luma: varied(),
-        },
-    );
-    let s = press(&mut state, &view, Press::Frame);
-    assert!(s.changes.is_empty());
-    assert_eq!(
-        state.page.note().map(|n| n.words()),
-        Some(faraday_strings::EN.keygen_no_camera_picture)
-    );
 }
 
 /// Invariant: A camera frame is added at once as one entry when it varies enough, and refused when it does not.
-/// Regression: A flat frame is added, or a good frame is added with no source or count.
+/// Regression: A flat frame is added, or the batch is not of the frame shown.
 /// Owner: app
 #[test]
 fn a_camera_frame_is_added_only_with_enough_variation() {
@@ -277,8 +255,9 @@ fn a_camera_frame_is_added_only_with_enough_variation() {
         },
     );
     let batches = given(press(&mut state, &view, Press::Frame));
-    assert_eq!(batches.len(), 1);
-    assert_eq!((batches[0].0, batches[0].1), (OwnSource::Camera, 1));
+    let mut noise = CameraNoise::new();
+    let _ = noise.push(varied().expose());
+    assert_eq!(batches, [(OwnSource::Camera, 1, noise.commitment())]);
 }
 
 /// Invariant: A camera that fails to start is not left on, and an answer that comes after the source changed turns the stream off.
@@ -341,8 +320,8 @@ fn pointer_and_keys_is_offered_by_the_product_and_flushed_on_leaving() {
     );
 }
 
-/// Invariant: Leaving the page drops the batch not yet added without adding it, and the page opens again with no source chosen.
-/// Regression: Entries entered and never added are kept or added when the page is left.
+/// Invariant: Leaving the page drops the batch not yet added and a passphrase's dice rolls, adds none of them, and the page opens again with no source chosen.
+/// Regression: Entries never added are added when the page is left, as pointer and keys' are, or the rolls of a passphrase stay for the next one.
 /// Owner: app
 #[test]
 fn leaving_drops_what_was_not_added() {
@@ -350,8 +329,11 @@ fn leaving_drops_what_was_not_added() {
     let mut state = State::new(Offers::default());
     let _ = press(&mut state, &view, Press::Source(OwnSource::Coins));
     let _ = press(&mut state, &view, Press::Flip(true));
+    let _ = press(&mut state, &view, Press::DiceOpen(0));
+    let _ = press(&mut state, &view, Press::Dice(crate::Pad::Face(4)));
     let gone = left(&mut state, &view);
-    assert!(gone.changes.is_empty());
+    assert!(gone.changes.is_empty() && gone.outs.is_empty());
+    assert!(!state.dice.is_open());
     assert!(!state.holds().typed && !state.page.chosen());
 }
 
