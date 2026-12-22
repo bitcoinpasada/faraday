@@ -36,6 +36,8 @@ pub struct Machine {
     pub sticks: Vec<(String, Stick)>,
     /// The folder the sticks are read from at a start.
     dir: PathBuf,
+    /// How many times random bytes were given.
+    draws: u64,
 }
 
 impl Drop for Machine {
@@ -69,6 +71,7 @@ impl Machine {
             fixtures,
             sticks,
             dir,
+            draws: 0,
         };
         machine.begin();
         machine
@@ -117,7 +120,16 @@ impl Machine {
         panic!("the message was not taken");
     }
 
+    /// Other random bytes at every step, as a real system gives: the same ones twice give two
+    /// entries of a vault one identifier, and its file keeps one of them.
+    fn draw(&mut self) {
+        self.draws += 1;
+        let bytes = faraday_crypto::sha256(&self.draws.to_le_bytes());
+        self.fixtures.randomness(bytes);
+    }
+
     fn input(&mut self) {
+        self.draw();
         for effect in self
             .runtime
             .event(faraday_port::Event::Input(Input::Forward))

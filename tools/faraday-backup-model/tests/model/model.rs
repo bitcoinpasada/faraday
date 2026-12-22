@@ -306,6 +306,15 @@ impl Model {
                 after.open.len(),
             ));
         }
+        if let Some(t) = &mut self.trace {
+            for o in &after.open {
+                t.push(format!("      open {:02x} {}", o.id[31], kinds(&o.holds)));
+            }
+            t.push(format!("      vaults of the plan {:?}", after.said.saved_into.iter().map(|x| (x.0[31], x.1)).collect::<Vec<_>>()));
+            for (id, holds) in &self.closed {
+                t.push(format!("      closed {:02x} {}", id[31], kinds(holds)));
+            }
+        }
         self.rules(step, &before, &after, &had, after_lock);
     }
 
@@ -1016,4 +1025,20 @@ impl Model {
         model.finish();
         model
     }
+}
+
+/// What `holds` is, for a trace.
+fn kinds(holds: &[Kept]) -> String {
+    let one = |k: &Kept| match k {
+        Kept::Key { words, pass, .. } => {
+            let first = words.as_deref().and_then(|w| w.split(' ').next());
+            format!("key {}{}", first.unwrap_or("?"), if pass.is_some() { "+pass" } else { "" })
+        }
+        Kept::Pass(_) => "pass".into(),
+        Kept::String(s) => format!("string {}", &s[..9]),
+        Kept::Wallet(d) => format!("wallet {}", &d[d.len() - 8..]),
+        Kept::Share(s) => format!("share {}", s.len()),
+        Kept::Plan(_) => "plan".into(),
+    };
+    holds.iter().map(one).collect::<Vec<_>>().join(", ")
 }
