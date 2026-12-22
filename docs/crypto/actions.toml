@@ -2376,6 +2376,7 @@ screens = [
   "faraday-starter",
 ]
 functions = [
+  "core/faraday-intake/src/wallet.rs::described",
   "core/faraday-bip/src/policy.rs::WalletPolicy::parse",
   "app/features/faraday-wallets/src/keycheck.rs::mark_of",
   "app/features/faraday-wallets/src/keycheck.rs::path_is_single_account",
@@ -2709,7 +2710,6 @@ functions = [
   "core/faraday-intake/src/wallet.rs::multipath",
   "core/faraday-intake/src/wallet.rs::multipath_wallets",
   "core/faraday-intake/src/wallet.rs::network_of_key",
-  "core/faraday-intake/src/wallet.rs::described",
   "core/faraday-intake/src/wallet.rs::one_of_several",
   "core/faraday-intake/src/wallet.rs::policy_network",
   "core/faraday-intake/src/wallet.rs::read_any",
@@ -8809,6 +8809,8 @@ functions = [
   "core/faraday-keys/src/vault/edits.rs::OpenVaults::copy_out",
   "core/faraday-keys/src/vault/edits.rs::OpenVaults::stage",
   "core/faraday-keys/src/vault/edits.rs::OpenVaults::stage_passphrase",
+  "core/faraday-keys/src/session.rs::Keys::passphrase_record",
+  "app/kernel/faraday-kernel/src/shared/vaults/held.rs::share_digest",
 ]
 code = ["core/faraday-keys/src/vault/edits.rs::OpenVaults::insert"]
 novel_rank = 2
@@ -8890,6 +8892,7 @@ functions = [
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::holds_session_words",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::record_id",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::key_record_holds",
+  "core/faraday-keys/src/vault/reveals.rs::OpenVaults::key_record_is",
   "core/faraday-keys/src/vault/mod.rs::key_identity",
   "core/faraday-keys/src/vault/mod.rs::share_record_id",
   "core/faraday-keys/src/vault/mod.rs::key_account",
