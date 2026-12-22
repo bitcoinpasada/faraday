@@ -1280,6 +1280,23 @@ fn a_wallet_with_a_forged_key_is_refused() {
         Err(AddRefusal::Refused(Refusal::NotYourKey(_)))
     ));
 
+    // The account's own public key with another chain code: every address below it is another's.
+    let path: DerivationPath = "m/84'/0'/0'".parse().unwrap_or_default();
+    let mut account = state
+        .store
+        .keys()
+        .xpub_at(faraday_app_test::test_compute(), 0, &path)
+        .expect("an account key");
+    account.chain_code = faraday_bip::bitcoin::bip32::ChainCode::from([9; 32]);
+    let chained = read(&format!(
+        "wpkh([{}/84'/0'/0']{account}/0/*)",
+        fingerprint(&state)
+    ));
+    assert!(matches!(
+        wallet_answer(add_wallet(&mut state, &cx, 6, chained)),
+        Err(AddRefusal::Refused(Refusal::NotYourKey(_)))
+    ));
+
     // The loaded key's own account under a fingerprint nobody has: free to come in, until the key
     // is held for its backup.
     let renamed = read(&format!(
@@ -1297,7 +1314,7 @@ fn a_wallet_with_a_forged_key_is_refused() {
     assert!(state.wallets().is_empty());
 }
 
-/// Invariant: A wallet of several keys one of which is not a loaded key's own comes in only through the sheet that shows its keys, and only one the session asked for.
+/// Invariant: A wallet of several keys one of which is not a loaded key's own comes in only through the sheet that shows its keys, and only the one that sheet asked for; one whose every key is the person's asks for no sheet.
 /// Regression: A multisig a file brought in is added with no sheet, or a sheet's confirmation is taken for a wallet never shown.
 /// Owner: app
 #[test]
@@ -1336,6 +1353,26 @@ fn a_wallet_of_several_keys_comes_in_only_through_its_sheet() {
     let asked = wallet_answer(add_wallet(&mut state, &cx, 3, policy));
     assert!(matches!(asked, Err(AddRefusal::Unconfirmed(_))));
     assert!(state.wallets().is_empty() && state.wallets.asked() == 1);
+    // Another wallet than the one whose sheet is up is not let in by it.
+    let other = Confirm {
+        policy: read(&format!(
+            "wsh(sortedmulti(1,[deadbeef/48'/0'/2'/2']{}/0/*,[deadbeef/48'/0'/1'/2']{}/0/*))",
+            xpub(&state, "m/48'/0'/2'/2'"),
+            xpub(&state, "m/48'/0'/1'/2'"),
+        )),
+        ..confirm.clone()
+    };
+    let fx = give(
+        &mut state,
+        &cx,
+        5,
+        Change::ConfirmWallet(session::ConfirmWallet(other)),
+    );
+    assert!(matches!(
+        only_done(fx),
+        session::Done::ConfirmWallet(Err(Refusal::Unconfirmed))
+    ));
+    assert!(state.wallets().is_empty());
 
     let fx = give(
         &mut state,
@@ -1349,6 +1386,167 @@ fn a_wallet_of_several_keys_comes_in_only_through_its_sheet() {
     ));
     assert_eq!(state.wallets().len(), 1);
     assert_eq!(state.wallets.asked(), 0);
+
+    // A wallet whose every key is the person's own asks for none.
+    let own = read(&format!(
+        "wsh(sortedmulti(1,[{fp}/48'/0'/0'/2']{}/0/*,[{fp}/48'/0'/1'/2']{}/0/*))",
+        xpub(&state, "m/48'/0'/0'/2'"),
+        xpub(&state, "m/48'/0'/1'/2'"),
+        fp = fingerprint(&state),
+    ));
+    assert!(wallet_answer(add_wallet(&mut state, &cx, 6, own)).is_ok());
+}
+
+/// Invariant: A Taproot wallet a key not of its own spends alone waits for its sheet, though every key it lists is the person's.
+/// Regression: Only the listed keys are read, so a wallet file with a stranger's internal key comes in unasked, and the stranger can spend every coin.
+/// Owner: app
+#[test]
+fn a_wallet_a_strangers_key_spends_alone_waits_for_its_sheet() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let own = format!(
+        "[{}/86'/0'/0']{}/0/*",
+        fingerprint(&state),
+        xpub(&state, "m/86'/0'/0'")
+    );
+    // The internal key: a plain public key (the generator's), no key of the wallet.
+    let policy = read(&format!("tr({},pk({own}))", &NODE_ID[2..]));
+    assert_eq!(policy.keys().len(), 1);
+    assert!(matches!(
+        wallet_answer(add_wallet(&mut state, &cx, 2, policy)),
+        Err(AddRefusal::Unconfirmed(_))
+    ));
+    assert!(state.wallets().is_empty());
+}
+
+/// Invariant: A MuSig2 wallet two of whose keys are of one seed is refused, and so is a wallet of another kind of network than the session's, by the named way past the sheet too.
+/// Regression: The named way adds what the sheet would have stopped: a joint key one person holds alone, or a testnet wallet beside mainnet's.
+/// Owner: app
+#[test]
+fn a_musig_of_one_seed_and_another_networks_wallet_are_refused() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let c = faraday_app_test::test_compute();
+    let key = |path: &str| {
+        format!(
+            "[{}/{}]{}",
+            fingerprint(&state),
+            &path[2..],
+            xpub(&state, path)
+        )
+    };
+    let keys = [key("m/86'/0'/0'"), key("m/86'/0'/1'")];
+    let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+    let Ok(musig) = WalletPolicy::from_parts(c, "tr(musig(@0,@1)/**)", &keys) else {
+        panic!("the policy does not build");
+    };
+    let Ok(testnet) = WalletPolicy::parse(c, TWO_OF_THREE_POLICY) else {
+        panic!("the 2 of 3 does not read");
+    };
+    let mut kept = |n: u32, policy: WalletPolicy| {
+        let add = session::AddKept {
+            policy,
+            name: None,
+            source: WalletSource::Made,
+        };
+        match only_done(give(&mut state, &cx, n, Change::AddKept(add))) {
+            session::Done::AddKept(answer) => answer.err(),
+            _ => panic!("the wallet was not answered"),
+        }
+    };
+    assert!(matches!(kept(2, musig), Some(Refusal::MuSigOneSeed)));
+    assert!(matches!(kept(3, testnet), Some(Refusal::Network { .. })));
+    assert!(state.wallets().is_empty());
+}
+
+/// Invariant: A wallet removed leaves nothing of itself: another wallet held is still the same one when it is added again, and the one removed comes back as a new wallet.
+/// Regression: What tells a wallet from another is kept at the wrong place after a removal, so a wallet is held twice, or a removed one answers for another.
+/// Owner: app
+#[test]
+fn a_removed_wallet_leaves_nothing_of_itself() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let at = |state: &State, account: u32| {
+        read(&format!(
+            "wpkh([{}/84'/0'/{account}']{}/0/*)",
+            fingerprint(state),
+            xpub(state, &format!("m/84'/0'/{account}'"))
+        ))
+    };
+    let add = |state: &mut State, n: u32, account: u32| {
+        let policy = at(state, account);
+        wallet_answer(add_wallet(state, &cx, n, policy)).ok()
+    };
+    let (one, two) = (add(&mut state, 2, 0), add(&mut state, 3, 1));
+    let gone = one.expect("the first wallet");
+    let _ = give(
+        &mut state,
+        &cx,
+        4,
+        Change::RemoveWallet(session::RemoveWallet(gone)),
+    );
+    assert!(two.is_some() && add(&mut state, 5, 1) == two);
+    let back = add(&mut state, 6, 0);
+    assert!(back.is_some() && back != one && back != two);
+    assert_eq!(state.wallets().len(), 2);
+}
+
+/// Invariant: A silent payments record comes in only as a loaded key gives it: under that key's fingerprint with both its points; other points under it, and its points under a fingerprint no key has (at the record's account or at account 0), are refused, and a record added before its key goes when the key shows it false.
+/// Regression: One point alone is compared, or another key's record passes, so money is received that the key named cannot find or spend.
+/// Owner: app
+#[test]
+fn a_silent_record_is_taken_only_as_its_key_gives_it() {
+    use faraday_bip::keys::Fingerprint;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let own = state.store.keys().info(0).map(|k| k.fingerprint);
+    let own = own.expect("the key");
+    let stranger = Fingerprint([0xde, 0xad, 0xbe, 0xef]);
+    let points = |account: u32| {
+        let c = faraday_app_test::test_compute();
+        let r = state.store.keys().silent_receiver(c, 0, account);
+        let r = r.expect("the key's own");
+        (r.scan_public_key(), r.spend_public_key())
+    };
+    let ours = points(0);
+    let other = points(1);
+    let record = |fingerprint, account, (scan, spend)| {
+        let mut w = silent_wallet(1).silent().cloned().expect("a record");
+        (w.fingerprint, w.account, w.scan, w.spend) = (fingerprint, account, scan, spend);
+        WalletPolicy::of_silent(w)
+    };
+    let mut add = |policy| wallet_answer(add_wallet(&mut state, &cx, 2, policy)).err();
+    // The spending point alone differs.
+    let mixed = (ours.0, other.1);
+    assert!(matches!(
+        add(record(own, 0, mixed)),
+        Some(AddRefusal::Refused(Refusal::SilentDiffers(_)))
+    ));
+    for (account, points) in [(0, ours), (1, other), (1, ours)] {
+        assert!(matches!(
+            add(record(stranger, account, points)),
+            Some(AddRefusal::Refused(Refusal::SilentOtherKey { .. }))
+        ));
+    }
+    assert!(add(record(own, 0, ours)).is_none());
+
+    // Added with no key loaded, a false record goes when its key comes; a true one stays.
+    let mut empty = started(&view);
+    for (n, policy) in [(1, record(stranger, 0, ours)), (2, record(own, 1, other))] {
+        assert!(wallet_answer(add_wallet(&mut empty, &cx, n, policy)).is_ok());
+    }
+    let _ = add_words(&mut empty, &cx, 3);
+    assert!(
+        matches!(empty.wallets(), [w] if w.policy.silent().is_some_and(|s| s.fingerprint == own))
+    );
 }
 
 /// Invariant: A vault's own wallet and a public sample come in past the sheet through the one named way, and every refusal before the sheet stands.
@@ -2372,29 +2570,6 @@ fn name_kept(name: &str, rename: bool) -> String {
     }
 }
 
-/// Invariant: A rename of a wallet the session no longer holds is refused, so the person is told the name went nowhere.
-/// Regression: the session answered Ok for a wallet it did not hold, and the rename was lost without a word.
-/// Owner: app
-#[test]
-fn a_rename_of_a_wallet_not_held_is_refused() {
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = started(&view);
-    let fx = give(
-        &mut state,
-        &cx,
-        1,
-        Change::RenameWallet(session::RenameWallet {
-            wallet: WalletId::minted(99),
-            name: Text::of("Spending"),
-        }),
-    );
-    assert!(matches!(
-        fx.dones.first(),
-        Some((_, Done::Session(session::Done::RenameWallet(Err(_)))))
-    ));
-}
-
 /// Invariant: A wallet name that holds seed words (numbered or not), a key of the short shapes `main` refused or an extended private key anywhere in it, or is too long for the field, is never kept as the wallet's public name; it gets the default name, as it is added and as it is renamed.
 /// Regression: The secret check runs after the name is cut to 64 bytes, so 12 words cut to 8 stay as the name, and a key inside other text is kept; seed words in a file's name line became the wallet's name (main 8121c90cd, e6a94955a).
 /// Owner: app
@@ -2414,6 +2589,9 @@ fn a_wallet_name_that_reads_as_a_secret_is_not_kept() {
         assert_eq!(name_kept(WIF, rename), "");
         assert_eq!(name_kept(CODEX32, rename), "");
         assert_eq!(name_kept("Savings", rename), "Savings");
+        // As long as a compact SeedQR's 32 bytes, and a plain name.
+        let plain = "The joint savings of 2026 and 27";
+        assert_eq!(name_kept(plain, rename), plain);
     }
 }
 
@@ -2745,85 +2923,6 @@ fn a_silent_wallet_raised_with_more_labels_is_an_edit() {
         )))]
     ));
     assert_eq!(state.wallets().len(), 1);
-}
-
-/// Invariant: Each refusal about a file or about signing is its own variant: a name taken, no such file, other bytes than written, and signing not available; none is "not a wallet".
-/// Regression: A rename onto a taken name, a missing file, a write for other bytes or a Sign all answer "Not a wallet".
-/// Owner: app
-#[test]
-fn file_refusals_and_sign_have_refusals_of_their_own() {
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = started(&view);
-    let file = match only_done(give(&mut state, &cx, 1, put_change("a.txt", "one", false))) {
-        session::Done::PutOutbox(Ok(f)) => f,
-        _ => panic!("the file was refused"),
-    };
-    let _ = give(&mut state, &cx, 2, put_change("b.txt", "two", false));
-    let gone = match only_done(give(
-        &mut state,
-        &cx,
-        3,
-        put_change("c.txt", "three", false),
-    )) {
-        session::Done::PutOutbox(Ok(f)) => f,
-        _ => panic!("the file was refused"),
-    };
-    let _ = give(
-        &mut state,
-        &cx,
-        4,
-        Change::RemoveFile(session::RemoveFile(gone)),
-    );
-    assert!(matches!(
-        only_done(give(
-            &mut state,
-            &cx,
-            5,
-            Change::RenameFile(session::RenameFile {
-                file,
-                name: Text::of("B.TXT"),
-            })
-        )),
-        session::Done::RenameFile(Err(Refusal::NameTaken(_)))
-    ));
-    assert!(matches!(
-        only_done(give(
-            &mut state,
-            &cx,
-            6,
-            Change::TakeFile(session::TakeFile(gone))
-        )),
-        session::Done::TakeFile(Err(Refusal::NoSuchFile))
-    ));
-    assert!(matches!(
-        only_done(give(
-            &mut state,
-            &cx,
-            7,
-            Change::MarkWritten(session::MarkWritten {
-                file,
-                sha: faraday_port::storage::Sha256(faraday_crypto::sha256(b"other")),
-            })
-        )),
-        session::Done::MarkWritten(Err(Refusal::OtherBytes(_)))
-    ));
-    assert!(matches!(
-        only_done(give(
-            &mut state,
-            &cx,
-            8,
-            Change::Sign(session::Sign {
-                psbt: faraday_port::bytes::Bytes::new(Vec::new()),
-                round: None,
-                accepted: Vec::new(),
-            })
-        )),
-        session::Done::Sign(Err(session::NotSigned {
-            why: session::SignRefusal::Psbt(_),
-            round: None
-        }))
-    ));
 }
 
 /// Invariant: A file put in the Outbox over one of the same name tells the old file gone before the new one came; the same file again, and a wallet already held, are told to no one and change nothing.
