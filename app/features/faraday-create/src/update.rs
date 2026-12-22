@@ -542,6 +542,18 @@ impl MakeWallet {
         }
     }
 
+    /// The typed-xpub field is drawn only on the slot being picked, while it takes a cosigner's
+    /// key. Off it the field closes, what was typed forgotten, so it never takes the keys typed for
+    /// what is drawn.
+    fn close_xpub_off_pick(&mut self) {
+        let Some(slot) = self.draft.xpub_slot else {
+            return;
+        };
+        if self.pick_slot() != Some(usize::from(slot)) || !self.draft.takes_cosigner(slot) {
+            self.close_xpub();
+        }
+    }
+
     /// A slot filled another way puts away the card that was making its key.
     pub(crate) fn close_card_of(&mut self, slot: u8) {
         if self.card.as_ref().is_some_and(|c| c.slot == slot) {
@@ -1061,6 +1073,7 @@ impl MakeWallet {
             self.failed = None;
         }
         self.close_card_off_pick();
+        self.close_xpub_off_pick();
         self.place_card(view);
         if self
             .confirm

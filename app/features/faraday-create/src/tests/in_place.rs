@@ -502,3 +502,38 @@ fn a_cosigner_of_another_network_over_rolls_is_not_carried() {
             if !carries.iter().any(|l| l == crate::state::KEYS_KEPT_NOWHERE)
     ));
 }
+
+/// Invariant: The field for a typed xpub stands only on the slot drawn, while that slot takes a cosigner's key: a held key pressed for the slot, a kind of one key chosen or fewer keys closes it with what was typed, and a digit typed after it is a roll of the making drawn.
+/// Regression: The field stays open under a slot that is filled or gone, so the digits typed for the next slot's key go into it unseen and the making takes none.
+/// Owner: app
+#[test]
+fn an_xpub_field_off_the_slot_drawn_takes_no_key() {
+    let (tv, s) = (view(), Session::of(&[0]));
+    let c = cx(&tv, &s);
+    let rolled = |f: &Run| f.inner().card.as_ref().map(|k| k.making.progress().0);
+    let digit = |f: &mut Run| {
+        let own = FlowMsg::Own(Own::Key(Key::Char('3')));
+        let _ = seen(faraday_kernel::route::<MakeWallet>(f, own, &c));
+    };
+    for single in [false, true] {
+        let mut f = begun(&c);
+        let _ = card(&mut f, &tv, &s, Press::Kind(NewKind::Multi.index()));
+        let _ = onward(&mut f, &tv, &s);
+        let _ = card(&mut f, &tv, &s, Press::XpubOpen(0));
+        if single {
+            for _ in 0..2 {
+                let _ = super::run::send(&mut f, &c, FlowPress::Back);
+            }
+            let kind = Press::Kind(NewKind::NativeSegwit.index());
+            let _ = card(&mut f, &tv, &s, kind);
+            let _ = card(&mut f, &tv, &s, Press::Backup(Form::Words.code()));
+        } else {
+            let _ = card(&mut f, &tv, &s, Press::SlotHere(0, s.fp(0)));
+            let _ = card(&mut f, &tv, &s, Press::KeyOnCard(1));
+        }
+        let _ = card(&mut f, &tv, &s, Press::Making(P::Words(12)));
+        let _ = card(&mut f, &tv, &s, Press::Making(P::Typing(false)));
+        digit(&mut f);
+        assert_eq!(rolled(&f), Some(1), "a single key: {single}");
+    }
+}
