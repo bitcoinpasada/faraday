@@ -481,12 +481,17 @@ itself with the person's sheets. A text is a share of a wallet where its
 quorum, Format and each key's fingerprint, derivation and xpub are the
 wallet's, whatever wallet its record names (the records that name the wallet
 come first); a record whose wallet does not read counts for none. A wallet
-is whole where what the texts merge to reads as it, and where one is, it is
-the description. What a vault's sheet says is never kept among the person's:
+is whole where what the texts merge to reads as it, and where one is, Seeds
+opens on it. The person's sheets stay as they gave them: another sheet or
+description they give takes a wallet the vaults made whole down, with the
+seeds in its slots, which stay keys of the session, and is read with their
+other sheets, or by itself where it is of another wallet than those; a change
+of the open vaults alone takes no wallet away. What a vault's sheet says is never kept among the person's:
 where no wallet is whole, the screen counts the keys known of the one with
 most, and nothing else rests on them. Where two are whole it names both, by
-their keys' fingerprints too where they have one name, takes neither, and
-says to open only the vault of one where that ends it. Everything before the
+their keys' fingerprints too where they have one name (by their checksums
+where those are the same), for as long as that holds, takes neither, and says
+to open only the vault of one where that ends it. Everything before the
 signers is watch-only, so any reason to stop is found before a key is
 used. In Faraday the keys are usually already loaded from a vault, so
 the signers step shows them rather than asking for them, and asks only

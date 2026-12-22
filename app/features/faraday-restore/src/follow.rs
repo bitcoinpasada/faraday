@@ -14,6 +14,7 @@ use faraday_present::confirm::given_checksum;
 use faraday_text::{Text, text};
 
 use crate::config::Unread;
+use crate::state::Described;
 use crate::vault_sheets::FromVaults;
 use crate::{NotRead, Out, Own, Restore, Step};
 
@@ -153,13 +154,16 @@ impl Restore {
     /// without its description keeps the pieces it has, any other begins again; Description opens
     /// and each file is read in turn.
     pub(crate) fn sheets(&mut self, ids: Vec<FileId>, cx: &Ctx<'_>) -> FlowFx<Restore> {
-        if self.made.is_some() || self.described.is_some() || self.done[Step::Seeds.index()] {
+        // A wallet the vaults made whole is no answer of the person's: their pieces stay.
+        if self.made.is_some()
+            || !self.on_the_vaults() && (self.described.is_some() || self.done[Step::Seeds.index()])
+        {
             self.begin_again();
         }
         self.account_ask = None;
         self.close_field();
         self.wallet_changed();
-        if self.vault.answer().is_some() {
+        if self.vault.answer().is_some() && !self.on_the_vaults() {
             self.at = Step::Description;
         }
         self.sheets = ids;
@@ -171,12 +175,10 @@ impl Restore {
     /// whole wallet. Where they do not, the open vaults are asked (`ask_vaults`), and, where that
     /// leaves it short still, why the first file that gave nothing did not is said too.
     fn next_sheet(&mut self, cx: &Ctx<'_>) -> FlowFx<Restore> {
-        if self.sheets.is_empty() || self.described.is_some() {
+        if self.sheets.is_empty() || (self.described.is_some() && !self.on_the_vaults()) {
             self.sheets.clear();
-            let fx = match self.ask_vaults(cx) {
-                Some(why) => FlowFx::<Restore>::none().note(why),
-                None => FlowFx::<Restore>::none(),
-            };
+            self.ask_vaults(cx);
+            let fx = FlowFx::<Restore>::none();
             return match self.sheet_unread.take() {
                 Some(why) if self.described.is_none() => fx.note(why),
                 _ => fx,
@@ -193,41 +195,39 @@ impl Restore {
     }
 
     /// Costs what `vault_sheets::of_vaults` costs, and a parse of the wallet it makes whole. What the
-    /// open vaults' share sheets say beside the pieces, worked out again: a wallet they make whole
-    /// is the description, and one still short is shown. Said where it is another answer than the
-    /// last: two wallets, neither taken, or a whole one Restore does not take. The pieces stay what
-    /// the person gave.
-    pub(crate) fn ask_vaults(&mut self, cx: &Ctx<'_>) -> Option<NotRead> {
-        if self.described.is_some() || self.made.is_some() || self.done[Step::Seeds.index()] {
-            self.from_vaults = FromVaults::Nothing;
-            return None;
+    /// open vaults' share sheets say beside the pieces, worked out again. A wallet they make whole
+    /// is what the page stands on, the pieces staying what the person gave; the same one as before
+    /// the person's last sheet stands as it did, its slots with it. Anything else is shown on
+    /// Description while it holds. A wallet the page stands on already, whoever gave it, is not
+    /// asked about: a change of the vaults alone takes none away.
+    pub(crate) fn ask_vaults(&mut self, cx: &Ctx<'_>) {
+        let stood = self.stood.take();
+        self.from_vaults = FromVaults::Nothing;
+        if self.described.is_some() || self.made.is_some() {
+            return;
         }
         let open = cx.view.vaults.open();
         let say = crate::vault_sheets::of_vaults(cx.compute, open, &self.pieces);
-        if say == self.from_vaults {
-            return None;
+        let FromVaults::Whole(policy) = say else {
+            self.from_vaults = say;
+            return;
+        };
+        if let Some((described, taken)) = stood
+            && described.policy.same_text() == policy.same_text()
+        {
+            self.described = Some(described);
+            self.taken = taken;
+            self.go_to_seeds();
+            return;
         }
-        self.from_vaults = say;
-        match core::mem::take(&mut self.from_vaults) {
-            FromVaults::Whole(text) => match self.read_description(&text, None, cx) {
-                Ok(Read::Taken) => None,
-                refused => {
-                    self.from_vaults = FromVaults::Whole(text);
-                    Some(match refused {
-                        Err(why) => NotRead::from(why),
-                        Ok(_) => NotRead::Network,
-                    })
-                }
-            },
-            FromVaults::Two(tie) => {
-                let said = NotRead::TwoWallets(tie.clone());
-                self.from_vaults = FromVaults::Two(tie);
-                Some(said)
-            }
-            other => {
-                self.from_vaults = other;
-                None
-            }
+        let network = cx.view.session.keys().network();
+        let made = Described::of(*policy, self.pieces.name(), network);
+        let taken = made.and_then(|mut described| {
+            described.from_vaults = true;
+            self.stand_on(described)
+        });
+        if let Err(why) = taken {
+            self.from_vaults = FromVaults::NotTaken(Box::new(NotRead::from(why)));
         }
     }
 

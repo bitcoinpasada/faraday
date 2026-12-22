@@ -95,6 +95,9 @@ pub struct Restore {
     /// What the open vaults' share sheets say beside the pieces, worked out from them
     /// (`ask_vaults`) and never put among them.
     pub(crate) from_vaults: crate::vault_sheets::FromVaults,
+    /// The wallet the vaults made whole that the person's last sheet took down, with the seeds in
+    /// its slots, until the vaults are asked again.
+    pub(crate) stood: Option<(Described, Vec<Fingerprint>)>,
     /// A Coldcard export of a single-sig and a silent payments account waits for the account
     /// sheet: which loads. Public: the scan key sees payments and spends none.
     pub(crate) account_ask: Option<faraday_present::account::AccountAsk>,
@@ -206,6 +209,8 @@ pub(crate) struct Described {
     /// The checksum the description gave with its descriptor, as given: the confirmation sheet
     /// shows it with "holds". None for one read from anything else, or from text Faraday wrote.
     pub(crate) given: Option<Text>,
+    /// The open vaults' share sheets made it whole with the pieces; else the person gave it.
+    pub(crate) from_vaults: bool,
     /// Each key's slot, in the description's order: the whole key Add a key checks a seed
     /// against.
     pub(crate) slots: Vec<SlotKey>,
@@ -245,6 +250,7 @@ impl Described {
             policy,
             name: name.map(Text::of),
             given: None,
+            from_vaults: false,
             slots,
             marks,
         })
@@ -313,6 +319,7 @@ impl Restore {
             sheets: Vec::new(),
             sheet_unread: None,
             from_vaults: Default::default(),
+            stood: None,
             account_ask: None,
             following: false,
             moved: None,

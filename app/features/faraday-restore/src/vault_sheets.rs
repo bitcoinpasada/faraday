@@ -11,13 +11,12 @@
 use faraday_bip::policy::WalletPolicy;
 use faraday_codec::pieces::{Piece, Pieces};
 use faraday_crypto::work::Compute;
-use faraday_kernel::Public;
 use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_text::Text;
 use faraday_vault::records::{field, kind};
 
 /// What the open vaults' sheets say beside the pieces.
-#[derive(Public, PartialEq, Eq, Default)]
+#[derive(Default)]
 pub(crate) enum FromVaults {
     /// Nothing: no sheet of the same wallet, or no pieces to put one with.
     #[default]
@@ -25,15 +24,16 @@ pub(crate) enum FromVaults {
     /// The wallet stays short. The fingerprints known, those of the pieces first: shown, and
     /// nothing is decided by them.
     Short(Vec<Text>),
-    /// The one wallet the pieces and the vaults' sheets make, as its description.
-    Whole(Text),
+    /// The one wallet the pieces and the vaults' sheets make.
+    Whole(Box<WalletPolicy>),
+    /// That wallet is one Restore does not take, and why.
+    NotTaken(Box<crate::NotRead>),
     /// Two wallets come out whole: neither is taken.
     Two(Box<Tie>),
 }
 
 /// Two wallets the same pieces make whole with the vaults' sheets.
-#[derive(Public, PartialEq, Eq)]
-pub struct Tie {
+pub(crate) struct Tie {
     pub(crate) one: Told,
     pub(crate) other: Told,
     /// With one of the open vaults alone, only one of them is whole.
@@ -41,7 +41,6 @@ pub struct Tie {
 }
 
 /// What tells a wallet from another of its name.
-#[derive(Public, PartialEq, Eq)]
 pub(crate) struct Told {
     /// The name its record gives, empty for none.
     pub(crate) name: Text,
@@ -106,14 +105,19 @@ pub(crate) fn of_vaults(c: &Compute, open: &OpenVaults, hand: &Pieces) -> FromVa
     let whole = |at: usize, pieces: &Option<Pieces>| {
         let text = pieces.as_ref()?.whole()?;
         let made = faraday_intake::wallet::read_wallet(c, &text).ok()?;
-        (made.same_text() == wallets[at].policy.same_text()).then_some(text)
+        (made.same_text() == wallets[at].policy.same_text()).then_some(made)
     };
     let mut made = (0..wallets.len()).filter_map(|at| Some((at, whole(at, &tried[at])?)));
     match (made.next(), made.next()) {
-        (Some((_, text)), None) => FromVaults::Whole(text),
+        (Some((_, made)), None) => FromVaults::Whole(Box::new(made)),
         (Some((one, _)), Some((other, _))) => {
             let one_vault_ends = open.ids().any(|vault| {
-                let alone = |at| {
+                // A wallet this vault's own records name, and it makes whole.
+                let alone = |at: usize| {
+                    let names = |s: &Sheet| s.vault == vault && s.of == Some(at);
+                    if !sheets.iter().any(names) {
+                        return false;
+                    }
                     let pieces = with_sheets(hand, &wallets, &sheets, at, Some(vault));
                     whole(at, &pieces).is_some()
                 };

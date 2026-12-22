@@ -7,14 +7,15 @@ use faraday_kernel::{Edits, Feature, FileId, FlowMsg, Notice, route};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_port::bytes::Bytes;
+use faraday_present::ShowFlow;
 use faraday_strings::EN;
 use faraday_text::secret::SecretText;
 use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
-use super::{KEY, KEY_B, KEY_C, noted, share, started};
+use super::{DESCRIPTION, KEY, KEY_B, KEY_C, ORDINARY, noted, share, started};
 use crate::vault_sheets::FromVaults;
-use crate::{Msg, Out, Own, Restore, State};
+use crate::{Msg, Out, Own, Restore, State, Step};
 
 /// The open vaults of a test.
 struct Open(OpenVaults);
@@ -156,8 +157,28 @@ fn another_wallet_of_the_same_name_gives_no_key() {
     assert_eq!(known(&flow), ["9a6a2580", "5d388376"]);
 }
 
-/// Invariant: Where opening one of the open vaults alone ends a tie of two wallets, the line says so, and where one vault makes both it does not; closing one of the two takes the wallet left.
-/// Regression: The line named two wallets and no way on, or Restore stood on the tie after the vault that made it had closed.
+/// The line Description says at its foot.
+fn line(flow: &State) -> String {
+    let tv = TestView::device();
+    tv.showing(|view, show| match flow.inner().failure(view, show) {
+        Some(faraday_kernel::Line::Fixed(s)) => s.to_owned(),
+        Some(faraday_kernel::Line::Filled(t)) => t.as_str().to_owned(),
+        None => String::new(),
+    })
+}
+
+/// The open vaults became `open`: the flow hears it.
+fn vaults_now(flow: &mut State, open: &Open) {
+    let tv = TestView::device();
+    let mut cx = tv.ctx();
+    cx.view.vaults = open;
+    let id = open.0.ids().next().expect("a vault");
+    let changed = Changed::Vaults(vaults::Changed::Closed(id));
+    let _ = <Restore as Feature>::notice(flow, &Notice::Shared(&changed), &cx);
+}
+
+/// Invariant: Where opening one of the open vaults alone ends a tie of two wallets, Description says so; where one vault makes both, or the vault that makes one names neither, it does not; closing one of the two takes the wallet left.
+/// Regression: The line named two wallets and no way on, or a way that ends nothing, or Restore stood on the tie after the vault that made it had closed.
 /// Owner: app
 #[test]
 fn a_tie_says_the_one_vault_that_ends_it_and_ends_as_a_vault_closes() {
@@ -165,23 +186,96 @@ fn a_tie_says_the_one_vault_that_ends_it_and_ends_as_a_vault_closes() {
     let third = share(&[2]).replace("cf2e083d", "0a0b0c0d");
     let first = || vec![kept("T", &share(&[1, 2]), &one)];
     let other = || vec![kept("T", &share(&[1]), &two), kept("T", &third, &two)];
-    let ends = |said: &[String]| said[0].contains(EN.restore_two_wallets_vault);
+    let ends = |flow: &State| line(flow).contains(EN.restore_two_wallets_vault);
 
-    let both = first().into_iter().chain(other()).collect();
-    let (_, said) = restored(&share(&[0]), &vault(both));
-    assert_eq!((said.len(), ends(&said)), (1, false));
+    let both = || first().into_iter().chain(other()).collect::<Vec<Record>>();
+    let (flow, _) = restored(&share(&[0]), &vault(both()));
+    assert!(!line(&flow).is_empty() && !ends(&flow));
+    // A vault whose record names a third wallet, though its sheet has the first's keys: opened
+    // alone, it makes nothing whole.
+    let third_ones = vec![kept("T", &share(&[1, 2]), &descriptor("0e0f1011"))];
+    let (flow, _) = restored(&share(&[0]), &open_vaults(vec![both(), third_ones]));
+    assert!(!line(&flow).is_empty() && !ends(&flow));
 
     let open = open_vaults(vec![first(), other()]);
     let (mut flow, said) = restored(&share(&[0]), &open);
-    assert!(ends(&said));
+    assert!(said.is_empty() && ends(&flow), "{said:?}");
     assert_eq!(slots(&flow), None);
     assert_eq!(flow.inner().pieces.keys().len(), 1);
-    let tv = TestView::device();
-    let mut cx = tv.ctx();
-    let left = vault(first());
-    cx.view.vaults = &left;
-    let gone = left.0.ids().next().expect("a vault");
-    let closed = Changed::Vaults(vaults::Changed::Closed(gone));
-    let _ = <Restore as Feature>::notice(&mut flow, &Notice::Shared(&closed), &cx);
+    vaults_now(&mut flow, &vault(first()));
     assert_eq!(slots(&flow), Some(3));
+    assert!(line(&flow).is_empty());
+}
+
+/// A share sheet named `name` of the 2 of 3 `DESCRIPTION`, with its keys at `which`.
+fn sheet_of_ours(name: &str, which: &[usize]) -> String {
+    let keys: Vec<&str> = DESCRIPTION.split('[').skip(1).collect();
+    let mut s = format!("# Partial\nName: {name}\nPolicy: 2 of 3\nFormat: P2WSH\n");
+    for k in which {
+        let (origin, key) = keys[*k].split_once(']').expect("an origin");
+        let (fp, path) = origin.split_once('/').expect("a path");
+        let xpub = key.split('/').next().expect("a key");
+        s.push_str(&format!("\nDerivation: m/{path}\n{fp}: {xpub}\n"));
+    }
+    s
+}
+
+/// Invariant: A wallet the vaults made whole stands, with the seed in its slot, when the vault that made it closes and when the person gives the same sheet again; their sheet of another wallet takes it down and its seed counts for none.
+/// Regression: Closing the vault took the wallet away on Seeds; or a seed put in for the vaults' wallet was counted for the one after it.
+/// Owner: app
+#[test]
+fn a_vaults_wallet_stands_until_the_person_gives_another_sheet() {
+    let tv = TestView::device().with_key(faraday_testkit::TestSeed {
+        name: "ordinary",
+        words: ORDINARY,
+    });
+    let open = vault(vec![kept("T", &sheet_of_ours("T", &[1, 2]), DESCRIPTION)]);
+    let mut cx = tv.ctx();
+    cx.view.vaults = &open;
+    let fp = cx
+        .view
+        .session
+        .keys()
+        .all()
+        .next()
+        .expect("the key")
+        .fingerprint;
+    let mut flow = started(&tv);
+    let say = |flow: &mut State, own: Own| {
+        let _ = route::<Restore>(flow, FlowMsg::Own(own), &cx);
+    };
+    let scan = |flow: &mut State, name: &str| {
+        let text = SecretText::of(&sheet_of_ours(name, &[0]));
+        say(flow, Own::Scanned(text));
+    };
+    let filled = |flow: &State| {
+        let own = flow.inner();
+        let seeds = |d: &crate::state::Described| {
+            let seeds = d.marks.iter().filter(|m| **m == crate::state::Mark::Seed);
+            seeds.count()
+        };
+        (own.described.as_ref().map(seeds), own.taken.len())
+    };
+    scan(&mut flow, "T");
+    assert_eq!(filled(&flow), (Some(0), 0));
+    say(&mut flow, Own::Took(fp));
+    assert_eq!(filled(&flow), (Some(1), 1));
+
+    vaults_now(&mut flow, &vault(Vec::new()));
+    assert_eq!(filled(&flow), (Some(1), 1));
+    let _ = seen(route::<Restore>(
+        &mut flow,
+        FlowMsg::Open(Step::Description),
+        &cx,
+    ));
+    scan(&mut flow, "T");
+    assert_eq!(filled(&flow), (Some(1), 1));
+    let _ = seen(route::<Restore>(
+        &mut flow,
+        FlowMsg::Open(Step::Description),
+        &cx,
+    ));
+    scan(&mut flow, "U");
+    assert_eq!(filled(&flow), (None, 0));
+    assert_eq!(flow.inner().pieces.keys().len(), 1);
 }

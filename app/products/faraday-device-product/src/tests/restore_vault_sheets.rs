@@ -6,14 +6,16 @@ use std::path::Path;
 use faraday_files_area::Offer;
 use faraday_fixture_adapters::Fixtures;
 use faraday_port::bytes::Bytes;
+use faraday_present::FlowPress;
 use faraday_present::vault_first::VaultPress as V;
-use faraday_restore::Press as R;
+use faraday_restore::{Press as R, Step};
 use faraday_strings::EN;
 use faraday_text::Text;
 
 use super::files_in_faraday_rows::unlocked;
 use super::files_menu_offers::{offer, to_files};
 use super::restore_load_wallet::{answer_the_vault_question, restore};
+use super::restore_vault_first::restore_flow;
 use super::{ORDINARY, ORDINARY_TOO, Press, Run, has, open_the_vault};
 
 /// BIP 341's key nobody can spend with, the internal key of a Taproot multisig.
@@ -40,19 +42,30 @@ fn known(who: &str) -> String {
         .join(" ")
 }
 
-/// A wallet named Savings of the cosigners `all`, `m` of them signing.
+/// A wallet of the cosigners `all`, `m` of them signing.
 struct Wallet {
+    name: &'static str,
     m: usize,
     all: &'static str,
     taproot: bool,
+}
+
+fn savings(m: usize, all: &'static str, taproot: bool) -> Wallet {
+    let name = "Savings";
+    Wallet {
+        name,
+        m,
+        all,
+        taproot,
+    }
 }
 
 impl Wallet {
     /// One of its share sheets, with the keys of `which` in that order.
     fn sheet(&self, which: &str) -> String {
         let format = if self.taproot { "P2TR" } else { "P2WSH" };
-        let (m, n) = (self.m, self.all.len());
-        let mut s = format!("# Partial\nName: Savings\nPolicy: {m} of {n}\nFormat: {format}\n");
+        let (name, m, n) = (self.name, self.m, self.all.len());
+        let mut s = format!("# Partial\nName: {name}\nPolicy: {m} of {n}\nFormat: {format}\n");
         for who in which.chars() {
             let (fp, key) = cosigner(who);
             s.push_str(&format!("\nDerivation: m/48'/0'/0'/2'\n{fp}: {key}\n"));
@@ -77,13 +90,13 @@ impl Wallet {
 /// Files with a locked vault that keeps `kept`, each a sheet of its wallet, and the share file
 /// `file`; a camera on.
 fn on_files(kept: &[(&Wallet, &str)], file: &str) -> Run {
-    let kept: Vec<(String, String)> = kept
+    let kept: Vec<(&str, String, String)> = kept
         .iter()
-        .map(|(w, which)| (w.sheet(which), w.descriptor()))
+        .map(|(w, which)| (w.name, w.sheet(which), w.descriptor()))
         .collect();
     let shares: Vec<(&str, &str, &str)> = kept
         .iter()
-        .map(|(sheet, of)| ("Savings", sheet.as_str(), of.as_str()))
+        .map(|(name, sheet, of)| (*name, sheet.as_str(), of.as_str()))
         .collect();
     let vault = faraday_testkit::share_vault(ORDINARY_TOO, &shares).expect("the vault");
     let mut fixtures = Fixtures::device(Path::new(""));
@@ -144,16 +157,8 @@ fn whole(run: &Run) -> bool {
 /// Owner: app
 #[test]
 fn a_replaced_cosigners_old_sheet_never_goes_among_the_new_ones() {
-    let old = Wallet {
-        m: 3,
-        all: "ABCDX",
-        taproot: false,
-    };
-    let new = Wallet {
-        m: 3,
-        all: "ABCDE",
-        taproot: false,
-    };
+    let old = savings(3, "ABCDX", false);
+    let new = savings(3, "ABCDE", false);
     let mut run = restoring(&[(&old, "CDX")], &new.sheet("BCD"));
     answer_the_vault_question(&mut run);
     knows(&run, "BCDX", 5);
@@ -173,11 +178,7 @@ fn a_replaced_cosigners_old_sheet_never_goes_among_the_new_ones() {
 /// Owner: app
 #[test]
 fn a_taproot_multisig_is_whole_in_another_key_order() {
-    let wallet = Wallet {
-        m: 2,
-        all: "ABC",
-        taproot: true,
-    };
+    let wallet = savings(2, "ABC", true);
     let mut run = restoring(&[(&wallet, "AB")], &wallet.sheet("BC"));
     answer_the_vault_question(&mut run);
     assert!(whole(&run), "{:?}", run.texts());
@@ -188,11 +189,7 @@ fn a_taproot_multisig_is_whole_in_another_key_order() {
 /// Owner: app
 #[test]
 fn a_vault_opened_while_restore_is_up_is_asked() {
-    let wallet = Wallet {
-        m: 2,
-        all: "ABC",
-        taproot: false,
-    };
+    let wallet = savings(2, "ABC", false);
     let mut run = on_files(&[(&wallet, "BC")], &wallet.sheet("AB"));
     to_files(&mut run);
     offer(&mut run, |o| matches!(o, Offer::RestoreShares));
@@ -220,39 +217,28 @@ fn a_vault_opened_while_restore_is_up_is_asked() {
     assert!(whole(&run), "{:?}", run.texts());
 }
 
-/// Invariant: Where the sheets make two wallets of one name whole, Restore names both by their keys and takes neither.
-/// Regression: The line named one name twice, so the person could not tell which wallet was which.
+/// Invariant: Where the sheets make two wallets of one name whole, Description names both by their keys beside the count of the person's own, takes neither, and still says so after Files' Restore is pressed again.
+/// Regression: The line named one name twice; or it was a note of a few seconds over the question before, and the page said only that the wallet is short of a key.
 /// Owner: app
 #[test]
-fn two_wallets_of_one_name_are_told_apart_by_their_keys() {
-    let old = Wallet {
-        m: 2,
-        all: "ABC",
-        taproot: false,
-    };
-    let new = Wallet {
-        m: 2,
-        all: "ABD",
-        taproot: false,
-    };
+fn two_wallets_of_one_name_are_told_apart_for_as_long_as_they_tie() {
+    let (old, new) = (savings(2, "ABC", false), savings(2, "ABD", false));
     let mut run = restoring(&[(&old, "BC"), (&new, "BD")], &new.sheet("AB"));
+    answer_the_vault_question(&mut run);
     let named = |w: &Wallet| format!("Savings ({})", known(w.all));
     let line = Text::fill(EN.restore_two_wallets, &[&named(&old), &named(&new)]);
-    // A note waits its turn, and this one wraps.
-    let mut said = says(&run, line.as_str());
-    for _ in 0..60 {
-        if said {
-            break;
-        }
-        run.fixtures.advance(250);
+    for _ in 0..2 {
+        knows(&run, "AB", 3);
+        assert!(says(&run, line.as_str()), "{:?}", run.texts());
+        assert!(!whole(&run));
+        // Longer than a note is up.
+        run.fixtures.advance(10_000);
         run.settle();
         run.rest();
-        said = says(&run, line.as_str());
+        assert!(says(&run, line.as_str()), "{:?}", run.texts());
+        to_files(&mut run);
+        offer(&mut run, |o| matches!(o, Offer::RestoreShares));
     }
-    assert!(said, "{:?}", run.texts());
-    answer_the_vault_question(&mut run);
-    knows(&run, "AB", 3);
-    assert!(!whole(&run));
 }
 
 /// Invariant: A share sheet scanned in Restore is completed by an open vault's sheet of the same wallet.
@@ -260,14 +246,62 @@ fn two_wallets_of_one_name_are_told_apart_by_their_keys() {
 /// Owner: app
 #[test]
 fn a_scanned_sheet_is_completed_by_an_open_vault() {
-    let wallet = Wallet {
-        m: 2,
-        all: "ABCD",
-        taproot: false,
-    };
+    let wallet = savings(2, "ABCD", false);
     let mut run = restoring(&[(&wallet, "CD")], &wallet.sheet("A"));
     answer_the_vault_question(&mut run);
     knows(&run, "ACD", 4);
     scanned(&mut run, &wallet.sheet("B"));
     assert!(whole(&run), "{:?}", run.texts());
+}
+
+/// The cosigners of the wallet Seeds stands on, of those of `among`: each slot's in turn, passed
+/// with Not here.
+fn cosigners(run: &mut Run, among: &str) -> String {
+    let mut found = String::new();
+    while whole(run) {
+        let new = among
+            .chars()
+            .find(|w| !found.contains(*w) && says(run, &cosigner(*w).0));
+        found.push(new.unwrap_or_else(|| panic!("a key of no one: {:?}", run.texts())));
+        run.touch(&restore(R::NotHere));
+        run.rest();
+    }
+    found
+}
+
+/// Description opened again from Your choices.
+fn back_to_description(run: &mut Run) {
+    run.touch(&restore_flow(FlowPress::Open(Step::Description)));
+    run.rest();
+}
+
+/// Invariant: A wallet the vaults made whole leaves the person's sheet in hand: their next sheet, of the wallet as it is now, is put with it and makes that wallet, whatever the vaults keep of the old one.
+/// Regression: The person's first sheet went as the old wallet was taken, so with every key of the new one given Restore stood a key short, the old wallet still its answer.
+/// Owner: app
+#[test]
+fn the_persons_next_sheet_takes_down_a_wallet_the_vaults_made() {
+    let (old, new) = (savings(2, "ABC", false), savings(2, "ABD", false));
+    let mut run = restoring(&[(&old, "BC")], &new.sheet("AB"));
+    answer_the_vault_question(&mut run);
+    assert_eq!(cosigners(&mut run, "ABCD"), "ABC");
+    back_to_description(&mut run);
+    knows(&run, "AB", 3);
+    scanned(&mut run, &new.sheet("AD"));
+    assert_eq!(cosigners(&mut run, "ABCD"), "ABD");
+}
+
+/// Invariant: A sheet of another wallet scanned after a wrong one the vaults completed begins anew by itself, and the vaults are asked for it.
+/// Regression: The vaults were asked no more once a wallet stood, or the right sheet was refused as another wallet's beside the wrong one.
+/// Owner: app
+#[test]
+fn the_right_sheet_after_a_wrong_one_is_completed_by_the_vault_too() {
+    let mut travel = savings(2, "XYZ", false);
+    travel.name = "Travel";
+    let right = savings(2, "ABC", false);
+    let mut run = restoring(&[(&travel, "YZ"), (&right, "BC")], &travel.sheet("XY"));
+    answer_the_vault_question(&mut run);
+    assert_eq!(cosigners(&mut run, "ABCXYZ"), "XYZ");
+    back_to_description(&mut run);
+    scanned(&mut run, &right.sheet("AB"));
+    assert_eq!(cosigners(&mut run, "ABCXYZ"), "ABC");
 }

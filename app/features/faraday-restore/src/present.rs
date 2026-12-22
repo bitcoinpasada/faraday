@@ -85,7 +85,6 @@ fn not_read_line(why: &NotRead, s: &'static Strings) -> Line {
         NotRead::Ambiguous => Line::Fixed(s.restore_scan_ambiguous),
         NotRead::TooManyKeys => Line::Fixed(s.restore_scan_too_many),
         NotRead::Kind => Line::Fixed(s.restore_scan_kind),
-        NotRead::TwoWallets(tie) => Line::Filled(two_wallets(tie, s)),
         NotRead::NotAKey => Line::Fixed(s.restore_xpub_not_a_key),
         NotRead::OtherPath(its, kinds) => {
             Line::Filled(Text::fill(s.restore_xpub_other_path, &[its, kinds]))
@@ -824,7 +823,7 @@ impl ShowFlow for Restore {
         })
     }
 
-    /// What the step could not do: a slot's refusal, a custom path that is not one (it says why in
+    /// What the step could not do: two wallets the sheets make, a slot's refusal, a custom path that is not one (it says why in
     /// place of Make the wallet) or the make's own refusal; the template stands it at the foot.
     fn failure(&self, _view: &View<'_>, show: &Show<'_>) -> Option<Line> {
         let s = show.strings();
@@ -844,7 +843,13 @@ impl ShowFlow for Restore {
                 .failed
                 .as_ref()
                 .map(|why| Line::Filled(refusal_text(why, s))),
-            Step::Vault | Step::Kind | Step::Quorum | Step::Description | Step::Done => None,
+            // What the open vaults' sheets came to, for as long as it holds.
+            Step::Description => match &self.from_vaults {
+                FromVaults::Two(tie) => Some(Line::Filled(two_wallets(tie, s))),
+                FromVaults::NotTaken(why) => Some(not_read_line(why, s)),
+                FromVaults::Nothing | FromVaults::Short(_) | FromVaults::Whole(_) => None,
+            },
+            Step::Vault | Step::Kind | Step::Quorum | Step::Done => None,
         }
     }
 

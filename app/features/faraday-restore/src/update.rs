@@ -309,6 +309,7 @@ impl Restore {
             self.done[Step::Description.index()] = false;
         }
         self.from_vaults = Default::default();
+        self.stood = None;
         self.pieces = faraday_codec::pieces::Pieces::new();
     }
 
@@ -385,10 +386,10 @@ impl Restore {
             text
         };
         match self.read_description(text, given, cx) {
-            Ok(Read::Taken) => match self.ask_vaults(cx) {
-                Some(why) => FlowFx::<Restore>::none().note(why),
-                None => FlowFx::<Restore>::none(),
-            },
+            Ok(Read::Taken) => {
+                self.ask_vaults(cx);
+                FlowFx::<Restore>::none()
+            }
             Ok(Read::Elsewhere(net, kept)) => self.follow(net, kept),
             Err(why) => FlowFx::<Restore>::none().note(NotRead::from(why)),
         }
@@ -416,9 +417,18 @@ impl Restore {
             return self.whole_elsewhere(c, piece, net, given);
         }
         let mut pieces = self.pieces.clone();
-        pieces.add(piece)?;
+        match pieces.add(piece.clone()) {
+            // The wallet the page stands on is the vaults': a sheet of another than the pieces it
+            // was made whole from is the person's word against it, and begins them anew.
+            Err(faraday_codec::pieces::Refusal::OtherWallet) if self.on_the_vaults() => {
+                pieces = faraday_codec::pieces::Pieces::new();
+                pieces.add(piece)?;
+            }
+            added => added?,
+        }
         let Some(whole) = pieces.whole() else {
             self.pieces = pieces;
+            self.let_go();
             // The Vault question comes first, the description kept; its answer goes on.
             if self.vault.answer().is_some() {
                 self.at = Step::Description;
@@ -430,8 +440,23 @@ impl Restore {
             .map_err(|why| Unread::NotAWallet(why.text()))?;
         let mut described = Described::of(policy, pieces.name(), network)?;
         described.given = given;
+        self.stand_on(described)?;
+        self.pieces = faraday_codec::pieces::Pieces::new();
+        self.from_vaults = Default::default();
+        self.stood = None;
+        Ok(Read::Taken)
+    }
+
+    /// The page stands on this description, whoever gave it: Kind, Quorum and the account are its,
+    /// each of its slots is empty, matched to no seed taken before (`main`'s `restore_added`), and
+    /// Seeds opens once the Vault question is answered.
+    ///
+    /// # Errors
+    /// A wallet of a kind Restore does not make.
+    pub(crate) fn stand_on(&mut self, described: Described) -> Result<(), Unread> {
+        let kind = Kind::of(&described.policy).ok_or(Unread::Kind)?;
         let (m, n) = Kind::quorum_of(&described.policy);
-        self.kind = Kind::of(&described.policy).ok_or(Unread::Kind)?;
+        self.kind = kind;
         self.m = u8::try_from(m).unwrap_or(MAX_KEYS);
         self.n = u8::try_from(n).unwrap_or(MAX_KEYS);
         self.account = Kind::account_of(&described.policy);
@@ -439,14 +464,18 @@ impl Restore {
         // The description says its paths: no custom path stands for them.
         self.custom = None;
         self.close_field();
-        self.pieces = faraday_codec::pieces::Pieces::new();
         self.taken.clear();
         self.xpubs.clear();
         self.wallet_changed();
         self.account_open = false;
         self.more_kinds = false;
-        // The Vault question is done only once it is answered: a description read first waits
-        // for it, kept, and its answer goes on to Seeds.
+        self.go_to_seeds();
+        Ok(())
+    }
+
+    /// The steps before Seeds are done, the Vault question only once it is answered: a description
+    /// read first waits for it, kept, and its answer goes on to Seeds.
+    pub(crate) fn go_to_seeds(&mut self) {
         let asked = self.vault.answer().is_some();
         for s in self.steps_list() {
             if s.index() < Step::Seeds.index() && (asked || s != Step::Vault) {
@@ -457,7 +486,26 @@ impl Restore {
         if asked {
             self.at = Step::Seeds;
         }
-        Ok(Read::Taken)
+    }
+
+    /// Whether the page stands on a wallet the open vaults made whole, not on the person's own
+    /// description.
+    pub(crate) fn on_the_vaults(&self) -> bool {
+        self.described.as_ref().is_some_and(|d| d.from_vaults)
+    }
+
+    /// The person gave another sheet: a wallet the vaults made whole is let go until they are asked
+    /// again, with the seeds put in its slots. Those stay keys of the session and count for no
+    /// other wallet; they come back only with the same one.
+    fn let_go(&mut self) {
+        if !self.on_the_vaults() {
+            return;
+        }
+        let taken = core::mem::take(&mut self.taken);
+        self.stood = self.described.take().map(|d| (d, taken));
+        self.done[Step::Description.index()] = false;
+        self.done[Step::Seeds.index()] = false;
+        self.wallet_changed();
     }
 
     /// Costs a parse of the wallet. A piece of `net`, another network than the session's: a whole
@@ -1253,9 +1301,8 @@ impl StepFlow for Restore {
         if matches!(n, Notice::Shared(Changed::Vaults(_)))
             && self.sheets.is_empty()
             && !self.reading.live()
-            && let Some(why) = self.ask_vaults(cx)
         {
-            return FlowFx::<Restore>::none().note(why);
+            self.ask_vaults(cx);
         }
         FlowFx::<Restore>::none()
     }
