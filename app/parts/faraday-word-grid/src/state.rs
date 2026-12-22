@@ -353,6 +353,14 @@ impl State {
         let mut out = Indices::new();
         if let Some(w) = self.keys.as_mut() {
             w.take_typed();
+            // A word begun and not taken, or one open for an edit with the words after it held
+            // aside, is on show and is no word: the words before it alone are not the key.
+            if w.unfinished() {
+                return Err(Fault::NotInList {
+                    at: u16::try_from(w.committed() + 1).unwrap_or(u16::MAX),
+                    language,
+                });
+            }
             for i in w.committed_indices() {
                 out.push(i);
             }

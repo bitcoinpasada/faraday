@@ -288,6 +288,12 @@ impl WordEntry {
         self.held_drawn.as_str()
     }
 
+    /// Whether a word is on show that is not taken: letters typed that name none yet, or a word
+    /// taken earlier and open for an edit.
+    pub(crate) fn unfinished(&self) -> bool {
+        self.is_open() || !self.prefix.is_empty()
+    }
+
     /// Whether a word taken earlier is open for an edit.
     pub fn is_open(&self) -> bool {
         self.open.is_some()

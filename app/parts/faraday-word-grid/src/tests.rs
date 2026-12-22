@@ -212,6 +212,52 @@ fn a_word_is_found_by_the_keys_that_type_it() {
     }
 }
 
+/// Invariant: Words typed on a list's own keyboard are the key's only when every word on show is taken: one begun after them, or one opened again and changed, is named by its place, and the words before it alone are not given.
+/// Regression: Add made a key of the first twelve words, whose checksum held, while a thirteenth was begun or the words after it stood on the screen, held for the word being changed.
+/// Owner: app
+#[test]
+fn a_word_not_finished_is_no_end_of_the_words() {
+    let view = TestView::device();
+    let mut twelve = vec![0u16; 11];
+    twelve.push(3); // abandon eleven times and about, whose checksum holds
+    let refused = |s: &mut State, at: u16| {
+        assert_eq!(
+            s.take_indices().err(),
+            Some(Fault::NotInList { at, language: 0 })
+        );
+    };
+    let mut s = State::new(true);
+    let _ = seen(update(&mut s, Msg::Put(0, twelve.clone()), &view.ctx()));
+    letter(&mut s, 'z');
+    refused(&mut s, 13);
+    press(&mut s, Press::Back);
+    assert_eq!(
+        s.take_indices().map(|i| i.as_slice().to_vec()),
+        Ok(twelve.clone())
+    );
+
+    // Twenty-four, the thirteenth opened again: changed, then with every letter taken back.
+    let all: Vec<u16> = twelve.iter().chain(&twelve).copied().collect();
+    let mut s = State::new(true);
+    let _ = seen(update(&mut s, Msg::Put(0, all.clone()), &view.ctx()));
+    let end_of_the_thirteenth = 13 * crate::STRIDE - 1;
+    let _ = seen(update(
+        &mut s,
+        Msg::Place(end_of_the_thirteenth),
+        &view.ctx(),
+    ));
+    for _ in 0..5 {
+        press(&mut s, Press::Back);
+    }
+    refused(&mut s, 13);
+    press(&mut s, Press::Back);
+    press(&mut s, Press::Back);
+    refused(&mut s, 13);
+    // Typed whole again, the words after it stand as they were.
+    keys(&mut s, "abandon ");
+    assert_eq!(s.take_indices().map(|i| i.as_slice().to_vec()), Ok(all));
+}
+
 fn word_at(s: &State, text: &str) -> bool {
     s.typed() == text
 }
