@@ -7,14 +7,16 @@ use std::sync::Arc;
 use faraday_fixture_adapters::{Fixtures, Scripted};
 use faraday_organisms::Pressed;
 use faraday_port::event::{Event, Input, Key, SystemFact, TouchPhase};
+use faraday_port::system::SystemAsk;
 use faraday_port::values::Point;
-use faraday_port::{Adapters, Waker};
+use faraday_port::{Adapters, Ask, Effect, Waker};
 use faraday_runtime::{Runtime, Workers};
 
 use crate::{Press, Starter, StarterOptions};
 
 mod bitlocker;
 mod check_stick;
+mod demo_keys;
 mod demo_scope;
 mod frame_bar;
 mod frame_keys;
@@ -43,6 +45,8 @@ fn options() -> StarterOptions {
 struct Run {
     runtime: Runtime<Starter>,
     fixtures: Fixtures,
+    /// Each restart the computer was asked for, in order: from the stick, or into its firmware.
+    restarts: Vec<&'static str>,
 }
 
 impl Run {
@@ -62,7 +66,11 @@ impl Run {
         let mut fixtures = Fixtures::starter(Path::new(""));
         fixtures.display_of(width, height, dpi);
         let runtime = Runtime::new(Starter::new(options()), Arc::new(NoWake), Workers::Inline);
-        let mut run = Run { runtime, fixtures };
+        let mut run = Run {
+            runtime,
+            fixtures,
+            restarts: Vec::new(),
+        };
         run.settle();
         run
     }
@@ -70,9 +78,27 @@ impl Run {
     fn start_with(mut fixtures: Fixtures) -> Run {
         fixtures.display_of(1280, 800, 160);
         let runtime = Runtime::new(Starter::new(options()), Arc::new(NoWake), Workers::Inline);
-        let mut run = Run { runtime, fixtures };
+        let mut run = Run {
+            runtime,
+            fixtures,
+            restarts: Vec::new(),
+        };
         run.settle();
         run
+    }
+
+    /// Hands one effect to the adapters, noting a restart it asks for.
+    fn carry(&mut self, effect: Effect) {
+        match &effect {
+            Effect::Ask(_, Ask::System(SystemAsk::RestartFromStick { .. })) => {
+                self.restarts.push("stick");
+            }
+            Effect::Ask(_, Ask::System(SystemAsk::RestartIntoFirmware)) => {
+                self.restarts.push("firmware");
+            }
+            _ => {}
+        }
+        self.fixtures.carry(effect);
     }
 
     fn settle(&mut self) {
@@ -81,12 +107,12 @@ impl Run {
             while let Some(event) = self.fixtures.poll() {
                 moved = true;
                 for effect in self.runtime.event(event) {
-                    self.fixtures.carry(effect);
+                    self.carry(effect);
                 }
             }
             for effect in self.runtime.woken() {
                 moved = true;
-                self.fixtures.carry(effect);
+                self.carry(effect);
             }
             if !moved {
                 break;
@@ -151,14 +177,14 @@ impl Run {
         };
         let touch = |phase| Event::Input(Input::Touch { at, phase });
         for effect in self.runtime.event(touch(TouchPhase::Down)) {
-            self.fixtures.carry(effect);
+            self.carry(effect);
         }
         for _ in 0..30 {
             self.fixtures.advance(100);
             self.settle();
         }
         for effect in self.runtime.event(touch(TouchPhase::Up)) {
-            self.fixtures.carry(effect);
+            self.carry(effect);
         }
         self.fixtures.advance(0);
         self.settle();
@@ -179,7 +205,7 @@ impl Run {
     /// The window's close, as its adapter reports it.
     fn close(&mut self) {
         for effect in self.runtime.event(Event::CloseAsked) {
-            self.fixtures.carry(effect);
+            self.carry(effect);
         }
         self.settle();
     }
@@ -187,7 +213,7 @@ impl Run {
     /// The mouse's forward button, as the window's adapter reports it.
     fn forward(&mut self) {
         for effect in self.runtime.event(Event::Input(Input::Forward)) {
-            self.fixtures.carry(effect);
+            self.carry(effect);
         }
         self.settle();
     }

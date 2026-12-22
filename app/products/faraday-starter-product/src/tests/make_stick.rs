@@ -111,7 +111,7 @@ fn the_make_card_walks_to_the_write() {
     assert!(!run.on_screen_where(go_on));
 }
 
-/// Invariant: Enter does what Continue does on What to write?, and the Back key goes a step back through the flow, leaving it at its first step for the page it was begun from.
+/// Invariant: The Back key goes a step back through the make flow, leaving it at its first step for the page it was begun from.
 /// Regression: Back from What to write? left the whole flow for the page behind, losing the chosen disk, as the bar's arrow does.
 /// Owner: app
 #[test]

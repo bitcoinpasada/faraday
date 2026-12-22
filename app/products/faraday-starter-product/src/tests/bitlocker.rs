@@ -46,11 +46,15 @@ fn protected() -> Run {
 /// Whether the restart asks for a hold: the page's first step opens the sheet, a tap on its
 /// Restart leaves the sheet up, and Cancel puts it away.
 fn restart_is_a_hold(run: &mut Run) -> bool {
+    let before = run.restarts.len();
     run.touch_where(start(Start::RestartFirmware));
     run.touch_where(start(Start::RestartNow));
     let held = run.on_screen_where(start(Start::RestartNow));
     if held {
+        assert_eq!(run.restarts.len(), before, "a tap restarted");
         run.touch_where(start(Start::CancelRestart));
+    } else {
+        assert_eq!(run.restarts[before..], ["firmware"]);
     }
     held
 }
