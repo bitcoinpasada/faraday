@@ -16,8 +16,8 @@ use faraday_bip::keys::Fingerprint;
 use faraday_boot_import::{Brought, Unlock};
 use faraday_kernel::feature::{UnlockAnswer, UnlockWhy};
 use faraday_kernel::shared::session::{
-    AddKey, AddRefusal, AddWallet, Arrival, Arrived, Confirm, ConfirmWallet, FileKind, Landed, PutInbox,
-    ReadFile, WalletSource,
+    AddKey, AddRefusal, AddWallet, Arrival, Arrived, Confirm, ConfirmWallet, FileKind, FoundSeed,
+    Landed, PutInbox, ReadFile, WalletSource,
 };
 use faraday_kernel::{
     AtLock, Ctx, Effects, FileId, KeyId, Public, Ticket, View, Waiting, WalletId,
@@ -29,7 +29,7 @@ use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
 use crate::for_key::not_the_slots;
-use crate::together_load::{Part, held, key_of, parts_of};
+use crate::together_load::{Part, Way, held, key_of, ways_of};
 use crate::update::Refusal;
 use crate::{KeyFor, Msg, Out, ReadBy};
 
@@ -152,7 +152,10 @@ pub(crate) struct Load {
     wallet: Option<FileId>,
     /// A seed's files still to read, in the session's order.
     #[lock(public)]
-    left: Vec<(FileId, Part)>,
+    left: Way,
+    /// A seed's other ways, each tried once the one before it is refused.
+    #[lock(public)]
+    ways: Vec<Way>,
     /// What each file read holds, in the order read.
     #[lock(public)]
     parts: Vec<Part>,
@@ -173,8 +176,8 @@ pub(crate) struct Load {
 
 /// What the loader loads of a set of Inbox files.
 enum Plan {
-    /// A seed the session lists, by its name, with its files and what each holds.
-    Seed(Text, Vec<(FileId, Part)>),
+    /// A seed the session lists, by its name, with the ways to it: one loads it.
+    Seed(Text, Vec<Way>),
     /// A wallet file, by its name in the Inbox.
     Wallet(FileId, Text),
 }
@@ -262,7 +265,8 @@ fn visit_plans(load: &[FileId], view: &View<'_>) -> Vec<Plan> {
 }
 
 /// What the files `ids` (each with its kind and name in the Inbox) give to load. With `seeds`:
-/// each seed not loaded that the session lists (`Found`) with one of them among its files, read as
+/// each seed not loaded that the session lists (`Found`) with one of them among its files, a copy
+/// or a spare share too, read as
 /// the Found panel's Load reads it, so a words file paired with its passphrase file loads once,
 /// with it; then each words file the session lists in no seed, alone. A seed of key lines alone
 /// is none (KEY-FORMS §6.3). With `wallets`, each wallet file among them. Compares only.
@@ -284,17 +288,18 @@ fn plan(
         return out;
     }
     let found = view.session.found();
-    let ours = |files: &[FileId]| files.iter().any(|f| ids.iter().any(|(id, ..)| id == f));
-    for seed in found.seeds.iter().filter(|s| !s.loaded && ours(&s.files)) {
-        if let Some(files) = parts_of(view, &seed.files) {
-            out.push(Plan::Seed(seed.label.clone(), files));
+    let ours = |s: &FoundSeed| s.files().any(|f| ids.iter().any(|(id, ..)| *id == f));
+    for seed in found.seeds.iter().filter(|s| !s.loaded && ours(s)) {
+        let ways = ways_of(view, seed);
+        if !ways.is_empty() {
+            out.push(Plan::Seed(seed.label.clone(), ways));
         }
     }
-    let listed = |id: &FileId| found.seeds.iter().any(|s| s.files.contains(id));
+    let listed = |id: &FileId| found.seeds.iter().any(|s| s.files().any(|f| f == *id));
     out.extend(
         ids.iter()
             .filter(|(id, kind, _)| *kind == FileKind::Words && !listed(id))
-            .map(|(id, _, name)| Plan::Seed(stem(name.as_str()), vec![(*id, Part::Words)])),
+            .map(|(id, _, name)| Plan::Seed(stem(name.as_str()), vec![vec![(*id, Part::Words)]])),
     );
     out
 }
@@ -509,11 +514,16 @@ impl Loader {
         for p in plans {
             let ticket = self.tickets.begin();
             let load = match p {
-                Plan::Seed(name, files) => Load {
+                Plan::Seed(name, mut ways) => Load {
                     ticket,
                     name,
                     wallet: None,
-                    left: files,
+                    left: if ways.is_empty() {
+                        Way::new()
+                    } else {
+                        ways.remove(0)
+                    },
+                    ways,
                     parts: Vec::new(),
                     read: Vec::new(),
                     given: None,
@@ -525,6 +535,7 @@ impl Loader {
                     name,
                     wallet: Some(id),
                     left: Vec::new(),
+                    ways: Vec::new(),
                     parts: Vec::new(),
                     read: Vec::new(),
                     given: None,
@@ -542,8 +553,9 @@ impl Loader {
     }
 
     /// A file of a load read back: a seed's next file is read, and with every one in its one key
-    /// is asked for; a wallet's file is read as a wallet and added. A refused read, or a file
-    /// that reads as no wallet, ends that load, said with its name. An answer of no load (ended by
+    /// is asked for; a wallet's file is read as a wallet and added. A refused read goes on to the
+    /// seed's next way; with none left it ends that load, said with its name, as a file that reads
+    /// as no wallet does. An answer of no load (ended by
     /// a lock) is dropped, its bytes wiped as they drop.
     pub(crate) fn fetched(
         &mut self,
@@ -557,6 +569,9 @@ impl Loader {
         let bytes = match answer {
             Ok(bytes) => bytes,
             Err(why) => {
+                if let Some(fx) = self.next_way(at) {
+                    return fx;
+                }
                 let mut load = self.loads.remove(at);
                 let name = load.name.clone();
                 AtLock::at_lock(&mut load);
@@ -613,7 +628,22 @@ impl Loader {
         })
     }
 
-    /// The session's answer to a seed's `AddKey`: counted, or said with the seed's name and why.
+    /// The way load `at` is on is refused: what it read goes, wiped, and the seed's next way is
+    /// begun; `None` where it has no other.
+    fn next_way(&mut self, at: usize) -> Option<Effects<Msg, Out>> {
+        let load = &mut self.loads[at];
+        if load.ways.is_empty() {
+            return None;
+        }
+        AtLock::at_lock(&mut load.read);
+        load.parts.clear();
+        load.left = load.ways.remove(0);
+        let (first, _) = load.left.first()?;
+        Some(read(load.ticket, *first))
+    }
+
+    /// The session's answer to a seed's `AddKey`: counted, or, once no way to it is left, said with
+    /// the seed's name and why.
     pub(crate) fn loaded(
         &mut self,
         ticket: Ticket,
@@ -623,6 +653,11 @@ impl Loader {
         let Some(at) = self.loads.iter().position(|l| l.ticket == ticket) else {
             return Effects::none();
         };
+        if done.is_err()
+            && let Some(fx) = self.next_way(at)
+        {
+            return fx;
+        }
         let load = self.loads.remove(at);
         let fx = match done {
             Ok(id) if load.by_menu => self.key_loaded(id, view),
@@ -649,7 +684,7 @@ impl Loader {
             FileKind::KeyLine => Part::Line,
             _ => Part::Words,
         };
-        let plan = Plan::Seed(stem(file.name.as_str()), vec![(id, part)]);
+        let plan = Plan::Seed(stem(file.name.as_str()), vec![vec![(id, part)]]);
         let fx = self.start(vec![plan]);
         if let Some(load) = self.loads.last_mut() {
             load.by_menu = true;
@@ -745,6 +780,7 @@ impl Loader {
                     name: Text::default(),
                     wallet: None,
                     left: Vec::new(),
+                    ways: Vec::new(),
                     parts: Vec::new(),
                     read: Vec::new(),
                     given: given_checksum(text.as_str()),
@@ -848,6 +884,7 @@ impl Loader {
             name: name.clone(),
             wallet: Some(file),
             left: Vec::new(),
+            ways: Vec::new(),
             parts: Vec::new(),
             read: Vec::new(),
             given: None,

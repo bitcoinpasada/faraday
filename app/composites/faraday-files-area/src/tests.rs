@@ -1127,7 +1127,8 @@ fn the_inbox_panel_lists_what_the_files_give_and_a_press_asks_for_it() {
         seeds: vec![FoundSeed {
             fingerprint: Fingerprint([9, 9, 9, 9]),
             label: text("seed"),
-            files: vec![s],
+            sets: vec![vec![s]],
+            beside: Vec::new(),
             loaded: false,
         }],
         xpubs: vec![FoundXpub {
@@ -1235,7 +1236,8 @@ fn a_shares_row_has_restore_once_the_shares_make_the_seed() {
     let seed = FoundSeed {
         fingerprint: Fingerprint([1, 2, 3, 4]),
         label: faraday_text::Text::of("split"),
-        files: vec![id],
+        sets: vec![vec![id]],
+        beside: Vec::new(),
         loaded: false,
     };
     for (seeds, button) in [(Vec::new(), None), (vec![seed], Some(Offer::Restore(id)))] {
@@ -1282,7 +1284,8 @@ fn the_inbox_panel_lists_short_sets_and_pairs_without_offering_a_part() {
         seeds: vec![FoundSeed {
             fingerprint: Fingerprint([10, 11, 12, 13]),
             label: text("words"),
-            files: vec![words, pass],
+            sets: vec![vec![words, pass]],
+            beside: Vec::new(),
             loaded: false,
         }],
         xpubs: Vec::new(),

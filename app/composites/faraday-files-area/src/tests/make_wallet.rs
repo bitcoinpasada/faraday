@@ -37,7 +37,8 @@ fn seed(files: Vec<FileId>, fingerprint: Fingerprint) -> FoundSeed {
     FoundSeed {
         fingerprint,
         label: Text::of("seed"),
-        files,
+        sets: vec![files],
+        beside: Vec::new(),
         loaded: false,
     }
 }

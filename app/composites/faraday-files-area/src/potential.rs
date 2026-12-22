@@ -173,7 +173,7 @@ fn seed_of<'a>(view: &View<'a>, id: FileId) -> Option<(&'a FoundSeed, Part)> {
     let seed = found
         .potential()
         .into_iter()
-        .find(|s| s.files.as_slice() == [id])?;
+        .find(|s| s.files().eq([id]))?;
     Some((seed, part))
 }
 
