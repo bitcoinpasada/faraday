@@ -1590,7 +1590,7 @@ impl ShowFlow for Spend {
                     // A fee a hold accepts (F136, `main`'s `review_stop_block`): the fee, its
                     // rate and its share of what is sent in the error tone, the cases such a fee
                     // is for, and the hold.
-                    Some(Stop::HoldFirst) if w.held.is_empty() => {
+                    Some(Stop::HoldFirst) => {
                         // A share that cannot be worked out (nothing is sent) is left out, and
                         // a fee not known reads "Not known": never a blank or a zero.
                         let fee = thousands(i.fee.to_sat());
